@@ -1,0 +1,161 @@
+// The single palette in design-system.css. Text reaches 4.5:1 on every surface; functional
+// field/control boundaries and focus indicators reach 3:1. Decorative card separators are not
+// controls and use the quiet line tokens. Both ways of selecting light mode must agree.
+// Run: node web/test/contrast.mjs   (Node 26)
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const css = readFileSync(new URL("../design-system.css", import.meta.url), "utf8");
+const appCss = readFileSync(new URL("../app.css", import.meta.url), "utf8");
+const MIN = 4.5, MIN_EDGE = 3;
+const TEXTS = ["text", "muted", "quiet", "accent-text", "ok", "bad", "info", "warning"];
+const SURFACES = ["bg", "side", "panel", "raised", "sunk", "sheet"];
+const MARKS = ["text", "ok", "bad", "accent-text", "warning", "info"];
+const SOFT = { ok: "ok-soft", bad: "bad-soft", info: "info-soft", warning: "warning-soft",
+  "accent-text": "accent-soft" };
+
+// The declarations of the first rule that opens with `opening` (its selector and "{") in
+// `sheet`, as name to value. Comments are left out.
+function tokens(sheet, opening) {
+  const at = sheet.indexOf(opening);
+  assert.ok(at >= 0, "the style sheet has a rule " + opening);
+  const body = sheet.slice(at + opening.length, sheet.indexOf("}", at))
+    .replace(/\/\*[\s\S]*?\*\//g, "");
+  return Object.fromEntries([...body.matchAll(/([\w-]+):\s*([^;]+);/g)]
+    .map((m) => [m[1].replace(/^--/, ""), m[2].trim()]));
+}
+
+// [r, g, b, alpha] of a #rgb, #rgba, #rrggbb, #rrggbbaa or rgba() value.
+function rgba(value) {
+  const hex = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(value);
+  if (hex) {
+    const h = hex[1].length <= 4 ? [...hex[1]].map((c) => c + c).join("") : hex[1];
+    const alpha = h.length === 8 ? parseInt(h.slice(6), 16) / 255 : 1;
+    return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)).concat(alpha);
+  }
+  const fn = /^rgba?\(([^)]+)\)$/.exec(value);
+  assert.ok(fn, "a colour token is #hex or rgba(): " + value);
+  const [r, g, b, a = 1] = fn[1].split(",").map(Number);
+  return [r, g, b, a];
+}
+
+const over = (top, base) => top.slice(0, 3).map((c, i) => c * top[3] + base[i] * (1 - top[3]));
+const linear = (c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const luminance = ([r, g, b]) =>
+  0.2126 * linear(r / 255) + 0.7152 * linear(g / 255) + 0.0722 * linear(b / 255);
+function ratio(a, b) {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+// Every [label, ratio] pair of one palette.
+function pairs(t) {
+  const bg = rgba(t.bg).slice(0, 3);
+  const panel = over(rgba(t.panel), bg);
+  const surfaces = { bg, panel };
+  for (const s of ["side", "raised", "sunk", "sheet"]) surfaces[s] = over(rgba(t[s]), bg);
+  const out = [];
+  for (const text of TEXTS) {
+    for (const [s, under] of Object.entries(surfaces)) {
+      out.push([text + " on " + s, ratio(rgba(t[text]), under)]);
+    }
+  }
+  for (const [text, soft] of Object.entries(SOFT)) {
+    out.push([text + " on " + soft, ratio(rgba(t[text]), over(rgba(t[soft]), panel))]);
+  }
+  out.push(["on-accent on accent", ratio(rgba(t["on-accent"]), rgba(t.accent))]);
+  for (const text of ["on-portfolio", "on-portfolio-muted"])
+    out.push([text + " on balance panel", ratio(rgba(t[text]), rgba(t["portfolio-bg"]))]);
+  return out.concat(glassPairs(t));
+}
+
+function glassPairs(t) {
+  const out = [];
+  for (const surface of ["glass", "floating-glass"])
+    for (const base of ["#000000", "#ffffff", "#ee9d70", "#181c23", t.accent])
+      for (const text of ["text", "muted", "quiet", "accent-text"])
+        out.push([text + " on " + surface + " over " + base,
+          ratio(rgba(t[text]), over(rgba(t[surface]), rgba(base)))]);
+  return out;
+}
+
+// Boundaries that identify functional controls, plus keyboard focus. Quiet noninteractive
+// card outlines are decorative; requiring 3:1 there makes every container compete with text.
+function edges(t) {
+  const bg = rgba(t.bg).slice(0, 3);
+  const on = (line, surfaces) => surfaces.map((s) =>
+    [line + " on " + s, ratio(rgba(t[line]), over(rgba(t[s]), bg))]);
+  const holders = ["sunk", "panel", "raised", "sheet"];
+  return [...on("line-field", holders), ...on("control-line", holders),
+    ...on("button-line", holders), ...on("focus", SURFACES),
+    ...on("portfolio-control-line", ["portfolio-control"]),
+    ...on("portfolio-focus", ["portfolio-bg"])];
+}
+
+function buttonPairs(t) {
+  const result = [];
+  for (const surface of ["primary", "primary-hover"])
+    result.push(["on-primary on " + surface, ratio(rgba(t["on-primary"]), rgba(t[surface]))]);
+  for (const surface of ["accent", "accent-hi", "accent-pressed", "raised", "control-hover"]) {
+    const text = surface.startsWith("accent") ? "on-accent" : "muted";
+    for (const overlay of ["button-sheen", "button-shade"])
+      result.push([surface + " " + overlay, ratio(rgba(t[text]),
+        over(rgba(t[overlay]), rgba(t[surface])))]);
+  }
+  return result;
+}
+
+// A heading or status mark must remain readable at the animation's least opaque first frame.
+function initialOpacity(name) {
+  const from = new RegExp("@keyframes " + name + "\\s*\\{\\s*(?:from|0%)\\s*\\{([^}]+)")
+    .exec(appCss);
+  assert.ok(from, "app.css has an initial frame for " + name);
+  const value = /\bopacity:\s*([\d.]+)\s*;/.exec(from[1]);
+  assert.ok(value, "the initial frame declares opacity for " + name);
+  const opacity = Number(value[1]);
+  assert.ok(Number.isFinite(opacity) && opacity >= 0 && opacity <= 1,
+    "the initial opacity is valid for " + name);
+  return opacity;
+}
+
+function transientPairs(t, colors, opacity) {
+  const bg = rgba(t.bg).slice(0, 3);
+  return colors.flatMap((color) => SURFACES.map((surface) => {
+    const under = over(rgba(t[surface]), bg), foreground = rgba(t[color]);
+    foreground[3] *= opacity;
+    return [color + " entering on " + surface, ratio(over(foreground, under), under)];
+  }));
+}
+
+const contentOpacity = initialOpacity("motion-content-in");
+const markOpacity = initialOpacity("motion-mark-in");
+const dark = tokens(css, ":root {");
+const light = tokens(css, ':root[data-theme="light"] {');
+assert.deepEqual(tokens(css, ':root:not([data-theme="dark"]) {'),
+  tokens(css, ':root[data-theme="light"] {'),
+  "design-system.css: the light palette of the browser setting is the light palette of the choice");
+const below = (list, min) =>
+  list.filter(([, r]) => r < min).map(([k, r]) => k + " " + r.toFixed(2));
+for (const [name, palette] of [["dark", dark], ["light", { ...dark, ...light }]]) {
+  assert.deepEqual(below(pairs(palette), MIN), [],
+    name + ": every text colour reads at " + MIN + ":1 or more");
+  assert.deepEqual(below(edges(palette), MIN_EDGE), [],
+    name + ": the edge of a card or a field shows at " + MIN_EDGE + ":1 or more");
+  assert.deepEqual(below(buttonPairs(palette), MIN), [],
+    name + ": bevel lighting keeps button labels above " + MIN + ":1 in every state");
+  const selected = over(rgba(palette["chrome-hi"]), rgba(palette.side));
+  assert.deepEqual(below(["text", "muted", "accent-text"].map((text) =>
+    [text + " on selected navigation", ratio(rgba(palette[text]), selected)]), MIN), [],
+  name + ": translucent navigation retains readable text");
+  const headings = transientPairs(palette, ["text"], contentOpacity);
+  const marks = transientPairs(palette, MARKS, markOpacity);
+  assert.deepEqual(below(headings, MIN), [],
+    name + ": entering headings retain " + MIN + ":1 at the CSS initial opacity");
+  assert.deepEqual(below(marks, MIN_EDGE), [],
+    name + ": entering status marks retain " + MIN_EDGE + ":1 at the CSS initial opacity");
+  console.log("ok  " + name + ": " + pairs(palette).length + " text pairs, "
+    + edges(palette).length + " card and field edges");
+  console.log("ok  " + name + ": " + headings.length + " transient heading pairs, "
+    + marks.length + " transient status-mark pairs");
+}
+console.log("contrast: ok");
