@@ -4,6 +4,9 @@ export class MemoryStorage {
   async get(key) { return structuredClone(this.data.get(key)); }
   async put(key, value) { this.data.set(key, structuredClone(value)); }
   async delete(key) { return this.data.delete(key); }
+  async getAlarm() { return this.data.get("test:alarm") ?? null; }
+  async setAlarm(at) { this.data.set("test:alarm", at); }
+  async deleteAlarm() { this.data.delete("test:alarm"); }
   async list({ prefix = "", limit = Infinity, startAfter = "" } = {}) {
     return new Map([...this.data].filter(([k]) => k.startsWith(prefix) && k > startAfter)
       .sort(([a], [b]) => a.localeCompare(b)).slice(0, limit).map(([k, v]) => [k, structuredClone(v)]));

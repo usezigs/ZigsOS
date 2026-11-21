@@ -6,8 +6,8 @@ export const BUSINESS_WALLET_LIMIT = 10;
 export const PLAN_REVISION = 1;
 export const BUSINESS_TOOLS = Object.freeze([
   ["team", "Team", "team.manage"], ["treasury", "Treasury", "treasury.read"],
-  ["business-recipients", "Recipients", "recipients.read"], ["payouts", "Payouts", "payouts.prepare"],
-  ["payroll", "Payroll", "payroll.prepare"], ["expenses", "Expenses", "expenses.submit"],
+  ["business-recipients", "Recipients", "recipients.read"], ["payouts", "Payouts", "payouts.read"],
+  ["payroll", "Payroll", "payroll.read"], ["expenses", "Expenses", "expenses.submit"],
   ["accounting", "Accounting", "exports.read"], ["support", "Support", "support.send"],
 ].map(Object.freeze));
 export const ENTERPRISE_TOOLS = Object.freeze([
@@ -79,12 +79,12 @@ export const ROLE_PERMISSIONS = Object.freeze({
 });
 export const WALLET_PERMISSIONS = Object.freeze({
   admin: Object.freeze(["treasury.read", "recipients.read", "recipients.propose", "recipients.approve",
-    "payouts.read", "payouts.prepare", "payroll.prepare", "proposals.review", "schedules.manage",
+    "payouts.read", "payouts.prepare", "payroll.read", "payroll.prepare", "proposals.review", "schedules.manage",
     "expenses.read", "expenses.submit", "expenses.review", "accounting.write", "exports.read"]),
   preparer: Object.freeze(["treasury.read", "recipients.read", "recipients.propose", "payouts.read",
-    "payouts.prepare", "payroll.prepare", "schedules.manage", "expenses.read", "expenses.submit"]),
+    "payouts.prepare", "payroll.read", "payroll.prepare", "schedules.manage", "expenses.read", "expenses.submit"]),
   approver: Object.freeze(["treasury.read", "recipients.read", "recipients.approve", "payouts.read",
-    "proposals.review", "expenses.read", "expenses.submit", "expenses.review"]),
+    "payroll.read", "proposals.review", "expenses.read", "expenses.submit", "expenses.review"]),
   bookkeeper: Object.freeze(["treasury.read", "payouts.read", "expenses.read", "expenses.submit",
     "accounting.write", "exports.read"]),
   member: Object.freeze(["treasury.read", "recipients.read", "expenses.read", "expenses.submit"]),

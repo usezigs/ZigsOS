@@ -44,7 +44,17 @@ const pageDocument = new Proxy(stub(), {
         ? (q) => { if (q === ".shell") shellReads += 1; return t[k](q); } : t[k]),
 });
 Object.assign(globalThis, {
-  Node: class {}, document: pageDocument, history: { replaceState() {} },
+  Node: class {
+    constructor() {
+      this.dataset = {};
+      this.classList = {
+        add: (...names) => { this.className = [...new Set((this.className || "").split(/\s+/).filter(Boolean).concat(names))].join(" "); },
+        remove: (...names) => { this.className = (this.className || "").split(/\s+/).filter((name) => !names.includes(name)).join(" "); },
+        contains: (name) => (this.className || "").split(/\s+/).includes(name),
+      };
+    }
+    replaceChildren(...nodes) { this.kids = []; this.append(...nodes); }
+  }, document: pageDocument, history: { replaceState() {} },
   requestAnimationFrame: () => 0,
   matchMedia: () => ({ matches: false }),
   location: { hash: "", href: "http://localhost/", origin: "http://localhost" },

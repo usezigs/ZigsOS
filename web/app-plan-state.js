@@ -1,0 +1,156 @@
+// Browser coordination only; entitlement and membership authority stays in the service.
+import { state, ui, showBanner } from "./app-state.js";
+import { gkeys, lockedVault, passkeyProtected, setupProtectionReady, vault } from "./app-keystore.js";
+import { exclusive } from "./app-kit.js";
+import { render, focusAfter } from "./app-loop.js";
+import { announce } from "./app-dom.js";
+import { newBusinessIdentity } from "./business-auth.js";
+import { BusinessClient } from "./business-client.js";
+import { beginCreationDraft, creationIdentity, loadBusinessProfile, readCreationDraft,
+  updateBusinessProfile, writeCreationDraft } from "./business-store.js";
+import { PlanError, planPrice as commercialPrice, promotionStatus, walletPlan as normalizedPlan } from "./wallet-plan-model.js";
+import { clearBusinessWorkspace } from "./app-business-workspace.js";
+
+export const planState = { campaign: null, campaignError: "", campaignLoading: false, campaignAt: 0,
+  profile: null, profileLoading: false, profileChecked: false, snapshots: {}, walletPlans: {}, selectedBusiness: "",
+  businessWalletId: "", upgrade: null, error: "", invoice: null, working: false, resume: null };
+export const plansFeatureEnabled = () => document.documentElement?.dataset?.walletPlans === "1";
+export const planRandomId = (bytes = 16) => Array.from(crypto.getRandomValues(new Uint8Array(bytes)),
+  (n) => n.toString(16).padStart(2, "0")).join("");
+export const effectiveWalletPlan = (wallet) => normalizedPlan({ plan: planState.walletPlans[wallet?.id] });
+export const currentPlanWalletId = () => state.g?.id || planState.businessWalletId || "";
+export function currentBusinessSnapshot() {
+  const walletId = currentPlanWalletId(), plan = planState.walletPlans[walletId];
+  if (state.g && plan?.kind !== "business") return null;
+  return planState.snapshots[plan?.businessId || planState.selectedBusiness] || null;
+}
+function clearBusinessAccess() {
+  clearBusinessWorkspace();
+  planState.snapshots = {}; planState.error = "Business access needs to be checked again.";
+  render();
+}
+export function planServiceClient() {
+  return new BusinessClient({ origin: location.origin, onDenied: clearBusinessAccess,
+    identity: async (scope) => {
+      if (lockedVault) throw new PlanError("identity_locked", "Unlock this browser before continuing.", 401);
+      if (scope === "campaign") {
+        if (!setupProtectionReady()) throw new PlanError("protection_required", "Complete browser protection before reserving a wallet.", 401);
+        return creationIdentity();
+      }
+      return (await ensureBusinessProfile(false)).identity;
+    } });
+}
+export async function refreshPlanCampaign(announceResult = false) {
+  if (!plansFeatureEnabled() || planState.campaignLoading) return;
+  planState.campaignLoading = true; planState.campaignError = "";
+  try {
+    planState.campaign = await planServiceClient().campaign(); planState.campaignAt = Date.now();
+    if (announceResult) announce(promotionStatus(planState.campaign).text);
+  } catch (e) { planState.campaign = null; planState.campaignError = e.message; }
+  finally { planState.campaignLoading = false; render(); }
+}
+export function warmPlanCampaign() {
+  if (plansFeatureEnabled() && !planState.campaignLoading && !planState.campaignAt
+    && !planState.campaignError) void refreshPlanCampaign();
+}
+export async function ensureBusinessProfile(create = false) {
+  if (lockedVault || !passkeyProtected()) throw new PlanError("business_protection_required",
+    "Protect and unlock this browser with a passkey before managing a business.", 401);
+  const options = { isCurrent: passkeyProtected, lock: (fn) => exclusive("business-profile", fn) };
+  let profile = await loadBusinessProfile(vault, options);
+  if (!profile && create) profile = await updateBusinessProfile(vault, async (previous) => previous
+    || { version: 1, identity: await newBusinessIdentity(), businesses: [] }, options);
+  if (!profile) throw new PlanError("business_identity_required", "Set up this browser's protected business profile first.", 401);
+  planState.profile = profile; return profile;
+}
+export async function rememberBusiness(id) {
+  planState.profile = await updateBusinessProfile(vault, (profile) => ({ ...profile,
+    businesses: profile.businesses.some((b) => b.id === id) ? profile.businesses : [...profile.businesses, { id }] }),
+  { isCurrent: passkeyProtected, lock: (fn) => exclusive("business-profile", fn) });
+  planState.selectedBusiness = id;
+}
+export async function refreshBusiness(id) {
+  const snapshot = await planServiceClient().command(id, { type: "business.snapshot" });
+  if (lockedVault || !passkeyProtected()) return null;
+  planState.snapshots[id] = snapshot;
+  for (const wallet of snapshot.wallets) planState.walletPlans[wallet.id] = wallet.plan;
+  planState.selectedBusiness ||= id; planState.error = ""; render(); return snapshot;
+}
+export async function createBusinessProfile(label) {
+  await ensureBusinessProfile(true);
+  const id = planRandomId();
+  await planServiceClient().command(id, { type: "business.create", label });
+  await rememberBusiness(id); return refreshBusiness(id);
+}
+export async function loadKnownBusinesses() {
+  if (planState.profileLoading || !passkeyProtected()) return;
+  planState.profileLoading = true;
+  planState.profileChecked = true;
+  try {
+    const profile = await ensureBusinessProfile(false);
+    for (const ref of profile.businesses) {
+      try { await refreshBusiness(ref.id); } catch { delete planState.snapshots[ref.id]; }
+    }
+  } catch (e) { if (e.code !== "business_identity_required") planState.error = e.message; }
+  finally { planState.profileLoading = false; render(); }
+}
+export function warmBusinessProfile() {
+  if (plansFeatureEnabled() && passkeyProtected() && !planState.profileChecked && !planState.profileLoading) void loadKnownBusinesses();
+}
+export async function preparePlanCreation(input) {
+  if (!plansFeatureEnabled()) return null;
+  const kind = ui.walletPlanKind || "individual";
+  const candidate = { version: 1, walletId: planRandomId(10), creationId: planRandomId(), kind,
+    status: "draft", createdAt: Date.now(), setup: { ...input, network: ui.net },
+    businessId: kind === "business" ? planState.selectedBusiness : null };
+  const draft = await beginCreationDraft(candidate);
+  if (draft.kind !== kind || draft.setup.network !== ui.net) throw new PlanError("creation_in_progress",
+    "Another wallet setup is unfinished. Resume it before starting a different wallet.", 409);
+  if (draft.setup.n !== input.n || draft.setup.t !== input.t || draft.setup.name !== input.name) throw new PlanError("creation_in_progress",
+    "An unfinished setup uses another wallet name or approval rule. Resume its saved details before continuing.", 409);
+  if (draft.status === "created" && !gkeys[draft.walletId]) throw new PlanError("creation_key_missing",
+    "This wallet was already created. Restore its saved share or use its existing devices; do not pay or create it again.", 409);
+  if (kind === "individual") {
+    const price = commercialPrice(kind, planState.campaign);
+    if (!price.confirmed) throw new PlanError("campaign_unavailable", "Refresh the free-wallet counter before confirming this wallet's price.", 503);
+    const result = await planServiceClient().command("campaign", { type: "creation.reserve", walletId: draft.walletId,
+      creationId: draft.creationId, expectedPriceLamports: draft.claim?.priceLamports || price.lamports });
+    draft.claim = result.claim; draft.invoice = result.invoice;
+    await writeCreationDraft(draft);
+    if (!["reserved", "payment-confirmed", "confirmed"].includes(result.claim.status)) {
+      planState.invoice = { ...result.invoice, scope: "campaign", walletId: draft.walletId };
+      throw new PlanError("payment_pending", "Private payment confirmation is pending. Keep this setup and check its invoice before continuing.", 409);
+    }
+  } else {
+    const snapshot = planState.snapshots[draft.businessId];
+    if (!snapshot || snapshot.member.role !== "admin") throw new PlanError("billing_authority_required", "Ask a business billing admin to create this wallet.", 403);
+    const result = await planServiceClient().command(draft.businessId, { type: "wallet.reserve", mode: "new",
+      walletId: draft.walletId, operationId: draft.creationId });
+    draft.reservation = result.reservation; await writeCreationDraft(draft);
+  }
+  return draft;
+}
+export async function finalizePlanCreation(walletId, context) {
+  if (!context) return;
+  context.status = "created"; await writeCreationDraft(context);
+  try {
+    const result = context.kind === "individual"
+      ? await planServiceClient().command("campaign", { type: "creation.confirm", walletId, creationId: context.creationId })
+      : await planServiceClient().command(context.businessId, { type: "wallet.attach", walletId,
+        operationId: context.creationId, label: context.setup.name });
+    planState.walletPlans[walletId] = result.claim?.plan || result.wallet?.plan;
+    context.status = "complete"; await writeCreationDraft(context); planState.resume = null;
+    if (context.kind === "business") await refreshBusiness(context.businessId);
+    else await refreshPlanCampaign();
+  } catch (e) {
+    planState.resume = context;
+    showBanner("bad", "Your wallet was created. Plan confirmation is pending; resume this setup instead of paying or creating again. " + e.message);
+  }
+}
+export async function resumePlanCreation() {
+  const draft = await readCreationDraft();
+  if (!draft || draft.status === "complete") return;
+  planState.resume = draft; ui.walletPlanKind = draft.kind; planState.selectedBusiness = draft.businessId || "";
+  ui.createDraft = { ...draft.setup }; ui.net = draft.setup.network; ui.create = true; ui.createStep = 0;
+  focusAfter("create-step-0", true); render();
+}

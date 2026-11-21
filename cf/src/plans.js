@@ -44,6 +44,33 @@ export function plansLedgerOptions(env, scope) {
       catch { return null; }
     },
     bindWallet: (input) => registry(env).bindWalletAssignment(input),
+    readBalances: async (walletId) => {
+      if (!env.BUSINESS_CHAIN_READER?.fetch) return { ZEC: { status: "unavailable" }, SOL: { status: "unavailable" } };
+      const response = await env.BUSINESS_CHAIN_READER.fetch(new Request("https://chain.internal/balances", {
+        method: "POST", body: JSON.stringify({ walletId }), headers: { "content-type": "application/json" },
+      }));
+      if (!response.ok) throw new Error("unavailable");
+      const data = await response.json(), balances = {};
+      for (const asset of ["ZEC", "SOL"]) {
+        const value = data.balances?.[asset];
+        balances[asset] = value?.status === "current" && Number.isSafeInteger(value.asOf)
+          && value.asOf <= Date.now() && value.asOf > Date.now() - 60_000 && /^(0|[1-9][0-9]{0,38})$/.test(value.amountAtomic)
+          ? { status: "current", asOf: value.asOf, amountAtomic: value.amountAtomic }
+          : { status: value?.amountAtomic ? "stale" : "unavailable" };
+      }
+      return balances;
+    },
+    readSettlement: async (input) => {
+      if (!env.BUSINESS_CHAIN_READER?.fetch) return null;
+      const bindingHash = await termsFingerprint(input);
+      const response = await env.BUSINESS_CHAIN_READER.fetch(new Request("https://chain.internal/settlements", {
+        method: "POST", body: JSON.stringify({ ...input, bindingHash }), headers: { "content-type": "application/json" },
+      }));
+      if (!response.ok) return null;
+      const result = await response.json();
+      return result.verified === true && result.bindingHash === bindingHash && Number.isSafeInteger(result.expiresAt) && result.expiresAt > Date.now()
+        ? { items: result.items } : null;
+    },
     verifyQuorum: async (input) => {
       if (!env.WALLET_QUORUM_VERIFIER?.fetch) return false;
       const binding = { walletId: input.walletId, businessId: input.businessId,
@@ -62,6 +89,39 @@ export function plansLedgerOptions(env, scope) {
 export class PlansService {
   constructor(storage, env = {}, options = {}) {
     this.storage = storage; this.env = env; this.options = options;
+  }
+  async alarm() {
+    const scope = await this.storage.get("scope");
+    if (!scope) return;
+    const ledger = new PlansLedger(this.storage, this.env, { ...plansLedgerOptions(this.env, scope), ...this.options, scope });
+    const cursor = await this.storage.get("schedule-alarm-cursor");
+    const entries = await this.storage.list({ prefix: "schedule:", limit: 100, ...(cursor ? { startAfter: cursor } : {}) });
+    const now = this.options.now?.() ?? Date.now();
+    let next = cursor ? await this.storage.get("schedule-alarm-next") ?? Infinity : Infinity;
+    for (const schedule of entries.values()) {
+      if (schedule.status !== "active") continue;
+      if (schedule.nextAt <= now) {
+        try {
+          const result = await ledger.run({ type: "schedule.runDue", walletId: schedule.walletId, id: schedule.id }, schedule.createdBy);
+          next = Math.min(next, Math.max(now + 60_000, result.schedule.nextAt));
+        } catch {
+          // Recheck an active but blocked schedule later; no payment or signature is made.
+          next = Math.min(next, now + 3_600_000);
+        }
+      }
+      else next = Math.min(next, schedule.nextAt);
+    }
+    if (entries.size === 100) {
+      await this.storage.put("schedule-alarm-cursor", [...entries.keys()].at(-1));
+      await this.storage.put("schedule-alarm-next", next);
+      next = Math.min(next, now + 60_000);
+    } else {
+      await this.storage.delete("schedule-alarm-cursor"); await this.storage.delete("schedule-alarm-next");
+    }
+    const newlyScheduled = await this.storage.getAlarm();
+    if (newlyScheduled != null) next = Math.min(next, newlyScheduled);
+    if (Number.isFinite(next)) await this.storage.setAlarm(Math.max(now + 1000, next));
+    else await this.storage.deleteAlarm();
   }
   async fetch(req) {
     try {

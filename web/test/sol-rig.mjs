@@ -58,7 +58,17 @@ const stub = () =>
   });
 export const storage = new Map();
 Object.assign(globalThis, {
-  Node: class {},
+  Node: class {
+    constructor() {
+      this.dataset = {};
+      this.classList = {
+        add: (...names) => { this.className = [...new Set((this.className || "").split(/\s+/).filter(Boolean).concat(names))].join(" "); },
+        remove: (...names) => { this.className = (this.className || "").split(/\s+/).filter((name) => !names.includes(name)).join(" "); },
+        contains: (name) => (this.className || "").split(/\s+/).includes(name),
+      };
+    }
+    replaceChildren(...nodes) { this.kids = []; this.append(...nodes); }
+  },
   document: stub(),
   history: { replaceState() {} },
   requestAnimationFrame: () => 0,

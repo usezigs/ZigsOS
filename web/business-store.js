@@ -1,8 +1,10 @@
 // Business credentials are a separate encrypted record; saving them never rewrites wallet shares.
 import { open as openVault, parseVault, seal } from "./vault.js";
 import { PlanError } from "./wallet-plan-model.js";
+import { signPairMatches } from "./chat.js";
 
 const PROFILE = "zf-business-vault";
+export const BUSINESS_ACCESS_BACKUP_KIND = "zigs-business-access";
 const unavailable = () => new PlanError("business_protection_required",
   "Protect and unlock this browser with a passkey before managing a business.", 401);
 function requireProtection(vault, isCurrent) {
@@ -40,6 +42,17 @@ export async function updateBusinessProfile(vault, change, { storage = localStor
     if (JSON.stringify(checked) !== JSON.stringify(after)) throw new PlanError("business_save_failed", "The business profile could not be checked after saving.", 503);
     return checked;
   });
+}
+export async function restoreBusinessProfile(vault, backup, options = {}) {
+  if (!validProfile(backup) || backup.businesses.some((entry) => !/^[a-f0-9]{32}$/.test(entry?.id || ""))
+    || !await signPairMatches(backup.identity.signSk, backup.identity.signPk)) {
+    throw new PlanError("invalid_business_backup", "This file does not contain a matching Business identity.");
+  }
+  return updateBusinessProfile(vault, (current) => {
+    if (current && current.identity.signPk !== backup.identity.signPk) throw new PlanError("business_identity_conflict",
+      "This browser already holds another Business identity. Its protected copy was kept. Restore in another protected browser profile.", 409);
+    return { version: 1, identity: backup.identity, businesses: [...new Set([...(current?.businesses || []), ...backup.businesses].map((entry) => entry.id))].map((id) => ({ id })) };
+  }, options);
 }
 
 let database;

@@ -1,0 +1,154 @@
+// Synthetic renderer + real signed PlansService contract. No outside network or funds.
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { resolve } from "node:path";
+import { launchTestBrowser } from "./browser-test.mjs";
+import { overviewFixture, OVERVIEW_ORIGIN, settleOverview } from "./overview-redesign-fixture.mjs";
+import { PlansService } from "../../cf/src/plans.js";
+import { MemoryStorage } from "../../cf/test/plans-fixture.mjs";
+import { WALLET_PERMISSIONS } from "../../web/wallet-plan-model.js";
+import { walletPlansReviewEvidence } from "./wallet-plans-review-evidence.mjs";
+
+const output = resolve(".impeccable/review/wallet-plans"); mkdirSync(output, { recursive: true });
+const stores = new Map(), errors = [], requests = [];
+const getStore = (scope) => { if (!stores.has(scope)) stores.set(scope, new MemoryStorage()); return stores.get(scope); };
+const fixtureWallet = "ab".repeat(10);
+const browser = await launchTestBrowser();
+try {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1080 }, reducedMotion: "reduce", deviceScaleFactor: 1 });
+  const page = await context.newPage();
+  const capture = async (name) => {
+    await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
+    await settleOverview(page);
+    await page.screenshot({ path: resolve(output, name), fullPage: true, animations: "disabled" });
+  };
+  page.on("pageerror", (error) => errors.push(error.message));
+  await overviewFixture(context, page);
+  await context.route("**/api/**", async (route) => {
+    const original = route.request(), url = new URL(original.url()); requests.push(url.pathname);
+    const scope = /^\/api\/business\/([a-f0-9]{32})/.exec(url.pathname)?.[1] || "campaign";
+    const storage = getStore(scope), headers = new Headers(original.headers()); headers.set("x-zigs-plans-scope", scope);
+    const body = original.postData(), command = body ? JSON.parse(body) : null;
+    const service = new PlansService(storage, {}, {
+      readBalances: async () => ({ ZEC: { status: "current", amountAtomic: "800000000", asOf: Date.now() }, SOL: { status: "unavailable" } }),
+      readSettlement: async ({ items }) => ({ items: items.map((item, index) => ({ intentId: item.intentId,
+        status: index < 2 ? "settled" : "failed-final", settlementId: index < 2 ? "synthetic-settlement-" + (index + 1) : null,
+        settledAt: index < 2 ? Date.now() : null, networkFeeAtomic: "1000", providerFeeAtomic: "0", zigsFeeAtomic: "0" })) }),
+    });
+    const result = await service.fetch(new Request(original.url(), { method: original.method(), headers, ...(body ? { body } : {}) }));
+    if (result.ok && command?.type === "business.create") {
+      // Explicit synthetic active business fixture; this does not simulate a payment verifier.
+      const business = await storage.get("business");
+      business.subscription = { status: "active", periodEnd: Date.now() + 86400000 };
+      business.wallets[fixtureWallet] = { id: fixtureWallet, label: "Everyday wallet", status: "attached",
+        plan: { kind: "business", businessId: scope, revision: 1 } };
+      await storage.put("business", business);
+      const actor = headers.get("x-zigs-business-key"), memberEntries = await storage.list({ prefix: "member:" });
+      const member = [...memberEntries.values()][0];
+      member.wallets[fixtureWallet] = [...WALLET_PERMISSIONS.admin]; await storage.put("member:" + member.id, member);
+    }
+    return route.fulfill({ status: result.status, headers: Object.fromEntries(result.headers), body: await result.text() });
+  });
+  await page.evaluate(async () => {
+    document.documentElement.dataset.walletPlans = "1";
+    document.documentElement.dataset.theme = "dark";
+    const fake = { create: async () => ({ rawId: new Uint8Array(16).fill(1), getClientExtensionResults: () => ({ prf: { enabled: true } }) }),
+      get: async () => ({ getClientExtensionResults: () => ({ prf: { results: { first: new Uint8Array(32).fill(7) } } }) }) };
+    Object.defineProperty(navigator, "credentials", { configurable: true, value: fake });
+    await (await import("/app-keystore.js")).lockWithPasskey();
+    document.getElementById("banner").hidden = true;
+    (await import("/app-loop.js")).draw();
+  });
+  await page.getByText("Upgrade to Business wallet", { exact: true }).click();
+  await page.getByRole("heading", { name: "Upgrade Everyday wallet" }).waitFor();
+  await settleOverview(page);
+  await capture("upgrade-dark-1440.png");
+  await page.setViewportSize({ width: 390, height: 1080 });
+  await capture("upgrade-dark-390-top.png");
+  await page.getByRole("button", { name: "Back to wallet", exact: true }).scrollIntoViewIfNeeded();
+  await capture("upgrade-dark-390-bottom.png");
+  await page.setViewportSize({ width: 1440, height: 1080 });
+  await page.getByRole("button", { name: "Back to wallet", exact: true }).click();
+  await page.waitForFunction(() => document.activeElement?.id === "wallet-plan-upgrade");
+  assert.equal(await page.locator('[data-plan-locked="Enterprise"] a,[data-plan-locked="Enterprise"] button').count(), 0);
+  assert.equal(await page.locator('[data-plan-locked="Enterprise"]').count(), 6);
+  await page.evaluate(async () => {
+    const { state, ui } = await import("/app-state.js"); state.g = null; state.gid = null;
+    ui.create = true; ui.createStep = 0; ui.createDraft = { name: "Example wallet", n: 3, t: 2, label: "Device" };
+    (await import("/app-loop.js")).draw();
+  });
+  await page.getByRole("radio", { name: /Individual wallet/ }).check();
+  for (const theme of ["light", "dark"]) for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 1080 });
+    await page.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, theme);
+    await settleOverview(page);
+    await capture(`setup-${theme}-${width}.png`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, "setup has no horizontal overflow");
+  }
+  await page.getByRole("radio", { name: /Business wallet/ }).check();
+  assert.equal(await page.getByRole("radio", { name: /Business wallet/ }).isChecked(), true);
+  await page.evaluate(async () => {
+    const { state, ui } = await import("/app-state.js"); ui.create = false;
+    const bridge = await import("/app-plan-state.js");
+    await bridge.createBusinessProfile("Example treasury");
+    const snapshot = Object.values(bridge.planState.snapshots)[0];
+    bridge.planState.selectedBusiness = snapshot.business.id; bridge.planState.businessWalletId = snapshot.wallets[0].id;
+    ui.tab = "treasury"; (await import("/app-loop.js")).draw();
+  });
+  await page.getByRole("heading", { name: "Available balances", exact: true }).waitFor();
+  await page.evaluate(() => { document.getElementById("side-nav").scrollTop = 0; });
+  for (const theme of ["light", "dark"]) for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 1080 });
+    await page.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, theme);
+    await settleOverview(page); await capture(`treasury-${theme}-${width}.png`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, "treasury has no horizontal overflow");
+  }
+  await page.setViewportSize({ width: 1440, height: 1080 });
+  for (const tab of ["team", "business-recipients", "payouts", "payroll", "expenses", "accounting", "support"]) {
+    await page.evaluate(async (tab) => { (await import("/app-plan-navigation.js")).openBusinessTab(tab); }, tab);
+    await page.locator("#panel-" + tab).waitFor();
+    await page.waitForFunction(() => !document.body.textContent.includes("Checking current permissions and records…"));
+    assert.equal(await page.getByRole("heading", { name: "Permission required", exact: true }).count(), 0, tab + " accessible to assigned admin");
+    await capture(`${tab}-dark-1440.png`);
+    for (const [theme, width] of [["dark", 390], ["light", 320]]) {
+      await page.setViewportSize({ width, height: 1080 });
+      await page.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, theme);
+      await settleOverview(page);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, tab + " has no mobile overflow");
+      await capture(`${tab}-${theme}-${width}.png`);
+    }
+    await page.setViewportSize({ width: 1440, height: 1080 });
+    await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
+  }
+  await page.getByLabel("Message", { exact: true }).fill("Please review this pending wallet operation.");
+  await page.getByText("I reviewed the message and selected context", { exact: true }).click();
+  await page.getByRole("button", { name: "Send support request", exact: true }).click();
+  await page.getByText(/Support request received/).waitFor();
+  await page.evaluate(async () => { (await import("/app-plan-navigation.js")).openBusinessTab("payouts"); });
+  await page.getByRole("heading", { name: "Prepare a batch", exact: true }).waitFor();
+  await page.getByLabel("Batch name", { exact: true }).fill("Example supplier batch");
+  const csv = "label,asset,route,address,amount,recipientId\n" + [1, 2, 3].map((n) => `Example recipient ${n},ZEC,zec-shielded,u1${String(n).repeat(70)},0.${n},`).join("\n");
+  await page.getByLabel("CSV content (optional)").fill(csv);
+  await page.getByRole("button", { name: "Validate CSV into rows", exact: true }).click();
+  await page.getByRole("group", { name: "Recipient 3", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Save payout draft", exact: true }).click();
+  await page.getByRole("button", { name: "Refresh and review current terms", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Refresh and review current terms", exact: true }).click();
+  await page.getByRole("button", { name: "Request wallet approvals", exact: true }).click();
+  await page.getByRole("button", { name: "Check verified settlement", exact: true }).click();
+  await page.getByText("Settlement: synthetic-settlement-2", { exact: true }).waitFor();
+  for (const [theme, width] of [["dark", 1440], ["dark", 390], ["light", 320]]) {
+    await page.setViewportSize({ width, height: 1080 }); await page.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, theme);
+    await settleOverview(page); await capture(`partial-payout-${theme}-${width}.png`);
+  }
+  await page.getByRole("button", { name: "Review failed items only", exact: true }).click();
+  await page.getByRole("heading", { name: "Example supplier batch · retry", exact: true }).waitFor();
+  assert.equal(await page.locator(".business-payout-detail .business-record-detail").count(), 1);
+  assert.equal(await page.locator(".business-payout-detail").getByText("Example recipient 3", { exact: true }).count(), 1);
+  const supplemental = await walletPlansReviewEvidence({ page, context, stores, output, walletId: fixtureWallet });
+  assert.ok(!requests.some((path) => /enterprise|bank|cards|kyb/.test(path)));
+  assert.deepEqual(errors, [], "no uncaught page errors");
+  console.log(JSON.stringify({ passed: true, captures: 39 + supplemental, signed_api: true, focus_restored: true,
+    per_wallet_grants_preserved: true, row_validation_focus: true, partial_retry: true, external_network: false, real_payments: false }));
+  await context.close();
+} finally { await browser.close(); }

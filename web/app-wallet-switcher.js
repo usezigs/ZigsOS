@@ -2,6 +2,7 @@
 import { icon } from "./app-icons.js";
 import { el, netBadge, ruleText } from "./app-dom.js";
 import { walletMark } from "./app-wallet-art.js";
+import { effectiveWalletPlan, plansFeatureEnabled } from "./app-plan-state.js";
 
 const OPEN = ".wallet-picker[open]";
 const bound = new WeakSet();
@@ -87,7 +88,8 @@ export function walletSwitcher(wallets, current, pick) {
   const picker = el("details", { class: "wallet-picker", "data-key": "wallet-picker-" + current.id });
   const summary = el("summary", { class: "wallet-picker-trigger", "aria-label": "Switch wallet",
     "aria-haspopup": "menu", "aria-describedby": "wallet-switch-name", "data-key": "wallet-switch-trigger" },
-  walletMark(current, 32), el("span", { class: "wallet-picker-name", id: "wallet-switch-name" }, current.name),
+  walletMark(current, 32), el("span", { class: "wallet-picker-name", id: "wallet-switch-name" }, current.name,
+    plansFeatureEnabled() ? el("span", { class: "wallet-plan-type" }, effectiveWalletPlan(current).label) : null),
   el("span", { class: "wallet-picker-chevron", "aria-hidden": "true" }, icon("chevronDown")));
   summary.addEventListener("click", () => {
     incoming(picker);
@@ -109,6 +111,7 @@ export function walletSwitcher(wallets, current, pick) {
         if (!selected) pick(wallet.id);
       } }, walletMark(wallet, 32), el("span", { class: "wallet-picker-copy" },
     el("span", { class: "wallet-picker-title" }, wallet.name),
+    plansFeatureEnabled() ? el("span", { class: "wallet-plan-type" }, effectiveWalletPlan(wallet).label) : null,
     el("span", { class: "wallet-picker-meta" }, netBadge(wallet),
       el("span", { title: rule === "Approval rule unavailable" ? null : ruleText(wallet.t, wallet.n) }, rule))),
     selected ? el("span", { class: "wallet-picker-selected" },

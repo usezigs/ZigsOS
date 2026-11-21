@@ -807,7 +807,7 @@ try {
   const swapTitle = walk(root, (n) => n.tag === 'h1');
   assert.deepEqual(swapTitle.map((n) => [n.id, text(n)]),
     [[root.getAttribute('aria-labelledby'), 'Swap']], 'the h1 Swap names the swap page root');
-  assert.equal(LIVE_TAG, 'Hackathon preview · no funds', 'the live tag says Quotes only');
+  assert.equal(LIVE_TAG, 'Swap preview · no funds', 'the live tag says Quotes only');
   assert.ok(view().includes(LIVE_TAG), 'the swap page carries the live tag');
   assert.doesNotMatch(view(), /Private Swaps?/,
     'the swap page does not claim that the full route is private');
@@ -981,7 +981,7 @@ try {
   assert.match(view(), /Confidential ZEC.*Public SOL/, 'the asset labels explain the active direction');
   assert.equal(tag(), 'Live swap · real funds', 'ZEC to SOL is a live route too');
   await swap.model.update({ to: usdcSol.id });
-  assert.equal(tag(), 'Hackathon preview · no funds', 'a pair with no live swap says Quotes only');
+  assert.equal(tag(), 'Swap preview · no funds', 'a pair with no live swap says Quotes only');
   await swap.model.update({ from: sol.id, to: zec.id, amount: '0.0175' });
   assert.equal(tag(), 'Live swap · real funds', 'SOL to ZEC says Live swap · real funds');
   assert.match(text(root.querySelector('.swap-payout')), /Receive toSavings · Shielded Zcash/,

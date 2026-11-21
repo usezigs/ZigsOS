@@ -6,11 +6,15 @@ import { chats, gkeys, lockedVault, putKey } from "./app-keystore.js";
 import { openGroup, roomKeys } from "./app-groups.js";
 import { joinLinks } from "./app-messages.js";
 import { render } from "./app-loop.js";
+import { followBusinessRoute } from "./app-plan-navigation.js";
+import { routePaymentRequest } from "./app-shared-wallet-tools.js";
+import { routeBusinessInvite } from "./app-business-invite.js";
 
 const MISSING_SECRET = "This link is missing the wallet secret. Ask for the full invite link.";
 export const setHash = (h) => { try { history.replaceState(null, "", h); } catch {} };
 export function adoptInviteKey() {
   if (lockedVault) return;
+  if (location.hash.startsWith("#request/") || location.hash.startsWith("#business")) return;
   const { chat, id, key } = parseHash(location.hash);
   if (chat) adoptChatLink(id, key); else adoptWalletLink(id, key);
 }
@@ -71,6 +75,9 @@ export function openChat(cid) {
 }
 
 export function followHash() {
+  if (routeBusinessInvite()) return;
+  if (routePaymentRequest()) return;
+  if (location.hash.startsWith("#business/")) { void followBusinessRoute(); return; }
   const { chat: isChat, id } = parseHash(location.hash);
   if (isChat) { followChat(id); return; }
   const gid = id || null;

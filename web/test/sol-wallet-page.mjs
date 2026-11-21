@@ -171,7 +171,7 @@ const testnet = await rig.wallet({ name: "Testnet" });
   const parts = networkParts();
   assert.equal(parts.lead, "Solana Devnet");
   assert.equal(parts.identity, "Shared wallet · Solana Devnet");
-  assert.match(parts.sol, /^SOLSolana Devnet/);
+  assert.match(parts.sol, /^Confidential SOLSolana Devnet/);
   assert.ok(parts.sol.includes(SOL_EXPOSURE), "the SOL row says what Devnet shows");
   assert.equal(parts.usdc, "", "unsupported USDC is omitted");
   assert.ok(parts.pickers.includes("Solana Devnet · opens this wallet’s Solana tools"));
@@ -194,7 +194,7 @@ const priv = await rig.wallet({ name: "Private", network: "mainnet" });
   noTestnet(parts, "a private wallet");
   assert.equal(parts.lead, "Solana Mainnet");
   assert.equal(parts.identity, "Shared wallet · Solana Mainnet");
-  assert.match(parts.sol, /^SOLSolana Mainnet/);
+  assert.match(parts.sol, /^Confidential SOLSolana Mainnet/);
   assert.ok(!parts.sol.includes(SOL_EXPOSURE), "not the Devnet exposure");
   for (const line of ["Solana Mainnet hides the amount of a private payment on chain",
     "Add SOL and withdrawals show amounts and addresses."]) {

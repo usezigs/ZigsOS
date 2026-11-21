@@ -46,6 +46,12 @@ import { presentPrivacyStatus } from "./network-privacy-popup.js";
 import { keepPortfolioView, presentPortfolio } from "./app-portfolio.js";
 
 import { closeHowZigsWorks, hasHowZigsWorks, howZigsWorksDialog } from "./app-how-zigs-works.js";
+import { businessWorkspaceView, clearBusinessWorkspace } from "./app-business-workspace.js";
+import { isBusinessTab } from "./app-plan-navigation.js";
+import { closePlanUpgrade, hasPlanUpgrade, planUpgradeDialog } from "./app-plan-upgrade.js";
+import { planState, plansFeatureEnabled } from "./app-plan-state.js";
+import { clearSharedWalletTools, isSharedWalletTab, sharedWalletToolsView } from "./app-shared-wallet-tools.js";
+import { businessInvitationView } from "./app-business-invite.js";
 
 // Each browser advances the steps it can do for its own seats. Steps that
 // need a human decision (approving a spend) wait for a click.
@@ -222,12 +228,17 @@ export const mainView = () => (state.cid || state.contact != null ? chatsWorkspa
 function pageView() {
   try {
     if (lockedVault) {
+      clearSharedWalletTools();
+      clearBusinessWorkspace(); planState.profile = null; planState.profileChecked = false; planState.snapshots = {}; planState.walletPlans = {};
       clearMessagingCostReview();
       clearMessagingPresentation();
       if (hasMessagingTutorial()) closeMessagingTutorial();
       return lockView();
     }
     if (!dbReady) return loadingView();
+    if (plansFeatureEnabled() && ui.tab === "business-invitation") return businessInvitationView();
+    if (plansFeatureEnabled() && isSharedWalletTab(ui.tab)) return sharedWalletToolsView();
+    if (plansFeatureEnabled() && isBusinessTab(ui.tab)) return businessWorkspaceView();
     if (state.cid || state.contact != null) return chatsWorkspace();
     if (ui.tab === "recipients") return recipientsView();
     if (ui.tab === "swap") return swapWorkspace();
@@ -411,6 +422,9 @@ export function saveFormState(app) {
   if (lockedVault) clearMessagingPresentation();
   const values = {};
   for (const i of app.querySelectorAll("input[id], select[id], textarea[id]")) {
+    // Business editors retain values in their scoped form model. Restoring old DOM values
+    // here would overwrite a CSV import or another member's newly loaded permissions.
+    if (i.closest?.(".business-workspace")) continue;
     if (i.type === "file" || !accountViewIsCurrent(i)) continue;
     if (i.id.startsWith("chat-text-")) {
       if (lockedVault) continue;
@@ -504,6 +518,7 @@ const scrim = (close) => el("div", { class: "scrim", onclick: (ev) => {
 // The dialogs, in the order that they take the screen: [is shown, close, build]. `open` is true in
 // an open wallet that has its wallet document. A restore starts in the wallet list.
 const DIALOGS = [
+  [hasPlanUpgrade, closePlanUpgrade, planUpgradeDialog],
   [hasMessagingCostReview, closeMessagingCostReview, messagingCostReviewDialog],
   [hasMessagingTutorial, closeMessagingTutorial, messagingTutorialDialog],
   [() => ui.restore, closeBackup, () => restoreDialog()],

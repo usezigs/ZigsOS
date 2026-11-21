@@ -64,7 +64,8 @@ async function loadWorker() {
   mkdirSync(shared);
   const src = join(ROOT, "cf/src");
   for (const name of readdirSync(src)) copyFileSync(join(src, name), join(dir, name));
-  for (const name of ["near-quote-signature.js", "near-swap-policy.js"]) {
+  for (const name of ["near-quote-signature.js", "near-swap-policy.js", "wallet-plan-model.js",
+    "business-auth.js", "chat.js", "business-operations-model.js", "visibility-model.js"]) {
     copyFileSync(join(ROOT, "web", name), join(shared, name));
   }
   writeFileSync(join(dir, "package.json"), '{"type":"module"}');

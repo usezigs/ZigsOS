@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { aesKey } from "../vault.js";
 import { newBusinessIdentity, signedBusinessRequest, verifyBusinessRequest } from "../business-auth.js";
 import { BusinessClient } from "../business-client.js";
-import { loadBusinessProfile, updateBusinessProfile } from "../business-store.js";
+import { loadBusinessProfile, restoreBusinessProfile, updateBusinessProfile } from "../business-store.js";
 
 const values = new Map(), storage = { getItem: (key) => values.get(key) ?? null,
   setItem: (key, value) => values.set(key, value) };
@@ -20,6 +20,12 @@ await Promise.all(["a".repeat(32), "b".repeat(32)].map((id) =>
   updateBusinessProfile(vault, (value) => ({ ...value, businesses: [...value.businesses, { id }] }), options)));
 assert.equal((await loadBusinessProfile(vault, options)).businesses.length, 2);
 assert.equal((await loadBusinessProfile(vault, options)).identity.signPk, identity.signPk);
+const accessBackup = await loadBusinessProfile(vault, options);
+assert.equal((await restoreBusinessProfile(vault, accessBackup, options)).identity.signPk, identity.signPk);
+const otherIdentity = await newBusinessIdentity(), beforeRestore = values.get("zf-business-vault");
+await assert.rejects(() => restoreBusinessProfile(vault, { ...accessBackup, identity: otherIdentity }, options), (e) => e.code === "business_identity_conflict");
+assert.equal(values.get("zf-business-vault"), beforeRestore);
+await assert.rejects(() => restoreBusinessProfile(vault, { ...accessBackup, identity: { ...identity, signSk: otherIdentity.signSk } }, options), (e) => e.code === "invalid_business_backup");
 await assert.rejects(() => loadBusinessProfile(null, options), (e) => e.code === "business_protection_required");
 await assert.rejects(() => loadBusinessProfile(vault, { ...options, isCurrent: () => false }),
   (e) => e.code === "business_protection_required");

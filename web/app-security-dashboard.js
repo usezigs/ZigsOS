@@ -3,6 +3,7 @@ import { el } from "./app-dom.js";
 import { icon, sculptedIcon } from "./app-icons.js";
 import { deriveSecurityDashboard, recoveryFileStatus, signerRecoveryStatus } from "./security-dashboard-model.js";
 import { SECURITY_DISCLOSURES } from "./security-disclosures.js";
+import { assessLostDevice } from "./recovery-check-model.js";
 
 const CHAIN = { zec: "Zcash", sol: "Solana" };
 const badge = (text, tone = "neutral", attrs = {}) =>
@@ -50,6 +51,7 @@ export function securityDashboard(f, actions, advanced) {
           : "The Zcash wallet can tolerate losing " + (f.n - f.t) + " distinct shares while the remaining " + f.t + " can still approve.") : "Check the wallet’s configuration before relying on its recovery arrangement."),
         paragraph("Viewing access is separate from spending authority. Devices with viewing access can see this wallet’s balances and history."))),
     recoveryAccess(f, m, actions, advanced),
+    lostDeviceCheck(f, actions),
     el("details", { class: "security-explainer", id: "security-disclosures" },
       el("summary", {}, "Security model and disclosures"),
       SECURITY_DISCLOSURES.map(([title, copy]) => el("div", {},
@@ -58,6 +60,24 @@ export function securityDashboard(f, actions, advanced) {
     el("div", { class: "security-browser-link" }, icon("lock"),
       paragraph("Browser protection is managed in Settings. A passkey unlocks local data; it does not replace a recovery file."),
       button("Browser access", actions.settings, { class: "btn ghost sm" })));
+}
+
+function lostDeviceCheck(f, actions) {
+  if (!f.formed || f.rosterKnown === false) return null;
+  const selected = new Set(), result = el("div", { role: "status", "aria-live": "polite" });
+  const draw = () => {
+    const check = assessLostDevice({ threshold: f.t, deviceCount: f.n, lostIds: [...selected],
+      devices: f.signers.map((signer) => ({ id: signer.id, available: signer.joined,
+        verified: !signer.rosterUnknown, checkedBackup: signer.zec?.checked === true,
+        reportedBackup: signer.zec?.reported === true })) });
+    result.replaceChildren(el("h4", {}, check.heading), paragraph(check.message), paragraph(check.caveat, "small muted"),
+      paragraph(`${check.available} selected devices remain; ${check.threshold} approvals are required.`, "small"),
+      check.canOfferExistingProcedure ? button("Open existing recovery procedure", () => reveal("security-restore")) : button("Restore a share from its file", actions.restore));
+  }; draw();
+  return el("details", { class: "security-explainer" }, el("summary", {}, "Check recovery after losing a device"),
+    paragraph("Select lost or unavailable devices. This read-only check changes no keys, devices, or approval rule."),
+    el("fieldset", { class: "business-checks" }, el("legend", {}, "Lost or unavailable"), f.signers.map((signer) => el("label", {},
+      el("input", { type: "checkbox", onchange: (event) => { if (event.target.checked) selected.add(String(signer.id)); else selected.delete(String(signer.id)); draw(); } }), signer.label))), result);
 }
 
 function securityOverview(f, m, primary) {

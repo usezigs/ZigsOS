@@ -25,6 +25,8 @@ import { solReady, solRestore } from "./app-sol.js";
 import { heldApprovals } from "./app-payments.js";
 import { checkBackupPayload, checkSavedBackup } from "./backup-check.js";
 import { markBackupChecked, reportBackupSaved } from "./app-guided-setup.js";
+import { restoreBusinessAccess } from "./app-business-backup.js";
+import { BUSINESS_ACCESS_BACKUP_KIND } from "./business-store.js";
 
 const SOL_BACKUP_KIND = "zigs-sol-backup";
 
@@ -409,7 +411,7 @@ export function restoredFor(b, held) {
 
 // The files that are no key share of a seat. A Map, because the kind comes from a file: a plain
 // object would answer for "constructor".
-const OTHER_BACKUPS = new Map([[PERSONAL_KIND, restoreAccount], [SOL_BACKUP_KIND, solRestore]]);
+const OTHER_BACKUPS = new Map([[PERSONAL_KIND, restoreAccount], [SOL_BACKUP_KIND, solRestore], [BUSINESS_ACCESS_BACKUP_KIND, restoreBusinessAccess]]);
 
 // Stores the key share of a backup, from the fields that restoredFields allows. `encrypted` says
 // the file was sealed: only then does the seat count as backed up, and only when the backup fits

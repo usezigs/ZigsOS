@@ -18,7 +18,7 @@ import { SWAP_ASSETS, SWAP_FINAL, SWAP_SLIPPAGES, SwapPreviewModel, swapAsset,
 import { swapPrivacyProblem } from './swap-preview-model.js';
 import { nearRouteLabel } from './near-swap-policy.js';
 
-export const LIVE_TAG = 'Hackathon preview · no funds';
+export const LIVE_TAG = 'Swap preview · no funds';
 // The tag of a live route (SOL to ZEC or ZEC to SOL on a server with NEAR_LIVE): the funds are
 // real.
 export const SWAP_TAG = 'Live swap · real funds';
@@ -265,7 +265,7 @@ export function createSwapPreview(context = {}, provider = new NearIntentsSwapPr
   const executionHelp = text('swap-caption', '');
   executionHelp.id = 'swap-execution-help'; executionHelp.setAttribute('role', 'status');
   const executionChoices = [
-    ['preview', 'Hackathon preview', 'Demo - Pending NEAR API key', 'activity'],
+    ['preview', 'Swap preview', 'Explore the flow without moving funds', 'activity'],
     ['public', 'Standard mainnet', 'NEAR Intents - Not Confidential', 'swap'],
     ['basic', 'Confidential mainnet', 'Provider access required', 'security'],
   ].map(([value, label, caption, art]) => el('label', {
@@ -681,7 +681,7 @@ export function createSwapPreview(context = {}, provider = new NearIntentsSwapPr
       detail('Estimated receive', swapDecimal(q.amountOut, to) + ' ' + to.symbol + ' · ' + to.network),
       ...quoteRows(q, from, to),
       detail('Maximum slippage', s.slippageBps / 100 + '%'),
-      detail('Mode', 'Hackathon preview · no execution'),
+      detail('Mode', 'Swap preview · no execution'),
       detail('Quote', quoteLabel(q)
         + (q.quotedAt ? ' · ' + q.quotedAt.slice(11, 19) + ' UTC' : '')),
       detail('Recipient', (s.destination ? 'Example destination' : 'None chosen') + ' · Demo'),

@@ -5,18 +5,18 @@ import {
 import { docFields } from "./signed.js";
 import { canSign, newSignKey, signMsg } from "./chat.js";
 import { log, raw, showBanner, state } from "./app-state.js";
-import { isStr, J, randomHex32, S } from "./app-kit.js";
+import { exclusive, isStr, J, randomHex32, S } from "./app-kit.js";
 import { Z } from "./app-engine.js";
 import {
   gkeys, LOCKED_ELSEWHERE, lockedElsewhere, memoryOnly, mySeatSecrets, persist, putKey, putSec,
-  sec, secrets,
+  sec, secrets, takeStored,
 } from "./app-keystore.js";
 import { allR1, allSeated, isCreator, keysAgree, localSeats, r2For, seatIds } from "./app-seats.js";
 import { netName, netOf, NETWORKS, serverHeight } from "./app-chain.js";
 import {
   canWriteAs, NO_SIGNING_SEAT, partNow, signedByMe, signedDoc, signedMode,
 } from "./app-filter.js";
-import { me, openGroup, sdb, user } from "./app-groups.js";
+import { db, me, openGroup, sdb, user } from "./app-groups.js";
 import { ensureSignKey } from "./app-messages.js";
 import { once, react } from "./app-loop.js";
 
@@ -428,10 +428,26 @@ async function round3V2(i) {
 // One wallet at a time: a second call while one runs makes nothing, and says why.
 const STILL_CREATING = "Zigs is still creating a wallet. Wait for it, or reload the page.";
 let creating = false;
-export async function createGroup(name, n, t, from = null, network = "testnet") {
+export async function createGroup(name, n, t, from = null, network = "testnet", intent = null) {
   if (creating) throw new Error(STILL_CREATING);
   creating = true;
-  try { return await makeGroup(name, n, t, from, network); } finally { creating = false; }
+  try {
+    if (!intent) return await makeGroup(name, n, t, from, network);
+    if (!/^[a-f0-9]{20}$/.test(intent.id || "") || from) throw new Error("The wallet creation reference is invalid.");
+    if (!globalThis.navigator?.locks) throw new Error("Resumable wallet setup needs a browser with Web Locks support. No wallet was created.");
+    return await exclusive("creation:" + intent.id, async () => {
+      await exclusive("secrets", takeStored);
+      // Read the raw existence bit as encrypted reads conceal undecryptable documents.
+      const raw = await db.doc("groups/" + intent.id).get();
+      if (raw.exists) {
+        if (!gkeys[intent.id]) throw new Error("This wallet already exists. Restore its saved device; do not create or pay again.");
+        const saved = await sdb.doc("groups/" + intent.id).get(), data = saved.data();
+        if (!saved.exists || data.n !== n || data.t !== t || data.network !== network) throw new Error("The saved wallet setup differs. Resume its original approval rule and network.");
+        openGroup(intent.id); return intent.id;
+      }
+      return makeGroup(name, n, t, from, network, intent.id);
+    });
+  } finally { creating = false; }
 }
 const WALLET_UNSAVED = "This device could not save the key of the wallet, so Zigs did not "
   + "create it. Free storage and try again.";
@@ -449,13 +465,15 @@ async function saveWalletKey(gid, key) {
 }
 // `from` is the wallet this one replaces. The old wallet gets only the new id, never its key:
 // devices left out of the new wallet must not get its viewing key.
-async function makeGroup(name, n, t, from, network) {
+async function makeGroup(name, n, t, from, network, reservedId = null) {
   // Signed writes need a signing key for every seat, so check before anything is made.
   if (!(await canSign())) throw new Error(NO_SIGNING_SEAT);
-  const ref = sdb.collection("groups").doc();
-  const key = new Uint8Array(32); crypto.getRandomValues(key);
-  const b64 = btoa(String.fromCharCode(...key)).replace(/\+/g, "-").replace(/\//g, "_");
-  await saveWalletKey(ref.id, b64.replace(/=+$/, ""));
+  const ref = reservedId ? sdb.collection("groups").doc(reservedId) : sdb.collection("groups").doc();
+  if (!gkeys[ref.id]) {
+    const key = new Uint8Array(32); crypto.getRandomValues(key);
+    const b64 = btoa(String.fromCharCode(...key)).replace(/\+/g, "-").replace(/\//g, "_");
+    await saveWalletKey(ref.id, b64.replace(/=+$/, ""));
+  }
   await ref.set({
     name, n, t, network, version: 3, createdBy: me, createdAt: Date.now(),
     movedFrom: from || undefined,

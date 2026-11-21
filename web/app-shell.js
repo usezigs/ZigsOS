@@ -46,6 +46,9 @@ import { walletMark } from "./app-wallet-art.js";
 import { sidebarIcon } from "./sidebar-icons.js";
 import { labsSettings, networkPrivacySettings } from "./app-network-privacy.js";
 import { openHowZigsWorks } from "./app-how-zigs-works.js";
+import { effectiveWalletPlan, finalizePlanCreation, plansFeatureEnabled, preparePlanCreation, resumePlanCreation, warmBusinessProfile } from "./app-plan-state.js";
+import { businessNavigation, isBusinessTab } from "./app-plan-navigation.js";
+import { walletPlanReview, walletTypeChoices } from "./app-plans-setup.js";
 
 /**
  * Why a button is off (S1): `attrs` go on the button, `note` goes next to it. `more` has the
@@ -63,10 +66,12 @@ const PASSKEY_REQUIRED = "Protect this browser with a passkey, or choose Skip fo
   + "unprotected storage if it is available, before creating or joining a signing device.";
 
 export function renderSide() {
+  warmBusinessProfile();
   const nav = document.getElementById("side-nav");
   const pending = state.groups.reduce((n, g) => n + toApprove(g.id).length + solPending(g.id), 0);
   const sections = [
     ["overview", "Overview"],
+    ...(plansFeatureEnabled() ? [["manual-batch", "Manual batch"], ["requests", "Requests"]] : []),
     ["swap", "Swap"],
     ["approvals", "Approvals", countBadge(pending, "to approve across wallets", "attn")],
     ["activity", "Activity"], ["recipients", "Address book"],
@@ -75,15 +80,16 @@ export function renderSide() {
     ["recovery", "Security"],
     ["settings", "Settings"],
   ];
-  const selected = ["recipients", "swap", "settings", "chats", "approvals", "recovery"].includes(ui.tab) ? ui.tab
+  const selected = isBusinessTab(ui.tab) ? ui.tab : ["recipients", "swap", "settings", "chats", "approvals", "recovery"].includes(ui.tab) ? ui.tab
     : state.cid || state.contact != null || ui.tab === "messages" ? "chats"
     : ui.tab === "members" ? "recovery"
     : ui.tab === "solana" ? "overview" : ui.tab;
   nav.replaceChildren(
     el("span", { class: "sidebar-active-marker", "aria-hidden": "true", hidden: true }),
-    sectionGroup("money", "Money", ["overview", "swap", "approvals", "activity"], sections, selected),
-    sectionGroup("contacts", "Contacts", ["recipients", "chats"], sections, selected),
-    sectionGroup("care", "Wallet care", ["recovery", "settings"], sections, selected),
+    ...(plansFeatureEnabled() ? [sectionGroup("wallet", "Wallet", sections.map(([key]) => key), sections, selected), ...businessNavigation()]
+      : [sectionGroup("money", "Money", ["overview", "swap", "approvals", "activity"], sections, selected),
+        sectionGroup("contacts", "Contacts", ["recipients", "chats"], sections, selected),
+        sectionGroup("care", "Wallet care", ["recovery", "settings"], sections, selected)]),
     el("div", { class: "side-head" }, el("span", { class: "label" }, "Wallets"),
       el("button", { class: "icon-btn", type: "button", title: "New wallet", "aria-label": "New wallet", onclick: () => { ui.tab = "overview"; newWallet(); } }, sidebarIcon("plus"))),
     ...testWalletEntry("sidebar"),
@@ -106,6 +112,7 @@ function lockPage(on) {
 }
 
 const SECTION_ICONS = {
+  "manual-batch": "activity", requests: "wallet",
   overview: "home", approvals: "approvals", activity: "activity", messages: "chat",
   members: "devices", recovery: "security",
   settings: "settings", solana: "sol", recipients: "addressBook", swap: "swap", chats: "chat",
@@ -215,6 +222,7 @@ function sideItem(g) {
     },
   }, el("span", { class: "sidebar-wallet-symbol", "aria-hidden": "true" }, sidebarIcon("wallet"), walletMark(g, 32)),
   el("span", { class: "side-label" }, el("span", { class: "side-name" }, g.name),
+    plansFeatureEnabled() ? el("span", { class: "wallet-plan-type" }, effectiveWalletPlan(g).label) : null,
     el("span", { class: "side-network" }, "Zcash " + netOf(g).label), rule,
     g.movedTo ? el("span", { class: "side-meta" }, moveWord(g)) : null),
   el("span", { class: "side-tail" }, unreadChip(u), count));
@@ -424,7 +432,8 @@ export function lobby() {
       title: "Select a wallet to open its Messages", onclick: () => { ui.tab = "chats"; render(); } }, "Open Messages"))] : [];
   return el("div", { class: "page lobby-page lobby-home" + (listed ? "" : " lobby-empty"),
     "data-key": "home-page", tabindex: "-1" }, ...joins,
-    welcome(offOf({ db: !!db }, "why-create"), restoreBtn("btn ghost")), restoreInput);
+    welcome(offOf({ db: !!db }, "why-create"), restoreBtn("btn ghost")), restoreInput,
+    plansFeatureEnabled() ? el("button", { class: "btn ghost", type: "button", onclick: act(resumePlanCreation) }, "Resume unfinished wallet setup") : null);
 }
 
 // A contact link waits here until the person clicks Join. The link is kept after a failure.
@@ -846,8 +855,12 @@ async function submitWallet({ name, n, t, description = "" }, from) {
   checkRule(n, t);
   const network = from ? from.network || "testnet" : ui.net;
   const plan = chainPlan(from, network);
+  const commercial = from ? null : await preparePlanCreation({ name, n, t, description,
+    label: ui.createDraft?.label || "" });
   endCreate();
-  const gid = await createGroup(name, n, t, from && from.id, network);
+  const gid = await createGroup(name, n, t, from && from.id, network,
+    commercial ? { id: commercial.walletId } : null);
+  await finalizePlanCreation(gid, commercial);
   if (!from && description) {
     try { setWalletDescription(gid, description); } catch (e) { showBanner("bad", e.message); }
   }
@@ -904,6 +917,7 @@ function nextStep(ev) {
   ev.preventDefault();
   try {
     requireSetupProtection();
+    if (plansFeatureEnabled() && ui.walletPlanKind === "business" && !passkeyProtected()) throw new Error("Protect this browser with a passkey before continuing Business setup.");
     TAKE[ui.createStep]();
   } catch (e) { ui.createError = e.shown ? null : e.message; render(); return; }
   goStep(ui.createStep + 1);
@@ -929,12 +943,13 @@ const backClick = (s) => (ev) => { if (freshClick(ev)) goStep(s - 1); };
 const step = (i, ...kids) => el("section", { class: "guide-step", hidden: ui.createStep !== i,
   "aria-labelledby": "create-step-" + i },
 el("h3", { id: "create-step-" + i, tabindex: "-1", "data-key": "create-step-" + i,
-  "data-first-focus": i === 0 && ui.createStep === 0 && !passkeyProtected() }, STEPS[i]),
+  "data-first-focus": i === 0 && ui.createStep === 0 && !passkeyProtected() }, i === 0 && plansFeatureEnabled() ? "Choose your wallet type" : STEPS[i]),
 i < 3 ? null
   : securityExplanation(["passkey", "threshold", "device", "review"][i]),
 ...kids, i === ui.createStep ? stepError() : null,
 i === ui.createStep ? stepActions() : null);
 const introStep = () => step(0,
+  walletTypeChoices(),
   el("div", { class: "setup-protection-layout" },
     skipProtectionAsk === "create-first" ? null : el("div", { class: "setup-protection-intro" },
       passkeyIllustration(protectionPending ? "pending" : passkeyProtected() ? "verified" : "unprotected")),
@@ -973,6 +988,7 @@ function reviewStep() {
   const row = (k, v) => [el("dt", {}, k), el("dd", {}, v)];
   const full = d.t === d.n;
   return step(3,
+    walletPlanReview(),
     el("div", { class: "setup-review-columns" },
       el("section", { class: "setup-review-details" },
         el("section", { class: "setup-review-devices surface-quiet", "aria-label": "Proposed participating devices" },
@@ -1010,7 +1026,7 @@ function stepActions() {
   const s = ui.createStep, last = s === STEPS.length - 1;
   if (s === 0 && (skipProtectionAsk === "create-first" || !setupProtectionReady())) return null;
   const off = offOf({ db: !!db, newSigner: true }, "why-create-submit");
-  const entryReady = setupProtectionReady();
+  const entryReady = setupProtectionReady() && (!plansFeatureEnabled() || ui.walletPlanKind !== "business" || passkeyProtected());
   return el("div", { class: "dialog-actions setup-plan-actions" },
     s > 0 ? el("button", { class: "btn", type: "button", onclick: backClick(s) }, "Back") : null,
     el("button", { class: "btn primary", type: "submit", "data-key": "create-continue",

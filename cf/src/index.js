@@ -549,6 +549,12 @@ async function route(req, env, ctx) {
   if (url.pathname.startsWith("/lwd/")) return lwd(req, env, url);
   if (url.pathname === "/zns") return zns(req, ctx);
   const nearPost = NEAR_POSTS.get(url.pathname);
+  // Plan pricing must never be advertised as charged while its execution adapter is absent.
+  // Quote previews and ordinary custody/transfer routes remain independently available.
+  if (nearPost && url.pathname !== "/near/quote" && env.PLANS_ENABLED === "1") {
+    return Response.json({ error: "Plan fee collection is not yet configured for this route. Quote previews remain available." },
+      { status: 503, headers: { "cache-control": "no-store" } });
+  }
   if (nearPost) return nearPost(req, env, { key: clientKey(req), readBody: smallBody });
   if (url.pathname === "/near/status") return nearStatus(req, env, url, { key: clientKey(req) });
   if (url.pathname === "/" || url.pathname === "/index.html") {
@@ -600,6 +606,7 @@ const fail = (code, message) => Object.assign(new Error(message), { code });
 export class WalletPlans extends DurableObject {
   constructor(ctx, env) { super(ctx, env); this.service = new PlansService(ctx.storage, env); }
   fetch(req) { return this.service.fetch(req); }
+  alarm() { return this.service.alarm(); }
   bindWalletAssignment(input) { return bindWalletAssignment(this.ctx.storage, input); }
 }
 

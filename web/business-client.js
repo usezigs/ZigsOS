@@ -2,7 +2,7 @@ import { signedBusinessRequest } from "./business-auth.js";
 import { PlanError, promotionStatus } from "./wallet-plan-model.js";
 
 export class BusinessClient {
-  constructor({ origin, identity, fetch: request = globalThis.fetch, onDenied = () => {} }) {
+  constructor({ origin, identity, fetch: request = globalThis.fetch.bind(globalThis), onDenied = () => {} }) {
     this.origin = new URL(origin).origin; this.identity = identity; this.request = request; this.onDenied = onDenied;
   }
   async response(req) {

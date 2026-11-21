@@ -35,7 +35,7 @@ const json = (value, status = 200) => () => Response.json(value, { status });
 class Rec extends Node {
   constructor() {
     super();
-    Object.assign(this, { kids: [], style: {}, attrs: {} });
+    Object.assign(this, { kids: [], style: {}, attrs: {}, dataset: {} });
   }
   setAttribute(k, v) {
     this.attrs[k] = v;

@@ -9,6 +9,10 @@ import { banner, showBanner, state, ui } from "./app-state.js";
 import { fmtZec } from "./app-kit.js";
 import { Z } from "./app-engine.js";
 import { gkeys } from "./app-keystore.js";
+import { authorizeBusinessNativePayment } from "./app-business-signing.js";
+import { effectiveWalletPlan } from "./app-plan-state.js";
+import { routeVisibilityPanel } from "./app-shared-wallet-tools.js";
+import { requestProposalId } from "./payment-request-model.js";
 import { DRAFT_MS, draftLive, draftOf, emptyForm, reviewFresh } from "./payment-model.js";
 import { addrHidden, curChain, curNet, netName } from "./app-chain.js";
 import {
@@ -587,12 +591,12 @@ export function dropReview() {
 /** Closes Send and drops its review: a review never comes back after its dialog closed. */
 export function endSend() {
   dropReview();
-  Object.assign(ui, { send: false, draftFailed: false });
+  Object.assign(ui, { send: false, draftFailed: false, businessPayment: null, requestPayment: null });
 }
 /** Opens Send with `fields`: a new run, so no review of an earlier Send comes back. */
 export function openSend(fields) {
   dropReview();
-  Object.assign(ui, { ...fields, send: true });
+  Object.assign(ui, { businessPayment: null, requestPayment: null, ...fields, send: true });
 }
 /**
  * Builds the transaction of the form and opens its review, unless Send closed or opened again
@@ -601,7 +605,10 @@ export function openSend(fields) {
  */
 export async function openReview(payees, note, run = sendRun) {
   const own = !ui.sendFor, prep = await prepareSpend(payees, ui.priority);
-  if (run === sendRun) ui.sendReview = { prep, note, own };
+  if (run === sendRun) ui.sendReview = { prep, note, own,
+    planRevision: JSON.stringify(effectiveWalletPlan(state.g)),
+    requestContext: ui.requestPayment ? { ...ui.requestPayment } : null,
+    businessContext: ui.businessPayment ? { ...ui.businessPayment } : null };
 }
 const closeSend = () => { endSend(); render(); };
 const closeX = () => el("button", {
@@ -810,6 +817,7 @@ function reviewDialog() {
     : el("p", { class: "callout bad", role: "alert" }, REVIEW_BAD),
   prep.payees.map((p, i) => reviewRow(p, i, prep.payees.length)),
   reviewFacts(ins, note),
+  routeVisibilityPanel(publicPayee ? "zec-transparent" : "zec-shielded"),
   el("details", { class: "workflow-details" }, el("summary", {}, "Payment privacy details"),
     privacyNotice(el, ok ? (publicPayee ? "partial" : "shielded") : "unknown",
       ok ? (publicPayee ? "Public recipient" : "Shielded · Zcash " + curNet().label) : "Privacy not verified",
@@ -908,11 +916,22 @@ export async function proposeReviewed(r) {
   const gid = state.gid, why = sendBlocker();
   if (why) throw new Error(why);
   if (!decodedMatch(r.prep)) throw new Error(REVIEW_BAD);
+  if (r.planRevision && r.planRevision !== JSON.stringify(effectiveWalletPlan(state.g))) {
+    ui.sendReview = null; throw new Error("The wallet plan changed. Review the current payment terms again.");
+  }
   if (!reviewFresh(r.prep.at, Date.now())) {
     ui.sendReview = null;
     throw new Error("This review is out of date. Review the payment again.");
   }
-  await proposePrepared(r.prep, r.note);
+  const businessProposalId = await authorizeBusinessNativePayment(r.businessContext, r.prep);
+  let requestId = null;
+  if (r.requestContext) {
+    const { request, walletId } = r.requestContext, payee = r.prep.payees[0];
+    if (walletId !== state.gid || r.prep.payees.length !== 1 || payee.to !== request.address
+      || String(payee.amount) !== request.amountAtomic || payee.memo !== request.memo) throw new Error("The request details changed. Reopen the original request for a fresh review.");
+    requestId = await requestProposalId(request, walletId);
+  }
+  await proposePrepared(r.prep, r.note, businessProposalId || requestId);
   if (r.own !== false) dropDraft(gid);
   Object.assign(ui, { send: false, sendReview: null, pay: null, note: "", priority: false });
 }
