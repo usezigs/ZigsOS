@@ -1,7 +1,7 @@
 {
   "name": "cf",
   "version": "1.0.0",
-  "description": "",
+  "description": "Wallet coordination and cross-chain routing service for Zigs",
   "main": "index.js",
   "type": "module",
   "scripts": {
