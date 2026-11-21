@@ -15,6 +15,7 @@ const source = readFileSync(new URL("../../cf/src/index.js", import.meta.url), "
   "const DurableObject = class { constructor(ctx, env) { this.ctx = ctx; this.env = env; } };",
 ).replace('from "./gate.js";', `from "${GATE}";`)
   .replace('from "./near.js";', `from "${NEAR}";`)
+    .replace('from "./plans.js";', `from "${new URL("../../cf/src/plans.js", import.meta.url).href}";`)
     .replace('from "./portfolio.js";',
       `from "${new URL("../../cf/src/portfolio.js", import.meta.url).href}";`);
 assert.ok(!source.includes("cloudflare:workers"), "the Cloudflare import is stubbed");

@@ -4,6 +4,7 @@ import { DurableObject } from "cloudflare:workers";
 import { gate, withCookie } from "./gate.js";
 import { nearQuote, nearStatus, nearSwap, nearSwapSolGroup, nearSwapZec } from "./near.js";
 import { portfolioPrices } from "./portfolio.js";
+import { bindWalletAssignment, plansRoute, PlansService } from "./plans.js";
 
 const GROUP_ID = /^[0-9a-f]{20}$/;
 // The light-wallet servers in NETWORKS (web/app-chain.js) that the page calls itself. The page may
@@ -540,6 +541,9 @@ const NEAR_POSTS = new Map([["/near/quote", nearQuote], ["/near/swap", nearSwap]
 
 async function route(req, env, ctx) {
   const url = new URL(req.url);
+  if (url.pathname.startsWith("/api/plans/") || url.pathname.startsWith("/api/business/")) {
+    return plansRoute(req, env, { clientKey: clientKey(req) });
+  }
   if (url.pathname === "/portfolio/prices") return portfolioPrices(req, env);
   if (url.pathname === "/ws") return groupSocket(req, env, url);
   if (url.pathname.startsWith("/lwd/")) return lwd(req, env, url);
@@ -554,6 +558,7 @@ async function route(req, env, ctx) {
       .on("title", { element: (e) => e.before('<script src="/shim.js"></script>', { html: true }) })
       .on("html", { element: (e) => {
         if (env.NEAR_LIVE === "1") e.setAttribute("data-near-live", "1");
+        if (env.PLANS_ENABLED === "1") e.setAttribute("data-wallet-plans", "1");
       } })
       .transform(page);
     const out = new Response(res.body, res);
@@ -592,6 +597,12 @@ const MAX_SOCKETS_PER_IP = 20;
 
 const fail = (code, message) => Object.assign(new Error(message), { code });
 
+export class WalletPlans extends DurableObject {
+  constructor(ctx, env) { super(ctx, env); this.service = new PlansService(ctx.storage, env); }
+  fetch(req) { return this.service.fetch(req); }
+  bindWalletAssignment(input) { return bindWalletAssignment(this.ctx.storage, input); }
+}
+
 export class Store extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -600,6 +611,11 @@ export class Store extends DurableObject {
     this.total = this.sql.exec("SELECT COALESCE(SUM(LENGTH(data)), 0) AS n FROM docs").one().n;
     this.leases = new Map();
     this.rates = new Map();
+  }
+
+  walletExists(gid) {
+    if (!GROUP_ID.test(gid)) return false;
+    return this.sql.exec("SELECT 1 AS present FROM docs WHERE path = ? LIMIT 1", "groups/" + gid).toArray().length > 0;
   }
 
   async fetch(req) {

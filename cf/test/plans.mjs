@@ -1,0 +1,146 @@
+import assert from "node:assert/strict";
+import { PlansLedger } from "../src/plans-ledger.js";
+import { bindWalletAssignment, PlansService, plansRoute } from "../src/plans.js";
+import { privateBillingReady, verifyPrivateInvoice } from "../src/private-billing.js";
+import { newBusinessIdentity, signedBusinessRequest } from "../../web/business-auth.js";
+import { termsFingerprint } from "../../web/wallet-plan-model.js";
+import { MemoryStorage } from "./plans-fixture.mjs";
+
+let now = Date.UTC(2026, 10, 21, 12), sequence = 0;
+const id = () => (++sequence).toString(16).padStart(32, "0");
+const walletId = (n) => n.toString(16).padStart(20, "0");
+const owner = "ab".repeat(32), bookkeeper = "cd".repeat(32), stranger = "ef".repeat(32);
+const receiver = "solana-mainnet:" + "00".repeat(96); // Deliberately synthetic fixture, never a live receiver.
+let receiptStatus = "pending", invalidReceipt = {};
+const env = { BUSINESS_FEATURES_READY: "1", ZOLANA_BILLING_RECEIVER: receiver,
+  ZOLANA_BILLING_VERIFIER: { async fetch(req) {
+    const input = await req.json();
+    if (new URL(req.url).pathname === "/receiver-status") return Response.json({ ready: true, private: true,
+      network: "mainnet", receiverHash: await termsFingerprint(receiver) });
+    if (receiptStatus === "pending") return Response.json({ status: "pending" });
+    return Response.json({ verified: true, private: true, network: "mainnet", commitment: "finalized",
+      invoiceId: input.invoiceId, bindingHash: input.bindingHash, receiverHash: await termsFingerprint(receiver),
+      amountLamports: input.amountLamports, paymentId: await termsFingerprint(input.invoiceId), paidAt: now, ...invalidReceipt });
+  } } };
+const options = { now: () => now, id };
+const claimStorage = new MemoryStorage();
+await claimStorage.put("campaign", { claimed: 9999, reserved: 0 });
+const exists = new Set();
+let existenceUnknown = false;
+const campaign = new PlansLedger(claimStorage, env, { ...options,
+  walletExists: async (value) => existenceUnknown ? null : exists.has(value) });
+const claims = [1, 2].map((n) => ({ type: "creation.reserve", walletId: walletId(n), creationId: id(), expectedPriceLamports: "0" }));
+const race = await Promise.allSettled(claims.map((c) => campaign.run(c, owner)));
+assert.equal(race.filter((r) => r.status === "fulfilled").length, 1);
+const winner = race.findIndex((r) => r.status === "fulfilled"), winning = claims[winner];
+assert.equal((await campaign.campaign()).reserved, 1);
+assert.equal((await campaign.run(winning, owner)).claim.walletId, winning.walletId);
+exists.add(winning.walletId);
+const confirm = { ...winning, type: "creation.confirm" };
+await campaign.run(confirm, owner); await campaign.run(confirm, owner);
+assert.equal((await campaign.campaign()).claimed, 10000);
+assert.equal((await campaign.campaign()).reserved, 0);
+assert.ok(!JSON.stringify(await campaign.campaign()).includes(owner), "the public counter contains aggregate counts only");
+const unconfigured = new PlansLedger(claimStorage, {}, options);
+await assert.rejects(() => unconfigured.run({ type: "creation.reserve", walletId: walletId(3), creationId: id(), expectedPriceLamports: "100000000" }, owner),
+  (e) => e.code === "billing_unavailable");
+
+const expiryStorage = new MemoryStorage();
+const expiry = new PlansLedger(expiryStorage, env, { ...options, walletExists: async (value) => existenceUnknown ? null : exists.has(value) });
+const delayed = { type: "creation.reserve", walletId: walletId(4), creationId: id(), expectedPriceLamports: "0" };
+await expiry.run(delayed, owner); now += 31 * 60000; existenceUnknown = true;
+assert.equal((await expiry.campaign()).reserved, 1, "uncertain creation keeps its place");
+existenceUnknown = false; exists.add(delayed.walletId);
+assert.equal((await expiry.campaign()).claimed, 1, "a disconnected completed creation is reconciled once");
+assert.equal((await expiry.run({ ...delayed, type: "creation.status" }, owner)).claim.plan.kind, "individual");
+
+const businessId = id(), businessStorage = new MemoryStorage(), assignments = new MemoryStorage();
+let quorum = false;
+const business = new PlansLedger(businessStorage, env, { ...options, scope: businessId,
+  verifyQuorum: async () => quorum, bindWallet: (input) => bindWalletAssignment(assignments, input) });
+await business.run({ type: "business.create", label: "Example treasury" }, owner);
+await assert.rejects(() => business.run({ type: "business.snapshot" }, stranger), (e) => e.code === "access_denied");
+const firstInvoice = await business.run({ type: "billing.invoice" }, owner);
+assert.equal(firstInvoice.invoice.amountLamports, "1000000000");
+assert.equal(firstInvoice.invoice.id, (await business.run({ type: "billing.invoice" }, owner)).invoice.id);
+const confirmation = { type: "billing.confirm", invoiceId: firstInvoice.invoice.id, receiptHint: "synthetic-private-receipt" };
+assert.equal((await business.run(confirmation, owner)).pending, true);
+assert.equal((await businessStorage.get("business")).subscription, null);
+receiptStatus = "verified";
+invalidReceipt = { private: false };
+await assert.rejects(() => business.run(confirmation, owner), (e) => e.code === "payment_not_verified");
+invalidReceipt = { amountLamports: "1" };
+await assert.rejects(() => business.run(confirmation, owner), (e) => e.code === "payment_not_verified");
+invalidReceipt = { network: "devnet" };
+await assert.rejects(() => business.run(confirmation, owner), (e) => e.code === "payment_not_verified");
+invalidReceipt = {};
+await business.run(confirmation, owner);
+const periodEnd = (await businessStorage.get("business")).subscription.periodEnd;
+await business.run(confirmation, owner);
+assert.equal((await businessStorage.get("business")).subscription.periodEnd, periodEnd, "callback replay does not extend a subscription twice");
+
+const state = await businessStorage.get("business");
+for (let n = 10; n < 19; n++) state.wallets[walletId(n)] = { id: walletId(n), label: "Example wallet " + n, status: "attached" };
+await businessStorage.put("business", state);
+const slotRequests = [19, 20].map((n) => ({ type: "wallet.reserve", walletId: walletId(n), operationId: id() }));
+const slots = await Promise.allSettled(slotRequests.map((c) => business.run(c, owner)));
+assert.equal(slots.filter((r) => r.status === "fulfilled").length, 1, "only one concurrent final-slot allocation succeeds");
+await assert.rejects(() => business.run({ type: "billing.invoice", forWallet: walletId(21) }, owner), (e) => e.code === "wallet_limit");
+const slotWinner = slotRequests[slots.findIndex((r) => r.status === "fulfilled")];
+await assert.rejects(() => business.run({ ...slotWinner, type: "wallet.attach", proof: {} }, owner), (e) => e.code === "quorum_required");
+quorum = true;
+const attached = await business.run({ ...slotWinner, type: "wallet.attach", proof: { fixture: true } }, owner);
+assert.equal(attached.walletDataChanged, false);
+assert.equal(attached.signingAuthorityGranted, false);
+await business.run({ ...slotWinner, type: "wallet.attach", proof: { fixture: true } }, owner);
+assert.equal((await business.run({ type: "business.snapshot" }, owner)).business.walletCount, 10);
+
+const invite = await business.run({ type: "member.invite", role: "bookkeeper", label: "Bookkeeper",
+  wallets: { [slotWinner.walletId]: ["exports.read", "treasury.read"] } }, owner);
+await business.run({ type: "member.accept", inviteId: invite.invitation.id, token: invite.token }, bookkeeper);
+await business.run({ type: "member.accept", inviteId: invite.invitation.id, token: invite.token }, bookkeeper);
+const snapshot = await business.run({ type: "business.snapshot" }, bookkeeper);
+assert.deepEqual(snapshot.wallets.map((w) => w.id), [slotWinner.walletId]);
+await business.run({ type: "wallet.permission", walletId: slotWinner.walletId, capability: "exports.read" }, bookkeeper);
+for (const type of ["billing.invoice", "member.invite", "wallet.reserve"]) {
+  await assert.rejects(() => business.run({ type }, bookkeeper), (e) => e.code === "access_denied");
+}
+await assert.rejects(() => business.run({ type: "wallet.permission", walletId: slotWinner.walletId, capability: "payroll.prepare" }, bookkeeper),
+  (e) => e.code === "access_denied");
+await business.run({ type: "member.revoke", memberId: bookkeeper }, owner);
+await assert.rejects(() => business.run({ type: "business.snapshot" }, bookkeeper), (e) => e.code === "access_denied");
+await assert.rejects(() => business.run({ type: "member.accept", inviteId: invite.invitation.id, token: invite.token }, bookkeeper),
+  (e) => e.code === "access_denied");
+await assert.rejects(() => business.run({ type: "member.revoke", memberId: owner }, owner), (e) => e.code === "last_admin");
+await business.run({ type: "billing.cancel" }, owner);
+assert.equal((await businessStorage.get("business")).subscription.cancelAtPeriodEnd, true);
+now = periodEnd + 1000;
+const renewal = await business.run({ type: "billing.invoice" }, owner);
+assert.notEqual(renewal.invoice.id, firstInvoice.invoice.id, "a lapsed subscription can be renewed without reusing its first invoice");
+
+const duplicateBindings = await Promise.allSettled([businessId, id()].map((scope) => bindWalletAssignment(assignments,
+  { walletId: walletId(100), businessId: scope, operationId: id() })));
+assert.equal(duplicateBindings.filter((r) => r.status === "fulfilled").length, 1);
+
+const apiIdentity = await newBusinessIdentity(), outsider = await newBusinessIdentity();
+const apiStorage = new MemoryStorage(), apiScope = id();
+const api = new PlansService(apiStorage, {}, { now: () => now });
+async function request(body, identity = apiIdentity) {
+  const req = await signedBusinessRequest(identity, "https://local.invalid/api/business/" + apiScope + "/commands", { body, now });
+  req.headers.set("x-zigs-plans-scope", apiScope); return req;
+}
+assert.equal((await api.fetch(new Request("https://local.invalid/api/business/" + apiScope))).status, 401);
+const create = await request({ type: "business.create", label: "Private fixture business" });
+assert.equal((await api.fetch(create.clone())).status, 200);
+assert.equal((await api.fetch(create.clone())).status, 409);
+const denied = await api.fetch(await request({ type: "business.snapshot" }, outsider));
+assert.equal(denied.status, 403);
+assert.ok(!(await denied.text()).includes("Private fixture business"));
+const original = await request({ type: "business.snapshot" });
+const altered = new Request(original.url, { method: "POST", headers: original.headers,
+  body: JSON.stringify({ type: "billing.invoice" }) });
+assert.equal((await api.fetch(altered)).status, 401, "changing the signed body invalidates authentication");
+assert.equal((await plansRoute(new Request("https://local.invalid/api/plans/campaign"), {})).status, 503);
+assert.equal(privateBillingReady({}), false);
+await assert.rejects(() => verifyPrivateInvoice({}, {}, "synthetic"), (e) => e.code === "billing_unavailable");
+console.log("plans service: final free-slot race, exact private invoices, callback replay, ten-wallet cap, scoped membership, revocation, and signed-API denial pass");

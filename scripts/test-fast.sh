@@ -17,7 +17,7 @@ FAST="optional-passkey demo-check chain-fallback chat backup-check graph persona
   messaging-presentation messaging-cost-review messaging-account-view premium-motion homepage-motion
   outcome-seal passkey-setup wallet-description guided-setup local-devices
   recipients swap-preview swap-recovery swapflow near-confidential hackathon-swap
-  payees vault lwd zns near-quote
+  payees vault lwd zns near-quote wallet-plan-model business-client
   requests shim shim-status
   signed util account qr
   sol-docs sol-transfer sol-wasm mainnet-on mempool sol-plain-app sol-mode sol-private
@@ -27,7 +27,7 @@ FAST="optional-passkey demo-check chain-fallback chat backup-check graph persona
   smoke help contrast orientation overview portfolio setup-stage approvals recovery security-dashboard
   payment-model error-feedback proposal-history
   plain-worker
-  cf/test/gate sol-nonce-tabs nonce-locks no-storage sync-pause
+  cf/test/gate cf/test/plans sol-nonce-tabs nonce-locks no-storage sync-pause
   solspike/test/pool-run.test solspike/test/policy.test solspike/test/plain-equiv.test
   solspike/test/worker.test solspike/test/worker-schema.test solspike/test/mainnet-proof.test"
 SLOW="app sol-fee sol-sessions sol-limits sol-ceremony sol-app sol-pay sol-pay-exec sol-pay-seats

@@ -1,0 +1,394 @@
+import {
+  BUSINESS_WALLET_LIMIT, FREE_INDIVIDUAL_LIMIT, INDIVIDUAL_PRICE_LAMPORTS, PLAN_REVISION,
+  PRO_PRICE_LAMPORTS, PlanError, ROLE_PERMISSIONS, WALLET_PERMISSIONS, nextMonthlyBoundary,
+  requireBusinessMember, requireWalletPermission, subscriptionActive, termsFingerprint,
+} from "../../web/wallet-plan-model.js";
+import { privateBillingReady, requirePrivateReceiver, verifyPrivateInvoice } from "./private-billing.js";
+
+const ID = /^[a-f0-9]{32}$/, WALLET = /^[a-f0-9]{20}$/, PUBLIC_KEY = /^[a-f0-9]{64}$/;
+const RESERVATION_MS = 30 * 60_000;
+const check = (ok, code, message, status = 400) => { if (!ok) throw new PlanError(code, message, status); };
+const label = (v, fallback) => typeof v === "string"
+  ? v.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, "").trim().slice(0, 80) || fallback : fallback;
+const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, "0")).join("");
+const publicInvoice = (invoice) => ({ id: invoice.id, kind: invoice.kind, status: invoice.status,
+  amountLamports: invoice.amountLamports, network: "mainnet", route: "zolana-private",
+  createdAt: invoice.createdAt, expiresAt: invoice.expiresAt, binding: invoice.binding, receiver: invoice.receiver,
+  ...(invoice.status === "paid" ? { paidAt: invoice.paidAt } : {}) });
+
+export class PlansLedger {
+  constructor(storage, env = {}, options = {}) {
+    this.storage = storage; this.env = env; this.scope = options.scope || "campaign";
+    this.now = options.now || (() => Date.now()); this.id = options.id || randomId;
+    this.walletExists = options.walletExists || (async () => false);
+    this.verifyPayment = options.verifyPayment || ((invoice, hint) => verifyPrivateInvoice(env, invoice, hint));
+    this.verifyQuorum = options.verifyQuorum || (async () => false);
+    this.bindWallet = options.bindWallet || (async () => { throw new PlanError("binding_unavailable", "Wallet assignment is unavailable.", 503); });
+  }
+  async campaign() {
+    return this.storage.transaction(async (tx) => {
+      await this.pruneClaims(tx);
+      const value = await tx.get("campaign") || { claimed: 0, reserved: 0 };
+      return { available: true, limit: FREE_INDIVIDUAL_LIMIT, ...value,
+        remaining: FREE_INDIVIDUAL_LIMIT - value.claimed - value.reserved, asOf: this.now(),
+        billingReady: privateBillingReady(this.env) };
+    });
+  }
+  async pruneClaims(tx) {
+    const campaign = await tx.get("campaign") || { claimed: 0, reserved: 0 };
+    const pending = await tx.list({ prefix: "reservation:", limit: 100 });
+    for (const [reservationKey, walletId] of pending) {
+      const key = "creation:" + walletId, claim = await tx.get(key);
+      if (!claim || claim.status !== "reserved") { await tx.delete(reservationKey); continue; }
+      if (claim.status !== "reserved" || claim.priceLamports !== "0" || claim.expiresAt > this.now()) continue;
+      // Never release an uncertain slot: the browser may have created the wallet before disconnecting.
+      const exists = await this.walletExists(claim.walletId);
+      if (exists === null) continue;
+      campaign.reserved--;
+      if (exists) {
+        campaign.claimed++; claim.status = "confirmed"; claim.confirmedAt = this.now();
+        claim.plan = { kind: "individual", revision: PLAN_REVISION, purchase: "launch-offer" };
+      }
+      else claim.status = "expired";
+      await tx.put(key, claim); await tx.delete(reservationKey);
+    }
+    await tx.put("campaign", campaign);
+  }
+  async run(command, actor) {
+    check(command && typeof command === "object" && PUBLIC_KEY.test(actor), "invalid_request", "The request is invalid.");
+    check(typeof command.type === "string", "invalid_request", "Choose a supported operation.");
+    if (this.scope === "campaign") return this.runCampaign(command, actor);
+    check(ID.test(this.scope), "invalid_business", "The business is unavailable.");
+    return this.runBusiness(command, actor);
+  }
+  async runCampaign(command, actor) {
+    if (command.type === "creation.status") {
+      const claim = await this.storage.get("creation:" + command.walletId);
+      check(claim?.actor === actor, "access_denied", "Wallet creation is unavailable.", 403);
+      return { claim, invoice: claim.invoiceId ? publicInvoice(await this.storage.get("invoice:" + claim.invoiceId)) : null };
+    }
+    if (command.type === "creation.reserve") return this.reserveCreation(command, actor);
+    if (command.type === "creation.confirm") return this.confirmCreation(command, actor);
+    if (command.type === "billing.confirm") return this.confirmInvoice(command, actor);
+    if (command.type === "creation.release") {
+      return this.storage.transaction(async (tx) => {
+        const key = "creation:" + command.walletId, claim = await tx.get(key);
+        check(claim?.actor === actor, "access_denied", "Wallet creation is unavailable.", 403);
+        if (claim.status === "confirmed" || claim.status === "cancelled") return { claim };
+        const exists = await this.walletExists(claim.walletId);
+        check(exists === false, "creation_uncertain", "Check the existing creation before releasing its place.", 409);
+        if (claim.status === "reserved" && claim.priceLamports === "0") {
+          const campaign = await tx.get("campaign"); campaign.reserved--; await tx.put("campaign", campaign);
+          await tx.delete(claim.reservationKey);
+        }
+        claim.status = "cancelled"; await tx.put(key, claim); return { claim };
+      });
+    }
+    throw new PlanError("unsupported_operation", "This plan operation is unavailable.", 404);
+  }
+  async reserveCreation(c, actor) {
+    check(WALLET.test(c.walletId || "") && ID.test(c.creationId || ""), "invalid_creation", "The wallet creation reference is invalid.");
+    return this.storage.transaction(async (tx) => {
+      await this.pruneClaims(tx);
+      const key = "creation:" + c.walletId, existing = await tx.get(key);
+      if (existing && !["expired", "cancelled"].includes(existing.status)) {
+        check(existing.actor === actor && existing.creationId === c.creationId, "creation_conflict", "A different creation already uses this reference.", 409);
+        return { claim: existing, invoice: existing.invoiceId ? publicInvoice(await tx.get("invoice:" + existing.invoiceId)) : null };
+      }
+      if (existing) check(existing.actor === actor && existing.creationId === c.creationId,
+        "creation_conflict", "The creation reference cannot be reassigned.", 409);
+      const campaign = await tx.get("campaign") || { claimed: 0, reserved: 0 };
+      const free = campaign.claimed + campaign.reserved < FREE_INDIVIDUAL_LIMIT;
+      const priceLamports = free ? "0" : INDIVIDUAL_PRICE_LAMPORTS;
+      check(c.expectedPriceLamports === priceLamports, "price_changed", "Availability changed. Review the current wallet price again.", 409);
+      if (!free) check(privateBillingReady(this.env), "billing_unavailable", "Private mainnet billing is not configured. No payment was requested.", 503);
+      const claim = { creationId: c.creationId, walletId: c.walletId, actor, priceLamports,
+        status: free ? "reserved" : "payment-pending", createdAt: this.now(), expiresAt: this.now() + RESERVATION_MS };
+      let invoice = null;
+      if (free) {
+        campaign.reserved++; await tx.put("campaign", campaign);
+        claim.reservationKey = "reservation:" + String(claim.expiresAt).padStart(16, "0") + ":" + claim.walletId;
+        await tx.put(claim.reservationKey, claim.walletId);
+      }
+      else {
+        invoice = await this.invoice("individual", actor, INDIVIDUAL_PRICE_LAMPORTS,
+          { walletId: c.walletId, creationId: c.creationId, purpose: "individual-wallet" });
+        claim.invoiceId = invoice.id; await tx.put("invoice:" + invoice.id, invoice);
+      }
+      await tx.put(key, claim);
+      return { claim, invoice: invoice ? publicInvoice(invoice) : null };
+    });
+  }
+  async confirmCreation(c, actor) {
+    return this.storage.transaction(async (tx) => {
+      const key = "creation:" + c.walletId, claim = await tx.get(key);
+      check(claim?.actor === actor && claim.creationId === c.creationId, "access_denied", "Wallet creation is unavailable.", 403);
+      if (claim.status === "confirmed") return { claim };
+      check(["reserved", "payment-confirmed"].includes(claim.status), "creation_not_authorized", "Confirm this wallet's free place or payment before continuing.", 409);
+      check(await this.walletExists(claim.walletId) === true, "creation_pending", "Wallet creation is still pending. Resume this creation instead of starting another.", 409);
+      if (claim.priceLamports === "0") {
+        const campaign = await tx.get("campaign"); campaign.reserved--; campaign.claimed++;
+        check(campaign.claimed <= FREE_INDIVIDUAL_LIMIT && campaign.reserved >= 0, "campaign_conflict", "Free place reconciliation is pending.", 409);
+        await tx.put("campaign", campaign);
+        await tx.delete(claim.reservationKey);
+      }
+      claim.status = "confirmed"; claim.confirmedAt = this.now();
+      claim.plan = { kind: "individual", revision: PLAN_REVISION, purchase: claim.invoiceId || "launch-offer" };
+      await tx.put(key, claim); return { claim };
+    });
+  }
+  async invoice(kind, actor, amountLamports, context) {
+    await requirePrivateReceiver(this.env);
+    const id = this.id(), createdAt = this.now(), expiresAt = createdAt + RESERVATION_MS;
+    const receiver = this.env.ZOLANA_BILLING_RECEIVER;
+    return { id, kind, actor, amountLamports, status: "pending", createdAt, expiresAt, receiver,
+      binding: { version: 1, invoiceId: id, kind, actor, amountLamports, network: "mainnet",
+        route: "zolana-private", receiverHash: await termsFingerprint(receiver), createdAt, expiresAt, ...context } };
+  }
+  async confirmInvoice(c, actor) {
+    const invoice = await this.storage.get("invoice:" + c.invoiceId);
+    if (this.scope === "campaign") check(invoice?.actor === actor, "access_denied", "The invoice is unavailable.", 403);
+    else {
+      const member = await this.storage.get("member:" + actor);
+      requireBusinessMember(member, this.scope, "billing.manage");
+      check(invoice?.binding.businessId === this.scope, "access_denied", "The invoice is unavailable.", 403);
+    }
+    if (invoice.status === "paid") return { invoice: publicInvoice(invoice) };
+    const verified = await this.verifyPayment(invoice, c.receiptHint);
+    if (verified.status === "pending") return { invoice: publicInvoice(invoice), pending: true };
+    check(verified.status === "verified" && typeof verified.paymentId === "string", "payment_not_verified", "Private payment has not been verified.", 409);
+    return this.storage.transaction(async (tx) => {
+      if (this.scope !== "campaign") requireBusinessMember(await tx.get("member:" + actor), this.scope, "billing.manage");
+      const current = await tx.get("invoice:" + invoice.id);
+      if (current.status === "paid") return { invoice: publicInvoice(current) };
+      const used = await tx.get("payment:" + verified.paymentId);
+      check(!used || used === invoice.id, "payment_reused", "This receipt belongs to another invoice.", 409);
+      current.status = "paid"; current.paidAt = verified.paidAt;
+      await tx.put("payment:" + verified.paymentId, invoice.id);
+      await tx.put("invoice:" + invoice.id, current);
+      if (invoice.kind === "individual") {
+        const claim = await tx.get("creation:" + invoice.binding.walletId);
+        check(claim?.invoiceId === invoice.id, "creation_conflict", "The creation needs reconciliation.", 409);
+        claim.status = "payment-confirmed"; await tx.put("creation:" + claim.walletId, claim);
+      } else {
+        const business = await tx.get("business");
+        const old = business.subscription;
+        const contiguous = old?.periodEnd > verified.paidAt;
+        const start = contiguous ? old.periodEnd : verified.paidAt;
+        const anchorDay = contiguous ? old.anchorDay : new Date(start).getUTCDate();
+        check(invoice.binding.subscriptionRevision === (old?.revision || 0),
+          "period_changed", "Subscription terms changed. Reconcile this payment before renewing again.", 409);
+        business.subscription = { status: "active", periodStart: start,
+          periodEnd: nextMonthlyBoundary(start, anchorDay), anchorDay, cancelAtPeriodEnd: false,
+          invoiceId: invoice.id, revision: (old?.revision || 0) + 1 };
+        business.revision++; await tx.put("business", business);
+      }
+      return { invoice: publicInvoice(current) };
+    });
+  }
+  async runBusiness(c, actor) {
+    if (c.type === "business.create") return this.createBusiness(c, actor);
+    if (c.type === "member.accept") return this.acceptInvitation(c, actor);
+    const member = await this.storage.get("member:" + actor);
+    requireBusinessMember(member, this.scope);
+    const business = await this.storage.get("business");
+    check(!!business, "access_denied", "Permission required.", 403);
+    if (c.type === "business.snapshot") return this.storage.transaction(async (tx) => {
+      const current = await tx.get("member:" + actor);
+      requireBusinessMember(current, this.scope);
+      return this.snapshot(await tx.get("business"), current);
+    });
+    if (c.type === "billing.confirm") return this.confirmInvoice(c, actor);
+    if (c.type === "billing.status") {
+      requireBusinessMember(member, this.scope, "billing.manage");
+      const invoice = await this.storage.get("invoice:" + c.invoiceId);
+      check(invoice?.binding.businessId === this.scope, "access_denied", "The invoice is unavailable.", 403);
+      return { invoice: publicInvoice(invoice) };
+    }
+    if (c.type === "billing.invoice") return this.createProInvoice(c, member);
+    if (c.type === "billing.cancel") return this.cancelSubscription(member);
+    if (c.type === "member.invite") return this.inviteMember(c, member);
+    if (c.type === "member.revoke") return this.revokeMember(c, member);
+    if (c.type === "member.list") {
+      requireBusinessMember(member, this.scope, "team.manage");
+      return this.storage.transaction(async (tx) => {
+        requireBusinessMember(await tx.get("member:" + actor), this.scope, "team.manage");
+        const entries = await tx.list({ prefix: "member:", limit: 100,
+          ...(c.cursor ? { startAfter: c.cursor } : {}) });
+        return { members: [...entries.values()], cursor: entries.size === 100 ? [...entries.keys()].at(-1) : null };
+      });
+    }
+    if (c.type === "invitation.list") {
+      requireBusinessMember(member, this.scope, "team.manage");
+      return this.storage.transaction(async (tx) => {
+        requireBusinessMember(await tx.get("member:" + actor), this.scope, "team.manage");
+        const entries = await tx.list({ prefix: "invite:", limit: 100,
+          ...(c.cursor ? { startAfter: c.cursor } : {}) });
+        return { invitations: [...entries.values()].map(({ tokenHash, ...value }) => value),
+          cursor: entries.size === 100 ? [...entries.keys()].at(-1) : null };
+      });
+    }
+    if (c.type === "wallet.reserve") return this.reserveWallet(c, member);
+    if (c.type === "wallet.attach") return this.attachWallet(c, member);
+    if (c.type === "wallet.permission") {
+      requireWalletPermission({ member, businessId: this.scope, walletId: c.walletId,
+        capability: c.capability, subscription: business.subscription, now: this.now() });
+      return { allowed: true, memberRevision: member.revision, planRevision: business.revision };
+    }
+    throw new PlanError("unsupported_operation", "This business operation is unavailable.", 404);
+  }
+  async createBusiness(c, actor) {
+    return this.storage.transaction(async (tx) => {
+      const exists = await tx.get("business");
+      if (exists) {
+        const member = await tx.get("member:" + actor);
+        requireBusinessMember(member, this.scope, "billing.manage"); return this.snapshot(exists, member);
+      }
+      const business = { id: this.scope, label: label(c.label, "Business"), createdAt: this.now(),
+        revision: 1, adminCount: 1, wallets: {}, subscription: null };
+      await tx.put("business", business);
+      await tx.put("member:" + actor, { id: actor, businessId: this.scope, label: "Admin", role: "admin",
+        status: "accepted", wallets: {}, revision: 1, joinedAt: this.now() });
+      return { business };
+    });
+  }
+  snapshot(business, member) {
+    const wallets = Object.values(business.wallets).filter((w) => w.status === "attached" && member.wallets?.[w.id]?.length);
+    return { business: { id: business.id, label: business.label, revision: business.revision,
+      subscription: business.subscription, walletCount: Object.values(business.wallets)
+        .filter((w) => w.status === "attached" || w.expiresAt > this.now()).length,
+      walletLimit: BUSINESS_WALLET_LIMIT }, member, wallets, billingReady: privateBillingReady(this.env) };
+  }
+  async createProInvoice(c, member) {
+    requireBusinessMember(member, this.scope, "billing.manage");
+    check(privateBillingReady(this.env), "billing_unavailable", "Private mainnet billing is not configured. No payment was requested.", 503);
+    return this.storage.transaction(async (tx) => {
+      requireBusinessMember(await tx.get("member:" + member.id), this.scope, "billing.manage");
+      const business = await tx.get("business");
+      const count = Object.values(business.wallets).filter((w) => w.status === "attached" || w.expiresAt > this.now()).length;
+      check(!c.forWallet || count < BUSINESS_WALLET_LIMIT || business.wallets[c.forWallet], "wallet_limit", "This business already uses all ten wallet places.", 409);
+      const revision = business.subscription?.revision || 0;
+      const key = "invoice-period:" + revision, previous = await tx.get(key);
+      if (previous) {
+        const invoice = await tx.get("invoice:" + previous);
+        if (invoice.status !== "cancelled") return { invoice: publicInvoice(invoice) };
+      }
+      const invoice = await this.invoice("pro", member.id, PRO_PRICE_LAMPORTS, { businessId: this.scope,
+        purpose: "pro-month", subscriptionRevision: revision, periodStart: "on-confirmed-payment" });
+      await tx.put("invoice:" + invoice.id, invoice); await tx.put(key, invoice.id);
+      return { invoice: publicInvoice(invoice) };
+    });
+  }
+  async cancelSubscription(member) {
+    requireBusinessMember(member, this.scope, "billing.manage");
+    return this.storage.transaction(async (tx) => {
+      requireBusinessMember(await tx.get("member:" + member.id), this.scope, "billing.manage");
+      const business = await tx.get("business");
+      if (business.subscription) business.subscription.cancelAtPeriodEnd = true;
+      business.revision++; await tx.put("business", business);
+      return { subscription: business.subscription, custodyPreserved: true, automaticDebits: false };
+    });
+  }
+  async inviteMember(c, member) {
+    requireBusinessMember(member, this.scope, "team.manage");
+    check(Object.hasOwn(ROLE_PERMISSIONS, c.role), "invalid_role", "Choose an existing business role.");
+    check(c.wallets && typeof c.wallets === "object" && !Array.isArray(c.wallets), "invalid_grants", "Choose explicit wallet permissions.");
+    return this.storage.transaction(async (tx) => {
+    requireBusinessMember(await tx.get("member:" + member.id), this.scope, "team.manage");
+    const business = await tx.get("business"), wallets = {};
+    for (const [id, permissions] of Object.entries(c.wallets)) {
+      check(business.wallets[id]?.status === "attached" && Array.isArray(permissions)
+        && permissions.every((p) => WALLET_PERMISSIONS[c.role].includes(p)), "invalid_grants", "A selected wallet permission is unavailable.");
+      wallets[id] = [...new Set(permissions)];
+    }
+    const token = this.id() + this.id(), tokenHash = await termsFingerprint(token), id = this.id();
+    const invite = { id, role: c.role, label: label(c.label, "Member"), wallets, status: "pending",
+      tokenHash, createdAt: this.now(), expiresAt: this.now() + 7 * 24 * 60 * 60_000 };
+    await tx.put("invite:" + id, invite);
+    return { invitation: { id, role: invite.role, status: invite.status, expiresAt: invite.expiresAt }, token };
+    });
+  }
+  async acceptInvitation(c, actor) {
+    return this.storage.transaction(async (tx) => {
+      const key = "invite:" + c.inviteId, invite = await tx.get(key);
+      check(invite && ["pending", "accepted"].includes(invite.status)
+        && invite.tokenHash === await termsFingerprint(c.token), "invitation_unavailable", "This invitation is unavailable.", 403);
+      if (invite.status === "accepted") {
+        check(invite.acceptedBy === actor, "invitation_unavailable", "This invitation is unavailable.", 403);
+        const existing = await tx.get("member:" + actor);
+        check(existing?.status === "accepted", "access_denied", "This membership was revoked.", 403);
+        return { member: existing };
+      }
+      check(invite.expiresAt > this.now(), "invitation_expired", "Ask an admin for a new invitation.", 409);
+      const previous = await tx.get("member:" + actor);
+      check(!previous, "membership_exists", "This identity already has a membership. An admin must review any change explicitly.", 409);
+      const business = await tx.get("business");
+      const member = { id: actor, businessId: this.scope, label: invite.label, role: invite.role,
+        status: "accepted", wallets: invite.wallets, revision: (previous?.revision || 0) + 1, joinedAt: this.now() };
+      if (invite.role === "admin" && previous?.role !== "admin") { business.adminCount++; await tx.put("business", business); }
+      invite.status = "accepted"; invite.acceptedBy = actor;
+      await tx.put(key, invite); await tx.put("member:" + actor, member); return { member };
+    });
+  }
+  async revokeMember(c, member) {
+    requireBusinessMember(member, this.scope, "team.manage");
+    check(PUBLIC_KEY.test(c.memberId || ""), "invalid_member", "Choose a current member.");
+    return this.storage.transaction(async (tx) => {
+      requireBusinessMember(await tx.get("member:" + member.id), this.scope, "team.manage");
+      const key = "member:" + c.memberId, target = await tx.get(key), business = await tx.get("business");
+      check(target, "member_unavailable", "This member is unavailable.", 404);
+      if (target.status === "revoked") return { revoked: true };
+      check(target.role !== "admin" || business.adminCount > 1, "last_admin", "Keep another accepted billing admin before revoking this admin.", 409);
+      if (target.role === "admin") business.adminCount--;
+      target.status = "revoked"; target.revision++; target.wallets = {}; target.revokedAt = this.now();
+      business.revision++; await tx.put(key, target); await tx.put("business", business);
+      return { revoked: true, memberRevision: target.revision };
+    });
+  }
+  async reserveWallet(c, member) {
+    requireBusinessMember(member, this.scope, "billing.manage");
+    check(WALLET.test(c.walletId || "") && ID.test(c.operationId || ""), "invalid_wallet", "The wallet reference is invalid.");
+    check(["new", "conversion"].includes(c.mode || "conversion"), "invalid_wallet", "Choose creation or conversion.");
+    if (c.mode === "new") check(await this.walletExists(c.walletId) === false,
+      "wallet_already_exists", "Use the existing wallet's authorized conversion flow.", 409);
+    return this.storage.transaction(async (tx) => {
+      requireBusinessMember(await tx.get("member:" + member.id), this.scope, "billing.manage");
+      const business = await tx.get("business");
+      check(subscriptionActive(business.subscription, this.now()), "subscription_inactive", "Confirm an active Pro subscription before adding a wallet.", 403);
+      const old = business.wallets[c.walletId];
+      if (old && (old.status === "attached" || old.expiresAt > this.now())) return { reservation: old };
+      const count = Object.values(business.wallets).filter((w) => w.status === "attached" || w.expiresAt > this.now()).length;
+      check(count < BUSINESS_WALLET_LIMIT, "wallet_limit", "This business already uses all ten wallet places.", 409);
+      const reservation = { id: c.walletId, operationId: c.operationId, status: "reserved", actor: member.id,
+        mode: c.mode || "conversion", expiresAt: this.now() + RESERVATION_MS };
+      business.wallets[c.walletId] = reservation; business.revision++;
+      await tx.put("business", business); return { reservation };
+    });
+  }
+  async attachWallet(c, member) {
+    requireBusinessMember(member, this.scope, "billing.manage");
+    const business = await this.storage.get("business"), reservation = business.wallets[c.walletId];
+    check(reservation?.actor === member.id && reservation.operationId === c.operationId,
+      "wallet_reservation_required", "Reserve a business wallet place before conversion.", 409);
+    if (reservation.status === "attached") return { wallet: reservation };
+    check(reservation.expiresAt > this.now(), "reservation_expired", "The wallet place expired. Review availability again.", 409);
+    if (reservation.mode === "new") {
+      check(await this.walletExists(c.walletId) === true, "creation_pending", "Create the reserved wallet before confirming its assignment.", 409);
+    } else check(await this.verifyQuorum({ walletId: c.walletId, businessId: this.scope, operationId: c.operationId,
+      billingAdmin: member.id, proof: c.proof }), "quorum_required", "The existing wallet's signer quorum must authorize this conversion.", 403);
+    return this.storage.transaction(async (tx) => {
+      const current = await tx.get("business"), latestMember = await tx.get("member:" + member.id);
+      requireBusinessMember(latestMember, this.scope, "billing.manage");
+      check(subscriptionActive(current.subscription, this.now()), "subscription_inactive", "The subscription changed. Review conversion again.", 409);
+      const slot = current.wallets[c.walletId];
+      check(slot?.operationId === c.operationId && (slot.status === "attached" || slot.expiresAt > this.now()),
+        "reservation_expired", "The wallet place needs reconciliation.", 409);
+      await this.bindWallet({ walletId: c.walletId, businessId: this.scope, operationId: c.operationId, actor: member.id });
+      slot.status = "attached"; slot.attachedAt ??= this.now(); slot.label = label(c.label, "Wallet");
+      slot.plan = { kind: "business", businessId: this.scope, revision: PLAN_REVISION };
+      latestMember.wallets[c.walletId] = [...WALLET_PERMISSIONS.admin]; latestMember.revision++;
+      current.revision++; await tx.put("business", current); await tx.put("member:" + member.id, latestMember);
+      return { wallet: slot, walletDataChanged: false, signingAuthorityGranted: false };
+    });
+  }
+}

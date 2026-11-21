@@ -88,7 +88,7 @@ TESTS=(messaging-presentation messaging-cost-review messaging-account-view premi
   chat signed app
   requests account personal payees
   vault util qr shim shim-status
-  lwd zns near-quote
+  lwd zns near-quote wallet-plan-model business-client
   sol-config sol-receive sol-docs sol-ceremony sol-plain-ceremony sol-plain-app sol-plain-reads
   sol-plain-view sol-plain-load sol-plain-security sol-plain-review sol-plain-direct
   sol-plain-sessions sol-plain-sign sol-plain-ui sol-mode sol-private sol-start-watch
@@ -103,7 +103,7 @@ TESTS=(messaging-presentation messaging-cost-review messaging-account-view premi
   mainnet-on mempool
   chain-fallback smoke
   contrast orientation overview portfolio setup-stage approvals recovery security-dashboard
-  payment-model error-feedback proposal-history
+  payment-model error-feedback proposal-history cf/test/plans
   plain-worker
   sol-nonce-tabs nonce-locks no-storage sync-pause)
 HELPERS=(sol-view-rig sol-receive-fixture passkey-fixture sol-rig sol-setup sol-chain sol-vector
