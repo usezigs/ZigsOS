@@ -91,8 +91,8 @@ const all = (n, test) => [...(test(n) ? [n] : []), ...(n.kids ?? []).flatMap((k)
 const one = (n, test) => all(n, test)[0];
 const mark = (n, name) => one(n, (x) => x.attrs?.["data-sol"] === name);
 const asset = (n, id) => one(n, (x) => x.attrs?.["aria-labelledby"] === "asset-" + id);
-const choice = (n, action, id) => one(n, (x) => x.tag === "button"
-  && x.attrs?.["aria-describedby"] === "choose-" + action.toLowerCase() + "-" + id);
+const action = (n, name) => one(n, (x) => x.tag === "button"
+  && x.attrs?.["data-key"] === "overview-" + name.toLowerCase());
 const recording = (document) => new Proxy(document, { get: (o, k) => ({
   createElement: (tag) => new Rec(tag), createElementNS: (_ns, tag) => new Rec(tag),
   createTextNode: (value) => ({ text: value }),
@@ -179,14 +179,14 @@ step("each asset has its own row state, and a USDC error stays on the USDC row")
 mainnetConfig.status = 404;
 await rig.wallet({ name: "Off", network: "mainnet" });
 await waitFor("the answer of the probe", () => t.ui.plainServed === false);
-const SECTIONS = ["overview", "approvals", "activity", "messages", "members", "recovery",
+const SECTIONS = ["overview", "send", "approvals", "activity", "messages", "members", "recovery",
   "settings"];
 assert.deepEqual(ids(), SECTIONS, "an unserved mainnet wallet has no Solana section");
 {
   const tree = draw("overview");
   assert.match(text(asset(tree, "sol")), /Unavailable.*Do not send SOL to the Zcash address/);
-  assert.equal(asset(tree, "usdc"), undefined, "unsupported USDC has no placeholder row");
-  assert.equal(choice(tree, "Receive", "sol").attrs.disabled, "");
+  assert.match(text(asset(tree, "usdc")), /^Shielded USDC/);
+  assert.equal(action(tree, "Receive").attrs.disabled, undefined);
   assert.equal(one(tree, (n) => n.attrs?.["data-sol"]), undefined, "no plain element");
   assert.equal(t.solStays(), "", "and Change devices names no Solana part");
 }
@@ -195,8 +195,8 @@ assert.deepEqual(ids(), [...SECTIONS, "solana"], "a testnet wallet keeps its Sol
 {
   const tree = draw("overview");
   assert.doesNotMatch(text(asset(tree, "sol")), /Mainnet|Public/, "the SOL row is the Devnet row");
-  assert.equal(asset(tree, "usdc"), undefined, "unsupported USDC has no placeholder row");
-  assert.equal(choice(tree, "Receive", "sol").attrs.disabled, undefined);
+  assert.match(text(asset(tree, "usdc")), /^Shielded USDC/);
+  assert.equal(action(tree, "Receive").attrs.disabled, undefined);
   assert.equal(mainnetConfig.calls, 1, "only the mainnet wallet asked the server");
 }
 step("an unserved mainnet wallet and a testnet wallet look as before");
@@ -597,13 +597,10 @@ step("a bad USDC account and a failed update stay on their own rows");
   }
   assert.deepEqual(all(asset(tree, "sol"), (n) => n.tag === "button").map(text), ["Open Solana"],
     "a ready part keeps the route to its tab");
-  for (const id of ["sol", "usdc"]) {
-    assert.equal(choice(tree, "Send", id).attrs.disabled, undefined, id + " Send works");
-    assert.match(text(choice(tree, "Send", id)), /Solana Mainnet · public/);
-    assert.equal(choice(tree, "Receive", id).attrs.disabled, undefined, id + " Receive works");
-  }
-  choice(tree, "Receive", "usdc").on.click();
-  assert.deepEqual([t.ui.tab, t.wantFocus?.key], ["solana", "sol-receive"]);
+  assert.equal(action(tree, "Send").attrs.disabled, undefined);
+  action(tree, "Receive").on.click();
+  assert.equal(t.ui.receive, true, "Receive opens the shared shielded-address sheet");
+  t.ui.receive = false;
   assert.doesNotMatch(text(tree), /SOL and USDC are not in this total\./,
     "the historical ZEC-only swap estimate has been replaced by the portfolio component");
   assert.equal(t.solFile(1)?.saved, false, "solFile reads a plain seat");

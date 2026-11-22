@@ -42,44 +42,31 @@ try {
       await page.evaluate(t => document.documentElement.dataset.theme = t, theme);
       await settleOverview(page);
       for (const action of ['Send', 'Receive']) {
-        const picker = page.locator('.overview-action-picker').filter({
-          has: page.locator('summary').filter({ hasText: action }),
+        await page.locator('[data-key="overview-' + action.toLowerCase() + '"]').click();
+        const panel = page.locator(action === 'Send' ? '#panel-send' : '.receive-unified');
+        await panel.waitFor();
+        assert.ok(await panel.evaluate(n => n.scrollWidth <= n.clientWidth + 1),
+          `${net} ${action}: payment surface stays inside the viewport`);
+        await page.screenshot({ path: resolve(output, `payment-${net}-${action}-${width}-${theme}.png`) });
+        if (action === 'Receive') await page.keyboard.press('Escape');
+        else await page.evaluate(async () => {
+          (await import('/app-send.js')).endSend();
+          (await import('/app-state.js')).ui.tab = 'overview';
+          (await import('/app-loop.js')).draw();
         });
-        await picker.locator('summary').click();
-        const panel = picker.locator('.asset-choices');
-        await page.waitForFunction(() => !!document.querySelector('.asset-choices:popover-open'));
-        const r = await panel.boundingBox();
-        assert.ok(r.x >= 0 && r.y >= 0 && r.x + r.width <= width + 1 && r.y + r.height <= 900,
-          `${net} ${action}: choices stay inside the viewport`);
-        assert.ok(await panel.locator('.asset-choice').first().isVisible());
-        assert.ok(await panel.evaluate(n => {
-          const b = n.querySelector('button'), r = b.getBoundingClientRect();
-          return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('button') === b;
-        }), 'asset option is reachable above the chart');
-        await page.screenshot({ path: resolve(output, `asset-picker-${net}-${action}-${width}-${theme}.png`) });
-        await page.keyboard.press('Escape');
-        assert.equal(await picker.getAttribute('open'), null);
       }
     }
   }
 
-  // An open top-layer menu stays reachable when the viewport changes.
+  // The shared receive sheet remains reachable through viewport changes.
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.locator('.overview-action-picker > summary').filter({ hasText: 'Receive' }).click();
+  await page.locator('[data-key="overview-receive"]').click();
+  await page.getByRole('dialog', { name: 'Receive', exact: true }).waitFor();
   await page.setViewportSize({ width: 320, height: 844 });
   await page.waitForTimeout(150);
-  const resized = await page.locator('.asset-choices:popover-open').boundingBox();
-  assert.ok(resized.x >= 0 && resized.x + resized.width <= 321 && resized.y + resized.height <= 845,
-    'an already-open menu follows viewport resizing');
-  await page.keyboard.press('Escape');
-
-  // Choosing an asset reaches the existing Receive flow, rather than just opening a menu.
-  await page.evaluate(async () => {
-    (await import('/app-engine.js')).setZ({ normalizeAddress: a => a, payeeAddress: a => a });
-  });
-  await page.locator('.overview-action-picker > summary').filter({ hasText: 'Receive' }).click();
-  await page.locator('.asset-choices:popover-open .asset-choice').first().click();
-  await page.getByRole('heading', { name: 'Receive ZEC', exact: true }).waitFor();
+  const resized = await page.locator('.receive-unified').boundingBox();
+  assert.ok(resized.x >= 0 && resized.x + resized.width <= 321,
+    'an open receive sheet follows viewport resizing');
   await page.keyboard.press('Escape');
 
   await page.evaluate(async () => {

@@ -49,6 +49,7 @@ function liveHoldings() {
     }
   } else if (solOn() && solMode() !== "plain" && !solNotAdded()) {
     result.push(solPortfolioHolding());
+    result.push(solPortfolioHolding("usdc"));
   }
   return result;
 }

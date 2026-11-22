@@ -37,6 +37,7 @@ import { setWalletDescription } from "./wallet-description.js";
 import { focusAfter, once, render } from "./app-loop.js";
 import { currentSection, moveWord, solStays, walletShown } from "./app-wallet.js";
 import { icon, sculptedIcon } from "./app-icons.js";
+import { endSend } from "./app-send.js";
 import { createSwapPreview } from "./app-swap-preview.js";
 import { createSwapRecovery } from "./swap-recovery.js";
 import { shieldedSwapReceipt, solSwapSource, swapPayout } from "./app-swap-sol.js";
@@ -73,6 +74,7 @@ export function renderSide() {
   const pending = state.groups.reduce((n, g) => n + toApprove(g.id).length + solPending(g.id), 0);
   const sections = [
     ["overview", "Overview"],
+    ["send", "Send"],
     ...(plansFeatureEnabled() ? [["manual-batch", "Manual batch"], ["requests", "Requests"]] : []),
     ["swap", "Swap"],
     ["approvals", "Approvals", countBadge(pending, "to approve across wallets", "attn")],
@@ -89,11 +91,11 @@ export function renderSide() {
   nav.replaceChildren(
     el("span", { class: "sidebar-active-marker", "aria-hidden": "true", hidden: true }),
     ...(globalThis.zigsPrivateSession ? sectionNav([
-      ["overview","Overview"],["approvals","Approvals"],["activity","Activity"],
+      ["overview","Overview"],["send","Send"],["approvals","Approvals"],["activity","Activity"],
       ...(globalThis.zigsPrivateSession.solana ? [["solana","Private Solana"]] : []),
       ["recovery","Security"],
     ],ui.tab) : mainnetSetup() ? [] : plansFeatureEnabled() ? [sectionGroup("wallet", "Wallet", sections.map(([key]) => key), sections, selected), ...businessNavigation()]
-      : [sectionGroup("money", "Money", ["overview", "swap", "approvals", "activity"], sections, selected),
+      : [sectionGroup("money", "Money", ["overview", "send", "swap", "approvals", "activity"], sections, selected),
         sectionGroup("contacts", "Contacts", ["recipients", "chats"], sections, selected),
         sectionGroup("care", "Wallet care", ["recovery", "settings"], sections, selected)]),
     el("div", { class: "side-head" }, el("span", { class: "label" }, "Wallets"),
@@ -119,7 +121,7 @@ function lockPage(on) {
 
 const SECTION_ICONS = {
   "manual-batch": "activity", requests: "wallet",
-  overview: "home", approvals: "approvals", activity: "activity", messages: "chat",
+  overview: "home", send: "send", approvals: "approvals", activity: "activity", messages: "chat",
   members: "devices", recovery: "security",
   settings: "settings", solana: "sol", recipients: "addressBook", swap: "swap", chats: "chat",
 };
@@ -133,6 +135,7 @@ export function sectionNav(sections, selected) {
     "data-sidebar-nav": id,
     "data-key": "tab-" + id, "aria-current": id === now ? "page" : null,
     onclick: () => {
+      if (ui.sendPage && id !== "send") endSend();
       if (selected !== undefined && (state.cid || state.contact != null)) openGroup(null);
       const destination = id;
       ui.tab = destination; focusAfter("panel-" + (id === "chats" ? "messages" : destination), true); render();
@@ -649,7 +652,8 @@ function welcome(off, restoreLink) {
   const actions = el("div", { class: "welcome-actions" }, create, join, off.note);
   const entryPaths = el("div", { class: "welcome-entry-paths" }, actions,
     el("div", { class: "welcome-entry-meta" },
-      el("div", { class: "welcome-secondary-actions" }, restoreLink, learn),
+      el("div", { class: "welcome-secondary-actions" }, restoreLink, learn,
+        el("a", { class: "btn ghost", href: "/workspace.html" }, "Explore workspace")),
       ...testWalletEntry("welcome")),
     ui.joinOpen ? joinWallet() : null);
   return el("section", { class: "card card-pad welcome" + (wallets

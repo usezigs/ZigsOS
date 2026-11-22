@@ -28,7 +28,8 @@ import {
 } from "./session.js";
 import { SESSIONS, filterSessions } from "./sessions.js";
 import { reactSessions } from "./signing.js";
-import { solDetailsView, solView } from "./view.js";
+import { shieldedReceiveInfo, solDetailsView, solView } from "./view.js";
+import { sendComposer } from "./compose.js";
 import { proposalPage, proposalWatchIds } from "./proposal-history.js";
 import { poolSwapRow, privateSwapInfo, privateSwapReady, proposePoolSwap } from "./swap-source.js";
 import { poolSwapOf } from "./swap.js";
@@ -83,6 +84,7 @@ const blank = () => ({
   proveChecked: false,
   genesis: null,
   wallet: null,
+  compose: null,
 });
 
 function teardown(c) {
@@ -257,6 +259,12 @@ export async function attach(host, { setupOnly = false } = {}) {
   };
   return {
     ctl: c, // the state of the controller, for the tests
+    receiveInfo: () => shieldedReceiveInfo(c),
+    sendComposer: () => {
+      c.viewed = true;
+      refresh(c);
+      return sendComposer(c, actions);
+    },
     swapInfo: () => privateSwapInfo(c),
     businessPaymentReady: (amount, network) => privateSwapReady(c, amount, network),
     swapReady: (amount) => privateSwapReady(c, amount),

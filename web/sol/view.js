@@ -4,13 +4,13 @@
 // a button action (act of app-dom.js).
 import { agreement, seatProgress, started, startBlock } from "./ceremony.js";
 import { base58 } from "./docs.js";
-import { checkLine, provesLocally } from "./localprove.js";
+import { checkLine, provesLocally, switchCard } from "./localprove.js";
 import {
   PAYMENT_STATES, SHOWN, STATES, approveLater, approveSeats, fundCard, payCards, titleOf,
 } from "./payview.js";
 import { feeMismatch, feeOf } from "./fee.js";
 import { signingBlock } from "./gate.js";
-import { PAYMENT_KINDS, decodeIntent } from "./intent.js";
+import { PAYMENT_KINDS, decodeIntent, isAddress } from "./intent.js";
 import { approvalClosed } from "./approve.js";
 import { netOf } from "./net.js";
 import { holdsShare, remoteStop, solOf, stopOf } from "./secrets.js";
@@ -240,6 +240,14 @@ const CUSTODY_TEXT = {
 const shieldedShown = (c, hex) =>
   hex && clusterOf(c) === "mainnet" ? "solana-mainnet:" + hex : hex;
 
+/** Only authenticated, agreeing, active wallet documents supply a receive destination. */
+export function shieldedReceiveInfo(c) {
+  const ag = agreement(c);
+  if (ag.state !== "agree" || stopOf(c) || !isAddress(ag.done?.pdaAddress)) return null;
+  return { address: shieldedShown(c, ag.done.pdaAddress),
+    network: solanaOf(c), cluster: clusterOf(c) };
+}
+
 /** A label and its value, with a mark for the checks. */
 function kvRow(c, name, label, value) {
   const { el } = c.host;
@@ -382,6 +390,7 @@ export function solDetailsView(c, act, actions, surface) {
       accountDetails(c, ag.done)),
     el("details", {}, el("summary", {}, "Device setup"), seatList(c)),
     syncCard(c, act, actions),
+    share ? switchCard(c, act, actions) : null,
     share ? el("details", {}, el("summary", {}, "Transaction fee accounts"),
       fundCard(c, act, actions)) : null,
     share ? el("details", {}, el("summary", {}, "Solana recovery files"),

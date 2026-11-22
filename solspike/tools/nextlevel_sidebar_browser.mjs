@@ -40,8 +40,8 @@ async function matrixFrame(width, theme) {
       labels: [...node.querySelectorAll('[data-sidebar-nav] .side-name')].every((
         label) => label.scrollWidth <= label.clientWidth + 1),
       icons: node.querySelectorAll("[data-sidebar-nav] [data-sidebar-icon]").length }));
-    check(facts.fits && facts.labels && facts.icons === 8,
-       `${width}px ${theme}: all eight sidebar icons and labels fit`);
+    check(facts.fits && facts.labels && facts.icons === 9,
+       `${width}px ${theme}: all nine sidebar icons and labels fit`);
     await shot(`sidebar-${width}-${theme}`);
     if (width === 1440) await page.locator(".side").screenshot({ path: resolve(out,
        `sidebar-detail-${theme}.png`) });
@@ -52,7 +52,7 @@ async function matrixFrame(width, theme) {
 async function motion() {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.emulateMedia({ reducedMotion: "no-preference" }); await settleOverview(page);
-  for (const id of ["overview", "approvals", "activity", "recipients", "swap", "chats",
+  for (const id of ["overview", "send", "approvals", "activity", "recipients", "swap", "chats",
      "recovery", "settings"]) {
     await page.mouse.move(500, 800); await page.locator("#tab-" + id).hover();
     check(await page.locator("#tab-" + id + " .sidebar-glyph-trace").evaluate((

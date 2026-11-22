@@ -41,7 +41,7 @@ import { solPending, solReact } from "./app-sol.js";
 import { publishTaddressKeys } from "./app-taddress.js";
 import { groupView, walletHeader, walletShown } from "./app-wallet.js";
 import { closeSetupQr, setupQrDialog } from "./app-setup.js";
-import { endSend, receiveDialog, sendDialog } from "./app-send.js";
+import { endSend, receiveDialog, sendDialog, sendWorkspace } from "./app-send.js";
 import { closeNetworkPrivacy, hasNetworkPrivacy, networkPrivacyPanel } from "./app-network-privacy.js";
 import { presentPrivacyStatus } from "./network-privacy-popup.js";
 import { keepPortfolioView, presentPortfolio } from "./app-portfolio.js";
@@ -254,6 +254,7 @@ function pageView() {
     if (plansFeatureEnabled() && isBusinessTab(ui.tab)) return businessWorkspaceView();
     if (state.cid || state.contact != null) return chatsWorkspace();
     if (ui.tab === "recipients") return recipientsView();
+    if (ui.tab === "send" && !state.gid) return sendWorkspace();
     if (ui.tab === "swap") return swapWorkspace();
     if (ui.tab === "chats") return chatsWorkspace();
     if (ui.tab === "settings" && !walletShown()) return settingsWorkspace();
@@ -302,7 +303,7 @@ function placeWalletHeader(app, header) {
 
 // The tab names the drawn page. The lock, loading and home views have no panel: "Zigs".
 const PANEL = '[data-key^="panel-"]';
-const PAGE_NAMES = { overview: "Overview", approvals: "Approvals", activity: "Activity",
+const PAGE_NAMES = { overview: "Overview", send: "Send", approvals: "Approvals", activity: "Activity",
   recipients: "Address book", swap: "Swap", messages: "Messages", members: "Devices",
   recovery: "Security", settings: "Settings", solana: "Solana" };
 export function pageTitle(view, pending) {
@@ -536,7 +537,7 @@ const DIALOGS = [
   [hasMessagingTutorial, closeMessagingTutorial, messagingTutorialDialog],
   [() => ui.restore, closeBackup, () => restoreDialog()],
   [(open) => ui.backup && (open || ui.backup.personal), closeBackup, () => backupDialog()],
-  [(open) => ui.send && open, endSend, () => sendDialog()],
+  [(open) => ui.send && !ui.sendPage && open, endSend, () => sendDialog()],
   [(open) => ui.receive && open, () => ui.receive = false, () => receiveDialog()],
   [() => ui.create && !state.gid, endCreate, () => createDialog()],
   [() => ui.contactAdd && !!personal, () => ui.contactAdd = false, () => contactDialog()],

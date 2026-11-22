@@ -175,6 +175,14 @@ function typedWithdrawal(c, args) {
   return { payee, amount };
 }
 
+/** Read-only validation for the unified composer; proposal creation repeats these same checks. */
+export function checkSendPayment(c, args) {
+  const address = String(args.recipient ?? "").trim();
+  const shielded = /^solana-/i.test(address) || /^[a-f0-9]{90,}$/i.test(address);
+  return { kind: shielded ? "pay" : "withdraw",
+    ...(shielded ? typedPayment(c, args) : typedWithdrawal(c, args)) };
+}
+
 // The payments of the program design: the session intent, the intent of its create message, and
 // the check of what a person typed. The Worker kind is the key.
 const PAYMENTS = {

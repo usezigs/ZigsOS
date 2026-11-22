@@ -17,7 +17,7 @@ import { DRAFT_MS, draftLive, draftOf, emptyForm, reviewFresh } from "./payment-
 import { addrHidden, curChain, curNet, netName } from "./app-chain.js";
 import {
   act, addrGroups, copyBtn, dialogForm, el, groupName, memoRow, money, normalized, noteFor, onNetwork,
-  payeeOnNetwork, qrBox, receiveAddress, setNote, transparentOnNetwork,
+  payeeOnNetwork, qrBox, setNote, transparentOnNetwork,
 } from "./app-dom.js";
 import {
   feeEstimate, inspectOf, newSpend, prepareSpend, PRIORITY_FACTOR, proposeMoveNow, proposePrepared,
@@ -27,17 +27,15 @@ import { requestOf } from "./app-payreq.js";
 import { nameOf, recentNote, registry, resolveRecipient, zecName } from "./zns.js";
 import { focusAfter, render } from "./app-loop.js";
 import {
-  FAUCET_TEXT, movedNote, plainStays, receiveWhat,
+  movedNote, plainStays, receiveWhat,
   SOL_STAYS,
 } from "./app-wallet.js";
-import { solOn } from "./app-sol.js";
+import { solOn, solReceiveInfo, solSendComposer } from "./app-sol.js";
 import { recipientSelect } from "./app-recipients.js";
 import { securityExplanation } from "./app-tutorial.js";
-import { taddressSection } from "./app-taddress.js";
 import { DEVICE_CHANGE_PRIVACY, privacyNotice, ZEC_EXPOSURE } from "./privacy-language.js";
 import { walletAvatarFor } from "./app-wallet-identity.js";
 import { paymentJourney } from "./payment-experience.js";
-import { receiveDestinationCard } from "./receive-card.js";
 
 const MAX_PAYEES = 8;
 const TOO_MANY = "A payment can have at most " + MAX_PAYEES + " recipients.";
@@ -47,40 +45,52 @@ const TOO_MANY = "A payment can have at most " + MAX_PAYEES + " recipients.";
 const dialogTitle = (id, text, net = "Zcash " + curNet().label) =>
   el("div", { class: "payment-dialog-context" },
     el("h2", { id, tabindex: id === "review-title" ? "-1" : null,
+      "data-key": id === "review-title" ? id : null,
       "data-first-focus": id === "review-title" ? "" : null }, text),
     el("span", { class: "wallet-context-label small muted" }, walletAvatarFor(state.g),
       el("span", {}, groupName(state.gid))),
     el("span", { class: "badge plain" }, net));
 
 export function receiveDialog() {
-  const w = state.wallet, hidden = addrHidden(), net = "Zcash " + curNet().label;
+  const hidden = addrHidden(), moved = !!state.g.movedTo;
+  const zec = !hidden && !moved ? state.wallet?.address : null;
+  const sol = solReceiveInfo();
   const close = el("button", {
     class: "icon-btn", type: "button", "aria-label": "Close",
     "data-first-focus": "",
-    onclick: () => { ui.receive = false; render(); },
+    onclick: () => { ui.receive = false; ui.receiveQr = null; render(); },
   }, icon("close"));
-  const title = el("div", { class: "receive-heading" }, el("h2", { id: "recv-title" }, "Receive ZEC"),
-    el("p", { class: "receive-network-label" }, net));
-  // A moved wallet leads with its moved note: senders must use the address of the new wallet.
-  const moved = !!state.g.movedTo;
-  const address = hidden ? [] : [receiveDestinationCard(el, icon, { address: w.address, network: net, moved,
-    walletName: groupName(state.gid), sculpture: walletAvatarFor(state.g, 64),
-    code: qrBox(w.address, net + " receive address QR code", 208),
-    addressNode: receiveAddress(w.address, { class: "addr-full", "data-receive-address": "zec" }),
-    onShareFailure: () => showBanner("bad", SHARE_FAILED) })];
+  const title = el("div", { class: "receive-heading" }, el("h2", { id: "recv-title" }, "Receive"),
+    el("p", { class: "receive-network-label" }, "Your shielded addresses"));
   return el("div", {
-    class: "dialog receive-dialog", role: "dialog", "aria-modal": "true", "aria-labelledby": "recv-title",
+    class: "dialog receive-dialog receive-unified", role: "dialog", "aria-modal": "true", "aria-labelledby": "recv-title",
   }, el("div", { class: "card-head" }, title, close),
   hidden || moved ? receiveLead(hidden, moved) : null,
-  ...address,
-  el("details", { class: "workflow-details" }, el("summary", {}, "Receiving and privacy details"),
-    privacyNotice(el, hidden || moved ? "unknown" : "shielded",
-      hidden || moved ? "Address unavailable" : "Shielded · Zcash " + curNet().label,
-      ZEC_EXPOSURE),
-    hidden || moved ? null : receiveLead(hidden, moved), securityExplanation("receive")),
-  !hidden && !moved && curNet().faucet ? el("details", { class: "workflow-details" },
-    el("summary", {}, "Get test coins"), sendOnly(net)) : null,
-  hidden || moved ? null : taddressSection());
+  receiveAsset("zec", "Zcash shielded address", "Zcash " + curNet().label, zec,
+    "Your Zcash address is available after this device verifies the wallet."),
+  receiveAsset("sol", "Solana shielded address", sol?.network || "Solana", moved ? null : sol?.address,
+    moved ? "Use the replacement wallet’s address." : "No verified shielded SOL address is available for this wallet."),
+  el("p", { class: "small muted receive-compatible" },
+    "Use the matching network. The SOL address requires a compatible shielded wallet."));
+}
+
+function receiveAsset(asset, label, network, address, unavailable) {
+  const shown = !!address && ui.receiveQr === asset;
+  const toggle = () => { ui.receiveQr = shown ? null : asset; render(); };
+  return el("section", { class: "receive-asset", "aria-labelledby": "receive-" + asset + "-title" },
+    el("div", { class: "receive-asset-heading" }, el("span", { class: "coin-mark" }, icon(asset)),
+      el("div", {}, el("h3", { id: "receive-" + asset + "-title" }, label),
+        el("p", { class: "small muted" }, network))),
+    address ? el("code", { class: "receive-full-address", "data-receive-address": asset }, address)
+      : el("p", { class: "small muted receive-missing", role: "status" }, unavailable),
+    el("div", { class: "receive-asset-actions" },
+      address ? copyBtn(address, "Copy address", "btn ghost sm") : null,
+      el("button", { class: "btn", type: "button", disabled: !address,
+        "data-key": "receive-qr-" + asset, "aria-expanded": String(shown),
+        "aria-controls": "receive-code-" + asset, onclick: toggle },
+      (shown ? "Hide " : "Show ") + asset.toUpperCase() + " QR code")),
+    el("div", { id: "receive-code-" + asset, class: "receive-asset-code", hidden: !shown },
+      shown ? qrBox(address, network + " shielded receive address QR code", 208) : null));
 }
 
 // What the dialog says above the address: the move, why the address is not shown yet,
@@ -97,15 +107,6 @@ function receiveLead(hidden, moved) {
     + "history. A device that Change devices leaves out later can still see them.");
 }
 
-function sendOnly(net) {
-  const faucet = curNet().faucet ? [" Get free testnet ZEC from a ", el("a", {
-    href: curNet().faucet, target: "_blank", rel: "noopener", style: "white-space:nowrap",
-  }, "faucet", icon("external")), ". " + FAUCET_TEXT] : [];
-  return el("div", { class: "callout" }, el("span", {}, "Send only ZEC on " + net + " to this "
-    + "address. A payment that arrives becomes spendable after 3 confirmations.", ...faucet));
-}
-
-const SHARE_FAILED = "This browser could not share the address. Use Copy address.";
 
 // The address of the open wallet: Send refuses it, as it refuses an address of another network.
 const OWN_ADDRESS = "This is the address of this wallet. Enter the address of someone else.";
@@ -265,14 +266,14 @@ function amountField(r, n, rows, sumUp) {
   return [labelled(AMOUNT_LABEL, el("div", { class: "input-wrap" }, amt, max), "pay-amt"), hint];
 }
 
-function payRow(r, i, rows, sumUp) {
+function payRow(r, i, rows, sumUp, simple = false) {
   const n = rows.length > 1 ? " " + (i + 1) : "", hintId = "s-hint-" + r.k;
   const hint = el("span", { class: "hint", id: hintId, role: "status",
     style: "overflow-wrap:anywhere" });
   const to = el("input", {
-    class: "input mono", id: "s-to-" + r.k, type: "text", placeholder: toPlaceholder(),
+    class: "input mono", id: "s-to-" + r.k, type: "text", placeholder: simple ? "Paste the recipient’s address" : toPlaceholder(),
     required: true, autocomplete: "off", spellcheck: "false",
-    "aria-label": toLabel() + n, "aria-describedby": hintId, value: r.to,
+    "aria-label": (simple ? "Recipient" : toLabel()) + n, "aria-describedby": hintId, value: r.to,
     oninput: (ev) => {
       r.to = ev.target.value;
       r.name = null;   // text that the person typed has no name from an earlier proposal
@@ -301,9 +302,12 @@ function payRow(r, i, rows, sumUp) {
       keepDraft();
       to.focus();
     } });
-  return el("div", { class: "pay-row" }, el("div", { class: "pay-recipient-field" },
-    labelled(toLabel() + n, to), hint, saved),
-  el("div", { class: "pay-amount-field" }, amount, amountNote), remove, memoBox(r, n));
+  const recipient = el("div", { class: "pay-recipient-field" },
+    labelled((simple ? "Recipient" : toLabel()) + n, to), hint, saved);
+  const value = el("div", { class: "pay-amount-field" }, amount, amountNote);
+  return el("div", { class: "pay-row" },
+    simple && rows.length === 1 ? [value, recipient] : [recipient, value], remove,
+    simple ? null : memoBox(r, n));
 }
 
 // Shows the bytes of a memo once it comes near the limit, and says why a memo cannot be sent.
@@ -591,12 +595,73 @@ export function dropReview() {
 /** Closes Send and drops its review: a review never comes back after its dialog closed. */
 export function endSend() {
   dropReview();
-  Object.assign(ui, { send: false, draftFailed: false, manualBatch: false, businessPayment: null, requestPayment: null });
+  Object.assign(ui, { send: false, sendPage: false, draftFailed: false, manualBatch: false, businessPayment: null, requestPayment: null });
 }
 /** Opens Send with `fields`: a new run, so no review of an earlier Send comes back. */
 export function openSend(fields) {
   dropReview();
-  Object.assign(ui, { manualBatch: false, businessPayment: null, requestPayment: null, ...fields, send: true });
+  Object.assign(ui, { sendPage: false, manualBatch: false, businessPayment: null, requestPayment: null, ...fields, send: true });
+}
+
+/** Overview and the sidebar share one composer; existing request and recovery dialogs stay scoped. */
+export function openSendPage() {
+  if (!ui.sendPage || ui.sendPageGid !== state.gid) {
+    openSend({ pay: null, note: "", priority: false, sendFor: null, after: null });
+    Object.assign(ui, { sendPage: true, sendPageGid: state.gid, sendAsset: "zec", sendBatch: false });
+  }
+  ui.tab = "send";
+  focusAfter("panel-send", true);
+}
+
+function sendChoices() {
+  const asset = ui.sendAsset || "zec", batch = asset === "zec" && (ui.sendBatch || ui.pay?.length > 1);
+  const selectAsset = (next) => {
+    if (next === asset) return;
+    if (ui.sendingSol) return;
+    dropReview(); keepDraft(); ui.sendAsset = next; render();
+  };
+  const selectBatch = (next) => {
+    if (next === batch) return;
+    if (!next && ui.pay?.slice(1).some(r => r.to || r.amt || r.memo)) {
+      ui.sendBatchDiscard = true; render(); return;
+    }
+    ui.sendBatchDiscard = false; ui.sendBatch = next;
+    if (!next && ui.pay?.length > 1) ui.pay = ui.pay.slice(0, 1);
+    keepDraft(); render();
+  };
+  const choice = (text, selected, onclick, attrs = {}) => el("button", {
+    class: "btn send-choice" + (selected ? " primary selected" : ""), type: "button",
+    "aria-pressed": String(selected), onclick, ...attrs,
+  }, text);
+  return el("div", { class: "send-choices" },
+    el("fieldset", { class: "send-choice-field" }, el("legend", {}, "What would you like to send?"),
+      el("div", { class: "send-choice-buttons", role: "group", "aria-label": "Asset" },
+        choice([icon("zec"), "ZEC"], asset === "zec", () => selectAsset("zec"), { disabled: !!ui.sendingSol }),
+        choice([icon("sol"), "SOL"], asset === "sol", () => selectAsset("sol"), { disabled: !!ui.sendingSol }))),
+    el("fieldset", { class: "send-choice-field" }, el("legend", {}, "Batch multiple payments?"),
+      el("div", { class: "send-choice-buttons", role: "group", "aria-label": "Batch multiple payments" },
+        choice("No", !batch, () => selectBatch(false)),
+        choice("Yes", batch, () => selectBatch(true), { disabled: asset === "sol",
+          "aria-describedby": asset === "sol" ? "sol-batch-limit" : null })),
+      asset === "sol" ? el("p", { class: "small muted", id: "sol-batch-limit" },
+        "SOL supports one recipient per payment.") : null),
+    ui.sendBatchDiscard && asset === "zec" ? el("div", { class: "send-discard-batch", role: "alert" },
+      el("p", {}, "Keep only the first recipient? The other payments will be removed."),
+      el("div", { class: "row-actions" }, choice("Keep batch", false, () => { ui.sendBatchDiscard = false; render(); }),
+        choice("Use one recipient", false, () => {
+          ui.pay = ui.pay.slice(0, 1); ui.sendBatch = false; ui.sendBatchDiscard = false; keepDraft(); render();
+        }))) : null);
+}
+
+export function sendWorkspace() {
+  if (!state.gid || !state.wallet) return el("section", { class: "page", id: "panel-send", "data-key": "panel-send", tabindex: "-1" },
+    el("h2", {}, "Send"), el("p", { class: "muted" }, "Open a wallet to choose an asset and prepare a payment."));
+  if (ui.send && !ui.sendPage) return el("p", { class: "muted" }, "Review your open payment.");
+  if (!ui.sendPage || ui.sendPageGid !== state.gid) openSendPage();
+  if (ui.sendAsset === "zec" && !ui.pay) freshForm();
+  return el("div", { class: "send-workspace" },
+    ui.sendReview ? null : sendChoices(),
+    ui.sendAsset === "sol" ? solSendComposer() : sendDialog({ inline: true }));
 }
 /**
  * Builds the transaction of the form and opens its review, unless Send closed or opened again
@@ -605,10 +670,13 @@ export function openSend(fields) {
  */
 export async function openReview(payees, note, run = sendRun) {
   const own = !ui.sendFor, prep = await prepareSpend(payees, ui.priority);
-  if (run === sendRun) ui.sendReview = { prep, note, own,
+  if (run === sendRun) {
+    ui.sendReview = { prep, note, own,
     planRevision: JSON.stringify(effectiveWalletPlan(state.g)),
     requestContext: ui.requestPayment ? { ...ui.requestPayment } : null,
     businessContext: ui.businessPayment ? { ...ui.businessPayment } : null };
+    if (ui.sendPage) focusAfter("review-title", true);
+  }
 }
 const closeSend = () => { endSend(); render(); };
 const closeX = () => el("button", {
@@ -708,9 +776,9 @@ async function submitSend(rows, spendable, why, ev) {
   ui.after = null;
 }
 
-export function sendDialog() {
+export function sendDialog({ inline = false } = {}) {
   if (ui.sendMove) return moveDialog();
-  if (ui.sendReview) return reviewDialog();
+  if (ui.sendReview) return reviewDialog(inline);
   const c = curChain(), bal = c && c.bal, spendable = bal ? bal.spendable : 0, net = curNet();
   if (!ui.pay) freshForm();
   const rows = ui.pay;
@@ -722,20 +790,27 @@ export function sendDialog() {
     total.replaceChildren(money(rows.reduce((n, r) => n + (toZat(r.amt) || 0), 0) + f));
   };
   const why = sendBlocker();
-  const f = dialogForm({ class: "dialog payment-flow payment-composer payment-surface", "data-payment-view": "send", role: "dialog", "aria-modal": "true",
-    "aria-labelledby": "send-title", oninput: typed, onchange: typed, onclick: keepDraft,
+  const f = dialogForm({ class: (inline ? "send-inline" : "dialog") + " payment-flow payment-composer payment-surface", "data-payment-view": "send",
+    role: inline ? null : "dialog", "aria-modal": inline ? null : "true",
+    "aria-labelledby": inline ? null : "send-title", oninput: typed, onchange: typed, onclick: keepDraft,
     onsubmit: inDialog((ev) => submitSend(rows, spendable, why, ev)) },
-    el("div", { class: "card-head" }, dialogTitle("send-title", "Send ZEC"), closeX()),
-    paymentJourney(el, "send"),
+    inline ? null : el("div", { class: "card-head" }, dialogTitle("send-title", "Send ZEC"), closeX()),
+    inline ? null : paymentJourney(el, "send"),
     sendNotice(),
-    el("p", { class: "small muted" }, "Enter a recipient and amount. Review the payment before requesting approvals."),
+    inline ? null : el("p", { class: "small muted" }, "Enter a recipient and amount. Review the payment before requesting approvals."),
     el("div", { class: "field" },
       rows.length > 1 ? el("span", {}, rows.length + " recipients, one transaction") : null,
-      rows.map((r, i) => payRow(r, i, rows, sumUp))),
-    el("details", { class: "workflow-details send-options", open: ui.manualBatch || !!ui.note || !!ui.priority || rows.length > 1,
+      rows.map((r, i) => payRow(r, i, rows, sumUp, inline))),
+    inline && (ui.sendBatch || rows.length > 1) ? el("div", { class: "row-actions send-batch-actions" },
+      el("button", { class: "btn sm", type: "button", disabled: rows.length >= MAX_PAYEES,
+        onclick: () => { rows.push({ k: ++ui.payKey, to: "", amt: "", memo: "" }); clearNotice(); keepDraft(); render(); } },
+      icon("plus"), "Add recipient"), pasteList(net)) : null,
+    el("details", { class: "workflow-details send-options", open: !!ui.note || !!ui.priority
+      || inline && rows.some(r => !!r.memo) || !inline && (ui.manualBatch || rows.length > 1),
       "data-disclosure-key": "send-options:" + state.gid }, el("summary", {}, "More options"),
+      inline ? rows.map((r, i) => memoBox(r, rows.length > 1 ? " " + (i + 1) : "")) : null,
       el("div", { class: "row-actions" },
-        el("button", {
+        inline ? null : el("button", {
           class: "btn sm", type: "button", disabled: rows.length >= MAX_PAYEES,
           onclick: () => {
             rows.push({ k: ++ui.payKey, to: "", amt: "", memo: "" });
@@ -743,11 +818,11 @@ export function sendDialog() {
             render();
           },
         }, "Add recipient"),
-        pasteList(net)),
+        inline ? null : pasteList(net)),
     el("label", { class: "field" }, el("span", {}, "Wallet note (optional)"),
       el("input", {
         class: "input", id: "s-note", name: "note", type: "text", maxlength: "80",
-        placeholder: rows.length > 1 ? "October payroll" : "Pay the audit firm",
+        placeholder: "Add a note for your wallet",
         autocomplete: "off", value: ui.note, oninput: (ev) => { ui.note = ev.target.value; },
       }),
       el("span", { class: "hint" }, "Encrypted and separate from the recipient memo. "
@@ -762,17 +837,17 @@ export function sendDialog() {
       el("div", { class: "total" }, el("span", {}, "Total leaving the wallet (estimate)"), total),
       el("div", {}, el("span", { class: "muted" }, "Approvals needed"),
         el("span", {}, state.g.t + " of " + state.g.n))),
-    el("p", { class: "small faint" }, EXPIRY_NOTE),
-    sendFoot(why));
+    inline ? null : el("p", { class: "small faint" }, EXPIRY_NOTE),
+    sendFoot(why, inline));
   sumUp();
   return f;
 }
 
 // The foot of the Send form: the notes of "Propose again", the draft, the buttons, why Send is off.
-function sendFoot(why) {
+function sendFoot(why, inline = false) {
   return [...afterNotes(), draftLine(),
     el("div", { class: "dialog-actions" },
-      el("button", { class: "btn", type: "button", onclick: closeSend }, "Cancel"),
+      inline ? null : el("button", { class: "btn", type: "button", onclick: closeSend }, "Cancel"),
       el("button", {
         class: "btn primary", type: "submit", disabled: !Z || !!why,
         "aria-describedby": why ? "why-send" : null,
@@ -795,15 +870,18 @@ function decodedMatch(prep) {
   return ok ? ins : null;
 }
 
-function reviewDialog() {
+function reviewDialog(inline = false) {
   const { prep, note } = ui.sendReview, t = prep.t;
-  if (prep.gid !== state.gid) { ui.sendReview = null; return sendDialog(); }
+  if (prep.gid !== state.gid) { ui.sendReview = null; return sendDialog({ inline }); }
   const ins = decodedMatch(prep), ok = !!ins;
   const publicPayee = prep.payees.some((p) => transparentOnNetwork(p.to));
-  return el("section", { class: "dialog payment-flow payment-review payment-surface", "data-payment-view": "review", role: "dialog", "aria-modal": "true",
+  return el("section", { class: (inline ? "send-inline" : "dialog") + " payment-flow payment-review payment-surface", "data-payment-view": "review",
+    role: inline ? null : "dialog", "aria-modal": inline ? null : "true",
     "aria-labelledby": "review-title" },
-  el("div", { class: "card-head" }, dialogTitle("review-title", "Review the payment"), closeX()),
-  paymentJourney(el, "review"),
+  el("div", { class: "card-head" }, inline
+    ? el("h3", { id: "review-title", tabindex: "-1", "data-key": "review-title" }, "Check the payment")
+    : dialogTitle("review-title", "Review the payment"), inline ? null : closeX()),
+  inline ? null : paymentJourney(el, "review"),
   localDevicesWarning(),
   sendNotice(),
   !ok ? privacyNotice(el, "unknown", "Privacy not verified",
@@ -813,12 +891,13 @@ function reviewDialog() {
   ok ? el("div", { class: "review-hero" }, el("span", { class: "label" }, "Leaves the wallet"),
     money(t.amount + ins.fee, "lg"), el("span", { class: "small muted" },
       "Zcash " + curNet().label + ": the amounts and the network fee")) : null,
-  ok ? el("p", { class: "callout ok" }, REVIEW_OK)
+  ok ? inline ? null : el("p", { class: "callout ok" }, REVIEW_OK)
     : el("p", { class: "callout bad", role: "alert" }, REVIEW_BAD),
   prep.payees.map((p, i) => reviewRow(p, i, prep.payees.length)),
   reviewFacts(ins, note),
-  routeVisibilityPanel(publicPayee ? "zec-transparent" : "zec-shielded"),
+  inline ? null : routeVisibilityPanel(publicPayee ? "zec-transparent" : "zec-shielded"),
   el("details", { class: "workflow-details" }, el("summary", {}, "Payment privacy details"),
+    inline ? routeVisibilityPanel(publicPayee ? "zec-transparent" : "zec-shielded") : null,
     privacyNotice(el, ok ? (publicPayee ? "partial" : "shielded") : "unknown",
       ok ? (publicPayee ? "Public recipient" : "Shielded · Zcash " + curNet().label) : "Privacy not verified",
       publicPayee ? "The recipient address and amount are public on chain." : ZEC_EXPOSURE),
@@ -933,7 +1012,7 @@ export async function proposeReviewed(r) {
   }
   await proposePrepared(r.prep, r.note, businessProposalId || requestId);
   if (r.own !== false) dropDraft(gid);
-  Object.assign(ui, { send: false, sendReview: null, pay: null, note: "", priority: false });
+  Object.assign(ui, { send: false, sendPage: false, sendReview: null, pay: null, note: "", priority: false });
 }
 
 // The expiry window of the engine (wasm/src/expiry.rs), in words.

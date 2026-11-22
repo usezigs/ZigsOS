@@ -260,6 +260,8 @@ export const solHost = () => ({
   Z, sdb, state, el, act, log, once, render, refilter, showBanner, sec, putSec: putSecHeld,
   focusAfter, announce, qrBox, receiveAddress,
   solanaAction: () => ui.solanaAction?.gid === state.gid ? ui.solanaAction.action : "receive",
+  paymentBusy: (busy) => { ui.sendingSol = busy; },
+  paymentProposed: () => { ui.tab = "approvals"; render(); },
   openSolDetails: (surface) => {
     ui.tab = surface === "security" ? "recovery" : "settings";
     ui.solDetailsTarget = { gid: state.gid, surface };
@@ -354,21 +356,38 @@ export const solOlderCount = () =>
 // and the state of that sync: {text, busy}.
 export const solBalance = (gid = state.gid) =>
   solOpenHere(gid) ? fromSol("balance", (c) => c.sync?.balance ?? null, null) : null;
+export const solUsdcUnits = () => solOpenHere()
+  ? fromSol("shielded USDC balance", c => c.sync?.usdcUnits ?? null, null) : null;
 // Numeric, timestamped balance for portfolio observations. Saved or failed syncs keep their
 // original time; a redraw never makes an old balance into a fresh observation.
-export const solPortfolioHolding = () => {
-  const none = { asset: "sol", amount: null, at: null };
+export const solPortfolioHolding = (asset = "sol") => {
+  const none = { asset, amount: null, at: null };
+  const key = asset === "usdc" ? "usdcUnits" : "lamports", scale = asset === "usdc" ? 1e6 : 1e9;
   if (!solOpenHere()) return none;
   return fromSol("portfolio balance", (c) => {
     const read = c.sync;
     if (!read || read.busy || read.text?.startsWith("failed")) return none;
-    if (read.lamports === undefined) return none;
-    return { asset: "sol", amount: Number(read.lamports) / 1e9, at: read.at ?? null };
+    const units = read[key];
+    if (units == null) return none;
+    return { asset, amount: Number(units) / scale, at: read.at ?? null };
   }, none);
 };
 export const solSync = (gid = state.gid) => solOpenHere(gid)
   ? fromSol("sync", (c) => ({ text: String(c.sync?.text ?? ""), busy: !!c.sync?.busy }), null)
   : null;
+/** Shared Receive never substitutes a public fee or group address for a shielded address. */
+export const solReceiveInfo = () => solOpenHere()
+  ? fromSol("receive destination", () => sol.receiveInfo?.() ?? null, null) : null;
+
+export function solSendComposer() {
+  if (solOpenHere() && sol.sendComposer) return sol.sendComposer();
+  if (solOn() && !sol && !solError) solLoad();
+  const text = solError ? "Solana could not load. Check its connection in Settings."
+    : !solOn() ? "This wallet has no available shielded SOL account."
+    : "Loading this wallet’s Solana account…";
+  return el("div", { class: "send-inline send-unavailable", role: "status" },
+    el("p", { class: "muted" }, text));
+}
 /** Overview starts the existing balance sync without opening Solana payment/prover tools. */
 export function solObserveOverview() {
   if (globalThis.document?.visibilityState === "hidden") return;

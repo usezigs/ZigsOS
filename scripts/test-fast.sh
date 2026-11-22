@@ -21,7 +21,7 @@ FAST="private-wallet file-setup tor-transport optional-passkey demo-check chain-
   requests shim shim-status
   signed util account qr
   sol-docs sol-transfer sol-wasm mainnet-on mempool sol-plain-app sol-mode sol-private
-  sol-start-watch sol-wallet-page sol-plain-reads
+  sol-start-watch sol-wallet-page unified-payments sol-plain-reads
   sol-plain-view sol-plain-load sol-plain-security sol-plain-review sol-plain-direct
   sol-plain-sessions sol-plain-ui
   smoke help contrast orientation overview portfolio setup-stage approvals recovery security-dashboard

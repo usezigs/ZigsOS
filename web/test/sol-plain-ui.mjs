@@ -104,8 +104,9 @@ const text = (n) => n.text ?? n.kids.map(text).join("");
 const all = (n, test) => [...(test(n) ? [n] : []), ...(n.kids ?? []).flatMap((k) => all(k, test))];
 const one = (n, test) => all(n, test)[0];
 const mark = (n, name) => one(n, (x) => x.attrs?.["data-sol"] === name);
-const choice = (n, action, id) => one(n, (x) => x.tag === "button"
-  && x.attrs?.["aria-describedby"] === "choose-" + action.toLowerCase() + "-" + id);
+const action = (n, name) => one(n, x => x.tag === "button"
+  && x.attrs?.["data-key"] === "overview-" + name.toLowerCase());
+const asset = (n, id) => one(n, x => x.attrs?.["aria-labelledby"] === "asset-" + id);
 const recording = (document) => new Proxy(document, { get: (o, k) => ({
   createElement: (tag) => new Rec(tag), createElementNS: (_ns, tag) => new Rec(tag),
   createTextNode: (value) => ({ text: value }),
@@ -810,47 +811,29 @@ step("a row has a chip for each state, a link for a sent send and the unconfirme
 }
 step("Approvals and Overview list the sends that a device of this browser can approve");
 
-// ── Overview: Send and Receive, by the state of the Solana part ──
+// Overview opens the unified page; public-token tools retain their own validation.
 {
   const tree = draw("overview");
-  for (const action of ["Send", "Receive"]) {
-    for (const id of ["sol", "usdc"]) {
-      assert.equal(choice(tree, action, id).attrs.disabled, undefined, `${action} ${id} works`);
-    }
-  }
-  assert.match(text(choice(tree, "Send", "sol")), /Solana Mainnet · public/);
-  assert.match(text(choice(tree, "Receive", "sol")), /Solana Mainnet · shows the address/);
-  choice(tree, "Send", "usdc").on.click();
-  assert.deepEqual([t.ui.tab, c.form.asset, t.wantFocus?.key], ["solana", "usdc", "sol-send"],
-    "Send USDC opens the form with USDC chosen");
+  assert.ok(action(tree, "Send"));
+  assert.ok(action(tree, "Receive"));
+  action(tree, "Send").on.click();
+  assert.equal(t.ui.tab, "send", "Overview and sidebar use the unified send destination");
+  plain.pick("usdc");
+  assert.equal(c.form.asset, "usdc", "The public-token controller still selects USDC");
   plain.pick("sol");
   const kept = c.balances.usdc;
   c.balances.usdc = null;
-  const noUsdc = draw("overview");
-  assert.equal(choice(noUsdc, "Send", "usdc").attrs.disabled, "", "no USDC account: no USDC send");
-  assert.match(text(choice(noUsdc, "Send", "usdc")), /Enable USDC first/);
-  assert.equal(choice(noUsdc, "Receive", "usdc").attrs.disabled, undefined, "but it can receive");
-  assert.equal(choice(noUsdc, "Send", "sol").attrs.disabled, undefined);
+  assert.match(text(asset(draw("overview"), "usdc")), /No USDC yet/);
   c.balances.usdc = kept;
-  // A part that is not ready neither sends nor receives, with a short reason.
   const { raw, host } = c;
   const forged = { ...raw.soldone[2], groupKey: "00".repeat(32) };
   c.raw = { ...raw, soldone: { ...raw.soldone, 2: forged } };
   c.host = { ...host, checkIn: () => () => "yes" };
-  let differs;
   try {
-    differs = draw("overview");
-  } finally {
-    Object.assign(c, { raw, host });
-  }
-  for (const action of ["Send", "Receive"]) {
-    for (const id of ["sol", "usdc"]) {
-      assert.equal(choice(differs, action, id).attrs.disabled, "", `${action} ${id} waits`);
-      assert.match(text(choice(differs, action, id)), /Solana keys differ/);
-    }
-  }
+    assert.match(text(asset(draw("overview"), "sol")), /keys differ/i);
+  } finally { Object.assign(c, { raw, host }); }
 }
-step("the Overview choices send and receive when the part is ready, else give a reason");
+step("Overview opens unified Send while public-token validation stays scoped");
 
 // ── A status that another device wrote reaches the live region once ──
 {
@@ -956,12 +939,9 @@ step("the reactor of the controller says a proposal of another device once");
   await waitFor("the part is not added", () => t.plainSol.ctl.gid === other
     && t.plainSol.setup()?.status === "not started");
   const tree = draw("overview");
-  for (const action of ["Send", "Receive"]) {
-    for (const id of ["sol", "usdc"]) {
-      assert.equal(choice(tree, action, id).attrs.disabled, "", `${action} ${id} waits`);
-      assert.match(text(choice(tree, action, id)), /Add Solana first/);
-    }
-  }
+  assert.ok(action(tree, "Send"));
+  assert.ok(action(tree, "Receive"));
+  assert.match(text(asset(tree, "sol")), /Not added/);
   assert.equal(t.solPending(), 0, "a wallet without a Solana part has nothing to approve");
   await rig.wallet({ name: "Test" });
   assert.equal(t.solPending(), 0, "a testnet wallet counts as before");

@@ -248,9 +248,7 @@ async function detailPopovers() {
   await settleChart();
   const baseHeight = await page.evaluate(() => document.documentElement.scrollHeight);
   const controls = [page.getByRole("button", { name: "About this chart", exact: true }),
-    page.locator("#zec-asset-details>summary"),
-    page.locator(".overview-action-picker > summary").filter({ hasText: "Send" }),
-    page.locator(".overview-action-picker > summary").filter({ hasText: "Receive" })];
+    page.locator("#zec-asset-details>summary")];
   check(await page.getByText("Wallet approval rule", { exact: true }).count() === 0,
     "obsolete overview approval disclosure stays removed");
   for (const [index, control] of controls.entries()) {

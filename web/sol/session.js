@@ -6,6 +6,7 @@
 // from the server (the config path of the wallet cluster in net.js). It is held in memory, passed
 // to the Worker and never logged or stored.
 import { startSolWorker } from "./client.js";
+import { shieldedUsdcUnits } from "../shielded-assets.js";
 import { agreement } from "./ceremony.js";
 import { base58 } from "./docs.js";
 import { feeOf } from "./fee.js";
@@ -159,8 +160,10 @@ export async function ensureWorker(c) {
 
 // The private lamports and the hash and the amount of each synced note, for the available balance
 // (S4). The blinding of a note stays in the sealed snapshot.
-const notesOf = ({ balance, utxos }) => ({
+const syncCluster = c => c.wallet?.cluster ?? "devnet";
+const notesOf = ({ balance, utxos }, cluster) => ({
   lamports: balance,
+  usdcUnits: shieldedUsdcUnits(utxos, cluster),
   notes: (utxos ?? []).map(({ hash, amount }) => ({ hash, amount })),
 });
 
@@ -185,7 +188,7 @@ export async function syncSolana(c, busyText = "syncing") {
     c.sync = {
       at: snap.at,
       balance: solText(r.balance),
-      ...notesOf(r),
+      ...notesOf(r, syncCluster(c)),
       oldBalance: old.movable,
       text: "synced at slot " + r.slot + ", " + c.workerAddress,
     };
@@ -369,7 +372,7 @@ export async function showSaved(c) {
   c.sync = {
     at: snap.at,
     balance: solText(snap.balance),
-    ...notesOf(snap),
+    ...notesOf(snap, syncCluster(c)),
     oldBalance,
     text: "saved sync of slot " + snap.slot,
   };

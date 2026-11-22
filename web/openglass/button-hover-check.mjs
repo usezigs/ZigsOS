@@ -195,10 +195,10 @@ try {
   const touch = await touchContext.newPage(); touch.on("pageerror", error => errors.push(error.message));
   touch.setDefaultNavigationTimeout(30000);
   await overviewFixture(touchContext, touch);
-  const receive = touch.locator(".overview-action-picker").nth(1);
-  await receive.locator("summary").tap();
+  const receive = touch.locator('[data-key="overview-receive"]');
+  await receive.tap();
   check(await touch.locator(".button-hover-light").count() === 0, "Touch input retains native taps with no hover layer or magnetic movement");
-  check(await receive.getAttribute("open") !== null, "Touch still opens the native Receive picker");
+  check(await touch.getByRole("dialog", { name: "Receive", exact: true }).isVisible(), "Touch opens Receive directly");
   await touchContext.close();
   check(errors.length === 0, "No runtime errors during cursor interaction checks");
   passed = true;

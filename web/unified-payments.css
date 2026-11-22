@@ -1,0 +1,130 @@
+/* Shared task surfaces: complete addresses on Receive, one quiet composer on Send. */
+.receive-unified.dialog {
+  width:min(680px,calc(100vw - 40px)); padding:28px; gap:24px;
+  background:var(--panel); color:var(--text); border-radius:16px;
+}
+.receive-unified .card-head { padding:0; border:0; align-items:start; }
+.receive-unified .receive-heading { display:grid; gap:8px; }
+.receive-unified h2 { margin:0; font-size:28px; font-weight:500; letter-spacing:-.025em; }
+.receive-unified .receive-network-label { margin:0; color:var(--muted); font-size:14px; }
+.receive-asset { display:grid; gap:16px; min-width:0; padding-block:24px 0; border-top:1px solid var(--line); }
+.receive-asset-heading { display:flex; align-items:center; gap:12px; }
+.receive-asset-heading>div { display:grid; gap:2px; }
+.receive-asset-heading h3 { margin:0; font-size:15px; font-weight:500; line-height:24px; }
+.receive-asset-heading p { margin:0; }
+.receive-full-address { display:block; min-width:0; max-width:100%; padding:14px 16px;
+  background:var(--sunk); border-radius:8px; font:400 12px/1.8 var(--mono);
+  overflow-wrap:anywhere; word-break:break-all; white-space:normal; user-select:text; }
+.receive-asset-actions { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.receive-asset-actions .btn { min-height:44px; }
+.receive-asset-code:not([hidden]) { display:grid; place-items:center; padding-block:8px; }
+.receive-asset-code .qr { margin:0; }
+.receive-asset-code .qr svg { width:var(--qr-size,208px); height:var(--qr-size,208px);
+  max-width:none; image-rendering:pixelated; }
+.receive-compatible,.receive-missing { margin:0; line-height:1.6; }
+.receive-unified .openglass-backdrop-slot { display:none; }
+
+#panel-send { max-width:820px; margin-inline:auto; width:100%; }
+.send-page-heading { display:grid; gap:8px; margin-block:8px 0; }
+.send-page-heading h2 { margin:0; font-size:30px; font-weight:500; letter-spacing:-.025em; }
+.send-page-heading p { margin:0; font-size:14px; line-height:1.6; }
+.send-workspace { display:grid; gap:32px; min-width:0; }
+.send-choices { display:grid; grid-template-columns:1fr 1fr; align-items:start; gap:24px 32px; }
+.send-choice-field { display:grid; gap:12px; padding:0; margin:0; border:0; min-width:0; }
+.send-choice-field legend { float:left; margin-bottom:12px; font-size:14px; font-weight:500; }
+.send-choice-buttons { display:flex; gap:8px; clear:both; }
+.send-choice-buttons .send-choice { flex:1; min-width:0; min-height:48px; background:var(--sunk); border:1px solid var(--control-line,var(--muted)); }
+#panel-send .send-choice-buttons .send-choice.selected {
+  --accent:var(--text); --on-accent:var(--bg);
+  --interaction-rest:var(--text); --interaction-ink:var(--bg); --interaction-edge:var(--text);
+  background:var(--text); color:var(--bg); border-color:var(--text);
+}
+.send-choice-field p { margin:0; line-height:1.6; }
+.send-discard-batch { grid-column:1/-1; display:grid; gap:12px; }
+.send-inline { display:grid; gap:24px; min-width:0; width:100%; color:var(--text); }
+.send-inline .dialog-form { display:contents; }
+.send-inline .field { gap:8px; margin:0; }
+.send-inline .pay-row { gap:16px; padding:0; }
+.send-inline .pay-row .pay-recipient-field { grid-column:1/-1; }
+.send-inline .pay-row .pay-amount-field { max-width:none; grid-column:1; }
+.send-inline .memo-options { grid-column:1/-1; }
+.send-inline .pay-row+.pay-row { margin-top:24px; padding-top:24px; }
+.send-inline .pay-row .recipient-picker:empty { display:none; }
+.send-inline .input { min-height:48px; width:100%; font-size:16px; background:var(--sunk); color:var(--text); border-color:var(--muted); }
+.send-inline .input:focus-visible { outline:2px solid var(--focus); outline-offset:3px; }
+.send-inline .hint:empty { display:none; }
+.send-inline .workflow-details { margin:0; }
+.send-inline .send-options { padding-top:16px; border-top:1px solid var(--line); }
+.send-inline .summary { display:grid; gap:12px; border-top:1px solid var(--line); padding:20px 0 0;
+  border-radius:0; background:none; font-size:14px; }
+.send-inline .summary>div { display:flex; justify-content:space-between; align-items:baseline; gap:16px; }
+.send-inline .summary .total { padding-top:12px; }
+.send-inline .dialog-actions { position:static; display:flex; flex-wrap:wrap; gap:12px; padding:0; border:0; background:none; }
+.send-inline>.dialog-form>.dialog-actions:last-child { position:static; inset:auto; padding:0; background:none; z-index:auto; }
+.send-inline .dialog-actions .primary { margin-left:auto; min-height:48px; }
+.send-inline .off-why { flex-basis:100%; margin-top:4px; }
+.send-inline .openglass-backdrop-slot { display:none; }
+.send-unavailable { padding:24px 0; border-top:1px solid var(--line); }
+.send-review-facts { display:grid; grid-template-columns:140px minmax(0,1fr); gap:16px 24px; margin:0; }
+.send-review-facts dt { color:var(--muted); font-size:14px; }
+.send-review-facts dd { min-width:0; margin:0; font-size:14px; font-variant-numeric:tabular-nums; }
+.send-review-facts code { margin-top:-8px; }
+.sol-send-review h3 { margin:0; font-size:22px; font-weight:500; letter-spacing:-.02em; }
+.sol-send-review p { margin:0; line-height:1.6; }
+@media(max-width:760px) {
+  #panel-send { margin:0; }
+  .send-page-heading { margin-block:8px 0; }
+  .send-choices { gap:24px; }
+  .send-inline .summary>div { flex-wrap:wrap; gap:4px 12px; }
+  .send-review-facts { grid-template-columns:1fr; gap:8px; }
+  .send-review-facts dd { margin-bottom:12px; }
+  .receive-unified.dialog { width:calc(100vw - 24px); padding:20px; gap:20px; }
+  .receive-full-address { padding:12px; font-size:12px; }
+}
+@media(max-width:420px) {
+  .send-choices { grid-template-columns:1fr; }
+  .send-inline .dialog-actions .primary { width:100%; }
+  .receive-asset-actions .btn { flex:1; padding-inline:10px; }
+}
+@media(forced-colors:active) {
+  .send-choice-buttons .send-choice.selected { outline:2px solid Highlight; outline-offset:2px; }
+  .receive-full-address { border:1px solid CanvasText; }
+}
+
+/* Three primary holdings fit together; longer help opens only when requested. */
+.overview-funding,.overview-setup-note { padding:0; border:0; background:none; }
+.overview-funding>summary,.overview-setup-note>summary { min-height:44px;
+  align-content:center; color:var(--muted); font-size:13px; cursor:pointer; }
+.overview-funding-body { display:grid; gap:16px; padding:16px 0; }
+@media(min-width:900px) {
+  .main:has(#panel-overview) { padding-block:12px; }
+  #app:has(#panel-overview) { gap:16px; }
+  #app:has(#panel-overview)>.app-foot { display:none; }
+  #app:has(#panel-overview)>.wallet-context-header { min-height:64px; padding:8px 12px; margin-bottom:0; }
+  #panel-overview .overview-page { gap:8px; padding:0; }
+  #panel-overview .premium-overview-grid { display:grid; gap:12px 24px;
+    grid-template-columns:minmax(0,1.7fr) minmax(280px,1fr);
+    grid-template-areas:"balance status" "assets status"; align-items:start; }
+  #panel-overview .overview-hero { grid-area:balance; padding:12px 20px; gap:8px; }
+  #panel-overview .overview-actions { grid-template-columns:repeat(3,minmax(0,1fr)); max-width:none; }
+  #panel-overview .overview-actions>.btn { grid-column:auto; }
+  #panel-overview .asset-section { grid-area:assets; gap:4px; }
+  #panel-overview .overview-rail { grid-area:status; gap:16px; }
+  #panel-overview .assets-grid.asset-rows { gap:0; border-radius:16px; overflow:clip; }
+  #panel-overview .asset-rows>.asset-row { padding:8px 16px; border:0; border-radius:0; box-shadow:none; }
+  #panel-overview .asset-rows>.asset-row+.asset-row { border-top:1px solid var(--line); }
+  #panel-overview .asset-row-main { gap:8px 16px; min-height:56px; padding-right:28px;
+    grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); }
+  #panel-overview .asset-title h3 { font-size:14px; line-height:20px; }
+  #panel-overview .asset-title>div>p { display:none; }
+  #panel-overview .asset-position { gap:4px; padding:0; }
+  #panel-overview .asset-helius-credit .swap-powered { font-size:11px; line-height:16px; }
+  #panel-overview .asset-balance-block { gap:2px; }
+  #panel-overview .asset-balance-block>.label { font-size:11px; line-height:16px; }
+  #panel-overview .asset-balance-block>.money.xl { font-size:24px; line-height:28px; }
+  #panel-overview .asset-balance.unknown { font-size:16px; line-height:24px; }
+  #panel-overview .asset-row-status { font-size:12px; line-height:16px; }
+  #panel-overview .portfolio-chart-plot { height:56px; }
+  #panel-overview .transaction-empty { padding:20px; min-height:0; }
+  #panel-overview .overview-approvals .transaction-empty { min-height:140px; }
+}

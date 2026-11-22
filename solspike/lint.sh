@@ -12,6 +12,7 @@ JS=(solspike/harness/*.mjs solspike/tools/*.mjs solspike/build.mjs solspike/vend
   solspike/src/*.js solspike/smoke.mjs solspike/stubs/*.js solspike/test/*.mjs solspike/mock/*.mjs
   solspike/mock/page/*.js web/sol/guard.js web/sol/prepare.js web/sol/worker.js web/sol/client.js
   web/sol/main.js web/sol/docs.js web/sol/secrets.js web/sol/ceremony.js web/sol/view.js
+  web/sol/compose.js web/test/unified-payments.mjs
   web/sol/store.js web/sol/backup.js web/sol/session.js web/sol/abort.js
   web/sol/approve.js web/sol/gate.js web/sol/intent.js web/sol/nonces.js web/sol/payview.js
   web/sol/propose.js web/sol/sessions.js web/sol/signing.js web/sol/fee.js web/sol/addsol.js

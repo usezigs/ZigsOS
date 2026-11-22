@@ -1,0 +1,136 @@
+// Real payment surfaces with disposable synthetic destinations. No signing or network submissions.
+import assert from "node:assert/strict";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { browserOutput, launchTestBrowser } from "../../solspike/harness/browser-test.mjs";
+import { overviewFixture, settleOverview } from "../../solspike/harness/overview-redesign-fixture.mjs";
+
+process.chdir(fileURLToPath(new URL("../../", import.meta.url)));
+const output = browserOutput("payments"), errors = [], checks = [];
+const browser = await launchTestBrowser();
+const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce", colorScheme: "dark" });
+const page = await context.newPage(); page.setDefaultTimeout(8000);
+page.on("pageerror", error => errors.push(error.message));
+const check = (pass, label) => { assert.ok(pass, label); checks.push(label); };
+const settle = () => settleOverview(page);
+const capture = name => page.screenshot({ path: resolve(output, name + ".png"), fullPage: true });
+const draw = () => page.evaluate(async () => (await import("/app-loop.js")).draw());
+try {
+  await overviewFixture(context, page, { messaging: true });
+  await page.evaluate(async () => {
+    (await import("/app-engine.js")).setZ({ normalizeAddress: address => address, payeeAddress: address => address });
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+      writeText: async text => { globalThis.__copiedAddress = text; },
+    } });
+    const { sol } = await import("/app-sol.js");
+    sol.receiveInfo = () => ({ address: "01".repeat(99), network: "Solana Devnet", cluster: "devnet" });
+    Object.assign(sol.ctl.sync, { usdcUnits: "125000000", lamports: "0", at: Date.now() });
+  });
+  check(await page.locator(".overview-action-picker").count() === 0, "Overview has direct actions without an asset menu");
+  await page.getByRole("button", { name: "Receive", exact: true }).click(); await settle();
+  const receive = page.getByRole("dialog", { name: "Receive", exact: true });
+  await receive.waitFor();
+  check(await receive.locator("[data-receive-address]").count() === 2, "Receive shows both verified shielded addresses");
+  check(await receive.locator("svg[role=img]").count() === 0, "QR codes remain hidden until requested");
+  await receive.getByRole("button", { name: "Show ZEC QR code", exact: true }).click(); await settle();
+  check(await page.locator("#receive-code-zec").isVisible(), "ZEC QR button reveals its own code");
+  await receive.getByRole("button", { name: "Show SOL QR code", exact: true }).click(); await settle();
+  check(await page.locator("#receive-code-sol").isVisible() && !await page.locator("#receive-code-zec").isVisible(),
+    "SOL QR uses a separate disclosure and replaces the ZEC code");
+  await receive.getByRole("button", { name: "Copy address", exact: true }).nth(1).click(); await settle();
+  check(await page.evaluate(() => globalThis.__copiedAddress === "01".repeat(99)), "SOL copy preserves every address byte");
+  await capture("receive-desktop-dark");
+  await page.keyboard.press("Escape");
+  await receive.waitFor({ state: "detached" });
+
+  await page.locator('[data-key="overview-send"]').click(); await settle();
+  await page.locator("#panel-send").waitFor();
+  check(await page.getByRole("dialog").count() === 0, "Overview Send opens a page instead of a dialog");
+  check(await page.locator("#tab-send").getAttribute("aria-current") === "page", "Send has an active sidebar destination");
+  const panel = page.locator("#panel-send");
+  check(await panel.getByRole("group", { name: "Asset", exact: true }).getByRole("button").count() === 2,
+    "Send offers only ZEC and SOL");
+  await panel.locator('input[id^="s-to-"]').first().fill("utest1" + "r".repeat(180));
+  await panel.locator('input[id^="s-amt-"]').first().fill("0.25");
+  await panel.getByRole("group", { name: "Batch multiple payments", exact: true }).getByRole("button", { name: "Yes", exact: true }).click(); await settle();
+  await panel.getByRole("button", { name: "Add recipient", exact: true }).click(); await settle();
+  check(await panel.locator(".pay-row").count() === 2, "Batch mode exposes additional payment rows");
+  check(await panel.locator('input[id^="s-amt-"]').first().inputValue() === "0.25", "Batch changes retain the original amount");
+  await panel.locator('input[id^="s-amt-"]').nth(1).fill("0.5");
+  await panel.getByRole("group", { name: "Batch multiple payments", exact: true }).getByRole("button", { name: "No", exact: true }).click(); await settle();
+  check(await panel.getByRole("button", { name: "Use one recipient", exact: true }).isVisible(), "Leaving a populated batch asks before discarding payments");
+  await panel.getByRole("button", { name: "Keep batch", exact: true }).click(); await settle();
+  await panel.getByRole("group", { name: "Asset", exact: true }).getByRole("button", { name: "SOL", exact: true }).click(); await settle();
+  check(await panel.getByText("SOL supports one recipient per payment.", { exact: true }).isVisible(), "Unsupported SOL batching is explicit");
+  check(await panel.getByRole("group", { name: "Batch multiple payments", exact: true }).getByRole("button", { name: "Yes", exact: true }).isDisabled(),
+    "The page cannot promise an unsupported SOL batch");
+  check(!/Send and add SOL|Add SOL|Send SOL/.test(await panel.innerText()), "The unified page has no deposit or separate Send SOL tools");
+  await panel.getByRole("group", { name: "Asset", exact: true }).getByRole("button", { name: "ZEC", exact: true }).click(); await settle();
+  check(await panel.locator(".pay-row").count() === 2 && await panel.locator('input[id^="s-amt-"]').nth(1).inputValue() === "0.5",
+    "Switching assets retains the complete ZEC batch");
+  await capture("send-desktop-dark");
+  for (const theme of ["light", "dark"]) for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: width > 760 ? 1000 : 844 });
+    await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+    await draw(); await settle();
+    check(await panel.evaluate(node => node.scrollWidth <= node.clientWidth + 1), `${width}px ${theme}: Send fits without horizontal overflow`);
+    check(await panel.locator(".dialog-actions").evaluate(node => getComputedStyle(node).position === "static"),
+      `${width}px ${theme}: page actions never overlap the form`);
+    check(await panel.locator(".send-choice.selected").evaluateAll(nodes => nodes.every(node => {
+      const style = getComputedStyle(node);
+      const luminance = color => color.match(/[\d.]+/g).slice(0, 3).map(Number)
+        .map(n => n / 255).map(n => n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4)
+        .reduce((sum, value, i) => sum + value * [.2126, .7152, .0722][i], 0);
+      const ink = luminance(style.color), fill = luminance(style.backgroundColor);
+      return (Math.max(ink, fill) + .05) / (Math.min(ink, fill) + .05) >= 4.5;
+    })), `${width}px ${theme}: selected asset and batch text meet contrast requirements`);
+    await capture(`send-${width}-${theme}`);
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.locator("#tab-overview").click(); await settle();
+  await page.locator("#tab-send").click(); await settle();
+  check(await page.locator("#panel-send").isVisible(), "Sidebar Send opens the same workspace");
+  await page.locator("#tab-overview").click(); await settle();
+  await page.getByRole("button", { name: "Receive", exact: true }).click(); await settle();
+  await page.evaluate(async () => {
+    (await import("/app-sol.js")).sol.receiveInfo = () => null;
+    (await import("/app-loop.js")).draw();
+  });
+  check(await page.getByRole("button", { name: "Show SOL QR code", exact: true }).isDisabled(),
+    "Missing verified SOL destinations never become a public-address fallback");
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 }); await settle();
+    check(await receive.evaluate(node => node.scrollWidth <= node.clientWidth + 1), `${width}px: full receive addresses wrap without clipping`);
+    await capture(`receive-${width}-unavailable`);
+  }
+  await page.keyboard.press("Escape");
+  await context.route("**/portfolio/prices", route => route.fulfill({ json: { source: "kraken",
+    prices: { zec: { usd: 50, at: Date.now() }, sol: { usd: 100, at: Date.now() }, usdc: { usd: 1, at: Date.now() } } } }));
+  for (const network of ["testnet", "mainnet"]) {
+    await page.evaluate(async network => {
+      const { state, ui } = await import("/app-state.js");
+      const { signPins } = await import("/app-filter.js");
+      state.g.network = network; ui.tab = "overview"; ui.privateServed = true;
+      signPins["confirmednet:" + state.gid] = network;
+      if (network === "mainnet") signPins["solmode:" + state.gid] = "mainnet-private";
+      else delete signPins["solmode:" + state.gid];
+      const c = (await import("/app-chain.js")).curChain(); c.balAt = Date.now();
+      (await import("/app-loop.js")).draw();
+    }, network);
+    for (const [width, height] of [[1440, 900], [1366, 768], [1280, 720]]) {
+      await page.setViewportSize({ width, height }); await settle();
+      check(await page.locator(".asset-rows>[aria-labelledby]").count() === 3, "Overview has three primary assets");
+      const usdc = page.locator('[aria-labelledby="asset-usdc"]');
+      check(await usdc.getByRole("heading", { name: "Shielded USDC", exact: true }).isVisible(), "USDC is a shielded primary holding");
+      check(await usdc.locator(".asset-network,.asset-network-other").textContent()
+        === (network === "mainnet" ? "Solana Mainnet" : "Solana Devnet"), "USDC keeps the wallet’s actual network");
+      check(await usdc.locator(".asset-helius-credit").isVisible(), "USDC includes Helius Privacy Rings attribution");
+      check(await usdc.locator(".asset-balance-block").innerText().then(text => text.includes("125")), "USDC reads the shielded amount without a public-balance fallback");
+      const layout = await page.evaluate(() => ({ height: document.documentElement.scrollHeight, viewport: innerHeight }));
+      check(layout.height <= layout.viewport + 1, `${network} ${width}×${height}: all three assets fit without page scrolling (${layout.height}px)`);
+      await capture(`overview-${network}-${width}`);
+    }
+  }
+  check(errors.length === 0, "No browser exceptions");
+  console.log(`Unified payments: ${checks.length} checks passed`);
+} finally { await browser.close(); }

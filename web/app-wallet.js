@@ -35,7 +35,7 @@ import { messagingWorkspace } from "./app-messaging-workspace.js";
 import { openBackup, openBackupCheck, restore, restoreProgressNote, staleRestoreNote } from "./app-backups.js";
 import { browserSettings, loadingView } from "./app-shell.js";
 import { focusAfter, render } from "./app-loop.js";
-import { openSend } from "./app-send.js";
+import { openSendPage, sendWorkspace } from "./app-send.js";
 import { guidedSetupView, setupView, solSetupCard, solUnfinished } from "./app-setup.js";
 import { generalSettings, settingsDisclosure, settingsGroup, settingsLabel, settingsRow } from "./app-settings-ui.js";
 import { labsSettings, networkPrivacySettings } from "./app-network-privacy.js";
@@ -43,8 +43,8 @@ import { helpView } from "./app-help.js";
 import {
   sol, solActivity, solBackup, solBalance, solError, solFile, solLoad, solLoading, solMode,
   solActivityWaits, solLoadingCount, solOlderCount, solOn, solPending, solPendingRows, solSetup,
-  solNotAdded, solObserveOverview, solPartError, solPartSetup, solSync, solTab, solTabOn,
-  plainAdded, plainLoading, plainNotAdded, plainPick, plainRead, plainSetup, plainShown, plainSol,
+  solNotAdded, solObserveOverview, solPartError, solPartSetup, solSync, solTab, solTabOn, solUsdcUnits,
+  plainAdded, plainLoading, plainNotAdded, plainRead, plainSetup, plainShown, plainSol,
   plainTab, solDetails,
 } from "./app-sol.js";
 import {
@@ -65,6 +65,7 @@ import { SharedControlVisual } from "./app-approval-visualization.js";
 import { walletMark } from "./app-wallet-art.js";
 import { walletHeadingMarble } from "./app-wallet-marble.js";
 import { portfolioOverview } from "./app-portfolio.js";
+import { formatUsdcUnits } from "./shielded-assets.js";
 
 export function groupView({ showHeader = true } = {}) {
   const g = state.g;
@@ -174,6 +175,7 @@ export const walletReady = () => !!(state.wallet && state.wallet.birthday)
 export function walletSections() {
   const sections = [
     ["overview", "Overview"],
+    ["send", "Send"],
     ["approvals", "Approvals",
       countBadge(toApprove(state.gid).length + solPending(), "to approve", "attn")],
     ["activity", "Activity"],
@@ -184,7 +186,7 @@ export function walletSections() {
     sections.push(["solana", "Solana", countBadge(solPending(), "to approve", "attn")]);
   }
   if (globalThis.zigsPrivateSession) return sections.filter(([id]) =>
-    ["overview","approvals","activity","recovery"].includes(id) ||
+    ["overview","send","approvals","activity","recovery"].includes(id) ||
       id === "solana" && globalThis.zigsPrivateSession.solana);
   return sections;
 }
@@ -197,6 +199,7 @@ export function currentSection(sections) {
 
 const BODIES = {
   overview: () => overviewTab(), approvals: () => approvalsTab(), activity: () => activityTab(),
+  send: () => sendWorkspace(),
   messages: () => teamConversation(),
   members: () => membersTab(), recovery: () => securityRecoveryTab(), settings: () => settingsTab(),
   solana: () => el("div", { class: "sol-wallet-presentation" },
@@ -218,6 +221,8 @@ const EXPLANATION = { members: "device", messages: "chats", solana: "overview" }
 const pageHeading = (id, label) => id === "settings"
   ? el("header", { class: "preferences-heading" }, el("h2", {}, label),
     el("p", { class: "muted" }, "Manage your wallet and preferences."))
+  : id === "send" ? el("header", { class: "page-heading send-page-heading" },
+    el("h2", {}, "Send"), el("p", { class: "muted" }, "Choose an asset, enter the payment, and check the recipient."))
   : id === "approvals"
   ? el("div", { class: "page-heading approvals-heading" },
     el("div", {}, el("h2", {}, label),
@@ -279,13 +284,16 @@ function overviewTab() {
     state.g.movedTo ? moveCard(c) : null,
     fundCard(c),
     pendingCard(),
-    solUnfinished() ? solSetupCard() : null,
+    solUnfinished() ? el("details", { class: "overview-setup-note" },
+      el("summary", {}, "Finish Solana setup"), solSetupCard()) : null,
     el("div", { class: "overview-layout premium-overview-grid" },
       balanceOverview(),
       el("section", { class: "asset-section", "aria-labelledby": "assets-title" },
         el("div", { class: "section-heading" },
           el("h2", { id: "assets-title" }, "Your assets")),
-        el("div", { class: "assets-grid asset-rows" }, zecAsset(c), globalThis.zigsPrivateSession && !globalThis.zigsPrivateSession.solana ? null : solAsset(), plainShown() ? usdcAsset() : null)),
+        el("div", { class: "assets-grid asset-rows" }, zecAsset(c),
+          globalThis.zigsPrivateSession && !globalThis.zigsPrivateSession.solana ? null : solAsset(),
+          globalThis.zigsPrivateSession && !globalThis.zigsPrivateSession.solana ? null : usdcAsset())),
       el("aside", { class: "overview-rail", "aria-label": "Wallet status and transactions" },
         overviewApprovals(), overviewTransactions())));
 }
@@ -298,7 +306,11 @@ function balanceOverview() {
       el("h2", { id: "total-balance-title", class: "label" },
         "ZEC balance"),
       el("span", { class: "portfolio-currency" }, "ZEC")), testnetTotal())),
-    el("div", { class: "overview-actions" }, assetActionPicker("send"), assetActionPicker("receive"),
+    el("div", { class: "overview-actions" },
+      el("button", { class: "btn primary", type: "button", "data-key": "overview-send",
+        onclick: () => { openSendPage(); render(); } }, icon("send"), "Send"),
+      el("button", { class: "btn", type: "button", "data-key": "overview-receive",
+        onclick: () => { ui.receiveQr = null; ui.receive = true; render(); } }, icon("receive"), "Receive"),
       globalThis.zigsPrivateSession ? null : el("button", { "data-glass": "button", class: "btn", type: "button", "data-key": "overview-swap",
         title: "Open Swap", onclick: () => { ui.tab = "swap"; render(); } },
       icon("swap"), "Swap")));
@@ -313,55 +325,6 @@ function testnetTotal() {
   return [el("p", { class: "portfolio-value", "data-valuation-state": total === null ? "unknown" : "known" },
     total === null ? "—" : fmtZec(total)),
   el("p", { class: "portfolio-network-note" }, "Zcash " + curNet().label)];
-}
-
-// Why a plain wallet cannot send or receive an asset now, in a few words, or "" when it can. USDC
-// is sent only once the last read shows its token account.
-const PLAIN_WHY = { "not started": "Add Solana first", running: "Solana is still setting up",
-  stopped: "Solana stopped", differs: "Solana keys differ",
-  unavailable: "Solana is not available" };
-const USDC_WHY = { ready: "", stale: "", off: "Enable USDC first" };
-function plainPartWhy() {
-  const status = plainSetup()?.status;
-  if (status === "ready") return "";
-  return PLAIN_WHY[status] ?? (plainNotAdded() ? PLAIN_WHY["not started"] : "Solana is loading");
-}
-function plainWhy(id, sending) {
-  const why = plainPartWhy();
-  if (why || !sending || id !== "usdc") return why;
-  return USDC_WHY[plainRead()?.rows.usdc.state] ?? "USDC is not ready";
-}
-// HTML disclosures keep their own keyboard and dismissal behavior. Asset choices open the
-// existing forms, with the same validation, blockers and payment handlers as the asset cards.
-function assetActionPicker(action) {
-  const sending = action === "send", label = sending ? "Send" : "Receive", why = sending ? sendBlocker() : null;
-  const zec = () => {
-    if (sending) openSend({ pay: null, note: "", priority: false, sendFor: null, after: null });
-    else ui.receive = true;
-    render();
-  };
-  const choose = (id, title, detail, disabled, onclick) => el("button", {
-    class: "asset-choice", type: "button", disabled, onclick,
-    "aria-describedby": "choose-" + action + "-" + id,
-  }, el("span", { class: "coin-mark" }, icon(id)),
-  el("span", { class: "asset-choice-copy" }, el("strong", {}, title),
-    el("span", { class: "small muted", id: "choose-" + action + "-" + id }, detail)),
-  el("span", { class: "chev", "aria-hidden": "true" }, icon("chevronRight")));
-  // A served plain wallet sends and receives SOL and USDC once its Solana part is ready.
-  const plainChoice = (id, title) => {
-    const why = plainWhy(id, sending);
-    const detail = why || SOLANA_MAINNET + (sending ? " · public" : " · shows the address");
-    return choose(id, title, detail, !!why, sending ? () => openSolanaSend(id) : openSolanaReceive);
-  };
-  return el("details", { class: "overview-action-picker" },
-    el("summary", { class: "btn" + (sending ? " primary" : "") }, icon(action), label),
-    el("div", { class: "asset-choices" }, el("p", { class: "label" }, label + " · choose an asset"),
-      choose("zec", "ZEC", why || "Zcash " + netName(state.g) + " · shielded", !!why, zec),
-      globalThis.zigsPrivateSession && !globalThis.zigsPrivateSession.payments ? null : plainShown() ? plainChoice("sol", "SOL") : choose("sol", "SOL", solOn()
-        ? solNetwork() + " · opens this wallet’s Solana tools" : "Unavailable for this wallet",
-      !solOn(), () => sending ? openSolanaControl("sol-send-to") : openSolanaReceive()),
-      plainShown() ? plainChoice("usdc", "USDC")
-        : null));
 }
 
 function overviewApprovals() {
@@ -388,8 +351,8 @@ function overviewTransactions() {
 function overviewApprovalSummary() {
   const rows = inboxRows(), sol = solInbox();
   const shown = BUCKETS.filter(([id]) => rows[id].length);
-  const zecPreview = rows.review.slice(0, 3);
-  const solPreview = sol?.kind === "review" ? solPendingRows().slice(0, 3 - zecPreview.length) : [];
+  const zecPreview = rows.review.slice(0, 1);
+  const solPreview = sol?.kind === "review" ? solPendingRows().slice(0, 1 - zecPreview.length) : [];
   if (!shown.length && !rows.lost.length && emptyApprovalsRead(sol))
     return transactionEmpty("No approvals waiting");
   return el("section", { class: "card card-pad overview-inbox-summary" },
@@ -674,8 +637,9 @@ const fundShown = (b) => noCoins(b) && !!curNet().faucet && addressReady();
 function fundCard(c) {
   if (!fundShown(zecBal(c))) return null;
   const showAddress = () => { ui.receive = true; render(); };
-  return el("section", { class: "card card-pad attention", "aria-labelledby": "fund-title" },
-    el("div", { class: "card-head" }, el("h3", { id: "fund-title" }, "Fund this wallet")),
+  return el("details", { class: "attention overview-funding", "aria-labelledby": "fund-title" },
+    el("summary", { id: "fund-title" }, "Fund this wallet"),
+    el("div", { class: "overview-funding-body" },
     el("p", { class: "small muted" }, lead(c, "This wallet has no coins.") + " Copy its address, "
       + "then paste it at the faucet to get free testnet ZEC."),
     el("div", { class: "row-actions" },
@@ -686,7 +650,7 @@ function fundCard(c) {
     el("p", { class: "small muted" }, "Coins show as Incoming, then as Available after 3 "
       + "confirmations (about 75 seconds)."),
     el("details", {}, el("summary", {}, "About the faucet"),
-      el("p", { class: "small muted" }, FAUCET_TEXT)));
+      el("p", { class: "small muted" }, FAUCET_TEXT))));
 }
 
 function emptyNote(b, c) {
@@ -795,7 +759,29 @@ function solAsset() {
 }
 
 function usdcAsset() {
-  return plainShown() ? plainAsset("usdc") : null;
+  if (plainShown()) return plainAsset("usdc");
+  const balance = formatUsdcUnits(solUsdcUnits());
+  const row = solRow({ on: solOn(), error: solError, loading: !!(sol || solLoading),
+    setup: solSetup(), balance: balance == null ? null : balance + " USDC", sync: solSync() });
+  const status = row?.state || "unavailable";
+  return el("section", { class: "card card-pad asset-card asset-row asset-state-" + status,
+    "aria-labelledby": "asset-usdc" },
+    el("div", { class: "asset-row-main" },
+      el("div", { class: "asset-position" }, assetHead("usdc", "Shielded USDC",
+        netName(state.g) === "mainnet" ? SOLANA_MAINNET : "Solana Devnet"),
+        el("span", { class: "asset-helius-credit" }, heliusSwapCredit())),
+      el("div", { class: "asset-balance-block" }, el("span", { class: "label" }, "Shielded balance"),
+        balance == null ? el("p", { class: "asset-balance unknown" }, row?.text || "Unavailable")
+          : unitAmount(balance, "USDC"),
+        el("p", { class: "asset-row-status small muted", role: "status" },
+          ({ stale: "Sync failed · saved balance", resync: "Syncing · saved balance",
+            saved: "Saved balance · view only" })[status] || "View only · transfers unavailable"))),
+    assetNote("usdc", "USDC balance details", [
+      el("p", {}, "Only USDC notes in this wallet’s shielded Solana account count here. Public USDC is separate."),
+      el("p", {}, "USDC sending and unshielding are not supported by this wallet yet."),
+      el("p", {}, "Privacy Rings hide amounts. The payee owner key remains public."),
+      row?.state === "stale" ? el("p", {}, "Sync failed. This is an earlier saved balance.") : null,
+    ]));
 }
 
 // The SOL or USDC row of a served plain wallet: the balance of the last read, or the state of its
@@ -1128,27 +1114,12 @@ const openSolana = () => {
   ui.solanaAction = { gid: state.gid, action: "send" };
   render();
 };
-const openSolanaReceive = () => {
-  ui.tab = "solana";
-  ui.solanaAction = { gid: state.gid, action: "receive" };
-  if (sol || plainSol) focusAfter("sol-receive", true);
-  render();
-};
 // Form controls already present in the loaded Solana view use the render loop’s normal keys.
 // Loading and setup screens keep their own focus when no payment form exists yet.
 const openSolanaControl = (id) => {
   ui.tab = "solana";
   ui.solanaAction = { gid: state.gid, action: "send" };
   if (sol) focusAfter("INPUT:" + id + ":0", true);
-  render();
-};
-// The Send choice of a plain wallet: the Solana tab with the asset chosen and the form in focus.
-// "sol-send" is the data-key of the form (web/sol/plain/sendview.js).
-const openSolanaSend = (asset) => {
-  ui.tab = "solana";
-  ui.solanaAction = { gid: state.gid, action: "send" };
-  plainPick(asset);
-  focusAfter("sol-send", true);
   render();
 };
 const openSolanaButton = () => el("button", { class: "btn sm", type: "button",

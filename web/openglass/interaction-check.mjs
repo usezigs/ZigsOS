@@ -103,8 +103,7 @@ try {
   check(await page.locator("#app > .page").first().evaluate(node => node.inert),
     "Receive keeps the underlying wallet view inert");
   check(await page.evaluate(() => globalThis.__auditClipboard === "utest1" + "q".repeat(180)), "Receive copies the exact synthetic address");
-  check(await page.locator('.receive-copy[data-result="copied"]').isEnabled()
-    && await page.locator(".receive-feedback").textContent() === "Full address copied",
+  check(await page.getByRole("dialog").getByRole("button", { name: "Copied", exact: true }).isEnabled(),
     "Copy reports success and leaves its native owner usable");
   check(await page.evaluate(() => globalThis.__auditCopyWrites === 1),
     "One activation writes the complete address exactly once");

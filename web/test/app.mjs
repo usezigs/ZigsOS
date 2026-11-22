@@ -2212,7 +2212,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     t.ui.tab = "overview";
     const wallet = t.state.wallet;
     const overview = () => t.walletView(null, null);
-    const fundIn = (tree) => all(tree, (x) => x.tag === "section"
+    const fundIn = (tree) => all(tree, (x) => x.tag === "details"
       && x.attrs["aria-labelledby"] === "fund-title")[0];
     const fundCardOf = () => fundIn(overview());
     const detailsText = () => textOf(all(overview(), (x) => x.tag === "details"
@@ -2223,8 +2223,10 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     fundBal({ spendable: 0, pending: 0 });
     const top = overview(), fund = fundIn(top);
     assert.ok(fund, "an empty testnet wallet shows the Fund card");
-    assert.equal(textOf(all(fund, (x) => x.tag === "h3")[0]), "Fund this wallet");
-    assert.equal(all(top, (x) => x.tag === "section")[1], fund, "the card leads Overview");
+    assert.equal(textOf(all(fund, (x) => x.tag === "summary")[0]), "Fund this wallet");
+    assert.equal(all(top, (x) => x.tag === "details")[0], fund,
+      "funding help leads Overview as a compact disclosure");
+    assert.equal(fund.attrs.open, undefined, "funding details start collapsed");
     const [link, ...more] = all(fund, (x) => x.tag === "a");
     assert.equal(more.length, 0, "one faucet link");
     assert.deepEqual([link.attrs.href, link.attrs.target, link.attrs.rel],

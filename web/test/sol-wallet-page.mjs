@@ -22,8 +22,9 @@ import { loadRig, mainnetConfig } from "./sol-rig.mjs";
 const rig = await loadRig();
 const { t, data, waitFor } = rig;
 // No names of page.mjs: the import gives the same module instance as the page.
-const { privateDisclosure, privateServed, solMode, solSetup, solTabOn }
+const { privateDisclosure, privateServed, solMode, solReceiveInfo, solSetup, solTabOn }
   = await import("../app-sol.js");
+const { receiveDialog } = await import("../app-send.js");
 const { MAINNET_DISCLOSURE } = await import("../sol/net.js");
 const step = (name) => console.log("ok  " + name);
 const path = (gid, rel) => `groups/${gid}/${rel}`;
@@ -127,15 +128,17 @@ function networkParts() {
     return t.walletView(null, null);
   });
   const asset = (id) => one(overview, (n) => n.attrs?.["aria-labelledby"] === "asset-" + id);
-  const pickers = findAll(overview, (n) => n.className === "overview-action-picker");
-  assert.equal(pickers.length, 2, "Send and Receive");
+  const actions = findAll(overview, (n) =>
+    ["overview-send", "overview-receive"].includes(n.attrs?.["data-key"]));
+  assert.equal(actions.length, 2, "direct Send and Receive actions");
   const activity = panel("activity");
   return {
     lead: textOf(one(heading, (n) => n.className === "label")),
     identity: textOf(one(tab, (n) => n.className === "wallet-sol-identity")),
     sol: textOf(asset("sol")),
     usdc: textOf(asset("usdc")),
-    pickers: pickers.map(textOf).join(" | "),
+    actions: actions.map(textOf).join(" | "),
+    receive: textOf(drawn(() => receiveDialog())),
     activity: textOf(one(activity, (n) => n.attrs?.["data-key"] === "sol-act-added")) || null,
   };
 }
@@ -173,8 +176,10 @@ const testnet = await rig.wallet({ name: "Testnet" });
   assert.equal(parts.identity, "Shared wallet · Solana Devnet");
   assert.match(parts.sol, /^Confidential SOLSolana Devnet/);
   assert.ok(parts.sol.includes(SOL_EXPOSURE), "the SOL row says what Devnet shows");
-  assert.equal(parts.usdc, "", "unsupported USDC is omitted");
-  assert.ok(parts.pickers.includes("Solana Devnet · opens this wallet’s Solana tools"));
+  assert.match(parts.usdc, /^Shielded USDC/, "shielded USDC has its own primary row");
+  assert.equal(parts.actions, "Send | Receive");
+  assert.match(parts.receive, /Solana shielded addressSolana Devnet/);
+  assert.equal(solReceiveInfo().address, agreement(t.sol.ctl).done.pdaAddress);
   assert.match(parts.activity, /^Received SOLSolana Devnet · slot/);
 }
 step("a testnet wallet keeps its Solana tab and says Solana Devnet");
@@ -200,9 +205,10 @@ const priv = await rig.wallet({ name: "Private", network: "mainnet" });
     "Add SOL and withdrawals show amounts and addresses."]) {
     assert.ok(parts.sol.includes(line), "the SOL row says: " + line);
   }
-  assert.equal(parts.usdc, "", "the private wallet omits unsupported USDC");
-  assert.ok(parts.pickers.includes("Solana Mainnet · opens this wallet’s Solana tools"));
-  assert.ok(!parts.pickers.includes("Demo row"));
+  assert.match(parts.usdc, /^Shielded USDC/);
+  assert.equal(parts.actions, "Send | Receive");
+  assert.match(parts.receive, /Solana shielded addressSolana Mainnet/);
+  assert.equal(solReceiveInfo().address, "solana-mainnet:" + agreement(t.sol.ctl).done.pdaAddress);
   assert.match(parts.activity, /^Received SOLSolana Mainnet · slot/);
 }
 step("a private wallet says Solana Mainnet in its tab, rows, pickers and activity");

@@ -94,7 +94,7 @@ TESTS=(tor-transport
   sol-config sol-receive sol-docs sol-ceremony sol-plain-ceremony sol-plain-app sol-plain-reads
   sol-plain-view sol-plain-load sol-plain-security sol-plain-review sol-plain-direct
   sol-plain-sessions sol-plain-sign sol-plain-ui sol-mode sol-private sol-start-watch
-  sol-wallet-page sol-app
+  sol-wallet-page unified-payments sol-app
   sol-wasm
   sol-sessions
   sol-limits

@@ -5,7 +5,7 @@ const mode = process.argv[2] || "full";
 if (!["smoke", "full"].includes(mode)) throw new Error("Choose smoke or full");
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const scripts = ["welcome-check.mjs", "local-devices-check.mjs", "security-text-check.mjs",
-  "interaction-check.mjs"];
+  "interaction-check.mjs", "payments-check.mjs"];
 if (mode === "full") scripts.push("flow-audit.mjs");
 for (const script of scripts) {
   const child = spawn(process.execPath, [fileURLToPath(new URL(script, import.meta.url))], {

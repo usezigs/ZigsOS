@@ -12,6 +12,7 @@ import "./zns.js";
 import "./zns-setup-preview.js";
 import "./funding-preview.js";
 import "./overview-model.js";
+import "./shielded-assets.js";
 import "./portfolio-model.js";
 import "./overview-popover.js";
 import "./portfolio-prices.js";

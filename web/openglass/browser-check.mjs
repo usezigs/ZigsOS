@@ -200,11 +200,9 @@ try {
     assert.ok(await setup.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
       `${tab}: no desktop horizontal overflow`);
   }
-  const receivePicker = setup.locator(".overview-action-picker").nth(1);
-  await receivePicker.locator("summary").click();
-  await receivePicker.locator(".asset-choice").first().click();
+  await setup.locator('[data-key="overview-receive"]').click();
   await setup.getByRole("dialog").waitFor();
-  assert.equal(await setup.locator(".receive-dialog > .openglass-backdrop-slot [data-ogui-material=frosted]").count(), 1);
+  assert.equal(await setup.getByRole("dialog", { name: "Receive", exact: true }).count(), 1);
   await setup.keyboard.press("Escape");
   await setup.getByRole("dialog").waitFor({ state: "detached" });
   await setup.evaluate(async () => {

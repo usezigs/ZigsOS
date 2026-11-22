@@ -90,6 +90,7 @@ export function planFeatureView() {
       el("p", {}, feature.description)),
     el("div", { class: "plan-feature-access" },
       el("p", {}, "This is ", business ? "a Business" : "an Enterprise", " wallet feature."),
+      el("a", { class: "btn", href: "/workspace.html#" + ui.tab.replace(/^feature-/, "") }, "Explore " + feature.label),
       business ? el("button", { class: "btn primary", type: "button", "data-key": trigger,
         onclick: () => openPlanUpgrade(trigger) }, "Upgrade to Business")
         : el("a", { class: "btn primary", href: "mailto:contact@zigs.app?subject="

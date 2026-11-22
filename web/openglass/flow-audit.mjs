@@ -103,7 +103,7 @@ function facts() {
       .map(n => n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4);
     return .2126 * r + .7152 * g + .0722 * b;
   };
-  const unreadableSend = controls.filter(node => node.matches(".overview-action-picker > summary.primary"))
+  const unreadableSend = controls.filter(node => node.matches('[data-key="overview-send"]'))
     .filter(node => {
       const style = getComputedStyle(node);
       const ink = luminance(style.color), fill = luminance(style.backgroundColor);
@@ -210,9 +210,9 @@ try {
       (await import("/app-state.js")).ui.tab = tab;
       (await import("/app-loop.js")).draw();
     }, tab));
-  for (const action of ['Send', 'Receive']) await matrix('overview-picker-' + action.toLowerCase(), async () => {
-    await page.locator('.overview-action-picker > summary').filter({ hasText: action }).click();
-    await page.locator('.asset-choices:popover-open').waitFor();
+  for (const action of ['Send', 'Receive']) await matrix('overview-action-' + action.toLowerCase(), async () => {
+    await page.locator('[data-key="overview-' + action.toLowerCase() + '"]').click();
+    await page.locator(action === 'Send' ? '#panel-send' : '.receive-unified').waitFor();
   });
   for (const mode of ["saved", "editor", "invalid", "edit", "delete-confirmation", "no-results"])
     await matrix("recipients-" + mode, async () => {
