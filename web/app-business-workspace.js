@@ -9,6 +9,7 @@ import { ACCOUNTING_FIELDS, PAYOUT_CSV_HEADER, displayToAtomic, formatAtomic, pa
 import { businessTabPermission, openBusinessTab } from "./app-plan-navigation.js";
 import { currentBusinessSnapshot, currentPlanWalletId, ensureBusinessProfile, loadKnownBusinesses,
   planRandomId, planServiceClient, planState, refreshBusiness, rememberBusiness } from "./app-plan-state.js";
+import { sol, solLoad, solMode } from "./app-sol.js";
 import { openSend } from "./app-send.js";
 import { reopenIntentProposal } from "./app-payments.js";
 import { planInvoiceReview } from "./app-plans-setup.js";
@@ -273,7 +274,7 @@ function batchRowsEditor(w) {
     }), button("Add recipient", () => { if (w.form.rows.length < 100) w.form.rows.push({ label: "", asset: "ZEC", route: "zec-shielded", address: "", amount: "" }); render(); }));
 }
 function downloadText(text, name) {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  const url = URL.createObjectURL(new globalThis.Blob([text], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a"); link.href = url; link.download = name; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 function payoutsView(w) {
@@ -339,7 +340,15 @@ function batchDetail(w, batch) {
       el("p", { class: "hex" }, row.address), status(row.status), row.settlementId ? el("p", { class: "hex" }, "Settlement: " + row.settlementId) : null,
       row.status === "awaiting-wallet-proposal" ? button("Review in signing wallet", action(w, () => openBusinessPayment(batch, row), false),
         { disabled: !prepareAllowed && !can("proposals.review") }) : null,
-      row.proposalId ? button("Open pending approvals", () => { if (state.gid === batch.walletId) openSession(row.proposalId); }) : null)),
+      row.route === "sol-private" && w.privateReview === row.intentId && row.status === "awaiting-wallet-proposal"
+        ? el("div", {}, note("Creating this private proposal spends a network fee from this device. The payout still needs wallet approvals."),
+          button("Create private SOL proposal", action(w, () => createPrivatePayment(w, batch, row), false)),
+          button("Cancel", () => { w.privateReview = null; render(); })) : null,
+      row.proposalId ? button("Open pending approvals", () => {
+        if (state.gid !== batch.walletId) { openGroup(batch.walletId); return; }
+        if (row.route === "sol-private") { ui.tab = "solana"; render(); }
+        else openSession(row.proposalId);
+      }) : null)),
     el("details", {}, el("summary", {}, "Visibility by route"), payoutVisibility(batch.rows).map((preview) => el("div", {}, el("h3", {}, preview.label), preview.visible.map(note), note(preview.notice)))),
     !prepareAllowed ? note("Preparing, editing, or retrying payouts requires an assigned preparation duty. Ask a business admin to review access.") : null,
     prepareAllowed && ["draft", "reviewed"].includes(batch.status) ? button("Refresh and review current terms", action(w, async () => {
@@ -367,10 +376,16 @@ function batchDetail(w, batch) {
 async function openBusinessPayment(batch, row) {
   await call({ type: "wallet.permission", capability: can("proposals.review") ? "proposals.review" : batch.kind === "payroll" ? "payroll.prepare" : "payouts.prepare" });
   if (!gkeys[batch.walletId] || !mySeatSecrets(batch.walletId).some(([, secret]) => secret.keyPackage)) throw new Error("An authorized wallet signer must open this payout. Business membership does not provide a signing share.");
-  if (row.route !== "zec-shielded" && row.route !== "zec-transparent") throw new Error("This route needs its verified Business signing adapter. The payment remains pending; no public fallback was selected.");
+  if (!["zec-shielded", "zec-transparent", "sol-private"].includes(row.route)) throw new Error("This route needs its verified Business signing adapter. The payment remains pending; no public fallback was selected.");
   // A stable intent is carried to the native proposal adapter, preventing duplicate proposals.
   if (state.gid !== batch.walletId) { openGroup(batch.walletId); throw new Error("The signing wallet is opening. Wait for its sync, then reopen this payout review."); }
   const authorized = await call({ type: "batch.authorizeItem", id: batch.id, itemId: row.id, intentId: row.intentId });
+  if (row.route === "sol-private") {
+    privatePayoutWallet(batch, row);
+    if (authorized.row.amountAtomic !== row.amountAtomic || authorized.row.address !== row.address ||
+        authorized.row.route !== row.route) throw new Error("The payout terms changed. Reopen the current batch.");
+    workspace().privateReview = row.intentId; render(); return;
+  }
   if (await reopenIntentProposal(batch.walletId, authorized.proposalId, [{ to: row.address, amount: Number(row.amountAtomic) }])) return;
   closeSession(); const businessPayment = { businessId: currentBusinessSnapshot().business.id,
     walletId: batch.walletId, batchId: batch.id, itemId: row.id, intentId: row.intentId,
@@ -378,6 +393,32 @@ async function openBusinessPayment(batch, row) {
   ui.pay = [{ k: ++ui.payKey, to: row.address, amt: formatAtomic(row.amountAtomic, row.asset), memo: "" }];
   ui.note = "Business payout " + batch.id + "/" + row.id; ui.priority = false;
   openSend({ sendFor: batch.walletId, businessPayment }); render();
+}
+function privatePayoutWallet(batch, row) {
+  if (state.gid !== batch.walletId || solMode() !== "private" || row.asset !== "SOL" ||
+      !/^solana-mainnet:[a-f0-9]{198}$/.test(row.address)) throw new Error("Open the original mainnet private SOL wallet for this payout.");
+  if (sol?.ctl.gid !== batch.walletId) { solLoad(); throw new Error("Open Solana and sync this wallet, then review the payout again."); }
+  sol.observe(batch.walletId);
+  const reason = sol.swapReady(row.amountAtomic);
+  if (reason) throw new Error(reason);
+  return sol;
+}
+async function createPrivatePayment(w, batch, row) {
+  const wallet = privatePayoutWallet(batch, row);
+  if (workspace() !== w || w.privateReview !== row.intentId) throw new Error("Review this payout again.");
+  const claimed = await call({ type: "batch.claimPrivateProposal", walletId: batch.walletId, id: batch.id,
+    itemId: row.id, intentId: row.intentId, address: row.address, amountAtomic: row.amountAtomic });
+  Object.assign(row, claimed.row);
+  w.privateReview = null;
+  if (!claimed.created) throw new Error("A device already claimed this proposal. Check pending approvals and verified settlement.");
+  try {
+    if (workspace() !== w || wallet !== privatePayoutWallet(batch, row)) throw new Error("The active wallet changed.");
+    await wallet.proposeBusinessPayment({ walletId: batch.walletId, proposalId: claimed.proposalId },
+      row.address, formatAtomic(row.amountAtomic, "SOL"));
+  } catch (error) {
+    throw new Error(error.message + " The item is reserved. Check verified settlement before starting a retry.");
+  }
+  if (state.gid === batch.walletId && workspace() === w) { ui.tab = "solana"; render(); }
 }
 function schedulesView(w) {
   if (!can("schedules.manage")) return null;
@@ -416,8 +457,8 @@ function expensesView(w) {
     can("expenses.review") ? field(w, "reason", "Reason for returning or rejecting a claim", { type: "textarea", maxlength: 500 }) : null,
     w.receipt ? el("div", { class: "business-receipt-preview" }, note("Selected receipt · " + w.receipt.type),
       button("Download selected receipt", () => {
-        const data = Uint8Array.from(atob(w.receipt.data), (c) => c.charCodeAt(0));
-        const url = URL.createObjectURL(new Blob([data], { type: w.receipt.type }));
+        const data = Uint8Array.from(globalThis.atob(w.receipt.data), (c) => c.charCodeAt(0));
+        const url = URL.createObjectURL(new globalThis.Blob([data], { type: w.receipt.type }));
         const link = document.createElement("a"); link.href = url; link.download = "expense-receipt"; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
       }), button("Close receipt", () => { w.receipt = null; render(); })) : null,
     can("expenses.submit") ? el("section", { class: "business-section" }, heading(w.form.id ? "Correct expense claim" : "Submit expense claim"),

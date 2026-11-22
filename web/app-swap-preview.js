@@ -16,6 +16,7 @@ import { SWAP_ASSETS, SWAP_FINAL, SWAP_SLIPPAGES, SwapPreviewModel, swapAsset,
   swapDecimal, swapInputError, swapRate, swapSolAddress, swapTime, swapUsd }
   from './swap-preview-model.js';
 import { swapPrivacyProblem } from './swap-preview-model.js';
+import { feeBreakdown } from './wallet-plan-model.js';
 import { nearRouteLabel } from './near-swap-policy.js';
 
 export const LIVE_TAG = 'Swap preview · no funds';
@@ -145,15 +146,24 @@ function statusText(s) {
 }
 const money = (q, name, usd) => detail(name + ' (NEAR Intents estimate)', swapUsd(q?.[usd]));
 // The rows of a quote: the same in the page, the details dialog and the review.
-const quoteRows = (q, from, to) => [
+function planFeeRows(quote, asset, plan) {
+  if (!quote || !plan) return [];
+  const terms = feeBreakdown({ kind: plan.kind, action: 'swap', amountAtomic: quote.amountIn,
+    asset: asset.symbol, decimals: asset.decimals });
+  const formatted = (value) => swapDecimal(value, asset) + ' ' + asset.symbol;
+  return [detail(plan.label + ' swap fee estimate (' + terms.rate + ' of input)', formatted(terms.zigsFeeAtomic)),
+    detail('Input after estimated Zigs fee', formatted(terms.netAfterZigsFeeAtomic)),
+    detail('Network and provider charges', 'Determined at execution')];
+}
+const quoteRows = (q, from, to, plan) => [
   detail('Rate', q ? '1 ' + from.symbol + ' ≈ ' + swapRate(q, from, to) + ' ' + to.symbol : '—'),
   detail('Minimum received', q ? swapDecimal(q.minAmountOut, to) + ' ' + to.symbol : '—'),
   money(q, 'Value you pay', 'amountInUsd'), money(q, 'Value you receive', 'amountOutUsd'),
-  detail('Estimated time', swapTime(q?.timeEstimate))];
+  detail('Estimated time', swapTime(q?.timeEstimate)), ...planFeeRows(q, from, plan)];
 // The quote block of the details dialog. update() draws it again, so it never shows an old quote.
-const quoteBlock = (s) => [text('swap-caption', statusText(s)),
+const quoteBlock = (s, plan) => [text('swap-caption', statusText(s)),
   el('dl', { class: 'swap-quote-details' },
-    quoteRows(s.quote, swapAsset(s.from), swapAsset(s.to)))];
+    quoteRows(s.quote, swapAsset(s.from), swapAsset(s.to), plan))];
 
 // The deposit of the group: the open wallet (`source`) is the one that the swap refunds to and
 // pays, no send was proposed from this screen, and 30 minutes are left at `now`.
@@ -205,7 +215,7 @@ export function createSwapPreview(context = {}, provider = new NearIntentsSwapPr
     if (source.id === record.walletId) { records = next; drawHistory(); }
   } } : null;
   const pair = () => model.value.from + '>' + model.value.to;
-  const availableLivePair = () => !!source.live && source.network !== 'testnet'
+  const availableLivePair = () => !!source.live && !source.feePlan && source.network !== 'testnet'
     && [SOL_ID + '>' + ZEC_ID, ZEC_ID + '>' + SOL_ID].includes(pair());
   const liveRoute = () => model.value.execution !== 'preview' && availableLivePair();
   const fromZec = () => model.value.from === ZEC_ID;
@@ -471,8 +481,8 @@ export function createSwapPreview(context = {}, provider = new NearIntentsSwapPr
     review.disabled = !ready || (s.execution !== 'preview' && !liveRoute());
     drawExecution(s);
     quoteLine.textContent = statusText(s);
-    quoteDetails.replaceChildren(...quoteRows(s.quote, from, to));
-    detailBlock?.replaceChildren(...quoteBlock(s));
+    quoteDetails.replaceChildren(...quoteRows(s.quote, from, to, source.feePlan));
+    detailBlock?.replaceChildren(...quoteBlock(s, source.feePlan));
     settingValue.textContent = s.slippageBps / 100 + '%';
     presets.forEach((b, i) => b.setAttribute('aria-pressed', String(SWAP_SLIPPAGES[i] === s.slippageBps)));
     privacyExplainer.update({ from: from.key, to: to.key, execution: s.execution,
@@ -509,6 +519,11 @@ export function createSwapPreview(context = {}, provider = new NearIntentsSwapPr
       input.checked = input.value === s.execution;
       input.disabled = !!s.live || (input.value !== 'preview' && !availableLivePair());
     });
+    if (source.feePlan) {
+      executionHelp.hidden = false;
+      executionHelp.textContent = 'Plan swap fees are available to preview. Live collection is awaiting activation.';
+      return;
+    }
     executionHelp.hidden = s.execution === 'preview';
     executionHelp.textContent = executionHelp.hidden
       ? ''
@@ -679,7 +694,7 @@ export function createSwapPreview(context = {}, provider = new NearIntentsSwapPr
     return el('dl', { class: 'swap-review-details' },
       detail('You pay', s.amount + ' ' + from.symbol + ' · ' + from.network),
       detail('Estimated receive', swapDecimal(q.amountOut, to) + ' ' + to.symbol + ' · ' + to.network),
-      ...quoteRows(q, from, to),
+      ...quoteRows(q, from, to, source.feePlan),
       detail('Maximum slippage', s.slippageBps / 100 + '%'),
       detail('Mode', 'Swap preview · no execution'),
       detail('Quote', quoteLabel(q)
@@ -696,7 +711,7 @@ export function createSwapPreview(context = {}, provider = new NearIntentsSwapPr
     const select = destination.cloneNode(true);
     select.id = 'swap-modal-destination'; select.value = s.destination;
     select.addEventListener('change', (ev) => { model.chooseDestination(ev.target.value); });
-    detailBlock = el('div', {}, quoteBlock(s));
+    detailBlock = el('div', {}, quoteBlock(s, source.feePlan));
     const live = liveRoute();
     const receive = live
       ? el('dl', { class: 'swap-review-details' },
@@ -773,7 +788,7 @@ export function createSwapPreview(context = {}, provider = new NearIntentsSwapPr
       text('swap-caption', to.symbol + ' · ' + to.network)),
     el('dl', { class: 'swap-review-details' },
       detail('You pay', s.amount + ' ' + from.symbol + ' · ' + from.network),
-      ...quoteRows(s.quote, from, to),
+      ...quoteRows(s.quote, from, to, source.feePlan),
       detail('Maximum slippage', s.slippageBps / 100 + '%'),
       detail('Routing', nearRouteLabel(s.execution)),
       detail('Quote', quoteLabel(s.quote)
@@ -1073,7 +1088,7 @@ export function createSwapPreview(context = {}, provider = new NearIntentsSwapPr
   }
   // A change of any of these closes the dialogs and drops the quote. The addresses of a swap from
   // ZEC count only on that route.
-  const where = (c) => [c.id, c.threshold, c.networks, c.payout?.address, c.solGroup?.mode, c.solGroup?.refundTo,
+  const where = (c) => [c.id, c.feePlan?.kind, c.feePlan?.revision, c.threshold, c.networks, c.payout?.address, c.solGroup?.mode, c.solGroup?.refundTo,
     ...(fromZec() ? [c.zec?.recipient, c.zec?.refundTo] : [])].join('\n');
   return { element: root, model, setContext(next) {
     const changedWallet = recoveryScope !== next.id;
@@ -1083,7 +1098,7 @@ export function createSwapPreview(context = {}, provider = new NearIntentsSwapPr
     if (where(source) !== where(next)) {
       closeModal(); resetQuantumFlow(); model.stale();
     }
-    if (source.id !== next.id) {
+    if (source.id !== next.id || next.feePlan) {
       if (!model.value.live) model.value.execution = 'preview';
     }
     source = next;

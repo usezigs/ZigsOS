@@ -28,6 +28,7 @@ FAST="optional-passkey demo-check chain-fallback chat backup-check graph persona
   payment-model error-feedback proposal-history
   plain-worker
   cf/test/gate cf/test/plans cf/test/business-operations sol-nonce-tabs nonce-locks no-storage sync-pause
+  audit-tests/stale-keystore-save audit-tests/final-transaction-binding
   solspike/test/pool-run.test solspike/test/policy.test solspike/test/plain-equiv.test
   solspike/test/worker.test solspike/test/worker-schema.test solspike/test/mainnet-proof.test"
 SLOW="app sol-fee sol-sessions sol-limits sol-ceremony sol-app sol-pay sol-pay-exec sol-pay-seats

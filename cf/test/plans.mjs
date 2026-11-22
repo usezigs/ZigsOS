@@ -10,7 +10,7 @@ let now = Date.UTC(2026, 10, 21, 12), sequence = 0;
 const id = () => (++sequence).toString(16).padStart(32, "0");
 const walletId = (n) => n.toString(16).padStart(20, "0");
 const owner = "ab".repeat(32), bookkeeper = "cd".repeat(32), stranger = "ef".repeat(32);
-const receiver = "solana-mainnet:" + "00".repeat(96); // Deliberately synthetic fixture, never a live receiver.
+const receiver = "solana-mainnet:" + "00".repeat(99); // Deliberately synthetic fixture, never a live receiver.
 let receiptStatus = "pending", invalidReceipt = {};
 const env = { BUSINESS_FEATURES_READY: "1", ZOLANA_BILLING_RECEIVER: receiver,
   ZOLANA_BILLING_VERIFIER: { async fetch(req) {
@@ -144,3 +144,28 @@ assert.equal((await plansRoute(new Request("https://local.invalid/api/plans/camp
 assert.equal(privateBillingReady({}), false);
 await assert.rejects(() => verifyPrivateInvoice({}, {}, "synthetic"), (e) => e.code === "billing_unavailable");
 console.log("plans service: final free-slot race, exact private invoices, callback replay, ten-wallet cap, scoped membership, revocation, and signed-API denial pass");
+
+
+{
+  const { plansLedgerOptions } = await import("../src/plans.js");
+  const { signMsg, newSignKey } = await import("../../web/chat.js");
+  const { termsFingerprint } = await import("../../web/wallet-plan-model.js");
+  const engine = await import("../../web/pkg/zigs_engine.js");
+  const { readFileSync } = await import("node:fs");
+  engine.initSync({ module: readFileSync(new URL("../../web/pkg/zigs_engine_bg.wasm", import.meta.url)) });
+  const seats = await Promise.all([newSignKey(), newSignKey(), newSignKey()]);
+  const binding = { walletId: walletId(33), businessId, operationId: id(), billingAdmin: owner };
+  const enrollment = { threshold: 2, seatKeys: seats.map((s) => s.signPk) };
+  const verifier = plansLedgerOptions({ WALLET_SIGNER_ENROLLMENTS: JSON.stringify({ [binding.walletId]: enrollment }) }, businessId);
+  const bindingHash = await termsFingerprint(binding);
+  const approvals = await Promise.all(seats.slice(0, 2).map(async (seat, i) => {
+    const path = binding.operationId + "-" + (i + 1), fields = { purpose: "business-conversion", bindingHash, at: Date.now() };
+    const payload = engine.docPayload(binding.walletId, "plan-approvals/" + path, i + 1, JSON.stringify(fields));
+    return { path, document: { ...fields, by: i + 1, sig: await signMsg(seat.signSk, payload) } };
+  }));
+  const verify = (items, overrides = {}) => verifier.verifyQuorum({ ...binding, ...overrides, proof: { approvals: items } });
+  assert.equal(await verify(approvals), true);
+  assert.equal(await verify([approvals[0], approvals[0]]), false);
+  assert.equal(await verify(approvals, { billingAdmin: stranger }), false);
+  assert.equal(await verify(approvals, { walletId: walletId(34) }), false);
+}

@@ -377,6 +377,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
   // The person opens the lobby while the transaction goes out: the payment still counts as sent.
   let sends = 0, duringSend = () => t.setChain(null);
   class Sent {
+    attachTransaction(id, raw) { assert.equal(id, "T1"); assert.equal(raw, "AP8="); }
     async broadcast() { sends += 1; duringSend(); return JSON.stringify({ txid: "T1" }); }
     free() {}
   }
@@ -523,6 +524,10 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     assert.deepEqual(engine, ["package", "share 2"]);
     assert.equal((t.sec(gid, 1).nonces || {})[m6.id], undefined, "and leaves this tab too");
     assert.equal(!!t.sec(gid, 3)?.keyPackage, true, "the damaged entry leaves seat 3 as it is");
+    const repaired = JSON.parse(storage.get("zf-secrets"));
+    assert.equal(repaired[gid + ":3"], null, "an unrelated save preserves the damaged entry on disk");
+    repaired[gid + ":3"] = t.sec(gid, 3);  // simulate deliberate recovery for subsequent scenarios
+    storage.set("zf-secrets", JSON.stringify(repaired));
     await drop(path6);
     // A seat whose share the payment holds already does not sign again.
     const m7 = { id: "m7", pczt: "M5P", package: "PKG7", signers: [1], status: "signing", by: 1,
@@ -915,18 +920,18 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
       /it is not the note of the Swap page/);
     assert.equal(data.has(pathOf(sw) + "/commits/3"), false, "no approval went out");
     await drop(pathOf(sw));
-    // A locked step with a damaged or a missing record keeps this tab's copy, and its save writes
-    // that copy again.
+    // A missing or unreadable whole record stops signing and preserves the recovery copy.
     for (const bad of ["not json", null]) {
       const mh = await propose("mh", 4);
       t.closeSession();
       await approveAs(mh.id, [1]);
+      const intact = storage.get("zf-secrets");
       if (bad === null) storage.delete("zf-secrets");
       else storage.set("zf-secrets", bad);
-      await t.cancelPayment(liveOf(mh));
-      const back = JSON.parse(storage.get("zf-secrets"))[gid + ":1"];
-      assert.deepEqual([!!t.sec(gid, 1)?.keyPackage, !!back?.keyPackage], [true, true],
-        String(bad));
+      await assert.rejects(() => t.cancelPayment(liveOf(mh)));
+      assert.equal(storage.get("zf-secrets") ?? null, bad, "a cancellation cannot overwrite an unreadable record");
+      assert.ok(t.sec(gid, 1)?.keyPackage, "the tab retains the last known recovery copy");
+      storage.set("zf-secrets", intact);
       await drop(pathOf(mh));
     }
     // The package and the combine steps name their payment too.
@@ -950,6 +955,8 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     const vkey = await crypto.subtle.importKey("raw", crypto.getRandomValues(new Uint8Array(32)),
       "AES-GCM", false, ["encrypt", "decrypt"]);
     const vrec = { cred: "c", salt: "s" };
+    storage.set("zf-vault", JSON.stringify(await seal(vkey, vrec,
+      { secrets: t.secrets, keys: t.gkeys, chats: t.chats })));
     t.setVault({ rec: vrec, key: vkey });
     const mv = await propose("mv", 4);
     t.closeSession();
@@ -963,8 +970,8 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     const cidV = "ee".repeat(10), roomV = { key: "v".repeat(43), member: "dd".repeat(10), at: 1 };
     sealed.chats = { ...sealed.chats, list: { ...sealed.chats?.list, [cidV]: roomV } };
     storage.set("zf-vault", JSON.stringify(await seal(vkey, vrec, sealed)));
-    const keysBefore = t.gkeys;
-    t.gkeys = { ...keysBefore, m5probe: "kept" };   // only this tab knows it
+    const keysBefore = { ...t.gkeys };
+    t.gkeys.m5probe = "kept";   // only this tab knows it
     t.setLocked({});   // the save of the next change does not happen
     assert.equal(await seedSec(gid, 3, { m5Flag: 3 }), false);
     t.setLocked(null);
@@ -2297,7 +2304,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
 
     const group = t.state.g;
     t.state.g = { ...group, movedTo: "MV1" };
-    t.gkeys = { ...t.gkeys, MV1: "k".repeat(43) };
+    await (await import("../app-keystore.js")).putKey("MV1", "k".repeat(43));
     t.ready.MV1 = { address: "utest1m" };
     const move = { ...proposal, id: "x3", move: "MV1" };
     t.state.sessions.push(move);
@@ -6187,6 +6194,8 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     "AES-GCM", false, ["encrypt", "decrypt"]);
   const puts = () => JSON.stringify([...idbMap.entries()].map(([k, v]) => [k, v && v.iv]));
   const before = puts();
+  storage.set("zf-vault", JSON.stringify(await seal(vkey, { cred: "c", salt: "s" },
+    { secrets: t.secrets, keys: t.gkeys, chats: t.chats })));
   t.setVault({ rec: { cred: "c", salt: "s" }, key: vkey });
   await t.addPersonalContact("Eve", at(4));
   assert.equal(puts(), before, "with the lock on, the device copy is not written");
@@ -6212,7 +6221,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     [["Pia", top + 1], ["Bo", top + 2]], "the late save of another tab is kept");
   // A key share that this tab could not save yet stays in memory when a change reads the record.
   const UNSAVED = "a".repeat(20) + ":1";
-  t.secrets = { ...t.secrets, [UNSAVED]: { keyPackage: "kp" } };
+  t.secrets[UNSAVED] = { keyPackage: "kp" };
   storage.set("zf-vault", JSON.stringify(await seal(vkey, vrec, merged)));
   await t.changePersonal((p) => { p.backedUp = true; });
   assert.equal(t.secrets[UNSAVED]?.keyPackage, "kp", "the re-read takes only the account");
@@ -6235,13 +6244,10 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
   await synced();
   // A page from before the accounts saves the record with no `personal` field and drops the
   // account. This page keeps it in memory and seals it again. A null means that a page removed it.
-  const keepSecrets = t.secrets, keepKeys = t.gkeys;
-  const oldPage = JSON.stringify(await seal(vkey, vrec, { secrets: {}, keys: {}, chats: {} }));
+  const oldPage = JSON.stringify(await seal(vkey, vrec, { secrets: t.secrets, keys: t.gkeys, chats: t.chats }));
   storage.set("zf-vault", oldPage);
   await t.takeFromTab("zf-vault", oldPage);
   await waitFor("the account is sealed again", () => storage.get("zf-vault") !== oldPage);
-  t.secrets = keepSecrets;
-  t.gkeys = keepKeys;
   assert.equal(t.personal.seed, seed, "the account stays in memory");
   const healed = await openVault(vkey, JSON.parse(storage.get("zf-vault")));
   assert.equal(healed.personal.seed, seed, "and in the record");
@@ -6745,6 +6751,8 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
   // write, and a restore never brings it back.
   t.secrets = { [A + ":2"]: seatOf({ nonces: { s1: "n" }, backedUp: true }),
     [A + ":3"]: seatOf({ backedUp: true }) };
+  storage.set("zf-secrets", JSON.stringify(t.secrets));
+  storage.set("zf-keys", JSON.stringify(t.gkeys));
   assert.deepEqual([unsaved(A, 2), unsaved(A, 3)], [true, true], "the old flag counts for nothing");
   await t.putSec(A, 3, { room: null });
   assert.equal("backedUp" in t.sec(A, 3), false, "a write drops the old flag");
@@ -6814,7 +6822,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
   // A browser that holds nothing takes the file. The seat counts as backed up only after it fits.
   const quiet = { onSnapshot: () => () => {} };
   t.setDb({ doc: () => quiet, collection: () => quiet });
-  t.secrets = {}; t.gkeys = {};
+  storage.clear(); t.secrets = {}; t.gkeys = {};
   await t.applyBackup(made, true);
   const got = t.sec(A, 2);
   assert.deepEqual([got.keyPackage, got.backupSaved, got.restored, got.nonces],

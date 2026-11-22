@@ -10,7 +10,7 @@ import { nearExecutionMode } from "../near-swap-policy.js";
 
 export function privateSwapInfo(c) {
   if (c.wallet?.cluster !== "mainnet" || c.gid !== c.host.state.gid) {
-    return { mode: "private", reason: "Private SOL swaps require this wallet on Solana mainnet." };
+    return { mode: "private", reason: "Private SOL payments require this wallet on Solana mainnet." };
   }
   const why = signingBlock(c);
   if (why) return { mode: "private", reason: why };
@@ -35,10 +35,10 @@ export function privateSwapReady(c, amount) {
   const info = privateSwapInfo(c);
   if (info.reason) return info.reason;
   if (!provesLocally(c)) {
-    return "Open Solana and enable local proving before funding a swap from private SOL.";
+    return "Open Solana and enable local proving before spending private SOL.";
   }
   if (c.sync.busy || info.balanceAtomic === null) {
-    return "Sync your private SOL balance in Solana before swapping.";
+    return "Sync your private SOL balance in Solana before spending.";
   }
   if (!/^\d+$/.test(String(amount))
     || BigInt(amount) <= 0n) return "Enter an amount of SOL greater than zero.";

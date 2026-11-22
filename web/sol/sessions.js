@@ -278,11 +278,13 @@ export function filterSessions(raw, check, onBad) {
  * proposal makes the document (`create`), every later part updates it.
  */
 export async function writePart(c, id, name, fields, { seat, create = false }) {
+  const gid = c.gid, base = c.base;
   const rel = SESSIONS + "/" + id;
   const sig = await signPart(name, fields, async (signed) => {
-    const doc = await c.host.signedDoc(c.gid, rel, seat, signed);
+    const doc = await c.host.signedDoc(gid, rel, seat, signed);
     return { by: doc.by, sig: doc.sig };
   });
-  const ref = c.host.sdb.doc(c.base + "/" + rel);
+  if (c.gid !== gid || c.base !== base) throw new Error("The signing wallet changed.");
+  const ref = c.host.sdb.doc(base + "/" + rel);
   await (create ? ref.set({ ...fields, ...sig }) : ref.update({ ...fields, ...sig }));
 }

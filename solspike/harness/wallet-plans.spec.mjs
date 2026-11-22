@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { launchTestBrowser } from "./browser-test.mjs";
-import { overviewFixture, OVERVIEW_ORIGIN, settleOverview } from "./overview-redesign-fixture.mjs";
+import { overviewFixture, settleOverview } from "./overview-redesign-fixture.mjs";
 import { PlansService } from "../../cf/src/plans.js";
 import { MemoryStorage } from "../../cf/test/plans-fixture.mjs";
 import { WALLET_PERMISSIONS } from "../../web/wallet-plan-model.js";
@@ -43,7 +43,7 @@ try {
       business.wallets[fixtureWallet] = { id: fixtureWallet, label: "Everyday wallet", status: "attached",
         plan: { kind: "business", businessId: scope, revision: 1 } };
       await storage.put("business", business);
-      const actor = headers.get("x-zigs-business-key"), memberEntries = await storage.list({ prefix: "member:" });
+      const memberEntries = await storage.list({ prefix: "member:" });
       const member = [...memberEntries.values()][0];
       member.wallets[fixtureWallet] = [...WALLET_PERMISSIONS.admin]; await storage.put("member:" + member.id, member);
     }
@@ -88,7 +88,7 @@ try {
   await page.getByRole("radio", { name: /Business wallet/ }).check();
   assert.equal(await page.getByRole("radio", { name: /Business wallet/ }).isChecked(), true);
   await page.evaluate(async () => {
-    const { state, ui } = await import("/app-state.js"); ui.create = false;
+    const { ui } = await import("/app-state.js"); ui.create = false;
     const bridge = await import("/app-plan-state.js");
     await bridge.createBusinessProfile("Example treasury");
     const snapshot = Object.values(bridge.planState.snapshots)[0];
@@ -145,6 +145,23 @@ try {
   await page.getByRole("heading", { name: "Example supplier batch · retry", exact: true }).waitFor();
   assert.equal(await page.locator(".business-payout-detail .business-record-detail").count(), 1);
   assert.equal(await page.locator(".business-payout-detail").getByText("Example recipient 3", { exact: true }).count(), 1);
+  const feeReview = await page.evaluate(async () => {
+    const { createSwapPreview } = await import("/app-swap-preview.js");
+    const { MockSwapProvider } = await import("/swap-preview-model.js");
+    const ctx = { id: "test-wallet", live: true, network: "mainnet", preferredFrom: "sol",
+      feePlan: { label: "Individual wallet", kind: "individual", revision: 1 } };
+    const view = createSwapPreview(ctx, new MockSwapProvider());
+    await view.model.update({ amount: "1" });
+    const individual = view.element.textContent.includes("0.005 SOL") &&
+      view.element.textContent.includes("0.995 SOL");
+    view.setContext({ ...ctx, feePlan: { label: "Business wallet", kind: "business", revision: 2 } });
+    const stale = !view.model.value.quote;
+    await view.model.update({ amount: "1" });
+    const business = view.element.textContent.includes("0.001 SOL") &&
+      view.element.textContent.includes("0.999 SOL");
+    return { individual, business, stale };
+  });
+  assert.deepEqual(feeReview, { individual: true, business: true, stale: true });
   const supplemental = await walletPlansReviewEvidence({ page, context, stores, output, walletId: fixtureWallet });
   assert.ok(!requests.some((path) => /enterprise|bank|cards|kyb/.test(path)));
   assert.deepEqual(errors, [], "no uncaught page errors");

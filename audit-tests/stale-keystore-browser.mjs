@@ -68,7 +68,21 @@ try {
         newSharePreserved: Object.hasOwn(after.secrets, seed.newId + ':1'),
         newWalletKeyPreserved: Object.hasOwn(after.keys, seed.newId) };
     }, seed);
-    results.push(row); await context.close();
+    const cold = await context.newPage();
+    await cold.route("**/cold-start-check", (route) => route.fulfill({
+      contentType: "text/html", body: "<!doctype html><title>Recovery check</title>" }));
+    await cold.goto(new URL("/cold-start-check", b.url()).href);
+    const recovered = await cold.evaluate(async (seed) => {
+      let data;
+      if (seed.mode === "sealed") {
+        const { open, aesKey } = await import("/vault.js");
+        data = await open(await aesKey(new Uint8Array(seed.aes)), JSON.parse(localStorage.getItem("zf-vault")));
+      } else data = { secrets: JSON.parse(localStorage.getItem("zf-secrets")), keys: JSON.parse(localStorage.getItem("zf-keys")) };
+      return [seed.oldId, seed.newId].every((id, index) => data.secrets[id + ":1"]?.keyPackage?.synthetic === true &&
+        data.keys[id] === [seed.oldKey, seed.newKey][index]);
+    }, seed);
+    assert.equal(recovered, true, "both exact synthetic wallet keys and share records open in a fresh page");
+    results.push({ ...row, coldReadVerified: recovered }); await context.close();
   }
 } finally { await browser.close(); }
 console.log(JSON.stringify({ method: 'fresh native browser pages, generated test records; events delayed only when labeled', results }, null, 2));

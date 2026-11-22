@@ -1,5 +1,6 @@
 import { PlanError, termsFingerprint } from "../../web/wallet-plan-model.js";
 import { verifyBusinessRequest } from "../../web/business-auth.js";
+import { verifyMsg } from "../../web/chat.js";
 import { PlansLedger } from "./plans-ledger.js";
 
 const BUSINESS = /^\/api\/business\/([a-f0-9]{32})(?:\/commands)?$/;
@@ -35,6 +36,31 @@ async function boundedText(req) {
   return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 }
 const registry = (env) => env.WALLET_PLANS.get(env.WALLET_PLANS.idFromName("campaign"));
+// Deployment-managed enrollment, independently established from the wallet's
+// original ceremony. There is deliberately no browser enrollment endpoint.
+async function verifyEnrolledConversion(config, binding, proof) {
+  if (!config || !Array.isArray(proof?.approvals) || proof.approvals.length > 7) return false;
+  let enrollment;
+  try { enrollment = JSON.parse(config)[binding.walletId]; } catch { return false; }
+  const keys = enrollment?.seatKeys, threshold = enrollment?.threshold;
+  if (!Array.isArray(keys) || keys.length > 7 || !Number.isInteger(threshold) ||
+      threshold < 2 || threshold > keys.length || new Set(keys).size !== keys.length ||
+      !keys.every((key) => typeof key === "string" && /^[a-f0-9]{64}$/.test(key))) return false;
+  const bindingHash = await termsFingerprint(binding), approved = new Set(), now = Date.now();
+  for (const approval of proof.approvals) {
+    const doc = approval?.document, seat = doc?.by;
+    if (!Number.isInteger(seat) || seat < 1 || seat > keys.length || approved.has(seat) ||
+        approval.path !== binding.operationId + "-" + seat || doc.bindingHash !== bindingHash ||
+        doc.purpose !== "business-conversion" || !Number.isSafeInteger(doc.at) ||
+        doc.at > now + 5000 || doc.at < now - 30 * 60_000) continue;
+    // Fixed field order matches the recursively sorted v3 native docPayload.
+    const fields = { at: doc.at, bindingHash, purpose: "business-conversion" };
+    const payload = JSON.stringify(["zigs-doc-v1", binding.walletId, "plan-approvals/" + approval.path, seat, fields]);
+    if (await verifyMsg(keys[seat - 1], doc.sig, payload)) approved.add(seat);
+  }
+  return approved.size >= threshold;
+}
+
 export function plansLedgerOptions(env, scope) {
   return {
     scope,
@@ -72,16 +98,16 @@ export function plansLedgerOptions(env, scope) {
         ? { items: result.items } : null;
     },
     verifyQuorum: async (input) => {
-      if (!env.WALLET_QUORUM_VERIFIER?.fetch) return false;
       const binding = { walletId: input.walletId, businessId: input.businessId,
         operationId: input.operationId, billingAdmin: input.billingAdmin };
+      if (!env.WALLET_QUORUM_VERIFIER?.fetch) return verifyEnrolledConversion(env.WALLET_SIGNER_ENROLLMENTS, binding, input.proof);
       const response = await env.WALLET_QUORUM_VERIFIER.fetch(new Request("https://quorum.internal/verify-wallet-conversion", {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...binding, proof: input.proof }),
       }));
       if (!response.ok) return false;
       const result = await response.json();
       return result.verified === true && result.bindingHash === await termsFingerprint(binding)
-        && result.thresholdMet === true && result.expiresAt > Date.now();
+        && result.thresholdMet === true && Number.isSafeInteger(result.expiresAt) && result.expiresAt > Date.now();
     },
   };
 }

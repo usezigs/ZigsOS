@@ -40,7 +40,7 @@ export class BusinessOperations {
     if (c.type === "batch.submit") return this.submitBatch(c, actor);
     if (c.type === "batch.retry") return this.retryBatch(c, actor);
     if (c.type === "batch.reconcile") return this.reconcileBatch(c, actor);
-    if (c.type === "batch.authorizeItem") return this.authorizeItem(c, actor);
+    if (c.type === "batch.authorizeItem" || c.type === "batch.claimPrivateProposal") return this.authorizeItem(c, actor);
     if (c.type === "schedule.save") return this.saveSchedule(c, actor);
     if (c.type === "schedule.state") return this.scheduleState(c, actor);
     if (c.type === "schedule.runDue") return this.runDue(c, actor);
@@ -244,18 +244,21 @@ export class BusinessOperations {
     need(["approval-pending", "partial", "settled", "reversed"].includes(initial.batch.status),
       "batch_not_submitted", "Request wallet approvals before checking settlement for this batch.");
     const result = await this.ledger.readSettlement({ walletId: c.walletId, batchId: c.id,
-      items: initial.batch.rows.map(({ id, intentId, address, amountAtomic, route, asset }) => ({ id, intentId, address, amountAtomic, route, asset })) });
+      items: initial.batch.rows.map(({ id, intentId, address, amountAtomic, route, asset, proposalId }) => ({ id, intentId, address, amountAtomic, route, asset, proposalId })) });
     need(Array.isArray(result?.items), "settlement_unavailable", "Verified settlement status is unavailable. Do not resubmit payments.", 503);
     return this.storage.transaction(async (tx) => {
       const { batch } = await this.currentBatch(tx, c, actor, "payouts.read");
       for (const observed of result.items) {
         const row = batch.rows.find((r) => r.intentId && r.intentId === observed.intentId);
+        if (row?.route === "sol-private" && (!row.privateClaim ||
+            initial.batch.rows.find((item) => item.intentId === row.intentId)?.proposalId !== row.proposalId ||
+            observed.proposalId !== row.proposalId)) continue;
         if (!row || row.status === "reversed" || row.status === "settled" && observed.status !== "reversed") continue;
         need(["settled", "failed-final", "approval-pending", "reversed"].includes(observed.status), "invalid_settlement", "The settlement response could not be verified.", 503);
         if (["settled", "reversed"].includes(observed.status)) need(typeof observed.settlementId === "string" && observed.settlementId.length > 0,
           "invalid_settlement", "A finalized settlement reference is required.", 503);
         Object.assign(row, { status: observed.status, settlementId: observed.settlementId || null,
-          proposalId: observed.proposalId || null, settledAt: observed.settledAt || null,
+          proposalId: row.privateClaim ? row.proposalId : observed.proposalId || null, settledAt: observed.settledAt || null,
           reversalOf: observed.reversalOf || null,
           zigsFeeAtomic: atomicAmount(observed.zigsFeeAtomic || "0").toString(),
           networkFeeAtomic: atomicAmount(observed.networkFeeAtomic || "0").toString(),
@@ -285,7 +288,20 @@ export class BusinessOperations {
       need(current.address === row.address && current.amountAtomic === row.amountAtomic && current.recipientRevision === row.recipientRevision,
         "review_expired", "The destination changed. Stop this payment and create a fresh review.");
       this.checkLimits(normalized.totals, policy);
-      return { row: { ...row }, proposalId: (await termsFingerprint(row.intentId)).slice(0, 20), signaturesRequired: true };
+      const privateSol = row.route === "sol-private" && row.asset === "SOL";
+      const proposalId = (await termsFingerprint(row.intentId)).slice(0, privateSol ? 32 : 20);
+      if (c.type === "batch.claimPrivateProposal") {
+        need(privateSol && /^solana-mainnet:[a-f0-9]{198}$/.test(row.address), "unsupported_route", "Choose a full mainnet private SOL destination.");
+        need(c.address === row.address && c.amountAtomic === row.amountAtomic, "review_expired", "Review the exact recipient and amount again.");
+        if (row.privateClaim) return { created: false, proposalId, row };
+        need(row.status === "awaiting-wallet-proposal" && !row.proposalId, "item_unavailable", "Check the existing proposal before taking any further action.");
+        row.privateClaim = true;
+        row.proposalId = proposalId;
+        row.status = "approval-pending";
+        await tx.put("batch:" + c.walletId + ":" + batch.id, batch);
+        return { created: true, proposalId, row };
+      }
+      return { row: { ...row }, proposalId, signaturesRequired: true };
     });
   }
   async retryBatch(c, actor) {

@@ -255,7 +255,7 @@ async function createdBefore(worker, said, error) {
  * the check of this device (for a withdrawal with the recipient account that it read), then the
  * create message of the proposal account. Resolves with the fields of the proposal part.
  */
-async function payDraft(c, worker, seat, fee, { kind, args }) {
+async function payDraft(c, worker, seat, fee, { kind, args, assertWallet }) {
   const how = PAYMENTS[kind];
   const typed = how.typed(c, args);
   await checkSwapDraft(c, seat, kind, args, typed);
@@ -282,6 +282,7 @@ async function payDraft(c, worker, seat, fee, { kind, args }) {
   const create = intentHex(how.create, { ...named, ...lifetime });
   const createProposal = bytesOf(paymentHex(create, fields));
   const message = c.W.compile_message(createProposal, inputs.pins, new Uint8Array(0));
+  assertWallet();
   const signature = signAsFee(c, seat, message, createProposal, inputs);
   const createTx = await land(c, worker, message, signature, seat).catch((error) =>
     createdBefore(worker, said, error),
@@ -356,7 +357,15 @@ const BETA = {
  * address `args.recipient`), or "createNonce" and "migrate" (the move of the beta funds to the
  * PDA). Its fee key pays. Resolves with the session id.
  */
-export async function propose(c, kind, args = {}) {
+export async function propose(c, kind, args = {}, business) {
+  const assertWallet = () => {
+    if (business && (kind !== "pay" || !/^[0-9a-f]{32}$/.test(business.proposalId) ||
+        c.gid !== business.walletId || c.host.state.gid !== c.gid ||
+        c.wallet?.cluster !== "mainnet")) {
+      throw new Error("Reopen the original wallet and check its private proposal status.");
+    }
+  };
+  assertWallet();
   const block = await settledBlock(c);
   if (block) throw new Error(block);
   const payment = Object.hasOwn(PAYMENTS, kind);
@@ -364,10 +373,12 @@ export async function propose(c, kind, args = {}) {
   const seat = payerSeat(c);
   const fee = readyFee(c, seat);
   const worker = await ensureWorker(c);
+  assertWallet();
   const fields = payment
-    ? await payDraft(c, worker, seat, fee, { kind, args })
+    ? await payDraft(c, worker, seat, fee, { kind, args, assertWallet })
     : await betaFields(c, worker, seat, fee, await BETA[kind](c, worker, seat, fee));
-  const id = newId();
+  assertWallet();
+  const id = business?.proposalId ?? newId();
   await writePart(c, id, "proposal", { ...fields, createdAt: Date.now() }, { seat, create: true });
   c.host.log("device " + seat + ": proposed " + kind);
   return id;

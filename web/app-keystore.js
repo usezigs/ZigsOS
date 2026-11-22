@@ -42,7 +42,7 @@ export let secrets = lockedVault ? {} : readPlain("zf-secrets");
 // No storage that the page can read: the secrets live in this tab only. A damaged record may
 // still hold key shares, so nothing is written in this mode.
 export const memoryOnly = () => secrets === mem;
-export function setSecrets(v) { secrets = v; }
+export function setSecrets(v) { secrets = v; observed.secrets = structuredClone(v); }
 export let chats = normChats(lockedVault ? null : readPlain("zf-chats"));
 // The book is device-wide, independent of a wallet and of chat contacts. With the passkey lock
 // on it lives inside the existing sealed vault. A damaged record stays intact until repaired.
@@ -81,33 +81,72 @@ export function lockedElsewhere() {
   try { return !!localStorage.getItem("zf-vault"); } catch { return false; }
 }
 
+// Compare the tab's edits with its last observed copy under the secrets lock.
+// An unchanged local entry adopts storage, including a remote deletion. If both
+// writers changed an indivisible value differently, keep storage intact.
+function mergeCustody(base, local, stored, layer) {
+  if (canonical(base) === canonical(local)) return structuredClone(stored);
+  if (canonical(base) === canonical(stored) || canonical(local) === canonical(stored)) return local;
+  const record = (value) => value != null && typeof value === "object" && !Array.isArray(value);
+  if (layer && record(base) && record(local) && record(stored)) {
+    const merged = Object.create(null);
+    for (const key of new Set([...Object.keys(base), ...Object.keys(local), ...Object.keys(stored)])) {
+      const own = (object) => Object.hasOwn(object, key) ? object[key] : undefined;
+      // A cryptographic package is one value. Never combine two competing versions.
+      const child = layer === "seats" ? "seat" : layer === "seat" && key === "sol" ? "sol" : null;
+      const value = mergeCustody(own(base), own(local), own(stored), child);
+      if (value !== undefined) merged[key] = value;
+    }
+    return merged;
+  }
+  throw new Error("Wallet data changed in another tab. Keep both tabs open and check the saved copies.");
+}
+function refreshCustody(storedSecrets, storedKeys, fresh) {
+  for (const value of [storedSecrets, storedKeys]) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("The saved wallet records are unreadable.");
+  }
+  // Keep a damaged seat byte-for-byte in storage. Keep only its recoverable
+  // in-memory fields, never any cached signing nonce, while other seats proceed.
+  const diskSeats = { ...storedSecrets };
+  const damaged = new Map();
+  for (const [key, value] of Object.entries(diskSeats)) {
+    if (isObj(value) && !Array.isArray(value)) continue;
+    damaged.set(key, value);
+    const cached = observed.secrets[key];
+    if (isObj(cached) && !Array.isArray(cached)) {
+      diskSeats[key] = structuredClone(cached);
+      copyOnce(diskSeats[key], {});
+    } else delete diskSeats[key];
+  }
+  // Ordinary saves never own the one-use signing fields. Normalize the base and
+  // local values before merging so a consumed nonce cannot be restored.
+  const localSeats = structuredClone(secrets), baseSeats = structuredClone(observed.secrets);
+  if (fresh) for (const seats of [localSeats, baseSeats]) {
+    for (const [key, seat] of Object.entries(seats)) if (isObj(seat)) copyOnce(seat, diskSeats[key] || {});
+  }
+  const nextSecrets = mergeCustody(baseSeats, localSeats, diskSeats, "seats");
+  const nextKeys = mergeCustody(observed.keys, gkeys, storedKeys, "keys");
+  for (const key of damaged.keys()) {
+    if (canonical(nextSecrets[key]) !== canonical(diskSeats[key])) throw new Error("This key share is damaged in storage. Recover it before editing it.");
+  }
+  secrets = nextSecrets; gkeys = nextKeys;
+  observed = structuredClone({ secrets: diskSeats, keys: storedKeys });
+  return { ...nextSecrets, ...Object.fromEntries(damaged) };
+}
 function persistPlain(fresh) {
   // With no storage at all, nothing can come back after a reload, so signing stays safe.
   if (secrets === mem) return true;
   if (lockedElsewhere()) { showBanner("bad", LOCKED_ELSEWHERE); return false; }
   try {
     // A record that does not read stops the save: it may hold the only copy of a key share.
-    if (fresh) takeOnceOnly(plainRecord("zf-secrets", {}));
-    localStorage.setItem("zf-secrets", S(secrets));
+    const diskSeats = refreshCustody(custodyRecord("zf-secrets", observed.secrets), custodyRecord("zf-keys", observed.keys), fresh);
+    localStorage.setItem("zf-secrets", S(diskSeats));
+    observed.secrets = structuredClone(secrets);
     localStorage.setItem("zf-keys", S(gkeys));
+    observed.keys = structuredClone(gkeys);
     localStorage.setItem("zf-chats", S(chats));
     return wrote(true);
   } catch { return wrote(false); }
-}
-
-// The sealed record in storage, opened. A save that takes the once-only fields from it (`strict`)
-// stops when the record is there and does not open. Else the save goes on over it.
-async function storedRecord(strict) {
-  try {
-    const text = localStorage.getItem("zf-vault"), stored = parseVault(text);
-    if (stored) return await openVault(vault.key, stored);
-    if (strict && text) throw new Error("it does not parse");
-    return {};
-  } catch (e) {
-    log("could not read the saved record again: " + said(e));
-    if (strict) throw e;
-    return {};
-  }
 }
 
 // Fields of the stored record that this page does not know stay in it. A page of another version
@@ -120,14 +159,20 @@ const foreignFields = (got) => Object.fromEntries(
 export async function persistSealed(recipientOverride, fresh) {
   if (typeof fresh !== "boolean") throw new Error("persistSealed needs the argument fresh.");
   try {
-    const got = await storedRecord(fresh), foreign = foreignFields(got);
-    if (fresh) takeOnceOnly(got.secrets);
-    const rec = await seal(vault.key, vault.rec, { ...foreign, secrets,
+    const before = localStorage.getItem("zf-vault");
+    if (!before && !protectionPending) throw new Error("The saved vault is missing.");
+    const got = before ? await openVault(vault.key, parseVault(before)) : {};
+    const foreign = foreignFields(got);
+    const diskSeats = before ? refreshCustody(got.secrets, got.keys, fresh) : secrets;
+    const writtenCustody = structuredClone({ secrets, keys: gkeys });
+    const rec = await seal(vault.key, vault.rec, { ...foreign, secrets: diskSeats,
       keys: gkeys, chats, personal: personal || personalDamaged,
       recipients: recipientOverride === undefined
         ? (Object.hasOwn(foreign, "recipients") ? foreign.recipients : recipientsRaw)
         : recipientOverride });
+    if (localStorage.getItem("zf-vault") !== before) throw new Error("The saved vault changed during encryption.");
     localStorage.setItem("zf-vault", S(rec));
+    observed = writtenCustody;
     return wrote(true);
   } catch (e) {
     wrote(false);
@@ -137,20 +182,9 @@ export async function persistSealed(recipientOverride, fresh) {
   }
 }
 
-/**
- * Saves the secrets and wallet keys under the lock of the secrets (exclusive, app-kit.js). The
- * secrets are one record that each tab writes whole, so a save from a tab that is behind would
- * bring back a nonce that another tab burned. Inside the lock the save first takes the once-only
- * fields of every seat from storage (takeOnceOnly), then writes. Every save takes it, except a
- * step that holds the lock already and saves with persistHeld: the lock is not reentrant.
- * Resolves true once saved. Sealed writes are queued, so the last one always holds the newest
- * state. A save also saves the changes that came before it.
- * A save waits for the lock, and a locked step that runs first would read storage over the changes
- * of this tab. So such a step first writes them (flushOnce): see takeStored, takeFromTab and
- * finishProtection.
- * ponytail: a stale whole-record save can still drop an item that another tab added, or bring
- * back one that this tab removed. Upgrade path: merge by item, with marks for removals.
- */
+/** Merge this tab's changes under the custody lock. Ordinary writes always
+ * take one-use signing state from storage. Locked signing steps persist their
+ * freshly changed one-use fields through persistHeld. */
 export function persist(recipientOverride) {
   if (lockedVault) return Promise.resolve(false);
   // These need no lock: nothing is read or written.
@@ -192,20 +226,16 @@ async function flushWaiting() {
 // Never wait for the lock here: a step that holds it waits for this write. `fresh`: take the
 // once-only fields from storage first.
 function saveNow(recipientOverride, fresh) {
-  const upTo = changes, upToAsk = asked;
+  const upToAsk = asked;
   const done = (ok) => {
     if (!ok) return ok;
     written = Math.max(written, upToAsk);
-    for (const [k, n] of unsaved) if (n <= upTo) unsaved.delete(k);
     return ok;
   };
   if (!vault) return Promise.resolve(done(persistPlain(fresh)));
   vaultWrite = vaultWrite.then(() => persistSealed(recipientOverride, fresh)).then(done);
   return vaultWrite;
 }
-// The seats whose last change no save holds yet, with the number of that change (putSec).
-const unsaved = new Map();
-let changes = 0;
 
 const PLAIN_KEYS = ["zf-secrets", "zf-keys", "zf-chats", RECIPIENTS_KEY];
 const sameVault = (a, b) => !!a && !!b && a.cred === b.cred && a.salt === b.salt;
@@ -288,7 +318,7 @@ function canEnableProtection() {
 }
 function lockSources() {
   // Another tab may have saved newer secrets: seal what storage holds now.
-  const next = { secrets: readPlain("zf-secrets"), keys: readPlain("zf-keys"),
+  const next = { secrets: custodyRecord("zf-secrets", observed.secrets), keys: custodyRecord("zf-keys", observed.keys),
     chats: normChats(readPlain("zf-chats")) };
   readPlainRecipients();
   if (!storageOk) throw new Error("The saved keys could not be read, so Zigs did not lock. "
@@ -379,6 +409,7 @@ export async function unlockVault() {
   catch { throw new Error("This passkey does not open the saved keys. Use the Zigs passkey."); }
   secrets = got.secrets || {};
   gkeys = got.keys || {};
+  observed = structuredClone({ secrets, keys: gkeys });
   chats = normChats(got.chats);
   takeRecipients(got.recipients);
   // A tab from before the address book may have turned on the lock. Its vault has no book
@@ -454,47 +485,34 @@ export function forgetVault() {
   location.reload();
 }
 
-/**
- * Takes what storage holds now into this tab, after this tab's own queued writes: another tab
- * may have saved a change that this tab has not taken yet (takeSecrets, takeKeys, takeChats and,
- * from a sealed record, takeAccount). A save of this tab that waits for the lock is written first
- * (flushOnce), so the take never undoes its change. A missing or unreadable plain record leaves
- * this tab as it is: it may be the last copy. A sealed record that does not open stops the step,
- * and so does a write that fails. Resolves to the opened sealed record, else null. Only a step
- * that holds the lock calls it.
- */
+/** Refresh under the custody lock after pending writes. An unreadable record
+ * stops the step and preserves the tab's last copy for recovery. */
 export async function takeStored() {
   if (lockedVault) return null;
   if (vault) return takeSealed();
   if (secrets === mem) return null;
   await flushWaiting();
-  try {
-    if (localStorage.getItem("zf-vault")) return null;
-    takeSecrets(plainRecord("zf-secrets", {}));
-    takeKeys(plainRecord("zf-keys", {}));
-    takeChats(normChats(plainRecord("zf-chats", null)));
-    readPlainRecipients();
-  } catch { /* blocked or damaged: keep this tab's copy */ }
+  if (localStorage.getItem("zf-vault")) return null;
+  refreshCustody(custodyRecord("zf-secrets", observed.secrets), custodyRecord("zf-keys", observed.keys), true);
+  takeChats(normChats(plainRecord("zf-chats", null)));
+  readPlainRecipients();
   return null;
+}
+// A vanished whole record cannot establish which one-use values were burned.
+function custodyRecord(name, previous) {
+  const raw = localStorage.getItem(name);
+  if (raw !== null) {
+    try {
+      const value = JSON.parse(raw);
+      if (isObj(value) && !Array.isArray(value)) return value;
+    } catch { /* Preserve the original bytes for recovery. */ }
+    throw new Error("The saved keys could not be read. Their stored copies have been kept.");
+  }
+  if (Object.keys(previous).length) throw new Error("The saved wallet record is missing. Restore its verified copy before continuing.");
+  return {};
 }
 // The plain record `name`, or `empty` when there is none. A damaged record throws.
 const plainRecord = (name, empty) => JSON.parse(localStorage.getItem(name)) ?? empty;
-// Each seat in storage comes in whole: another tab may have saved it since this tab read it. A
-// seat whose last change no save holds yet keeps that change. Only the records of its approvals
-// come from storage (takeOnceOnly). A change that was not saved never went out. A seat that only
-// this tab holds stays.
-function takeSecrets(stored) {
-  for (const [k, v] of Object.entries(stored)) {
-    if (!isObj(v)) continue;
-    secrets[k] = unsaved.has(k) && secrets[k] ? withStoredNonces(secrets[k], v) : v;
-  }
-}
-function withStoredNonces(mine, v) {
-  const out = { ...mine };
-  if (mine.sol) out.sol = { ...mine.sol };
-  copyOnce(out, v);
-  return out;
-}
 // The once-only fields of a seat: the Zcash records, then the Solana records of the approvals
 // (web/sol/nonces.js). The seat `v` of storage decides them. A field that `v` lacks goes.
 const ONCE_FIELDS = ["nonces", "marks", "unsent"];
@@ -506,19 +524,6 @@ function copyOnce(mine, v) {
   mine.sol ??= {};
   for (const f of SOL_RECORDS) setOrDrop(mine.sol, f, v.sol?.[f]);
 }
-// The once-only fields of every seat that this tab holds come from `stored`, the record that
-// storage holds now. A save that no locked step makes (a backup, a chat, a wallet key) runs this
-// under the lock, so it never writes back a nonce or a mark that another tab burned. A seat that
-// storage lacks has none. Seats that only storage holds, and every other field, stay as they are.
-function takeOnceOnly(stored) {
-  const from = isObj(stored) ? stored : {};
-  for (const [k, mine] of Object.entries(secrets)) {
-    if (isObj(mine)) copyOnce(mine, isObj(from[k]) ? from[k] : {});
-  }
-}
-// Both sides keep their wallet keys. ponytail: a key that an undone restore removed in another tab
-// comes back here, and opens that wallet with no seat, as an invite link does.
-const takeKeys = (stored) => { gkeys = { ...stored, ...gkeys }; };
 // Both sides keep their chats, and this tab keeps its profile. ponytail: a chat that the person
 // left in another tab comes back when a step here saves before the storage event of the leave.
 const takeChats = (stored) => {
@@ -538,7 +543,6 @@ function change(gid, seat, patch) {
   const held = Object.assign(secrets[k] || {}, patch);
   delete held.backedUp;   // the flag of an older version, see seatBackedUp in util.js
   secrets[k] = held;
-  unsaved.set(k, ++changes);
 }
 /**
  * Changes a seat and saves it (persist). The nonces, marks, kept shares and Solana records of the
@@ -558,8 +562,9 @@ export function putSecHeld(gid, seat, patch) {
 // Every field under groups/{gid} is sealed with the group secret. The secret lives in the invite
 // link fragment and in this browser; the server sees paths and field names only.
 export let gkeys = {};
-export function setGkeys(v) { gkeys = v; }
+export function setGkeys(v) { gkeys = v; observed.keys = structuredClone(v); }
 if (!lockedVault) gkeys = readPlain("zf-keys");
+let observed = structuredClone({ secrets, keys: gkeys });
 export function putKey(gid, key) { gkeys[gid] = key; return persist(); }
 
 // Sync state, sealed with the group key (the account: with its own sync key), so a reload
@@ -651,13 +656,12 @@ async function takeSealed() {
     const queued = vaultWrite;
     await queued;
     const text = localStorage.getItem("zf-vault");
-    if (!text) return null;
+    if (!text) throw new Error("The saved vault is missing.");
     const got = await openVault(vault.key, parseVault(text)).catch(() => {
       throw new Error("The locked keys in this browser cannot be read again. Reload the page.");
     });
     if (queued !== vaultWrite || savesWaiting()) continue;
-    if (got.secrets) takeSecrets(got.secrets);
-    if (got.keys) takeKeys(got.keys);
+    refreshCustody(got.secrets, got.keys, true);
     takeChats(normChats(got.chats));
     takeAccount(got);
     // Missing on an older page's save: keep our book, as unknown vault fields are preserved by

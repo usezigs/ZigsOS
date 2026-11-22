@@ -3,7 +3,7 @@ import { PlanError, termsFingerprint } from "../../web/wallet-plan-model.js";
 
 export function privateBillingReady(env) {
   return env.BUSINESS_FEATURES_READY === "1"
-    && /^solana-mainnet:[a-f0-9]+$/.test(env.ZOLANA_BILLING_RECEIVER || "")
+    && /^solana-mainnet:[a-f0-9]{198}$/.test(env.ZOLANA_BILLING_RECEIVER || "")
     && !!env.ZOLANA_BILLING_VERIFIER?.fetch;
 }
 export async function requirePrivateReceiver(env) {

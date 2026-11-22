@@ -520,6 +520,7 @@ const nearLive = () => document.documentElement?.dataset?.nearLive === "1";
 let swapPreview;
 export function swapWorkspace() {
   const context = { id: state.g?.id, name: state.g?.name, live: nearLive(), payout: swapPayout(),
+    feePlan: plansFeatureEnabled() && state.g ? effectiveWalletPlan(state.g) : null,
     recovery: createSwapRecovery(Z, gkeys[state.gid], state.gid),
     network: state.g?.network || 'testnet', preferredFrom: 'sol', journal: swapJournal,
     receipt: shieldedSwapReceipt,

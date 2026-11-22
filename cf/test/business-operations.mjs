@@ -65,6 +65,28 @@ const retryId = id(), retry = await run({ type: "batch.retry", id: batchId, retr
 assert.equal(retry.batch.rows.length, 1); assert.equal(retry.batch.rows[0].address, row(3).address);
 assert.equal((await run({ type: "batch.retry", id: batchId, retryId })).batch.id, retryId);
 await assert.rejects(() => run({ type: "batch.retry", id: batchId, retryId: id() }), (e) => e.code === "retry_exists");
+// A private proposal incurs a device fee before the native session is written.
+const privateBatch = id();
+const privateRow = { label: "Pool recipient", asset: "SOL", route: "sol-private",
+  address: "solana-mainnet:" + "01".repeat(99), amountAtomic: "100" };
+await run({ type: "batch.save", id: privateBatch, kind: "payout", operationId: id(), rows: [privateRow] });
+const privateReview = await run({ type: "batch.review", id: privateBatch });
+const privateSubmission = await run({ type: "batch.submit", id: privateBatch, submissionId: id(), fingerprint: privateReview.review.fingerprint });
+const item = privateSubmission.batch.rows[0];
+const claim = { type: "batch.claimPrivateProposal", id: privateBatch, itemId: item.id,
+  intentId: item.intentId, amountAtomic: item.amountAtomic, address: item.address };
+await assert.rejects(() => run({ ...claim, amountAtomic: "101" }), (error) => error.code === "review_expired");
+await assert.rejects(() => run(claim, stranger), (error) => error.code === "access_denied");
+const concurrent = await Promise.all([run(claim), run(claim, reviewer)]);
+assert.deepEqual(concurrent.map((result) => result.created).sort(), [false, true]);
+assert.match(concurrent[0].proposalId, /^[a-f0-9]{32}$/);
+assert.equal(concurrent[0].proposalId, concurrent[1].proposalId);
+assert.equal((await run({ type: "batch.get", id: privateBatch })).batch.rows[0].status, "approval-pending");
+await assert.rejects(() => run({ type: "batch.retry", id: privateBatch, retryId: id() }), (e) => e.code === "retry_unavailable");
+observations = { items: [{ intentId: item.intentId, status: "failed-final", proposalId: id() }] };
+assert.equal((await run({ type: "batch.reconcile", id: privateBatch })).batch.rows[0].status, "approval-pending");
+observations.items[0].proposalId = concurrent[0].proposalId;
+assert.equal((await run({ type: "batch.reconcile", id: privateBatch })).batch.rows[0].status, "failed-final");
 const templateId = id(); await run({ type: "batch.save", id: templateId, kind: "template", operationId: id(), rows: [row(1)] });
 const scheduleId = id(); await run({ type: "schedule.save", id: scheduleId, batchId: templateId, nextAt: now, intervalDays: 7 });
 assert.equal((await run({ type: "schedule.save", id: id(), batchId: templateId, nextAt: now, intervalDays: 7 })).schedule.id, scheduleId,

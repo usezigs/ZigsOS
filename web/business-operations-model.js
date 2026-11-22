@@ -23,7 +23,7 @@ export function validOperationDestination(asset, route, address) {
   if (asset === "ZEC" && route === "zec-shielded") return /^(u1|utest1|uregtest1|zs1|ztestsapling1)[a-z0-9]{40,1020}$/.test(address);
   if (asset === "ZEC" && route === "zec-transparent") return /^(t1|t3|tm|t2)[1-9A-HJ-NP-Za-km-z]{30,36}$/.test(address);
   if (asset === "SOL" && route === "sol-public") return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address);
-  if (asset === "SOL" && route === "sol-private") return /^solana-(mainnet|devnet):[a-f0-9]{64,1024}$/.test(address);
+  if (asset === "SOL" && route === "sol-private") return /^solana-mainnet:[a-f0-9]{198}$/.test(address);
   return false;
 }
 export function validatePayoutRows(rows, { payroll = false, available = null } = {}) {

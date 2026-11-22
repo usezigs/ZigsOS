@@ -244,6 +244,8 @@ export async function attach(host) {
     swapInfo: () => privateSwapInfo(c),
     swapReady: (amount) => privateSwapReady(c, amount),
     proposeSwap: (swap) => proposePoolSwap(c, swap),
+    proposeBusinessPayment: (business, recipient, amount) =>
+      propose(c, "pay", { recipient, amount }, business),
     swapRow: (id) => poolSwapRow(c, id),
     swapForDeposit: (address) => {
       const ss = c.sessions.find((s) => poolSwapOf(s)?.deposit === address);

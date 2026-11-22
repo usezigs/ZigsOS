@@ -91,9 +91,11 @@ export function stageBuild(spec, dir) {
   return glue;
 }
 
+// Snapshot checkouts may supply the pinned objects from a separate read-only checkout.
+const referenceCheckout = process.env.ZIGS_BASELINE_REPO || ROOT;
 /** The bytes of `file` at the git ref `ref`. */
 export const gitShow = (ref, file) =>
-  execFileSync("git", ["show", `${ref}:${file}`], { cwd: ROOT, maxBuffer: 1 << 27 });
+  execFileSync("git", ["show", `${ref}:${file}`], { cwd: referenceCheckout, maxBuffer: 1 << 27 });
 
 async function load(spec, dir) {
   const glue = stageBuild(spec, dir);
@@ -460,7 +462,8 @@ export const newIntent = (intent) =>
 /** The names of the smoke vectors at `ref`, and a reader of their files at that ref. */
 export function smokeAt(ref = POOL_REF) {
   const dir = "wasm-sol/vectors/smoke";
-  const list = execFileSync("git", ["ls-tree", "--name-only", `${ref}:${dir}`], { cwd: ROOT });
+  const args = ["ls-tree", "--name-only", `${ref}:${dir}`];
+  const list = execFileSync("git", args, { cwd: referenceCheckout });
   const msgs = String(list).split("\n").filter((f) => f.endsWith(".msg"));
   const read = (name, ext) => new Uint8Array(gitShow(ref, `${dir}/${name}.${ext}`));
   return { names: msgs.map((f) => f.slice(0, -4)).sort(), read };

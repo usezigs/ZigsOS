@@ -1,12 +1,12 @@
-# Audit-only tests — no application repairs
+# Wallet release regression checks
 
 These tests use generated/inert material, fresh browser stores and mock dependencies. They must never target a production service, a saved browser profile or an existing wallet.
 
-The following three commands **intentionally fail** the required secure invariant on audited commit bf75463. Their nonzero exits are evidence of the unresolved defects, not failures to suppress:
+The following checks exercise the repaired custody and transaction boundaries.
 
-- `node audit-tests/stale-keystore-save.mjs` — AUD-001, actual persistence/AES logic with disposable storage.
-- `node audit-tests/stale-keystore-browser.mjs` — AUD-001, real two-page storage/Web Locks/AES; normal controls pass and explicitly delayed-event cases lose additions.
-- `node audit-tests/final-transaction-binding.mjs` — AUD-002, actual submission-boundary function source with inert broadcaster/storage/signature dependencies. Opaque bytes and mock acceptance do not establish a real chain accepts an invalid spend.
+- `node audit-tests/stale-keystore-save.mjs` checks preservation of additions and removals in disposable plain and encrypted storage.
+- `node audit-tests/stale-keystore-browser.mjs` checks two real browser pages with ordinary and delayed storage events and reads both wallet records in a fresh page.
+- `node audit-tests/final-transaction-binding.mjs` runs the shipped consensus parser against an empty test transaction and checks the submission outcome with an inert broadcaster.
 
 Browser tests require the installed `web` Playwright dependency and a supported local Chrome binary. They do not use the browser profile visible in the app.
 

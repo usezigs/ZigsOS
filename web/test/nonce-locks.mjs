@@ -177,7 +177,10 @@ await holdRace("sealed");
   assert.equal(storage.get("zf-vault"), "{\"v\":1,\"junk\":true}", "and stays as it was");
   await twoTabs("plain");
   storage.delete("zf-secrets");
-  assert.equal(await ks.persist(), true, "a first save over no record works");
+  assert.equal(await ks.persist(), false, "a previously observed record cannot disappear silently");
+  assert.equal(storage.has("zf-secrets"), false);
+  ks.setSecrets({});
+  assert.equal(await ks.persist(), true, "a new tab with no prior shares can initialize an empty record");
 }
 
 // ── No lock request when nothing is written: locked vault ──
@@ -509,7 +512,9 @@ async function secondStep(mode) {
   await storeAs(mode, { [K]: seatB() });
   const open = await gateLock(locks);
   const first = t.exclusive("secrets", () => t.takeStored());
-  const otherTab = t.exclusive("secrets", () => storeAs(mode, { [K]: seatB(), [K2]: seat2() }));
+  // Model an independent seat addition while retaining the key already flushed by the first step.
+  const otherTab = t.exclusive("secrets", async () => storeAs(mode, { [K]: seatB(), [K2]: seat2() },
+    { keys: (await parts(mode)).keys }));
   const second = t.exclusive("secrets", () => t.takeStored());
   const saving = ks.putKey("other", KEY);
   open();

@@ -429,8 +429,7 @@ export const approvedTxid = (ss) => markOf(state.gid, ss.id).approved
 
 // Null when the finished transaction has the approved id, else why it does not go out. Nothing
 // that cannot be read goes out, and no swap payment in the last 30 minutes before its deadline.
-// ponytail: compares the `final.txid` that one seat wrote; it does not prove that `tx_hex` carries
-// it. The FROST signatures still bind the approved sighash. ZEC-18: an engine check of the bytes.
+// The submission path independently checks the serialized transaction with the wallet engine.
 export function sendRefusal(ss) {
   if (!isStr(ss.final?.txid)) return "The finished transaction cannot be read.";
   const late = swapSendRefusal(ss);
@@ -461,9 +460,11 @@ export async function broadcastTx(ss) {
     }
     // The sent mark names the txid of the final transaction, and a seat signs it. A seat that
     // cannot sign fails here, before the transaction goes out.
-    const sent = { broadcastTxid: ss.final.txid, broadcastAt: Date.now() };
+    const { tx_hex, txid } = ss.final;
+    const where = { net: curNet(), ufvk: state.wallet.ufvk, birthday: state.wallet.birthday };
+    const sent = { broadcastTxid: txid, broadcastAt: Date.now() };
     const sig = await sigPart(gid, ss.id, "sent", sent);
-    await broadcastAnywhere(ss.final.tx_hex);
+    await broadcastVerifiedFinal(tx_hex, txid, where);
     await ref.update({ ...sent, ...sig, broadcastError: null, status: "broadcast" });
     log("transaction broadcast: " + ss.final.txid);
     showBanner("ok", "Submitted to the network. Wait for block confirmation in Activity.");
@@ -473,6 +474,28 @@ export async function broadcastTx(ss) {
   } catch (e) {
     await ref.update({ broadcastError: e.message || String(e) });
   }
+}
+
+// A disposable wallet uses the shipped consensus parser to match the bytes to the
+// approved ID. Its memo attachment is local and cannot alter the active wallet.
+async function broadcastVerifiedFinal(hex, expected, where) {
+  if (typeof hex !== "string" || !hex.length || hex.length > 4_000_000 ||
+      hex.length % 2 || /[^a-f0-9]/i.test(hex)) throw new Error("Invalid serialized transaction.");
+  const wallet = new Z.ChainWallet(where.ufvk, where.birthday, preferredServers(where.net)[0]);
+  try {
+    const bytes = new Uint8Array(hex.length / 2);
+    for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+    let raw = "";
+    for (let i = 0; i < bytes.length; i += 8192) raw += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    wallet.attachTransaction(expected, btoa(raw));
+    // The parser consumes one transaction from a stream. A valid shorter prefix
+    // means the byte buffer includes trailing data beyond that transaction.
+    let trailing = true;
+    try { wallet.attachTransaction(expected, btoa(raw.slice(0, -1))); } catch { trailing = false; }
+    if (trailing) throw new Error("Unexpected bytes after the finished transaction.");
+  } finally { release(wallet); }
+  const result = await broadcastAnywhere(hex, where);
+  if (result?.txid !== expected) throw new Error("The node returned an unexpected transaction ID. Check chain status before resubmitting.");
 }
 
 // Tries each server in turn, first those that did not fail lately (S9); a temporary wallet is
@@ -617,7 +640,8 @@ export async function resendTx(ss) {
   if (why) throw new Error(why);
   // A seat writes the final part: a value that is not text would trap in the engine.
   if (!isStr(ss.final?.tx_hex)) throw new Error("The finished transaction cannot be read.");
-  await broadcastAnywhere(ss.final.tx_hex);
+  await broadcastVerifiedFinal(ss.final.tx_hex, ss.final.txid, { net: curNet(),
+    ufvk: state.wallet.ufvk, birthday: state.wallet.birthday });
   showBanner("ok", "The same transaction was submitted again. Wait for block confirmation in Activity.");
 }
 
