@@ -143,16 +143,13 @@ struct NativeWelcome: View {
     }
 }
 
-/// The web's unknown valuation convention, kept entirely outside calculations and storage.
+/// An unavailable quote never supplies a numeric wallet valuation.
 struct NativePortfolioSummary: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionLabel(text: "Total balance · USD")
-            AdaptiveRow {
-                Text("$0.00").font(.system(size: 40, weight: .semibold)).monospacedDigit()
-                Badge(text: "Placeholder")
-            }
-            Text("USD pricing is unavailable. This placeholder is not a valuation; use the exact ZEC balance below.")
+            SectionLabel(text: "USD estimate")
+            Text("Price unavailable").font(.title2.weight(.semibold))
+            Text("See your balance in ZEC below.")
                 .font(.nativeCaption).foregroundStyle(Color.mist)
         }.accessibilityElement(children: .combine)
     }

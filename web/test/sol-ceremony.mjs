@@ -15,7 +15,7 @@ import { docFields } from "../signed.js";
 import { newSignKey, signMsg } from "../chat.js";
 import { readFileSync } from "node:fs";
 import { agreement, fitsSolana, pdaFields, seatProgress, startBlock } from "../sol/ceremony.js";
-import { backupText as solBackupText, backupWords } from "../sol/backup.js";
+import { backupText as solBackupText, backupWords, restoreSolana } from "../sol/backup.js";
 import { base58 } from "../sol/docs.js";
 import { syncSolana } from "../sol/session.js";
 import { solSurfaces as solView } from "./sol-view-rig.mjs";
@@ -207,6 +207,8 @@ async function stoppedEverywhere(gid, lost = 1) {
   const kept = structuredClone(solOf(gid, lost));
   delete t.sec(gid, lost).sol;
   await t.putSec(gid, lost, {});
+  const loading = { ...c, gid: null, refresh() { assert.fail("a saved stop needs no network"); } };
+  await assert.rejects(() => restoreSolana(loading, file, true), STOP);
   await assert.rejects(() => t.applyBackup(file, true), STOP);
   assert.deepEqual(solOf(gid, lost), {}, "the refused restore stored nothing");
   t.sec(gid, lost).sol = kept;

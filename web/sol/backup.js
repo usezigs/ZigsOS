@@ -11,7 +11,7 @@ import { backupName, shareShape } from "../util.js";
 import { agreement, fitsLocal } from "./ceremony.js";
 import { CLUSTER, COLLECTIONS } from "./docs.js";
 import { feeMismatch, mismatchText } from "./fee.js";
-import { holdsShare, putSol, refuseStopped, solOf, stopOf } from "./secrets.js";
+import { holdsShare, localStop, putSol, refuseStopped, solOf, stopOf } from "./secrets.js";
 import { isPlain, labelOf } from "./wallet.js";
 
 /** The inner kind of the sealed text. app-sol.js sends a file of this kind to restoreSolana. */
@@ -100,9 +100,14 @@ const noSeat = (c, f) =>
       f.seat +
       " of this wallet. Restore the device first, then open the Solana backup.",
   );
-const notLoaded = (c, f) =>
-  (c.host.state.gid !== f.group || !c.host.state.g || !loaded(c, f.group)) &&
-  WAIT("The wallet did not load in time. Open it, then open the file again.");
+function notLoaded(c, f) {
+  const current = c.host.state.gid === f.group && c.host.state.g;
+  if (current && loaded(c, f.group)) return null;
+  // A saved stop on this wallet is definitive even while its documents are loading.
+  const reason = current && localStop(c.host, f.group);
+  if (reason) return REFUSE(reason);
+  return WAIT("The wallet did not load in time. Open it, then open the file again.");
+}
 const otherLabel = (c, f) =>
   f.cluster !== labelOf(c) &&
   REFUSE("This Solana backup is for another network or mode. It was not used.");

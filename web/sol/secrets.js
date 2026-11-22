@@ -62,7 +62,7 @@ export function remoteStop(docs) {
   );
 }
 
-const localStop = (host, gid) =>
+export const localStop = (host, gid) =>
   host
     .localSeats()
     .map((i) => solOf(host, gid, i).aborted)

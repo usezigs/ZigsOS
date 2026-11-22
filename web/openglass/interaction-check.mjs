@@ -72,11 +72,16 @@ try {
   });
   const originalViewport = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
+  await settleOverview(page);
   const paymentWindow = page.getByRole("dialog");
-  check(await paymentWindow.evaluate(node => {
-    const bounds = node.getBoundingClientRect();
-    return Math.abs(bounds.left) <= 1 && Math.abs(bounds.right - document.documentElement.clientWidth) <= 1;
-  }), "The mobile payment sheet spans the available width");
+  const geometry = await paymentWindow.evaluate(node => {
+    const { left, right } = node.getBoundingClientRect();
+    // A stable native scrollbar gutter is outside the usable sheet on desktop Linux.
+    return { left, right, content: document.body.getBoundingClientRect().right, viewport: innerWidth };
+  });
+  check(Math.abs(geometry.left) <= 1 && geometry.right >= geometry.content - 1
+    && geometry.right <= geometry.viewport + 1,
+    "The mobile payment sheet spans the available width " + JSON.stringify(geometry));
   for (const theme of ["dark", "light"]) {
     await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
     check(await paymentWindow.evaluate(node => /^rgb\(/.test(getComputedStyle(node).backgroundColor)),
