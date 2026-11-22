@@ -174,6 +174,9 @@
   .dialog.plan-window > .dialog-form { gap: 6px; }
   .plan-window .wallet-plan-choice { padding-block: 7px; }
   .plan-window .wallet-plan-start { gap: 6px; }
+  .plan-window .plan-terms { margin-block: 8px; row-gap: 4px; }
+  .plan-window .plan-disclosure summary { padding-block: 8px; }
+  .plan-window .dialog-form > .dialog-actions:last-child { padding-top: 6px; }
 }
 .plan-window .business-setup-selection { gap: 8px; margin: 0; }
 .plan-window .business-setup-selection p { margin-block: 0; }

@@ -192,7 +192,7 @@ try {
   assert.ok(await readTip(a.page) > 0);
   if (!live || hybrid) {
     await createCeremonyWallet(a.page, 2, false, {
-      zcashOnly: true, network: mainnet ? "mainnet" : "testnet",
+      network: mainnet ? "mainnet" : "testnet",
     });
     console.log("First wallet created; joining the second device");
     const invite = await a.page.evaluate(async () => {

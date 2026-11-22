@@ -80,7 +80,7 @@ async function setRule(page,n) {
 }
 
 export async function createCeremonyWallet(page, n, protectedBrowser = false,
-  { zcashOnly = false, network = "testnet" } = {}) {
+  { network = "testnet" } = {}) {
   if (protectedBrowser) {
     await protectCeremonyPage(page); await ceremonyNext(page, "Continue to approval rule");
   } else {
@@ -94,16 +94,16 @@ export async function createCeremonyWallet(page, n, protectedBrowser = false,
   await page.locator("#g-name").fill("Disposable QA wallet");
   await page.locator("#my-name").fill("QA device 1");
   await page.locator("#g-net-" + network).check(); await ceremonyNext(page, "Continue");
-  if (zcashOnly) assert.equal(await page.locator("#g-sol").count(), 0);
-  else await page.locator("#g-sol").evaluate((n) => { if (n.checked) n.click(); });
+  assert.equal(await page.locator("#g-sol").count(), 0);
   await ceremonyNext(page, "Create wallet");
   await page.getByRole("heading", { name: "Connect your second device", exact: true }).waitFor();
 }
 
 export async function readyCeremonyOverview(page) {
   const reveal = ceremonyButton(page, "Continue to backup options");
-  const overview = ceremonyButton(page, "Open Overview");
-  await reveal.or(overview).waitFor({ timeout: 90000 });
+  const overview = ceremonyButton(page, "Open Overview")
+    .or(ceremonyButton(page, "Continue with Zcash"));
+  await reveal.or(overview).first().waitFor({ timeout: 90000 });
   if (await reveal.count()) await reveal.click();
   await overview.click(); await page.locator(".overview-hero").waitFor();
 }

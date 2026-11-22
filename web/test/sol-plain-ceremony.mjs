@@ -77,7 +77,8 @@ step("the wallet kind is derived from the confirmed network only");
     // client.js is shared with the pool: its default URL is the pool Worker. The plain controller
     // passes its own URL (the literal above), and a call with no URL would not match it.
     "sol/client.js": ['starts /sol/worker.js,', 'url = "/sol/worker.js"',
-      'new Worker(url, { type: "module" })'],
+      'const script = privateSession ? "/openglass-dist/file-setup-sol-worker.js" : url;',
+      'new Worker(script, { type: "module" })'],
   };
   for (const file of files) {
     const banned = pool.some((name) => file === `sol/${name}.js`) || /prover/.test(file);

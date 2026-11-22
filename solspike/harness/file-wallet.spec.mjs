@@ -54,7 +54,7 @@ try {
   await stopServer();
   const count = requests;
   stage = "create";
-  await createCeremonyWallet(a,2,false,{ zcashOnly:true, network:"mainnet" });
+  await createCeremonyWallet(a,2,false,{ network:"mainnet" });
   const invitation = await a.evaluate(async () => (await import("/app-links.js")).inviteLink(
     (await import("/app-state.js")).state.gid));
   assert.ok(/#[a-f0-9]{20}\.[A-Za-z0-9_-]{43}!file1\.[a-f0-9]{64}$/.test(invitation));

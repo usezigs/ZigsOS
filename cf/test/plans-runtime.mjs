@@ -52,7 +52,7 @@ const options = convertV4MiniflareOptions({ script: readFileSync(bundle, "utf8")
   bindings: { PLANS_ENABLED: "1", BUSINESS_FEATURES_READY: "0", DEV_NO_AUTH: "1" },
   durableObjects: { WALLET_PLANS: { className: "CampaignProbe", useSQLite: true }, STORE: { className: "NativeStoreProbe", useSQLite: true },
     ALARM_PROBE: { className: "PlanAlarmProbe", useSQLite: true } },
-  durableObjectsPersist: join(directory, "state"), log: new Log(LogLevel.NONE),
+  resourcePersistencePath: join(directory, "state"), log: new Log(LogLevel.NONE),
   outboundService: () => new Response("External traffic disabled in this test", { status: 403 }) });
 options.telemetry = { enabled: false };
 const mf = new Miniflare(options);
@@ -119,7 +119,7 @@ try {
       if (new URL(req.url).pathname === "/prepare-private-invoice") return Response.json({ ...bound, ready: true });
       return Response.json({ ...bound, amountLamports: b.amountLamports, commitment: "finalized",
         verified: true, paymentId: await termsFingerprint(b.receiptHint), paidAt: Date.now() });
-    } }, durableObjectsPersist: join(directory, "devnet-state"), log: new Log(LogLevel.NONE) });
+    } }, resourcePersistencePath: join(directory, "devnet-state"), log: new Log(LogLevel.NONE) });
   devOptions.telemetry = { enabled: false };
   const dev = new Miniflare(devOptions);
   try {
@@ -150,5 +150,14 @@ try {
     const after = (await devCommand(scope, { type: "business.snapshot" })).value.business.subscription;
     assert.deepEqual(after, before);
   } finally { await dev.dispose(); }
+  // Reopen the same SQLite storage with a fresh Worker and verify the last claim survives.
+  await mf.dispose();
+  const reopened = new Miniflare(options);
+  try {
+    const response = await reopened.dispatchFetch(origin + "/api/plans/campaign");
+    assert.equal(response.status, 200);
+    const { claimed, reserved, remaining } = await response.json();
+    assert.deepEqual([claimed, reserved, remaining], [10000, 0, 0]);
+  } finally { await reopened.dispose(); }
   console.log("workerd SQLite: signed API, transactional free reservations, Store RPC existence, membership, and disabled billing pass");
 } finally { await mf.dispose(); rmSync(directory, { recursive: true, force: true }); }

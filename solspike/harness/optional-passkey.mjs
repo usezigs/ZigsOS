@@ -1,4 +1,6 @@
 // Explicit opt-out checks use temporary unfunded stores and real local ceremony handlers.
+import { openBrowserWallet } from "./browser-test.mjs";
+import { readyCeremonyOverview } from "./ceremony-browser.mjs";
 import { layout, navigation, palette, settled, THEMES, WIDTHS } from "./premium-visuals.mjs";
 import { installAuthenticator, unlockIfNeeded } from "./passkey-ui.mjs";
 
@@ -110,7 +112,8 @@ export async function confirmationChecks(page, qa) {
   await acknowledge(page, qa);
   qa.check(await page.getByRole("heading", { name: "Set the approval threshold", exact: true })
     .isVisible(), "explicit creation confirmation advances to threshold selection");
-  await page.reload(); await page.locator(".welcome").waitFor();
+  await page.reload(); await openBrowserWallet(page);
+  await page.locator(".welcome").waitFor();
   await button(page, "Create wallet").click();
   qa.check(await continuationBlocked(page) && !(await protectionFacts(page)).ready,
     "reload clears only tab consent and restores protected-first setup");
@@ -134,7 +137,7 @@ export async function createUnprotected(page, qa) {
   await page.getByRole("heading", { name: "Review your wallet", exact: true }).waitFor();
   qa.check(await page.getByText("Skipped · no passkey encryption", { exact: true }).isVisible(),
     "final review truthfully identifies the skipped browser protection");
-  await page.locator("#g-sol").evaluate((node) => { if (node.checked) node.click(); });
+  qa.check(await page.locator("#g-sol").count() === 0, "Network selection determines the chains");
   await page.waitForTimeout(420);
   await page.getByRole("dialog")
     .getByRole("button", { name: "Create wallet", exact: true }).click();
@@ -147,7 +150,7 @@ export async function createUnprotected(page, qa) {
 }
 
 export async function joinUnprotected(page, qa, invite, seat) {
-  await page.goto(invite);
+  await page.goto(invite); await openBrowserWallet(page);
   await page.getByRole("heading", { name: "Join Optional protection wallet", exact: true })
     .waitFor();
   await page.evaluate(async () => {
@@ -183,10 +186,7 @@ export async function finishUnprotected(pages, qa) {
   }
   for (const page of pages) await button(page, "Codes match").click();
   for (const page of pages) {
-    const reveal = button(page, "Continue to backup options");
-    await reveal.or(button(page, "Open Overview")).waitFor({ timeout: 90000 });
-    if (await reveal.count()) await reveal.click();
-    await button(page, "Open Overview").click();
+    await readyCeremonyOverview(page);
     await page.getByRole("heading", { name: "Your assets", exact: true }).waitFor();
   }
   qa.check((await protectionFacts(pages[0])).shares === 1,
@@ -195,7 +195,8 @@ export async function finishUnprotected(pages, qa) {
 }
 
 export async function replacementAndReload(page, qa) {
-  await page.reload(); await page.getByRole("heading", { name: "Your assets", exact: true })
+  await page.reload(); await openBrowserWallet(page);
+  await page.getByRole("heading", { name: "Your assets", exact: true })
     .waitFor();
   qa.check(!(await protectionFacts(page)).ready && (await protectionFacts(page)).shares === 1,
     "existing wallet stays accessible after opt-out consent resets on reload");
@@ -225,7 +226,8 @@ export async function laterProtection(page, qa) {
     "later verified passkey activation migrates existing shares and removes covered plaintext "
       + JSON.stringify({ before, after: facts }));
   await qa.capture(page, "later-protected-settings");
-  await page.reload(); await page.getByRole("heading", { name: "Zigs is locked", exact: true })
+  await page.reload(); await openBrowserWallet(page);
+  await page.getByRole("heading", { name: "Zigs is locked", exact: true })
     .waitFor();
   await unlockIfNeeded(page, qa.check);
   qa.check((await protectionFacts(page)).protected

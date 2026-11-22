@@ -117,7 +117,7 @@ export function planUpgradeDialog() {
         el("p", {}, "Pro includes up to 10 wallets and unlimited members."),
         el("dl", { class: "plan-terms" }, row("Approval rule", `${context.t} of ${context.n} devices`),
           row("Swap fee", "0.50% → 0.10%"), row("New DeFi deposits and staking", "0.20% → 0%")),
-        el("details", { class: "plan-disclosure" }, el("summary", {}, "Access, cancellation and wallet continuity"),
+        el("details", { class: "plan-disclosure" }, el("summary", {}, "Access and cancellation"),
           el("p", {}, "Your addresses, funds, history, devices, recovery and pending approvals carry over. Existing collaborators keep their access."),
           el("p", {}, "The billing admin gains Business duties for this wallet. Access to other wallets requires a grant. Authorized members can see submitted Business records. Signing shares stay on your devices."),
           el("p", {}, "The Individual purchase gives no subscription credit. Cancellation pauses automation after the paid period. Custody and ordinary transfers stay available.")),

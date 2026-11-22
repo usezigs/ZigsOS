@@ -1785,6 +1785,10 @@ async function protectSetupBrowser() {
 }
 async function plainSetupBrowser() {
   assert.equal(await keystore.persist(), true, "all sealed fixture writes have finished");
+  const { open, parseVault } = await import("../vault.js");
+  const saved = await open(keystore.vault.key, parseVault(storage.get("zf-vault")));
+  storage.set("zf-secrets", JSON.stringify(saved.secrets));
+  storage.set("zf-keys", JSON.stringify(saved.keys));
   t.setVault(null);
   storage.delete("zf-vault");
   assert.equal(await keystore.persist(), true, "the legacy fixture is saved as plaintext");

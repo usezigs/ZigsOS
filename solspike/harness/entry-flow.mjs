@@ -1,4 +1,5 @@
 // Entry presentation checks in fresh, unfunded browser stores. Never a user-owned profile.
+import { openBrowserWallet } from "./browser-test.mjs";
 import { layout, palette, settled, THEMES, WIDTHS } from "./premium-visuals.mjs";
 import { installAuthenticator, protectBeforeSetup } from "./passkey-ui.mjs";
 
@@ -7,6 +8,10 @@ const collection = (page) => page.locator("#welcome-wallets");
 
 export async function entryReady(page, origin) {
   await page.goto(origin);
+  // Frozen before/after comparison builds can open the welcome page directly.
+  const choice = role(page, "Public connection");
+  await choice.or(page.locator(".welcome")).first().waitFor();
+  if (await choice.isVisible()) await openBrowserWallet(page);
   await page.waitForFunction(async () => {
     const engine = await import("/app-engine.js"), groups = await import("/app-groups.js");
     return !!engine.Z && groups.dbReady;

@@ -65,7 +65,10 @@ async function preferenceStates(page, theme) {
   check((await welcomeContrast(page)).every((r) => r.pass), theme + ": system appearance is readable");
   await page.getByRole("button", { name: "Create wallet", exact: true }).hover();
   check((await welcomeContrast(page)).every((r) => r.pass), theme + ": hover keeps readable ink");
-  await page.getByRole("button", { name: "Join a wallet", exact: true }).focus();
+  await page.getByRole("button", { name: "Create wallet", exact: true }).focus();
+  await page.keyboard.press(browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab");
+  check(await page.getByRole("button", { name: "Join a wallet", exact: true })
+    .evaluate(node => node === document.activeElement), theme + ": Tab reaches Join a wallet");
   check(await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle !== "none"),
     theme + ": keyboard focus is visible");
   await page.emulateMedia({ reducedMotion: "no-preference" });

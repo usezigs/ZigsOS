@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { backupName } from "../util.js";
-import { aesKey, open as openVault, parseVault } from "../vault.js";
+import { aesKey, open as openVault, parseVault, seal } from "../vault.js";
 import { backupText as solBackupText, backupWords, KIND } from "../sol/backup.js";
 import { agreement } from "../sol/ceremony.js";
 import { base58 } from "../sol/docs.js";
@@ -253,8 +253,12 @@ const hashes = [1, 2, 3].map((i) => sha(solOf(gid, i).solSeed));
 // ── The passkey lock seals the Solana part with the rest of the secrets ──
 {
   const key = await aesKey(new Uint8Array(32).fill(9));
-  t.setVault({ rec: { cred: "c", salt: "s" }, key });
-  await t.persistSealed(undefined, false);
+  const rec = await seal(key, { cred: "c", salt: "s" }, {
+    secrets: JSON.parse(storage.get("zf-secrets")), keys: JSON.parse(storage.get("zf-keys")),
+  });
+  storage.set("zf-vault", JSON.stringify(rec));
+  t.setVault({ rec, key });
+  assert.equal(await t.persistSealed(undefined, false), true);
   const stored = parseVault(storage.get("zf-vault"));
   const got = await openVault(key, stored);
   assert.deepEqual(got.secrets[gid + ":1"].sol, solOf(gid, 1), "the sealed record has sol");

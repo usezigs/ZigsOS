@@ -83,7 +83,12 @@ export async function privateFixture(sw) {
   chain.tip = 3428147;
   const pin = "192.0.2.1:443:uEi" + "A".repeat(44);
   const connect = async p => {
-    await p.getByLabel("Verified Tor gateway pin",{exact:true}).last().fill(pin);
+    const gateway = p.getByLabel("Verified Tor gateway pin",{exact:true}).last();
+    await gateway.fill("incomplete");
+    await p.getByRole("button",{name:"Connect through Tor",exact:true}).click();
+    assert.equal(await gateway.getAttribute("aria-invalid"), "true");
+    assert.ok(await gateway.evaluate(field => document.activeElement === field));
+    await gateway.fill(pin);
     await p.getByLabel("Solana provider key (optional)").fill("disposable-test");
     await p.getByRole("button",{name:"Connect through Tor",exact:true}).click();
     await p.waitForFunction(() => window.zigsPrivateSession?.online());

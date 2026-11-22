@@ -5,6 +5,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { extname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { browserOutput, launchTestBrowser, openBrowserWallet } from "../../solspike/harness/browser-test.mjs";
+import { readyCeremonyOverview } from "../../solspike/harness/ceremony-browser.mjs";
 import { installAuthenticator } from "../../solspike/harness/passkey-ui.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -93,9 +94,8 @@ async function formWallet(network, n, protectedBrowser) {
     await page.locator("#my-name").fill("Demo device 1");
     await page.locator("#g-net-" + network).check();
     await next(page, "Continue");
-    // Solana is intentionally offline in this regression. The current review keeps this
-    // submission control hidden, so set its existing opt-out through its native change handler.
-    if (network === "testnet") await page.locator("#g-sol").evaluate(node => { if (node.checked) node.click(); });
+    // The review derives the chain selection from the network.
+    assert.equal(await page.locator("#g-sol").count(), 0);
     await next(page, "Create wallet");
     const demo = page.locator("details.testing");
     await demo.getByText(demoLabel, { exact: true }).waitFor();
@@ -158,8 +158,7 @@ async function formWallet(network, n, protectedBrowser) {
     check((await page.locator(".setup-wallet-status").innerText())
       .includes(`This browser holds ${n} of ${n} signing shares`),
     `${label}: completed setup identifies shares held together in this browser`);
-    await button(page, "Open Overview").click();
-    await page.locator(".overview-hero").waitFor();
+    await readyCeremonyOverview(page);
     check(await page.locator(".overview-hero").isVisible(),
       `${label}: solo setup reaches the normal wallet Overview`);
     if (network === "mainnet") check(await page.locator('[data-local-devices-warning="threshold"]')
@@ -173,7 +172,8 @@ async function formWallet(network, n, protectedBrowser) {
       const section = el("section", { id: "solo-approval-check" });
       section.append(...nextAction({ id: "synthetic-unsubmitted-review", status: "collecting" },
         { sighash: "synthetic-unsubmitted-review" }, { match: true, rows: [], extra: [] }));
-      document.getElementById("app").append(section);
+      // Background wallet updates can redraw #app while the fixture is inspected.
+      document.body.append(section);
       globalThis.zigsGlass.flush();
     });
     for (let seat = 1; seat <= n; seat++) check(

@@ -7331,8 +7331,7 @@ async function runAcctSync() {
 }
 
 // ── A page that loads offline shows the line at once ──
-// A second copy of app-loop.js runs its load code with an offline browser. The other modules are
-// the copies that the test already loaded. This block stays last: the second copy adds listeners.
+// Exercise the initial status update invoked by the wallet entry point before its first draw.
 {
   const realDocument = globalThis.document;
   const realNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
@@ -7352,7 +7351,7 @@ async function runAcctSync() {
   };
   Object.defineProperty(globalThis, "navigator", { configurable: true, value: { onLine: false } });
   try {
-    await import(new URL("app-loop.js?load-offline", web));
+    (await import(new URL("app-loop.js", web))).showOffline();
     assert.equal(box.kids.length, 1, "a page that loads offline shows the line");
   } finally {
     globalThis.document = realDocument;

@@ -11,13 +11,15 @@ export async function connectPrivateWallet(gid) {
   const note = element("p","The site and gateway see your IP. Wallet services see the Tor exit. Public transactions stay visible on-chain.");
   const input = (name,type) => {
     const label = element("label",name), field = document.createElement("input");
-    field.type = type; field.className = "input"; field.autocomplete = "off"; field.spellcheck = false;
+    field.type = type; field.className = "input"; field.autocomplete = "off"; field.spellcheck = false; field.autocapitalize = "none";
     label.append(field); return {label,field};
   };
+  note.id = "private-session-scope"; dlg.setAttribute("aria-describedby", note.id);
   const pin = input("Verified Tor gateway pin","text"), key = input("Solana provider key (optional)","password");
   if (gid) note.textContent += " Solana requests can be linked to the provider key.";
   const journey = connectionJourney(); journey.show(0);
   const status = element("p",""), button = element("button","Connect through Tor");
+  status.id = "private-session-status";
   status.setAttribute("role","status"); button.className = "btn primary";
   const exit = element("button","Return to offline wallet"); exit.className = "btn";
   exit.onclick = () => gid ? location.replace(location.pathname + "#" + gid) : location.assign("/");
@@ -73,11 +75,23 @@ export async function connectPrivateWallet(gid) {
   const open = async () => {
     if (iframe) return;
     const gateway = pin.field.value.trim(), secret = key.field.value.trim();
-    if (!validGateway(gateway) || !/^[\w-]{0,160}$/.test(secret)) {
-      status.textContent = "Check the gateway pin and optional Solana provider key."; return;
+    for (const field of [pin.field, key.field]) {
+      field.removeAttribute("aria-invalid");
+      field.removeAttribute("aria-describedby");
+    }
+    const invalid = !validGateway(gateway) ? pin.field : !/^[\w-]{0,160}$/.test(secret) ? key.field : null;
+    if (invalid) {
+      status.textContent = invalid === pin.field ? "Enter the full gateway pin supplied by its operator."
+        : "Check the Solana provider key for spaces or extra characters.";
+      invalid.setAttribute("aria-invalid", "true");
+      invalid.setAttribute("aria-describedby", status.id);
+      invalid.focus();
+      return;
     }
     if (started === null && solana !== Boolean(secret)) {
-      status.textContent = "Use the same chain selection to reconnect, or reopen the wallet."; return;
+      status.textContent = solana ? "Enter your Solana provider key again to resume this wallet."
+        : "Leave the Solana provider key empty to resume this Zcash session.";
+      key.field.focus(); return;
     }
     connectForm(false); button.disabled = true; title.textContent = "Connecting through Tor";
     journey.show(0); status.textContent = "Starting the isolated Tor client on this device…";
