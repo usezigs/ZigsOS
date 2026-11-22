@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { browserName, browserOutput, launchTestBrowser } from "../../solspike/harness/browser-test.mjs";
+import { browserName, browserOutput, launchTestBrowser, openBrowserWallet } from "../../solspike/harness/browser-test.mjs";
 import { overviewFixture, settleOverview, OVERVIEW_ORIGIN } from "../../solspike/harness/overview-redesign-fixture.mjs";
 import { installMessagingFixture } from "../../solspike/harness/messaging-redesign.mjs";
 import { SWAP_DEMO_STEPS } from "../swap-preview-model.js";
@@ -51,6 +51,7 @@ await context.route("**/test/*.mjs", (route) => route.fulfill({ contentType: "te
 
 async function seed() {
   await page.goto(OVERVIEW_ORIGIN);
+  await openBrowserWallet(page);
   await page.locator("#app").waitFor({ state: "attached" });
   await page.evaluate(async () => {
     const { state, ui } = await import("/app-state.js");
@@ -184,8 +185,8 @@ function fixture(file, fnName) {
   const source = readFileSync(file, "utf8"), start = source.indexOf("async function " + fnName + "(");
   const end = source.indexOf("\nasync function ", start + 1);
   const fn = source.slice(start, end).replace("await page.goto(origin);",
-    'await page.goto(origin); await page.locator("#app").waitFor({ state: "attached" });');
-  return (...args) => new Function("page", "origin", "args", "return (" + fn + ")(...args)")(page, OVERVIEW_ORIGIN, args);
+    'await page.goto(origin); await openBrowserWallet(page); await page.locator("#app").waitFor({ state: "attached" });');
+  return (...args) => new Function("page", "origin", "args", "openBrowserWallet", "return (" + fn + ")(...args)")(page, OVERVIEW_ORIGIN, args, openBrowserWallet);
 }
 const approvals = fixture("solspike/tools/approvals_experience_browser.mjs", "scene");
 const activityScene = fixture("solspike/tools/activity_design_browser.mjs", "scene");

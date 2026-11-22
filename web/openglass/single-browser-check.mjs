@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
 import { extname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { browserOutput, launchTestBrowser } from "../../solspike/harness/browser-test.mjs";
+import { browserOutput, launchTestBrowser, openBrowserWallet } from "../../solspike/harness/browser-test.mjs";
 import { installAuthenticator } from "../../solspike/harness/passkey-ui.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -23,6 +23,7 @@ const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
   ".webp": "image/webp" };
 
 async function bindModules(page) {
+  await openBrowserWallet(page);
   await page.evaluate(async () => {
     const [engine, groups, seats, dkg, keys, app] = await Promise.all([
       import("/app-engine.js"), import("/app-groups.js"), import("/app-seats.js"),

@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import process from "node:process";
 import console from "node:console";
 import { fileURLToPath } from "node:url";
+import { openBrowserWallet } from "../../solspike/harness/browser-test.mjs";
 import { chromium } from "playwright";
 import { overviewFixture, settleOverview } from "../../solspike/harness/overview-redesign-fixture.mjs";
 
@@ -302,10 +303,11 @@ try {
       return route.fulfill({ status: 404, body: "" });
     const html = url.pathname === "/";
     const bytes = readFileSync(file);
-    return route.fulfill({ body: html ? bytes.toString().replace("<title>", '<script src="/shim.js"></script><title>') : bytes,
+    return route.fulfill({ body: html ? bytes.toString().replace("<html ", '<html data-wallet-relay="1" ') : bytes,
       contentType: mime[extname(file)] || "application/octet-stream", headers: html ? { "Content-Security-Policy": csp } : {} });
   });
   await bootPage.goto(origin);
+  await openBrowserWallet(bootPage);
   await bootPage.locator("#welcome-title").waitFor();
   assert.match(await bootPage.locator("#welcome-title").innerText(), /Your assets\s*Secured together/);
   await bootPage.waitForFunction(() => document.getElementById("engine-dot").classList.contains("ok"));

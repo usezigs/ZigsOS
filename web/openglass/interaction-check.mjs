@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { browserName, browserOutput, launchTestBrowser } from "../../solspike/harness/browser-test.mjs";
+import { browserName, browserOutput, launchTestBrowser, openBrowserWallet } from "../../solspike/harness/browser-test.mjs";
 import { overviewFixture, settleOverview } from "../../solspike/harness/overview-redesign-fixture.mjs";
 import { installMessagingFixture } from "../../solspike/harness/messaging-redesign.mjs";
 
@@ -159,6 +159,7 @@ try {
   if (cdp) await cdp.send("Emulation.setEmulatedMedia", { features: [] });
   await page.emulateMedia({ forcedColors: "none", colorScheme: "dark", reducedMotion: "reduce" });
   await page.reload();
+  await openBrowserWallet(page);
   await page.locator("#app").waitFor({ state: "attached" });
   await installMessagingFixture(page, "setup", "after");
   const chat = page.getByRole("tab", { name: /^Chat(?:\s|$)/ });

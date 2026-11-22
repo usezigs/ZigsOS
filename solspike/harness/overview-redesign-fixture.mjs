@@ -1,4 +1,5 @@
 // Isolated renderer fixture: no wallet boot, keys, funds, writes or external requests.
+import { openBrowserWallet } from "./browser-test.mjs";
 import { readFileSync, existsSync } from "node:fs";
 import { resolve, extname } from "node:path";
 
@@ -68,6 +69,7 @@ export async function overviewFixture(context, page, { messaging = false } = {})
         + "img-src 'self' data:; connect-src 'self'; worker-src 'self' blob:" } : {} });
   });
   await page.goto(OVERVIEW_ORIGIN);
+  await openBrowserWallet(page);
   await page.locator("#app").waitFor({ state: "attached" });
   await page.evaluate(async () => {
     const { state, ui } = await import("/app-state.js");

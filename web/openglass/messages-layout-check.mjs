@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { browserOutput, launchTestBrowser } from '../../solspike/harness/browser-test.mjs';
+import { browserOutput, launchTestBrowser, openBrowserWallet } from '../../solspike/harness/browser-test.mjs';
 import { overviewFixture, settleOverview, OVERVIEW_ORIGIN } from '../../solspike/harness/overview-redesign-fixture.mjs';
 import { installMessagingFixture } from '../../solspike/harness/messaging-redesign.mjs';
 process.chdir(fileURLToPath(new URL('../../', import.meta.url)));
@@ -32,6 +32,7 @@ function clipped() {
 }
 async function matrix(scene) {
   await page.goto(OVERVIEW_ORIGIN);
+  await openBrowserWallet(page);
   await page.locator('#app').waitFor({ state: 'attached' });
   await installMessagingFixture(page, scene, 'after');
   if (scene === 'setup') await page.getByRole('tab', { name: 'On-chain messages', exact: true }).click();

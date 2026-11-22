@@ -869,8 +869,14 @@ wallet with a Solana part (the Devnet pool on testnet, the plain account on main
 host, Helius. A full session in Tor Browser has not been
 tested yet.
 
-The app has no Tor connection of its own. The "Tor demo" in the app (the pill "Tor · Demo" and
-Settings) is a demo: it routes no traffic and leaves your connection unchanged.
+On a deployment with a pinned gateway, **Check Tor route** opens an isolated reader. It
+verifies a Tor exit, reads a Zcash testnet block height and looks up a public Solana devnet
+balance. The website and gateway can see the connecting IP. The Solana RPC sees the public
+address queried. Closing the reader ends the circuit. Opening the ordinary wallet requires
+a separate choice and uses the browser’s routing. The signed devnet Business read and the
+synthetic relay check are described in the [development guide](docs/development.md#embedded-tor-reader).
+
+For the full wallet in Tor Browser:
 
 1. Set the security level to **Standard**. The Safer and Safest levels turn off WebAssembly, and
    Zigs needs it for its cryptography. The app says so if it is off.

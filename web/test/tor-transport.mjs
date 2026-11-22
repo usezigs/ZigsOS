@@ -1,0 +1,63 @@
+import assert from "node:assert/strict";
+import { validGateway, verifyExit, blockHeight, readZcash, readSolana, readBusiness } from "../tor-transport.js";
+import { authorizeSnapshot, snapshotRequest } from "../tor-business-read.js";
+import { newBusinessIdentity, signedBusinessRequest } from "../business-auth.js";
+import { PlansService, plansRoute } from "../../cf/src/plans.js";
+import { MemoryStorage } from "../../cf/test/plans-fixture.mjs";
+
+const pin = "192.0.2.1:443:uEi" + "A".repeat(44);
+assert.ok(validGateway(pin));
+for (const bad of [null, "", "https://" + pin, pin + "/path", pin.replace("443", "0"),
+  pin.replace("443", "65536"), pin.replace("192.0.2.1", "999.0.0.1"), pin.slice(1, -1)]) assert.ok(!validGateway(bad));
+const frame = (flag, data) => [flag, 0, 0, 0, data.length, ...data];
+const block = frame(0, [8, 150, 1]), footer = frame(128, new TextEncoder().encode("grpc-status: 0\r\n"));
+const good = Uint8Array.from([...block, ...footer]);
+assert.equal(blockHeight(good, null), 150);
+for (const bytes of [block, good.slice(0, -1), [...good, 0], [...block, ...block, ...footer],
+  [...block, ...frame(128, new TextEncoder().encode("grpc-status: 7\r\n"))]]) {
+  assert.throws(() => blockHeight(Uint8Array.from(bytes), null));
+}
+const client = (factory) => ({ fetch: factory });
+await assert.rejects(() => verifyExit(client(() => Response.json({ IsTor: false }))));
+await assert.rejects(() => readSolana(client(() => Response.json({ result: { value: 1 } }))));
+await assert.rejects(() => readSolana(client(() => { throw new Error("unexpected network"); }), undefined, "invalid"), /Invalid public address/);
+await assert.rejects(() => readZcash(client(() => new Response(good))));
+await assert.rejects(() => readZcash(client(() => new Response(new Uint8Array(4097),
+  { headers: { "content-type": "application/grpc-web+proto" } }))));
+assert.equal(await readZcash(client(() => new Response(good, { headers: { "content-type": "application/grpc-web+proto" } }))), 150);
+
+const origin = "https://wallet.example.invalid", scope = "ad".repeat(16);
+const id = await newBusinessIdentity(), other = await newBusinessIdentity();
+const service = new PlansService(new MemoryStorage(), {});
+async function serve(req) {
+  req.headers.set("x-zigs-plans-scope", scope);
+  return service.fetch(req);
+}
+const create = await signedBusinessRequest(id, origin + "/api/business/" + scope + "/commands",
+  { body: { type: "business.create", label: "Example business" } });
+assert.equal((await serve(create)).status, 200);
+const transport = client((url, options) => {
+  assert.equal(url, origin + "/api/business/" + scope + "/access-count");
+  assert.equal(options.method, "GET"); assert.ok(!options.body);
+  assert.deepEqual(Object.keys(options.headers).sort(), ["x-zigs-key", "x-zigs-nonce", "x-zigs-signature", "x-zigs-time"]);
+  return serve(new Request(url, options)).then(async (response) => {
+    if (response.ok) assert.deepEqual(await response.clone().json(), { assignedWalletCount: 0 });
+    return response;
+  });
+});
+const auth = await authorizeSnapshot(scope, id, origin);
+const countUrl = origin + "/api/business/" + scope + "/access-count";
+for (const config of [{}, { WALLET_PLANS: {}, PLANS_TEST_NETWORK: "devnet" }]) {
+  assert.equal((await plansRoute(new Request(countUrl), config)).status, 404);
+}
+assert.equal((await plansRoute(new Request(countUrl, { method: "POST" }),
+  { DEVNET_WALLET_PLANS: {}, PLANS_TEST_NETWORK: "devnet" })).status, 405);
+// The scoped signature cannot be presented to the endpoint returning the whole snapshot.
+assert.equal((await serve(new Request(origin + "/api/business/" + scope, { headers: auth.headers }))).status, 401);
+assert.equal(await readBusiness(transport, undefined, origin, auth), 0);
+await assert.rejects(() => readBusiness(transport, undefined, origin, auth), "replay rejected");
+await assert.rejects(async () => readBusiness(transport, undefined, origin,
+  await authorizeSnapshot(scope, other, origin)), "unassigned reader rejected");
+assert.throws(() => snapshotRequest("http://wallet.example.invalid", auth));
+assert.throws(() => snapshotRequest(origin, { ...auth, scope: "../commands" }));
+console.log("Tor transport: pinned gateway, bounded reads, chain replies and signed Business access pass");

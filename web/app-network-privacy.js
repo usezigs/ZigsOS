@@ -15,7 +15,7 @@ const openDemo = () => { closeNetworkPrivacy(); render(); openPrivacyPopup(); };
 export function networkPrivacySettings(...extra) {
   return settingsGroup("Privacy & Network",
     settingsRow("Connection",
-      "Zigs uses a Standard connection. Tor is not available in this version.",
+      "This wallet uses your browser’s connection. A separate read-only session can check test networks through Tor.",
       el("button", { type: "button", class: "btn ghost sm", "data-key": "network-privacy-settings",
         "aria-haspopup": "dialog", onclick: openPanel }, "Privacy & Network")),
     ...extra);
@@ -31,7 +31,7 @@ export function networkPrivacyPanel() {
     el("button", { class: "icon-btn", type: "button", "data-first-focus": "",
       "aria-label": "Close Privacy & Network", onclick: () => { closeNetworkPrivacy(); render(); } }, icon("close"))),
   el("p", { id: "network-privacy-summary", class: "small muted" },
-    "Zigs uses a Standard connection in this version. This panel explains the current connection; it does not change how your wallet connects."),
+    "This wallet uses your browser’s network. Reopen the connection picker to stop this session and choose a route."),
   el("div", { class: "network-privacy-modes" },
     el("section", { class: "network-privacy-mode", "aria-labelledby": "network-standard-title" },
       el("div", { class: "network-privacy-mode-heading" },
@@ -39,17 +39,18 @@ export function networkPrivacyPanel() {
         el("span", { class: "badge plain" }, "Current app networking")),
       el("p", { class: "small muted" },
         "Connect directly for wallet synchronization. Wallet services may see your IP address. "
-        + "To hide it, use Tor Browser or a VPN.")),
+        + "Tor Browser can route this browser connection through Tor.")),
     el("section", { class: "network-privacy-mode", "aria-labelledby": "network-private-title" },
       el("div", { class: "network-privacy-mode-heading" },
         el("h3", { id: "network-private-title" }, "Private connection · Tor"),
-        el("span", { class: "badge plain" }, "Unavailable")),
-      el("p", { class: "small muted" }, "Integrated Tor is not available in this version. Zigs cannot route your wallet traffic through Tor from this panel."))),
+        el("span", { class: "badge plain" }, "Read-only test networks")),
+      el("p", { class: "small muted" }, "A configured gateway supports public Zcash testnet and Solana devnet reads. Reopening the picker reloads this tab and closes any unfinished form."),
+      el("button", { type: "button", class: "btn", onclick: () => location.reload() }, "Reopen connection picker"))),
   el("details", { class: "network-privacy-limits", "data-key": "network-privacy-limits" },
     el("summary", { tabindex: "0" }, "What network privacy protects"),
     el("div", {},
       el("p", { class: "small muted" }, "Network privacy concerns your connection and IP address. Transaction privacy concerns what your blockchain activity reveals. Shielded transactions do not hide your IP from the services you contact."),
-      el("p", { class: "small muted" }, "An integrated browser Tor connection would still expose your IP to the initial website host and browser gateway. Tor does not prevent browser fingerprinting, account identification, compromised devices or every form of timing correlation."))),
+      el("p", { class: "small muted" }, "With the embedded Tor reader, the initial website host and the gateway can see your IP address. Tor does not prevent browser fingerprinting, account identification, compromised devices or every form of timing correlation."))),
 );
 }
 

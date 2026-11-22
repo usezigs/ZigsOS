@@ -41,6 +41,8 @@ import "./wallet-plan-model.js";
 import "./visibility-model.js";
 import "./recovery-check-model.js";
 import "./business-auth.js";
+import "./tor-business-read.js";
+import "./tor-transport.js";
 import "./business-client.js";
 import "./business-store.js";
 

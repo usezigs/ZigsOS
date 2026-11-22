@@ -2,6 +2,7 @@
 // pushes every change of that group to its connected members over a WebSocket.
 import { DurableObject } from "cloudflare:workers";
 import { gate, withCookie } from "./gate.js";
+import { torRelay, torRelayEnabled } from "./tor-relay.js";
 import { planSwapConfigured, nearQuote, nearStatus, nearSwap, nearSwapSolGroup, nearSwapZec } from "./near.js";
 import { portfolioPrices } from "./portfolio.js";
 import { bindWalletAssignment, plansRoute, PlansService } from "./plans.js";
@@ -545,6 +546,7 @@ async function route(req, env, ctx) {
     return plansRoute(req, env, { clientKey: clientKey(req) });
   }
   if (url.pathname === "/portfolio/prices") return portfolioPrices(req, env);
+  if (url.pathname === "/api/tor-devnet/relay") return torRelay(req, env, clientKey(req));
   if (url.pathname === "/ws") return groupSocket(req, env, url);
   if (url.pathname.startsWith("/lwd/")) return lwd(req, env, url);
   if (url.pathname === "/zns") return zns(req, ctx);
@@ -557,12 +559,32 @@ async function route(req, env, ctx) {
   }
   if (nearPost) return nearPost(req, env, { key: clientKey(req), readBody: smallBody });
   if (url.pathname === "/near/status") return nearStatus(req, env, url, { key: clientKey(req) });
+  if (url.pathname === "/tor-check.html" || url.pathname === "/tor-check") {
+    // Static Assets serves the extensionless URL and redirects the .html spelling.
+    // Resolve the asset internally so the browser never leaves the protected frame URL.
+    const asset = await env.ASSETS.fetch(new URL("/tor-check", url));
+    if (asset.status !== 200) return new Response(null, { status: 503 });
+    const out = new Response(asset.body, asset);
+    out.headers.set("Content-Security-Policy", [
+      "sandbox allow-scripts", "default-src 'none'", "script-src " + url.origin + "/openglass-dist/tor-check.js 'wasm-unsafe-eval'",
+      "connect-src 'none'", "worker-src 'none'", "frame-ancestors 'self'", "form-action 'none'", "base-uri 'none'",
+    ].join("; "));
+    out.headers.set("Referrer-Policy", "no-referrer");
+    out.headers.set("Cache-Control", "no-store");
+    out.headers.set("X-Content-Type-Options", "nosniff");
+    return out;
+  }
   if (url.pathname === "/" || url.pathname === "/index.html") {
+    const gateway = typeof env.TOR_GATEWAY_KPS === "string" && env.TOR_GATEWAY_KPS.length <= 160
+      && /^(?:\[[a-fA-F0-9:]+\]|(?:\d{1,3}\.){3}\d{1,3}):[1-9]\d{0,4}:uEi[A-Za-z0-9_-]{44}$/.test(env.TOR_GATEWAY_KPS)
+      ? env.TOR_GATEWAY_KPS : "";
     const page = await env.ASSETS.fetch(new URL("/index.html", url));
     // data-near-live tells the Swap page that this server runs live swaps (NEAR_LIVE).
     const res = new HTMLRewriter()
-      .on("title", { element: (e) => e.before('<script src="/shim.js"></script>', { html: true }) })
       .on("html", { element: (e) => {
+        e.setAttribute("data-wallet-relay", "1");
+        if (torRelayEnabled(env)) e.setAttribute("data-tor-relay-probe", "1");
+        if (gateway) e.setAttribute("data-tor-gateway", gateway);
         if (!env.WALLET_PLANS && env.DEVNET_WALLET_PLANS && env.PLANS_TEST_NETWORK === "devnet") {
           e.setAttribute("data-plan-network", "devnet");
         }
@@ -572,7 +594,8 @@ async function route(req, env, ctx) {
       } })
       .transform(page);
     const out = new Response(res.body, res);
-    out.headers.set("Content-Security-Policy", policy(url));
+    out.headers.set("Content-Security-Policy", policy(url) + (gateway ? "; frame-src " + url.origin + "/tor-check.html" : ""));
+    out.headers.set("Cache-Control", "no-store");
     out.headers.set("X-Content-Type-Options", "nosniff");
     // web/_headers covers the assets served without this Worker; the page needs them here.
     out.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
@@ -648,7 +671,7 @@ export class Store extends DurableObject {
     if (req.headers.get("Upgrade") !== "websocket") return new Response("expected websocket", { status: 426 });
     const gid = req.headers.get("X-Group") || "";
     if (!GROUP_ID.test(gid)) return new Response("missing group", { status: 400 });
-    await this.adopt(gid);
+    if (url.pathname !== "/tor-pulse") await this.adopt(gid);
     const ip = clientKey(req);
     if (this.ctx.getWebSockets().length >= MAX_SOCKETS) {
       return new Response("The group server is busy. Try again in a minute.", { status: 503 });

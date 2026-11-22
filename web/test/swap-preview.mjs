@@ -763,8 +763,8 @@ try {
     'the Overview banner does not ask for a funding step');
   const settings = await import('../app-network-privacy.js');
   const group = settings.networkPrivacySettings();
-  assert.match(text(group), /Tor is not available in this version/,
-    'Settings says that Tor is not available');
+  assert.match(text(group), /separate read-only session/,
+    'Settings distinguishes the embedded test-network session');
   assert.doesNotMatch(text(group), /Open the Tor demo/,
     'connection preferences keep demos out of the primary interface');
   const labs = settings.labsSettings();
@@ -774,8 +774,8 @@ try {
   press(group, 'Privacy & Network');
   assert.equal(settings.hasNetworkPrivacy(), true, 'Settings opens the Privacy & Network panel');
   const panel = text(settings.networkPrivacyPanel());
-  assert.match(panel, /Integrated Tor is not available in this version/,
-    'the panel says that Tor is not available');
+  assert.match(panel, /Read-only test networks/,
+    'the panel labels the bounded read-only route');
   assert.doesNotMatch(panel, /\/\?demo=privacy|design preview/i,
     'the panel has no dead preview link');
   assert.doesNotMatch(panel, /Open the Tor demo/, 'the privacy panel contains no demo step');

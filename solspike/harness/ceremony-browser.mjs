@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { extname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { openBrowserWallet } from "./browser-test.mjs";
 import { installAuthenticator } from "./passkey-ui.mjs";
 
 const web = fileURLToPath(new URL("../../web/", import.meta.url));
@@ -12,6 +13,7 @@ export const ceremonyOrigin = process.env.ZIGS_CEREMONY_ORIGIN || "http://localh
 assert.equal(new URL(ceremonyOrigin).hostname, "localhost", "Virtual passkeys need localhost");
 
 export async function bindCeremony(page) {
+  await openBrowserWallet(page);
   await page.evaluate(async () => {
     const [engine, groups, seats, dkg, keys, app] = await Promise.all([
       import("/app-engine.js"), import("/app-groups.js"), import("/app-seats.js"),

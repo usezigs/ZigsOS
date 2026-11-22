@@ -215,7 +215,6 @@ async function checks(page, origin, h) {
   await step("the page and the engine load", async () => {
     await page.navigate(origin + "/");
     await h.waitForEngine(page);
-    await h.closePrivacyPopup(page);
     return [true, READY];
   });
   await step("every network picker offers Testnet and Mainnet, Testnet chosen (M1)", async () => {

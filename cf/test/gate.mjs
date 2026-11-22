@@ -17,7 +17,9 @@ const index = readFileSync(new URL("../src/index.js", import.meta.url), "utf8")
   .replace('import { DurableObject } from "cloudflare:workers";', "const DurableObject = class {};")
   .replace('from "./gate.js";', `from "${new URL("../src/gate.js", import.meta.url).href}";`)
   .replace('from "./near.js";', `from "${new URL("../src/near.js", import.meta.url).href}";`)
-  .replace('from "./plans.js";', `from "${new URL("../src/plans.js", import.meta.url).href}";`)
+  .replace('from "./tor-relay.js";',
+      `from "${new URL("../src/tor-relay.js", import.meta.url).href}";`)
+    .replace('from "./plans.js";', `from "${new URL("../src/plans.js", import.meta.url).href}";`)
     .replace('from "./portfolio.js";',
     `from "${new URL("../src/portfolio.js", import.meta.url).href}";`);
 const { default: worker } = await import(

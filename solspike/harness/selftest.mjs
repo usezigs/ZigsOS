@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sleep, waitFor } from "./chrome.mjs";
 import {
-  captureDownloads, clickSelector, clickText, closePrivacyPopup, readSol, run, setInput,
+  captureDownloads, clickSelector, clickText, readSol, run, setInput,
   takeDownloads, waitForEngine, waitForText,
 } from "./page.mjs";
 import { loadNeedles, makeRedactor, MARK, redact } from "./redact.mjs";
@@ -127,7 +127,6 @@ const csp = (page) => page.records.filter((r) => r.kind === "csp").length;
 async function helpers(page) {
   await page.navigate(`${ORIGIN}/`);
   await waitForEngine(page);
-  await closePrivacyPopup(page);
   assert.equal(csp(page), 0, "the app page raises no CSP violation");
   await clickText(page, "Create wallet");
   await waitForText(page, "Set up your wallet");

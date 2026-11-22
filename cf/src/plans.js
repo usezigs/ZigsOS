@@ -5,13 +5,17 @@ import { checkPrivateExecutions } from "./sol-settlement.js";
 import { billingNetwork, plansNamespace } from "./private-billing.js";
 import { PlansLedger } from "./plans-ledger.js";
 
-const BUSINESS = /^\/api\/business\/([a-f0-9]{32})(?:\/commands)?$/;
+const BUSINESS = /^\/api\/business\/([a-f0-9]{32})(?:\/(commands|access-count))?$/;
 const json = (value, status = 200) => Response.json(value, { status, headers: {
   "cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff",
 } });
 export async function plansRoute(req, env, { clientKey } = {}) {
   const path = new URL(req.url).pathname, business = BUSINESS.exec(path);
   const campaign = ["/api/plans/campaign", "/api/plans/commands"].includes(path);
+  if (business?.[2] === "access-count") {
+    if (env.WALLET_PLANS || !env.DEVNET_WALLET_PLANS || env.PLANS_TEST_NETWORK !== "devnet") return json({ error: "disabled" }, 404);
+    if (req.method !== "GET") return json({ error: "read_only" }, 405);
+  }
   if (!campaign && !business) return json({ error: { code: "not_found", message: "This destination is unavailable." } }, 404);
   if (env.PLANS_ENABLED !== "1" || !plansNamespace(env)) {
     return json({ error: { code: "plans_unavailable", message: "Wallet plans are not enabled on this server. Existing wallet access is unchanged." } }, 503);
@@ -181,7 +185,11 @@ export class PlansService {
       let command;
       try { command = req.method === "GET" ? { type: "business.snapshot" } : JSON.parse(text); }
       catch { throw new PlanError("invalid_json", "The request body is invalid."); }
-      return json(await ledger.run(command, auth.actor));
+      const result = await ledger.run(command, auth.actor);
+      if (new URL(req.url).pathname.endsWith("/access-count")) {
+        return json({ assignedWalletCount: result.wallets.length });
+      }
+      return json(result);
     } catch (error) {
       const known = error instanceof PlanError;
       return json({ error: { code: known ? error.code : "service_unavailable",

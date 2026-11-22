@@ -108,22 +108,16 @@ const engineLine = () => document.getElementById("engine-text")?.textContent ?? 
  * <details> (Browser status), so innerText does not hold it: this reads its textContent.
  */
 export async function waitForEngine(page, ms = 30000) {
+  await waitFor(async () => await run(page, () =>
+    !!document.querySelector(".connection-picker[open]") ||
+    document.getElementById("engine-text")?.textContent === "Crypto engine ready (WebAssembly)"),
+    ms, () => "the connection choice or the running engine");
+  if (await run(page, () => !!document.querySelector(".connection-picker[open]"))) {
+    await clickText(page, "Use browser connection", { exact: true });
+    await clickText(page, "Open wallet", { exact: true });
+  }
   const ready = async () => (await run(page, engineLine)) === ENGINE_READY;
   await waitFor(ready, ms, () => `the engine line "${ENGINE_READY}"`);
-}
-
-const popupOpen = () => !!document.querySelector("#privacy-demo-popup[open]");
-
-/**
- * The Tor demo popup opens on the first visit of a page. A person turns it down in two clicks:
- * "Use Standard connection", then "Continue without Tor". Does nothing when it is not open.
- */
-export async function closePrivacyPopup(page) {
-  if (!(await run(page, popupOpen))) return;
-  await clickText(page, "Use Standard connection", { exact: true });
-  await clickText(page, "Continue without Tor", { exact: true });
-  const closed = async () => !(await run(page, popupOpen));
-  await waitFor(closed, 10000, () => "the privacy popup to close");
 }
 
 function inPageSol() {

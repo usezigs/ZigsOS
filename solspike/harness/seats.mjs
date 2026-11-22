@@ -12,7 +12,6 @@ import {
   clickAnyText,
   clickSelector,
   clickText,
-  closePrivacyPopup,
   run,
   setInput,
   waitForEngine,
@@ -26,7 +25,6 @@ export async function openApp(rig, name, url) {
   const page = await ctx.open(url);
   page.context = ctx;
   await waitForEngine(page);
-  await closePrivacyPopup(page);
   return page;
 }
 

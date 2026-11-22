@@ -1,3 +1,5 @@
+import { devnetReaderAvailable, openBusinessReader } from "./tor-business-read.js";
+import { validGateway } from "./tor-transport.js";
 import { sculptedIcon } from "./app-icons.js";
 import { state, ui } from "./app-state.js";
 import { act, copyBtn, el } from "./app-dom.js";
@@ -236,6 +238,15 @@ function billingControls(w, snapshot) {
 function treasuryView(w) {
   if (!w.data) return null;
   return el("div", { class: "business-content" }, heading("Available balances", "Totals include current balances only. Stale and unavailable balances are listed separately."),
+    devnetReaderAvailable() && validGateway(document.documentElement.dataset.torGateway) ? el("section", { class: "business-section" },
+      heading("Read Business access through Tor", "Open a separate read-only tab. This wallet stays on its current connection."),
+      button("Open Tor reader", () => {
+        const scope = currentBusinessSnapshot().business.id;
+        openBusinessReader(scope, async () => {
+          if (!passkeyProtected() || currentBusinessSnapshot()?.business.id !== scope) throw new Error("Unlock the original business");
+          return (await ensureBusinessProfile(false)).identity;
+        });
+      })) : null,
     Object.keys(w.data.totals.assets).length ? el("dl", { class: "kv" }, Object.entries(w.data.totals.assets).flatMap(([asset, amount]) => [el("dt", {}, asset), el("dd", {}, formatAtomic(amount, asset))]))
       : empty("No current balances are available. This does not mean the wallets are empty."),
     w.data.wallets.map((wallet) => el("section", { class: "business-section" }, el("h2", {}, wallet.label),

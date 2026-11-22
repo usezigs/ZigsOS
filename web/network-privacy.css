@@ -26,3 +26,23 @@
   .network-privacy-mode { padding:16px; }
   .home-network-privacy { padding:0 20px; }
 }
+
+dialog.connection-picker[open] {
+  position: fixed; inset: 0; margin: auto; display: grid; gap: 16px;
+  width: min(480px, calc(100% - 24px)); height: fit-content;
+  max-height: calc(100dvh - 24px); box-sizing: border-box; overflow: auto;
+  padding: clamp(16px, 4vw, 28px); background: var(--panel); color: var(--text);
+  border: 1px solid var(--control-line); border-radius: 18px;
+}
+.connection-picker::backdrop { background: rgba(8, 12, 16, .85); }
+.connection-picker :is(h2,p) { margin: 0; }
+.connection-picker .dialog-actions { position: static; flex-wrap: wrap; margin: 0; }
+
+.tor-reader-heading { display: flex; align-items: center; gap: 12px; }
+.tor-reader-heading .icon-object { width: 40px; height: 40px; flex: none; }
+.tor-account-field { min-width: 0; }
+.tor-account-field input { width: 100%; min-width: 0; }
+@media (max-height: 620px) {
+  dialog.connection-picker[open] { gap: 10px; }
+  .connection-picker .dialog-actions { gap: 6px; }
+}

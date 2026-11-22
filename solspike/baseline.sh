@@ -80,7 +80,8 @@ export OUT HERE PORT HEADERS
 stop_server() { [ ! -f "$HERE/.state/serve.pid" ] || "$HERE/serve.sh" stop; }
 trap stop_server EXIT
 
-TESTS=(messaging-presentation messaging-cost-review messaging-account-view premium-motion
+TESTS=(tor-transport
+  messaging-presentation messaging-cost-review messaging-account-view premium-motion
   homepage-motion local-devices
   outcome-seal passkey-setup optional-passkey guided-create wallet-description
   backup-check guided-setup

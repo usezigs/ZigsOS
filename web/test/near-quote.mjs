@@ -13,6 +13,8 @@ const source = readFileSync(new URL("../../cf/src/index.js", import.meta.url), "
   'import { DurableObject } from "cloudflare:workers";',
   "const DurableObject = class { constructor(ctx, env) { this.ctx = ctx; this.env = env; } };",
 ).replace('from "./gate.js";', `from "${GATE}";`).replace('from "./near.js";', `from "${NEAR}";`)
+    .replace('from "./tor-relay.js";',
+      `from "${new URL("../../cf/src/tor-relay.js", import.meta.url).href}";`)
     .replace('from "./plans.js";',
       `from "${new URL("../../cf/src/plans.js", import.meta.url).href}";`)
     .replace('from "./portfolio.js";',
@@ -572,7 +574,9 @@ const status = async (label, address = DEPOSIT, e = LIVE, init = {}) => {
   } finally {
     globalThis.HTMLRewriter = realRewriter;
   }
-  assert.deepEqual(seen, [{ "data-near-live": "1" }, {}, {}, {}],
+  assert.ok(seen.every((attrs) => attrs["data-wallet-relay"] === "1"));
+  assert.deepEqual(seen.map((attrs) => attrs["data-near-live"]),
+    ["1", undefined, undefined, undefined],
     "the mark is there for \"1\" only");
   step("the page carries data-near-live only when NEAR_LIVE is \"1\"");
 }

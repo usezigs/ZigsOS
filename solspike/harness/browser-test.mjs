@@ -21,3 +21,8 @@ export function browserOutput(name, override) {
   mkdirSync(output, { recursive: true });
   return output;
 }
+
+export async function openBrowserWallet(page) {
+  await page.getByRole("button", { name: "Use browser connection", exact: true }).click();
+  await page.getByRole("button", { name: "Open wallet", exact: true }).click();
+}
