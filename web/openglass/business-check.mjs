@@ -84,7 +84,8 @@ try {
   await page.getByRole('button', { name: 'Approve destination', exact: true }).click();
   check(await records('business-recipients').getByRole('row').filter({ hasText: 'Example recipient' }).innerText().then(text => text.includes('Verified')), 'Recipient becomes reviewed only after acknowledgment');
   await nav('payouts'); await primary('New payout run');
-  await page.getByLabel('Run name', { exact: true }).fill('December contractors'); await next();
+  await page.getByLabel('Run name', { exact: true }).fill('December contractors');
+  await page.getByLabel('Source wallet', { exact: true }).selectOption('Reserve'); await next();
   await page.getByRole('button', { name: 'Add recipient', exact: true }).click();
   const second = page.getByRole('group', { name: 'Recipient 2', exact: true });
   await second.getByLabel('Recipient label', { exact: true }).fill('Research partner');
@@ -95,6 +96,14 @@ try {
   check(await page.getByText('5.75 ZEC', { exact: true }).isVisible(), 'Batch review sums exact asset units');
   await page.getByRole('button', { name: 'Request payout approvals', exact: true }).click();
   check(await records('payouts').getByRole('row').filter({ hasText: 'December contractors' }).innerText().then(text => text.includes('Needs review')), 'Payout run enters wallet approval flow');
+  await nav('approvals');
+  await page.getByRole('button', { name: 'Review Payout run · December contractors', exact: true }).click();
+  const payoutTerms = await page.locator('#workspace-detail').innerText();
+  for (const value of ['Reserve', '3 of 5 devices', '0 of 3', 'EXAMPLE-ZEC-01', 'EXAMPLE-ZEC-02', '2.50 ZEC', '3.25 ZEC'])
+    check(payoutTerms.includes(value), 'Payout approval retains ' + value);
+  await page.getByRole('button', { name: 'Record approval', exact: true }).click();
+  check(await records('approvals').getByRole('row').filter({ hasText: 'Payout run · December contractors' }).innerText().then(text => text.includes('3 of 3')), 'Example Reserve completion preserves its required approval count');
+  await nav('payouts');
   await primary('New payout run'); await page.getByLabel('Run name', { exact: true }).fill('CSV sample'); await next();
   await page.getByText('Import a recipient list', { exact: true }).click();
   await page.getByLabel('Payout CSV', { exact: true }).fill('label,asset,route,address,amount,recipientId\n"Example, CSV",ZEC,zec-shielded,EXAMPLE-CSV-01,0.10000001,\nSecond,ZEC,zec-shielded,EXAMPLE-CSV-02,0.2,');

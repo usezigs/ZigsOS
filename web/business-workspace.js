@@ -33,8 +33,8 @@ export function createBusinessWorkspace(api) {
   const intro = (title, copy, icon) => h("div", { class: "biz-intro" }, sculptedIcon(icon), h("div", {}, h("strong", {}, title), h("p", {}, copy)), h("span", { class: "biz-context" }, "Business workspace"));
   const section = (title, content) => h("section", { class: "ws-section biz-section" }, h("h2", {}, title), content);
   const save = message => { render(); announce(message + " Saved in this example workspace."); };
-  const queue = (title, total) => records.get("approvals").unshift([title, total, "0 of 2", "Needs review"]);
-  const close = () => document.querySelector("#workspace-detail")?.remove();
+  const queue = api.queueApproval;
+  const close = api.closeDetail;
   function hub() {
     return h("div", { class: "biz-workspace" }, intro("Your company, secured together", "Coordinate the people who prepare, review, and approve your payments.", "devices"),
       h("div", { class: "biz-hub" }, h("section", { class: "ws-panel biz-treasury-stage" },
@@ -116,7 +116,8 @@ export function createBusinessWorkspace(api) {
       steps: [{ label: "Allocation", fields: [f("source", "Source wallet", { options: names }), f("destination", "Destination wallet", { options: names }), f("asset", "Asset", { options: ["ZEC", "SOL"] }), amount("amount", "Amount")],
         validate: draft => draft.source === draft.destination ? "Choose different source and destination wallets." : "" },
       { label: "Review", content: draft => rows([["From", draft.source], ["To", draft.destination], ["Amount", draft.amount + " " + draft.asset], ["Approval rule", records.get("treasury").find(row => row[0] === draft.source)?.[2]], ["Fees", "A live proposal requires a current network fee"]]) }],
-      finish: draft => { allocationDrafts.unshift([draft.source, draft.destination, draft.amount + " " + draft.asset]); queue("Treasury · " + draft.source + " to " + draft.destination, draft.amount + " " + draft.asset); save("Allocation queued for wallet approvals."); } });
+      finish: draft => { allocationDrafts.unshift([draft.source, draft.destination, draft.amount + " " + draft.asset]); queue("Treasury · " + draft.source + " to " + draft.destination, draft.amount + " " + draft.asset,
+        { source: draft.source, asset: draft.asset, payments: [{ destination: draft.destination + " wallet", amount: draft.amount }] }); save("Allocation queued for wallet approvals."); } });
   }
   function addWallet() {
     wizard({ title: "Add a business wallet", description: "Give the wallet a purpose and review its signing requirements.", icon: "wallet", submitLabel: "Add wallet plan", values: { name: "", purpose: "", rule: "2 of 3" },
@@ -187,13 +188,13 @@ export function createBusinessWorkspace(api) {
         { label: "Review", content: draft => h("div", {}, rows([["Run", draft.label], ["Source", draft.wallet], ["Total", paymentTotal(draft)], ["Approval rule", records.get("treasury").find(row => row[0] === draft.wallet)?.[2]], ["Network fee", "Requires live preparation"]]),
           table(["Recipient", "Full destination", "Amount"], draft.payments.map(row => [row.label, h("code", { class: "biz-address" }, row.destination), row.amount + " " + draft.asset])),
           h("p", { class: "ws-help" }, "Review the complete destinations. These example identifiers are not valid payment addresses; a live proposal requires encoding, network, balance, and fee checks.")) }],
-      finish: draft => { const row = [draft.label, draft.payments.length + " recipients", paymentTotal(draft), "Needs review"]; records.get("payouts").unshift(row); batchInfo.set(row, structuredClone(draft)); queue("Payout run · " + draft.label, paymentTotal(draft)); save("Payout run queued for approvals."); } }); return true;
+      finish: draft => { const row = [draft.label, draft.payments.length + " recipients", paymentTotal(draft), "Needs review"]; records.get("payouts").unshift(row); batchInfo.set(row, structuredClone(draft)); queue("Payout run · " + draft.label, paymentTotal(draft), draft); save("Payout run queued for approvals."); } }); return true;
   }
   function batchDetails(row) {
     const info = batchInfo.get(row);
     showDetail(h("section", {}, h("h2", {}, row[0]), rows([["Recipients", row[1]], ["Total", row[2]], ["Status", row[3]], ["Source", info?.wallet || "Operations"], ["Next step", row[3] === "Completed" ? "Review settlement records" : "Collect wallet approvals before preparation"]]),
       info ? table(["Recipient", "Destination", "Amount"], info.payments.map(payment => [payment.label, payment.destination, payment.amount + " " + info.asset])) : h("p", { class: "ws-help" }, "The sample run contains six recipients. Open a newly prepared run to inspect every entered row."),
-      row[3] === "Draft" ? button("Request approvals", () => { row[3] = "Needs review"; queue("Payout run · " + row[0], row[2]); save("Payout approval requested."); }, true) : link("Open approvals", "approvals"), button("Close details", close)));
+      row[3] === "Draft" ? button("Request approvals", () => { row[3] = "Needs review"; queue("Payout run · " + row[0], row[2], info); save("Payout approval requested."); }, true) : link("Open approvals", "approvals"), button("Close details", close)));
   }
   function payroll(page) {
     return h("div", { class: "biz-workspace" }, intro("Pay runs with a private review", "Compensation planning, recipient checks, and approval snapshots in one place.", "devices"),
@@ -212,9 +213,11 @@ export function createBusinessWorkspace(api) {
         h("div", { class: "biz-roster" }, roster.map(person => h("label", { class: "ent-rule" }, h("span", {}, h("strong", {}, person.label), h("small", {}, currency(person.pay) + " · USDC plan")),
           h("input", { type: "checkbox", checked: draft.included.includes(person.label), onchange: event => { draft.included = event.target.checked ? [...new Set([...draft.included, person.label])] : draft.included.filter(value => value !== person.label); } })))),
         h("p", { class: "ws-help" }, "USDC is a planning denomination here. Live execution needs a supported shielded route; no USDC transfer is created.")), validate: draft => draft.included.length ? "" : "Include at least one member in the pay run." },
-      { label: "Review", content: draft => rows([["Pay period", draft.period], ["Pay date", draft.date], ["Members", String(draft.included.length)], ["Compensation", currency(roster.filter(person => draft.included.includes(person.label)).reduce((sum, person) => sum + person.pay, 0)) + " USDC equivalent"], ["Source", draft.wallet], ["Schedule", draft.cadence], ["Approval rule", "2 of 3 signing devices"], ["Execution", "Supported shielded route must be checked"]]) }],
+      { label: "Review", content: draft => rows([["Pay period", draft.period], ["Pay date", draft.date], ["Members", String(draft.included.length)], ["Compensation", currency(roster.filter(person => draft.included.includes(person.label)).reduce((sum, person) => sum + person.pay, 0)) + " USDC equivalent"], ["Source", draft.wallet], ["Schedule", draft.cadence], ["Approval rule", records.get("treasury").find(row => row[0] === draft.wallet)?.[2] + " signing devices"], ["Execution", "Supported shielded route must be checked"]]) }],
       finish: draft => { const total = roster.filter(person => draft.included.includes(person.label)).reduce((sum, person) => sum + person.pay, 0).toFixed(2) + " USDC";
-        records.get("payroll").unshift([draft.period, draft.included.length + " recipients", total, "Needs review"]); queue("Payroll · " + draft.period, total + " · route review required"); save("Compensation snapshot queued for review."); } }); return true;
+        records.get("payroll").unshift([draft.period, draft.included.length + " recipients", total, "Needs review"]); queue("Payroll · " + draft.period, total + " · route review required",
+          { wallet: draft.wallet, asset: "USDC · planning", facts: [["Pay date", draft.date], ["Schedule", draft.cadence], ["Execution", "Destination and supported shielded route checks required · no transfer created"]],
+            payments: roster.filter(person => draft.included.includes(person.label)).map(person => ({ destination: person.label + " · destination pending", amount: person.pay.toFixed(2) })) }); save("Compensation snapshot queued for review."); } }); return true;
   }
   function receiptPaper(row) {
     return h("div", { class: "biz-receipt" }, h("div", { class: "biz-receipt-brand" }, interfaceIcon("activity"), "Receipt"), h("strong", {}, row[0]), h("small", {}, "Example supplier · " + (expenseInfo.get(row)?.receipt || "INV-1204")),
@@ -241,7 +244,8 @@ export function createBusinessWorkspace(api) {
     selectedExpense = row;
     showDetail(h("section", {}, h("h2", {}, row[0]), rows([["Amount", row[2]], ["Category", row[1]], ["Receipt", expenseInfo.get(row)?.receipt || "INV-1204"], ["Purpose", expenseInfo.get(row)?.purpose || "Business software"], ["Status", row[3]], ["Submitted by", "Operations lead"]]),
       h("div", { class: "ws-actions" }, row[3] === "Needs review" ? button("Approve expense", () => { row[3] = "Approved"; save("Claim approved. Reimbursement remains a separate wallet action."); }, true)
-        : row[3] === "Approved" ? button("Queue reimbursement review", () => { queue("Expense · " + row[0], row[2] + " · route pending"); row[3] = "Payment review"; save("Reimbursement queued for wallet review."); }, true) : badge(row[3]),
+        : row[3] === "Approved" ? button("Queue reimbursement review", () => { queue("Expense · " + row[0], row[2] + " · route pending",
+          { facts: [["Expense", row[0]], ["Amount", row[2]], ["Receipt", expenseInfo.get(row)?.receipt || "INV-1204"], ["Execution", "Recipient and supported payment route still required · no reimbursement created"]] }); row[3] = "Payment review"; save("Reimbursement queued for wallet review."); }, true) : badge(row[3]),
         button("Close details", close))));
   }
   function accounting(page) {

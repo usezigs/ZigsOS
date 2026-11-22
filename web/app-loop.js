@@ -53,6 +53,8 @@ import { closePlanUpgrade, hasPlanUpgrade, planUpgradeDialog } from "./app-plan-
 import { planState, plansFeatureEnabled } from "./app-plan-state.js";
 import { clearSharedWalletTools, isSharedWalletTab, sharedWalletToolsView } from "./app-shared-wallet-tools.js";
 import { businessInvitationView } from "./app-business-invite.js";
+import { clearIntegratedWorkspace } from "./app-integrated-workspace.js";
+import { recoveryFilesWorkspace } from "./app-recovery-files.js";
 
 // Each browser advances the steps it can do for its own seats. Steps that
 // need a human decision (approving a spend) wait for a click.
@@ -234,7 +236,7 @@ export const mainView = () => (state.cid || state.contact != null ? chatsWorkspa
 function pageView() {
   try {
     if (lockedVault) {
-      clearSharedWalletTools();
+      clearSharedWalletTools(); clearIntegratedWorkspace();
       planState.invoice = null; planState.upgrade = null;
       clearBusinessWorkspace(); planState.profile = null; planState.profileChecked = false; planState.snapshots = {}; planState.walletPlans = {};
       clearMessagingCostReview();
@@ -246,8 +248,9 @@ function pageView() {
     if (globalThis.zigsPrivateSession) return state.gid ? groupView({showHeader:false}) : lobby();
     if (mainnetSetup()) return state.gid ? groupView() : lobby();
     if (plansFeatureEnabled() && ui.tab === "business-invitation") return businessInvitationView();
-    if (plansFeatureEnabled() && isSharedWalletTab(ui.tab)) return sharedWalletToolsView();
-    if (plansFeatureEnabled() && ui.tab.startsWith("feature-")) {
+    if (isSharedWalletTab(ui.tab)) return sharedWalletToolsView();
+    if (ui.tab === "recovery-files") return recoveryFilesWorkspace();
+    if (ui.tab.startsWith("feature-")) {
       const feature = planFeatureView();
       if (feature) return feature;
     }
@@ -702,6 +705,7 @@ document.addEventListener("keydown", layerTab);
 document.addEventListener("keydown", (ev) => {
   if (ev.key !== "Escape") return;
   closeSetupQr();
+  if (hasPlanUpgrade()) { closePlanUpgrade(); render(); return; }
   if (hasMessagingCostReview()) { closeMessagingCostReview(); render(); return; }
   if (document.getElementById("network-privacy-panel")) { closeNetworkPrivacy(); render(); return; }
   if (hasMessagingTutorial()) { closeMessagingTutorial(); render(); return; }

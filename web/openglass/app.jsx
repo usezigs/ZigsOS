@@ -41,7 +41,6 @@ function AppShell() {
         <nav id="side-nav" aria-label="Sections" />
         <div className="side-privacy" id="privacy-slot" />
         <div className="side-foot">
-          <a className="small muted" href="/workspace.html">Explore workspace</a>
           <details className="browser-status" id="engine">
             <summary><span className="sidebar-status-mark"><ShellGlyph name="browser" />
               <span className="dot busy" id="engine-dot" /></span>

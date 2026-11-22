@@ -19,9 +19,9 @@ import { planInvoiceReview } from "./app-plans-setup.js";
 import { openBusinessAccessBackup } from "./app-business-backup.js";
 
 const collections = { "business-recipients": "recipients", payouts: "batches", payroll: "batches", expenses: "expenses", accounting: "batches" };
-const artwork = { team: "devices", treasury: "wallet", "business-recipients": "addressBook", payouts: "approvals",
+const artwork = { "business-overview": "wallet", team: "devices", treasury: "wallet", "business-recipients": "addressBook", payouts: "approvals",
   payroll: "devices", expenses: "activity", accounting: "activity", support: "chat" };
-const descriptions = { team: "Invite colleagues and assign duties for specific wallets. Signing devices remain separate.",
+const descriptions = { "business-overview": "Your company wallets, current balances and payment reviews in one place.", team: "Invite colleagues and assign duties for specific wallets. Signing devices remain separate.",
   treasury: "Balances and pending approvals for the wallets you can access.", "business-recipients": "Review destination changes before they can be used in a payout.",
   payouts: "Prepare, review, and track payouts through your existing wallet approval rule.",
   payroll: "Private pay runs stop when a supported shielded route is unavailable.",
@@ -84,7 +84,7 @@ async function loadWorkspace(w, explicit = false) {
     if (tab === "team") {
       const [members, invitations] = await Promise.all([command({ type: "member.list" }), command({ type: "invitation.list" })]);
       w.data = { members: members.members, invitations: invitations.invitations, memberCursor: members.cursor, invitationCursor: invitations.cursor };
-    } else if (tab === "treasury") w.data = await command({ type: "treasury.snapshot" });
+    } else if (["treasury", "business-overview"].includes(tab)) w.data = await command({ type: "treasury.snapshot" });
     else if (collections[tab]) {
       w.data = await command({ type: "operations.snapshot", collection: collections[tab] });
       if (["payouts", "payroll"].includes(tab)) w.data.schedules = (await command({ type: "operations.snapshot", collection: "schedules" })).records;
@@ -98,14 +98,14 @@ async function loadWorkspace(w, explicit = false) {
 }
 function walletChoice(snapshot) {
   return el("label", { class: "field business-wallet-picker" }, el("span", {}, "Source wallet"),
-    el("select", { class: "input", onchange: (event) => {
+    el("select", { class: "input", "aria-label": "Source wallet", onchange: (event) => {
       const id = event.target.value; planState.businessWalletId = id;
       if (gkeys[id]) openGroup(id); else openGroup(null);
       openBusinessTab(ui.tab);
     } }, snapshot.wallets.map((wallet) => el("option", { value: wallet.id, selected: wallet.id === currentPlanWalletId() }, wallet.label || "Wallet"))));
 }
 export function businessWorkspaceView() {
-  const tab = ui.tab, descriptor = BUSINESS_TOOLS.find(([id]) => id === tab), snapshot = currentBusinessSnapshot();
+  const tab = ui.tab, descriptor = tab === "business-overview" ? [tab, "Business overview"] : BUSINESS_TOOLS.find(([id]) => id === tab), snapshot = currentBusinessSnapshot();
   const root = { class: "page business-workspace", id: "panel-" + tab, "data-key": "panel-" + tab, tabindex: "-1" };
   if (!descriptor || !snapshot || !businessTabPermission(tab, snapshot)) return el("section", root,
     el("header", { class: "business-page-title" }, sculptedIcon("lock"), el("h1", {}, "Permission required")), note("Ask a business admin to review your duties and wallet assignments."),
@@ -114,7 +114,7 @@ export function businessWorkspaceView() {
     button("Back to wallet", () => { ui.tab = "overview"; render(); }));
   const w = workspace();
   if (!w.data && !w.loading && !w.error) void loadWorkspace(w);
-  const content = { team: teamView, treasury: treasuryView, "business-recipients": recipientsBusinessView,
+  const content = { "business-overview": businessOverviewView, team: teamView, treasury: treasuryView, "business-recipients": recipientsBusinessView,
     payouts: payoutsView, payroll: payoutsView, expenses: expensesView, accounting: accountingView, support: supportView }[tab];
   const body = w.loading && !w.data ? null : content(w, snapshot);
   if (body && w.loading) body.inert = true;
@@ -235,6 +235,29 @@ function billingControls(w, snapshot) {
       : subscriptionActive(snapshot.business.subscription) ? button("Cancel renewal at period end", action(w, async () => { await call({ type: "billing.cancel" }); await refreshBusiness(snapshot.business.id); })) : null,
     note("Cancellation preserves your wallet, pending approvals, recovery, history, and ordinary transfers."));
 }
+function businessOverviewView(w, snapshot) {
+  if (!w.data) return null;
+  const wallets = w.data.wallets || [], pending = wallets.flatMap(wallet => wallet.pending || []);
+  const open = tab => button("Open " + (tab === "team" ? "team" : tab === "treasury" ? "treasury" : "review queue"), () => openBusinessTab(tab));
+  return el("div", { class: "business-content live-business-overview" },
+    el("div", { class: "live-business-grid" },
+      el("section", { class: "live-business-stage" },
+        el("h2", {}, "Every wallet has a purpose."), note("Separate operations, reserves and payroll without changing who can sign."),
+        el("div", { class: "live-wallet-stack" }, wallets.length ? wallets.map(wallet => {
+          const balances = Object.entries(wallet.balances || {}).filter(([, balance]) => balance.status === "current");
+          return el("div", { class: "live-wallet-slab" }, sculptedIcon("wallet"), el("div", {}, el("strong", {}, wallet.label || "Business wallet"),
+            note(balances.length ? balances.map(([asset, balance]) => formatAtomic(balance.amountAtomic, asset) + " " + asset).join(" · ") : "Balance unavailable · excluded from totals")));
+        }) : note("No wallet balances have been observed yet.")), open("treasury")),
+      el("section", { class: "live-business-stage" }, el("h2", {}, "The review desk"),
+        note("Use the exact destination, amount and source wallet rule for every decision."),
+        el("dl", { class: "kv" }, el("dt", {}, "Assigned wallets"), el("dd", {}, String(snapshot.wallets.length)),
+          el("dt", {}, "Pending payout reviews"), el("dd", {}, String(pending.length))),
+        pending.length ? pending.slice(0, 5).map(batch => el("div", { class: "business-record" }, el("strong", {}, batch.label || "Payment review"), status(batch.status)))
+          : empty("No pending Business payout reviews."), open("payouts"))),
+    el("section", { class: "live-business-stage" }, el("h2", {}, "People and responsibilities"),
+      note("Business duties and cryptographic signing authority stay separate. Review access for each wallet."), open("team")));
+}
+
 function treasuryView(w) {
   if (!w.data) return null;
   return el("div", { class: "business-content" }, heading("Available balances", "Totals include current balances only. Stale and unavailable balances are listed separately."),

@@ -8,7 +8,7 @@ export function createWorkspaceAccess({ node: h, button, render }) {
   const mutating = /^(Create|Issue|Request|Prepare|Invite|Freeze|Unfreeze|Fund|Save|Approve|Activate|Replay|Run delivery|Pause|Submit|Record|Edit settlement|Preview next)/;
   const businessAction = /^(Create|Issue|Request|Prepare|Propose|New |Invite|Fund|Save|Approve|Submit|Record|Add|Allocate|Build|Resolve|Suspend|Restore|Load CSV|Export|Review wallet duties)/;
   const lockedBusiness = () => business && plan === "individual";
-  const upgrade = h("dialog", { class: "ws-upgrade-dialog", "aria-labelledby": "workspace-upgrade-title" });
+  const upgrade = h("dialog", { class: "workspace-surface ws-upgrade-dialog", "aria-labelledby": "workspace-upgrade-title" });
   let upgradeStep = "terms", upgradeSource = null;
   function closeUpgrade() { upgrade.close(); if (upgradeSource?.isConnected) upgradeSource.focus(); }
   function drawUpgrade() {
@@ -38,7 +38,7 @@ export function createWorkspaceAccess({ node: h, button, render }) {
   upgrade.addEventListener("cancel", event => { event.preventDefault(); closeUpgrade(); });
   const copy = h("p", { class: "ws-access-copy" });
   const sales = h("a", { class: "ws-btn primary", href: "mailto:contact@zigs.app?subject=Zigs%20Enterprise%20access" }, "Contact sales");
-  const popover = h("section", { id: "workspace-access", class: "ws-access-popover", popover: "auto", role: "dialog", "aria-labelledby": "workspace-access-title" },
+  const popover = h("section", { id: "workspace-access", class: "workspace-surface ws-access-popover", popover: "auto", role: "dialog", "aria-labelledby": "workspace-access-title" },
     h("div", { class: "ws-access-heading" }, h("h2", { id: "workspace-access-title" }, "Enterprise access"),
       button("Close", () => popover.hidePopover(), false, { class: "ws-access-close", "aria-label": "Close availability notice" })), copy,
     h("div", { class: "ws-actions" }, sales, button("Explore example flow", () => {

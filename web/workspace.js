@@ -7,6 +7,9 @@ import { createEnterpriseWorkspace } from "./enterprise-workspace.js";
 import { createBusinessWorkspace } from "./business-workspace.js";
 import { createWorkspaceAccess } from "./workspace-access.js";
 
+// The same presentation runs standalone or inside the authenticated wallet shell.
+// The host supplies navigation and access controls; it never grants entitlements here.
+export function createWorkspaceSurface(host = {}) {
 function node(tag, attrs = {}, ...children) {
   const element = document.createElement(tag);
   for (const [key, value] of Object.entries(attrs)) {
@@ -23,48 +26,80 @@ let access = null;
 const button = (label, run, primary = false, attrs = {}) => node("button", {
   type: "button", class: "ws-btn" + (primary ? " primary" : ""), onclick: event => {
     if (!attrs["data-access-internal"] && access?.restricted(label)) access.open(typeof label === "string" ? label : "Premium feature", () => run(event), event.currentTarget);
-    else run(event);
+    else {
+      const source = event.currentTarget, name = source.getAttribute("aria-label"), text = source.textContent;
+      run(event);
+      // Replacing a local view must leave keyboard users at the equivalent control.
+      if (!source.isConnected && document.activeElement === document.body) {
+        const replacement = [...main.querySelectorAll("button")].find(control => name
+          ? control.getAttribute("aria-label") === name : control.textContent === text);
+        (replacement || main.querySelector("#workspace-title"))?.focus();
+      }
+    }
   }, ...attrs }, label);
 const link = (label, id, primary = false) => node("a", { class: "ws-btn" + (primary ? " primary" : ""), href: "#" + id }, label);
 const badge = value => node("span", { class: "ws-badge" +
   (["Active", "Verified", "Completed", "Approved", "Ready", "Reconciled", "Reimbursed", "Settled", "Resolved"].includes(value) ? " good" :
     ["Needs review", "In review", "Processing", "Invited"].includes(value) ? " review" : "") }, value);
 const rowsByPage = new Map(workspacePages.filter(page => page.rows).map(page => [page.id, structuredClone(page.rows)]));
+const approvalTerms = new WeakMap();
 const drafts = new Map();
 const enterprise = createEnterpriseWorkspace({ node, button, link, badge, inputField,
   records: rowsByPage, ledger, render, announce, showDetail, panelContent, openEditor,
-  afterRender: () => access?.decorate(document.querySelector("#workspace")) });
+  afterRender: () => access?.decorate(root) });
 const business = createBusinessWorkspace({ node, button, link, badge, records: rowsByPage,
-  ledger, render, announce, showDetail, panelContent, exportRows, workflows: enterprise.workflows });
-access = createWorkspaceAccess({ node, button, render });
+  ledger, render, announce, showDetail, closeDetail, panelContent, exportRows, queueApproval, workflows: enterprise.workflows });
+access = host.access?.({ node, button, render }) || createWorkspaceAccess({ node, button, render });
 const preferences = { notifications: true, hideBalances: false, reminders: true };
-let selectedPage, menuOpen = false, toastTimer;
-const root = document.querySelector("#workspace");
-const main = node("main", { id: "workspace-main", class: "ws-main", tabindex: "-1" });
+let selectedPage, menuOpen = false, toastTimer, detailSource = null, fieldSerial = 0;
+const root = host.root || document.querySelector("#workspace");
+root.classList.add("workspace-surface");
+const main = node(host.integrated ? "div" : "main", { id: "workspace-main", class: "ws-main", tabindex: "-1" });
 const nav = node("nav", { class: "ws-nav", id: "workspace-navigation", "aria-label": "Workspace pages" });
 const menuButton = button([interfaceIcon("menu"), "Menu"], () => {
   menuOpen = !menuOpen; side.classList.toggle("open", menuOpen);
   menuButton.setAttribute("aria-expanded", String(menuOpen));
 }, false, { class: "ws-btn ws-mobile-menu", "aria-expanded": "false", "aria-controls": "workspace-navigation" });
-const side = node("aside", { class: "ws-side" }, node("a", { class: "ws-brand", href: "#overview", "aria-label": "Zigs overview" }, "Zigs"), menuButton,
+const side = node("aside", { class: "ws-side" }, node("a", { class: "ws-brand", href: "#overview", "aria-label": "Zigs overview" },
+  node("span", { class: "ws-brand-mark", "aria-hidden": "true" }), node("span", {}, "Zigs")), menuButton,
   node("div", { class: "ws-wallet" }, node("strong", {}, "Example company"), node("small", {}, "Operations wallet · 2 of 3")), nav,
   node("div", { class: "ws-side-foot" }, node("span", { class: "ws-muted" }, "Changes reset when you reload."), node("a", { href: "/" }, "Return to your wallet")));
-root.append(node("div", { class: "ws-shell" }, side, main));
+root.append(host.integrated ? main : node("div", { class: "ws-shell" }, side, main));
+if (host.integrated) {
+  main.className = "ws-main ws-integrated-main";
+  root.addEventListener("click", event => {
+    const anchor = event.target.closest('a[href^="#"]');
+    if (!anchor || anchor.classList.contains("ws-skip")) return;
+    const id = anchor.getAttribute("href").slice(1);
+    if (workspacePages.some(page => page.id === id)) { event.preventDefault(); host.navigate?.(id); }
+  });
+}
 root.addEventListener("submit", event => access.captureSubmit(event), true);
+if (!host.integrated) document.querySelector(".ws-skip").addEventListener("click", event => {
+  event.preventDefault(); main.focus(); main.scrollIntoView({ block: "start" });
+});
+nav.addEventListener("click", event => {
+  if (event.target.closest("a[aria-current]")) {
+    menuOpen = false; side.classList.remove("open"); menuButton.setAttribute("aria-expanded", "false");
+    root.querySelector("#workspace-title").focus();
+  }
+});
 
 function announce(text) {
+  if (host.announce) { host.announce(text); return; }
   const status = document.querySelector("#workspace-status");
   clearTimeout(toastTimer); status.textContent = text; status.hidden = false;
   toastTimer = setTimeout(() => { status.hidden = true; }, 6000);
 }
-function go(id) { location.hash = id; }
+function go(id) { if (host.navigate) host.navigate(id); else location.hash = id; }
 function render() {
-  const id = location.hash.slice(1);
+  const restoreFocus = main.contains(document.activeElement);
+  const id = host.pageId || location.hash.slice(1);
   selectedPage = workspacePages.find(page => page.id === id) || workspacePages[0];
   const unavailable = workspaceGroups.find(([label]) => label === "Enterprise")[1].includes(selectedPage);
   const premium = workspaceGroups.find(([label]) => label === "Business")[1].includes(selectedPage);
   access.page(unavailable ? "enterprise" : premium ? "business" : "wallet");
-  document.title = `Zigs · ${selectedPage.label} · Example workspace`;
+  if (!host.integrated) document.title = `Zigs · ${selectedPage.label} · Example workspace`;
   nav.replaceChildren(...workspaceGroups.map(([label, pages]) => node("details", { class: "ws-nav-group", "aria-label": label,
     open: pages.some(page => page.id === selectedPage.id) ? "open" : null },
     node("summary", {}, label, label === "Enterprise" ? node("small", { class: "ws-nav-access" }, "Unavailable") : label === "Business" && access.individual() ? node("small", { class: "ws-nav-access" }, "Upgrade") : null), pages.map(page => node("a", { href: "#" + page.id,
@@ -74,7 +109,7 @@ function render() {
   const notice = node("div", { class: "ws-notice" }, node("span", {}, node("strong", {}, "Example workspace"),
     "Sample funds and records. Actions stay in this page; no payments or messages are sent."), node("a", { href: "/" }, "Open wallet"));
   const actions = node("div", { class: "ws-head-actions" });
-  actions.append(access.planControl());
+  if (access.planControl) actions.append(access.planControl());
   if (access.individual()) actions.append(access.upgradeControl());
   if (unavailable) actions.append(access.control());
   if (selectedPage.rows) actions.append(button([interfaceIcon("activity"), "Export CSV"], () => exportRows(selectedPage)));
@@ -83,12 +118,13 @@ function render() {
   const heading = node("header", { class: "ws-head" }, node("div", {}, node("h1", { tabindex: "-1", id: "workspace-title" }, selectedPage.label),
     node("p", {}, selectedPage.description)), actions);
   const content = node("div", { id: "workspace-content" });
-  main.replaceChildren(notice, heading, content);
+  main.replaceChildren(host.notice ? host.notice(selectedPage) : notice, heading, content);
   const views = { overview, send: () => composer(false), "manual-batch": () => composer(true), swap,
     messages, security, recovery, settings };
   content.append(enterprise.view(selectedPage) || business.view(selectedPage) || (views[selectedPage.id] || (() => ledger(selectedPage)))());
   if (access.businessLocked()) content.querySelector(".biz-context").textContent = "Business · Locked";
   access.decorate(root);
+  if (restoreFocus && document.activeElement === document.body) root.querySelector("#workspace-title").focus();
 }
 function overview() {
   const assets = [
@@ -125,8 +161,10 @@ function ledger(page) {
     const visible = rows.filter(row => row.join(" ").toLowerCase().includes(needle) &&
       (filter.value === "All statuses" || row.at(-1) === filter.value));
     page.filteredRows = visible;
-    body.replaceChildren(...visible.map(row => node("tr", {}, row.map((value, index) => node("td", {}, index === row.length - 1 ? badge(value) : value)),
-      node("td", {}, button("Review", () => detail(page, row), false, { "aria-label": "Review " + row[0] })))));
+    body.replaceChildren(...visible.map(row => node("tr", {}, row.map((value, index) => node("td", {},
+      node("span", { class: "ws-cell-label", "aria-hidden": "true" }, page.columns[index]),
+      node("span", { class: "ws-cell-value" }, index === row.length - 1 ? badge(value) : value))),
+      node("td", { class: "ws-record-action" }, button("Review", () => detail(page, row), false, { "aria-label": "Review " + row[0] })))));
     if (!visible.length) body.append(node("tr", {}, node("td", { colspan: page.columns.length + 1, class: "ws-empty" }, "No records match. Try another search or status.")));
     footer.textContent = `${visible.length} of ${rows.length} records · Operations wallet`;
   }
@@ -135,12 +173,29 @@ function ledger(page) {
     node("div", { class: "ws-toolbar" }, search, filter), node("div", { class: "ws-table-scroll", tabindex: "0", "aria-label": "Scrollable records" },
       node("table", { class: "ws-table" }, node("thead", {}, node("tr", {}, page.columns.map(label => node("th", { scope: "col" }, label)), node("th", { scope: "col" }, "Details"))), body)), footer);
 }
-function panelContent() { return document.querySelector("#workspace-content"); }
+function panelContent() { return root.querySelector("#workspace-content"); }
 function showDetail(element) {
-  document.querySelector("#workspace-detail")?.remove();
+  const previous = root.querySelector("#workspace-detail");
+  if (!previous?.contains(document.activeElement)) detailSource = document.activeElement;
+  previous?.remove();
   element.id = "workspace-detail"; element.classList.add("ws-detail"); element.setAttribute("tabindex", "-1");
+  const heading = element.querySelector("h2");
+  if (heading) { heading.id = "workspace-detail-title"; element.setAttribute("aria-labelledby", heading.id); }
   panelContent().append(element); element.focus(); element.scrollIntoView({ block: "nearest", behavior: "instant" });
   access.decorate(root);
+}
+function closeDetail() {
+  root.querySelector("#workspace-detail")?.remove();
+  (detailSource?.isConnected ? detailSource : root.querySelector("#workspace-title"))?.focus();
+}
+function queueApproval(title, amount, terms) {
+  const wallet = terms?.wallet || terms?.source || "Operations";
+  const rule = rowsByPage.get("treasury").find(row => row[0] === wallet)?.[2] || "2 of 3";
+  const required = Number(rule.split(" ")[0]);
+  const row = [title, amount, "0 of " + required, "Needs review"];
+  rowsByPage.get("approvals").unshift(row);
+  approvalTerms.set(row, structuredClone({ ...terms, wallet, rule, required }));
+  return row;
 }
 function detail(page, row) {
   if (enterprise.review(page, row) || business.review(page, row)) return;
@@ -161,13 +216,20 @@ function detail(page, row) {
   if (transition && !["Completed", "Reimbursed", "Settled", "Resolved", "Reconciled", "Suspended", "Archived"].includes(status)) {
     controls.append(button(transition[0], () => {
       row[row.length - 1] = transition[1];
-      if (page.id === "approvals") row[2] = "2 of 2";
+      if (page.id === "approvals") { const required = approvalTerms.get(row)?.required || 2; row[2] = required + " of " + required; }
       if (page.id === "api-and-webhooks") row[2] = "Local test · HTTP 200";
       render(); announce(page.id === "api-and-webhooks" ? "Example delivery recorded. No endpoint was contacted." : "Updated in this example workspace.");
     }, true));
   }
-  controls.append(button("Close details", () => { document.querySelector("#workspace-detail")?.remove(); document.querySelector("#workspace-title").focus(); }));
+  controls.append(button("Close details", closeDetail));
   const details = node("dl", {}, page.columns.map((label, index) => node("div", {}, node("dt", {}, label), node("dd", {}, row[index]))));
+  const terms = approvalTerms.get(row);
+  if (terms) details.append(...[
+    ["Source wallet", terms.wallet], ["Signing rule", terms.rule + " devices"],
+    ...(terms.facts || []),
+    ...(terms.payments || []).flatMap((payment, index) => [["Recipient " + (index + 1), payment.destination],
+      ["Amount " + (index + 1), payment.amount + " " + terms.asset]]),
+  ].map(([label, value]) => node("div", {}, node("dt", {}, label), node("dd", {}, value))));
   const explanation = {
     approvals: "A recorded decision belongs to this payment only. Destination and amount changes need a fresh review.",
     team: "Wallet duties control business access. Signing devices and the approval threshold are managed separately.",
@@ -179,10 +241,19 @@ function detail(page, row) {
   showDetail(node("section", { "aria-label": "Record details" }, node("h2", {}, row[0]), node("p", { class: "ws-muted" }, explanation), details,
     node("h3", {}, "Record trail"), node("p", { class: "ws-help" }, "Created by Operations desk · Reviewed by Finance lead · Visible to assigned wallet members"), controls));
 }
-function inputField(label, { value = "", options, type = "text", required = true, ...attrs } = {}) {
+function inputField(label, { value = "", options, type = "text", required = true, multiline = false, ...attrs } = {}) {
   const input = options ? node("select", { class: "ws-input", required, ...attrs }, options.map(option => node("option", { value: option, selected: option === value ? "selected" : null }, option))) :
-    node(label === "Description" || label === "Agenda" ? "textarea" : "input", { class: "ws-input", value, type, required, ...attrs });
-  const field = node("label", { class: "ws-field" }, label, input);
+    node(multiline || label === "Description" || label === "Agenda" ? "textarea" : "input", { class: "ws-input", value, type, required, ...attrs });
+  input.id ||= "ws-field-" + ++fieldSerial;
+  const note = node("span", { class: "ws-field-error", id: input.id + "-error", hidden: true });
+  input.setAttribute("aria-describedby", [input.getAttribute("aria-describedby"), note.id].filter(Boolean).join(" "));
+  const field = node("div", { class: "ws-field" }, node("label", { for: input.id }, label), input, note);
+  input.addEventListener("invalid", () => {
+    input.setAttribute("aria-invalid", "true"); note.textContent = input.validationMessage; note.hidden = false;
+  });
+  input.addEventListener("input", () => {
+    input.setCustomValidity(""); input.removeAttribute("aria-invalid"); note.textContent = ""; note.hidden = true;
+  });
   return { field, input };
 }
 function openEditor(page) {
@@ -261,20 +332,25 @@ function composer(batchPage) {
     node("div", { class: "ws-field" }, "Batch multiple payments?", batchChoices,
       paymentDraft.asset === "SOL" ? node("small", {}, "SOL supports one recipient per payment.") : null));
   payments.forEach((payment, index) => {
-    const amount = inputField("Amount" + (payments.length > 1 ? " " + (index + 1) : ""), { value: payment.amount, inputmode: "decimal", placeholder: "0.00", pattern: paymentDraft.asset === "ZEC" ? "[0-9]+([.][0-9]{1,8})?" : "[0-9]+([.][0-9]{1,9})?", maxlength: 24 });
-    const recipient = inputField("Recipient" + (payments.length > 1 ? " " + (index + 1) : ""), { value: payment.recipient, placeholder: "Destination or saved recipient label", maxlength: 240 });
+    const amount = inputField("Amount" + (payments.length > 1 ? " " + (index + 1) : ""), { value: payment.amount, inputmode: "decimal", placeholder: "0.00", id: "ws-payment-amount-" + index, "aria-describedby": "ws-payment-error", pattern: paymentDraft.asset === "ZEC" ? "[0-9]+([.][0-9]{1,8})?" : "[0-9]+([.][0-9]{1,9})?", maxlength: 24 });
+    const recipient = inputField("Recipient" + (payments.length > 1 ? " " + (index + 1) : ""), { value: payment.recipient, placeholder: "Destination or saved recipient label", id: "ws-payment-recipient-" + index, "aria-describedby": "ws-payment-error", maxlength: 240 });
     amount.input.addEventListener("input", () => { payment.amount = amount.input.value; });
     recipient.input.addEventListener("input", () => { payment.recipient = recipient.input.value; });
     form.append(node("div", { class: "ws-payment" }, amount.field, recipient.field,
       payments.length > 1 ? button("Remove", () => { paymentDraft.payments.splice(index, 1); redrawComposer(); }, false, { "aria-label": "Remove recipient " + (index + 1) }) : null));
   });
-  if (paymentDraft.batch) form.append(button("Add recipient", () => { paymentDraft.payments.push({ amount: "", recipient: "" }); redrawComposer(); }, false, { disabled: payments.length >= 8 }));
-  const error = node("p", { class: "ws-error", role: "alert" });
+  if (paymentDraft.batch) form.append(button("Add recipient", () => { paymentDraft.payments.push({ amount: "", recipient: "" }); redrawComposer(); root.querySelector("#ws-payment-amount-" + (paymentDraft.payments.length - 1)).focus(); }, false, { disabled: payments.length >= 8 }));
+  const error = node("p", { class: "ws-error", role: "alert", id: "ws-payment-error" });
   form.append(error, node("button", { class: "ws-btn primary", type: "submit" }, "Check payment"));
+  form.addEventListener("input", () => { error.textContent = ""; });
   form.addEventListener("submit", event => {
     event.preventDefault();
-    if (payments.some(payment => !Number.isFinite(Number(payment.amount)) || Number(payment.amount) <= 0 || !payment.recipient.trim())) {
-      error.textContent = "Enter a positive amount and recipient for every payment."; return;
+    const invalid = payments.findIndex(payment => !Number.isFinite(Number(payment.amount)) || Number(payment.amount) <= 0 || !payment.recipient.trim());
+    if (invalid !== -1) {
+      error.textContent = "Enter a positive amount and recipient for every payment.";
+      const field = form.querySelector("#ws-payment-" + (Number(payments[invalid].amount) > 0 ? "recipient-" : "amount-") + invalid);
+      field.setCustomValidity(Number(payments[invalid].amount) > 0 ? "Enter a recipient." : "Enter an amount greater than zero.");
+      field.reportValidity(); return;
     }
     const review = node("section", { class: "ws-review ws-panel ws-pad" }, node("h2", { tabindex: "-1" }, "Check payment"),
       node("p", { class: "ws-help" }, "Example destinations are not validated on a network. No funds will move."),
@@ -282,8 +358,9 @@ function composer(batchPage) {
         node("div", {}, node("dt", {}, "Amount"), node("dd", {}, payment.amount + " " + paymentDraft.asset))])),
       node("p", { class: "ws-help" }, "Operations wallet · 2 of 3 approvals · Network fee requires a live quote"),
       node("div", { class: "ws-actions ws-section" }, button("Request approvals", () => {
-        rowsByPage.get("approvals").unshift([paymentDraft.batch ? `Batch · ${payments.length} recipients` : payments[0].recipient,
-          payments.length === 1 ? `${payments[0].amount} ${paymentDraft.asset}` : `${payments.length} ${paymentDraft.asset} payments`, "0 of 2", "Needs review"]);
+        queueApproval(paymentDraft.batch ? `Batch · ${payments.length} recipients` : payments[0].recipient,
+          payments.length === 1 ? `${payments[0].amount} ${paymentDraft.asset}` : `${payments.length} ${paymentDraft.asset} payments`,
+          { wallet: "Operations", asset: paymentDraft.asset, payments: payments.map(payment => ({ destination: payment.recipient, amount: payment.amount })) });
         paymentDraft.payments = [{ amount: "", recipient: "" }]; go("approvals"); announce("Added to the example approval queue. No payment was submitted.");
       }, true), button("Edit payment", redrawComposer)));
     panelContent().replaceChildren(review); review.querySelector("h2").focus();
@@ -314,7 +391,7 @@ function receive() {
         catch { announce("Select the identifier above and copy it with your keyboard."); }
       }), qr), code));
   }
-  section.append(button("Close receive", () => document.querySelector("#workspace-detail")?.remove())); showDetail(section);
+  section.append(button("Close receive", closeDetail)); showDetail(section);
 }
 let savedSwap = null;
 function swap() {
@@ -372,7 +449,7 @@ function security() {
       node("p", { class: "ws-muted" }, "Example signing device. This workspace has no private keys or real device access."),
       node("ol", { class: "ws-checklist" }, node("li", {}, "Confirm the device label with its holder."),
         node("li", {}, "Compare the wallet fingerprint on each device."), node("li", {}, "Review the approval rule before replacing a device.")),
-      button("Record review", () => { document.querySelector("#workspace-detail")?.remove(); announce("Example device review recorded."); }, true)));
+      button("Record review", () => { closeDetail(); announce("Example device review recorded."); }, true)));
     return settingRow(label, ["Last reviewed today · Device 1", "Last reviewed yesterday · Device 2", "Recovery copy held offline · Device 3"][index], button("Review device", review));
   });
   return node("div", { class: "ws-settings" }, node("section", { class: "ws-panel" },
@@ -389,11 +466,11 @@ function recovery() {
     node("ol", { class: "ws-checklist" }, ["Find the encrypted device backup and its unlock method.", "Open your real wallet’s Recovery page on the replacement device.",
       "Select the correct backup and compare the wallet fingerprint.", "Confirm access with the remaining signers before making a payment."].map(text => node("li", {}, text))),
     node("p", { class: "ws-help" }, "This walkthrough does not request or read backup files."),
-    button("Finish walkthrough", () => { document.querySelector("#workspace-detail")?.remove(); announce("Recovery walkthrough completed."); })));
+    button("Finish walkthrough", () => { closeDetail(); announce("Recovery walkthrough completed."); })));
   return node("div", { class: "ws-settings" }, node("section", { class: "ws-panel" },
     node("div", { class: "ws-panel-head" }, node("div", {}, node("h2", {}, "Recovery readiness"), node("p", {}, `${recoveryChecks.size} of ${steps.length} checks recorded`))),
     steps.map((label, index) => settingRow(label, ["Keep encrypted files away from their original devices.", "The approval threshold still applies during recovery.", "Compare it before accepting a restored wallet.", "Document who holds each backup and how to reach them."][index],
-      node("label", {}, node("input", { type: "checkbox", checked: recoveryChecks.has(index), onchange: event => {
+      node("label", {}, node("input", { type: "checkbox", "aria-label": label, checked: recoveryChecks.has(index), onchange: event => {
         if (event.target.checked) recoveryChecks.add(index); else recoveryChecks.delete(index);
         panelContent().replaceChildren(recovery());
       panelContent().querySelectorAll('input[type="checkbox"]')[index].focus();
@@ -419,5 +496,8 @@ function settings() {
       settingRow("Access and roles", "5 team members across three wallets.", link("Manage team", "team")),
       settingRow("Session data", "All changes are held in memory and reset when this page reloads. Your wallet storage is separate.", button("Reset example workspace", () => location.reload())))));
 }
-window.addEventListener("hashchange", () => { render(); document.querySelector("#workspace-title").focus(); window.scrollTo(0, 0); });
+if (!host.integrated) window.addEventListener("hashchange", () => { render(); root.querySelector("#workspace-title").focus(); window.scrollTo(0, 0); });
 render();
+return { root, show(id) { if (host.pageId !== id) { host.pageId = id; render(); } }, dispose() { clearTimeout(toastTimer); access.dispose?.(); root.remove(); } };
+}
+if (document.documentElement.dataset.workspaceExample === "1") createWorkspaceSurface();

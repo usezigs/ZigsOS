@@ -1,0 +1,130 @@
+// The real wallet shell, with disposable renderer state and intercepted business commands.
+// This never uses user wallet storage or an authenticated/funded provider.
+import assert from "node:assert/strict";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { browserOutput, launchTestBrowser } from "../../solspike/harness/browser-test.mjs";
+import { overviewFixture, settleOverview } from "../../solspike/harness/overview-redesign-fixture.mjs";
+import { workspaceGroups } from "../workspace-pages.js";
+process.chdir(fileURLToPath(new URL("../../", import.meta.url)));
+const browser = await launchTestBrowser(), output = browserOutput("integrated"), checks = [], errors = [], commands = [];
+const check = (value, label) => { assert.ok(value, label); checks.push(label); };
+const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+const page = await context.newPage(); page.setDefaultTimeout(8000);
+page.on("pageerror", error => errors.push(error.message));
+async function select(id) {
+  const control = page.locator("#tab-" + id);
+  const group = control.locator("xpath=ancestor::details[1]");
+  if (await group.getAttribute("open") === null) await group.locator(":scope > summary").click();
+  await control.click();
+  await page.waitForFunction(id => document.getElementById("tab-" + id)?.getAttribute("aria-current") === "page", id);
+  await settleOverview(page);
+}
+try {
+  await overviewFixture(context, page, { messaging: true });
+  await page.evaluate(async () => { document.documentElement.dataset.walletPlans = "1"; (await import("/app-loop.js")).draw(); });
+  check(await page.locator(".side").count() === 1, "One live sidebar owns the complete application");
+  const catalog = workspaceGroups.slice(1).flatMap(([tier, pages]) => pages.map(descriptor => ({
+    ...descriptor, tier, tab: "feature-" + (["business", "enterprise"].includes(descriptor.id) ? descriptor.id + "-overview" : descriptor.id),
+  })));
+  for (const theme of ["dark", "light"]) for (const width of [320, 390, 1024, 1440]) {
+    await page.setViewportSize({ width, height: width < 761 ? 844 : 900 });
+    await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+    for (const descriptor of catalog) {
+      // Use the real navigation controls on desktop. The menu has its own full keyboard cycle.
+      if (width < 761) {
+        await page.getByRole("button", { name: "Menu", exact: true }).click();
+        await page.waitForFunction(() => document.querySelector("#wallet-menu").getAttribute("aria-expanded") === "true");
+      }
+      await select(descriptor.tab);
+      check(await page.locator(".integrated-workspace h1").innerText() === descriptor.label, descriptor.id + ": integrated heading " + width + " " + theme);
+      check(await page.locator(".integrated-workspace #workspace-content").innerText().then(text => text.length > 100), descriptor.id + ": complete view " + width + " " + theme);
+      check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), descriptor.id + ": no horizontal overflow " + width + " " + theme);
+      check(await page.locator(".ws-shell,.ws-side,iframe").count() === 0, descriptor.id + ": no second shell, iframe or external page");
+      if (descriptor.action) check(await page.locator(".ws-head").getByRole("button", { name: descriptor.action, exact: true }).getAttribute("aria-disabled") === "true", descriptor.id + ": mutating feature stays gated");
+    }
+    if (width === 1440) await page.screenshot({ path: resolve(output, "enterprise-" + theme + "-desktop.png"), fullPage: true });
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await select("feature-company-cards");
+  check(await page.locator(".ent-payment-card").count() === 1, "The illustrated card workbench is inside the live wallet");
+  await page.getByRole("button", { name: "Create card", exact: true }).click({ force: true });
+  const access = page.getByRole("dialog", { name: "Enterprise access", exact: true });
+  check(await access.isVisible(), "Card issuance opens Contact sales before any card operation");
+  check(await access.getByRole("link", { name: "Contact sales", exact: true }).getAttribute("href").then(href => href.startsWith("mailto:") && !href.includes("wallet")), "Sales inquiry contains no wallet data");
+  await access.getByRole("button", { name: "Explore example flow", exact: true }).click();
+  check(await page.getByRole("heading", { name: "Issue a company card", exact: true }).isVisible(), "Explicit exploration opens the existing local issuance flow inline");
+  check(await page.locator(".ws-live-notice").innerText().then(text => text.includes("Illustrative records")), "Illustration disclosure remains visible through the flow");
+  await select("feature-team");
+  await page.getByRole("button", { name: "Invite member", exact: true }).click({ force: true });
+  const upgrade = page.getByRole("dialog");
+  check(await upgrade.locator(".plan-rate").innerText().then(text => text.includes("1 SOL") && text.includes("/ month")), "Individual lock opens the actual 1 SOL subscription flow");
+  check(await page.getByRole("button", { name: "Activate Business preview", exact: true }).count() === 0, "Live app has no example entitlement activation");
+  await page.keyboard.press("Escape");
+  await page.evaluate(async () => {
+    history.replaceState(null, "", "?plan=business");
+    (await import("/app-loop.js")).draw();
+  });
+  check(await page.locator(".ws-head").getByRole("button", { name: "Invite member", exact: true }).getAttribute("aria-disabled") === "true", "URL parameters cannot unlock Business");
+  await select("overview");
+  check(await page.locator(".integrated-workspace").count() === 0, "Wallet Overview keeps its actual balance renderer");
+  check(await page.locator("[data-key=overview-send]").isVisible(), "Real Send remains available");
+  await select("recovery-files");
+  check(await page.getByRole("heading", { name: "Recovery", exact: true }).isVisible(), "Recovery is a direct wallet destination");
+  check(await page.getByRole("button", { name: "Restore a device", exact: true }).isVisible(), "Recovery uses native restore controls");
+  await page.evaluate(async () => {
+    const { state } = await import("/app-state.js"), { planState } = await import("/app-plan-state.js");
+    const { WALLET_PERMISSIONS } = await import("/wallet-plan-model.js");
+    const bid = "b1".repeat(16), memberId = "c1".repeat(16), walletId = state.gid;
+    const snapshot = {
+      business: { id: bid, label: "Synthetic live business", walletCount: 1,
+        subscription: { status: "active", periodEnd: Date.now() + 86400000 } },
+      member: { id: memberId, businessId: bid, role: "admin", status: "accepted", wallets: { [walletId]: [...WALLET_PERMISSIONS.admin] } },
+      wallets: [{ id: walletId, label: "Synthetic operating wallet" }],
+    };
+    planState.selectedBusiness = bid; planState.businessWalletId = walletId;
+    planState.snapshots[bid] = snapshot; planState.walletPlans[walletId] = { kind: "business", businessId: bid };
+    globalThis.__integratedCommands = [];
+    (await import("/business-client.js")).BusinessClient.prototype.command = async function (_id, command) {
+      globalThis.__integratedCommands.push(command.type);
+      if (command.type === "business.snapshot") return snapshot;
+      if (command.type === "treasury.snapshot") return { totals: { assets: { ZEC: "250000000" } },
+        wallets: [{ id: walletId, label: "Synthetic operating wallet", balances: { ZEC: { status: "current", amountAtomic: "250000000" } }, pending: [] }] };
+      if (command.type === "member.list") return { members: [snapshot.member] };
+      if (command.type === "invitation.list") return { invitations: [] };
+      if (command.type === "operations.snapshot") return { records: [], recipients: [] };
+      throw new Error("Unexpected fixture command: " + command.type);
+    };
+    (await import("/app-loop.js")).draw();
+  });
+  await select("business-overview");
+  await page.locator(".live-wallet-slab strong").filter({ hasText: "Synthetic operating wallet" }).waitFor();
+  check(await page.locator(".live-business-overview").innerText().then(text => text.includes("2.5") && !text.includes("$100,000")), "Active Business overview renders only service-backed balances");
+  check(await page.locator(".ws-live-notice").count() === 0, "Active Business uses real controllers rather than illustrative records");
+  for (const tab of ["treasury", "team", "business-recipients", "payouts", "payroll", "expenses", "accounting", "support"]) {
+    await select(tab);
+    await page.waitForFunction(() => !document.querySelector(".business-workspace [role=status]")?.textContent.includes("Checking"));
+    check(await page.locator(".business-workspace").count() === 1, tab + ": service-backed controller is retained");
+    check(await page.locator(".integrated-workspace").count() === 0, tab + ": active Business never uses example state");
+  }
+  commands.push(...await page.evaluate(() => globalThis.__integratedCommands));
+  check(commands.includes("treasury.snapshot") && commands.includes("operations.snapshot") && commands.includes("member.list"), "Actual Business command paths are exercised");
+  await select("feature-company-cards");
+  check(await page.getByRole("button", { name: "Create card", exact: true }).getAttribute("aria-disabled") === "true", "Paid Business still does not unlock Enterprise");
+  await page.evaluate(async () => {
+    (await import("/app-keystore.js")).setLocked({});
+    (await import("/app-loop.js")).draw();
+  });
+  check(await page.locator(".integrated-workspace").count() === 0, "Locking the wallet clears feature surfaces");
+  check(await page.evaluate(async () => !(await import("/app-state.js")).state.log.some(text => text.includes("unreadable page:"))), "No application render exceptions were caught");
+  check(errors.length === 0, "No browser exceptions: " + errors.join(", "));
+  console.log("Integrated wallet: " + checks.length + " checks passed; live controllers and authority boundaries retained");
+} catch (error) {
+  await page.screenshot({ path: resolve(output, "failure.png"), fullPage: true });
+  console.log(JSON.stringify(await page.evaluate(() => ({
+    viewport: innerWidth, menu: document.querySelector("#wallet-menu")?.getAttribute("aria-expanded"),
+    groups: [...document.querySelectorAll(".live-nav-group")].map(node => ({ title: node.getAttribute("aria-label"), open: node.open })),
+    heading: document.querySelector("#app h1")?.textContent,
+  }))));
+  throw error;
+} finally { await browser.close(); }

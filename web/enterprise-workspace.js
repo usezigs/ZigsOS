@@ -45,7 +45,9 @@ export function createEnterpriseWorkspace(api) {
   function table(headers, values, review) {
     return h("div", { class: "ws-table-scroll", tabindex: "0", "aria-label": "Scrollable records" }, h("table", { class: "ws-table ent-table" },
       h("thead", {}, h("tr", {}, headers.map(label => h("th", { scope: "col" }, label)), review ? h("th", { scope: "col" }, "Details") : null)),
-      h("tbody", {}, values.map((row, index) => h("tr", {}, row.map(value => h("td", {}, value)), review ? h("td", {}, button("View", () => review(index), false, { "aria-label": "View " + (typeof row[0] === "string" ? row[0] : "record " + (index + 1)) })) : null)))));
+      h("tbody", {}, values.map((row, index) => h("tr", {}, row.map((value, column) => h("td", {},
+        h("span", { class: "ws-cell-label", "aria-hidden": "true" }, headers[column]), h("span", { class: "ws-cell-value" }, value))),
+      review ? h("td", { class: "ws-record-action" }, button("View", () => review(index), false, { "aria-label": "View " + (typeof row[0] === "string" ? row[0] : "record " + (index + 1)) })) : null)))));
   }
   function cardVisual(row, compact = false) {
     const card = meta(row), frozen = row.at(-1) === "Frozen";
@@ -152,10 +154,16 @@ export function createEnterpriseWorkspace(api) {
   }
   function input(spec, stored) {
     const value = stored ?? spec.value ?? "";
-    const control = spec.options ? h("select", { class: "ws-input", required: true, name: spec.name, "aria-label": spec.label }, spec.options.map(option => h("option", { value: option, selected: value === option ? "selected" : null }, option))) :
-      h(spec.multiline ? "textarea" : "input", { class: "ws-input", type: spec.multiline ? null : spec.type || "text", name: spec.name, "aria-label": spec.label, value, required: spec.required !== false,
-        min: spec.min, max: spec.max, step: spec.step, maxlength: String(spec.maxlength || 160), autocomplete: "off" });
-    return { control, element: h("label", { class: "ws-field" }, spec.label, control, spec.hint ? h("small", { class: "ws-help" }, spec.hint) : null) };
+    const { input: control, field: element } = api.inputField(spec.label, {
+      value, options: spec.options, type: spec.type || "text", multiline: spec.multiline,
+      name: spec.name, required: spec.required !== false, min: spec.min, max: spec.max,
+      step: spec.step, maxlength: String(spec.maxlength || 160), autocomplete: "off",
+    });
+    if (spec.hint) {
+      const hint = h("small", { class: "ws-help", id: control.id + "-hint" }, spec.hint);
+      element.append(hint); control.setAttribute("aria-describedby", control.getAttribute("aria-describedby") + " " + hint.id);
+    }
+    return { control, element };
   }
   function wizard({ title, description, steps, values = {}, icon, finish, submitLabel }) {
     const draft = { ...values }; let step = 0;
