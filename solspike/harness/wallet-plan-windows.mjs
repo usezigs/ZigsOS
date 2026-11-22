@@ -4,7 +4,12 @@ import { resolve } from "node:path";
 
 export async function checkPlanWindow(page, name, output) {
   const original = page.viewportSize();
-  for (const [width, height] of [[320,568], [390,844], [768,1024], [1280,720], [1440,900]]) {
+  // A 320px window with a classic scrollbar can leave only 305px for the sheet.
+  const sizes = [[320,568], [390,844], [768,1024], [1280,720], [1440,900]];
+  await page.setViewportSize({ width: 320, height: 568 });
+  const overlay = await page.evaluate(() => document.documentElement.clientWidth === 320);
+  if (overlay) sizes.push([305,568]);
+  for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height });
     const dialog = page.locator(".dialog.plan-window");
     await dialog.waitFor();

@@ -103,8 +103,9 @@
 .guided-plan .device-protection>.row-actions { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
 .guided-plan .setup-protection-layout .row-actions>.btn { width:auto; }
 .guided-plan .device-protection>.small { font-size:14px; line-height:1.65; max-width:46ch; }
-.guided-plan .setup-protection-layout:has(.skip-protection-confirmation) { grid-template-columns:1fr; padding:0; }
-.zigs-openglass .guided-plan .skip-protection-confirmation { max-width:720px; }
+.guided-plan .setup-protection-layout:has(.skip-protection-confirmation) { min-width:0; grid-template-columns:minmax(0,1fr); padding:0; }
+.zigs-openglass .guided-plan .skip-protection-confirmation { min-width:0; max-width:720px; overflow-wrap:anywhere; }
+.skip-protection-confirmation .skip-protection-heading h4 { min-width:0; line-height:1.3; }
 .guided-plan .setup-protection-details { border-top:1px solid var(--line); padding-top:4px; }
 .guided-plan .setup-protection-details>summary { font-size:13px; }
 

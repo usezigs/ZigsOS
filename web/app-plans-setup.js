@@ -33,7 +33,7 @@ export function walletTypeChoices() {
           if (business && passkeyProtected()) void loadKnownBusinesses(); } }),
       sculptedIcon(business ? "devices" : "wallet"),
       el("span", { class: "wallet-plan-choice-copy" }, el("strong", {}, business ? "Business wallet" : "Individual wallet"),
-        el("span", { class: "small muted" }, business ? "Treasury and team payments."
+        el("span", { class: "small muted" }, business ? "Team treasury payments."
           : "Shared device approvals."),
         el("span", { class: "wallet-plan-choice-price" }, business ? "1 SOL" : price.confirmed ? price.display : "Price pending",
           el("span", { class: "small muted" }, business ? " / month" : price.confirmed && !price.promotionEligible ? " once" : "")),

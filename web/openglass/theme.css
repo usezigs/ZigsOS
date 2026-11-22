@@ -95,6 +95,7 @@
   backdrop-filter: blur(24px) saturate(115%) !important;
 }
 :is(.zigs-openglass, .openglass-overlay) :is(.dialog, .drawer).openglass-sheet {
+  background: var(--sheet) !important;
   border: 1px solid var(--glass-hairline);
   box-shadow: inset 0 1px 0 var(--glass-rim), 0 32px 96px -32px rgb(0 0 0 / .65);
 }

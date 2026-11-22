@@ -1077,7 +1077,7 @@ function setupPlanScreen(review) {
   return dialogForm({ class: "dialog plan-window setup-plan-window", role: "dialog", "aria-modal": "true",
     "aria-labelledby": "plan-screen-heading", onsubmit: submit },
     el("div", { class: "card-head" }, el("div", { class: "plan-window-title" }, sculptedIcon(review ? "approvals" : "wallet"),
-      el("h2", { id: "plan-screen-heading", "data-key": "plan-screen-heading", "data-first-focus": true, tabindex: "-1" }, review ? "Review your plan" : "Choose your wallet type")),
+      el("h2", { id: "plan-screen-heading", "data-key": "plan-screen-heading", "data-first-focus": true, tabindex: "-1" }, review ? "Review your plan" : "Wallet type")),
       el("button", { class: "icon-btn", type: "button", "aria-label": "Close", onclick: closeCreate }, icon("close"))),
     el("div", { class: "plan-window-body" }, review ? walletPlanReview() : walletTypeChoices(),
       blocker ? el("p", { class: "small muted", role: "status" }, blocker) : null),

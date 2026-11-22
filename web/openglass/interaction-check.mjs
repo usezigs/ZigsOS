@@ -70,6 +70,19 @@ try {
     (await import("/app-send.js")).openSend();
     (await import("/app-loop.js")).draw();
   });
+  const originalViewport = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const paymentWindow = page.getByRole("dialog");
+  check(await paymentWindow.evaluate(node => {
+    const bounds = node.getBoundingClientRect();
+    return Math.abs(bounds.left) <= 1 && Math.abs(bounds.right - document.documentElement.clientWidth) <= 1;
+  }), "The mobile payment sheet spans the available width");
+  for (const theme of ["dark", "light"]) {
+    await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
+    check(await paymentWindow.evaluate(node => /^rgb\(/.test(getComputedStyle(node).backgroundColor)),
+      theme + ": payment details have an opaque surface above the wallet");
+  }
+  await page.setViewportSize(originalViewport);
   const recipient = page.locator('input[id^="s-to-"]').first();
   await recipient.fill("utest1" + "q".repeat(180));
   await page.locator('input[id^="s-amt-"]').first().fill("0.25");

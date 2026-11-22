@@ -288,7 +288,10 @@
 .payment-journey-step[aria-current=location] .payment-journey-number { color:var(--accent-text); }
 .payment-journey-marker { position:absolute; bottom:0; left:0; width:32px; height:2px;
   border-radius:1px; background:var(--accent-text); pointer-events:none; }
-.dialog.payment-surface { width:min(640px,calc(100vw - 32px)); gap:20px; }
+.dialog.payment-surface { gap:20px; }
+@media (min-width:761px) {
+  .dialog.payment-surface { width:min(640px,calc(100vw - 32px)); }
+}
 .zigs-openglass :is(.dialog,.drawer).payment-surface { background:var(--sheet); }
 .payment-surface>.openglass-backdrop-slot { display:none; }
 .payment-surface #review-title:focus { outline:none; }
