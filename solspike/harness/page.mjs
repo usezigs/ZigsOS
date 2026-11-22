@@ -113,8 +113,7 @@ export async function waitForEngine(page, ms = 30000) {
     document.getElementById("engine-text")?.textContent === "Crypto engine ready (WebAssembly)"),
     ms, () => "the connection choice or the running engine");
   if (await run(page, () => !!document.querySelector(".connection-picker[open]"))) {
-    await clickText(page, "Use browser connection", { exact: true });
-    await clickText(page, "Open wallet", { exact: true });
+    await clickText(page, "Public connection");
   }
   const ready = async () => (await run(page, engineLine)) === ENGINE_READY;
   await waitFor(ready, ms, () => `the engine line "${ENGINE_READY}"`);

@@ -10,16 +10,29 @@ const root = resolve("web");
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css",
   ".woff2": "font/woff2", ".wasm": "application/wasm" };
 
-export async function torWorkerFixture(pin, paths, { wallet = false, password } = {}) {
+function fixtureBindings(pin, wallet, mainnet, password) {
+  const bindings = { TOR_GATEWAY_KPS: pin, DEV_NO_AUTH: password ? "0" : "1" };
+  if (password) bindings.APP_PASSWORD = password;
+  const durableObjects = { STORE: { className: "Store", useSQLite: true } };
+  if (mainnet) return {
+    bindings: { ...bindings, TOR_MAINNET_SETUP: "1" }, durableObjects,
+    ratelimits: { WS_PER_IP: { namespace_id: "1010", simple: { limit: 240, period: 60 } } },
+  };
+  return {
+    bindings: { ...bindings, PLANS_TEST_NETWORK: "devnet", PLANS_ENABLED: "1",
+      TOR_DEVNET_RELAY: "1", TOR_DEVNET_WALLET: wallet ? "1" : "0" },
+    durableObjects: { ...durableObjects,
+      DEVNET_WALLET_PLANS: { className: "WalletPlans", useSQLite: true } },
+  };
+}
+
+export async function torWorkerFixture(pin, paths, options = {}) {
+  const { wallet = false, mainnet = false, password } = options;
   const result = await build({ entryPoints: ["cf/src/index.js"], write: false, bundle: true,
     format: "esm", platform: "browser", external: ["cloudflare:workers"], logLevel: "silent" });
   const opts = convertV4MiniflareOptions({
     script: result.outputFiles[0].text, modules: true, compatibilityDate: "2026-09-15",
-    bindings: { TOR_GATEWAY_KPS: pin, DEV_NO_AUTH: password ? "0" : "1",
-      ...(password ? { APP_PASSWORD: password } : {}), PLANS_TEST_NETWORK: "devnet",
-      TOR_DEVNET_RELAY: "1", TOR_DEVNET_WALLET: wallet ? "1" : "0", PLANS_ENABLED: "1" },
-    durableObjects: { DEVNET_WALLET_PLANS: { className: "WalletPlans", useSQLite: true },
-      STORE: { className: "Store", useSQLite: true } },
+    ...fixtureBindings(pin, wallet, mainnet, password),
     serviceBindings: { ASSETS: async (req) => {
       const path = new URL(req.url).pathname;
       if (path === "/tor-check.html") return Response.redirect(new URL("/tor-check", req.url), 307);

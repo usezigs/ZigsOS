@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { chainMethod, walletRpc } from "../tor-wallet-rpc.js";
-import { validGateway, verifyExit, blockHeight, readZcash, readSolana, readBusiness } from "../tor-transport.js";
+import { validGateway, verifyExit, verifyMainnetSetup, blockHeight, readZcash, readSolana, readBusiness } from "../tor-transport.js";
 import { authorizeSnapshot, snapshotRequest } from "../tor-business-read.js";
 import { newBusinessIdentity, signedBusinessRequest } from "../business-auth.js";
 import { PlansService, plansRoute } from "../../cf/src/plans.js";
@@ -84,3 +84,55 @@ assert.equal(forwarded, false);
 const redirect = { fetch: () => new Response(null, { status: 307,
   headers: { location: "https://other.example.invalid" } }) };
 await assert.rejects(() => walletRpc(redirect, origin, { kind: "group", gid: group, command: null }));
+
+const chainTip = { kind: "chain", method: "GetLatestBlock", body: new Uint8Array(5) };
+for (const msg of [
+  { ...chainTip, method: "SendTransaction" }, { ...chainTip, body: Uint8Array.of(0,0,0,0,1) },
+  { kind: "group", gid: group, command: { op: "claim-broadcast", token: "a".repeat(64) } },
+  { kind: "group", gid: group, command: { op: "set", path: "groups/" + group + "/sessions/1" } },
+]) await assert.rejects(() => walletRpc(forbidden, origin, msg, undefined, "", "mainnet"));
+assert.equal(forwarded, false);
+
+const genesis = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
+const testTicket = "123." + "a".repeat(43);
+const mainInfo = name => frame(0, [34, name.length, ...new TextEncoder().encode(name)]);
+function setupServices(network, info, hash) {
+  return client((url, options) => {
+    if (url === origin + "/api/tor-wallet/ready") {
+      assert.equal(options.headers["x-zigs-relay-ticket"], testTicket);
+      return Response.json({ setup: true, network });
+    }
+    assert.equal(options.headers["x-zigs-relay-ticket"], undefined);
+    if (url.endsWith("/GetLightdInfo")) return new Response(Uint8Array.from(info), {
+      headers: { "content-type": "application/grpc-web+proto" },
+    });
+    assert.equal(url, "https://api.mainnet-beta.solana.com");
+    return Response.json({ jsonrpc: "2.0", id: 1, result: hash });
+  });
+}
+const serviceCheck = (network, info, hash) =>
+  verifyMainnetSetup(setupServices(network, info, hash), undefined, origin, testTicket);
+const mainInfoOk = [...mainInfo("main"), ...footer];
+await serviceCheck("mainnet", mainInfoOk, genesis);
+await assert.rejects(serviceCheck("testnet", mainInfoOk, genesis));
+await assert.rejects(serviceCheck("mainnet", [...mainInfo("test"), ...footer], genesis));
+await assert.rejects(serviceCheck("mainnet", mainInfo("main"), genesis));
+await assert.rejects(serviceCheck("mainnet", mainInfoOk, "devnet"));
+console.log("Mainnet setup rejects wrong networks, invalid RPC responses and payment commands");
+const fixed = setupServices("mainnet", mainInfoOk, genesis);
+const endpoints = [];
+const unavailable = client((url, options) => {
+  if (url === "https://api.mainnet-beta.solana.com") {
+    endpoints.push("primary"); return new Response(null, { status: 429 });
+  }
+  if (url === "https://solana-rpc.publicnode.com") {
+    endpoints.push("secondary");
+    assert.equal(options.redirect, "error");
+    assert.deepEqual(JSON.parse(options.body), { jsonrpc: "2.0", id: 1, method: "getGenesisHash" });
+    assert.equal(options.headers["x-zigs-relay-ticket"], undefined);
+    return Response.json({ jsonrpc: "2.0", id: 1, result: genesis });
+  }
+  return fixed.fetch(url, options);
+});
+await verifyMainnetSetup(unavailable, undefined, origin, testTicket);
+assert.deepEqual(endpoints, ["primary", "secondary"]);

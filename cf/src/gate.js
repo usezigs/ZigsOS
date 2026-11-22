@@ -42,7 +42,8 @@ export async function relayTicket(password, origin, now = Date.now()) {
 
 function relayRequest(req, url) {
   return url.protocol === "https:" && !url.search && ["GET", "POST"].includes(req.method)
-    && /^\/api\/tor-wallet\/group\/[a-f0-9]{20}$/.test(url.pathname)
+    && (/^\/api\/tor-wallet\/group\/[a-f0-9]{20}$/.test(url.pathname)
+      || (req.method === "GET" && url.pathname === "/api/tor-wallet/ready"))
     && req.headers.get("x-zigs-wallet") === "1";
 }
 

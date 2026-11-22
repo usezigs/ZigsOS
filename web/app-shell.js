@@ -1,3 +1,4 @@
+import { mainnetSetup } from "./tor-setup-policy.js";
 // Side navigation, lock screen, wallet list and create dialog.
 import {
   busy, clearBadBanner, openCreate, ready, resetCreate, resetPersonalPick, showBanner, state, ui,
@@ -67,7 +68,7 @@ const PASSKEY_REQUIRED = "Protect this browser with a passkey, or choose Skip fo
   + "unprotected storage if it is available, before creating or joining a signing device.";
 
 export function renderSide() {
-  warmBusinessProfile();
+  if (!globalThis.zigsPrivateSession) warmBusinessProfile();
   const nav = document.getElementById("side-nav");
   const pending = state.groups.reduce((n, g) => n + toApprove(g.id).length + solPending(g.id), 0);
   const sections = [
@@ -87,12 +88,16 @@ export function renderSide() {
     : ui.tab === "solana" ? "overview" : ui.tab;
   nav.replaceChildren(
     el("span", { class: "sidebar-active-marker", "aria-hidden": "true", hidden: true }),
-    ...(plansFeatureEnabled() ? [sectionGroup("wallet", "Wallet", sections.map(([key]) => key), sections, selected), ...businessNavigation()]
+    ...(globalThis.zigsPrivateSession ? sectionNav([
+      ["overview","Overview"],["approvals","Approvals"],["activity","Activity"],
+      ...(globalThis.zigsPrivateSession.solana ? [["solana","Private Solana"]] : []),
+      ["recovery","Security"],
+    ],ui.tab) : mainnetSetup() ? [] : plansFeatureEnabled() ? [sectionGroup("wallet", "Wallet", sections.map(([key]) => key), sections, selected), ...businessNavigation()]
       : [sectionGroup("money", "Money", ["overview", "swap", "approvals", "activity"], sections, selected),
         sectionGroup("contacts", "Contacts", ["recipients", "chats"], sections, selected),
         sectionGroup("care", "Wallet care", ["recovery", "settings"], sections, selected)]),
     el("div", { class: "side-head" }, el("span", { class: "label" }, "Wallets"),
-      el("button", { class: "icon-btn", type: "button", title: "New wallet", "aria-label": "New wallet", onclick: () => { ui.tab = "overview"; newWallet(); } }, sidebarIcon("plus"))),
+      globalThis.zigsPrivateSession ? null : el("button", { class: "icon-btn", type: "button", title: "New wallet", "aria-label": "New wallet", onclick: () => { ui.tab = "overview"; newWallet(); } }, sidebarIcon("plus"))),
     ...testWalletEntry("sidebar"),
     ...(state.groups.length ? state.groups.map((g) => guard(sideItem, g))
       : [el("p", { class: "side-empty" }, sideEmpty())]));
@@ -659,7 +664,9 @@ function welcome(off, restoreLink) {
       el("div", { class: "welcome-intro" },
         el("h1", { id: "welcome-title" }, wallets ? "Shared wallets" : "Your assets",
           el("span", { class: "welcome-title-accent" }, wallets ? "Your rules" : "Secured together")),
-        el("p", { class: "muted welcome-summary" }, wallets
+        el("p", { class: "muted welcome-summary" }, globalThis.zigsFileSetup
+          ? "Set up a shared Zcash and Solana mainnet wallet on two phones. Exchange encrypted setup files and compare the safety number on both screens." : mainnetSetup()
+          ? "Create or join a shared Zcash and Solana mainnet wallet. Each device connects through Tor and keeps its own key shares." : wallets
           ? "Pick a wallet to see its assets, review payments, and coordinate with your devices."
           : "A shared wallet for Zcash and supported Solana assets. Payments follow the approval rules you choose."),
         wallets ? null : entryPaths)),
@@ -723,10 +730,10 @@ function joinTyped(ev) {
 
 // New wallets include private Solana on their matching network. A replacement wallet
 // keeps the existing explicit migration behavior and does not plan a new Solana part.
-const solSummary = () => ui.net === "mainnet"
+const solSummary = () => globalThis.zigsTorWallet?.network === "testnet" ? "Zcash only" : ui.net === "mainnet"
   ? "+ private Solana on mainnet" : "+ private Solana on devnet";
 function chainPlan(from, network) {
-  if (from) return null;
+  if (from || globalThis.zigsTorWallet?.network === "testnet") return null;
   return network === "mainnet" ? planPrivate : planSolana;
 }
 
@@ -744,8 +751,8 @@ const counts = (n0, t0, note) => el("div", { class: "two" },
   number("Devices", "g-n", "n", n0, note), number("Approvals needed", "g-t", "t", t0, note));
 // Presentation controls for the same numeric fields; the form keeps its existing validation.
 function ruleCounter(label, id, name, value, help) {
-  const input = el("input", { class: "input", id, name, type: "number", min: "2", max: "7",
-    value: String(value), "aria-describedby": id + "-help margin-text" });
+  const input = el("input", { class: "input", id, name, type: "number", min: "2", max: globalThis.zigsFileSetup ? "2" : "7",
+    readonly: !!globalThis.zigsFileSetup, value: String(value), "aria-describedby": id + "-help margin-text" });
   const adjust = (amount) => () => {
     input.stepUp(amount);
     input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -760,7 +767,7 @@ function ruleCounter(label, id, name, value, help) {
     disabled: value >= (name === "t" ? ui.createDraft?.n ?? 3 : 7),
     onclick: adjust(1) }, icon("plus"));
   return el("div", { class: "rule-counter" }, el("label", { for: id }, label),
-    el("div", { class: "rule-counter-control" }, less, input, more),
+    el("div", { class: "rule-counter-control" }, globalThis.zigsFileSetup ? null : less, input, globalThis.zigsFileSetup ? null : more),
     el("p", { class: "small muted", id: id + "-help" }, help));
 }
 const moveParts = (nameParts, ruleParts) => [el("ol", { class: "small muted move-steps" },
@@ -831,7 +838,7 @@ function ruleLines(n0, t0, preview = () => {}) {
 // A wallet without a margin needs a tick. The reset puts the recommended rule back.
 function marginAck(hidden, update) {
   const reset = () => {
-    document.getElementById("g-n").value = "3";
+    document.getElementById("g-n").value = globalThis.zigsFileSetup ? "2" : "3";
     document.getElementById("g-t").value = "2";
     document.getElementById("g-margin-ack").checked = false;
     document.getElementById("create-error")?.remove();
@@ -847,7 +854,7 @@ function marginAck(hidden, update) {
         onchange: (ev) => { ui.marginAck = ev.target.checked; } }),
       el("span", { class: "small" }, "I understand that one lost device stops all payments "
         + "until I restore its backup file.")),
-    el("button", { class: "btn sm", type: "button", onclick: reset }, "Use recommended 2 of 3"));
+    globalThis.zigsFileSetup ? null : el("button", { class: "btn sm", type: "button", onclick: reset }, "Use recommended 2 of 3"));
 }
 
 export function endCreate() {

@@ -43,6 +43,7 @@ import "./recovery-check-model.js";
 import "./business-auth.js";
 import "./tor-business-read.js";
 import "./tor-transport.js";
+import "./tor-setup-policy.js";
 import "./business-client.js";
 import "./business-store.js";
 
@@ -152,10 +153,12 @@ import "./app-wallet.js";
 import "./app-send.js";
 import { loadEngine } from "./app-engine.js";
 import { lockedVault } from "./app-keystore.js";
-import { adoptInviteKey } from "./app-links.js";
+import { adoptInviteKey, prepareFileInvite } from "./app-links.js";
 import { startUp } from "./app-account.js";
-import { draw, render } from "./app-loop.js";
+import { draw, render, showOffline } from "./app-loop.js";
 
+showOffline();
+if (globalThis.zigsFileSetup) await prepareFileInvite();
 adoptInviteKey();
 draw();   // the first paint does not wait for the engine
 loadEngine().then(() => lockedVault ? render() : startUp());

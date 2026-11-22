@@ -191,7 +191,7 @@ function openGroup(c, gid, base) {
   Object.assign(c, { gid, base });
   if (cluster === "mainnet") {
     Object.assign(c, { wallet: privateWallet(c.W), rpcUrl: null });
-    mainnetUrl(c);
+    if (!c.setupOnly) mainnetUrl(c);
   }
   for (const name of COLLECTIONS) {
     const onDocs = (snap) => {
@@ -203,19 +203,35 @@ function openGroup(c, gid, base) {
     const onError = (e) => c.host.log("subscription error on " + name + ": " + e.code);
     c.unsubs.push(c.host.sdb.collection(base + "/" + name).onSnapshot(onDocs, onError));
   }
-  watchSessions(c, gid, base);
+  if (!c.setupOnly) watchSessions(c, gid, base);
 }
 
 /** Loads the wasm and returns the controller of the Solana part. */
-export async function attach(host) {
-  const devnetUrl = await fetchRpcUrl("devnet");
+export async function attach(host, { setupOnly = false } = {}) {
+  const devnetUrl = setupOnly || globalThis.zigsPrivateSession ? null : await fetchRpcUrl("devnet");
   const W = await import("./wasm/sol_wasm.js");
   await W.default();
-  const c = { host, W, devnetUrl, rpcUrl: devnetUrl, worker: null, inited: null, ...blank() };
+  const c = { host, W, setupOnly, devnetUrl, rpcUrl: devnetUrl, worker: null,
+    inited: null, ...blank() };
   c.refresh = () => refresh(c);
   // A hidden tab runs no sync, and the page only redraws when the tab shows again: a pass of the
   // reactor runs the retry or the first sync that came due meanwhile.
   globalThis.document?.addEventListener("visibilitychange", () => host.refilter());
+  if (setupOnly) {
+    const status = () => host.el("p", { class: "small" },
+      "Mainnet wallet setup over Tor. Keep each device open until both keys are ready.");
+    return {
+      ctl: c, open: (gid, base) => openGroup(c, gid, base), close: () => teardown(c),
+      add: () => addSolana(c), observe() {}, view: status, details: status,
+      restore: (b, encrypted) => restoreSolana(c, b, encrypted),
+      react() {
+        if (!c.gid || c.gid !== host.state.gid) return;
+        refresh(c);
+        reactCeremony(c);
+        reactAborts(c);
+      },
+    };
+  }
   const actions = {
     historyPage(page) {
       c.sessionPage = proposalPage(c.sessions, page).page;

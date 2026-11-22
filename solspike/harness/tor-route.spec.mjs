@@ -29,12 +29,14 @@ try {
   p.on("pageerror", () => diagnostics.push("runtime"));
   await p.setViewportSize({ width: 320, height: 568 });
   await p.goto(origin + "/#request/synthetic");
-  await b("Check Tor route").waitFor();
+  await b("Private via Tor").waitFor();
+  assert.equal(await p.locator(".connection-picker button").count(),2);
   assert.ok(await p.locator(".connection-picker").evaluate((node) => {
     const r = node.getBoundingClientRect();
     return r.top >= 0 && r.bottom <= innerHeight && node.scrollHeight <= node.clientHeight + 1;
   }));
-  await b("Check Tor route").click(); await b("Connect and check").click();
+  await p.goto(origin + "/?reader#tor-check");
+  await b("Connect and check").click();
   const frame = p.frameLocator('iframe[sandbox="allow-scripts"]');
   await frame.locator("script[src*=tor-check]").waitFor({ state: "attached" });
   assert.ok(await frame.locator("body").evaluate(() => {
@@ -65,12 +67,11 @@ try {
   } else {
     await b("Cancel check").click();
     assert.equal(await p.locator("iframe").count(), 0);
-    await b("Check Tor route").click(); await b("Connect and check").click();
-    await p.keyboard.press("Escape"); await b("Use browser connection").waitFor();
+    await p.goto(origin + "/?retry#tor-check"); await b("Connect and check").click();
+    await p.keyboard.press("Escape"); await b("Public connection").waitFor();
     const walletPath = /^(\/api\/|\/ws$|\/lwd\/|\/sol\/|\/shim\.js$|\/app\.js$)/;
     assert.ok(!paths.some((path) => walletPath.test(path)));
-    await b("Use browser connection").click(); await b("Back").click();
-    await b("Use browser connection").click(); await b("Open wallet").click();
+    await b("Public connection").click();
     await p.waitForFunction(() => document.title === "Fixture wallet started");
     assert.ok(paths.includes("/app.js"));
   }

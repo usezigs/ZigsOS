@@ -71,8 +71,16 @@ export async function ceremonyNext(page, name) {
   await page.getByRole("dialog").getByRole("button", { name, exact: true }).click();
 }
 
+async function setRule(page,n) {
+  for (const [field, value] of [["#g-n", String(n)], ["#g-t", "2"]]) {
+    const input = page.locator(field);
+    if (await input.isEditable()) await input.fill(value);
+    else assert.equal(await input.inputValue(), value);
+  }
+}
+
 export async function createCeremonyWallet(page, n, protectedBrowser = false,
-  { zcashOnly = false } = {}) {
+  { zcashOnly = false, network = "testnet" } = {}) {
   if (protectedBrowser) {
     await protectCeremonyPage(page); await ceremonyNext(page, "Continue to approval rule");
   } else {
@@ -80,12 +88,12 @@ export async function createCeremonyWallet(page, n, protectedBrowser = false,
     await ceremonyButton(page, "Skip for now").click();
     await ceremonyButton(page, "Continue without protection").click();
   }
-  await page.locator("#g-n").fill(String(n)); await page.locator("#g-t").fill("2");
+  await setRule(page, n);
   if (n === 2) await page.locator("#g-margin-ack").check();
   await ceremonyNext(page, "Use this arrangement");
   await page.locator("#g-name").fill("Disposable QA wallet");
   await page.locator("#my-name").fill("QA device 1");
-  await page.locator("#g-net-testnet").check(); await ceremonyNext(page, "Continue");
+  await page.locator("#g-net-" + network).check(); await ceremonyNext(page, "Continue");
   if (zcashOnly) assert.equal(await page.locator("#g-sol").count(), 0);
   else await page.locator("#g-sol").evaluate((n) => { if (n.checked) n.click(); });
   await ceremonyNext(page, "Create wallet");

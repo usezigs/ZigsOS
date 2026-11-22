@@ -6,7 +6,7 @@ import { changeRecipient, checkedRecipient, emptyRecipients, readRecipients } fr
 import { log, showBanner } from "./app-state.js";
 import { exclusive, holds, isObj, S, said, withTimeout } from "./app-kit.js";
 import { Z } from "./app-engine.js";
-import { adoptInviteKey } from "./app-links.js";
+import { adoptInviteKey, prepareFileInvite } from "./app-links.js";
 import { boot } from "./app-groups.js";
 import {
   adoptPersonal, dropDeviceCopy, followAccount, personal, personalDamaged, takeDeviceAccount,
@@ -432,6 +432,7 @@ export async function unlockVault() {
   const saved = migrated ? localStorage.getItem("zf-vault") : null;
   const checked = saved && await openVault(key, parseVault(saved)).catch(() => null);
   if (reread && checked && bookMatches(checked)) await finishUnlockedProtection(checked, saved);
+  if (globalThis.zigsFileSetup) await prepareFileInvite();
   adoptInviteKey();   // an invite link opened while locked waits in the fragment
   boot();
 }

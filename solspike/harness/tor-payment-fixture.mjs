@@ -27,16 +27,18 @@ function takeVar(input, cursor) {
   } while (b & 128);
   return n;
 }
+const services = { main: "https://zcash-mainnet.chainsafe.dev",
+  test: "https://zcash-testnet.chainsafe.dev" };
 export class WalletTestChain {
   tip = 4500000;
   sends = 0;
-  response(url, body) {
-    assert.equal(new URL(url).origin, "https://zcash-testnet.chainsafe.dev");
+  response(url, body, network = "test") {
+    assert.equal(new URL(url).origin, services[network]);
     const payload = body.slice(5);
     if (url.endsWith("/GetLatestBlock")) return grpc([uint(1, this.tip)]);
     if (url.endsWith("/GetTreeState")) {
       const h = takeVar(payload, { pos: 1 });
-      return grpc([[...bytes(1, Buffer.from("test")), ...uint(2, h),
+      return grpc([[...bytes(1, Buffer.from(network)), ...uint(2, h),
         ...bytes(3, Buffer.from(hash(h).reverse().toString("hex")))]]);
     }
     if (url.endsWith("/GetBlockRange")) {

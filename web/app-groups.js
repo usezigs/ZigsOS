@@ -104,7 +104,7 @@ function wrapStore(raw) {
 }
 
 export async function boot() {
-  startAccount();   // the account needs no group server
+  if (!globalThis.zigsFileSetup) startAccount();   // the account needs no group server
   const [dbNs, userNs, dlNs] = await Promise.all([zigs.use("db"), zigs.use("user"), zigs.use("downloads")]);
   db = dbNs; user = userNs; downloads = dlNs;
   if (db) sdb = wrapStore(db);
@@ -123,7 +123,7 @@ export async function boot() {
     state.groups = snap.docs.filter((d) => gkeys[d.id]).map((d) => cleanGroup(d.id, d.data()))
       .sort((a, b) => finite(b.createdAt) - finite(a.createdAt));
     watchInbox();
-    syncRooms();
+    if (!globalThis.zigsFileSetup) syncRooms();
     if (state.gid && !state.g) openGroup(state.gid);
     refilter();
   }, (e) => showBanner("bad", "Lost connection to the group server (" + e.code + "). Reload."));
@@ -143,7 +143,7 @@ export function cleanGroup(id, d) {
     ...d, id, name: typeof d.name === "string" ? d.name : "Wallet", unreadable: !validWallet(d),
     ...pinNetwork(id, d),
   };
-  if (globalThis.zigsTorWallet && g.network !== "testnet") return { ...g, unreadable: true };
+  if (globalThis.zigsTorWallet && g.network !== globalThis.zigsTorWallet.network) return { ...g, unreadable: true };
   if (!signedMode(id)) return g;
   const shape = trustShape(signPins, id, g);
   if (shape.fresh) saveMerged("zf-signpins", signPins, oldest);

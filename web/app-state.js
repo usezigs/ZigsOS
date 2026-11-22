@@ -48,7 +48,7 @@ export function log(msg) { state.log.unshift(new Date().toLocaleTimeString() + "
 // View state that only this browser cares about.
 export const ui = {
   forget: false, tab: "overview", send: false, pay: null, payKey: 0, listError: "", after: null,
-  create: false, receive: false, move: false, net: "testnet", notify: false,
+  create: false, receive: false, move: false, net: globalThis.zigsTorWallet?.network || "testnet", notify: false,
   createStep: 0, createDraft: null, marginAck: false,
   walletPlanKind: "individual", businessName: "",
   newChat: false, leave: false, backup: null, restore: null, menu: false,
@@ -60,8 +60,8 @@ export const ui = {
 // A create dialog opens at its first step, with no values kept from an earlier one. A network
 // choice is reset when the dialog closes.
 export function resetCreate() {
-  ui.createStep = 0; ui.createDraft = null; ui.marginAck = false; ui.sol = undefined;
-  ui.createError = null; ui.net = "testnet";
+  ui.createStep = 0; ui.createDraft = globalThis.zigsFileSetup ? { n: 2, t: 2 } : null; ui.marginAck = false; ui.sol = undefined;
+  ui.createError = null; ui.net = globalThis.zigsTorWallet?.network || "testnet";
   ui.walletPlanKind = "individual"; ui.planTypeChosen = false; ui.planReviewDone = false;
 }
 export const openCreate = () => { resetCreate(); ui.create = true; };

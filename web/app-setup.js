@@ -1,3 +1,4 @@
+import { mainnetSetup } from "./tor-setup-policy.js";
 // The setup page: join, invite, safety and progress.
 import { numberClash, usesV2 } from "./util.js";
 import { showBanner, state, ui } from "./app-state.js";
@@ -84,7 +85,7 @@ function setupDeviceStatus(f, phase = "connect", joining = false) {
       el("div", {}, el("span", { class: "label" }, "Shared wallet"),
         el("h3", {}, state.g.name), el("p", { class: "small muted" },
           "Any " + state.g.t + " of " + f.n + " devices · Zcash " + (state.g.network || "testnet")
-            + (f.solWanted ? " · Solana Devnet" : "")))),
+            + (f.solWanted ? (state.g.network === "mainnet" ? " · Solana mainnet" : " · Solana Devnet") : "")))),
     !known || waiting.length ? el("p", { class: "setup-waiting-label small muted" },
       !known ? "Reading device records…" : "Waiting for " + waiting.map((i) =>
         "Device " + i + (state.seats[i]?.name ? " (" + state.seats[i].name + ")" : "")).join(", ")) : null,
@@ -258,10 +259,10 @@ function guidedPrepare(f) {
     el("details", { class: "setup-context" }, el("summary", {}, "How wallet preparation works"),
       securityExplanation("prepare"), walletDiagram("prepare")),
     f.solWanted ? el("details", { class: "small muted" }, el("summary", {}, "Solana service and privacy details"),
-      el("p", {}, SOL_DISCLOSURE)) : null,
+      el("p", {}, privatePlanned() ? (privateDisclosure() || []).join(" ") : SOL_DISCLOSURE)) : null,
     unavailable ? el("p", { class: "small muted" }, "Keep this wallet and its existing keys. Retry when the service is available; do not recreate the wallet or reset its keys.") : null,
     unavailable ? el("button", { class: "btn", type: "button", onclick: () => location.reload() }, "Reload to retry connection") : null,
-    continueWithZcash(f),
+    mainnetSetup() ? null : continueWithZcash(f),
     guidedSolConsent(f),
     earlyZcashBackups(f),
     el("p", { class: "small muted" }, "No fee funding is required to finish initial preparation. A public SOL fee address needs funds only when this device first performs a paid Solana operation."),
@@ -296,8 +297,8 @@ function guidedSolConsent(f) {
     "Waiting for " + seatLabel(1) + " to review the Solana service disclosure and start its existing setup.");
   const off = offOf({ pending: state.pending }, "why-guided-sol");
   return el("section", { class: "surface-quiet guided-sol-consent" },
-    el("h3", {}, "Prepare Solana Devnet in this wallet"),
-    el("p", { class: "small" }, SOL_DISCLOSURE),
+    el("h3", {}, privatePlanned() ? "Prepare private Solana on mainnet" : "Prepare Solana Devnet in this wallet"),
+    el("p", { class: "small" }, privatePlanned() ? (privateDisclosure() || []).join(" ") : SOL_DISCLOSURE),
     el("p", { class: "small muted" }, "Your Zcash setup is saved. This action uses the existing Solana setup checks and keeps your wallet keys. No public fee funding is needed during preparation."),
     el("button", { class: "btn primary", type: "button", ...off.attrs,
       disabled: !!off.attrs.disabled || !!solLoading && !sol,
@@ -390,6 +391,9 @@ function finishSetupPresentation(zcashOnly = false) {
 }
 
 function overviewAfterSetup(f) {
+  if (mainnetSetup()) return el("button", { class: "btn primary", type: "button", disabled: !f.protocolReady,
+    onclick: guideAct(() => { completeGuided(state.gid); openGroup(null); }) }, "Finish setup");
+
   return el("div", { class: "row-actions" },
     el("button", { class: "btn primary", type: "button", disabled: !f.protocolReady,
       onclick: guideAct(finishSetupPresentation) }, "Open Overview"));
@@ -602,7 +606,9 @@ const OPEN_HERE = "Is this page in the browser of a chat app or in a private win
 const BOTH_OPEN = "Every device keeps this wallet open until the Zcash and the Solana parts are "
   + "ready.";
 const bothParts = () => solPlanned() && !solError;
-export const joinText = () => solPlanned()
+export const joinText = () => privatePlanned()
+  ? "Join this shared Zcash and private Solana mainnet wallet. Each device creates its own shares and verifies the same wallet. " + BOTH_OPEN
+  : solPlanned()
   ? "Zigs is a shared wallet for Zcash testnet and Solana Devnet. The Zcash part is shielded. Any "
     + state.g.t
     + " of the " + state.g.n + " devices approve each payment. Join to add this device to it. "
@@ -670,16 +676,18 @@ function joinCard(seat, compact = false) {
 
 // The message carries the link, so it is as secret as the link.
 export const inviteMessage = (link) => "I made a shared wallet \"" + state.g.name + "\" on Zigs, a "
-  + (solPlanned() ? "shared wallet for Zcash testnet and Solana Devnet"
+  + (privatePlanned() ? "shared wallet for shielded Zcash and private Solana on mainnet"
+    : solPlanned() ? "shared wallet for Zcash testnet and Solana Devnet"
     : "private shared wallet for shielded Zcash")
   + ". It has " + state.g.n + " devices. Any " + state.g.t + " of them must approve each "
   + "payment. Your device will be one of them."
-  + (netName(state.g) === "mainnet" ? "\nThis is a mainnet wallet, so every device must use the "
+  + (globalThis.zigsFileSetup ? "\nOpen this invitation, then import the encrypted setup file from device 1." : mainnetSetup() ? "\nChoose Connect this device to verify your own Tor route."
+    : netName(state.g) === "mainnet" ? "\nThis is a mainnet wallet, so every device must use the "
     + "web app for now." : "")
   + "\n\n1. Open this link on your phone or computer: " + link + "\n" + BROWSER_NOTE
   + "\n2. Protect this browser with a passkey (recommended), or choose Skip for now and confirm "
   + "the warning. Then tap \"Join as device\".\n3. Keep the page open until the "
-  + (solPlanned() ? "Zcash and the Solana parts are" : "wallet is") + " ready.\n\nThis link is a "
+  + (solPlanned() || privatePlanned() ? "Zcash and the Solana parts are" : "wallet is") + " ready.\n\nThis link is a "
   + "secret. Do not post it in a public place. About Zigs: https://zigs.app";
 
 function inviteCard(openCount, guided = false) {

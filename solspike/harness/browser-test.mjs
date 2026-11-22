@@ -8,11 +8,11 @@ const engines = createRequire(new URL("../../web/package.json", import.meta.url)
 export const browserName = process.env.ZIGS_BROWSER || "chromium";
 if (!["chromium", "webkit"].includes(browserName)) throw new Error("Unknown ZIGS_BROWSER");
 
-export function launchTestBrowser() {
+export function launchTestBrowser(engine = browserName) {
   const chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-  const executablePath = browserName === "webkit" ? process.env.WEBKIT_EXECUTABLE
+  const executablePath = engine === "webkit" ? process.env.WEBKIT_EXECUTABLE
     : process.env.CHROME_EXECUTABLE || (!process.env.CI && existsSync(chrome) ? chrome : undefined);
-  return engines[browserName].launch({ headless: true, executablePath });
+  return engines[engine].launch({ headless: true, executablePath });
 }
 
 export function browserOutput(name, override) {
@@ -23,6 +23,5 @@ export function browserOutput(name, override) {
 }
 
 export async function openBrowserWallet(page) {
-  await page.getByRole("button", { name: "Use browser connection", exact: true }).click();
-  await page.getByRole("button", { name: "Open wallet", exact: true }).click();
+  await page.getByRole("button", { name: "Public connection", exact: true }).click();
 }

@@ -1,23 +1,11 @@
-// Command schema and redaction of the Solana Worker. This file has no import, so Node tests load
-// it as it is. The Worker gets the role secrets (the viewing key and the nullifier secrets of the
-// group key and of the PDA identity) and nothing else (ZOLANA.md 3.3): a field outside its schema
-// is refused by name, so a FROST share, solSeed or a nonce cannot reach it.
+// The Solana Worker accepts the role secrets needed for its cluster and rejects extra fields.
+// A FROST share, signing nonce or seed cannot pass its command schema.
+
+import { CLUSTERS } from "./clusters.js";
+export { CLUSTERS };
 
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
-/** Per cluster: the Helius host, the genesis hash and the approvals program of the pool wallet. */
-export const CLUSTERS = {
-  devnet: {
-    host: "devnet.helius-rpc.com",
-    genesis: "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG",
-    program: "5PHZEHBMaYbFL9SFmMyP8kUayh3TFEyq2dvEYY3UGjkL",
-  },
-  mainnet: {
-    host: "mainnet.helius-rpc.com",
-    genesis: "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-    program: "9mE7WUJHK6dQwzK6AP6wf1eyPmePULZrGeRbXqke2ukq",
-  },
-};
 const HOSTS = new Set(Object.values(CLUSTERS).map((row) => row.host));
 
 let loopbackAllowed = false;

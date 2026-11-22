@@ -10,7 +10,7 @@ import { agreement } from "./ceremony.js";
 import { CLUSTER, base58 } from "./docs.js";
 import { EXECUTE_TRIES, endsAt } from "./execute.js";
 import { feeMismatch, feeOf, mismatchText } from "./fee.js";
-import { readySeat } from "./gate.js";
+import { privateApprover, readySeat } from "./gate.js";
 import {
   BASE_FEE,
   EXECUTE_FEE,
@@ -1012,6 +1012,9 @@ function rentCard(c, act) {
 
 /** The cards of a ready wallet: fund, Add SOL, the move of the beta funds, pay, the sessions. */
 export function payCards(c, act, actions) {
+  if (privateApprover(c))
+    return [c.host.el("p", { class: "small" }, "Device 1 starts payments and deposits."),
+      sessionList(c, act, actions), switchCard(c, act, actions)].filter(Boolean);
   return [
     addSolCard(c, act, actions),
     moveCard(c, act, actions),

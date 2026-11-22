@@ -45,6 +45,14 @@ const PUBLIC_LOCAL = PUBLIC_TEXT.replace(
     "the secret that links each spend to its notes.",
 );
 
+function exposureText(c) {
+  if (globalThis.zigsPrivateSession)
+    return "Helius sees the Tor exit and can link requests to the provider key. " +
+      "Deposits and withdrawals reveal addresses and amounts. Shielded payments hide the amount " +
+      "and show the payee owner key. Spending proofs are generated on your device.";
+  return provesLocally(c) ? PUBLIC_LOCAL : PUBLIC_TEXT;
+}
+
 const STATUS_TEXT = {
   unavailable: "This wallet cannot get a Solana part.",
   "not started": "The Solana part has not started.",
@@ -358,7 +366,7 @@ function securityDetails(c, ready) {
     el("dl", { class: "kv" }, el("dt", {}, "Privacy on " + solanaOf(c)),
       el("dd", {}, privacyNotice(el, ready ? "partial" : "unknown",
         ready ? "Amount hidden · payee public" : "Privacy unknown",
-        provesLocally(c) ? PUBLIC_LOCAL : PUBLIC_TEXT, { "data-sol": "public-text" })),
+        exposureText(c), { "data-sol": "public-text" })),
       ...(ready ? custodyRows(c) : [])),
     el("p", { class: "small" }, SOL_EXPOSURE.replace("Solana Devnet", solanaOf(c))));
 }
@@ -382,7 +390,7 @@ export function solDetailsView(c, act, actions, surface) {
 
 function detailDestination(c, act, actions, surface, title) {
   const { el, openSolDetails } = c.host;
-  return openSolDetails
+  return openSolDetails && !globalThis.zigsPrivateSession
     ? el("button", { class: "btn ghost sm", type: "button", "data-sol": "open-" + surface,
       onclick: () => openSolDetails(surface) }, title)
     : el("details", {}, el("summary", {}, title), solDetailsView(c, act, actions, surface));
@@ -488,15 +496,24 @@ function readyCards(c, act, actions, ag) {
   if (ag.state !== "agree" || stopOf(c)) return [];
   const share = c.host.localSeats().some((i) => holdsShare(solOf(c.host, c.gid, i)));
   const { el } = c.host;
-  const tools = share ? el("details", { class: "sol-payment-tools", "data-key":
-    "sol-tools-" + (c.host.solanaAction?.() ?? "receive"),
-    open: c.host.solanaAction?.() === "send" },
-    el("summary", {}, "Send and add SOL"), el("div", { class: "sol-detail-body" },
-      syncCard(c, act, actions), ...payCards(c, act, actions))) : null;
+  if (globalThis.zigsPrivateSession && !globalThis.zigsPrivateSession.payments)
+    return [keyBlock(c, ag.done), syncCard(c, act, actions),
+    el("p", { class: "small muted" }, "Solana is read-only in this Tor session. ",
+      "You can check balances and history. Transfers and deposits are unavailable.")];
+  const tools = share ? paymentTools(c,act,actions) : null;
   return [keyBlock(c, ag.done), tools,
     el("div", { class: "row-actions sol-detail-links" },
       detailDestination(c, act, actions, "settings", "Solana settings"),
       detailDestination(c, act, actions, "security", "Security & privacy"))];
+}
+
+function paymentTools(c,act,actions) {
+  const {el} = c.host;
+  return el("details", { class: "sol-payment-tools", "data-key":
+    "sol-tools-" + (c.host.solanaAction?.() ?? "receive"),
+    open: c.host.solanaAction?.() === "send" },
+    el("summary", {}, "Send and add SOL"), el("div", { class: "sol-detail-body" },
+      syncCard(c, act, actions), ...payCards(c, act, actions)));
 }
 
 function heading(c, status) {
@@ -505,7 +522,7 @@ function heading(c, status) {
   if (status === "ready") return [marker];
   return [el("div", { class: "card-head" }, el("span", { class: "badge plain" }, solanaOf(c))),
     el("p", { class: "small" }, marker, STATUS_TEXT[status]),
-    privacyNotice(el, "unknown", "Privacy unknown", provesLocally(c) ? PUBLIC_LOCAL : PUBLIC_TEXT,
+    privacyNotice(el, "unknown", "Privacy unknown", exposureText(c),
       { "data-sol": "public-text" })];
 }
 

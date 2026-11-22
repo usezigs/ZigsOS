@@ -869,7 +869,13 @@ wallet with a Solana part (the Devnet pool on testnet, the plain account on main
 host, Helius. A full session in Tor Browser has not been
 tested yet.
 
-On a deployment with a pinned gateway, **Check Tor route** opens an isolated reader. It
+At startup, **Private via Tor** opens the two-phone wallet through an isolated Tor client.
+The route display advances as the client checks the exit and wallet services. The site and
+gateway see the connecting IP. Public chain records and provider account identifiers
+remain visible to their respective observers. **Public connection** uses the browser’s
+existing network route.
+
+On a deployment with a pinned gateway, **Check Tor route** in connection diagnostics opens an isolated reader. It
 verifies a Tor exit, reads a Zcash testnet block height and looks up a public Solana devnet
 balance. The website and gateway can see the connecting IP. The Solana RPC sees the public
 address queried. Closing the reader ends the circuit. Opening the ordinary wallet requires

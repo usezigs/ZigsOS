@@ -1,5 +1,6 @@
 import { state, ui } from "./app-state.js";
 import { act, el } from "./app-dom.js";
+import { sculptedIcon } from "./icon-objects.js";
 import { sidebarIcon } from "./sidebar-icons.js";
 import { focusAfter, render } from "./app-loop.js";
 import { openGroup } from "./app-groups.js";
@@ -49,6 +50,52 @@ const locked = (label, tier, description, glyph = "lock") => el("div", { class: 
   title: description || `${tier} feature`, "data-plan-locked": tier },
   sidebarIcon(glyph), el("span", { class: "side-name" }, label,
     el("span", { class: "plan-tier" }, tier)), el("span", { class: "plan-lock", "aria-hidden": "true" }, sidebarIcon("lock")));
+const businessCopy = {
+  team: "Invite teammates and choose what each person can do.",
+  treasury: "Review balances and pending approvals across your assigned wallets.",
+  "business-recipients": "Review and approve shared payout destinations.",
+  payouts: "Prepare a batch of payments and track each payout.",
+  payroll: "Prepare pay runs and send them to your wallet’s signers for approval.",
+  expenses: "Review expense claims and reimburse approved expenses.",
+  accounting: "Export wallet records for reconciliation.",
+  support: "Send a support request with the wallet context you choose to share.",
+};
+const features = new Map([
+  ...BUSINESS_TOOLS.map(([key, label]) => ["feature-" + key,
+    { label, tier: "Business", description: businessCopy[key], glyph: glyphs[key] }]),
+  ...ENTERPRISE_TOOLS.map(([label, description]) => ["feature-" + label.toLowerCase().replaceAll(" ", "-"),
+    { label, tier: "Enterprise", description: description + ".", glyph: "lock" }]),
+]);
+
+function featureEntry(tab) {
+  const feature = features.get(tab);
+  if (!state.g || state.g.unreadable) return locked(feature.label, feature.tier, feature.description, feature.glyph);
+  const selected = ui.tab === tab;
+  return el("button", { class: "side-item plan-feature-link" + (selected ? " active" : ""),
+    type: "button", id: "tab-" + tab, "data-key": "tab-" + tab, "data-sidebar-nav": tab,
+    "aria-current": selected ? "page" : null, onclick: () => {
+      ui.tab = tab; focusAfter("panel-" + tab, true); render();
+    } }, sidebarIcon(feature.glyph), el("span", { class: "side-name" }, feature.label,
+      el("span", { class: "plan-tier" }, feature.tier)));
+}
+
+export function planFeatureView() {
+  const feature = features.get(ui.tab);
+  if (!feature || !state.g || state.g.unreadable) return null;
+  const business = feature.tier === "Business", trigger = "feature-upgrade";
+  return el("section", { class: "page plan-feature-page" },
+    el("div", { class: "plan-feature-intro" },
+      sculptedIcon(business ? "wallet" : "lock"),
+      el("h1", { "data-key": "panel-" + ui.tab, tabindex: "-1" }, feature.label),
+      el("p", {}, feature.description)),
+    el("div", { class: "plan-feature-access" },
+      el("p", {}, "This is ", business ? "a Business" : "an Enterprise", " wallet feature."),
+      business ? el("button", { class: "btn primary", type: "button", "data-key": trigger,
+        onclick: () => openPlanUpgrade(trigger) }, "Upgrade to Business")
+        : el("a", { class: "btn primary", href: "mailto:contact@zigs.app?subject="
+          + encodeURIComponent("Zigs Enterprise enquiry — " + feature.label) }, "Contact sales")));
+}
+
 const group = (id, title, children) => el("div", { class: "side-section", role: "group", "aria-labelledby": "nav-group-" + id },
   el("h2", { class: "side-section-label", id: "nav-group-" + id }, title), el("div", { class: "side-section-items" }, children));
 export function businessNavigation() {
@@ -60,10 +107,11 @@ export function businessNavigation() {
       onclick: () => openBusinessTab(tab) }, sidebarIcon(glyphs[tab]),
     el("span", { class: "side-name" }, label))
       : locked(label, "Permission required", "Ask a business admin to review your wallet duties.", glyphs[tab])
-    : locked(label, "Business", null, glyphs[tab]))),
+    : featureEntry("feature-" + tab))),
   !business ? el("button", { class: "btn plan-upgrade-action", type: "button", id: "wallet-plan-upgrade",
     "data-key": "wallet-plan-upgrade",
     disabled: !state.g, onclick: () => openPlanUpgrade("wallet-plan-upgrade") }, "Upgrade to Business wallet") : null,
-  group("enterprise", "Enterprise", ENTERPRISE_TOOLS.map(([label, description]) => locked(label, "Enterprise", description))),
+  group("enterprise", "Enterprise", [...features].filter(([, feature]) => feature.tier === "Enterprise")
+    .map(([tab]) => featureEntry(tab))),
   !snapshot && !state.g ? el("button", { class: "btn ghost sm", type: "button", onclick: act(loadKnownBusinesses) }, "Load protected businesses") : null].filter(Boolean);
 }

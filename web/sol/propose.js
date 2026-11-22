@@ -17,7 +17,7 @@ import { agreement } from "./ceremony.js";
 import { base58, keyOfBase58 } from "./docs.js";
 import { poorText } from "./execute.js";
 import { readyFee } from "./fee.js";
-import { payerSeat, settledBlock } from "./gate.js";
+import { privateApprover, payerSeat, settledBlock } from "./gate.js";
 import { poolNote } from "./localprove.js";
 import {
   bytesOf,
@@ -370,6 +370,8 @@ function checkBusinessWallet(c, kind, business) {
  */
 export async function propose(c, kind, args = {}, business) {
   const assertWallet = () => {
+    if (privateApprover(c))
+      throw new Error("Device 1 proposes payments. Both devices approve them.");
     if (business) checkBusinessWallet(c, kind, business);
   };
   assertWallet();

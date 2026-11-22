@@ -774,8 +774,8 @@ try {
   press(group, 'Privacy & Network');
   assert.equal(settings.hasNetworkPrivacy(), true, 'Settings opens the Privacy & Network panel');
   const panel = text(settings.networkPrivacyPanel());
-  assert.match(panel, /Read-only test networks/,
-    'the panel labels the bounded read-only route');
+  assert.match(panel, /Private connection · Tor/, 'the panel describes private wallet routing');
+  assert.match(text(labs), /Check Tor route/, 'the separate reader lives in diagnostics');
   assert.doesNotMatch(panel, /\/\?demo=privacy|design preview/i,
     'the panel has no dead preview link');
   assert.doesNotMatch(panel, /Open the Tor demo/, 'the privacy panel contains no demo step');

@@ -104,3 +104,88 @@ export async function testRelay(client, signal, origin, operation, previous) {
   if (data.pulse !== "empty" && !/^[a-f0-9]{32}$/.test(data.pulse)) throw new Error("Unexpected relay response");
   return data.pulse;
 }
+
+// LightdInfo.chainName is protobuf field 4. Parse the one unary gRPC-web message and
+// its status, skipping other length-delimited and integer fields in LightdInfo.
+function mainnetLightd(bytes, status) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (bytes.length < 5 || bytes[0] !== 0) return false;
+  const end = 5 + view.getUint32(1);
+  if (end > bytes.length || (status !== null && status !== "0")) return false;
+  if (end === bytes.length) { if (status !== "0") return false; }
+  else {
+    if (end + 5 > bytes.length || bytes[end] !== 128 || end + 5 + view.getUint32(end + 1) !== bytes.length) return false;
+    const trailers = new TextDecoder().decode(bytes.subarray(end + 5)).split("\r\n");
+    const codes = trailers.filter(row => /^grpc-status:/i.test(row));
+    if (codes.length !== 1 || !/^grpc-status:\s*0\s*$/i.test(codes[0])) return false;
+  }
+  let pos = 5, name;
+  function integer() {
+    let value = 0;
+    for (let shift = 0; shift <= 49 && pos < end; shift += 7) {
+      const b = bytes[pos++]; value += (b & 127) * 2 ** shift;
+      if (b < 128 && Number.isSafeInteger(value)) return value;
+    }
+    throw new Error("Invalid network response");
+  }
+  while (pos < end) {
+    const tag = integer();
+    if (tag === 0) return false;
+    if (tag % 8 === 0) { integer(); continue; }
+    if (tag % 8 !== 2) return false;
+    const length = integer();
+    if (length > end - pos) return false;
+    if (tag === 34) {
+      if (name !== undefined) return false;
+      name = new TextDecoder().decode(bytes.subarray(pos, pos + length));
+    }
+    pos += length;
+  }
+  return name === "main";
+}
+
+export async function verifyMainnetSetup(client, signal, origin, ticket, checking = () => {}) {
+  checking("relay");
+  if (new URL(origin).protocol !== "https:" || !/^\d{1,12}\.[A-Za-z0-9_-]{43}$/.test(ticket || "")) {
+    throw new Error("An authenticated HTTPS relay is required");
+  }
+  const opts = { signal, redirect: "error" };
+  const relay = await readJson(await client.fetch(origin + "/api/tor-wallet/ready", {
+    ...opts, headers: { "x-zigs-wallet": "1", "x-zigs-relay-ticket": ticket },
+  }));
+  if (relay.network !== "mainnet" || relay.setup !== true) throw new Error("Mainnet relay unavailable");
+  checking("zcash");
+  await verifyZcashMainnet(client, signal);
+  checking("solana");
+  await verifySolanaMainnet(client, signal);
+}
+export async function verifyZcashMainnet(client, signal) {
+  const opts = { signal, redirect: "error" };
+  const info = await client.fetch("https://zcash-mainnet.chainsafe.dev/cash.z.wallet.sdk.rpc.CompactTxStreamer/GetLightdInfo", {
+    ...opts, method: "POST", headers: { "content-type": "application/grpc-web+proto", "x-grpc-web": "1" },
+    body: new Uint8Array(5),
+  });
+  if (!/^application\/grpc-web(?:\+proto)?(?:;|$)/i.test(info.headers.get("content-type") || "")
+    || !mainnetLightd(await readBytes(info, 8192), info.headers.get("grpc-status"))) throw new Error("Zcash mainnet unverified");
+}
+
+async function verifySolanaMainnet(client, signal) {
+  const endpoints = ["https://api.mainnet-beta.solana.com", "https://solana-rpc.publicnode.com"];
+  for (const endpoint of endpoints) {
+    signal?.throwIfAborted();
+    const timeout = AbortSignal.timeout(15000);
+    let reply;
+    try {
+      reply = await readJson(await client.fetch(endpoint, {
+        method: "POST", headers: { "content-type": "application/json" }, redirect: "error",
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getGenesisHash" }),
+      }));
+    } catch { continue; }
+    if (reply?.error && reply.result === undefined) continue;
+    if (reply?.jsonrpc !== "2.0" || reply.id !== 1 || reply.error ||
+      reply.result !== "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d") throw new Error("Solana mainnet unverified");
+    return;
+  }
+  throw new Error("Solana mainnet unavailable");
+}

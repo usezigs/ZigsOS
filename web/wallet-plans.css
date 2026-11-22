@@ -30,6 +30,14 @@
 .plan-tier { display: block; font-size: 11px; line-height: 16px; color: var(--muted); }
 .plan-locked .plan-lock { width: 14px; height: 14px; flex: none; }
 .plan-locked .plan-lock .symbol { width: 14px; height: 14px; }
+.plan-feature-link .side-name { white-space: normal; }
+.plan-feature-page { max-width: 680px; }
+.plan-feature-intro { display: grid; justify-items: start; gap: var(--space-3); }
+.plan-feature-intro .icon-object { width: 54px; height: 54px; }
+.plan-feature-intro h1,.plan-feature-page p { margin: 0; }
+.plan-feature-intro p { color: var(--muted); max-width: 52ch; }
+.plan-feature-access { display: grid; justify-items: start; gap: var(--space-3);
+  margin-top: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--line); }
 .plan-upgrade-action { margin: 8px 12px 12px; min-height: 44px; white-space: normal; text-align: left; }
 .wallet-plan-dialog { max-width: 760px; }
 .wallet-plan-dialog .dialog-form { display: grid; gap: 20px; }

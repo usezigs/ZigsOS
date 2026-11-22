@@ -2,7 +2,7 @@
 // pushes every change of that group to its connected members over a WebSocket.
 import { DurableObject } from "cloudflare:workers";
 import { gate, relayTicket, withCookie } from "./gate.js";
-import { torRelay, torRelayEnabled } from "./tor-relay.js";
+import { setupPath, torRelay, torRelayEnabled } from "./tor-relay.js";
 import { planSwapConfigured, nearQuote, nearStatus, nearSwap, nearSwapSolGroup, nearSwapZec } from "./near.js";
 import { portfolioPrices } from "./portfolio.js";
 import { bindWalletAssignment, plansRoute, PlansService } from "./plans.js";
@@ -163,6 +163,12 @@ const plainServes = (path) => PLAIN_FILE.test(path) || PLAIN_SOL_FILES.has(path)
 // Every file but the page.
 async function assets(req, env, url) {
   if (!isSolPath(url)) return env.ASSETS.fetch(req);
+  if (mainnetSetupEnabled(env)) {
+    // Local ceremony modules and WASM only. RPC configuration and network workers stay closed.
+    if (!/^\/sol\/(?:[a-z][a-z0-9-]*\.js|wasm\/sol_wasm(?:\.js|_bg\.wasm))$/.test(url.pathname)
+      || url.pathname.includes("worker")) return new Response(null, { status: 404 });
+    return solResponse(await env.ASSETS.fetch(req), "default-src 'none'");
+  }
   if (url.pathname === SOL_CONFIG_MAINNET) return solMainnetConfig(req, env);
   if (url.pathname === SOL_WORKER_MAINNET) return poolMainnetWorker(req, env, url);
   const plainOnly = env.SOL !== "1" && env.SOL_MAINNET === "1";
@@ -540,7 +546,15 @@ async function groupSocket(req, env, url) {
 const NEAR_POSTS = new Map([["/near/quote", nearQuote], ["/near/swap", nearSwap],
   ["/near/swap-sol-group", nearSwapSolGroup], ["/near/swap-zec", nearSwapZec]]);
 
+function mainnetSetupEnabled(env) {
+  return env.TOR_MAINNET_SETUP === "1" && !!env.STORE && !!env.WS_PER_IP
+    && !!env.APP_PASSWORD && env.DEV_NO_AUTH !== "1" && env.TOR_DEVNET_WALLET !== "1"
+    && !env.WALLET_PLANS && !env.DEVNET_WALLET_PLANS && env.PLANS_ENABLED !== "1"
+    && !env.PLANS_TEST_NETWORK && env.SOL_MAINNET !== "1" && env.SOL_POOL_MAINNET !== "1";
+}
+
 function torWalletEnabled(env) {
+  if (env.TOR_MAINNET_SETUP === "1") return mainnetSetupEnabled(env);
   return env.TOR_DEVNET_WALLET === "1" && env.PLANS_TEST_NETWORK === "devnet"
     && !!env.DEVNET_WALLET_PLANS && !env.WALLET_PLANS && !!env.STORE
     && env.SOL_MAINNET !== "1" && env.SOL_POOL_MAINNET !== "1";
@@ -560,12 +574,24 @@ async function torGroup(req, env, gid) {
     try { command = JSON.parse(new TextDecoder().decode(body)); } catch { return new Response(null, { status: 400 }); }
     if (!["acquire", "set", "update", "claim-broadcast"].includes(command?.op)) return new Response(null, { status: 400 });
   }
+  if (command && mainnetSetupEnabled(env) && (command.op === "claim-broadcast" || !setupPath(gid, command.path))) {
+    return new Response(null, { status: 403 });
+  }
   const reply = await store.torGroupRequest(gid, command, key);
   return Response.json(reply, { headers: { "cache-control": "no-store", "referrer-policy": "no-referrer" } });
 }
 
 async function route(req, env, ctx) {
   const url = new URL(req.url);
+  if (env.TOR_MAINNET_SETUP === "1") {
+    if (!mainnetSetupEnabled(env)) return new Response(null, { status: 503 });
+    if (["/", "/index", "/index.html", "/tor-wallet/"].includes(url.pathname)) return Response.redirect(url.origin + "/tor-wallet", 302);
+    if (url.pathname === "/api/tor-wallet/ready" && req.method === "GET") {
+      return Response.json({ network: "mainnet", setup: true }, { headers: { "cache-control": "no-store" } });
+    }
+    if (/^\/(?:ws|near|lwd|portfolio|zns|api)(?:\/|$)/.test(url.pathname)
+      && !url.pathname.startsWith("/api/tor-wallet/group/")) return new Response(null, { status: 404 });
+  }
   if (url.pathname.startsWith("/api/tor-wallet/group/")) {
     return torGroup(req, env, url.pathname.slice("/api/tor-wallet/group/".length));
   }
@@ -591,7 +617,10 @@ async function route(req, env, ctx) {
     // Resolve the asset internally so the browser never leaves the protected frame URL.
     const asset = await env.ASSETS.fetch(new URL("/tor-check", url));
     if (asset.status !== 200) return new Response(null, { status: 503 });
-    const out = new Response(asset.body, asset);
+    const page = mainnetSetupEnabled(env) ? new HTMLRewriter().on("html", {
+      element(e) { e.setAttribute("data-tor-network", "mainnet"); },
+    }).transform(asset) : asset;
+    const out = new Response(page.body, page);
     out.headers.set("Content-Security-Policy", [
       "sandbox allow-scripts", "default-src 'none'", "script-src " + url.origin + "/openglass-dist/tor-check.js 'wasm-unsafe-eval'",
       "connect-src 'none'", "worker-src 'none'", "frame-ancestors 'self'", "form-action 'none'", "base-uri 'none'",
@@ -604,7 +633,7 @@ async function route(req, env, ctx) {
   const torWallet = url.pathname === "/tor-wallet";
   if (torWallet && !torWalletEnabled(env)) return new Response(null, { status: 404 });
   if (url.pathname === "/tor-wallet-crypto.js") {
-    if (!torWalletEnabled(env)) return new Response(null, { status: 404 });
+    if (!torWalletEnabled(env) || mainnetSetupEnabled(env)) return new Response(null, { status: 404 });
     const asset = await env.ASSETS.fetch(new URL("/openglass-dist/tor-wallet-crypto.js", url));
     const out = new Response(asset.body, asset);
     out.headers.set("Content-Security-Policy", "default-src 'none'; script-src 'wasm-unsafe-eval'; connect-src "
@@ -615,7 +644,7 @@ async function route(req, env, ctx) {
     const gateway = typeof env.TOR_GATEWAY_KPS === "string" && env.TOR_GATEWAY_KPS.length <= 160
       && /^(?:\[[a-fA-F0-9:]+\]|(?:\d{1,3}\.){3}\d{1,3}):[1-9]\d{0,4}:uEi[A-Za-z0-9_-]{44}$/.test(env.TOR_GATEWAY_KPS)
       ? env.TOR_GATEWAY_KPS : "";
-    if (torWallet && !gateway) return new Response("Testnet Tor gateway unavailable.", { status: 503 });
+    if (torWallet && !gateway) return new Response("Tor gateway unavailable.", { status: 503 });
     const ticket = torWallet && env.APP_PASSWORD ? await relayTicket(env.APP_PASSWORD, url.origin) : "";
     const page = await env.ASSETS.fetch(new URL("/index.html", url));
     // data-near-live tells the Swap page that this server runs live swaps (NEAR_LIVE).
@@ -623,6 +652,11 @@ async function route(req, env, ctx) {
       .on("html", { element: (e) => {
         e.setAttribute("data-wallet-relay", "1");
         if (gateway && torWalletEnabled(env)) e.setAttribute("data-tor-wallet", torWallet ? "active" : "available");
+        if (mainnetSetupEnabled(env)) e.setAttribute("data-tor-network", "mainnet");
+        if (!torWallet && typeof env.TOR_MAINNET_SETUP_ORIGIN === "string"
+          && /^https:\/\/[a-z0-9.-]+(?::[0-9]{1,5})?$/.test(env.TOR_MAINNET_SETUP_ORIGIN)) {
+          e.setAttribute("data-tor-setup-origin", env.TOR_MAINNET_SETUP_ORIGIN);
+        }
         if (ticket) e.setAttribute("data-tor-relay-ticket", ticket);
         if (torWallet) { e.setAttribute("data-tor-gateway", gateway); return; }
         if (torRelayEnabled(env)) e.setAttribute("data-tor-relay-probe", "1");
@@ -637,8 +671,9 @@ async function route(req, env, ctx) {
       .transform(page);
     const out = new Response(res.body, res);
     out.headers.set("Content-Security-Policy", (torWallet ? policy(url)
-      .replace(/connect-src [^;]+/, "connect-src " + url.origin + "/pkg/zigs_engine_bg.wasm")
-      .replace("worker-src 'self'", "worker-src " + url.origin + "/tor-wallet-crypto.js") : policy(url)) + (gateway ? "; frame-src " + url.origin + "/tor-check.html" : ""));
+      .replace(/connect-src [^;]+/, "connect-src " + url.origin + "/pkg/zigs_engine_bg.wasm"
+        + (mainnetSetupEnabled(env) ? " " + url.origin + "/sol/wasm/sol_wasm_bg.wasm" : ""))
+      .replace("worker-src 'self'", mainnetSetupEnabled(env) ? "worker-src 'none'" : "worker-src " + url.origin + "/tor-wallet-crypto.js") : policy(url)) + (gateway ? "; frame-src " + url.origin + "/tor-check.html" : ""));
     out.headers.set("Cache-Control", "no-store");
     out.headers.set("X-Content-Type-Options", "nosniff");
     // web/_headers covers the assets served without this Worker; the page needs them here.
@@ -709,10 +744,14 @@ export class Store extends DurableObject {
     await this.adopt(gid);
     if (!command) {
       const docs = this.sql.exec("SELECT path, data FROM docs").toArray()
+        .filter((r) => !mainnetSetupEnabled(this.env) || setupPath(gid, r.path))
         .map((r) => ({ path: r.path, data: JSON.parse(r.data) }));
       return { docs };
     }
     try {
+      if (mainnetSetupEnabled(this.env) && (command.op === "claim-broadcast" || !setupPath(gid, command.path))) {
+        return { ok: false, code: "permission_denied" };
+      }
       this.limitRate(key, JSON.stringify(command).length);
       if (command.op === "claim-broadcast") {
         if (typeof command.token !== "string" || !/^[a-f0-9]{64}$/.test(command.token)) throw fail("invalid_argument", "Invalid token");

@@ -233,7 +233,7 @@ export function nameField(id, to = "", initial = undefined) {
 // that holds the funds, and `idp` prefixes the ids.
 // While MAINNET_ON is false, the picker shows Testnet only and no tick (M1). Mainnet needs a tick.
 export function networkPick(sel = ui, idp = "g") {
-  if (!MAINNET_ON) sel.net = "testnet";
+  if (globalThis.zigsTorWallet) sel.net = globalThis.zigsTorWallet.network;
   const on = (value) => (sel.net === value ? " on" : "");
   const opt = (value, title, text) => el("label", { class: "net-opt" + on(value) },
     el("input", { type: "radio", name: idp + "-network", value, id: idp + "-net-" + value,
@@ -243,7 +243,7 @@ export function networkPick(sel = ui, idp = "g") {
   return el("fieldset", { class: "net-pick" },
     el("legend", { class: "label" }, "Network"),
     el("div", { class: "two" },
-      opt("testnet", "Testnet", "Free test coins, for trying Zigs."),
+      globalThis.zigsTorWallet?.network === "mainnet" ? null : opt("testnet", "Testnet", "Free test coins, for trying Zigs."),
       MAINNET_ON ? opt("mainnet", "Mainnet", "Real ZEC. Transactions use real funds and network fees.") : null));
 }
 

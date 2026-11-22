@@ -11,6 +11,7 @@ import { docFields } from "./signed.js";
 import { exclusive } from "./app-kit.js";
 import { updateBusinessProfile } from "./business-store.js";
 import { BUSINESS_WALLET_LIMIT, subscriptionActive, termsFingerprint } from "./wallet-plan-model.js";
+import { isBusinessTab, openBusinessTab } from "./app-plan-navigation.js";
 import { businessSetupSelector } from "./app-plans-setup.js";
 import { ensureBusinessProfile, loadKnownBusinesses, planRandomId, planServiceClient, planState,
   refreshBusiness } from "./app-plan-state.js";
@@ -149,7 +150,10 @@ export function planUpgradeDialog() {
             context.proof = await conversionProof(context, businessId);
             const result = await client.command(businessId, { type: "wallet.attach", walletId: context.walletId,
               operationId: context.operationId, label: context.name, proof: context.proof });
-            planState.walletPlans[context.walletId] = result.wallet.plan; await refreshBusiness(businessId); closePlanUpgrade();
+            planState.walletPlans[context.walletId] = result.wallet.plan;
+            await refreshBusiness(businessId); closePlanUpgrade();
+            const feature = ui.tab.replace(/^feature-/, "");
+            if (state.gid === context.walletId && isBusinessTab(feature)) openBusinessTab(feature);
           } catch (error) { context.error = error.message; }
           finally { context.working = false; render(); }
         }) }, !admin ? "Ask an admin to upgrade" : "Authorize conversion with this device")));

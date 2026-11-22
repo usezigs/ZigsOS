@@ -86,7 +86,9 @@
   }
 
   function join(gid) {
-    if (!gid) return null;
+    if (!gid || (window.zigsPrivateSession && gid !== window.zigsPrivateSession.gid)) return null;
+    // File wallets never open the hosted relay, including after a normal-mode reload.
+    if (!!window.zigsFileSetup !== (localStorage.getItem("zf-file-setup-v1:" + gid) !== null)) return null;
     if (groups.has(gid)) return groups.get(gid);
     const g = { ws: null, waiting: new Map(), open: false, loaded: false, failed: false, retryAt: 0,
       delay: 1000 };

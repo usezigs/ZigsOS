@@ -576,3 +576,11 @@
  .zigs-openglass .swap-page:not([data-execution=preview]) #swap-execution-help { margin-top:4px; }
  .zigs-openglass .swap-page:not([data-execution=preview]) .swap-composer { padding:8px; }
 }
+
+.file-exchange { display:grid; gap:10px; min-width:0; }
+.file-exchange h2 { display:flex; align-items:center; gap:10px; }
+.file-exchange .row-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.file-exchange button,.file-exchange summary { min-height:44px; }
+.file-exchange summary { display:list-item; align-content:center; cursor:pointer; }
+.file-exchange [role=status]:empty { display:none; }
+.file-exchange details[open] .row-actions { margin-top:10px; }

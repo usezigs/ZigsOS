@@ -2,7 +2,7 @@
 import { LINK_CHAT_ID, linkRefusal } from "./util.js";
 import { pageKey, parseHash, pastedInvite, validRoom } from "./chat.js";
 import { showBanner, state, ui } from "./app-state.js";
-import { chats, gkeys, lockedVault, putKey } from "./app-keystore.js";
+import { chats, gkeys, lockedVault, putKey, sec } from "./app-keystore.js";
 import { openGroup, roomKeys } from "./app-groups.js";
 import { joinLinks } from "./app-messages.js";
 import { render } from "./app-loop.js";
@@ -12,6 +12,19 @@ import { routeBusinessInvite } from "./app-business-invite.js";
 
 const MISSING_SECRET = "This link is missing the wallet secret. Ask for the full invite link.";
 export const setHash = (h) => { try { history.replaceState(null, "", h); } catch {} };
+export async function prepareFileInvite() {
+  if (lockedVault || !globalThis.zigsFileSetup || !location.hash.includes(".")) return;
+  const { id } = parseHash(location.hash);
+  try {
+    if (!location.hash.includes("!file1.")) throw new Error("Open a complete two-phone setup invitation.");
+    await globalThis.zigsFileSetup.acceptInvite({ gid: id, key: gkeys[id],
+      creator: sec(id, 1)?.signPk, inUse: !!gkeys[id] || isChatId(id) });
+    if (!globalThis.zigsFileSetup.has(id)) throw new Error("Open a complete two-phone setup invitation.");
+  } catch (err) {
+    setHash("#");
+    showBanner("bad", err.message);
+  }
+}
 export function adoptInviteKey() {
   if (lockedVault) return;
   if (location.hash.startsWith("#request/") || location.hash.startsWith("#business")) return;
@@ -27,7 +40,7 @@ function takeWalletKey(gid, key) {
 }
 
 function adoptWalletLink(gid, key) {
-  if (!key) return;
+  if (!key || (globalThis.zigsFileSetup && !globalThis.zigsFileSetup.has(gid))) return;
   const refusal = takeWalletKey(gid, key);
   if (refusal) showBanner("bad", refusal);
   // The id of a chat opens no wallet: clear it, or the missing-secret banner hides the reason.
@@ -38,6 +51,18 @@ function adoptWalletLink(gid, key) {
 // does. It returns the reason when the text opens nothing. The secret goes nowhere else: not to
 // the address bar, a log or a banner.
 export function joinWalletLink(text) {
+  if (globalThis.zigsFileSetup) {
+    const pins = [...String(text).matchAll(/!file1\.([a-f0-9]{64})(?![a-f0-9])/g)];
+    if (pins.length !== 1) return "Paste one complete two-phone setup invitation.";
+    const link = pastedInvite(String(text).replace(pins[0][0], ""), pageKey(new URL(location.href)));
+    if (link.error) return link.error;
+    if (!String(text).includes("#" + link.id + "." + link.key + pins[0][0])) {
+      return "Paste the complete two-phone setup invitation.";
+    }
+    setHash("#" + link.id + "." + link.key + pins[0][0]);
+    location.reload();
+    return null;
+  }
   const link = pastedInvite(text, pageKey(new URL(location.href)));
   const refusal = link.error ?? takeWalletKey(link.id, link.key);
   if (refusal) return refusal;
@@ -62,7 +87,12 @@ function adoptChatLink(cid, key) {
   else if (!known) joinLinks.set(cid, key);
   setHash(bad ? "#" : "#c." + cid);
 }
-export const inviteLink = (gid) => location.origin + location.pathname + "#" + gid + "." + gkeys[gid];
+export function inviteLink(gid) {
+  const base = location.origin + location.pathname + "#" + gid + "." + gkeys[gid];
+  if (!globalThis.zigsFileSetup) return base;
+  const creator = sec(gid, 1)?.signPk || globalThis.zigsFileSetup.creatorPin(gid);
+  return creator ? base + "!file1." + creator : "";
+}
 export const BAD_CONTACT_LINK = "This contact link is not valid. Ask for a new one.";
 const MISSING_CHAT_SECRET = "This link is missing the chat secret. Ask your contact for the full "
   + "contact link.";

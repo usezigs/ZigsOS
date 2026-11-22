@@ -192,7 +192,7 @@ function moveButtons(m, keys) {
   const approve = (i) => button("Approve as device " + i, () => approveSweep(i, keys, digest));
   const out = mine.map(approve);
   if (sending) out.push(el("p", { class: "small" }, "Proving and sending the move…"));
-  else if (m.count >= state.g.t) out.push(button("Send the move", () => sendSweep(keys, digest)));
+  else if (m.count >= state.g.t && (!globalThis.zigsPrivateSession || localSeats().includes(1))) out.push(button("Send the move", () => sendSweep(keys, digest)));
   return out;
 }
 
@@ -210,7 +210,7 @@ const mayPropose = (m, balance) => !isOpen(m) && !(m?.sent && !m.expired)
 export function sweepPart(keys, balance, reread) {
   const m = openMove(state.gid, keys);
   const buttons = isOpen(m) ? moveButtons(m, keys) : [];
-  if (mayPropose(m, balance)) buttons.push(button(MOVE, () => proposeSweep(keys, reread)));
+  if (mayPropose(m, balance) && (!globalThis.zigsPrivateSession || localSeats().includes(1))) buttons.push(button(MOVE, () => proposeSweep(keys, reread)));
   if (!m && !buttons.length) return null;
   return el("div", { "data-sweep": "part", style: "display:grid;gap:8px" },
     m && el("p", { class: "small", "data-sweep": "state" }, moveLine(m)),

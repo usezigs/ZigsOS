@@ -2,6 +2,7 @@
 // transport is substituted. The wallet, WASM, Worker CSP and group store are real.
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+import { dirname } from "node:path";
 import { createRequire } from "node:module";
 import { torWorkerFixture } from "./tor-worker-fixture.mjs";
 import { launchTestBrowser } from "./browser-test.mjs";
@@ -10,19 +11,36 @@ import { createCeremonyWallet } from "./ceremony-browser.mjs";
 const web = createRequire(new URL("../../web/package.json", import.meta.url));
 const { build } = web("esbuild");
 const live = process.env.ZIGS_TOR_LIVE === "1";
+const mainnet = process.env.ZIGS_TOR_MAINNET_SETUP === "1";
 const pin = live ? process.env.ZIGS_TOR_TEST_GATEWAY : "192.0.2.1:443:uEi" + "A".repeat(44);
 const origin = "https://wallet.example.invalid";
 const password = randomBytes(32).toString("hex");
-const worker = await torWorkerFixture(pin, [], { wallet: true, password });
+const worker = await torWorkerFixture(pin, [], { wallet: true, mainnet, password });
 const authorization = "Basic " + Buffer.from(":" + password).toString("base64");
 const browser = await launchTestBrowser();
 const paths = [], nativeServices = [], chain = new WalletTestChain();
-const frameCode = live ? null : (await build({ entryPoints: ["web/tor-frame.js"],
-  write: false, bundle: true, format: "iife", plugins: [{ name: "fixture", setup(b) {
-    b.onResolve({ filter: /^tor-js\/wasm-base64$/ }, () => ({ path: "client", namespace: "qa" }));
+const hybrid = live && mainnet;
+const frameCode = live && !hybrid ? null : (await build({ entryPoints: ["web/tor-frame.js"],
+  write: false, bundle: true, format: "iife", platform: "browser",
+  define: { "import.meta.url": '""' },
+  external: ["fs", "fs/promises", "os", "path", "stream", "net", "@kpstreams/quic-client"],
+  plugins: [{ name: "fixture", setup(b) {
+    b.onResolve({ filter: /^tor-js\/wasm-base64$/ }, args =>
+      args.pluginData?.real ? undefined : ({ path: "client", namespace: "qa" }));
+    b.onResolve({ filter: /^fixture-real-tor$/ }, () => b.resolve("tor-js/wasm-base64", {
+      kind: "import-statement", resolveDir: dirname(web.resolve("./package.json")),
+      pluginData: { real: true },
+    }));
     b.onLoad({ filter: /.*/, namespace: "qa" }, () => ({ contents: `
-      export class Log {} export const storage = {MemoryStorage: class {}};
-      export class TorClient { ready() {} close() {} async fetch(url, init={}) {
+      ${hybrid ? `import { TorClient as RealTor, Log, storage } from "fixture-real-tor";
+          export { Log, storage };`
+        : "export class Log {} export const storage = {MemoryStorage: class {}};"}
+      export class TorClient {
+        ${hybrid ? `constructor(opts) {this.real = new RealTor(opts)}
+          ready() {return this.real.ready()} close() {this.real.close()}` : "ready() {} close() {}"}
+        async fetch(url, init={}) {
+        ${hybrid ? `if (new URL(url).origin !== location.origin)
+          return this.real.fetch(url, init);` : ""}
         const result=await window.transportFixture(url,init.method||"GET",init.headers,
           init.body instanceof Uint8Array ? Array.from(init.body) : init.body ?? null);
         return new Response(new Uint8Array(result.bytes),
@@ -30,32 +48,84 @@ const frameCode = live ? null : (await build({ entryPoints: ["web/tor-frame.js"]
       }}` }));
   } }] })).outputFiles[0].text;
 
+async function verifyMainnetPair(a, b) {
+  const publicParts = [];
+  for (const d of [a, b]) {
+    await waitForWallet(d.page, async () => (await import("/app-dkg.js")).myVerified()
+      && (await import("/app-sol.js")).solSetup()?.status === "ready",
+      undefined, { timeout: 120000 });
+    publicParts.push(await d.page.evaluate(async () => {
+      const { state } = await import("/app-state.js");
+      const { sol } = await import("/app-sol.js");
+      const record = sol.ctl.docs.soldone[1];
+      return { address: state.wallet.address, cluster: record.cluster, pda: record.pda };
+    }));
+  }
+  assert.ok(publicParts[0].address.startsWith("u1")
+    && publicParts[0].cluster === "mainnet-private");
+  assert.ok(/^[a-f0-9]{64}$/.test(publicParts[0].pda));
+  assert.ok(JSON.stringify(publicParts[0]) === JSON.stringify(publicParts[1]));
+  assert.equal(chain.sends, 0);
+  assert.ok(paths.includes("/sol/wasm/sol_wasm_bg.wasm"));
+  const backups = a.page.getByRole("button", { name: "Continue to backup options", exact: true });
+  const finish = a.page.getByRole("button", { name: "Finish setup", exact: true });
+  await backups.or(finish).waitFor({ timeout: 30000 });
+  if (await backups.isVisible()) await backups.click();
+  await finish.click();
+  await a.page.getByRole("heading", { name: "Your wallets", exact: true }).waitFor();
+  console.log("Both devices verified the same mainnet Zcash address and private Solana wallet");
+}
+
+function localSolAsset(req, url) {
+  return mainnet && req.method() === "GET" &&
+    (req.resourceType() === "script" || url.pathname === "/sol/wasm/sol_wasm_bg.wasm");
+}
+function blockedNativeService(req, url) {
+  if (url.origin !== origin) return "foreign";
+  const service = /^\/(ws|lwd|api|near|zns|portfolio|sol)(\/|$)/.exec(url.pathname)?.[1];
+  return service === "sol" && localSolAsset(req, url) ? null : service;
+}
+
 async function device() {
   const context = await browser.newContext();
   const page = await context.newPage();
   page.setDefaultTimeout(30000);
-  if (!live) await page.exposeBinding("transportFixture", fixtureTransport);
+  if (!live || hybrid) await page.exposeBinding("transportFixture", fixtureTransport);
   async function fixtureTransport({ frame }, url, method, headers, body) {
     assert.equal(new URL(frame.url()).pathname, "/tor-check.html");
     let res;
     if (url === "https://check.torproject.org/api/ip") res = Response.json({ IsTor: true });
-    else if (url.startsWith(origin + "/api/tor-wallet/group/")) {
+    else if (url.startsWith(origin + "/api/tor-wallet/")) {
       assert.ok(headers["x-zigs-relay-ticket"]);
       assert.equal(headers.cookie, undefined);
       assert.equal(headers.authorization, undefined);
       res = await worker.dispatchFetch(url, { method, headers, body });
     } else {
       assert.equal(headers?.["x-zigs-relay-ticket"], undefined);
-      res = chain.response(url, body);
+      if (mainnet) {
+        assert.equal(new URL(url).origin, url.includes("solana.com") ?
+          "https://api.mainnet-beta.solana.com" : "https://zcash-mainnet.chainsafe.dev");
+        if (url.includes("solana.com")) {
+          assert.deepEqual(JSON.parse(body), { jsonrpc: "2.0", id: 1, method: "getGenesisHash" });
+          res = Response.json({ jsonrpc: "2.0", id: 1,
+            result: "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d" });
+        } else if (url.endsWith("/GetLightdInfo")) {
+          res = new Response(Uint8Array.of(0,0,0,0,6,34,4,109,97,105,110),
+            { headers: { "content-type": "application/grpc-web+proto", "grpc-status": "0" } });
+        } else {
+          assert.ok(url.endsWith("/GetLatestBlock"));
+          res = chain.response(url.replace("zcash-mainnet", "zcash-testnet"), body);
+        }
+      } else res = chain.response(url, body);
     }
     return { status: res.status, headers: Object.fromEntries(res.headers),
       bytes: [...new Uint8Array(await res.arrayBuffer())] };
   }
   await context.route("**/*", async route => {
     const req = route.request(), url = new URL(req.url());
-    const service = /^\/(ws|lwd|api|near|zns|portfolio|sol)(\/|$)/.exec(url.pathname);
-    if (url.origin !== origin || service) {
-      nativeServices.push(url.origin === origin ? service[1] : "foreign");
+    const blocked = blockedNativeService(req, url);
+    if (blocked) {
+      nativeServices.push(blocked);
       return route.abort();
     }
     paths.push(url.pathname);
@@ -74,15 +144,42 @@ async function connect(d, url = origin + "/tor-wallet") {
 }
 async function resume(d) {
   await d.page.getByRole("button", { name: "Connect this device" }).click();
-  await d.page.waitForFunction(() => document.getElementById("engine-dot")?.classList.contains("ok")
-    && !document.querySelector(".connection-picker[open]"), undefined, { timeout: 150000 });
+  const status = await d.page.waitForFunction(() => {
+    const dialog = document.querySelector(".connection-picker[open]");
+    if (!dialog) return document.querySelector("#engine-dot.ok") ? "ready" : null;
+    const note = dialog.querySelector("[role=status]").textContent;
+    const failed = /^Could not verify (the Tor exit|the setup relay|Zcash mainnet|Solana mainnet)/;
+    return failed.exec(note)?.[1] || (/timed out|route stopped/.test(note) ? "route" : null);
+  }, undefined, { timeout: 150000 });
+  const result = await status.jsonValue();
+  assert.equal(result, "ready", "Independent route verification stopped at " + result);
 }
-const readTip = p => p.evaluate(async () =>
-  (await import("/pkg/zigs_engine.js")).latestHeight("https://zcash-testnet.chainsafe.dev"));
+const endpoint = mainnet ? "https://zcash-mainnet.chainsafe.dev"
+  : "https://zcash-testnet.chainsafe.dev";
+const readTip = p => p.evaluate(async url =>
+  (await import("/pkg/zigs_engine.js")).latestHeight(url), endpoint);
 try {
   const blocked = await worker.dispatchFetch(origin + "/api/tor-wallet/group/" + "a".repeat(20),
     { headers: { "x-zigs-wallet": "1" } });
   assert.equal(blocked.status, 401);
+  if (mainnet) {
+    const signedIn = { authorization };
+    for (const path of ["/ws", "/sol/config.json", "/sol/config-mainnet.json",
+      "/sol/worker-mainnet.js",
+      "/tor-wallet-crypto.js", "/near/swap", "/api/tor-devnet/relay"]) {
+      assert.equal((await worker.dispatchFetch(origin + path, { headers: signedIn })).status, 404);
+    }
+    assert.equal((await worker.dispatchFetch(origin + "/api/tor-wallet/ready")).status, 401);
+    const gid = "a".repeat(20);
+    for (const command of [{ op: "set", path: "groups/" + gid + "/solsessions/1" },
+      { op: "claim-broadcast", token: "b".repeat(64) }]) {
+      const response = await worker.dispatchFetch(origin + "/api/tor-wallet/group/" + gid, {
+        method: "POST", headers: { authorization, "x-zigs-wallet": "1" },
+        body: JSON.stringify(command),
+      });
+      assert.equal(response.status, 403);
+    }
+  }
   const a = await device(), b = await device();
   await Promise.all([connect(a), connect(b)]);
   const [first, second] = await Promise.all([readTip(a.page), readTip(b.page)]);
@@ -93,8 +190,10 @@ try {
   assert.ok(await readTip(b.page) > 0);
   await a.context.setOffline(false); await resume(a);
   assert.ok(await readTip(a.page) > 0);
-  if (!live) {
-    await createCeremonyWallet(a.page, 2, false, { zcashOnly: true });
+  if (!live || hybrid) {
+    await createCeremonyWallet(a.page, 2, false, {
+      zcashOnly: true, network: mainnet ? "mainnet" : "testnet",
+    });
     console.log("First wallet created; joining the second device");
     const invite = await a.page.evaluate(async () => {
       const { state } = await import("/app-state.js");
@@ -103,7 +202,9 @@ try {
     await b.page.goto("about:blank"); await connect(b, invite);
     const btn = label => b.page.getByRole("button", { name: label, exact: true });
     await btn("Skip for now").click(); await btn("Continue without protection").click();
-    await b.page.locator("#seat-name").fill("Test device"); await btn("Join as device 2").click();
+    await b.page.locator("#seat-name").fill("Test device");
+    if (mainnet) await b.page.locator("#j-private").check();
+    await btn("Join as device 2").click();
     const verify = { name: "I compared all 30 digits on every device.", exact: true };
     await Promise.all([a, b].map(d =>
       d.page.getByRole("checkbox", verify).waitFor({ timeout: 120000 })));
@@ -117,20 +218,24 @@ try {
       await waitForWallet(d.page, async () => !!(await import("/app-state.js")).state.wallet,
         undefined, { timeout: 120000 });
     }
-    await exerciseSweep(a, b, chain, resume);
-    assert.ok(paths.includes("/tor-wallet-crypto.js"));
-    const claim = p => p.evaluate(async () => {
-      const { state } = await import("/app-state.js");
-      const { gkeys } = await import("/app-keystore.js");
-      return window.zigsTorWallet.claimBroadcast(state.gid, gkeys[state.gid], "ab".repeat(32));
-    });
-    const claimed = await Promise.all([claim(a.page), claim(b.page)]);
-    assert.equal(claimed.filter(Boolean).length, 1);
-    await a.context.setOffline(true);
-    assert.equal(await claim(b.page), false);
-    await a.context.setOffline(false); await resume(a);
-    assert.equal(await claim(a.page), false);
-    console.log("Atomic submission claim survives disconnect and independent-device recovery");
+    if (mainnet) {
+      await verifyMainnetPair(a, b);
+    } else {
+      await exerciseSweep(a, b, chain, resume);
+      assert.ok(paths.includes("/tor-wallet-crypto.js"));
+      const claim = p => p.evaluate(async () => {
+        const { state } = await import("/app-state.js");
+        const { gkeys } = await import("/app-keystore.js");
+        return window.zigsTorWallet.claimBroadcast(state.gid, gkeys[state.gid], "ab".repeat(32));
+      });
+      const claimed = await Promise.all([claim(a.page), claim(b.page)]);
+      assert.equal(claimed.filter(Boolean).length, 1);
+      await a.context.setOffline(true);
+      assert.equal(await claim(b.page), false);
+      await a.context.setOffline(false); await resume(a);
+      assert.equal(await claim(a.page), false);
+      console.log("Atomic submission claim survives disconnect and independent-device recovery");
+    }
     console.log("Local relay and real two-device wallet formation passed");
   }
   if (nativeServices.length) console.log("Native request categories", [...new Set(nativeServices)]);

@@ -1,3 +1,4 @@
+import { mainnetSetup } from "./tor-setup-policy.js";
 // Reactor, render loop, focus, layers and page listeners.
 import { icon } from "./app-icons.js";
 import { busy, clearBadBanner, log, showBanner, state, ui } from "./app-state.js";
@@ -47,7 +48,7 @@ import { keepPortfolioView, presentPortfolio } from "./app-portfolio.js";
 
 import { closeHowZigsWorks, hasHowZigsWorks, howZigsWorksDialog } from "./app-how-zigs-works.js";
 import { businessWorkspaceView, clearBusinessWorkspace } from "./app-business-workspace.js";
-import { isBusinessTab } from "./app-plan-navigation.js";
+import { isBusinessTab, planFeatureView } from "./app-plan-navigation.js";
 import { closePlanUpgrade, hasPlanUpgrade, planUpgradeDialog } from "./app-plan-upgrade.js";
 import { planState, plansFeatureEnabled } from "./app-plan-state.js";
 import { clearSharedWalletTools, isSharedWalletTab, sharedWalletToolsView } from "./app-shared-wallet-tools.js";
@@ -78,7 +79,7 @@ export async function once(key, fn) {
 export function react() {
   try {
     settleRestore();
-    syncRooms();
+    if (!mainnetSetup() && !globalThis.zigsPrivateSession) syncRooms();
     reactNow();
   } catch (e) { log("✗ react: " + (e && e.message ? e.message : e)); }
 }
@@ -92,6 +93,11 @@ function reactNow() {
   reactStops();
   reactConfirm();
   for (const i of localSeats()) reactSeat(i);
+  if (mainnetSetup()) {
+    if (canCreateWallet()) once("wallet", createWallet);
+    solReact();
+    return;
+  }
   if (chainReady()) { ensureChain(); noteSessions(); publishTaddressKeys(); }
   // Group creator builds the shared wallet once all group keys agree.
   if (canCreateWallet()) once("wallet", createWallet);
@@ -237,8 +243,14 @@ function pageView() {
       return lockView();
     }
     if (!dbReady) return loadingView();
+    if (globalThis.zigsPrivateSession) return state.gid ? groupView({showHeader:false}) : lobby();
+    if (mainnetSetup()) return state.gid ? groupView() : lobby();
     if (plansFeatureEnabled() && ui.tab === "business-invitation") return businessInvitationView();
     if (plansFeatureEnabled() && isSharedWalletTab(ui.tab)) return sharedWalletToolsView();
+    if (plansFeatureEnabled() && ui.tab.startsWith("feature-")) {
+      const feature = planFeatureView();
+      if (feature) return feature;
+    }
     if (plansFeatureEnabled() && isBusinessTab(ui.tab)) return businessWorkspaceView();
     if (state.cid || state.contact != null) return chatsWorkspace();
     if (ui.tab === "recipients") return recipientsView();
@@ -311,7 +323,7 @@ export function draw() {
   const view = pageView(), top = lockedVault ? [] : layers();
   document.title = pageTitle(view, pending);
   const header = selectedWalletHeader(app, view);
-  if (!top.length && keepPortfolioView(view)) {
+  if (!globalThis.zigsPrivateSession && !top.length && keepPortfolioView(view)) {
     placeWalletHeader(app, header); presentWalletMarble(document); return;
   }
   if (typingMessage(app, [view, ...top])) {
@@ -550,12 +562,11 @@ const OFFLINE = "No network connection. Network actions need a connection. "
 export function showOffline() {
   const box = document.getElementById("offline");
   if (!box) return;
-  const offline = globalThis.navigator?.onLine === false;
+  const offline = !globalThis.zigsFileSetup && globalThis.navigator?.onLine === false;
   box.replaceChildren(...(offline ? [el("div", { class: "callout warn" }, OFFLINE)] : []));
 }
 window.addEventListener("online", showOffline);
 window.addEventListener("offline", showOffline);
-showOffline();
 
 // A phone keyboard covers the lower part of the window. A dialog and the drawer end above it
 // (app.css reads the two values). A pinch zoom also shrinks the visual viewport, so only a scale

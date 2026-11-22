@@ -60,3 +60,7 @@ export function payerSeat(c) {
   }
   throw new Error(feeProblem(c, first));
 }
+
+/** File-paired private wallets route spending proposals and submissions through seat one. */
+export const privateApprover = c => !!globalThis.zigsPrivateSession &&
+  !c.host.localSeats().includes(1);

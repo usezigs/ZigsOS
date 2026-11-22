@@ -12,7 +12,7 @@ case "$(node -v 2>/dev/null)" in
   v26.*) ;;
   *) echo "test-fast: Node 26 is needed, found $(node -v 2>/dev/null || echo none)" >&2; exit 2 ;;
 esac
-FAST="tor-transport optional-passkey demo-check chain-fallback chat backup-check graph personal sol-rent
+FAST="private-wallet file-setup tor-transport optional-passkey demo-check chain-fallback chat backup-check graph personal sol-rent
   sol-config sol-receive sol-errors sol-sdk sol-addsol sol-pool-mainnet guided-create
   messaging-presentation messaging-cost-review messaging-account-view premium-motion homepage-motion
   outcome-seal passkey-setup wallet-description guided-setup local-devices

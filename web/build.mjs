@@ -32,3 +32,5 @@ await build({
   entryPoints: ["worker.js"], outfile: "openglass-dist/tor-wallet-crypto.js",
   bundle: true, minify: true, format: "esm", platform: "browser", target: "es2022",
 });
+
+await import("./build-file-setup.mjs");

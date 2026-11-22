@@ -6,7 +6,8 @@ import { launchTestBrowser } from "./browser-test.mjs";
 import { overviewFixture, settleOverview } from "./overview-redesign-fixture.mjs";
 import { PlansService } from "../../cf/src/plans.js";
 import { MemoryStorage } from "../../cf/test/plans-fixture.mjs";
-import { WALLET_PERMISSIONS } from "../../web/wallet-plan-model.js";
+import { BUSINESS_TOOLS, ENTERPRISE_TOOLS, WALLET_PERMISSIONS }
+  from "../../web/wallet-plan-model.js";
 import { walletPlansReviewEvidence } from "./wallet-plans-review-evidence.mjs";
 
 import { businessWorkflows, protectFixture, sharedWorkflows } from "./wallet-plan-workflows.mjs";
@@ -88,9 +89,34 @@ try {
   await page.setViewportSize({ width: 1440, height: 1080 });
   await page.getByRole("button", { name: "Back to wallet", exact: true }).click();
   await page.waitForFunction(() => document.activeElement?.id === "wallet-plan-upgrade");
-  const enterprise = page.locator('[data-plan-locked="Enterprise"]');
-  assert.equal(await enterprise.locator("a, button").count(), 0);
-  assert.equal(await page.locator('[data-plan-locked="Enterprise"]').count(), 6);
+  const operationRequests = () => requests.filter(p => p.startsWith("/api/business/")).length;
+  const beforeFeatures = operationRequests();
+  for (const [key, label] of BUSINESS_TOOLS) {
+    await page.locator("#tab-feature-" + key).click();
+    await page.getByRole("heading", { name: label, exact: true }).waitFor();
+    await page.getByRole("button", { name: "Upgrade to Business", exact: true }).waitFor();
+  }
+  assert.equal(operationRequests(), beforeFeatures);
+  await page.locator("#tab-feature-payroll").click();
+  await page.getByRole("heading", { name: "Payroll", exact: true }).waitFor();
+  await page.getByText("This is a Business wallet feature.", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Upgrade to Business", exact: true }).click();
+  await page.getByRole("heading", { name: "Upgrade Everyday wallet" }).waitFor();
+  await page.getByRole("button", { name: "Back to wallet", exact: true }).click();
+  await page.waitForFunction(() => document.activeElement?.dataset.key === "feature-upgrade");
+  const enterprise = page.getByRole("group", { name: "Enterprise", exact: true });
+  assert.equal(await enterprise.getByRole("button").count(), 6);
+  const beforeEnterprise = operationRequests();
+  for (const [label] of ENTERPRISE_TOOLS) {
+    await enterprise.getByRole("button", { name: label + " Enterprise", exact: true }).click();
+    await page.getByRole("heading", { name: label, exact: true }).waitFor();
+    await page.getByText("This is an Enterprise wallet feature.", { exact: true }).waitFor();
+    const contact = page.getByRole("link", { name: "Contact sales" });
+    assert.equal(decodeURIComponent(await contact.getAttribute("href")),
+      "mailto:contact@zigs.app?subject=Zigs Enterprise enquiry — " + label);
+  }
+  assert.equal(operationRequests(), beforeEnterprise);
+  await page.locator("#tab-overview").click();
   await page.evaluate(async () => {
     const { state, ui } = await import("/app-state.js"); state.g = null; state.gid = null;
     ui.create = true; ui.createStep = 0;

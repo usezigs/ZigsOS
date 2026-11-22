@@ -39,7 +39,16 @@ export const NOT_LOADED = "Solana did not load. Check your connection, then relo
  * another status, or no URL.
  */
 const NO_SOLANA = new Set([503, 404]);
+function sessionRpc(cluster) {
+  if (cluster === "mainnet" && globalThis.zigsPrivateSession.solana)
+    return "https://mainnet.helius-rpc.com/?api-key=private-session";
+  throw new Error("Reopen the private session with a Solana provider key.");
+}
 export async function fetchRpcUrl(cluster) {
+  if (globalThis.zigsPrivateSession) return sessionRpc(cluster);
+  return configuredRpc(cluster);
+}
+async function configuredRpc(cluster) {
   const res = await fetch(netOf(cluster).config, { cache: "no-store" }).catch(() => null);
   if (NO_SOLANA.has(res?.status)) throw new Error(UNAVAILABLE);
   const url = res?.ok ? (await res.json().catch(() => null))?.rpcUrl : undefined;
@@ -56,7 +65,16 @@ export function solText(lamports) {
   return n / 1_000_000_000n + (frac ? "." + frac : "") + " SOL";
 }
 
+async function verifyPrivateWorker(cluster) {
+  sessionRpc(cluster);
+  const res = await fetch("/openglass-dist/file-setup-sol-worker.js");
+  const csp = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; "
+    + "connect-src 'self'; worker-src 'self'";
+  if (!res.ok || res.headers.get("content-security-policy") !== csp)
+    throw new Error("The private worker policy is unavailable.");
+}
 export async function requireWorkerPolicy(cluster = "devnet") {
+  if (globalThis.zigsPrivateSession) return verifyPrivateWorker(cluster);
   const res = await fetch(netOf(cluster).worker);
   if (res.status === 404) throw new Error(UNAVAILABLE);
   if (!res.ok || res.headers.get("content-security-policy") !== POLICY[cluster]) {

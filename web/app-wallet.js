@@ -1,10 +1,12 @@
+import { Z } from "./app-engine.js";
+import { mainnetSetup } from "./tor-setup-policy.js";
 // The wallet page: its sections (overview, activity, messages, signers, settings, Solana).
 import { fmtInt, seatBackedUp, usesV2 } from "./util.js";
 import { IGNORED_NOTE } from "./signed.js";
 import { inbox, log, ready, showBanner, state, ui } from "./app-state.js";
 import { fmtZec, short, when } from "./app-kit.js";
 import { groupLedgerDates } from "./activity-dates.js";
-import { gkeys, mySeatSecrets, sec } from "./app-keystore.js";
+import { gkeys, lockedVault, mySeatSecrets, sec } from "./app-keystore.js";
 import { keysDiffer, localSeats, seatIds, seatMine, seatStage, STAGE_LABEL } from "./app-seats.js";
 import { inviteLink, senderNote } from "./app-links.js";
 import {
@@ -21,7 +23,7 @@ import {
   named, netBadge, payTitle, proposer, ruleText, seatLabel, seatTitle, secretQr, statusChip, unreadable,
 } from "./app-dom.js";
 import { signing, unreadIn } from "./app-messages.js";
-import { groupVersion, rejectedSeats, seatCheck, verifiedCount } from "./app-dkg.js";
+import { groupVersion, myVerified, rejectedSeats, seatCheck, verifiedCount } from "./app-dkg.js";
 import {
   cancelMove, chainReady, ended, expired, heldApprovals, isOpen, landed, proposeMove, sendBlocker,
   signingSeen,
@@ -69,7 +71,13 @@ export function groupView({ showHeader = true } = {}) {
   const back = el("button", {
     class: "btn ghost sm", type: "button", onclick: () => openGroup(null),
   }, icon("back"), "Wallets");
-  if (!g) return el("div", { class: "page" }, back, restoreProgressNote(), loadingView());
+  const files = globalThis.zigsFileSetup?.panel(state.gid, el, () => {
+    if (lockedVault || !gkeys[state.gid] || !Z) throw new Error("Unlock the wallet to exchange files.");
+    const gid = state.gid, key = gkeys[gid];
+    return { Z, key, verified:walletReady() && myVerified(), secret: role => sec(gid, role),
+      active: () => !lockedVault && state.gid === gid && gkeys[gid] === key };
+  });
+  if (!g) return el("div", { class: "page" }, back, restoreProgressNote(), files || loadingView());
   if (g.unreadable) {
     return el("div", { class: "page" }, back, el("div", { class: "card" }, unreadable()));
   }
@@ -82,7 +90,14 @@ export function groupView({ showHeader = true } = {}) {
     return el("div", { class: "page" }, back, el("div", { class: "callout bad", role: "alert" },
       NO_SIGNING_WALLET));
   }
+  if (mainnetSetup()) {
+    return guidedSetupView([files, restoreProgressNote(), staleRestoreNote(), signedNotes(), networkNote()]);
+  }
   const ready = walletReady();
+  if (globalThis.zigsPrivateSession && ready && myVerified()) {
+    const why = sendBlocker();
+    return walletView([files,signedNotes(),networkNote()],why);
+  }
   if (ui.tab === "messages") return messagingWorkspace(teamConversation([
     restoreProgressNote(), staleRestoreNote(), signedNotes(), networkNote(),
     !ready ? el("button", { class: "btn ghost sm", type: "button",
@@ -168,6 +183,9 @@ export function walletSections() {
   if (solTabOn() || plainShown()) {
     sections.push(["solana", "Solana", countBadge(solPending(), "to approve", "attn")]);
   }
+  if (globalThis.zigsPrivateSession) return sections.filter(([id]) =>
+    ["overview","approvals","activity","recovery"].includes(id) ||
+      id === "solana" && globalThis.zigsPrivateSession.solana);
   return sections;
 }
 
@@ -267,7 +285,7 @@ function overviewTab() {
       el("section", { class: "asset-section", "aria-labelledby": "assets-title" },
         el("div", { class: "section-heading" },
           el("h2", { id: "assets-title" }, "Your assets")),
-        el("div", { class: "assets-grid asset-rows" }, zecAsset(c), solAsset(), plainShown() ? usdcAsset() : null)),
+        el("div", { class: "assets-grid asset-rows" }, zecAsset(c), globalThis.zigsPrivateSession && !globalThis.zigsPrivateSession.solana ? null : solAsset(), plainShown() ? usdcAsset() : null)),
       el("aside", { class: "overview-rail", "aria-label": "Wallet status and transactions" },
         overviewApprovals(), overviewTransactions())));
 }
@@ -275,13 +293,13 @@ function overviewTab() {
 function balanceOverview() {
   return el("section", { class: "overview-hero" + (isMainnet() ? " overview-portfolio" : ""),
     "aria-label": "Wallet balance and actions" },
-    isMainnet() ? portfolioOverview() : el("div", { class: "overview-wallet-summary" }, walletMark(state.g, 64),
+    isMainnet() && !globalThis.zigsPrivateSession ? portfolioOverview() : el("div", { class: "overview-wallet-summary" }, walletMark(state.g, 64),
     el("div", { class: "portfolio-summary" }, el("div", { class: "balance-heading" },
       el("h2", { id: "total-balance-title", class: "label" },
         "ZEC balance"),
       el("span", { class: "portfolio-currency" }, "ZEC")), testnetTotal())),
     el("div", { class: "overview-actions" }, assetActionPicker("send"), assetActionPicker("receive"),
-      el("button", { "data-glass": "button", class: "btn", type: "button", "data-key": "overview-swap",
+      globalThis.zigsPrivateSession ? null : el("button", { "data-glass": "button", class: "btn", type: "button", "data-key": "overview-swap",
         title: "Open Swap", onclick: () => { ui.tab = "swap"; render(); } },
       icon("swap"), "Swap")));
 }
@@ -291,10 +309,10 @@ function testnetTotal() {
   const total = zecTotal(zecBal(curChain()));
   if (globalThis.zigsGlass) return globalThis.zigsGlass.stat({
     "data-valuation-state": total === null ? "unknown" : "known",
-  }, { label: "ZEC balance on Testnet", value: total === null ? "—" : fmtZec(total), change: "Zcash Testnet" });
+  }, { label: "ZEC balance on " + curNet().label, value: total === null ? "—" : fmtZec(total), change: "Zcash " + curNet().label });
   return [el("p", { class: "portfolio-value", "data-valuation-state": total === null ? "unknown" : "known" },
     total === null ? "—" : fmtZec(total)),
-  el("p", { class: "portfolio-network-note" }, "Zcash Testnet")];
+  el("p", { class: "portfolio-network-note" }, "Zcash " + curNet().label)];
 }
 
 // Why a plain wallet cannot send or receive an asset now, in a few words, or "" when it can. USDC
@@ -339,7 +357,7 @@ function assetActionPicker(action) {
     el("summary", { class: "btn" + (sending ? " primary" : "") }, icon(action), label),
     el("div", { class: "asset-choices" }, el("p", { class: "label" }, label + " · choose an asset"),
       choose("zec", "ZEC", why || "Zcash " + netName(state.g) + " · shielded", !!why, zec),
-      plainShown() ? plainChoice("sol", "SOL") : choose("sol", "SOL", solOn()
+      globalThis.zigsPrivateSession && !globalThis.zigsPrivateSession.payments ? null : plainShown() ? plainChoice("sol", "SOL") : choose("sol", "SOL", solOn()
         ? solNetwork() + " · opens this wallet’s Solana tools" : "Unavailable for this wallet",
       !solOn(), () => sending ? openSolanaControl("sol-send-to") : openSolanaReceive()),
       plainShown() ? plainChoice("usdc", "USDC")
@@ -766,7 +784,7 @@ function solAsset() {
       el("span", { class: "asset-helius-credit" }, heliusSwapCredit())),
     el("div", { class: "asset-balance-block" }, el("span", { class: "label" }, "Wallet balance"), amount,
       status ? el("p", { class: "asset-row-status small muted", role: "status" }, status) : null)),
-    assetNote("sol", "Balance & privacy details", [
+    globalThis.zigsPrivateSession && !globalThis.zigsPrivateSession.payments ? el("p",{class:"small muted"}, "Solana is read-only on this connection.") : assetNote("sol", "Balance & privacy details", [
       shieldingActions("sol", true),
       el("p", {}, row.state === "failed" ? solError : SOL_NOTE[row.state]),
       el("p", {}, solExposure()), shieldingBreakdown("sol"),

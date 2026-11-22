@@ -1,3 +1,4 @@
+export { setupPath } from "../../web/tor-setup-policy.js";
 // A bounded HTTPS/relay compatibility check for a dedicated devnet deployment.
 // This object holds one synthetic pulse. No caller can select a group, document or payload.
 const name = "tor-devnet-pulse-v1", gid = "0".repeat(20);

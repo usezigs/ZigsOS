@@ -10,8 +10,8 @@ import { agreement } from "./ceremony.js";
 import { base58, keyOfBase58 } from "./docs.js";
 import { poorText } from "./execute.js";
 import { readyFee } from "./fee.js";
-import { payerSeat, settledBlock } from "./gate.js";
-import { CLUSTERS } from "./guard.js";
+import { privateApprover, payerSeat, settledBlock } from "./gate.js";
+import { CLUSTERS } from "./clusters.js";
 import { bytesOf, hexOf, intentHex, lamportsOf, pinsHex, wireBase64 } from "./intent.js";
 import { ensureWorker } from "./session.js";
 import { programOf } from "./wallet.js";
@@ -153,6 +153,8 @@ async function deposit(c, { seat, amount, fee, tab }) {
  * confirmed or the wait ended (status "unknown"). `at` is the time of the answer (ms).
  */
 export async function addSol(c, args) {
+  if (privateApprover(c))
+    throw new Error("Device 1 adds SOL in this private session.");
   const block = await settledBlock(c);
   if (block) throw new Error(block);
   const seat = payerSeat(c);

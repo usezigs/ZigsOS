@@ -11,7 +11,7 @@
 // digest of its bytes.
 import { agreement } from "./ceremony.js";
 import { base58 } from "./docs.js";
-import { signingBlock, writerSeats } from "./gate.js";
+import { privateApprover, signingBlock, writerSeats } from "./gate.js";
 import { bytesOf, chainHex, decodeIntent, wireBase64 } from "./intent.js";
 import {
   approvedBodies,
@@ -390,6 +390,16 @@ function endOf(ss) {
 }
 
 function stepSession(c, ss) {
+  if (privateApprover(c)) {
+    if (showable(ss) && !endOf(ss)) {
+      maybeReadWallet(c, ss);
+      if (ss.package && !ss.signature) signMine(c, ss);
+    }
+    return;
+  }
+  return coordinateSession(c,ss);
+}
+function coordinateSession(c,ss) {
   if (!showable(ss)) return null;
   const end = endOf(ss);
   if (end) return launch(c, "end:" + ss.id, () => failSession(c, ss, end));

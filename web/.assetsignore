@@ -9,3 +9,5 @@ openglass
 package.json
 package-lock.json
 build.mjs
+build-file-setup.mjs
+file-setup-sw.template

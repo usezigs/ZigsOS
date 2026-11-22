@@ -34,7 +34,7 @@ export function reactSession(ss, parts = { commits: state.commits, shares: state
   if (!signable(ss, fvk)) return;
   if (!ss.package && isProposer(ss)) buildPackage(ss, fvk, parts.commits);
   if (ss.package) signMyShares(ss, fvk, parts.shares);
-  if (ss.package && !ss.signed) aggregateShares(ss, parts.shares);
+  if (ss.package && !ss.signed && (!globalThis.zigsPrivateSession || localSeats().includes(1))) aggregateShares(ss, parts.shares);
 }
 
 // The engine takes only strings. A document with another type would crash it.
@@ -339,6 +339,8 @@ async function publishSpend(at, payees, note, t, move, proposalId = null) {
 }
 
 function readyToSpend(gid) {
+  if (globalThis.zigsPrivateSession && !localSeats().includes(1))
+    throw new Error("Propose this payment on device 1. Both devices approve it.");
   if (!chain || chain.gid !== gid || !chain.bal) {
     throw new Error("The wallet has not finished its first sync.");
   }
@@ -479,7 +481,7 @@ export async function broadcastTx(ss) {
 // A disposable wallet uses the shipped consensus parser to match the bytes to the
 // approved ID. Its memo attachment is local and cannot alter the active wallet.
 export async function broadcastVerifiedFinal(hex, expected, where, gid = state.gid) {
-  if (globalThis.zigsTorWallet && where.net !== NETWORKS.testnet) throw new Error("This route only supports Zcash testnet.");
+  if (globalThis.zigsTorWallet && where.net !== (globalThis.zigsPrivateSession ? NETWORKS.mainnet : NETWORKS.testnet)) throw new Error("This payment belongs to a different network.");
   if (typeof hex !== "string" || !hex.length || hex.length > 4_000_000 ||
       hex.length % 2 || /[^a-f0-9]/i.test(hex)) throw new Error("Invalid serialized transaction.");
   const wallet = new Z.ChainWallet(where.ufvk, where.birthday, preferredServers(where.net)[0]);
@@ -519,7 +521,7 @@ export async function broadcastVerifiedFinal(hex, expected, where, gid = state.g
 export async function broadcastAnywhere(txHex, where = {
   net: curNet(), ufvk: state.wallet.ufvk, birthday: state.wallet.birthday,
 }, verifiedGroupPayment = false) {
-  if (globalThis.zigsTorWallet && !verifiedGroupPayment) throw new Error("Only approved shared Zcash testnet payments are supported on this route.");
+  if (globalThis.zigsTorWallet && !verifiedGroupPayment) throw new Error("Only approved shared Zcash payments are supported on this route.");
   const errors = [];
   let refused = true;
   for (const url of preferredServers(where.net)) {

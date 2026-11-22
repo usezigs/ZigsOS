@@ -99,7 +99,7 @@ async function publishDone(i) {
   const fields = { groupKey: s.groupKey, publicKeyPackage: S(s.publicKeyPackage), at: Date.now() };
   await sdb.doc("groups/" + gid + "/done/" + i).set(await signedDoc(gid, "done/" + i, i, fields));
   await putSec(gid, i, { doneSent: true });
-  log("device " + i + ": key share ready, wallet key " + s.groupKey.slice(0, 12) + "…");
+  log("device " + i + ": key share ready");
 }
 
 async function round1V1(i) {
@@ -206,7 +206,8 @@ export async function createWallet() {
   // The wallet snapshot can arrive after the DKG ones; never replace a published wallet. In a
   // version 3 wallet, a stored document that is not signed by seat 1 is no wallet.
   if (await walletStands(gid)) return;
-  const { height: birthday } = await serverHeight(netOf(g));
+  // An offline new wallet scans from the Ironwood mainnet activation height (ZIP 258).
+  const birthday = globalThis.zigsFileSetup ? 3428143 : (await serverHeight(netOf(g))).height;
   if (state.gid !== gid) return;   // the person opened another wallet while the server answered
   const net = g.network || "testnet", mine = usesV2(groupVersion()) ? v2Secret() : null;
   const w = J(mine ? Z.walletCreateV2(S(mine.publicKeyPackage), net, mine.vaultSk)
@@ -214,7 +215,7 @@ export async function createWallet() {
   const doc = await signedDoc(gid, "meta/wallet", 1, { ...w, birthday, at: Date.now() });
   if (abortedText() || remoteAborts().length) return;   // a stop came while the server answered
   await sdb.doc(base + "/meta/wallet").set(doc);
-  log("wallet created: " + w.address.slice(0, 24) + "…");
+  log("Shared wallet created");
 }
 
 // The safety number covers the wallet id, t, n, the network and every seat's encryption key. The
@@ -429,6 +430,7 @@ async function round3V2(i) {
 const STILL_CREATING = "Zigs is still creating a wallet. Wait for it, or reload the page.";
 let creating = false;
 export async function createGroup(name, n, t, from = null, network = "testnet", intent = null) {
+  if (globalThis.zigsTorWallet && network !== globalThis.zigsTorWallet.network) throw new Error("Choose the network of this Tor session.");
   if (creating) throw new Error(STILL_CREATING);
   creating = true;
   try {
@@ -469,6 +471,10 @@ async function makeGroup(name, n, t, from, network, reservedId = null) {
   // Signed writes need a signing key for every seat, so check before anything is made.
   if (!(await canSign())) throw new Error(NO_SIGNING_SEAT);
   const ref = reservedId ? sdb.collection("groups").doc(reservedId) : sdb.collection("groups").doc();
+  if (globalThis.zigsFileSetup) {
+    if (n !== 2 || t !== 2 || network !== "mainnet" || from) throw new Error("File setup uses two mainnet devices and requires both approvals.");
+    await globalThis.zigsFileSetup.enroll(ref.id, 1);
+  }
   if (!gkeys[ref.id]) {
     const key = new Uint8Array(32); crypto.getRandomValues(key);
     const b64 = btoa(String.fromCharCode(...key)).replace(/\+/g, "-").replace(/\//g, "_");

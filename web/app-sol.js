@@ -88,6 +88,7 @@ export function solMode(gid = state.gid) {
 // are "1" (cf/src/index.js). privateAnswer is the promise of the probe, for a restore that waits.
 let privateAnswer = null;
 export function privateServed() {
+  if (globalThis.zigsTorWallet) return globalThis.zigsTorWallet.network === "mainnet";
   if (ui.privateServed === undefined) {
     ui.privateServed = null;
     const head = { method: "HEAD", cache: "no-store" };
@@ -133,13 +134,14 @@ export async function planPrivate(gid) {
 // The group document asks for the private Solana wallet (planPrivate). A hint only, as
 // solPlanned: it changes the join card, and never the mode (solMode).
 export const privatePlanned = (g = state.g) =>
-  g?.solana === true && g.solMode === PRIVATE_LABEL && g.network === "mainnet"
-  && walletVersion(g) === 3;
+  g?.network === "mainnet" && walletVersion(g) === 3 &&
+  (globalThis.zigsTorWallet?.network === "mainnet"
+    || g.solana === true && g.solMode === PRIVATE_LABEL);
 // MAINNET_DISCLOSURE of web/sol/net.js, the one text of the private wallet. A page module reads
 // web/sol only with import(), so the text is null until the module loads, and the load redraws.
 let disclosure = null, disclosureLoad = null;
 export function privateDisclosure() {
-  if (globalThis.zigsTorWallet) return null;
+  if (globalThis.zigsTorWallet && globalThis.zigsTorWallet.network !== "mainnet") return null;
   disclosureLoad ||= import("./sol/net.js").then((m) => { disclosure = m.MAINNET_DISCLOSURE; },
     (e) => log("Solana text: " + said(e))).finally(render);
   return disclosure;
@@ -384,7 +386,9 @@ export function solRetry() {
 }
 let failBanner = "";   // the text of the banner that the last failed load showed
 export function solLoad() {
-  solLoading ||= solModule().then((m) => m.attach(solHost())).then((m) => {
+  const setupOnly = globalThis.zigsTorWallet?.network === "mainnet"
+    && !globalThis.zigsPrivateSession?.solana;
+  solLoading ||= solModule().then((m) => m.attach(solHost(), { setupOnly })).then((m) => {
     sol = m;
     if (failBanner && banner?.text === failBanner) clearBadBanner();
     failBanner = "";
@@ -451,8 +455,14 @@ function barredWatch() {
   plainSol.close();
   plainWatched = null;
 }
+function reactTorSetup() {
+  if (globalThis.zigsTorWallet.network !== "mainnet" || !solOn()) return;
+  solWatch();
+  if (sol) sol.react();
+  else if (!solLoading) solLoad();
+}
 export function solReact() {
-  if (globalThis.zigsTorWallet) return;
+  if (globalThis.zigsTorWallet) return reactTorSetup();
   barredWatch();
   plainReact();
   solPreload();
