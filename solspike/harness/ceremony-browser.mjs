@@ -100,12 +100,14 @@ export async function createCeremonyWallet(page, n, protectedBrowser = false,
 }
 
 export async function readyCeremonyOverview(page) {
+  await page.bringToFront();
   const reveal = ceremonyButton(page, "Continue to backup options");
   const overview = ceremonyButton(page, "Open Overview")
     .or(ceremonyButton(page, "Continue with Zcash"));
   await reveal.or(overview).first().waitFor({ timeout: 90000 });
   if (await reveal.count()) await reveal.click();
-  await overview.click(); await page.locator(".overview-hero").waitFor();
+  await overview.click({ timeout: 60000 });
+  await page.locator(".overview-hero").waitFor({ timeout: 60000 });
 }
 
 export async function safeCeremonyCapture(page, path) {

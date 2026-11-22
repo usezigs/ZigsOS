@@ -112,6 +112,14 @@ async function run(devices,chain,connect) {
       const status = to.locator(".file-exchange [role=status]");
       await status.getByText(/Imported wallet|acknowledgment/).waitFor();
     };
+    for (const p of devices) await waitForWallet(p,async () => {
+      const {sol} = await import("/app-sol.js");
+      if (!sol?.ctl?.rpcUrl) return false;
+      const {agreement} = await import("/sol/ceremony.js");
+      const result = agreement(sol.ctl);
+      if (result.state === "differ") throw new Error(result.why);
+      return result.state === "agree";
+    });
     if (fork) {
       await (await import("./solana-fork.mjs")).exercise(devices,sendFile,connect);
       return;
@@ -126,7 +134,6 @@ async function run(devices,chain,connect) {
     for (const p of devices) {
       await waitForWallet(p,async () => {
         const {sol} = await import("/app-sol.js");
-        if (!sol?.ctl?.rpcUrl) return false;
         const worker = await (await import("/sol/session.js")).ensureWorker(sol.ctl);
         const r = await worker.call("balance",{account:"11111111111111111111111111111111"});
         return String(r.lamports ?? r) === "12345";
