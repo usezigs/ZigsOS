@@ -33,7 +33,7 @@ const { loadingCount, olderCount, pendingCount, pendingRows } = await import("..
 const { SHOWN } = await import("../sol/payview.js");
 const { chatsWorkspace, createDialog, endCreate, lobby, marginText, renderSide }
   = await import("../app-shell.js");
-const { receiveDialog } = await import("../app-send.js");
+const { endSend, receiveDialog } = await import("../app-send.js");
 const { offReason } = await import("../util.js");
 const { quickCode } = await import("../setup-model.js");
 const { intentHex } = await import("../sol/intent.js");
@@ -381,7 +381,11 @@ function headingBlocks() {
   }
 }
 function destinationHeading(panel, id, label) {
-  if (id === "settings") {
+  if (id === "send") {
+    assert.equal(textOf(panel.kids[0]),
+      "SendChoose an asset, enter the payment, and check the recipient.",
+      "Send starts with its unified payment heading and guidance");
+  } else if (id === "settings") {
     assert.equal(panel.kids[0].className, "preferences-heading");
     assert.equal(textOf(panel.kids[0]), "SettingsManage your wallet and preferences.");
   } else if (id === "recovery") {
@@ -693,65 +697,56 @@ function addressBeforeSync() {
 }
 async function receiveTexts() {
   const real = globalThis.document, { g } = t.state, chain = t.chain, { tab } = t.ui;
-  const share = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  const navigatorBefore = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  const qrBefore = t.ui.receiveQr;
   const rec = { createElement: () => new Rec(), createElementNS: () => new Rec(),
     createTextNode: (text) => ({ text }) };
-  // A click shows its banner on the page of the rig.
-  const click = async (button) => {
-    globalThis.document = real;
-    try { await button.on.click(); } finally { globalThis.document = rec; }
-  };
   globalThis.document = rec;
+  t.ui.receiveQr = null;
   try {
     const box = receiveDialog();
     assert.ok(byText(box, "Zcash Testnet"), "the badge names the network of the wallet");
-    assert.match(textOf(box), /Send only ZEC on Zcash Testnet to this address\./);
-    assert.match(textOf(box), /becomes spendable after 3 confirmations\. Get free testnet ZEC/);
-    assert.match(textOf(box), /faucet\. That site is not Zigs: it sees the address that you/,
-      "the faucet note says what the faucet sees");
-    assert.match(textOf(box), /Its public status lists each payout with a short form of the/,
-      "and that the faucet publishes each payout");
-    assert.match(textOf(box), /The faucet can stop paying while its page says Online\. Then Paid/,
-      "and that the faucet can stop paying");
-    assert.match(textOf(box), /Try again later, or ask the Zigs team for test coins\./,
-      "and where else to get test coins");
-    assert.ok(!byText(box, "Share address"), "no Share button without Web Share");
+    assert.match(textOf(box), /Zcash shielded address/);
+    assert.match(textOf(box), /Solana shielded address/);
+    assert.match(textOf(box), /Use the matching network/);
+    const destinations = findAll(box, n => n.attrs?.["data-receive-address"]);
+    assert.equal(destinations.length, 2, "both verified shielded destinations are shown");
+    assert.equal(textOf(destinations.find(n => n.attrs["data-receive-address"] === "zec")),
+      t.state.wallet.address, "the complete verified Zcash address is preserved");
+    assert.equal(findAll(box, n => n.tag === "svg" && n.attrs?.role === "img").length, 0,
+      "QR codes start closed until the matching asset is requested");
+    assert.ok(byText(box, "Show ZEC QR code"));
+    assert.ok(byText(box, "Show SOL QR code"));
     const first = findNode(box, (n) => n.attrs?.["data-first-focus"] !== undefined);
     assert.equal(first?.attrs["aria-label"], "Close",
-      "Receive starts at the top with Close, preserving initial QR visibility");
-    // Web Share gets the address alone. A closed sheet is no error; a failure says so.
-    let shared = null, refusal = null;
+      "Receive starts at the top with Close");
+    // The compact Receive dialog offers explicit copies and QRs, never an implicit share.
+    let shared = false;
     Object.defineProperty(globalThis, "navigator", { configurable: true,
-      value: { share: async (d) => { shared = d; if (refusal) throw refusal; } } });
-    // Mounted cards accept async feedback; detached cards ignore it.
-    const shareButton = () => Object.assign(byText(receiveDialog(), "Share address"),
-      { isConnected: true });
-    assert.ok(shareButton(), "Web Share adds a Share button");
-    await click(shareButton());
-    assert.deepEqual(shared, { text: t.state.wallet.address }, "it shares the address alone");
-    const before = t.banner;
-    refusal = { name: "AbortError" };
-    await click(shareButton());
-    assert.equal(t.banner, before, "a closed share sheet shows nothing");
-    refusal = { name: "NotAllowedError" };
-    await click(shareButton());
-    assert.match(t.banner?.text ?? "", /could not share the address\. Use Copy address\./);
+      value: { share: async () => { shared = true; } } });
+    assert.equal(byText(receiveDialog(), "Share address"), null);
+    assert.equal(shared, false, "rendering Receive shares no information");
     t.state.g = { ...g, movedTo: "elsewhere" };
     const moved = textOf(receiveDialog());
     assert.match(moved, /Change devices replaces this wallet with/, "a moved wallet says so");
     assert.doesNotMatch(moved, /Send only|Use this shielded address|Share address/,
       "and asks for no payment to the old address");
+    assert.equal(findAll(receiveDialog(), n => n.attrs?.["data-receive-address"]).length, 0,
+      "a moved wallet offers neither old receive destination");
     t.state.g = g;
     // A browser whose seats did not check the address yet: the dialog says why, and shows none.
     const secretsWere = t.secrets;
     t.secrets = Object.fromEntries(Object.entries(secretsWere).map(([k, v]) =>
       [k, k.startsWith(t.state.gid + ":") ? { ...v, checkedWallet: "another" } : v]));
     try {
-      const hidden = textOf(receiveDialog());
+      const hiddenBox = receiveDialog(), hidden = textOf(hiddenBox);
       assert.match(hidden,
         /The address shows here after your device checks it against its own key\./,
         "the dialog says why the address is not shown");
-      assert.doesNotMatch(hidden, /Copy address|Share address|Send only/, "and shows no address");
+      const zec = findNode(hiddenBox, n => n.attrs?.["aria-labelledby"] === "receive-zec-title");
+      assert.doesNotMatch(textOf(zec), /Copy address|Share address/, "unverified Zcash has no copy action");
+      assert.equal(findNode(zec, n => n.attrs?.["data-receive-address"]), null,
+        "an independently verified Solana destination does not reveal unverified Zcash");
     } finally {
       t.secrets = secretsWere;
     }
@@ -762,11 +757,8 @@ async function receiveTexts() {
     const main = receiveDialog();
     assert.ok(byText(main, "Zcash Mainnet"), "a mainnet wallet reads Mainnet");
     assert.doesNotMatch(textOf(main), /testnet|faucet/i, "and claims no testnet");
-    assert.match(textOf(main), /Only ZEC on Zcash Mainnet/);
-    assert.match(textOf(main), /Funds become spendable after 3 confirmations/);
-    assert.match(textOf(main), new RegExp("The devices of this wallet and anyone who has the "
-      + "invite link can see its balance and history\\. A device that Change devices leaves out "
-      + "later can still see them\\."));
+    assert.match(textOf(main), /Use the matching network/);
+    assert.match(textOf(main), /compatible shielded wallet/);
     // At the cap of a mainnet wallet the dialog shows the cap note and no address.
     t.setChain({ gid: t.state.gid, cw: {}, bal: { spendable: 60000000, pending: 0,
       height: 4500100 }, sent: new Set(), received: [] });
@@ -774,7 +766,8 @@ async function receiveTexts() {
     assert.match(full, /Copy address/, "a large balance does not hide a verified address");
   } finally {
     globalThis.document = real;
-    Object.defineProperty(globalThis, "navigator", share);
+    Object.defineProperty(globalThis, "navigator", navigatorBefore);
+    t.ui.receiveQr = qrBefore;
     t.state.g = g;
     t.setChain(chain);
   }
@@ -1468,14 +1461,16 @@ assert.equal(solPlanned(null), false);
     assert.equal(t.sec(resumed, 1).solAuto, undefined, "ending it starts no Solana step");
     assert.equal(byText(pageTree(), "Finish later"), null,
       "Continue with Zcash opens no funding demo");
-    const pickers = findAll(pageTree(), (n) => n.className === "overview-action-picker");
-    assert.equal(pickers.length, 2, "Overview shows Send and Receive");
-    const zecChoice = (picker) => findNode(picker,
-      (n) => n.className === "asset-choice" && textOf(n).startsWith("ZEC"));
-    assert.match(textOf(zecChoice(pickers[0])), /Wait for the first sync to finish/,
-      "Send for Zcash waits only for the first sync of the wallet");
+    assert.ok(dataKey("overview-send"), "Overview shows a direct Send action");
+    assert.ok(dataKey("overview-receive"), "Overview shows a direct Receive action");
+    assert.equal(findAll(pageTree(), (n) => n.className === "overview-action-picker").length, 0);
+    await dataKey("overview-send").on.click({ preventDefault() {} });
+    assert.equal(ui.tab, "send", "Send opens the unified page");
+    assert.match(pageText(), /Wait for the first sync to finish/,
+      "Zcash sending retains the first-sync requirement inside its composer");
+    endSend(); ui.tab = "overview";
     ui.receive = false;
-    await zecChoice(pickers[1]).on.click({ preventDefault() {} });
+    await dataKey("overview-receive").on.click({ preventDefault() {} });
     assert.equal(ui.receive, true, "Receive for Zcash opens");
     ui.receive = false;
     assert.match(pageText(), /SOLSolana Devnet/, "Overview still shows the Solana row");

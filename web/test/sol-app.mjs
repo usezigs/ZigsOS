@@ -21,6 +21,7 @@ import { loadRig, sleep, storage } from "./sol-rig.mjs";
 const KEY_NAME = "api-key";
 
 const rig = await loadRig();
+const { receiveDialog, sendWorkspace } = await import("../app-send.js");
 const { t, Z, W, data, waitFor } = rig;
 // Every Solana write takes the lock of the secrets of the page (web/sol/secrets.js).
 const { exclusive } = await import("../app-kit.js");
@@ -102,10 +103,8 @@ const hashes = [1, 2, 3].map((i) => sha(solOf(gid, i).solSeed));
   const one = (n, test) => all(n, test)[0];
   const button = (n, label) => one(n, (x) => x.tag === "button" && text(x) === label);
   const asset = (n, id) => one(n, (x) => x.attrs?.["aria-labelledby"] === "asset-" + id);
-  const picker = (n, action) => one(n, (x) => x.className === "overview-action-picker"
-    && text(x.kids[0]) === action);
-  const choice = (n, action, id) => one(picker(n, action), (x) => x.tag === "button"
-    && x.attrs?.["aria-describedby"] === "choose-" + action.toLowerCase() + "-" + id);
+  const action = (n, id) => one(n, (x) => x.tag === "button"
+    && x.attrs?.["data-key"] === "overview-" + id);
   const draw = () => { t.ui.tab = "overview"; return t.walletView(null, null); };
   c.autoSyncBusy = true; // This display-only test starts no network job.
   c.sync = { balance: "0.123456789 SOL", text: "saved sync of slot 123" };
@@ -141,7 +140,7 @@ const hashes = [1, 2, 3].map((i) => sha(solOf(gid, i).solSeed));
     assert.equal(details.attrs.open, undefined);
     assert.match(text(details), /Total shielded balance 1\.23456798ZEC/,
       "the exact total including incoming remains available in balance details");
-    const summaries = ["zec", "sol"].map((id) => text(one(asset(tree, id),
+    const summaries = ["zec", "sol", "usdc"].map((id) => text(one(asset(tree, id),
       (n) => n.tag === "summary")));
     assert.equal(new Set(summaries).size, summaries.length,
       "each asset disclosure keeps a distinct identity for the existing open-state restorer");
@@ -158,40 +157,43 @@ const hashes = [1, 2, 3].map((i) => sha(solOf(gid, i).solSeed));
       const track = one(asset(tree, id), (n) => n.className === "shielding-track is-unknown");
       assert.equal(track, undefined, "unknown holdings do not imply a measured allocation");
     }
-    assert.equal(asset(tree, "usdc"), undefined, "unsupported USDC is omitted");
+    const usdc = asset(tree, "usdc");
+    assert.match(text(usdc), /Shielded USDC/);
+    assert.match(text(usdc), /Not synced yet/,
+      "missing shielded USDC data is not displayed as a zero balance");
+    assert.match(text(usdc), /View only · transfers unavailable/);
     for (const action of ["Shield", "Unshield"]) {
       assert.equal(button(asset(tree, "zec"), action), undefined,
         "unsupported ZEC actions are omitted");
     }
-    for (const action of ["Send", "Receive"]) {
-      assert.equal(choice(tree, action, "usdc"), undefined);
+    for (const label of ["Send", "Shield", "Unshield"]) {
+      assert.equal(button(usdc, label), undefined, "USDC introduces no unsupported transfer action");
     }
     button(asset(tree, "sol"), "Shield").on.click();
     assert.deepEqual([t.ui.tab, t.wantFocus?.key], ["solana", "INPUT:sol-add-amount:0"]);
     button(asset(tree, "sol"), "Unshield").on.click();
     assert.deepEqual([t.ui.tab, t.wantFocus?.key], ["solana", "INPUT:sol-withdraw-to:0"]);
-    choice(tree, "Send", "sol").on.click();
-    assert.deepEqual([t.ui.tab, t.wantFocus?.key], ["solana", "INPUT:sol-send-to:0"]);
-    choice(tree, "Receive", "sol").on.click();
-    assert.deepEqual([t.ui.tab, t.wantFocus?.key], ["solana", "sol-receive"]);
-    choice(tree, "Receive", "zec").on.click();
-    assert.equal(t.ui.receive, true, "ZEC Receive reuses the existing guarded dialog");
+    action(tree, "send").on.click();
+    assert.deepEqual([t.ui.tab, t.wantFocus?.key], ["send", "panel-send"],
+      "Overview Send opens the unified payment page");
+    t.endSend();
+    action(tree, "receive").on.click();
+    assert.equal(t.ui.receive, true, "Receive opens the guarded shared address dialog");
     t.setChain(null);
     tree = draw();
-    const blocked = choice(tree, "Send", "zec");
-    assert.equal(blocked.attrs.disabled, "");
-    assert.match(text(blocked), /Wait for the first sync/,
-      "the new Send chooser retains the existing wallet blocker");
+    action(tree, "send").on.click();
+    assert.match(text(sendWorkspace()), /Wait for the first sync/,
+      "the unified Send page retains the existing wallet blocker");
+    t.endSend();
     const eligible = t.state.g;
     t.state.g = { ...eligible, network: "mainnet" };
     const off = draw();
-    for (const action of ["Send", "Receive"]) {
-      assert.equal(choice(off, action, "sol").attrs.disabled, "");
-    }
+    assert.equal(button(receiveDialog(), "Show SOL QR code").attrs.disabled, "",
+      "an unavailable shielded SOL destination has no QR action");
     const solOff = one(asset(off, "sol"), (n) => n.className === "asset-balance-block");
     assert.match(text(solOff), /Unavailable.*Do not send SOL to the Zcash address/,
       "the ineligible asset retains its address warning outside collapsed details");
-    const offSummaries = ["zec", "sol"].map((id) => text(one(asset(off, id),
+    const offSummaries = ["zec", "sol", "usdc"].map((id) => text(one(asset(off, id),
       (n) => n.tag === "summary")));
     assert.equal(new Set(offSummaries).size, offSummaries.length,
       "unavailable assets also have distinct open-state identities");
