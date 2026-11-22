@@ -157,7 +157,7 @@ function planFeeRows(quote, asset, plan) {
 }
 const quoteRows = (q, from, to, plan) => [
   detail('Rate', q ? '1 ' + from.symbol + ' ≈ ' + swapRate(q, from, to) + ' ' + to.symbol : '—'),
-  detail('Minimum received', q ? swapDecimal(q.minAmountOut, to) + ' ' + to.symbol : '—'),
+  detail(plan ? 'Provider minimum before Zigs fee' : 'Minimum received', q ? swapDecimal(q.minAmountOut, to) + ' ' + to.symbol : '—'),
   money(q, 'Value you pay', 'amountInUsd'), money(q, 'Value you receive', 'amountOutUsd'),
   detail('Estimated time', swapTime(q?.timeEstimate)), ...planFeeRows(q, from, plan)];
 // The quote block of the details dialog. update() draws it again, so it never shows an old quote.
@@ -521,7 +521,7 @@ export function createSwapPreview(context = {}, provider = new NearIntentsSwapPr
     });
     if (source.feePlan) {
       executionHelp.hidden = false;
-      executionHelp.textContent = 'Plan swap fees are available to preview. Live collection is awaiting activation.';
+      executionHelp.textContent = 'The receive estimate excludes the Zigs fee shown in quote details. Live collection is awaiting activation.';
       return;
     }
     executionHelp.hidden = s.execution === 'preview';

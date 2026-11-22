@@ -84,6 +84,9 @@ export function lockedElsewhere() {
 // Compare the tab's edits with its last observed copy under the secrets lock.
 // An unchanged local entry adopts storage, including a remote deletion. If both
 // writers changed an indivisible value differently, keep storage intact.
+// Storage drops undefined object fields. Compare the same representation on
+// every side so a deleted record cannot conflict with an equivalent JSON copy.
+const custodyJSON = (value) => JSON.parse(JSON.stringify(value));
 function mergeCustody(base, local, stored, layer) {
   if (canonical(base) === canonical(local)) return structuredClone(stored);
   if (canonical(base) === canonical(stored) || canonical(local) === canonical(stored)) return local;
@@ -93,7 +96,10 @@ function mergeCustody(base, local, stored, layer) {
     for (const key of new Set([...Object.keys(base), ...Object.keys(local), ...Object.keys(stored)])) {
       const own = (object) => Object.hasOwn(object, key) ? object[key] : undefined;
       // A cryptographic package is one value. Never combine two competing versions.
-      const child = layer === "seats" ? "seat" : layer === "seat" && key === "sol" ? "sol" : null;
+      let child = null;
+      if (layer === "seats") child = "seat";
+      if (layer === "seat" && key === "sol") child = "sol";
+      if (layer === "seat" && ONCE_FIELDS.includes(key) || layer === "sol" && SOL_RECORDS.includes(key)) child = "entries";
       const value = mergeCustody(own(base), own(local), own(stored), child);
       if (value !== undefined) merged[key] = value;
     }
@@ -120,12 +126,12 @@ function refreshCustody(storedSecrets, storedKeys, fresh) {
   }
   // Ordinary saves never own the one-use signing fields. Normalize the base and
   // local values before merging so a consumed nonce cannot be restored.
-  const localSeats = structuredClone(secrets), baseSeats = structuredClone(observed.secrets);
+  const localSeats = custodyJSON(secrets), baseSeats = custodyJSON(observed.secrets);
   if (fresh) for (const seats of [localSeats, baseSeats]) {
     for (const [key, seat] of Object.entries(seats)) if (isObj(seat)) copyOnce(seat, diskSeats[key] || {});
   }
   const nextSecrets = mergeCustody(baseSeats, localSeats, diskSeats, "seats");
-  const nextKeys = mergeCustody(observed.keys, gkeys, storedKeys, "keys");
+  const nextKeys = mergeCustody(custodyJSON(observed.keys), custodyJSON(gkeys), storedKeys, "keys");
   for (const key of damaged.keys()) {
     if (canonical(nextSecrets[key]) !== canonical(diskSeats[key])) throw new Error("This key share is damaged in storage. Recover it before editing it.");
   }
