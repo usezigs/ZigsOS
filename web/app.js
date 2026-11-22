@@ -6,6 +6,7 @@ import "./vault.js";
 import "./util.js";
 import "./signed.js";
 import "./chat.js";
+import "./relay-write-auth.js";
 import "./personal.js";
 import "./requests.js";
 import "./zns.js";

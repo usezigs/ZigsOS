@@ -48,11 +48,14 @@ export async function exercise(devices,sendFile,connect) {
   await rpc("requestAirdrop",[payer,50000000]);
   assert.ok((await rpc("getBalance",[payer])).value >= start + 50000000);
   console.log("Isolated validator funded the paired wallet fee payer");
-  await a.locator(".overview-action-picker summary").filter({hasText:/^Send$/}).click();
-  await a.locator('button[aria-describedby="choose-send-sol"]').click();
-  await a.locator('[data-sol="add-sol-amount"]').fill("0.004");
+  // The unified Send page has no deposit tools. Seed this isolated acceptance wallet
+  // through the real deposit module, retaining its WASM checks, signature and tracking.
+  // This is engine/settlement acceptance, not coverage of a public deposit button.
   dropNext = true;
-  await a.locator('[data-sol="add-sol"]').click();
+  await assert.rejects(a.evaluate(async () => {
+    const c = (await import("/app-sol.js")).sol.ctl;
+    return (await import("/sol/addsol.js")).addSol(c,{amount:"0.004"});
+  }));
   await a.getByRole("button",{name:"Connect through Tor",exact:true}).waitFor();
   assert.equal(sent,1);
   await connect(a);

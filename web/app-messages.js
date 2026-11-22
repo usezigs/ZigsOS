@@ -15,6 +15,7 @@ import { localSeats, seatIds } from "./app-seats.js";
 import { BAD_CONTACT_LINK, badChatLink, openChat } from "./app-links.js";
 import { refilter, signPins } from "./app-filter.js";
 import { pendingChats, roomKeys, sdb, user } from "./app-groups.js";
+import { relayWriteKey, relayNamespace } from "./relay-write-auth.js";
 import { groupName } from "./app-dom.js";
 import { once, render } from "./app-loop.js";
 import { walletReady } from "./app-wallet.js";
@@ -127,6 +128,7 @@ function ensureRooms() {
 // again, and never a new one: a new room would split the signers.
 async function publishRoom(gid) {
   const pinned = roomPins[gid], room = pinned ? { id: pinned, key: roomKeys[pinned] } : newRoom();
+  if (!pinned) room.id = await relayNamespace(await relayWriteKey(room.key));
   if (!room.key) return;   // the pinned room's key is not in this page: another signer can help
   const ref = sdb.doc("groups/" + gid);
   if (!(await ref.acquire({ holder: crypto.randomUUID(), ttlMs: 10000 })).acquired) return;
@@ -349,7 +351,10 @@ async function enterChat(cid, key) {
   openChat(cid);
 }
 
-export const createChat = () => { const { id, key } = newRoom(); return enterChat(id, key); };
+export const createChat = async () => {
+  const { key } = newRoom();
+  return enterChat(await relayNamespace(await relayWriteKey(key)), key);
+};
 
 // The lease keeps two openers of one link apart. A chat holds two members. The link stays in
 // joinLinks after a failure, so the person can try again; its secret is no longer in the URL.

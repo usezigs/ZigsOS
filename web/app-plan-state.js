@@ -1,6 +1,8 @@
 // Browser coordination only; entitlement and membership authority stays in the service.
 import { state, ui, showBanner } from "./app-state.js";
-import { gkeys, lockedVault, passkeyProtected, setupProtectionReady, vault } from "./app-keystore.js";
+import { gkeys, lockedVault, passkeyProtected, setupProtectionReady, vault, putKey } from "./app-keystore.js";
+import { newRoom } from "./chat.js";
+import { relayWriteKey, relayNamespace } from "./relay-write-auth.js";
 import { exclusive } from "./app-kit.js";
 import { render, focusAfter } from "./app-loop.js";
 import { announce } from "./app-dom.js";
@@ -100,10 +102,18 @@ export function warmBusinessProfile() {
 export async function preparePlanCreation(input) {
   if (!plansFeatureEnabled()) return null;
   const kind = ui.walletPlanKind || "individual";
-  const candidate = { version: 1, walletId: planRandomId(10), creationId: planRandomId(), kind,
+  const room = newRoom(), walletId = await relayNamespace(await relayWriteKey(room.key));
+  const candidate = { version: 1, walletId, creationId: planRandomId(), kind,
     status: "draft", createdAt: Date.now(), setup: { ...input, network: ui.net },
     businessId: kind === "business" ? planState.selectedBusiness : null };
   const draft = await beginCreationDraft(candidate);
+  if (draft.walletId === walletId && !await putKey(walletId, room.key)) {
+    throw new PlanError("creation_key_unsaved", "The wallet key could not be saved. No reservation was made.", 409);
+  }
+  if (!gkeys[draft.walletId]) throw new PlanError("creation_key_missing", "Restore the saved wallet key before reserving or paying for this setup.", 409);
+  if (draft.status !== "created" && await relayNamespace(await relayWriteKey(gkeys[draft.walletId])) !== draft.walletId) {
+    throw new PlanError("creation_migration_required", "This older reservation needs operator review before setup can continue. Do not pay for it again.", 409);
+  }
   if (draft.kind !== kind || draft.setup.network !== ui.net) throw new PlanError("creation_in_progress",
     "Another wallet setup is unfinished. Resume it before starting a different wallet.", 409);
   if (draft.setup.n !== input.n || draft.setup.t !== input.t || draft.setup.name !== input.name) throw new PlanError("creation_in_progress",

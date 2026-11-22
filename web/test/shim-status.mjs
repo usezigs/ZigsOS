@@ -5,6 +5,7 @@
 // Run: node web/test/shim-status.mjs   (Node 26)
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { signedRelayCommand } from "../relay-write-auth.js";
 import { runInNewContext } from "node:vm";
 
 const code = readFileSync(new URL("../shim.js", import.meta.url), "utf8");
@@ -41,7 +42,7 @@ function load() {
     Date: { now: () => now },
     location: { protocol: "https:", host: "app.zigs.app" },
     localStorage: { getItem: () => null, setItem() {} },
-    crypto: { randomUUID: () => "00000000-0000-4000-8000-000000000000" },
+    crypto: globalThis.crypto,
     fetch: async (url) => { fetched.push(url); return { status: page.answer }; },
     window: { addEventListener() {} },
     document: { getElementById: () => null },
@@ -237,17 +238,24 @@ const plain = (x) => JSON.parse(JSON.stringify(x));   // an object of the vm rea
   await settle();
   assert.deepEqual(p.sockets[0].sent, [], "a write that failed is never sent after that");
   // An open, loaded group: the write goes out, and its reply answers it.
+  db.setWriteKeyResolver(async () => "11".repeat(32), signedRelayCommand);
+  p.sockets[0].say({ type: "init", docs: [], writeAuth: 1, versions: {} });
   const ok = db.doc("groups/" + G1 + "/seats/2").set({ b: 2 });
   await settle();
-  const [sent] = p.sockets[0].sent;
-  assert.equal(sent.op, "set");
+  const [registration] = p.sockets[0].sent;
+  assert.equal(registration.op, "register-writer");
+  p.sockets[0].say({ type: "reply", rid: registration.rid, ok: true });
+  for (let i = 0; i < 100 && p.sockets[0].sent.length < 2; i++) await new Promise(resolve => setTimeout(resolve, 1));
+  const sent = p.sockets[0].sent[1];
+  assert.equal(sent.op, "authorized");
+  assert.equal(JSON.parse(sent.body).op, "set");
   p.sockets[0].say({ type: "reply", rid: sent.rid, ok: true, result: "done" });
   assert.equal(await ok, "done");
   // A reply that comes after the timeout finds nothing to answer.
   const slow = db.doc("groups/" + G1 + "/seats/3").set({ c: 3 });
   let slowError = null;
   slow.catch((e) => { slowError = e; });
-  await settle();
+  for (let i = 0; i < 100 && p.sockets[0].sent.length < 3; i++) await new Promise(resolve => setTimeout(resolve, 1));
   const late = p.sockets[0].sent.at(-1);
   await p.advance(10_000);
   assert.match(slowError?.message ?? "", /did not answer/);

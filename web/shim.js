@@ -5,6 +5,7 @@
   const docs = new Map();
   const listeners = new Set();
   const groups = new Map();   // gid -> { ws, waiting, open, loaded, failed, retryAt, ready, ... }
+  let writeKeyFor = null, signCommand = null;
   const linkFns = new Set();
   let rid = 0;
   let probe = { at: 0, code: null };   // the last check of a refused socket (probeRefusal)
@@ -102,6 +103,7 @@
   function open(gid, g) {
     const ws = window.zigsTorWallet ? window.zigsTorWallet.openGroup(gid) : new WebSocket(wsUrl(gid, "ws"));
     g.ws = ws;
+    g.registration = null;
     let opened = false;
     // A socket that hangs while it connects counts as refused.
     const hang = setTimeout(() => ws.readyState === WebSocket.CONNECTING && ws.close(), CONNECT_MS);
@@ -115,11 +117,14 @@
     ws.onmessage = (ev) => {
       const m = JSON.parse(ev.data);
       if (m.type === "init") {
+        g.writeAuth = m.writeAuth;
+        g.versions = new Map(Object.entries(m.versions || {}));
         for (const p of [...docs.keys()]) if (gidOf(p) === gid) docs.delete(p);
         for (const d of m.docs) docs.set(d.path, d.data);
         g.loaded = true; g.failed = false; g.delay = 1000; g.resolve(); notify(null, gid);
         linkChanged();
       } else if (m.type === "put") {
+        if (Number.isSafeInteger(m.revision)) g.versions?.set(m.path, m.revision);
         if (m.data == null) docs.delete(m.path); else docs.set(m.path, m.data);
         notify(m.path);
       } else if (m.type === "reply") {
@@ -159,11 +164,36 @@
     await g.ready;
     if (late.yes) return undefined;
     if (g.ws.readyState !== WebSocket.OPEN) throw { code: "unavailable", message: "not connected" };
-    return new Promise((res, rej) => {
+    let command = msg;
+    if (!window.zigsFileSetup) {
+      if (g.writeAuth !== 1 || !writeKeyFor || !signCommand) throw { code: "permission_denied", message: "Update the relay and this client before writing wallet records." };
+      const gid = gidOf(msg.path), writeKey = await writeKeyFor(gid);
+      if (!writeKey) throw { code: "permission_denied", message: "This device has no relay write credential." };
+      g.registration ||= transmit(g, { op: "register-writer", writeKey }, ++rid).catch(error => {
+        g.registration = null;
+        throw { code: error.code || "permission_denied", message: "Relay writes are unavailable. Existing wallets need their operator-approved migration; keep your recovery files." };
+      });
+      await g.registration;
+      if (late.yes) return undefined;
+      const revision = g.versions?.get(msg.path) ?? 0;
+      command = await signCommand(writeKey, gid, { ...msg,
+        ...(["set", "update"].includes(msg.op) ? { revision } : {}) });
+    }
+    if (late.yes || g.ws.readyState !== WebSocket.OPEN) throw NO_ANSWER;
+    return transmit(g, command, id);
+  }
+
+  function transmit(g, command, id) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { g.waiting.delete(id); reject(NO_ANSWER); }, SEND_MS);
+      const res = value => { clearTimeout(timer); resolve(value); };
+      const rej = error => { clearTimeout(timer); reject(error); };
       g.waiting.set(id, { res, rej });
-      const raw = JSON.stringify({ ...msg, rid: id });
-      if (window.zigsTorWallet) g.ws.send(raw, () => g.waiting.has(id));
-      else g.ws.send(raw);
+      const raw = JSON.stringify({ ...command, rid: id });
+      try {
+        if (window.zigsTorWallet) g.ws.send(raw, () => g.waiting.has(id));
+        else g.ws.send(raw);
+      } catch (error) { g.waiting.delete(id); rej(error); }
     });
   }
 
@@ -198,7 +228,8 @@
     }, onError),
   });
 
-  const db = { collection: colRef, doc: docRef, join: (gid) => { join(gid); } };
+  const db = { collection: colRef, doc: docRef, join: (gid) => { join(gid); },
+    setWriteKeyResolver: (fn, signer) => { writeKeyFor = fn; signCommand = signer; } };
 
   function myId() {
     let id = localStorage.getItem("zf-uid");

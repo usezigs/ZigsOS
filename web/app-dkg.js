@@ -3,7 +3,7 @@ import {
   abortText, checkNetwork, confirmGate, conflictReason, skey, usesV2, walletVersion,
 } from "./util.js";
 import { docFields } from "./signed.js";
-import { canSign, newSignKey, signMsg } from "./chat.js";
+import { canSign, newRoom, newSignKey, signMsg } from "./chat.js";
 import { log, raw, showBanner, state } from "./app-state.js";
 import { exclusive, isStr, J, randomHex32, S } from "./app-kit.js";
 import { Z } from "./app-engine.js";
@@ -19,6 +19,7 @@ import {
 import { db, me, openGroup, sdb, user } from "./app-groups.js";
 import { ensureSignKey } from "./app-messages.js";
 import { once, react } from "./app-loop.js";
+import { relayWriteKey, relayNamespace } from "./relay-write-auth.js";
 
 // Version 1 wallets: the creator picks nk and rivk. Version 2 wallets (ZIP 2005): the signers
 // agree on a secret sk together, and nk, qsk and rivk follow from it (PROTOCOL.md section 4).
@@ -470,15 +471,18 @@ async function saveWalletKey(gid, key) {
 async function makeGroup(name, n, t, from, network, reservedId = null) {
   // Signed writes need a signing key for every seat, so check before anything is made.
   if (!(await canSign())) throw new Error(NO_SIGNING_SEAT);
-  const ref = reservedId ? sdb.collection("groups").doc(reservedId) : sdb.collection("groups").doc();
+  const fresh = newRoom();
+  const id = reservedId || await relayNamespace(await relayWriteKey(fresh.key));
+  if (reservedId && (!gkeys[id] || await relayNamespace(await relayWriteKey(gkeys[id])) !== id)) {
+    throw new Error("This reservation has no verified relay credential. Restore its saved key before continuing.");
+  }
+  const ref = sdb.collection("groups").doc(id);
   if (globalThis.zigsFileSetup) {
     if (n !== 2 || t !== 2 || network !== "mainnet" || from) throw new Error("File setup uses two mainnet devices and requires both approvals.");
     await globalThis.zigsFileSetup.enroll(ref.id, 1);
   }
   if (!gkeys[ref.id]) {
-    const key = new Uint8Array(32); crypto.getRandomValues(key);
-    const b64 = btoa(String.fromCharCode(...key)).replace(/\+/g, "-").replace(/\//g, "_");
-    await saveWalletKey(ref.id, b64.replace(/=+$/, ""));
+    await saveWalletKey(ref.id, fresh.key);
   }
   await ref.set({
     name, n, t, network, version: 3, createdBy: me, createdAt: Date.now(),

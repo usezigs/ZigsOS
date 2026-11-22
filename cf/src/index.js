@@ -6,6 +6,7 @@ import { setupPath, torRelay, torRelayEnabled } from "./tor-relay.js";
 import { planSwapConfigured, nearQuote, nearStatus, nearSwap, nearSwapSolGroup, nearSwapZec } from "./near.js";
 import { portfolioPrices } from "./portfolio.js";
 import { bindWalletAssignment, plansRoute, PlansService } from "./plans.js";
+import { RelayWriteAuth } from "./relay-write-auth.js";
 
 const GROUP_ID = /^[0-9a-f]{20}$/;
 // The light-wallet servers in NETWORKS (web/app-chain.js) that the page calls itself. The page may
@@ -572,10 +573,7 @@ async function torGroup(req, env, gid) {
     const body = await smallBody(req, MAX_MESSAGE);
     if (!body) return new Response(null, { status: 413 });
     try { command = JSON.parse(new TextDecoder().decode(body)); } catch { return new Response(null, { status: 400 }); }
-    if (!["acquire", "set", "update", "claim-broadcast"].includes(command?.op)) return new Response(null, { status: 400 });
-  }
-  if (command && mainnetSetupEnabled(env) && (command.op === "claim-broadcast" || !setupPath(gid, command.path))) {
-    return new Response(null, { status: 403 });
+    if (!["authorized", "register-writer"].includes(command?.op)) return new Response(null, { status: 400 });
   }
   const reply = await store.torGroupRequest(gid, command, key);
   return Response.json(reply, { headers: { "cache-control": "no-store", "referrer-policy": "no-referrer" } });
@@ -733,6 +731,7 @@ export class Store extends DurableObject {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.sql.exec("CREATE TABLE IF NOT EXISTS docs (path TEXT PRIMARY KEY, data TEXT NOT NULL)");
+    this.writeAuth = new RelayWriteAuth(ctx.storage);
     this.total = this.sql.exec("SELECT COALESCE(SUM(LENGTH(data)), 0) AS n FROM docs").one().n;
     this.leases = new Map();
     this.rates = new Map();
@@ -746,32 +745,64 @@ export class Store extends DurableObject {
       const docs = this.sql.exec("SELECT path, data FROM docs").toArray()
         .filter((r) => !mainnetSetupEnabled(this.env) || setupPath(gid, r.path))
         .map((r) => ({ path: r.path, data: JSON.parse(r.data) }));
-      return { docs };
+      return { docs, versions: this.versions(), writeAuth: 1 };
     }
     try {
-      if (mainnetSetupEnabled(this.env) && (command.op === "claim-broadcast" || !setupPath(gid, command.path))) {
-        return { ok: false, code: "permission_denied" };
-      }
       this.limitRate(key, JSON.stringify(command).length);
-      if (command.op === "claim-broadcast") {
-        if (typeof command.token !== "string" || !/^[a-f0-9]{64}$/.test(command.token)) throw fail("invalid_argument", "Invalid token");
-        // This table is separate from writable group documents. A lost response leaves the claim intact.
-        this.sql.exec("CREATE TABLE IF NOT EXISTS tor_broadcast (token TEXT PRIMARY KEY)");
-        if (this.sql.exec("SELECT 1 FROM tor_broadcast WHERE token = ?", command.token).toArray().length) {
-          return { ok: true, claimed: false };
-        }
-        if (this.sql.exec("SELECT COUNT(*) AS n FROM tor_broadcast").one().n >= 16384) {
-          return { ok: false, code: "resource_exhausted" };
-        }
-        this.sql.exec("INSERT INTO tor_broadcast (token) VALUES (?)", command.token);
-        return { ok: true, claimed: true };
-      }
-      const result = this.apply(command, gid);
-      const doc = command.op === "acquire" ? null : {
-        path: command.path, data: JSON.parse(this.sql.exec("SELECT data FROM docs WHERE path = ?", command.path).one().data),
-      };
-      return { ok: true, result, doc };
+      return { ok: true, ...await this.authorized(gid, command) };
     } catch (e) { return { ok: false, code: e.code || "unavailable" }; }
+  }
+
+  versions() {
+    return Object.fromEntries(this.sql.exec("SELECT path, revision FROM relay_versions").toArray()
+      .map(row => [row.path, row.revision]));
+  }
+
+  async authorized(gid, envelope) {
+    // This secret binding is populated only during an explicit operator migration.
+    // It is neither a public API parameter nor an invitation/participant credential.
+    if (this.env.RELAY_LEGACY_WRITE_KEYS) {
+      let configured;
+      try { configured = JSON.parse(this.env.RELAY_LEGACY_WRITE_KEYS); } catch { throw fail("permission_denied", "Invalid relay migration configuration"); }
+      if (configured && Object.hasOwn(configured, gid)) this.writeAuth.pinLegacy(gid, configured[gid]);
+    }
+    if (envelope?.op === "register-writer") {
+      await this.writeAuth.register(gid, envelope.writeKey);
+      return { result: null };
+    }
+    let reply;
+    try {
+      reply = await this.writeAuth.apply(gid, envelope, command => {
+        if (mainnetSetupEnabled(this.env) && (command.op === "claim-broadcast" || !setupPath(gid, command.path))) {
+          throw fail("permission_denied", "This record is outside wallet setup");
+        }
+        if (command.op === "claim-broadcast") {
+          if (typeof command.token !== "string" || !/^[a-f0-9]{64}$/.test(command.token)) throw fail("invalid_argument", "Invalid token");
+          // Separate from writable documents: a lost response leaves the claim intact.
+          this.sql.exec("CREATE TABLE IF NOT EXISTS tor_broadcast (token TEXT PRIMARY KEY)");
+          if (this.sql.exec("SELECT 1 FROM tor_broadcast WHERE token = ?", command.token).toArray().length) {
+            return { claimed: false };
+          }
+          if (this.sql.exec("SELECT COUNT(*) AS n FROM tor_broadcast").one().n >= 16384) {
+            throw fail("resource_exhausted", "Submission claim limit reached");
+          }
+          this.sql.exec("INSERT INTO tor_broadcast (token) VALUES (?)", command.token);
+          return { claimed: true };
+        }
+        const result = this.apply(command, gid, false);
+        const doc = command.op === "acquire" ? null : {
+          path: command.path, data: JSON.parse(this.sql.exec("SELECT data FROM docs WHERE path = ?", command.path).one().data),
+          revision: command.revision + 1,
+        };
+        return { result, doc };
+      });
+    } catch (error) {
+      this.total = this.sql.exec("SELECT COALESCE(SUM(LENGTH(data)), 0) AS n FROM docs").one().n;
+      throw error;
+    }
+    // Publish only after the SQLite transaction and replay/version records commit.
+    if (reply.doc) this.broadcast({ type: "put", ...reply.doc });
+    return reply;
   }
 
   walletExists(gid) {
@@ -799,11 +830,11 @@ export class Store extends DurableObject {
     server.serializeAttachment({ gid });
     const docs = this.sql.exec("SELECT path, data FROM docs").toArray()
       .map((r) => ({ path: r.path, data: JSON.parse(r.data) }));
-    server.send(JSON.stringify({ type: "init", docs }));
+    server.send(JSON.stringify({ type: "init", docs, versions: this.versions(), writeAuth: 1 }));
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  webSocketMessage(ws, raw) {
+  async webSocketMessage(ws, raw) {
     let rid;
     try {
       const size = typeof raw === "string" ? raw.length : raw.byteLength;
@@ -811,7 +842,8 @@ export class Store extends DurableObject {
       const m = JSON.parse(raw);
       rid = m.rid;
       this.limitRate(this.ctx.getTags(ws)[0] || "local", size);
-      ws.send(JSON.stringify({ type: "reply", rid, ok: true, result: this.apply(m, ws.deserializeAttachment()?.gid) }));
+      const reply = await this.authorized(ws.deserializeAttachment()?.gid, m);
+      ws.send(JSON.stringify({ type: "reply", rid, ok: true, ...reply }));
     } catch (e) {
       ws.send(JSON.stringify({ type: "reply", rid, ok: false, code: e.code || "internal", message: String(e.message || e) }));
     }
@@ -841,17 +873,17 @@ export class Store extends DurableObject {
     return r;
   }
 
-  apply(m, gid) {
+  apply(m, gid, emit = true) {
     const path = String(m.path || ""), base = "groups/" + gid;
     const inGroup = path === base || path.startsWith(base + "/");
     const validPath = inGroup && path.length <= MAX_PATH && path.split("/").length % 2 === 0;
     if (!validPath) throw fail("invalid_argument", "bad doc path: " + path.slice(0, MAX_PATH));
     if (m.op === "acquire") return this.acquire(path, m.holder, m.ttlMs);
-    if (m.op === "set" || m.op === "update") return this.write(path, m.op, m.data);
+    if (m.op === "set" || m.op === "update") return this.write(path, m.op, m.data, emit);
     throw fail("invalid_argument", "unknown op " + m.op);
   }
 
-  write(path, op, patch) {
+  write(path, op, patch, emit = true) {
     const row = this.sql.exec("SELECT data FROM docs WHERE path = ?", path).toArray()[0];
     if (op === "update" && !row) throw fail("not_found", "no document at " + path);
     const data = op === "update" ? { ...JSON.parse(row.data), ...patch } : patch;
@@ -861,7 +893,7 @@ export class Store extends DurableObject {
     if (this.total + delta > MAX_TOTAL) throw fail("resource_exhausted", "The group server is full.");
     this.sql.exec("INSERT OR REPLACE INTO docs (path, data) VALUES (?, ?)", path, json);
     this.total += delta;
-    return this.broadcast({ type: "put", path, data });
+    return emit ? this.broadcast({ type: "put", path, data }) : null;
   }
 
   // The store began as one object for every group. Copy this group's documents over once.

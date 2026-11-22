@@ -26,7 +26,7 @@ use solana_signer::Signer;
 use spr_client::{
     PublicInputs, PublicTransfers, TransferInput, TransferInputs, TransferOutput, STATE_TREE_HEIGHT,
 };
-use spr_hasher::{primitives::solana_owner_identity, Poseidon};
+use spr_hasher::Poseidon;
 use spr_interface::{
     error::ShieldedPoolError,
     instruction::{InterfaceTransfer, TransactIxData, TransactProof},
@@ -220,9 +220,10 @@ fn output_witness(owner: &Owner, input: &Input, tree_id: u16) -> Outputs {
     }
 }
 
-/// A full withdrawal of the UTXO to the payee `recipient(0)`, proven for the payer and the owner
-/// PDA as the signers. The outputs name the owner PDA, the one signer that is not the payer.
-fn spend(pool: &Pool, owner: &Owner, utxo: &Utxo, payer: &Pubkey) -> Spend {
+/// A full withdrawal of the UTXO to `recipient(0)`, proven for the owner PDA.
+/// The pinned pool's owner-signed rail excludes the fee payer from its signer vector:
+/// paying a fee must not authorize spending the payer's shielded inputs.
+fn spend(pool: &Pool, owner: &Owner, utxo: &Utxo) -> Spend {
     let zero = [0u8; 32];
     let input = input_witness(pool, owner, utxo);
     let mut outputs = output_witness(owner, &input, pool.tree_id);
@@ -246,10 +247,13 @@ fn spend(pool: &Pool, owner: &Owner, utxo: &Utxo, payer: &Pubkey) -> Spend {
     let private_tx = PrivateTxHash::new(&[input.utxo_hash], &[outputs.hashes[0], zero], &blinding)
         .hash()
         .expect("private tx hash");
-    let signers = [
-        solana_owner_identity(&payer.to_bytes()).expect("payer identity"),
-        owner.pk_hash,
-    ];
+    let mut signers = vec![owner.pk_hash];
+    // PublicInputs hashes the supplied vector verbatim; the proof circuit and pool
+    // both right-pad it to the shape's fixed width.
+    signers.resize(
+        spr_interface::shape::Shape::new(1, outputs.hashes.len()).signer_width(),
+        zero,
+    );
     let flags = transact_input_flags(std::slice::from_ref(&input.witness));
     let withdrawn = i64::try_from(AMOUNT).expect("amount");
     let (assets, amounts) = sol_public_slots(public_sol_field(Some(-withdrawn)));
@@ -343,8 +347,9 @@ fn the_pool_refuses_a_replay_of_an_approved_payment() {
     let owner = Owner::new(owner_address(&group.pubkey()));
     let mut pool = open_pool();
     let utxo = shield(&mut pool, &owner);
-    let (tree, payer) = (pool.tree, pool.rpc.payer.pubkey());
-    let mut spend = spend(&pool, &owner, &utxo, &payer);
+    let tree = pool.tree;
+    assert_ne!(pool.rpc.payer.pubkey(), owner.address, "fee payer is separate from the owner signer");
+    let mut spend = spend(&pool, &owner, &utxo);
     let first_proof = prove(&spend);
     spend.data.proof = first_proof;
     let mut rig = rig_over(pool, group);

@@ -32,6 +32,9 @@
 set -eu
 cd "$(dirname "$0")"
 unset RUSTFLAGS CARGO_ENCODED_RUSTFLAGS
+# Dependency panic locations otherwise embed the caller's Cargo cache path and change the ELF.
+# Use a clean build cache once when upgrading from a recipe without this wrapper.
+export RUSTC_WRAPPER="$PWD/remap-rustc.sh"
 
 # The ELF holds the paths of the standard library inside platform-tools, which differ between its
 # macOS and its Linux build. So each host has its own hash; CI builds on Linux. The two ELFs have

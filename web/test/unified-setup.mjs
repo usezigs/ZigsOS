@@ -744,7 +744,8 @@ async function receiveTexts() {
         /The address shows here after your device checks it against its own key\./,
         "the dialog says why the address is not shown");
       const zec = findNode(hiddenBox, n => n.attrs?.["aria-labelledby"] === "receive-zec-title");
-      assert.doesNotMatch(textOf(zec), /Copy address|Share address/, "unverified Zcash has no copy action");
+      assert.doesNotMatch(textOf(zec), /Copy address|Share address/,
+        "unverified Zcash has no copy action");
       assert.equal(findNode(zec, n => n.attrs?.["data-receive-address"]), null,
         "an independently verified Solana destination does not reveal unverified Zcash");
     } finally {

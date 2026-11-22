@@ -7,6 +7,16 @@ The following checks exercise the repaired custody and transaction boundaries.
 - `node audit-tests/stale-keystore-save.mjs` checks preservation of additions and removals in disposable plain and encrypted storage.
 - `node audit-tests/stale-keystore-browser.mjs` checks two real browser pages with ordinary and delayed storage events and reads both wallet records in a fresh page.
 - `node audit-tests/final-transaction-binding.mjs` runs the shipped consensus parser against an empty test transaction and checks the submission outcome with an inert broadcaster.
+- `node audit-tests/solana-message-mutations.mjs` checks ten shipped-WASM transaction vectors against every single-bit message mutation, every truncation, trailing bytes, seeded multiple-byte mutations and altered genesis hashes. It uses no network or wallet storage. Run with Node 26.
+- `node cf/test/relay-write-auth.mjs` checks credentials, replay, revisions and explicit legacy pins with WebCrypto/SQLite.
+- `node audit-tests/relay-write-integration.mjs --limits` checks actual disposable Worker WebSocket/HTTP enforcement, recovery, claims, leases and resource limits.
+- `node audit-tests/relay-browser.mjs` checks the real browser shim and an unauthorized second profile.
+- `node audit-tests/native-relay-auth.mjs --relay` compiles the real native Store/helper, checks browser-compatible cryptography and performs local writes.
+- `python3 audit-tests/solana-deployment-check-test.py` checks offline parsers. `python3 audit-tests/solana-deployment-check.py --live` explicitly enables public read-only program checks and omits authority identifiers.
+
+The earlier `relay-capability.mjs` characterizes the old unauthenticated protocol and is
+expected to fail on the repaired Worker. Use the new integration check for the repaired
+boundary. Browser/relay tests use fresh state and synthetic data.
 
 Browser tests require the installed `web` Playwright dependency and a supported local Chrome binary. They do not use the browser profile visible in the app.
 

@@ -58,13 +58,18 @@ export async function walletRpc(client, origin, msg, signal, ticket, network = "
     options = { method: "GET", headers: { "x-zigs-wallet": "1" } };
     if (ticket && /^\d{1,12}\.[A-Za-z0-9_-]{43}$/.test(ticket)) options.headers["x-zigs-relay-ticket"] = ticket;
     if (msg.command !== null) {
-      const { op, path } = msg.command || {};
-      if (network === "mainnet" && (op === "claim-broadcast" || !setupPath(msg.gid, path))) {
+      const registration = msg.command?.op === "register-writer" && /^[a-f0-9]{64}$/.test(msg.command.writeKey);
+      let checked = msg.command;
+      if (msg.command?.op === "authorized" && typeof msg.command.body === "string") {
+        try { checked = JSON.parse(msg.command.body); } catch { throw new Error("Invalid group command"); }
+      } else if (!registration) throw new Error("Relay write authorization required");
+      const { op, path } = checked || {};
+      if (!registration && network === "mainnet" && (op === "claim-broadcast" || !setupPath(msg.gid, path))) {
         throw new Error("This record is outside wallet setup");
       }
-      const claim = op === "claim-broadcast" && typeof msg.command.token === "string"
-        && /^[a-f0-9]{64}$/.test(msg.command.token);
-      if (!claim && (!["set", "update", "acquire"].includes(op) || typeof path !== "string" ||
+      const claim = op === "claim-broadcast" && typeof checked.token === "string"
+        && /^[a-f0-9]{64}$/.test(checked.token);
+      if (!registration && !claim && (!["set", "update", "acquire"].includes(op) || typeof path !== "string" ||
         !(path === "groups/" + msg.gid || path.startsWith("groups/" + msg.gid + "/")))) throw new Error("Invalid group command");
       const body = JSON.stringify(msg.command);
       if (new TextEncoder().encode(body).length > 300000) throw new Error("Group record too large");

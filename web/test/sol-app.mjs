@@ -167,7 +167,8 @@ const hashes = [1, 2, 3].map((i) => sha(solOf(gid, i).solSeed));
         "unsupported ZEC actions are omitted");
     }
     for (const label of ["Send", "Shield", "Unshield"]) {
-      assert.equal(button(usdc, label), undefined, "USDC introduces no unsupported transfer action");
+      assert.equal(button(usdc, label), undefined,
+        "USDC introduces no unsupported transfer action");
     }
     button(asset(tree, "sol"), "Shield").on.click();
     assert.deepEqual([t.ui.tab, t.wantFocus?.key], ["solana", "INPUT:sol-add-amount:0"]);

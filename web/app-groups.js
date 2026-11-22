@@ -24,6 +24,7 @@ import { confirmedNetwork } from "./app-dkg.js";
 import { dropReview } from "./app-send.js";
 import { watchGuidedReports } from "./app-guided-setup.js";
 import { watchTaddress } from "./app-taddress.js";
+import { relayWriteKey, signedRelayCommand } from "./relay-write-auth.js";
 
 export let db = null, sdb = null, user = null, downloads = null, me = null, canWrite = null, dbReady = false;
 export function setDb(v) { sdb = v; db = v; }
@@ -107,6 +108,10 @@ export async function boot() {
   if (!globalThis.zigsFileSetup) startAccount();   // the account needs no group server
   const [dbNs, userNs, dlNs] = await Promise.all([zigs.use("db"), zigs.use("user"), zigs.use("downloads")]);
   db = dbNs; user = userNs; downloads = dlNs;
+  db?.setWriteKeyResolver?.(async gid => {
+    const secret = keyOf("groups/" + gid);
+    return secret ? relayWriteKey(secret) : null;
+  }, signedRelayCommand);
   if (db) sdb = wrapStore(db);
   if (user) { me = await user.id(); canWrite = await user.can("data.write"); }
   if (!db) {

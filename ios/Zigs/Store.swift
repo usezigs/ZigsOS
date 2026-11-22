@@ -7,12 +7,16 @@ import Foundation
 final class Store {
     private(set) var docs: [String: Doc] = [:]
     var onChange: (() -> Void)?
+    var writeSecret: ((String) -> String?)?
 
     @MainActor private final class Socket {
         var task: URLSessionWebSocketTask?
         var loaded = false
         var delay: Double = 1
         var waiting: [Int: CheckedContinuation<String, Error>] = [:]
+        var versions: [String: Int] = [:]
+        var writeAuth = 0
+        var registered = false
     }
 
     private var sockets: [String: Socket] = [:]
@@ -55,6 +59,7 @@ final class Store {
     }
 
     private func open(_ gid: String, _ s: Socket) {
+        s.registered = false
         guard let server, var parts = URLComponents(url: server, resolvingAgainstBaseURL: false) else { return }
         parts.scheme = parts.scheme == "https" ? "wss" : "ws"
         parts.path = "/ws"
@@ -94,6 +99,8 @@ final class Store {
     private func apply(_ m: Doc, _ gid: String, _ s: Socket) {
         switch m.str("type") {
         case "init":
+            s.writeAuth = m.int("writeAuth") ?? 0
+            s.versions = m["versions"] as? [String: Int] ?? [:]
             let prefix = "groups/" + gid
             docs = docs.filter { $0.key != prefix && !$0.key.hasPrefix(prefix + "/") }
             for d in m["docs"] as? [Doc] ?? [] {
@@ -104,6 +111,7 @@ final class Store {
             onChange?()
         case "put":
             guard let p = m.str("path") else { return }
+            if let revision = m.int("revision") { s.versions[p] = revision }
             docs[p] = m.doc("data")
             onChange?()
         case "reply":
@@ -143,6 +151,26 @@ final class Store {
         }
         // A wallet joined a moment ago is still opening its socket.
         for _ in 0..<100 where !s.loaded { try await Task.sleep(for: .milliseconds(100)) }
+        guard s.loaded, s.task != nil else { throw ZigsError("Not connected to the group server.") }
+        let gid = String(parts[1])
+        guard s.writeAuth == 1, let secret = writeSecret?(gid) else {
+            throw ZigsError("Update this client and the relay before writing wallet records.")
+        }
+        let key = try RelayWriteAuth.key(secret)
+        if !s.registered {
+            do { try await transmit(["op": "register-writer", "writeKey": key], s, timeout: 10) }
+            catch { throw ZigsError("This wallet needs its operator-approved relay migration. Keep your recovery files.") }
+            s.registered = true
+        }
+        var command = msg
+        if ["set", "update"].contains(msg.str("op") ?? "") {
+            command["revision"] = s.versions[msg.str("path") ?? ""] ?? 0
+        }
+        return try await transmit(RelayWriteAuth.signed(command, gid: gid, writeKey: key), s, timeout: timeout ?? 10)
+    }
+
+    @discardableResult
+    private func transmit(_ msg: Doc, _ s: Socket, timeout: Double) async throws -> String {
         guard s.loaded, let t = s.task else { throw ZigsError("Not connected to the group server.") }
         rid += 1
         let id = rid
@@ -155,7 +183,6 @@ final class Store {
                 guard let err else { return }
                 Task { @MainActor in s.waiting.removeValue(forKey: id)?.resume(throwing: err) }
             }
-            guard let timeout else { return }
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(timeout))
                 s.waiting.removeValue(forKey: id)?.resume(

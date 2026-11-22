@@ -308,6 +308,7 @@ final class GroupModel {
 
     func reconnect() {
         guard let url = URL(string: server) else { banner = "The server address is not valid."; return }
+        store.writeSecret = { [weak self] id in self?.vault.keys[id] ?? self?.namespaceKey(id) }
         store.connect(server: url, password: password)
         for gid in vault.keys.keys { store.join(gid) }
         refresh()   // with no groups, no socket ever reports, so show the state now

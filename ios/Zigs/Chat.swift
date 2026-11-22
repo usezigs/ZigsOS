@@ -115,7 +115,7 @@ enum Chat {
         }
         let b64 = Data(key).base64EncodedString().replacingOccurrences(of: "+", with: "-")
             .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
-        return (try secureHex(10), b64)
+        return (try RelayWriteAuth.namespace(RelayWriteAuth.key(b64)), b64)
     }
 
     enum RoomPick { case use, changed, missing, none }
