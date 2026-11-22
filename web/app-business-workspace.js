@@ -5,7 +5,7 @@ import { gkeys, mySeatSecrets, passkeyProtected } from "./app-keystore.js";
 import { closeSession, openGroup, openSession } from "./app-groups.js";
 import { BUSINESS_TOOLS, WALLET_PERMISSIONS, requireWalletPermission, subscriptionActive } from "./wallet-plan-model.js";
 import { ACCOUNTING_FIELDS, PAYOUT_CSV_HEADER, displayToAtomic, formatAtomic, parsePayoutCsv,
-  payoutVisibility, validatePayoutRows } from "./business-operations-model.js";
+  payoutVisibility, validOperationDestination, validatePayoutRows } from "./business-operations-model.js";
 import { businessTabPermission, openBusinessTab } from "./app-plan-navigation.js";
 import { currentBusinessSnapshot, currentPlanWalletId, ensureBusinessProfile, loadKnownBusinesses,
   planRandomId, planServiceClient, planState, refreshBusiness, rememberBusiness } from "./app-plan-state.js";
@@ -316,7 +316,7 @@ function saveBatchAction(w, kind) {
       try { return { ...row, amountAtomic: displayToAtomic(row.amount, row.asset) }; }
       catch { return { ...row, amountAtomic: "0" }; }
     });
-    const validated = validatePayoutRows(rows, { payroll: kind === "payroll" });
+    const validated = validatePayoutRows(rows, { payroll: kind === "payroll", network: planNetwork() });
     w.rowErrors = Object.fromEntries(validated.errors.filter((entry) => entry.row).map((entry) => [entry.row - 1, entry]));
     if (!validated.valid) throw new Error("Correct the highlighted payout rows before saving. Your entered values have been kept.");
     w.form.id ||= planRandomId(); w.form.operationId ||= planRandomId();
@@ -362,7 +362,7 @@ function batchDetail(w, batch) {
     ["approval-pending", "partial", "settled"].includes(batch.status) ? button("Check verified settlement", action(w, async () => {
       updateWorkspaceBatch(w, (await call({ type: "batch.reconcile", id: batch.id })).batch);
     }, false)) : null,
-    prepareAllowed && batch.rows.some((row) => row.status === "failed-final") ? button(batch.retryId ? "Open existing retry" : "Review failed items only", action(w, async () => {
+    prepareAllowed && batch.rows.some((row) => row.status === "failed-final" && row.failureConfirmed) ? button(batch.retryId ? "Open existing retry" : "Review failed items only", action(w, async () => {
       if (batch.retryId) { updateWorkspaceBatch(w, (await call({ type: "batch.get", id: batch.retryId })).batch); return; }
       batch.clientRetryId ||= planRandomId(); const result = await call({ type: "batch.retry", id: batch.id, retryId: batch.clientRetryId });
       if (result.original) updateWorkspaceBatch(w, result.original); updateWorkspaceBatch(w, result.batch);
@@ -394,12 +394,13 @@ async function openBusinessPayment(batch, row) {
   ui.note = "Business payout " + batch.id + "/" + row.id; ui.priority = false;
   openSend({ sendFor: batch.walletId, businessPayment }); render();
 }
+const planNetwork = () => document.documentElement.dataset.planNetwork === "devnet" ? "devnet" : "mainnet";
 function privatePayoutWallet(batch, row) {
   if (state.gid !== batch.walletId || solMode() !== "private" || row.asset !== "SOL" ||
-      !/^solana-mainnet:[a-f0-9]{198}$/.test(row.address)) throw new Error("Open the original mainnet private SOL wallet for this payout.");
+      !validOperationDestination(row.asset, row.route, row.address, planNetwork())) throw new Error("Open the original private SOL wallet on the payout network.");
   if (sol?.ctl.gid !== batch.walletId) { solLoad(); throw new Error("Open Solana and sync this wallet, then review the payout again."); }
   sol.observe(batch.walletId);
-  const reason = sol.swapReady(row.amountAtomic);
+  const reason = sol.businessPaymentReady(row.amountAtomic, planNetwork());
   if (reason) throw new Error(reason);
   return sol;
 }
@@ -413,7 +414,7 @@ async function createPrivatePayment(w, batch, row) {
   if (!claimed.created) throw new Error("A device already claimed this proposal. Check pending approvals and verified settlement.");
   try {
     if (workspace() !== w || wallet !== privatePayoutWallet(batch, row)) throw new Error("The active wallet changed.");
-    await wallet.proposeBusinessPayment({ walletId: batch.walletId, proposalId: claimed.proposalId },
+    await wallet.proposeBusinessPayment({ walletId: batch.walletId, proposalId: claimed.proposalId, network: planNetwork() },
       row.address, formatAtomic(row.amountAtomic, "SOL"));
   } catch (error) {
     throw new Error(error.message + " The item is reserved. Check verified settlement before starting a retry.");

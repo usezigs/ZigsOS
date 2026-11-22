@@ -13,7 +13,8 @@ const source = readFileSync(new URL("../../cf/src/index.js", import.meta.url), "
   'import { DurableObject } from "cloudflare:workers";',
   "const DurableObject = class { constructor(ctx, env) { this.ctx = ctx; this.env = env; } };",
 ).replace('from "./gate.js";', `from "${GATE}";`).replace('from "./near.js";', `from "${NEAR}";`)
-    .replace('from "./plans.js";', `from "${new URL("../../cf/src/plans.js", import.meta.url).href}";`)
+    .replace('from "./plans.js";',
+      `from "${new URL("../../cf/src/plans.js", import.meta.url).href}";`)
     .replace('from "./portfolio.js";',
       `from "${new URL("../../cf/src/portfolio.js", import.meta.url).href}";`);
 const { default: worker } = await import(
@@ -472,7 +473,59 @@ const status = async (label, address = DEPOSIT, e = LIVE, init = {}) => {
   }
 };
 
-// ── NEAR_LIVE: only the string "1" opens the routes; the config enables Standard mainnet ──
+// Commercial rates use the signed ledger scope and an enrolled wallet address pair.
+{
+  const { PlansLedger } = await import("../../cf/src/plans-ledger.js");
+  const { MemoryStorage } = await import("../../cf/test/plans-fixture.mjs");
+  const walletId = "ab".repeat(10), actor = "cd".repeat(32), scope = "ef".repeat(16);
+  const command = { type: "swap.quote", walletId, direction: "solGroup", revision: 1,
+    ask: { ...swapAsk, confidentiality: "public" } };
+  let current, pinned, changeFee = false;
+  const ns = { idFromName: (key) => key, get: () => ({
+    async bindSwapQuote(hash) { pinned ??= hash; return pinned === hash; },
+    async swapQuoteHash() { return pinned; },
+  }) };
+  const configured = { ...LIVE, WALLET_PLANS: ns, NEAR_PLAN_FEE_RECIPIENT: "example.near",
+    PLAN_SWAP_WALLETS: JSON.stringify({ [walletId]: { sol: REFUND, zecShielded: UA } }) };
+  const quoteReply = (sent) => liveGood(sent, (q) => {
+    q.quote.deadline = sent.deadline; q.quote.timeWhenInactive = sent.deadline;
+    q.quoteRequest.appFees = changeFee ? [] : sent.appFees;
+    current = q;
+  });
+  const campaign = new PlansLedger(new MemoryStorage(), configured, {
+    walletExists: async () => true });
+  reply = quoteReply;
+  await campaign.run(command, actor);
+  assert.deepEqual(current.quoteRequest.appFees, [{ recipient: "example.near", fee: 50 }]);
+  reply = () => Response.json({ status: "PENDING_DEPOSIT", quoteResponse: current });
+  assert.equal((await (await status("commercial", DEPOSIT, configured)).json()).swap.plain, true);
+  current.quoteRequest.appFees = [];
+  const altered = await status("removed fee", DEPOSIT, configured);
+  assert.equal((await altered.json()).swap.plain, false);
+  const storage = new MemoryStorage();
+  const business = new PlansLedger(storage, configured, { scope });
+  await business.run({ type: "business.create" }, actor);
+  const record = await storage.get("business"), member = await storage.get("member:" + actor);
+  record.wallets[walletId] = { status: "attached", plan: { revision: 1 } };
+  record.subscription = { status: "active", periodEnd: NOW + 60000 };
+  member.wallets[walletId] = ["treasury.read"];
+  await storage.put("business", record); await storage.put("member:" + actor, member);
+  reply = quoteReply; pinned = null;
+  await business.run({ ...command, revision: 1 }, actor);
+  assert.deepEqual(current.quoteRequest.appFees, [{ recipient: "example.near", fee: 10 }]);
+  changeFee = true;
+  await assert.rejects(business.run({ ...command, revision: 1 }, actor),
+    (error) => error.code === "quote_unavailable");
+  await assert.rejects(business.run({ ...command, revision: 0 }, actor),
+    (error) => error.code === "plan_changed");
+  record.subscription.periodEnd = NOW - 1;
+  await storage.put("business", record);
+  await assert.rejects(business.run({ ...command, revision: 1 }, actor),
+    (error) => error.code === "subscription_inactive");
+  taken(); reply = good;
+}
+
+// Only NEAR_LIVE="1" opens the routes. The config enables Standard mainnet.
 {
   const counted = [];
   const limit = async (o) => (counted.push(o), { success: true });

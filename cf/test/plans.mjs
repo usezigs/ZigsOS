@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { PlansLedger } from "../src/plans-ledger.js";
 import { bindWalletAssignment, PlansService, plansRoute } from "../src/plans.js";
-import { privateBillingReady, verifyPrivateInvoice } from "../src/private-billing.js";
+import { billingNetwork, privateBillingReady, verifyPrivateInvoice } from "../src/private-billing.js";
 import { newBusinessIdentity, signedBusinessRequest } from "../../web/business-auth.js";
 import { termsFingerprint } from "../../web/wallet-plan-model.js";
 import { MemoryStorage } from "./plans-fixture.mjs";
@@ -15,14 +15,19 @@ let receiptStatus = "pending", invalidReceipt = {};
 const env = { BUSINESS_FEATURES_READY: "1", ZOLANA_BILLING_RECEIVER: receiver,
   ZOLANA_BILLING_VERIFIER: { async fetch(req) {
     const input = await req.json();
-    if (new URL(req.url).pathname === "/receiver-status") return Response.json({ ready: true, private: true,
+    if (new URL(req.url).pathname === "/prepare-private-invoice") return Response.json({ invoiceId: input.invoiceId, bindingHash: input.bindingHash, ready: true, private: true,
       network: "mainnet", receiverHash: await termsFingerprint(receiver) });
     if (receiptStatus === "pending") return Response.json({ status: "pending" });
     return Response.json({ verified: true, private: true, network: "mainnet", commitment: "finalized",
       invoiceId: input.invoiceId, bindingHash: input.bindingHash, receiverHash: await termsFingerprint(receiver),
       amountLamports: input.amountLamports, paymentId: await termsFingerprint(input.invoiceId), paidAt: now, ...invalidReceipt });
   } } };
-const options = { now: () => now, id };
+const receipts = new Map();
+const options = { now: () => now, id, claimPayment({ network, paymentId, bindingHash }) {
+  const key = network + ":" + paymentId;
+  if (!receipts.has(key)) receipts.set(key, bindingHash);
+  return receipts.get(key) === bindingHash;
+} };
 const claimStorage = new MemoryStorage();
 await claimStorage.put("campaign", { claimed: 9999, reserved: 0 });
 const exists = new Set();
@@ -78,6 +83,45 @@ await business.run(confirmation, owner);
 const periodEnd = (await businessStorage.get("business")).subscription.periodEnd;
 await business.run(confirmation, owner);
 assert.equal((await businessStorage.get("business")).subscription.periodEnd, periodEnd, "callback replay does not extend a subscription twice");
+
+const devEnv = { ...env, PLANS_TEST_NETWORK: "devnet", DEVNET_WALLET_PLANS: {},
+  ZOLANA_BILLING_RECEIVER: receiver.replace("mainnet", "devnet") };
+assert.equal(billingNetwork({ ...devEnv, WALLET_PLANS: {} }), "mainnet");
+assert.equal(privateBillingReady({ ...devEnv, WALLET_PLANS: {} }), false);
+assert.equal(privateBillingReady(devEnv), true);
+devEnv.ZOLANA_BILLING_VERIFIER = { async fetch(req) {
+  const input = await req.json();
+  assert.equal(input.network, "devnet");
+  const receiverHash = await termsFingerprint(devEnv.ZOLANA_BILLING_RECEIVER);
+  if (new URL(req.url).pathname === "/prepare-private-invoice") return Response.json({ invoiceId: input.invoiceId, bindingHash: input.bindingHash, ready: true,
+    network: "devnet", private: true, receiverHash });
+  return Response.json({ verified: true, private: true, network: "devnet", commitment: "finalized",
+    invoiceId: input.invoiceId, bindingHash: input.bindingHash, amountLamports: input.amountLamports,
+    receiverHash, paidAt: now, paymentId: await termsFingerprint(input.invoiceId) });
+} };
+const wrongBinding = { ...devEnv, ZOLANA_BILLING_VERIFIER: { fetch: async () =>
+  Response.json({ ready: true, private: true, network: "devnet", receiverHash: await termsFingerprint(devEnv.ZOLANA_BILLING_RECEIVER) }) } };
+const unbound = new PlansLedger(new MemoryStorage(), wrongBinding, { ...options, scope: id() });
+await unbound.run({ type: "business.create" }, owner);
+await assert.rejects(unbound.run({ type: "billing.invoice" }, owner), (error) => error.code === "billing_unavailable");
+const devBusiness = new PlansLedger(new MemoryStorage(), devEnv, { ...options, scope: id() });
+await devBusiness.run({ type: "business.create" }, owner);
+const devInvoice = (await devBusiness.run({ type: "billing.invoice" }, owner)).invoice;
+assert.equal(devInvoice.network, "devnet");
+assert.equal((await devBusiness.run({ ...confirmation, invoiceId: devInvoice.id }, owner)).invoice.status, "paid");
+await assert.rejects(() => verifyPrivateInvoice(env, devInvoice, "synthetic"), (e) => e.code === "payment_not_verified");
+
+const paidRequest = { type: "creation.reserve", walletId: walletId(3), creationId: id(), expectedPriceLamports: "100000000" };
+const paidCreation = await campaign.run(paidRequest, owner);
+const confirmPurchase = { ...confirmation, invoiceId: paidCreation.invoice.id };
+invalidReceipt = { paymentId: await termsFingerprint(firstInvoice.invoice.id) };
+await assert.rejects(() => campaign.run(confirmPurchase, owner), (e) => e.code === "payment_reused");
+assert.equal((await campaign.run({ ...paidRequest, type: "creation.status" }, owner)).invoice.status, "pending");
+invalidReceipt = {};
+assert.equal((await campaign.run(confirmPurchase, owner)).invoice.status, "paid");
+exists.add(paidRequest.walletId);
+await campaign.run({ ...paidRequest, type: "creation.confirm" }, owner);
+assert.equal((await campaign.campaign()).claimed, 10000);
 
 const state = await businessStorage.get("business");
 for (let n = 10; n < 19; n++) state.wallets[walletId(n)] = { id: walletId(n), label: "Example wallet " + n, status: "attached" };

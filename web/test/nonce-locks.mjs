@@ -180,7 +180,8 @@ await holdRace("sealed");
   assert.equal(await ks.persist(), false, "a previously observed record cannot disappear silently");
   assert.equal(storage.has("zf-secrets"), false);
   ks.setSecrets({});
-  assert.equal(await ks.persist(), true, "a new tab with no prior shares can initialize an empty record");
+  assert.equal(await ks.persist(), true,
+    "a new tab with no prior shares can initialize an empty record");
 }
 
 // ── No lock request when nothing is written: locked vault ──

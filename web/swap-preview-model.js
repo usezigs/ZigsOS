@@ -66,6 +66,8 @@ const canOpenSwap = (s) => !s.live && s.phase === 'REVIEW_OPEN' && nearExecution
 function swapAsk(s, from, where) {
   const ask = { from, amountAtomic: s.quote.amountIn, slippageBps: s.slippageBps,
     recipient: where.recipient, refundTo: where.refundTo, confidentiality: s.execution };
+  if (where.planQuote) Object.assign(ask, { planQuote: where.planQuote,
+    expectedFeeBps: where.expectedFeeBps });
   return from === 'sol' && where.group === true ? { ...ask, group: true } : ask;
 }
 // The state of an open live swap. A swap that the group pays is read less often.

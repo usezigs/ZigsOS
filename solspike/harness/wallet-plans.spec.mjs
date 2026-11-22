@@ -11,11 +11,15 @@ import { walletPlansReviewEvidence } from "./wallet-plans-review-evidence.mjs";
 
 const output = resolve(".impeccable/review/wallet-plans"); mkdirSync(output, { recursive: true });
 const stores = new Map(), errors = [], requests = [];
-const getStore = (scope) => { if (!stores.has(scope)) stores.set(scope, new MemoryStorage()); return stores.get(scope); };
+const getStore = (scope) => {
+  if (!stores.has(scope)) stores.set(scope, new MemoryStorage());
+  return stores.get(scope);
+};
 const fixtureWallet = "ab".repeat(10);
 const browser = await launchTestBrowser();
 try {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 1080 }, reducedMotion: "reduce", deviceScaleFactor: 1 });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1080 },
+    reducedMotion: "reduce", deviceScaleFactor: 1 });
   const page = await context.newPage();
   const capture = async (name) => {
     await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
@@ -24,36 +28,49 @@ try {
   };
   page.on("pageerror", (error) => errors.push(error.message));
   await overviewFixture(context, page);
-  await context.route("**/api/**", async (route) => {
+  const plansApi = async (route) => {
     const original = route.request(), url = new URL(original.url()); requests.push(url.pathname);
     const scope = /^\/api\/business\/([a-f0-9]{32})/.exec(url.pathname)?.[1] || "campaign";
-    const storage = getStore(scope), headers = new Headers(original.headers()); headers.set("x-zigs-plans-scope", scope);
+    const storage = getStore(scope), headers = new Headers(original.headers());
+    headers.set("x-zigs-plans-scope", scope);
     const body = original.postData(), command = body ? JSON.parse(body) : null;
     const service = new PlansService(storage, {}, {
-      readBalances: async () => ({ ZEC: { status: "current", amountAtomic: "800000000", asOf: Date.now() }, SOL: { status: "unavailable" } }),
-      readSettlement: async ({ items }) => ({ items: items.map((item, index) => ({ intentId: item.intentId,
-        status: index < 2 ? "settled" : "failed-final", settlementId: index < 2 ? "synthetic-settlement-" + (index + 1) : null,
-        settledAt: index < 2 ? Date.now() : null, networkFeeAtomic: "1000", providerFeeAtomic: "0", zigsFeeAtomic: "0" })) }),
+      readBalances: async () => ({ ZEC: { status: "current", amountAtomic: "800000000",
+        asOf: Date.now() }, SOL: { status: "unavailable" } }),
+      readSettlement: async ({ items }) => ({ items: items.map((item, index) => ({
+        intentId: item.intentId,
+        terminal: index === 2, inputsUnspent: index === 2,
+        status: index < 2 ? "settled" : "failed-final",
+          settlementId: index < 2 ? "synthetic-settlement-" + (index + 1) : null,
+        settledAt: index < 2 ? Date.now() : null, networkFeeAtomic: "1000", providerFeeAtomic: "0",
+          zigsFeeAtomic: "0" })) }),
     });
-    const result = await service.fetch(new Request(original.url(), { method: original.method(), headers, ...(body ? { body } : {}) }));
+    const result = await service.fetch(new Request(original.url(), { method: original.method(),
+      headers, ...(body ? { body } : {}) }));
     if (result.ok && command?.type === "business.create") {
       // Explicit synthetic active business fixture; this does not simulate a payment verifier.
       const business = await storage.get("business");
       business.subscription = { status: "active", periodEnd: Date.now() + 86400000 };
-      business.wallets[fixtureWallet] = { id: fixtureWallet, label: "Everyday wallet", status: "attached",
+      business.wallets[fixtureWallet] = { id: fixtureWallet, label: "Everyday wallet",
+        status: "attached",
         plan: { kind: "business", businessId: scope, revision: 1 } };
       await storage.put("business", business);
       const memberEntries = await storage.list({ prefix: "member:" });
       const member = [...memberEntries.values()][0];
-      member.wallets[fixtureWallet] = [...WALLET_PERMISSIONS.admin]; await storage.put("member:" + member.id, member);
+      member.wallets[fixtureWallet] = [...WALLET_PERMISSIONS.admin];
+      await storage.put("member:" + member.id, member);
     }
-    return route.fulfill({ status: result.status, headers: Object.fromEntries(result.headers), body: await result.text() });
-  });
+    return route.fulfill({ status: result.status, headers: Object.fromEntries(result.headers),
+      body: await result.text() });
+  };
+  await context.route("**/api/**", plansApi);
   await page.evaluate(async () => {
     document.documentElement.dataset.walletPlans = "1";
     document.documentElement.dataset.theme = "dark";
-    const fake = { create: async () => ({ rawId: new Uint8Array(16).fill(1), getClientExtensionResults: () => ({ prf: { enabled: true } }) }),
-      get: async () => ({ getClientExtensionResults: () => ({ prf: { results: { first: new Uint8Array(32).fill(7) } } }) }) };
+    const fake = { create: async () => ({ rawId: new Uint8Array(16).fill(1),
+      getClientExtensionResults: () => ({ prf: { enabled: true } }) }),
+      get: async () => ({ getClientExtensionResults: () => ({ prf: { results: {
+        first: new Uint8Array(32).fill(7) } } }) }) };
     Object.defineProperty(navigator, "credentials", { configurable: true, value: fake });
     await (await import("/app-keystore.js")).lockWithPasskey();
     document.getElementById("banner").hidden = true;
@@ -70,11 +87,13 @@ try {
   await page.setViewportSize({ width: 1440, height: 1080 });
   await page.getByRole("button", { name: "Back to wallet", exact: true }).click();
   await page.waitForFunction(() => document.activeElement?.id === "wallet-plan-upgrade");
-  assert.equal(await page.locator('[data-plan-locked="Enterprise"] a,[data-plan-locked="Enterprise"] button').count(), 0);
+  const enterprise = page.locator('[data-plan-locked="Enterprise"]');
+  assert.equal(await enterprise.locator("a, button").count(), 0);
   assert.equal(await page.locator('[data-plan-locked="Enterprise"]').count(), 6);
   await page.evaluate(async () => {
     const { state, ui } = await import("/app-state.js"); state.g = null; state.gid = null;
-    ui.create = true; ui.createStep = 0; ui.createDraft = { name: "Example wallet", n: 3, t: 2, label: "Device" };
+    ui.create = true; ui.createStep = 0;
+    ui.createDraft = { name: "Example wallet", n: 3, t: 2, label: "Device" };
     (await import("/app-loop.js")).draw();
   });
   await page.getByRole("radio", { name: /Individual wallet/ }).check();
@@ -83,7 +102,8 @@ try {
     await page.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, theme);
     await settleOverview(page);
     await capture(`setup-${theme}-${width}.png`);
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, "setup has no horizontal overflow");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1),
+      false, "setup has no horizontal overflow");
   }
   await page.getByRole("radio", { name: /Business wallet/ }).check();
   assert.equal(await page.getByRole("radio", { name: /Business wallet/ }).isChecked(), true);
@@ -92,7 +112,8 @@ try {
     const bridge = await import("/app-plan-state.js");
     await bridge.createBusinessProfile("Example treasury");
     const snapshot = Object.values(bridge.planState.snapshots)[0];
-    bridge.planState.selectedBusiness = snapshot.business.id; bridge.planState.businessWalletId = snapshot.wallets[0].id;
+    bridge.planState.selectedBusiness = snapshot.business.id;
+    bridge.planState.businessWalletId = snapshot.wallets[0].id;
     ui.tab = "treasury"; (await import("/app-loop.js")).draw();
   });
   await page.getByRole("heading", { name: "Available balances", exact: true }).waitFor();
@@ -101,50 +122,66 @@ try {
     await page.setViewportSize({ width, height: 1080 });
     await page.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, theme);
     await settleOverview(page); await capture(`treasury-${theme}-${width}.png`);
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, "treasury has no horizontal overflow");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1),
+      false, "treasury has no horizontal overflow");
   }
   await page.setViewportSize({ width: 1440, height: 1080 });
-  for (const tab of ["team", "business-recipients", "payouts", "payroll", "expenses", "accounting", "support"]) {
-    await page.evaluate(async (tab) => { (await import("/app-plan-navigation.js")).openBusinessTab(tab); }, tab);
+  for (const tab of ["team", "business-recipients", "payouts", "payroll", "expenses", "accounting",
+    "support"]) {
+    await page.evaluate(async (tab) => {
+      (await import("/app-plan-navigation.js")).openBusinessTab(tab); }, tab);
     await page.locator("#panel-" + tab).waitFor();
-    await page.waitForFunction(() => !document.body.textContent.includes("Checking current permissions and records…"));
-    assert.equal(await page.getByRole("heading", { name: "Permission required", exact: true }).count(), 0, tab + " accessible to assigned admin");
+    await page.waitForFunction(() =>
+      !document.body.textContent.includes("Checking current permissions and records…"));
+    assert.equal(await page.getByRole("heading", { name: "Permission required",
+      exact: true }).count(), 0, tab + " accessible to assigned admin");
     await capture(`${tab}-dark-1440.png`);
     for (const [theme, width] of [["dark", 390], ["light", 320]]) {
       await page.setViewportSize({ width, height: 1080 });
       await page.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, theme);
       await settleOverview(page);
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, tab + " has no mobile overflow");
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1),
+        false, tab + " has no mobile overflow");
       await capture(`${tab}-${theme}-${width}.png`);
     }
     await page.setViewportSize({ width: 1440, height: 1080 });
     await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
   }
-  await page.getByLabel("Message", { exact: true }).fill("Please review this pending wallet operation.");
+  await page.getByLabel("Message", {
+    exact: true }).fill("Please review this pending wallet operation.");
   await page.getByText("I reviewed the message and selected context", { exact: true }).click();
   await page.getByRole("button", { name: "Send support request", exact: true }).click();
   await page.getByText(/Support request received/).waitFor();
-  await page.evaluate(async () => { (await import("/app-plan-navigation.js")).openBusinessTab("payouts"); });
-  await page.getByRole("heading", { name: "Prepare a batch", exact: true }).waitFor();
-  await page.getByLabel("Batch name", { exact: true }).fill("Example supplier batch");
-  const csv = "label,asset,route,address,amount,recipientId\n" + [1, 2, 3].map((n) => `Example recipient ${n},ZEC,zec-shielded,u1${String(n).repeat(70)},0.${n},`).join("\n");
+  await page.evaluate(async () => {
+    (await import("/app-plan-navigation.js")).openBusinessTab("payroll"); });
+  await page.getByRole("heading", { name: "Prepare private payroll", exact: true }).waitFor();
+  await page.getByLabel("Pay run name", { exact: true }).fill("Example payroll batch");
+  const csv = "label,asset,route,address,amount,recipientId\n" + [1, 2,
+    3].map((n) =>
+      `Example recipient ${n},ZEC,zec-shielded,u1${String(n).repeat(70)},0.${n},`).join("\n");
   await page.getByLabel("CSV content (optional)").fill(csv);
   await page.getByRole("button", { name: "Validate CSV into rows", exact: true }).click();
   await page.getByRole("group", { name: "Recipient 3", exact: true }).waitFor();
-  await page.getByRole("button", { name: "Save payout draft", exact: true }).click();
-  await page.getByRole("button", { name: "Refresh and review current terms", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Save payroll draft", exact: true }).click();
+  await page.getByRole("button", { name: "Refresh and review current terms",
+    exact: true }).waitFor();
   await page.getByRole("button", { name: "Refresh and review current terms", exact: true }).click();
   await page.getByRole("button", { name: "Request wallet approvals", exact: true }).click();
   await page.getByRole("button", { name: "Check verified settlement", exact: true }).click();
   await page.getByText("Settlement: synthetic-settlement-2", { exact: true }).waitFor();
   for (const [theme, width] of [["dark", 1440], ["dark", 390], ["light", 320]]) {
-    await page.setViewportSize({ width, height: 1080 }); await page.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, theme);
+    await page.setViewportSize({ width, height: 1080 });
+    await page.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, theme);
     await settleOverview(page); await capture(`partial-payout-${theme}-${width}.png`);
   }
-  await page.getByRole("button", { name: "Review failed items only", exact: true }).click();
-  await page.getByRole("heading", { name: "Example supplier batch · retry", exact: true }).waitFor();
+  await resumePayroll(browser, page, plansApi);
+  await page.getByRole("button", { name: "Check verified settlement", exact: true }).click();
+  await page.getByRole("button", { name: "Open existing retry", exact: true }).click();
+  await page.getByRole("heading", { name: "Example payroll batch · retry",
+    exact: true }).waitFor();
   assert.equal(await page.locator(".business-payout-detail .business-record-detail").count(), 1);
-  assert.equal(await page.locator(".business-payout-detail").getByText("Example recipient 3", { exact: true }).count(), 1);
+  assert.equal(await page.locator(".business-payout-detail").getByText("Example recipient 3", {
+    exact: true }).count(), 1);
   const feeReview = await page.evaluate(async () => {
     const { createSwapPreview } = await import("/app-swap-preview.js");
     const { MockSwapProvider } = await import("/swap-preview-model.js");
@@ -154,7 +191,8 @@ try {
     await view.model.update({ amount: "1" });
     const individual = view.element.textContent.includes("0.005 SOL") &&
       view.element.textContent.includes("0.995 SOL");
-    view.setContext({ ...ctx, feePlan: { label: "Business wallet", kind: "business", revision: 2 } });
+    view.setContext({ ...ctx, feePlan: { label: "Business wallet", kind: "business",
+      revision: 2 } });
     const stale = !view.model.value.quote;
     await view.model.update({ amount: "1" });
     const business = view.element.textContent.includes("0.001 SOL") &&
@@ -162,10 +200,55 @@ try {
     return { individual, business, stale };
   });
   assert.deepEqual(feeReview, { individual: true, business: true, stale: true });
-  const supplemental = await walletPlansReviewEvidence({ page, context, stores, output, walletId: fixtureWallet });
+  const supplemental = await walletPlansReviewEvidence({ page, context, stores, output,
+    walletId: fixtureWallet });
   assert.ok(!requests.some((path) => /enterprise|bank|cards|kyb/.test(path)));
   assert.deepEqual(errors, [], "no uncaught page errors");
-  console.log(JSON.stringify({ passed: true, captures: 39 + supplemental, signed_api: true, focus_restored: true,
-    per_wallet_grants_preserved: true, row_validation_focus: true, partial_retry: true, external_network: false, real_payments: false }));
+  console.log(JSON.stringify({ passed: true, captures: 39 + supplemental, signed_api: true,
+    focus_restored: true,
+    per_wallet_grants_preserved: true, row_validation_focus: true, partial_retry: true,
+      external_network: false, real_payments: false }));
   await context.close();
 } finally { await browser.close(); }
+
+
+async function resumePayroll(browser, original, plansApi) {
+  const handoff = await original.evaluate(async () => {
+    const { planServiceClient, planState } = await import("/app-plan-state.js");
+    const scope = planState.selectedBusiness, walletId = "ab".repeat(10);
+    const client = planServiceClient();
+    const invite = await client.command(scope, { type: "member.invite",
+      role: "preparer", label: "Example payroll operator", wallets: { [walletId]: [
+        "payouts.read", "payouts.prepare", "payroll.read", "payroll.prepare"] } });
+    const list = await client.command(scope, { type: "operations.snapshot",
+      collection: "batches", walletId });
+    const batch = list.records.find((r) => r.kind === "payroll" && r.status === "partial");
+    return { scope, walletId, batchId: batch.id, inviteId: invite.invitation.id,
+      token: invite.token };
+  });
+  const device = await browser.newContext();
+  try {
+    const page = await device.newPage();
+    await overviewFixture(device, page);
+    await device.route("**/api/**", plansApi);
+    const result = await page.evaluate(async ({ scope, walletId, batchId, inviteId, token }) => {
+      const { BusinessClient } = await import("/business-client.js");
+      const { newBusinessIdentity } = await import("/business-auth.js");
+      const client = new BusinessClient({ origin: location.origin,
+        identity: await newBusinessIdentity() });
+      await client.command(scope, { type: "member.accept", inviteId, token });
+      const { batch } = await client.command(scope, { type: "batch.get", id: batchId, walletId });
+      const retryId = crypto.randomUUID().replaceAll("-", "");
+      const command = { type: "batch.retry", id: batchId, walletId, retryId };
+      const first = await client.command(scope, command), repeat = await client.command(scope,
+        command);
+      return { state: batch.rows.map((row) => row.status), count: first.batch.rows.length,
+        original: first.batch.rows[0].originalItemId, failed: batch.rows[2].id,
+        same: first.batch.id === repeat.batch.id };
+    }, handoff);
+    assert.deepEqual(result.state, ["settled", "settled", "failed-final"]);
+    assert.equal(result.count, 1);
+    assert.equal(result.original, result.failed);
+    assert.ok(result.same);
+  } finally { await device.close(); }
+}

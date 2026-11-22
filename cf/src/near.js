@@ -12,6 +12,8 @@
 import { nearQuoteEnvelope } from "../../web/near-quote-signature.js";
 import { NEAR_REQUIRED_CONFIDENTIALITY, nearConfidentiality,
   nearExecutionMode } from "../../web/near-swap-policy.js";
+import { feeBasisPoints, termsFingerprint, PlanError } from "../../web/wallet-plan-model.js";
+
 const NEAR_URL = "https://1click.chaindefuser.com/v0/quote";
 const NEAR_STATUS_URL = "https://1click.chaindefuser.com/v0/status";
 const NEAR_MAX_BODY = 512; // bytes
@@ -334,6 +336,75 @@ async function nearLiveReply(env, request, now, route) {
     (json) => nearSwapAnswer(json, request, now));
 }
 
+export function planSwapConfigured(env) {
+  const recipient = env.NEAR_PLAN_FEE_RECIPIENT;
+  return env.NEAR_LIVE === "1" && !!env.NEAR_API_KEY && !!env.WALLET_PLANS
+    && !!env.PLAN_SWAP_WALLETS && typeof recipient === "string" && recipient.length <= 64
+    && recipient.length >= 2 && /^[a-z0-9]+(?:[._-][a-z0-9]+)*$/.test(recipient);
+}
+
+function swapRecord(env, address) {
+  return env.WALLET_PLANS.get(env.WALLET_PLANS.idFromName("swap-quote:" + address));
+}
+
+const matchesFee = (fees, fee) => Array.isArray(fees) && fees.length === 1
+  && fees[0]?.recipient === fee.recipient && fees[0]?.fee === fee.fee
+  && Object.keys(fees[0]).every((key) => ["recipient", "fee"].includes(key));
+
+function checkSwapAddresses(env, walletId, direction, ask) {
+  const enrollment = JSON.parse(env.PLAN_SWAP_WALLETS)[walletId];
+  if (!enrollment) throw new PlanError("invalid_swap", "Enroll this wallet's swap addresses.", 409);
+  const sol = direction === "solGroup";
+  const refund = sol ? enrollment.solRefund ?? enrollment.sol : enrollment.zecTransparent;
+  if (ask.recipient !== (sol ? enrollment.zecShielded : enrollment.sol)
+    || ask.refundTo !== refund) {
+    throw new PlanError("invalid_swap", "Choose this wallet's enrolled swap addresses.", 409);
+  }
+}
+
+function enrolledSwap(env, command) {
+  const routes = { solGroup: NEAR_LIVE_ROUTES.fromSolGroup, zec: NEAR_LIVE_ROUTES.fromZec };
+  const direction = command.direction;
+  const bytes = new TextEncoder().encode(JSON.stringify(command.ask ?? null));
+  const ask = Object.hasOwn(routes, direction) && bytes.length <= NEAR_SWAP_MAX_BODY
+    && nearSwapAsk(bytes, routes[direction]);
+  if (!ask) throw new PlanError("invalid_swap", "The swap terms are invalid.", 400);
+  checkSwapAddresses(env, command.walletId, direction, ask);
+  return { ask, route: routes[direction] };
+}
+
+function commercialForm(json, sent, now, route) {
+  return nearSwapSound(json, sent, now, route) && nearPlainAsk(json.quoteRequest, json.quote, true);
+}
+
+const okQuoteResponse = (up, sent) => [200, 201].includes(up?.status)
+  && !nearConfidentialRefused(up, sent);
+
+// Called after the signed plans command verifies the wallet entitlement.
+export async function planSwapQuote(env, command, kind) {
+  if (!planSwapConfigured(env)) throw new PlanError("swap_unavailable",
+    "Plan swap collection is unavailable.", 503);
+  const { ask, route } = enrolledSwap(env, command);
+  const now = Date.now(), sent = nearSwapRequest(ask, now, route);
+  const fee = { recipient: env.NEAR_PLAN_FEE_RECIPIENT, fee: feeBasisPoints(kind, "swap") };
+  sent.appFees = [fee];
+  const up = await nearCall(env, NEAR_URL, sent);
+  if (!okQuoteResponse(up, sent)
+    || !commercialForm(up.json, sent, now, route)
+    || !matchesFee(up.json.quoteRequest.appFees, fee)) {
+    throw new PlanError("quote_unavailable",
+      "The provider could not confirm these swap terms.", 503);
+  }
+  const quote = nearSwapAnswer(up.json, sent, now);
+  if (!quote.signedQuote) throw new PlanError("quote_unavailable",
+    "Quote evidence is missing.", 503);
+  const hash = await termsFingerprint(quote.signedQuote);
+  if (!await swapRecord(env, quote.depositAddress).bindSwapQuote(hash)) {
+    throw new PlanError("quote_conflict", "The deposit already has different terms.", 409);
+  }
+  return quote;
+}
+
 /** The /near/swap route: a live quote from SOL to ZEC, paid from a wallet outside Zigs. */
 export const nearSwap = (req, env, ctx) => nearLiveSwap(req, env, ctx, NEAR_LIVE_ROUTES.fromSol);
 
@@ -383,16 +454,16 @@ const nearKeylessFee = (entry) => entry?.recipient === NEAR_KEYLESS_FEE && nearF
 // True when the swap has the form that nearSwapRequest asks for. A proposer can ask NEAR Intents
 // for a quote with the addresses of the group and an app fee, a wide slippage or a memo deposit:
 // the group sends no memo, so a deposit to a memo address could be lost.
-function nearPlainAsk(ask, quote) {
+function nearPlainAsk(ask, quote, pinned) {
   const fees = ask.appFees ?? [];
   return [ask.dry === false, ask.swapType === "EXACT_INPUT", ask.depositType === "ORIGIN_CHAIN",
     ask.refundType === "ORIGIN_CHAIN", ask.recipientType === "DESTINATION_CHAIN",
     (ask.depositMode ?? "SIMPLE") === "SIMPLE", NEAR_SLIPPAGE.includes(ask.slippageTolerance),
-    Array.isArray(fees) && fees.length <= 1 && fees.every(nearKeylessFee),
+    pinned ?? (Array.isArray(fees) && fees.length <= 1 && fees.every(nearKeylessFee)),
     nearNone(ask) && nearNone(quote)].every(Boolean);
 }
 
-function nearStatusSwap(response) {
+function nearStatusSwap(response, bound) {
   const { quote, quoteRequest: ask } = response;
   if (!ask || typeof ask !== "object") return undefined;
   const address = (v) => (typeof v === "string" && NEAR_ADDRESS.test(v) ? v : undefined);
@@ -404,13 +475,13 @@ function nearStatusSwap(response) {
     amountIn: NEAR_INTEGER.test(quote.amountIn) ? quote.amountIn : undefined,
     amountOut: NEAR_INTEGER.test(quote.amountOut) ? quote.amountOut : undefined,
     deadline: Number.isNaN(payBy) ? undefined : new Date(payBy).toISOString(),
-    plain: nearPlainAsk(ask, quote),
+    plain: nearPlainAsk(ask, quote, bound),
   };
 }
 
 // Only these fields of a state go to the page. A state that is not known is "other": "unknown"
 // is for a swap that NEAR Intents does not list (404).
-function nearStatusAnswer(json) {
+function nearStatusAnswer(json, bound) {
   const details = json.swapDetails ?? {};
   const out = {
     signedQuote: nearQuoteEnvelope(json.quoteResponse),
@@ -419,7 +490,7 @@ function nearStatusAnswer(json) {
     originTxs: nearHashes(details.originChainTxHashes),
     destinationTxs: nearHashes(details.destinationChainTxHashes),
     refundReason: NEAR_REASON.test(details.refundReason) ? details.refundReason : undefined,
-    swap: nearStatusSwap(json.quoteResponse),
+    swap: nearStatusSwap(json.quoteResponse, bound),
   };
   for (const k of NEAR_STATUS_AMOUNTS) {
     if (typeof details[k] === "string" && NEAR_INTEGER.test(details[k])) out[k] = details[k];
@@ -429,10 +500,20 @@ function nearStatusAnswer(json) {
 
 // The answer of the status route for the upstream answer `up` about `address`. 404 says that
 // NEAR Intents does not know the address (yet).
-function nearStatusReply(up, address) {
+async function pinnedSwapTerms(env, address, response) {
+  if (!env.WALLET_PLANS) return null;
+  const pinned = await swapRecord(env, address).swapQuoteHash();
+  if (!pinned) return null;
+  const envelope = nearQuoteEnvelope(response);
+  return !!envelope && pinned === await termsFingerprint(envelope);
+}
+
+async function nearStatusReply(up, address, env) {
   if (up?.status === 404) return nearJson({ error: "unknown" }, 404);
   const sound = up?.status === 200 && nearStatusSound(up.json, address);
-  return sound ? nearJson(nearStatusAnswer(up.json)) : nearUnavailable();
+  if (!sound) return nearUnavailable();
+  const bound = await pinnedSwapTerms(env, address, up.json.quoteResponse);
+  return nearJson(nearStatusAnswer(up.json, bound));
 }
 
 /** The /near/status route: the state of a live swap, by its deposit address. */
@@ -444,5 +525,5 @@ export async function nearStatus(req, env, url, { key }) {
   const known = nearSolAddress(address) || nearZecTransparent(address);
   if (!known) return nearText("Add ?depositAddress= with the address.\n", 400);
   return nearStatusReply(await nearCall(env, NEAR_STATUS_URL + "?depositAddress=" + address),
-    address);
+    address, env);
 }

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { finalizedExecution } from "../src/sol-settlement.js";
 import { PlansLedger } from "../src/plans-ledger.js";
 import { MemoryStorage } from "./plans-fixture.mjs";
 import { WALLET_PERMISSIONS } from "../../web/wallet-plan-model.js";
@@ -56,7 +57,8 @@ assert.equal((await run({ type: "batch.authorizeItem", id: batchId, itemId: subm
 assert.deepEqual((await run({ type: "batch.submit", id: batchId, submissionId })).batch, submitted.batch);
 await assert.rejects(() => run({ type: "batch.reconcile", id: batchId }), (e) => e.code === "settlement_unavailable");
 observations = { items: submitted.batch.rows.map((item, index) => ({ intentId: item.intentId,
-  status: index < 2 ? "settled" : "failed-final", settlementId: index < 2 ? "synthetic-settlement-" + index : null,
+  terminal: index === 2, inputsUnspent: index === 2,
+        status: index < 2 ? "settled" : "failed-final", settlementId: index < 2 ? "synthetic-settlement-" + index : null,
   settledAt: index < 2 ? now : null, networkFeeAtomic: "1000", zigsFeeAtomic: "0", providerFeeAtomic: "0" })) };
 const partial = await run({ type: "batch.reconcile", id: batchId });
 assert.equal(partial.batch.status, "partial");
@@ -86,7 +88,21 @@ await assert.rejects(() => run({ type: "batch.retry", id: privateBatch, retryId:
 observations = { items: [{ intentId: item.intentId, status: "failed-final", proposalId: id() }] };
 assert.equal((await run({ type: "batch.reconcile", id: privateBatch })).batch.rows[0].status, "approval-pending");
 observations.items[0].proposalId = concurrent[0].proposalId;
+assert.equal((await run({ type: "batch.reconcile", id: privateBatch })).batch.rows[0].status, "approval-pending");
+observations.items[0].terminal = true;
+observations.items[0].inputsUnspent = true;
 assert.equal((await run({ type: "batch.reconcile", id: privateBatch })).batch.rows[0].status, "failed-final");
+const witness = { proposalAccount: "synthetic-proposal", settlementId: "synthetic-signature" };
+const instruction = { programId: "5PHZEHBMaYbFL9SFmMyP8kUayh3TFEyq2dvEYY3UGjkL",
+  accounts: ["synthetic-payer", witness.proposalAccount], data: "5R" }; // base58 for [1, 0].
+const executed = { slot: 1, blockTime: 100, transaction: { signatures: [witness.settlementId],
+  message: { instructions: [instruction] } }, meta: { err: null, innerInstructions: [
+    { index: 0, instructions: [{ programId: "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW" }] }] } };
+assert.ok(finalizedExecution(executed, witness, "devnet"));
+assert.equal(finalizedExecution(executed, witness, "mainnet"), false);
+assert.equal(finalizedExecution(executed, { ...witness, proposalAccount: "another-proposal" }, "devnet"), false);
+instruction.data = "9q"; // cancel instruction
+assert.equal(finalizedExecution(executed, witness, "devnet"), false);
 const templateId = id(); await run({ type: "batch.save", id: templateId, kind: "template", operationId: id(), rows: [row(1)] });
 const scheduleId = id(); await run({ type: "schedule.save", id: scheduleId, batchId: templateId, nextAt: now, intervalDays: 7 });
 assert.equal((await run({ type: "schedule.save", id: id(), batchId: templateId, nextAt: now, intervalDays: 7 })).schedule.id, scheduleId,

@@ -1,7 +1,8 @@
 // Checks of the vendored web prover (SOL-4). Usage: node solspike/test/prover-files.test.mjs
 // Every file of web/sol/prover equals its line in web/sol/prover/SHA256SUMS, no file is missing or
 // extra, and the threads runtime is not there. The runtime files equal the manifest of the
-// package after build-path redaction. The dist names the key folder that localprover.js, the /sol policy of cf/src/index.js
+// package after build-path redaction. The dist names the key folder that localprover.js,
+// the /sol policy of cf/src/index.js
 // and the policy check of session.js allow. The prover table holds the zopro key of each of our 7
 // circuits with the gnark digest that the SDK pins. POOL_DATA is the ProgramData PDA of ring1G.
 // With ZIGS_PROVER_TARBALL (the npm tarball) and ZIGS_PROVER_FIXTURE (fixtures/transfer-1x2.json
@@ -50,7 +51,9 @@ step("the files of the single-thread runtime equal the manifest of the package")
 
 const wasm = read("runtime/single/zopro_spr_bg.wasm");
 assert.ok(WebAssembly.validate(wasm), "the prover wasm is invalid");
-assert.doesNotMatch(wasm.toString("latin1"), /\/(?:Users|home)\/[^/\s\0]+/, "a build-machine identity remains in the prover wasm");
+// oxlint-disable-next-line no-control-regex -- A NUL terminates a binary string.
+assert.doesNotMatch(wasm.toString("latin1"), /\/(?:Users|home)\/[^/\s\0]+/,
+  "a build-machine identity remains in the prover wasm");
 step("the prover wasm is valid and contains no identifying build-machine home paths");
 
 const source = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");

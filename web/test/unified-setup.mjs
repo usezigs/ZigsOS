@@ -2353,8 +2353,10 @@ async function walkSteps(fields, times, fresh = true) {
   assert.deepEqual(await newWallet(true), { auto: true, hint: true }, "the box on");
   assert.equal(data.get(groupPath(t.state.gid)).name, "Submitted", "the name of the review");
   assert.equal(storage.get("zf-name"), "", "the seat takes the label of the review");
-  assert.deepEqual(await newWallet(false), { auto: true, hint: true }, "a stale opt-out does not disable automatic setup");
-  assert.deepEqual(await newWallet(null), { auto: true, hint: true }, "automatic setup needs no checkbox");
+  assert.deepEqual(await newWallet(false), { auto: true, hint: true },
+    "a stale opt-out does not disable automatic setup");
+  assert.deepEqual(await newWallet(null), { auto: true, hint: true },
+    "automatic setup needs no checkbox");
   assert.equal(ui.createStep, 0, "a created wallet puts the dialog back at its first step");
   globalThis.FormData = class {
     get(k) {
@@ -2438,7 +2440,8 @@ async function walkSteps(fields, times, fresh = true) {
     /Wallet nameTreasuryThis device's labelNone\. The other devices show Device 1\./);
   assert.match(shown(3), /Each payment needs every device/,
     "the warning of a rule without margin remains visible in review");
-  assert.match(shown(3), /3devices at setup3 of 3approvals per paymentZcash testnet\+ private Solana on devnet/);
+  assert.match(shown(3),
+    /3devices at setup3 of 3approvals per paymentZcash testnet\+ private Solana on devnet/);
   ui.createDraft = null;
   const titles = ["Protect this browser", "Set the approval threshold", "Set up this device",
     "Review your wallet"];

@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { termsFingerprint } from "../../web/wallet-plan-model.js";
 import { newBusinessIdentity, signedBusinessRequest } from "../../web/business-auth.js";
 const { Miniflare, Log, LogLevel, convertV4MiniflareOptions } = createRequire(new URL("../package.json", import.meta.url))("miniflare");
 const { build } = createRequire(new URL("../../web/package.json", import.meta.url))("esbuild");
@@ -14,6 +15,14 @@ await build({ entryPoints: [fileURLToPath(new URL("../src/index.js", import.meta
 // This test-only subclass seeds synthetic operational state without claiming a payment.
 // It exercises the real schedule implementation against SQLite alarm storage.
 const alarmProbe = `
+export class CampaignProbe extends WalletPlans {
+  async seedCount(claimed) { await this.ctx.storage.put("campaign", { claimed, reserved: 0 }); }
+}
+export class NativeStoreProbe extends Store {
+  async seedCreated(walletId) {
+    this.sql.exec("INSERT OR REPLACE INTO docs(path,data) VALUES(?,?)", "groups/" + walletId, "{}");
+  }
+}
 export class PlanAlarmProbe extends WalletPlans {
   async fetch() {
     const scope = "11".repeat(16), actor = "22".repeat(32), walletId = "33".repeat(10), now = Date.now();
@@ -41,7 +50,7 @@ export class PlanAlarmProbe extends WalletPlans {
 }`;
 const options = convertV4MiniflareOptions({ script: readFileSync(bundle, "utf8") + alarmProbe, modules: true, compatibilityDate: "2026-09-15",
   bindings: { PLANS_ENABLED: "1", BUSINESS_FEATURES_READY: "0", DEV_NO_AUTH: "1" },
-  durableObjects: { WALLET_PLANS: { className: "WalletPlans", useSQLite: true }, STORE: { className: "Store", useSQLite: true },
+  durableObjects: { WALLET_PLANS: { className: "CampaignProbe", useSQLite: true }, STORE: { className: "NativeStoreProbe", useSQLite: true },
     ALARM_PROBE: { className: "PlanAlarmProbe", useSQLite: true } },
   durableObjectsPersist: join(directory, "state"), log: new Log(LogLevel.NONE),
   outboundService: () => new Response("External traffic disabled in this test", { status: 403 }) });
@@ -63,6 +72,27 @@ try {
   assert.equal((await command("campaign", creation)).value.claim.creationId, creation.creationId);
   const confirmation = await command("campaign", { ...creation, type: "creation.confirm" });
   assert.equal(confirmation.status, 409); assert.equal(confirmation.value.error.code, "creation_pending");
+  assert.equal((await command("campaign", { ...creation, type: "creation.release" })).value.claim.status, "cancelled");
+  const plans = await mf.getDurableObjectNamespace("WALLET_PLANS");
+  await plans.get(plans.idFromName("campaign")).seedCount(9999);
+  const last = [1, 2].map((n) => ({ ...creation, walletId: String(n).repeat(20), creationId: String(n).repeat(32) }));
+  const concurrent = await Promise.all(last.map((c) => command("campaign", c)));
+  assert.deepEqual(concurrent.map((r) => r.status).sort(), [200, 409]);
+  const winner = last[concurrent.findIndex((r) => r.status === 200)];
+  const nativeStores = await mf.getDurableObjectNamespace("STORE");
+  await nativeStores.get(nativeStores.idFromName("g:" + winner.walletId)).seedCreated(winner.walletId);
+  const resume = await command("campaign", { ...winner, type: "creation.status" });
+  assert.equal(resume.value.claim.status, "reserved");
+  for (let i = 0; i < 2; i++) {
+    assert.equal((await command("campaign", { ...winner, type: "creation.confirm" })).value.claim.status, "confirmed");
+  }
+  const full = await (await mf.dispatchFetch(origin + "/api/plans/campaign")).json();
+  assert.deepEqual([full.claimed, full.reserved, full.remaining], [10000, 0, 0]);
+  const receipt = plans.get(plans.idFromName("billing-receipt:mainnet:" + "00".repeat(32)));
+  const bindings = ["11".repeat(32), "22".repeat(32)];
+  const owners = await Promise.all(bindings.map((hash) => receipt.claimPrivateReceipt(hash)));
+  assert.equal(owners.filter(Boolean).length, 1);
+  assert.ok(await receipt.claimPrivateReceipt(bindings[owners.indexOf(true)]));
   const scope = "ef".repeat(16);
   assert.equal((await command(scope, { type: "business.create", label: "Example business" })).status, 200);
   const snapshot = await command(scope, { type: "business.snapshot" });
@@ -76,5 +106,49 @@ try {
   const alarmResult = await probes.get(probes.idFromName("synthetic-scheduler")).fetch("https://probe.example.invalid/");
   assert.equal(alarmResult.status, 200);
   assert.deepEqual(await alarmResult.json(), { earliestPreserved: true, stoppedWhenPaused: true });
+  const devReceiver = "solana-devnet:" + "00".repeat(99);
+  const receiverHash = await termsFingerprint(devReceiver);
+  const devOptions = convertV4MiniflareOptions({ script: readFileSync(bundle, "utf8") + alarmProbe,
+    modules: true, compatibilityDate: "2026-09-15", bindings: { PLANS_ENABLED: "1", DEV_NO_AUTH: "1",
+      BUSINESS_FEATURES_READY: "1", PLANS_TEST_NETWORK: "devnet", ZOLANA_BILLING_RECEIVER: devReceiver },
+    durableObjects: { DEVNET_WALLET_PLANS: { className: "CampaignProbe", useSQLite: true } },
+    serviceBindings: { ZOLANA_BILLING_VERIFIER: async (req) => {
+      const b = await req.json();
+      assert.equal(b.network, "devnet"); assert.equal(b.receiver, devReceiver);
+      const bound = { invoiceId: b.invoiceId, bindingHash: b.bindingHash, receiverHash, private: true, network: "devnet" };
+      if (new URL(req.url).pathname === "/prepare-private-invoice") return Response.json({ ...bound, ready: true });
+      return Response.json({ ...bound, amountLamports: b.amountLamports, commitment: "finalized",
+        verified: true, paymentId: await termsFingerprint(b.receiptHint), paidAt: Date.now() });
+    } }, durableObjectsPersist: join(directory, "devnet-state"), log: new Log(LogLevel.NONE) });
+  devOptions.telemetry = { enabled: false };
+  const dev = new Miniflare(devOptions);
+  try {
+    const ns = await dev.getDurableObjectNamespace("DEVNET_WALLET_PLANS");
+    await ns.get(ns.idFromName("campaign")).seedCount(10000);
+    const devCommand = async (scope, body) => {
+      const path = scope === "campaign" ? "/api/plans/commands" : "/api/business/" + scope + "/commands";
+      const req = await signedBusinessRequest(identity, origin + path, { body });
+      const res = await dev.dispatchFetch(req.url, { method: req.method, headers: Object.fromEntries(req.headers), body: await req.text() });
+      return { status: res.status, value: await res.json() };
+    };
+    const one = await devCommand("campaign", { ...creation, expectedPriceLamports: "100000000" });
+    assert.equal(one.status, 200); assert.equal(one.value.invoice.network, "devnet");
+    await devCommand(scope, { type: "business.create" });
+    const pro = await devCommand(scope, { type: "billing.invoice" });
+    assert.equal(pro.status, 200); assert.equal(pro.value.invoice.amountLamports, "1000000000");
+    const confirm = (id, hint) => ({ type: "billing.confirm", invoiceId: id, receiptHint: hint });
+    const both = await Promise.all([devCommand("campaign", confirm(one.value.invoice.id, "shared-test-note")),
+      devCommand(scope, confirm(pro.value.invoice.id, "shared-test-note"))]);
+    assert.deepEqual(both.map((r) => r.status).sort(), [200, 409]);
+    assert.equal(both.find((r) => r.status === 409).value.error.code, "payment_reused");
+    for (const [index, [target, invoice]] of [["campaign", one.value.invoice], [scope, pro.value.invoice]].entries()) {
+      const result = await devCommand(target, confirm(invoice.id, "separate-test-note-" + index));
+      assert.equal(result.value.invoice.status, "paid");
+    }
+    const before = (await devCommand(scope, { type: "business.snapshot" })).value.business.subscription;
+    await devCommand(scope, confirm(pro.value.invoice.id, "duplicate-callback"));
+    const after = (await devCommand(scope, { type: "business.snapshot" })).value.business.subscription;
+    assert.deepEqual(after, before);
+  } finally { await dev.dispose(); }
   console.log("workerd SQLite: signed API, transactional free reservations, Store RPC existence, membership, and disabled billing pass");
 } finally { await mf.dispose(); rmSync(directory, { recursive: true, force: true }); }

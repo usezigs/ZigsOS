@@ -1,3 +1,4 @@
+import { billingNetwork } from "./private-billing.js";
 import { PlanError, atomicAmount, assertFreshReview, requireBusinessMember, requireWalletPermission,
   subscriptionActive, termsFingerprint } from "../../web/wallet-plan-model.js";
 import { ACCOUNTING_FIELDS, accountingCsv, aggregateTreasury, payoutTerms, reviewPayout,
@@ -110,7 +111,7 @@ export class BusinessOperations {
   }
   async recipient(c, actor) {
     need(ID.test(c.id || ""), "invalid_recipient", "Use a stable recipient reference.", 400);
-    need(validOperationDestination(c.asset, c.route, c.address), "invalid_destination", "Check this destination and its route.", 400);
+    need(validOperationDestination(c.asset, c.route, c.address, billingNetwork(this.ledger.env)), "invalid_destination", "Check this destination and its route.", 400);
     need(["wallet", "business"].includes(c.visibilityScope), "invalid_scope", "Choose who may use this recipient.", 400);
     return this.storage.transaction(async (tx) => {
       await this.access(tx, actor, c.walletId, "recipients.propose");
@@ -167,7 +168,7 @@ export class BusinessOperations {
       need(recipient?.status === "approved" && !recipient.pending, "recipient_pending", "Approve the trusted destination before using this recipient.");
       prepared.push({ ...row, address: recipient.address, asset: recipient.asset, route: recipient.route, recipientRevision: recipient.revision });
     }
-    const result = validatePayoutRows(prepared, { payroll });
+    const result = validatePayoutRows(prepared, { payroll, network: billingNetwork(this.ledger.env) });
     need(result.valid, "invalid_batch", result.errors.map((e) => (e.row ? `Row ${e.row}: ` : "") + e.issues.join(" ")).join(" "), 400);
     return result;
   }
@@ -248,7 +249,11 @@ export class BusinessOperations {
     need(Array.isArray(result?.items), "settlement_unavailable", "Verified settlement status is unavailable. Do not resubmit payments.", 503);
     return this.storage.transaction(async (tx) => {
       const { batch } = await this.currentBatch(tx, c, actor, "payouts.read");
+      const seen = new Set();
       for (const observed of result.items) {
+        need(observed && typeof observed.intentId === "string" && !seen.has(observed.intentId),
+          "invalid_settlement", "Each payment requires one settlement observation.", 503);
+        seen.add(observed.intentId);
         const row = batch.rows.find((r) => r.intentId && r.intentId === observed.intentId);
         if (row?.route === "sol-private" && (!row.privateClaim ||
             initial.batch.rows.find((item) => item.intentId === row.intentId)?.proposalId !== row.proposalId ||
@@ -257,6 +262,23 @@ export class BusinessOperations {
         need(["settled", "failed-final", "approval-pending", "reversed"].includes(observed.status), "invalid_settlement", "The settlement response could not be verified.", 503);
         if (["settled", "reversed"].includes(observed.status)) need(typeof observed.settlementId === "string" && observed.settlementId.length > 0,
           "invalid_settlement", "A finalized settlement reference is required.", 503);
+        if (row.status === "failed-final" && row.failureConfirmed) continue;
+        if (observed.status === "failed-final") {
+          if (observed.terminal !== true || observed.inputsUnspent !== true) continue;
+          row.failureConfirmed = true;
+        }
+        if (observed.status === "reversed") {
+          need(row.status === "settled" && observed.reversalOf === row.settlementId &&
+            observed.settlementId !== row.settlementId, "invalid_settlement",
+            "A reversal must identify the original settled payment.", 503);
+        }
+        if (row.route === "sol-private" && observed.status === "settled") {
+          const key = "executed-proposal:" + observed.proposalAccount;
+          const original = await tx.get(key);
+          need(!original || original === row.intentId, "invalid_settlement",
+            "This native execution already belongs to another payment.", 409);
+          await tx.put(key, row.intentId);
+        }
         Object.assign(row, { status: observed.status, settlementId: observed.settlementId || null,
           proposalId: row.privateClaim ? row.proposalId : observed.proposalId || null, settledAt: observed.settledAt || null,
           reversalOf: observed.reversalOf || null,
@@ -291,7 +313,7 @@ export class BusinessOperations {
       const privateSol = row.route === "sol-private" && row.asset === "SOL";
       const proposalId = (await termsFingerprint(row.intentId)).slice(0, privateSol ? 32 : 20);
       if (c.type === "batch.claimPrivateProposal") {
-        need(privateSol && /^solana-mainnet:[a-f0-9]{198}$/.test(row.address), "unsupported_route", "Choose a full mainnet private SOL destination.");
+        need(privateSol && validOperationDestination(row.asset, row.route, row.address, billingNetwork(this.ledger.env)), "unsupported_route", "Choose a private SOL destination on the configured network.");
         need(c.address === row.address && c.amountAtomic === row.amountAtomic, "review_expired", "Review the exact recipient and amount again.");
         if (row.privateClaim) return { created: false, proposalId, row };
         need(row.status === "awaiting-wallet-proposal" && !row.proposalId, "item_unavailable", "Check the existing proposal before taking any further action.");
@@ -308,7 +330,7 @@ export class BusinessOperations {
     return this.storage.transaction(async (tx) => {
       const { batch } = await this.currentBatch(tx, c, actor, "payouts.prepare");
       if (batch.kind === "payroll") await this.access(tx, actor, c.walletId, "payroll.prepare");
-      const rows = batch.rows.filter((row) => row.status === "failed-final");
+      const rows = batch.rows.filter((row) => row.status === "failed-final" && row.failureConfirmed === true);
       need(rows.length && ID.test(c.retryId || ""), "retry_unavailable", "Only definitively failed, unspent items may be retried. Check pending status first.");
       const key = "batch:" + c.walletId + ":" + c.retryId, existing = await tx.get(key);
       if (existing) { need(existing.retryOf === batch.id, "retry_conflict", "This retry reference is already in use."); return { batch: existing, original: batch }; }
@@ -379,7 +401,7 @@ export class BusinessOperations {
     });
   }
   async expense(c, actor) {
-    need(ID.test(c.id || "") && validOperationDestination(c.asset, c.route, c.address), "invalid_expense", "Check the claim's reference, asset, and wallet destination.", 400);
+    need(ID.test(c.id || "") && validOperationDestination(c.asset, c.route, c.address, billingNetwork(this.ledger.env)), "invalid_expense", "Check the claim's reference, asset, and wallet destination.", 400);
     const amountAtomic = atomicAmount(c.amountAtomic, { positive: true }).toString();
     need(c.receipt && ["image/png", "image/jpeg", "application/pdf"].includes(c.receipt.type)
       && typeof c.receipt.data === "string" && /^[A-Za-z0-9+/]*={0,2}$/.test(c.receipt.data) && c.receipt.data.length > 0 && c.receipt.data.length <= 87_384,

@@ -49,11 +49,7 @@ export function checkIntegrity(tarball) {
   if (got !== PROVER_INTEGRITY) throw new Error(`the tarball has the integrity ${got}`);
 }
 
-/** Removes build-machine identities without changing wasm lengths or executable sections. */
-export function redactRuntimeBuildPaths(out) {
-  const wasmPath = join(out, "runtime/single/zopro_spr_bg.wasm");
-  const bytes = readFileSync(wasmPath);
-  if (!WebAssembly.validate(bytes)) throw new Error("the prover wasm is invalid");
+function wasmSections(bytes) {
   const sections = [];
   for (let offset = 8; offset < bytes.length;) {
     const id = bytes[offset++];
@@ -66,9 +62,20 @@ export function redactRuntimeBuildPaths(out) {
     sections.push({ id, start: offset, end: offset + size });
     offset += size;
   }
+  return sections;
+}
+
+/** Removes build-machine identities without changing wasm lengths or executable sections. */
+export function redactRuntimeBuildPaths(out) {
+  const wasmPath = join(out, "runtime/single/zopro_spr_bg.wasm");
+  const bytes = readFileSync(wasmPath);
+  if (!WebAssembly.validate(bytes)) throw new Error("the prover wasm is invalid");
+  const sections = wasmSections(bytes);
+  // oxlint-disable-next-line no-control-regex -- A NUL terminates a binary string.
   const paths = /\/(?:Users|home)\/[^/\s\0]+/g;
   for (const match of bytes.toString("latin1").matchAll(paths)) {
-    const section = sections.find((s) => match.index >= s.start && match.index + match[0].length <= s.end);
+    const end = match.index + match[0].length;
+    const section = sections.find((s) => match.index >= s.start && end <= s.end);
     if (!section || ![0, 11].includes(section.id)) {
       throw new Error("a build path is outside a wasm data/debug section");
     }

@@ -2,7 +2,7 @@
 // pushes every change of that group to its connected members over a WebSocket.
 import { DurableObject } from "cloudflare:workers";
 import { gate, withCookie } from "./gate.js";
-import { nearQuote, nearStatus, nearSwap, nearSwapSolGroup, nearSwapZec } from "./near.js";
+import { planSwapConfigured, nearQuote, nearStatus, nearSwap, nearSwapSolGroup, nearSwapZec } from "./near.js";
 import { portfolioPrices } from "./portfolio.js";
 import { bindWalletAssignment, plansRoute, PlansService } from "./plans.js";
 
@@ -563,6 +563,10 @@ async function route(req, env, ctx) {
     const res = new HTMLRewriter()
       .on("title", { element: (e) => e.before('<script src="/shim.js"></script>', { html: true }) })
       .on("html", { element: (e) => {
+        if (!env.WALLET_PLANS && env.DEVNET_WALLET_PLANS && env.PLANS_TEST_NETWORK === "devnet") {
+          e.setAttribute("data-plan-network", "devnet");
+        }
+        if (planSwapConfigured(env)) e.setAttribute("data-plan-swaps", "1");
         if (env.NEAR_LIVE === "1") e.setAttribute("data-near-live", "1");
         if (env.PLANS_ENABLED === "1") e.setAttribute("data-wallet-plans", "1");
       } })
@@ -607,6 +611,18 @@ export class WalletPlans extends DurableObject {
   constructor(ctx, env) { super(ctx, env); this.service = new PlansService(ctx.storage, env); }
   fetch(req) { return this.service.fetch(req); }
   alarm() { return this.service.alarm(); }
+  swapQuoteHash() { return this.ctx.storage.get("quote-binding"); }
+  bindSwapQuote(hash) { return this.#pinHash("quote-binding", hash); }
+  claimPrivateReceipt(hash) { return this.#pinHash("invoice-binding", hash); }
+  #pinHash(key, bindingHash) {
+    if (!/^[a-f0-9]{64}$/.test(bindingHash)) return false;
+    return this.ctx.storage.transaction(async (tx) => {
+      const existing = await tx.get(key);
+      if (existing) return existing === bindingHash;
+      await tx.put(key, bindingHash);
+      return true;
+    });
+  }
   bindWalletAssignment(input) { return bindWalletAssignment(this.ctx.storage, input); }
 }
 

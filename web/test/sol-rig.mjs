@@ -62,8 +62,14 @@ Object.assign(globalThis, {
     constructor() {
       this.dataset = {};
       this.classList = {
-        add: (...names) => { this.className = [...new Set((this.className || "").split(/\s+/).filter(Boolean).concat(names))].join(" "); },
-        remove: (...names) => { this.className = (this.className || "").split(/\s+/).filter((name) => !names.includes(name)).join(" "); },
+        add: (...names) => {
+          const existing = (this.className || "").split(/\s+/).filter(Boolean);
+          this.className = [...new Set([...existing, ...names])].join(" ");
+        },
+        remove: (...names) => {
+          const existing = (this.className || "").split(/\s+/);
+          this.className = existing.filter((name) => !names.includes(name)).join(" ");
+        },
         contains: (name) => (this.className || "").split(/\s+/).includes(name),
       };
     }

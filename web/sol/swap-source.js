@@ -8,9 +8,10 @@ import { heldLamports, spentLamports } from "./sessions.js";
 import { poolSwapMark, poolSwapOf } from "./swap.js";
 import { nearExecutionMode } from "../near-swap-policy.js";
 
-export function privateSwapInfo(c) {
-  if (c.wallet?.cluster !== "mainnet" || c.gid !== c.host.state.gid) {
-    return { mode: "private", reason: "Private SOL payments require this wallet on Solana mainnet." };
+export function privateSwapInfo(c, network = "mainnet") {
+  if (c.wallet?.cluster !== network || c.gid !== c.host.state.gid) {
+    return { mode: "private",
+      reason: "Private SOL payments require this wallet on Solana " + network + "." };
   }
   const why = signingBlock(c);
   if (why) return { mode: "private", reason: why };
@@ -31,8 +32,8 @@ function availablePoolBalance(c) {
   return String(available > 0n ? available : 0n);
 }
 
-export function privateSwapReady(c, amount) {
-  const info = privateSwapInfo(c);
+export function privateSwapReady(c, amount, network = "mainnet") {
+  const info = privateSwapInfo(c, network);
   if (info.reason) return info.reason;
   if (!provesLocally(c)) {
     return "Open Solana and enable local proving before spending private SOL.";
@@ -40,8 +41,7 @@ export function privateSwapReady(c, amount) {
   if (c.sync.busy || info.balanceAtomic === null) {
     return "Sync your private SOL balance in Solana before spending.";
   }
-  if (!/^\d+$/.test(String(amount))
-    || BigInt(amount) <= 0n) return "Enter an amount of SOL greater than zero.";
+  if (!/^[1-9]\d*$/.test(String(amount))) return "Enter an amount of SOL greater than zero.";
   if (BigInt(amount) > BigInt(info.balanceAtomic)) {
     return "The amount exceeds your available private SOL balance.";
   }

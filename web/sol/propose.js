@@ -351,6 +351,17 @@ const BETA = {
   migrate: migrationDraft,
 };
 
+function checkBusinessWallet(c, kind, business) {
+  const network = business.network ?? "mainnet";
+  const valid = [kind === "pay", /^[0-9a-f]{32}$/.test(business.proposalId),
+    c.gid === business.walletId, c.host.state.gid === c.gid,
+    ["mainnet", "devnet"].includes(network),
+    c.wallet?.cluster === network];
+  if (!valid.every(Boolean)) {
+    throw new Error("Reopen the original wallet and check its private proposal status.");
+  }
+}
+
 /**
  * The first ready seat of this browser proposes `kind`: "pay" (a private payment, with
  * `args.recipient` a full shielded address and `args.amount`), "withdraw" (to a public Solana
@@ -359,11 +370,7 @@ const BETA = {
  */
 export async function propose(c, kind, args = {}, business) {
   const assertWallet = () => {
-    if (business && (kind !== "pay" || !/^[0-9a-f]{32}$/.test(business.proposalId) ||
-        c.gid !== business.walletId || c.host.state.gid !== c.gid ||
-        c.wallet?.cluster !== "mainnet")) {
-      throw new Error("Reopen the original wallet and check its private proposal status.");
-    }
+    if (business) checkBusinessWallet(c, kind, business);
   };
   assertWallet();
   const block = await settledBlock(c);

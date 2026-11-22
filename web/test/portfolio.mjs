@@ -157,7 +157,8 @@ assert.equal(publicCache.read().failed, false);
 for (const payload of [{ error: ["rate limited"], result: {} }, { error: [], result: {
   SOLUSD: { a: ["-1"], b: ["2"] }, XZECZUSD: { a: ["NaN"], b: ["1"] } } }]) {
   const invalid = createPortfolioPriceRoute({ fetcher: async () => Response.json(payload) });
-  assert.equal((await invalid(req, {})).status, 502, "invalid public quotes never fabricate prices");
+  assert.equal((await invalid(req, {})).status, 502,
+    "invalid public quotes never fabricate prices");
 }
 const staleRoute = createPortfolioPriceRoute({ now: () => now, fetcher: async () =>
   Response.json({ zcash: { usd: 100, last_updated_at: (now - 600_000) / 1000 } }) });

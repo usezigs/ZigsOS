@@ -242,6 +242,7 @@ export async function attach(host) {
   return {
     ctl: c, // the state of the controller, for the tests
     swapInfo: () => privateSwapInfo(c),
+    businessPaymentReady: (amount, network) => privateSwapReady(c, amount, network),
     swapReady: (amount) => privateSwapReady(c, amount),
     proposeSwap: (swap) => proposePoolSwap(c, swap),
     proposeBusinessPayment: (business, recipient, amount) =>

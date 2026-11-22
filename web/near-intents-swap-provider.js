@@ -147,14 +147,15 @@ export class NearIntentsSwapProvider {
    * deadline and addresses. `group` asks for a swap from SOL that the plain Solana wallet pays.
    */
   async openSwap({ from = 'sol', group, amountAtomic, slippageBps, recipient, refundTo,
+    planQuote, expectedFeeBps,
     confidentiality = NEAR_REQUIRED_CONFIDENTIALITY }) {
-    const route = LIVE_ROUTES[group ? from + 'Group' : from];
+    const direction = group ? from + 'Group' : from;
+    const route = LIVE_ROUTES[direction];
     if (!route) throw new NearQuoteError('no-route');
     const ask = { amount: amountAtomic, recipient, refundTo, slippageBps, confidentiality };
-    const { res, body } = await this.call(route.path, ask);
-    const swap = res.status === 200 ? swapOf(body, ask, route) : null;
-    if (swap) return verifiedOpen(this, body, swap, { from, slippageBps, confidentiality });
-    throw res.status === 200 ? new NearQuoteError('unavailable') : swapRefusal(res, body);
+    if (planQuote) return commercialSwap(this, { direction,
+      planQuote, expectedFeeBps, ask, route, from });
+    return directSwap(this, ask, route, from);
   }
   /** The state of a live swap. A swap that NEAR Intents does not list yet is 'unknown'. */
   async swapStatus(depositAddress) {
@@ -171,6 +172,33 @@ export class NearIntentsSwapProvider {
 function assetPair(from, to) {
   const id = (key) => SWAP_ASSETS.find((a) => a.key === key)?.id;
   return { originAsset: id(from), destinationAsset: id(to) };
+}
+
+async function directSwap(provider, ask, route, from) {
+    const { res, body } = await provider.call(route.path, ask);
+    const swap = res.status === 200 ? swapOf(body, ask, route) : null;
+    if (swap) return verifiedOpen(provider, body, swap, { from, ...ask });
+    throw res.status === 200 ? new NearQuoteError('unavailable') : swapRefusal(res, body);
+}
+
+function confirmedRate(body, expected) {
+  const fees = body?.signedQuote?.quoteRequest?.appFees;
+  return Array.isArray(fees) && fees.length === 1 && fees[0]?.fee === expected;
+}
+
+async function commercialSwap(provider, terms) {
+  const { direction, planQuote, expectedFeeBps, ask, route, from } = terms;
+  const body = await planQuote(direction, ask);
+  const swap = swapOf(body, ask, route);
+  if (!swap || !confirmedRate(body, expectedFeeBps)) {
+    throw new NearQuoteError('unverified');
+  }
+  await verifiedOpen(provider, body, swap, { from, ...ask });
+  const status = await provider.swapStatus(swap.depositAddress);
+  const same = ['recipient', 'refundTo', 'amountIn', 'deadline', 'confidentiality']
+    .every((key) => status.swap[key] === swap[key]);
+  if (!status.swap.plain || !same) throw new NearQuoteError('unverified');
+  return swap;
 }
 
 async function verifiedOpen(provider, body, swap, { from, slippageBps, confidentiality }) {

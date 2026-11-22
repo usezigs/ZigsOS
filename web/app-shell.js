@@ -46,7 +46,8 @@ import { walletMark } from "./app-wallet-art.js";
 import { sidebarIcon } from "./sidebar-icons.js";
 import { labsSettings, networkPrivacySettings } from "./app-network-privacy.js";
 import { openHowZigsWorks } from "./app-how-zigs-works.js";
-import { effectiveWalletPlan, finalizePlanCreation, plansFeatureEnabled, preparePlanCreation, resumePlanCreation, warmBusinessProfile } from "./app-plan-state.js";
+import { PLAN_REVISION } from "./wallet-plan-model.js";
+import { effectiveWalletPlan, finalizePlanCreation, plansFeatureEnabled, planServiceClient, preparePlanCreation, resumePlanCreation, warmBusinessProfile } from "./app-plan-state.js";
 import { businessNavigation, isBusinessTab } from "./app-plan-navigation.js";
 import { walletPlanReview, walletTypeChoices } from "./app-plans-setup.js";
 
@@ -519,8 +520,12 @@ export function recoveryWorkspace() {
 const nearLive = () => document.documentElement?.dataset?.nearLive === "1";
 let swapPreview;
 export function swapWorkspace() {
-  const context = { id: state.g?.id, name: state.g?.name, live: nearLive(), payout: swapPayout(),
-    feePlan: plansFeatureEnabled() && state.g ? effectiveWalletPlan(state.g) : null,
+  const walletId = state.g?.id, feePlan = plansFeatureEnabled() && state.g ? effectiveWalletPlan(state.g) : null;
+  const planQuote = feePlan && document.documentElement.dataset.planSwaps === "1"
+    ? (direction, ask) => planServiceClient().command(feePlan.businessId || "campaign",
+      { type: "swap.quote", walletId, direction, ask, revision: feePlan.revision || PLAN_REVISION }) : null;
+  const context = { id: walletId, name: state.g?.name, live: nearLive(), payout: swapPayout(),
+    feePlan, planQuote,
     recovery: createSwapRecovery(Z, gkeys[state.gid], state.gid),
     network: state.g?.network || 'testnet', preferredFrom: 'sol', journal: swapJournal,
     receipt: shieldedSwapReceipt,

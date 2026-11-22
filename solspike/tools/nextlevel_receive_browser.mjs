@@ -64,15 +64,17 @@ async function mount({ network = "testnet", hidden = false, moved = false } = {}
 }
 
 async function matrix(network) {
-  for (const width of [1440, 1366, 1280, 390, 320]) for (const theme of ["dark", "light"]) {
-    await page.setViewportSize({ width, height: width < 761 ? 844 : width === 1280 ? 720 : width === 1366 ? 768 : 900 });
+  for (const [width, height] of [[1440, 900], [1366, 768], [1280, 720], [390, 844], [320, 844]])
+    for (const theme of ["dark", "light"]) {
+    await page.setViewportSize({ width, height });
     await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
     await settleOverview(page);
     const facts = await page.locator(".receive-dialog").evaluate((node) => {
       const box = node.getBoundingClientRect(), code =
          node.querySelector(".receive-surface .qr svg");
       const rect = code.getBoundingClientRect(), modules = code.viewBox.baseVal.width;
-      return { opaque: getComputedStyle(node).backgroundColor !== "rgba(0, 0, 0, 0)", fits: box.left >= -1 && box.right <= innerWidth + 1 &&
+      return { opaque: getComputedStyle(node).backgroundColor !== "rgba(0, 0, 0, 0)",
+        fits: box.left >= -1 && box.right <= innerWidth + 1 &&
          node.scrollWidth <= node.clientWidth + 1,
         qr: rect.width >= modules * 2 &&
            Math.abs(rect.width / modules - Math.round(rect.width / modules)) < .01
@@ -88,15 +90,23 @@ async function matrix(network) {
       const value = node.querySelector('[data-receive-address]');
       const r = value.getBoundingClientRect();
       const dialog = node.closest('.receive-dialog');
-      return { scroll: dialog.scrollHeight, client: dialog.clientHeight, valueWidth:r.width, destinationWidth:destination.width, fitsDesktop: network === "testnet" || innerWidth < 761 || dialog.scrollHeight <= dialog.clientHeight + 1,
+      return { scroll: dialog.scrollHeight, client: dialog.clientHeight, valueWidth:r.width,
+        destinationWidth:destination.width,
+          fitsDesktop: network === "testnet" || innerWidth < 761 || dialog.scrollHeight <=
+            dialog.clientHeight + 1,
         fullWidth: r.width >= destination.width - 2,
         block: getComputedStyle(value).display === 'block',
-        unclipped: value.scrollWidth <= value.clientWidth + 1 && value.scrollHeight <= value.clientHeight + 1,
-        rows: [...node.closest('.receive-destination').children].filter(n => n.getClientRects().length)
-          .map(n => n.getBoundingClientRect()).every((r, i, rows) => !i || r.top >= rows[i - 1].bottom - 1) };
+        unclipped: value.scrollWidth <= value.clientWidth + 1 && value.scrollHeight <=
+          value.clientHeight + 1,
+        rows: [...node.closest('.receive-destination').children].filter(n =>
+          n.getClientRects().length)
+          .map(n => n.getBoundingClientRect()).every((r, i,
+            rows) => !i || r.top >= rows[i - 1].bottom - 1) };
     }, network);
-    check(expanded.fitsDesktop && expanded.fullWidth && expanded.block && expanded.unclipped && expanded.rows,
-      `${network} ${width}px ${theme}: full address and actions occupy readable separate rows ${JSON.stringify(expanded)}`);
+    check([expanded.fitsDesktop, expanded.fullWidth, expanded.block, expanded.unclipped,
+      expanded.rows].every(Boolean),
+      `${network} ${width}px ${theme}: full address and actions occupy readable separate rows `
+      + JSON.stringify(expanded));
     await shot(`receive-expanded-${network}-${width}-${theme}`);
     await disclosure.locator('summary').click();
 

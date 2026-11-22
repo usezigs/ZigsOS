@@ -40,7 +40,8 @@ export function createPortfolioPrices({ fetcher = globalThis.fetch,
         nextError = body.error === "prices_not_configured" ? "not_configured" : "unavailable";
         throw new Error("Prices unavailable");
       }
-      if (!["coingecko", "kraken"].includes(body.source) || !body.prices) throw new Error("Invalid prices");
+      if (!["coingecko",
+        "kraken"].includes(body.source) || !body.prices) throw new Error("Invalid prices");
       const next = cleanPrices(body.prices, now());
       if (!Object.keys(next).length) throw new Error("No fresh prices");
       source = body.source; prices = next; fetchedAt = now(); failed = false; error = "";

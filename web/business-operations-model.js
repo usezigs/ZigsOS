@@ -18,22 +18,26 @@ export function formatAtomic(value, asset) {
   const digits = atomicAmount(value).toString().padStart(decimals + 1, "0");
   return digits.slice(0, -decimals) + (digits.slice(-decimals).replace(/0+$/, "") ? "." + digits.slice(-decimals).replace(/0+$/, "") : "");
 }
-export function validOperationDestination(asset, route, address) {
+export function validOperationDestination(asset, route, address, network = "mainnet") {
   if (typeof address !== "string" || address !== address.trim() || address.length > 1024) return false;
   if (asset === "ZEC" && route === "zec-shielded") return /^(u1|utest1|uregtest1|zs1|ztestsapling1)[a-z0-9]{40,1020}$/.test(address);
   if (asset === "ZEC" && route === "zec-transparent") return /^(t1|t3|tm|t2)[1-9A-HJ-NP-Za-km-z]{30,36}$/.test(address);
   if (asset === "SOL" && route === "sol-public") return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address);
-  if (asset === "SOL" && route === "sol-private") return /^solana-mainnet:[a-f0-9]{198}$/.test(address);
+  if (asset === "SOL" && route === "sol-private") {
+    const prefix = "solana-" + network + ":";
+    return ["mainnet", "devnet"].includes(network) && address.startsWith(prefix)
+      && /^[a-f0-9]{198}$/.test(address.slice(prefix.length));
+  }
   return false;
 }
-export function validatePayoutRows(rows, { payroll = false, available = null } = {}) {
+export function validatePayoutRows(rows, { payroll = false, available = null, network = "mainnet" } = {}) {
   if (!Array.isArray(rows) || rows.length < 1 || rows.length > 100) fail("Use between one and 100 rows per batch.");
   const errors = [], seen = new Map(), totals = {}, clean = [];
   rows.forEach((row, index) => {
     const issues = [], fields = new Set();
     let amount = "0";
     try { amount = atomicAmount(row.amountAtomic, { positive: true }).toString(); } catch (e) { issues.push(e.message); fields.add("amount"); }
-    if (!validOperationDestination(row.asset, row.route, row.address)) {
+    if (!validOperationDestination(row.asset, row.route, row.address, network)) {
       issues.push("Check the asset, route, and full destination. The wallet validates its encoding again before approval.");
       fields.add("address"); fields.add("route"); fields.add("asset");
     }

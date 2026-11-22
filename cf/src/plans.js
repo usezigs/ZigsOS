@@ -1,6 +1,8 @@
 import { PlanError, termsFingerprint } from "../../web/wallet-plan-model.js";
 import { verifyBusinessRequest } from "../../web/business-auth.js";
 import { verifyMsg } from "../../web/chat.js";
+import { checkPrivateExecutions } from "./sol-settlement.js";
+import { billingNetwork, plansNamespace } from "./private-billing.js";
 import { PlansLedger } from "./plans-ledger.js";
 
 const BUSINESS = /^\/api\/business\/([a-f0-9]{32})(?:\/commands)?$/;
@@ -11,7 +13,7 @@ export async function plansRoute(req, env, { clientKey } = {}) {
   const path = new URL(req.url).pathname, business = BUSINESS.exec(path);
   const campaign = ["/api/plans/campaign", "/api/plans/commands"].includes(path);
   if (!campaign && !business) return json({ error: { code: "not_found", message: "This destination is unavailable." } }, 404);
-  if (env.PLANS_ENABLED !== "1" || !env.WALLET_PLANS) {
+  if (env.PLANS_ENABLED !== "1" || !plansNamespace(env)) {
     return json({ error: { code: "plans_unavailable", message: "Wallet plans are not enabled on this server. Existing wallet access is unchanged." } }, 503);
   }
   if (env.PLANS_PER_IP && !(await env.PLANS_PER_IP.limit({ key: clientKey || "local" })).success) {
@@ -19,7 +21,8 @@ export async function plansRoute(req, env, { clientKey } = {}) {
   }
   const scope = business?.[1] || "campaign", headers = new Headers(req.headers);
   headers.set("x-zigs-plans-scope", scope);
-  return env.WALLET_PLANS.get(env.WALLET_PLANS.idFromName(scope)).fetch(new Request(req, { headers }));
+  const namespace = plansNamespace(env);
+  return namespace.get(namespace.idFromName(scope)).fetch(new Request(req, { headers }));
 }
 
 async function boundedText(req) {
@@ -35,7 +38,7 @@ async function boundedText(req) {
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
   return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 }
-const registry = (env) => env.WALLET_PLANS.get(env.WALLET_PLANS.idFromName("campaign"));
+const registry = (env) => plansNamespace(env).get(plansNamespace(env).idFromName("campaign"));
 // Deployment-managed enrollment, independently established from the wallet's
 // original ceremony. There is deliberately no browser enrollment endpoint.
 async function verifyEnrolledConversion(config, binding, proof) {
@@ -69,6 +72,11 @@ export function plansLedgerOptions(env, scope) {
       try { return await env.STORE.get(env.STORE.idFromName("g:" + walletId)).walletExists(walletId); }
       catch { return null; }
     },
+    claimPayment: (input) => {
+      const ns = plansNamespace(env);
+      if (!ns) throw new PlanError("verification_unavailable", "Receipt reconciliation is unavailable.", 503);
+      return ns.get(ns.idFromName("billing-receipt:" + input.network + ":" + input.paymentId)).claimPrivateReceipt(input.bindingHash);
+    },
     bindWallet: (input) => registry(env).bindWalletAssignment(input),
     readBalances: async (walletId) => {
       if (!env.BUSINESS_CHAIN_READER?.fetch) return { ZEC: { status: "unavailable" }, SOL: { status: "unavailable" } };
@@ -95,7 +103,7 @@ export function plansLedgerOptions(env, scope) {
       if (!response.ok) return null;
       const result = await response.json();
       return result.verified === true && result.bindingHash === bindingHash && Number.isSafeInteger(result.expiresAt) && result.expiresAt > Date.now()
-        ? { items: result.items } : null;
+        ? checkPrivateExecutions(env, input, result.items, billingNetwork(env)) : null;
     },
     verifyQuorum: async (input) => {
       const binding = { walletId: input.walletId, businessId: input.businessId,

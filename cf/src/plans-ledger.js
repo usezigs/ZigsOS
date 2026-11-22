@@ -3,7 +3,8 @@ import {
   PRO_PRICE_LAMPORTS, PlanError, ROLE_PERMISSIONS, WALLET_PERMISSIONS, nextMonthlyBoundary,
   requireBusinessMember, requireWalletPermission, subscriptionActive, termsFingerprint,
 } from "../../web/wallet-plan-model.js";
-import { privateBillingReady, requirePrivateReceiver, verifyPrivateInvoice } from "./private-billing.js";
+import { billingNetwork, privateBillingReady, preparePrivateInvoice, verifyPrivateInvoice } from "./private-billing.js";
+import { planSwapQuote } from "./near.js";
 import { BusinessOperations } from "./business-operations.js";
 
 const ID = /^[a-f0-9]{32}$/, WALLET = /^[a-f0-9]{20}$/, PUBLIC_KEY = /^[a-f0-9]{64}$/;
@@ -13,7 +14,7 @@ const label = (v, fallback) => typeof v === "string"
   ? v.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, "").trim().slice(0, 80) || fallback : fallback;
 const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, "0")).join("");
 const publicInvoice = (invoice) => ({ id: invoice.id, kind: invoice.kind, status: invoice.status,
-  amountLamports: invoice.amountLamports, network: "mainnet", route: "zolana-private",
+  amountLamports: invoice.amountLamports, network: invoice.binding.network, route: "zolana-private",
   createdAt: invoice.createdAt, expiresAt: invoice.expiresAt, binding: invoice.binding, receiver: invoice.receiver,
   ...(invoice.status === "paid" ? { paidAt: invoice.paidAt } : {}) });
 
@@ -23,6 +24,9 @@ export class PlansLedger {
     this.now = options.now || (() => Date.now()); this.id = options.id || randomId;
     this.walletExists = options.walletExists || (async () => false);
     this.verifyPayment = options.verifyPayment || ((invoice, hint) => verifyPrivateInvoice(env, invoice, hint));
+    this.claimPayment = options.claimPayment || (async () => {
+      throw new PlanError("verification_unavailable", "Receipt reconciliation is unavailable. Retry this invoice.", 503);
+    });
     this.verifyQuorum = options.verifyQuorum || (async () => false);
     this.bindWallet = options.bindWallet || (async () => { throw new PlanError("binding_unavailable", "Wallet assignment is unavailable.", 503); });
     this.readBalances = options.readBalances || (async () => ({ ZEC: { status: "unavailable" }, SOL: { status: "unavailable" } }));
@@ -60,9 +64,29 @@ export class PlansLedger {
   async run(command, actor) {
     check(command && typeof command === "object" && PUBLIC_KEY.test(actor), "invalid_request", "The request is invalid.");
     check(typeof command.type === "string", "invalid_request", "Choose a supported operation.");
+    if (command.type === "swap.quote") return this.quoteSwap(command, actor);
     if (this.scope === "campaign") return this.runCampaign(command, actor);
     check(ID.test(this.scope), "invalid_business", "The business is unavailable.");
     return this.runBusiness(command, actor);
+  }
+  async quoteSwap(command, actor) {
+    check(WALLET.test(command.walletId), "invalid_wallet", "Choose a wallet.");
+    const id = command.walletId;
+    if (this.scope === "campaign") {
+      const claim = await this.storage.get("creation:" + id);
+      check(!await this.storage.get("assignment:" + id), "plan_changed", "Refresh this wallet's plan.", 409);
+      check(claim ? claim.status === "confirmed" && claim.actor === actor : await this.walletExists(id) === true,
+        "access_denied", "The wallet is unavailable.", 403);
+      check(command.revision === (claim?.plan?.revision ?? PLAN_REVISION), "plan_changed", "Refresh the wallet plan before quoting.", 409);
+      return planSwapQuote(this.env, command, "individual");
+    }
+    const member = await this.storage.get("member:" + actor), business = await this.storage.get("business");
+    requireWalletPermission({ member, businessId: this.scope, walletId: id, capability: "treasury.read",
+      subscription: business?.subscription, now: this.now() });
+    check(business?.wallets[id]?.status === "attached" && subscriptionActive(business.subscription, this.now()),
+      "subscription_inactive", "An active Business subscription is required for this rate.", 409);
+    check(command.revision === (business.wallets[id].plan?.revision ?? PLAN_REVISION), "plan_changed", "Refresh the wallet plan before quoting.", 409);
+    return planSwapQuote(this.env, command, "business");
   }
   async runCampaign(command, actor) {
     if (command.type === "creation.status") {
@@ -78,6 +102,7 @@ export class PlansLedger {
         const key = "creation:" + command.walletId, claim = await tx.get(key);
         check(claim?.actor === actor, "access_denied", "Wallet creation is unavailable.", 403);
         if (claim.status === "confirmed" || claim.status === "cancelled") return { claim };
+        check(!claim.invoiceId, "invoice_pending", "Resume the existing invoice to reconcile this purchase.", 409);
         const exists = await this.walletExists(claim.walletId);
         check(exists === false, "creation_uncertain", "Check the existing creation before releasing its place.", 409);
         if (claim.status === "reserved" && claim.priceLamports === "0") {
@@ -141,12 +166,13 @@ export class PlansLedger {
     });
   }
   async invoice(kind, actor, amountLamports, context) {
-    await requirePrivateReceiver(this.env);
     const id = this.id(), createdAt = this.now(), expiresAt = createdAt + RESERVATION_MS;
     const receiver = this.env.ZOLANA_BILLING_RECEIVER;
-    return { id, kind, actor, amountLamports, status: "pending", createdAt, expiresAt, receiver,
-      binding: { version: 1, invoiceId: id, kind, actor, amountLamports, network: "mainnet",
+    const invoice = { id, kind, actor, amountLamports, status: "pending", createdAt, expiresAt, receiver,
+      binding: { version: 1, invoiceId: id, kind, actor, amountLamports, network: billingNetwork(this.env),
         route: "zolana-private", receiverHash: await termsFingerprint(receiver), createdAt, expiresAt, ...context } };
+    await preparePrivateInvoice(this.env, invoice);
+    return invoice;
   }
   async confirmInvoice(c, actor) {
     const invoice = await this.storage.get("invoice:" + c.invoiceId);
@@ -160,6 +186,9 @@ export class PlansLedger {
     const verified = await this.verifyPayment(invoice, c.receiptHint);
     if (verified.status === "pending") return { invoice: publicInvoice(invoice), pending: true };
     check(verified.status === "verified" && typeof verified.paymentId === "string", "payment_not_verified", "Private payment has not been verified.", 409);
+    const bindingHash = await termsFingerprint(invoice.binding);
+    check(await this.claimPayment({ network: invoice.binding.network, paymentId: verified.paymentId, bindingHash }),
+      "payment_reused", "This receipt belongs to another invoice.", 409);
     return this.storage.transaction(async (tx) => {
       if (this.scope !== "campaign") requireBusinessMember(await tx.get("member:" + actor), this.scope, "billing.manage");
       const current = await tx.get("invoice:" + invoice.id);

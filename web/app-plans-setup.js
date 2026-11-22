@@ -80,7 +80,7 @@ export function planInvoiceReview() {
   return el("section", { class: "plan-invoice-review", "aria-label": "Private payment invoice" },
     el("h4", {}, invoice.kind === "pro" ? "Business wallet · Pro plan" : "Individual wallet purchase"),
     el("dl", { class: "kv" }, el("dt", {}, "Price"), el("dd", {}, amount + (invoice.kind === "pro" ? " per business / month" : " once per wallet")),
-      el("dt", {}, "Network and route"), el("dd", {}, "Solana Mainnet · Zolana private payment"),
+      el("dt", {}, "Network and route"), el("dd", {}, (invoice.network === "devnet" ? "Solana Devnet" : "Solana Mainnet") + " · Zolana private payment"),
       el("dt", {}, "Payment state"), el("dd", {}, invoice.status === "paid" ? "Confirmed by the server" : "Awaiting verified private receipt")),
     invoice.receiver ? el("details", {}, el("summary", {}, "Private payment destination"),
       el("p", { class: "hex" }, invoice.receiver), el("p", { class: "small muted" },

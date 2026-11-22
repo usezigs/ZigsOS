@@ -1,3 +1,4 @@
+import { feeBasisPoints } from "./wallet-plan-model.js";
 import { createSwapSimulation } from './app-swap-simulation.js';
 import { swapRecoveryRecord, swapRecoveryText } from './swap-recovery.js';
 // Live NEAR Intents quotes, the live swap from SOL to ZEC (paid from a wallet outside Zigs, or by a
@@ -215,7 +216,7 @@ export function createSwapPreview(context = {}, provider = new NearIntentsSwapPr
     if (source.id === record.walletId) { records = next; drawHistory(); }
   } } : null;
   const pair = () => model.value.from + '>' + model.value.to;
-  const availableLivePair = () => !!source.live && !source.feePlan && source.network !== 'testnet'
+  const availableLivePair = () => !!source.live && (!source.feePlan || source.planQuote) && source.network !== 'testnet'
     && [SOL_ID + '>' + ZEC_ID, ZEC_ID + '>' + SOL_ID].includes(pair());
   const liveRoute = () => model.value.execution !== 'preview' && availableLivePair();
   const fromZec = () => model.value.from === ZEC_ID;
@@ -519,7 +520,7 @@ export function createSwapPreview(context = {}, provider = new NearIntentsSwapPr
       input.checked = input.value === s.execution;
       input.disabled = !!s.live || (input.value !== 'preview' && !availableLivePair());
     });
-    if (source.feePlan) {
+    if (source.feePlan && !source.planQuote) {
       executionHelp.hidden = false;
       executionHelp.textContent = 'The receive estimate excludes the Zigs fee shown in quote details. Live collection is awaiting activation.';
       return;
@@ -804,7 +805,10 @@ export function createSwapPreview(context = {}, provider = new NearIntentsSwapPr
     const errorLine = text('swap-error', ''); errorLine.setAttribute('role', 'alert');
     const go = button('Get deposit address', 'swap-primary', async () => {
       go.disabled = true;
-      if (await model.openSwap(where())) deposit.focus();
+      const details = where();
+      if (source.planQuote) Object.assign(details, { planQuote: source.planQuote,
+        expectedFeeBps: feeBasisPoints(source.feePlan.kind, "swap") });
+      if (await model.openSwap(details)) deposit.focus();
     }, { disabled: true, 'data-key': 'swap-open' });
     const agree = el('input', { id: 'swap-agree', type: 'checkbox', onchange: (ev) => {
       agreed = ev.target.checked; review.update(model.value);
@@ -1098,7 +1102,7 @@ export function createSwapPreview(context = {}, provider = new NearIntentsSwapPr
     if (where(source) !== where(next)) {
       closeModal(); resetQuantumFlow(); model.stale();
     }
-    if (source.id !== next.id || next.feePlan) {
+    if (source.id !== next.id || (next.feePlan && !next.planQuote)) {
       if (!model.value.live) model.value.execution = 'preview';
     }
     source = next;

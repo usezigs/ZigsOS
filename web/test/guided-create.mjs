@@ -134,7 +134,8 @@ for (const served of [true, false, null]) {
       "new wallets always include private Solana despite a stale opt-out");
     const reviewed = reviewTree();
     assert.equal(find(reviewed, "g-sol"), undefined, "there is no optional Solana control");
-    assert.equal(find(reviewed, "g-private"), undefined, "there is no separate private-mode control");
+    assert.equal(find(reviewed, "g-private"), undefined,
+      "there is no separate private-mode control");
     const summary = text(summaryOf(reviewed));
     assert.equal(summary.includes("Zcash only"), false,
       "the summary matches the preserved setup choice regardless of availability");
