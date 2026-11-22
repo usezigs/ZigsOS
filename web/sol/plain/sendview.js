@@ -6,6 +6,7 @@
 import { BUSY } from "./direct.js";
 import { refusalPart, rowList, txLink } from "./rowsview.js";
 import { sameProposal } from "./sessions.js";
+import { paymentImpactView } from "../../payment-impact.js";
 import {
   LOOK_TITLE, NOTHING_PROPOSED, PROPOSALS_KEY, formError, offered, reviewKey, rowsOf,
 } from "./sends.js";
@@ -126,7 +127,13 @@ function lookBody(c, actions, look) {
   if (look.step === "reading") return [el("p", { class: "small", "data-sol": "look-busy" },
     BUSY.reading)];
   if (look.step === "shown") {
-    return [swapPart(c, look.result.swap), rowList(c, look.result.rows, "look-rows"),
+    const checked = Object.fromEntries(look.result.rows.map(r => [r.name, r.value]));
+    const asset = checked.symbol === "SOL" ? "sol" : "usdc";
+    return [paymentImpactView(el, { amount: checked.units, fee: checked.fee, rent: checked.rent,
+      symbol: checked.symbol, decimals: asset === "sol" ? 9 : 6, feeDecimals: 9, feeSymbol: "SOL",
+      feeFromWallet: false, balance: c.balances[asset], observedAt: c.balances.error ? null : c.balances.at,
+      swapDeposit: !!look.result.swap?.length }),
+      swapPart(c, look.result.swap), rowList(c, look.result.rows, "look-rows"),
       el("p", { class: "small", "data-sol": "look-signs" }, approves(look.seat)),
       look.note ? el("p", { class: "callout bad", "data-sol": "look-note" }, look.note) : null,
       el("div", { class: "row-actions" }, el("button", { class: "btn primary", type: "button",

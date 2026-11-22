@@ -55,6 +55,7 @@ import { clearSharedWalletTools, isSharedWalletTab, sharedWalletToolsView } from
 import { businessInvitationView } from "./app-business-invite.js";
 import { clearIntegratedWorkspace } from "./app-integrated-workspace.js";
 import { recoveryFilesWorkspace } from "./app-recovery-files.js";
+import { connectedSitesView, clearSiteAccess, siteRequestNotice } from "./app-connected-sites.js";
 
 // Each browser advances the steps it can do for its own seats. Steps that
 // need a human decision (approving a spend) wait for a click.
@@ -236,6 +237,7 @@ export const mainView = () => (state.cid || state.contact != null ? chatsWorkspa
 function pageView() {
   try {
     if (lockedVault) {
+      clearSiteAccess();
       clearSharedWalletTools(); clearIntegratedWorkspace();
       planState.invoice = null; planState.upgrade = null;
       clearBusinessWorkspace(); planState.profile = null; planState.profileChecked = false; planState.snapshots = {}; planState.walletPlans = {};
@@ -247,6 +249,7 @@ function pageView() {
     if (!dbReady) return loadingView();
     if (globalThis.zigsPrivateSession) return state.gid ? groupView({showHeader:false}) : lobby();
     if (mainnetSetup()) return state.gid ? groupView() : lobby();
+    if (ui.tab === "connected-sites") return connectedSitesView();
     if (plansFeatureEnabled() && ui.tab === "business-invitation") return businessInvitationView();
     if (isSharedWalletTab(ui.tab)) return sharedWalletToolsView();
     if (ui.tab === "recovery-files") return recoveryFilesWorkspace();
@@ -308,7 +311,7 @@ function placeWalletHeader(app, header) {
 const PANEL = '[data-key^="panel-"]';
 const PAGE_NAMES = { overview: "Overview", send: "Send", approvals: "Approvals", activity: "Activity",
   recipients: "Address book", swap: "Swap", messages: "Messages", members: "Devices",
-  recovery: "Security", settings: "Settings", solana: "Solana" };
+  recovery: "Security", settings: "Settings", solana: "Solana", "connected-sites": "Connected sites" };
 export function pageTitle(view, pending) {
   const panel = view.matches(PANEL) ? view : view.querySelector(PANEL);
   const name = PAGE_NAMES[panel?.dataset.key.slice("panel-".length)];
@@ -325,6 +328,8 @@ export function draw() {
   const form = saveFormState(app);
   if (lockedVault) { closeSetupQr(); closeNetworkPrivacy(); closeHowZigsWorks(); }
   const view = pageView(), top = lockedVault ? [] : layers();
+  const siteNotice = siteRequestNotice();
+  if (siteNotice) view.prepend(siteNotice);
   document.title = pageTitle(view, pending);
   const header = selectedWalletHeader(app, view);
   if (!globalThis.zigsPrivateSession && !top.length && keepPortfolioView(view)) {

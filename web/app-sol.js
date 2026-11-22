@@ -261,6 +261,9 @@ export const solHost = () => ({
   focusAfter, announce, qrBox, receiveAddress,
   solanaAction: () => ui.solanaAction?.gid === state.gid ? ui.solanaAction.action : "receive",
   paymentBusy: (busy) => { ui.sendingSol = busy; },
+  openFundingSettings: () => {
+    ui.tab = "settings"; ui.solDetailsTarget = { gid: state.gid, surface: "settings" }; render();
+  },
   paymentProposed: () => { ui.tab = "approvals"; render(); },
   openSolDetails: (surface) => {
     ui.tab = surface === "security" ? "recovery" : "settings";

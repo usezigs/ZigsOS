@@ -31,6 +31,7 @@ import { beforeFee, heldLamports, heldNotes, isPayment, spentLamports } from "./
 import { labelOf } from "./wallet.js";
 import { HISTORY_PAGE_SIZE, proposalPage } from "./proposal-history.js";
 import { poolSwapOf } from "./swap.js";
+import { paymentImpactView } from "../payment-impact.js";
 
 export const SHOWN = HISTORY_PAGE_SIZE;
 const clusterOf = (c) => c.wallet?.cluster ?? CLUSTER;
@@ -629,7 +630,7 @@ function reviewBlock(c, ss, review) {
       "wallet."],
     ["Approval deadline", new Date(swap.cutoff).toLocaleString()
       + ". The on-chain withdrawal expires by this time."]);
-  if (PAYMENT_KINDS.has(review.intent.kind)) return paymentReview(c, ss, review, rows);
+  if (PAYMENT_KINDS.has(review.intent.kind)) return paymentReview(c, ss, review, rows, !!swap);
   return reviewList(c, rows, { "data-sol": "review-" + ss.id });
 }
 
@@ -642,11 +643,15 @@ function reviewList(c, rows, attrs = {}) {
   ]));
 }
 
-function paymentReview(c, ss, review, rows) {
+function paymentReview(c, ss, review, rows, swapDeposit) {
   const { el } = c.host;
   const technical = ([label]) => label === "Program address of the group"
     || label === "Proposal account" || label.startsWith("Create paid by device ");
-  return [reviewHero(c, ss, review),
+  return [reviewHero(c, ss, review), paymentImpactView(el, {
+    amount: review.intent.kind === "withdraw" ? review.said.withdrawn : sum(review.said.paid),
+    fee: BASE_FEE + EXECUTE_FEE + review.said.treeFee, rent: rentOf(c),
+    feeFromWallet: false, decimals: 9, symbol: "SOL", balance: c.sync.lamports, swapDeposit,
+    observedAt: c.sync.busy || c.sync.text?.startsWith("failed") ? null : c.sync.at }),
     el("div", { class: "review-details", "data-sol": "review-" + ss.id },
       reviewList(c, rows.filter((row) => !technical(row))),
       el("details", { class: "review-technical" },

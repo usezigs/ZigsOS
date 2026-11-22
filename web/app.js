@@ -29,6 +29,13 @@ import "./wallet-avatar-svg.js";
 import "./payment-model.js";
 import "./error-feedback.js";
 import "./payment-experience.js";
+import "./payment-impact.js";
+import "./app-connected-sites.js";
+import "./app-connected-sites-store.js";
+import "./connected-sites-model.js";
+import "./site-codec.js";
+import "./site-risk.js";
+import "./transaction-risks.js";
 import "./receive-card.js";
 import "./activity-dates.js";
 import "./sidebar-icons.js";
@@ -164,8 +171,10 @@ import { lockedVault } from "./app-keystore.js";
 import { adoptInviteKey, prepareFileInvite } from "./app-links.js";
 import { startUp } from "./app-account.js";
 import { draw, render, showOffline } from "./app-loop.js";
+import { installSiteConnector } from "./app-connected-sites.js";
 
 showOffline();
+installSiteConnector();
 if (globalThis.zigsFileSetup) await prepareFileInvite();
 adoptInviteKey();
 draw();   // the first paint does not wait for the engine

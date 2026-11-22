@@ -36,6 +36,8 @@ import { securityExplanation } from "./app-tutorial.js";
 import { DEVICE_CHANGE_PRIVACY, privacyNotice, ZEC_EXPOSURE } from "./privacy-language.js";
 import { walletAvatarFor } from "./app-wallet-identity.js";
 import { paymentJourney } from "./payment-experience.js";
+import { paymentImpactView } from "./payment-impact.js";
+import { swapDeadline } from "./app-swap-zec.js";
 
 const MAX_PAYEES = 8;
 const TOO_MANY = "A payment can have at most " + MAX_PAYEES + " recipients.";
@@ -875,6 +877,7 @@ function reviewDialog(inline = false) {
   if (prep.gid !== state.gid) { ui.sendReview = null; return sendDialog({ inline }); }
   const ins = decodedMatch(prep), ok = !!ins;
   const publicPayee = prep.payees.some((p) => transparentOnNetwork(p.to));
+  const swapDeposit = publicPayee && prep.payees.length === 1 && swapDeadline(note) !== null;
   return el("section", { class: (inline ? "send-inline" : "dialog") + " payment-flow payment-review payment-surface", "data-payment-view": "review",
     role: inline ? null : "dialog", "aria-modal": inline ? null : "true",
     "aria-labelledby": "review-title" },
@@ -894,6 +897,9 @@ function reviewDialog(inline = false) {
   ok ? inline ? null : el("p", { class: "callout ok" }, REVIEW_OK)
     : el("p", { class: "callout bad", role: "alert" }, REVIEW_BAD),
   prep.payees.map((p, i) => reviewRow(p, i, prep.payees.length)),
+  ok ? paymentImpactView(el, { amount: t.amount, fee: ins.fee, balance: curChain()?.bal?.spendable,
+    observedAt: !curChain()?.error && !curChain()?.syncing ? curChain()?.balAt : null,
+    decimals: 8, symbol: "ZEC", swapDeposit }) : null,
   reviewFacts(ins, note),
   inline ? null : routeVisibilityPanel(publicPayee ? "zec-transparent" : "zec-shielded"),
   el("details", { class: "workflow-details" }, el("summary", {}, "Payment privacy details"),

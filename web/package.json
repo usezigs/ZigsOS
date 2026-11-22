@@ -4,6 +4,10 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
+    "build:connector": "node build-connector.mjs",
+    "test:upgrade": "node test/wallet-upgrade.mjs",
+    "test:upgrade:browser": "node openglass/wallet-upgrade-check.mjs",
+    "test:connector": "node openglass/connector-check.mjs",
     "test:openglass": "node openglass/browser-check.mjs",
     "test:final-ui": "node openglass/setup-layout-check.mjs && node openglass/identity-overview-check.mjs && node openglass/messages-layout-check.mjs && node openglass/swap-flow-check.mjs",
     "test:visuals": "node ../solspike/tools/nextlevel_visuals_browser.mjs",

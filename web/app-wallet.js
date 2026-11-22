@@ -288,14 +288,27 @@ function overviewTab() {
       el("summary", {}, "Finish Solana setup"), solSetupCard()) : null,
     el("div", { class: "overview-layout premium-overview-grid" },
       balanceOverview(),
-      el("section", { class: "asset-section", "aria-labelledby": "assets-title" },
-        el("div", { class: "section-heading" },
-          el("h2", { id: "assets-title" }, "Your assets")),
-        el("div", { class: "assets-grid asset-rows" }, zecAsset(c),
-          globalThis.zigsPrivateSession && !globalThis.zigsPrivateSession.solana ? null : solAsset(),
-          globalThis.zigsPrivateSession && !globalThis.zigsPrivateSession.solana ? null : usdcAsset())),
+      balanceScope(c),
       el("aside", { class: "overview-rail", "aria-label": "Wallet status and transactions" },
         overviewApprovals(), overviewTransactions())));
+}
+
+function balanceScope(c) {
+  const solVisible = !(globalThis.zigsPrivateSession && !globalThis.zigsPrivateSession.solana);
+  const publicSol = plainShown(), mode = publicSol ? "public" : "amount-hidden";
+  const choices = [["all", "All balances"], ["shielded", "Shielded Zcash"]];
+  if (solVisible && solWallet()) choices.push([mode, publicSol ? "Public Solana" : "Amount hidden · Solana"]);
+  const selected = choices.some(([id]) => id === ui.balanceScope) ? ui.balanceScope : "all";
+  return el("section", { class: "asset-section", "aria-labelledby": "assets-title" },
+    el("div", { class: "section-heading wallet-assets-heading" },
+      el("h2", { id: "assets-title" }, "Your assets"),
+      el("div", { class: "wallet-balance-filters", role: "group", "aria-label": "Filter asset list", "aria-describedby": "balance-filter-scope" },
+        choices.map(([id, label]) => el("button", { class: "btn sm", type: "button",
+          "aria-pressed": String(selected === id), onclick: () => { ui.balanceScope = id; render(); } }, label)))),
+    el("p", { class: "sr-only", id: "balance-filter-scope" }, "Filters affect this asset list only. The portfolio total includes all balances. No funds move and no privacy mode changes."),
+    el("div", { class: "assets-grid asset-rows" }, selected === "all" || selected === "shielded" ? zecAsset(c) : null,
+      solVisible && (selected === "all" || selected === mode) ? solAsset() : null,
+      solVisible && (selected === "all" || selected === mode) ? usdcAsset() : null));
 }
 
 function balanceOverview() {
@@ -1236,6 +1249,9 @@ function activityTab() {
           ? "History not fully read" : list.length + (list.length === 1 ? " record" : " records"))
           + (pick === "all" ? "" : " · " + (pick === "sol" ? "Solana" : "Zcash")))),
     activityLimit(pick),
+    el("div", { class: "row-actions activity-resume", "aria-label": "Continue wallet operations" },
+      el("button", { class: "btn sm", type: "button", onclick: openWalletSection("approvals") }, "Continue payment approvals"),
+      isMainnet() && !globalThis.zigsPrivateSession ? el("button", { class: "btn sm", type: "button", onclick: openWalletSection("swap") }, "Resume saved swaps") : null),
     el("div", { class: "activity-ledger" },
       list.length ? datedActivityRows(list, pick) : activityEmpty(pick, all.length > 0),
       list.length ? historyNote(pick) : null),
