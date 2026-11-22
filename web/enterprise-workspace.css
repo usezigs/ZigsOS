@@ -14,3 +14,14 @@
 .ent-parallel-events{display:grid;grid-template-columns:minmax(0,1fr) 24px minmax(0,1fr);row-gap:12px}.ent-parallel-events .ent-event-source{display:flex;align-items:center;justify-content:center;gap:14px;text-align:left}.ent-event-source>span{display:grid;gap:4px}.ent-parallel-events .ent-event-target{grid-column:3;grid-row:1 / span 2;align-self:center}.ent-parallel-events>.symbol{justify-self:center}.ent-event-source .icon-object{flex:none}@media(max-width:600px){.ent-parallel-events{column-gap:6px;padding:16px 10px;grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr)}.ent-parallel-events .ent-event-source{gap:5px;justify-content:flex-start}.ent-event-source .icon-object{width:36px;height:36px}.ent-event-source small{font-size:9px}.ent-event-source>span{min-width:0}.ent-parallel-events .ent-event-target small{max-width:13ch}}
 
 @media(max-width:360px){.ent-payment-card{padding:12px 14px}.ent-card-brand{font-size:20px}.ent-card-program{font-size:7px}.ent-card-chip{width:26px;height:18px;margin-top:4px}.ent-card-number{font-size:12px;margin:8px 0}.ent-card-bottom>div>span{font-size:8px}.ent-card-bottom small{font-size:7px}.ent-card-network{font-size:16px}}
+
+/* Grid children must shrink with the canvas, including the Enterprise card stage. */
+.ent-hub-cards{min-width:0;grid-template-columns:minmax(0,1fr)}
+.ent-hub-cards>.ent-card-scene{width:min(100%,394px);max-width:100%;min-width:0}
+@media(max-width:760px){
+  .ent-card-selector .ws-btn,.ent-account-selector .ws-btn,.ent-tabs .ws-btn,.ent-card-summary .ws-btn{min-height:44px;font-size:13px;padding:10px 12px}
+  .ent-card-selector{flex-wrap:wrap;overflow:visible}
+  .ent-table td{padding:0}.ent-under-card,.ent-privacy-note{font-size:12px}
+  .ent-account-title{flex-wrap:wrap}.ent-account-title .ws-actions{width:100%}
+  .ent-environment{font-size:10px}
+}

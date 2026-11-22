@@ -1,0 +1,65 @@
+/* The product catalogue shares the live shell; money and signing keep native owners. */
+.integrated-workspace{width:100%;max-width:1240px;margin-inline:auto;min-width:0}
+.integrated-workspace .ws-integrated-main{padding:0;max-width:none}
+.integrated-workspace .ws-head{margin:20px 0 24px}
+.ws-live-notice{display:flex;align-items:baseline;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
+.ws-live-notice strong{font-weight:550;color:var(--text);white-space:nowrap}
+.integrated-workspace .ws-head h1{font-size:28px;font-weight:500;line-height:1.3}
+.integrated-workspace .ws-head-actions{align-items:center}
+.integrated-workspace .ws-head-actions .ws-btn{min-height:44px}
+.zigs-openglass .side #side-nav .live-nav-group{margin:0;min-width:0}
+.zigs-openglass .side #side-nav .live-nav-group>summary{display:flex;align-items:center;gap:9px;min-height:36px;padding:8px 12px;cursor:pointer;list-style:none;color:var(--muted);font-size:12px;font-weight:500}
+.live-nav-group>summary::-webkit-details-marker{display:none}
+.live-nav-group>summary::before{content:"";width:6px;height:6px;border-right:1px solid currentColor;border-bottom:1px solid currentColor;transform:rotate(-45deg);flex:none}
+.live-nav-group[open]>summary::before{transform:rotate(45deg)}
+.zigs-openglass .side #side-nav .live-nav-group .side-item{min-height:36px;padding-block:6px}
+.zigs-openglass .side #side-nav .live-nav-group .plan-tier{display:none}
+.zigs-openglass .side #side-nav .plan-upgrade-action{min-height:36px;padding:8px 12px;margin:6px 12px;font-size:12px}
+.business-workspace{width:100%;max-width:1240px;min-width:0}
+.business-workspace>header.page-head{align-items:center;gap:24px}
+.business-workspace .business-page-title{display:flex;align-items:center;gap:16px}
+.business-page-title>.icon-object{width:64px;height:64px;flex:none}
+.business-page-title h1{font-size:28px;font-weight:500;line-height:1.3;letter-spacing:-.025em}
+.business-page-title p{margin-top:6px}
+.business-context-line{background:var(--sunk);padding:18px 22px;border:1px solid var(--line);border-radius:12px}
+.business-context-line>strong{font-size:13px;font-weight:500}
+.business-content{gap:20px;padding-top:20px}
+.business-content>.business-section,.business-task-pane>.business-section,.live-business-stage,.live-recovery-intro{padding:24px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+.business-task-pane>.business-section{margin:0}
+.business-record{gap:16px;padding:18px 0}
+.business-record .badge{font-size:12px}
+.business-content .input{border-color:var(--control-line);font-size:16px;min-height:48px}
+.business-task-switch{padding:4px;border-bottom:1px solid var(--line)}
+.business-task-switch .btn[aria-pressed=true]{background:var(--raised);color:var(--text)}
+.business-content .business-section-head{margin-bottom:16px}
+.business-content .business-empty{min-height:80px;display:grid;align-content:center}
+.live-business-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px}
+.live-business-stage{min-width:0}
+.live-business-stage>h2,.live-recovery-intro>h2{margin:0 0 8px}
+.live-business-stage>.small,.live-recovery-intro>p{margin-bottom:18px}
+.live-wallet-stack{display:grid;gap:12px;margin:24px 0}
+.live-wallet-slab{display:flex;align-items:center;gap:14px;border:1px solid var(--line);border-radius:10px;padding:16px;background:var(--sunk);min-width:0}
+.live-wallet-slab>.icon-object{width:48px;height:48px;flex:none}
+.live-wallet-slab>div{min-width:0}
+.live-wallet-slab strong{font-size:14px;font-weight:500}
+.live-wallet-slab p{margin:4px 0 0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.recovery-files-workspace>.business-content>.business-record{padding:20px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+@media(min-width:761px){
+  .zigs-openglass .side #side-nav .live-nav-group>.side-section-items{max-height:calc(100dvh - 480px);min-height:120px;overflow:auto;scrollbar-width:thin}
+}
+@media(max-width:900px){.live-business-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){
+  .ws-live-notice{display:grid;gap:5px;font-size:12px}
+  .integrated-workspace .ws-head{margin-top:20px}
+  .integrated-workspace .ws-head h1,.business-page-title h1{font-size:26px}
+  .business-page-title>.icon-object{width:48px;height:48px}
+  .business-context-line{padding:16px}
+  .business-content>.business-section,.business-task-pane>.business-section,.live-business-stage,.live-recovery-intro{padding:20px}
+  .zigs-openglass .side #side-nav .live-nav-group>summary{min-height:48px;font-size:14px}
+  .zigs-openglass .side #side-nav .live-nav-group .side-item{min-height:48px}
+  .business-workspace>header.page-head{align-items:flex-start;flex-wrap:wrap;gap:16px}
+}
+@media(prefers-reduced-motion:no-preference){.live-nav-group>summary::before{transition:transform 160ms cubic-bezier(.16,1,.3,1)}}
+@media(forced-colors:active){.live-nav-group>summary{color:CanvasText}.live-wallet-slab{border-color:CanvasText}}
+
+.plan-window-title h2:focus-visible{outline:none}

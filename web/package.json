@@ -14,6 +14,8 @@
     "test:enterprise": "node openglass/enterprise-check.mjs",
     "test:business": "node openglass/business-check.mjs",
     "test:plan-access": "node openglass/plan-access-check.mjs",
+    "test:professional": "node openglass/professional-ui-check.mjs",
+    "test:integrated": "node openglass/integrated-workspace-check.mjs",
     "test:wallet-pages": "node ../solspike/tools/nextlevel_security_activity_browser.mjs",
     "test:sidebar": "node ../solspike/tools/nextlevel_sidebar_browser.mjs",
     "test:button-hover": "node openglass/button-hover-check.mjs",

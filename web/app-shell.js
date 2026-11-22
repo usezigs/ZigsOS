@@ -75,13 +75,13 @@ export function renderSide() {
   const sections = [
     ["overview", "Overview"],
     ["send", "Send"],
-    ...(plansFeatureEnabled() ? [["manual-batch", "Manual batch"], ["requests", "Requests"]] : []),
+    ["manual-batch", "Manual batch"], ["requests", "Requests"],
     ["swap", "Swap"],
     ["approvals", "Approvals", countBadge(pending, "to approve across wallets", "attn")],
     ["activity", "Activity"], ["recipients", "Address book"],
     ["chats", "Messages", newBadge(state.groups.reduce((n, g) => n + unreadIn(g.id), 0)
       + Object.keys(chats.list).reduce((n, cid) => n + unreadIn(cid), 0))],
-    ["recovery", "Security"],
+    ["recovery", "Security"], ["recovery-files", "Recovery"],
     ["settings", "Settings"],
   ];
   const selected = isBusinessTab(ui.tab) ? ui.tab : ["recipients", "swap", "settings", "chats", "approvals", "recovery"].includes(ui.tab) ? ui.tab
@@ -94,10 +94,7 @@ export function renderSide() {
       ["overview","Overview"],["send","Send"],["approvals","Approvals"],["activity","Activity"],
       ...(globalThis.zigsPrivateSession.solana ? [["solana","Private Solana"]] : []),
       ["recovery","Security"],
-    ],ui.tab) : mainnetSetup() ? [] : plansFeatureEnabled() ? [sectionGroup("wallet", "Wallet", sections.map(([key]) => key), sections, selected), ...businessNavigation()]
-      : [sectionGroup("money", "Money", ["overview", "send", "swap", "approvals", "activity"], sections, selected),
-        sectionGroup("contacts", "Contacts", ["recipients", "chats"], sections, selected),
-        sectionGroup("care", "Wallet care", ["recovery", "settings"], sections, selected)]),
+    ],ui.tab) : mainnetSetup() ? [] : [sectionGroup("wallet", "Wallet", sections.map(([key]) => key), sections, selected), ...businessNavigation()]),
     el("div", { class: "side-head" }, el("span", { class: "label" }, "Wallets"),
       globalThis.zigsPrivateSession ? null : el("button", { class: "icon-btn", type: "button", title: "New wallet", "aria-label": "New wallet", onclick: () => { ui.tab = "overview"; newWallet(); } }, sidebarIcon("plus"))),
     ...testWalletEntry("sidebar"),
@@ -109,9 +106,9 @@ export function renderSide() {
   document.getElementById("wallet-menu").setAttribute("aria-expanded", ui.menu ? "true" : "false");
   lockPage(!!ui.menu && phone());
 }
-const sectionGroup = (id, title, ids, sections, selected) => el("div", {
-  class: "side-section", role: "group", "aria-labelledby": "nav-group-" + id,
-}, el("h2", { class: "side-section-label", id: "nav-group-" + id }, title),
+const sectionGroup = (id, title, ids, sections, selected) => el("details", {
+  class: "side-section live-nav-group", "aria-label": title, open: ids.includes(selected),
+}, el("summary", { class: "side-section-label", id: "nav-group-" + id }, title),
 el("div", { class: "side-section-items" },
   ...sectionNav(sections.filter(([key]) => ids.includes(key)), selected)));
 // The open Menu of a phone keeps the page, the skip link and the logo out of reach.
@@ -120,7 +117,7 @@ function lockPage(on) {
 }
 
 const SECTION_ICONS = {
-  "manual-batch": "activity", requests: "wallet",
+  "manual-batch": "activity", requests: "wallet", "recovery-files": "restore",
   overview: "home", send: "send", approvals: "approvals", activity: "activity", messages: "chat",
   members: "devices", recovery: "security",
   settings: "settings", solana: "sol", recipients: "addressBook", swap: "swap", chats: "chat",
@@ -653,7 +650,7 @@ function welcome(off, restoreLink) {
   const entryPaths = el("div", { class: "welcome-entry-paths" }, actions,
     el("div", { class: "welcome-entry-meta" },
       el("div", { class: "welcome-secondary-actions" }, restoreLink, learn,
-        el("a", { class: "btn ghost", href: "/workspace.html" }, "Explore workspace")),
+        el("button", { class: "btn ghost", type: "button", onclick: () => { ui.tab = "feature-business-overview"; focusAfter("panel-feature-business-overview", true); render(); } }, "Explore Business")),
       ...testWalletEntry("welcome")),
     ui.joinOpen ? joinWallet() : null);
   return el("section", { class: "card card-pad welcome" + (wallets

@@ -74,6 +74,7 @@ try {
   realPage.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.url()); });
   await overviewFixture(realContext, realPage);
   await realPage.evaluate(async () => { document.documentElement.dataset.walletPlans = '1'; (await import('/app-loop.js')).draw(); });
+  await realPage.locator('details[aria-label="Business"] > summary').click();
   for (const [key, label] of BUSINESS_TOOLS) {
     await realPage.locator('#tab-feature-' + key).click();
     await realPage.getByRole('heading', { name: label, exact: true }).waitFor();

@@ -213,7 +213,7 @@ try {
   for (const action of ['Send', 'Receive']) await matrix('overview-action-' + action.toLowerCase(), async () => {
     await page.locator('[data-key="overview-' + action.toLowerCase() + '"]').click();
     await page.locator(action === 'Send' ? '#panel-send' : '.receive-unified').waitFor();
-  });
+  }, { staticView: false });
   for (const mode of ["saved", "editor", "invalid", "edit", "delete-confirmation", "no-results"])
     await matrix("recipients-" + mode, async () => {
       await page.evaluate(async (mode) => {
