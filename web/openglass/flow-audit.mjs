@@ -76,6 +76,7 @@ async function seed() {
     setMe(seats[1].uid); setSecrets({ [g.id + ":1"]: secret }); setGkeys({ [g.id]: "a".repeat(43) });
     signPins["version:" + g.id] = "3"; signPins["confirmednet:" + g.id] = "testnet";
     setZ({ normalizeAddress: (a) => a, payeeAddress: (a) => a, safetyNumber: () => no,
+      isDeepReorg: () => false,
       inspect: () => JSON.stringify({ txid: "ab".repeat(32), sighash: "synthetic-hash", fee: 10000,
         standard_fee: 10000, expiry_height: 5000100, tx_version: "v5", lines: [
           { kind: "spend", value: 25010000 }, { kind: "output", who: address, value: 25000000, memo_status: "empty" }] }),
