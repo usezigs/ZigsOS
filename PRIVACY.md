@@ -876,6 +876,17 @@ address queried. Closing the reader ends the circuit. Opening the ordinary walle
 a separate choice and uses the browser’s routing. The signed devnet Business read and the
 synthetic relay check are described in the [development guide](docs/development.md#embedded-tor-reader).
 
+A dedicated devnet may also offer **Zcash testnet wallet over Tor**. Each device opens
+its own circuit. Devices exchange encrypted wallet records through a common relay and
+sign locally. Disconnecting one device pauses its sync. The remaining devices can still
+sync and contribute their own approvals. The wallet’s signing threshold still applies.
+
+The website serves the app directly and the pinned gateway receives the device connection.
+Both can see the connecting IP. The wallet relay sees the exit IP, group identifier, record
+sizes and timing. The lightwallet service sees the exit IP, chain queries and submitted
+transaction. These observations can be correlated. See the
+[devnet wallet guide](docs/development.md#shared-zcash-testnet-wallet-over-tor).
+
 For the full wallet in Tor Browser:
 
 1. Set the security level to **Standard**. The Safer and Safest levels turn off WebAssembly, and

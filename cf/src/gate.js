@@ -27,6 +27,36 @@ const b64url = (bytes) =>
 const fromB64url = (text) =>
   Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/") + "="), (c) => c.charCodeAt(0));
 
+// All authenticated wallet pages on this origin in an hour get the same token.
+// It carries no device, wallet or session identifier. Rotating the preview password revokes it.
+const relayHour = 3600000;
+const relayMac = (origin, hour) =>
+  enc.encode("zigs devnet group relay v1\n" + origin + "\n" + hour);
+
+export async function relayTicket(password, origin, now = Date.now()) {
+  const hour = Math.floor(now / relayHour);
+  const mac = await crypto.subtle.sign("HMAC", await hmacKey(enc.encode(password), ["sign"]),
+    relayMac(origin, hour));
+  return hour + "." + b64url(mac);
+}
+
+function relayRequest(req, url) {
+  return url.protocol === "https:" && !url.search && ["GET", "POST"].includes(req.method)
+    && /^\/api\/tor-wallet\/group\/[a-f0-9]{20}$/.test(url.pathname)
+    && req.headers.get("x-zigs-wallet") === "1";
+}
+
+async function relayTicketOk(req, password, now, enabled) {
+  if (!enabled) return false;
+  const url = new URL(req.url);
+  if (!relayRequest(req, url)) return false;
+  const [, hour, mac] = VALUE.exec(req.headers.get("x-zigs-relay-ticket") || "") ?? [];
+  const age = Math.floor(now / relayHour) - Number(hour);
+  if (!mac || age < 0 || age > 1) return false;
+  return crypto.subtle.verify("HMAC", await hmacKey(enc.encode(password), ["verify"]),
+    fromB64url(mac), relayMac(url.origin, hour));
+}
+
 /** True when two texts are equal. It compares their SHA-256 digests in constant time. */
 async function sameText(a, b) {
   const digest = (t) => crypto.subtle.digest("SHA-256", enc.encode(t));
@@ -93,6 +123,11 @@ export async function sessionCookie(req, password, now = Date.now()) {
     "; SameSite=Strict";
 }
 
+async function sessionOk(req, password, now, allowTorRelay) {
+  return await relayTicketOk(req, password, now, allowTorRelay)
+    || await cookieOk(req, password, now);
+}
+
 /**
  * Only a background request of a browser gets a plain 401: one with a Sec-Fetch-Dest other than
  * document, and no navigation. A browser that sends fetch metadata sends Sec-Fetch-Dest on every
@@ -128,13 +163,13 @@ function httpsRedirect(req) {
  * password never travels over plain http. The secret is checked before any cookie: without it
  * the key of the cookies would be public.
  */
-export async function gate(req, env, now = Date.now()) {
+export async function gate(req, env, now = Date.now(), allowTorRelay = false) {
   const redirect = httpsRedirect(req);
   if (redirect) return { refused: redirect };
   if (env.DEV_NO_AUTH === "1") return {};
   const password = env.APP_PASSWORD;
   if (!password) return { refused: refusal(req) };
-  if (await cookieOk(req, password, now)) return {};
+  if (await sessionOk(req, password, now, allowTorRelay)) return {};
   if (await basicOk(req, password)) return { cookie: await sessionCookie(req, password, now) };
   return { refused: refusal(req) };
 }

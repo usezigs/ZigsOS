@@ -10,13 +10,14 @@ const root = resolve("web");
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css",
   ".woff2": "font/woff2", ".wasm": "application/wasm" };
 
-export async function torWorkerFixture(pin, paths) {
+export async function torWorkerFixture(pin, paths, { wallet = false, password } = {}) {
   const result = await build({ entryPoints: ["cf/src/index.js"], write: false, bundle: true,
     format: "esm", platform: "browser", external: ["cloudflare:workers"], logLevel: "silent" });
   const opts = convertV4MiniflareOptions({
     script: result.outputFiles[0].text, modules: true, compatibilityDate: "2026-09-15",
-    bindings: { TOR_GATEWAY_KPS: pin, DEV_NO_AUTH: "1", PLANS_TEST_NETWORK: "devnet",
-      TOR_DEVNET_RELAY: "1", PLANS_ENABLED: "1" },
+    bindings: { TOR_GATEWAY_KPS: pin, DEV_NO_AUTH: password ? "0" : "1",
+      ...(password ? { APP_PASSWORD: password } : {}), PLANS_TEST_NETWORK: "devnet",
+      TOR_DEVNET_RELAY: "1", TOR_DEVNET_WALLET: wallet ? "1" : "0", PLANS_ENABLED: "1" },
     durableObjects: { DEVNET_WALLET_PLANS: { className: "WalletPlans", useSQLite: true },
       STORE: { className: "Store", useSQLite: true } },
     serviceBindings: { ASSETS: async (req) => {
@@ -27,7 +28,7 @@ export async function torWorkerFixture(pin, paths) {
       if (!file.startsWith(root + sep)) return new Response(null, { status: 404 });
       const type = types[extname(file)] || "application/octet-stream";
       try {
-        const body = path === "/app.js" ? "document.title='Fixture wallet started'"
+        const body = !wallet && path === "/app.js" ? "document.title='Fixture wallet started'"
           : await readFile(file);
         return new Response(body, { headers: { "content-type": type } });
       } catch { return new Response(null, { status: 404 }); }

@@ -44,7 +44,8 @@ function AppShell() {
           <details className="browser-status" id="engine">
             <summary><span className="sidebar-status-mark"><ShellGlyph name="browser" />
               <span className="dot busy" id="engine-dot" /></span>
-              <span>Browser status</span><ShellGlyph name="chevronDown" /></summary>
+              <span>{document.documentElement.dataset.torWallet === "active"
+                ? "Tor · Zcash testnet" : "Browser status"}</span><ShellGlyph name="chevronDown" /></summary>
             <p id="engine-text">Loading crypto engine…</p>
           </details>
           <p className="side-note">Keys are made and used in this browser. <a href="https://zigs.app" target="_blank" rel="noopener">About Zigs</a></p>

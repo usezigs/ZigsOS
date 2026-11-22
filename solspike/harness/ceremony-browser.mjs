@@ -71,7 +71,8 @@ export async function ceremonyNext(page, name) {
   await page.getByRole("dialog").getByRole("button", { name, exact: true }).click();
 }
 
-export async function createCeremonyWallet(page, n, protectedBrowser = false) {
+export async function createCeremonyWallet(page, n, protectedBrowser = false,
+  { zcashOnly = false } = {}) {
   if (protectedBrowser) {
     await protectCeremonyPage(page); await ceremonyNext(page, "Continue to approval rule");
   } else {
@@ -85,7 +86,8 @@ export async function createCeremonyWallet(page, n, protectedBrowser = false) {
   await page.locator("#g-name").fill("Disposable QA wallet");
   await page.locator("#my-name").fill("QA device 1");
   await page.locator("#g-net-testnet").check(); await ceremonyNext(page, "Continue");
-  await page.locator("#g-sol").evaluate((n) => { if (n.checked) n.click(); });
+  if (zcashOnly) assert.equal(await page.locator("#g-sol").count(), 0);
+  else await page.locator("#g-sol").evaluate((n) => { if (n.checked) n.click(); });
   await ceremonyNext(page, "Create wallet");
   await page.getByRole("heading", { name: "Connect your second device", exact: true }).waitFor();
 }

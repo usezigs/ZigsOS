@@ -214,10 +214,11 @@ export function finishButtons(ss) {
   if (step === "proof") return [bigButton("Build proof", act(() => finalizeTx(ss)))];
   if (step !== "send" && step !== "resend") return [];
   const why = sendRefusal(ss), note = why ? [el("p", { class: "send-why" }, why)] : [];
+  const retry = globalThis.zigsTorWallet ? "Check submission" : "Resend transaction";
   if (step === "resend") {
-    return [bigButton("Resend transaction", act(() => resendTx(ss)), { disabled: !!why }, "send"), ...note];
+    return [bigButton(retry, act(() => resendTx(ss)), { disabled: !!why }, "send"), ...note];
   }
-  return [bigButton(ss.broadcastError ? "Resend transaction" : "Send to network",
+  return [bigButton(ss.broadcastError ? retry : "Send to network",
     act(() => broadcastTx(ss)), { disabled: !curChain() || !!why }, "send"), ...note];
 }
 

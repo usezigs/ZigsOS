@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { chainMethod, walletRpc } from "../tor-wallet-rpc.js";
 import { validGateway, verifyExit, blockHeight, readZcash, readSolana, readBusiness } from "../tor-transport.js";
 import { authorizeSnapshot, snapshotRequest } from "../tor-business-read.js";
 import { newBusinessIdentity, signedBusinessRequest } from "../business-auth.js";
@@ -61,3 +62,25 @@ await assert.rejects(async () => readBusiness(transport, undefined, origin,
 assert.throws(() => snapshotRequest("http://wallet.example.invalid", auth));
 assert.throws(() => snapshotRequest(origin, { ...auth, scope: "../commands" }));
 console.log("Tor transport: pinned gateway, bounded reads, chain replies and signed Business access pass");
+
+const servicePath = "/cash.z.wallet.sdk.rpc.CompactTxStreamer/";
+const lightwallet = "https://zcash-testnet.chainsafe.dev";
+const methodOf = (url, method = "POST") => chainMethod(new Request(url, { method }), origin);
+assert.equal(methodOf(lightwallet + servicePath + "GetLatestBlock"), "GetLatestBlock");
+for (const url of ["https://zcash-mainnet.chainsafe.dev" + servicePath + "SendTransaction",
+  lightwallet + servicePath + "GetLatestBlock?redirect=1", origin + "/api/plans/me",
+  lightwallet + servicePath + "Unknown"]) assert.equal(methodOf(url), null);
+assert.equal(methodOf(lightwallet + servicePath + "SendTransaction", "GET"), null);
+
+let forwarded = false;
+const forbidden = { fetch: () => { forwarded = true; throw Error("Unexpected network request"); } };
+const group = "d".repeat(20);
+for (const msg of [
+  { kind: "chain", method: "GetLatestBlock", body: new Uint8Array(2100001) },
+  { kind: "group", gid: group, command: { op: "set", path: "groups/" + "a".repeat(20) } },
+  { kind: "group", gid: group, command: { op: "claim-broadcast", token: "/" } },
+]) await assert.rejects(() => walletRpc(forbidden, origin, msg));
+assert.equal(forwarded, false);
+const redirect = { fetch: () => new Response(null, { status: 307,
+  headers: { location: "https://other.example.invalid" } }) };
+await assert.rejects(() => walletRpc(redirect, origin, { kind: "group", gid: group, command: null }));

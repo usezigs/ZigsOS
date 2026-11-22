@@ -1,7 +1,7 @@
 // Serves web/ and gives it a shared document store: one Durable Object (SQLite) per group that
 // pushes every change of that group to its connected members over a WebSocket.
 import { DurableObject } from "cloudflare:workers";
-import { gate, withCookie } from "./gate.js";
+import { gate, relayTicket, withCookie } from "./gate.js";
 import { torRelay, torRelayEnabled } from "./tor-relay.js";
 import { planSwapConfigured, nearQuote, nearStatus, nearSwap, nearSwapSolGroup, nearSwapZec } from "./near.js";
 import { portfolioPrices } from "./portfolio.js";
@@ -540,8 +540,35 @@ async function groupSocket(req, env, url) {
 const NEAR_POSTS = new Map([["/near/quote", nearQuote], ["/near/swap", nearSwap],
   ["/near/swap-sol-group", nearSwapSolGroup], ["/near/swap-zec", nearSwapZec]]);
 
+function torWalletEnabled(env) {
+  return env.TOR_DEVNET_WALLET === "1" && env.PLANS_TEST_NETWORK === "devnet"
+    && !!env.DEVNET_WALLET_PLANS && !env.WALLET_PLANS && !!env.STORE
+    && env.SOL_MAINNET !== "1" && env.SOL_POOL_MAINNET !== "1";
+}
+
+async function torGroup(req, env, gid) {
+  if (!torWalletEnabled(env)) return new Response(null, { status: 404 });
+  if (!GROUP_ID.test(gid) || req.headers.get("x-zigs-wallet") !== "1") return new Response(null, { status: 400 });
+  if (!["GET", "POST"].includes(req.method)) return new Response(null, { status: 405 });
+  const key = clientKey(req);
+  if (env.WS_PER_IP && !(await env.WS_PER_IP.limit({ key })).success) return new Response(null, { status: 429 });
+  const store = env.STORE.get(env.STORE.idFromName("g:" + gid));
+  let command = null;
+  if (req.method === "POST") {
+    const body = await smallBody(req, MAX_MESSAGE);
+    if (!body) return new Response(null, { status: 413 });
+    try { command = JSON.parse(new TextDecoder().decode(body)); } catch { return new Response(null, { status: 400 }); }
+    if (!["acquire", "set", "update", "claim-broadcast"].includes(command?.op)) return new Response(null, { status: 400 });
+  }
+  const reply = await store.torGroupRequest(gid, command, key);
+  return Response.json(reply, { headers: { "cache-control": "no-store", "referrer-policy": "no-referrer" } });
+}
+
 async function route(req, env, ctx) {
   const url = new URL(req.url);
+  if (url.pathname.startsWith("/api/tor-wallet/group/")) {
+    return torGroup(req, env, url.pathname.slice("/api/tor-wallet/group/".length));
+  }
   if (url.pathname.startsWith("/api/plans/") || url.pathname.startsWith("/api/business/")) {
     return plansRoute(req, env, { clientKey: clientKey(req) });
   }
@@ -574,15 +601,30 @@ async function route(req, env, ctx) {
     out.headers.set("X-Content-Type-Options", "nosniff");
     return out;
   }
-  if (url.pathname === "/" || url.pathname === "/index.html") {
+  const torWallet = url.pathname === "/tor-wallet";
+  if (torWallet && !torWalletEnabled(env)) return new Response(null, { status: 404 });
+  if (url.pathname === "/tor-wallet-crypto.js") {
+    if (!torWalletEnabled(env)) return new Response(null, { status: 404 });
+    const asset = await env.ASSETS.fetch(new URL("/openglass-dist/tor-wallet-crypto.js", url));
+    const out = new Response(asset.body, asset);
+    out.headers.set("Content-Security-Policy", "default-src 'none'; script-src 'wasm-unsafe-eval'; connect-src "
+      + url.origin + "/pkg/zigs_engine_bg.wasm; worker-src 'none'");
+    return out;
+  }
+  if (torWallet || url.pathname === "/" || url.pathname === "/index.html") {
     const gateway = typeof env.TOR_GATEWAY_KPS === "string" && env.TOR_GATEWAY_KPS.length <= 160
       && /^(?:\[[a-fA-F0-9:]+\]|(?:\d{1,3}\.){3}\d{1,3}):[1-9]\d{0,4}:uEi[A-Za-z0-9_-]{44}$/.test(env.TOR_GATEWAY_KPS)
       ? env.TOR_GATEWAY_KPS : "";
+    if (torWallet && !gateway) return new Response("Testnet Tor gateway unavailable.", { status: 503 });
+    const ticket = torWallet && env.APP_PASSWORD ? await relayTicket(env.APP_PASSWORD, url.origin) : "";
     const page = await env.ASSETS.fetch(new URL("/index.html", url));
     // data-near-live tells the Swap page that this server runs live swaps (NEAR_LIVE).
     const res = new HTMLRewriter()
       .on("html", { element: (e) => {
         e.setAttribute("data-wallet-relay", "1");
+        if (gateway && torWalletEnabled(env)) e.setAttribute("data-tor-wallet", torWallet ? "active" : "available");
+        if (ticket) e.setAttribute("data-tor-relay-ticket", ticket);
+        if (torWallet) { e.setAttribute("data-tor-gateway", gateway); return; }
         if (torRelayEnabled(env)) e.setAttribute("data-tor-relay-probe", "1");
         if (gateway) e.setAttribute("data-tor-gateway", gateway);
         if (!env.WALLET_PLANS && env.DEVNET_WALLET_PLANS && env.PLANS_TEST_NETWORK === "devnet") {
@@ -594,7 +636,9 @@ async function route(req, env, ctx) {
       } })
       .transform(page);
     const out = new Response(res.body, res);
-    out.headers.set("Content-Security-Policy", policy(url) + (gateway ? "; frame-src " + url.origin + "/tor-check.html" : ""));
+    out.headers.set("Content-Security-Policy", (torWallet ? policy(url)
+      .replace(/connect-src [^;]+/, "connect-src " + url.origin + "/pkg/zigs_engine_bg.wasm")
+      .replace("worker-src 'self'", "worker-src " + url.origin + "/tor-wallet-crypto.js") : policy(url)) + (gateway ? "; frame-src " + url.origin + "/tor-check.html" : ""));
     out.headers.set("Cache-Control", "no-store");
     out.headers.set("X-Content-Type-Options", "nosniff");
     // web/_headers covers the assets served without this Worker; the page needs them here.
@@ -609,7 +653,7 @@ async function route(req, env, ctx) {
 export default {
   // The gate (gate.js) runs before every route. A valid password also gets a session cookie.
   async fetch(req, env, ctx) {
-    const { refused, cookie } = await gate(req, env);
+    const { refused, cookie } = await gate(req, env, Date.now(), torWalletEnabled(env));
     if (refused) return refused;
     return withCookie(await route(req, env, ctx), cookie);
   },
@@ -657,6 +701,38 @@ export class Store extends DurableObject {
     this.total = this.sql.exec("SELECT COALESCE(SUM(LENGTH(data)), 0) AS n FROM docs").one().n;
     this.leases = new Map();
     this.rates = new Map();
+  }
+
+  // The same group object, path validation, leases and write fan-out as the WebSocket relay.
+  async torGroupRequest(gid, command, key) {
+    if (!torWalletEnabled(this.env) || !GROUP_ID.test(gid)) throw new Error("Unavailable");
+    await this.adopt(gid);
+    if (!command) {
+      const docs = this.sql.exec("SELECT path, data FROM docs").toArray()
+        .map((r) => ({ path: r.path, data: JSON.parse(r.data) }));
+      return { docs };
+    }
+    try {
+      this.limitRate(key, JSON.stringify(command).length);
+      if (command.op === "claim-broadcast") {
+        if (typeof command.token !== "string" || !/^[a-f0-9]{64}$/.test(command.token)) throw fail("invalid_argument", "Invalid token");
+        // This table is separate from writable group documents. A lost response leaves the claim intact.
+        this.sql.exec("CREATE TABLE IF NOT EXISTS tor_broadcast (token TEXT PRIMARY KEY)");
+        if (this.sql.exec("SELECT 1 FROM tor_broadcast WHERE token = ?", command.token).toArray().length) {
+          return { ok: true, claimed: false };
+        }
+        if (this.sql.exec("SELECT COUNT(*) AS n FROM tor_broadcast").one().n >= 16384) {
+          return { ok: false, code: "resource_exhausted" };
+        }
+        this.sql.exec("INSERT INTO tor_broadcast (token) VALUES (?)", command.token);
+        return { ok: true, claimed: true };
+      }
+      const result = this.apply(command, gid);
+      const doc = command.op === "acquire" ? null : {
+        path: command.path, data: JSON.parse(this.sql.exec("SELECT data FROM docs WHERE path = ?", command.path).one().data),
+      };
+      return { ok: true, result, doc };
+    } catch (e) { return { ok: false, code: e.code || "unavailable" }; }
   }
 
   walletExists(gid) {

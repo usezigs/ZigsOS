@@ -139,6 +139,7 @@ export const privatePlanned = (g = state.g) =>
 // web/sol only with import(), so the text is null until the module loads, and the load redraws.
 let disclosure = null, disclosureLoad = null;
 export function privateDisclosure() {
+  if (globalThis.zigsTorWallet) return null;
   disclosureLoad ||= import("./sol/net.js").then((m) => { disclosure = m.MAINNET_DISCLOSURE; },
     (e) => log("Solana text: " + said(e))).finally(render);
   return disclosure;
@@ -150,6 +151,7 @@ export const solPlanned = (g = state.g) =>
 // Does this server serve Solana? undefined: not asked yet, null: asked, then true or false. The
 // create dialog offers the Solana part only on a server that answers.
 export function solServed() {
+  if (globalThis.zigsTorWallet) return false;
   if (ui.solServed === undefined) {
     ui.solServed = null;
     // The small body is read to its end: a cancelled request counts as a failed one (S19).
@@ -167,6 +169,7 @@ export function solServed() {
 // holds the Helius URL and its key.
 export let plainAnswer = null;
 export function plainServed() {
+  if (globalThis.zigsTorWallet) return false;
   if (ui.plainServed === undefined) {
     ui.plainServed = null;
     plainAnswer = globalThis.fetch("/sol/config-mainnet.json", { cache: "no-store" }).then((r) => {
@@ -449,6 +452,7 @@ function barredWatch() {
   plainWatched = null;
 }
 export function solReact() {
+  if (globalThis.zigsTorWallet) return;
   barredWatch();
   plainReact();
   solPreload();

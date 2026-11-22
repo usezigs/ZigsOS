@@ -8,7 +8,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { PLAIN_WORKER_POLICY } from "../../web/sol/plain/guard.js";
 import { WORKER_POLICY_MAINNET } from "../../web/sol/session.js";
 import { closureOf, web } from "../../web/test/closure.mjs";
-import { COOKIE, MAX_AGE_S, gate, sessionCookie, withCookie } from "../src/gate.js";
+import { COOKIE, MAX_AGE_S, gate, relayTicket, sessionCookie, withCookie } from "../src/gate.js";
 
 // The real fetch handler of cf/src/index.js, as web/test/lwd.mjs loads it: a stub for the
 // Cloudflare import, and the file URLs of the gate and near modules, which a data: URL cannot
@@ -496,3 +496,20 @@ let session = null;
   console.log("ok  with both switches off, no /sol path answers");
 }
 console.log("gate: ok");
+
+// The embedded wallet can use the devnet group service without forwarding its browser session.
+const relayPath = "/api/tor-wallet/group/" + "a".repeat(20);
+const ticket = await relayTicket(PASSWORD, BASE, NOW);
+const relayHeaders = { "x-zigs-wallet": "1", "x-zigs-relay-ticket": ticket };
+const relayReq = (path, origin = BASE) => new Request(origin + path, { headers: relayHeaders });
+assert.deepEqual(await gate(relayReq(relayPath), ENV, NOW + 3600000, true), {});
+for (const path of ["/", "/ws", "/tor-wallet", "/api/plans/me", relayPath + "?other=1"]) {
+  assert.equal((await gate(relayReq(path), ENV, NOW, true)).refused.status, 401);
+}
+for (const [req, env, time, enabled] of [
+  [relayReq(relayPath), ENV, NOW, false],
+  [relayReq(relayPath), ENV, NOW + 7200000, true],
+  [relayReq(relayPath), ENV, NOW - 3600000, true],
+  [relayReq(relayPath), { APP_PASSWORD: randomBytes(32).toString("hex") }, NOW, true],
+  [relayReq(relayPath, "https://other.example.invalid"), ENV, NOW, true],
+]) assert.equal((await gate(req, env, time, enabled)).refused.status, 401);

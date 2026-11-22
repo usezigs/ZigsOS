@@ -24,3 +24,11 @@ await build({
   external: ["fs", "fs/promises", "os", "path", "stream", "net", "@kpstreams/quic-client"],
   define: { "import.meta.url": '""' }, legalComments: "linked",
 });
+
+// One self-contained worker lets the protected document permit a single worker URL.
+// The engine binary is fetched separately under the worker's connect-src policy.
+await build({
+  absWorkingDir: fileURLToPath(new URL(".", import.meta.url)),
+  entryPoints: ["worker.js"], outfile: "openglass-dist/tor-wallet-crypto.js",
+  bundle: true, minify: true, format: "esm", platform: "browser", target: "es2022",
+});

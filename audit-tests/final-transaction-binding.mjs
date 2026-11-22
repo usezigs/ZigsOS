@@ -16,16 +16,25 @@ const code = source.slice(start, end).replaceAll("export ", "");
 // from the header and the empty transparent, Sapling and Orchard component digests.
 const bytes = "050000800a27a726b4d0d6c200000000000000000000000000";
 const approved = "8e6b6d721fc653ef162daa85b32bff85144b9245add517cf710d5155cf5876df";
-async function submit(hex, returnedId = approved) {
+async function submit(hex, returnedId = approved, attempt) {
   const sends = [], updates = [], notices = [];
-  const context = { Z, btoa, state: { gid: "test-wallet", wallet: { ufvk, birthday: 1 } },
+  const context = { Z: attempt ? { ...Z, fetchTransaction: async (_, hash) => {
+      assert.equal(hash, approved.match(/../g).reverse().join(""));
+      if (attempt.missing) throw Error("unknown");
+      return Buffer.from(bytes, "hex").toString("base64");
+    } } : Z, btoa,
+    zigsTorWallet: attempt && { claimBroadcast: async () => {
+      const fresh = !attempt.claimed; attempt.claimed = true; return fresh;
+    } }, gkeys: {}, NETWORKS: { testnet: "testnet" }, state: { gid: "test-wallet", wallet: { ufvk, birthday: 1 } },
     curNet: () => "testnet", preferredServers: () => ["https://unused.invalid"],
     release: (wallet) => wallet.free(), isStr: (v) => typeof v === "string",
     markOf: () => ({ approved: true }), afterOf: () => "test-proposal",
     txidOf: () => approved, swapSendRefusal: () => null, sessionPath: () => "test-path",
     sdb: { doc: () => ({ update: (patch) => updates.push(patch) }) },
     sigPart: async () => ({}), broadcastAnywhere: async (raw) => {
-      sends.push(raw); return { txid: returnedId };
+      sends.push(raw);
+      if (attempt?.dropReply) throw Error("Response lost");
+      return { txid: returnedId };
     },
     curChain: () => null, log: () => {}, showBanner: (kind) => notices.push(kind),
     fixture: { id: "test-session", final: { txid: approved, tx_hex: hex } } };
@@ -49,3 +58,15 @@ assert.match(uncertain.updates[0].broadcastError, /unexpected transaction ID/);
 assert.equal(uncertain.updates[0].broadcastTxid, undefined);
 assert.deepEqual(uncertain.notices, []);
 console.log("PASS: engine verifies the exact serialized transaction and submission requires the same node ID.");
+
+const attempt = { dropReply: true };
+const lost = await submit(bytes, approved, attempt);
+assert.equal(lost.sends.length, 1);
+assert.ok(lost.updates[0].broadcastError);
+const pending = await submit(bytes, approved, { ...attempt, missing: true });
+assert.equal(pending.sends.length, 0);
+assert.match(pending.updates[0].broadcastError, /still unconfirmed/);
+const recovered = await submit(bytes, approved, attempt);
+assert.equal(recovered.sends.length, 0);
+assert.equal(recovered.updates[0].broadcastTxid, approved);
+console.log("PASS: a lost Tor submission reply reconciles the original ID without resending");

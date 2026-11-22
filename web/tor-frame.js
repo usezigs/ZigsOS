@@ -1,4 +1,5 @@
 import { Log, TorClient, storage } from "tor-js/wasm-base64";
+import { walletRpc } from "./tor-wallet-rpc.js";
 import { readBusiness, readSolana, readZcash, testRelay, validGateway, verifyExit } from "./tor-transport.js";
 
 // The parent passes only a certificate-pinned gateway and a one-use channel. This frame
@@ -28,6 +29,27 @@ window.addEventListener("message", async function start(event) {
   try {
     client = new TorClient({ gateway: event.data.gateway, storage: new storage.MemoryStorage(),
       log: new Log({ rawLog() {}, rawLogOnce() {} }) });
+    if (event.data.mode === "wallet") {
+      const tasks = new Map();
+      await client.ready();
+      await verifyExit(client, AbortSignal.timeout(30000));
+      port.onmessage = async ({ data }) => {
+        if (data?.cancel) { tasks.get(data.cancel)?.abort(); return; }
+        if (!Number.isSafeInteger(data?.id) || tasks.has(data.id) || tasks.size >= 32) return;
+        const abort = new AbortController();
+        tasks.set(data.id, abort);
+        try {
+          const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(55000)]);
+          const reply = await walletRpc(client, location.origin, data.msg, signal, event.data.ticket);
+          port.postMessage({ id: data.id, reply }, [reply.body.buffer]);
+        } catch {
+          if (abort.signal.aborted) return;
+          port.postMessage({ state: "failed" }); close();
+        }
+        finally { tasks.delete(data.id); }
+      };
+      port.postMessage({ state: "ready" }); return;
+    }
     port.onmessage = ({ data }) => {
       if (data?.action === "read") void read(data.account);
       else if (data?.action === "relay" && !busy && event.data.relay === true) {

@@ -13,7 +13,7 @@ import { canWriteAs, checkIn, NO_SEAT_KEY, signedDoc, writer } from "./app-filte
 import { fmtZec, isStr, J, S, said, short, track } from "./app-kit.js";
 import { sec } from "./app-keystore.js";
 import { render } from "./app-loop.js";
-import { broadcastAnywhere, freshTip } from "./app-payments.js";
+import { broadcastAnywhere, broadcastVerifiedFinal, freshTip } from "./app-payments.js";
 import { localSeats } from "./app-seats.js";
 import { log, showBanner, state } from "./app-state.js";
 import { docFields } from "./signed.js";
@@ -148,7 +148,10 @@ export async function sendSweep(keys, digest) {
   try {
     log("building Halo2 proof of the move (about a minute)…");
     const out = await engineOffThread("sweepFinish", m.pczt, S(sets), t);
-    await broadcastAnywhere(out.tx_hex, where);
+    if (globalThis.zigsTorWallet) {
+      if (out.txid !== m.ck.txid) throw new Error("The finished move differs from the approved move.");
+      await broadcastVerifiedFinal(out.tx_hex, m.ck.txid, where, gid);
+    } else await broadcastAnywhere(out.tx_hex, where);
     await writeDoc(db, gid, "sent", seat, { txid: out.txid });
   } finally {
     sending = false;

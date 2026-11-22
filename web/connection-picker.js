@@ -36,7 +36,9 @@ export function chooseConnection(gateway) {
       stop();
       screen("Choose your connection", "Use this browser’s network to open your wallet, or run a read-only Tor check first.",
         "Wallet sync and signing are paused until you open the wallet.",
-        button("Use browser connection", confirmBrowser, true), button("Check Tor route", privateRoute));
+        button("Use browser connection", confirmBrowser, true), button("Check Tor route", privateRoute),
+        ...(document.documentElement.dataset.torWallet === "available" && validGateway(gateway)
+          ? [button("Zcash testnet wallet over Tor", () => location.assign("/tor-wallet" + location.hash))] : []));
     }
     function confirmBrowser() {
       screen("Open wallet on this connection?", "In an ordinary browser, wallet services can see your network address. Tor Browser routes its own connections through Tor.",

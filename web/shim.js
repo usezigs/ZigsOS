@@ -8,7 +8,8 @@
   const linkFns = new Set();
   let rid = 0;
   let probe = { at: 0, code: null };   // the last check of a refused socket (probeRefusal)
-  const CONNECT_MS = 10000, SEND_MS = 10000, PROBE_MS = 30000;
+  const CONNECT_MS = window.zigsTorWallet ? 60000 : 10000;
+  const SEND_MS = CONNECT_MS, PROBE_MS = 30000;
   const NO_ANSWER = { code: "unavailable",
     message: "The group server did not answer. Check your connection, then try again." };
 
@@ -60,7 +61,7 @@
   // against that limit too, so it runs at most once in PROBE_MS for the page.
   // A changed password can make the browser ask for it again.
   function probeRefusal(gid) {
-    if (Date.now() - probe.at < PROBE_MS) return;
+    if (window.zigsTorWallet || Date.now() - probe.at < PROBE_MS) return;
     probe.at = Date.now();
     fetch(wsUrl(gid, "http"), { cache: "no-store" }).then((r) => r.status, () => 0).then((code) => {
       // 426: the server would take a socket. An answer after every socket opened again is old.
@@ -97,7 +98,7 @@
   }
 
   function open(gid, g) {
-    const ws = new WebSocket(wsUrl(gid, "ws"));
+    const ws = window.zigsTorWallet ? window.zigsTorWallet.openGroup(gid) : new WebSocket(wsUrl(gid, "ws"));
     g.ws = ws;
     let opened = false;
     // A socket that hangs while it connects counts as refused.
@@ -158,7 +159,9 @@
     if (g.ws.readyState !== WebSocket.OPEN) throw { code: "unavailable", message: "not connected" };
     return new Promise((res, rej) => {
       g.waiting.set(id, { res, rej });
-      g.ws.send(JSON.stringify({ ...msg, rid: id }));
+      const raw = JSON.stringify({ ...msg, rid: id });
+      if (window.zigsTorWallet) g.ws.send(raw, () => g.waiting.has(id));
+      else g.ws.send(raw);
     });
   }
 

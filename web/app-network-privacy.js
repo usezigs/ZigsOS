@@ -9,19 +9,26 @@ export const DEMO_ROW = "Demo only: your connection is unchanged. No Tor connect
 let panelOpen = false;
 export const hasNetworkPrivacy = () => panelOpen;
 export const closeNetworkPrivacy = () => { panelOpen = false; };
+const walletTor = () => !!globalThis.zigsTorWallet;
 const openPanel = () => { panelOpen = true; render(); };
 const openDemo = () => { closeNetworkPrivacy(); render(); openPrivacyPopup(); };
 
 export function networkPrivacySettings(...extra) {
   return settingsGroup("Privacy & Network",
     settingsRow("Connection",
-      "This wallet uses your browser’s connection. A separate read-only session can check test networks through Tor.",
+      walletTor() ? "Zcash testnet wallet requests use this device’s embedded Tor connection." : "This wallet uses your browser’s connection. A separate read-only session can check test networks through Tor.",
       el("button", { type: "button", class: "btn ghost sm", "data-key": "network-privacy-settings",
         "aria-haspopup": "dialog", onclick: openPanel }, "Privacy & Network")),
     ...extra);
 }
 
 export function networkPrivacyPanel() {
+  if (walletTor()) return el("section", { id: "network-privacy-panel", class: "dialog network-privacy-panel",
+    role: "dialog", "aria-modal": "true", "aria-label": "Privacy & Network" },
+    el("h2", {}, "Zcash testnet over Tor"),
+    el("p", {}, "Each device connects independently. Group records and testnet chain requests use Tor. Keys stay on this device."),
+    el("button", { type: "button", class: "btn", onclick: () => location.reload() }, "Reconnect this device"),
+    el("button", { type: "button", class: "btn", onclick: () => { closeNetworkPrivacy(); render(); } }, "Close"));
   return el("section", { id: "network-privacy-panel", class: "dialog network-privacy-panel",
     role: "dialog", "aria-modal": "true", "aria-labelledby": "network-privacy-title",
     "aria-describedby": "network-privacy-summary", tabindex: "-1" },

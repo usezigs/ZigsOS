@@ -28,7 +28,7 @@
 }
 
 dialog.connection-picker[open] {
-  position: fixed; inset: 0; margin: auto; display: grid; gap: 16px;
+  position: fixed; inset: 0; margin: auto; transform: none; display: grid; gap: 16px;
   width: min(480px, calc(100% - 24px)); height: fit-content;
   max-height: calc(100dvh - 24px); box-sizing: border-box; overflow: auto;
   padding: clamp(16px, 4vw, 28px); background: var(--panel); color: var(--text);

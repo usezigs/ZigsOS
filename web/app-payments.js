@@ -7,11 +7,11 @@ import { busy, log, ready, showBanner, state, ui } from "./app-state.js";
 import { exclusive, fmtZec, isStr, J, release, S, said, track, withTimeout } from "./app-kit.js";
 import { engineOffThread, Z } from "./app-engine.js";
 import {
-  loadKept, mySeatSecrets, putSecHeld, saveKept, sec, takeStored,
+  gkeys, loadKept, mySeatSecrets, putSecHeld, saveKept, sec, takeStored,
 } from "./app-keystore.js";
 import { isMe, keysDiffer, localSeats, myUid, signersOf } from "./app-seats.js";
 import {
-  balanceNow, chain, curChain, curNet, dropStalled, inFlight, netName, preferredServers, runSync,
+  NETWORKS, balanceNow, chain, curChain, curNet, dropStalled, inFlight, netName, preferredServers, runSync,
   SERVER_TIMEOUT_MS, serverWait, syncAgain,
 } from "./app-chain.js";
 import {
@@ -464,7 +464,7 @@ export async function broadcastTx(ss) {
     const where = { net: curNet(), ufvk: state.wallet.ufvk, birthday: state.wallet.birthday };
     const sent = { broadcastTxid: txid, broadcastAt: Date.now() };
     const sig = await sigPart(gid, ss.id, "sent", sent);
-    await broadcastVerifiedFinal(tx_hex, txid, where);
+    await broadcastVerifiedFinal(tx_hex, txid, where, gid);
     await ref.update({ ...sent, ...sig, broadcastError: null, status: "broadcast" });
     log("transaction broadcast: " + ss.final.txid);
     showBanner("ok", "Submitted to the network. Wait for block confirmation in Activity.");
@@ -478,7 +478,8 @@ export async function broadcastTx(ss) {
 
 // A disposable wallet uses the shipped consensus parser to match the bytes to the
 // approved ID. Its memo attachment is local and cannot alter the active wallet.
-async function broadcastVerifiedFinal(hex, expected, where) {
+export async function broadcastVerifiedFinal(hex, expected, where, gid = state.gid) {
+  if (globalThis.zigsTorWallet && where.net !== NETWORKS.testnet) throw new Error("This route only supports Zcash testnet.");
   if (typeof hex !== "string" || !hex.length || hex.length > 4_000_000 ||
       hex.length % 2 || /[^a-f0-9]/i.test(hex)) throw new Error("Invalid serialized transaction.");
   const wallet = new Z.ChainWallet(where.ufvk, where.birthday, preferredServers(where.net)[0]);
@@ -493,8 +494,20 @@ async function broadcastVerifiedFinal(hex, expected, where) {
     let trailing = true;
     try { wallet.attachTransaction(expected, btoa(raw.slice(0, -1))); } catch { trailing = false; }
     if (trailing) throw new Error("Unexpected bytes after the finished transaction.");
+    if (globalThis.zigsTorWallet) {
+      const fresh = await globalThis.zigsTorWallet.claimBroadcast(gid, gkeys[gid], expected);
+      if (!fresh) {
+        // Query exactly the originally approved ID. The consensus parser checks the node's reply.
+        const hash = expected.match(/../g).reverse().join("");
+        try {
+          const known = await Z.fetchTransaction(preferredServers(where.net)[0], hash);
+          wallet.attachTransaction(expected, known);
+        } catch { throw new Error("Submission is still unconfirmed. Check the same payment again after the next block."); }
+        return;
+      }
+    }
   } finally { release(wallet); }
-  const result = await broadcastAnywhere(hex, where);
+  const result = await broadcastAnywhere(hex, where, true);
   if (result?.txid !== expected) throw new Error("The node returned an unexpected transaction ID. Check chain status before resubmitting.");
 }
 
@@ -505,7 +518,8 @@ async function broadcastVerifiedFinal(hex, expected, where) {
 // a lost connection) leaves open whether a server took the transaction.
 export async function broadcastAnywhere(txHex, where = {
   net: curNet(), ufvk: state.wallet.ufvk, birthday: state.wallet.birthday,
-}) {
+}, verifiedGroupPayment = false) {
+  if (globalThis.zigsTorWallet && !verifiedGroupPayment) throw new Error("Only approved shared Zcash testnet payments are supported on this route.");
   const errors = [];
   let refused = true;
   for (const url of preferredServers(where.net)) {
@@ -642,7 +656,9 @@ export async function resendTx(ss) {
   if (!isStr(ss.final?.tx_hex)) throw new Error("The finished transaction cannot be read.");
   await broadcastVerifiedFinal(ss.final.tx_hex, ss.final.txid, { net: curNet(),
     ufvk: state.wallet.ufvk, birthday: state.wallet.birthday });
-  showBanner("ok", "The same transaction was submitted again. Wait for block confirmation in Activity.");
+  showBanner("ok", globalThis.zigsTorWallet
+    ? "The network has the approved transaction. Follow its confirmation in Activity."
+    : "The same transaction was submitted again. Wait for block confirmation in Activity.");
 }
 
 export async function cancelPayment(ss) {

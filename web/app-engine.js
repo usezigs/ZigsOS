@@ -91,7 +91,7 @@ const onMainThread = (method, args) => new Promise((res, rej) => setTimeout(() =
 }, 50));
 function startInWorker(method, args) {
   if (!worker) {
-    worker = new Worker(new URL("./worker.js", location.href), { type: "module" });
+    worker = new Worker(new URL(window.zigsTorWallet ? "/tor-wallet-crypto.js" : "./worker.js", location.href), { type: "module" });
     worker.onmessage = (ev) => {
       const w = workerWait.get(ev.data.id);
       if (!w) return;

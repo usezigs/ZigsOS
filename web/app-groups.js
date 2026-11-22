@@ -143,6 +143,7 @@ export function cleanGroup(id, d) {
     ...d, id, name: typeof d.name === "string" ? d.name : "Wallet", unreadable: !validWallet(d),
     ...pinNetwork(id, d),
   };
+  if (globalThis.zigsTorWallet && g.network !== "testnet") return { ...g, unreadable: true };
   if (!signedMode(id)) return g;
   const shape = trustShape(signPins, id, g);
   if (shape.fresh) saveMerged("zf-signpins", signPins, oldest);

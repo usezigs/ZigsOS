@@ -3,7 +3,8 @@
 import init, * as Z from "./pkg/zigs_engine.js";
 import { slowCall } from "./util.js";
 
-const ready = init();
+const ready = self.location.pathname === "/tor-wallet-crypto.js"
+  ? init({ module_or_path: "/pkg/zigs_engine_bg.wasm" }) : init();
 
 self.onmessage = async (ev) => {
   const { id, method, args } = ev.data;

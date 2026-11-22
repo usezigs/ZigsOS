@@ -18,14 +18,15 @@ import { registry } from "./zns.js";
 
 // Mainnet is on (M1 of docs/hackathon-release.md). With false, a new wallet or account cannot pick
 // mainnet and a chat reads testnet requests only; a mainnet wallet made before still opens (D3).
-export const MAINNET_ON = true;
+export const MAINNET_ON = !globalThis.zigsTorWallet;
 // Light-wallet servers in order of preference. Mainnet uses a third-party server, so the group
 // server and the chain server have different operators (see PRIVACY.md). The first testnet server
 // is /lwd of this origin: the Worker relays it to our node (cf/src/index.js). The faucet pays
 // 0.125 TAZ to a utest1 address, once a day for each IP address.
 export const NETWORKS = {
   testnet: { label: "Testnet",
-    servers: [location.origin + "/lwd", "https://zcash-testnet.chainsafe.dev"],
+    servers: globalThis.zigsTorWallet ? ["https://zcash-testnet.chainsafe.dev"]
+      : [location.origin + "/lwd", "https://zcash-testnet.chainsafe.dev"],
     explorer: "https://testnet.zecblock.com/tx/", prefix: "utest1", tPrefixes: ["tm", "t2"],
     faucet: "https://faucet.testnet.valargroup.dev/" },
   mainnet: { label: "Mainnet", servers: ["https://zcash-mainnet.chainsafe.dev"],
@@ -40,7 +41,7 @@ export const curNet = () => netOf(state.g);
 export const explorerText = (net, link) => link + " opens " + new URL(net.explorer).host
   + " in a new tab. That site is not Zigs: it sees the transaction id that you open and your IP "
   + "address.";
-export const SERVER_TIMEOUT_MS = 8000;
+export const SERVER_TIMEOUT_MS = globalThis.zigsTorWallet ? 45000 : 8000;
 const FIRST_TIMEOUT_MS = 3000, FAILED_MS = 5 * 60000, SYNC_STALL_MS = 60000;
 export let chain = null;   // { gid, cw, prog, bal, received, ms, error, syncing } for the open group
 export function setChain(v) { chain = v; }
@@ -115,7 +116,7 @@ export async function serverHeight(net) {
 export const pickServer = async (net) => (await serverHeight(net)).url;
 
 /** How long `url`, at place `at` of a list of servers of `net`, may take to answer (pickServer). */
-export const serverWait = (net, at, url) => (at === 0 && url === net.servers[0]
+export const serverWait = (net, at, url) => globalThis.zigsTorWallet ? 45000 : (at === 0 && url === net.servers[0]
   && net.servers.length > 1 ? FIRST_TIMEOUT_MS : SERVER_TIMEOUT_MS);
 
 // A new server or a reload continues from saved state; without it the wallet syncs from the birthday.
