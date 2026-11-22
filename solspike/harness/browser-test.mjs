@@ -23,5 +23,5 @@ export function browserOutput(name, override) {
 }
 
 export async function openBrowserWallet(page) {
-  await page.getByRole("button", { name: "Public connection", exact: true }).click();
+  await page.locator("#app").waitFor({ state: "attached" });
 }

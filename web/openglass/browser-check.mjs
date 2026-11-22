@@ -331,7 +331,7 @@ try {
   await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "reduce" }] });
   const heroMaterial = bootPage.locator(".home-hero > .openglass-backdrop-slot > [data-ogui-glass]");
   assert.equal(await heroMaterial.evaluate(node => window.getComputedStyle(node).backdropFilter), "none");
-  assert.equal(await heroMaterial.evaluate(node => window.getComputedStyle(node).backgroundColor), "rgb(16, 21, 29)");
+  assert.equal(await heroMaterial.evaluate(node => window.getComputedStyle(node).backgroundColor), "rgb(8, 8, 8)");
   assert.equal(await bootPage.locator(".side").evaluate(node => window.getComputedStyle(node).backdropFilter), "none",
     "Sidebar respects reduced transparency");
   await cdp.send("Emulation.setEmulatedMedia", { features: [] });

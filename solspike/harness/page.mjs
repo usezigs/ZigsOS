@@ -108,13 +108,6 @@ const engineLine = () => document.getElementById("engine-text")?.textContent ?? 
  * <details> (Browser status), so innerText does not hold it: this reads its textContent.
  */
 export async function waitForEngine(page, ms = 30000) {
-  await waitFor(async () => await run(page, () =>
-    !!document.querySelector(".connection-picker[open]") ||
-    document.getElementById("engine-text")?.textContent === "Crypto engine ready (WebAssembly)"),
-    ms, () => "the connection choice or the running engine");
-  if (await run(page, () => !!document.querySelector(".connection-picker[open]"))) {
-    await clickText(page, "Public connection");
-  }
   const ready = async () => (await run(page, engineLine)) === ENGINE_READY;
   await waitFor(ready, ms, () => `the engine line "${ENGINE_READY}"`);
 }

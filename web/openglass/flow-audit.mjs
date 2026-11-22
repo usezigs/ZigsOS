@@ -98,6 +98,17 @@ function facts() {
     || !!node.querySelector(":scope > .openglass-backdrop-slot > [data-ogui-glass]");
   const surfaces = [...document.querySelectorAll('.card:not(.welcome), .home-hero, .surface-quiet, .surface-chrome, dialog[open], [role="dialog"], .drawer, .swap-composer, .swap-detail-card, .swap-privacy, .swap-settings-panel, .swap-privacy-explainer, .swap-execution, .swap-execution-option, .swap-history, .swap-history-row, .privacy-film, .pq-form, .pq-recap, .pq-result, .messages-inbox, .messages-thread, .sol-receive-card, .wallet-vault-card')].filter(shown);
   const controls = [...document.querySelectorAll("button,summary.btn,a.btn")].filter(shown);
+  const luminance = color => {
+    const [r, g, b] = color.match(/[\d.]+/g).slice(0, 3).map(Number).map(n => n / 255)
+      .map(n => n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4);
+    return .2126 * r + .7152 * g + .0722 * b;
+  };
+  const unreadableSend = controls.filter(node => node.matches(".overview-action-picker > summary.primary"))
+    .filter(node => {
+      const style = getComputedStyle(node);
+      const ink = luminance(style.color), fill = luminance(style.backgroundColor);
+      return (Math.max(ink, fill) + .05) / (Math.min(ink, fill) + .05) < 4.5;
+    }).map(name);
   const missing = [...document.querySelectorAll("[aria-labelledby],[aria-describedby],[aria-controls]")].filter(shown)
     .flatMap((node) => ["aria-labelledby", "aria-describedby", "aria-controls"].flatMap((attribute) =>
       (node.getAttribute(attribute) || "").split(/\s+/).filter((id) => id && !document.getElementById(id))
@@ -135,7 +146,7 @@ function facts() {
       context: node.parentElement.className,
       width: Math.round(node.getBoundingClientRect().width),
       height: Math.round(node.getBoundingClientRect().height) }));
-  return { surfaces: surfaces.length, controls: controls.length, uncovered, untreated, missing, fields, overflow,
+  return { surfaces: surfaces.length, controls: controls.length, uncovered, untreated, missing, fields, overflow, unreadableSend,
     otherPanels, icons, clippedSelects, cspViolations: globalThis.__auditCspViolations || [],
     headings: [...document.querySelectorAll("#app h1,#app h2,dialog[open] h2")].filter(shown).map(node => node.textContent),
     pageOverflow: document.documentElement.scrollWidth > innerWidth + 1, nativeDialogs,
@@ -148,7 +159,7 @@ async function inspect(scene, width, theme) {
   await page.evaluate((value) => { document.documentElement.dataset.theme = value; globalThis.zigsGlass.flush(); }, theme);
   await settleOverview(page);
   const value = await page.evaluate(facts);
-  const issues = ["uncovered", "untreated", "missing", "fields", "overflow", "clippedSelects", "cspViolations"].filter((key) => value[key].length);
+  const issues = ["uncovered", "untreated", "missing", "fields", "overflow", "unreadableSend", "clippedSelects", "cspViolations"].filter((key) => value[key].length);
   if (value.pageOverflow) issues.push("pageOverflow");
   if (value.nativeDialogs.some((dialog) => !dialog.scoped || dialog.theme && dialog.theme !== theme)) issues.push("overlayTheme");
   const record = { scene, width, theme, ...value, issues };

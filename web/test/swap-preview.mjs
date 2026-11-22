@@ -763,8 +763,8 @@ try {
     'the Overview banner does not ask for a funding step');
   const settings = await import('../app-network-privacy.js');
   const group = settings.networkPrivacySettings();
-  assert.match(text(group), /separate read-only session/,
-    'Settings distinguishes the embedded test-network session');
+  assert.match(text(group), /Open Tor wallet/,
+    'Settings describes the optional Tor wallet session');
   assert.doesNotMatch(text(group), /Open the Tor demo/,
     'connection preferences keep demos out of the primary interface');
   const labs = settings.labsSettings();

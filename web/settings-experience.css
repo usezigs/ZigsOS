@@ -17,7 +17,7 @@
   width:100%; text-align:start; min-width:0; margin:0; }
 .preference-label { display:grid; gap:4px; flex:1; min-width:0; }
 .preference-title { font-size:14px; line-height:1.4; font-weight:500; color:var(--text); letter-spacing:0; }
-.preference-description { font-size:13px; line-height:1.45; color:var(--muted); font-weight:400; overflow-wrap:anywhere; }
+.preference-description { max-inline-size:58ch; font-size:13px; line-height:1.45; color:var(--muted); font-weight:400; overflow-wrap:anywhere; }
 .preference-control { display:flex; align-items:center; justify-content:flex-end; gap:12px; flex:0 0 auto;
   max-width:48%; min-width:0; font-size:14px; }
 .preference-control .btn { min-height:48px; white-space:normal; }
@@ -76,7 +76,7 @@
   .preference-control { max-width:46%; }
   .preference-control .field { min-width:110px; width:120px; }
   .preference-title { font-size:14px; }
-  .preference-description { font-size:13px; }
+  .preference-description { max-inline-size:58ch; font-size:13px; }
   .preference-detail { padding:4px 16px 16px; }
   .preference-notifications { flex-direction:column; align-items:flex-end; }
   .preference-control .badge { white-space:normal; text-align:end; }

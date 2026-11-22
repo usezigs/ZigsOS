@@ -869,11 +869,11 @@ wallet with a Solana part (the Devnet pool on testnet, the plain account on main
 host, Helius. A full session in Tor Browser has not been
 tested yet.
 
-At startup, **Private via Tor** opens the two-phone wallet through an isolated Tor client.
+The wallet opens using the browser’s existing network route. In **Settings → Privacy & Network**,
+choose **Open Tor wallet** to open the two-phone wallet through an isolated Tor client.
 The route display advances as the client checks the exit and wallet services. The site and
 gateway see the connecting IP. Public chain records and provider account identifiers
-remain visible to their respective observers. **Public connection** uses the browser’s
-existing network route.
+remain visible to their respective observers.
 
 On a deployment with a pinned gateway, **Check Tor route** in connection diagnostics opens an isolated reader. It
 verifies a Tor exit, reads a Zcash testnet block height and looks up a public Solana devnet

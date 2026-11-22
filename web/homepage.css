@@ -35,20 +35,20 @@
 .lobby-home .welcome-intro :is(button,a,input,label,.join) { pointer-events:auto; }
 .lobby-home .welcome .welcome-intro::before { display:none; }
 .lobby-home .home-hero h1 { color:var(--home-ink); max-width:16ch; margin:0;
-  font:400 clamp(44px,4.3vw,64px)/1.1 var(--sans); letter-spacing:-.045em; text-wrap:balance; }
+  font:400 clamp(44px,4.7vw,70px)/1.05 var(--sans); letter-spacing:-.045em; text-wrap:balance; }
 .lobby-home .home-hero .welcome-title-accent { display:block; color:var(--home-muted); }
 .lobby-home .home-hero .welcome-summary { color:var(--home-muted); max-width:34ch;
-  font:400 15px/24px var(--sans); text-wrap:pretty; }
+  font:400 16px/25px var(--sans); text-wrap:pretty; }
 .lobby-home .welcome-entry-paths { display:grid; gap:16px; width:100%; min-width:0; }
 .lobby-home .welcome-actions { display:flex; align-items:flex-start; flex-wrap:wrap; gap:12px; margin:8px 0 0; }
 .lobby-home .welcome-actions>.btn { display:inline-flex; align-items:center; justify-content:center;
   gap:16px; min-height:48px; max-width:100%; min-width:0; padding:12px 20px;
   border:1px solid var(--control-line); border-radius:8px; background:transparent; color:var(--home-ink);
   font:500 13px/20px var(--sans); box-shadow:none; transition:var(--transition-control); }
-.lobby-home .welcome-actions>.btn.primary { background:var(--home-accent); color:#101821; border-color:var(--home-accent);
-  --interaction-rest:var(--home-accent); --interaction-ink:#101821; --interaction-edge:var(--home-accent); }
+.lobby-home .welcome-actions>.btn.primary { background:var(--home-accent); color:var(--on-primary); border-color:var(--home-accent);
+  --interaction-rest:var(--home-accent); --interaction-ink:var(--on-primary); --interaction-edge:var(--home-accent); }
 .lobby-home .welcome-actions>.btn:hover:not(:disabled) { background:var(--raised); border-color:var(--accent-border); }
-.lobby-home .welcome-actions>.btn.primary:hover:not(:disabled) { background:#bdd5ef; border-color:#bdd5ef; }
+.lobby-home .welcome-actions>.btn.primary:hover:not(:disabled) { background:var(--primary-hover); border-color:var(--primary-hover); }
 .lobby-home .welcome-actions>.btn:disabled { opacity:1; color:var(--muted); border-color:var(--line-2);
   background:var(--raised); cursor:not-allowed; box-shadow:none; }
 .lobby-home .welcome-actions>.off-why { flex-basis:100%; max-width:46ch; color:var(--home-muted); font:400 12px/20px var(--sans); }
@@ -73,8 +73,8 @@
 .main:has(.lobby-empty) .lobby-empty { max-width:none; margin:0; }
 .lobby-empty>.welcome { gap:0; }
 .lobby-empty .welcome-new .welcome-main { min-height:100dvh; border-radius:0; }
-.lobby-empty .welcome-new .welcome-intro { min-height:100dvh; padding:64px clamp(32px,4.4vw,80px); }
-.lobby-empty .welcome-new .welcome-brand { width:70%; right:-8%; max-width:1000px; }
+.lobby-empty .welcome-new .welcome-intro { min-height:100dvh; padding:64px clamp(40px,5vw,88px); }
+.lobby-empty .welcome-new .welcome-brand { width:68%; right:-4%; max-width:1060px; }
 .main:has(.lobby-empty) .app-foot { display:none; }
 
 /* Returning visitors reach their real wallets before any secondary material. */

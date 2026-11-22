@@ -117,10 +117,10 @@ function node(tag, attrs) {
 }
 
 const COLORS = Object.freeze({
-  body: ["#777f82", "#363e42", "#1c2328", "#3e484d"],
-  side: ["#4b5459", "#13191d", "#090e11", "#586368"],
-  metal: ["#f2f6f5", "#9da9ab", "#e0e7e6", "#68777b", "#c3cecc"],
-  accent: ["#dfede7", "#abcbbb", "#6e9e8b", "#c2e0d0"],
+  body: ["#898783", "#393937", "#191919", "#51504c"],
+  side: ["#504e4c", "#141414", "#090909", "#64635f"],
+  metal: ["#faf9f6", "#a29f99", "#e6e4de", "#6c6a66", "#c8c6c0"],
+  accent: ["#faf8f2", "#c7c3b9", "#85827b", "#e3dfd5"],
 });
 
 function materials(id) {
@@ -140,10 +140,10 @@ function objectPart(part, id, index) {
   const group = node("g", { class: "object-part object-part-" + index });
   if (part.depth) group.append(node("path", { d: part.d,
     fill: "url(#" + id + "-side)", transform: "translate(3 4)",
-    stroke: "#788589", "stroke-width": ".5", class: "object-depth" }));
+    stroke: "#75746e", "stroke-width": ".5", class: "object-depth" }));
   const paint = "url(#" + id + "-" + part.material + ")";
   group.append(node("path", { d: part.d, fill: part.width ? "none" : paint,
-    stroke: part.width ? paint : "var(--object-edge, #dbe9e280)",
+    stroke: part.width ? paint : "var(--object-edge, #edeae280)",
     "stroke-width": part.width || ".7", class: part.width ? "object-line" : "object-face",
     "data-material": part.material }));
   return group;

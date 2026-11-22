@@ -1,7 +1,12 @@
-// Never start wallet modules from a stored preference, query string, or an absent gateway.
-import { chooseConnection } from "./connection-picker.js";
+// Select the transport before starting wallet modules, including for bookmarked private links.
+import { startPrivateEntry } from "./connection-picker.js";
+import { knownFileWallet } from "./file-setup-store.js";
 const { torWallet, torGateway } = document.documentElement.dataset;
 const files = /^\/openglass-dist\/file-setup(?:\.html)?$/.test(location.pathname);
+function privateLink(hash) {
+  const id = /^#([a-f0-9]{20})(?:\.|$)/.exec(hash)?.[1];
+  return hash.includes("!file1.") || (id && knownFileWallet(id));
+}
 async function loadWallet() {
   if (files || document.documentElement.dataset.walletRelay === "1") await import("./shim.js");
   await import("./app.js");
@@ -14,4 +19,30 @@ if (files) {
   if (torWallet !== "active") throw new Error("Tor wallet configuration unavailable");
   await (await import("./tor-wallet-session.js")).startTorWallet(torGateway);
   await loadWallet();
-} else await chooseConnection(torGateway, loadWallet);
+} else {
+  const hash = location.hash;
+  const diagnostic = hash === "#tor-check" || hash.startsWith("#tor-business/");
+  if (diagnostic || new URLSearchParams(location.search).get("connection") === "tor" || privateLink(hash)) {
+    startPrivateEntry(torGateway, diagnostic);
+  } else {
+    window.addEventListener("hashchange", event => {
+      if (!privateLink(location.hash)) return;
+      event.stopImmediatePropagation();
+      location.reload();
+    }, true);
+    try {
+      await loadWallet();
+    } catch {
+      const notice = document.createElement("section");
+      notice.className = "notice bad";
+      notice.setAttribute("role", "alert");
+      notice.textContent = "The wallet could not open. ";
+      const retry = document.createElement("button");
+      retry.className = "btn";
+      retry.textContent = "Reload wallet";
+      retry.onclick = () => location.reload();
+      notice.append(retry);
+      document.body.prepend(notice);
+    }
+  }
+}

@@ -8,10 +8,7 @@ const collection = (page) => page.locator("#welcome-wallets");
 
 export async function entryReady(page, origin) {
   await page.goto(origin);
-  // Frozen before/after comparison builds can open the welcome page directly.
-  const choice = role(page, "Public connection");
-  await choice.or(page.locator(".welcome")).first().waitFor();
-  if (await choice.isVisible()) await openBrowserWallet(page);
+  await openBrowserWallet(page);
   await page.waitForFunction(async () => {
     const engine = await import("/app-engine.js"), groups = await import("/app-groups.js");
     return !!engine.Z && groups.dbReady;

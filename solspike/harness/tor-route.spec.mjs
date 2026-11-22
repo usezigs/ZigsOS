@@ -29,12 +29,17 @@ try {
   p.on("pageerror", () => diagnostics.push("runtime"));
   await p.setViewportSize({ width: 320, height: 568 });
   await p.goto(origin + "/#request/synthetic");
-  await b("Private via Tor").waitFor();
-  assert.equal(await p.locator(".connection-picker button").count(),2);
-  assert.ok(await p.locator(".connection-picker").evaluate((node) => {
-    const r = node.getBoundingClientRect();
-    return r.top >= 0 && r.bottom <= innerHeight && node.scrollHeight <= node.clientHeight + 1;
-  }));
+  await p.waitForFunction(() => document.title === "Fixture wallet started");
+  assert.equal(await p.locator(".connection-picker").count(),0);
+  assert.ok(!paths.includes("/tor-check.html"));
+  paths.length = 0;
+  const invite = "#"+"ab".repeat(10)+"."+"a".repeat(43)+"!file1."+"b".repeat(64);
+  // Verify the private handoff separately from the offline installer's asset downloads.
+  await p.route("**/openglass-dist/file-setup.html*", route =>
+    route.fulfill({ contentType: "text/html", body: "<title>Private setup</title>" }));
+  await p.goto(origin + "/" + invite);
+  await p.waitForURL(url => url.pathname.includes("file-setup") && url.hash === invite);
+  assert.ok(!paths.includes("/shim.js") && !paths.includes("/app.js"));
   await p.goto(origin + "/?reader#tor-check");
   await b("Connect and check").click();
   const frame = p.frameLocator('iframe[sandbox="allow-scripts"]');
@@ -68,10 +73,10 @@ try {
     await b("Cancel check").click();
     assert.equal(await p.locator("iframe").count(), 0);
     await p.goto(origin + "/?retry#tor-check"); await b("Connect and check").click();
-    await p.keyboard.press("Escape"); await b("Public connection").waitFor();
+    await p.keyboard.press("Escape"); await b("Return to standard wallet").waitFor();
     const walletPath = /^(\/api\/|\/ws$|\/lwd\/|\/sol\/|\/shim\.js$|\/app\.js$)/;
-    assert.ok(!paths.some((path) => walletPath.test(path)));
-    await b("Public connection").click();
+    assert.deepEqual([...new Set(paths.filter(path => walletPath.test(path)))], []);
+    await b("Return to standard wallet").click();
     await p.waitForFunction(() => document.title === "Fixture wallet started");
     assert.ok(paths.includes("/app.js"));
   }

@@ -23,7 +23,7 @@ export async function connectPrivateWallet(gid) {
   status.setAttribute("role","status"); button.className = "btn primary";
   const exit = element("button","Return to offline wallet"); exit.className = "btn";
   exit.onclick = () => gid ? location.replace(location.pathname + "#" + gid) : location.assign("/");
-  if (!gid) exit.textContent = "Back to connections";
+  if (!gid) exit.textContent = "Return to standard wallet";
   dlg.oncancel = e => e.preventDefault();
   const actions = element("div",""); actions.className = "dialog-actions";
   actions.append(button,exit);
