@@ -9,6 +9,9 @@ import { MemoryStorage } from "../../cf/test/plans-fixture.mjs";
 import { WALLET_PERMISSIONS } from "../../web/wallet-plan-model.js";
 import { walletPlansReviewEvidence } from "./wallet-plans-review-evidence.mjs";
 
+import { businessWorkflows, protectFixture, sharedWorkflows } from "./wallet-plan-workflows.mjs";
+import { checkPlanWindow } from "./wallet-plan-windows.mjs";
+
 const output = resolve(".impeccable/review/wallet-plans"); mkdirSync(output, { recursive: true });
 const stores = new Map(), errors = [], requests = [];
 const getStore = (scope) => {
@@ -21,10 +24,11 @@ try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1080 },
     reducedMotion: "reduce", deviceScaleFactor: 1 });
   const page = await context.newPage();
-  const capture = async (name) => {
-    await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
-    await settleOverview(page);
-    await page.screenshot({ path: resolve(output, name), fullPage: true, animations: "disabled" });
+  const capture = async (name, target = page) => {
+    await target.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
+    await settleOverview(target);
+    await target.screenshot({ path: resolve(output, name), fullPage: true,
+      animations: "disabled" });
   };
   page.on("pageerror", (error) => errors.push(error.message));
   await overviewFixture(context, page);
@@ -64,21 +68,18 @@ try {
       body: await result.text() });
   };
   await context.route("**/api/**", plansApi);
-  await page.evaluate(async () => {
-    document.documentElement.dataset.walletPlans = "1";
-    document.documentElement.dataset.theme = "dark";
-    const fake = { create: async () => ({ rawId: new Uint8Array(16).fill(1),
-      getClientExtensionResults: () => ({ prf: { enabled: true } }) }),
-      get: async () => ({ getClientExtensionResults: () => ({ prf: { results: {
-        first: new Uint8Array(32).fill(7) } } }) }) };
-    Object.defineProperty(navigator, "credentials", { configurable: true, value: fake });
-    await (await import("/app-keystore.js")).lockWithPasskey();
-    document.getElementById("banner").hidden = true;
-    (await import("/app-loop.js")).draw();
-  });
+  await protectFixture(page);
+  await sharedWorkflows(page, capture);
   await page.getByText("Upgrade to Business wallet", { exact: true }).click();
   await page.getByRole("heading", { name: "Upgrade Everyday wallet" }).waitFor();
   await settleOverview(page);
+  await checkPlanWindow(page, "upgrade-terms", output);
+  await page.getByRole("button", { name: "Review a pending device request" }).click();
+  await checkPlanWindow(page, "upgrade-approvals", output);
+  await page.getByRole("button", { name: "Back", exact: true }).press("Enter");
+  await page.getByRole("button", { name: "Choose business", exact: true }).click();
+  await checkPlanWindow(page, "upgrade-business", output);
+  await page.getByRole("button", { name: "Back", exact: true }).press("Enter");
   await capture("upgrade-dark-1440.png");
   await page.setViewportSize({ width: 390, height: 1080 });
   await capture("upgrade-dark-390-top.png");
@@ -97,6 +98,7 @@ try {
     (await import("/app-loop.js")).draw();
   });
   await page.getByRole("radio", { name: /Individual wallet/ }).check();
+  await checkPlanWindow(page, "wallet-type", output);
   for (const theme of ["light", "dark"]) for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 1080 });
     await page.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, theme);
@@ -154,6 +156,7 @@ try {
   await page.getByText(/Support request received/).waitFor();
   await page.evaluate(async () => {
     (await import("/app-plan-navigation.js")).openBusinessTab("payroll"); });
+  await page.getByRole("button", { name: "Prepare pay run", exact: true }).click();
   await page.getByRole("heading", { name: "Prepare private payroll", exact: true }).waitFor();
   await page.getByLabel("Pay run name", { exact: true }).fill("Example payroll batch");
   const csv = "label,asset,route,address,amount,recipientId\n" + [1, 2,
@@ -200,11 +203,12 @@ try {
     return { individual, business, stale };
   });
   assert.deepEqual(feeReview, { individual: true, business: true, stale: true });
-  const supplemental = await walletPlansReviewEvidence({ page, context, stores, output,
+  await businessWorkflows(page, browser, plansApi, capture);
+  await walletPlansReviewEvidence({ page, context, stores, output,
     walletId: fixtureWallet });
   assert.ok(!requests.some((path) => /enterprise|bank|cards|kyb/.test(path)));
   assert.deepEqual(errors, [], "no uncaught page errors");
-  console.log(JSON.stringify({ passed: true, captures: 39 + supplemental, signed_api: true,
+  console.log(JSON.stringify({ passed: true, independent_review: true, signed_api: true,
     focus_restored: true,
     per_wallet_grants_preserved: true, row_validation_focus: true, partial_retry: true,
       external_network: false, real_payments: false }));

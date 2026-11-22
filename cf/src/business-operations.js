@@ -103,8 +103,7 @@ export class BusinessOperations {
         await this.access(tx, actor, wallet.id, "treasury.read");
         let payrollAllowed = false;
         try { await this.access(tx, actor, wallet.id, "payroll.read"); payrollAllowed = true; } catch {}
-        wallet.pending = wallet.pending.filter((batch) => batch.kind !== "payroll" || payrollAllowed)
-          .map(({ kind, ...batch }) => batch);
+        wallet.pending = wallet.pending.filter((batch) => batch.kind !== "payroll" || payrollAllowed);
       }
       return { wallets, totals: aggregateTreasury(wallets), asOf: this.now() };
     });

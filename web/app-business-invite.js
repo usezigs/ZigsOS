@@ -1,7 +1,10 @@
-import { ui } from "./app-state.js";
+import { sculptedIcon } from "./app-icons.js";
+import { state, ui } from "./app-state.js";
 import { act, el } from "./app-dom.js";
 import { render } from "./app-loop.js";
-import { passkeyProtected } from "./app-keystore.js";
+import { gkeys, passkeyProtected } from "./app-keystore.js";
+import { openGroup } from "./app-groups.js";
+import { openBusinessTab } from "./app-plan-navigation.js";
 import { deviceProtection } from "./app-shell.js";
 import { acceptBusinessInvite } from "./app-business-workspace.js";
 import { planState } from "./app-plan-state.js";
@@ -14,7 +17,7 @@ export function routeBusinessInvite() {
 }
 export function businessInvitationView() {
   if (!pending) return el("section", { class: "page" }, el("h1", {}, "Invitation unavailable"));
-  return el("section", { class: "page business-workspace" }, el("h1", {}, pending.accepted ? "Business invitation accepted" : "Join a business"),
+  return el("section", { class: "page business-workspace" }, el("header", { class: "business-page-title" }, sculptedIcon("devices"), el("h1", {}, pending.accepted ? "Business invitation accepted" : "Join a business")),
     el("p", {}, "Accepting grants only the wallet duties chosen by the admin. It does not give this browser a signing share or change any wallet's approval rule."),
     deviceProtection("business-invite"),
     pending.error ? el("p", { class: "callout bad", role: "alert" }, pending.error) : null,
@@ -26,5 +29,9 @@ export function businessInvitationView() {
           const snapshot = planState.snapshots[pending.businessId]; planState.businessWalletId = snapshot.wallets[0]?.id || ""; render();
         } catch (error) { pending.error = error.message; render(); }
       }) }, "Accept invitation for this protected browser"),
-    pending.accepted ? el("button", { class: "btn", type: "button", onclick: () => { ui.tab = "treasury"; render(); } }, "Open assigned treasury") : null);
+    pending.accepted ? el("button", { class: "btn", type: "button", onclick: () => {
+      const id = planState.businessWalletId;
+      if (state.gid !== id) openGroup(id && gkeys[id] ? id : null);
+      planState.selectedBusiness = pending.businessId; openBusinessTab("treasury");
+    } }, "Open assigned treasury") : null);
 }

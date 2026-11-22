@@ -47,9 +47,9 @@ import { sidebarIcon } from "./sidebar-icons.js";
 import { labsSettings, networkPrivacySettings } from "./app-network-privacy.js";
 import { openHowZigsWorks } from "./app-how-zigs-works.js";
 import { PLAN_REVISION } from "./wallet-plan-model.js";
-import { effectiveWalletPlan, finalizePlanCreation, plansFeatureEnabled, planServiceClient, preparePlanCreation, resumePlanCreation, warmBusinessProfile } from "./app-plan-state.js";
+import { effectiveWalletPlan, finalizePlanCreation, plansFeatureEnabled, planServiceClient, planState, preparePlanCreation, resumePlanCreation, warmBusinessProfile } from "./app-plan-state.js";
 import { businessNavigation, isBusinessTab } from "./app-plan-navigation.js";
-import { walletPlanReview, walletTypeChoices } from "./app-plans-setup.js";
+import { planReviewBlocker, walletPlanReview, walletTypeChoices } from "./app-plans-setup.js";
 
 /**
  * Why a button is off (S1): `attrs` go on the button, `note` goes next to it. `more` has the
@@ -851,7 +851,7 @@ function marginAck(hidden, update) {
 }
 
 export function endCreate() {
-  skipProtectionAsk = null; ui.create = false; ui.move = false; resetCreate();
+  skipProtectionAsk = null; ui.create = false; ui.move = false; resetCreate(); planState.invoice = null;
 }
 const closeCreate = () => { endCreate(); render(); };
 
@@ -915,8 +915,9 @@ function takeNames() {
 const TAKE = [() => {}, takeRule, takeNames];
 let stepAt = 0;
 const goStep = (i) => {
+  ui.planReviewDone = false;
   ui.createStep = i; ui.createError = null; stepAt = Date.now();
-  focusAfter("create-step-" + i, true); render();
+  focusAfter(i === 3 && plansFeatureEnabled() ? "plan-screen-heading" : "create-step-" + i, true); render();
 };
 // The error of a step shows in the dialog, next to its buttons, not in the page banner.
 function nextStep(ev) {
@@ -949,13 +950,12 @@ const backClick = (s) => (ev) => { if (freshClick(ev)) goStep(s - 1); };
 const step = (i, ...kids) => el("section", { class: "guide-step", hidden: ui.createStep !== i,
   "aria-labelledby": "create-step-" + i },
 el("h3", { id: "create-step-" + i, tabindex: "-1", "data-key": "create-step-" + i,
-  "data-first-focus": i === 0 && ui.createStep === 0 && !passkeyProtected() }, i === 0 && plansFeatureEnabled() ? "Choose your wallet type" : STEPS[i]),
+  "data-first-focus": i === 0 && ui.createStep === 0 && !passkeyProtected() }, STEPS[i]),
 i < 3 ? null
   : securityExplanation(["passkey", "threshold", "device", "review"][i]),
 ...kids, i === ui.createStep ? stepError() : null,
 i === ui.createStep ? stepActions() : null);
 const introStep = () => step(0,
-  walletTypeChoices(),
   el("div", { class: "setup-protection-layout" },
     skipProtectionAsk === "create-first" ? null : el("div", { class: "setup-protection-intro" },
       passkeyIllustration(protectionPending ? "pending" : passkeyProtected() ? "verified" : "unprotected")),
@@ -994,7 +994,6 @@ function reviewStep() {
   const row = (k, v) => [el("dt", {}, k), el("dd", {}, v)];
   const full = d.t === d.n;
   return step(3,
-    walletPlanReview(),
     el("div", { class: "setup-review-columns" },
       el("section", { class: "setup-review-details" },
         el("section", { class: "setup-review-devices surface-quiet", "aria-label": "Proposed participating devices" },
@@ -1030,11 +1029,15 @@ const stepError = () => (ui.createError ? el("p", { class: "callout bad", role: 
   id: "create-error" }, ui.createError) : null);
 function stepActions() {
   const s = ui.createStep, last = s === STEPS.length - 1;
-  if (s === 0 && (skipProtectionAsk === "create-first" || !setupProtectionReady())) return null;
+  const chooseType = () => el("button", { class: "btn", type: "button", onclick: () => planScreen("choose") }, "Wallet type");
+  if (s === 0 && (skipProtectionAsk === "create-first" || !setupProtectionReady())) {
+    return plansFeatureEnabled() && !protectionPending ? chooseType() : null;
+  }
   const off = offOf({ db: !!db, newSigner: true }, "why-create-submit");
   const entryReady = setupProtectionReady() && (!plansFeatureEnabled() || ui.walletPlanKind !== "business" || passkeyProtected());
   return el("div", { class: "dialog-actions setup-plan-actions" },
-    s > 0 ? el("button", { class: "btn", type: "button", onclick: backClick(s) }, "Back") : null,
+    s > 0 ? el("button", { class: "btn", type: "button", onclick: last && plansFeatureEnabled() ? () => planScreen("review") : backClick(s) }, "Back")
+      : plansFeatureEnabled() ? chooseType() : null,
     el("button", { class: "btn primary", type: "submit", "data-key": "create-continue",
       "data-first-focus": s === 0 && entryReady,
       onclick: firstClick,
@@ -1052,7 +1055,34 @@ el("div", { class: "card-head" }, el("h2", { id: "create-title" }, title),
 ...kids);
 // A second Enter can reach the form of a step that the page did not draw again yet: a submit
 // counts only for the step that its form shows.
+function planScreen(screen) {
+  ui.planTypeChosen = screen !== "choose";
+  ui.planReviewDone = screen === "create";
+  ui.createError = null;
+  stepAt = Date.now();
+  focusAfter(screen === "choose" || screen === "review" ? "plan-screen-heading" : "create-step-" + ui.createStep, true);
+  render();
+}
+function setupPlanScreen(review) {
+  const next = review ? "create" : "protect";
+  const blocker = review && planReviewBlocker();
+  const submit = (event) => { event.preventDefault(); if (!review || !planReviewBlocker()) planScreen(next); };
+  return dialogForm({ class: "dialog plan-window setup-plan-window", role: "dialog", "aria-modal": "true",
+    "aria-labelledby": "plan-screen-heading", onsubmit: submit },
+    el("div", { class: "card-head" }, el("div", { class: "plan-window-title" }, sculptedIcon(review ? "approvals" : "wallet"),
+      el("h2", { id: "plan-screen-heading", "data-key": "plan-screen-heading", "data-first-focus": true, tabindex: "-1" }, review ? "Review your plan" : "Choose your wallet type")),
+      el("button", { class: "icon-btn", type: "button", "aria-label": "Close", onclick: closeCreate }, icon("close"))),
+    el("div", { class: "plan-window-body" }, review ? walletPlanReview() : walletTypeChoices(),
+      blocker ? el("p", { class: "small muted", role: "status" }, blocker) : null),
+    el("div", { class: "dialog-actions" },
+      el("button", { type: "button", class: "btn", onclick: review ? backClick(3) : closeCreate }, review ? "Back" : "Cancel"),
+      el("button", { type: "submit", class: blocker ? "btn" : "btn primary", disabled: !!blocker, onclick: firstClick }, review ? "Review wallet setup" : "Continue")));
+}
 function newDialog() {
+  if (plansFeatureEnabled()) {
+    if (ui.createStep === 0 && !ui.planTypeChosen) return setupPlanScreen(false);
+    if (ui.createStep === 3 && !ui.planReviewDone) return setupPlanScreen(true);
+  }
   const lines = ruleLines(ui.createDraft?.n ?? 3, ui.createDraft?.t ?? 2,
     (n, t, valid) => updateSetupIllustrations(form, n, t, valid)), at = ui.createStep;
   const submit = (ev) => (at === ui.createStep ? stepSubmit(ev) : ev.preventDefault());

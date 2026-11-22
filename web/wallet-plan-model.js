@@ -7,7 +7,7 @@ export const PLAN_REVISION = 1;
 export const BUSINESS_TOOLS = Object.freeze([
   ["team", "Team", "team.manage"], ["treasury", "Treasury", "treasury.read"],
   ["business-recipients", "Recipients", "recipients.read"], ["payouts", "Payouts", "payouts.read"],
-  ["payroll", "Payroll", "payroll.read"], ["expenses", "Expenses", "expenses.submit"],
+  ["payroll", "Payroll", "payroll.read"], ["expenses", "Expenses", "expenses.read"],
   ["accounting", "Accounting", "exports.read"], ["support", "Support", "support.send"],
 ].map(Object.freeze));
 export const ENTERPRISE_TOOLS = Object.freeze([

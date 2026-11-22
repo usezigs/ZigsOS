@@ -1,0 +1,56 @@
+// Measure the visible window. A full-page screenshot alone can conceal a clipped action.
+import assert from "node:assert/strict";
+import { resolve } from "node:path";
+
+export async function checkPlanWindow(page, name, output) {
+  const original = page.viewportSize();
+  for (const [width, height] of [[320,568], [390,844], [768,1024], [1280,720], [1440,900]]) {
+    await page.setViewportSize({ width, height });
+    const dialog = page.locator(".dialog.plan-window");
+    await dialog.waitFor();
+    const measurements = await dialog.evaluate((node) => {
+      const bounds = node.getBoundingClientRect(), body = node.querySelector(".plan-window-body");
+      const actions = node.querySelector(".dialog-actions").getBoundingClientRect();
+      const form = node.querySelector("form");
+      return { x: bounds.left, y: bounds.top, right: bounds.right, bottom: bounds.bottom,
+        actions: actions.bottom, contentScroll: body.scrollHeight - body.clientHeight,
+        formScroll: form.scrollHeight - form.clientHeight, width: document.body.scrollWidth };
+    });
+    const m = measurements;
+    await page.screenshot({ path: resolve(output, name + "-" + width + "x" + height + ".png"),
+      animations: "disabled" });
+    const limits = [ -m.x, -m.y, m.right - width, m.bottom - height, m.width - width,
+      m.actions - height, m.contentScroll, m.formScroll ];
+    assert.ok(Math.max(...limits) <= 1,
+      name + " " + width + "x" + height + " " + JSON.stringify(m));
+  }
+  await page.emulateMedia({ forcedColors: "active" });
+  await page.setViewportSize({ width: 320, height: 568 });
+  const action = page.locator(".plan-window .dialog-actions button:enabled").first();
+  await action.focus();
+  assert.ok(await action.evaluate((node) => document.activeElement === node));
+  await page.emulateMedia({ forcedColors: "none" });
+  await page.setViewportSize(original);
+}
+
+export async function checkInvoiceWindow(page, output) {
+  await page.evaluate(async () => {
+    const { planState } = await import("/app-plan-state.js");
+    const { ui } = await import("/app-state.js");
+    ui.walletPlanKind = "individual";
+    planState.invoice = { scope: "campaign", network: "devnet", status: "pending",
+      id: "0".repeat(32), kind: "individual", amountLamports: "100000000",
+      receiver: "synthetic-private-destination" };
+    (await import("/app-loop.js")).draw();
+  });
+  await checkPlanWindow(page, "private-invoice", output);
+  assert.ok(await page.getByRole("button", { name: "Review wallet setup" }).isDisabled());
+  await page.getByText("Private payment destination", { exact: true }).click();
+  await page.getByText("synthetic-private-destination", { exact: true }).waitFor();
+  await page.evaluate(async () => {
+    const { planState } = await import("/app-plan-state.js");
+    const { ui } = await import("/app-state.js");
+    planState.invoice = null; ui.walletPlanKind = "business";
+    (await import("/app-loop.js")).draw();
+  });
+}

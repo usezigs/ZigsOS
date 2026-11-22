@@ -1,3 +1,4 @@
+import { sculptedIcon } from "./app-icons.js";
 import { state, ui } from "./app-state.js";
 import { act, copyBtn, el, normalized, qrBox } from "./app-dom.js";
 import { render } from "./app-loop.js";
@@ -30,7 +31,7 @@ export function routeVisibilityPanel(route, action = "payment") {
   const draw = (audience) => {
     const preview = visibilityPreview({ route, audience, action });
     holder.replaceChildren(el("h3", {}, "Visibility preview"), el("label", { class: "field" }, el("span", {}, "Audience"),
-      el("select", { class: "input", onchange: (event) => draw(event.target.value) },
+      el("select", { class: "input", "aria-label": "Audience", onchange: (event) => draw(event.target.value) },
         [["outside", "Outside observers"], ["recipient", "Recipient"], ["wallet-members", "Wallet members"], ["provider", "Service providers"]].map(([key, label]) =>
           el("option", { value: key, selected: key === audience }, label)))),
     el("p", { class: "small" }, preview.label), el("ul", {}, preview.visible.map((copy) => el("li", {}, copy))),
@@ -51,11 +52,11 @@ async function readRequests(walletId) {
 }
 export function sharedWalletToolsView() {
   const title = ui.tab === "manual-batch" ? "Manual batch payments" : "Payment requests";
-  const root = el("section", { class: "page business-workspace", id: "panel-" + ui.tab, tabindex: "-1" }, el("h1", {}, title));
+  const root = el("section", { class: "page business-workspace", id: "panel-" + ui.tab, tabindex: "-1" }, el("header", { class: "business-page-title" }, sculptedIcon(ui.tab === "manual-batch" ? "approvals" : "wallet"), el("h1", {}, title)));
   if (ui.tab === "manual-batch") {
-    root.append(el("p", {}, "Use the existing Send form to add up to eight shielded Zcash recipients. Correct each address and amount, review totals and network fees, then request your wallet's normal approvals."),
+    root.append(el("div", { class: "business-content" }, el("p", {}, "Add up to eight shielded Zcash recipients. Review the amounts and network fee, then request wallet approvals."),
       el("button", { class: "btn primary", type: "button", disabled: !state.wallet,
-        onclick: () => { ui.pay = null; ui.note = ""; openSend({}); render(); } }, "Prepare manual batch"), routeVisibilityPanel("zec-shielded"));
+        onclick: () => { ui.pay = null; ui.note = ""; openSend({ manualBatch: true, sendFor: null }); render(); } }, "Prepare manual batch"), routeVisibilityPanel("zec-shielded")));
     return root;
   }
   if (requestError) root.append(el("p", { class: "callout bad", role: "alert" }, requestError));
@@ -81,12 +82,12 @@ export function sharedWalletToolsView() {
   root.append(el("div", { class: "business-content" },
     el("h2", {}, "Create a shielded Zcash request"),
     el("label", { class: "field" }, el("span", {}, "Amount in ZEC"), el("input", { class: "input", inputmode: "decimal", value: form.amount,
-      oninput: (event) => { form.amount = event.target.value; form.audienceConfirmed = false; } })),
+      oninput: (event) => { form.amount = event.target.value; if (form.audienceConfirmed) { form.audienceConfirmed = false; render(); } } })),
     routeVisibilityPanel("zec-shielded", "request"),
     el("p", { class: "small muted" }, "Anyone with the link or QR can read its ZEC amount, shielded receiving address, network, and request reference. Wallet members can read its record. Never include a secret or wallet invite link."),
     el("label", { class: "ack" }, el("input", { type: "checkbox", checked: form.audienceConfirmed,
-      onchange: (event) => { form.audienceConfirmed = event.target.checked; } }), "I reviewed the fields visible before sharing"),
-    el("button", { class: "btn primary", type: "button", onclick: create }, "Create request link and QR"),
+      onchange: (event) => { form.audienceConfirmed = event.target.checked; render(); } }), "I reviewed the fields visible before sharing"),
+    el("button", { class: "btn primary", type: "button", disabled: !form.audienceConfirmed, onclick: create }, "Create request link and QR"),
     el("button", { class: "btn", type: "button", onclick: act(() => readRequests(id)) }, "Load saved requests"),
     !readsMemos(id) ? el("p", { class: "small muted" }, "Paid matching needs confirmed chain data and its memo. Enable memo retrieval in Settings to check requests.") : null,
     ...list.map((request) => savedRequestView(request))));
@@ -108,6 +109,8 @@ function incomingRequestView(request) {
     el("p", {}, formatAtomic(request.amountAtomic, "ZEC") + " ZEC · Shielded Zcash · " + request.network),
     el("p", { class: "hex" }, request.address), el("p", { class: "small muted" }, "Check the sender independently. Opening this request has not authorized a transfer. An existing proposal for this request will be reopened."),
     routeVisibilityPanel(request.route, "request"),
+    !state.wallet || netName(state.g) !== request.network ? el("p", { class: "small muted" },
+      "Open a " + request.network + " wallet to review this request in Send.") : null,
     el("button", { class: "btn primary", type: "button", disabled: !state.wallet || netName(state.g) !== request.network,
       onclick: act(async () => {
         if (!normalized(request.address)) throw new Error("This shielded destination is invalid for the selected network.");

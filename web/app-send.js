@@ -591,12 +591,12 @@ export function dropReview() {
 /** Closes Send and drops its review: a review never comes back after its dialog closed. */
 export function endSend() {
   dropReview();
-  Object.assign(ui, { send: false, draftFailed: false, businessPayment: null, requestPayment: null });
+  Object.assign(ui, { send: false, draftFailed: false, manualBatch: false, businessPayment: null, requestPayment: null });
 }
 /** Opens Send with `fields`: a new run, so no review of an earlier Send comes back. */
 export function openSend(fields) {
   dropReview();
-  Object.assign(ui, { businessPayment: null, requestPayment: null, ...fields, send: true });
+  Object.assign(ui, { manualBatch: false, businessPayment: null, requestPayment: null, ...fields, send: true });
 }
 /**
  * Builds the transaction of the form and opens its review, unless Send closed or opened again
@@ -732,7 +732,7 @@ export function sendDialog() {
     el("div", { class: "field" },
       rows.length > 1 ? el("span", {}, rows.length + " recipients, one transaction") : null,
       rows.map((r, i) => payRow(r, i, rows, sumUp))),
-    el("details", { class: "workflow-details send-options", open: !!ui.note || !!ui.priority || rows.length > 1,
+    el("details", { class: "workflow-details send-options", open: ui.manualBatch || !!ui.note || !!ui.priority || rows.length > 1,
       "data-disclosure-key": "send-options:" + state.gid }, el("summary", {}, "More options"),
       el("div", { class: "row-actions" },
         el("button", {

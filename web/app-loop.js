@@ -229,6 +229,7 @@ function pageView() {
   try {
     if (lockedVault) {
       clearSharedWalletTools();
+      planState.invoice = null; planState.upgrade = null;
       clearBusinessWorkspace(); planState.profile = null; planState.profileChecked = false; planState.snapshots = {}; planState.walletPlans = {};
       clearMessagingCostReview();
       clearMessagingPresentation();

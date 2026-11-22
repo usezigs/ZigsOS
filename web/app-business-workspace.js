@@ -1,3 +1,4 @@
+import { sculptedIcon } from "./app-icons.js";
 import { state, ui } from "./app-state.js";
 import { act, copyBtn, el } from "./app-dom.js";
 import { focusAfter, render } from "./app-loop.js";
@@ -16,6 +17,8 @@ import { planInvoiceReview } from "./app-plans-setup.js";
 import { openBusinessAccessBackup } from "./app-business-backup.js";
 
 const collections = { "business-recipients": "recipients", payouts: "batches", payroll: "batches", expenses: "expenses", accounting: "batches" };
+const artwork = { team: "devices", treasury: "wallet", "business-recipients": "addressBook", payouts: "approvals",
+  payroll: "devices", expenses: "activity", accounting: "activity", support: "chat" };
 const descriptions = { team: "Invite colleagues and assign duties for specific wallets. Signing devices remain separate.",
   treasury: "Balances and pending approvals for the wallets you can access.", "business-recipients": "Review destination changes before they can be used in a payout.",
   payouts: "Prepare, review, and track payouts through your existing wallet approval rule.",
@@ -63,6 +66,9 @@ function action(w, run, refresh = true) {
     finally { w.loading = false; render(); }
   };
 }
+export function invalidateBusinessWorkspace() {
+  const w = workspace(); w.data = null; w.error = ""; w.preview = null;
+}
 export async function loadBusinessWorkspace() { const w = workspace(); w.data = null; return loadWorkspace(w, true); }
 async function loadWorkspace(w, explicit = false) {
   if (workspace().key !== w.key) return;
@@ -82,7 +88,8 @@ async function loadWorkspace(w, explicit = false) {
       if (["payouts", "payroll"].includes(tab)) w.data.schedules = (await command({ type: "operations.snapshot", collection: "schedules" })).records;
       if (["payouts", "payroll"].includes(tab) && can("recipients.read")) w.data.recipients = (await command({ type: "operations.snapshot", collection: "recipients" })).records;
       if (tab === "accounting") w.data.annotations = (await command({ type: "operations.snapshot", collection: "annotations" })).records;
-      if (w.selected) w.selected = w.data.records.find((record) => record.id === w.selected.id) || null;
+      if (w.selected) w.selected = w.data.records.find((record) => record.id === w.selected.id)
+        || (await command({ type: "batch.get", id: w.selected.id })).batch;
     } else w.data = {};
   } catch (error) { w.data = null; w.error = error.message; }
   finally { w.loading = false; if (workspace().key === w.key) render(); }
@@ -99,7 +106,7 @@ export function businessWorkspaceView() {
   const tab = ui.tab, descriptor = BUSINESS_TOOLS.find(([id]) => id === tab), snapshot = currentBusinessSnapshot();
   const root = { class: "page business-workspace", id: "panel-" + tab, "data-key": "panel-" + tab, tabindex: "-1" };
   if (!descriptor || !snapshot || !businessTabPermission(tab, snapshot)) return el("section", root,
-    el("h1", {}, "Permission required"), note("Ask a business admin to review your duties and wallet assignments."),
+    el("header", { class: "business-page-title" }, sculptedIcon("lock"), el("h1", {}, "Permission required")), note("Ask a business admin to review your duties and wallet assignments."),
     planState.error ? el("p", { class: "callout bad", role: "alert" }, planState.error) : null,
     button("Check protected business access", act(loadKnownBusinesses)),
     button("Back to wallet", () => { ui.tab = "overview"; render(); }));
@@ -110,15 +117,26 @@ export function businessWorkspaceView() {
   const body = w.loading && !w.data ? null : content(w, snapshot);
   if (body && w.loading) body.inert = true;
   return el("section", root,
-    el("header", { class: "page-head" }, el("div", {}, el("h1", {}, descriptor[1]), note(descriptions[tab])),
+    el("header", { class: "page-head" }, el("div", { class: "business-page-title" }, sculptedIcon(artwork[tab]),
+      el("div", {}, el("h1", {}, descriptor[1]), note(descriptions[tab]))),
       button("Refresh", action(w, async () => { w.data = null; }, true), { disabled: w.loading })),
     el("div", { class: "business-context-line" }, el("strong", {}, snapshot.business.label + " · Business wallet · Pro plan"), walletChoice(snapshot)),
     !subscriptionActive(snapshot.business.subscription) ? el("p", { class: "callout", role: "status" }, "Pro has lapsed. Business automation is paused; custody, recovery, history, and ordinary transfers remain available.") : null,
     w.error ? el("p", { class: "callout bad", role: "alert", tabindex: "-1", "data-key": "business-command-error",
       onfocus: (event) => event.target.scrollIntoView({ block: "center" }) }, w.error) : null,
     w.loading ? el("p", { role: "status" }, w.data ? "Saving and checking current permissions…" : "Checking current permissions and records…") : null,
-    body,
-    note("Only Business context you submit is stored by the service. Wallet shares stay on your signing devices."));
+    body);
+}
+function taskView(w, sections) {
+  const views = sections.filter(Boolean);
+  const active = views.find((view) => view.id === w.task) || views[0];
+  const body = active.body();
+  return el("div", { class: "business-content" },
+    views.length > 1 ? el("div", { class: "business-task-switch", role: "group", "aria-label": "Workspace actions" },
+      views.map(({ id, label }) => button(label, () => {
+        w.task = id; focusAfter("business-task-" + id, true); render();
+      }, { class: "btn ghost sm", "data-key": "business-task-" + id, "aria-pressed": id === active.id ? "true" : "false" }))) : null,
+    el("div", { class: "business-task-pane", "data-key": "business-pane-" + active.id }, ...(Array.isArray(body) ? body : [body])));
 }
 function teamView(w, snapshot) {
   w.form.role ||= "bookkeeper";
@@ -139,7 +157,7 @@ function teamView(w, snapshot) {
       label: w.form.label, role: w.form.role, wallets });
     w.invitation = location.origin + location.pathname + `#business-invite/${snapshot.business.id}/${result.invitation.id}/${result.token}`;
   });
-  return el("div", { class: "business-content" },
+  const editor = () => [
     el("header", { class: "business-section-head" }, el("h2", { tabindex: "-1", "data-key": "business-member-editor",
       onfocus: (event) => event.target.scrollIntoView({ block: "start" }) }, w.form.memberId ? "Review duties for " + w.form.label : "Invite a team member"),
     note("Membership grants only the duties selected for each wallet below. It never enrolls a signer or changes the threshold.")),
@@ -156,11 +174,12 @@ function teamView(w, snapshot) {
     button(w.form.memberId ? "Save reviewed wallet duties" : "Create invitation link", invite, { disabled: w.loading }),
     w.invitation ? el("div", { class: "business-share-result" }, note("Share this private invitation with its intended recipient. It expires after seven days. No message has been sent automatically."),
       copyBtn(w.invitation, "Copy invitation link")) : null,
-    heading("Members and invitations"),
+  ];
+  const members = () => [heading("Members and invitations"),
     ...(w.data?.members || []).map((member) => el("div", { class: "business-record" },
       el("div", {}, el("strong", {}, member.label), note(member.role + " · " + Object.keys(member.wallets).length + " assigned wallets")), status(member.status),
       button("Review duties", () => {
-        w.form = { memberId: member.id, memberRevision: member.revision, role: member.role, label: member.label,
+        w.task = "invite"; w.invitation = null; w.form = { memberId: member.id, memberRevision: member.revision, role: member.role, label: member.label,
           grantsByWallet: structuredClone(member.wallets) };
         for (const [walletId, permissions] of Object.entries(member.wallets)) {
           w.form["wallet-" + walletId] = true;
@@ -174,9 +193,14 @@ function teamView(w, snapshot) {
       if (w.data.memberCursor) { const result = await call({ type: "member.list", cursor: w.data.memberCursor }); w.data.members.push(...result.members); w.data.memberCursor = result.cursor; }
       if (w.data.invitationCursor) { const result = await call({ type: "invitation.list", cursor: w.data.invitationCursor }); w.data.invitations.push(...result.invitations); w.data.invitationCursor = result.cursor; }
     }, false)) : null,
-    billingControls(w, snapshot),
-    el("section", { class: "business-section" }, heading("Business access recovery", "This browser's Business identity is separate from wallet signing shares."),
-      button("Back up protected Business access", openBusinessAccessBackup), note("Restore its encrypted file through Recover access. Wallet signing shares use their own recovery files.")));
+  ];
+  return taskView(w, [
+    { id: "members", label: "Members", body: members },
+    { id: "invite", label: w.form.memberId ? "Edit duties" : "Invite member", body: editor },
+    snapshot.member.role === "admin" && { id: "billing", label: "Billing", body: () => billingControls(w, snapshot) },
+    { id: "recovery", label: "Recovery", body: () => el("section", { class: "business-section" }, heading("Business access recovery", "This browser's Business identity is separate from wallet signing shares."),
+      button("Back up protected Business access", openBusinessAccessBackup), note("Restore its encrypted file through Recover access. Wallet signing shares use their own recovery files.")) }
+  ]);
 }
 const DUTY_LABELS = {
   "treasury.read": "View balances and pending approvals", "recipients.read": "View trusted recipients",
@@ -205,7 +229,8 @@ function billingControls(w, snapshot) {
       const result = await call({ type: "billing.invoice" }); planState.invoice = { ...result.invoice, scope: snapshot.business.id };
     }, false), { disabled: !snapshot.billingReady }),
     !snapshot.billingReady ? note("Private mainnet billing is not configured. No payment is requested.") : null,
-    planInvoiceReview(), button("Cancel renewal at period end", action(w, async () => { await call({ type: "billing.cancel" }); await refreshBusiness(snapshot.business.id); })),
+    planState.invoice?.scope === snapshot.business.id ? planInvoiceReview() : null, snapshot.business.subscription?.cancelAtPeriodEnd ? el("p", { role: "status" }, "Renewal cancelled. Pro continues through the paid period.")
+      : subscriptionActive(snapshot.business.subscription) ? button("Cancel renewal at period end", action(w, async () => { await call({ type: "billing.cancel" }); await refreshBusiness(snapshot.business.id); })) : null,
     note("Cancellation preserves your wallet, pending approvals, recovery, history, and ordinary transfers."));
 }
 function treasuryView(w) {
@@ -216,34 +241,47 @@ function treasuryView(w) {
     w.data.wallets.map((wallet) => el("section", { class: "business-section" }, el("h2", {}, wallet.label),
       Object.entries(wallet.balances).map(([asset, balance]) => note(asset + " · " + (balance.status === "current" ? formatAtomic(balance.amountAtomic, asset) : balance.status))),
       wallet.pending.length ? wallet.pending.map((batch) => el("div", { class: "business-record" },
-        el("div", {}, el("strong", {}, "Pending payout"), note(Object.entries(batch.totals).map(([asset, amount]) => formatAtomic(amount, asset) + " " + asset).join(" · "))),
-        status(batch.status), button("Open payout details", () => { planState.businessWalletId = wallet.id; openBusinessTab("payouts"); }))) : note("No pending Business payout reviews."))));
+        el("div", {}, el("strong", {}, batch.kind === "payroll" ? "Pending pay run" : "Pending payout"), note(Object.entries(batch.totals).map(([asset, amount]) => formatAtomic(amount, asset) + " " + asset).join(" · "))),
+        status(batch.status), button(batch.kind === "payroll" ? "Open pay run" : "Open payout details", () => {
+          if (state.gid !== wallet.id) openGroup(gkeys[wallet.id] ? wallet.id : null);
+          planState.businessWalletId = wallet.id;
+          ui.tab = batch.kind === "payroll" ? "payroll" : "payouts";
+          const target = workspace();
+          target.selected = { id: batch.id }; target.data = null; target.error = "";
+          openBusinessTab(ui.tab);
+        }))) : note("No pending Business payout reviews."))));
 }
 const routeOptions = [["zec-shielded", "Shielded Zcash"], ["zec-transparent", "Transparent Zcash"], ["sol-private", "Private Solana"], ["sol-public", "Public Solana"]];
+function routesFor(asset, privateOnly = false) {
+  return routeOptions.filter(([key]) => key.startsWith(asset.toLowerCase() + "-")
+    && (!privateOnly || key === "zec-shielded" || key === "sol-private"));
+}
 function destinationFields(w) {
   w.form.asset ||= "ZEC"; w.form.route ||= "zec-shielded";
-  return [el("div", { class: "business-form-grid" }, field(w, "asset", "Asset", { options: [["ZEC", "ZEC"], ["SOL", "SOL"]] }), field(w, "route", "Payment route", { options: routeOptions })),
+  return [el("div", { class: "business-form-grid" }, field(w, "asset", "Asset", { options: [["ZEC", "ZEC"], ["SOL", "SOL"]],
+    onchange: (event) => { w.form.asset = event.target.value; w.form.route = routesFor(w.form.asset)[0][0]; w.form.address = ""; render(); } }), field(w, "route", "Payment route", { options: routesFor(w.form.asset) })),
     field(w, "address", "Full destination", { autocomplete: "off", spellcheck: "false", maxlength: 1024 })];
 }
 function recipientsBusinessView(w) {
   const recipients = w.data?.records || [];
-  return el("div", { class: "business-content" }, heading("Trusted recipients", "A different authorized reviewer approves every new or changed destination."),
+  return taskView(w, [{ id: "list", label: "Recipients", body: () => [heading("Trusted recipients", "A different authorized reviewer approves every new or changed destination."),
     recipients.length ? recipients.map((recipient) => el("section", { class: "business-record business-record-detail" },
       el("div", {}, el("strong", {}, recipient.label || recipient.pending?.label), status(recipient.pending ? "change-pending" : recipient.status)),
       el("dl", { class: "kv" }, el("dt", {}, "Current destination"), el("dd", { class: "hex" }, recipient.address || "Not yet approved"),
         el("dt", {}, "Proposed destination"), el("dd", { class: "hex" }, recipient.pending?.address || "No pending change"),
         el("dt", {}, "Scope"), el("dd", {}, recipient.visibilityScope || recipient.pending?.visibilityScope)),
-      recipient.pending && !recipient.managedElsewhere ? button("Approve shown destination", action(w, () => call({ type: "recipients.approve", id: recipient.id, expectedRevision: recipient.revision })),
+      recipient.pending?.proposedBy === currentBusinessSnapshot().member.id ? note("Waiting for another reviewer.")
+        : recipient.pending && !recipient.managedElsewhere ? button("Approve shown destination", action(w, () => call({ type: "recipients.approve", id: recipient.id, expectedRevision: recipient.revision })),
         { disabled: !can("recipients.approve") }) : null,
-      button("Edit recipient", () => { w.form = { ...recipient, id: recipient.id, expectedRevision: recipient.revision }; render(); }, { disabled: recipient.managedElsewhere || !can("recipients.propose") }))) : empty("No trusted recipients saved for this wallet."),
-    can("recipients.propose") ? el("section", { class: "business-section" }, heading(w.form.id ? "Propose destination change" : "Add recipient"),
+      button("Edit recipient", () => { w.task = "edit"; w.form = { ...recipient, ...recipient.pending, id: recipient.id, operationId: planRandomId(), expectedRevision: recipient.revision }; render(); }, { disabled: recipient.managedElsewhere || !can("recipients.propose") }))) : empty("No trusted recipients saved for this wallet."),
+    ] }, can("recipients.propose") && { id: "edit", label: w.form.id ? "Edit destination" : "Add recipient", body: () => el("section", { class: "business-section" }, heading(w.form.id ? "Propose destination change" : "Add recipient"),
       field(w, "label", "Recipient label", { maxlength: 80 }), destinationFields(w),
       field(w, "visibilityScope", "Scope", { options: [["wallet", "This wallet"], ["business", "Business record associated with this wallet"]] }),
       button("Submit destination for review", action(w, async () => {
         w.form.id ||= planRandomId(); w.form.operationId ||= planRandomId();
         await call({ type: "recipients.propose", ...w.form, expectedRevision: w.form.expectedRevision || 0,
-          visibilityScope: w.form.visibilityScope || "wallet" }); w.form = {};
-      }))) : null);
+          visibilityScope: w.form.visibilityScope || "wallet" }); w.form = {}; w.task = "list";
+      }))) }]);
 }
 function batchRowsEditor(w) {
   w.form.rows ||= [{ label: "", asset: "ZEC", route: "zec-shielded", address: "", amount: "" }];
@@ -255,12 +293,16 @@ function batchRowsEditor(w) {
           "aria-describedby": error?.fields.includes(key) ? errorId : null, "aria-invalid": error?.fields.includes(key) ? "true" : null,
           onfocus: (event) => { if (error?.fields.includes(key)) event.target.scrollIntoView({ block: "center" }); } };
         return el("label", { class: "field" }, el("span", {}, label), options
-          ? el("select", { ...attrs, onchange: (event) => { row[key] = event.target.value; } }, options.map(([value, label]) => el("option", { value, selected: row[key] === value }, label)))
+          ? el("select", { ...attrs, onchange: (event) => {
+            row[key] = event.target.value; row.recipientId = ""; row.address = "";
+            if (key === "asset") row.route = routesFor(row.asset)[0][0]; render();
+          } }, options.map(([value, label]) => el("option", { value, selected: row[key] === value }, label)))
           : el("input", { ...attrs, value: row[key] || "", inputmode: key === "amount" ? "decimal" : null,
-            oninput: (event) => { row[key] = event.target.value; }, maxlength: key === "address" ? 1024 : 80 }));
+            oninput: (event) => { row[key] = event.target.value;
+              if (key === "address" && row.recipientId) { row.recipientId = ""; render(); } }, maxlength: key === "address" ? 1024 : 80 }));
       };
       return el("fieldset", { class: "business-batch-row" }, el("legend", {}, "Recipient " + (index + 1)),
-        input("label", "Label"), input("asset", "Asset", [["ZEC", "ZEC"], ["SOL", "SOL"]]), input("route", "Route", ui.tab === "payroll" ? routeOptions.filter(([key]) => ["zec-shielded", "sol-private"].includes(key)) : routeOptions),
+        input("label", "Label"), input("asset", "Asset", [["ZEC", "ZEC"], ["SOL", "SOL"]]), input("route", "Route", routesFor(row.asset, ui.tab === "payroll")),
         input("address", "Full destination"), input("amount", "Amount"),
         error ? el("p", { class: "callout bad payout-row-error", id: errorId }, "Row " + (index + 1) + ": " + error.issues.join(" ")) : null,
         el("label", { class: "field" }, el("span", {}, "Trusted recipient (optional)"),
@@ -268,7 +310,7 @@ function batchRowsEditor(w) {
             const recipient = w.data?.recipients?.find((recipient) => recipient.id === event.target.value);
             row.recipientId = recipient?.id || "";
             if (recipient) Object.assign(row, { asset: recipient.asset, route: recipient.route, address: recipient.address, label: recipient.label }); render();
-          } }, el("option", { value: "" }, "Entered destination"), (w.data?.recipients || []).filter((recipient) => recipient.status === "approved" && !recipient.pending)
+          } }, el("option", { value: "" }, "Entered destination"), (w.data?.recipients || []).filter((recipient) => recipient.status === "approved" && !recipient.pending && routesFor(recipient.asset, ui.tab === "payroll").some(([key]) => key === recipient.route))
             .map((recipient) => el("option", { value: recipient.id, selected: row.recipientId === recipient.id }, recipient.label)))),
         button("Remove row " + (index + 1), () => { w.form.rows.splice(index, 1); render(); }, { disabled: w.form.rows.length === 1 }));
     }), button("Add recipient", () => { if (w.form.rows.length < 100) w.form.rows.push({ label: "", asset: "ZEC", route: "zec-shielded", address: "", amount: "" }); render(); }));
@@ -280,16 +322,18 @@ function downloadText(text, name) {
 function payoutsView(w) {
   const payroll = ui.tab === "payroll", records = (w.data?.records || []).filter((batch) => payroll ? batch.kind === "payroll" : batch.kind !== "payroll");
   const prepareAllowed = can(payroll ? "payroll.prepare" : "payouts.prepare");
-  return el("div", { class: "business-content" },
-    w.selected ? batchDetail(w, w.selected) : null,
+  if (w.selected?.rows) return el("div", { class: "business-content" },
+    button(payroll ? "Back to pay runs" : "Back to batches", () => { w.selected = null; w.task = "list"; render(); }),
+    batchDetail(w, w.selected));
+  return taskView(w, [{ id: "list", label: payroll ? "Pay runs" : "Batches", body: () => [
     heading(payroll ? "Pay runs" : "Payout batches"),
     records.length ? records.map((batch) => el("div", { class: "business-record" },
       el("div", {}, el("strong", {}, batch.label), note(Object.entries(batch.totals).map(([asset, amount]) => formatAtomic(amount, asset) + " " + asset).join(" · "))),
       status(batch.status), button("Open details", () => { w.selected = batch; render(); }),
-      batch.status === "template" ? button("Reuse batch", () => {
-        w.form = { label: batch.label + " · copy", rows: batch.rows.map((row) => ({ ...row, amount: formatAtomic(row.amountAtomic, row.asset) })) }; render();
+      prepareAllowed && batch.status === "template" ? button("Reuse batch", () => {
+        w.task = "prepare"; w.form = { label: batch.label + " · copy", rows: batch.rows.map((row) => ({ ...row, amount: formatAtomic(row.amountAtomic, row.asset) })) }; render();
       }) : null)) : empty(payroll ? "No pay runs for this wallet." : "No payout batches for this wallet."),
-    prepareAllowed ? el("section", { class: "business-section" }, heading(payroll ? "Prepare private payroll" : "Prepare a batch", "Correct individual rows before saving. Review totals, visibility, and current controls before requesting signatures."),
+    ] }, prepareAllowed && { id: "prepare", label: payroll ? "Prepare pay run" : "Prepare batch", body: () => el("section", { class: "business-section" }, heading(payroll ? "Prepare private payroll" : "Prepare a batch", "Correct individual rows before saving. Review totals, visibility, and current controls before requesting signatures."),
       field(w, "label", payroll ? "Pay run name" : "Batch name", { maxlength: 80 }),
       el("div", { class: "row-actions" }, button("Download CSV template", () => downloadText(PAYOUT_CSV_HEADER + "\r\n", "payout-template.csv")),
         el("label", { class: "field" }, el("span", {}, "Import CSV (up to 100 recipients)"), el("input", { type: "file", accept: ".csv,text/csv", onchange: async (event) => {
@@ -307,8 +351,8 @@ function payoutsView(w) {
       button("Validate CSV into rows", action(w, async () => { w.form.rows = parsePayoutCsv(w.form.csv || "").map((row) => ({ ...row, amount: formatAtomic(row.amountAtomic, row.asset) })); }, false)),
       batchRowsEditor(w),
       button(payroll ? "Save payroll draft" : "Save payout draft", saveBatchAction(w, payroll ? "payroll" : "payout")),
-      !payroll ? button("Save reusable batch", saveBatchAction(w, "template")) : null) : null,
-    !payroll ? schedulesView(w) : null);
+      !payroll ? button("Save reusable batch", saveBatchAction(w, "template")) : null) },
+    !payroll && can("schedules.manage") && { id: "schedules", label: "Schedules", body: () => schedulesView(w) }]);
 }
 function saveBatchAction(w, kind) {
   return action(w, async () => {
@@ -368,10 +412,10 @@ function batchDetail(w, batch) {
       if (result.original) updateWorkspaceBatch(w, result.original); updateWorkspaceBatch(w, result.batch);
     }, false)) : null,
     prepareAllowed && ["draft", "reviewed", "template"].includes(batch.status) ? button("Edit draft rows", () => {
-      w.form = { id: batch.id, expectedRevision: batch.revision, label: batch.label,
+      w.task = "prepare"; w.form = { id: batch.id, expectedRevision: batch.revision, label: batch.label,
         rows: batch.rows.map((row) => ({ ...row, amount: formatAtomic(row.amountAtomic, row.asset) })) }; w.selected = null; render();
     }) : null,
-    button("Close details", () => { w.selected = null; render(); }));
+    );
 }
 async function openBusinessPayment(batch, row) {
   await call({ type: "wallet.permission", capability: can("proposals.review") ? "proposals.review" : batch.kind === "payroll" ? "payroll.prepare" : "payouts.prepare" });
@@ -438,31 +482,32 @@ function schedulesView(w) {
 }
 function expensesView(w) {
   const claims = w.data?.records || [];
-  return el("div", { class: "business-content" }, heading("Expense claims"),
+  return taskView(w, [{ id: "list", label: "Claims", body: () => [heading("Expense claims"),
     claims.length ? claims.map((claim) => el("section", { class: "business-record business-record-detail" }, el("strong", {}, claim.description || "Expense claim"),
       note(formatAtomic(claim.amountAtomic, claim.asset) + " " + claim.asset), status(claim.status),
       claim.hasReceipt && can("expenses.review") ? button("Inspect receipt", action(w, async () => {
         const result = await call({ type: "expense.review", id: claim.id, action: "receipt" });
         w.receipt = result.receipt;
       }, false)) : null,
-      claim.status === "submitted" && can("expenses.review") ? el("div", { class: "row-actions" },
+      claim.status === "submitted" && claim.createdBy === currentBusinessSnapshot().member.id ? note("Waiting for another reviewer.")
+        : claim.status === "submitted" && can("expenses.review") ? el("div", { class: "row-actions" },
         button("Approve claim", action(w, () => call({ type: "expense.review", id: claim.id, expectedRevision: claim.revision, action: "approved" }))),
         button("Return for changes", action(w, () => call({ type: "expense.review", id: claim.id, expectedRevision: claim.revision, action: "returned", reason: w.form.reason }))),
         button("Reject claim", action(w, () => call({ type: "expense.review", id: claim.id, expectedRevision: claim.revision, action: "rejected", reason: w.form.reason })))) : null,
-      claim.status === "returned" ? button("Correct returned claim", () => { w.form = { ...claim, operationId: planRandomId(), amount: formatAtomic(claim.amountAtomic, claim.asset), expectedRevision: claim.revision }; render(); }) : null,
+      claim.status === "returned" && claim.createdBy === currentBusinessSnapshot().member.id ? button("Correct returned claim", () => { w.task = "edit"; w.form = { ...claim, operationId: planRandomId(), amount: formatAtomic(claim.amountAtomic, claim.asset), expectedRevision: claim.revision }; render(); }) : null,
       ["approved", "reimbursement-pending"].includes(claim.status) && can("payouts.prepare") ? button("Open wallet reimbursement", action(w, async () => {
-        const result = await call({ type: "expense.reimburse", id: claim.id }); ui.tab = "payouts"; workspace().selected = result.batch;
+        const result = await call({ type: "expense.reimburse", id: claim.id }); ui.tab = "payouts"; updateWorkspaceBatch(workspace(), result.batch); openBusinessTab("payouts");
       }, false)) : null,
       claim.settlementId ? el("p", { class: "hex" }, claim.settlementId) : null,
       el("details", {}, el("summary", {}, "Claim history"), claim.history.map((event) => note(event.action + " · " + new Date(event.at).toLocaleString() + (event.reason ? " · " + event.reason : "")))))) : empty("No expense claims for this wallet."),
-    can("expenses.review") ? field(w, "reason", "Reason for returning or rejecting a claim", { type: "textarea", maxlength: 500 }) : null,
+    claims.some((claim) => claim.status === "submitted" && claim.createdBy !== currentBusinessSnapshot().member.id) && can("expenses.review") ? field(w, "reason", "Reason for returning or rejecting a claim", { type: "textarea", maxlength: 500 }) : null,
     w.receipt ? el("div", { class: "business-receipt-preview" }, note("Selected receipt · " + w.receipt.type),
       button("Download selected receipt", () => {
         const data = Uint8Array.from(globalThis.atob(w.receipt.data), (c) => c.charCodeAt(0));
         const url = URL.createObjectURL(new globalThis.Blob([data], { type: w.receipt.type }));
         const link = document.createElement("a"); link.href = url; link.download = "expense-receipt"; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
       }), button("Close receipt", () => { w.receipt = null; render(); })) : null,
-    can("expenses.submit") ? el("section", { class: "business-section" }, heading(w.form.id ? "Correct expense claim" : "Submit expense claim"),
+    ] }, can("expenses.submit") && { id: "edit", label: w.form.id ? "Correct claim" : "New claim", body: () => el("section", { class: "business-section" }, heading(w.form.id ? "Correct expense claim" : "Submit expense claim"),
       field(w, "description", "Description", { type: "textarea", maxlength: 500 }), destinationFields(w), field(w, "amount", "Claim amount", { inputmode: "decimal" }),
       el("label", { class: "field" }, el("span", {}, "Receipt (PNG, JPEG, PDF; up to 64 KiB)"),
         el("input", { type: "file", accept: "image/png,image/jpeg,application/pdf", onchange: async (event) => {
@@ -474,12 +519,12 @@ function expensesView(w) {
       el("div", { class: "business-locked-option", "aria-disabled": "true" }, "Bank reimbursement · Enterprise · locked"),
       button("Submit claim for review", action(w, async () => {
         w.form.id ||= planRandomId(); w.form.operationId ||= planRandomId();
-        await call({ type: "expense.submit", ...w.form, amountAtomic: displayToAtomic(w.form.amount, w.form.asset) }); w.form = {};
-      }))) : null);
+        await call({ type: "expense.submit", ...w.form, amountAtomic: displayToAtomic(w.form.amount, w.form.asset) }); w.form = {}; w.task = "list";
+      }))) }]);
 }
 function accountingView(w, snapshot) {
   const batches = w.data?.records || [];
-  return el("div", { class: "business-content" }, heading("Accounting export", "Preview the exact fields and scope before downloading. Amounts use each asset's smallest unit; unsettled and reversed items remain distinct."),
+  return taskView(w, [{ id: "export", label: "Export", body: () => [heading("Accounting export", "Preview the exact fields and scope before downloading. Amounts use each asset's smallest unit; unsettled and reversed items remain distinct."),
     el("div", { class: "business-form-grid" }, field(w, "from", "From", { type: "date" }), field(w, "to", "To", { type: "date" }),
       field(w, "batchId", "Batch scope", { options: [["", "All batches in this wallet"], ...batches.map((batch) => [batch.id, batch.label])] })),
     note("Wallet scope: " + (snapshot.wallets.find((wallet) => wallet.id === currentPlanWalletId())?.label || "Current wallet")),
@@ -492,7 +537,7 @@ function accountingView(w, snapshot) {
       button("Download reviewed CSV", action(w, async () => {
         const result = await call({ type: "export.download", preview: w.preview }); downloadText(result.csv, "wallet-accounting.csv");
       }, false), { disabled: !w.preview.rowCount })) : null,
-    can("accounting.write") ? el("section", { class: "business-section" }, heading("Categories and references", "Annotations have an edit history and do not change chain settlement facts."),
+    ] }, can("accounting.write") && { id: "annotations", label: "Categories and references", body: () => el("section", { class: "business-section" }, heading("Categories and references", "Annotations have an edit history and do not change chain settlement facts."),
       ...batches.flatMap((batch) => batch.rows.map((row) => el("div", { class: "business-record" },
         el("div", {}, el("strong", {}, batch.label + " / " + row.id), note(formatAtomic(row.amountAtomic, row.asset) + " " + row.asset)), status(row.status),
         button("Annotate item", () => {
@@ -505,7 +550,7 @@ function accountingView(w, snapshot) {
           const result = await call({ type: "accounting.annotate", batchId: w.form.annotateBatch, itemId: w.form.annotateItem,
             expectedRevision: w.form.annotationRevision || 0, category: w.form.category, reference: w.form.reference });
           w.form.annotationRevision = result.annotation.revision;
-        }, false))) : null) : null);
+        }, false))) : null) }]);
 }
 function supportView(w) {
   return el("div", { class: "business-content" }, heading("Contact Zigs support", "Your message is stored in the authenticated support inbox. Choose whether to include this wallet reference; files and receipts are never attached automatically."),

@@ -50,7 +50,7 @@ export const ui = {
   forget: false, tab: "overview", send: false, pay: null, payKey: 0, listError: "", after: null,
   create: false, receive: false, move: false, net: "testnet", notify: false,
   createStep: 0, createDraft: null, marginAck: false,
-  walletPlanKind: "individual", businessName: "", billingReceipt: "",
+  walletPlanKind: "individual", businessName: "",
   newChat: false, leave: false, backup: null, restore: null, menu: false,
   localDevicesReview: null, localDevicesError: "",
   request: null, note: "", priority: false, sendFor: null, contactAdd: false,
@@ -62,7 +62,7 @@ export const ui = {
 export function resetCreate() {
   ui.createStep = 0; ui.createDraft = null; ui.marginAck = false; ui.sol = undefined;
   ui.createError = null; ui.net = "testnet";
-  ui.walletPlanKind = "individual";
+  ui.walletPlanKind = "individual"; ui.planTypeChosen = false; ui.planReviewDone = false;
 }
 export const openCreate = () => { resetCreate(); ui.create = true; };
 // The network choice of the account card does not outlive the card.

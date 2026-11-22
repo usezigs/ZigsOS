@@ -112,13 +112,14 @@ export async function preparePlanCreation(input) {
     "This wallet was already created. Restore its saved share or use its existing devices; do not pay or create it again.", 409);
   if (kind === "individual") {
     const price = commercialPrice(kind, planState.campaign);
-    if (!price.confirmed) throw new PlanError("campaign_unavailable", "Refresh the free-wallet counter before confirming this wallet's price.", 503);
+    if (!price.confirmed && draft.claim?.priceLamports == null) throw new PlanError("campaign_unavailable", "Refresh the free-wallet counter before confirming this wallet's price.", 503);
     const result = await planServiceClient().command("campaign", { type: "creation.reserve", walletId: draft.walletId,
       creationId: draft.creationId, expectedPriceLamports: draft.claim?.priceLamports || price.lamports });
     draft.claim = result.claim; draft.invoice = result.invoice;
     await writeCreationDraft(draft);
     if (!["reserved", "payment-confirmed", "confirmed"].includes(result.claim.status)) {
       planState.invoice = { ...result.invoice, scope: "campaign", walletId: draft.walletId };
+      ui.planReviewDone = false; focusAfter("plan-screen-heading", true); render();
       throw new PlanError("payment_pending", "Private payment confirmation is pending. Keep this setup and check its invoice before continuing.", 409);
     }
   } else {
@@ -151,6 +152,6 @@ export async function resumePlanCreation() {
   const draft = await readCreationDraft();
   if (!draft || draft.status === "complete") return;
   planState.resume = draft; ui.walletPlanKind = draft.kind; planState.selectedBusiness = draft.businessId || "";
-  ui.createDraft = { ...draft.setup }; ui.net = draft.setup.network; ui.create = true; ui.createStep = 0;
+  ui.createDraft = { ...draft.setup }; ui.net = draft.setup.network; ui.create = true; ui.createStep = 0; ui.planTypeChosen = true; ui.planReviewDone = false;
   focusAfter("create-step-0", true); render();
 }

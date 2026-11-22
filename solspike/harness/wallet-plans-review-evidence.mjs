@@ -4,6 +4,8 @@ import { resolve } from "node:path";
 import { WALLET_PERMISSIONS } from "../../web/wallet-plan-model.js";
 import { settleOverview } from "./overview-redesign-fixture.mjs";
 
+import { checkInvoiceWindow, checkPlanWindow } from "./wallet-plan-windows.mjs";
+
 const evidenceSizes = [["dark", 1440], ["dark", 390], ["light", 320]];
 const scrollPanel = (page, selector, end) => page.evaluate(({ selector, end }) => {
     const root = document.querySelector(selector), scrollers = [root, ...root.querySelectorAll("*")]
@@ -15,7 +17,6 @@ const scrollPanel = (page, selector, end) => page.evaluate(({ selector, end }) =
   }, { selector, end });
 
 function evidenceViews(page, output) {
-  let captures = 0;
   const shot = async (name, { viewport = false, focus = false } = {}) => {
     await page.evaluate((keep) => {
       if (!keep) document.activeElement?.blur();
@@ -23,17 +24,17 @@ function evidenceViews(page, output) {
     }, focus);
     await settleOverview(page);
     await page.screenshot({ path: resolve(output, name + ".png"), fullPage: !viewport,
-      animations: "disabled" }); captures++;
+      animations: "disabled" });
   };
   const size = async (theme, width) => {
     await page.setViewportSize({ width, height: 1080 });
     await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
   };
-  return { shot, size, count: () => captures };
+  return { shot, size };
 }
 
 export async function walletPlansReviewEvidence({ page, context, stores, output, walletId }) {
-  const { shot, size, count } = evidenceViews(page, output);
+  const { shot, size } = evidenceViews(page, output);
   const scope = [...stores.keys()].find((key) => key !== "campaign"), storage = stores.get(scope);
   const business = await storage.get("business");
   const members = await storage.list({ prefix: "member:" });
@@ -73,6 +74,7 @@ export async function walletPlansReviewEvidence({ page, context, stores, output,
     state: "hidden" });
   assert.deepEqual((await storage.get("member:" + memberId)).wallets, originalGrants,
     "unchanged edit preserves different per-wallet grants");
+  await page.getByRole("button", { name: "Members", exact: true }).click();
   await memberRow().getByRole("button", { name: "Review duties", exact: true }).click();
   await page.getByRole("heading", { name: "Review duties for Example bookkeeper",
     exact: true }).waitFor();
@@ -85,7 +87,7 @@ export async function walletPlansReviewEvidence({ page, context, stores, output,
     true);
   await shot("permission-role-switch-light-320");
 
-  await checkForms({ page, context, size, shot });
+  await checkForms({ page, context, size, shot, output });
 
   // Existing session with a restricted role cannot open payroll; navigation announces locks.
   admin.role = "bookkeeper"; admin.wallets = { [walletId]: ["treasury.read", "exports.read"] };
@@ -108,7 +110,7 @@ export async function walletPlansReviewEvidence({ page, context, stores, output,
   await shot("mobile-navigation-light-320-bottom", { viewport: true });
   await page.getByRole("button", { name: "Menu", exact: true }).click();
 
-  // Maximum-scroll upgrade captures show the complete consequence paragraph above its footer.
+  // Capture the upgrade window at its maximum scroll offset in each theme.
   await page.evaluate(async () => {
     const { state, ui } = await import("/app-state.js");
     state.g = { id: "bc".repeat(10), name: "Example Individual wallet", n: 3, t: 2,
@@ -121,16 +123,16 @@ export async function walletPlansReviewEvidence({ page, context, stores, output,
     assert.ok(ranges.every((range) => Math.abs(range.top - range.max) < 2));
     await shot(`upgrade-max-scroll-${theme}-${width}`, { viewport: true });
   }
-  return count();
 }
 
-async function checkForms({ page, context, size, shot }) {
+async function checkForms({ page, context, size, shot, output }) {
   // Field-linked failures on a middle and final row retain all entered values.
   await page.evaluate(async () => {
     (await import("/app-plan-navigation.js")).openBusinessTab("payouts"); });
   const csv = "label,asset,route,address,amount,recipientId\n" + [1, 2,
     3].map((n) =>
       `Example validation ${n},ZEC,zec-shielded,u1${String(n).repeat(70)},0.${n},`).join("\n");
+  await page.getByRole("button", { name: "Prepare batch", exact: true }).click();
   await page.getByLabel("CSV content (optional)").fill(csv);
   await page.getByRole("button", { name: "Validate CSV into rows", exact: true }).click();
   await page.getByRole("group", { name: "Recipient 2", exact: true }).getByLabel("Full destination",
@@ -148,7 +150,7 @@ async function checkForms({ page, context, size, shot }) {
     await shot(`validation-${theme}-${width}`, { focus: true });
   }
 
-  // Existing setup and Business final review: real maximum inner scroll, Back retains type.
+  // Walk the native setup steps and return to the selected wallet type using the keyboard.
   await page.evaluate(async () => {
     const { state, ui } = await import("/app-state.js");
     Object.assign(state, { g: null, gid: null });
@@ -157,23 +159,31 @@ async function checkForms({ page, context, size, shot }) {
     (await import("/app-loop.js")).draw();
   });
   for (const theme of ["light", "dark"]) for (const width of [1440, 390, 320]) {
-    await size(theme, width); const ranges = await scrollPanel(page, ".guided-plan", true);
+    await size(theme, width); const ranges = await scrollPanel(page, ".setup-plan-window", false);
     assert.ok(ranges.every((range) => Math.abs(range.top - range.max) < 2));
-    assert.equal(await page.getByRole("button", { name: "Continue to approval rule",
+    assert.equal(await page.getByRole("button", { name: "Continue",
       exact: true }).isEnabled(), true);
     await shot(`setup-bottom-${theme}-${width}`, { viewport: true });
   }
-  await page.getByRole("button", { name: "Continue to approval rule", exact: true }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("button", { name: "Continue to approval rule", exact: true }).press("Enter");
   await page.getByRole("button", { name: "Back", exact: true }).focus();
   await page.getByRole("button", { name: "Back", exact: true }).press("Enter");
+  await page.getByRole("button", { name: "Wallet type", exact: true }).click();
   assert.equal(await page.getByRole("radio", { name: /Business wallet/ }).isChecked(), true);
-  await page.evaluate(async () => { const { ui } = await import("/app-state.js"); ui.createStep = 3;
-  (await import("/app-loop.js")).draw(); });
+  for (const name of ["Continue", "Continue to approval rule", "Use this arrangement"]) {
+    await page.getByRole("button", { name, exact: true }).press("Enter");
+  }
+  await page.locator("#g-name").fill("Example Business wallet");
+  await page.getByRole("button", { name: "Continue", exact: true }).press("Enter");
+  await page.waitForFunction(() => document.activeElement?.id === "plan-screen-heading");
+  await checkPlanWindow(page, "business-plan-review", output);
   for (const theme of ["light", "dark"]) for (const width of [1440, 390, 320]) {
-    await size(theme, width); await scrollPanel(page, ".guided-plan", true);
-    await page.getByText(/Private billing is not configured on this server/).waitFor();
+    await size(theme, width); await scrollPanel(page, ".setup-plan-window", false);
+    await page.getByText(/Private billing is unavailable here/).waitFor();
     await shot(`business-final-review-${theme}-${width}`, { viewport: true });
   }
+  await checkInvoiceWindow(page, output);
   await page.evaluate(async () => { const { ui } = await import("/app-state.js"); ui.create = false;
   ui.tab = "support"; (await import("/app-loop.js")).draw(); });
 

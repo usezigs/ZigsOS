@@ -1,4 +1,5 @@
 import { state, ui } from "./app-state.js";
+import { sculptedIcon } from "./app-icons.js";
 import { act, dialogForm, el } from "./app-dom.js";
 import { focusAfter, render } from "./app-loop.js";
 import { gkeys, mySeatSecrets, passkeyProtected, vault } from "./app-keystore.js";
@@ -17,7 +18,7 @@ import { ensureBusinessProfile, loadKnownBusinesses, planRandomId, planServiceCl
 export function openPlanUpgrade(trigger = "wallet-plan-upgrade") {
   if (!state.g) return;
   planState.upgrade = { trigger, walletId: state.g.id, name: state.g.name, n: state.g.n, t: state.g.t,
-    operationId: planRandomId(), status: "review", proof: null };
+    operationId: planRandomId(), status: "review", page: "terms", proof: null };
   ui.walletPlanKind = "business"; focusAfter("plan-upgrade-title", true); render();
   if (passkeyProtected()) void (async () => {
     await loadKnownBusinesses();
@@ -73,7 +74,7 @@ async function conversionCollection(root) {
 }
 function pendingConversionApprovals(context) {
   return el("section", { class: "business-section" }, el("h3", {}, "Approvals from existing wallet devices"),
-    el("p", { class: "small muted" }, "Other signing devices can open this wallet's upgrade review and load its pending request. A signature authorizes Business conversion only; it does not authorize a payment or change the approval rule."),
+    el("p", { class: "small muted" }, "Load a request to check its target business. Your signature approves only this conversion."),
     el("button", { class: "btn", type: "button", onclick: act(async () => {
       const snapshot = await conversionCollection(`groups/${context.walletId}/plan-conversions`), requests = [];
       for (const item of snapshot.docs) {
@@ -94,21 +95,52 @@ export function planUpgradeDialog() {
   const context = planState.upgrade, selected = planState.snapshots[planState.selectedBusiness];
   if (!context) return null;
   const admin = selected?.member.role === "admin", active = subscriptionActive(selected?.business.subscription);
-  return dialogForm({ class: "dialog wallet-plan-dialog", "aria-modal": "true", "aria-labelledby": "plan-upgrade-title" },
-    el("div", { class: "card-head" }, el("h2", { id: "plan-upgrade-title", "data-key": "plan-upgrade-title", tabindex: "-1" }, "Upgrade " + context.name),
+  const page = context.page || "terms";
+  const go = (next) => {
+    if (next === "approvals") context.approvalOrigin = page;
+    context.page = next; context.error = ""; focusAfter("plan-upgrade-title", true); render();
+  };
+  const next = (label, target, primary = false) => el("button", { class: primary ? "btn primary" : "btn",
+    type: "button", onclick: () => go(target) }, label);
+  const title = { terms: "Upgrade " + context.name, business: "Choose a business", approvals: "Approve the upgrade" }[page];
+  const atLimit = selected?.business.walletCount >= BUSINESS_WALLET_LIMIT;
+  const row = (label, value) => [el("dt", {}, label), el("dd", {}, value)];
+  return dialogForm({ class: "dialog wallet-plan-dialog plan-window", role: "dialog", "aria-modal": "true",
+    "aria-labelledby": "plan-upgrade-title", onsubmit: (event) => event.preventDefault() },
+    el("div", { class: "card-head" }, el("div", { class: "plan-window-title" }, sculptedIcon(page === "approvals" ? "approvals" : "wallet"),
+      el("h2", { id: "plan-upgrade-title", "data-key": "plan-upgrade-title", "data-first-focus": true, tabindex: "-1" }, title)),
       el("button", { class: "btn ghost sm", type: "button", onclick: closePlanUpgrade }, "Close")),
-    el("p", {}, "Business wallet · Pro plan. 1 SOL per business per month, including ten wallets and unlimited members."),
-    el("dl", { class: "kv" }, el("dt", {}, "Wallet and approval rule"), el("dd", {}, context.name + ` · ${context.t} of ${context.n}`),
-      el("dt", {}, "Fee changes"), el("dd", {}, "Swaps: 0.50% to 0.10%. New DeFi deposits and staking: 0.20% to 0%."),
-      el("dt", {}, "Wallet continuity"), el("dd", {}, "Same wallet ID, addresses, funds, history, devices, recovery, and pending approvals."),
-      el("dt", {}, "Who gains access"), el("dd", {}, "Existing collaborators keep their wallet access. The converting billing admin receives Business duties for this wallet. Other Business wallets require explicit grants.")),
-    el("p", { class: "small muted" }, "Business records you choose to submit are stored by the Zigs service and visible to authorized Business roles. Wallet signing shares remain on your devices."),
-    businessSetupSelector(),
-    pendingConversionApprovals(context),
-    el("p", { class: "small muted" }, "The existing signer quorum and a billing admin must approve. The Individual purchase receives no subscription credit. Cancellation preserves custody and ordinary wallet access; Business automation pauses after the paid period."),
-    context.error ? el("p", { class: "callout bad", role: "alert" }, context.error) : null,
-    el("div", { class: "dialog-actions" }, el("button", { class: "btn", type: "button", onclick: closePlanUpgrade }, "Back to wallet"),
-      el("button", { class: "btn primary", type: "button", disabled: !admin || !active || selected.business.walletCount >= BUSINESS_WALLET_LIMIT || context.working,
+    el("div", { class: "plan-window-body", "data-key": "upgrade-" + page },
+      page === "terms" ? [
+        el("p", { class: "plan-rate" }, "1 SOL", el("span", {}, " per business / month")),
+        el("p", {}, "Pro includes up to 10 wallets and unlimited members."),
+        el("dl", { class: "plan-terms" }, row("Approval rule", `${context.t} of ${context.n} devices`),
+          row("Swap fee", "0.50% → 0.10%"), row("New DeFi deposits and staking", "0.20% → 0%")),
+        el("details", { class: "plan-disclosure" }, el("summary", {}, "Access, cancellation and wallet continuity"),
+          el("p", {}, "Your addresses, funds, history, devices, recovery and pending approvals carry over. Existing collaborators keep their access."),
+          el("p", {}, "The billing admin gains Business duties for this wallet. Access to other wallets requires a grant. Authorized members can see submitted Business records. Signing shares stay on your devices."),
+          el("p", {}, "The Individual purchase gives no subscription credit. Cancellation pauses automation after the paid period. Custody and ordinary transfers stay available.")),
+        el("button", { type: "button", class: "btn ghost sm", onclick: () => go("approvals") }, "Review a pending device request")
+      ] : page === "business" ? passkeyProtected() ? businessSetupSelector() : [
+        el("p", {}, "Protect this browser with a passkey in Settings to create or choose a business."),
+        el("button", { type: "button", class: "btn primary", onclick: () => {
+          closePlanUpgrade(); ui.tab = "settings"; focusAfter("panel-settings", true); render();
+        } }, "Open browser settings")
+      ] : [
+        el("p", {}, context.name + ` needs its billing admin and ${context.t} of ${context.n} signing devices to approve.`),
+        selected ? el("p", { class: "small muted" }, selected.business.label + " · 1 SOL per month") : null,
+        pendingConversionApprovals(context),
+        !selected || !active || !admin || atLimit ? el("p", { class: "small muted" }, !selected
+          ? "Choose a business to start a conversion." : !admin ? "Ask a billing admin to start the conversion."
+          : atLimit ? "All 10 wallet places are in use." : "Activate Pro before starting the conversion.") : null
+      ],
+      context.error ? el("p", { class: "callout bad", role: "alert" }, context.error) : null),
+    el("div", { class: "dialog-actions" },
+      page === "terms" ? el("button", { class: "btn", type: "button", onclick: closePlanUpgrade }, "Back to wallet")
+        : next("Back", page === "business" ? "terms" : context.approvalOrigin || "business"),
+      page === "terms" ? next("Choose business", "business", true)
+        : page === "business" ? selected && passkeyProtected() ? next("Review approvals", "approvals", true) : null
+        : !selected ? null : el("button", { class: "btn primary", type: "button", disabled: !admin || !active || atLimit || context.working,
         onclick: act(async () => {
           context.working = true; context.error = "";
           try {
