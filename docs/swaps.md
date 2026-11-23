@@ -6,17 +6,15 @@ handles the cross-chain route. Zigs' threshold signatures and Zcash proofs remai
 
 ## Routes and modes
 
-The implementation contains SOL-to-ZEC and ZEC-to-SOL execution paths. ZEC, SOL, and USDC
-on Solana are supported for price previews; that does not imply USDC execution support.
+| Route | Availability |
+| --- | --- |
+| NEAR Intents | Public routing for SOL → ZEC and ZEC → SOL. Requires a mainnet wallet and enabled live routes. |
+| Confidential NEAR Intents | The privacy diagrams are available. Starting a swap is disabled pending final approval from NEAR. |
 
-| Mode | Behavior | Requirements |
-| --- | --- | --- |
-| Isolated preview | An example wallet with simulated steps. Default fixture quotes require no provider access. | Local preview server; no funded wallet. |
-| Standard mainnet | Explicit public routing for supported live execution paths. | Configured live server, wallet setup, source assets, and public-route consent. |
-| Confidential mainnet | Requests the provider's Basic confidential routing. A missing or mismatched route fails closed. | Configured provider access and live services. |
-
-Confidential mode never silently retries as Standard. Public deposits, group addresses,
-fee payers, provider visibility, and refunds remain relevant to the privacy model.
+Choose ZEC, SOL or USDC on Solana in either asset picker. Pairs involving USDC can get a
+price estimate. They cannot create a deposit or begin funding because the live wallet
+integration only supports SOL and ZEC. The wallet requires consent to public routing before
+requesting a deposit address. Existing confidential receipts remain available for tracking.
 
 ## Review before execution
 
@@ -28,16 +26,11 @@ destination estimate.
 Encrypted receipts preserve routing and deposit context for status refresh and recovery.
 A pending or uncertain source payment must be reconciled before making another deposit.
 
-## Live-price preview
+## Local verification
 
-After starting the [local preview server](development.md#preview-the-interface), open:
-
-<http://127.0.0.1:8856/__swap_preview__?scenario=hackathon>
-
-The query value is a retained harness identifier. This scenario requests real dry quotes
-while using a simulated wallet. Approvals, deposits, delivery, and recovery remain
-simulated; the harness exposes no live execution or status route. A quote depends on provider
-availability and is not evidence of a completed swap.
+Start the [isolated swap fixture](development.md#preview-the-interface) and run
+`node solspike/tools/swapflow_browser.mjs`. It exercises the same wallet interface and
+encrypted receipt storage with a synthetic provider and wallet. No funds are moved.
 
 ## Implementation map
 
@@ -47,15 +40,14 @@ availability and is not evidence of a completed swap.
 | Browser provider adapter | [near-intents-swap-provider.js](../web/near-intents-swap-provider.js) |
 | Quote authentication | [near-quote-signature.js](../web/near-quote-signature.js) |
 | Route policy | [near-swap-policy.js](../web/near-swap-policy.js) |
-| Quote and execution state | [swap-preview-model.js](../web/swap-preview-model.js) |
-| Wallet interface | [app-swap-preview.js](../web/app-swap-preview.js) |
+| Quote and execution state | [swap-model.js](../web/swap-model.js) |
+| Wallet interface | [app-swap.js](../web/app-swap.js) |
 | Zcash funding | [app-swap-zec.js](../web/app-swap-zec.js) |
 | Solana funding | [app-swap-sol.js](../web/app-swap-sol.js), [sol/swap.js](../web/sol/swap.js) |
 | Receipts and recovery | [swap-records.js](../web/swap-records.js), [swap-recovery.js](../web/swap-recovery.js) |
 
 Live routes require `NEAR_LIVE=1` and the relevant wallet/service configuration.
-Confidential execution additionally requires provider access. The checked-in settings
-do not establish what a hosted deployment enables.
+The checked-in settings do not establish what a hosted deployment enables.
 
 ## Verification status
 

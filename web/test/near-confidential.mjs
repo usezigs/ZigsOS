@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { nearSwap, nearSwapSolGroup, nearSwapZec, nearStatus } from '../../cf/src/near.js';
 import { NearIntentsSwapProvider } from '../near-intents-swap-provider.js';
-import { swapPrivacyProblem } from '../swap-preview-model.js';
+import { swapPrivacyProblem } from '../swap-model.js';
 import { readSwapRecord } from '../swap-records.js';
 import { poolSwapMark, poolSwapProblem } from '../sol/swap.js';
 import { intentHex } from '../sol/intent.js';

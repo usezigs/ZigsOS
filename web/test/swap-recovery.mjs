@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import * as Z from '../pkg/zigs_engine.js';
 import { newRoom } from '../chat.js';
 import { createSwapRecovery, readSwapRecovery, swapRecoveryRecord, swapRecoveryText } from '../swap-recovery.js';
-import { SwapPreviewModel } from '../swap-preview-model.js';
+import { SwapModel } from '../swap-model.js';
 
 Z.initSync({ module: readFileSync(new URL('../pkg/zigs_engine_bg.wasm', import.meta.url)) });
 const swap = { amountIn: '17500000', amountOut: '133000', minAmountOut: '131670',
@@ -54,7 +54,7 @@ const provider = { openSwap: () => { opens++; throw Error('recovery must never o
 const match = { from: 'sol', to: 'zec', amountIn: swap.amountIn, amountOut: swap.amountOut,
   recipient: swap.recipient, refundTo: swap.refundTo, deadline: swap.deadline, plain: true };
 response = { status: 'PENDING_DEPOSIT', swap: { ...match, recipient: 'wrong-recipient' } };
-const model = new SwapPreviewModel(provider, () => {}, clock);
+const model = new SwapModel(provider, () => {}, clock);
 assert.equal(model.restoreSwap(record), true);
 assert.equal(model.value.live.verified, false, 'no cached address is trusted before a fresh status response');
 await settle();

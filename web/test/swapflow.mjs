@@ -5,7 +5,7 @@ import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { nearBase58, nearSignedPayload, signedSwapMatches,
    verifyNearQuote } from '../near-quote-signature.js';
 import { NearIntentsSwapProvider } from '../near-intents-swap-provider.js';
-import { MockSwapProvider, SWAP_ASSETS, SwapPreviewModel } from '../swap-preview-model.js';
+import { MockSwapProvider, SWAP_ASSETS, SwapModel } from '../swap-model.js';
 import { readSwapRecord, swapRecordOf } from '../swap-records.js';
 import { base58 } from '../sol/docs.js';
 import { intentHex } from '../sol/intent.js';
@@ -106,7 +106,7 @@ const mock = new MockSwapProvider();
 mock.openSwap = async () => response;
 mock.swapStatus = async () => ({ status: 'PENDING_DEPOSIT', originTxs: [], destinationTxs: [] });
 let saved;
-const model = new SwapPreviewModel(mock, () => {}, fakeClock);
+const model = new SwapModel(mock, () => {}, fakeClock);
 await model.chooseExecution('basic');
 model.journal = { save: async (r) => { saved = structuredClone(r); } };
 await model.update({ from: sol.id, to: zec.id, amount: '0.0175' }); model.review();
@@ -119,7 +119,7 @@ model.value.live.proposal = { busy: true, attempted: true };
 await model.keepSwap(model.value.live);
 assert.deepEqual(saved.proposal, { attempted: true },
    'an interrupted proposal remains reserved after reload');
-const resumed = new SwapPreviewModel(mock, () => {}, fakeClock);
+const resumed = new SwapModel(mock, () => {}, fakeClock);
 assert.equal(resumed.restoreSwap(saved), true);
 assert.equal(resumed.value.live.swap.depositAddress, deposit);
 assert.equal(resumed.value.live.proposal.attempted, true);
@@ -128,7 +128,7 @@ assert.equal(readSwapRecord({ ...saved, swap: { ...saved.swap,
    minAmountOut: '999999999' } }), null);
 assert.equal('confirmed' in swapRecordOf(resumed.value.live), false,
    'saved metadata cannot establish wallet receipt');
-const blocked = new SwapPreviewModel(mock, () => {}, fakeClock);
+const blocked = new SwapModel(mock, () => {}, fakeClock);
 await blocked.chooseExecution('basic');
 blocked.journal = { save: async () => { throw new Error('Quota exceeded'); } };
 await blocked.update({ from: sol.id, to: zec.id, amount: '0.0175' }); blocked.review();

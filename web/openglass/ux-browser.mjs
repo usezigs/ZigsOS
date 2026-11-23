@@ -38,7 +38,7 @@ try {
         } else root.append(el("h1", {}, "Recovery"), backups.restoreProgressNote());
         backups.restoreWatch.clear();
       } else if (scene === "swap-history") {
-        const { createSwapPreview } = await import("/app-swap-preview.js");
+        const { createSwap } = await import("/app-swap.js");
         const records = [];
         let active = { version: 1, from: "sol", group: false, wallet: "Synthetic wallet",
           swap: { amountIn: "17500000", amountOut: "133000", minAmountOut: "131670",
@@ -52,7 +52,7 @@ try {
           async swapStatus() { globalThis.__uxReads++; return { status: "FAILED", originTxs: ["source-tx"],
             destinationTxs: [], swap: route }; } };
         const clock = { now: () => 1_800_000_000_000, set: () => 0, clear() {} };
-        globalThis.__uxSwap = createSwapPreview({ id: state.gid, live: true, name: "Synthetic wallet", recovery }, provider, clock);
+        globalThis.__uxSwap = createSwap({ id: state.gid, live: true, name: "Synthetic wallet", recovery }, provider, clock);
         root.append(globalThis.__uxSwap.element);
       } else {
         const { payCards } = await import("/sol/payview.js");

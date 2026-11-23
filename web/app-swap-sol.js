@@ -7,7 +7,7 @@ import { addrHidden, chain, netName } from "./app-chain.js";
 import { plainSol, sol, solLoad, solMode } from "./app-sol.js";
 import { state } from "./app-state.js";
 import { plainSolAddress } from "./app-swap-zec.js";
-import { SWAP_ASSETS, swapDecimal } from "./swap-preview-model.js";
+import { SWAP_ASSETS, swapDecimal } from "./swap-model.js";
 import { nearExecutionMode, nearRouteLabel } from "./near-swap-policy.js";
 
 const NO_SOL = "The Solana address of this wallet shows after its Solana key setup ends. Open the "

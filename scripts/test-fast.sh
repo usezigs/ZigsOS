@@ -16,7 +16,7 @@ FAST="wallet-upgrade private-wallet file-setup tor-transport optional-passkey de
   sol-config sol-receive sol-errors sol-sdk sol-addsol sol-pool-mainnet guided-create
   messaging-presentation messaging-cost-review messaging-account-view premium-motion homepage-motion
   outcome-seal passkey-setup wallet-description guided-setup local-devices
-  recipients swap-preview swap-recovery swapflow near-confidential hackathon-swap
+  recipients swap swap-recovery swapflow near-confidential hackathon-swap
   payees vault lwd zns near-quote wallet-plan-model business-client payment-request-model plan-creation native-plan-proposals
   requests shim shim-status
   signed util account qr

@@ -1,11 +1,11 @@
 // Explicit execution policies shared by the server, quote consumer and approving devices.
 // Basic is NEAR's documented confidential mode. Public must be chosen explicitly; it is never
-// a fallback for missing confidential access. Preview cannot create a deposit or payment.
+// a fallback for missing confidential access.
 export const NEAR_REQUIRED_CONFIDENTIALITY = 'basic';
 export const nearExecutionMode = (value) => ['public', 'basic'].includes(value);
 export const nearRouteLabel = (mode) => mode === 'public'
-  ? 'Standard mainnet · public route' : mode === 'basic'
-    ? 'Confidential mainnet · Basic' : 'Preview or unsupported route';
+  ? 'NEAR Intents · public route' : mode === 'basic'
+    ? 'Confidential NEAR Intents · Basic' : 'Unsupported route';
 
 // Missing mode identifies a legacy public route. Unknown future modes fail closed.
 export function nearConfidentiality(value) {

@@ -2,7 +2,7 @@
 // prices: no funds move. /near/swap opens a live swap from SOL to ZEC with a deposit address,
 // /near/swap-sol-group one that the plain Solana wallet pays, /near/swap-zec one from ZEC to SOL,
 // and /near/status gives the state. The page never calls NEAR Intents itself.
-import { SWAP_ASSETS } from './swap-preview-model.js';
+import { SWAP_ASSETS } from './swap-model.js';
 import { authenticateNearSwap } from './near-quote-signature.js';
 import { NEAR_REQUIRED_CONFIDENTIALITY, NEAR_CONFIDENTIAL_UNAVAILABLE,
   NEAR_ROUTING_UNAVAILABLE, nearConfidentiality, nearExecutionMode } from './near-swap-policy.js';

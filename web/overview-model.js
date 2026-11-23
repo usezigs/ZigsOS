@@ -1,7 +1,7 @@
 // The words and numbers of the Overview: the asset rows and the pending shortcut. Display only:
 // nothing here approves, signs or sends. An amount that is not known shows as unknown, never as
 // zero, except for the explicitly labelled presentation-only USD placeholder of a testnet wallet.
-import { SWAP_ASSETS } from "./swap-preview-model.js";
+import { SWAP_ASSETS } from "./swap-model.js";
 
 const usd = new Intl.NumberFormat("en-US", {
   style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2,

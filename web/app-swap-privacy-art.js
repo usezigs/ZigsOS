@@ -15,13 +15,13 @@ function sourceArt(route) {
   const sheet = el('div', { class: 'privacy-film-note privacy-film-note-front' },
     el('div', { class: 'privacy-film-note-title' }, interfaceIcon(privateSource ? 'lock' : 'unshield'),
       word(privateSource ? 'Private notes' : 'Public balance')),
-    line('Owner', privateSource ? '••••••' : 'Visible'),
-    line('Value', privateSource ? '••••••' : 'Visible'));
+    line(privateSource ? 'Note owner' : 'Account', privateSource ? 'Hidden' : 'Public'),
+    line('Amount', privateSource ? 'Hidden' : 'Public'));
   return scene('source', el('div', { class: 'privacy-film-notes' },
     el('div', { class: 'privacy-film-note privacy-film-note-back' }),
     el('div', { class: 'privacy-film-note privacy-film-note-middle' }), sheet),
   coin(route.from, 'privacy-film-source-coin'),
-  foot(privateSource ? 'Private notes · wallet approvals apply' : 'A public source balance'));
+  foot(privateSource ? 'Visibility before the public deposit' : 'Visible on Solana'));
 }
 
 function depositArt(route) {
@@ -55,7 +55,7 @@ function providerArt(route) {
     el('div', { class: 'privacy-film-addresses' }, ['Deposit', 'Payout', 'Refund'].map((name) =>
       el('div', { class: 'privacy-film-address' }, interfaceIcon(name === 'Deposit' ? 'send' : name === 'Payout' ? 'receive' : 'restore'), word(name)))),
     el('div', { class: 'privacy-film-provider' }, word('NEAR'),
-      word(route.execution === 'basic' ? 'Basic route' : 'Standard route')),
+      word(route.execution === 'basic' ? 'Basic · pending' : 'Public route')),
     foot('The provider can connect all three'));
 }
 
@@ -65,8 +65,8 @@ function destinationArt(route) {
     el('div', { class: 'privacy-film-receipt', 'data-shielded': String(shielded) },
       el('div', { class: 'privacy-film-note-title' }, coin(route.to),
         word(shielded ? 'Shielded destination' : 'Public destination')),
-      line('Recipient', shielded ? '••••••' : 'Visible'),
-      line('Amount', shielded ? '••••••' : 'Visible'),
+      line('Recipient', shielded ? 'Shielded' : 'Public'),
+      line('Amount', shielded ? 'Shielded' : 'Public'),
       el('div', { class: 'privacy-film-seal' }, interfaceIcon(shielded ? 'lock' : 'unshield'))),
     foot(shielded ? 'Hidden on Zcash · still known to NEAR' : 'Public on Solana · known to NEAR'));
 }

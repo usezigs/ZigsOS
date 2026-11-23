@@ -188,7 +188,7 @@ so the route asks for a deadline of 6 hours.
 - `web/test/near-quote.mjs`: the new route asks for a swap from SOL with a 6-hour deadline,
   refuses less than 4 hours left, takes the same echo checks, and is off without `NEAR_LIVE`.
   `/near/swap` still sends 30 minutes.
-- `web/test/swap-preview.mjs`: the provider path, the choice in the review, the refund address of
+- `web/test/swap.mjs`: the provider path, the choice in the review, the refund address of
   the group, the proposal of the exact lamports with the `swap` field, the state of the proposal,
   and the check of the approving device.
 - `web/test/sol-plain-*.mjs`: the signed `swap` field, the title, the refusal of a bad field, the

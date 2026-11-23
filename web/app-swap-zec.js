@@ -17,7 +17,7 @@ import { groupTaddress } from "./app-taddress.js";
 import { payeeRows } from "./requests.js";
 import { expiryAt } from "./app-payments.js";
 import { openSession } from "./app-groups.js";
-import { SWAP_ASSETS, swapDecimal } from "./swap-preview-model.js";
+import { SWAP_ASSETS, swapDecimal } from "./swap-model.js";
 
 /** No device approves or sends a swap payment in this time before the deadline of its deposit. */
 export const SWAP_MARGIN_MS = 30 * 60_000;

@@ -39,7 +39,7 @@ import { focusAfter, once, render } from "./app-loop.js";
 import { currentSection, moveWord, solStays, walletShown } from "./app-wallet.js";
 import { icon, sculptedIcon } from "./app-icons.js";
 import { endSend } from "./app-send.js";
-import { createSwapPreview } from "./app-swap-preview.js";
+import { createSwap } from "./app-swap.js";
 import { createSwapRecovery } from "./swap-recovery.js";
 import { shieldedSwapReceipt, solSwapSource, swapPayout } from "./app-swap-sol.js";
 import { swapJournal } from "./app-swap-store.js";
@@ -576,7 +576,7 @@ export function recoveryWorkspace() {
 // The Worker marks the page when it runs the live swaps between SOL and ZEC (NEAR_LIVE in
 // cf/src/index.js).
 const nearLive = () => document.documentElement?.dataset?.nearLive === "1";
-let swapPreview;
+let swapView;
 export function swapWorkspace() {
   const walletId = state.g?.id, feePlan = plansFeatureEnabled() && state.g ? effectiveWalletPlan(state.g) : null;
   const planQuote = feePlan && document.documentElement.dataset.planSwaps === "1"
@@ -591,9 +591,9 @@ export function swapWorkspace() {
     networks: state.g && state.g.network === "mainnet" ? 'Zcash ' + netOf(state.g).label
       : 'Zcash Testnet · Solana Devnet',
     threshold: state.g ? state.g.t + " of " + state.g.n + " device approvals per payment." : "" };
-  swapPreview ??= createSwapPreview(context);
-  swapPreview.setContext(context);
-  return swapPreview.element;
+  swapView ??= createSwap(context);
+  swapView.setContext(context);
+  return swapView.element;
 }
 
 // The existing account, passkey and restore controls stay outside conversation screens.

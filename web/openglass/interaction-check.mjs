@@ -126,8 +126,8 @@ try {
   check(await page.evaluate(() => globalThis.__auditClicks === 1), "Theme updates keep exactly one native listener per library button");
 
   await page.evaluate(async () => {
-    const { createSwapPreview } = await import("/app-swap-preview.js"), { MockSwapProvider } = await import("/swap-preview-model.js");
-    const swap = createSwapPreview({ demo: true, name: "Example wallet" }, new MockSwapProvider());
+    const { createSwap } = await import("/app-swap.js"), { MockSwapProvider } = await import("/swap-model.js");
+    const swap = createSwap({ demo: true, name: "Example wallet" }, new MockSwapProvider());
     globalThis.__messagingView = () => swap.element;
     document.getElementById("app").replaceChildren(swap.element); globalThis.zigsGlass.flush();
   });

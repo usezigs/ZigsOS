@@ -57,7 +57,7 @@ JS=(solspike/harness/*.mjs solspike/tools/*.mjs solspike/build.mjs solspike/vend
   web/sol/proposal-history.js web/test/proposal-history.mjs
   web/wallet-identity.js web/wallet-avatar-svg.js
   cf/src/gate.js cf/test/gate.mjs cf/src/near.js web/near-intents-swap-provider.js
-  web/swap-preview-model.js web/swap-recovery.js web/test/near-quote.mjs)
+  web/swap-model.js web/swap-recovery.js web/test/near-quote.mjs)
 JS+=(web/sol/swap.js web/sol/swap-source.js web/swap-records.js web/near-quote-signature.js
   web/near-swap-policy.js
   web/test/swapflow.mjs web/test/sol-swap-proposal.mjs web/test/near-confidential.mjs

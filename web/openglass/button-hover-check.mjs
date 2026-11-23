@@ -160,8 +160,8 @@ try {
     "Detached cached views release their animation state");
 
   await page.evaluate(async () => {
-    const { createSwapPreview } = await import("/app-swap-preview.js"), { MockSwapProvider } = await import("/swap-preview-model.js");
-    document.getElementById("app").replaceChildren(createSwapPreview({ demo: true }, new MockSwapProvider()).element);
+    const { createSwap } = await import("/app-swap.js"), { MockSwapProvider } = await import("/swap-model.js");
+    document.getElementById("app").replaceChildren(createSwap({ demo: true }, new MockSwapProvider()).element);
     globalThis.zigsGlass.flush();
   });
   await page.getByRole("button", { name: "Choose asset to pay", exact: true }).click();
@@ -171,8 +171,8 @@ try {
   check(await page.locator(".button-hover-light").count() === 0, "Dialog keyboard dismissal leaves no cursor layers behind");
 
   await page.evaluate(async () => {
-    const { createSwapPreview } = await import("/app-swap-preview.js"), { MockSwapProvider } = await import("/swap-preview-model.js");
-    document.getElementById("app").replaceChildren(createSwapPreview({ live: true, network: "mainnet",
+    const { createSwap } = await import("/app-swap.js"), { MockSwapProvider } = await import("/swap-model.js");
+    document.getElementById("app").replaceChildren(createSwap({ live: true, network: "mainnet",
       preferredFrom: "sol" }, new MockSwapProvider()).element);
     globalThis.zigsGlass.flush();
   });

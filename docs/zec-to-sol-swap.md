@@ -474,7 +474,7 @@ Plain tests only. No mutation tests.
   - A second payment to an approved deposit address is refused.
 - **Worker (`web/test/near-quote.mjs`):** the request shape of the new route, the echo checks, the
   `t1` check, the status route with a `t1` address, and that the SOL to ZEC route is unchanged.
-- **Page (`web/test/swap-preview.mjs`):** the ZEC to SOL route shows only with a ready plain
+- **Page (`web/test/swap.mjs`):** the ZEC to SOL route shows only with a ready plain
   Solana wallet. The texts and the states.
 - **Suite:** `sh scripts/test-fast.sh` and `bash solspike/lint.sh`. Record the baseline after the
   last code commit.

@@ -17,7 +17,7 @@ function sourceStage(route) {
     'The shielded sender, note amounts and balance are hidden on Zcash.',
     'The swap will create a public deposit. Its amount and timing can still be correlated.');
   if (!route.privateSource) return publicSource(route.from.toUpperCase());
-  return stage('private', 'SOL starts in the private pool',
+  return stage('private', 'Private SOL notes',
     'The wallet spends private pool notes, with its usual device approvals.',
     'Note ownership and spending are protected inside the pool.',
     'Group accounts and device fee addresses can still be linkable. This is an experimental pool.');
@@ -28,7 +28,7 @@ function depositStage(route) {
     'The swap accepts ZEC at a transparent deposit address. This output is public.',
     'The spent notes and shielded change remain hidden.',
     'The deposit address, ZEC amount and transaction time are public on Zcash.');
-  return stage('public', 'The SOL deposit is public',
+  return stage('public', 'The ' + route.from.toUpperCase() + ' deposit is public',
     route.privateSource ? 'SOL leaves the private pool and goes to the provider’s deposit address.'
       : 'The source wallet sends to the provider’s deposit address on Solana.',
     route.privateSource ? 'Private pool note ownership stays hidden; the withdrawal itself is public.'
@@ -37,13 +37,15 @@ function depositStage(route) {
 }
 
 function providerStage(route) {
-  const basic = route.execution === 'basic';
-  return stage('provider', 'NEAR can connect the route',
-    'NEAR receives the amount, deposit, payout and refund addresses. It can link both sides.',
-    basic ? 'Basic requests confidential routing and requires provider access. It never falls back.'
-      : 'Standard routing requests no confidential route protection.',
-    'NEAR sees the route. Zigs’ status lookup can also expose route addresses to app users '
-      + 'who know the deposit address.');
+  const visibility = 'NEAR can link the route. Zigs’ status lookup can also expose route addresses to app users who know the deposit address.';
+  return route.execution === 'basic'
+    ? stage('provider', 'Confidential routing is pending',
+      'The planned Basic route would request confidential routing inside NEAR Intents.',
+      'Basic would add protection inside the provider route. The deposit and public payouts would stay visible on chain.',
+      visibility)
+    : stage('provider', 'NEAR can connect the route',
+      'NEAR receives the amount, deposit, payout and refund addresses. It can link both sides.',
+      'This route uses public routing through NEAR Intents.', visibility);
 }
 
 function destinationStage(route) {
@@ -57,7 +59,7 @@ function destinationStage(route) {
     'The receiving address, amount and time are public on Solana. NEAR knows the destination.');
 }
 
-const badges = { private: 'Protected on chain', public: 'Public on chain',
+const badges = { private: 'Shielded data', public: 'Public on chain',
   provider: 'Visible to NEAR' };
 const labels = ['Source', 'Deposit', 'NEAR', 'Receive'];
 const field = (title, words) => el('div', {}, el('dt', {}, title), el('dd', {}, words));
@@ -66,7 +68,7 @@ function chapterSummary(route, index) {
   const source = route.from === 'zec'
     ? 'ZEC starts shielded. The public deposit’s amount and timing can still link activity.'
     : route.privateSource
-      ? 'The private pool is experimental. Wallet approvals apply; group and fee addresses can still be linked.'
+      ? 'Note ownership and amounts are hidden. Group and fee addresses can still be linked. The pool is experimental.'
       : 'The source address, balance and transaction history are public on Solana.';
   const deposit = route.from === 'zec'
     ? 'The deposit address, amount and time are public. Spent notes and shielded change stay hidden.'
@@ -75,9 +77,11 @@ function chapterSummary(route, index) {
       : 'The address, amount, time and fee payer are public. The source and deposit can be linked.';
   const destination = route.to === 'zec'
     ? 'Zcash hides the recipient and amount. NEAR still knows both; funded Zigs delivery is unverified.'
-    : 'The receiving address, amount and time are public. This payout does not enter the private SOL pool.';
+    : 'The receiving address, amount and time are public. This payout goes to a public Solana balance.';
   return [source, deposit,
-    'NEAR links the deposit, payout and refund addresses. Status lookups can also reveal route addresses.',
+    route.execution === 'basic'
+      ? 'Basic would protect routing within NEAR Intents. NEAR would still see the deposit, payout and refund details.'
+      : 'NEAR links the deposit, payout and refund addresses. Status lookups can also reveal route addresses.',
     destination][index];
 }
 
@@ -104,8 +108,8 @@ export function createSwapPrivacyExplainer() {
     el('button', { type: 'button', class: 'swap-close', onclick: closeDetails, 'data-interface-control': '',
       'aria-label': 'Close privacy details' }, interfaceIcon('close'))),
   el('div', { class: 'swap-modal-content' }, stageDescription, stageFacts, boundary,
-    paragraph('Price previews send the pair, amount and slippage through Zigs with public sample '
-      + 'addresses. Real execution sends the wallet’s payout and refund addresses too. '
+    paragraph('Price estimates send the pair, amount and slippage through Zigs with public sample '
+      + 'addresses. Requesting a deposit address sends the wallet’s payout and refund addresses too. '
       + 'The Zigs server sees the requesting device’s IP address.'), refund,
     paragraph('For real swaps, recovery receipts are encrypted in this browser. They help resume '
       + 'tracking; a receipt alone cannot prove that the payout reached the wallet.')));
@@ -177,12 +181,12 @@ export function createSwapPrivacyExplainer() {
     steps = [sourceStage(route), depositStage(route), providerStage(route),
       destinationStage(route)];
     film.route(route);
-    caption.textContent = route.execution === 'preview'
-      ? 'Illustration only · no funds move'
-      : 'Illustration · not live transaction progress';
+    caption.textContent = route.execution === 'basic'
+      ? 'Planned route · swapping is unavailable'
+      : 'How visibility changes along the route';
     boundary.textContent = route.to === 'zec'
       ? 'The public deposit and provider visibility remain. Shielded delivery still needs a funded test.'
-      : 'The deposit and SOL payout are public. This route does not deliver private SOL.';
+      : 'The deposit and ' + route.to.toUpperCase() + ' payout are public on their respective chains.';
     refund.textContent = refundVisibility(route);
     player.reset();
   } };
@@ -193,6 +197,6 @@ function refundVisibility(route) {
     + 'Its amount and receiving address are public until the wallet shields it again.';
   if (route.privateSource) return 'A SOL refund returns to the proposing device’s public fee '
     + 'address. That device alone controls it until it adds the SOL back to the private pool.';
-  return 'A SOL refund returns to the public Solana refund address chosen in the review. '
+  return 'A ' + route.from.toUpperCase() + ' refund returns to the public Solana address shown in review. '
     + 'It does not become private automatically.';
 }

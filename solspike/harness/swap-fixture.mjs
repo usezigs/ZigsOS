@@ -1,48 +1,17 @@
 // Loaded only by the loopback development server, never by web/app.js.
-import { renderSide, swapWorkspace } from '/app-shell.js';
-import { createSwapPreview } from '/app-swap-preview.js';
-import { MockSwapProvider } from '/swap-preview-model.js';
-import { NearIntentsSwapProvider } from '/near-intents-swap-provider.js';
+import { renderSide } from '/app-shell.js';
+import { createSwap } from '/app-swap.js';
+import { MockSwapProvider } from '/swap-model.js';
 import { ui } from '/app-state.js';
 
 ui.tab = 'swap'; renderSide();
 const params = new URLSearchParams(location.search);
-const scenario = params.get('scenario');
-if (['dark', 'light'].includes(params.get('theme'))) document.documentElement.dataset.theme =
-  params.get('theme');
-const fixture = scenario === 'error' ? { fail: true } : scenario === 'unsupported' ? {
-  unsupported: true }
-  : scenario === 'balance' ? { balanceAtomic: '10000000' }
-    : scenario === 'stale-balance' ? { staleBalance: true } : {};
-if (scenario === 'hackathon') {
-  const preview = createSwapPreview({ id: 'hackathon-example', name: 'Example wallet · simulated',
-    network: 'mainnet', networks: 'Mainnet prices · simulated wallet', preferredFrom: 'sol',
-    threshold: 'Example: 2 of 3 devices', live: false, simulated: true,
-    solGroup: { mode: 'private', refundTo: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
-      balanceAtomic: '250000000', ready: () => 'Simulated wallet · no funds' } },
-  new NearIntentsSwapProvider());
-  document.getElementById('app').replaceChildren(preview.element);
-  window.swapFixture = preview;
-} else if (['private', 'plain', 'standard', 'privacy', 'testnet', 'quotes', 'save-error']
-  .includes(scenario)) {
-  await mountSwapflow(scenario);
-} else if (scenario === 'before') {
-  const before = await import('/__swap_before__.js');
-  document.getElementById('app').replaceChildren(before.swapWorkspace());
-} else {
-  // Context is explicitly synthetic. No real wallet, secrets or engine are booted.
-  const preview = createSwapPreview({ demo: true, name: 'Example wallet · fixture',
-    threshold: '2 of 3 device approvals per payment.' },
-    new MockSwapProvider(fixture));
-  document.getElementById('app').replaceChildren(preview.element);
-  window.swapFixture = preview;
-  window.swapProductionView = swapWorkspace;
+const scenario = params.get('scenario') || 'private';
+if (['dark', 'light'].includes(params.get('theme'))) {
+  document.documentElement.dataset.theme = params.get('theme');
 }
-document.getElementById('engine-text').textContent = scenario === 'hackathon'
-  ? 'Live quotes · simulated wallet · no funds'
-  : 'Isolated UI fixture · engine not started';
-if (scenario === 'hackathon') document.querySelector('.side-empty').textContent =
-  'Example wallet only · no wallet connected';
+await mountSwapflow(scenario);
+document.getElementById('engine-text').textContent = 'Isolated swap fixture · synthetic wallet';
 // Importing the shared widgets also imports the app render loop. A background focus redraw
 // must not replace this isolated fixture with the unbooted app's loading screen.
 document.getElementById('app').replaceChildren = () => {};
@@ -62,10 +31,14 @@ async function mountSwapflow(scenario) {
   const sol = '7DYCAhqwQSKqqL1h8V1XmY1BTcMWxrASQYKNMy87jeg3';
   const ua = 'u1' + 'q'.repeat(105);
   const proposalKey = 'swapflow-proposal:' + gid;
-  let status = 'PENDING_DEPOSIT', routing = null, receipt = null,
-     proposed = JSON.parse(sessionStorage.getItem(proposalKey) || 'null'), preview;
-  const provider = new MockSwapProvider();
+  const requests = [];
+  let zecProposals = 0;
+  const statusKey = 'swapflow-status:' + gid;
+  let status = sessionStorage.getItem(statusKey) || 'PENDING_DEPOSIT', routing = null, receipt = null,
+     proposed = JSON.parse(sessionStorage.getItem(proposalKey) || 'null'), view;
+  const provider = new MockSwapProvider({ fail: scenario === 'error' });
   provider.openSwap = async (ask) => {
+    requests.push(ask);
     routing = ask.confidentiality;
     const asset = ask.from === 'sol';
     return { confidentiality: routing, amountIn: ask.amountAtomic,
@@ -77,7 +50,7 @@ async function mountSwapflow(scenario) {
          signature: 'synthetic-not-a-provider-signature' };
   };
   provider.swapStatus = async () => ({ status, swap: {
-    confidentiality: routing ?? preview?.model.value.live?.swap.confidentiality ?? 'basic' },
+    confidentiality: routing ?? view?.model.value.live?.swap.confidentiality ?? 'public' },
     originTxs: proposed ? ['ab'.repeat(32)] : [],
     destinationTxs: status === 'SUCCESS' ? ['cd'.repeat(32)] : [],
     ...(status === 'REFUNDED' ? { refundedAmount: '99500000',
@@ -91,7 +64,7 @@ async function mountSwapflow(scenario) {
     journal: scenario === 'save-error' ? { load: async () => [], save: async () => {
        throw Error('Synthetic quota failure'); } } : swapJournal,
     receipt: () => receipt,
-    zec: { recipient: sol, refundTo: 't1' + 'a'.repeat(33), pay: () => {} },
+    zec: { recipient: sol, refundTo: 't1' + 'a'.repeat(33), pay: () => { zecProposals++; } },
     solGroup: { mode: scenario === 'plain' ? 'plain' : 'private', refundTo: sol,
       refundLabel: 'Public fee address of device 1', balanceAtomic: '250000000',
       ready: () => null,
@@ -100,10 +73,15 @@ async function mountSwapflow(scenario) {
            JSON.stringify(proposed)); return proposed.id; },
       proposal: (id) => proposed?.id === id ? proposed : null,
       proposalForDeposit: (address) => proposed?.deposit === address ? proposed : null } };
-  preview = createSwapPreview(context, provider);
-  document.getElementById('app').replaceChildren(preview.element);
-  window.swapFixture = { ...preview, context,
-    async status(next) { status = next; await preview.model.readSwap(preview.model.value.live); },
-    async routing(next) { routing = next; await preview.model.readSwap(preview.model.value.live); },
-    receipt(next) { receipt = next; preview.setContext(context); } };
+  view = createSwap(context, provider);
+  document.getElementById('app').replaceChildren(view.element);
+  window.swapFixture = { ...view, context, requests,
+    get zecProposals() { return zecProposals; },
+    async status(next) {
+      status = next;
+      sessionStorage.setItem(statusKey, next);
+      await view.model.readSwap(view.model.value.live);
+    },
+    async routing(next) { routing = next; await view.model.readSwap(view.model.value.live); },
+    receipt(next) { receipt = next; view.setContext(context); } };
 }

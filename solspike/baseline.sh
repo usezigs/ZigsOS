@@ -85,7 +85,7 @@ TESTS=(device-backup wallet-upgrade private-wallet file-setup tor-transport
   homepage-motion local-devices
   outcome-seal passkey-setup optional-passkey guided-create wallet-description
   backup-check guided-setup
-  recipients swap-preview swap-recovery swapflow near-confidential hackathon-swap sol-swap-proposal
+  recipients swap swap-recovery swapflow near-confidential hackathon-swap sol-swap-proposal
   chat signed app
   requests account personal payees
   vault util qr shim shim-status

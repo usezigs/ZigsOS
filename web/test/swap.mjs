@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { MockSwapProvider, SwapPreviewModel, SWAP_ASSETS, SWAP_DEMO_STEPS, SWAP_QUOTE_TTL_MS,
+import { MockSwapProvider, SwapModel, SWAP_ASSETS, SWAP_QUOTE_TTL_MS,
   SWAP_GROUP_STATUS_MS, SWAP_STATUS_MAX_MS, SWAP_STATUS_MS, SWAP_TYPING_MS, swapAtomic,
   swapDecimal, swapRate,
-  swapSolAddress, swapTime, swapUsd } from '../swap-preview-model.js';
+  swapSolAddress, swapTime, swapUsd } from '../swap-model.js';
 import { readFileSync } from 'node:fs';
 import { NearIntentsSwapProvider, NearQuoteError } from '../near-intents-swap-provider.js';
 import { loadRig, sleep, storage } from './sol-rig.mjs';
@@ -39,7 +39,7 @@ assert.deepEqual([swapTime(17), swapTime(135), swapTime(452), swapTime(undefined
   ['about 17 seconds', 'about 2 minutes', 'about 8 minutes', '—']);
 
 // ── The model with the demo provider ──
-const phases = [], model = new SwapPreviewModel(undefined, (s) => phases.push(s.phase));
+const phases = [], model = new SwapModel(undefined, (s) => phases.push(s.phase));
 assert.equal(model.value.phase, 'IDLE');
 assert.equal(model.review(), false);
 await model.update({ amount: '1.25' });
@@ -49,12 +49,7 @@ assert.equal(swapDecimal(model.value.quote.amountOut, sol), '0.625');
 assert.equal(swapDecimal(model.value.quote.minAmountOut, sol), '0.621875');
 assert.equal(model.review(), true);
 model.cancelReview(); assert.equal(model.value.phase, 'REVIEW_CANCELLED');
-model.resume(); model.review(); model.simulate();
-assert.equal(model.value.step, 0); // No timer advances signing or network stages.
-model.exitSimulation(); assert.equal(model.value.phase, 'QUOTE_READY');
-model.review(); model.simulate();
-for (const _ of SWAP_DEMO_STEPS) model.advance();
-assert.equal(model.value.phase, 'DEMO_COMPLETE');
+model.resume(); assert.equal(model.value.phase, 'QUOTE_READY');
 await model.reverse(); assert.equal(model.value.from, sol.id); assert.equal(model.value.to, zec.id);
 model.review(); await model.update({ amount: '2' });
 assert.equal(model.value.phase, 'QUOTE_READY');
@@ -62,25 +57,22 @@ await model.update({ to: sol.id }); assert.equal(model.value.quote, null);
 assert.match(model.value.error, /different/);
 await model.update({ to: zec.id, amount: '0' }); assert.match(model.value.error, /greater than zero/);
 await model.update({ amount: '2' });
-model.chooseDestination('');
-assert.deepEqual([model.value.phase, model.value.error], ['QUOTE_READY', ''],
-  'a destination asks for no new quote');
-assert.equal(model.review(), true, 'no destination does not block a quote or its review');
+assert.equal(model.review(), true);
 assert.equal(model.review(), false, 'an open review does not open again');
-model.cancelReview(); model.resume(); model.chooseDestination('example'); model.stale();
+model.cancelReview(); model.resume(); model.stale();
 assert.equal(model.value.phase, 'QUOTE_STALE'); assert.equal(model.review(), false);
 for (const [fixture, expected] of [[{ fail: true }, /unavailable/], [{ unsupported: true }, /no route/],
   [{ balanceAtomic: '1' }, /Insufficient fixture balance/], [{ staleBalance: true }, /out of date/]]) {
-  const fixtureModel = new SwapPreviewModel(new MockSwapProvider(fixture));
+  const fixtureModel = new SwapModel(new MockSwapProvider(fixture));
   await fixtureModel.update({ amount: '1' });
   assert.equal(fixtureModel.value.quote, null); assert.match(fixtureModel.value.error, expected);
 }
-const tiny = new SwapPreviewModel();
+const tiny = new SwapModel();
 await tiny.update({ from: sol.id, to: zec.id, amount: '0.000000001' });
 assert.match(tiny.value.error, /too small/);
 // A slower old quote may never overwrite a changed input or reopen review.
 const waits = [], provider = new MockSwapProvider();
-const delayed = new SwapPreviewModel({ previewQuote: (input) => new Promise((resolve) =>
+const delayed = new SwapModel({ previewQuote: (input) => new Promise((resolve) =>
   waits.push(async () => resolve(await provider.previewQuote(input)))) });
 const first = delayed.update({ amount: '1' });
 const second = delayed.update({ amount: '2' });
@@ -119,7 +111,7 @@ const livePro = (extra = {}) => ({ async supportedAssets() { return SWAP_ASSETS;
   assert.equal(SWAP_TYPING_MS, 400, 'the wait after the last key is 400 ms');
   assert.equal(SWAP_QUOTE_TTL_MS, 60_000, 'a quote lives 60 s');
   const clock = fakeClock(), seen = [];
-  const typed = new SwapPreviewModel(livePro(), (s) => seen.push(s.phase), clock);
+  const typed = new SwapModel(livePro(), (s) => seen.push(s.phase), clock);
   asked.length = 0;
   typed.type('1');
   assert.equal(typed.value.amount, '1', 'the input shows at once');
@@ -149,14 +141,11 @@ const livePro = (extra = {}) => ({ async supportedAssets() { return SWAP_ASSETS;
   await typed.update({ amount: '1', to: usdcSol.id });
   assert.equal(asked.length, 2);
   assert.equal(asked[1].destinationAssetId, usdcSol.id);
-  // The destination is a demo field: it changes no price, so it keeps the quote and asks nothing.
-  typed.chooseDestination('');
-  assert.deepEqual([asked.length, typed.value.phase, typed.value.destination],
-    [2, 'QUOTE_READY', ''], 'a destination asks for no new quote');
   assert.equal(typed.review(), true);
+  assert.equal(await typed.openSwap({}), false, 'USDC estimates cannot open an execution route');
   // A request that was open when a key came cannot show its answer.
   const slow = [];
-  const raced = new SwapPreviewModel({ previewQuote: () => new Promise((r) => slow.push(r)) },
+  const raced = new SwapModel({ previewQuote: () => new Promise((r) => slow.push(r)) },
     () => {}, clock);
   const open = raced.update({ amount: '1' });
   raced.type('7');
@@ -170,7 +159,7 @@ const livePro = (extra = {}) => ({ async supportedAssets() { return SWAP_ASSETS;
 // ── A quote older than 60 s is cleared ──
 {
   const clock = fakeClock();
-  const aging = new SwapPreviewModel(livePro(), () => {}, clock);
+  const aging = new SwapModel(livePro(), () => {}, clock);
   await aging.update({ amount: '1' });
   assert.equal(aging.value.phase, 'QUOTE_READY');
   await clock.tick(SWAP_QUOTE_TTL_MS - 1);
@@ -187,16 +176,6 @@ const livePro = (extra = {}) => ({ async supportedAssets() { return SWAP_ASSETS;
   aging.review();
   await clock.tick(SWAP_QUOTE_TTL_MS);
   assert.equal(aging.value.phase, 'QUOTE_STALE', 'an open review is cleared too');
-  // A simulation keeps its quote while it runs and checks the age when the person leaves it.
-  await aging.update(); aging.review(); aging.simulate();
-  await clock.tick(SWAP_QUOTE_TTL_MS + 5);
-  assert.equal(aging.value.phase, 'DEMO_PROGRESS', 'the simulation goes on');
-  aging.exitSimulation();
-  assert.equal(aging.value.phase, 'QUOTE_STALE', 'an old quote is cleared on exit');
-  await aging.update(); aging.review(); aging.simulate();
-  await clock.tick(SWAP_QUOTE_TTL_MS - 1);
-  aging.exitSimulation();
-  assert.equal(aging.value.phase, 'QUOTE_READY', 'a quote of 59.999 s is kept on exit');
   // New input ends the timer of the old quote.
   await aging.update({ amount: '3' });
   aging.type('4');
@@ -205,14 +184,12 @@ const livePro = (extra = {}) => ({ async supportedAssets() { return SWAP_ASSETS;
   assert.equal(aging.value.phase, 'QUOTE_READY');
   // A quote of the demo provider is no price, so it does not age.
   const still = fakeClock();
-  const demo = new SwapPreviewModel(new MockSwapProvider(), () => {}, still);
+  const demo = new SwapModel(new MockSwapProvider(), () => {}, still);
   await demo.update({ amount: '1' });
   assert.equal(still.pending, 0, 'a demo quote sets no timer');
   await still.tick(10 * SWAP_QUOTE_TTL_MS);
   assert.equal(demo.value.phase, 'QUOTE_READY', 'a demo quote stays');
-  demo.review(); demo.simulate(); await still.tick(SWAP_QUOTE_TTL_MS); demo.exitSimulation();
-  assert.equal(demo.value.phase, 'QUOTE_READY', 'and it stays after a simulation');
-  console.log('ok  a quote of 60 s is cleared; a simulation keeps it until the exit');
+  console.log('ok  a provider quote expires after 60 seconds');
 }
 
 // ── The NEAR Intents provider: the page asks the Zigs server, never NEAR Intents ──
@@ -263,12 +240,12 @@ const livePro = (extra = {}) => ({ async supportedAssets() { return SWAP_ASSETS;
   answer = () => Response.json({ error: 'too-low', minAmount: '1.5' }, { status: 400 });
   await assert.rejects(provider.previewQuote(input), (e) => e.code === 'unavailable');
   // The model turns the minimum into a message with the amount and the symbol of the pay side.
-  const tooLow = new SwapPreviewModel(livePro({ fail: new NearQuoteError('too-low', '132000') }),
+  const tooLow = new SwapModel(livePro({ fail: new NearQuoteError('too-low', '132000') }),
     () => {}, fakeClock());
   await tooLow.update({ amount: '0.00001' });
   assert.equal(tooLow.value.error, 'NEAR Intents needs at least 0.00132 ZEC for this route.');
   assert.equal(tooLow.value.phase, 'QUOTE_ERROR');
-  const gone = new SwapPreviewModel(livePro({ fail: new NearQuoteError('no-route') }),
+  const gone = new SwapModel(livePro({ fail: new NearQuoteError('no-route') }),
     () => {}, fakeClock());
   await gone.update({ amount: '1' });
   assert.match(gone.value.error, /no route for this pair/);
@@ -296,15 +273,21 @@ function swapPro(over = {}) {
   const log = { open: [], reads: [] };
   return { log, async supportedAssets() { return SWAP_ASSETS; },
     async previewQuote() { return solQuote; },
-    async openSwap(input) { log.open.push(input); return over.open ? over.open(input) : opened; },
+    async openSwap(input) {
+      log.open.push(input);
+      const swap = over.open ? await over.open(input) : opened;
+      return input.confidentiality === 'public' ? { ...swap, confidentiality: 'public' } : swap;
+    },
     async swapStatus(address) {
       log.reads.push(address);
-      return over.status ? over.status(log.reads.length) : stateOf('PENDING_DEPOSIT');
+      const status = over.status ? await over.status(log.reads.length) : stateOf('PENDING_DEPOSIT');
+      return log.open.at(-1)?.confidentiality === 'public'
+        ? { ...status, swap: { ...status.swap, confidentiality: 'public' } } : status;
     } };
 }
 // A model with an open review of 0.0175 SOL to ZEC.
 async function reviewed(pro, clock = fakeClock()) {
-  const m = new SwapPreviewModel(pro, () => {}, clock);
+  const m = new SwapModel(pro, () => {}, clock);
   await m.chooseExecution('basic');
   await m.update({ from: sol.id, to: zec.id, amount: '0.0175' });
   m.review();
@@ -407,7 +390,7 @@ async function reviewed(pro, clock = fakeClock()) {
 // ── The model: one live swap, apart from the quote, read until its state is final ──
 {
   const clock = fakeClock(), pro = swapPro();
-  const m = new SwapPreviewModel(pro, () => {}, clock);
+  const m = new SwapModel(pro, () => {}, clock);
   await m.chooseExecution('basic');
   await m.update({ from: sol.id, to: zec.id, amount: '0.0175' });
   assert.equal(await m.openSwap(where), false, 'no live swap without an open review');
@@ -454,7 +437,7 @@ async function reviewed(pro, clock = fakeClock()) {
 {
   // The deadline redraws the page also when no read of the state falls on it.
   const clock = fakeClock(), drawn = [];
-  const m = new SwapPreviewModel(swapPro(), () => drawn.push(clock.now()), clock);
+  const m = new SwapModel(swapPro(), () => drawn.push(clock.now()), clock);
   await m.chooseExecution('basic');
   await m.update({ from: sol.id, to: zec.id, amount: '0.0175' });
   m.review();
@@ -511,7 +494,7 @@ async function reviewed(pro, clock = fakeClock()) {
   assert.deepEqual([await asked, slow.value.live], [false, null], 'a closed ask stays closed');
   let answer;
   // A swap from ZEC pays SOL: no ZEC room applies, and the ask names the origin.
-  const zecPro = swapPro(), zm = new SwapPreviewModel(zecPro, () => {}, fakeClock());
+  const zecPro = swapPro(), zm = new SwapModel(zecPro, () => {}, fakeClock());
   await zm.chooseExecution('basic');
   await zm.update({ from: zec.id, to: sol.id, amount: '0.002' });
   zm.review();
@@ -596,8 +579,8 @@ const press = (root, label) => {
 };
 const reviewSwap = (root) => {
   const b = root.querySelector('.swap-initiate');
-  assert.ok(b && /^(Initiate confidential swap|Review (standard|confidential) swap)$/.test(text(b)),
-    'the swap review action identifies preview or its selected routing mode');
+  assert.ok(b && text(b) === 'Review swap',
+    'the swap review action is present');
   fire(b, 'click');
 };
 const delay = () => new Promise((resolve) => setImmediate(resolve));
@@ -789,17 +772,17 @@ globalThis.document = fakeDocument;
 const realFetch = globalThis.fetch, fetched = [];
 globalThis.fetch = async (...args) => { fetched.push(args); throw new Error('no network in this test'); };
 try {
-  // The swap pages: live quotes on the first page, demos on the second.
-  const { createSwapPreview, LIVE_TAG, NO_RUN, QUOTE_PRIVACY, ZEC_PRIVACY } = await import(
-    '../app-swap-preview.js');
-  const context = { name: 'Savings', threshold: 'Any 2 of 3 devices', demo: true };
-  assert.ok(createSwapPreview(context).model.provider instanceof NearIntentsSwapProvider,
+  // Estimate and privacy states on the swap page.
+  const { createSwap, QUOTE_PRIVACY, ZEC_PRIVACY } = await import(
+    '../app-swap.js');
+  const context = { name: 'Savings', threshold: 'Any 2 of 3 devices', network: 'mainnet' };
+  assert.ok(createSwap(context).model.provider instanceof NearIntentsSwapProvider,
     'the product page asks NEAR Intents');
   assert.deepEqual(fetched, [], 'building the page asks for nothing');
   const clock = fakeClock();
   asked.length = 0;
   const pro = livePro();
-  const swap = createSwapPreview(context, pro, clock);
+  const swap = createSwap(context, pro, clock);
   const root = swap.element;
   const view = () => text(root);
   // The page root is a region that its h1 names, as the other pages (app-shell.js).
@@ -807,21 +790,15 @@ try {
   const swapTitle = walk(root, (n) => n.tag === 'h1');
   assert.deepEqual(swapTitle.map((n) => [n.id, text(n)]),
     [[root.getAttribute('aria-labelledby'), 'Swap']], 'the h1 Swap names the swap page root');
-  assert.equal(LIVE_TAG, 'Swap preview · no funds', 'the live tag says Quotes only');
-  assert.ok(view().includes(LIVE_TAG), 'the swap page carries the live tag');
-  assert.doesNotMatch(view(), /Private Swaps?/,
-    'the swap page does not claim that the full route is private');
-  assert.match(view(), /Powered byNEAR Confidential Intents/,
-    'the shared provider attribution remains visible in preview');
-  assert.match(view(), /SwapQuote preview/, 'the first tab distinguishes quote preview');
-  assert.match(view(), /Post-quantum swapDemo/, 'the second tab is a demo');
+  assert.match(view(), /Powered byNEAR Intents/);
+  assert.doesNotMatch(view(), /Swap preview|Post-quantum swap|Simulate swap/);
   assert.match(view(), /ZEC starts in the shielded pool/,
     'the explainer starts at the shielded source');
   press(root, 'Deposit');
   assert.match(view(), /ZEC leaves the shielded pool/,
     'the deposit chapter explains the transparent output');
   // The explainer follows the pair: a payout in ZEC, and a route with no ZEC.
-  const paired = createSwapPreview(context, livePro(), fakeClock());
+  const paired = createSwap(context, livePro(), fakeClock());
   const box = () => text(paired.element.querySelector('.swap-privacy-explainer'));
   await paired.model.update({ from: sol.id, to: zec.id });
   press(paired.element, 'Receive');
@@ -838,16 +815,11 @@ try {
   assert.match(ZEC_PRIVACY, /leaves the shielded pool, because NEAR Intents takes ZEC only at a transparent deposit address, which is public\. NEAR Intents accepts a shielded address as the recipient of a swap to ZEC, but this Zigs route has not had a funded payout test\.$/,
     'the ZEC line names the transparent deposit address and calls the shielded payout untested');
   assert.doesNotMatch(ZEC_PRIVACY + QUOTE_PRIVACY, /1Click|only at transparent addresses/);
-  assert.ok(view().includes(ZEC_PRIVACY), 'a swap with ZEC shows the deposit address limit');
   assert.match(QUOTE_PRIVACY, /^Zigs sends the pair, the amount and the slippage to NEAR Intents through the Zigs server, with sample addresses and no address of yours\. NEAR Intents sees the Zigs server, not your IP address\.$/,
     'the quote line names the pair, the sample addresses and the server');
-  assert.match(view(), /Price previews send the pair, amount and slippage.*public sample/,
+  assert.match(view(), /Price estimates send the pair, amount and slippage.*public sample/,
     'the page says what the quote request sends');
-  assert.equal(NO_RUN, 'Preview only. No deposit address is requested, no funds move and nothing is signed.',
-    'the words of the no-run message');
-  assert.ok(!view().includes(NO_RUN), 'the preview status avoids a duplicate no-funds note');
-  assert.ok(view().includes('Receive to · Demo'), 'the destination is labelled Demo');
-  assert.match(view(), /Choose a pair and enter an amount to get a live quote\./);
+  assert.match(view(), /Enter an amount to get a price estimate/);
   // A key press asks nothing at once; the quote comes after the wait.
   const pay = root.querySelector('#swap-amount');
   fire(pay, 'input', { target: { value: '1' } });
@@ -855,36 +827,14 @@ try {
   assert.deepEqual(asked, [], 'no request while the person types');
   await clock.tick(400);
   assert.equal(asked.length, 1, 'one request after the wait');
-  assert.match(view(), /Mainnet price estimate · execution is quoted separately/, 'the quote is a live quote');
+  assert.doesNotMatch(view(), /Mainnet price estimate|Estimated time|Test quote/, 'the composer shows quote essentials only');
   assert.doesNotMatch(view(), /Demo quote|not a real price|llustrative/);
   for (const row of [/Rate1 ZEC ≈ 12\.562715651 SOL/, /Minimum received12\.437088494 SOL/,
-    /Value you pay \(NEAR Intents estimate\)\$1,267\.36/,
-    /Value you receive \(NEAR Intents estimate\)\$1,266\.45/, /Estimated timeabout 8 minutes/]) {
+    /Refresh estimate by/]) {
     assert.match(view(), row, 'the quote shows ' + row);
   }
   assert.equal(root.querySelector('.swap-output').value, '12.562715651');
-  const where = root.querySelector('#swap-destination');
-  fire(where, 'change', { target: { value: '' } });
-  assert.equal(asked.length, 1, 'a destination asks for no new quote');
-  assert.equal(root.querySelector('.swap-primary').disabled, false, 'and it keeps the quote');
-  reviewSwap(root);
-  const modal = walk(body, (n) => n.tag === 'dialog').at(-1);
-  assert.ok(text(modal).includes(LIVE_TAG), 'the review dialog carries the live tag');
-  assert.ok(text(modal).includes(NO_RUN), 'the review dialog says that Zigs cannot run the swap');
-  assert.match(text(modal), /Estimated receive12\.562715651 SOL/, 'the review shows the real amount');
-  assert.match(text(modal), /Minimum received12\.437088494 SOL/);
-  assert.match(text(modal), /QuoteMainnet price estimate.*quoted separately · 16:56:50 UTC/);
-  assert.match(text(modal), /Recipient.*Demo.*Refund destination.*Demo/,
-    'the example addresses stay labelled Demo');
-  assert.match(text(modal), /RecipientNone chosen · Demo/, 'the review follows the destination');
-  assert.match(text(modal), /Demo: the steps below are simulated\. No funds move and nothing is signed\./);
-  press(modal, 'Simulate swap flow');
-  for (let i = 0; i < 6; i++) press(modal, 'Next demo step');
-  assert.match(text(modal), /Demo complete\. The steps were simulated\. No funds moved\./,
-    'the swap result says demo and no funds');
-  press(modal, 'Back to swap');
-  await settle(); // leaving the simulation asks for a new quote
-  // The quote of 60 s is cleared, with a short message and a button for a new one.
+  assert.equal(root.querySelector('.swap-primary').disabled, true, 'execution needs a live server');
   const before = asked.length;
   await clock.tick(60_000);
   assert.match(view(), /older than 60 seconds/, 'the page says that the quote is old');
@@ -892,7 +842,7 @@ try {
   press(root, 'Refresh quote');
   await settle();
   assert.equal(asked.length, before + 1, 'Refresh quote asks again');
-  assert.match(view(), /Mainnet price estimate/);
+  assert.match(view(), /Refresh estimate by/);
   // The details dialog follows the quote: the new rows show, and the rows go with an old quote.
   let release;
   pro.previewQuote = () => new Promise((resolve) => { release = () => resolve(live); });
@@ -906,10 +856,9 @@ try {
   assert.match(text(early),
     /Mainnet price estimate · execution is quoted separately.*Rate1 ZEC ≈ 12\.562715651 SOL/,
     'the details show the quote when it arrives');
-  fire(early.querySelector('#swap-modal-destination'), 'change', { target: { value: 'example' } });
-  assert.equal(early.open, true, 'a destination keeps the details open');
   await clock.tick(60_000);
   assert.match(text(early), /Rate—.*Minimum received—/, 'the details clear with the quote');
+  assert.doesNotMatch(text(early), /Refresh estimate by/, 'the refresh time clears with the expired quote');
   assert.doesNotMatch(text(early), /12\.562715651/, 'no old rate in the details');
   press(early, 'Back to swap');
   // An error of the provider shows with the same button.
@@ -918,75 +867,42 @@ try {
   await clock.tick(400);
   assert.match(view(), /NEAR Intents needs at least 0\.00132 ZEC for this route\./);
   assert.ok(named(root, 'Refresh quote'), 'an error offers Refresh quote');
-  assert.doesNotMatch(view(), /Choose a pair and enter an amount/,
+  assert.doesNotMatch(view(), /Enter an amount to get a price estimate/,
     'no idle prompt beside an error');
   // A page with the demo provider (the development harness) never calls a quote a price.
   const demoClock = fakeClock();
-  const demoRoot = createSwapPreview(context, new MockSwapProvider(), demoClock).element;
+  const demoRoot = createSwap(context, new MockSwapProvider(), demoClock).element;
   fire(demoRoot.querySelector('#swap-amount'), 'input', { target: { value: '1' } });
   await demoClock.tick(400);
-  assert.match(text(demoRoot), /Demo quote, not a price/, 'a demo quote says Demo');
+  assert.doesNotMatch(text(demoRoot), /Test quote|Demo quote/);
   assert.doesNotMatch(text(demoRoot), /Mainnet price estimate/);
-  reviewSwap(demoRoot);
-  assert.match(text(walk(body, (n) => n.tag === 'dialog').at(-1)), /QuoteDemo quote, not a price/,
-    'the review of a demo quote says Demo');
-  press(walk(body, (n) => n.tag === 'dialog').at(-1), 'Back to swap');
-  const flow = root.querySelector('.pq-flow');
-  press(root, 'Continue');
-  assert.match(text(flow), /Demo · no funds move/, 'the post-quantum flow is labelled as a demo');
-  await delay();
-  for (const label of ['Review demo swap', 'Continue to demo approvals',
-    'Simulate this device approval', 'Simulate second device approval',
-    'Continue to simulated execution', 'Simulate deposit confirmation',
-    'Simulate route execution', 'Simulate delivery']) press(flow, label);
-  assert.match(text(flow), /Demo result\. No funds moved and no real quote was used\./,
-    'the post-quantum result says demo, no funds and no real quote');
-  assert.deepEqual(fetched, [], 'the demos ask nothing of the network');
-  press(flow, 'Details');
-  const pqDetails = walk(body, (n) => n.tag === 'dialog').at(-1);
-  assert.match(text(pqDetails), /A live swap from ZEC would leave the shielded pool, because NEAR Intents takes ZEC only at a transparent deposit address, which is public\./,
-    'the post-quantum details name the deposit address limit');
-  assert.match(text(pqDetails), /NEAR Intents accepts a shielded address as the recipient of a swap to ZEC, but this Zigs route has not had a funded payout test\./,
-    'the post-quantum details call the shielded payout untested');
-  const quantum = text(root.querySelector('#swap-panel-quantum'));
-  assert.match(quantum, /leaves the shielded pool, because NEAR Intents takes ZEC only at a transparent deposit address/,
-    'the post-quantum page names the deposit address limit');
-  assert.doesNotMatch(quantum, /1Click handles ZEC only at transparent addresses/);
+  assert.deepEqual(fetched, [], 'fixture quotes use no external network');
 } finally {
   globalThis.fetch = realFetch;
   globalThis.document = realDocument;
 }
-async function livePreview(factory, ...args) {
-  const preview = factory(...args);
-  await preview.model.chooseExecution('basic');
-  return preview;
-}
 // The live swap page: a server with NEAR_LIVE and a mainnet wallet that shows its address.
 globalThis.document = fakeDocument;
 try {
-  const { createSwapPreview, LIVE_TAG, NO_RUN, SWAP_AGREE, SWAP_EXPIRED,
-    SWAP_PRIVACY, SWAP_TAG, UNTESTED } = await import('../app-swap-preview.js');
+  const { createSwap, SWAP_AGREE, SWAP_EXPIRED,
+    SWAP_PRIVACY, SWAP_TAG, UNTESTED } = await import('../app-swap.js');
   assert.match(UNTESTED,
     /^This Zigs route has not been verified with a funded shielded payout/,
     'the local funded-payout limitation is explicit');
   const payout = { address: UA, room: '50000000' };
   const context = { id: 'g1', name: 'Savings', threshold: 'Any 2 of 3 devices',
-    networks: 'Zcash Mainnet', live: true, payout };
+    networks: 'Zcash Mainnet', network: 'mainnet', live: true, payout };
   let state = stateOf('PENDING_DEPOSIT');
   const pro = swapPro({ status: () => state });
   const clock = fakeClock();
-  const swap = await livePreview(createSwapPreview, context, pro, clock);
+  const swap = createSwap(context, pro, clock);
   const root = swap.element, view = () => text(root);
-  const tag = () => text(root.querySelector('.swap-tag-text'));
-  assert.match(view(), /Confidential ZEC.*Public SOL/, 'the asset labels explain the active direction');
-  assert.equal(tag(), 'Live swap · real funds', 'ZEC to SOL is a live route too');
+  assert.match(view(), /Shielded ZEC.*Public SOL/, 'the asset labels explain the active direction');
   await swap.model.update({ to: usdcSol.id });
-  assert.equal(tag(), 'Swap preview · no funds', 'a pair with no live swap says Quotes only');
+  assert.match(view(), /USDC swaps are currently available for estimates only/);
   await swap.model.update({ from: sol.id, to: zec.id, amount: '0.0175' });
-  assert.equal(tag(), 'Live swap · real funds', 'SOL to ZEC says Live swap · real funds');
-  assert.match(text(root.querySelector('.swap-payout')), /Receive toSavings · Shielded Zcash/,
-    'the composer identifies the receiving wallet; the review retains its full address');
-  assert.equal(root.querySelector('.swap-payout').hidden, false);
+  assert.doesNotMatch(text(root.querySelector('.swap-composer')), /Receive to|Your receiving wallet/,
+    'the composer has no payout row');
   press(root, 'NEAR');
   assert.match(view(), /NEAR receives the amount, deposit, payout and refund addresses/,
     'the provider chapter explains its address visibility');
@@ -1000,12 +916,11 @@ try {
   const modal = walk(body, (n) => n.tag === 'dialog').at(-1);
   const review = text(modal);
   for (const part of [SWAP_TAG, UNTESTED, SWAP_PRIVACY, SWAP_AGREE,
-    'Receive toSavings · ' + UA, 'Pay fromA Solana wallet outside Zigs',
+    'Your receiving walletSavings · Shielded Zcash', UA, 'Pay fromA Solana wallet outside Zigs',
     'Refund address: the Solana address that you pay from']) {
     assert.ok(review.includes(part), 'the live review shows ' + part.slice(0, 40));
   }
   assert.doesNotMatch(review, /Simulate swap flow|Demo/, 'the live review is no demo');
-  assert.ok(!review.includes(NO_RUN));
   const go = named(modal, 'Get deposit address');
   const refund = modal.querySelector('#swap-refund'), agree = modal.querySelector('#swap-agree');
   assert.equal(go.disabled, true, 'no deposit address before the refund address and the tick');
@@ -1019,7 +934,7 @@ try {
   fire(agree, 'change', { target: { checked: true } });
   fire(go, 'click'); await settle(); await settle();
   assert.deepEqual(pro.log.open, [{ from: 'sol', amountAtomic: '17500000', slippageBps: 50,
-    recipient: UA, refundTo: REFUND, confidentiality: 'basic' }],
+    recipient: UA, refundTo: REFUND, confidentiality: 'public' }],
   'the review asks with the payout and the trimmed refund address');
   assert.equal(modal.open, false, 'the review closes');
   const deposit = root.querySelector('#swap-deposit');
@@ -1054,7 +969,6 @@ try {
   // The deadline: with no deposit, the address goes and the page says not to pay.
   state = stateOf('PENDING_DEPOSIT');
   swap.setContext(context);
-  await swap.model.chooseExecution('basic');
   await swap.model.update({ amount: '0.0175' });
   reviewSwap(root);
   const again = walk(body, (n) => n.tag === 'dialog').at(-1);
@@ -1068,7 +982,7 @@ try {
   assert.ok(swap.model.value.live, 'hiding details keeps pending swap tracking');
   swap.model.closeSwap(); // End this isolated test scenario, without a production discard action.
   // An error of NEAR Intents stays in the review, which stays open.
-  const failing = await livePreview(createSwapPreview, context, swapPro({ open: () => {
+  const failing = createSwap(context, swapPro({ open: () => {
     throw new NearQuoteError('too-low', '17392641'); } }), fakeClock());
   await failing.model.update({ from: sol.id, to: zec.id, amount: '0.0175' });
   reviewSwap(failing.element);
@@ -1081,30 +995,21 @@ try {
   assert.equal(failing.element.querySelector('#swap-deposit').hidden, true);
   press(refused, 'Back to swap');
   // A wallet with no payout address: the reason, and no deposit address.
-  const testnet = await livePreview(createSwapPreview, { ...context, payout: { reason: 'This wallet uses Zcash '
+  const testnet = createSwap({ ...context, payout: { reason: 'This wallet uses Zcash '
     + 'testnet. NEAR Intents pays mainnet ZEC only.' } }, swapPro(), fakeClock());
   await testnet.model.update({ from: sol.id, to: zec.id, amount: '0.0175' });
-  assert.match(text(testnet.element.querySelector('.swap-payout')), /pays mainnet ZEC only/);
+  assert.match(text(testnet.element.querySelector('.swap-funding-note')), /pays mainnet ZEC only/);
   reviewSwap(testnet.element);
   const none = walk(body, (n) => n.tag === 'dialog').at(-1);
-  assert.match(text(none), /Receive toThis wallet uses Zcash testnet/);
+  assert.match(text(none), /Your receiving walletThis wallet uses Zcash testnet/);
   fire(none.querySelector('#swap-refund'), 'input', { target: { value: REFUND } });
   fire(none.querySelector('#swap-agree'), 'change', { target: { checked: true } });
   assert.equal(named(none, 'Get deposit address').disabled, true, 'no payout, no deposit address');
   press(none, 'Back to swap');
-  // A server with no live swap: SOL to ZEC is the demo review, with the quotes-only text.
-  const off = await livePreview(createSwapPreview, { ...context, live: false }, swapPro(), fakeClock());
+  const off = createSwap({ ...context, live: false }, swapPro(), fakeClock());
   await off.model.update({ from: sol.id, to: zec.id, amount: '0.0175' });
-  assert.equal(text(off.element.querySelector('.swap-tag-text')), LIVE_TAG,
-    'a server with no live swap says Quotes only');
-  assert.match(text(off.element), /Real execution requires a supported mainnet wallet and a live-enabled server\./);
-  assert.ok(!text(off.element).includes(SWAP_PRIVACY));
-  assert.equal(off.element.querySelector('.swap-payout').hidden, true, 'no payout line');
-  reviewSwap(off.element);
-  const demo = walk(body, (n) => n.tag === 'dialog').at(-1);
-  assert.ok(text(demo).includes(NO_RUN), 'the review says that Zigs cannot run the swap');
-  assert.equal(named(demo, 'Get deposit address'), undefined, 'and has no deposit address');
-  press(demo, 'Back to swap');
+  assert.match(text(off.element), /Swap execution is unavailable on this server/);
+  assert.equal(off.element.querySelector('.swap-initiate').disabled, true);
   console.log('ok  the live swap page: review, deposit screen, states, deadline, off server');
 } finally {
   globalThis.document = realDocument;
@@ -1113,30 +1018,30 @@ try {
 // goes to its transparent address. Nobody types an address, and the deposit opens Send.
 globalThis.document = fakeDocument;
 try {
-  const { createSwapPreview, ZEC_AGREE, ZEC_REFUND, ZEC_SWAP_PRIVACY } =
-    await import('../app-swap-preview.js');
+  const { createSwap, ZEC_AGREE, ZEC_REFUND, ZEC_SWAP_PRIVACY } =
+    await import('../app-swap.js');
   const T1 = 't1Hsc1LR8yKnbbe3twRp88p6vFfC5t7DLbs', T3 = 't3Vz22vK5z2LcKEdg16Yv4FFneEL1zg9ojd';
   const paid = [];
   const zecSource = { recipient: REFUND, refundTo: T3, pay: (w) => paid.push(w) };
   const context = { id: 'g1', name: 'Savings', threshold: 'Any 2 of 3 devices',
-    networks: 'Zcash Mainnet', live: true, payout: { address: UA, room: '50000000' },
+    networks: 'Zcash Mainnet', network: 'mainnet', live: true, payout: { address: UA, room: '50000000' },
     zec: zecSource };
   const zecSwap = { ...opened, depositAddress: T1, recipient: REFUND, refundTo: T3 };
   let state = stateOf('PENDING_DEPOSIT');
   const pro = swapPro({ open: () => zecSwap, status: () => state });
-  const swap = await livePreview(createSwapPreview, context, pro, fakeClock());
+  const swap = createSwap(context, pro, fakeClock());
   const root = swap.element;
   await swap.model.update({ from: zec.id, to: sol.id, amount: '0.175' });
-  assert.match(text(root.querySelector('.swap-payout')), /Receive toSavings · Solana/,
-    'the composer identifies the Solana destination of the wallet');
+  assert.doesNotMatch(text(root.querySelector('.swap-composer')), /Receive to|Your receiving wallet/,
+    'the composer has no payout row in either direction');
   press(root, 'NEAR');
   assert.match(text(root), /NEAR receives the amount, deposit, payout and refund addresses/,
     'the provider chapter explains the real execution addresses');
   reviewSwap(root);
   const modal = walk(body, (n) => n.tag === 'dialog').at(-1);
   const review = text(modal);
-  for (const part of [ZEC_SWAP_PRIVACY, ZEC_REFUND, ZEC_AGREE, 'Pay fromThis wallet · Any 2 of 3',
-    'Refund addressThe transparent address of this wallet · t3Vz22vK5z…L1zg9ojd']) {
+  for (const part of [ZEC_SWAP_PRIVACY, ZEC_REFUND, ZEC_AGREE, 'Your receiving walletSavings · Solana', 'Pay fromSavings · Shielded Zcash balance', 'Wallet approvalsAny 2 of 3 devices',
+    'Refund addressPublic Zcash address', T3]) {
     assert.ok(review.includes(part), 'the review from ZEC shows ' + part.slice(0, 40));
   }
   assert.equal(modal.querySelector('#swap-refund'), null, 'nobody types a refund address');
@@ -1146,7 +1051,7 @@ try {
   assert.equal(go.disabled, false);
   fire(go, 'click'); await settle(); await settle();
   assert.deepEqual(pro.log.open.at(-1), { from: 'zec', amountAtomic: '17500000', slippageBps: 50,
-    recipient: REFUND, refundTo: T3, confidentiality: 'basic' }, 'the swap asks with the two addresses of the wallet');
+    recipient: REFUND, refundTo: T3, confidentiality: 'public' }, 'the swap asks with the two addresses of the wallet');
   const deposit = root.querySelector('#swap-deposit');
   for (const row of ['Live swap: ZEC to SOL', 'Pay exactly0.175 ZEC (17,500,000 zatoshi)',
     'To this address' + T1, 'Refund address' + T3, 'PayoutAbout 0.000133 SOL, at least',
@@ -1155,7 +1060,7 @@ try {
   }
   assert.equal(named(deposit, 'Copy address'), undefined, 'the wallet pays: no copy button');
   press(deposit, 'Review deposit payment');
-  assert.deepEqual(paid, [zecSwap], 'the button opens Send with the deposit of the swap');
+  assert.deepEqual(paid, [{ ...zecSwap, confidentiality: 'public' }], 'the button opens Send with the deposit of the swap');
   // Another wallet opens while the deposit shows: its addresses are not the ones of the swap.
   swap.setContext({ ...context, zec: { ...zecSource, recipient: DEPOSIT } });
   assert.equal(named(deposit, 'Review deposit payment').disabled, true,
@@ -1181,11 +1086,11 @@ try {
   assert.match(text(deposit), /Provider reports SOL payout sent\. Check the transaction/);
   press(deposit, 'Done');
   // A wallet that is not ready: the reason, and no deposit address.
-  const waiting = await livePreview(createSwapPreview, { ...context, zec: { reason: 'The refund address of this '
+  const waiting = createSwap({ ...context, zec: { reason: 'The refund address of this '
     + 'wallet needs the key of each device: 2 of 3 devices published one.' } }, swapPro(),
   fakeClock());
   await waiting.model.update({ from: zec.id, to: sol.id, amount: '0.175' });
-  assert.match(text(waiting.element.querySelector('.swap-payout')), /2 of 3 devices published/);
+  assert.match(text(waiting.element.querySelector('.swap-funding-note')), /2 of 3 devices published/);
   reviewSwap(waiting.element);
   const none = walk(body, (n) => n.tag === 'dialog').at(-1);
   fire(none.querySelector('#swap-agree'), 'change', { target: { checked: true } });
@@ -1232,8 +1137,8 @@ try {
 // deposit screen proposes one send of this wallet.
 globalThis.document = fakeDocument;
 try {
-  const { createSwapPreview, GROUP_MARGIN_MS, SOL_GROUP_AGREE, SOL_GROUP_PRIVACY, SOL_GROUP_REFUND,
-    UNTESTED } = await import('../app-swap-preview.js');
+  const { createSwap, GROUP_MARGIN_MS, SOL_GROUP_AGREE, SOL_GROUP_PRIVACY, SOL_GROUP_REFUND,
+    UNTESTED } = await import('../app-swap.js');
   const margins = [GROUP_MARGIN_MS, (await import('../sol/plain/sessions.js')).SWAP_MARGIN_MS,
     (await import('../app-swap-zec.js')).SWAP_MARGIN_MS];
   assert.deepEqual(margins, [1_800_000, 1_800_000, 1_800_000], 'one margin of 30 minutes');
@@ -1245,9 +1150,9 @@ try {
   const solGroup = { refundTo: REFUND, ready: (lamports) => { asks.push(lamports); return reason; },
     pay: (w) => pay(w), proposal: (id) => (id === 'ss1' ? row : null) };
   const context = { id: 'g1', name: 'Savings', threshold: 'Any 2 of 3 devices',
-    networks: 'Zcash Mainnet', live: true, payout: { address: UA, room: '50000000' }, solGroup };
+    networks: 'Zcash Mainnet', network: 'mainnet', live: true, payout: { address: UA, room: '50000000' }, solGroup };
   const clock = fakeClock(), pro = swapPro({ open: () => groupSwap });
-  const swap = await livePreview(createSwapPreview, context, pro, clock);
+  const swap = createSwap(context, pro, clock);
   const root = swap.element;
   const payers = (modal) => walk(modal, (n) => n.tag === 'input' && n.attrs.name === 'swap-payer');
   await swap.model.update({ from: sol.id, to: zec.id, amount: '0.0175' });
@@ -1257,8 +1162,8 @@ try {
   reviewSwap(root);
   const modal = walk(body, (n) => n.tag === 'dialog').at(-1);
   for (const part of [UNTESTED, SOL_GROUP_PRIVACY, SOL_GROUP_REFUND, SOL_GROUP_AGREE,
-    'Pay from', 'Pay fromPublic SOL balance · Any 2 of 3 devices',
-    'Refund addressPublic Solana address of this wallet · ' + REFUND]) {
+    'Pay fromPublic SOL balance · Savings', 'Wallet approvalsAny 2 of 3 devices',
+    'Refund addressPublic Solana address of this wallet', REFUND]) {
     assert.ok(text(modal).includes(part), 'the review of the group shows ' + part.slice(0, 40));
   }
   assert.equal(payers(modal).length, 0, 'the connected wallet pays automatically without a payer selector');
@@ -1274,7 +1179,7 @@ try {
   assert.equal(go.disabled, false, 'a wallet that can pay turns the button on');
   fire(go, 'click'); await settle(); await settle();
   assert.deepEqual(pro.log.open, [{ from: 'sol', group: true, amountAtomic: '17500000',
-    slippageBps: 50, recipient: UA, refundTo: REFUND, confidentiality: 'basic' }], 'the swap asks for the group route');
+    slippageBps: 50, recipient: UA, refundTo: REFUND, confidentiality: 'public' }], 'the swap asks for the group route');
   const deposit = root.querySelector('#swap-deposit');
   for (const part of ['Live swap: SOL to ZEC', 'Send of this wallet',
     'Each device asks NEAR Intents for this swap before it approves',
@@ -1284,7 +1189,7 @@ try {
   }
   assert.equal(named(deposit, 'Copy address'), undefined, 'the wallet pays: no copy button');
   press(deposit, 'Propose the payment'); await settle();
-  assert.deepEqual(paid, [groupSwap], 'the button proposes the send of the swap');
+  assert.deepEqual(paid, [{ ...groupSwap, confidentiality: 'public' }], 'the button proposes the send of the swap');
   assert.match(text(deposit), /Send of this wallet: Waiting for approvals/);
   assert.equal(named(deposit, 'Propose the payment').disabled, true, 'one send from this screen');
   row = { word: 'Failed', error: 'Not sent: the deposit address of this swap closes' };
@@ -1329,7 +1234,7 @@ try {
   press(choose, 'Back to swap');
   // A wallet with no Solana address: the choice is off and says why.
   const noKey = 'The Solana address of this wallet shows after its Solana key setup ends.';
-  const waiting = await livePreview(createSwapPreview, { ...context, solGroup: { reason: noKey } }, swapPro(),
+  const waiting = createSwap({ ...context, solGroup: { reason: noKey } }, swapPro(),
     fakeClock());
   await waiting.model.update({ from: sol.id, to: zec.id, amount: '0.0175' });
   assert.ok(!text(waiting.element).includes(SOL_GROUP_PRIVACY),
@@ -1366,7 +1271,7 @@ try {
       + 'wallet. A refund goes to the Solana address of this wallet.',
     'Pay before ' + iso.slice(0, 10) + ' ' + iso.slice(11, 19) + ' UTC. No device approves or '
       + 'sends it in the last 30 minutes.',
-    'Routing: Confidential mainnet · Basic. NEAR Intents sees the route.'] });
+    'Routing: Confidential NEAR Intents · Basic. NEAR Intents sees the route.'] });
   assert.deepEqual(asked, [DEPOSIT], 'the device asks for the swap of the deposit address');
   const refused = async (what, provider, pattern, mine = own) => {
     const out = await checkSolSwap(ask, provider, mine);
@@ -1495,7 +1400,7 @@ try {
 // a swap or submits a proposal, and wallet changes cannot display a different wallet's cache.
 globalThis.document = fakeDocument;
 try {
-  const { createSwapPreview } = await import('../app-swap-preview.js');
+  const { createSwap } = await import('../app-swap.js');
   const { swapRecoveryRecord } = await import('../swap-recovery.js');
   const saved = swapRecoveryRecord({ from: 'sol', group: true, wallet: 'Synthetic wallet',
     swap: { amountIn: '17500000', amountOut: '133000', minAmountOut: '131670',
@@ -1508,7 +1413,7 @@ try {
     openSwap: () => { opens++; throw Error('must not open'); } };
   const context = { id: 'recovery-wallet', name: 'Synthetic wallet', live: true, recovery,
     payout: { address: UA, room: '50000000' }, solGroup: { refundTo: REFUND, pay: () => { calls++; } } };
-  const view = createSwapPreview(context, provider, fakeClock());
+  const view = createSwap(context, provider, fakeClock());
   const deposit = view.element.querySelector('#swap-deposit');
   assert.match(text(deposit), /Checking your saved swap/);
   assert.ok(!text(deposit).includes(DEPOSIT), 'cached deposit is hidden until verification');
@@ -1536,7 +1441,7 @@ try {
   assert.ok(view.model.value.live && stored, 'failed cleanup retains final tracking');
   removeFails = false; press(deposit, 'Done');
   assert.equal(view.model.value.live, null); assert.equal(stored, null);
-  const broken = createSwapPreview({ ...context, recovery: { load() { throw Error('corrupt'); } } }, provider, fakeClock());
+  const broken = createSwap({ ...context, recovery: { load() { throw Error('corrupt'); } } }, provider, fakeClock());
   assert.ok(!text(broken.element).includes(DEPOSIT), 'corrupt recovery exposes no deposit');
   console.log('ok  encrypted recovery adapter: verification, no auto-payment, duplicate guard and wallet scope');
   // Done retains failed records, and reopening a history item only reads current status.
@@ -1549,7 +1454,7 @@ try {
     swapStatus: async () => { historyReads++; return { status: 'FAILED', originTxs: ['source-tx'], destinationTxs: [],
       swap: { from: 'sol', to: 'zec', amountIn: saved.swap.amountIn, amountOut: saved.swap.amountOut,
         recipient: UA, refundTo: REFUND, deadline: saved.swap.deadline, plain: true } }; } };
-  const historyView = createSwapPreview({ ...context, recovery: durable }, historyProvider, fakeClock());
+  const historyView = createSwap({ ...context, recovery: durable }, historyProvider, fakeClock());
   await settle();
   press(historyView.element.querySelector('#swap-deposit'), 'Done');
   assert.equal(active, null);
@@ -1579,5 +1484,5 @@ assert.doesNotMatch(readme, /used under their brand terms/,
   'the README claims no licence for the brand marks');
 assert.match(readme, /marks identify the assets\. The trademarks belong to their owners/,
   'the README says that the marks identify the assets and belong to their owners');
-console.log('swap-preview: amounts, races, live quotes, expiry, demo labels and lock pass');
+console.log('swap: amounts, races, quotes, expiry, execution and recovery pass');
 process.exit(0);

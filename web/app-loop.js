@@ -467,7 +467,7 @@ export function draw() {
   const sameLossScenario = preserveDeviceLossScenario(app, view);
   preserveSolanaReview(app, view);
   const restoreReceiveScroll = preserveReceiveScroll(app, top[1]);
-  // The Swap preview keeps its input nodes across wallet-status redraws (and phone keyboards).
+  // Swap keeps its input nodes across wallet-status redraws (and phone keyboards).
   const previousView = app.firstElementChild?.classList.contains("wallet-context-header")
     ? app.firstElementChild.nextElementSibling : app.firstElementChild;
   if (view !== previousView || top.length || app.querySelector(".scrim"))

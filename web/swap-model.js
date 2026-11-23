@@ -1,10 +1,10 @@
 import { readSwapRecovery } from "./swap-recovery.js";
 // The state of the swap page. Optional injected storage keeps encrypted recovery receipts; no
 // wallet signer is imported. A provider gives the quotes: NEAR Intents for the page and
-// MockSwapProvider for demos. The view injects external, plain-wallet or private-pool funding.
+// MockSwapProvider for tests. The view injects external, plain-wallet or private-pool funding.
 /**
  * @typedef {'IDLE'|'INPUT_VALID'|'QUOTING'|'QUOTE_READY'|'QUOTE_ERROR'|'QUOTE_STALE'|'REVIEW_OPEN'
- *   |'REVIEW_CANCELLED'|'DEMO_PROGRESS'|'DEMO_COMPLETE'} SwapUiState
+ *   |'REVIEW_CANCELLED'} SwapUiState
  * @typedef {{originAssetId:string, destinationAssetId:string, amountAtomic:string,
  *   slippageBps:number}} SwapQuoteInput
  * @typedef {{amountIn:string, amountOut:string, minAmountOut:string, amountInUsd?:number,
@@ -54,7 +54,6 @@ export const SWAP_QUOTE_TTL_MS = 60_000; // a quote older than this is cleared
 export const SWAP_TYPING_MS = 400; // the wait after the last key before a quote request
 const OLD_QUOTE = 'The quote is older than 60 seconds. Refresh the quote to continue.';
 const CLEARED_QUOTE = 'The quote was cleared. Refresh the quote to continue.';
-const DEMO_PHASES = ['DEMO_PROGRESS', 'DEMO_COMPLETE'];
 export const SWAP_STATUS_MS = 10_000; // the wait between two reads of the state of a live swap
 export const SWAP_STATUS_MAX_MS = 60_000; // the longest wait: after errors and after the deadline
 // A swap that the group pays waits hours for its approvals, so its state is read once a minute.
@@ -63,7 +62,12 @@ export const SWAP_FINAL = Object.freeze(['SUCCESS', 'REFUNDED', 'FAILED']);
 const SWAP_WAITING = ['unknown', 'PENDING_DEPOSIT'];
 const STATUS_DOWN = 'The state of the swap is not available now. Zigs asks again.';
 const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
-const canOpenSwap = (s) => !s.live && s.phase === 'REVIEW_OPEN' && nearExecutionMode(s.execution);
+export const swapExecutablePair = (from, to) => {
+  const [zec, sol] = SWAP_ASSETS;
+  return (from === sol.id && to === zec.id) || (from === zec.id && to === sol.id);
+};
+const canOpenSwap = (s) => !s.live && s.phase === 'REVIEW_OPEN'
+  && nearExecutionMode(s.execution) && swapExecutablePair(s.from, s.to);
 // The ask of a live swap. Only a swap from SOL that the plain Solana wallet pays carries `group`,
 // so the asks of the other routes stay as they were.
 function swapAsk(s, from, where) {
@@ -191,22 +195,17 @@ export class MockSwapProvider {
   }
 }
 
-export const SWAP_DEMO_STEPS = Object.freeze([
-  'Quote review', 'Source authorisation', 'Deposit observed', 'Route processing',
-  'Destination delivery', 'Receipt and recovery',
-]);
-
 const realClock = () => ({ now: () => Date.now(), set: (fn, ms) => setTimeout(fn, ms),
   clear: (id) => clearTimeout(id) });
 
-export class SwapPreviewModel {
+export class SwapModel {
   /** `clock` is { now, set, clear }; the tests give it fake time. */
   constructor(provider = new MockSwapProvider(), changed = () => {}, clock = realClock()) {
     this.provider = provider; this.changed = changed; this.clock = clock; this.revision = 0;
-    this.timers = { typing: null, expiry: null }; this.quotedAt = 0;
+    this.timers = { typing: null, expiry: null };
     this.value = { from: SWAP_ASSETS[0].id, to: SWAP_ASSETS[1].id, amount: '',
-      execution: 'preview',
-      slippageBps: 50, destination: 'example', quote: null, error: '', step: 0,
+      execution: 'public',
+      slippageBps: 50, quote: null, estimateValidUntil: null, error: '',
       phase: 'IDLE', live: null, swapError: '' };
   }
   emit() { this.changed(this.value); }
@@ -214,7 +213,7 @@ export class SwapPreviewModel {
     for (const key of ['from', 'to', 'amount', 'slippageBps'])
       if (Object.hasOwn(patch, key)) this.value[key] = patch[key];
     const s = this.value;
-    s.quote = null; s.step = 0; s.error = swapInputError(s, this.provider.fixture);
+    s.quote = null; s.estimateValidUntil = null; s.error = swapInputError(s, this.provider.fixture);
     s.phase = s.error ? 'QUOTE_ERROR' : s.amount ? 'INPUT_VALID' : 'IDLE';
     this.emit();
   }
@@ -232,7 +231,7 @@ export class SwapPreviewModel {
   }
   async update(patch) { await this.request(this.begin(patch)); }
   async chooseExecution(mode) {
-    if (this.value.live || !['preview', 'public', 'basic'].includes(mode)) return false;
+    if (this.value.live || !nearExecutionMode(mode)) return false;
     this.value.execution = mode;
     await this.update();
     return true;
@@ -252,9 +251,10 @@ export class SwapPreviewModel {
         destinationAssetId: s.to, amountAtomic: String(swapAtomic(s.amount, swapAsset(s.from))),
         slippageBps: s.slippageBps });
       if (revision !== this.revision) return;
-      s.quote = quote; s.phase = 'QUOTE_READY'; this.quotedAt = this.clock.now();
+      s.quote = quote; s.phase = 'QUOTE_READY';
       // A demo quote is no price, so it does not age.
       if (quote.source !== 'demo') {
+        s.estimateValidUntil = this.clock.now() + SWAP_QUOTE_TTL_MS;
         this.timers.expiry = this.clock.set(() => this.expire(revision), SWAP_QUOTE_TTL_MS);
       }
     } catch (error) {
@@ -269,18 +269,14 @@ export class SwapPreviewModel {
     return 'NEAR Intents needs at least ' + swapDecimal(error.minAmount, from) + ' ' + from.symbol
       + ' for this route.';
   }
-  // A simulation keeps its quote until the person leaves it: exitSimulation checks the age.
   expire(revision) {
     this.timers.expiry = null;
-    const demo = DEMO_PHASES.includes(this.value.phase);
-    if (revision === this.revision && !demo) this.stale(OLD_QUOTE);
+    if (revision === this.revision) this.stale(OLD_QUOTE);
   }
   reverse() { return this.update({ from: this.value.to, to: this.value.from }); }
-  // The destination is a demo field. It cannot change a price, so it keeps the quote.
-  chooseDestination(destination) { this.value.destination = destination; this.emit(); }
   stale(message = CLEARED_QUOTE) {
     this.drop();
-    Object.assign(this.value, { quote: null, phase: 'QUOTE_STALE', error: message });
+    Object.assign(this.value, { quote: null, estimateValidUntil: null, phase: 'QUOTE_STALE', error: message });
     this.emit();
   }
   review() {
@@ -292,23 +288,6 @@ export class SwapPreviewModel {
   }
   resume() {
     if (this.value.phase === 'REVIEW_CANCELLED') { this.value.phase = 'QUOTE_READY'; this.emit(); }
-  }
-  simulate() {
-    if (this.value.phase !== 'REVIEW_OPEN' || this.value.execution !== 'preview') return;
-    this.value.phase = 'DEMO_PROGRESS'; this.value.step = 0; this.emit();
-  }
-  advance() {
-    if (this.value.phase !== 'DEMO_PROGRESS') return;
-    this.value.step++;
-    if (this.value.step === SWAP_DEMO_STEPS.length) this.value.phase = 'DEMO_COMPLETE';
-    this.emit();
-  }
-  exitSimulation() {
-    if (!DEMO_PHASES.includes(this.value.phase)) return;
-    this.value.step = 0;
-    const old = this.clock.now() - this.quotedAt >= SWAP_QUOTE_TTL_MS;
-    if (old && this.value.quote.source !== 'demo') { this.stale(OLD_QUOTE); return; }
-    this.value.phase = 'QUOTE_READY'; this.emit();
   }
   // The live swap: one active receipt at a time, optionally saved by the encrypted journal.
   // It lives apart from the quote: the expiry of
@@ -412,8 +391,6 @@ export class SwapPreviewModel {
     const live = liveOf(record.swap, record.from, record.group, record.wallet);
     Object.assign(live, record, { saved: true, hidden: false });
     this.value.live = live;
-    this.value.execution = record.routeChoice || (record.swap.confidentiality === 'basic'
-      ? 'basic' : 'preview');
     live.end = this.clock.set(() => this.emit(), Math.max(0,
        Date.parse(live.swap.deadline) - this.clock.now()));
     this.emit();

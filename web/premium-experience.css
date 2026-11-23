@@ -33,7 +33,7 @@
 /* Light rims and broad, low-opacity shadows give windows a small amount of lift. */
 .page :is(.card,.surface,.assets-grid,.shared-control,.approval-empty,.approval-request,
   .security-overview,.security-signer,.preferences-surface,.messages-layout,
-  .swap-composer,.swap-detail-card,.swap-privacy,.swap-quantum-panel,.activity-ledger),
+  .swap-composer,.swap-detail-card,.swap-privacy,.activity-ledger),
 .lobby-home .welcome-wallet-list .wallet-vault-card {
   box-shadow:var(--shadow-card);
 }
@@ -112,7 +112,7 @@
   .side,.wallet-topbar.wallet-context-header,.premium-overview-grid>.overview-hero,
   .page :is(.card,.surface,.assets-grid,.shared-control,.approval-empty,.approval-request,
     .security-overview,.security-signer,.preferences-surface,.messages-layout,
-    .swap-composer,.swap-detail-card,.swap-privacy,.swap-quantum-panel,.activity-ledger),
+    .swap-composer,.swap-detail-card,.swap-privacy,.activity-ledger),
   .lobby-home .welcome-wallet-list .wallet-vault-card {
     background:Canvas; color:CanvasText; border-color:CanvasText; box-shadow:none;
     backdrop-filter:none; -webkit-backdrop-filter:none;

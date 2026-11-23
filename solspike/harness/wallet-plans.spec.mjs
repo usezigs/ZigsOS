@@ -212,11 +212,11 @@ try {
   assert.equal(await page.locator(".business-payout-detail").getByText("Example recipient 3", {
     exact: true }).count(), 1);
   const feeReview = await page.evaluate(async () => {
-    const { createSwapPreview } = await import("/app-swap-preview.js");
-    const { MockSwapProvider } = await import("/swap-preview-model.js");
+    const { createSwap } = await import("/app-swap.js");
+    const { MockSwapProvider } = await import("/swap-model.js");
     const ctx = { id: "test-wallet", live: true, network: "mainnet", preferredFrom: "sol",
       feePlan: { label: "Individual wallet", kind: "individual", revision: 1 } };
-    const view = createSwapPreview(ctx, new MockSwapProvider());
+    const view = createSwap(ctx, new MockSwapProvider());
     await view.model.update({ amount: "1" });
     const individual = view.element.textContent.includes("0.005 SOL") &&
       view.element.textContent.includes("0.995 SOL");

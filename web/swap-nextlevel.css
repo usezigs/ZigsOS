@@ -2,7 +2,6 @@
 .swap-page .swap-composer,.swap-page .swap-privacy-explainer {
   border-color:var(--line); border-radius:18px; background:var(--panel);
   box-shadow:inset 0 1px 0 var(--studio-rim); }
-.swap-page .swap-pane { border-radius:14px; background:var(--sunk); }
 .swap-page .swap-primary,.swap-modal .swap-primary {
   border-radius:12px; background:var(--primary); color:var(--on-primary);
   border-color:var(--primary); box-shadow:inset 0 1px 0 var(--studio-rim);
@@ -14,19 +13,25 @@
 .swap-page .swap-primary .symbol,.swap-modal .swap-primary .symbol { width:20px; height:20px; }
 .swap-page .swap-primary>.swap-action-label { font:inherit; }
 .swap-page .swap-max { display:inline-flex; align-items:center; justify-content:center;
-  min-width:48px; min-height:44px; padding:8px 12px; border:1px solid var(--line);
-  border-radius:10px; background:var(--panel); color:var(--text); font:500 12px/1.5 var(--sans); }
+  min-width:48px; min-height:44px; padding:6px 10px; font:500 12px/1.5 var(--sans); }
 .swap-page .swap-max:not(:disabled) { cursor:pointer; }
 .swap-page .swap-max[hidden] { display:none; }
-.swap-page .swap-switch-row { min-height:44px; height:auto; flex-basis:44px; }
-.swap-page .swap-reverse { min-width:44px; min-height:44px; margin-right:0; padding:8px 12px;
-  border:1px solid var(--line); border-radius:10px; background:var(--panel);
-  font:400 12px/1.5 var(--sans); }
-.swap-page .swap-reverse .symbol { width:16px; height:16px; }
-.swap-page .swap-composer-tools { gap:8px; }
-.swap-page .swap-composer-tools .swap-details-open,.swap-page .swap-settings summary {
-  min-height:44px; border-radius:10px; }
-.swap-page .swap-composer-tools .swap-details-open { padding:8px; }
+
+.swap-page :is(.swap-max,.swap-details-open,.swap-settings > summary) {
+  min-height:44px; border:1px solid transparent; border-radius:8px;
+  background:transparent; box-shadow:none; color:var(--muted);
+}
+.swap-page .swap-details-open { padding:6px 8px; gap:6px; white-space:nowrap; }
+.swap-page .swap-settings > summary { padding:6px 8px; white-space:nowrap; }
+.swap-page :is(.swap-max,.swap-asset-button,.swap-details-open,.swap-settings > summary)
+  > .openglass-backdrop-slot { display:none; }
+.swap-page .swap-asset-button:hover:not(:disabled),
+.swap-page :is(.swap-max,.swap-details-open,.swap-settings > summary):hover:not(:disabled),
+.swap-page .swap-settings[open] > summary { background:var(--control-hover); color:var(--text); }
+.swap-page :is(.swap-asset-button,.swap-max,.swap-details-open,.swap-settings > summary):focus-visible {
+  outline:2px solid var(--focus); outline-offset:-2px; }
+/* The mobile privacy card follows the composer and must sit behind an open settings panel. */
+.swap-page .swap-composer:has(.swap-settings[open]) { position:relative; z-index:1; }
 .swap-page .swap-settings-panel { background:var(--panel); backdrop-filter:none;
   border-color:var(--line); box-shadow:0 12px 28px -20px var(--studio-floor); }
 .swap-page .swap-privacy-controls { min-width:0; }
@@ -35,13 +40,13 @@
   border-radius:10px; background:var(--sunk); color:var(--text); font:500 12px/1.5 var(--sans); }
 .swap-privacy-play .symbol { width:16px; height:16px; flex:none; }
 .swap-page .swap-privacy-more { min-height:44px; padding-block:8px; }
-.swap-page :is(.swap-max,.swap-reverse,.swap-details-open,.swap-privacy-play,.swap-privacy-more):hover:not(:disabled) {
+.swap-page :is(.swap-privacy-play,.swap-privacy-more):hover:not(:disabled) {
   background:var(--raised); color:var(--text); }
-.swap-page :is(.swap-max,.swap-reverse,.swap-details-open,.swap-privacy-play,.swap-privacy-more):focus-visible {
+.swap-page :is(.swap-privacy-play,.swap-privacy-more):focus-visible {
   outline:2px solid var(--focus); outline-offset:-3px; }
 .swap-page .swap-privacy-node { box-shadow:inset 0 1px 0 var(--studio-rim); }
 .swap-page .privacy-film { background:var(--sunk); border-color:var(--line); }
-.swap-preview-tag>.interface-symbol { width:14px; height:14px; }
+.swap-context-tag>.interface-symbol { width:14px; height:14px; }
 .swap-page .swap-execution-art { display:grid; place-items:center; width:44px; height:44px;
   border:0; border-radius:0; background:none; }
 .swap-execution .swap-execution-option { grid-template-columns:44px minmax(0,1fr) 16px;
@@ -69,10 +74,13 @@
   #swap-panel-private:has(>.swap-deposit:not([hidden])) .swap-grid { min-height:520px; max-height:none; }
   #swap-panel-private:has(>.swap-deposit:not([hidden])) :is(.swap-composer,.swap-privacy-explainer) { height:auto; }
 }
+@media(max-width:360px) {
+  .swap-page .swap-composer-tools { gap:4px; }
+  .swap-page :is(.swap-details-open,.swap-settings > summary) { padding-inline:5px; }
+}
 @media(max-width:760px) {
-  .swap-page .swap-max,.swap-page .swap-reverse,.swap-page .swap-composer-tools .swap-details-open,
+  .swap-page .swap-max,.swap-page .swap-composer-tools .swap-details-open,
   .swap-page .swap-settings summary,.swap-page .swap-privacy-play,.swap-page .swap-privacy-more { min-height:48px; }
-  .swap-page .swap-switch-row { min-height:48px; flex-basis:48px; }
   .home-how-dialog .hw-toolbar { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
   .home-how-dialog .hw-view-choices { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); min-width:0; width:100%; }
   .home-how-dialog .hw-toolbar .hw-view-choices>button { min-width:0; min-height:44px; padding:8px 4px;
@@ -84,13 +92,13 @@
     font-size:12px; line-height:18px; white-space:nowrap; }
 }
 @media(prefers-reduced-motion:reduce),(update:slow),(forced-colors:active) {
-  .swap-page :is(.swap-primary,.swap-reverse .symbol,.swap-privacy-node,.swap-privacy-map)::after,
-  .swap-page :is(.swap-primary,.swap-reverse .symbol,.swap-privacy-node,.swap-privacy-map),
+  .swap-page :is(.swap-primary,.swap-privacy-node,.swap-privacy-map)::after,
+  .swap-page :is(.swap-primary,.swap-privacy-node,.swap-privacy-map),
   .swap-page .privacy-film-scene { transition:none; }
   .swap-page .swap-privacy-scene,.swap-modal[open] { animation:none; }
 }
 @media(forced-colors:active) {
-  .swap-page :is(.swap-composer,.swap-privacy-explainer,.swap-pane,.privacy-film) { background:Canvas; color:CanvasText; box-shadow:none; }
-  .swap-page :is(.swap-primary,.swap-max,.swap-reverse,.swap-privacy-play),.swap-modal .swap-primary {
+  .swap-page :is(.swap-composer,.swap-privacy-explainer,.swap-amounts,.privacy-film) { background:Canvas; color:CanvasText; box-shadow:none; }
+  .swap-page :is(.swap-primary,.swap-asset-button,.swap-max,.swap-details-open,.swap-settings > summary,.swap-privacy-play),.swap-modal .swap-primary {
     background:ButtonFace; color:ButtonText; border-color:ButtonText; box-shadow:none; }
 }

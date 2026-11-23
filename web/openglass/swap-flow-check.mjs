@@ -12,9 +12,6 @@ const context = await browser.newContext({ viewport: { width: 1440, height: 900 
 const page = await context.newPage(), errors = [];
 page.on('pageerror', error => errors.push(error.message));
 const button = name => page.getByRole('button', { name, exact: true });
-const fitDialog = async label => assert.ok(await page.locator('dialog[open]')
-  .evaluate(n => n.scrollHeight <= n.clientHeight + 1), label + ' fits without scrolling');
-
 async function network(value) {
   await page.evaluate(async value => {
     const { state, ui } = await import('/app-state.js');
@@ -70,83 +67,46 @@ try {
   await page.keyboard.press('Escape');
 
   await page.evaluate(async () => {
-    const { createSwapPreview } = await import('/app-swap-preview.js');
-    const { MockSwapProvider } = await import('/swap-preview-model.js');
-    const { ui } = await import('/app-state.js');
-    ui.tab = 'swap';
-    const view = createSwapPreview({ id: 'synthetic', name: 'Everyday wallet', network: 'mainnet',
-      live: true, preferredFrom: 'sol', solGroup: { mode: 'private', reason: 'Synthetic wallet only' } },
-    new MockSwapProvider());
-    globalThis.__testSwap = view;
-    globalThis.__messagingView = () => view.element;
+    const { createSwap } = await import('/app-swap.js');
+    const { MockSwapProvider } = await import('/swap-model.js');
+    const source = { id: 'synthetic', name: 'Everyday wallet', network: 'mainnet', live: true,
+      preferredFrom: 'sol', threshold: '2 of 3 devices', payout: { address: 'u1' + 'q'.repeat(105) },
+      solGroup: { mode: 'private', refundTo: '7DYCAhqwQSKqqL1h8V1XmY1BTcMWxrASQYKNMy87jeg3',
+        balanceAtomic: '1000000000', ready: () => null } };
+    const swap = createSwap(source, new MockSwapProvider());
+    globalThis.__messagingView = () => swap.element;
+    (await import('/app-state.js')).ui.tab = 'swap';
     (await import('/app-loop.js')).draw();
   });
+  const route = name => page.getByRole('radio', { name, exact: true });
+  const review = button('Review swap');
+  assert.equal(await page.getByRole('radio').count(), 2);
+  assert.ok(await route('NEAR Intents').isChecked());
   for (const [width, height] of [[1440, 900], [1366, 768], [1280, 720], [390, 844], [320, 844]]) {
     for (const theme of ['dark', 'light']) {
       await page.setViewportSize({ width, height });
       await page.evaluate(t => document.documentElement.dataset.theme = t, theme);
       await settleOverview(page);
-      if (width > 1100) assert.ok(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1),
-        'desktop Swap fits with the full wallet header');
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
       await page.locator('#swap-amount').fill('1');
-      await button('Initiate confidential swap').click();
-      assert.ok(await button('Simulate swap flow').evaluate(n => n.getBoundingClientRect().width >= Math.min(200, innerWidth - 64)),
-        'review primary action has a readable width');
-      await fitDialog('Review');
+      await review.click();
+      assert.equal(await page.locator('#swap-refund').count(), 0);
+      assert.ok(await button('Get deposit address').isDisabled(), 'deposit needs explicit consent');
       await page.screenshot({ path: resolve(output, `swap-review-${width}-${theme}.png`) });
-      await button('Simulate swap flow').click();
-      await fitDialog('Simulation');
-      await page.screenshot({ path: resolve(output, `swap-cinema-${width}-${theme}.png`) });
-      for (let i = 0; i < 6; i++) await button('Next demo step').click();
-      assert.ok((await page.locator('dialog[open]').innerText()).includes('Demo complete.'));
-      await button('Back to swap').click();
+      await page.keyboard.press('Escape');
+      await route('Confidential NEAR Intents').check();
+      assert.ok(await page.getByText('Pending final approval from NEAR', { exact: true }).isVisible());
+      assert.ok(await page.locator('.swap-composer').evaluate(node => node.inert));
+      await page.locator('.swap-privacy-stop').nth(2).click();
+      assert.ok(await page.getByRole('heading', { name: 'Confidential routing is pending' }).isVisible());
+      await page.screenshot({ path: resolve(output, `swap-confidential-${width}-${theme}.png`), fullPage: true });
+      await route('NEAR Intents').check();
     }
   }
-  assert.ok(await page.locator('input[value="public"]').isEnabled(), 'Standard mainnet is available');
-  await page.evaluate(() => globalThis.__testSwap.setContext({ id: 'synthetic', name: 'Everyday wallet',
-    network: 'mainnet', live: true, preferredFrom: 'sol', threshold: '2 of 3 devices',
-    payout: { address: 'u1' + 'q'.repeat(105) },
-    solGroup: { mode: 'private', refundTo: '7DYCAhqwQSKqqL1h8V1XmY1BTcMWxrASQYKNMy87jeg3',
-      balanceAtomic: '1000000000', ready: () => null } }));
-  await page.locator('label:has(input[value="public"])').click();
-  await page.locator('#swap-amount').fill('1');
-  await button('Review standard swap').waitFor();
-  await page.waitForFunction(() => !document.querySelector('[data-key="swap-review"]').disabled);
-  for (const [width, height] of [[1440, 900], [1366, 768], [1280, 720], [390, 844]]) for (const theme of ['dark', 'light']) {
-    await page.setViewportSize({ width, height });
-    await page.evaluate(t => document.documentElement.dataset.theme = t, theme);
-    await settleOverview(page);
-    assert.equal(await page.locator('.swap-funding,.swap-payer').count(), 0, 'no outside-wallet payer selector');
-    assert.equal(await page.getByText('A Solana wallet outside Zigs', { exact: true }).count(), 0);
-    assert.ok((await page.locator('.swap-pane-label').first().innerText()).includes('Confidential SOL'));
-    if (width > 1100) assert.ok(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1),
-      'Standard mainnet has the compact full-header layout');
-    await page.screenshot({ path: resolve(output, `standard-mainnet-${width}-${theme}.png`) });
-  }
-  assert.equal(await page.locator('.swap-powered strong').innerText(), 'NEAR Intents');
-  await button('Review standard swap').click();
-  assert.equal(await page.locator('dialog[open] input[type=radio]').count(), 0);
-  assert.equal(await page.locator('#swap-refund').count(), 0, 'the connected wallet supplies its refund address');
-  assert.ok((await page.locator('dialog[open]').innerText()).includes('Private SOL balance'));
-  await page.keyboard.press('Escape');
-  await page.locator('label:has(input[value="preview"])').click();
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.locator('#swap-amount').fill('2');
-  await button('Initiate confidential swap').click();
-  await button('Simulate swap flow').click();
-  await page.waitForTimeout(2100);
-  assert.equal(await page.locator('.swap-cinema').getAttribute('data-stage'), '1');
-  await button('Pause').click();
-  await page.waitForTimeout(2700);
-  assert.equal(await page.locator('.swap-cinema').getAttribute('data-stage'), '1', 'pause stops advancement');
-  await button('Next demo step').click();
-  assert.equal(await page.locator('.swap-cinema').getAttribute('data-stage'), '2');
-  assert.equal(await page.locator('.swap-cinema-object-art').evaluate(n => getComputedStyle(n).opacity), '1',
-    'manual advancement while paused keeps the new sculpture visible');
-  await page.keyboard.press('Escape');
-  assert.equal(await page.locator('dialog[open]').count(), 0);
+  await button('Choose asset to receive').click();
+  await button('USDC on Solana').click();
+  assert.ok(await page.getByText('USDC swaps are currently available for estimates only.').isVisible());
+  assert.ok(await review.isDisabled());
   assert.deepEqual(errors, []);
-  console.log(`${browserName}: mainnet/testnet asset popovers, Receive selection, viewport fit, compact review, six stages, Standard availability, autoplay, pause and Escape passed.`);
+  console.log(`${browserName}: payment layouts, NEAR Intents review, confidential privacy and USDC selection passed.`);
 } finally { await browser.close(); }

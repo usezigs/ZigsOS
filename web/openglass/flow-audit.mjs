@@ -6,7 +6,6 @@ import { fileURLToPath } from "node:url";
 import { browserName, browserOutput, launchTestBrowser, openBrowserWallet } from "../../solspike/harness/browser-test.mjs";
 import { overviewFixture, settleOverview, OVERVIEW_ORIGIN } from "../../solspike/harness/overview-redesign-fixture.mjs";
 import { installMessagingFixture } from "../../solspike/harness/messaging-redesign.mjs";
-import { SWAP_DEMO_STEPS } from "../swap-preview-model.js";
 
 process.chdir(fileURLToPath(new URL("../../", import.meta.url)));
 const output = browserOutput("matrix", process.env.OPENGLASS_AUDIT_OUTPUT);
@@ -375,20 +374,20 @@ try {
     }, { mode, surface }));
   for (const mode of ['private-setup', 'private', 'plain'])
     await matrix('swap-wallet-' + mode, () => page.evaluate(async mode => {
-      const { createSwapPreview } = await import('/app-swap-preview.js');
-      const { MockSwapProvider } = await import('/swap-preview-model.js');
+      const { createSwap } = await import('/app-swap.js');
+      const { MockSwapProvider } = await import('/swap-model.js');
       const context = { id: 'synthetic-swap-audit', name: 'Example wallet', network: 'mainnet',
         preferredFrom: 'sol', live: true, threshold: '2 of 3 devices',
         solGroup: { mode: mode === 'plain' ? 'plain' : 'private',
           ...(mode === 'private-setup' ? { reason: 'Example setup required' }
             : { refundTo: '7DYCAhqwQSKqqL1h8V1XmY1BTcMWxrASQYKNMy87jeg3', balanceAtomic: '250000000' }) } };
-      globalThis.__swapAudit = createSwapPreview(context, new MockSwapProvider());
+      globalThis.__swapAudit = createSwap(context, new MockSwapProvider());
       document.getElementById('app').replaceChildren(globalThis.__swapAudit.element);
     }, mode));
   for (const kind of ["normal", "error", "unsupported"]) {
     await matrix("swap-" + kind, () => page.evaluate(async (kind) => {
-      const { createSwapPreview } = await import("/app-swap-preview.js"), { MockSwapProvider } = await import("/swap-preview-model.js");
-      globalThis.__swapAudit = createSwapPreview({ demo: true, name: "Example wallet", threshold: "2 of 3 devices" },
+      const { createSwap } = await import("/app-swap.js"), { MockSwapProvider } = await import("/swap-model.js");
+      globalThis.__swapAudit = createSwap({ live: true, network: "mainnet", name: "Example wallet", threshold: "2 of 3 devices" },
         new MockSwapProvider(kind === "error" ? { fail: true } : kind === "unsupported" ? { unsupported: true } : {}));
       document.getElementById("app").replaceChildren(globalThis.__swapAudit.element);
     }, kind));
@@ -408,51 +407,10 @@ try {
         await page.waitForFunction(() => !document.querySelector('[data-key="swap-review"]').disabled);
         await page.locator('[data-key="swap-review"]').click();
       }, { fresh: false });
-      await matrix("swap-simulation", () => page.getByRole("button", { name: "Simulate swap flow", exact: true }).click(), { fresh: false });
-      for (let step = 1; step <= SWAP_DEMO_STEPS.length; step++) await matrix("swap-simulation-step-" + step, async () => {
-        await page.getByRole("button", { name: /^Next demo step/ }).click();
-        if (step === SWAP_DEMO_STEPS.length) assert.equal(await page.evaluate(() => globalThis.__swapAudit.model.value.phase), "DEMO_COMPLETE");
-      }, { fresh: false });
       await page.keyboard.press("Escape");
-      await matrix("swap-quantum-introduction", async () => {
-        await page.locator(".swap-experiments > summary").click();
-        await page.getByRole("tab", { name: "Post-quantum swap", exact: true }).click();
-      }, { fresh: false });
-      await matrix("swap-quantum-configure", () => page.getByRole("button", {
-        name: "Continue to post-quantum swap demo", exact: true }).click(), { fresh: false });
-      await matrix("swap-quantum-details", () => page.getByRole("button", {
-        name: "Swap details & privacy", exact: true }).click(), { fresh: false });
-      await page.keyboard.press("Escape");
-      const reviewQuantum = async () => {
-        await page.waitForFunction(() => !document.querySelector(".pq-form .swap-primary").disabled);
-        await page.getByRole("button", { name: "Review demo swap", exact: true }).click();
-      };
-      await matrix("swap-quantum-review", reviewQuantum, { fresh: false });
-      await matrix("swap-quantum-expired", () => page.getByRole("button", {
-        name: "Simulate quote expiry", exact: true }).click(), { fresh: false });
-      const approvalsQuantum = async () => {
-        await page.getByRole("button", { name: "Continue to demo approvals", exact: true }).click();
-      };
-      await matrix("swap-quantum-approvals", async () => {
-        await page.getByRole("button", { name: "Refresh demo quote", exact: true }).click();
-        await reviewQuantum(); await approvalsQuantum();
-      }, { fresh: false });
-      await matrix("swap-quantum-approved", async () => {
-        await page.getByRole("button", { name: "Simulate this device approval", exact: true }).click();
-        await page.getByRole("button", { name: "Simulate second device approval", exact: true }).click();
-      }, { fresh: false });
-      await matrix("swap-quantum-progress", () => page.getByRole("button", {
-        name: "Continue to simulated execution", exact: true }).click(), { fresh: false });
-      await matrix("swap-quantum-delivery", async () => {
-        for (const name of ["Simulate deposit confirmation", "Simulate route execution", "Simulate delivery"])
-          await page.getByRole("button", { name, exact: true }).click();
-      }, { fresh: false });
-      await matrix("swap-quantum-refund", async () => {
-        await page.getByRole("button", { name: "Try another demo swap", exact: true }).click();
-        await reviewQuantum(); await approvalsQuantum();
-        for (const name of ["Simulate this device approval", "Simulate second device approval",
-          "Continue to simulated execution", "Simulate deposit confirmation", "Simulate route execution", "Simulate refund instead"])
-          await page.getByRole("button", { name, exact: true }).click();
+      await matrix("swap-confidential-pending", async () => {
+        await page.getByRole("radio", { name: "Confidential NEAR Intents", exact: true }).check();
+        await page.locator(".swap-privacy-stop").nth(2).click();
       }, { fresh: false });
     }
   }

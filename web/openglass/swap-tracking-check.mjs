@@ -21,8 +21,8 @@ async function mount(from, theme) {
   await page.evaluate(async ({ from, theme }) => {
     const { state, ui } = await import("/app-state.js");
     const { signPins } = await import("/app-filter.js");
-    const { createSwapPreview } = await import("/app-swap-preview.js");
-    const { MockSwapProvider } = await import("/swap-preview-model.js");
+    const { createSwap } = await import("/app-swap.js");
+    const { MockSwapProvider } = await import("/swap-model.js");
     const { base58 } = await import("/sol/docs.js");
     const { draw } = await import("/app-loop.js");
     const sol = "1".repeat(32), zec = "u1" + "q".repeat(105);
@@ -38,7 +38,7 @@ async function mount(from, theme) {
     const provider = new MockSwapProvider();
     let now = Date.UTC(2026, 0, 15, 12);
     const clock = { now: () => now, set: (fn, ms) => setTimeout(fn, ms), clear: key => clearTimeout(key) };
-    const view = createSwapPreview(source, provider, clock);
+    const view = createSwap(source, provider, clock);
     view.model.value.live = { from, group: from === "sol", funding: "plain", routeChoice: "public",
       wallet: state.g.name, walletId: state.gid, saved: true, checkedAt: now,
       swap: { confidentiality: "public", amountIn: "100000000",
@@ -75,7 +75,7 @@ async function capture(name) {
 }
 
 try {
-  if (baseline && beforeSource) await page.route("**/app-swap-preview.js", async route =>
+  if (baseline && beforeSource) await page.route("**/app-swap.js", async route =>
     route.fulfill({ body: await readFile(beforeSource), contentType: "text/javascript" }));
   for (const [width, height, theme] of [[1440, 1000, "dark"], [390, 844, "light"]]) {
     await page.setViewportSize({ width, height });

@@ -116,12 +116,12 @@ async function reveal() {
 }
 async function swap() {
   await page.evaluate(async () => {
-    const { createSwapPreview } = await import('/app-swap-preview.js');
-    const { MockSwapProvider } = await import('/swap-preview-model.js');
+    const { createSwap } = await import('/app-swap.js');
+    const { MockSwapProvider } = await import('/swap-model.js');
     const { ui } = await import('/app-state.js'); ui.tab = 'swap';
     const source = { id: 'synthetic-wallet', name: 'Everyday wallet', network: 'mainnet',
       preferredFrom: 'sol', solGroup: { mode: 'private', reason: 'Synthetic private wallet not funded' } };
-    const view = createSwapPreview(source, new MockSwapProvider());
+    const view = createSwap(source, new MockSwapProvider());
     globalThis.__swap = view; globalThis.__swapSource = source;
     globalThis.__messagingView = () => view.element;
     (await import('/app-loop.js')).draw();
@@ -132,8 +132,8 @@ async function swap() {
     'the unfunded private-wallet credit stays in the SOL field');
   check(await page.locator('.swap-heading .swap-helius-credit').count() === 0,
     'the provider credit has one location rather than a duplicate header row');
-  check(await page.locator('.swap-execution-art > .icon-object').count() === 3,
-    'all three swap modes use the shared sculpted icon family');
+  check(await page.locator('.swap-execution-art > .icon-object').count() === 2,
+    'both swap routes use the shared sculpted icon family');
   for (const [width, height] of [[1440, 900], [1366, 768], [390, 844], [320, 844]]) {
     await page.setViewportSize({ width, height }); await settle();
     for (let i = 0; i < 4; i++) {

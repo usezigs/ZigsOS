@@ -1,7 +1,7 @@
-// No network, keys or funds. Preview must stay separate from both real execution choices.
+// Route-policy checks with synthetic quotes and receipts.
 import assert from 'node:assert/strict';
-import { MockSwapProvider, SWAP_ASSETS, SWAP_DEMO_STEPS,
-  SwapPreviewModel, swapPrivacyProblem } from '../swap-preview-model.js';
+import { MockSwapProvider, SWAP_ASSETS,
+  SwapModel, swapPrivacyProblem } from '../swap-model.js';
 import { readSwapRecord } from '../swap-records.js';
 
 const calls = { quotes: [], opens: [], status: [], saves: [] };
@@ -22,23 +22,14 @@ provider.swapStatus = async (deposit) => {
   return { status: 'PENDING_DEPOSIT', swap: { confidentiality: 'public' } };
 };
 const clock = { now: () => Date.now(), set: () => 1, clear: () => {} };
-const model = new SwapPreviewModel(provider, () => {}, clock);
+const model = new SwapModel(provider, () => {}, clock);
 model.journal = { save: async (record) => calls.saves.push(record) };
 const where = { walletId: 'example-wallet', wallet: 'Example', funding: 'private', group: true,
   recipient: 'u1' + 'q'.repeat(105), refundTo: '8'.repeat(43) };
-assert.equal(model.value.execution, 'preview');
+assert.equal(model.value.execution, 'public');
 await model.update({ from: SWAP_ASSETS[1].id, to: SWAP_ASSETS[0].id, amount: '0.1' });
+assert.equal(await model.openSwap(where), false, 'a quote alone cannot request a deposit');
 assert.equal(model.review(), true);
-assert.equal(await model.openSwap(where), false, 'preview cannot request a live deposit');
-model.simulate();
-for (let i = 0; i < SWAP_DEMO_STEPS.length; i++) model.advance();
-assert.equal(model.value.phase, 'DEMO_COMPLETE');
-assert.equal(SWAP_DEMO_STEPS.at(-1), 'Receipt and recovery');
-assert.deepEqual([calls.opens.length, calls.status.length, calls.saves.length], [0, 0, 0],
-  'simulated approvals, delivery and recovery cause no execution or receipt writes');
-model.exitSimulation();
-await model.chooseExecution('public');
-model.review();
 assert.equal(await model.openSwap(where), true);
 assert.equal(calls.opens[0].confidentiality, 'public');
 assert.equal(calls.saves[0].routeChoice, 'public');
@@ -62,4 +53,4 @@ assert.equal(calls.opens.length, before + 1,
   'confidential failure makes no standard retry');
 assert.equal(calls.opens.at(-1).confidentiality, 'basic');
 assert.equal(await model.chooseExecution('advanced'), false);
-console.log('ok  preview simulation, explicit standard route, pinned recovery and no fallback');
+console.log('ok  public route review, pinned recovery and no fallback');
