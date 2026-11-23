@@ -49,7 +49,7 @@
 .portfolio-chart-ranges>button[aria-pressed=true]::after { content:""; position:absolute;
   bottom:4px; left:calc(50% - 8px); width:16px; height:2px; border-radius:1px; background:var(--accent-text); }
 .portfolio-range-indicator { top:4px; bottom:4px; left:4px; width:calc((100% - 8px)/6); border-radius:8px; }
-.portfolio-chart-coverage,.portfolio-chart-storage { font-size:12px; line-height:18px; }
+.portfolio-chart-storage { font-size:12px; line-height:18px; }
 .premium-overview-grid .overview-portfolio .overview-actions { gap:8px; }
 .zigs-openglass .premium-overview-grid .overview-portfolio .overview-actions .btn {
   min-height:48px; border:1px solid var(--control-line); border-radius:12px;

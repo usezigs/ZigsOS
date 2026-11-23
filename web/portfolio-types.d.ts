@@ -22,7 +22,6 @@ export interface PortfolioValuation {
 export interface PortfolioChartProps {
   observations: PortfolioObservation[];
   current: PortfolioValuation;
-  assets?: PortfolioAsset[];
   loading: boolean;
   failed: boolean;
   priceSource?: "" | "coingecko" | "kraken";

@@ -54,8 +54,8 @@ export function portfolioChartDom(ranges) {
   const end = chartSvg("circle", { class: "portfolio-chart-end", r: "3" });
   svg.append(defs, area, line, dots, end, crosshair, marker);
   const empty = chartNode("div", "portfolio-chart-empty");
-  const emptyTitle = chartNode("p", "portfolio-empty-title");
-  const emptyText = chartNode("p", "portfolio-empty-text");
+  const emptyTitle = chartNode("p", "portfolio-empty-title", "No observations in this range");
+  const emptyText = chartNode("p", "portfolio-empty-text", "Choose a longer range to explore your recorded balances.");
   const retry = /** @type {HTMLButtonElement} */ (
     chartNode("button", "portfolio-retry", "Try again"));
   retry.type = "button";
@@ -77,7 +77,6 @@ export function portfolioChartDom(ranges) {
     button.dataset.range = range;
     controls.append(button); return button;
   });
-  const coverage = chartNode("p", "portfolio-chart-coverage");
   const details = document.createElement("div");
   details.className = "portfolio-chart-method";
   const summary = document.createElement("button");
@@ -110,9 +109,9 @@ export function portfolioChartDom(ranges) {
   spoken.setAttribute("role", "status"); spoken.setAttribute("aria-live", "polite");
   methodBody.append(coverageDetails, explanation, attribution);
   details.append(summary, methodBody);
-  root.append(heading, value, status, plot, controls, coverage, storage,
+  root.append(heading, value, status, plot, controls, storage,
     details, help, spoken);
   return { root, value, changeValue, changeLabel, date, plot, svg, line, area, marker,
-    crosshair, end, dots, empty, emptyTitle, emptyText, retry, firstDate, lastDate,
-    controls, indicator, buttons, coverage, coverageDetails, storage, spoken, title, attribution };
+    crosshair, end, dots, empty, retry, firstDate, lastDate,
+    controls, indicator, buttons, coverageDetails, storage, spoken, title, attribution };
 }

@@ -222,13 +222,18 @@ assert.equal(wallet.network, "mainnet");
   const room = t.requestOf(`zcash:${mainAddr}?amount=2`, false);
   assert.equal(room?.net, "main", "the room of a mainnet wallet reads its own requests");
 
-  // The header of a mainnet wallet says Mainnet, Beta and Not audited in its text.
-  const head = textOf(drawn(() => walletHeader(wallet)));
-  assert.match(head, /Mainnet/);
-  assert.doesNotMatch(head, /beta|not audited/i);
-  assert.doesNotMatch(textOf(drawn(() => walletHeader({ ...wallet, network: "testnet" }))),
-    /Beta|Not audited/, "a testnet header has no such badge");
-  console.log("ok  the header of a mainnet wallet shows its network");
+  const previousTab = t.ui.tab;
+  try {
+    t.ui.tab = "overview";
+    const head = textOf(drawn(() => walletHeader(wallet)));
+    assert.doesNotMatch(head, /Mainnet|beta|not audited/i);
+    t.ui.tab = "settings";
+    assert.match(textOf(drawn(() => walletHeader(wallet))), /Mainnet/,
+      "the network badge remains in Settings");
+  } finally {
+    t.ui.tab = previousTab;
+  }
+  console.log("ok  the Mainnet badge appears in Settings and stays out of the Overview header");
 
   // Verified addresses remain available before sync and at balances above the former trial limit.
   const address = t.state.wallet.address;
@@ -270,7 +275,8 @@ assert.equal(wallet.network, "mainnet");
     t.setChain({ gid, bal: { spendable: 900_000, pending: 100_000, height: 1 },
       received: [], sent: new Set(), cw: null });
     const testnet = draw("overview");
-    assert.match(textOf(testnet), /ZEC balanceZEC0\.01 ZEC/);
+    const nativeBalance = findNode(testnet, (n) => n.className === "portfolio-value");
+    assert.equal(textOf(nativeBalance), "0.01 ZEC", "testnet shows its native balance");
     assert.equal(findNode(testnet, (n) => n.className === "portfolio-slot"), null);
     assert.deepEqual(requests, [], "testnet funds have no USD price request");
     t.state.g = keep;

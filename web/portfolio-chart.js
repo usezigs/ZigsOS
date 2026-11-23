@@ -30,7 +30,7 @@ class PortfolioChart {
     });
     this.interaction = bindPortfolioInteraction(this.dom.plot, {
       selectX: (x) => { this.motion.pointerX = x; this.motion.queue(); },
-      reset: () => this.reset(), enabled: () => this.motion.target.vertices.length > 0,
+      reset: () => this.reset(), enabled: () => this.dom.plot.getAttribute("aria-disabled") === "false",
       key: (key) => this.key(key),
     });
     this.resizeFrame = 0;
@@ -165,8 +165,6 @@ class PortfolioChart {
     dom.crosshair.setAttribute("y2", String(this.height - 4));
     const dates = portfolioEndpointContent(props, this.motion.target);
     dom.firstDate.textContent = dates.first; dom.lastDate.textContent = dates.last;
-    dom.plot.tabIndex = points.length ? 0 : -1;
-    dom.plot.setAttribute("aria-disabled", String(!points.length));
     dom.plot.setAttribute("aria-valuemax", String(Math.max(0, points.length - 1)));
     if (!this.hasEntered && points.length > 1) {
       dom.root.classList.toggle("portfolio-enter", this.animateEntry && !this.media.matches);
@@ -178,26 +176,25 @@ class PortfolioChart {
     const content = portfolioStateContent(props, count);
     const hasHistory = props.observations.length >= 2;
     dom.root.dataset.history = count > 1 ? "ready" : count ? "single" : "empty";
-    dom.root.dataset.hasHistory = String(hasHistory);
     dom.root.dataset.loading = String(content.loading);
     dom.root.dataset.failed = String(props.failed);
     dom.controls.hidden = !hasHistory;
-    dom.plot.hidden = !hasHistory && !content.text;
-    if (!hasHistory || !count) {
+    dom.plot.hidden = !count && !content.emptyRange;
+    const canExplore = hasHistory && count > 0;
+    dom.plot.setAttribute("aria-disabled", String(!canExplore));
+    if (!canExplore) {
       dom.plot.removeAttribute("role");
       dom.plot.tabIndex = -1;
     } else {
       dom.plot.setAttribute("role", "slider");
       dom.plot.tabIndex = 0;
     }
-    dom.empty.hidden = count > 1; dom.emptyTitle.textContent = content.title;
-    dom.emptyText.textContent = content.text;
+    dom.empty.hidden = !content.emptyRange;
     const verifiedZero = !props.current.missing.length && props.current.value === 0;
     dom.retry.hidden = !props.failed || props.priceError === "not_configured" || verifiedZero;
     dom.root.dataset.priceError = props.priceError || "";
-    dom.coverage.textContent = content.coverage;
-    dom.coverageDetails.textContent = content.coverage;
-    dom.coverage.hidden = !content.coverage;
+    dom.coverageDetails.textContent = content.details;
+    dom.coverageDetails.hidden = !content.details;
     dom.storage.textContent = props.storageNote; dom.storage.hidden = !props.storageNote;
     clearTimeout(this.retryTimer);
     this.retryUntil = performance.now() + (props.retryAfterMs ?? 0);

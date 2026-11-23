@@ -85,9 +85,12 @@ check(await page.locator("#overview-approvals").getByRole("heading", {
 "mainnet dashboard has a dedicated Approvals section");
 check(await page.locator(".overview-transactions .recent-transactions").isVisible(),
   "mainnet dashboard shows approvals and recent transactions together");
-check(await page.getByText("Zcash Mainnet", { exact: true }).first().isVisible()
+check(await page.locator(".wallet-topbar").getByText(/Zcash Mainnet/i).count() === 0
+  && await page.locator(".asset-row").filter({ hasText: "Shielded ZEC" }).getByText(/Zcash Mainnet/i).isVisible()
   && await page.getByRole("region", { name: "Wallet configuration" }).getByText("2 of 3", { exact: true }).isVisible(),
-  "the dashboard identifies the network and wallet policy above the chart");
+  "the wallet header is clear of the network badge and the ZEC row identifies its network");
+check(await page.locator(".portfolio-chart").getByText(/assets valued|Use Receive to get the address/i).count() === 0,
+  "the portfolio chart omits the redundant coverage and deposit copy");
 check(await page.locator('[data-key="overview-send"]').evaluate(node => node.classList.contains("primary")),
   "the funded dashboard emphasizes Send");
 
@@ -411,7 +414,7 @@ async function componentStates() {
     slot.replaceChildren(component.element); component.mount();
     globalThis.__portfolioState = { component, props };
   });
-  const states = ["zero", "single", "empty", "partial", "loading", "error", "recorded",
+  const states = ["zero", "zero-no-history", "single", "empty", "partial", "loading", "error", "recorded",
     "negative", "gap", "large"];
   for (const state of states) {
     await page.evaluate((state) => {
@@ -425,6 +428,7 @@ async function componentStates() {
       if (state === "error") next.retryAfterMs = 30_000;
       const updates = {
         single() { next.observations = props.observations.slice(-1); },
+        "zero-no-history"() { current.value = 0; next.observations = []; },
         partial() { current.missing = ["sol"]; },
         recorded() {
           Object.assign(current, { value: null, observation: null, missing: ["zec", "sol", "usdc"] });
@@ -457,10 +461,20 @@ async function componentStates() {
     if (["single", "empty", "loading", "error"].includes(state)) check(
       await page.getByRole("group", { name: "Chart time range" }).isHidden(),
       state + ": insufficient history has no time-range controls");
-    if (state === "partial") check(
-      (await page.locator(".portfolio-chart-coverage").innerText()).includes("Current total unavailable")
-      && await page.locator(".portfolio-chart-title").innerText() === "Last recorded portfolio value",
-      "a partial read distinguishes the unavailable current total from recorded history");
+    if (state === "single") check(await page.locator(".portfolio-chart-plot").isVisible()
+      && await page.locator(".portfolio-chart-end").isVisible()
+      && await page.locator(".portfolio-chart-empty").isHidden(),
+    "the first recorded value is visible as a single point without helper copy");
+    if (state === "zero-no-history") check(await page.locator(".portfolio-chart-plot").isHidden()
+      && await page.locator(".portfolio-chart").getByText(/Use Receive/i).count() === 0,
+    "a zero without history displays the balance without a fabricated plot or a deposit tip");
+    if (state === "partial") {
+      await page.getByRole("button", { name: "About this chart" }).click();
+      check(await page.getByText("Missing a current balance or price for SOL", { exact: true }).isVisible()
+        && await page.locator(".portfolio-chart-title").innerText() === "Last recorded portfolio value",
+      "a partial read labels recorded history and explains the missing asset in chart details");
+      await page.keyboard.press("Escape");
+    }
     if (state === "error") check(await page.locator(".portfolio-retry").isDisabled(),
       "retry backoff has a disabled control with a countdown");
     if (state === "recorded") {

@@ -45,35 +45,13 @@ export function portfolioHeaderContent(props, geometry, selected) {
 }
 
 /** @param {Props} props @param {number} count */
-function emptyContent(props, count) {
-  if (props.observations.length < 2) return currentValue(props) === 0
-    ? { title: "", text: "Use Receive to get the address for the asset you want to deposit." }
-    : { title: "", text: "" };
-  if (props.observations.length > 0 && !count) return { title: "No observations in this range",
-    text: "Choose a longer range to explore your recorded balances." };
-  return { title: "One recorded value in this range",
-    text: "Choose a longer range to see more history." };
-}
-
-/** @param {Props} props @param {number} count */
-function coverageContent(props, count) {
-  const missing = props.current.missing.map((id) => id.toUpperCase()).join(", ");
-  const assets = props.assets ?? props.current.observation?.holdings.map(({ asset }) => asset);
-  const total = assets?.length;
-  const available = total === undefined ? "" : (total - props.current.missing.length) + " of " + total + " assets valued";
-  if (missing) return [count ? "Current total unavailable" : "", available,
-    "Missing a current balance or price for " + missing].filter(Boolean).join(" · ");
-  if (available && currentValue(props) !== null) return available + " · " + assets?.join(", ").toUpperCase();
-  if (count) return "Recorded since " + portfolioDate.format(props.observations[0].at)
-    + " · observed values, including transfers";
-  return "";
-}
-
-/** @param {Props} props @param {number} count */
 export function portfolioStateContent(props, count) {
-  const empty = emptyContent(props, count);
-  return { ...empty, coverage: coverageContent(props, count),
-    loading: props.loading && count === 0 && currentValue(props) === null };
+  const missing = props.current.missing.map((id) => id.toUpperCase()).join(", ");
+  return {
+    emptyRange: count === 0 && props.observations.length >= 2,
+    details: missing ? "Missing a current balance or price for " + missing : "",
+    loading: props.loading && count === 0 && currentValue(props) === null,
+  };
 }
 
 /** @param {Props} props @param {Geometry} geometry */

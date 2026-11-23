@@ -80,7 +80,7 @@ function refreshPortfolio() {
   // Do not record a timestamp during a hidden/background redraw.
   if (document.visibilityState !== "hidden") active.store.record(current.observation);
   const history = active.store.read();
-  const props = { ...history, current, assets: holdings.map(({ asset }) => asset),
+  const props = { ...history, current,
     now, range: selectedRange(), storageNote: history.note,
     loading: read.loading, failed: read.failed, priceError: read.error, priceSource: read.source, retryAfterMs: read.retryAfterMs,
     onRange: selectRange, onRetry: () => { void prices.ask(); refreshPortfolio(); },

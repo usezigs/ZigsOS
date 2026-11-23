@@ -60,7 +60,7 @@
   width:calc((100% - 4px)/6); background:var(--panel); border-radius:6px;
   box-shadow:0 2px 4px #0000000d; pointer-events:none;
   transition:transform 280ms cubic-bezier(.22,1,.36,1); }
-.portfolio-chart-coverage,.portfolio-chart-storage { margin:6px 0 0; color:var(--muted);
+.portfolio-chart-storage { margin:6px 0 0; color:var(--muted);
   font:400 11px/16px var(--sans); overflow-wrap:anywhere; }
 .portfolio-chart-storage { color:var(--bad); }
 .portfolio-chart-method { position:absolute; top:-12px; right:-10px; }
@@ -80,10 +80,11 @@
   align-items:center; justify-content:center; gap:3px; text-align:center; color:var(--muted);
   padding:4px 12px 14px; pointer-events:none; }
 .portfolio-chart-empty[hidden],.portfolio-retry[hidden],.portfolio-chart-storage[hidden],
-.portfolio-chart-coverage[hidden],.portfolio-chart-ranges[hidden] { display:none; }
+.portfolio-chart-plot[hidden],.portfolio-chart-ranges[hidden] { display:none; }
 .portfolio-empty-title { font:500 12px/18px var(--sans); color:var(--text); margin:0; }
 .portfolio-empty-text { max-width:40ch; font:400 11px/16px var(--sans); margin:0; }
-.portfolio-chart[data-history=single] .portfolio-chart-plot>svg { visibility:hidden; }
+.portfolio-chart[data-history=single] .portfolio-chart-endpoints { justify-content:center; }
+.portfolio-chart[data-history=single] .portfolio-chart-endpoints>span:empty { display:none; }
 .portfolio-retry { display:block; flex:none; appearance:none; border:0; border-radius:6px;
   background:var(--panel); color:var(--text);
   font:500 11px/18px var(--sans); text-decoration:underline; text-underline-offset:3px;

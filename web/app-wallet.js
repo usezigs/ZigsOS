@@ -275,8 +275,7 @@ function groupHead(g, ready, why, persistent = false) {
       walletHeadingMarble(g),
       el("div", { class: "wallet-name-block" },
         el("div", { class: "wallet-name-line" }, el("h1", { "data-key": "wallet-entry-title", tabindex: "-1" }, g.name),
-          persistent ? localDevicesWarning(g, { compact: true }) : null,
-          overview ? el("span", { class: "badge plain dashboard-network" }, "Zcash " + netOf(g).label) : null),
+          persistent ? localDevicesWarning(g, { compact: true }) : null),
         descriptionOf(g.id).text
           ? el("p", { class: "small wallet-description" }, descriptionOf(g.id).text) : null)),
       !overview || g.movedFrom ? el("div", { class: "ph-meta wallet-meta" },
