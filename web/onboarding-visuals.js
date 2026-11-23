@@ -47,8 +47,8 @@ export function protectionVisual(el, state) {
     svg("rect", { class: "intent-protection-browser", x: "24", y: "24",
       width: "153", height: "104", rx: "13", fill: "url(#" + faceId + ")" }),
     svg("path", { class: "intent-protection-rim", d: "M26 37c0-6 5-11 11-11h126" }),
-    svg("path", { class: "intent-protection-browser-rule", d: "M24 45h153" }),
-    svg("path", { class: "intent-protection-controls", d: "M36 34.5h.1m6 0h.1m6 0h.1" }),
+    svg("path", { class: "intent-protection-browser-rule", d: "M24 112h103M71 128v5h35v-5M59 134h59" }),
+    svg("path", { class: "intent-protection-controls", d: "M100 33h.1" }),
     svg("path", { class: "intent-protection-data", d: "M44 64h26m-26 11h43m-43 11h34m-34 11h20" }),
     svg("path", { class: "intent-protection-link", d: "M75 99h26l10-14h20", pathLength: "100" }),
     svg("path", { class: "intent-protection-signal", d: "M75 99h26l10-14h20", pathLength: "100" }));

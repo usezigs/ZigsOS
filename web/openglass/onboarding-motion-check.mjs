@@ -115,7 +115,7 @@ async function journey({ width, height, theme, reducedMotion, forcedColors, redu
     await settleOverview(page);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1
       && [...document.querySelectorAll(".dialog")].every(node => node.scrollWidth <= node.clientWidth + 1)));
-    assert.ok(await button(page, "Protect this browser").evaluate(node => {
+    assert.ok(await button(page, "Protect this device").evaluate(node => {
       const { top, bottom } = node.getBoundingClientRect();
       return top >= 0 && bottom <= innerHeight;
     }), "browser protection fits in the viewport");

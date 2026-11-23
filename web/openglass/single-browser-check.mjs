@@ -5,7 +5,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { extname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { browserOutput, launchTestBrowser, openBrowserWallet } from "../../solspike/harness/browser-test.mjs";
-import { readyCeremonyOverview } from "../../solspike/harness/ceremony-browser.mjs";
+import { continueCeremonyReveal, readyCeremonyOverview } from "../../solspike/harness/ceremony-browser.mjs";
 import { installAuthenticator } from "../../solspike/harness/passkey-ui.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -91,7 +91,7 @@ async function formWallet(network, n, protectedBrowser, threshold = 2) {
     await page.evaluate(async (net) => { (await import("/app-state.js")).ui.net = net; }, network);
     if (protectedBrowser) {
       await installAuthenticator(page);
-      await button(page, "Protect this browser").click();
+      await button(page, "Protect this device").click();
       await page.waitForFunction(() => globalThis.__solo.keys.passkeyProtected());
       await next(page, "Continue to review");
     } else {
@@ -161,8 +161,9 @@ async function formWallet(network, n, protectedBrowser, threshold = 2) {
       `${label}: every device stays in one browser tab`);
     check(await page.locator(".safety").count() === 0,
       `${label}: no impossible cross-device code comparison blocks solo setup`);
-    const reveal = button(page, "Continue to backup options");
-    if (await reveal.count()) await reveal.click();
+    const complete = button(page, "Open Overview").or(button(page, "Continue with Zcash"));
+    if (await continueCeremonyReveal(page, complete)) check(await page.locator(".setup-completion").isVisible(),
+      `${label}: the identity reveal continues to the verified setup completion`);
     if (n > 1) check((await page.locator(".setup-wallet-status").innerText())
       .includes(`This browser holds ${n} of ${n} signing shares`),
     `${label}: completed setup identifies shares held together in this browser`);

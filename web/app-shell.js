@@ -426,6 +426,7 @@ const PROTECTION_UNFINISHED = "Protection did not finish. Keep this tab open and
   + "browser’s storage permissions before reopening Zigs.";
 /** Only the verified vault reports protection. Explicit Skip grants setup entry, not encryption. */
 export function deviceProtection(context = "setup", onReady = null) {
+  const preparingDevice = context === "create-first" && outcomeFirst();
   if (protectionPending) return el("div", protectionAttrs(context, "pending"),
     el("p", { class: "small", role: "status" }, protectionMark(), "Protecting this device… Wait while the encrypted copy is checked."));
   if (vault && !passkeyProtected()) return el("div", protectionAttrs(context, "error"),
@@ -434,8 +435,12 @@ export function deviceProtection(context = "setup", onReady = null) {
       ? " You can go on: new key shares are saved in the passkey-protected copy."
       : " Do not set up another wallet until you have reviewed the unprotected copy.")));
   if (passkeyProtected()) return el("div", protectionAttrs(context, "verified"),
-    el("p", { class: "small ok", role: "status" }, protectionMark(), "This browser’s shares are protected by its passkey."),
-    el("p", { class: "small muted" }, "Unlocking this browser is separate from approving a payment."));
+    el("p", { class: "small ok", role: "status" }, protectionMark(), preparingDevice
+      ? "Passkey protection is on for this device’s wallet access."
+      : "This browser’s shares are protected by its passkey."),
+    el("p", { class: "small muted" }, preparingDevice
+      ? "Unlocking wallet access is separate from approving a payment."
+      : "Unlocking this browser is separate from approving a payment."));
   const supported = protectionAvailable(), skippable = canSkipPasskeyProtection();
   if (skipProtectionAsk === context) return skipProtectionConfirmation(context, onReady, skippable);
   const skipped = setupProtectionReady();
@@ -448,7 +453,7 @@ export function deviceProtection(context = "setup", onReady = null) {
         "data-key": "protect-device-" + context,
         "data-first-focus": context === "create-first" && supported,
         onclick: async () => { if (await protectThisDevice()) onReady?.(); } },
-      protectionMark(), "Protect this browser"),
+      protectionMark(), preparingDevice ? "Protect this device" : "Protect this browser"),
       !skipped && skippable ? el("button", { class: "btn ghost", type: "button",
         "data-key": "skip-device-" + context,
         onclick: () => {
@@ -1123,20 +1128,27 @@ i === ui.createStep ? stepActions() : null);
 function introStep() {
   const preparing = outcomeFirst(), confirmingSkip = skipProtectionAsk === "create-first";
   if (preparing && confirmingSkip) return deviceProtection("create-first");
+  const protection = deviceProtection("create-first", () => {
+    ui.createError = null; focusAfter("create-continue", true); render();
+  });
   return step(0,
-    preparing ? setupPreparation(ui.createDraft) : null,
-    el("div", { class: preparing ? "intent-browser-protection" : "setup-protection-layout" },
-      preparing ? protectionVisual(el, protectionPending ? "pending" : passkeyProtected() ? "verified"
-        : setupProtectionReady() ? "skipped" : "idle") : null,
-      preparing ? el("p", { class: "small muted intent-protection-purpose" },
-        "A passkey encrypts this device’s signing access in this browser. Use your fingerprint, face or device PIN to unlock it next time.") : null,
-      !preparing && !confirmingSkip ? el("div", { class: "setup-protection-intro" },
-        passkeyIllustration(protectionPending ? "pending" : passkeyProtected() ? "verified" : "unprotected")) : null,
-      deviceProtection("create-first", () => {
-        ui.createError = null; focusAfter("create-continue", true); render();
-      })),
+    preparing ? el("div", { class: "intent-prepare-grid" },
+      setupPreparation(ui.createDraft),
+      el("section", { class: "intent-browser-protection", "aria-labelledby": "intent-passkey-title" },
+        el("div", { class: "intent-protection-intro" },
+          protectionVisual(el, protectionPending ? "pending" : passkeyProtected() ? "verified"
+            : setupProtectionReady() ? "skipped" : "idle"),
+          el("div", { class: "intent-protection-copy" },
+            el("h4", { id: "intent-passkey-title" }, "Protect this device with a passkey"),
+            el("p", { class: "small muted intent-protection-purpose" },
+              "Unlock wallet access on this device with your fingerprint, face or device PIN. Your passkey encrypts the signing access stored in this browser."))),
+        protection))
+      : el("div", { class: "setup-protection-layout" },
+        confirmingSkip ? null : el("div", { class: "setup-protection-intro" },
+          passkeyIllustration(protectionPending ? "pending" : passkeyProtected() ? "verified" : "unprotected")),
+        protection),
     confirmingSkip ? null : el("details", { class: "setup-protection-details" },
-      el("summary", {}, "How browser protection works"),
+      el("summary", {}, preparing ? "How passkey protection works" : "How browser protection works"),
       browserProtectionExplanation()));
 }
 function setupPreparation(draft) {
@@ -1144,7 +1156,7 @@ function setupPreparation(draft) {
     el("div", {}, el("h4", {}, draft.n === 1 ? "Have your device ready" : "Have " + draft.n + " separate devices ready"),
       el("p", { class: "small muted" }, draft.n === 1
         ? "You’re setting up the device that can approve your payments."
-        : "Protect this browser first. You’ll then connect the other devices and verify the wallet together."),
+        : "Set up this device first, then connect the others and verify the wallet together."),
       el("label", { class: "field intent-device-label" }, "Name this device",
         el("input", { class: "input", id: "my-name", maxlength: "40", autocomplete: "off",
           value: draft.label ?? "", placeholder: "Everyday device" }),
@@ -1289,6 +1301,11 @@ function ruleStep(lines) {
   const options = intentRules(d.ownership, d.n, !!globalThis.zigsFileSetup)
     .filter(option => personal || shared || option.n > 1);
   const choose = (n, t, custom) => () => {
+    // A preset replaces the previous field values before the redraw saves the form.
+    if (personal) {
+      document.getElementById("g-n").value = String(n);
+      document.getElementById("g-t").value = String(t);
+    }
     ui.createDraft = { ...d, n, t, custom };
     ui.createError = null; ui.marginAck = false;
     focusAfter(custom ? personal ? customRuleKey : "create-step-1" : "rule-" + n + "-" + t, true);
@@ -1304,10 +1321,11 @@ function ruleStep(lines) {
       options.map(({ n, t, title, detail }) => approvalChoice("rule-" + n + "-" + t, title,
         personal ? null : detail, !d.custom && d.n === n && d.t === t, choose(n, t, false))),
       personal ? approvalChoice(customRuleKey, "Custom configuration", null, d.custom, choose(d.n, d.t, true)) : null),
-    personal ? [rulePreview(d.n, d.t),
-      d.custom ? el("div", { class: "intent-custom-counts" },
-        ruleCounter("Devices", "g-n", "n", d.n, "Devices sharing control."),
-        ruleCounter("Approvals needed", "g-t", "t", d.t, "Approvals required for each payment.")) : null,
+    personal ? [
+      el("div", { class: "intent-rule-configuration" }, rulePreview(d.n, d.t),
+        el("div", { class: "intent-rule-counts" },
+          ruleCounter("Devices", "g-n", "n", d.n, "Devices that can approve."),
+          ruleCounter("Approvals needed", "g-t", "t", d.t, "Required for each payment."))),
       el("div", { class: "intent-rule-notice" }, lines.margin, lines.ack)]
       : el("div", { class: "intent-policy-details" },
         needsMarginAck(d.n, d.t) ? lines.ack : null,
@@ -1494,6 +1512,10 @@ function newDialog() {
         if (d.n !== n || d.t !== t) {
           ui.marginAck = false;
           const ack = document.getElementById("g-margin-ack"); if (ack) ack.checked = false;
+          if (personal && !d.custom) {
+            d.custom = true;
+            form.querySelector('[data-key="' + customRuleKey + '"]').checked = true;
+          }
         }
         if (d.custom && ruleOk(n, t)) { d.n = n; d.t = t; }
       } else if (id === "g-name" && (at === 2 || at === 3)) {

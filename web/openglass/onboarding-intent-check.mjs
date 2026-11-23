@@ -29,6 +29,92 @@ async function advance(page, label) {
   await button(page, label).press("Enter");
   await settleOverview(page);
 }
+async function chooseRadio(page, radio) {
+  await radio.click();
+  await settleOverview(page);
+  await radio.and(page.locator(":checked")).waitFor();
+}
+async function personalRules(page, width, label, capturePresets) {
+  const choices = page.locator('input[name="intent-policy"]');
+  const configuration = page.locator(".intent-rule-configuration");
+  const illustration = configuration.locator(":scope > .intent-rule-preview");
+  const counts = configuration.locator(":scope > .intent-rule-counts");
+  const devices = counts.getByRole("spinbutton", { name: "Devices", exact: true });
+  const approvals = counts.getByRole("spinbutton", { name: "Approvals needed", exact: true });
+  const preset = (n, t) => page.locator('[data-key="rule-' + n + '-' + t + '"]');
+  const custom = page.getByRole("radio", { name: "Custom configuration" });
+  const acknowledge = page.locator("#g-margin-ack");
+  const expectRule = async (n, t) => {
+    await configuration.locator('[data-rule-preview="' + n + ':' + t + '"]').waitFor();
+    assert.equal(await devices.inputValue(), String(n));
+    assert.equal(await approvals.inputValue(), String(t));
+    assert.equal(await illustration.locator(".security-node").count(), n);
+    assert.equal(await illustration.locator(".example-selected").count(), t);
+  };
+
+  assert.equal(await choices.count(), 4);
+  for (const [n, t] of [[1, 1], [2, 2], [3, 2]]) {
+    await chooseRadio(page, preset(n, t));
+    await expectRule(n, t);
+    assert.ok(await devices.isEditable());
+    assert.ok(await approvals.isEditable());
+    if (capturePresets) await inspect(page, "presets-" + t + "-of-" + n + "-" + label);
+  }
+
+  await devices.press("ArrowUp");
+  await expectRule(4, 2);
+  assert.ok(await custom.isChecked(), "a keyboard edit from a preset selects the custom rule");
+  assert.ok(await devices.evaluate(node => node === document.activeElement),
+    "changing the selected rule does not move focus from the edited field");
+  await approvals.press("ArrowUp");
+  await expectRule(4, 3);
+  await inspect(page, "custom-" + label);
+
+  // Both choices for reaching Custom use the same counters.
+  await chooseRadio(page, preset(3, 2));
+  await chooseRadio(page, custom);
+  await expectRule(3, 2);
+  assert.ok(await devices.isEditable() && await approvals.isEditable());
+  const layout = await configuration.evaluate(node => {
+    const choices = node.parentElement.querySelector(".intent-rules").getBoundingClientRect();
+    const config = node.getBoundingClientRect();
+    const diagram = node.querySelector(".intent-rule-preview").getBoundingClientRect();
+    const controls = node.querySelector(".intent-rule-counts").getBoundingClientRect();
+    return {
+      besideChoices: config.left >= choices.right - 1,
+      belowChoices: config.top >= choices.bottom - 1,
+      belowDiagram: controls.top >= diagram.bottom - 1,
+    };
+  });
+  assert.ok(layout.belowDiagram, "both counters are beneath the device illustration");
+  assert.ok(width >= 800 ? layout.besideChoices : layout.belowChoices,
+    "configuration sits beside the presets on desktop and underneath on mobile");
+
+  if (capturePresets) {
+    await chooseRadio(page, preset(2, 2));
+    await expectRule(2, 2);
+    await advance(page, "Use this arrangement");
+    assert.match(await page.getByRole("alert").innerText(), /one lost device/i,
+      "the edited layout preserves the unanimous-rule acknowledgment");
+    await acknowledge.check();
+    await button(page, "More devices").press("Enter");
+    await expectRule(3, 2);
+    assert.ok(await custom.isChecked());
+    assert.equal(await acknowledge.isChecked(), false, "changing the rule clears earlier consent");
+    await chooseRadio(page, preset(2, 2));
+    await expectRule(2, 2);
+    assert.equal(await acknowledge.isChecked(), false, "returning to unanimity requires fresh consent");
+    await button(page, "Fewer approvals needed").press("Enter");
+    await expectRule(2, 1);
+    assert.ok(await custom.isChecked());
+    assert.match(await page.locator("#margin-text").innerText(), /can spend all funds/i);
+    await approvals.fill("3");
+    assert.equal(await illustration.getAttribute("data-rule-preview"), "invalid");
+    await advance(page, "Use this arrangement");
+    assert.ok(await configuration.isVisible(), "an approval count above the number of devices blocks continuation");
+    assert.ok(await page.getByRole("alert").isVisible());
+  }
+}
 async function journey(ownership, count, width, height, theme, plans) {
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce", colorScheme: theme });
   const business = plans === "business";
@@ -63,8 +149,8 @@ async function journey(ownership, count, width, height, theme, plans) {
       else assert.ok(await plan.getByRole("radio", { name: /Individual wallet/ }).isChecked());
       await advance(page, "Continue");
     }
-    assert.equal(await button(page, "Protect this browser").count(), 0,
-      "the approval choice precedes browser protection");
+    assert.equal(await button(page, "Protect this device").count(), 0,
+      "the approval choice precedes device protection");
     if (ownership === "shared") {
       await page.locator("#people-count").selectOption(String(count));
       await inspect(page, "people-" + label);
@@ -78,39 +164,20 @@ async function journey(ownership, count, width, height, theme, plans) {
     await page.locator('input[name="intent-policy"]').first().waitFor();
     assert.equal(await page.getByRole("textbox", { name: "Wallet name" }).count(), 0);
     assert.equal(await page.getByRole("combobox").count(), 0);
-    if (ownership === "personal") {
-      const presets = page.locator('input[name="intent-policy"]');
-      assert.equal(await presets.count(), 4);
-      for (const [devices, approvals] of [[1, 1], [2, 2], [3, 2]]) {
-        await page.locator('[data-key="rule-' + devices + '-' + approvals + '"]').check();
-        await page.locator('[data-rule-preview="' + devices + ':' + approvals + '"]').waitFor();
-        assert.equal(await page.locator("#g-n, #g-t").count(), 0);
-        assert.equal(await page.locator(".intent-rule-preview .security-node").count(), devices);
-        assert.equal(await page.locator(".intent-rule-preview .example-selected").count(), approvals);
-      }
-      const custom = page.getByRole("radio", { name: "Custom configuration" });
-      await custom.check();
-      await page.locator("#g-n").waitFor();
-      assert.equal(await page.locator("#g-n").inputValue(), "3");
-      assert.equal(await page.locator("#g-t").inputValue(), "2");
-      await page.locator("#g-n").fill("4");
-      await page.locator("#g-t").fill("3");
-      await page.locator('[data-rule-preview="4:3"]').waitFor();
-      assert.equal(await page.locator(".intent-rule-preview .example-selected").count(), 3);
-      assert.ok(await custom.isChecked());
-      await inspect(page, "custom-" + label);
-    }
-    const policy = page.locator('[data-key="rule-' + count + '-2"]');
-    await policy.check();
-    if (ownership === "personal") {
-      const preview = page.locator('[data-rule-preview="' + count + ':2"]');
-      await preview.waitFor();
-      const layout = await page.locator(".intent-policy-unified").evaluate(node => {
-        const options = node.querySelector(".intent-rules").getBoundingClientRect();
-        const diagram = node.querySelector(".intent-rule-preview").getBoundingClientRect();
-        return { right: diagram.left >= options.right, below: diagram.top >= options.bottom };
-      });
-      assert.ok(width >= 800 ? layout.right : layout.below);
+    if (ownership === "personal") await personalRules(page, width, label, count === 2);
+    const preset = page.locator('[data-key="rule-' + count + '-2"]');
+    await chooseRadio(page, preset);
+    // Return the same numeric combination through a real counter edit to verify
+    // that the explicitly edited rule survives moving forward and back.
+    const edited = ownership === "personal" && width === 390 && count === 2;
+    const policy = edited ? page.getByRole("radio", { name: "Custom configuration" }) : preset;
+    if (edited) {
+      await page.locator('[data-rule-preview="2:2"]').waitFor();
+      await button(page, "Fewer approvals needed").press("Enter");
+      await page.locator('[data-rule-preview="2:1"]').waitFor();
+      await button(page, "More approvals needed").press("Enter");
+      await page.locator('[data-rule-preview="2:2"]').waitFor();
+      assert.ok(await policy.isChecked());
     }
     await inspect(page, "policy-" + label);
     if (width === 390 && count === 2) {
@@ -126,8 +193,19 @@ async function journey(ownership, count, width, height, theme, plans) {
     await advance(page, "Use this arrangement");
     await page.getByRole("heading", { name: "Get your devices ready", exact: true }).waitFor();
     await page.getByRole("heading", { name: "Have " + count + " separate devices ready", exact: true }).waitFor();
+    await page.getByRole("heading", { name: "Protect this device with a passkey", exact: true }).waitFor();
+    assert.ok(await page.getByText(/encrypts the signing access stored in this browser/).isVisible());
+    const protect = button(page, "Protect this device");
+    assert.ok(await protect.isVisible());
+    if (width === 390 && count === 2) {
+      await actionInViewport(protect);
+      const learn = page.locator("details").filter({ has: page.getByText("How passkey protection works", { exact: true }) });
+      assert.equal(await learn.evaluate(node => node.open), false);
+      await learn.locator("summary").press("Enter");
+      assert.equal(await learn.evaluate(node => node.open), true, "keyboard can expand passkey guidance");
+      await learn.locator("summary").press("Enter");
+    }
     if (business) {
-      assert.ok(await button(page, "Protect this browser").isVisible());
       assert.ok(await button(page, "Skip for now").isVisible());
       assert.equal(await button(page, "Continue to review").count(), 0);
     }
@@ -219,16 +297,38 @@ async function completion() {
             network: "Solana Devnet", cluster: "devnet" });
         } else delete signPins["version:" + state.gid];
         state.g.movedTo = moved ? "cd".repeat(10) : null;
-        state.wallet = { network: wrongNetwork ? "mainnet" : "testnet", birthday: 4500000, address: missing ? "" : "utest1" + "q".repeat(180) };
+        const address = missing ? "" : "utest1" + (privateSol ? "p" : "q").repeat(180);
+        state.wallet = { network: wrongNetwork ? "mainnet" : "testnet", birthday: 4500000, address };
         state.seats[1].uid = "synthetic-device";
+        const signPk = "11".repeat(32);
+        state.seats[1].signPk = signPk;
         state.verify = { 2: { ok: true }, 3: { ok: true } };
-        setSecrets({ [state.gid + ":1"]: { uid: "synthetic-device", checkedWallet: JSON.stringify(state.wallet) } });
+        setSecrets({ [state.gid + ":1"]: { uid: "synthetic-device", checkedWallet: JSON.stringify(state.wallet),
+          ...(privateSol ? { signPk, signSk: "synthetic-not-used" } : {}) } });
         ui.receive = false; ui.tab = "overview"; beginGuided(state.gid);
         if (!guidedState().protocolReady) throw new Error("Invalid completion fixture");
         draw();
       }, { moved, missing, files, wrongNetwork, privateSol });
       const reveal = button(page, "Continue to backup options");
-      if (await reveal.isVisible()) await reveal.click();
+      if (privateSol) {
+        await page.getByRole("heading", { name: "Meet your new wallet", exact: true }).waitFor();
+        assert.ok(await reveal.isEnabled(), "the modern reveal never delays the backup action");
+        await actionInViewport(reveal);
+        const preview = page.locator(".wallet-reveal");
+        assert.equal(await preview.locator(".wallet-reveal-code").getAttribute("aria-hidden"), "true");
+        assert.ok(!(await preview.evaluate(node => node.classList.contains("wallet-reveal-playing"))),
+          "reduced motion opens the modern reveal already settled");
+        assert.ok(!await preview.locator(".wallet-reveal-code").evaluate(node =>
+          node.getAnimations({ subtree: true }).length), "the illustrative code remains still with reduced motion");
+        await inspect(page, "modern-marble-reveal-mobile");
+        await reveal.press("Enter");
+        await page.waitForFunction(() => document.activeElement?.dataset.key === "setup-completion-title");
+        assert.equal(await preview.count(), 0, "continuing leaves the reveal and focuses backup options");
+        await page.evaluate(async () => (await import("/app-loop.js")).draw());
+        assert.equal(await preview.count(), 0, "continuing takes effect across same-document redraws");
+      } else if (missing || wrongNetwork) {
+        assert.equal(await reveal.count(), 0, "unverified destinations cannot enter the identity reveal");
+      } else if (await reveal.isVisible()) await reveal.click();
       await settleOverview(page);
     }
     await formed({ files: true });

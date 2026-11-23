@@ -91,11 +91,13 @@ async function chart() {
 }
 async function reveal() {
   await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.evaluate(async () => {
     const { state } = await import('/app-state.js');
     const { setMe } = await import('/app-groups.js');
     const { setSecrets } = await import('/app-keystore.js');
     const { el } = await import('/app-dom.js');
+    const { draw } = await import('/app-loop.js');
     const { walletReveal } = await import('/app-wallet-art.js');
     const { FLOW_FIXTURES } = await import('/dev/metal-orbs/flow-fixtures.js');
     const wallet = { ...FLOW_FIXTURES.ember.zcash, birthday: 4500000 };
@@ -103,16 +105,66 @@ async function reveal() {
     setMe('synthetic');
     Object.assign(state, { g, gid: g.id, groups: [g], wallet, seats: { 1: { uid: 'synthetic', name: 'My laptop' } } });
     setSecrets({ [g.id + ':1']: { uid: 'synthetic', keyPackage: 'synthetic', checkedWallet: JSON.stringify(wallet) } });
-    const host = el('div', { class: 'page guided-setup wallet-reveal-page' }, walletReveal(g, () => {}));
-    globalThis.__messagingView = () => host;
-    (await import('/app-loop.js')).draw();
+    let continued = false;
+    globalThis.__messagingView = () => el('div', { class: 'page guided-setup wallet-reveal-page' },
+      continued ? el('h2', {}, 'Backup options opened') : walletReveal(g, () => { continued = true; draw(); }));
+    draw();
   });
+  const surface = page.locator('.wallet-reveal');
+  const code = surface.locator('.wallet-reveal-code');
+  const action = surface.getByRole('button', { name: 'Continue to backup options', exact: true });
+  await page.locator('.wallet-reveal-playing').waitFor();
+  check(await action.isEnabled(), 'the backup action is already available while the reveal plays');
+  check(await code.getAttribute('aria-hidden') === 'true', 'the animated code is decorative');
+  check(await code.locator('.wallet-code-line').count() > 1, 'the reveal presents multiple lines of illustrative code');
+  check(await code.evaluate(async node => {
+    const { state } = await import('/app-state.js');
+    return !node.textContent.includes(state.wallet.address);
+  }), 'the illustrative code never shows the verified wallet address');
+  const motion = await surface.evaluate(node => [...new Set(node.getAnimations({ subtree: true })
+    .map(animation => animation.animationName).filter(Boolean))]);
+  check(['wallet-code-arrive', 'wallet-code-type', 'wallet-marble-form'].every(name => motion.includes(name)),
+    'the visible reveal runs the code arrival, typing and marble formation animations');
+  check(await surface.locator('.wallet-reveal-orb').evaluate(node => node.getAnimations().some(animation =>
+    animation.animationName === 'wallet-marble-form' && animation.effect.getTiming().duration === 6000)),
+  'marble formation retains the six-second timeline');
+  const offset = () => surface.evaluate(node => parseFloat(node.style.getPropertyValue('--wallet-reveal-offset')));
+  const started = await offset();
+  await action.focus();
+  await page.evaluate(async () => (await import('/app-loop.js')).draw());
+  check(await offset() < started, 'ordinary redraws advance the original timeline instead of starting again');
+  check(await action.evaluate(node => document.activeElement === node), 'ordinary redraws retain keyboard focus on Continue');
+  const top = await action.evaluate(node => node.getBoundingClientRect().bottom);
+  check(top <= 900, 'the backup action fits on the initial desktop screen');
+  await capture('wallet-reveal-code');
+  await page.waitForFunction(() => document.querySelector('.wallet-code-line:last-child')
+    ?.getAnimations().some(animation => animation.animationName === 'wallet-code-type'
+      && animation.playState === 'finished'));
+  await capture('wallet-reveal-code-complete');
+  await page.waitForFunction(() => {
+    const scene = document.querySelector('.wallet-reveal-scene');
+    return scene && getComputedStyle(scene.querySelector('.wallet-reveal-code')).opacity === '0'
+      && getComputedStyle(scene.querySelector('.wallet-reveal-orb')).opacity === '1';
+  });
+  await capture('wallet-reveal-marble-formed');
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.locator('.wallet-reveal-playing').waitFor({ state: 'detached' });
+  check(await code.evaluate(node => node.getAnimations({ subtree: true }).length === 0),
+    'switching to reduced motion settles the active illustration immediately');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.evaluate(async () => (await import('/app-loop.js')).draw());
+  check(await page.locator('.wallet-reveal-playing').count() === 0, 'the settled reveal never replays on that visit');
   await page.locator('.wallet-identity-rarity').filter({ hasText: /Identity/ }).waitFor();
-  check(await page.locator('.wallet-reveal').evaluate(n => getComputedStyle(n).backgroundColor === 'rgba(0, 0, 0, 0)'
+  check(await surface.evaluate(n => getComputedStyle(n).backgroundColor === 'rgba(0, 0, 0, 0)'
     && getComputedStyle(n).boxShadow === 'none'), 'wallet reveal has no enclosing material box');
   check(/^(Common|Uncommon|Rare|Epic) Identity$/.test(await page.locator('.wallet-identity-rarity').innerText()),
     'wallet reveal displays its deterministic identity tier');
   await capture('wallet-reveal');
+  await action.press('Enter');
+  await page.getByRole('heading', { name: 'Backup options opened', exact: true }).waitFor();
+  check(await surface.count() === 0, 'the keyboard action leaves the identity reveal for backup options');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
 }
 async function swap() {
   await page.evaluate(async () => {

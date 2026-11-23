@@ -59,7 +59,7 @@ async function page(unsupported = false) {
 async function unsupportedChoice() {
   const current = await page(true); await entryReady(current, origin);
   await openPreparation(current, qa);
-  qa.check(await button(current, "Protect this browser").isDisabled()
+  qa.check(await button(current, "Protect this device").isDisabled()
     && await continuationBlocked(current),
   "unsupported provider neither creates protection nor acknowledges automatically");
   await acknowledge(current, qa);
@@ -73,7 +73,7 @@ async function unsupportedChoice() {
 try {
   const first = await page(); pages.push(first); await entryReady(first, origin);
   await openPreparation(first, qa);
-  await button(first, "Protect this browser").waitFor();
+  await button(first, qa.after ? "Protect this device" : "Protect this browser").waitFor();
   await protectionMatrix(first, qa, "protect-step");
   await protectionPreferences(first, qa, "protect-step");
   if (qa.after) {

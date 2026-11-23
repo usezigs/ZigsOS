@@ -43,7 +43,8 @@ async function doubleText(page, qa, scene) {
       node.style.fontSize = parseFloat(size) * 2 + "px";
   });
   await layout(page, qa, scene + " actual 200% text");
-  const action = button(page, scene === "warning" ? "Continue without protection" : "Protect this browser");
+  const action = button(page, scene === "warning" ? "Continue without protection"
+    : qa.after ? "Protect this device" : "Protect this browser");
   await action.evaluate((node) => node.scrollIntoView({ block: "center" }));
   qa.check(await action.isVisible(), scene + " 200% action remains reachable by internal scroll");
   await qa.capture(page, scene + "-320-double-text");

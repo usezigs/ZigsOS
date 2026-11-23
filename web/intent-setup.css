@@ -33,7 +33,6 @@
 .intent-policy-details p { margin: 0; }
 .intent-preparation {
   display: flex; align-items: start; gap: 14px; max-width: 640px;
-  padding-block-end: 16px; border-bottom: 1px solid var(--line);
 }
 .intent-preparation > .symbol { width: 24px; height: 24px; flex: none; }
 .intent-preparation h4 { font-size: 15px; line-height: 1.4; font-weight: 650; }
@@ -170,24 +169,30 @@
   }
   .intent-policy-unified {
     grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start;
-    grid-template-areas:"choices preview" "notice notice"; gap:16px 24px;
-  }
-  .intent-policy-unified:has(.intent-custom-counts) {
-    grid-template-areas:"choices preview" "counts preview" "notice notice";
+    grid-template-areas:"choices configuration" "notice notice"; gap:16px 24px;
   }
   .intent-policy-unified .intent-rules { grid-area:choices; }
-  .intent-rule-preview { grid-area:preview; padding:8px 0 8px 20px; border-block-start:0; border-inline-start:1px solid var(--line); }
-  .intent-custom-counts { grid-area:counts; }
+  .intent-policy-unified .intent-rule-configuration {
+    grid-area:configuration; padding:4px 0 0 20px; border-block-start:0; border-inline-start:1px solid var(--line);
+  }
   .intent-rule-notice { grid-area:notice; }
 }
-.intent-custom-counts { display:grid; gap:10px 16px; min-width:0; }
-.guided-plan .intent-custom-counts .rule-counter {
+.intent-rule-configuration {
+  display:grid; min-width:0; gap:12px; padding-block-start:12px; border-block-start:1px solid var(--line);
+}
+.intent-rule-configuration > .intent-rule-preview { border:0; padding:0; gap:6px; }
+.intent-rule-configuration > .intent-rule-preview:not([data-rule-preview="invalid"]) > strong {
+  position:absolute; width:1px; height:1px; padding:0; overflow:hidden; white-space:nowrap;
+  clip-path:inset(50%);
+}
+.intent-rule-counts { display:grid; gap:10px 16px; min-width:0; }
+.guided-plan .intent-rule-counts .rule-counter {
   grid-template-columns:minmax(0,1fr); min-width:0; padding-block-end:10px;
 }
-.guided-plan .intent-custom-counts .rule-counter-control {
+.guided-plan .intent-rule-counts .rule-counter-control {
   grid-area:3/1; justify-self:start; grid-template-columns:44px 48px 44px;
 }
-.guided-plan .intent-custom-counts .rule-counter-control > .rule-adjust { width:44px; min-width:44px; }
+.guided-plan .intent-rule-counts .rule-counter-control > .rule-adjust { width:44px; min-width:44px; }
 /* The last setup step is one checklist. Plan controls can grow without clipping the form. */
 .zigs-openglass .dialog.guided-plan:has(.intent-review) {
   padding-inline:max(16px, calc((100% - 42rem) / 2));
@@ -238,23 +243,23 @@
   }
 }
 @media(min-width:570px) {
-  .intent-custom-counts { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .intent-rule-counts { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 @media(max-width:600px) {
   .zigs-openglass .dialog.guided-plan:has(.intent-progress) { gap:12px; }
   .intent-policy-unified .intent-rule { min-height:44px; }
-  .intent-policy-unified:has(.intent-custom-counts) .intent-rule-preview { gap:6px; padding-block-start:10px; }
-  .intent-policy-unified:has(.intent-custom-counts) .security-node-mark { max-width:58px; }
-  .zigs-openglass .guided-plan .guide-step:has(.intent-custom-counts):not([hidden]) { gap:16px; }
+  .intent-rule-configuration { padding-block-start:10px; }
+  .intent-rule-configuration .security-node-mark { max-width:58px; }
+  .zigs-openglass .guided-plan .guide-step:has(.intent-rule-counts):not([hidden]) { gap:16px; }
   /* The field labels cover the visible meaning; retain the descriptions for assistive technology. */
-  .intent-custom-counts .rule-counter > p {
+  .intent-rule-counts .rule-counter > p {
     position:absolute; width:1px; height:1px; padding:0; margin:-1px; border:0;
     white-space:nowrap; clip-path:inset(50%); overflow:hidden;
   }
-  .guided-plan .intent-custom-counts .rule-counter-control { grid-area:2/1; }
+  .guided-plan .intent-rule-counts .rule-counter-control { grid-area:2/1; }
 }
 @media(min-width:374px) and (max-width:569px) {
-  .intent-custom-counts { grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:10px; }
+  .intent-rule-counts { grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:10px; }
 }
 @media(max-width:420px) {
   .intent-policy-unified { gap:12px; }
@@ -274,13 +279,23 @@
 .intent-preparation { max-width:none; }
 .intent-preparation h4 { margin:0; }
 .intent-preparation p { margin:4px 0 0; }
+.intent-prepare-grid { display:grid; gap:20px; min-width:0; align-items:start; }
 .intent-browser-protection {
-  display:grid; grid-template-columns:minmax(124px,200px) minmax(0,1fr);
-  align-items:center; gap:12px 24px;
+  display:grid; align-content:start; gap:14px;
+  padding-block-start:16px; border-block-start:1px solid var(--line);
 }
-.intent-browser-protection > .intent-protection-visual { grid-column:1; grid-row:1/span 2; }
-.intent-browser-protection > :is(.intent-protection-purpose,.device-protection) { grid-column:2; }
-.intent-protection-purpose { margin:0; max-width:48ch; line-height:1.6; }
+.intent-protection-intro {
+  display:grid; grid-template-columns:minmax(70px,104px) minmax(0,1fr);
+  align-items:center; gap:12px;
+}
+.intent-protection-copy h4 { margin:0 0 5px; font-size:1rem; line-height:1.35; }
+.intent-protection-purpose { margin:0; max-width:42ch; line-height:1.5; }
+.intent-browser-protection > .device-protection { max-width:none; }
+@media (min-width:760px) {
+  .intent-prepare-grid { grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); column-gap:24px; }
+  .intent-browser-protection { padding:0 0 0 20px; border-block-start:0; border-inline-start:1px solid var(--line); }
+}
+
 .intent-preparation > div { min-width:0; }
 .intent-device-label { margin-block-start:12px; max-width:28rem; }
 .intent-protection-visual { display:grid; place-items:center; width:100%; min-width:0; }
@@ -391,11 +406,11 @@
   .intent-ownership-mark svg { width:28px; height:28px; }
   .intent-policy-unified .intent-rules .intent-rule { padding:10px 12px; }
   .zigs-openglass .guided-plan .guide-step:has(.intent-browser-protection) { gap:16px; }
-  .intent-preparation { gap:10px; padding-block-end:12px; }
+  .intent-prepare-grid { gap:16px; }
+  .intent-preparation { gap:10px; }
   .intent-device-label { margin-block-start:10px; }
-  .intent-browser-protection { grid-template-columns:100px minmax(0,1fr); gap:12px; }
-  .intent-browser-protection > :is(.intent-protection-visual,.intent-protection-purpose) { grid-row:1; }
-  .intent-browser-protection > .device-protection { grid-column:1/-1; }
+  .intent-browser-protection { gap:12px; }
+  .intent-protection-intro { grid-template-columns:minmax(64px,80px) minmax(0,1fr); }
   .intent-protection-visual > svg { width:100%; }
   .zigs-openglass .guided-plan .skip-protection-confirmation > .row-actions { margin-top:0; }
 }

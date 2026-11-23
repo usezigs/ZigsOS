@@ -203,9 +203,7 @@ export function guidedSetupView(notices = []) {
   const f = { ...current, review: current.review > current.index ? null : current.review };
   const at = f.review ?? f.index;
   const noSlot = deviceRosterKnown() && !localSeats().length && seatIds().every((i) => !!state.seats[i]);
-  // Keep the dedicated setup experience and the reveal for existing wallet versions.
-  const separateReveal = mainnetSetup() || !!globalThis.zigsFileSetup || groupVersion() < 3;
-  const reveal = separateReveal && f.complete && f.review === null && !noSlot
+  const reveal = f.complete && f.review === null && !noSlot
     ? walletReveal(state.g, () => { focusAfter("setup-completion-title", true); render(); }) : null;
   const exit = () => {
     try { pauseGuided(); } catch (e) { showBanner("bad", e.message); }

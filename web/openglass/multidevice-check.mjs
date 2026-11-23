@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { writeFileSync } from "node:fs";
 import { browserOutput, launchTestBrowser } from "../../solspike/harness/browser-test.mjs";
-import { bindCeremony, ceremonyButton as button, ceremonyPage, createCeremonyWallet,
-  fixedBirthday, readyCeremonyOverview, safeCeremonyCapture } from "../../solspike/harness/ceremony-browser.mjs";
+import { bindCeremony, ceremonyButton as button, ceremonyPage, continueCeremonyReveal,
+  createCeremonyWallet, fixedBirthday, readyCeremonyOverview, safeCeremonyCapture } from "../../solspike/harness/ceremony-browser.mjs";
 
 const output = browserOutput("multidevice"), checks = [], errors = [];
 const browser = await launchTestBrowser();
@@ -87,7 +87,10 @@ async function formWallet(n, shared) {
       const { page } = devices[i];
       const destination = page.locator(".setup-destination-value");
       const partial = button(page, "Continue with Zcash");
-      await destination.or(partial).first().waitFor({ timeout: 90000 });
+      if (await continueCeremonyReveal(page, destination.or(partial))) {
+        check(await page.getByRole("heading", { name: "Your wallet is ready", exact: true }).isVisible(),
+          name + ": verified device " + (i + 1) + " continues from its identity reveal to setup completion");
+      }
       if (await destination.count()) {
         check(await page.evaluate(() => document.querySelector(".setup-destination-value").textContent
           === globalThis.__ceremony.app.state.wallet.address),

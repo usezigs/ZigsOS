@@ -66,9 +66,11 @@ export async function protectCeremonyPage(page) {
   await ceremonyNext(page, "Use this arrangement");
   await protectPreparedBrowser(page);
 }
+const preparationProtection = (page) => ceremonyButton(page, "Protect this device")
+  .or(ceremonyButton(page, "Protect this browser"));
 async function protectPreparedBrowser(page) {
   await installAuthenticator(page);
-  await ceremonyButton(page, "Protect this browser").click();
+  await preparationProtection(page).click();
   await page.waitForFunction(() => globalThis.__ceremony.keys.passkeyProtected());
 }
 
@@ -78,7 +80,12 @@ export async function ceremonyNext(page, name) {
 }
 
 async function setRule(page, n) {
-  await page.locator('[data-key="rule-' + n + '-2"]').check();
+  const preset = page.locator('[data-key="rule-' + n + '-2"]');
+  await preset.click();
+  await preset.and(page.locator(":checked")).waitFor();
+  if (await page.locator(".intent-rule-configuration").count()) {
+    await page.locator('[data-rule-preview="' + n + ':2"]').waitFor();
+  }
 }
 
 export async function createCeremonyWallet(page, n, protectedBrowser = false,
@@ -86,7 +93,7 @@ export async function createCeremonyWallet(page, n, protectedBrowser = false,
   const ownership = shared ? "My Team" : "Just Me";
   await ceremonyButton(page, "Create wallet").click();
   await ceremonyButton(page, ownership).click();
-  const protection = ceremonyButton(page, "Protect this browser");
+  const protection = preparationProtection(page);
   const arrangement = ceremonyButton(page, shared ? "Choose approval rule" : "Use this arrangement");
   await protection.or(arrangement).first().waitFor();
   const protectionFirst = await protection.isVisible();
@@ -122,13 +129,21 @@ export async function createCeremonyWallet(page, n, protectedBrowser = false,
   await page.getByRole("heading", { name: shared ? "Invite the other participants" : "Connect your second device", exact: true }).waitFor();
 }
 
+export async function continueCeremonyReveal(page, following) {
+  const reveal = ceremonyButton(page, "Continue to backup options");
+  await reveal.or(following).first().waitFor({ timeout: 90000 });
+  if (!await reveal.count()) return false;
+  assert.ok(await reveal.isEnabled(), "wallet artwork never blocks the backup action");
+  await reveal.click();
+  await following.first().waitFor({ timeout: 60000 });
+  return true;
+}
+
 export async function readyCeremonyOverview(page) {
   await page.bringToFront();
-  const reveal = ceremonyButton(page, "Continue to backup options");
   const overview = ceremonyButton(page, "Open Overview")
     .or(ceremonyButton(page, "Continue with Zcash"));
-  await reveal.or(overview).first().waitFor({ timeout: 90000 });
-  if (await reveal.count()) await reveal.click();
+  await continueCeremonyReveal(page, overview);
   await overview.click({ timeout: 60000 });
   await page.locator(".overview-hero").waitFor({ timeout: 60000 });
 }

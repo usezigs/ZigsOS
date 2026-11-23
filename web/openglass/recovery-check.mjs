@@ -23,7 +23,7 @@ async function protectionErrors() {
   let page = await fresh(true); await button(page, "Create wallet").click();
   await button(page, "Just Me").click();
   await button(page, "Use this arrangement").press("Enter");
-  check(await button(page, "Protect this browser").isDisabled(), "unsupported API is unavailable");
+  check(await button(page, "Protect this device").isDisabled(), "unsupported API is unavailable");
   await noWallet(page, "unsupported protection creates no wallet or share");
   await page.context().close();
   page = await fresh();
@@ -43,7 +43,7 @@ async function protectionErrors() {
       return original({ ...options, signal: globalThis.__cancelCredential.signal });
     };
   });
-  await button(page, "Protect this browser").click();
+  await button(page, "Protect this device").click();
   await page.waitForFunction(() => !!globalThis.__cancelCredential);
   await page.evaluate(() => globalThis.__cancelCredential.abort(
     new DOMException("Audit cancellation", "NotAllowedError")));

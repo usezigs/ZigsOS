@@ -17,6 +17,15 @@ export function walletArtFacts(g = state.g) {
 
 export const walletMark = (g = state.g, size = 48) => walletMarble(walletArtFacts(g), { size });
 
+const REVEAL_DURATION = 6000;
+const STATIC_REVEAL = "(prefers-reduced-motion: reduce), (forced-colors: active), (update: slow)";
+const artworkScript = [
+  "const marble = studio.shape();",
+  "marble.polish('satin');",
+  "studio.light(marble);",
+  "studio.render(marble);",
+];
+
 // Document-local presentation memory only: no wallet fields, tutorial cursor or persisted flag.
 const reveals = new Map();
 export function walletReveal(g, onContinue) {
@@ -30,6 +39,9 @@ export function walletReveal(g, onContinue) {
   const dismiss = () => { visit.dismissed = true; onContinue(); };
   const scene = el("div", { class: "wallet-reveal-scene" },
     el("span", { class: "wallet-reveal-studio", "aria-hidden": "true" }),
+    el("div", { class: "wallet-reveal-code", "aria-hidden": "true" },
+      el("span", { class: "wallet-reveal-code-title" }, "Artwork preview"),
+      el("code", {}, artworkScript.map(line => el("span", { class: "wallet-code-line" }, line)))),
     el("div", { class: "wallet-reveal-orb" }, walletMarble(facts, { size: 192 })),
     el("span", { class: "wallet-reveal-halo", "aria-hidden": "true" }));
   const reveal = el("section", { class: "wallet-reveal surface-quiet", "aria-labelledby": "wallet-reveal-title",
@@ -72,15 +84,16 @@ export function presentWalletReveal(doc) {
       current?.classList.remove("wallet-reveal-playing");
     };
     doc.addEventListener("visibilitychange", () => { if (doc.hidden) settle(); });
-    globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")
+    globalThis.matchMedia?.(STATIC_REVEAL)
       .addEventListener?.("change", (event) => { if (event.matches) settle(); });
   }
   const node = doc.querySelector(".wallet-reveal"), visit = node?._walletRevealVisit;
   if (!visit) return;
-  const reduced = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  if (doc.hidden || reduced) visit.settled = true;
+  const staticReveal = globalThis.matchMedia?.(STATIC_REVEAL).matches;
+  if (doc.hidden || staticReveal) visit.settled = true;
   const elapsed = performance.now() - visit.started;
-  node.style.setProperty("--wallet-reveal-offset", -Math.min(elapsed, 1400) + "ms");
-  node.classList.toggle("wallet-reveal-playing", !visit.settled && elapsed < 1400);
+  node.style.setProperty("--wallet-reveal-duration", REVEAL_DURATION + "ms");
+  node.style.setProperty("--wallet-reveal-offset", -Math.min(elapsed, REVEAL_DURATION) + "ms");
+  node.classList.toggle("wallet-reveal-playing", !visit.settled && elapsed < REVEAL_DURATION);
 }
 const revealDocuments = new WeakSet();

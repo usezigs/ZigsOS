@@ -165,17 +165,6 @@
 .wallet-reveal-traits { font:400 12px/20px var(--mono); }
 .wallet-reveal-actions>.btn { min-width:240px; }
 .wallet-art-explanation>summary { font-size:13px; color:var(--muted); }
-.wallet-reveal-playing .wallet-reveal-orb { animation:wallet-studio-reveal 1400ms var(--ease) both;
-  animation-delay:var(--wallet-reveal-offset,0ms); }
-.wallet-reveal-playing .wallet-reveal-copy { animation:none; }
-.wallet-reveal-playing .wallet-reveal-studio { animation:wallet-studio-arrive 1000ms var(--ease) both;
-  animation-delay:var(--wallet-reveal-offset,0ms); }
-@keyframes wallet-studio-reveal {
-  from { opacity:.3; transform:translateY(12px) scale(.94); }
-  to { opacity:1; transform:none; }
-}
-@keyframes wallet-studio-arrive { from { opacity:0; } to { opacity:1; } }
-
 @media(max-width:760px) {
   .dialog.payment-surface { width:100%; }
   .zigs-openglass .wallet-context-header { padding:4px 0 12px; }
@@ -223,8 +212,7 @@
   .overview-page:has(.overview-portfolio) .coin-mark { width:28px; height:28px; flex-basis:28px; }
 }
 @media(prefers-reduced-motion:reduce),(update:slow) {
-  .approval-node-beam,.wallet-reveal-playing .wallet-reveal-orb,
-  .wallet-reveal-playing .wallet-reveal-studio { animation:none!important; }
+  .approval-node-beam { animation:none!important; }
 }
 @media(forced-colors:active) {
   .zigs-openglass .overview-hero.overview-portfolio { --studio-surface:Canvas; --studio-shadow:none; }
