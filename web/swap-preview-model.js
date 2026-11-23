@@ -20,13 +20,16 @@ import { NEAR_CONFIDENTIAL_UNAVAILABLE, NEAR_ROUTING_UNAVAILABLE,
 const permittedReceipt = (live) => nearExecutionMode(live.swap.confidentiality)
   && (live.routeChoice ? live.routeChoice === live.swap.confidentiality
     : live.swap.confidentiality === 'basic');
-export function swapPrivacyProblem(live) {
+export function swapPrivacyProblem(live, { tracking = false } = {}) {
   const mode = live.swap.confidentiality;
   if (!permittedReceipt(live)) {
+    if (tracking) return 'This receipt uses an older or unsupported route. Keep the quote ID and track the existing deposit.';
     return 'This receipt uses an older or unsupported route. Tracking is available. Do not send '
       + 'more funds; review a new swap and choose its routing mode.';
   }
-  const unavailable = mode === 'public' ? NEAR_ROUTING_UNAVAILABLE : NEAR_CONFIDENTIAL_UNAVAILABLE;
+  const unavailable = tracking
+    ? 'The route could not be confirmed. Keep the quote ID and check the provider’s report before taking another action.'
+    : mode === 'public' ? NEAR_ROUTING_UNAVAILABLE : NEAR_CONFIDENTIAL_UNAVAILABLE;
   if (live.statusError) return unavailable;
   if (live.status && live.status.swap?.confidentiality !== mode) {
     return unavailable;

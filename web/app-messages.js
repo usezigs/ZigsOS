@@ -24,6 +24,21 @@ const roomPins = readLocal("zf-rooms");      // wallet id -> first room id seen
 const readMarks = readLocal("zf-read");      // "room id:thread" -> time of the newest message read
 export const rooms = {};                            // wallet id -> its room id, while it matches the pin
 export const roomWarn = new Map(), roomSubs = new Map(), chat = {}, tried = new Set(), checked = new Map();
+const messageReads = new Map();
+let messageRelayLink = null;
+const readDisconnected = (group) => group && !group.open && (group.loaded || group.failed || group.retryAt);
+export function messageRelayLinkChanged(snapshot) {
+  messageRelayLink = snapshot;
+  for (const read of messageReads.values()) {
+    if (readDisconnected(snapshot.groups?.[read.relayId])) read.awaitingReplay = true;
+  }
+}
+export function messageHistoryState(id) {
+  const read = messageReads.get(id);
+  if (read?.failed || readDisconnected(messageRelayLink?.groups?.[read?.relayId])) return "unavailable";
+  if (read?.awaitingReplay) return "checking";
+  return Array.isArray(chat[id]) ? "ready" : "loading";
+}
 export let signing = null;                          // does this browser have Ed25519? null until known
 canSign().then((ok) => { signing = ok; refilter(); });
 
@@ -107,13 +122,29 @@ function watchRooms() {
   }
   for (const [gid, id] of Object.entries(rooms)) {
     if (roomSubs.has(gid) || !mySeatSecrets(gid).length) continue;
-    const off = sdb.collection("groups/" + id + "/messages").onSnapshot((snap) => {
-      const list = snap.docs.map((d) => parseMsg(d.id, d.data())).filter(Boolean);
-      onMessages(gid, list.sort(byTime));
-      render();
-    }, (e) => log("message room error: " + e.code));
+    const off = watchMessages(gid, id, parseMsg);
     roomSubs.set(gid, { id, off });
   }
+}
+
+// A relay may deliver a successful snapshot on the same subscription after reporting an error.
+function watchMessages(id, relayId, parse) {
+  const read = { relayId, failed: false, awaitingReplay: false };
+  messageReads.set(id, read);
+  const off = sdb.collection("groups/" + relayId + "/messages").onSnapshot((snap) => {
+    if (messageReads.get(id) !== read) return;
+    const list = snap.docs.map((d) => parse(d.id, d.data())).filter(Boolean);
+    read.failed = false;
+    read.awaitingReplay = false;
+    onMessages(id, list.sort(byTime));
+    render();
+  }, (e) => {
+    if (messageReads.get(id) !== read) return;
+    read.failed = true;
+    log("message history read error: " + e.code);
+    render();
+  });
+  return () => { messageReads.delete(id); off(); };
 }
 
 function ensureRooms() {
@@ -287,11 +318,23 @@ function notifyNew(gid, fresh) {
   catch (e) { log("could not show a notification: " + (e.message || e)); }
 }
 
+let notificationPreferenceChanged = 0;
+window.addEventListener("storage", (event) => {
+  if (event.key !== "zf-notify" || event.storageArea !== localStorage) return;
+  notificationPreferenceChanged++;
+  ui.notify = event.newValue === "1";
+  render();
+});
+
 export async function toggleNotify() {
-  if (!ui.notify && (await Notification.requestPermission()) !== "granted") {
+  const enable = !ui.notify, revision = ++notificationPreferenceChanged;
+  const permission = enable ? await Notification.requestPermission() : null;
+  // A change made in another tab while the permission prompt was open takes precedence.
+  if (revision !== notificationPreferenceChanged) return;
+  if (enable && permission !== "granted") {
     throw new Error("This browser did not allow notifications. Change this in the site settings.");
   }
-  ui.notify = !ui.notify;
+  ui.notify = enable;
   try { localStorage.setItem("zf-notify", ui.notify ? "1" : ""); } catch { /* no storage */ }
 }
 
@@ -403,10 +446,7 @@ function subscribeChat(cid) {
     sdb.collection(base + "/members").onSnapshot((snap) => {
       onMembers(cid, snap.docs); healMember(cid); render();
     }, fail),
-    sdb.collection(base + "/messages").onSnapshot((snap) => {
-      const list = snap.docs.map((d) => parseDm(d.id, d.data())).filter(Boolean);
-      onMessages(cid, list.sort(byTime)); render();
-    }, fail),
+    watchMessages(cid, cid, parseDm),
   ];
   return () => offs.forEach((off) => off());
 }

@@ -83,17 +83,25 @@ export const act = (fn) => async (ev) => {
     render(); react();
   }
 };
-export function copyBtn(text, label = "Copy", cls = "btn sm", onFailure = null, makeIcon = icon) {
+export function copyBtn(text, label = "Copy", cls = "btn sm", onFailure = null, makeIcon = icon, prepareCopy = null) {
   const copy = async (ev) => {
     const b = ev.currentTarget, labelNode = b.querySelector(".openglass-native") || b;
+    // A scoped caller can bind completion to this click before the clipboard settles.
+    const complete = prepareCopy?.(b);
+    if (prepareCopy && !complete) return;
+    let copied = false;
     try {
       await navigator.clipboard.writeText(typeof text === "function" ? text() : text);
+      copied = true;
+    } catch { /* Report the clipboard result below. */ }
+    if (complete && !complete(copied)) return;
+    if (copied) {
       labelNode.replaceChildren(makeIcon("check"), document.createTextNode("Copied"));
-    } catch {
+    } else {
       // A caller may open a private overlay; older cards keep their existing disclosure fallback.
       labelNode.replaceChildren(makeIcon("copy"), document.createTextNode("Select and copy"));
       if (onFailure) onFailure();
-      else b.closest("section")?.querySelector("details[data-link]")?.setAttribute("open", "");
+      else if (!complete) b.closest("section")?.querySelector("details[data-link]")?.setAttribute("open", "");
     }
     setTimeout(() => labelNode.replaceChildren(makeIcon("copy"), document.createTextNode(label)), 1500);
   };

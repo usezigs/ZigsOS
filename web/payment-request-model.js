@@ -30,9 +30,13 @@ export async function requestProposalId(request, walletId) {
 export function paymentRequestStatus(request, received, { current = false } = {}) {
   validatePaymentRequest(request);
   if (!current) return { status: "unknown", message: "Refresh the receiving wallet before checking payment status." };
-  const matches = received.filter((tx) => tx.confirmed === true && Number.isSafeInteger(tx.value)
-    && String(tx.value) === request.amountAtomic && tx.memos?.some((memo) => memo.status === "text" && memo.text === request.memo));
-  return matches.length ? { status: "paid", settlementId: matches[0].txid,
-    duplicatePayments: matches.length > 1, message: matches.length > 1 ? "More than one matching payment was received." : "A confirmed matching payment was received." }
-    : { status: "unpaid", message: "No confirmed matching payment found. Pending transfers or unread memos may delay status." };
+  const exactMatch = (tx) => Number.isSafeInteger(tx.value) && String(tx.value) === request.amountAtomic
+    && tx.memos?.some((memo) => memo.status === "text" && memo.text === request.memo);
+  const matches = received.filter((tx) => tx.confirmed === true && exactMatch(tx));
+  if (matches.length) return { status: "paid", settlementId: matches[0].txid,
+    duplicatePayments: matches.length > 1, message: matches.length > 1 ? "More than one matching payment was received." : "A confirmed matching payment was received." };
+  if (received.some((tx) => tx.confirmed === false && exactMatch(tx))) {
+    return { status: "unpaid", message: "Matching payment is confirming." };
+  }
+  return { status: "unpaid", message: "No confirmed matching payment found. Pending transfers or unread memos may delay status." };
 }

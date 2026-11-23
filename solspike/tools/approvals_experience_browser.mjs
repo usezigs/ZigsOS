@@ -97,8 +97,9 @@ async function scene(name, count = 3) {
           el("span", { class: "side-label" }, label), el("span", { class: "side-tail" }))));
     if (["review", "review-failed", "review-unknown", "completed"].includes(name)) {
       const { sessionLayer } = await import("/app-drawer.js");
-      state.sid = p.id; state.commits = { 2: {} };
-      if (name === "review-unknown") state.commits = {};
+      state.sid = p.id;
+      state.commitsLoaded = name !== "review-unknown";
+      state.commits = state.commitsLoaded ? { 2: {} } : {};
       if (name === "completed") { p.broadcastTxid = "a".repeat(64); sent.add(p.broadcastTxid); }
       if (name === "review-failed") p.error = "Synthetic payment stopped";
       app.append(el("div", { class: "scrim" }), sessionLayer(p));

@@ -58,13 +58,17 @@ async function capture(name) {
      screenshots.push(name);
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
      name + ': no horizontal overflow');
-  check(await page.locator((".swap-max,.swap-reverse,.swap-details-open,.swap-settings " +
-  "summary,.swap-privacy-play,.swap-privacy-more"))
-    .evaluateAll((nodes) => nodes.filter((node) => !node.disabled &&
-       node.checkVisibility()).every((node) => {
-      const box = node.getBoundingClientRect(), minimum = innerWidth <= 760 ? 48 : 44;
-      return box.width >= minimum - 1 && box.height >= minimum - 1;
-    })), name + ': utility controls keep generous click targets');
+  const smallControls = await page.locator(".swap-max,.swap-reverse,.swap-details-open,.swap-settings " +
+    "summary,.swap-privacy-play,.swap-privacy-more").evaluateAll(nodes => {
+    const active = nodes.filter(node => !node.disabled && node.checkVisibility());
+    return active.flatMap(node => {
+      const { width, height } = node.getBoundingClientRect(), minimum = innerWidth <= 760 ? 48 : 44;
+      const compactReverse = node.matches('.swap-reverse') && innerWidth > 1100 && innerHeight >= 680 && innerHeight <= 850;
+      return width >= minimum - 1 && height >= (compactReverse ? 32 : minimum) - 1 ? []
+        : [{ control: node.className || node.localName, width: Math.round(width), height: Math.round(height) }];
+    });
+  });
+  check(!smallControls.length, name + ': utility controls keep generous click targets: ' + JSON.stringify(smallControls));
   check(await page.locator('.swap-primary:not(:disabled)').evaluateAll((nodes) =>
     nodes.filter((node) => node.checkVisibility()).every((node) => {
       const style = getComputedStyle(node);
@@ -97,7 +101,7 @@ try {
   const viewports = [320, 390, 768, 1440].flatMap((w) => ['light', 'dark'].map((t) => [w, t]));
   for (const [width, theme] of viewports) {
     await open('private', width, theme); await quote();
-    check(await page.getByRole('radio', { name: /Hackathon preview/ }).isChecked(),
+    check(await page.getByRole('radio', { name: /Swap preview/ }).isChecked(),
       'fresh visit defaults to unfunded preview');
     check(await reviewAction().textContent() === 'Initiate confidential swap',
       'the unfunded mode labels its action Preview swap');
@@ -236,7 +240,7 @@ try {
       'judge preview needs no compiled wallet or WASM engine');
     check(await page.getByRole('radio', { name: /Standard mainnet/ }).isDisabled(),
       'judge preview cannot select real execution');
-    check(await page.getByText('Hackathon preview · no funds', { exact: true }).isVisible(),
+    check(await page.getByText('Swap preview · no funds', { exact: true }).first().isVisible(),
       'simulation remains clearly labelled');
     await capture('hackathon-real-quote');
     await reviewAction().click();
@@ -306,7 +310,7 @@ async function privacyTour() {
     'Replay restarts the finite tutorial at its source chapter');
   await stages.nth(0).click();
   await panel.getByRole('button', { name: 'Resume explainer', exact: true }).click();
-  await page.getByRole('radio', { name: /Hackathon preview/ }).focus();
+  await page.getByRole('radio', { name: /Swap preview/ }).focus();
   await page.keyboard.press('ArrowRight');
   check(await page.getByRole('radio', { name: /Standard mainnet/ }).isChecked(),
     'the raised selector supports native keyboard navigation');

@@ -73,8 +73,20 @@ assert.equal(emptyState({ ...known, failed: true }), "failed", "their read faile
 assert.equal(emptyState({ ...known, failed: true, loaded: false }), "failed");
 assert.equal(emptyState({ ...known, checking: true }), "loading", "a check is open");
 assert.equal(emptyState({ ...known, ignored: 2 }), "ignored", "records failed their check");
-assert.equal(emptyState({ ...known, synced: false }), "syncing",
-  "before the sync, the holds of approvals are not known");
+assert.equal(emptyState({ ...known, synced: false }), "syncWaiting",
+  "before the first sync, waiting is distinct from active work");
+for (const synced of [false, true]) {
+  assert.equal(emptyState({ ...known, synced, syncing: true }), "syncing",
+    "neither the first sync nor a refresh is settled");
+  assert.equal(emptyState({ ...known, synced, syncFailed: true }), "syncFailed",
+    "a failed first read or a failed refresh leaves the view incomplete");
+}
+assert.equal(emptyState({ ...known, syncing: true, syncFailed: true }), "syncFailed",
+  "a sync error is still reported while the sync routine exits");
+assert.equal(emptyState({ ...known, failed: true, syncFailed: true }), "failed",
+  "a failed proposal read keeps its own recovery instructions");
+assert.equal(emptyState({ ...known, checking: true, syncFailed: true }), "loading",
+  "a proposal read still checking keeps its own status");
 assert.equal(emptyState({ ...known, sol: true }), "zec",
   "with a Solana part, the empty text speaks of Zcash only");
 console.log("ok  the inbox says that nothing waits only when it knows");

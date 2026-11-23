@@ -43,6 +43,8 @@
   overflow-wrap: anywhere; word-break: break-all; font-size: 14px; line-height: 1.7; user-select: all;
 }
 .sol-receive-card .addr-full { padding: 0; border: 0; border-radius: 0; background: transparent; }
+.sol-receive-destination textarea.addr-full { display: block; width: 100%; max-width: 44ch;
+  resize: none; field-sizing: content; user-select: text; }
 .sol-receive-card .btn {
   --interaction-rest: var(--text);
   --interaction-ink: var(--bg);
@@ -84,7 +86,7 @@
 .sol-security-details { padding: 20px 24px; }
 .sol-view { display: grid; gap: 16px; min-width: 0; }
 .sol-view:has(.sol-receive-card) { padding: 0; border: 0; background: transparent; box-shadow: none; }
-.sol-receive-card :is(button, a, summary):focus-visible, .sol-payment-tools > summary:focus-visible {
+.sol-receive-card :is(button, a, summary, textarea):focus-visible, .sol-payment-tools > summary:focus-visible {
   outline: 2px solid var(--focus); outline-offset: 4px;
 }
 @media (max-width: 600px) {

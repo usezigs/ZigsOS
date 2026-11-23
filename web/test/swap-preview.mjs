@@ -1175,7 +1175,7 @@ try {
     'a recorded proposal that has not loaded cannot be recreated');
   state = stateOf('REFUNDED');
   await swap.model.readSwap(swap.model.value.live);
-  assert.match(text(deposit), /NEAR Intents reports a ZEC refund\. Check the transparent balance/);
+  assert.match(text(deposit), /NEAR Intents reports a ZEC refund\. Check the refund address and any transaction reference on Zcash/);
   state = stateOf('SUCCESS');
   await swap.model.readSwap(swap.model.value.live);
   assert.match(text(deposit), /Provider reports SOL payout sent\. Check the transaction/);

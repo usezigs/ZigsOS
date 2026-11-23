@@ -6,7 +6,7 @@ const STAGE_ICONS = ["wallet", "devices", "security", "key", "lock"];
 
 export function setupHeader(el, wallet, solWanted, onExit) {
   return el("header", { class: "guided-header" },
-    el("div", {}, el("h1", {}, wallet.name),
+    el("div", {}, el("h1", { "data-key": "wallet-entry-title", tabindex: "-1" }, wallet.name),
       el("p", { class: "small muted" }, "Zcash " + (wallet.network || "testnet")
         + (solWanted ? wallet.network === "mainnet" ? " · Solana Mainnet" : " · Solana Devnet" : "") + " · Any " + wallet.t + " of " + wallet.n + " devices")),
     el("button", { class: "btn ghost", type: "button", onclick: onExit }, "Save and exit"));

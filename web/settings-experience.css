@@ -31,7 +31,10 @@
 .preference-notifications>.preference-state { max-width:185px; text-align:end; }
 .preference-error { color:var(--bad); font-size:13px; line-height:1.5; }
 .preference-error:empty { display:none; }
-.preference-notifications>.preference-error { flex-basis:100%; margin:0; text-align:end; max-width:300px; }
+.preference-notifications>:is(.preference-error,.preference-notification-help) { flex-basis:100%; margin:0; text-align:end; max-width:300px; }
+.preference-notification-help { color:var(--muted); font-size:13px; line-height:1.5; }
+.messages-details-body .preference-notifications { flex-direction:row; justify-content:flex-start; align-items:center; }
+.messages-details-body .preference-notifications>:is(.preference-state,.preference-error,.preference-notification-help) { text-align:start; }
 .preference-link { background:none; border:0; border-radius:0; color:var(--text); font:inherit; cursor:pointer; }
 .preference-disclosure { padding:0; border-radius:0; background:none; margin:0; min-width:0; }
 .preference-disclosure>summary { list-style:none; cursor:pointer; border:0; border-radius:0; }

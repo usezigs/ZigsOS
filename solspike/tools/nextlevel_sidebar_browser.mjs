@@ -22,6 +22,8 @@ const page = await context.newPage(); page.setDefaultTimeout(10000);
 page.on("pageerror", (error) => errors.push(error.stack));
 const shot = (name) => page.screenshot({ path: resolve(out, name + ".png") });
 const nav = () => page.locator("#side-nav");
+const walletRoutes = ["overview", "send", "manual-batch", "requests", "swap", "approvals",
+  "activity", "recipients", "chats", "recovery", "recovery-files", "settings"];
 
 async function matrix() {
   for (const width of [1440, 1024, 390, 320]) for (const theme of ["dark", "light"]) {
@@ -36,12 +38,15 @@ async function matrixFrame(width, theme) {
     await settleOverview(page);
     if (width < 761 && !await nav().isVisible()) await page.locator("#wallet-menu").click();
     await page.waitForFunction(() => document.querySelector("#side-nav")?.checkVisibility());
-    const facts = await nav().evaluate((node) => ({ fits: node.scrollWidth <= node.clientWidth + 1,
-      labels: [...node.querySelectorAll('[data-sidebar-nav] .side-name')].every((
-        label) => label.scrollWidth <= label.clientWidth + 1),
-      icons: node.querySelectorAll("[data-sidebar-nav] [data-sidebar-icon]").length }));
-    check(facts.fits && facts.labels && facts.icons === 9,
-       `${width}px ${theme}: all nine sidebar icons and labels fit`);
+    const facts = await nav().evaluate((node, routes) => ({
+      fits: node.scrollWidth <= node.clientWidth + 1,
+      items: routes.every((id) => {
+        const item = node.querySelector("#tab-" + id), label = item?.querySelector(".side-name");
+        return label && label.clientWidth > 0 && label.scrollWidth <= label.clientWidth + 1
+          && item.querySelectorAll("[data-sidebar-icon]").length === 1;
+      }),
+    }), walletRoutes);
+    check(facts.fits && facts.items, `${width}px ${theme}: all wallet sidebar icons and labels fit`);
     await shot(`sidebar-${width}-${theme}`);
     if (width === 1440) await page.locator(".side").screenshot({ path: resolve(out,
        `sidebar-detail-${theme}.png`) });
@@ -52,8 +57,7 @@ async function matrixFrame(width, theme) {
 async function motion() {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.emulateMedia({ reducedMotion: "no-preference" }); await settleOverview(page);
-  for (const id of ["overview", "send", "approvals", "activity", "recipients", "swap", "chats",
-     "recovery", "settings"]) {
+  for (const id of walletRoutes) {
     await page.mouse.move(500, 800); await page.locator("#tab-" + id).hover();
     check(await page.locator("#tab-" + id + " .sidebar-glyph-trace").evaluate((
       node) => node.getAnimations().length > 0),
@@ -70,6 +74,7 @@ async function motion() {
     node) => node.getAnimations().length === 0), "Reduced motion retains static hover feedback");
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.evaluate(async () => {
+    document.getElementById("tab-overview").closest(".side-section-items").scrollTop = 0;
     (await import("/app-loop.js")).draw();
     globalThis.__sidebarNativeAnimate = Element.prototype.animate;
     globalThis.__sidebarRailAnimation = null;
@@ -149,6 +154,73 @@ async function keyboardAndMobile() {
   }
 }
 
+async function walletSelectionFocus() {
+  const menu = page.locator("#wallet-menu");
+  const wallet = (name) => nav().locator("button.wallet-context").filter({ hasText: name });
+  const active = (locator) => locator.evaluate((node) => node === document.activeElement);
+  const title = () => page.locator("#app h1");
+  const pick = async (name) => {
+    if (await menu.isVisible()) {
+      await menu.press("Enter");
+      await nav().waitFor({ state: "visible" });
+    }
+    await wallet(name).press("Enter");
+  };
+  const startAtSecurity = () => page.evaluate(async () => {
+    const { state, ui } = await import("/app-state.js");
+    const { setDb } = await import("/app-groups.js");
+    const [current, other] = state.groups;
+    const displayWallet = { address: "utest1" + "q".repeat(180), birthday: 4528000, network: "testnet" };
+    const docs = new Map();
+    setDb({ doc: (path) => ({ onSnapshot: (callback) => {
+      docs.set(path, callback); return () => docs.delete(path);
+    } }), collection: () => ({ onSnapshot: () => () => {} }) });
+    globalThis.sidebarWalletFixture = {
+      group: () => docs.get("groups/" + other.id)({ id: other.id, exists: true, data: () => ({ ...other, version: 2 }) }),
+      wallet: () => docs.get("groups/" + other.id + "/meta/wallet")({ exists: true, data: () => displayWallet }),
+    };
+    Object.assign(state, { g: current, gid: current.id, wallet: displayWallet });
+    ui.tab = "recovery";
+    (await import("/app-loop.js")).draw();
+  });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await startAtSecurity();
+  await pick("Everyday wallet");
+  await page.locator("#panel-overview").waitFor();
+  check(await active(wallet("Everyday wallet")), "Desktop wallet selection keeps focus in the sidebar");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await startAtSecurity();
+  await pick("Everyday wallet");
+  await page.locator("#panel-overview").waitFor();
+  check(!await nav().isVisible() && await active(title()),
+    "Closing the mobile menu after choosing the current wallet focuses its Overview heading");
+
+  await startAtSecurity();
+  await pick("Travel wallet");
+  await page.locator(".launch-card h1").waitFor();
+  check(await active(title()), "Switching wallets on mobile focuses the loading heading immediately");
+  await page.evaluate(() => globalThis.sidebarWalletFixture.group());
+  await page.locator(".guided-setup").waitFor();
+  check(await active(title()) && await title().innerText() === "Travel wallet",
+    "The intermediate setup view keeps focus in the selected wallet as its group loads");
+  await page.evaluate(() => globalThis.sidebarWalletFixture.wallet());
+  await page.locator("#panel-overview").waitFor();
+  check(await active(title()) && await title().innerText() === "Travel wallet",
+    "The new Overview retains the wallet heading focus when its wallet data arrives");
+
+  await startAtSecurity();
+  await pick("Travel wallet");
+  await page.locator(".launch-card h1").waitFor();
+  await menu.focus();
+  await page.evaluate(() => {
+    globalThis.sidebarWalletFixture.group();
+    globalThis.sidebarWalletFixture.wallet();
+  });
+  await page.locator("#panel-overview").waitFor();
+  check(await active(menu), "A wallet switch respects focus the user moves during loading");
+}
+
 try {
   await overviewFixture(context, page, { messaging: true });
   await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
@@ -158,7 +230,7 @@ try {
        "sidebar-detail-before.png") });
     console.log("Sidebar baseline saved: " + out);
   } else {
-    await matrix(); await motion(); await keyboardAndMobile();
+    await matrix(); await motion(); await keyboardAndMobile(); await walletSelectionFocus();
     check(errors.length === 0, "No browser runtime errors");
     writeFileSync(resolve(out, "validation.json"), JSON.stringify({ checks, errors }, null, 2));
     console.log(`${checks.length} sidebar checks passed. Screenshots: ${out}`);

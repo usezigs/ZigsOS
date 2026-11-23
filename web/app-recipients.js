@@ -1,6 +1,6 @@
 // The device's payment-recipient book. General chat contacts have their own workspace.
 import { el, copyBtn } from "./app-dom.js";
-import { showBanner } from "./app-state.js";
+import { ui } from "./app-state.js";
 import { Z } from "./app-engine.js";
 import {
   recipients, recipientsBlocked, saveRecipient, deleteRecipient, vault,
@@ -9,6 +9,7 @@ import { checkedRecipient, matchingRecipients } from "./recipients.js";
 import { focusAfter, render } from "./app-loop.js";
 import { securityExplanation } from "./app-tutorial.js";
 import { sculptedIcon } from "./app-icons.js";
+import { short } from "./app-kit.js";
 
 const destinations = [
   ["ZEC:testnet:shielded", "Shielded ZEC · Zcash Testnet"],
@@ -22,6 +23,8 @@ const destinations = [
 const kindKey = (r) => [r.asset, r.network, r.type].join(":");
 const kindText = (r) => destinations.find(([key]) => key === kindKey(r))?.[1] || "Unavailable destination";
 let query = "", editor = null, editRun = 0, deleting = null;
+let earlierError = "";
+const bookOpen = () => ui.tab === "recipients" && document.getElementById("panel-recipients");
 const beginEdit = (entry = null) => {
   editor = { previous: entry ? { ...entry } : null, run: ++editRun,
     name: entry?.name || "", address: entry?.address || "", kind: entry ? kindKey(entry) : "ZEC:testnet:shielded" };
@@ -59,6 +62,7 @@ export function recipientsView() {
         : "Saved in this browser. Turn on the passkey lock in Settings to protect the saved book. "
           + "Not shared with wallet participants or included in recovery files.")),
       why ? el("div", { class: "callout bad", role: "alert" }, why) : null,
+      !why && earlierError ? el("p", { class: "callout bad", role: "alert" }, earlierError) : null,
       editor && !why ? editorForm() : null, search, list));
 }
 
@@ -73,24 +77,52 @@ function recipientRows(search, why) {
   return found.map((entry) => el("article", { class: "recipient-card surface-quiet", "data-recipient": entry.id },
     el("div", { class: "card-head" }, el("h3", {}, entry.name), el("span", { class: "badge plain" }, kindText(entry))),
     el("div", { class: "addr-full" }, entry.address),
-    deleting?.id === entry.id ? el("div", { class: "callout warn" },
-      el("p", {}, "Remove “" + entry.name + "” from this device? Existing payments and drafts stay as they are."),
-      el("div", { class: "row-actions" }, el("button", { class: "btn", type: "button",
-        onclick: () => { deleting = null; render(); } }, "Keep recipient"),
-      el("button", { class: "btn danger", type: "button", onclick: async (ev) => {
-        const button = ev.currentTarget, previous = deleting;
-        button.disabled = true;
-        try {
-          await deleteRecipient(previous); deleting = null;
-          focusAfter("recipient-search", true);
-        } catch (e) { showBanner("bad", e.message); }
-        finally { button.disabled = false; render(); }
-      } }, "Remove recipient"))) : el("div", { class: "row-actions" },
+    deleting?.previous.id === entry.id ? removeConfirmation(deleting) : el("div", { class: "row-actions" },
       copyBtn(entry.address, "Copy address"),
       el("button", { class: "btn sm", type: "button", "aria-label": "Edit " + entry.name,
         onclick: () => beginEdit(entry) }, "Edit"),
       el("button", { class: "btn ghost sm", type: "button", "aria-label": "Delete " + entry.name,
-        onclick: () => { deleting = { ...entry }; render(); } }, "Remove"))));
+        "data-key": "recipient-remove-" + entry.id, onclick: () => {
+          deleting = { previous: { ...entry } };
+          focusAfter("recipient-keep-" + entry.id, true);
+          render();
+        } }, "Remove"))));
+}
+
+function removeConfirmation(change) {
+  const { previous, busy, error } = change;
+  const { id, name } = previous;
+  const confirmId = "recipient-confirm-" + id;
+  return el("div", { class: "callout warn", id: confirmId, "aria-busy": busy ? "true" : null },
+    el("p", { id: confirmId + "-question" }, "Remove “" + name + "” from this device? Existing payments and drafts stay as they are."),
+    error ? el("p", { class: "bad", role: "alert" }, error) : null,
+    el("div", { class: "row-actions" }, el("button", { class: "btn", type: "button",
+      "data-key": "recipient-keep-" + id, "aria-disabled": busy ? "true" : null,
+      "aria-describedby": confirmId + "-question", onclick: () => {
+        if (deleting !== change || change.busy) return;
+        deleting = null;
+        focusAfter("recipient-remove-" + id, true);
+        render();
+      } }, "Keep recipient"),
+    el("button", { class: "btn danger", type: "button", "data-key": confirmId + "-remove",
+      "aria-disabled": busy ? "true" : null, onclick: async () => {
+        if (deleting !== change || change.busy) return;
+        change.busy = true; change.error = ""; earlierError = "";
+        focusAfter(confirmId + "-remove", true);
+        render();
+        try {
+          await deleteRecipient(previous);
+          if (deleting === change) {
+            deleting = null;
+            if (bookOpen() && document.getElementById(confirmId)?.contains(document.activeElement)) {
+              focusAfter("recipient-search", true);
+            }
+          }
+        } catch (e) {
+          if (deleting === change) change.error = e.message;
+          else if (bookOpen()) earlierError = "An earlier recipient removal failed.";
+        } finally { change.busy = false; render(); }
+      } }, busy ? "Removing…" : "Remove recipient")));
 }
 
 function editorForm() {
@@ -102,32 +134,79 @@ function editorForm() {
   const kind = el("select", { class: "input", id: key + "-kind", value: draft.kind, disabled: draft.saving,
     oninput: (ev) => { draft.kind = ev.target.value; } },
   destinations.map(([value, label]) => el("option", { value, selected: draft.kind === value }, label)));
+  const addressLabel = "Full payment address";
   const address = el("textarea", { class: "input mono", id: key + "-address", required: true,
     rows: "3", maxlength: "2048", spellcheck: "false", autocomplete: "off", disabled: draft.saving,
-    "aria-describedby": key + "-help", oninput: (ev) => { draft.address = ev.target.value; } }, draft.address);
-  return el("form", { class: "recipient-editor surface-quiet", "aria-busy": !!draft.saving,
+    "aria-label": addressLabel, "aria-describedby": key + "-help",
+    oninput: (ev) => { draft.address = ev.target.value; } }, draft.address);
+  return el("form", { class: "recipient-editor surface-quiet", id: key + "-editor", "aria-busy": !!draft.saving,
     onsubmit: async (ev) => {
       ev.preventDefault();
       if (draft.saving) return;
-      draft.saving = true; draft.error = ""; render();
+      draft.saving = true; draft.error = ""; earlierError = "";
+      focusAfter(key + "-save", true);
+      render();
       try {
         const [asset, network, type] = draft.kind.split(":");
         await saveRecipient({ name: draft.name, address: draft.address, asset, network, type }, draft.previous);
-        editor = null;
-        focusAfter("recipient-search", true);
-      } catch (e) { draft.error = e.message; }
+        if (editor === draft) {
+          editor = null;
+          if (bookOpen() && document.getElementById(key + "-editor")?.contains(document.activeElement)) {
+            focusAfter("recipient-search", true);
+          }
+        }
+      } catch (e) {
+        if (editor === draft) draft.error = e.message;
+        else if (bookOpen()) earlierError = "An earlier recipient save failed.";
+      }
       finally { draft.saving = false; render(); }
     } }, el("h3", {}, draft.previous ? "Edit recipient" : "New recipient"),
   field("Name on this device", name), field("Asset, network and destination type", kind),
-  field("Full payment address", address), el("p", { class: "small muted", id: key + "-help" },
+  field(addressLabel, address), el("p", { class: "small muted", id: key + "-help" },
     "Paste the complete address, not a ZNS name or payment request. For Solana, shielded addresses "
       + "and public withdrawal addresses are different. Saving checks the format; Send still validates and reviews every payment."),
   draft.error ? el("p", { class: "callout bad", role: "alert" }, draft.error) : null,
   el("div", { class: "row-actions ux-form-actions" },
-    el("button", { class: "btn", type: "button", disabled: draft.saving,
-      onclick: () => { editor = null; focusAfter("recipient-search", true); render(); } }, "Cancel"),
-    el("button", { class: "btn primary", type: "submit", disabled: draft.saving },
+    el("button", { class: "btn", type: "button", "aria-disabled": draft.saving ? "true" : null,
+      onclick: () => {
+        if (draft.saving || editor !== draft) return;
+        editor = null; focusAfter("recipient-search", true); render();
+      } }, "Cancel"),
+    el("button", { class: "btn primary", type: "submit", "data-key": key + "-save",
+      "aria-disabled": draft.saving ? "true" : null },
       draft.saving ? "Saving…" : "Save recipient")));
+}
+
+function recipientOptions(entries) {
+  const groups = new Map();
+  const choices = entries.map((entry) => {
+    const name = entry.name.normalize(), fragment = short(entry.address);
+    const group = groups.get(name) ?? { count: 0, fragments: new Map() };
+    group.count++;
+    const shared = group.fragments.get(fragment);
+    if (shared) {
+      // Find where this set stops sharing a prefix. A native select may clip the full address.
+      let common = 0;
+      while (common < shared.common && shared.first[common] === entry.address[common]) common++;
+      shared.common = common;
+      shared.repeated = true;
+    } else {
+      group.fragments.set(fragment, { first: entry.address, common: entry.address.length, repeated: false });
+    }
+    groups.set(name, group);
+    return { entry, group, fragment };
+  });
+  return choices.map(({ entry, group, fragment }) => {
+    let label = entry.name + " · " + (group.count === 1 ? entry.network : fragment);
+    const shared = group.fragments.get(fragment);
+    if (shared.repeated) {
+      const start = Math.max(0, shared.common - 3), end = shared.common + 4;
+      const segment = (start > 0 ? "…" : "") + entry.address.slice(start, end)
+        + (end < entry.address.length ? "…" : "");
+      label = segment + " · " + entry.name + " · " + entry.address;
+    }
+    return el("option", { value: entry.id }, label);
+  });
 }
 
 /** Inline picker for the existing Send field. It never chooses a wallet or submits a payment. */
@@ -155,7 +234,7 @@ export function recipientSelect({ asset, network, type, onSelect, id = "saved-re
       } catch (e) { status.textContent = e.message; }
       select.value = "";
     } }, el("option", { value: "" }, entries.length ? "Choose a saved recipient…" : "No matching saved recipients"),
-  entries.map((r) => el("option", { value: r.id }, r.name + " · " + r.network)));
+  recipientOptions(entries));
   return el("div", { class: "recipient-picker" }, el("label", { class: "field" },
     el("span", {}, "From Address book"), select), status);
 }

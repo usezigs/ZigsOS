@@ -835,10 +835,14 @@ export function stepStates(ss, count, t, out = false) {
   return states.map((s, i) => (i === at ? "bad" : s));
 }
 
-/** Loading a historical approval is not a new approval arrival. Display labels are unchanged. */
+function approvalRecords(c, ss) {
+  if (c.wait > 0 || c.sessWait > 0) return "checking";
+  return Object.hasOwn(c.raw?.solcommits ?? {}, ss.id) ? "available" : "unavailable";
+}
+
+/** Loading a historical approval is not a new approval arrival. */
 export function approvalMotionValue(c, ss, approved) {
-  const snapshots = c.raw?.solcommits || {};
-  if (c.wait > 0 || c.sessWait > 0 || !Object.hasOwn(snapshots, ss.id)) return "unknown";
+  if (approvalRecords(c, ss) !== "available") return "unknown";
   return approved ? "on" : "off";
 }
 
@@ -876,11 +880,16 @@ function stepsOf(c, ss) {
   const count = ss.package ? t : Math.min(Object.keys(c.commits[ss.id] ?? {}).length, t);
   const out = ss.status === "signed" && (c.tries?.[ss.id] ?? 0) >= EXECUTE_TRIES;
   const [approvals, signed, last] = stepStates(ss, count, t, out);
+  const records = approvalRecords(c, ss), known = records === "available";
+  const approvalTitle = ss.package || known ? `Approvals · ${count} of ${t}` : `Approvals · ${t} required`;
+  const approvalBody = known ? approvalNodes(c, ss) : el("p", { class: "small muted" },
+    ss.package ? "Signing package received. " : null,
+    records === "checking" ? "Checking device approval records…" : "Device approval records unavailable.");
   return el(
     "div",
     { class: "steps sol-steps", "data-sol": "steps-" + ss.id },
     solStep(c, "done", "Proposed", "By device " + ss.by + "."),
-    solStep(c, approvals, `Approvals · ${count} of ${t}`, approvalNodes(c, ss),
+    solStep(c, approvals, approvalTitle, approvalBody,
       thresholdMotion(c, ss, count >= t)),
     solStep(c, signed, "Signed"),
     solStep(c, last, isPayment(ss) ? "Executed" : "Landed"),
@@ -930,7 +939,7 @@ function sessionCard(c, ss, act, actions) {
   return el(
     "div",
     { ...attrs, "data-state": ss.status },
-    el("strong", {}, TITLES[kind] ?? "Unknown proposal"),
+    el("strong", { "data-key": "solana-proposal-" + ss.id, tabindex: "-1" }, TITLES[kind] ?? "Unknown proposal"),
     sessionBadge(c, ss),
     ...sessionBody(c, ss, act, actions),
   );

@@ -27,18 +27,27 @@ const saved = facts({ signers: [1, 2].map((id) => signer(id, {
 })) });
 m = derive(saved);
 assert.equal(m.saved, 4);
+assert.equal(m.recordedUnchecked, 4);
 assert.equal(m.checked, 0, "export is never promoted to a file check");
 assert.equal(m.allChecked, false);
 assert.equal(m.next.kind, "check");
-assert.equal(recoveryFileStatus(saved.signers[0].zec, true), "Saved · not checked");
+assert.equal(recoveryFileStatus(saved.signers[0].zec, true), "Save recorded · file unchecked");
+const restored = share({ restored: true });
+assert.equal(recoveryFileStatus(restored, true),
+  "Restore recorded · file unchecked");
 assert.equal(recoveryFileStatus(share({ saved: true, restored: true }), true),
-  "Restored · not checked");
+  "Save or restore recorded · file unchecked");
+const restoredDashboard = derive(facts({ signers: [signer(1, { zec: restored }), signer(2)] }));
+assert.equal(restoredDashboard.recordedUnchecked, 1, "a restore record counts independently of an export marker");
+assert.equal(restoredDashboard.next.kind, "backup", "a restore record does not change the existing recommendation to save");
+assert.equal(recoveryFileStatus(share(), true), "No save or check recorded");
 
 const checked = facts({ signers: [1, 2].map((id) => signer(id, {
   zec: share({ saved: true, checked: true }), sol: share({ saved: true, checked: true }),
 })) });
 m = derive(checked);
 assert.equal(m.checked, 4);
+assert.equal(m.recordedUnchecked, 0, "checked files do not count as unchecked records");
 assert.equal(m.allChecked, true);
 assert.equal(m.readiness, "Files checked");
 assert.equal(m.label, "Attention recommended", "browser concentration survives completed checks");
@@ -54,6 +63,7 @@ m = derive(facts({ signers: [checked.signers[0], remote] }));
 assert.equal(m.checked, 2);
 assert.equal(m.reported, 2);
 assert.equal(m.saved, 2);
+assert.equal(m.recordedUnchecked, 0, "remote reports stay outside local unchecked records");
 assert.equal(m.allChecked, false, "remote reports cannot establish local recovery checks");
 assert.equal(m.concentrated, false);
 assert.equal(m.localTotal, 2, "only this browser’s chain files belong in its denominator");
@@ -71,7 +81,7 @@ assert.match(localTodo.next.label, /Back up device 1 share · Zcash/);
 const remoteOnly = derive(facts({ signers: [remote, { ...remote, id: 1 }] }));
 assert.equal(remoteOnly.localTotal, 0);
 assert.equal(remoteOnly.localComplete, false, "zero held files is not a completed local check");
-assert.equal(remoteOnly.label, "No files held here");
+assert.equal(remoteOnly.label, "No signing shares held here");
 
 for (const solScope of ["pending", "unavailable", "stopped"]) {
   m = derive({ ...checked, solScope });

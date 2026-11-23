@@ -12,10 +12,12 @@ process.chdir(fileURLToPath(new URL("../../", import.meta.url)));
 const output = browserOutput("matrix", process.env.OPENGLASS_AUDIT_OUTPUT);
 const widths = process.env.ZIGS_BROWSER_SMOKE === "1" ? [320, 1024, 1440]
   : [320, 375, 390, 768, 1024, 1440, 1920];
+const auditTime = "2026-11-23T01:00:00Z";
+const timezoneId = "UTC";
 const records = [], errors = [], scenes = [], failures = [];
 const sceneFilter = process.env.OPENGLASS_AUDIT_SCENES ? new RegExp(process.env.OPENGLASS_AUDIT_SCENES) : null;
 const browser = await launchTestBrowser();
-const context = await browser.newContext({ reducedMotion: "reduce", viewport: { width: 1440, height: 1000 } });
+const context = await browser.newContext({ reducedMotion: "reduce", timezoneId, viewport: { width: 1440, height: 1000 } });
 await context.addInitScript(() => {
   globalThis.qaSol = { setup: { status: "ready" }, rows: [] };
   globalThis.__auditCspViolations = [];
@@ -27,6 +29,8 @@ await context.addInitScript(() => {
   });
 });
 const page = await context.newPage();
+// Relative receipt dates should match between runs. UI timers still run normally.
+await page.clock.setFixedTime(auditTime);
 page.setDefaultTimeout(5000);
 page.on("pageerror", (error) => errors.push({ scene: scenes.at(-1), message: error.message }));
 await overviewFixture(context, page, { messaging: true });
@@ -205,7 +209,7 @@ const activityScene = fixture("solspike/tools/activity_design_browser.mjs", "sce
 const receipt = fixture("solspike/tools/transaction_receipts_browser.mjs", "fixture");
 
 try {
-  for (const tab of ["overview", "approvals", "activity", "recipients", "swap", "chats", "recovery", "settings"])
+  for (const tab of ["overview", "approvals", "activity", "recipients", "swap", "chats", "recovery", "recovery-files", "settings"])
     await matrix("route-" + tab, () => page.evaluate(async (tab) => {
       (await import("/app-state.js")).ui.tab = tab;
       (await import("/app-loop.js")).draw();
@@ -282,27 +286,40 @@ try {
       else view = (await import("/app-network-privacy.js")).networkPrivacyPanel();
       document.getElementById("app").replaceChildren(view || el("p", {}, "No dialog rendered"));
     }, mode));
-  for (const mode of ["connect", "join", "verify", "mismatch", "prepare", "stopped", "backup", "complete"])
-    await matrix("setup-" + mode, () => page.evaluate(async (mode) => {
-      const { state, g, seats, secret, no, wallet } = globalThis.__glassAudit;
-      const { setSecrets } = await import("/app-keystore.js");
-      const record = (await import("/guided-setup-model.js")).emptyGuidedRecord();
-      state.wallet = null; state.seats = ["connect", "join"].includes(mode) ? { 1: seats[1] } : seats;
-      const held = { ...secret }; delete held.checkedWallet; delete held.keyPackage;
-      held.confirmed = ["verify", "mismatch"].includes(mode) ? null : no;
-      setSecrets(mode === "join" ? {} : { [g.id + ":1"]: held });
-      state.confirm = ["verify", "mismatch"].includes(mode) ? {} : Object.fromEntries([1, 2, 3].map(i => [i, { number: no }]));
-      if (mode === "mismatch") state.confirm[2] = { number: "99999 ".repeat(5) + "99999" };
-      if (mode === "stopped") state.abort = { 2: { reason: "Synthetic setup stopped for review." } };
-      if (["backup", "complete"].includes(mode)) {
-        state.wallet = wallet; state.verify = { 1: { ok: true }, 2: { ok: true }, 3: { ok: true } };
-        held.keyPackage = secret.keyPackage; held.checkedWallet = JSON.stringify(wallet);
-        state.done = Object.fromEntries([1, 2, 3].map(i => [i, { groupKey: secret.groupKey, publicKeyPackage: "{}" }]));
-        record.completed = mode === "complete";
-      }
-      localStorage.setItem("zf-guided-setup:" + g.id, JSON.stringify(record));
-      document.getElementById("app").replaceChildren((await import("/app-setup.js")).guidedSetupView());
-    }, mode));
+  const advancedConnect = {
+    "advanced-connect": { n: 5, t: 3, joined: [1, 2, 3], heading: "Connect the remaining devices" },
+    "unanimous-connect": { n: 3, t: 3, joined: [1, 2], heading: "Connect the remaining device" },
+    "reserve-connect": { n: 3, t: 2, joined: [1, 2], heading: "Connect your reserve device" },
+  };
+  for (const mode of ["connect", ...Object.keys(advancedConnect), "join", "verify", "mismatch", "prepare", "stopped", "backup", "complete"])
+    await matrix("setup-" + mode, async () => {
+      const advanced = advancedConnect[mode];
+      await page.evaluate(async ({ mode, advanced }) => {
+        const { state, g, seats, secret, no, wallet } = globalThis.__glassAudit;
+        const { setSecrets } = await import("/app-keystore.js");
+        const record = (await import("/guided-setup-model.js")).emptyGuidedRecord();
+        state.wallet = null; state.seats = ["connect", "join"].includes(mode) ? { 1: seats[1] } : seats;
+        if (advanced) {
+          g.n = advanced.n; g.t = advanced.t;
+          state.seats = Object.fromEntries(advanced.joined.map(i => [i, seats[i]]));
+        }
+        const held = { ...secret }; delete held.checkedWallet; delete held.keyPackage;
+        held.confirmed = ["verify", "mismatch"].includes(mode) ? null : no;
+        setSecrets(mode === "join" ? {} : { [g.id + ":1"]: held });
+        state.confirm = ["verify", "mismatch"].includes(mode) ? {} : Object.fromEntries([1, 2, 3].map(i => [i, { number: no }]));
+        if (mode === "mismatch") state.confirm[2] = { number: "99999 ".repeat(5) + "99999" };
+        if (mode === "stopped") state.abort = { 2: { reason: "Synthetic setup stopped for review." } };
+        if (["backup", "complete"].includes(mode)) {
+          state.wallet = wallet; state.verify = { 1: { ok: true }, 2: { ok: true }, 3: { ok: true } };
+          held.keyPackage = secret.keyPackage; held.checkedWallet = JSON.stringify(wallet);
+          state.done = Object.fromEntries([1, 2, 3].map(i => [i, { groupKey: secret.groupKey, publicKeyPackage: "{}" }]));
+          record.completed = mode === "complete";
+        }
+        localStorage.setItem("zf-guided-setup:" + g.id, JSON.stringify(record));
+        document.getElementById("app").replaceChildren((await import("/app-setup.js")).guidedSetupView());
+      }, { mode, advanced });
+      if (advanced) await page.getByRole("heading", { name: advanced.heading, exact: true }).waitFor();
+    });
   for (const name of ["empty", "request", "waiting", "multiple", "loading", "failed", "review", "review-failed", "review-unknown", "completed"])
     await matrix("approvals-" + name, () => approvals(name), { fresh: false });
   for (const name of ["empty", "populated", "filtered", "loading", "error", "solana", "busy", "receipt"])
@@ -443,6 +460,7 @@ try {
   await browser.close();
   const issues = records.filter(record => record.issues.length);
   writeFileSync(resolve(output, "report.json"), JSON.stringify({ browser: browserName, scenes, cases: records.length, records, failures, errors,
+    auditTime, timezoneId,
     passed: !issues.length && !failures.length && !errors.length,
     scope: "Production presentation renderers with disposable synthetic states. No transaction signing, funding, external requests, or transaction submission." }, null, 2));
   console.log(JSON.stringify({ scenes: scenes.length, cases: records.length, issueCases: issues.length, failures: failures.length,

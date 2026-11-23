@@ -24,6 +24,16 @@ try {
   await overviewFixture(context, page, { messaging: true });
   await page.evaluate(async () => { document.documentElement.dataset.walletPlans = "1"; (await import("/app-loop.js")).draw(); });
   check(await page.locator(".side").count() === 1, "One live sidebar owns the complete application");
+  const businessNav = page.getByRole("group", { name: "Business", exact: true });
+  const businessSummary = businessNav.locator("summary");
+  const businessEntry = businessNav.locator("#tab-feature-business-overview");
+  await businessSummary.click();
+  await businessEntry.focus();
+  await page.evaluate(async () => (await import("/app-loop.js")).draw());
+  await settleOverview(page);
+  check(await businessEntry.evaluate(button => button === document.activeElement
+    && button.closest("details").open), "A wallet redraw keeps the expanded group and its keyboard focus");
+  await businessSummary.click();
   const catalog = workspaceGroups.slice(1).flatMap(([tier, pages]) => pages.map(descriptor => ({
     ...descriptor, tier, tab: "feature-" + (["business", "enterprise"].includes(descriptor.id) ? descriptor.id + "-overview" : descriptor.id),
   })));
@@ -70,8 +80,24 @@ try {
   check(await page.locator(".integrated-workspace").count() === 0, "Wallet Overview keeps its actual balance renderer");
   check(await page.locator("[data-key=overview-send]").isVisible(), "Real Send remains available");
   await select("recovery-files");
+  const recoveryNav = page.locator("#tab-recovery-files");
+  const visibleInGroup = control => control.evaluate(button => {
+    const row = button.getBoundingClientRect(), items = button.closest(".side-section-items").getBoundingClientRect();
+    return row.top >= items.top - 1 && row.bottom <= items.bottom + 1;
+  });
+  check(await visibleInGroup(recoveryNav), "Desktop navigation reveals the current Recovery entry");
+  await page.evaluate(async () => (await import("/app-loop.js")).draw());
+  await settleOverview(page);
+  check(await visibleInGroup(recoveryNav), "A redraw preserves the scroll position of the current navigation group");
   check(await page.getByRole("heading", { name: "Recovery", exact: true }).isVisible(), "Recovery is a direct wallet destination");
-  check(await page.getByRole("button", { name: "Restore a device", exact: true }).isVisible(), "Recovery uses native restore controls");
+  check(await page.getByRole("heading", { name: "Zcash shares in this browser" }).isVisible(),
+    "The recovery list identifies the chain it covers");
+  const restoreDevice = page.getByRole("button", { name: "Restore from a file", exact: true });
+  check(await restoreDevice.getAttribute("aria-describedby") === "restore-file-scope restore-file-guidance"
+    && await page.locator("#restore-file-guidance").innerText().then(text => text.includes("ask for their passphrase")
+      && text.includes("as soon as you select it")), "Recovery explains when restore begins before opening the file chooser");
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), restoreDevice.click()]);
+  check(!chooser.isMultiple(), "Recovery opens the existing single-file chooser");
   await page.evaluate(async () => {
     const { state } = await import("/app-state.js"), { planState } = await import("/app-plan-state.js");
     const { WALLET_PERMISSIONS } = await import("/wallet-plan-model.js");

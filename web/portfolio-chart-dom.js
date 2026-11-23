@@ -59,6 +59,8 @@ export function portfolioChartDom(ranges) {
   const retry = /** @type {HTMLButtonElement} */ (
     chartNode("button", "portfolio-retry", "Try again"));
   retry.type = "button";
+  const status = chartNode("div", "portfolio-chart-status");
+  status.append(change, retry);
   empty.append(emptyTitle, emptyText);
   const endpoints = chartNode("div", "portfolio-chart-endpoints");
   const firstDate = chartNode("span", ""), lastDate = chartNode("span", "");
@@ -101,14 +103,14 @@ export function portfolioChartDom(ranges) {
   attribution.setAttribute("target", "_blank");
   attribution.setAttribute("rel", "noopener noreferrer");
   const help = chartNode("p", "sr-only", "Use Left and Right arrows to explore observations. "
-    + "Home and End select the first and last. Escape returns to the current value.");
+    + "Home and End select the first and last. Escape returns to the portfolio summary.");
   help.id = id + "-help";
   const storage = chartNode("p", "portfolio-chart-storage");
   const spoken = chartNode("span", "sr-only");
   spoken.setAttribute("role", "status"); spoken.setAttribute("aria-live", "polite");
   methodBody.append(coverageDetails, explanation, attribution);
   details.append(summary, methodBody);
-  root.append(heading, value, change, plot, controls, coverage, retry, storage,
+  root.append(heading, value, status, plot, controls, coverage, storage,
     details, help, spoken);
   return { root, value, changeValue, changeLabel, date, plot, svg, line, area, marker,
     crosshair, end, dots, empty, emptyTitle, emptyText, retry, firstDate, lastDate,

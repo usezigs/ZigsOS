@@ -71,7 +71,7 @@ async function exportAndCheck(page) {
   await page.getByRole("dialog").waitFor({ state: "detached" });
   // Panel persistence was explicitly excluded by the user. Reopen for the functional file check.
   const details = await signerDetails(page);
-  check((await details.innerText()).includes("Saved · not checked"), "download is not a checked file");
+  check((await details.innerText()).includes("Save recorded · file unchecked"), "download is not a checked file");
   await button(page, "Check file for the Zcash share of device 1").click();
   await page.locator("#bc-file").setInputFiles(path); await page.locator("#bc-pass").fill("wrong passphrase");
   await button(page, "Check saved file").click(); await page.getByRole("alert").waitFor();

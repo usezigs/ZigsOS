@@ -31,21 +31,20 @@ function changeContent(props, geometry, point, value) {
     direction: delta.direction, label: "value change · since " + shortDate.format(start.at) };
 }
 /** @param {Observation|undefined} point @param {Props} props @param {Observation|undefined} last */
-function headerDate(point, props, last) {
-  if (point) return portfolioDate.format(point.at);
-  if (props.current.value === null && last)
-    return "Last recorded · " + portfolioDate.format(last.at);
-  return "Current balance";
-}
-/** @param {Observation|undefined} point @param {Props} props @param {Observation|undefined} last */
 const headerValue = (point, props, last) =>
   point?.value ?? props.current.value ?? last?.value ?? null;
 
 /** @param {Props} props @param {Geometry} geometry @param {number} selected */
 export function portfolioHeaderContent(props, geometry, selected) {
   const point = geometry.vertices[selected]?.point, last = geometry.vertices.at(-1)?.point;
-  const value = headerValue(point, props, last), date = headerDate(point, props, last);
-  return { value, date, ...changeContent(props, geometry, point, value) };
+  const recorded = !point && props.current.value === null ? last : null;
+  const recordedAt = recorded ? portfolioDate.format(recorded.at) : "";
+  const date = point ? portfolioDate.format(point.at) : recordedAt ? "Last recorded · " + recordedAt : "Current balance";
+  const currentTitle = props.current.value === null ? "Portfolio value"
+    : props.current.missing.length ? "Partial portfolio value" : "Total portfolio value";
+  const title = point ? "Recorded portfolio value" : recorded ? "Last recorded portfolio value" : currentTitle;
+  const value = headerValue(point, props, last);
+  return { value, date, title, recordedAt, ...changeContent(props, geometry, point, value) };
 }
 
 /** @param {Props} props @param {number} count */
@@ -80,7 +79,6 @@ export function portfolioStateContent(props, count) {
     text: "Market prices have not been enabled. Your balances and saved history are unchanged.",
   } : emptyContent(props, count);
   return { ...empty, coverage: coverageContent(props, count),
-    partial: props.current.missing.length > 0 && props.current.value !== null,
     loading: props.loading && count === 0 && props.current.value === null };
 }
 

@@ -170,7 +170,7 @@ export async function prepareSend(c, ensure, typed) {
   return { opened, seat, k, intent, pins, message, chain, review, extra };
 }
 
-export async function publishPreparedSend(c, prepared) {
+export async function publishPreparedSend(c, prepared, onUnacknowledged) {
   const { opened, seat, k, intent, pins, message, chain, extra } = prepared;
   // A proposal that arrived meanwhile counts once its signature is checked. The key signs after.
   const stop = await settledBlock(c);
@@ -183,11 +183,11 @@ export async function publishPreparedSend(c, prepared) {
     intent: hexOfBytes(intent), message: hexOfBytes(message), feeSig, createdAt: Date.now(),
     ...extra,
   };
-  await writeProposal(c, id, fields, seat, () => stillOpen(c, opened));
+  await writeProposal(c, id, fields, seat, () => stillOpen(c, opened), onUnacknowledged);
   c.host.log("device " + seat + ": proposed a send");
   return id;
 }
 
-export async function proposeSend(c, ensure, typed) {
-  return publishPreparedSend(c, await prepareSend(c, ensure, typed));
+export async function proposeSend(c, ensure, typed, onUnacknowledged) {
+  return publishPreparedSend(c, await prepareSend(c, ensure, typed), onUnacknowledged);
 }

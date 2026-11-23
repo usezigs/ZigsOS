@@ -6,6 +6,8 @@ const knownScope = (f) => f.formed && f.rosterKnown !== false
   && ["none", "ready"].includes(f.solScope);
 const localChecked = (p) => p.local && p.has && p.checked === true;
 const localSaved = (p) => p.local && p.has && p.saved === true;
+const uncheckedRecord = (p) => p.local && p.has && !localChecked(p)
+  && (p.saved === true || p.restored === true);
 const reportedChecked = (p) => !p.local && p.reported && p.checked === true;
 const needsSave = (p) => p.local && p.has && !p.saved && !p.checked;
 const needsCheck = (p) => p.local && p.has && !p.checked && p.checkable;
@@ -15,12 +17,14 @@ const localFilesComplete = (total, checked, storageIssue, files) => total > 0
 function recoveryCounts(f, valid, files, chains) {
   const total = valid && knownScope(f) ? f.n * chains.length : null;
   const checked = files.filter(localChecked).length;
+  const saved = files.filter(localSaved);
   const local = files.filter((p) => p.local);
   const localTotal = total === null ? null : local.length;
   const localComplete = localFilesComplete(localTotal, checked, f.storageIssue, local);
   const allChecked = total !== null && checked === total && !f.storageIssue;
   return { total, localTotal, localComplete, checked, allChecked,
-    saved: files.filter(localSaved).length,
+    saved: saved.length,
+    recordedUnchecked: files.filter(uncheckedRecord).length,
     reported: files.filter(reportedChecked).length,
     unavailable: total === null || !!f.storageIssue,
     readiness: allChecked ? "Files checked" : "Not established",
@@ -42,7 +46,7 @@ function securityStatus(critical, counts, concentrated) {
   if (counts.unavailable) return { label: "Status unavailable", tone: "neutral" };
   if (!concentrated && counts.localComplete)
     return { label: "Local files checked", tone: "neutral" };
-  if (counts.localTotal === 0) return { label: "No files held here", tone: "neutral" };
+  if (counts.localTotal === 0) return { label: "No signing shares held here", tone: "neutral" };
   return { label: "Attention recommended", tone: "warn" };
 }
 
@@ -98,8 +102,9 @@ function remoteFileStatus(file) {
 function localFileStatus(file) {
   if (!file?.has) return "Share not ready";
   if (file.checked) return "Checked in this browser";
-  if (!file.saved) return "Not saved or checked";
-  return file.restored ? "Restored · not checked" : "Saved · not checked";
+  if (file.saved && file.restored) return "Save or restore recorded · file unchecked";
+  if (file.saved) return "Save recorded · file unchecked";
+  return file.restored ? "Restore recorded · file unchecked" : "No save or check recorded";
 }
 
 export function recoveryFileStatus(file, local) {

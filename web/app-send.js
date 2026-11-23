@@ -8,7 +8,7 @@ import { payeeRows, requestProblem } from "./requests.js";
 import { banner, showBanner, state, ui } from "./app-state.js";
 import { fmtZec } from "./app-kit.js";
 import { Z } from "./app-engine.js";
-import { gkeys } from "./app-keystore.js";
+import { gkeys, lockedVault } from "./app-keystore.js";
 import { authorizeBusinessNativePayment } from "./app-business-signing.js";
 import { effectiveWalletPlan } from "./app-plan-state.js";
 import { routeVisibilityPanel } from "./app-shared-wallet-tools.js";
@@ -30,7 +30,9 @@ import {
   movedNote, plainStays, receiveWhat,
   SOL_STAYS,
 } from "./app-wallet.js";
-import { solOn, solReceiveInfo, solSendComposer } from "./app-sol.js";
+import {
+  openPublicSolana, plainOn, plainSetup, plainShown, solOn, solReceiveInfo, solSendComposer,
+} from "./app-sol.js";
 import { recipientSelect } from "./app-recipients.js";
 import { securityExplanation } from "./app-tutorial.js";
 import { DEVICE_CHANGE_PRIVACY, privacyNotice, ZEC_EXPOSURE } from "./privacy-language.js";
@@ -41,6 +43,10 @@ import { swapDeadline } from "./app-swap-zec.js";
 
 const MAX_PAYEES = 8;
 const TOO_MANY = "A payment can have at most " + MAX_PAYEES + " recipients.";
+let receiveGeneration = 0;
+const receiveLayers = new WeakMap();
+let receiveQrTarget = null;
+const receiveScope = () => receiveGeneration + ":" + state.gid;
 
 // The title of a dialog, with the network of the open wallet under it. The name comes from the
 // wallet, so a mainnet wallet still reads Mainnet (D3).
@@ -53,46 +59,163 @@ const dialogTitle = (id, text, net = "Zcash " + curNet().label) =>
       el("span", {}, groupName(state.gid))),
     el("span", { class: "badge plain" }, net));
 
+export function closeReceive() {
+  receiveGeneration++;
+  receiveQrTarget = null;
+  ui.receive = false;
+  ui.receiveQr = null;
+}
+
+// Receive uses the same dialog element for both the scrolling content and its sticky heading.
+// Save its position before the redraw detaches the old sheet and restore it after layout.
+export function preserveReceiveScroll(app, layer) {
+  const scope = receiveLayers.get(layer);
+  if (!scope) return;
+  const previous = app.querySelector(":scope > .receive-unified");
+  const scrollTop = receiveLayers.get(previous) === scope ? previous.scrollTop : 0;
+  const asset = receiveQrTarget?.scope === scope ? receiveQrTarget.asset : null;
+  receiveQrTarget = null;
+  return () => {
+    layer.scrollTop = scrollTop;
+    if (asset) revealReceiveQr(layer, asset);
+  };
+}
+
+function revealReceiveQr(layer, asset) {
+  const toggle = layer.querySelector('[data-key="receive-qr-' + asset + '"]');
+  if (!toggle || toggle.disabled) return;
+  const button = toggle.getBoundingClientRect();
+  const code = layer.querySelector("#receive-code-" + asset + ":not([hidden]) .qr")?.getBoundingClientRect();
+  const top = layer.querySelector(".card-head").getBoundingClientRect().bottom + 8;
+  const bottom = layer.getBoundingClientRect().bottom - 8;
+  // Extremely short sheets may only fit the toggle. Keep the focused control reachable.
+  const end = code && code.bottom - button.top <= bottom - top ? code.bottom : button.bottom;
+  if (button.top < top) layer.scrollTop += button.top - top;
+  else if (end > bottom) layer.scrollTop += end - bottom;
+}
+
+const publicReceiveOn = () => !globalThis.zigsPrivateSession && !globalThis.zigsTorWallet && plainOn();
+
+function shieldedReceiveDestination(asset) {
+  const moved = !!state.g?.movedTo;
+  if (asset === "zec") return { network: "Zcash " + curNet().label,
+    address: !moved && !addrHidden() ? state.wallet?.address : null };
+  const info = publicReceiveOn() ? null : solReceiveInfo();
+  return { network: info?.network || "Solana", address: moved ? null : info?.address };
+}
+
 export function receiveDialog() {
   const hidden = addrHidden(), moved = !!state.g.movedTo;
-  const zec = !hidden && !moved ? state.wallet?.address : null;
-  const sol = solReceiveInfo();
+  const publicSol = publicReceiveOn();
   const close = el("button", {
     class: "icon-btn", type: "button", "aria-label": "Close",
     "data-first-focus": "",
-    onclick: () => { ui.receive = false; ui.receiveQr = null; render(); },
+    onclick: () => { closeReceive(); render(); },
   }, icon("close"));
   const title = el("div", { class: "receive-heading" }, el("h2", { id: "recv-title" }, "Receive"),
-    el("p", { class: "receive-network-label" }, "Your shielded addresses"));
-  return el("div", {
-    class: "dialog receive-dialog receive-unified", role: "dialog", "aria-modal": "true", "aria-labelledby": "recv-title",
+    el("p", { class: "receive-network-label", id: "recv-wallet" }, state.g.name || groupName(state.gid)));
+  const layer = el("div", {
+    class: "dialog receive-dialog receive-unified", role: "dialog", "aria-modal": "true",
+    "aria-labelledby": "recv-title", "aria-describedby": "recv-wallet",
   }, el("div", { class: "card-head" }, title, close),
   hidden || moved ? receiveLead(hidden, moved) : null,
-  receiveAsset("zec", "Zcash shielded address", "Zcash " + curNet().label, zec,
-    "Your Zcash address is available after this device verifies the wallet."),
-  receiveAsset("sol", "Solana shielded address", sol?.network || "Solana", moved ? null : sol?.address,
-    moved ? "Use the replacement wallet’s address." : "No verified shielded SOL address is available for this wallet."),
+  receiveAsset("zec", "Zcash shielded address", shieldedReceiveDestination("zec"),
+    moved ? "Use the replacement wallet’s Zcash address."
+      : "Your Zcash address is available after this device verifies the wallet."),
+  publicSol ? publicReceiveAsset(moved)
+    : receiveAsset("sol", "Solana shielded address", shieldedReceiveDestination("sol"),
+    moved ? "Solana does not move with Zcash. Check this wallet’s Solana status."
+      : "No verified shielded SOL address is available for this wallet."),
   el("p", { class: "small muted receive-compatible" },
-    "Use the matching network. The SOL address requires a compatible shielded wallet."));
+    publicSol ? "Use the matching network."
+      : "Use the matching network. The SOL address requires a compatible shielded wallet."));
+  receiveLayers.set(layer, receiveScope());
+  return layer;
 }
 
-function receiveAsset(asset, label, network, address, unavailable) {
+function receiveAssetHeading(asset, label, network) {
+  return el("div", { class: "receive-asset-heading" }, el("span", { class: "coin-mark" }, icon(asset)),
+    el("div", {}, el("h3", { id: "receive-" + asset + "-title" }, label),
+      el("p", { class: "small muted" }, network)));
+}
+
+function publicReceiveAsset(moved) {
+  const gid = state.gid, tab = ui.tab;
+  const available = plainShown(), ready = plainSetup()?.status === "ready";
+  const note = moved ? "Solana does not move with Zcash. Check this wallet’s Solana status."
+    : !available ? (ui.plainServed === false ? "Public Solana receiving is unavailable on this server."
+      : "Checking availability for public Solana receiving…")
+    : ready ? "Receive only SOL and USDC. Transfers are public on chain."
+      : "Open Solana to check whether this wallet is ready to receive.";
+  return el("section", { class: "receive-asset", "aria-labelledby": "receive-sol-title" },
+    receiveAssetHeading("sol", "Public SOL and USDC", "Solana Mainnet"),
+    el("p", { class: "small muted receive-missing", role: ready && !moved ? null : "status" }, note),
+    !moved && available ? el("div", { class: "receive-asset-actions" },
+      el("button", { class: "btn", type: "button", "data-key": "public-solana-receive", onclick: () => {
+        if (lockedVault || state.gid !== gid || ui.tab !== tab || !ui.receive || !state.wallet
+          || state.g?.movedTo || !plainShown()) return;
+        closeReceive();
+        openPublicSolana("receive");
+      } }, ready ? "Open public Solana Receive" : "Open Solana")) : null);
+}
+
+function receiveAsset(asset, label, { network, address }, unavailable) {
   const shown = !!address && ui.receiveQr === asset;
-  const toggle = () => { ui.receiveQr = shown ? null : asset; render(); };
+  const toggleKey = "receive-qr-" + asset, scope = receiveScope();
+  const toggle = () => {
+    ui.receiveQr = shown ? null : asset;
+    receiveQrTarget = { scope, asset };
+    focusAfter(toggleKey, true); render();
+  };
+  const controls = address ? receiveCopyControls(asset, network, address) : null;
   return el("section", { class: "receive-asset", "aria-labelledby": "receive-" + asset + "-title" },
-    el("div", { class: "receive-asset-heading" }, el("span", { class: "coin-mark" }, icon(asset)),
-      el("div", {}, el("h3", { id: "receive-" + asset + "-title" }, label),
-        el("p", { class: "small muted" }, network))),
+    receiveAssetHeading(asset, label, network),
     address ? el("code", { class: "receive-full-address", "data-receive-address": asset }, address)
       : el("p", { class: "small muted receive-missing", role: "status" }, unavailable),
-    el("div", { class: "receive-asset-actions" },
-      address ? copyBtn(address, "Copy address", "btn ghost sm") : null,
+    controls?.manual,
+    el("div", { class: "receive-asset-actions", "data-receive-copy-actions": controls ? asset : null },
+      controls?.copy,
       el("button", { class: "btn", type: "button", disabled: !address,
-        "data-key": "receive-qr-" + asset, "aria-expanded": String(shown),
+        "data-key": toggleKey, "aria-expanded": String(shown),
         "aria-controls": "receive-code-" + asset, onclick: toggle },
       (shown ? "Hide " : "Show ") + asset.toUpperCase() + " QR code")),
     el("div", { id: "receive-code-" + asset, class: "receive-asset-code", hidden: !shown },
+      shown ? el("span", { class: "small muted" }, network) : null,
       shown ? qrBox(address, network + " shielded receive address QR code", 208) : null));
+}
+
+export function focusReceiveCopy(layer, asset) {
+  const copy = layer.querySelector(`[data-receive-copy-actions="${asset}"] button`);
+  (copy || layer.querySelector("[data-first-focus]"))?.focus();
+}
+
+function receiveCopyControls(asset, network, address) {
+  const gid = state.gid, generation = receiveGeneration;
+  const key = ["receive-copy", asset, gid, generation, network, address].join(":");
+  const ticker = asset.toUpperCase();
+  const copy = copyBtn(address, "Copy " + ticker + " address", "btn ghost sm", () => {
+    if (lockedVault || !ui.receive || state.gid !== gid || receiveGeneration !== generation) return;
+    const destination = shieldedReceiveDestination(asset);
+    if (destination.address !== address || destination.network !== network) return;
+    const current = document.querySelector(`.receive-unified [data-receive-copy="${asset}"]`);
+    const field = current?.querySelector("textarea");
+    // A failed clipboard write can finish after a redraw. Select only the same address.
+    if (current?.dataset.disclosureKey !== key || field?.value !== address) return;
+    current.open = true;
+    field.focus();
+    field.select();
+  });
+  const label = "Full " + ticker + " address";
+  const manual = el("details", { class: "receive-manual-copy", "data-receive-copy": asset,
+    "data-disclosure-key": key },
+    el("summary", { onclick: event => {
+      event.preventDefault();
+      manual.open = false;
+      focusReceiveCopy(manual.closest(".receive-unified"), asset);
+    } }, label),
+    el("textarea", { class: "input", readonly: true, rows: "7", "data-key": key,
+      "aria-label": label, spellcheck: "false" }, address));
+  return { copy, manual };
 }
 
 // What the dialog says above the address: the move, why the address is not shown yet,
@@ -587,9 +710,19 @@ function discardDraft(form) {
 // Each close of Send and each change of wallet starts a new run: a build that ends after it
 // opens no review.
 let sendRun = 0;
+let batchDiscard = null;
+const currentZecBatch = (gid, run) => !lockedVault && ui.tab === "send" && ui.sendPage
+  && state.gid === gid && ui.sendPageGid === gid && sendRun === run && (ui.sendAsset || "zec") === "zec";
+const currentBatchDiscard = (pending) => currentZecBatch(pending.gid, pending.run)
+  && pending.rows.length === ui.pay?.length && pending.rows.every((row, index) => row === ui.pay[index]);
+
+export function keepBatchDiscardScoped() {
+  if (batchDiscard && !currentBatchDiscard(batchDiscard)) batchDiscard = null;
+}
 /** Drops the review and any build in flight: their Send closed, or their wallet closed. */
 export function dropReview() {
   sendRun += 1;
+  batchDiscard = null;
   // A move has no form behind it: its dialog closes with its wallet, not into an empty Send form.
   if (ui.sendMove) ui.send = false;
   Object.assign(ui, { sendReview: null, sendMove: null, sendError: "", sendNoticed: "" });
@@ -616,20 +749,33 @@ export function openSendPage() {
 }
 
 function sendChoices() {
-  const asset = ui.sendAsset || "zec", batch = asset === "zec" && (ui.sendBatch || ui.pay?.length > 1);
+  const gid = state.gid, run = sendRun, asset = ui.sendAsset || "zec";
+  const inBatch = () => ui.sendBatch || ui.pay?.length > 1;
+  const batch = asset === "zec" && inBatch(), pending = batchDiscard;
+  const publicSol = plainOn();
   const selectAsset = (next) => {
-    if (next === asset) return;
-    if (ui.sendingSol) return;
+    if (next === (ui.sendAsset || "zec") || ui.sendingSol) return;
     dropReview(); keepDraft(); ui.sendAsset = next; render();
   };
-  const selectBatch = (next) => {
-    if (next === batch) return;
+  const carryBatchFocus = (ev, key) => {
+    const button = ev.currentTarget;
+    if (button === document.activeElement) focusAfter(key, true, { from: button.dataset.key, tab: "send" });
+  };
+  const selectBatch = (next) => (ev) => {
+    if (!ev.currentTarget.isConnected || ui.menu || !currentZecBatch(gid, run) || next === inBatch()) return;
     if (!next && ui.pay?.slice(1).some(r => r.to || r.amt || r.memo)) {
-      ui.sendBatchDiscard = true; render(); return;
+      batchDiscard = { gid, run, rows: [...ui.pay] };
+      carryBatchFocus(ev, "send-batch-keep"); render(); return;
     }
-    ui.sendBatchDiscard = false; ui.sendBatch = next;
+    batchDiscard = null; ui.sendBatch = next;
     if (!next && ui.pay?.length > 1) ui.pay = ui.pay.slice(0, 1);
     keepDraft(); render();
+  };
+  const decideBatch = (keep) => (ev) => {
+    if (!ev.currentTarget.isConnected || ui.menu || batchDiscard !== pending || !currentBatchDiscard(pending)) return;
+    batchDiscard = null;
+    if (!keep) { ui.pay = ui.pay.slice(0, 1); ui.sendBatch = false; keepDraft(); }
+    carryBatchFocus(ev, keep ? "send-batch-yes" : "send-batch-no"); render();
   };
   const choice = (text, selected, onclick, attrs = {}) => el("button", {
     class: "btn send-choice" + (selected ? " primary selected" : ""), type: "button",
@@ -639,20 +785,21 @@ function sendChoices() {
     el("fieldset", { class: "send-choice-field" }, el("legend", {}, "What would you like to send?"),
       el("div", { class: "send-choice-buttons", role: "group", "aria-label": "Asset" },
         choice([icon("zec"), "ZEC"], asset === "zec", () => selectAsset("zec"), { disabled: !!ui.sendingSol }),
-        choice([icon("sol"), "SOL"], asset === "sol", () => selectAsset("sol"), { disabled: !!ui.sendingSol }))),
-    el("fieldset", { class: "send-choice-field" }, el("legend", {}, "Batch multiple payments?"),
+        choice([icon("sol"), publicSol ? "SOL or USDC" : "SOL"], asset === "sol", () => selectAsset("sol"),
+          { disabled: !!ui.sendingSol }))),
+    publicSol && asset === "sol" ? null : el("fieldset", { class: "send-choice-field" },
+      el("legend", {}, "Batch multiple payments?"),
       el("div", { class: "send-choice-buttons", role: "group", "aria-label": "Batch multiple payments" },
-        choice("No", !batch, () => selectBatch(false)),
-        choice("Yes", batch, () => selectBatch(true), { disabled: asset === "sol",
+        choice("No", !batch, selectBatch(false), { "data-key": "send-batch-no" }),
+        choice("Yes", batch, selectBatch(true), { disabled: asset === "sol", "data-key": "send-batch-yes",
           "aria-describedby": asset === "sol" ? "sol-batch-limit" : null })),
       asset === "sol" ? el("p", { class: "small muted", id: "sol-batch-limit" },
         "SOL supports one recipient per payment.") : null),
-    ui.sendBatchDiscard && asset === "zec" ? el("div", { class: "send-discard-batch", role: "alert" },
+    pending && currentBatchDiscard(pending) ? el("div", { class: "send-discard-batch", role: "alert" },
       el("p", {}, "Keep only the first recipient? The other payments will be removed."),
-      el("div", { class: "row-actions" }, choice("Keep batch", false, () => { ui.sendBatchDiscard = false; render(); }),
-        choice("Use one recipient", false, () => {
-          ui.pay = ui.pay.slice(0, 1); ui.sendBatch = false; ui.sendBatchDiscard = false; keepDraft(); render();
-        }))) : null);
+      el("div", { class: "row-actions" },
+        choice("Keep batch", false, decideBatch(true), { "data-key": "send-batch-keep" }),
+        choice("Use one recipient", false, decideBatch(false), { "data-key": "send-batch-discard" }))) : null);
 }
 
 export function sendWorkspace() {
@@ -707,7 +854,10 @@ function clearNotice() {
 // An edit of the person makes the notice obsolete. The redraw sends events of its own, and they
 // are not trusted: they change nothing.
 function typed(ev) {
-  if (ev.isTrusted) clearNotice();
+  if (ev.isTrusted) {
+    clearNotice();
+    if (batchDiscard) { batchDiscard = null; render(); }
+  }
   keepDraft();
 }
 
@@ -756,6 +906,17 @@ function inDialog(fn) {
     const mine = sendRun, kind = dialogKind(), shown = banner, started = focusKey();
     actingRun = mine;
     try { await run(ev); } finally { if (actingRun === mine) actingRun = null; }
+    if (ui.sendReview?.outcomeUncertain) {
+      keepBanner(shown);
+      if (mine === sendRun && started === REQUEST_APPROVALS_KEY) {
+        const stayed = focusKey() === started;
+        if (stayed || document.activeElement === document.body) {
+          focusAfter(started, stayed, { from: stayed ? started : undefined, tab: ui.tab,
+            scroll: true, revealField: true });
+        }
+      }
+      return;
+    }
     if (!ui.sendError) return;
     keepBanner(shown);
     if (dialogKind() === kind) focusAfter("send-error", focusKey() === started);
@@ -863,6 +1024,7 @@ const REVIEW_OK = "This browser decoded the transaction that it built: it pays e
   + "recipients, amounts and memos.";
 const REVIEW_BAD = "The transaction that this browser built does not match the form. Go back and "
   + "check the payment.";
+const REQUEST_APPROVALS_KEY = "zec-request-approvals";
 
 // The engine decoded the transaction of `prep`, and it pays exactly its payees: null when not.
 function decodedMatch(prep) {
@@ -872,8 +1034,32 @@ function decodedMatch(prep) {
   return ok ? ins : null;
 }
 
+function reviewOutcome(review) {
+  const current = () => !lockedVault && !ui.menu && ui.send && (!ui.sendPage || ui.tab === "send")
+    && ui.sendReview === review && state.gid === review.prep.gid;
+  const open = tab => () => {
+    if (!current()) return;
+    // Keep the review available from Send after closing a modal to visit wallet history.
+    Object.assign(ui, { tab, sendPage: true, sendPageGid: state.gid, sendAsset: "zec" });
+    if (tab === "activity" && ui.chainFilter === "sol") ui.chainFilter = "zec";
+    focusAfter("panel-" + tab, true); render();
+  };
+  const button = (label, onclick) => el("button", { class: "btn", type: "button", onclick }, label);
+  return el("section", { class: "callout warn", "aria-labelledby": "zec-outcome-title" },
+    el("h4", { id: "zec-outcome-title", tabindex: "-1", "data-key": REQUEST_APPROVALS_KEY,
+      "aria-describedby": "zec-outcome-message" }, "Proposal outcome unknown"),
+    el("p", { id: "zec-outcome-message" }, "The wallet could not confirm whether the proposal reached the group. "
+      + "Check Approvals and Activity before preparing another payment."),
+    el("div", { class: "row-actions" },
+      button("Open Approvals", open("approvals")), button("Open Activity", open("activity")),
+      button("Return to draft", () => {
+        if (!current()) return;
+        ui.sendReview = null; clearNotice(); focusAfter("panel-send", true); render();
+      })));
+}
+
 function reviewDialog(inline = false) {
-  const { prep, note } = ui.sendReview, t = prep.t;
+  const review = ui.sendReview, { prep, note, outcomeUncertain } = review, t = prep.t;
   if (prep.gid !== state.gid) { ui.sendReview = null; return sendDialog({ inline }); }
   const ins = decodedMatch(prep), ok = !!ins;
   const publicPayee = prep.payees.some((p) => transparentOnNetwork(p.to));
@@ -887,6 +1073,7 @@ function reviewDialog(inline = false) {
   inline ? null : paymentJourney(el, "review"),
   localDevicesWarning(),
   sendNotice(),
+  outcomeUncertain ? reviewOutcome(review) : null,
   !ok ? privacyNotice(el, "unknown", "Privacy not verified",
     "Privacy cannot be verified because the transaction check did not pass.")
     : publicPayee ? el("p", { class: "callout warn", role: "note" },
@@ -911,14 +1098,15 @@ function reviewDialog(inline = false) {
       ? "Wallet devices and anyone with the private invite link can read the payment and wallet note."
       : REVIEW_NOW)),
   el("p", { class: "small faint" }, EXPIRY_NOTE),
-  el("p", { class: "small ux-flow-summary", id: "proposal-help" },
-    "Requesting approvals shares this payment with the wallet’s devices. It does not sign or send it."),
-  el("div", { class: "dialog-actions" },
+  !outcomeUncertain ? el("p", { class: "small ux-flow-summary", id: "proposal-help" },
+    "Requesting approvals shares this payment with the wallet’s devices. It does not sign or send it.") : null,
+  !outcomeUncertain ? el("div", { class: "dialog-actions" },
     el("button", { class: "btn", type: "button",
       onclick: () => { ui.sendReview = null; clearNotice(); render(); } }, "Back to edit"),
     ok ? el("button", { class: "btn primary", type: "button", disabled: !!ui.proposing,
+      "data-key": REQUEST_APPROVALS_KEY,
       "aria-describedby": "proposal-help",
-      onclick: inDialog(() => proposeReviewed(ui.sendReview)) }, "Request approvals") : null));
+      onclick: inDialog(() => proposeReviewed(review)) }, "Request approvals") : null) : null);
 }
 
 const moveAmount = () => curChain()?.bal?.max_send ?? 0;
@@ -998,6 +1186,7 @@ function reviewRow(p, i, n) {
 // Proposes the reviewed transaction after the guards of a new one: Send is not held, the decode
 // still matches, and the review is fresh (a stale one is built again).
 export async function proposeReviewed(r) {
+  if (r.outcomeUncertain) return;
   const gid = state.gid, why = sendBlocker();
   if (why) throw new Error(why);
   if (!decodedMatch(r.prep)) throw new Error(REVIEW_BAD);
@@ -1016,7 +1205,14 @@ export async function proposeReviewed(r) {
       || String(payee.amount) !== request.amountAtomic || payee.memo !== request.memo) throw new Error("The request details changed. Reopen the original request for a fresh review.");
     requestId = await requestProposalId(request, walletId);
   }
-  await proposePrepared(r.prep, r.note, businessProposalId || requestId);
+  let unacknowledged = false;
+  try {
+    await proposePrepared(r.prep, r.note, businessProposalId || requestId, () => { unacknowledged = true; });
+  } catch (error) {
+    if (!unacknowledged) throw error;
+    if (state.gid === gid && ui.sendReview === r) r.outcomeUncertain = true;
+    return;
+  }
   if (r.own !== false) dropDraft(gid);
   Object.assign(ui, { send: false, sendPage: false, sendReview: null, pay: null, note: "", priority: false });
 }

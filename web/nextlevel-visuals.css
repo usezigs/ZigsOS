@@ -217,6 +217,7 @@
   .wallet-reveal-actions>.btn { min-width:0; width:100%; }
 }
 @media(max-width:360px) {
+  .approval-count.unavailable strong { font-size:20px; line-height:26px; }
   .portfolio-chart .portfolio-chart-value { font-size:32px; }
   .zigs-openglass .premium-overview-grid .overview-hero.overview-portfolio { padding:12px; }
   .overview-page:has(.overview-portfolio) .coin-mark { width:28px; height:28px; flex-basis:28px; }

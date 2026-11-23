@@ -67,6 +67,6 @@ export function refusalPart(c, review, mark) {
 export function txLink(c, txId, mark, key = null) {
   const { el } = c.host;
   return el("a", { class: "btn sm", href: EXPLORER_TX + txId, rel: "noopener noreferrer",
-    "data-sol": mark, "data-key": key, target: "_blank" }, "Open in explorer",
+    "data-sol": mark, "data-key": key, tabindex: key ? "0" : null, target: "_blank" }, "Open in explorer",
   el("span", { class: "sr-only" }, " (the transaction, opens in a new tab)"));
 }

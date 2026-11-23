@@ -1,5 +1,5 @@
 import { state, ui, openCreate } from "./app-state.js";
-import { el, act } from "./app-dom.js";
+import { el, act, announce } from "./app-dom.js";
 import { focusAfter, render } from "./app-loop.js";
 import { lockedVault, gkeys } from "./app-keystore.js";
 import { netName } from "./app-chain.js";
@@ -12,7 +12,39 @@ import { paymentImpactView } from "./payment-impact.js";
 import { transactionRisks } from "./transaction-risks.js";
 
 let connector = false, request = null, listed = null, binding = null, listedFor = null, error = "", reading = false;
+let outcome = null;
+let listErrorFor = null;
 let generation = 0;
+const ACCESS_TITLE = "site-access-title";
+const ACCESS_RETRY = "site-access-retry";
+const REVIEW_SCOPE = "site-review-payer-status";
+const REQUEST_TITLE = "site-request-title";
+const REQUEST_PUBLISH = "site-request-publish";
+const PAYMENT_PROGRESS = {
+  signing: "Device approvals are complete. The wallet is signing the transaction.",
+  signed: "The transaction is signed. Waiting for a submission result.",
+  unconfirmed: "The transaction may have been submitted. Check Activity for its outcome before retrying.",
+};
+const PAYMENT_LAST_SEEN = {
+  signing: "When last checked, signing was in progress.",
+  signed: "When last checked, the transaction was signed and awaiting a submission result.",
+  unconfirmed: "When last checked, the transaction may have been submitted.",
+};
+const PAYMENT_WAITING = "Waiting for device approvals and network submission. Open Approvals to participate.";
+const OUTCOME_TITLE = "site-outcome-title";
+const PAYMENT_OUTCOMES = {
+  sent: "Website payment submitted",
+  chain: "Website payment failed on Solana",
+  failed: "Website payment proposal ended",
+  superseded: "Website payment proposal ended",
+};
+function paymentStatus(current) {
+  if (current.rowAvailable) return PAYMENT_PROGRESS[current.stage] ?? PAYMENT_WAITING;
+  const unavailable = "The current proposal status is unavailable.";
+  const lastSeen = PAYMENT_LAST_SEEN[current.stage];
+  return lastSeen ? `${unavailable} ${lastSeen} Check Activity before retrying.`
+    : `${unavailable} Check Approvals or Activity before retrying.`;
+}
 const post = value => window.postMessage({ target: "zigs-content-v1", ...value }, location.origin);
 const supported = () => !globalThis.zigsPrivateSession && !globalThis.zigsTorWallet && !globalThis.zigsFileSetup;
 function account() {
@@ -20,6 +52,18 @@ function account() {
     || plainSol?.ctl.gid !== state.gid) return null;
   const address = plainSolAddress();
   return address ? { address, chain: SITE_CHAIN } : null;
+}
+function selectedOutcome() {
+  if (outcome && (!connector || !supported() || outcome.gid !== state.gid || outcome.address !== account()?.address)) outcome = null;
+  return outcome;
+}
+function rememberOutcome(current, stage) {
+  const title = PAYMENT_OUTCOMES[stage];
+  outcome = { gid: current.gid, address: current.params.account, origin: current.origin, proposalId: current.proposalId, title };
+  if (!selectedOutcome() || ui.tab !== "connected-sites") return;
+  if (document.activeElement?.closest("#panel-connected-sites .site-request"))
+    focusAfter(OUTCOME_TITLE, true, { scroll: true });
+  else announce(title);
 }
 function finish(result, failure, current = request) {
   if (!current || request !== current) return;
@@ -89,6 +133,7 @@ export function installSiteConnector() {
         || !Number.isSafeInteger(message.expiresAt) || message.expiresAt <= Date.now()) return;
       request = { id: message.id, origin: message.origin, expiresAt: message.expiresAt,
         ...siteRequest(message.method, message.params), phase: "choose", rows: null };
+      outcome = null;
       if (lockedVault) { finish(null, "Unlock Zigs and connect again."); return; }
       ui.tab = "connected-sites"; error = "";
       focusAfter("site-request-title", true); render();
@@ -100,20 +145,31 @@ export function installSiteConnector() {
 }
 export function clearSiteAccess() {
   generation++; request = null; listed = null; binding = null; listedFor = null; reading = false;
+  outcome = null; listErrorFor = null;
   if (connector) post({ type: "locked" });
 }
-async function readList() {
-  if (!state.gid || !gkeys[state.gid] || reading || listedFor === state.gid) return;
+async function readList(retry = false) {
+  if (!state.gid || !gkeys[state.gid] || reading || (!retry && listedFor === state.gid)) return;
   const gid = state.gid, version = generation; reading = true;
+  if (retry) render();
   try {
     const [rows, site] = await Promise.all([sitesVault.load(gid), sitesVault.binding(gid)]);
-    if (generation === version && gid === state.gid) { listed = rows; binding = site; listedFor = gid; }
-  } catch (failure) { if (generation === version && gid === state.gid) { error = failure.message; listedFor = gid; } }
+    if (generation === version && gid === state.gid) {
+      listed = rows; binding = site; listedFor = gid; listErrorFor = null;
+      if (retry && ui.tab === "connected-sites" && document.activeElement?.dataset.key === ACCESS_RETRY)
+        focusAfter(ACCESS_TITLE, true, { scroll: true });
+    }
+  } catch {
+    if (generation === version && gid === state.gid) { listErrorFor = gid; listedFor = gid; }
+  }
   finally { if (generation === version) { reading = false; render(); } }
 }
 export async function bindCreatedSiteWallet(gid, origin) { await sitesVault.bind(gid, origin); }
 export function siteRequestNotice() {
+  // The selected wallet can change while another screen is showing.
+  selectedOutcome();
   if (!request || lockedVault || ui.tab === "connected-sites") return null;
+  request.publishFocus = null;
   return el("section", { class: "callout", "aria-label": "Pending website request" },
     el("p", {}, "A request from " + request.origin + " is waiting. Choosing a wallet does not approve it."),
     connectedSitesSetting());
@@ -152,6 +208,7 @@ async function propose(current) {
   } catch {
     if (request === current) {
       current.phase = "blocked";
+      current.publicationUncertain = true;
       current.reason = "The proposal outcome needs checking. Open Approvals and Activity before preparing another payment.";
       render();
     }
@@ -163,8 +220,22 @@ function pollProposal(current, gid) {
     finish(null, "The request ended. Its payment proposal may still complete. Check Activity before retrying.", current); return;
   }
   const row = plainSol?.sendRow(current.proposalId);
-  if (row?.state === "sent" || row?.state === "chain") { finish({ signature: row.txId }, null, current); return; }
-  if (["failed", "superseded"].includes(row?.state)) { finish(null, "The wallet proposal ended. Review its record in Activity.", current); return; }
+  if (row?.state === "sent" || row?.state === "chain") {
+    finish({ signature: row.txId }, null, current);
+    rememberOutcome(current, row.state); return;
+  }
+  if (["failed", "superseded"].includes(row?.state)) {
+    finish(null, "The wallet proposal ended. Review its record in Activity.", current);
+    rememberOutcome(current, row.state); return;
+  }
+  const stage = row ? PAYMENT_PROGRESS[row.state] && row.state : current.stage;
+  const rowAvailable = Boolean(row);
+  if (stage !== current.stage || rowAvailable !== current.rowAvailable) {
+    current.stage = stage;
+    current.rowAvailable = rowAvailable;
+    if (ui.tab === "connected-sites") announce(paymentStatus(current));
+    render();
+  }
   setTimeout(() => pollProposal(current, gid), 1500);
 }
 function requestView(current) {
@@ -173,15 +244,61 @@ function requestView(current) {
     try { await fn(); } catch (failure) { if (request === current) { error = failure.message; render(); } }
   });
   const connectRequest = current.method === "connect";
+  const review = current.phase === "review";
+  const proposing = current.phase === "proposing";
+  const uncertain = current.publicationUncertain === true;
+  const showPayer = review || proposing || uncertain;
+  const differentWallet = current.gid !== state.gid;
+  const differentAccount = chosen && chosen.address !== current.params.account;
+  const reviewScope = !showPayer ? "" : differentWallet ? "Switch back to the payer wallet to review this payment."
+    : differentAccount ? "The active public Solana account differs from the requested payer."
+      : !chosen ? "The payer’s public Solana account is unavailable. Check its status in the wallet before continuing." : "";
+  const payer = showPayer ? (differentWallet ? state.groups.find(wallet => wallet.id === current.gid) : state.g) : null;
+  const rows = showPayer && (differentWallet || differentAccount) ? null : current.rows;
   const warnings = siteRisks({ origin: current.origin,
     prepared: !!current.rows || current.phase !== "blocked", method: current.method });
-  const facts = current.rows && Object.fromEntries(current.rows.map(row => [row.name, row.value]));
+  const facts = rows && Object.fromEntries(rows.map(row => [row.name, row.value]));
   const asset = facts?.symbol === "SOL" ? "sol" : "usdc";
+  const balances = !reviewScope && current.gid && current.gid === state.gid && plainSol?.ctl.gid === current.gid
+    ? plainSol.ctl.balances : null;
+  const progress = PAYMENT_PROGRESS[current.stage];
+  if ((proposing || uncertain) && current.publishFocus) {
+    // Disabling the initiating button can leave focus on the body before this draw removes it.
+    const button = current.publishFocus, active = document.activeElement;
+    if (button.isConnected && (active === button || active === document.body)) {
+      focusAfter(REQUEST_TITLE, true, { scroll: true });
+    }
+    current.publishFocus = null;
+  }
+  const checkOutcome = tab => {
+    if (request !== current || ui.tab !== "connected-sites" || current.gid !== state.gid
+      || account()?.address !== current.params.account) return;
+    if (tab === "activity" && ui.chainFilter === "zec") ui.chainFilter = "sol";
+    ui.tab = tab;
+    focusAfter("panel-" + tab, true); render();
+  };
   return el("section", { class: "site-request", "aria-label": "Website request" },
-    el("h2", { id: "site-request-title", "data-key": "site-request-title", tabindex: "-1" },
+    el("h2", { id: REQUEST_TITLE, "data-key": REQUEST_TITLE, tabindex: "-1",
+      "aria-describedby": reviewScope ? REVIEW_SCOPE : null },
       connectRequest ? "Connect a website" : "Review website payment"),
     el("p", { class: "site-origin" }, current.origin),
     ...warnings.map(text => el("p", { class: "site-warning" }, text)),
+    showPayer ? el("section", { class: "site-account" }, el("h3", {}, "Payer wallet"),
+      el("p", {}, (payer?.name ?? "Original wallet") + " · Public Solana Mainnet"),
+      reviewScope ? el("p", { id: REVIEW_SCOPE, class: "callout", role: "status" }, reviewScope) : null) : null,
+    proposing ? el("p", { role: "status" }, "Publishing the checked proposal…") : null,
+    uncertain ? el("p", { class: "callout bad", role: "alert" }, reviewScope
+      ? "Check the proposal outcome in the payer wallet before preparing another payment."
+      : current.reason) : null,
+    uncertain && !reviewScope ? el("div", { class: "row-actions" },
+      el("button", { class: "btn", type: "button", onclick: () => checkOutcome("activity") }, "Open Activity"),
+      el("button", { class: "btn", type: "button", onclick: () => checkOutcome("approvals") }, "Open Approvals")) : null,
+    current.phase === "pending" ? el("div", { class: "callout" },
+      el("p", { role: "status", "aria-live": "off" }, paymentStatus(current)),
+      el("button", { class: "btn", type: "button", "data-key": "site-request-next", onclick: () => {
+        ui.tab = current.stage ? "activity" : "approvals";
+        focusAfter("panel-" + ui.tab, true); render();
+      } }, progress ? "Open Activity" : "Open Approvals")) : null,
     connectRequest ? el("div", {},
       el("h3", {}, "This website will be able to"), el("ul", {},
         el("li", {}, "See this public address and read its public balance and activity."),
@@ -199,20 +316,13 @@ function requestView(current) {
       el("p", { class: "small muted" }, "A separate wallet has fresh keys and its own device setup and recovery files. Public funding and timing can link wallets. Your existing wallet is not changed.")) : null,
     facts ? paymentImpactView(el, { amount: facts.units, fee: facts.fee, rent: facts.rent,
       feeFromWallet: false, decimals: asset === "sol" ? 9 : 6, symbol: facts.symbol,
-      feeDecimals: 9, feeSymbol: "SOL", balance: plainSol?.ctl.balances[asset],
-      observedAt: plainSol?.ctl.balances.error ? null : plainSol?.ctl.balances.at }) : null,
-    current.rows ? el("dl", { class: "send-review-facts" },
+      feeDecimals: 9, feeSymbol: "SOL", balance: balances?.[asset], observedAt: balances?.error ? null : balances?.at }) : null,
+    rows ? el("dl", { class: "send-review-facts" },
       el("dt", {}, "Network"), el("dd", {}, "Solana Mainnet"),
-      el("dt", {}, "Approvals required"), el("dd", {}, state.g.t + " of " + state.g.n + " devices"),
-      current.rows.filter(row => ["recipient", "payer", "mint"].includes(row.name))
-        .flatMap(row => [el("dt", {}, row.label), el("dd", {}, row.value)])) : null,
-    current.rows ? el("details", { class: "workflow-details" }, el("summary", {}, "Transaction details"),
-      el("dl", { class: "send-review-facts" }, current.rows.flatMap(row => [el("dt", {}, row.label), el("dd", {}, row.value)]))) : null,
-    ["reading", "proposing", "pending"].includes(current.phase) ? el("p", { role: "status" },
-      current.phase === "reading" ? "Checking the exact transaction and current chain state…"
-        : current.phase === "proposing" ? "Publishing the checked proposal…"
-          : "Waiting for device approvals and network submission. Open Approvals to participate.") : null,
-    current.phase === "blocked" ? el("p", { class: "callout bad", role: "alert" }, current.reason) : null,
+      !reviewScope && payer ? [el("dt", {}, "Approvals required"), el("dd", {}, payer.t + " of " + payer.n + " devices")] : null,
+      rows.flatMap(row => [el("dt", {}, row.label), el("dd", {}, row.value)])) : null,
+    current.phase === "reading" ? el("p", { role: "status" }, "Checking the exact transaction and current chain state…") : null,
+    current.phase === "blocked" && !uncertain ? el("p", { class: "callout bad", role: "alert" }, current.reason) : null,
     current.proposalId ? el("p", { class: "small" }, "Proposal reference: ", el("code", {}, current.proposalId)) : null,
     el("p", { class: "small muted" }, "Only wallet-prepared v1 transfers are supported. Token spending permissions, ownership changes, arbitrary messages, and unknown program instructions are refused."),
     el("div", { class: "dialog-actions" },
@@ -220,34 +330,75 @@ function requestView(current) {
         current.proposalId ? "Website request dismissed. The payment proposal remains active in Zigs." : "The request was rejected.", current) },
       current.proposalId ? "Dismiss website request" : "Reject"),
       connectRequest ? el("button", { class: "btn primary", type: "button", disabled: !chosen || reading || binding && binding !== current.origin,
-        onclick: action(() => connect(current)) }, "Connect selected wallet") : current.phase === "review"
-        ? el("button", { class: "btn primary", type: "button", onclick: action(() => propose(current)) }, "Request device approvals") : null,
-      current.phase === "pending" ? el("button", { class: "btn", type: "button", onclick: () => {
-        ui.tab = "approvals"; focusAfter("panel-approvals", true); render();
-      } }, "Open Approvals") : null));
+        onclick: action(() => connect(current)) }, "Connect selected wallet") : review && !reviewScope
+        ? el("button", { class: "btn primary", type: "button", "data-key": REQUEST_PUBLISH, onclick: event => {
+          current.publishFocus = document.activeElement === event.currentTarget ? event.currentTarget : null;
+          return action(() => propose(current))(event).finally(() => {
+            if (current.phase === "review") current.publishFocus = null;
+          });
+        } }, "Request device approvals") : null));
+}
+function outcomeView(completed) {
+  return el("section", { class: "site-request", "aria-labelledby": OUTCOME_TITLE },
+    el("h2", { id: OUTCOME_TITLE, "data-key": OUTCOME_TITLE, tabindex: "-1" }, completed.title),
+    el("p", { class: "site-origin" }, completed.origin),
+    el("p", { class: "small muted" }, "Proposal reference: ", el("code", {}, completed.proposalId)),
+    el("div", { class: "row-actions" }, el("button", { class: "btn", type: "button", onclick: () => {
+      if (selectedOutcome() !== completed) return;
+      if (ui.chainFilter === "zec") ui.chainFilter = "sol";
+      ui.tab = "activity";
+      focusAfter("sol-act-" + completed.proposalId, true, { fallback: "panel-activity", scroll: true });
+      render();
+    } }, "Open Activity")));
+}
+function savedAccessView() {
+  const gid = state.gid;
+  if (!gid) return el("p", {}, "Choose a wallet to review its saved permissions.");
+  if (!gkeys[gid]) return el("p", {}, "Saved permissions are unavailable for this wallet in this browser.");
+  if (listErrorFor === gid) return el("div", { class: "row-actions" },
+    reading ? el("p", { role: "status" }, "Reading saved connections…")
+      : el("p", { class: "callout bad", role: "alert" },
+        "Saved website permissions could not be loaded. Existing permissions may still be active."),
+    el("button", { class: "btn", type: "button", "data-key": ACCESS_RETRY,
+      "aria-disabled": reading ? "true" : null, onclick: () => {
+        if (state.gid === gid && listErrorFor === gid) void readList(true);
+      } }, "Retry loading saved connections"));
+  if (!listed) return el("p", { role: "status" }, "Reading saved connections…");
+  if (!listed.length) return el("p", {}, "No saved connections for this wallet.");
+  return listed.map(grant => el("section", { class: "site-account" },
+    el("strong", { class: "site-origin" }, grant.origin), el("code", {}, grant.address),
+    el("p", {}, grant.siteOnly ? "Separate website wallet · public Solana" : "Public Solana account"),
+    el("p", { class: "small muted" }, "Can view this address and request checked transfers. Each transfer requires device approvals."),
+    el("button", { class: "btn", type: "button", onclick: act(async () => {
+      const gid = state.gid; await sitesVault.revoke(gid, grant.origin);
+      post({ type: "revoke", origin: grant.origin }); listedFor = null; render();
+    }) }, "Disconnect " + grant.origin)));
 }
 export function connectedSitesView() {
   if (!supported()) return el("p", {}, "Website connections are unavailable in this protected session.");
-  if (listedFor !== state.gid) { listed = null; binding = null; void readList(); }
+  if (listedFor !== state.gid) {
+    listed = null; binding = null; listedFor = null; listErrorFor = null;
+    void readList();
+  }
   if (state.gid && solMode() === "plain" && !plainSol) void plainLoad();
+  const completed = selectedOutcome();
+  // Check focus at the redraw, in case the user moved after the request closed.
+  const closingRequest = document.getElementById("site-request-title")?.parentElement;
+  if (!request && !completed && connector && closingRequest?.contains(document.activeElement)) {
+    focusAfter("connected-sites-title", true, { scroll: true });
+  }
   return el("section", { class: "page connected-sites", id: "panel-connected-sites",
     "data-key": "panel-connected-sites" },
     el("h1", { tabindex: "-1", "data-key": "connected-sites-title" }, "Connected sites"),
     error ? el("p", { class: "callout bad", role: "alert" }, error) : null,
     request ? requestView(request) : null,
+    completed ? outcomeView(completed) : null,
     !connector ? el("section", {}, el("h2", {}, "Use Zigs with websites"),
       el("p", {}, "Install the Zigs Connector browser extension and configure this wallet’s origin. Connections and requests appear here."),
+      el("p", { class: "small muted" }, "Website connections require a public Solana Mainnet wallet."),
       el("p", { class: "small muted" }, "The connector carries requests only. Keys, transaction checks, and device approvals remain in Zigs.")) : null,
     !request ? el("p", {}, "No website request is waiting.") : null,
-    el("h2", {}, "Access to the selected wallet"),
+    el("h2", { "data-key": ACCESS_TITLE, tabindex: "-1" }, "Access to the selected wallet"),
     el("p", { class: "small muted" }, "Permissions apply to this browser. Disconnecting prevents new requests; it does not undo signatures, cancel existing proposals, or erase public chain history."),
-    !state.gid ? el("p", {}, "Choose a wallet to review its saved permissions.") : null,
-    listed?.length ? listed.map(grant => el("section", { class: "site-account" },
-      el("strong", { class: "site-origin" }, grant.origin), el("code", {}, grant.address),
-      el("p", {}, grant.siteOnly ? "Separate website wallet · public Solana" : "Public Solana account"),
-      el("p", { class: "small muted" }, "Can view this address and request checked transfers. Each transfer requires device approvals."),
-      el("button", { class: "btn", type: "button", onclick: act(async () => {
-        const gid = state.gid; await sitesVault.revoke(gid, grant.origin);
-        post({ type: "revoke", origin: grant.origin }); listedFor = null; render();
-      }) }, "Disconnect " + grant.origin))) : el("p", {}, reading ? "Reading saved connections…" : "No saved connections for this wallet."));
+    savedAccessView());
 }

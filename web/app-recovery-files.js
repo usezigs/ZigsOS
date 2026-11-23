@@ -7,39 +7,59 @@ import { sec } from "./app-keystore.js";
 import { Z } from "./app-engine.js";
 import { seatCheck } from "./app-dkg.js";
 import { guidedState } from "./app-guided-setup.js";
+import { deviceRosterKnown, deviceRosterReadNotice } from "./app-setup.js";
 import { seatBackedUp } from "./util.js";
-import { openBackup, openBackupCheck, restore } from "./app-backups.js";
+import { recoveryFileStatus } from "./security-dashboard-model.js";
+import { openBackup, openBackupCheck, restore, restoreProgressNote } from "./app-backups.js";
 import { focusAfter, render } from "./app-loop.js";
+
+export const RECOVERY_FILE_TIMING = "Encrypted files ask for their passphrase. A supported unencrypted file can start restoring as soon as you select it.";
 
 export function recoveryFilesWorkspace() {
   const go = tab => { ui.tab = tab; focusAfter("panel-" + tab, true); render(); };
-  const file = el("input", { type: "file", hidden: true, accept: ".zigsbackup,.json,application/json",
+  const file = el("input", { id: "restore-recovery-page", type: "file", hidden: true, accept: ".zigsbackup,.json,application/json",
     onchange: event => { const selected = event.target.files?.[0]; event.target.value = ""; if (selected) void restore(selected); } });
-  const button = (label, run, disabled = false) => el("button", { type: "button", class: "btn", disabled, onclick: run }, label);
+  const button = (label, run, disabled = false, attrs = {}) =>
+    el("button", { type: "button", class: "btn", disabled, onclick: run, ...attrs }, label);
   const seats = state.g && state.gid ? localSeats() : [];
   const progress = Z && state.wallet && seats.length ? guidedState().backups : [];
+  const rosterKnown = deviceRosterKnown();
+  const rosterNotice = state.g ? deviceRosterReadNotice("panel-recovery-files") : null;
   return el("section", { class: "page business-workspace recovery-files-workspace", id: "panel-recovery-files",
     "data-key": "panel-recovery-files", tabindex: "-1" },
     el("header", { class: "business-page-title" }, sculptedIcon("key"),
-      el("div", {}, el("h1", {}, "Recovery"), el("p", { class: "small muted" }, "Save, check and restore the shares held in this browser."))),
+      el("div", {}, el("h1", {}, "Recovery"), el("p", { class: "small muted" },
+        "Save or check Zcash recovery files. Restore a device share or an account from a backup."))),
+    restoreProgressNote(),
     file,
     el("section", { class: "live-recovery-intro" }, el("h2", {}, "Keep your recovery plan ready"),
       el("p", {}, state.g ? state.g.name + " · " + state.g.t + " of " + state.g.n + " signing devices required."
-        : "Open a wallet to review its local shares, or restore an existing device from a recovery file."),
-      el("p", { class: "small muted" }, "A backup restores its original device share. It does not replace other signers or lower the approval threshold."),
-      el("div", { class: "row-actions" }, button("Restore a device", () => file.click()),
-        button("Review signing devices", () => go("recovery")))),
-    el("section", { class: "business-content" }, el("h2", {}, "Shares in this browser"),
+        : "Open a wallet to review its Zcash shares, or restore from a recovery file."),
+      el("p", { class: "small muted", id: "restore-file-scope" },
+        "A device file applies to its original wallet and device. Messaging and Business access backups recover their own records. The wallet’s approval rule still applies.",
+        seats.length ? " Check recovery file verifies a saved copy." : null),
+      el("p", { class: "small muted", id: "restore-file-guidance" }, RECOVERY_FILE_TIMING),
+      el("div", { class: "row-actions" }, button("Restore from a file", () => file.click(), false,
+        { "aria-describedby": "restore-file-scope restore-file-guidance" }),
+        state.g ? null : button("Review signing devices", () => go("recovery")))),
+    el("section", { class: "business-content" }, el("h2", {}, "Zcash shares in this browser"),
+      rosterNotice,
+      !rosterKnown && seats.length ? el("p", { class: "small muted" },
+        "The devices shown are from the last available records.") : null,
       seats.length ? seats.map(id => {
         const held = sec(state.gid, id), backup = progress.find(item => item.seat === id);
         const hasShare = !!held?.keyPackage;
         const checked = !!backup?.zecChecked, saved = !!held && seatBackedUp(held);
         return el("section", { class: "business-record" }, el("div", {},
           el("strong", {}, (state.seats[id]?.name || "Device") + " · " + id),
-          el("p", { class: "small muted" }, !hasShare ? "No completed Zcash share in this browser."
-            : checked ? "Recovery file checked in this browser." : saved ? "File saved · check the copy you keep." : "No saved recovery file recorded here.")),
+          el("p", { class: "small muted" }, recoveryFileStatus({ has: hasShare, checked, saved, restored: !!held?.restored }, true))),
           button("Save recovery file", () => openBackup(id), !hasShare || !Z),
           button("Check recovery file", () => openBackupCheck(id, "zec"), !hasShare || !Z || seatCheck(id) !== true));
-      }) : el("p", { class: "business-empty" }, "No signing shares from this wallet are held here. Files reported by other devices are shown separately in Security."),
-      button("Open Security", () => go("recovery"))));
+      }) : rosterNotice ? null : el("p", { class: "business-empty", role: "status" }, !state.g
+        ? "No wallet selected." : rosterKnown
+          ? "This browser has no local Zcash signing devices for this wallet."
+          : "Reading device records…"),
+      state.g ? el("p", { class: "small muted" },
+        "Security shows Solana recovery files when available and reports from other devices.") : null,
+      state.g ? button("View recovery status in Security", () => go("recovery")) : null));
 }

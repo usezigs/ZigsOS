@@ -56,6 +56,7 @@
 .home-action-arrow::before { content:"↗"; font:400 20px/20px var(--sans); }
 .home-arrow-forward::before { content:"→"; }
 .lobby-home .welcome-entry-meta { display:grid; gap:8px; min-width:0; }
+.lobby-home .welcome-restore-guidance { max-width:42ch; margin:0; }
 .lobby-home .welcome-secondary-actions { display:flex; flex-wrap:wrap; gap:8px 24px; }
 .lobby-home .welcome-secondary-actions>.btn { padding:12px 0; min-height:48px; min-width:0;
   border:0; border-radius:4px; background:none; box-shadow:none; color:var(--muted);

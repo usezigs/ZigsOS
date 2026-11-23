@@ -19,7 +19,8 @@
   font:500 38px/1.1 var(--sans); letter-spacing:-.035em; height:44px;
   font-variant-numeric:tabular-nums; white-space:nowrap; display:flex; align-items:center;
   overflow-x:auto; scrollbar-width:none; }
-.portfolio-chart-change { display:flex; align-items:baseline; gap:6px; flex-wrap:wrap;
+.portfolio-chart-status { display:flex; align-items:center; gap:8px; }
+.portfolio-chart-change { display:flex; flex:1; min-width:0; align-items:baseline; gap:6px; flex-wrap:wrap;
   min-height:24px; margin:0; font:400 11px/18px var(--sans); }
 .portfolio-change-value { color:var(--chart-color); font-weight:600; }
 .portfolio-change-label { color:var(--muted); }
@@ -83,17 +84,15 @@
 .portfolio-empty-title { font:500 12px/18px var(--sans); color:var(--text); margin:0; }
 .portfolio-empty-text { max-width:40ch; font:400 11px/16px var(--sans); margin:0; }
 .portfolio-chart[data-history=single] .portfolio-chart-plot>svg { visibility:hidden; }
-.portfolio-retry { display:block; position:absolute; top:var(--portfolio-plot-y,96px); right:4px;
-  appearance:none; border:0; background:var(--panel); color:var(--text);
+.portfolio-retry { display:block; flex:none; appearance:none; border:0; border-radius:6px;
+  background:var(--panel); color:var(--text);
   font:500 11px/18px var(--sans); text-decoration:underline; text-underline-offset:3px;
-  min-height:44px; padding:10px 0; cursor:pointer; }
+  min-width:44px; min-height:44px; padding:8px 10px; white-space:nowrap; cursor:pointer; }
 .portfolio-retry:disabled { color:var(--muted); cursor:default; text-decoration:none; }
-.portfolio-chart[data-failed=true] .portfolio-chart-empty { padding:6px 8px 0;
-  justify-content:flex-start; gap:2px; }
+.portfolio-chart-status:has(.portfolio-retry:not([hidden])) { margin-bottom:6px; }
+.portfolio-chart-status:has(.portfolio-retry:not([hidden])) .portfolio-change-label {
+  white-space:normal; overflow-wrap:anywhere; }
 .portfolio-chart[data-failed=true] .portfolio-empty-text { display:none; }
-.portfolio-chart:not([data-history=ready]) .portfolio-retry {
-  top:calc(var(--portfolio-plot-y,96px) + 26px); left:50%; right:auto; transform:translateX(-50%);
-  padding:6px 10px; border-radius:6px; }
 .portfolio-chart[data-loading=true] .portfolio-chart-value { opacity:.45; }
 .portfolio-enter .portfolio-chart-line { animation:portfolio-line-in 650ms cubic-bezier(.16,1,.3,1) both; }
 .portfolio-enter .portfolio-chart-area { animation:portfolio-fill-in 500ms ease-out both; }

@@ -1,0 +1,153 @@
+// Real Address book, local synthetic records and controlled Web Locks. No payment actions.
+import assert from "node:assert/strict";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { browserOutput, launchTestBrowser } from "../../solspike/harness/browser-test.mjs";
+import { overviewFixture, settleOverview } from "../../solspike/harness/overview-redesign-fixture.mjs";
+
+process.chdir(fileURLToPath(new URL("../../", import.meta.url)));
+const baseline = process.env.ZIGS_RECIPIENT_EDIT_BASELINE === "1";
+const output = browserOutput(baseline ? "recipient-edit-before" : "recipient-edit-after");
+const browser = await launchTestBrowser();
+
+async function mount(context, page, theme) {
+  await overviewFixture(context, page, { messaging: true });
+  await page.evaluate(async theme => {
+    const { setZ } = await import("/app-engine.js");
+    const { ui } = await import("/app-state.js");
+    const { draw } = await import("/app-loop.js");
+    setZ({ normalizeAddress: address => address });
+    const fixture = globalThis.recipientEditFixture = { pending: [],
+      release(success = true) {
+        const { step, resolve, reject } = fixture.pending.shift();
+        if (success) Promise.resolve().then(step).then(resolve, reject);
+        else reject(new Error("Synthetic address book save failure."));
+      } };
+    Object.defineProperty(navigator, "locks", { configurable: true, value: {
+      request(name, step) {
+        if (name !== "zigs-secrets") return Promise.resolve().then(step);
+        return new Promise((resolve, reject) => fixture.pending.push({ step, resolve, reject }));
+      },
+    } });
+    document.documentElement.dataset.theme = theme;
+    ui.tab = "recipients";
+    draw();
+  }, theme);
+}
+
+async function capture(page, name, width) {
+  await settleOverview(page);
+  await page.screenshot({ path: resolve(output, `${name}-${width}.png`), fullPage: true, animations: "disabled" });
+}
+
+try {
+  for (const [width, height, theme] of [[1440, 960, "dark"], [390, 844, "light"], [320, 700, "light"]]) {
+    const context = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce" });
+    const page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.name));
+    await mount(context, page, theme);
+    const book = page.locator("#panel-recipients");
+    const add = book.getByRole("button", { name: "Add recipient", exact: true });
+    const form = book.locator(".recipient-editor");
+    const name = form.getByLabel("Name on this device", { exact: true });
+    const address = form.getByLabel("Full payment address", { exact: true });
+    const save = form.getByRole("button", { name: "Save recipient", exact: true });
+    const draftAddress = "utest1" + "x".repeat(180);
+    const newDraft = async () => {
+      const formerId = await name.count() ? await name.getAttribute("id") : null;
+      await add.click();
+      await page.waitForFunction(previous => {
+        const id = document.querySelector('.recipient-editor [id^="recipient-name-"]')?.id;
+        return id && id !== previous;
+      }, formerId);
+    };
+    await newDraft();
+    await name.fill("First recipient");
+    await address.fill(draftAddress);
+    await save.press("Enter");
+    await form.getByRole("button", { name: "Saving…", exact: true }).waitFor();
+    await page.waitForFunction(() => recipientEditFixture.pending.length === 1);
+    if (!baseline) assert.equal(await form.getByRole("button", { name: "Saving…", exact: true })
+      .evaluate(node => node === document.activeElement), true);
+
+    await newDraft();
+    await name.fill("Second draft");
+    await address.fill("utest1" + "p".repeat(180));
+    await page.evaluate(() => recipientEditFixture.release());
+    const card = book.locator(".recipient-card").filter({ hasText: "First recipient" });
+    await card.waitFor();
+    if (baseline) assert.equal(await form.count(), 0, "baseline loses the new editor when the earlier save finishes");
+    else {
+      assert.equal(await name.inputValue(), "Second draft");
+      assert.equal(await address.inputValue(), "utest1" + "p".repeat(180));
+      assert.equal(await address.evaluate(node => node === document.activeElement), true);
+    }
+    await capture(page, "late-save", width);
+    if (!baseline) await form.getByRole("button", { name: "Cancel", exact: true }).click();
+
+    const remove = card.getByRole("button", { name: "Delete First recipient", exact: true });
+    await remove.press("Enter");
+    const keep = card.getByRole("button", { name: "Keep recipient", exact: true });
+    await keep.waitFor();
+    assert.equal(await keep.evaluate(node => node === document.activeElement), !baseline);
+    await capture(page, "remove-confirmation", width);
+    await keep.press("Enter");
+    await remove.waitFor();
+    assert.equal(await remove.evaluate(node => node === document.activeElement), !baseline);
+
+    if (!baseline) {
+      await newDraft();
+      await name.fill("Earlier failing draft");
+      await address.fill(draftAddress);
+      await save.press("Enter");
+      await page.waitForFunction(() => recipientEditFixture.pending.length === 1);
+      await newDraft();
+      await name.fill("Current draft");
+      await address.fill("utest1" + "r".repeat(180));
+      await page.evaluate(() => recipientEditFixture.release(false));
+      await book.getByRole("alert").getByText("An earlier recipient save failed.", { exact: true }).waitFor();
+      assert.equal(await page.locator("#banner").isVisible(), false);
+      assert.equal(await name.inputValue(), "Current draft");
+      assert.equal(await address.inputValue(), "utest1" + "r".repeat(180));
+      assert.equal(await address.evaluate(node => node === document.activeElement), true);
+
+      await newDraft();
+      await name.fill("Unsaved recipient");
+      await address.fill(draftAddress);
+      await save.press("Enter");
+      await form.getByRole("button", { name: "Saving…", exact: true }).waitFor();
+      await page.waitForFunction(() => recipientEditFixture.pending.length === 1);
+      await page.evaluate(() => recipientEditFixture.release(false));
+      await form.getByRole("alert").waitFor();
+      assert.equal(await form.getByRole("alert").innerText(), "Synthetic address book save failure.");
+      assert.equal(await address.inputValue(), draftAddress);
+      assert.equal(await save.evaluate(node => node === document.activeElement), true);
+      assert.equal(await book.locator(".recipient-card").count(), 1);
+      await form.getByRole("button", { name: "Cancel", exact: true }).click();
+
+      await remove.press("Enter");
+      await card.getByRole("button", { name: "Remove recipient", exact: true }).press("Enter");
+      const removing = card.getByRole("button", { name: "Removing…", exact: true });
+      await removing.waitFor();
+      await page.keyboard.press("Enter");
+      assert.equal(await page.evaluate(() => recipientEditFixture.pending.length), 1);
+      await page.evaluate(() => recipientEditFixture.release(false));
+      await card.getByRole("alert").getByText("Synthetic address book save failure.", { exact: true }).waitFor();
+      assert.equal(await card.getByRole("button", { name: "Remove recipient", exact: true })
+        .evaluate(node => node === document.activeElement), true);
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(() => recipientEditFixture.pending.length === 1);
+      await page.evaluate(() => recipientEditFixture.release());
+      await card.waitFor({ state: "detached" });
+      assert.equal(await book.getByRole("searchbox").evaluate(node => node === document.activeElement), true);
+    }
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+  console.log(baseline ? "Captured stale Address book save and missing confirmation focus."
+    : "Verified Address book edit continuity, retry and remove-confirmation focus at all widths.");
+} finally {
+  await browser.close();
+}

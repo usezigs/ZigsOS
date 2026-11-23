@@ -328,6 +328,7 @@ export function contactView() {
   const contact = personal && personal.contacts.find((c) => c.index === state.contact);
   if (!contact) return chatsWorkspace();
   const name = memoShown(contact.name);
+  const accountScope = messagingAccountScope(), contactScope = accountScope + ":contact-" + contact.index;
   return el("section", { class: "messages-thread messages-zcash-thread", "aria-label": "Zcash chat with " + name },
     el("header", { class: "messages-thread-header messages-conversation-head" },
       el("button", {
@@ -343,14 +344,13 @@ export function contactView() {
       el("button", { class: "btn ghost sm", type: "button", onclick: () => {
         state.contact = null; ui.tab = "chats"; focusAfter("messages-account-summary", true); render();
       } }, "Account & funding")),
-    el("details", { class: "messages-details messages-conversation-details",
-      "data-disclosure-key": messagingAccountScope() + ":contact-" + contact.index + ":details" },
+    el("details", { class: "messages-details messages-conversation-details", "data-disclosure-key": contactScope + ":details" },
       el("summary", {}, "Conversation details"),
+      contactAddress(contact, name, contactScope),
       el("p", { class: "small muted" }, "This label is your private contact name. A received memo "
         + "has no sender address; anyone who knows your reply address can write here."),
       el("div", { class: "messages-detail-row" }, el("span", { class: "label" }, "Send to"),
         el("span", { class: "hex" }, contact.address), copyBtn(contact.address, "Copy contact address")),
-      contactAddress(contact, name),
       el("p", { class: "small muted" }, "A message is a payment of no value. A wallet that hides "
         + "payments of no value does not show it. Building the proof can take about a minute; "
         + "incoming messages appear after a block is scanned."),
@@ -359,21 +359,20 @@ export function contactView() {
         + "read receipts or advanced post-quantum encryption."),
       el("p", { class: "small faint" }, ON_CHAIN_LIMITS),
       personal.backedUp ? null : accountBackupNote()),
-    contactMessages(contact, name));
+    contactMessages(contact, name, accountScope));
 }
 
-function contactAddress(contact, name) {
+function contactAddress(contact, name, scope) {
   if (!acct) return el("div", { class: "callout" }, NOT_READY);
   const address = addressFor(contact.index);
   return el("section", { class: "messages-reply-address" },
-    el("h3", {}, "Your address for " + name),
-    el("p", { class: "small muted" }, "Give this address to " + name + ". A message that reaches "
-      + "it shows in this chat, marked as sent to the address you gave " + name + ". Anyone who "
-      + "knows the address can write here."),
-    el("div", { class: "addr-box" }, el("span", { class: "hex" }, address),
-      copyBtn(address, "Copy address", "btn sm primary")),
-    el("details", { class: "qr-toggle",
-      "data-disclosure-key": messagingAccountScope() + ":contact-" + contact.index + ":qr" },
+    el("h3", { tabindex: "-1", "data-key": scope + ":reply-address" }, "Your address for " + name),
+    el("p", { class: "small muted" }, "Anyone who knows this reply address can write here."),
+    el("div", { class: "row-actions" }, copyBtn(address, "Copy reply address", "btn sm primary")),
+    el("div", { class: "addr-box" }, el("span", { class: "hex" }, address)),
+    el("p", { class: "small muted" }, "Give this reply address to " + name + ". A message that reaches "
+      + "it shows in this chat, marked as sent to the address you gave " + name + "."),
+    el("details", { class: "qr-toggle", "data-disclosure-key": scope + ":qr" },
       el("summary", {}, "Show QR code"),
       qrBox(address, "Address for " + name)));
 }
@@ -381,12 +380,19 @@ function contactAddress(contact, name) {
 // A message with an explorer link: each received one, and each sent one that a block holds.
 const linked = (rows) => rows.some((r) => r.dir !== "out" || sentStateOf(r) === "chain");
 
-function contactMessages(contact, name) {
+function contactMessages(contact, name, accountScope) {
   const rows = contactRows(contact), items = rows.map((r) => guard(onChainRow, r, name));
-  const accountScope = messagingAccountScope();
   const none = el("div", { class: "messages-empty-thread" }, el("h3", {}, "Start with a message"),
-    el("p", { class: "small muted" }, "Share your reply address in Conversation details. A "
-      + "message to that address shows here after the next block."));
+    el("p", { class: "small muted" }, acct
+      ? "Share your reply address with this contact. Messages sent to it appear here after a block is scanned."
+      : "Your reply address will appear when the messaging account is ready."),
+    acct ? el("button", { class: "btn", type: "button", onclick: (event) => {
+      if (state.contact !== contact.index || messagingAccountScope() !== accountScope) return;
+      const heading = event.currentTarget.closest(".messages-zcash-thread")?.querySelector(".messages-reply-address h3");
+      if (!heading?.isConnected) return;
+      heading.closest("details").open = true;
+      heading.focus();
+    } }, "Show reply address") : null);
   const timeline = logBox("log-oc-" + contact.index, "Messages with " + name, items, none);
   timeline.setAttribute("data-account-scope", accountScope);
   return el("section", { class: "chat messages-conversation-body" },

@@ -296,7 +296,7 @@ export function filterSessions(raw, check, onBad, twin = () => false) {
  * ones of the part: any other would stay unsigned, so it is an error. `guard` runs after the
  * signature and throws when the wallet changed meanwhile: then nothing is written.
  */
-export async function writePart(c, id, name, fields, { seat, create = false, guard = () => {} }) {
+export async function writePart(c, id, name, fields, { seat, create = false, guard = () => {}, onUnacknowledged }) {
   const part = PARTS[name];
   const extra = Object.keys(fields).filter((k) => !part.fields.includes(k));
   if (extra.length) throw new Error(`Unsigned field in the ${name}: ` + extra.join(", "));
@@ -306,12 +306,19 @@ export async function writePart(c, id, name, fields, { seat, create = false, gua
   guard();
   const ref = c.host.sdb.doc(base + "/" + rel);
   const signed = { ...partFields(name, fields), [part.by]: doc.by, [part.sig]: doc.sig };
-  await (create ? ref.set(signed) : ref.update(signed));
+  const write = create ? ref.set(signed) : ref.update(signed);
+  try {
+    await write;
+  } catch (error) {
+    // A transport failure after starting a write cannot establish whether the store accepted it.
+    if (error?.code === "unavailable") onUnacknowledged?.();
+    throw error;
+  }
 }
 
 /** Signs the proposal as seat `seat` and writes it as the session `id`. */
-export const writeProposal = (c, id, fields, seat, guard = () => {}) =>
-  writePart(c, id, "proposal", fields, { seat, create: true, guard });
+export const writeProposal = (c, id, fields, seat, guard = () => {}, onUnacknowledged) =>
+  writePart(c, id, "proposal", fields, { seat, create: true, guard, onUnacknowledged });
 
 /** True when the session `ss` of an earlier read is still in `sessions` with the same proposal. */
 export function sameProposal(sessions, ss) {

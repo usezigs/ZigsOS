@@ -6,7 +6,7 @@ import { offReason } from "./util.js";
 import { chats } from "./app-keystore.js";
 import { canWrite, db, openGroup } from "./app-groups.js";
 import { openChat } from "./app-links.js";
-import { chat, contactName, contactOf, joinLinks, unreadIn } from "./app-messages.js";
+import { chat, contactName, contactOf, joinLinks, messageHistoryState, messageRelayLinkChanged, unreadIn } from "./app-messages.js";
 import { openContact, personal } from "./app-account.js";
 import { contactView, openContactDialog, otherMessages, zcashAccountSetup } from "./app-account-view.js";
 import { chatView } from "./app-thread.js";
@@ -20,7 +20,7 @@ import { chatJoinCard } from "./app-shell.js";
 let transport = "relay", search = "", linkSnapshot = null;
 // Connection information comes from the existing relay capability, never from a new queue.
 if (typeof zigs !== "undefined") zigs.use("link").then((link) => link?.watch((snapshot) => {
-  linkSnapshot = snapshot; render();
+  linkSnapshot = snapshot; messageRelayLinkChanged(snapshot); render();
 })).catch(() => { /* an older host may not expose connection information */ });
 
 export function relayUnavailable(id) {
@@ -58,7 +58,13 @@ function chooseTeam(gid) {
 }
 
 const matches = (text) => String(text).toLocaleLowerCase().includes(search.trim().toLocaleLowerCase());
-const preview = (list) => list?.length ? String(list.at(-1).text || "Message").replace(/\s+/g, " ") : "No messages yet";
+function preview(cid) {
+  const status = messageHistoryState(cid), list = chat[cid];
+  if (status === "loading") return "Loading messages…";
+  if (status === "checking") return "Checking messages…";
+  if (status === "unavailable") return "Message history unavailable";
+  return list.length ? String(list.at(-1).text || "Message").replace(/\s+/g, " ") : "No messages yet";
+}
 
 function conversationRow({ id, title, sub, selected, unread = 0, open, avatarText }) {
   return el("button", { class: "messages-conversation-row" + (selected ? " active" : ""),
@@ -81,7 +87,7 @@ function relayRows() {
       : el("p", { class: "small muted messages-inbox-note" }, search ? "No matching wallet conversations." : "Your wallet conversations appear here."),
     el("h2", { class: "messages-section-label" }, "Direct chats"),
     direct.length ? direct.map((cid) => conversationRow({ id: "messages-direct-" + cid,
-      title: contactName(cid), sub: contactOf(cid) ? preview(chat[cid]) : "Invite your contact",
+      title: contactName(cid), sub: contactOf(cid) ? preview(cid) : "Invite your contact",
       selected: state.cid === cid, unread: unreadIn(cid), open: () => {
         openChat(cid); focusAfter("messages-thread-title", true);
       } })) : el("p", { class: "small muted messages-inbox-note" }, search ? "No matching contacts." : "Start a direct chat with a private link."),

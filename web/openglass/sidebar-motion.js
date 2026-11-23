@@ -29,7 +29,9 @@ export function installSidebarMotion(root, animate) {
       observedNav = nav; observedButton = active;
     }
     const box = active.getBoundingClientRect(), parent = nav.getBoundingClientRect();
-    const visible = box.width > 0 && box.bottom > parent.top && box.top < parent.bottom;
+    const group = active.closest(".side-section-items")?.getBoundingClientRect() ?? parent;
+    const visible = box.width > 0 && box.top >= Math.max(parent.top, group.top)
+      && box.bottom <= Math.min(parent.bottom, group.bottom);
     marker.hidden = !visible;
     if (!visible) { previous = null; return; }
     const y = box.top - parent.top + nav.scrollTop + 12;

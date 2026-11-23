@@ -58,6 +58,7 @@ export function backupWords(c, i) {
   refuseStopped(c);
   return {
     title: "Back up the Solana part of device " + i,
+    scope: { gid, cluster: c.wallet?.cluster },
     pass:
       "This passphrase opens your Solana key share. Zigs cannot recover it. Write it down " +
       "and keep it apart from the file. It is a second file with its own passphrase.",

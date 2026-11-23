@@ -5,7 +5,24 @@ const mode = process.argv[2] || "full";
 if (!["smoke", "full"].includes(mode)) throw new Error("Choose smoke or full");
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const scripts = ["welcome-check.mjs", "local-devices-check.mjs", "security-text-check.mjs",
-  "interaction-check.mjs", "payments-check.mjs"];
+  "interaction-check.mjs", "payments-check.mjs", "receive-manual-copy-check.mjs", "receive-qr-scroll-check.mjs",
+  "payment-requests-check.mjs", "zcash-receipt-sync-check.mjs", "zcash-approval-read-check.mjs",
+  "zec-proposal-outcome-check.mjs",
+  "send-hold-focus-check.mjs", "send-batch-discard-scope-check.mjs", "devnet-approval-count-check.mjs",
+  "solana-navigation-check.mjs", "approval-refresh-check.mjs",
+  "message-reply-address-check.mjs", "message-notification-check.mjs", "relay-message-history-check.mjs", "network-warning-check.mjs",
+  "recovery-entry-guidance-check.mjs", "recovery-entry-focus-check.mjs", "backup-context-check.mjs",
+  "recovery-progress-check.mjs", "recovery-roster-check.mjs", "restore-retry-check.mjs", "restore-chooser-focus-check.mjs",
+  "formed-roster-check.mjs",
+  "backup-check-retry-check.mjs", "setup-roster-check.mjs", "setup-roster-retry-check.mjs", "setup-invite-copy-check.mjs",
+  "saved-recipient-check.mjs", "recipient-edit-scope-check.mjs",
+  "public-solana-review-context-check.mjs", "website-balance-estimate-check.mjs",
+  "website-review-wallet-scope-check.mjs", "website-request-close-check.mjs",
+  "website-proposal-status-check.mjs", "website-publication-uncertain-check.mjs",
+  "website-terminal-outcome-check.mjs", "website-saved-access-check.mjs",
+  "public-send-entry-check.mjs", "public-send-outcome-check.mjs", "public-send-list-check.mjs",
+  "public-receive-entry-check.mjs",
+  "transaction-privacy-check.mjs", "swap-tracking-check.mjs"];
 if (mode === "full") scripts.push("flow-audit.mjs");
 for (const script of scripts) {
   const child = spawn(process.execPath, [fileURLToPath(new URL(script, import.meta.url))], {

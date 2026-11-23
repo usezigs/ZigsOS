@@ -272,16 +272,16 @@ const PROPOSING = "The proposal of a payment is not complete yet. Wait a moment.
 const REVIEWING = "This browser still builds the review of a payment. Wait a moment.";
 export const newSpend = (...args) => proposing(() => proposeNow(...args));
 /** Proposes the transaction that the Send review showed (prepareSpend), as it is. */
-export const proposePrepared = async (prep, note, proposalId = null) => {
+export const proposePrepared = async (prep, note, proposalId = null, onUnacknowledged) => {
   if (proposalId && await reopenIntentProposal(prep.gid, proposalId, prep.payees)) return proposalId;
-  return proposing(() => proposeBuilt(prep, note, proposalId));
+  return proposing(() => proposeBuilt(prep, note, proposalId, onUnacknowledged));
 };
-export async function reopenIntentProposal(gid, proposalId, payees) {
+export async function reopenIntentProposal(gid, proposalId, payees, open = openSession) {
   if (gid !== state.gid || !/^[a-f0-9]{20}$/.test(proposalId || "")) throw new Error("Open the original wallet and payment reference.");
   const existing = await sdb.doc(`groups/${gid}/sessions/${proposalId}`).get();
   if (!existing.exists) return false;
   if (S(existing.data().payees) !== S(payees)) throw new Error("This payout already has a different proposal. Check its status before continuing.");
-  openSession(proposalId); return true;
+  open(proposalId); return true;
 }
 async function proposing(run) {
   const why = holdBlocker();
@@ -308,14 +308,14 @@ async function proposeNow(payees, note, move = null, priority = false, after) {
   // `after`: the approved PCZT of an expired payment. The engine spends all of its notes too.
   await publishSpend(at, payees, note, J(await spendOrStall(chain, payees, priority, after)), move);
 }
-async function proposeBuilt(prep, note, proposalId) {
+async function proposeBuilt(prep, note, proposalId, onUnacknowledged) {
   const at = { gid: state.gid, approvals: state.g.t };
   readyToSpend(at.gid);
   if (prep.gid !== at.gid) throw new Error("The review belongs to another wallet.");
-  return publishSpend(at, prep.payees, note, prep.t, null, proposalId);
+  return publishSpend(at, prep.payees, note, prep.t, null, proposalId, onUnacknowledged);
 }
 // The proposal document of transaction `t`, signed by a seat of this browser, in wallet `at.gid`.
-async function publishSpend(at, payees, note, t, move, proposalId = null) {
+async function publishSpend(at, payees, note, t, move, proposalId = null, onUnacknowledged) {
   if (proposalId && !/^[a-f0-9]{20}$/.test(proposalId)) throw new Error("The payout proposal reference is invalid.");
   const ref = proposalId ? sdb.collection("groups/" + at.gid + "/sessions").doc(proposalId)
     : sdb.collection("groups/" + at.gid + "/sessions").doc();
@@ -330,7 +330,13 @@ async function publishSpend(at, payees, note, t, move, proposalId = null) {
     }
     const fields = proposalFields(payees, note, t, move, Date.now());
     const sig = await sigPart(at.gid, ref.id, "proposal", fields);
-    await ref.set({ createdBy: myUid(), status: "collecting", ...fields, ...sig });
+    const write = ref.set({ createdBy: myUid(), status: "collecting", ...fields, ...sig });
+    try { await write; }
+    catch (error) {
+      // A transport failure at the store boundary can leave the write outcome unknown.
+      if (error?.code === "unavailable") onUnacknowledged?.();
+      throw error;
+    }
     log("new spend: " + fmtZec(t.amount));
     showBanner("ok", "Payment proposed. It needs " + at.approvals + " approvals.");
     if (state.gid === at.gid) openSession(ref.id);

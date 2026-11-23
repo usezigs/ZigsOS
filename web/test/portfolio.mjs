@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { appendObservation, portfolioPoints, samplePortfolio, valuePortfolio, valueChange,
   validObservations, HISTORY_GAP_MS } from "../portfolio-model.js";
 import { portfolioGeometry, portfolioY } from "../portfolio-geometry.js";
+import { portfolioDate, portfolioHeaderContent } from "../portfolio-chart-content.js";
 import { createPortfolioStore } from "../portfolio-store.js";
 import { createPortfolioPrices } from "../portfolio-prices.js";
 import { createPortfolioPriceRoute } from "../../cf/src/portfolio.js";
@@ -54,6 +55,18 @@ assert.ok(sampled.some((p) => p.value === 2000), "a real spike survives sampling
 assert.ok(sampled.find((p) => p.at >= dense[5500].at).breakBefore,
   "sampling cannot bridge a gap whose exact boundary was omitted");
 const geometry = portfolioGeometry(points, 600, 192);
+const unknown = valuePortfolio([holding("zec", null)], {}, now);
+const lastRecorded = portfolioHeaderContent({ current: unknown }, geometry, -1);
+assert.equal(lastRecorded.value, latest.value);
+assert.equal(lastRecorded.title, "Last recorded portfolio value");
+assert.equal(lastRecorded.recordedAt, portfolioDate.format(latest.at));
+const selected = portfolioHeaderContent({ current }, geometry, 0);
+assert.equal(selected.value, first.value);
+assert.equal(selected.title, "Recorded portfolio value");
+assert.equal(selected.date, portfolioDate.format(first.at));
+assert.equal(portfolioHeaderContent({ current: partial }, geometry, -1).title, "Partial portfolio value");
+assert.equal(portfolioHeaderContent({ current }, geometry, -1).title, "Total portfolio value");
+assert.equal(portfolioHeaderContent({ current: unknown }, portfolioGeometry([], 600, 192), -1).value, null);
 assert.equal(geometry.curves.length, 1);
 assert.equal(portfolioY(geometry, (geometry.vertices[0].x + geometry.vertices[1].x) / 2), null);
 for (const vertex of geometry.vertices) assert.equal(portfolioY(geometry, vertex.x), vertex.y);

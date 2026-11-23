@@ -21,7 +21,7 @@ import {
 } from "./app-payments.js";
 import { discussion } from "./app-thread.js";
 import { nameOf, zecName } from "./zns.js";
-import { render } from "./app-loop.js";
+import { focusAfter, render } from "./app-loop.js";
 import { RESEND_MS, stageHeadline, paymentNextStep } from "./payment-model.js";
 import { outcomePanel } from "./outcome-seal.js";
 import { privacyNotice } from "./privacy-language.js";
@@ -302,7 +302,13 @@ const changedNote = (ss) => approvalChanged(ss) ? el("div", { class: "callout ba
 function holdCard(ss) {
   if (!ss.error || !heldApprovals().includes(ss.id)) return null;
   const sure = ui.release === ss.id, end = holdEnd(ss.id);
-  const set = (v) => () => { ui.release = v; ui.releaseAt = Date.now(); render(); };
+  const key = "hold-" + ss.id;
+  const set = (v, target) => () => {
+    ui.release = v;
+    ui.releaseAt = Date.now();
+    focusAfter(key + target, true, { revealField: true });
+    render();
+  };
   // A double click must not reach the second step: it counts only 400 ms after the first.
   const release = act(async () => {
     if (Date.now() - (ui.releaseAt || 0) < 400) return;
@@ -310,11 +316,15 @@ function holdCard(ss) {
     ui.release = null;
     showBanner("ok", "This payment does not hold Send now.");
   });
-  const button = (label, onclick) => el("button", { class: "btn", type: "button", onclick }, label);
+  const button = (label, suffix, onclick, danger = false) => el("button", {
+    class: danger ? "btn danger" : "btn", "data-key": key + suffix, type: "button", onclick,
+  }, label);
   // "Keep the hold" takes the place of the first button, so a double click releases nothing.
-  const actions = sure ? [button("Release Send now", release), button("Keep the hold", set(null))]
-    : [button("I checked, release", set(ss.id))];
-  return el("div", { class: "callout", "data-key": "hold-" + ss.id },
+  const actions = sure ? [
+    button("Keep the hold", "-keep", set(null, "-check")),
+    button("Release Send now", "-release", release, true),
+  ] : [button("I checked, release", "-check", set(ss.id, "-keep"))];
+  return el("div", { class: "callout", "data-key": key },
     el("p", {}, "This browser approved this payment, and the other devices can still sign and "
       + "send it. Send stays off until block " + fmtInt(end) + holdLeft(end) + ". Release Send "
       + "only if you are sure that nobody will send it. Releasing this hold does not cancel the transaction. A new proposal could pay again."),
@@ -335,20 +345,24 @@ function holdLeft(end) {
 function sessionDrawer(ss) {
   const ins = inspectOf(ss), refused = ins && ins.error, rc = recipientCheck(ss, ins);
   const read = refused ? null : ins;
+  const privacy = ss.broadcastTxid && read?.txid !== ss.broadcastTxid
+    ? "unknown" : recipientPrivacy(read, rc);
   const paymentView = ui.tab === "activity" ? "record" : "approve";
+  const approvals = approvalRecords(ss);
   return el("div", { class: "drawer approval-review payment-surface", "data-payment-view": paymentView,
     role: "dialog", "aria-modal": "true", "aria-label": "Payment details" },
     el("div", { class: "drawer-head" }, el("div", { class: "review-heading" },
     el("span", { class: "label" }, paymentView === "record" ? "Activity record" : "Transaction review"),
     el("h2", {}, paymentView === "record" ? "Payment record" : "Review payment"),
-    statusChip(ss, enoughApprovals())),
+    statusChip(ss, approvals.reached)),
       closeBtn()),
     el("div", { class: "drawer-body" },
       paymentJourney(el, paymentView),
       localDevicesWarning(),
       el("div", { class: "review-warnings", "data-review": "warnings" },
         ...notes(ss, refused, rc)),
-      guard(headline, ss, refused, rc),
+      guard(headline, ss, refused, rc, approvals),
+      receiptSyncNotice(ss),
       el("section", { class: "transaction-receipt", "aria-label": "Transaction record" },
       el("div", { class: "review-context", "data-review": "context" },
         el("div", { class: "wallet-context-label" }, walletAvatarFor(state.g),
@@ -363,14 +377,26 @@ function sessionDrawer(ss) {
         balance: curChain()?.bal?.spendable,
         observedAt: !curChain()?.error && !curChain()?.syncing ? curChain()?.balAt : null }) : null,
       read ? guard(breakdown, read, ss) : null,
-      paymentPrivacy(read, rc)),
+      paymentPrivacy(privacy)),
       guard(approvalReminder, ss),
-      guard(timeline, ss, refused, rc),
+      guard(timeline, ss, refused, rc, approvals),
       guard(discussion, ss),
       ss.final ? guard(txDetails, ss) : null,
-      ss.broadcastTxid ? chainSees() : null,
+      ss.broadcastTxid ? chainSees(privacy) : null,
       read ? technical(read) : null),
     drawerFoot(ss, ins, rc));
+}
+
+function receiptSyncNotice(ss) {
+  const chain = curChain();
+  if (!chain?.syncing && !chain?.error) return null;
+  const included = landed(ss);
+  if (!ss.broadcastTxid && !included) return null;
+  const status = chain.error ? "The latest Zcash sync failed." : "Refreshing Zcash block data…";
+  const context = included || syncedHere() ? "Block status comes from the last available sync."
+    : "Block status is unavailable until a sync finishes.";
+  return el("p", { class: "callout small", role: "status", "data-receipt-sync": chain.error ? "failed" : "refreshing" },
+    status + " " + context);
 }
 
 function approvalReminder(ss) {
@@ -381,13 +407,31 @@ function approvalReminder(ss) {
       el("p", {}, "Check the complete recipient address, amount, network and applicable fees. Only approve transactions you recognise.")));
 }
 
-function paymentPrivacy(read, rc) {
-  const checked = read && rc.match;
+const SHIELDED_POOLS = new Set(["Orchard", "Ironwood"]);
+const RECIPIENT_PRIVACY = {
+  shielded: ["shielded", "Shielded", "Recipient addresses and amounts are shielded on chain.", "Hidden"],
+  public: ["public", "Public recipients", "Recipient addresses and amounts are visible on chain.", "Visible"],
+  mixed: ["partial", "Mixed recipient privacy", "Transparent recipient addresses and amounts are visible on chain. "
+    + "Shielded recipient addresses and amounts stay hidden.", "Mixed"],
+  unknown: ["unknown", "Privacy not verified", "Privacy is not verified until this device checks the transaction "
+    + "and recipients.", "Not verified"],
+};
+
+// Use the matched outputs of the local decoder. Shielded change says nothing about the recipients.
+function recipientPrivacy(read, rc) {
+  if (!read || rc.match !== true) return "unknown";
+  const payees = read.lines.filter(isPayee);
+  if (!payees.length || payees.some(l => l.pool !== "Transparent" && !SHIELDED_POOLS.has(l.pool)))
+    return "unknown";
+  const publicCount = payees.filter(l => l.pool === "Transparent").length;
+  return publicCount === 0 ? "shielded" : publicCount === payees.length ? "public" : "mixed";
+}
+
+function paymentPrivacy(privacy) {
+  const [mode, label, detail] = RECIPIENT_PRIVACY[privacy];
   return el("div", { class: "review-privacy" },
-    privacyNotice(el, checked ? "shielded" : "unknown",
-      checked ? "Shielded · Zcash " + curNet().label : "Privacy not verified",
-      checked ? "Recipient addresses and amounts are shielded on chain. Action counts, fees and expiry are public."
-        : "Privacy is not verified until this device checks the transaction and recipients."),
+    privacyNotice(el, mode, privacy === "unknown" ? label : label + " · Zcash " + curNet().label,
+      privacy === "unknown" ? detail : detail + " Action counts, fees and expiry are public."),
     el("details", { class: "review-privacy-details", "data-key": "payment-privacy-details" },
       el("summary", {}, "What remains visible"),
       el("p", { class: "small muted" }, ON_CHAIN_PUBLIC),
@@ -512,28 +556,34 @@ function breakdown(ins, ss) {
 }
 
 // Each seat with its name and seat number, and a check mark when it approved.
-const approvalMotion = (ss, approved) => zecApprovalMotionValue({ pending: state.pending,
-  snapshotKnown: Object.keys(state.commits).length > 0, status: ss.status,
+const approvalMotion = (ss, records, approved) => zecApprovalMotionValue({ pending: state.pending,
+  snapshotKnown: records.count > 0, status: ss.status,
   packaged: !!ss.package, error: !!ss.error, checking: !!ss.checking }, approved);
 
-// Display only. The count is unknown while the signatures of the records are being checked, and
-// until the first snapshot of the approvals: an empty map also exists before it. A proposal starts
-// with no approval record, so an empty map is the known count 0 after that snapshot.
-const displayedApprovalCount = () => {
-  const n = Object.keys(state.commits).length;
-  return state.pending ? null : n || (state.commitsLoaded ? 0 : null);
-};
+// A failed subscription can leave checked records in memory. They establish a previous count,
+// while a checked empty snapshot establishes a current count of zero.
+function approvalRecords(ss) {
+  const total = Object.keys(state.commits).length;
+  const checking = state.pending || !!ss.checking;
+  const checked = state.commitsLoaded && !checking;
+  const retained = !state.commitsLoaded && !checking && total > 0 && total <= state.g.n;
+  return {
+    count: checked ? total : null,
+    reached: checked && total >= state.g.t,
+    previous: retained ? total : null,
+  };
+}
 
-const approvalConstellation = (ss, refused, rc) => ApprovalVisualization({
-  required: state.g.t, total: state.g.n, confirmed: ss.checking ? null : displayedApprovalCount(),
-  stage: stageHeadline({ ...endFacts(ss, refused), ...stepFacts(ss, rc) }),
-  error: approvalsStep(ss, refused, rc) === "bad" || !!ss.error || expired(ss)
+const approvalConstellation = (ss, refused, rc, approvals) => ApprovalVisualization({
+  required: state.g.t, total: state.g.n, confirmed: approvals.count, previous: approvals.previous,
+  stage: presentedStage(ss, refused, rc, approvals),
+  error: approvalsStep(ss, refused, rc, approvals) === "bad" || !!ss.error || expired(ss)
     || tooLate(ss) || approvalsHeld(ss, rc) || sendRefused(ss),
   isBusy: state.pending || !!ss.checking,
   showStage: false,
   context: JSON.stringify([state.gid, ss.id]),
   participants: seatIds().map((i) => ({ id: i, name: named(i),
-    confirmed: !!state.commits[i], motionValue: approvalMotion(ss, !!state.commits[i]) })),
+    confirmed: !!state.commits[i], motionValue: approvalMotion(ss, approvals, !!state.commits[i]) })),
 });
 
 // What the signature step waits for. Each device does its step while this wallet is open there,
@@ -547,6 +597,7 @@ function signatureText(ss, approvals, shared, wait) {
   if (ss.error) return ss.error;
   if (wait) return wait;
   if (!ss.package) {
+    if (approvals === null) return "The current approval count is unavailable.";
     return approvals < t ? "Starts after " + t + " approvals."
       : "Waiting for the proposer's device to build the signing package. It does this" + WHERE;
   }
@@ -559,15 +610,23 @@ function signatureText(ss, approvals, shared, wait) {
 // The headline of the payment, from the facts that the notes and the steps below show.
 // `rejected`: this browser refuses the transaction itself (its decode). No live region: the page
 // draws it anew on each redraw.
-function headline(ss, rejected, rc) {
-  const selected = stageHeadline({ ...endFacts(ss, rejected), ...stepFacts(ss, rc) });
+function presentedStage(ss, rejected, rc, approvals) {
+  const selected = stageHeadline({ ...endFacts(ss, rejected), ...stepFacts(ss, rc, approvals) });
+  if (approvals.previous !== null && ["mine", "waiting"].includes(selected.stage)) {
+    return { stage: "approval-count-unavailable", title: "Approval count unavailable",
+      detail: "The approval list could not be read. View the last checked count in the payment steps." };
+  }
+  return selected;
+}
+
+function headline(ss, rejected, rc, approvals) {
+  const selected = presentedStage(ss, rejected, rc, approvals);
   const device = (id) => "device " + id + (state.seats[id]?.name ? " (" + state.seats[id].name + ")" : "");
   const guidance = paymentNextStep(selected.stage, {
     checking: state.pending || ss.checking,
     proposer: Number.isInteger(ss.by) ? device(ss.by) : "the proposing device",
     pendingSigners: signersOf(ss).filter((id) => seatIds().includes(id) && !state.shares[id]).map(device),
-    remaining: displayedApprovalCount() === null ? null
-      : Math.max(0, state.g.t - Object.keys(state.commits).length),
+    remaining: approvals.count === null ? null : Math.max(0, state.g.t - approvals.count),
   });
   return outcomePanel({ ...selected, next: guidance });
 }
@@ -590,7 +649,7 @@ const endFacts = (ss, rejected) => ({
 });
 // The facts of the steps. `late`: a node refuses the finished transaction now (expiryLine).
 // `sendHere`: this browser can send it.
-const stepFacts = (ss, rc) => ({
+const stepFacts = (ss, rc, approvals) => ({
   mismatch: !ss.package && rc.match === false,
   wrongMove: !ss.package && rc.intoNew === false,
   sentUnsynced: !!ss.broadcastTxid && !syncedHere(),
@@ -603,7 +662,7 @@ const stepFacts = (ss, rc) => ({
   proving: !!ss.signed && ss.status === "proving" && !proofStalled(ss),
   signed: !!ss.signed,
   signing: !!ss.package,
-  approved: enoughApprovals(),
+  approved: approvals.reached,
   mine: canApprove(ss, rc),
 });
 // What a screen reader hears before the title of a step that is done or stopped.
@@ -623,8 +682,8 @@ function stepItem(cls, n, title, body, attrs = {}) {
 // The numbered steps of a payment, under its headline. The step that waits now is the one of the
 // next action. A payment that expired, that is too late to send or that stopped has none; its
 // done and stopped marks stay. A block marks each step done (the step functions below).
-function timeline(ss, refused, rc) {
-  const g = state.g, approvals = Object.keys(state.commits).length;
+function timeline(ss, refused, rc, approvals) {
+  const g = state.g;
   const signers = signersOf(ss), shared = signers.filter((i) => state.shares[i]).length;
   const { over, wait, block } = waitTexts(ss);
   let n = 0;
@@ -634,15 +693,15 @@ function timeline(ss, refused, rc) {
   };
   const watch = (key, value) => ({ "data-motion-watch": key,
     "data-motion-value": key === "landed:zec"
-      ? state.pending ? "unknown" : value ? "on" : "off" : approvalMotion(ss, value) });
+      ? state.pending ? "unknown" : value ? "on" : "off" : approvalMotion(ss, approvals, value) });
   return el("section", { class: "stage-panel", "aria-label": "Steps of the payment" },
     el("ol", { class: "steps" },
       tl("done", "Proposed", el("p", {}, when(ss.createdAt))),
-      tl(approvalsStep(ss, refused, rc), "Approvals · " + (displayedApprovalCount() !== null
-        && !ss.checking ? Math.min(approvals, g.t) + " of " + g.t + " needed" : "count unavailable"),
-      approvalConstellation(ss, refused, rc), watch("threshold:zec", enoughApprovals())),
-      tl(signatureStep(ss), "Combined signature",
-        el("p", {}, signatureText(ss, approvals, shared, wait))),
+      tl(approvalsStep(ss, refused, rc, approvals), "Approvals · " + (approvals.count === null
+        ? "count unavailable" : Math.min(approvals.count, g.t) + " of " + g.t + " needed"),
+      approvalConstellation(ss, refused, rc, approvals), watch("threshold:zec", approvals.reached)),
+      tl(signatureStep(ss, approvals), "Combined signature",
+        el("p", {}, signatureText(ss, approvals.count, shared, wait))),
       tl(proofStep(ss), "Proof", el("p", {}, proofText(ss, wait))),
       tl(sendStep(ss), "Sent to the network", sendBody(ss, wait)),
       tl(blockStep(ss), "In a block", el("p", {}, blockText(ss, block)),
@@ -669,18 +728,18 @@ const knownUndone = (ss) => (expired(ss) && !signingSeen(ss)) || stoppedHere(ss)
 
 // The approvals step is done from the count of approvals only. Once signing started, or while a
 // reason of this browser (the headline) stops it, it waits no more.
-function approvalsStep(ss, refused, rc) {
-  if (enoughApprovals() || landed(ss)) return "done";
+function approvalsStep(ss, refused, rc, approvals) {
+  if (approvals.reached || landed(ss)) return "done";
   if (refused) return "bad";
   return ss.error || signingStarted(ss) || approvalsHeld(ss, rc) ? "" : "now";
 }
 const approvalsHeld = (ss, rc) => signingLost(ss) || approvalLost(ss) || approvalChanged(ss)
   || rc.match === false || rc.intoNew === false;
 // A block holds the payment: each step before it is done, also when its part is missing.
-function signatureStep(ss) {
+function signatureStep(ss, approvals) {
   if (ss.signed || landed(ss)) return "done";
   if (ss.error) return "bad";
-  return enoughApprovals() || ss.package ? "now" : "";
+  return approvals.reached || ss.package ? "now" : "";
 }
 const proofStep = (ss) => ss.final || landed(ss) ? "done"
   : ss.signed ? "now" : "";
@@ -763,16 +822,19 @@ export function txDetails(ss) {
 }
 
 // What an observer of the chain learns from a sent payment.
-function chainSees() {
+function chainSees(privacy) {
+  const [, , detail, visibility] = RECIPIENT_PRIVACY[privacy];
   const hidden = () => el("span", { class: "redact", role: "img", "aria-label": "Hidden" });
-  const row = (name) => [el("dt", {}, name), el("dd", {}, hidden())];
-  const sees = el("div", { style: "display:grid;gap:10px" },
+  const row = (name, value) => [el("dt", {}, name), el("dd", {}, value)];
+  const recipient = () => privacy === "shielded" ? hidden() : visibility;
+  return el("div", { style: "display:grid;gap:10px", "data-review": "chain-privacy" },
     el("span", { class: "label" }, "What the chain sees"),
-    el("p", { class: "small" }, "One shielded transaction."),
+    el("p", { class: "small" }, privacy === "unknown"
+      ? "Recipient visibility could not be verified for this submitted transaction." : detail),
     el("dl", { class: "kv", style: "grid-template-columns:110px minmax(0,1fr)" },
-      ["Recipients", "Amounts", "Devices", "Approval rule"].flatMap(row)),
+      row("Recipients", recipient()), row("Amounts", recipient()),
+      row("Devices", hidden()), row("Approval rule", hidden())),
     el("p", { class: "small faint" }, "The number of actions is public. So is the fee."));
-  return sees;
 }
 // The expiry window of the engine (wasm/src/expiry.rs) against the 50 minutes of the standard
 // wallet library (PRIVACY.md, On chain).

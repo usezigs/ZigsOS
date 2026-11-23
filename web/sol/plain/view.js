@@ -50,6 +50,7 @@ const TITLES = {
 };
 const UNITS = { sol: "SOL", usdc: "USDC" };
 const GRID = "display:grid;gap:8px";
+const addressCopyAttempts = new WeakMap();
 
 function statusOf(c, ag) {
   if (startBlock(c.host)) return "unavailable";
@@ -100,26 +101,41 @@ export function readTexts(c) {
 
 // A button that copies `text`, and a hidden status that screen readers read. The button says Copied
 // for a moment. A failed copy says what to do instead. The name starts with the visible word.
-function copyButton(c, text, what, mark) {
+function copyButton(c, text, what, mark, currentAddress) {
   const { el } = c.host;
   const status = el("span", { class: "sr-only", role: "status", "data-sol": mark + "-status" });
+  const publicAddress = mark === "copy-address";
   const copy = async (ev) => {
     const button = ev.currentTarget;
-    const say = (word, name, spoken) => {
-      button.textContent = word;
-      button.setAttribute("aria-label", name);
-      status.textContent = spoken;
+    const focus = publicAddress && globalThis.document?.activeElement;
+    const attempt = Symbol();
+    if (publicAddress) addressCopyAttempts.set(c, attempt);
+    const latest = () => !publicAddress || addressCopyAttempts.get(c) === attempt;
+    const say = (word, name, spoken, field = currentAddress?.()) => {
+      if (!latest() || (currentAddress && button.ownerDocument && !field)) return;
+      const card = field?.closest(".sol-receive-card");
+      const target = card?.querySelector('[data-sol="copy-address"]') ?? button;
+      const live = card?.querySelector('[data-sol="copy-address-status"]') ?? status;
+      target.textContent = word;
+      target.setAttribute("aria-label", name);
+      live.textContent = spoken;
     };
     try {
       await navigator.clipboard.writeText(text);
       say("Copied", "Copied", "Copied");
     } catch {
-      say("Select and copy", "Select and copy " + what, COPY_FAILED);
+      if (!latest()) return;
+      const field = currentAddress?.();
+      say("Select and copy", "Select and copy " + what, COPY_FAILED, field);
+      const active = globalThis.document?.activeElement;
+      const sameFocus = !focus || active === focus || (focus.dataset?.key && active?.dataset?.key === focus.dataset.key);
+      if (field && sameFocus) { field.focus(); field.select(); }
     }
     setTimeout(() => say("Copy", "Copy " + what, ""), COPIED_MS);
   };
-  const attrs = { class: mark === "copy-address" ? "btn primary" : "btn sm", type: "button",
-    "data-sol": mark, "aria-label": "Copy " + what };
+  const attrs = { class: publicAddress ? "btn primary" : "btn sm", type: "button",
+    "data-sol": mark, "data-key": publicAddress ? "sol-receive-copy" : null,
+    "aria-label": "Copy " + what };
   return [el("button", { ...attrs, onclick: copy }, "Copy"), status];
 }
 
@@ -157,7 +173,9 @@ function progress(c) {
 // with no Copy and no text that invites a deposit.
 function heldFunds(c, address) {
   const { el } = c.host;
-  return [balances(c, readTexts(c)), el("div", { style: GRID }, ...addressLines(el, address),
+  return [balances(c, readTexts(c)), el("div", { style: GRID },
+    el("span", { class: "label" }, "Solana Mainnet address"),
+    el("div", { class: "addr-full", "data-sol": "address" }, address),
     el("p", { class: "small", "data-sol": "funds-stay" }, FUNDS_STAY))];
 }
 
@@ -185,11 +203,21 @@ function balances(c, read) {
       read.error) : null);
 }
 
-const addressLines = (el, address) => [el("span", { class: "label" }, "Solana mainnet address"),
-  el("div", { class: "addr-full", "data-sol": "address" }, address)];
-
 function receive(c, address) {
   const { el } = c.host;
+  const { gid, opened } = c;
+  const scope = c.host.receiveFocusScope?.();
+  const key = `sol-public-address:${gid}:${opened}:${address}`;
+  const currentAddress = () => {
+    if (scope === null || c.host.receiveFocusScope?.() !== scope || c.opened !== opened
+      || c.gid !== gid || c.host.state.gid !== gid) return;
+    const field = globalThis.document?.querySelector('.sol-receive-card [data-sol="address"]');
+    if (!field || field.dataset.key !== key || field.value !== address || field.closest("[inert]")) return;
+    // A clipboard refusal can arrive after the wallet data changes or after a redraw.
+    const ag = agreement(c);
+    if (statusOf(c, ag) !== "ready" || base58(ag.done.groupKey) !== address) return;
+    return field;
+  };
   const link = el("a", { class: "btn sm", href: EXPLORER + address, target: "_blank",
     rel: "noopener noreferrer", "data-sol": "explorer" }, "Open in explorer",
   el("span", { class: "sr-only" }, " (opens in a new tab)"));
@@ -201,9 +229,11 @@ function receive(c, address) {
   el("div", { class: "sol-receive-body" },
     c.host.qrBox ? el("div", { class: "sol-receive-code", "data-sol": "receive-qr" },
       c.host.qrBox(address, NETWORK + " receive address QR code", 208)) : null,
-    el("div", { class: "sol-receive-destination" }, ...addressLines(el, address),
+    el("div", { class: "sol-receive-destination" },
+      el("textarea", { class: "addr-full", "data-sol": "address", "data-key": key,
+        "aria-label": "Solana Mainnet address", readonly: true, rows: "2", spellcheck: "false" }, address),
       el("div", { class: "row-actions" },
-        copyButton(c, address, "the Solana address", "copy-address"),
+        copyButton(c, address, "the Solana address", "copy-address", currentAddress),
         c.host.openSolDetails ? null : link))),
   el("p", { class: "small" }, RECEIVE_ONLY),
   el("p", { class: "small muted", "data-sol": "facts" }, FACTS));

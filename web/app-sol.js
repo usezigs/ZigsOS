@@ -6,7 +6,7 @@ import { banner, clearBadBanner, log, openCreate, showBanner, state, ui } from "
 import { exclusive, oldest, readLocal, said, saveMerged } from "./app-kit.js";
 import { pin } from "./chat.js";
 import { Z } from "./app-engine.js";
-import { mySeatSecrets, putSec, putSecHeld, sec, takeStored } from "./app-keystore.js";
+import { lockedVault, mySeatSecrets, putSec, putSecHeld, sec, takeStored } from "./app-keystore.js";
 import { localSeats, seatIds } from "./app-seats.js";
 import { netName } from "./app-chain.js";
 import {
@@ -18,6 +18,7 @@ import { confirmedNo, groupVersion, safetyNo, seatCheck } from "./app-dkg.js";
 import { openBackupCheck, restore, sealAndSave } from "./app-backups.js";
 import { focusAfter, once, react, render } from "./app-loop.js";
 import { checkSolSwap, swapPayout } from "./app-swap-sol.js";
+import { proposalReadState } from "./approvals-model.js";
 
 // The pool: Devnet, for version 3 wallets on the testnet that the people of the wallet confirmed
 // (SOL-34), and the private wallet on mainnet (solMode). web/sol loads from the Solana tab, a
@@ -83,6 +84,16 @@ export function solMode(gid = state.gid) {
   if (mode !== "private") return mode;
   return privateServed() ? mode : "unserved";
 }
+
+// Scope presentation to the current mode without probing worker availability.
+export function solanaReviewMode(gid = state.gid) {
+  if (!mainnetOn(gid)) return null;
+  const mode = baseMode(gid);
+  if (mode === "plain") return ui.plainServed === true ? mode : "plain-unserved";
+  const served = globalThis.zigsTorWallet ? globalThis.zigsTorWallet.network === "mainnet" : ui.privateServed;
+  return mode === "private" && !served ? "unserved" : mode;
+}
+
 // Does this server serve the private Worker? The same states as solServed. A private wallet and the
 // create dialog of a mainnet wallet ask. The server answers 404 unless SOL and SOL_POOL_MAINNET
 // are "1" (cf/src/index.js). privateAnswer is the promise of the probe, for a restore that waits.
@@ -260,11 +271,20 @@ export const solHost = () => ({
   Z, sdb, state, el, act, log, once, render, refilter, showBanner, sec, putSec: putSecHeld,
   focusAfter, announce, qrBox, receiveAddress,
   solanaAction: () => ui.solanaAction?.gid === state.gid ? ui.solanaAction.action : "receive",
+  receiveFocusScope: () => !lockedVault && !ui.menu && ui.tab === "solana" && plainShown()
+    ? (ui.solanaAction ?? state.gid) : null,
   paymentBusy: (busy) => { ui.sendingSol = busy; },
   openFundingSettings: () => {
     ui.tab = "settings"; ui.solDetailsTarget = { gid: state.gid, surface: "settings" }; render();
   },
   paymentProposed: () => { ui.tab = "approvals"; render(); },
+  checkPublicSendOutcome: (controller, tab) => {
+    if (lockedVault || ui.menu || ui.tab !== "solana" || !plainHere() || plainSol.ctl !== controller) return;
+    if (tab === "activity" && ui.chainFilter === "zec") ui.chainFilter = "sol";
+    ui.tab = tab;
+    focusAfter("panel-" + tab, true);
+    render();
+  },
   openSolDetails: (surface) => {
     ui.tab = surface === "security" ? "recovery" : "settings";
     ui.solDetailsTarget = { gid: state.gid, surface };
@@ -344,11 +364,22 @@ export const solPendingRows = () => {
 };
 // The Solana rows of the Activity list of the open wallet (see activityRows of web/sol/view.js),
 // or null while the module or the Solana proposals of the wallet are not read.
-export const solActivity = () =>
-  solOpenHere() && activityRows ? fromSol("activity", activityRows, null) : null;
+export const solActivity = () => {
+  if (plainHere()) return fromPlain("activity", p => p.activity?.() ?? null, null);
+  return solOpenHere() && activityRows ? fromSol("activity", activityRows, null) : null;
+};
 // True while some Solana proposals of the open wallet still wait for their check.
-export const solActivityWaits = () =>
-  solOpenHere() && activityWaits ? fromSol("activity check", activityWaits, false) : false;
+export const solActivityWaits = () => {
+  if (plainHere()) return fromPlain("activity check", p => p.activityWaits?.() ?? false, false);
+  return solOpenHere() && activityWaits ? fromSol("activity check", activityWaits, false) : false;
+};
+export const solActivityFailed = () => plainHere() && plainSol.activityFailed?.() === true;
+// Read the existing public proposal subscription state without starting a read or inspecting rows.
+export function plainProposalRead() {
+  if (!plainHere()) return null;
+  return fromPlain("proposal read state", (p) => proposalReadState({ failed: p.activityFailed?.(),
+    loaded: p.ctl.loaded?.solsessions, checking: p.activityWaits?.() }), "reading");
+}
 // The proposals of the open wallet that this browser can approve once its read of them ends.
 export const solLoadingCount = () =>
   solOpenHere() && loadingCount ? fromSol("loading count", loadingCount, 0) : 0;
@@ -382,7 +413,37 @@ export const solSync = (gid = state.gid) => solOpenHere(gid)
 export const solReceiveInfo = () => solOpenHere()
   ? fromSol("receive destination", () => sol.receiveInfo?.() ?? null, null) : null;
 
+export function openPublicSolana(action) {
+  ui.tab = "solana";
+  ui.solanaAction = { gid: state.gid, action };
+  const key = plainSetup()?.status === "ready" ? "sol-" + action : "panel-solana";
+  focusAfter(key, true, { scroll: true, fallback: "panel-solana" });
+  render();
+}
+
+function publicSendEntry() {
+  const gid = state.gid;
+  if (!plainShown()) return el("div", { class: "send-inline send-unavailable", role: "status" },
+    el("p", { class: "muted" }, ui.plainServed === false
+      ? "Public Solana payments are unavailable on this server."
+      : "Checking availability for public Solana payments…"));
+
+  const ready = plainSetup()?.status === "ready";
+  return el("div", { class: "send-inline send-unavailable" },
+    el("p", { class: "muted" }, "Public transfers on Solana Mainnet show the recipient and amount on chain."),
+    ready ? null : el("p", { class: "small muted", role: "status" },
+      "Open Solana to check whether this wallet is ready to send."),
+    el("div", { class: "row-actions" }, el("button", { class: "btn primary", type: "button",
+      "data-key": "public-solana-send",
+      onclick: () => {
+        if (state.gid !== gid || ui.tab !== "send" || !ui.sendPage || ui.sendPageGid !== gid
+          || ui.sendAsset !== "sol" || !plainShown()) return;
+        openPublicSolana("send");
+      } }, ready ? "Open Solana Send" : "Open Solana")));
+}
+
 export function solSendComposer() {
+  if (plainOn()) return publicSendEntry();
   if (solOpenHere() && sol.sendComposer) return sol.sendComposer();
   if (solOn() && !sol && !solError) solLoad();
   const text = solError ? "Solana could not load. Check its connection in Settings."
@@ -555,7 +616,9 @@ export const solTabOn = (gid = state.gid) => solOn(gid) || Object.hasOwn(MODE_TA
 export function solTab() {
   const modeTab = MODE_TABS[solMode()];
   if (modeTab) return modeTab();
-  return sol ? guard(sol.view)
+  const target = ui.solanaProposal;
+  const proposalId = solOpenHere() && target?.gid === state.gid && !target.plain ? target.id : null;
+  return sol ? guard(sol.view, proposalId)
     : solError ? loadFail(solError, !importFailed)
     : (solLoad(), el("p", { class: "small" }, "Loading Solana…"));
 }

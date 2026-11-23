@@ -1,0 +1,169 @@
+// Reviewed Zcash Send with a disposable wallet and a proposal store that never writes.
+import assert from "node:assert/strict";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { browserOutput, launchTestBrowser } from "../../solspike/harness/browser-test.mjs";
+import { overviewFixture, settleOverview } from "../../solspike/harness/overview-redesign-fixture.mjs";
+
+process.chdir(fileURLToPath(new URL("../../", import.meta.url)));
+const baseline = process.env.ZIGS_ZEC_PROPOSAL_BASELINE === "1";
+const output = browserOutput(baseline ? "zec-proposal-before" : "zec-proposal-after");
+const browser = await launchTestBrowser();
+
+async function mount(page, theme) {
+  await page.evaluate(async theme => {
+    const { state, ui } = await import("/app-state.js");
+    const { signPins } = await import("/app-filter.js");
+    const { setDb, setMe } = await import("/app-groups.js");
+    const { setSecrets } = await import("/app-keystore.js");
+    const { setZ } = await import("/app-engine.js");
+    const { curChain } = await import("/app-chain.js");
+    const { openSend, openSendPage } = await import("/app-send.js");
+    const { draw } = await import("/app-loop.js");
+    state.g.version = 1;
+    delete signPins["version:" + state.gid];
+    const recipient = "utest1" + "r".repeat(180), amount = 25_000_000, fee = 10_000;
+    state.wallet.orchard_fvk = "synthetic-display-fixture";
+    state.seats[1].uid = "synthetic-verified-device";
+    setMe(state.seats[1].uid);
+    setSecrets({ [state.gid + ":1"]: { uid: state.seats[1].uid, checkedWallet: JSON.stringify(state.wallet) } });
+    Object.assign(curChain().bal, { spendable: 100_000_000, max_send: 99_990_000 });
+    setZ({
+      normalizeAddress: address => address, payeeAddress: address => address,
+      inspect: () => JSON.stringify({
+        txid: "ab".repeat(32), sighash: "synthetic-proposal", fee, standard_fee: fee,
+        expiry_height: 4528700, lines: [
+          { kind: "spend", value: amount + fee },
+          { kind: "output", pool: "Orchard", who: recipient, value: amount, memo_status: "empty" },
+        ],
+      }),
+      expiryState: () => JSON.stringify({ expired: false, seconds_left: 900 }),
+    });
+    openSendPage();
+    ui.pay = [{ k: 0, to: recipient, amt: "0.25", memo: "" }];
+    ui.note = "Example invoice";
+    const prepare = () => {
+      const prep = { gid: state.gid, payees: [{ to: recipient, amount }],
+        t: { amount, fee, change: 0, pczt: "synthetic-reviewed-payment" }, at: Date.now() };
+      ui.sendReview = { prep, note: "Example invoice", own: true };
+      draw();
+    };
+    const fixture = globalThis.zecOutcomeFixture = { calls: [], refusal: "unavailable", prepare,
+      prepareModal() {
+        openSend({ pay: ui.pay, note: "Example invoice" });
+        ui.tab = "overview";
+        fixture.refusal = "unavailable";
+        prepare();
+      },
+    };
+    const collection = {
+      doc: () => ({ id: "ab".repeat(10), set: async () => {
+        fixture.calls.push(fixture.refusal);
+        throw Object.assign(new Error("Synthetic proposal store unavailable"), { code: fixture.refusal });
+      } }),
+    };
+    setDb({ collection: () => collection });
+    document.documentElement.dataset.theme = theme;
+    prepare();
+  }, theme);
+}
+
+async function capture(page, name, width) {
+  await settleOverview(page);
+  await page.screenshot({ path: resolve(output, `${name}-${width}.png`), fullPage: true, animations: "disabled" });
+}
+
+async function chooseSection(page, tab) {
+  const menu = page.getByRole("button", { name: "Menu", exact: true });
+  if (await menu.isVisible()) await menu.click();
+  await page.locator(`#tab-${tab}`).click();
+}
+
+try {
+  for (const [width, height, theme] of [[1440, 900, "dark"], [390, 844, "light"], [320, 700, "light"]]) {
+    const context = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce" });
+    const page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.name));
+    await overviewFixture(context, page, { messaging: true });
+    await mount(page, theme);
+    const review = page.locator(".payment-review");
+    const propose = review.getByRole("button", { name: "Request approvals", exact: true });
+    await propose.waitFor();
+    await capture(page, "review", width);
+
+    await propose.press("Enter");
+    if (baseline) {
+      const error = review.locator("#send-error");
+      await error.waitFor();
+      assert.equal(await error.innerText(), "Synthetic proposal store unavailable");
+      assert.ok(await propose.isEnabled());
+    } else {
+      const notice = review.getByRole("heading", { name: "Proposal outcome unknown", exact: true });
+      await notice.waitFor();
+      assert.equal(await propose.count(), 0);
+      assert.ok(await notice.evaluate(node => node === document.activeElement));
+      assert.ok(await notice.evaluate(node => {
+        const box = node.getBoundingClientRect();
+        const chrome = document.querySelector(".wallet-context-header")?.getBoundingClientRect().bottom ?? 0;
+        return box.top >= Math.max(0, chrome) - 1 && box.bottom <= innerHeight + 1;
+      }), "the outcome heading is visible below the wallet header");
+      assert.ok(await review.getByText("Example invoice", { exact: true }).isVisible());
+    }
+    assert.equal(await page.evaluate(() => zecOutcomeFixture.calls.length), 1);
+    await page.screenshot({ path: resolve(output, `store-unavailable-viewport-${width}.png`), animations: "disabled" });
+    await capture(page, "store-unavailable", width);
+
+    if (!baseline) {
+      await page.evaluate(async () => { (await import("/app-state.js")).ui.chainFilter = "sol"; });
+      await review.getByRole("button", { name: "Open Approvals", exact: true }).press("Enter");
+      const approvals = page.locator("#panel-approvals");
+      await approvals.waitFor();
+      assert.ok(await approvals.evaluate(node => node === document.activeElement));
+      assert.equal(await page.evaluate(async () => (await import("/app-state.js")).ui.chainFilter), "sol");
+      await chooseSection(page, "activity");
+      await page.locator("#panel-activity").waitFor();
+      await chooseSection(page, "send");
+      await review.getByRole("heading", { name: "Proposal outcome unknown" }).waitFor();
+      await review.getByRole("button", { name: "Open Activity", exact: true }).press("Enter");
+      await page.locator("#panel-activity").waitFor();
+      assert.equal(await page.evaluate(async () => (await import("/app-state.js")).ui.chainFilter), "zec");
+      await chooseSection(page, "send");
+      await review.getByRole("button", { name: "Return to draft", exact: true }).press("Enter");
+      await page.getByRole("button", { name: "Review payment", exact: true }).waitFor();
+      assert.equal(await page.locator('input[id^="s-amt-"]').first().inputValue(), "0.25");
+      assert.equal(await page.locator('input[id^="s-to-"]').first().inputValue(), "utest1" + "r".repeat(180));
+      assert.equal(await page.evaluate(() => zecOutcomeFixture.calls.length), 1);
+
+      await page.evaluate(() => {
+        zecOutcomeFixture.refusal = "permission-denied";
+        zecOutcomeFixture.prepare();
+      });
+      await propose.press("Enter");
+      await review.getByText("Synthetic proposal store unavailable", { exact: true }).waitFor();
+      assert.ok(await propose.isEnabled(), "a definitive refusal keeps the ordinary review action");
+      assert.deepEqual(await page.evaluate(() => zecOutcomeFixture.calls), ["unavailable", "permission-denied"]);
+
+      await page.evaluate(() => zecOutcomeFixture.prepareModal());
+      const dialog = page.getByRole("dialog", { name: "Review the payment", exact: true });
+      await dialog.getByRole("button", { name: "Request approvals", exact: true }).press("Enter");
+      await dialog.getByRole("heading", { name: "Proposal outcome unknown", exact: true }).waitFor();
+      await dialog.getByRole("button", { name: "Open Approvals", exact: true }).press("Enter");
+      await dialog.waitFor({ state: "detached" });
+      await approvals.waitFor();
+      await page.evaluate(async () => {
+        (await import("/app-send.js")).openSendPage();
+        (await import("/app-loop.js")).draw();
+      });
+      await review.getByRole("heading", { name: "Proposal outcome unknown" }).waitFor();
+      assert.equal(await page.evaluate(() => zecOutcomeFixture.calls.length), 3);
+    }
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+  console.log(baseline ? "Captured the old proposal error with Request approvals still enabled."
+    : "Verified Zcash proposal outcome, history navigation and return to draft.");
+} finally {
+  await browser.close();
+}

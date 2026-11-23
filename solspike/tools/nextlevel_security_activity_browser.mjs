@@ -1,22 +1,16 @@
 // Production wallet pages, synthetic setup/recovery/history facts. No exports or submissions.
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { browserOutput, launchTestBrowser } from "../harness/browser-test.mjs";
 import { overviewFixture, settleOverview } from "../harness/overview-redesign-fixture.mjs";
 
 process.chdir(fileURLToPath(new URL("../../", import.meta.url)));
-const { chromium } = createRequire(new URL("../../web/package.json",
-   import.meta.url))("playwright");
-const out = resolve(process.env.ZIGS_SECURITY_ACTIVITY_OUTPUT ||
-   "/private/tmp/zigs-nextlevel-security-activity");
-mkdirSync(out, { recursive: true });
+const out = browserOutput("wallet-pages", process.env.ZIGS_SECURITY_ACTIVITY_OUTPUT);
 const checks = [], errors = [];
 const check = (pass, name) => { checks.push({ pass: !!pass, name }); assert.ok(pass, name); };
-const browser = await chromium.launch({ headless: true,
-  executablePath: process.env.CHROME_EXECUTABLE ||
-     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" });
+const browser = await launchTestBrowser();
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion:
    "reduce" });
 const page = await context.newPage(); page.setDefaultTimeout(10000);
@@ -42,8 +36,10 @@ async function security(kind = "mixed") {
     if (kind === "unknown") { facts.rosterKnown = false; facts.solScope = "pending";
       facts.signers.forEach((s) => { s.rosterUnknown = true; }); }
     if (kind === "missing") facts.signers[0].sol = file({ has: false, missing: true });
+    if (kind === "restore-record") facts.signers[0].sol = file({ saved: false, restored: true });
     if (kind === "concentrated") facts.signers.forEach((s) => { s.local = true;
       s.zec = file({ checked: true }); s.sol = file({ checked: true }); });
+    if (kind === "loss") facts.signers[1].label = facts.signers[0].label;
     if (kind === "long") facts.signers[0].label =
        "Everyday phone and shared expenses device with a long recognizable label";
     globalThis.__securityCalls = [];
@@ -67,6 +63,105 @@ async function security(kind = "mixed") {
     (await import("/app-loop.js")).draw();
   }, kind);
   await settleOverview(page);
+}
+
+async function deviceLossCheck() {
+  await security("loss");
+  const toggle = page.getByText("Check Zcash recovery after losing a device", { exact: true });
+  await toggle.focus();
+  await toggle.press("Enter");
+  const scenario = toggle.locator("..");
+  const result = scenario.getByRole("status");
+  const first = scenario.getByRole("checkbox", { name: "Device 1 · Phone", exact: true });
+  const second = scenario.getByRole("checkbox", { name: "Device 2 · Phone", exact: true });
+  check(await scenario.innerText().then(text => text.includes("assumes that every joined device")
+    && text.includes("Confirm access to those devices")), "Loss estimate explains its roster assumption");
+  check(await result.innerText().then(text => text.includes("could meet the approval rule")
+    && text.includes("3 joined devices remain") && text.includes("requires 2 approvals")
+    && !text.includes("null")),
+    "Loss estimate with no devices marked uses hypothetical language and the existing rule");
+  await result.getByRole("button", { name: "Review restore steps" }).click();
+  const restore = page.locator("#security-restore");
+  check(await restore.evaluate(details => details.open
+    && details.querySelector("summary") === document.activeElement), "Review opens and focuses the existing restore steps");
+  await restore.locator(":scope > summary").press("Enter");
+  await first.focus();
+  await first.press("Space");
+  check(await result.innerText().then(text => text.includes("could meet the approval rule")
+    && text.includes("2 joined devices remain")), "One unavailable device leaves a hypothetical threshold");
+  await second.focus();
+  await second.press("Space");
+  check(await result.innerText().then(text => text.includes("Too few devices")
+    && text.includes("1 joined device remains") && text.includes("requires 2 approvals")),
+    "Two distinct devices with the same label can be marked independently");
+  await result.getByRole("button", { name: "Review restore steps" }).press("Enter");
+  check(await restore.evaluate(details => details.open && details.querySelector("summary") === document.activeElement)
+    && await page.evaluate(() => globalThis.__securityCalls.length === 0),
+    "A device-loss shortfall opens the restore guidance before opening the file chooser");
+  const chooseFile = restore.getByRole("button", { name: "Choose recovery file" });
+  check(await chooseFile.evaluate(button => document.getElementById(button.getAttribute("aria-describedby"))
+    ?.textContent.includes("A supported unencrypted file can start restoring as soon as you select it.")),
+    "The chooser action describes when restoration can start");
+  await chooseFile.press("Enter");
+  check(await page.evaluate(() => JSON.stringify(globalThis.__securityCalls) === JSON.stringify([["restore"]])),
+    "The explicit file choice preserves the existing restore action");
+  await second.press("Space");
+  check(await result.innerText().then(text => text.includes("2 joined devices remain")),
+    "Clearing one unavailable device updates the estimate");
+}
+
+async function deviceLossRedraw() {
+  const navigate = (step) => page.evaluate(async (step) => {
+    delete globalThis.__messagingView;
+    const { state, ui } = await import("/app-state.js");
+    const { setLocked } = await import("/app-keystore.js");
+    ui.tab = step === "overview" ? "overview" : "recovery";
+    const group = state.groups[step === "other-wallet" ? 1 : 0];
+    state.g = step === "different-rule" ? { ...group, t: 3 } : group;
+    state.gid = state.g.id;
+    if (step === "lock" || step === "unlock") setLocked(step === "lock" ? { damaged: true } : null);
+    (await import("/app-loop.js")).draw();
+  }, step);
+  const scenario = page.locator("[data-device-loss-scenario]");
+  const toggle = scenario.locator("summary");
+  const choose = async (device) => {
+    const checkbox = scenario.getByRole("checkbox", { name: device, exact: true });
+    await checkbox.focus();
+    await checkbox.press("Space");
+    return checkbox;
+  };
+  const reset = () => scenario.evaluate(node => !node.open && !node.querySelector("input:checked"));
+  await navigate("security");
+  await toggle.press("Enter");
+  await choose("Device 1 · Phone");
+  const second = await choose("Device 2 · Laptop");
+  await navigate("security");
+  check(await scenario.evaluate(node => node.open && node.querySelectorAll("input:checked").length === 2)
+    && await second.evaluate(node => document.activeElement === node)
+    && await scenario.getByRole("status").innerText().then(text => text.includes("Too few devices")),
+    "A same-wallet Security redraw preserves open state, both selections, the result and focus");
+  await navigate("different-rule");
+  check(await reset(), "A different approval rule discards the loss scenario");
+  await navigate("security");
+  await toggle.press("Enter");
+  await choose("Device 1 · Phone");
+  await navigate("other-wallet");
+  check(await reset() && await scenario.evaluate(node => !node.contains(document.activeElement)),
+    "Another wallet’s Security starts with no inherited loss selections or focus");
+  await navigate("security");
+  check(await reset(), "Returning to the original wallet starts an empty loss scenario");
+  await toggle.press("Enter");
+  await choose("Device 1 · Phone");
+  await navigate("overview");
+  await navigate("security");
+  check(await reset(), "Leaving and returning to Security discards the loss scenario");
+  await toggle.press("Enter");
+  await choose("Device 1 · Phone");
+  await navigate("lock");
+  check(await page.getByRole("heading", { name: "Zigs is locked" }).isVisible()
+    && await scenario.count() === 0, "The lock screen removes the loss scenario");
+  await navigate("unlock");
+  check(await reset(), "Returning after a lock starts an empty loss scenario");
 }
 
 async function matrix(name, selector) {
@@ -104,6 +199,7 @@ async function activity(kind = "populated") {
     state.sessions = empty ? [] : [{ id: "display-payment",
       status: "collecting", pczt: "display-payment", by: 1, amount: 25000000, fee: 10000,
       createdAt: now - 5000, payees: [{ to: address, amount: 25000000, memo: "" }] }];
+    Object.assign(state, { sessionsLoaded: true, sessionsFailed: false, pending: false });
     const solRows = empty ? [] : [
       { id: "display-sol", t: now - 86400000, title: "Private payment", by: 1,
         amount: "0.001 SOL", sign: "out", word: "Signing", tone: "info" },
@@ -124,17 +220,23 @@ async function activity(kind = "populated") {
   await settleOverview(page);
 }
 
-async function setup(kind = "connect", seated = 1) {
-  await page.evaluate(async ({ kind, seated }) => {
+async function setup(kind = "connect", seated = 1, from = null) {
+  await page.evaluate(async ({ kind, seated, from }) => {
     const prepared = ["prepare", "backup"].includes(kind);
+    const basic = kind === "legacy";
     const { state, ui } = await import("/app-state.js");
     const { setZ } = await import("/app-engine.js");
     const { gkeys, setSecrets } = await import("/app-keystore.js");
     const { signPins } = await import("/app-filter.js");
     const { FLOW_FIXTURES } = await import("/dev/metal-orbs/flow-fixtures.js");
     const no = "12345 67890 12345 67890 12345 67890";
-    state.g.name = "Studio wallet"; state.g.version = 2; state.g.network = "testnet";
-    signPins["version:" + state.gid] = "2"; signPins["confirmednet:" + state.gid] = "testnet";
+    if (from) {
+      const id = (basic ? "ba" : from === "approvals" ? "bb" : "bc").repeat(10);
+      state.g = { ...state.g, id }; state.gid = id; state.groups = [state.g];
+    }
+    state.g.name = "Studio wallet"; state.g.version = basic ? 1 : 2; state.g.network = "testnet";
+    signPins["version:" + state.gid] = String(state.g.version);
+    signPins["confirmednet:" + state.gid] = "testnet";
     state.seats = Object.fromEntries([1, 2, 3].slice(0, kind === "connect" ? seated :
        3).map((id) => [id,
       { uid: "display-device-" + id, name: ["Phone", "Laptop", "Reserve device"][id - 1],
@@ -157,17 +259,81 @@ async function setup(kind = "connect", seated = 1) {
     (await import("/app-groups.js")).setMe("display-device-1");
     gkeys[state.gid] = btoa("x".repeat(32)).replace(/=+$/, "");
     setZ({ safetyNumber: () => no, normalizeAddress: (value) => value });
-    (await import("/app-guided-setup.js")).beginGuided(state.gid);
-    ui.tab = "overview"; state.sid = null;
-    const { guidedSetupView } = await import("/app-setup.js");
-    globalThis.__messagingView = () => guidedSetupView();
+    if (!basic) (await import("/app-guided-setup.js")).beginGuided(state.gid);
+    ui.tab = from || "overview"; state.sid = null;
+    if (from) delete globalThis.__messagingView;
+    else {
+      const { guidedSetupView } = await import("/app-setup.js");
+      globalThis.__messagingView = () => guidedSetupView();
+    }
     (await import("/app-loop.js")).draw();
-  }, { kind, seated });
+  }, { kind, seated, from });
   await settleOverview(page);
   if (kind === "backup" && await page.locator(".wallet-reveal").count()) {
     await page.getByRole("button", { name: "Continue to backup options", exact: true }).click();
     await page.locator(".setup-completion").waitFor();
   }
+}
+
+async function resumeSetupChecks() {
+  for (const [width, kind, from] of [[390, "legacy", "recovery"], [1440, "prepare", "approvals"],
+    [390, "prepare", "recovery"]]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+    await setup(kind, 3, from);
+    const resume = page.getByRole("button", { name: "Resume wallet setup", exact: true });
+    await resume.focus();
+    await resume.press("Enter");
+    const title = page.getByRole("heading", { level: 1, name: "Studio wallet", exact: true });
+    await title.waitFor();
+    await settleOverview(page);
+    check(await title.evaluate(node => node === document.activeElement && node.tabIndex === -1
+      && node.getBoundingClientRect().top > 4),
+      `Resume from ${from} focuses the wallet heading on ${kind} setup at ${width}px`);
+    if (kind === "legacy") {
+      check(await page.getByRole("navigation", { name: "Setup stages" }).isVisible(),
+        "Resume keeps the existing basic setup stages available");
+    } else {
+      const details = page.getByText("How wallet preparation works", { exact: true });
+      check(await page.getByRole("heading", { name: "Prepare your wallet" }).isVisible()
+        && await details.evaluate(summary => !summary.parentElement.open),
+        "Resume keeps the active Prepare stage and leaves its optional disclosure closed");
+    }
+  }
+}
+
+async function passkeyRecoveryFocusChecks() {
+  const setFixture = (damaged) => page.evaluate(async (damaged) => {
+    (await import("/app-keystore.js")).setLocked(damaged === null ? null : { damaged });
+    (await import("/app-loop.js")).draw();
+  }, damaged);
+  const opener = page.getByRole("button", { name: "Lost the passkey?", exact: true });
+  const confirmation = page.getByRole("region", { name: "Delete locked Zigs data?", exact: true });
+  const heading = confirmation.getByRole("heading", { name: "Delete locked Zigs data?", exact: true });
+  const keep = confirmation.getByRole("button", { name: "Keep locked data", exact: true });
+  const focused = locator => locator.evaluate(node => node === document.activeElement);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+    for (const damaged of [false, true]) {
+      await setFixture(damaged);
+      await opener.press("Enter");
+      await heading.waitFor();
+      const scenario = `${width}px ${damaged ? "damaged" : "locked"} vault`;
+      check(await focused(heading) && await heading.evaluate(node => node.getBoundingClientRect().top > 4),
+        `${scenario}: entering passkey recovery focuses the visible confirmation heading`);
+      await page.keyboard.press("Tab");
+      check(await focused(keep), `${scenario}: the first action from the heading keeps locked data`);
+      await page.keyboard.press("Enter");
+      await opener.waitFor();
+      check(await focused(opener) && await confirmation.count() === 0,
+        `${scenario}: Keep closes the confirmation and returns focus to the opener`);
+      await page.keyboard.press("Enter");
+      await heading.waitFor();
+      check(await focused(heading), `${scenario}: the focused opener can re-enter confirmation`);
+      await keep.press("Enter");
+      await opener.waitFor();
+    }
+  }
+  await setFixture(null);
 }
 
 async function activityChecks() {
@@ -221,6 +387,231 @@ async function activityChecks() {
      "yesterday"],
     ["Date unavailable", "unknown"], ["Awaiting a block", "pending"]]),
        "Date labels preserve unknown timestamps and separate mempool observations");
+}
+
+async function activityProposalReadChecks() {
+  const toolbar = page.locator(".activity-record-count");
+  const ledger = page.locator(".activity-ledger");
+  const records = ledger.locator(".row-item");
+  const setRead = async (mode) => {
+    await page.evaluate(async (mode) => {
+      const { state } = await import("/app-state.js");
+      Object.assign(state, { sessionsLoaded: mode !== "loading", sessionsFailed: mode === "failed",
+        pending: mode === "checking" });
+      (await import("/app-loop.js")).draw();
+    }, mode);
+    await settleOverview(page);
+  };
+  const choose = async (name) => {
+    const filter = page.getByRole("button", { name, exact: true });
+    await filter.press("Enter");
+    await page.waitForFunction((label) => [...document.querySelectorAll(".activity-filter-chip")]
+      .some(button => button.textContent === label && button.getAttribute("aria-pressed") === "true"), name);
+  };
+  await activity("empty");
+  for (const [mode, heading] of [["loading", "Reading Zcash payment proposals"],
+    ["checking", "Checking Zcash payment proposals"], ["failed", "Zcash payment proposals could not be read"]]) {
+    await setRead(mode);
+    check(await ledger.getByRole("heading", { name: heading, exact: true }).isVisible()
+      && await toolbar.innerText() === "History not fully read",
+      `A synced chain with a ${mode} proposal read does not claim empty Activity`);
+  }
+  await setRead("settled");
+  check(await ledger.getByRole("heading", { name: "Your activity starts here" }).isVisible()
+    && await toolbar.innerText() === "0 records", "Settled empty proposal history restores the normal empty state");
+
+  await activity(); await setRead("failed");
+  const failure = "Zcash payment proposals could not be read";
+  check(await records.count() === 5 && (await toolbar.innerText()).includes("history incomplete")
+    && (await ledger.innerText()).includes(failure), "Combined Activity keeps the retained rows and discloses the failed proposal read");
+  await choose("Zcash");
+  check(await records.count() === 3
+    && await ledger.locator('[data-key="pay-display-payment"]').count() === 1
+    && (await ledger.innerText()).includes("1.23456789") && (await ledger.innerText()).includes(failure),
+    "Zcash-only Activity retains the previously read proposal, exact receipt and read warning");
+  await choose("Solana");
+  check(await records.count() === 2 && await toolbar.innerText() === "2 records · Solana"
+    && !(await ledger.innerText()).includes(failure), "The Solana filter ignores a separate Zcash proposal failure");
+  await choose("All activity"); await setRead("settled");
+  check(await records.count() === 5 && await toolbar.innerText() === "5 records"
+    && !(await ledger.innerText()).includes(failure), "Completing the proposal read clears the warning and keeps existing records");
+  await setRead("failed");
+  await page.evaluate(async () => {
+    const { ui } = await import("/app-state.js");
+    ui.tab = "overview";
+    (await import("/app-loop.js")).draw();
+  });
+  const latest = page.locator(".recent-transactions");
+  check(await latest.locator(".row-item").count() === 1 && (await latest.innerText()).includes(failure),
+    "Overview keeps its latest known record and identifies the same failed proposal read");
+  await activity("empty");
+}
+
+async function activityReceiptReadChecks() {
+  const toolbar = page.locator(".activity-record-count"), ledger = page.locator(".activity-ledger");
+  const refreshing = "Refreshing Zcash activity";
+  const setRead = async (mode, tab = "activity") => {
+    await page.evaluate(async ({ mode, tab }) => {
+      const { curChain } = await import("/app-chain.js");
+      const { ui } = await import("/app-state.js");
+      const c = curChain();
+      c.syncing = mode === "refreshing" || mode === "first";
+      c.error = mode === "failed" ? "Synthetic sync unavailable" : null;
+      if (mode === "first") c.bal = null;
+      ui.tab = tab;
+      (await import("/app-loop.js")).draw();
+    }, { mode, tab });
+    await settleOverview(page);
+  };
+  const choose = async (name) => {
+    await page.getByRole("button", { name, exact: true }).press("Enter");
+    await settleOverview(page);
+  };
+  await activity("empty");
+  await setRead("first");
+  check(await ledger.getByRole("heading", { name: "Reading the chain", exact: true }).isVisible()
+    && await toolbar.innerText() === "History not fully read", "The first active Zcash sync has its own Activity state");
+
+  await activity("empty");
+  await setRead("refreshing");
+  check(await ledger.getByRole("heading", { name: refreshing, exact: true }).isVisible()
+    && await toolbar.innerText() === "History not fully read", "A cached empty Activity list identifies a refresh in progress");
+  await setRead("refreshing", "overview");
+  const recent = page.locator(".recent-transactions");
+  check((await recent.innerText()).includes(refreshing) && !(await recent.innerText()).includes("No recent transactions"),
+    "Overview waits for the Zcash refresh before claiming an empty history");
+  await setRead("settled");
+  check(await ledger.getByRole("heading", { name: "Your activity starts here", exact: true }).isVisible()
+    && await toolbar.innerText() === "0 records", "A finished refresh restores the checked empty state");
+
+  await activity();
+  await setRead("refreshing");
+  check(await ledger.locator(".row-item").count() === 5 && (await ledger.innerText()).includes(refreshing)
+    && (await toolbar.innerText()).includes("history incomplete"),
+    "Combined Activity keeps known rows and qualifies their count during a Zcash refresh");
+  await choose("Solana");
+  check(await ledger.locator(".row-item").count() === 2 && await toolbar.innerText() === "2 records · Solana"
+    && !(await ledger.innerText()).includes(refreshing), "Solana-only history ignores a separate active refresh");
+  await choose("Zcash");
+  await setRead("failed");
+  check(await ledger.locator(".row-item").count() === 3 && (await ledger.innerText()).includes("The sync failed")
+    && !(await ledger.innerText()).includes(refreshing), "A failed refresh keeps the Zcash rows and replaces its progress message");
+  await setRead("refreshing", "overview");
+  check(await recent.locator(".row-item").count() === 1 && (await recent.innerText()).includes(refreshing),
+    "Overview preserves the latest row while showing the refresh status");
+  await activity("empty");
+}
+
+async function activityReceiptFocusChecks() {
+  const txids = { original: "aa".repeat(32), newer: "cc".repeat(32), pending: "dd".repeat(32) };
+  const link = (txid) => page.locator('.activity-ledger a[href$="' + txid + '"]');
+  const focused = (locator) => locator.evaluate((node) => node === document.activeElement);
+  const visible = (locator) => locator.evaluate((node) => {
+    const box = node.getBoundingClientRect(), header = document.querySelector(".wallet-context-header");
+    return Math.min(box.bottom, innerHeight) - Math.max(box.top, header.getBoundingClientRect().bottom) >= 32;
+  });
+  const update = async (step) => {
+    const result = await page.evaluate(async ({ step, txids }) => {
+      const { state, ui } = await import("/app-state.js");
+      const { signPins } = await import("/app-filter.js");
+      const { curChain, setChain } = await import("/app-chain.js");
+      const { draw } = await import("/app-loop.js");
+      const c = curChain();
+      const receipt = (txid, height, confirmed = true) => ({ txid, height, confirmed, value: 10000000,
+        memos: [{ status: "text", text: "Fixture receipt" }] });
+      if (step === "initial") {
+        c.received = [receipt(txids.original, 4999998)];
+        c.mempool = { list: [{ txid: txids.pending, value: 10000000 }], at: Date.now() };
+        ui.chainFilter = "zec";
+      }
+      if (step === "near-fold") c.received.unshift(receipt("ee".repeat(32), 4999999));
+      if (step === "arrived") c.received.unshift(receipt(txids.newer, 4999999));
+      if (step === "mined") c.received.unshift(receipt(txids.pending, 5000000, false));
+      if (step === "removed") {
+        c.received = c.received.filter((row) => row.txid !== txids.pending);
+        c.mempool = null;
+      }
+      if (step === "older") c.received.push(...Array.from({ length: 7 }, (_, i) =>
+        receipt(("e" + i).repeat(32), 4999980 - i)));
+      if (step === "redraw") {
+        const activeKey = document.activeElement.dataset.key;
+        const scrollIntoView = Element.prototype.scrollIntoView;
+        let receiptScrolls = 0;
+        Element.prototype.scrollIntoView = function (options) {
+          if (this.dataset?.key === activeKey) receiptScrolls++;
+          return scrollIntoView.call(this, options);
+        };
+        try { draw(); return receiptScrolls; }
+        finally { Element.prototype.scrollIntoView = scrollIntoView; }
+      }
+      if (step !== "switch") { draw(); return null; }
+      const { g, gid } = state;
+      const next = state.groups.find((wallet) => wallet.id !== gid);
+      const versionKey = "version:" + next.id, networkKey = "confirmednet:" + next.id;
+      const version = signPins[versionKey], network = signPins[networkKey];
+      try {
+        state.g = next; state.gid = next.id;
+        signPins[versionKey] = "3"; signPins[networkKey] = "testnet";
+        setChain({ ...c, gid: next.id });
+        draw();
+        const shared = document.querySelector('.activity-ledger a[href$="' + txids.original + '"]');
+        return { receiptVisible: !!shared, focusOnAnyReceipt: !!document.activeElement.closest(".activity-ledger a") };
+      } finally {
+        state.g = g; state.gid = gid;
+        if (version === undefined) delete signPins[versionKey]; else signPins[versionKey] = version;
+        if (network === undefined) delete signPins[networkKey]; else signPins[networkKey] = network;
+        setChain(c); draw();
+      }
+    }, { step, txids });
+    await settleOverview(page);
+    return result;
+  };
+  for (const [width, height] of [[1440, 900], [390, 844], [320, 780]]) {
+    await page.setViewportSize({ width, height });
+    await activity("empty");
+    await update("initial");
+    if (width === 320) await update("near-fold");
+    await page.keyboard.press("Tab");
+    await link(txids.original).focus();
+    if (width === 320) {
+      await link(txids.original).evaluate((node) => scrollBy({
+        top: node.getBoundingClientRect().top - innerHeight + 40, behavior: "instant",
+      }));
+      await settleOverview(page);
+    }
+    check(await visible(link(txids.original)), `The original receipt starts in view at ${width}px`);
+    const scrollBefore = await page.evaluate(() => scrollY);
+    await update("arrived");
+    check(await focused(link(txids.original)) && await visible(link(txids.original)),
+      `A newer same-looking Zcash receipt keeps the selected transaction focused and visible at ${width}px`);
+    if (width === 320) check(await page.evaluate((before) => scrollY > before, scrollBefore),
+      "A focused receipt pushed below the 320px viewport is revealed by the redraw");
+    if (width === 1440) check(await page.evaluate((before) => scrollY === before, scrollBefore),
+      "A receipt that stays in the desktop viewport leaves scroll alone");
+    await link(txids.pending).focus();
+    await update("mined");
+    check(await focused(link(txids.pending)) && (await link(txids.pending).innerText()).includes("Confirming"),
+      `A mempool receipt keeps focus when its transaction enters a block at ${width}px`);
+    await update("removed");
+    check(await link(txids.pending).count() === 0 && !await page.evaluate(() => document.activeElement.matches(".activity-ledger a")),
+      `A disappeared receipt never transfers focus to another transaction at ${width}px`);
+  }
+  await update("older");
+  await link(txids.original).focus();
+  const viewed = link("e5".repeat(32));
+  await viewed.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+  await settleOverview(page);
+  check(!await visible(link(txids.original)) && await visible(viewed),
+    "Deliberate mobile scrolling shows another receipt while leaving the focused receipt out of view");
+  const receiptScrolls = await update("redraw");
+  check(receiptScrolls === 0 && await focused(link(txids.original))
+    && !await visible(link(txids.original)) && await visible(viewed),
+    "A redraw leaves the deliberately viewed receipt visible without requesting a scroll to the focused receipt");
+  await link(txids.original).focus();
+  const anotherWallet = await update("switch");
+  check(anotherWallet.receiptVisible && !anotherWallet.focusOnAnyReceipt,
+    "Even an identical transaction in another wallet does not inherit receipt focus");
+  await activity("empty");
 }
 
 async function setupChecks() {
@@ -314,6 +705,13 @@ try {
     await enlargedText("security", ".security-dashboard");
     check(await page.locator(".security-file-preview").count() === 6,
        "Each device exposes its existing per-chain recovery status");
+    check(await page.locator(".security-metrics").innerText().then((text) =>
+      text.includes("1 of 2 checked") && text.includes("1 save or restore recorded · file unchecked")
+      && text.includes("2 of 4 files reported checked") && !text.includes("saved in this browser")),
+    "The overview separates local checks, unchecked save records and other device reports");
+    check(await page.locator("#security-signer-1 summary").innerText().then((text) =>
+      text.includes("Checked in this browser") && text.includes("Save recorded · file unchecked")),
+    "The device preview distinguishes a file check from a recorded save");
     check(await page.locator(".security-signer").nth(1).innerText().then((text) => text.includes(
       "Reported checked")), "Remote reports keep their reported qualification");
     await page.locator(".security-primary").click();
@@ -327,6 +725,12 @@ try {
        true }).click();
     check(await page.evaluate(() => JSON.stringify(globalThis.__securityCalls.at(
       -1)) === JSON.stringify(["backup", 1, "zec"])), "Device backup retains its original handler");
+    await security("restore-record");
+    await page.locator("#security-signer-1 summary").press("Enter");
+    check(await page.getByText("Restore recorded · file unchecked", { exact: true }).count() === 2,
+      "A recorded restore remains distinct in both the preview and the expanded file details");
+    await deviceLossCheck();
+    await deviceLossRedraw();
     await security("unknown");
     check(await page.locator(".security-overview").innerText().then((text) => text.includes(
       "Status unavailable") && !text.includes("of 6 checked")),
@@ -341,12 +745,20 @@ try {
     check(await page.locator(".security-overview").innerText().then((text) => text.includes(
       "All 3 signing shares") && text.includes("Attention recommended")),
          "Completed file checks do not suppress browser concentration risk");
+    check(await page.locator(".security-metrics").innerText().then((text) =>
+      text.includes("6 of 6 checked") && text.includes("No unchecked saves or restores recorded")),
+      "Completed checks are not counted as unchecked save or restore records");
     await security("long"); await page.setViewportSize({ width: 320, height: 844 });
        await settleOverview(page);
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
        "Long device names fit at 320px");
     await activityChecks();
+    await activityProposalReadChecks();
+    await activityReceiptReadChecks();
+    await activityReceiptFocusChecks();
     await setupChecks();
+    await resumeSetupChecks();
+    await passkeyRecoveryFocusChecks();
     check(errors.length === 0, "No browser runtime errors");
     writeFileSync(resolve(out, "validation.json"), JSON.stringify({ checks, errors }, null, 2));
     console.log(`${checks.length} wallet-page checks passed. Screenshots: ${out}`);

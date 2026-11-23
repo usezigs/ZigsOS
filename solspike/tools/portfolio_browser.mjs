@@ -88,7 +88,7 @@ check(await page.locator(".overview-transactions .recent-transactions").isVisibl
 
 async function interactions() {
   const box = await plot.boundingBox();
-  await page.mouse.move(box.x + 8, box.y + 70);
+  await page.mouse.move(box.x + 8, box.y + box.height / 2);
   await page.waitForFunction(() => document.querySelector(".portfolio-chart-value")
     .textContent === "$23,299.51");
   check(await page.locator(".portfolio-chart").getAttribute("data-scrubbing") === "true",
@@ -370,7 +370,7 @@ async function componentStates() {
     slot.replaceChildren(component.element); component.mount();
     globalThis.__portfolioState = { component, props };
   });
-  const states = ["zero", "single", "empty", "partial", "loading", "error",
+  const states = ["zero", "single", "empty", "partial", "loading", "error", "recorded",
     "negative", "gap", "large"];
   for (const state of states) {
     await page.evaluate((state) => {
@@ -385,6 +385,10 @@ async function componentStates() {
       const updates = {
         single() { next.observations = props.observations.slice(-1); },
         partial() { current.missing = ["sol"]; },
+        recorded() {
+          Object.assign(current, { value: null, observation: null, missing: ["zec", "sol", "usdc"] });
+          next.failed = true;
+        },
         large() { current.value = 999_999_999_999.99; },
         zero() {
         current.value = 0;
@@ -411,6 +415,27 @@ async function componentStates() {
         getComputedStyle(node).display === "none"), state + ": no invented endpoint");
     if (state === "error") check(await page.locator(".portfolio-retry").isDisabled(),
       "retry backoff has a disabled control with a countdown");
+    if (state === "recorded") {
+      const expected = await page.evaluate(async () => {
+        const { portfolioDate } = await import("/portfolio-chart-content.js");
+        const { portfolioMoney } = await import("/portfolio-model.js");
+        const latest = globalThis.__portfolioState.props.observations.at(-1);
+        return { amount: portfolioMoney(latest.value), date: portfolioDate.format(latest.at) };
+      });
+      const title = page.locator(".portfolio-chart-title");
+      const date = page.locator(".portfolio-change-value");
+      check(await title.innerText() === "Last recorded portfolio value"
+        && await page.locator(".portfolio-chart-value").innerText() === expected.amount
+        && await date.isVisible() && await date.innerText() === expected.date
+        && (await page.locator(".portfolio-change-label").innerText()).includes("price update failed"),
+      "A missing current valuation labels the previous amount, shows its date and keeps the price failure visible");
+      await plot.press("Home"); await settleChart();
+      check(await title.innerText() === "Recorded portfolio value",
+        "Keyboard exploration labels the selected observation as recorded");
+      await plot.press("Escape"); await settleChart();
+      check(await title.innerText() === "Last recorded portfolio value" && await date.innerText() === expected.date,
+        "Escape restores the latest recorded valuation and its visible date");
+    }
     await page.locator(".overview-portfolio").screenshot({
       path: resolve(output, "state-" + state + ".png") });
   }
@@ -446,6 +471,54 @@ async function componentStates() {
   check(true, "reduced motion retains precise keyboard interaction");
 }
 await componentStates();
+
+async function retryPlacement() {
+  const retry = page.getByRole("button", { name: "Try again", exact: true });
+  const separateRetry = () => retry.evaluate(button => {
+    const chart = button.closest(".portfolio-chart");
+    const plot = chart.querySelector(".portfolio-chart-plot").getBoundingClientRect();
+    const date = chart.querySelector(".portfolio-chart-date").getBoundingClientRect();
+    const target = button.getBoundingClientRect();
+    return target.height >= 44 && target.width >= 44 && plot.top - target.bottom >= 6 && target.bottom <= date.top;
+  });
+  for (const [width, height] of [[1440, 900], [390, 844], [320, 780]]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => document.activeElement?.blur());
+    await page.evaluate(() => {
+      const { component, props } = globalThis.__portfolioState;
+      component.update({ ...props, failed: true,
+        current: { value: null, observation: null, missing: ["zec", "sol", "usdc"] } });
+    });
+    await plot.scrollIntoViewIfNeeded();
+    await settleChart();
+    check(await separateRetry(), width + ": retry does not cover the plot or observation date");
+
+    const area = await plot.boundingBox();
+    await page.mouse.move(area.x + area.width - 12, area.y + 16);
+    await page.waitForFunction(() => document.querySelector(".portfolio-chart").dataset.scrubbing === "true");
+    check(true, width + ": the plot’s right edge accepts pointer exploration with retry visible");
+    await plot.press("End");
+    await settleChart();
+    check(await separateRetry() && await page.locator(".portfolio-chart-date")
+      .evaluate(date => getComputedStyle(date).opacity === "1"),
+    width + ": the selected date is visible and clear of retry during keyboard exploration");
+    await plot.press("Escape");
+    await retry.focus(); await page.keyboard.press("Tab");
+    check(await plot.evaluate(node => node === document.activeElement),
+      width + ": Tab moves from retry into the plot");
+
+    await page.evaluate(() => {
+      const { component, props } = globalThis.__portfolioState;
+      component.update({ ...props, failed: true, observations: [],
+        current: { value: null, observation: null, missing: ["zec", "sol", "usdc"] } });
+    });
+    await settleChart();
+    check(await separateRetry() && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      width + ": empty history keeps a full-size retry target outside the plot without overflow");
+  }
+}
+await retryPlacement();
+
 check(errors.length === 0, "no browser exceptions: " + errors.join(", "));
 writeFileSync(resolve(output, "checks.json"),
   JSON.stringify({ checks, errors, priceRequests }, null, 2));

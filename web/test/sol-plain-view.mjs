@@ -36,9 +36,9 @@ const STAYS = "SOL and USDC stay at this wallet’s Solana address. A device lef
 // 9 words (net +6). The send form has its own budget (FORM_WORDS).
 const BUDGET = { start: 30, ready: 28, stopped: 20, running: 20, differs: 15, early: 10,
   stoppedAndDiffer: 10, forgedFee: 69, noFee: 164, away: 13 };
-// The words that the send form authors itself: the labels of its fields. The saved recipient
-// picker is the shared component of the Address book and has its own words.
+// The field labels have a separate budget from the network disclosure and the shared picker.
 const FORM_WORDS = 5;
+const SEND_DISCLOSURE_WORDS = 11;
 // The words that Set up sending adds to the ready card, for each state of a step. The words of the
 // checker and of the network are not counted: they are not copy.
 // refusal and poor: the summary line "The checker refused this." (4 words) stands in front of the
@@ -387,13 +387,20 @@ const readFrom = async (tab) => {
   assert.equal(text(one(tab, (n) => n.tag === "h3")), "Receive SOL or USDC",
     "the main card is dedicated to receiving");
   assert.ok(text(tab).includes(RECEIVE_ONLY), "the address says what it takes");
-  assert.ok(one(tab, (n) => n.className === "label" && text(n) === "Solana mainnet address"),
-    "and its label names the network");
+  const addressField = mark(tab, "address");
+  assert.equal(addressField.tag, "textarea", "the receive address is selectable");
+  assert.equal(addressField.attrs["aria-label"], "Solana Mainnet address", "its label names the network");
+  assert.ok(Object.hasOwn(addressField.attrs, "readonly"), "selecting the address cannot change it");
   const words = bodyWords(card(tab));
   assert.ok(words <= BUDGET.ready,
     `the ready card stays within ${BUDGET.ready} words, not ${words}`);
   assert.ok(nameStartsWithText(tab), "the name of a control starts with its visible text");
-  const formWords = wordsIn(formText(mark(tab, "send-form")).join(" "));
+  const form = mark(tab, "send-form");
+  const disclosure = one(form, n => n.attrs?.id === form.attrs["aria-describedby"]);
+  assert.match(text(disclosure), /^Solana Mainnet\. The recipient address and amount are public on chain\.$/);
+  const disclosureWords = wordsIn(text(disclosure));
+  assert.ok(disclosureWords <= SEND_DISCLOSURE_WORDS, "the network and visibility disclosure stays concise");
+  const formWords = wordsIn(formText(form).join(" ")) - disclosureWords;
   assert.ok(formWords <= FORM_WORDS,
     `the send form authors at most ${FORM_WORDS} words, not ${formWords}`);
   assert.equal(text(mark(tab, "address")), address, "the full address of the group key");

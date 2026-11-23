@@ -77,11 +77,13 @@ class PortfolioChart {
     const { dom, motion } = this;
     const content = portfolioHeaderContent(this.props, motion.target, this.selected);
     motion.desired = content.value;
+    dom.title.textContent = content.title;
     dom.date.textContent = content.date;
     dom.root.dataset.scrubbing = String(this.selected >= 0);
     dom.root.dataset.direction = content.direction;
     dom.value.setAttribute("aria-label", portfolioMoney(content.value));
-    dom.changeValue.textContent = content.change; dom.changeLabel.textContent = content.label;
+    dom.changeValue.textContent = content.recordedAt || content.change;
+    dom.changeLabel.textContent = content.label;
     if (this.props.failed) dom.changeLabel.textContent = this.props.priceError === "not_configured"
       ? "Market prices are not enabled" : "Value change · price update failed";
     dom.plot.setAttribute("aria-valuenow", String(this.selected < 0
@@ -105,7 +107,6 @@ class PortfolioChart {
   }
   fitValue() {
     if (!this.measure) return;
-    this.dom.root.style.setProperty("--portfolio-plot-y", this.dom.plot.offsetTop + "px");
     const value = this.dom.value, styles = getComputedStyle(value);
     const base = parseFloat(styles.getPropertyValue("--portfolio-balance-base")) || 46;
     const values = this.props.observations.map((p) => p.value);
@@ -168,7 +169,6 @@ class PortfolioChart {
     dom.emptyText.textContent = content.text;
     dom.retry.hidden = !props.failed || props.priceError === "not_configured";
     dom.root.dataset.priceError = props.priceError || "";
-    dom.title.textContent = content.partial ? "Partial portfolio value" : "Total portfolio value";
     dom.coverage.textContent = content.coverage;
     dom.coverageDetails.textContent = content.coverage;
     dom.coverage.hidden = true;

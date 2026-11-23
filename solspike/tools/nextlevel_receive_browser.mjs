@@ -68,7 +68,7 @@ try {
     for (const asset of ["zec", "sol"]) {
       const row = sheet().locator(".receive-asset").nth(asset === "zec" ? 0 : 1);
       const value = await row.locator("[data-receive-address]").textContent();
-      await row.getByRole("button", { name: "Copy address", exact: true }).click();
+      await row.getByRole("button", { name: `Copy ${asset.toUpperCase()} address`, exact: true }).click();
       check(await page.evaluate(value => globalThis.__copied === value, value),
         "Exact " + asset + " copy");
       await row.getByRole("button", { name: `Show ${asset.toUpperCase()} QR code`,
@@ -83,7 +83,7 @@ try {
     }
   }
   await page.evaluate(() => { globalThis.__copyFails = true; });
-  await sheet().getByRole("button", { name: "Copy address", exact: true }).first().click();
+  await sheet().getByRole("button", { name: "Copy ZEC address", exact: true }).click();
   check(await sheet().getByRole("button", { name: "Select and copy", exact: true }).isVisible(),
     "Copy fallback");
   for (const key of ["Tab", "Shift+Tab"]) for (let i = 0; i < 8; i++) {

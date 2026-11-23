@@ -174,6 +174,7 @@
 .guided-plan .setup-review-device-list .icon-object { width:min(100%,56px); height:auto; aspect-ratio:1; }
 
 /* Live setup: a compact roster and a working invitation/recovery document. */
+[data-key="wallet-entry-title"] { scroll-margin-block-start:6rem; }
 .zigs-openglass .main:has(.guided-setup) { padding:24px; }
 .guided-setup { width:100%; max-width:1200px; margin-inline:auto; gap:20px; }
 .guided-setup .guided-header { gap:16px; }
@@ -534,8 +535,6 @@
  .zigs-openglass .swap-page .swap-execution { margin-bottom:10px; padding:6px; }
  .zigs-openglass .swap-page .swap-execution label { padding:8px 10px; min-height:60px; }
  .zigs-openglass .swap-page .swap-pane { padding:6px 10px; }
- .zigs-openglass .swap-page .swap-switch-row { min-height:32px; flex-basis:32px; }
- .zigs-openglass .swap-page .swap-reverse { min-height:32px; padding:3px 10px; }
  .zigs-openglass .swap-page .swap-composer-footer { padding-top:6px; }
  .zigs-openglass .swap-page .swap-privacy-explainer { grid-template-rows:auto 38px 2px 144px minmax(min-content,1fr) 44px; gap:8px; }
  .zigs-openglass .swap-page .swap-privacy-description { font-size:12px; line-height:1.45; }
@@ -543,6 +542,8 @@
 }
 @media(min-width:1101px) and (min-height:680px) and (max-height:850px) {
  .zigs-openglass .main:has(.overview-page) { padding-block:12px; }
+ .zigs-openglass .swap-page .swap-switch-row { min-height:32px; flex-basis:32px; }
+ .zigs-openglass .swap-page .swap-reverse { min-height:32px; padding:3px 10px; }
  .zigs-openglass .main:has(.swap-page) .wallet-context-header { min-height:60px; padding:6px 12px; margin-bottom:0; }
  .zigs-openglass .main:has(.swap-page) .wallet-context-header .wallet-marble { width:44px!important; height:44px!important; }
  .zigs-openglass .swap-page .swap-heading { margin:0; gap:0 12px; }

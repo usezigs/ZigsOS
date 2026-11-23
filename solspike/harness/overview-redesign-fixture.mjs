@@ -8,9 +8,9 @@ const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
   ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp",
   ".wasm": "application/wasm", ".woff2": "font/woff2" };
 const solFixture = (
-  "\nexport function overviewFixtureSol(mode = 'synced', rows = []) "
+  "\nexport function overviewFixtureSol(mode = 'synced', rows = [], pending = []) "
   + "{\n  collections=[]; setupSummary=()=>({status:'ready'})"
-  + "; pendingCount=()=>0;\n  pendingRows=()=>[]; "
+  + "; pendingCount=()=>pending.length;\n  pendingRows=()=>pending; "
   + "loadingCount=()=>0; olderCount=()=>0; "
   + "activityRows=()=>rows;\n  activityWaits=()=>false;\n  "
   + "sol={ctl:{gid:state.gid,loaded:{},wait:0,sync:{\n    "
@@ -20,8 +20,9 @@ const solFixture = (
   + "}};\n}\n"
   + "export function overviewFixturePlain(enabled=true) {\n"
   + "if(!enabled){plainSol=null;ui.plainServed=false;return;}\n"
-  + "ui.plainServed=true; plainSol={ctl:{gid:state.gid,loaded:{solstart:true},"
+  + "ui.plainServed=true; plainSol={ctl:{gid:state.gid,loaded:{solstart:true,solsessions:true},"
   + "docs:{solstart:{}}},observe(){},close(){},setup:()=>({status:'ready'}),"
+  + "activity:()=>[],activityWaits:()=>false,"
   + "pending:()=>0,pendingRows:()=>[],read:()=>({at:Date.now(),error:'',rows:{"
   + "sol:{state:'ready',amount:'0',unit:'SOL',text:'0 SOL'},"
   + "usdc:{state:'ready',amount:'0',unit:'USDC',text:'0 USDC'}},fees:{},nonces:null})};\n}\n"
@@ -49,9 +50,9 @@ function fixtureLoop(content, messaging) {
       + "if (globalThis.__messagingView) return globalThis.__messagingView();");
 }
 
-export async function overviewFixture(context, page, { messaging = false } = {}) {
+export async function overviewFixture(context, page, { messaging = false, walletOriginOnly = false } = {}) {
   const web = resolve("web");
-  await context.route("**/*", async (route) => {
+  await context.route(walletOriginOnly ? OVERVIEW_ORIGIN + "/**" : "**/*", async (route) => {
     const url = new URL(route.request().url());
     if (url.origin !== OVERVIEW_ORIGIN) return route.abort();
     const relative = url.pathname === "/" ? "index.html" : url.pathname.slice(1);

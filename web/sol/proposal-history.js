@@ -1,6 +1,11 @@
 // Local presentation/subscription selection. Protocol validity and signing gates stay in their
 // existing controllers. Browsing old records must not remove the bounded subscription limit.
 export const HISTORY_PAGE_SIZE = 12;
+export function pageForProposal(sessions, id) {
+  const index = sessions.findIndex(session => session.id === id);
+  return index < 0 ? null : Math.floor(index / HISTORY_PAGE_SIZE);
+}
+
 export function proposalPage(sessions, requested = 0) {
   const pages = Math.max(1, Math.ceil(sessions.length / HISTORY_PAGE_SIZE));
   const page = Number.isSafeInteger(requested) ? Math.max(0, Math.min(requested, pages - 1)) : 0;

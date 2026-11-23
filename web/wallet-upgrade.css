@@ -20,11 +20,15 @@
   .overview-page .wallet-balance-filters .btn{min-height:32px;padding:4px 8px}
 }
 @media(forced-colors:active){
-  .wallet-balance-filters .btn[aria-pressed="true"]{outline:2px solid Highlight;outline-offset:-3px}
+  .overview-page .wallet-balance-filters .btn[aria-pressed="true"]{
+    background:ButtonFace!important;color:ButtonText;border-color:ButtonText;
+    outline:2px solid Highlight;outline-offset:-3px
+  }
 }
 .wallet-funding-assist{border-block:1px solid var(--line,#343434)}
 .wallet-funding-assist .receive-full-address{overflow-wrap:anywhere}
 .site-request{max-width:760px;display:grid;gap:20px}
+.connected-sites>h1{justify-self:start;max-inline-size:100%;overflow-wrap:anywhere}
 .site-origin{font-size:1.25rem;overflow-wrap:anywhere;font-weight:600}
 .site-account{padding:16px 0;border-bottom:1px solid var(--line,#343434);display:grid;gap:8px}
 .site-account code,.site-request code{overflow-wrap:anywhere;white-space:normal}

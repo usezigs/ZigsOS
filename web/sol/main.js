@@ -30,7 +30,7 @@ import { SESSIONS, filterSessions } from "./sessions.js";
 import { reactSessions } from "./signing.js";
 import { shieldedReceiveInfo, solDetailsView, solView } from "./view.js";
 import { sendComposer } from "./compose.js";
-import { proposalPage, proposalWatchIds } from "./proposal-history.js";
+import { pageForProposal, proposalPage, proposalWatchIds } from "./proposal-history.js";
 import { poolSwapRow, privateSwapInfo, privateSwapReady, proposePoolSwap } from "./swap-source.js";
 import { poolSwapOf } from "./swap.js";
 
@@ -297,9 +297,13 @@ export async function attach(host, { setupOnly = false } = {}) {
       autoSync(c);
       showSaved(c).catch((e) => host.log("saved Solana state not shown: " + (e.message ?? e)));
     },
-    view: () => {
+    view: (proposalId) => {
       c.viewed = true; // the Solana tab shows this wallet: autoSync may call Helius
       refresh(c);
+      if (proposalId) {
+        const page = pageForProposal(c.sessions, proposalId);
+        if (page !== null && page !== c.sessionPage) actions.historyPage(page);
+      }
       return solView(c, host.act, actions);
     },
     details: (surface) => {

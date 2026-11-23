@@ -1415,7 +1415,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
   const callouts = (n) => all(n, (x) => x.className === "callout bad").map(textOf);
   globalThis.document = {
     createElement: (tag) => new Rec(tag), createElementNS: (ns, tag) => new Rec(tag),
-    createTextNode: (text) => ({ text }),
+    createTextNode: (text) => ({ text }), getElementById: () => null,
   };
   try {
     assert.equal(textOf(t.statusChip(checkingSession)), "Checking", "the chip of that payment");
@@ -1873,6 +1873,20 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
       // Async steps draw the page later: they run with the page stub, the dialogs with the
       // recorder.
       const recorderDoc = globalThis.document;
+      const escapeLayer = () => {
+        const before = globalThis.document;
+        try {
+          globalThis.document = recorderDoc;
+          const [scrim] = t.layers();
+          assert.ok(scrim, "the active dialog renders its scrim");
+          globalThis.document = { ...realDocument, querySelector: selector =>
+            selector === "#app > .scrim" ? scrim : null };
+          const event = { key: "Escape", defaultPrevented: false,
+            preventDefault() { this.defaultPrevented = true; } };
+          for (const press of documentOn.keydown) press(event);
+          assert.equal(event.defaultPrevented, true, "the visible layer handles Escape");
+        } finally { globalThis.document = before; }
+      };
       const drawn = () => { globalThis.document = recorderDoc; return t.sendDialog(); };
       globalThis.document = realDocument;
       try {
@@ -1921,7 +1935,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
         await sleep(20);
         assert.match(t.sendBlocker(), /still builds the review of a payment/,
           "while the review builds, Send says so: a review, no proposal");
-        for (const press of documentOn.keydown) press({ key: "Escape" });
+        escapeLayer();
         release();
         await building;
         assert.equal(t.ui.sendReview, null, "the review of a closed Send does not open");
@@ -1958,10 +1972,13 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
         scrim.on.click({ detail: 1 });
         assert.deepEqual([t.ui.send, t.ui.sendReview], [false, null], "the scrim drops it");
         Object.assign(t.ui, { send: true, sendReview: { prep, note: "x" } });
-        for (const press of documentOn.keydown) press({ key: "Escape" });
+        escapeLayer();
         assert.deepEqual([t.ui.send, t.ui.sendReview], [false, null], "Escape drops it");
         Object.assign(t.ui, { create: true, createStep: 2, createDraft: { n: 3, t: 2 } });
-        for (const press of documentOn.keydown) press({ key: "Escape" });
+        const walletBeforeCreate = t.state.gid;
+        t.state.gid = null;
+        try { escapeLayer(); }
+        finally { t.state.gid = walletBeforeCreate; }
         assert.deepEqual([t.ui.create, t.ui.createStep, t.ui.createDraft], [false, 0, null],
           "Escape puts the create dialog back at its first step");
         Object.assign(t.ui, { send: true, pay: null, after: { pczt: "EXP1" } });
@@ -2482,7 +2499,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
       const tx = (sighash, txid) => ({ sighash, txid, tx_version: "V6", spends: [], lines: [],
         fee: 10000, standard_fee: 10000, expiry_height: 4503456 });
       // The approved transaction pays what the test proposals list: 5 to utest1x.
-      const pays5 = [{ kind: "output", who: "utest1x", value: 5, memo_status: "empty" }];
+      const pays5 = [{ kind: "output", pool: "Orchard", who: "utest1x", value: 5, memo_status: "empty" }];
       const decodes = { PA: { ...tx("aa", "tx-a"), lines: pays5 }, PB: tx("bb", "tx-b"),
         PC: tx("cc", "tx-c"), PD: tx("dd", "tx-d"), SA: { ...tx("aa", "tx-a"), lines: pays5 },
         PH: { ...tx("hh", "tx-h"), fee: 20000 },
@@ -3299,8 +3316,10 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
         assert.deepEqual([falseSent.head.startsWith("Transaction submittedA device sent it."),
           falseSent.text.includes("names the id tx-b")], [true, true],
         "a sent mark with a false id waits for its block, under the false id note");
-        assert.ok(falseSent.text.includes("RecipientsAmountsDevicesApproval rule"),
-          "the chain sees no device");
+        assert.ok(falseSent.text.includes("RecipientsNot verifiedAmountsNot verifiedDevicesApproval rule"),
+          "the sent ID mismatch leaves recipient visibility unverified");
+        assert.match(falseSent.text, /Privacy not verified/,
+          "the main privacy badge also leaves a different submitted ID unverified");
         at(4503453);
         // A sent payment in the same window may still land: it is not too late.
         const sentNear = look(lateSent());
@@ -3406,6 +3425,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
         await nonces(me, { hd5: ["n"] });
         await nonces(other, { hd5: ["n"] });
         t.state.commits = { [me]: {}, [other]: {} };
+        t.state.commitsLoaded = true;
         const full = look(open("hd5", "PA"));
         assert.match(full.head, /^Approval threshold reachedEnough devices approved\. Another /,
           "headline: t approvals are in");
@@ -3414,6 +3434,14 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
         assert.equal(full.step("Approvals").className, "step done");
         assert.deepEqual([full.chip, textOf(t.statusChip(open("hd5", "PA")))],
           ["Approved", "Approvals open"], "the drawer chip says Approved after t approvals");
+        t.state.commitsLoaded = false;
+        const unreadRefresh = look(open("hd5", "PA"));
+        assert.match(unreadRefresh.head, /^Approval count unavailable/);
+        assert.match(textOf(unreadRefresh.step("Approvals")), /Last checked: 2 approval records/);
+        assert.equal(unreadRefresh.chip, "Approvals open");
+        assert.deepEqual(unreadRefresh.buttons, full.buttons,
+          "unavailable records change the presentation without changing actions");
+        t.state.commitsLoaded = true;
         assert.equal(look({ ...okA, id: "hdk", signed: "" }).chip, "Signing",
           "the Approved chip is only for a payment that collects approvals");
         assert.ok(look({ ...okA, id: "hdk", signed: "" }).head.startsWith("Signing"),
@@ -3480,6 +3508,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
           await seedSec(t.state.gid, seat, { marks: marksW });
         }
         t.state.commits = { [me]: {} };
+        t.state.commitsLoaded = true;
         assert.match(look(open("hd5", "PA")).head, /^Your approval is needed/);
         // A device here that approved, while its part has not reached the list.
         await nonces(me, { hdf: ["n"] });
@@ -4043,7 +4072,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
       t.ui.release = null;
       await press("I checked, release");
       assert.equal(t.heldApprovals().includes("s7"), true, "one click releases nothing");
-      assert.deepEqual(labels7(), ["Release Send now", "Keep the hold"],
+      assert.deepEqual(labels7(), ["Keep the hold", "Release Send now"],
         "Keep the hold takes the place of the first button");
       await quiet(async () => { t.openSession("s7"); await sleep(150); });
       t.closeSession();
@@ -5237,8 +5266,9 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
       engine.createSpend = real;
       // M5: the drawer says what the signature step waits for.
       const enough = Object.fromEntries(t.seatIds().slice(0, t.state.g.t).map((i) => [i, {}]));
+      const commitsLoadedBefore = t.state.commitsLoaded;
       const drawn = (ss, shares) => {
-        Object.assign(t.state, { commits: enough, shares });
+        Object.assign(t.state, { commits: enough, commitsLoaded: true, shares });
         return textOf(t.sessionLayer(ss));
       };
       assert.match(drawn(open("w5", "PA"), {}),
@@ -5246,7 +5276,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
       const w5 = { ...open("w5", "PA"), package: "PK", signers: [me, other], status: "signing" };
       assert.match(drawn(w5, { [me]: {} }),
         /Signing · 1 of 2 shares\. Waiting for [^:,]+: each device signs while this wallet/);
-      Object.assign(t.state, { commits: {}, shares: {} });
+      Object.assign(t.state, { commits: {}, commitsLoaded: commitsLoadedBefore, shares: {} });
       // ── The approval of a payment to a ZNS name: this browser looks the name up again.
       const znsIds = [];
       const znsPay = (id, name, to = NAMED) => {
@@ -6907,6 +6937,7 @@ async function runAcctSync() {
   const nav = { querySelectorAll: () => [{}, lastItem] };
   globalThis.document = {
     activeElement: { dataset: { key: "send-ok" } },
+    querySelector: () => null,
     getElementById: (id) => ({ banner, "banner-text": bannerText, app: page,
       "wallet-menu": menuButton, "side-nav": nav })[id] ?? null,
     createElement: (tag) => new Rec(tag), createElementNS: (ns, tag) => new Rec(tag),
@@ -6966,7 +6997,7 @@ async function runAcctSync() {
       Object.assign(globalThis, { matchMedia: wide });
       document.activeElement = active;
     }
-    t.menuKey({ key: "Escape" });
+    t.menuKey({ key: "Escape", preventDefault() {} });
     assert.equal(t.ui.menu, false, "Escape closes the Menu");
     assert.deepEqual(t.wantFocus, { key: "menu", force: true }, "and the focus goes back to Menu");
     t.ui.menu = true;

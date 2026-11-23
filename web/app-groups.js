@@ -18,10 +18,10 @@ import {
 import { syncRooms } from "./app-messages.js";
 import { expired, noApproval } from "./app-payments.js";
 import { startAccount } from "./app-account.js";
-import { render } from "./app-loop.js";
+import { focusAfter, render } from "./app-loop.js";
 import { resetSolStart, sol, solWatch } from "./app-sol.js";
 import { confirmedNetwork } from "./app-dkg.js";
-import { dropReview } from "./app-send.js";
+import { closeReceive, dropReview } from "./app-send.js";
 import { watchGuidedReports } from "./app-guided-setup.js";
 import { watchTaddress } from "./app-taddress.js";
 import { relayWriteKey, signedRelayCommand } from "./relay-write-auth.js";
@@ -200,11 +200,53 @@ export function approvalsDone(ss) {
 export const toApprove = (gid) => (gid === state.gid ? state.sessions : inbox[gid] || []).filter((ss) => needsMyApproval(gid, ss));
 
 // `fail` runs when the subscription ends with an error: the page must not show old data as all.
-function sub(path, fn, fail) {
+function sub(path, fn, fail, current) {
   return sdb.collection(path).onSnapshot((snap) => {
+    if (current && !current()) return;
     const m = {}; for (const d of snap.docs) m[d.id] = d.data();
     fn(m); refilter();
-  }, (e) => { log("subscription error on " + path + ": " + e.code); fail?.(e); });
+  }, (e) => {
+    if (current && !current()) return;
+    log("subscription error on " + path + ": " + e.code); fail?.(e);
+  });
+}
+
+let seatRead = null;
+
+function stopSeatRead() {
+  const previous = seatRead;
+  seatRead = null;
+  previous?.stop?.();
+}
+
+function watchSeatRead(gid) {
+  const read = { stop: null };
+  seatRead = read;
+  const current = () => seatRead === read && state.gid === gid;
+  const failed = () => {
+    if (!current() || state.seatReadIssue?.status === "failed") return;
+    state.seatReadIssue = { gid, status: "failed" };
+    render();
+  };
+  try {
+    read.stop = sub("groups/" + gid + "/seats", (records) => {
+      raw.seats = records;
+      state.seatsLoaded = true;
+      const control = state.seatReadIssue && document.activeElement?.dataset;
+      state.seatReadIssue = null;
+      if (control?.seatReadFocus && control.seatReadTab === ui.tab) {
+        focusAfter(control.seatReadFocus, true, { from: control.key, tab: control.seatReadTab });
+      }
+    }, failed, current);
+  } catch { failed(); }
+}
+
+export function retrySeatRead(issue) {
+  if (issue?.status !== "failed" || issue !== state.seatReadIssue || issue.gid !== state.gid || !sdb) return;
+  state.seatReadIssue = { gid: issue.gid, status: "retrying" };
+  stopSeatRead();
+  watchSeatRead(issue.gid);
+  render();
 }
 
 let groupDoc = null;   // the group document of the open wallet, as the store shows it
@@ -221,6 +263,8 @@ export function learnNetwork() {
 }
 
 export function openGroup(gid) {
+  if (gid !== state.gid) closeReceive();
+  stopSeatRead();
   for (const u of unsubGroup) u(); unsubGroup = [];
   if (sdb) unsubGroup.push(watchGuidedReports(gid, sdb), watchTaddress(gid, sdb));
   groupDoc = null;
@@ -242,7 +286,7 @@ export function openGroup(gid) {
   dropChain();
   Object.assign(state, {
     gid, cid: null, contact: null, g: null, seats: {}, seatsLoaded: false, seatsSettled: false,
-    sessionsLoaded: false, sessionsFailed: false,
+    seatReadIssue: null, sessionsLoaded: false, sessionsFailed: false,
     dkg1: {}, dkg2: {},
     confirm: {}, abort: {}, done: {}, verify: {}, wallet: null, sessions: [], ignored: 0,
     pending: false, log: [],
@@ -259,7 +303,7 @@ export function openGroup(gid) {
     solWatch();
     refilter();
   }));
-  unsubGroup.push(sub(base + "/seats", (m) => { raw.seats = m; state.seatsLoaded = true; }));
+  watchSeatRead(gid);
   for (const name of ["dkg1", "dkg2", "confirm", "abort", "done", "verify"]) {
     unsubGroup.push(sub(base + "/" + name, (m) => { raw[name] = m; }));
   }

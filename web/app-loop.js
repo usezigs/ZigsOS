@@ -6,7 +6,7 @@ import { errorFeedback } from "./error-feedback.js";
 import { Z } from "./app-engine.js";
 import { chats, lockedVault } from "./app-keystore.js";
 import { curSession, keysDiffer, localSeats } from "./app-seats.js";
-import { ensureChain } from "./app-chain.js";
+import { ensureChain, netName } from "./app-chain.js";
 import { sessionParts, signedHold } from "./app-filter.js";
 import {
   closeSession, db, dbReady, learnNetwork, openGroup, toApprove, watched, watchOnly,
@@ -37,11 +37,14 @@ import {
 } from "./app-shell.js";
 import { recipientsView } from "./app-recipients.js";
 import { sessionLayer } from "./app-drawer.js";
-import { solPending, solReact } from "./app-sol.js";
+import { solanaReviewMode, solPending, solReact } from "./app-sol.js";
 import { publishTaddressKeys } from "./app-taddress.js";
 import { groupView, walletHeader, walletShown } from "./app-wallet.js";
 import { closeSetupQr, setupQrDialog } from "./app-setup.js";
-import { endSend, receiveDialog, sendDialog, sendWorkspace } from "./app-send.js";
+import {
+  closeReceive, endSend, focusReceiveCopy, keepBatchDiscardScoped, preserveReceiveScroll,
+  receiveDialog, sendDialog, sendWorkspace,
+} from "./app-send.js";
 import { closeNetworkPrivacy, hasNetworkPrivacy, networkPrivacyPanel } from "./app-network-privacy.js";
 import { presentPrivacyStatus } from "./network-privacy-popup.js";
 import { keepPortfolioView, presentPortfolio } from "./app-portfolio.js";
@@ -51,10 +54,11 @@ import { businessWorkspaceView, clearBusinessWorkspace } from "./app-business-wo
 import { isBusinessTab, planFeatureView } from "./app-plan-navigation.js";
 import { closePlanUpgrade, hasPlanUpgrade, planUpgradeDialog } from "./app-plan-upgrade.js";
 import { planState, plansFeatureEnabled } from "./app-plan-state.js";
-import { clearSharedWalletTools, isSharedWalletTab, sharedWalletToolsView } from "./app-shared-wallet-tools.js";
+import { clearSharedWalletTools, isSharedWalletTab, keepRequestReviewScoped, sharedWalletToolsView } from "./app-shared-wallet-tools.js";
 import { businessInvitationView } from "./app-business-invite.js";
-import { clearIntegratedWorkspace } from "./app-integrated-workspace.js";
+import { clearIntegratedWorkspace, integratedFeatureDescriptor } from "./app-integrated-workspace.js";
 import { recoveryFilesWorkspace } from "./app-recovery-files.js";
+import { preserveDeviceLossScenario } from "./app-security-dashboard.js";
 import { connectedSitesView, clearSiteAccess, siteRequestNotice } from "./app-connected-sites.js";
 
 // Each browser advances the steps it can do for its own seats. Steps that
@@ -125,7 +129,7 @@ function reactWatched() {
 
 let openLayer = "", tickTimer = null;
 export let opener = "", lastTrigger = "", wantFocus = null;   // focus bookkeeping, see draw()
-export function focusAfter(key, force) { wantFocus = key ? { key, force } : null; }
+export function focusAfter(key, force, options) { wantFocus = key ? { key, force, ...options } : null; }
 
 // Draws once per frame, however many changes arrive together. A hidden tab gets no frames, so a
 // timer backs it up and the tab title still shows the approvals.
@@ -175,10 +179,101 @@ function controlLabel(n) {
 const controlByKey = (root, key) =>
   [...root.querySelectorAll("[data-key]")].find((n) => n.dataset.key === key);
 
+function revealProposalTitle(title, panel) {
+  let opened = false;
+  for (let node = title.parentElement; node && node !== panel; node = node.parentElement) {
+    if (node.localName === "details" && !node.open) {
+      node.open = true;
+      opened = true;
+    }
+  }
+  return opened;
+}
+
+function scrollBelowWalletHeader(target) {
+  const header = document.querySelector(".wallet-context-header");
+  if (header) target.style.scrollMarginBlockStart = Math.max(80, header.offsetHeight + 24) + "px";
+  target.scrollIntoView({ block: "start", behavior: "instant" });
+}
+
+const SOLANA_PROPOSAL_KEY = "solana-proposal-";
+const SOLANA_UNAVAILABLE_ID = "solana-proposal-unavailable";
+const solanaReviewViews = new WeakMap();
+
+function solanaUnavailableNote(panel) {
+  const existing = panel.querySelector("#" + SOLANA_UNAVAILABLE_ID);
+  if (existing) return existing;
+  const note = el("p", { class: "callout small", role: "status", id: SOLANA_UNAVAILABLE_ID },
+    "This proposal is unavailable in this wallet’s Solana view.");
+  const describedBy = (panel.getAttribute("aria-describedby") || "").split(/\s+/).filter(Boolean);
+  if (!describedBy.includes(SOLANA_UNAVAILABLE_ID)) {
+    panel.setAttribute("aria-describedby", [...describedBy, SOLANA_UNAVAILABLE_ID].join(" "));
+  }
+  panel.prepend(note);
+  return note;
+}
+
+// A missing exact proposal belongs only to consecutive views of the selected Solana wallet.
+function preserveSolanaReview(previous, next) {
+  if (lockedVault || !state.gid || ui.tab !== "solana") return;
+  const panel = controlByKey(next, "panel-solana");
+  if (!panel) return;
+  const prior = solanaReviewViews.get(previous.querySelector("#panel-solana"));
+  const scope = JSON.stringify([state.gid, netName(state.g), solanaReviewMode()]);
+  const missing = !ui.solanaProposal && prior?.scope === scope && prior.missing
+    && !controlByKey(panel, prior.missing) ? prior.missing : null;
+  solanaReviewViews.set(panel, { scope, missing });
+  if (missing) solanaUnavailableNote(panel);
+}
+
+function unavailableProposal(panel, key) {
+  const review = solanaReviewViews.get(panel);
+  if (review) review.missing = key;
+  const note = solanaUnavailableNote(panel);
+  panel.focus({ preventScroll: true });
+  scrollBelowWalletHeader(note);
+}
+
+function focusSolanaProposal(view, target) {
+  if (!target || lockedVault || target.gid !== state.gid || target.plain !== (solanaReviewMode() === "plain")) return false;
+  const panel = controlByKey(view, "panel-solana");
+  if (!panel) return false;
+  const key = SOLANA_PROPOSAL_KEY + target.id;
+  const title = controlByKey(panel, key);
+  wantFocus = null;
+  if (title) {
+    // A proposal may have finished between opening it and rendering the list.
+    revealProposalTitle(title, panel);
+    title.focus({ preventScroll: true });
+    scrollBelowWalletHeader(title);
+  } else unavailableProposal(panel, key);
+  return true;
+}
+
+function recordFocusEdge(target) {
+  const key = target.dataset.key;
+  const receipt = key?.startsWith("zec-received:") && target.closest("#panel-activity .activity-ledger");
+  const publicExplorer = key?.startsWith("solana-explorer:")
+    && target.closest('#panel-solana [data-sol="proposals"]');
+  if (!receipt && !publicExplorer) return null;
+  const box = target.getBoundingClientRect(), viewport = window.visualViewport;
+  const header = document.querySelector(".wallet-context-header");
+  const top = Math.max(viewport?.offsetTop ?? 0, header?.getBoundingClientRect().bottom ?? 0);
+  const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
+  // A sliver at the viewport edge doesn't show the focused record.
+  const visible = Math.min(box.bottom, bottom) - Math.max(box.top, top);
+  if (box.height > 0 && visible >= (publicExplorer ? box.height - 1 : Math.min(box.height, 24))) return "visible";
+  return box.top < top ? "above" : "below";
+}
+
 function focusSnapshot(root) {
   const a = document.activeElement;
   if (!a || !root.contains(a) || !a.dataset.key) return null;
   const snap = { key: a.dataset.key, inLayer: !!a.closest(".dialog, .drawer") };
+  if (snap.key.startsWith(SOLANA_PROPOSAL_KEY))
+    snap.solanaScope = solanaReviewViews.get(a.closest("#panel-solana"))?.scope;
+  if (recordFocusEdge(a) === "visible" && (snap.key.startsWith("solana-explorer:")
+    || a.matches(":focus-visible"))) snap.recordInView = true;
   try {
     snap.sel = [a.selectionStart, a.selectionEnd, a.selectionDirection];
   } catch { /* not a text control */ }
@@ -187,21 +282,44 @@ function focusSnapshot(root) {
 
 // `wantFocus.force` wins over the old focus (a pick in the side list, the opener of a closed
 // layer).
-function focusKey(snap) {
+function takeFocus(snap) {
   const want = wantFocus; wantFocus = null;
-  return want && (want.force || !snap) ? want.key : snap && snap.key;
+  // An async handoff can require the initiating control and tab to still own focus.
+  if (want?.from && (snap?.key !== want.from || want.tab !== ui.tab)) return snap;
+  return want && (want.force || !snap) ? want : snap;
 }
 // A control of the open drawer that went away (a step that another device took) leaves the focus
 // in the drawer. A dialog keeps it where the page put it: its first field would scroll the dialog
 // and open a phone keyboard.
 export function restoreFocus(root, snap, layer) {
-  const key = focusKey(snap), n = key && controlByKey(root, key);
+  const { key, scroll, fallback, revealField } = takeFocus(snap) || {};
+  const solanaTitle = key?.startsWith(SOLANA_PROPOSAL_KEY);
+  const solanaPanel = solanaTitle && controlByKey(root, "panel-solana");
+  const sameSolanaView = snap?.solanaScope && solanaReviewViews.get(solanaPanel)?.scope === snap.solanaScope;
+  const current = key && (!solanaTitle || sameSolanaView) && controlByKey(root, key);
+  const n = current || (!layer && fallback && controlByKey(root, fallback));
   if (!n) {
     if (inDrawer(snap, layer)) focusLayer(layer);
+    else if (layer?.classList.contains("receive-unified") && key?.startsWith("receive-copy:")) {
+      focusReceiveCopy(layer, key.split(":", 2)[1]);
+    }
+    else if (!layer && solanaPanel && sameSolanaView) unavailableProposal(solanaPanel, key);
     return;
   }
+  // Keep the focused title reachable when another signer moves its record into Finished.
+  const moved = !layer && solanaTitle
+    && revealProposalTitle(n, n.closest("#panel-solana"));
   n.focus({ preventScroll: true });
-  if (snap && snap.key === key) restoreSelection(n, snap.sel);
+  if (revealField && layer) showField(n);
+  if (moved || scroll && !layer) scrollBelowWalletHeader(n);
+  if (!layer && !scroll && current && snap?.key === key && snap.recordInView) {
+    const edge = recordFocusEdge(n);
+    if (edge === "above" || edge === "below") n.scrollIntoView({
+      block: edge === "above" || key.startsWith("solana-explorer:") ? "center" : "nearest",
+      inline: "nearest", behavior: "instant",
+    });
+  }
+  if (current && snap?.key === key) restoreSelection(n, snap.sel);
 }
 
 const inDrawer = (snap, layer) => !!snap?.inLayer && !!layer?.classList.contains("drawer");
@@ -311,18 +429,24 @@ function placeWalletHeader(app, header) {
 const PANEL = '[data-key^="panel-"]';
 const PAGE_NAMES = { overview: "Overview", send: "Send", approvals: "Approvals", activity: "Activity",
   recipients: "Address book", swap: "Swap", messages: "Messages", members: "Devices",
-  recovery: "Security", settings: "Settings", solana: "Solana", "connected-sites": "Connected sites" };
+  recovery: "Security", settings: "Settings", solana: "Solana", "recovery-files": "Recovery",
+  "connected-sites": "Connected sites", "manual-batch": "Manual batch payments", requests: "Payment requests",
+  "business-invitation": "Business invitation" };
 export function pageTitle(view, pending) {
   const panel = view.matches(PANEL) ? view : view.querySelector(PANEL);
-  const name = PAGE_NAMES[panel?.dataset.key.slice("panel-".length)];
+  const route = panel?.dataset.key.slice("panel-".length);
+  const name = PAGE_NAMES[route] || integratedFeatureDescriptor(route)?.label
+    || (isBusinessTab(route) ? integratedFeatureDescriptor("feature-" + route)?.label : null);
   return (pending ? "(" + pending + ") " : "") + (name ? name + " · Zigs" : "Zigs");
 }
 
 export function draw() {
   const shell = document.querySelector(".shell"), app = document.getElementById("app");
   const snap = focusSnapshot(shell);
+  keepRequestReviewScoped();
+  keepBatchDiscardScoped();
   markRead();
-  renderSide();
+  const settleSide = renderSide();
   const pending = state.groups.reduce((n, g) => n + toApprove(g.id).length + solPending(g.id)
     + unreadIn(g.id), 0) + Object.keys(chats.list).reduce((n, cid) => n + unreadIn(cid), 0);
   const form = saveFormState(app);
@@ -332,12 +456,17 @@ export function draw() {
   if (siteNotice) view.prepend(siteNotice);
   document.title = pageTitle(view, pending);
   const header = selectedWalletHeader(app, view);
-  if (!globalThis.zigsPrivateSession && !top.length && keepPortfolioView(view)) {
-    placeWalletHeader(app, header); presentWalletMarble(document); return;
+  const keepOverview = !globalThis.zigsPrivateSession && !top.length && keepPortfolioView(view);
+  if (keepOverview || typingMessage(app, [view, ...top])) {
+    placeWalletHeader(app, header);
+    globalThis.zigsGlass?.flush();
+    settleSide();
+    presentWalletMarble(document);
+    return;
   }
-  if (typingMessage(app, [view, ...top])) {
-    placeWalletHeader(app, header); presentWalletMarble(document); return;
-  }
+  const sameLossScenario = preserveDeviceLossScenario(app, view);
+  preserveSolanaReview(app, view);
+  const restoreReceiveScroll = preserveReceiveScroll(app, top[1]);
   // The Swap preview keeps its input nodes across wallet-status redraws (and phone keyboards).
   const previousView = app.firstElementChild?.classList.contains("wallet-context-header")
     ? app.firstElementChild.nextElementSibling : app.firstElementChild;
@@ -346,6 +475,7 @@ export function draw() {
   else placeWalletHeader(app, header);
   // Commit the shared React presentation before measuring, restoring fields, or moving focus.
   globalThis.zigsGlass?.flush();
+  settleSide();
   presentPrivacyStatus(document);
   announceApprovalProgress(document);
   keyControls(shell);
@@ -356,7 +486,14 @@ export function draw() {
   const ss = curSession();
   if (ss && ss.status === "proving") tickTimer = setTimeout(render, 1000);
   restoreFormState(app, form);
-  if (entered) focusLayer(top[1]); else restoreFocus(shell, snap, top[1]);
+  restoreReceiveScroll?.();
+  const solanaProposal = ui.solanaProposal;
+  ui.solanaProposal = null;
+  if (entered) focusLayer(top[1]);
+  else if (top.length || !focusSolanaProposal(view, solanaProposal)) {
+    const focus = !sameLossScenario && snap?.key.startsWith("security-loss-") ? null : snap;
+    restoreFocus(shell, focus, top[1]);
+  }
   presentMotion({ view, layer: top[1], identity: { wallet: state.gid, panel: ui.tab,
     session: state.sid, chat: state.cid, contact: state.contact,
     surface: view.id || view.className } });
@@ -454,7 +591,8 @@ export function saveFormState(app) {
     }
     values[i.id] = i.value;
   }
-  const open = new Set([...app.querySelectorAll("details[open] > summary")].map(openKey));
+  const open = new Set([...app.querySelectorAll("details[open] > summary")]
+    .filter(summary => !Object.hasOwn(summary.parentElement.dataset, "deviceLossScenario")).map(openKey));
   const scroll = app.querySelector(".drawer-body")?.scrollTop || 0;
   return { values, open, logs: saveLogs(app), scroll, accountScope: messagingAccountScope() };
 }
@@ -518,7 +656,10 @@ function trackLayer(top) {
 // The control that opened a layer gets focus back when the layer closes.
 document.addEventListener("click", (ev) => {
   const n = ev.target.closest && ev.target.closest(FOCUSABLE);
-  if (n && n.dataset.key && !n.closest(".dialog, .drawer")) lastTrigger = n.dataset.key;
+  if (!n?.dataset.key || n.closest(".dialog, .drawer")) return;
+  // A hidden file input's scripted click must keep the visible chooser button as the opener.
+  if (n.type === "file" && n.hidden) return;
+  lastTrigger = n.dataset.key;
 }, true);
 
 export function layers() {
@@ -530,12 +671,17 @@ export function layers() {
   catch (e) { log("unreadable layer: " + (e && e.message ? e.message : e)); return []; }
 }
 
-// The second click of a double click on a button that moved can land on the scrim: it closes
-// nothing.
-const scrim = (close) => el("div", { class: "scrim", onclick: (ev) => {
-  if (ev?.detail > 1) return;
-  close(); render();
-} });
+// Pointer and keyboard dismissal use the callback of the layer that actually rendered.
+const layerDismiss = new WeakMap();
+const scrim = (close) => {
+  const dismiss = () => { close(); render(); };
+  const node = el("div", { class: "scrim", onclick: (ev) => {
+    // A double click on a button that moved can land on the scrim.
+    if (ev.detail <= 1) dismiss();
+  } });
+  layerDismiss.set(node, dismiss);
+  return node;
+};
 
 // The dialogs, in the order that they take the screen: [is shown, close, build]. `open` is true in
 // an open wallet that has its wallet document. A restore starts in the wallet list.
@@ -546,7 +692,7 @@ const DIALOGS = [
   [() => ui.restore, closeBackup, () => restoreDialog()],
   [(open) => ui.backup && (open || ui.backup.personal), closeBackup, () => backupDialog()],
   [(open) => ui.send && !ui.sendPage && open, endSend, () => sendDialog()],
-  [(open) => ui.receive && open, () => ui.receive = false, () => receiveDialog()],
+  [(open) => ui.receive && open, closeReceive, () => receiveDialog()],
   [() => ui.create && !state.gid, endCreate, () => createDialog()],
   [() => ui.contactAdd && !!personal, () => ui.contactAdd = false, () => contactDialog()],
   [(open) => ui.move && open, endCreate, () => createDialog(state.g)],
@@ -708,18 +854,10 @@ export function layerTab(ev) {
 }
 document.addEventListener("keydown", layerTab);
 document.addEventListener("keydown", (ev) => {
-  if (ev.key !== "Escape") return;
-  closeSetupQr();
-  if (hasPlanUpgrade()) { closePlanUpgrade(); render(); return; }
-  if (hasMessagingCostReview()) { closeMessagingCostReview(); render(); return; }
-  if (document.getElementById("network-privacy-panel")) { closeNetworkPrivacy(); render(); return; }
-  if (hasMessagingTutorial()) { closeMessagingTutorial(); render(); return; }
-  if (hasHowZigsWorks()) { closeHowZigsWorks(); render(); return; }
-  if (state.sid) closeSession();
-  else {
-    endSend(); endCreate(); ui.receive = false; ui.newChat = false;
-    ui.contactAdd = false;
-    closeBackup();
-  }
-  render();
+  if (ev.key !== "Escape" || ev.defaultPrevented || ev.isComposing || ev.repeat
+    || document.querySelector("dialog[open], :popover-open")) return;
+  const dismiss = layerDismiss.get(document.querySelector("#app > .scrim"));
+  if (!dismiss) return;
+  ev.preventDefault();
+  dismiss();
 });

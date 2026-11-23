@@ -8,9 +8,10 @@ import { signPairMatches, validId, validRoom } from "./chat.js";
 import {
   accountBackupName, backupPayload, KIND as PERSONAL_KIND, salvageBackup,
 } from "./personal.js";
-import { showBanner, state, ui } from "./app-state.js";
+import { clearBadBanner, log, showBanner, state, ui } from "./app-state.js";
 import { isObj, J, S } from "./app-kit.js";
 import { engineOffThread, Z } from "./app-engine.js";
+import { curNet, validNet } from "./app-chain.js";
 import { gkeys, mySeatSecrets, persist, putKey, putSec, sec, secrets } from "./app-keystore.js";
 import { fitState } from "./app-seats.js";
 import { isChatId } from "./app-links.js";
@@ -20,13 +21,14 @@ import { groupVersion, seatCheck } from "./app-dkg.js";
 import {
   changePersonal, personal, personalDamaged, personalEnv, restoreAccount,
 } from "./app-account.js";
-import { focusAfter, once, render } from "./app-loop.js";
+import { focusAfter, once, react, render } from "./app-loop.js";
 import { solReady, solRestore } from "./app-sol.js";
 import { heldApprovals } from "./app-payments.js";
 import { checkBackupPayload, checkSavedBackup } from "./backup-check.js";
 import { markBackupChecked, reportBackupSaved } from "./app-guided-setup.js";
 import { restoreBusinessAccess } from "./app-business-backup.js";
 import { BUSINESS_ACCESS_BACKUP_KIND } from "./business-store.js";
+import { errorFeedback } from "./error-feedback.js";
 
 const SOL_BACKUP_KIND = "zigs-sol-backup";
 
@@ -131,6 +133,17 @@ const ACCOUNT_BACKUP = {
   save: (pass) => saveAccountBackup(pass),
 };
 
+const BACKUP_SCOPE = "backup-wallet-scope";
+const zcashBackupNetwork = () => validNet(state.g?.network) ? "Zcash " + curNet().label : "Zcash";
+function solanaBackupNetwork(cluster) {
+  if (cluster === "devnet") return "Solana Devnet";
+  return ["mainnet", "mainnet-plain", "mainnet-private"].includes(cluster) ? "Solana Mainnet" : "Solana";
+}
+function walletBackupScope(gid, network) {
+  if (!gid || state.gid !== gid || state.g?.id !== gid) return null;
+  return el("p", { id: BACKUP_SCOPE, class: "small muted" }, state.g.name || "Selected wallet", " · ", network);
+}
+
 // The note under the passphrase fields. It is red when the second field is as long as a good first
 // one and still differs: that field is wrong. Before that, the note says what is still needed.
 export function passNote(pass, again) {
@@ -143,6 +156,8 @@ export function passNote(pass, again) {
 export function backupDialog() {
   if (ui.backup.check) return backupCheckDialog();
   const b = ui.backup, words = b.words ?? (b.personal ? ACCOUNT_BACKUP : seatBackup(b.seat));
+  const scope = words.scope ? walletBackupScope(words.scope.gid, solanaBackupNetwork(words.scope.cluster))
+    : b.personal ? null : walletBackupScope(state.gid, zcashBackupNetwork());
   const pass = el("input", {
     class: "input mono", id: "bk-pass", type: b.made ? "text" : "password", autocomplete: "off",
     spellcheck: "false", autocapitalize: "off", disabled: b.busy, "aria-describedby": "bk-hint",
@@ -181,6 +196,7 @@ export function backupDialog() {
   });
   const form = dialogForm({
     class: "dialog recovery-sheet", role: "dialog", "aria-modal": "true", "aria-labelledby": "backup-title",
+    "aria-describedby": scope ? BACKUP_SCOPE : null,
     oninput: update, onsubmit: submit,
   },
   el("div", { class: "card-head" },
@@ -189,6 +205,7 @@ export function backupDialog() {
     el("button", {
       class: "icon-btn", type: "button", "aria-label": "Close", onclick: closeBackup,
     }, icon("close"))),
+  scope,
   el("p", { class: "small" }, words.pass),
   el("p", { class: "small muted" }, "Recovery needs both the encrypted file and its passphrase. "
     + "The passphrase is not a seed phrase. " + (b.personal ? ""
@@ -233,17 +250,19 @@ const localSeatReady = (seat) => mySeatSecrets(state.gid).some(([i]) => i === se
 
 export function openBackupCheck(seat, chain = "zec") {
   try {
-    backupCheckExpected(state.gid, seat, chain);
-    ui.backup = { check: true, gid: state.gid, seat, chain, busy: false, file: null, error: "" };
+    const expected = backupCheckExpected(state.gid, seat, chain);
+    ui.backup = { check: true, gid: state.gid, seat, chain, busy: false, file: null, error: "",
+      cluster: chain === "sol" ? expected.cluster : null };
     render();
   } catch (e) { showBanner("bad", e.message); }
 }
 
 function backupCheckDialog() {
   const b = ui.backup;
+  const scope = walletBackupScope(b.gid, b.chain === "sol" ? solanaBackupNetwork(b.cluster) : zcashBackupNetwork());
   const pass = el("input", { class: "input mono", id: "bc-pass", type: "password",
     autocomplete: "off", autocapitalize: "off", spellcheck: "false", disabled: b.busy,
-    "aria-describedby": "bc-help" });
+    "data-key": "bc-pass", "aria-describedby": b.error ? "bc-help bc-error" : "bc-help" });
   const file = el("input", { class: "input", id: "bc-file", type: "file",
     accept: ".zigsbackup,.json,application/json", disabled: b.busy, hidden: true,
     onchange: (ev) => {
@@ -254,7 +273,8 @@ function backupCheckDialog() {
   const picker = el("div", { class: "field recovery-file-picker" },
     el("span", {}, "Saved recovery file"), file,
     el("button", { class: "btn", type: "button", disabled: b.busy,
-      "data-key": "bc-choose-file", "aria-describedby": "bc-file-name",
+      "data-key": "bc-choose-file", "data-first-focus": "",
+      "aria-describedby": b.error ? "bc-file-name bc-error" : "bc-file-name",
       onclick: () => file.click() }, b.file ? "Choose another file" : "Choose recovery file"),
     el("p", { id: "bc-file-name", class: "small muted recovery-file-name" },
       b.file ? b.file.name || "Selected recovery file" : "No file selected"));
@@ -273,20 +293,27 @@ function backupCheckDialog() {
       if (ui.backup === b) ui.backup = null;
       showBanner("ok", (b.chain === "sol" ? "SOL" : "ZEC")
         + " recovery file reopened and checked on this device. No key shares were changed.");
-    } catch (e) { b.error = e.message || "The recovery file could not be checked."; }
+    } catch (e) {
+      if (ui.backup === b) {
+        b.error = e?.message || "The recovery file could not be checked.";
+        const target = e?.checkInput === "file" ? "bc-choose-file" : e?.checkInput === "passphrase" ? "bc-pass" : "bc-error";
+        focusAfter(target, true, { revealField: true });
+      }
+    }
     finally { b.busy = false; render(); }
   };
   return dialogForm({ class: "dialog recovery-sheet", role: "dialog", "aria-modal": "true",
-    "aria-labelledby": "backup-title", onsubmit: submit },
+    "aria-labelledby": "backup-title", "aria-describedby": scope ? BACKUP_SCOPE + " bc-help" : "bc-help", onsubmit: submit },
   el("div", { class: "card-head" }, el("h2", { id: "backup-title" },
     "Check saved " + (b.chain === "sol" ? "SOL" : "ZEC") + " file"),
   el("button", { class: "icon-btn", type: "button", "aria-label": "Close", disabled: b.busy,
     onclick: closeBackup }, icon("close"))),
+  scope,
   el("p", { class: "small", id: "bc-help" }, "Choose the encrypted file you saved for device "
     + b.seat + " of this wallet, then enter its separate passphrase. This check opens it without restoring or changing any key shares. File contents, filenames and passphrases are never sent to the other devices."),
   picker,
   el("label", { class: "field" }, el("span", {}, "Passphrase"), pass),
-  b.error ? el("p", { class: "callout bad", role: "alert" }, b.error) : null,
+  b.error ? el("p", { class: "callout bad", role: "alert", id: "bc-error", "data-key": "bc-error", tabindex: "-1" }, b.error) : null,
   el("div", { class: "dialog-actions" },
     el("button", { class: "btn", type: "button", disabled: b.busy, onclick: closeBackup }, "Cancel"),
     el("button", { class: "btn primary", type: "submit", disabled: b.busy || !Z },
@@ -297,26 +324,43 @@ export function restoreDialog() {
   const r = ui.restore;
   const pass = el("input", {
     class: "input mono", id: "rs-pass", type: "password", autocomplete: "off",
-    spellcheck: "false", autocapitalize: "off", disabled: r.busy,
-    "aria-describedby": "restore-file-help",
+    spellcheck: "false", autocapitalize: "off", disabled: r.busy, "data-key": "rs-pass",
+    "aria-describedby": r.error ? "restore-file-help restore-error" : "restore-file-help",
   });
-  const submit = act(async () => {
+  const submit = async (ev) => {
+    ev.preventDefault();
+    if (r.busy || ui.restore !== r) return;
     const p = pass.value;
-    if (!p) throw new Error("Enter the passphrase of this backup.");
-    r.busy = true; render();
     try {
+      if (!p) throw new Error("Enter the passphrase of this backup.");
+      r.busy = true;
+      r.error = "";
+      pass.value = "";
+      render();
       const plain = await engineOffThread("backupOpen", p, r.text);
       await applyBackup(parseBackup(plain), true);
       ui.restore = null;
-    } finally { r.busy = false; }
-  });
+      clearBadBanner();
+    } catch (e) {
+      const { message, detail } = errorFeedback(e);
+      if (detail) log(detail);
+      if (ui.restore === r) {
+        r.error = message;
+        focusAfter("rs-pass", true);
+      }
+    } finally {
+      r.busy = false;
+      render();
+      react();
+    }
+  };
   return dialogForm({
     class: "dialog recovery-sheet", role: "dialog", "aria-modal": "true", "aria-labelledby": "restore-title",
     onsubmit: submit,
   },
   el("div", { class: "card-head" },
     el("div", { class: "recovery-dialog-heading" }, sculptedIcon("key"),
-      el("h2", { id: "restore-title" }, "Restore a backup")),
+      el("h2", { id: "restore-title", tabindex: "-1", "data-key": "restore-title", "data-first-focus": "" }, "Restore a backup")),
     el("button", {
       class: "icon-btn", type: "button", "aria-label": "Close", onclick: closeBackup,
     }, icon("close"))),
@@ -327,6 +371,7 @@ export function restoreDialog() {
       + "Restoring a share does not add another independent device."),
   el("label", { class: "field" }, el("span", {}, "Passphrase"), pass,
     el("span", { class: "hint" }, "Use the passphrase you saved separately from this file.")),
+  r.error ? el("p", { class: "callout bad", id: "restore-error", role: "alert" }, r.error) : null,
   el("div", { class: "dialog-actions" },
     el("button", {
       class: "btn", type: "button", disabled: r.busy, onclick: closeBackup,

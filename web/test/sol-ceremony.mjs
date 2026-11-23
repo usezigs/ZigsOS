@@ -245,7 +245,7 @@ function pageText() {
     globalThis.document = real;
   }
 }
-const NETWORK_NOTE = /The store shows another network than the first this browser saw/;
+const NETWORK_NOTE = /The wallet record does not match the network recorded in this browser/;
 
 // ── Only a testnet wallet gets the tab, and a start document of another loads nothing ──
 // The ids of the sections that the open wallet offers. A wallet with a wallet document must also
@@ -352,6 +352,8 @@ function tabIds() {
   assert.equal(t.state.groups[0].network, "mainnet", "also in the list");
   t.state.groups = list;
   assert.match(pageText(), NETWORK_NOTE, "the page says that the store shows another network");
+  assert.match(pageText(), /Zcash Mainnet, the network confirmed by this wallet’s devices/,
+    "the warning identifies the confirmed network that replaced the first observation");
   assert.equal(t.solOn(), false, "a mainnet wallet flipped before the first load is off");
   assert.ok(!tabIds().includes("solana"), "and gets no tab");
   assert.equal(rig.live(`groups/${late}/sol`), 0, "and opens no Solana watch");
@@ -512,6 +514,8 @@ function tabIds() {
   await sleep(100);
   assert.deepEqual([t.state.g.network, t.state.g.networkMoved], ["mainnet", true]);
   assert.match(pageText(), NETWORK_NOTE, "the page of a flipped version 2 wallet says so");
+  assert.match(pageText(), /Zcash Mainnet, the first network this browser recorded/,
+    "the warning identifies the first observation when no confirmed network is available");
   assert.equal(t.solOn(), false, "a flipped version 2 wallet is off");
   assert.ok(!tabIds().includes("solana"), "a flipped version 2 wallet gets no tab");
   // A version 2 wallet on testnet that nobody changed: the version alone keeps it off.

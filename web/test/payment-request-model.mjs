@@ -10,12 +10,22 @@ assert.throws(() => decodePaymentRequest("bad"));
 assert.throws(() => encodePaymentRequest({ ...request, route: "sol-public" }));
 assert.throws(() => encodePaymentRequest({ ...request, amountAtomic: "999999999999999999999" }));
 const received = [{ confirmed: true, value: 10000000, txid: "synthetic-settlement", memos: [{ status: "text", text: request.memo }] }];
+const pending = { ...received[0], confirmed: false, txid: "synthetic-pending" };
 assert.equal(paymentRequestStatus(request, received).status, "unknown");
 assert.equal(paymentRequestStatus(request, received, { current: true }).status, "paid");
-assert.equal(paymentRequestStatus(request, [{ ...received[0], confirmed: false }], { current: true }).status, "unpaid");
+assert.deepEqual(paymentRequestStatus(request, [pending], { current: true }),
+  { status: "unpaid", message: "Matching payment is confirming." });
+assert.equal(paymentRequestStatus(request, [pending]).status, "unknown");
+assert.deepEqual(paymentRequestStatus(request, [pending, ...received], { current: true }),
+  paymentRequestStatus(request, received, { current: true }), "A confirmed receipt takes precedence over a confirming match");
+for (const other of [{ ...pending, value: 9999999 }, { ...pending, memos: [] },
+  { ...pending, memos: [{ status: "text", text: "Different request" }] }, { ...pending, confirmed: undefined }]) {
+  assert.deepEqual(paymentRequestStatus(request, [other], { current: true }),
+    paymentRequestStatus(request, [], { current: true }), "A different or incomplete receipt cannot establish a confirming match");
+}
 assert.equal(paymentRequestStatus(request, [{ ...received[0], value: 20000000 }], { current: true }).status, "unpaid");
 assert.equal(paymentRequestStatus(request, [{ ...received[0], memos: [] }], { current: true }).status, "unpaid");
 assert.equal(paymentRequestStatus(request, [...received, ...received], { current: true }).duplicatePayments, true);
 assert.equal(await requestProposalId(request, "cd".repeat(10)), await requestProposalId(request, "cd".repeat(10)));
 assert.notEqual(await requestProposalId(request, "cd".repeat(10)), await requestProposalId(request, "ef".repeat(10)));
-console.log("payment requests: link/QR payload, read-only opening, confirmed matching, and stable proposal references pass");
+console.log("payment requests: link/QR payload, read-only opening, confirming and confirmed matches, and stable proposal references pass");

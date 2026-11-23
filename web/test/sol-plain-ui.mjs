@@ -787,7 +787,8 @@ step("Create nonce and Enable USDC are disabled with a one-line reason");
   assert.ok(!text(mark(tab, "proposals")).includes(RECIPIENT), "no recipient in any row");
   const odd = view({ host: none, sessions: [{ ...fake("n0", "collecting"),
     intent: hex(createNonceIntent(0, "00".repeat(32))) }] });
-  assert.equal(mark(odd, "proposals"), undefined, "a session that is no send has no row");
+  assert.equal(mark(odd, "proposal-n0"), undefined, "a session that is no send has no row");
+  assert.equal(text(mark(odd, "send-list-read")), "No checked public Solana sends.");
 }
 step("a row has a chip for each state, a link for a sent send and the unconfirmed state");
 

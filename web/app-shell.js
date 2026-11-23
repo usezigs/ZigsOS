@@ -25,6 +25,7 @@ import {
 } from "./app-sol.js";
 import { personal, personalError, personalPending } from "./app-account.js";
 import { restore } from "./app-backups.js";
+import { RECOVERY_FILE_TIMING } from "./app-recovery-files.js";
 import { personalCard } from "./app-account-view.js";
 import { messagingWorkspace } from "./app-messaging-workspace.js";
 import { helpView } from "./app-help.js";
@@ -72,13 +73,18 @@ const PASSKEY_REQUIRED = "Protect this browser with a passkey, or choose Skip fo
 export function renderSide() {
   if (!globalThis.zigsPrivateSession) warmBusinessProfile();
   const nav = document.getElementById("side-nav");
+  const privateSession = globalThis.zigsPrivateSession, setupOnly = mainnetSetup();
+  const previousRoute = nav.dataset.sectionScope;
+  const previousGroups = new Map([...nav.querySelectorAll(".live-nav-group")].map(group => [
+    group.getAttribute("aria-label"), { open: group.open, scroll: group.querySelector(".side-section-items").scrollTop },
+  ]));
   const pending = state.groups.reduce((n, g) => n + toApprove(g.id).length + solPending(g.id), 0);
   const sections = [
     ["overview", "Overview"],
     ["send", "Send"],
     ["manual-batch", "Manual batch"], ["requests", "Requests"],
     ["swap", "Swap"],
-    ["approvals", "Approvals", countBadge(pending, "to approve across wallets", "attn")],
+    ["approvals", "Approvals", countBadge(pending, "known requests to approve", "attn")],
     ["activity", "Activity"], ["recipients", "Address book"],
     ["chats", "Messages", newBadge(state.groups.reduce((n, g) => n + unreadIn(g.id), 0)
       + Object.keys(chats.list).reduce((n, cid) => n + unreadIn(cid), 0))],
@@ -89,23 +95,52 @@ export function renderSide() {
     : state.cid || state.contact != null || ui.tab === "messages" ? "chats"
     : ui.tab === "members" ? "recovery"
     : ui.tab === "solana" ? "overview" : ui.tab;
+  nav.dataset.sectionScope = (privateSession ? "private:" : setupOnly ? "setup:" : "wallet:")
+    + (privateSession ? ui.tab : selected);
+  const sameSection = previousRoute === nav.dataset.sectionScope;
   nav.replaceChildren(
     el("span", { class: "sidebar-active-marker", "aria-hidden": "true", hidden: true }),
-    ...(globalThis.zigsPrivateSession ? sectionNav([
+    ...(privateSession ? sectionNav([
       ["overview","Overview"],["send","Send"],["approvals","Approvals"],["activity","Activity"],
-      ...(globalThis.zigsPrivateSession.solana ? [["solana","Private Solana"]] : []),
+      ...(privateSession.solana ? [["solana","Private Solana"]] : []),
       ["recovery","Security"],
-    ],ui.tab) : mainnetSetup() ? [] : [sectionGroup("wallet", "Wallet", sections.map(([key]) => key), sections, selected), ...businessNavigation()]),
+    ],ui.tab) : setupOnly ? [] : [sectionGroup("wallet", "Wallet", sections.map(([key]) => key), sections, selected), ...businessNavigation()]),
     el("div", { class: "side-head" }, el("span", { class: "label" }, "Wallets"),
       globalThis.zigsPrivateSession ? null : el("button", { class: "icon-btn", type: "button", title: "New wallet", "aria-label": "New wallet", onclick: () => { ui.tab = "overview"; newWallet(); } }, sidebarIcon("plus"))),
     ...testWalletEntry("sidebar"),
     ...(state.groups.length ? state.groups.map((g) => guard(sideItem, g))
       : [el("p", { class: "side-empty" }, sideEmpty())]));
+  // Background redraws preserve disclosures and their scroll positions. Navigating to a
+  // different section still reveals the new active group so its selected item is visible.
+  if (sameSection) {
+    for (const group of nav.querySelectorAll(".live-nav-group")) {
+      const previous = previousGroups.get(group.getAttribute("aria-label"));
+      if (!previous) continue;
+      group.open = previous.open;
+    }
+  }
   // Any pick in the list closes the phone menu; the button's own action runs first.
   nav.onclick = (ev) => { if (ev.target.closest("button")) ui.menu = false; };
   document.querySelector(".side").classList.toggle("menu-open", !!ui.menu);
   document.getElementById("wallet-menu").setAttribute("aria-expanded", ui.menu ? "true" : "false");
   lockPage(!!ui.menu && phone());
+  return () => {
+    // OpenGlass mounts the wallet route buttons after the sidebar markup is prepared.
+    if (sameSection) {
+      for (const group of nav.querySelectorAll(".live-nav-group[open]")) {
+        const previous = previousGroups.get(group.getAttribute("aria-label"));
+        if (previous) group.querySelector(".side-section-items").scrollTop = previous.scroll;
+      }
+      return;
+    }
+    if (phone()) return;
+    const active = nav.querySelector('[data-sidebar-nav][aria-current="page"]');
+    const items = active?.closest(".side-section-items");
+    if (!items || items.scrollHeight <= items.clientHeight) return;
+    const button = active.getBoundingClientRect(), bounds = items.getBoundingClientRect();
+    if (button.bottom > bounds.bottom) items.scrollTop += button.bottom - bounds.bottom;
+    else if (button.top < bounds.top) items.scrollTop += button.top - bounds.top;
+  };
 }
 const sectionGroup = (id, title, ids, sections, selected) => el("details", {
   class: "side-section live-nav-group", "aria-label": title, open: ids.includes(selected),
@@ -133,7 +168,8 @@ export function sectionNav(sections, selected) {
     "data-sidebar-nav": id,
     "data-key": "tab-" + id, "aria-current": id === now ? "page" : null,
     onclick: () => {
-      if (ui.sendPage && id !== "send") endSend();
+      const checkingProposal = ui.sendReview?.outcomeUncertain && (id === "approvals" || id === "activity");
+      if (ui.sendPage && id !== "send" && !checkingProposal) endSend();
       if (selected !== undefined && (state.cid || state.contact != null)) openGroup(null);
       const destination = id;
       ui.tab = destination; focusAfter("panel-" + (id === "chats" ? "messages" : destination), true); render();
@@ -154,8 +190,12 @@ function closeMenu(refocus) {
 }
 /** Escape closes the open Menu and gives the focus back to Menu; Tab stays in the Menu. */
 export function menuKey(ev) {
-  if (!ui.menu) return;
-  if (ev.key === "Escape") closeMenu(true);
+  if (!ui.menu || ev.defaultPrevented) return;
+  if (ev.key === "Escape" && !ev.isComposing && !ev.repeat) {
+    if (document.querySelector("#app > .scrim, dialog[open], :popover-open")) return;
+    ev.preventDefault();
+    closeMenu(true);
+  }
   else if (ev.key === "Tab" && phone()) tabRound(ev);
 }
 // Tab on the last item of the open Menu goes to Menu, and Shift+Tab on Menu to the last item.
@@ -223,6 +263,7 @@ function sideItem(g) {
         try { resumeGuided(g.id); } catch (e) { showBanner("bad", e.message); }
       }
       ui.tab = "overview";
+      if (ui.menu && phone()) focusAfter("wallet-entry-title", true, { scroll: true });
       // The open wallet keeps its chain: openGroup would start a second one beside its sync.
       if (g.id === state.gid) { closeSession(); render(); return; }
       openGroup(g.id);
@@ -236,9 +277,14 @@ function sideItem(g) {
 }
 
 export function forgetBox() {
-  const cancel = () => { ui.forget = false; render(); };
-  return el("div", { class: "callout bad" },
-    el("h2", { class: "ux-confirm-title" }, "Delete locked Zigs data?"),
+  const cancel = () => {
+    ui.forget = false;
+    focusAfter("lost-passkey", true, { scroll: true });
+    render();
+  };
+  return el("section", { class: "callout bad", "aria-labelledby": "forget-locked-title" },
+    el("h2", { class: "ux-confirm-title", id: "forget-locked-title", "data-key": "forget-locked-title",
+      tabindex: "-1", style: "scroll-margin-block-start:6rem" }, "Delete locked Zigs data?"),
     el("p", {}, "Without the passkey, the encrypted data in this browser cannot be opened. "
       + "Deleting the locked copy has these consequences:"),
     el("ul", { class: "ux-consequences" },
@@ -256,7 +302,11 @@ export function forgetBox() {
 }
 
 export function lockView() {
-  const ask = () => { ui.forget = true; render(); };
+  const ask = () => {
+    ui.forget = true;
+    focusAfter("forget-locked-title", true, { scroll: true });
+    render();
+  };
   const text = lockedVault.damaged
     ? "The locked keys in this browser are damaged and cannot be opened."
     : "The key shares in this browser are encrypted with your passkey. "
@@ -269,7 +319,8 @@ export function lockView() {
         class: "btn primary", type: "button", disabled: !engineSettled, onclick: act(unlockVault),
       }, icon("key"), "Unlock"),
     ui.forget ? forgetBox()
-      : el("button", { class: "btn ghost sm", type: "button", onclick: ask }, "Lost the passkey?"));
+      : el("button", { class: "btn ghost sm", type: "button", "data-key": "lost-passkey",
+        style: "scroll-margin-block-start:6rem", onclick: ask }, "Lost the passkey?"));
 }
 
 function lockButton() {
@@ -397,10 +448,11 @@ export function deviceProtection(context = "setup", onReady = null) {
     protectionError ? el("p", { class: "callout bad", role: "alert" }, protectionError) : null);
 }
 
-export function loadingView() {
+export function loadingView({ walletEntry = false } = {}) {
   return el("div", { "data-glass": "card", class: "card empty launch-card" }, sculptedIcon("wallet"),
     el("span", { class: "dot busy" }),
-    el("h1", {}, Z ? "Connecting to the group server" : "Loading the crypto engine"),
+    el("h1", walletEntry ? { "data-key": "wallet-entry-title", tabindex: "-1" } : {},
+      Z ? "Connecting to the group server" : "Loading the crypto engine"),
     el("p", { class: "small" }, "Your wallets appear in a moment."));
 }
 
@@ -431,6 +483,7 @@ export function lobby() {
   const restoreBtn = (cls) => el("button", {
     "data-glass": "button",
     class: cls, type: "button", onclick: () => restoreInput.click(),
+    "aria-describedby": "welcome-restore-guidance",
   }, "Recover access");
   const listed = state.groups.length > 0;
   const joins = joinLinks.size ? [el("div", { class: "callout", role: "status" },
@@ -497,8 +550,8 @@ export function activityWorkspace() {
 export function approvalsWorkspace() {
   return el("div", workspacePage("approvals"),
     workspaceHeading("approvals", "Approvals", "Payment requests",
-      "Choose a wallet to review its payments. Counts show requests needing this browser’s "
-        + "approval; chat messages have a separate count."),
+      "Choose a wallet to review its payments. Counts show known requests needing this "
+        + "browser’s approval. Open a Solana wallet to check its requests."),
     state.groups.length ? el("section", { class: "card" }, el("div", { class: "list" },
       state.groups.map((g) => guard(walletRow, g, "approvals"))))
       : el("section", { class: "card card-pad empty" }, el("h2", {}, "No wallets yet"),
@@ -567,8 +620,10 @@ export function browserSettings() {
     settingsRow(passkeyProtected() ? "Lock this browser" : "Browser protection",
       passkeyProtected() ? "Use your passkey to unlock again."
         : "Protect wallet data saved in this browser with a passkey.", lockButton()),
-    settingsRow("Recover access", "Restore a device’s share or a separate messaging-account backup. Each file restores only its own contents.",
-      el("button", { class: "btn sm", type: "button", onclick: () => restoreInput.click() }, "Choose file")),
+    settingsRow("Recover access", el("span", { id: "settings-restore-guidance" },
+      "Restore the device share or account in a recovery file. " + RECOVERY_FILE_TIMING),
+      el("button", { class: "btn sm", type: "button", "aria-describedby": "settings-restore-guidance",
+        onclick: () => restoreInput.click() }, "Choose recovery file")),
     restoreInput),
   settingsGroup("Messaging account", account)];
 }
@@ -652,6 +707,7 @@ function welcome(off, restoreLink) {
     el("div", { class: "welcome-entry-meta" },
       el("div", { class: "welcome-secondary-actions" }, restoreLink, learn,
         el("button", { class: "btn ghost", type: "button", onclick: () => { ui.tab = "feature-business-overview"; focusAfter("panel-feature-business-overview", true); render(); } }, "Explore Business")),
+      el("p", { id: "welcome-restore-guidance", class: "small muted welcome-restore-guidance" }, RECOVERY_FILE_TIMING),
       ...testWalletEntry("welcome")),
     ui.joinOpen ? joinWallet() : null);
   return el("section", { class: "card card-pad welcome" + (wallets

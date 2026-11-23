@@ -48,9 +48,8 @@ export const ZEC_SWAP_PRIVACY = 'To open the swap, Zigs sends the amount, the So
   + 'this wallet and its transparent refund address to NEAR Intents through the Zigs server. The '
   + 'payment leaves the shielded pool: the chain shows the deposit address and the amount to '
   + 'everyone, and NEAR Intents links the deposit to the two addresses of the wallet.';
-export const ZEC_REFUND = 'A refund goes to the transparent address of this wallet. The devices '
-  + 'of the wallet can move it to the shielded address from Receive. No real swap has tested a '
-  + 'refund to this address.';
+export const ZEC_REFUND = 'Any ZEC refund goes to this wallet’s public transparent refund address. '
+  + 'Keep that address and the quote ID so you can check a refund. No real swap has tested a refund to this address.';
 export const ZEC_AGREE = 'I understand that this swap moves real funds, that its payment is '
   + 'public, and that a refund goes to a public transparent address of this wallet.';
 const ZEC_EXPIRED = 'The deposit address is no longer active. Do not propose or send a payment '
@@ -94,22 +93,22 @@ const SWAP_STATES = Object.freeze({
   unknown: 'NEAR Intents does not list this swap yet.',
   PENDING_DEPOSIT: 'Waiting for your deposit.',
   KNOWN_DEPOSIT_TX: 'Deposit seen. Waiting for its confirmation.',
-  INCOMPLETE_DEPOSIT: 'The deposit is less than the amount. NEAR Intents sends it back to the '
-    + 'refund address.',
+  INCOMPLETE_DEPOSIT: 'NEAR Intents reports an incomplete deposit. Check the deposit and refund status before sending anything else.',
   PROCESSING: 'Swapping.',
   SUCCESS: 'Provider reports payout sent. Waiting for your wallet to detect and confirm the shielded ZEC.',
   REFUNDED: 'NEAR Intents reports a SOL refund. Check the refund address on Solana.',
-  FAILED: 'The swap failed. Contact NEAR Intents support with the quote ID.',
-  other: 'NEAR Intents gives a state that Zigs does not know. Do not send SOL again. Contact '
+  FAILED: 'NEAR Intents reports that the swap failed. Check the existing deposit and contact NEAR Intents support with the quote ID before trying again.',
+  other: 'NEAR Intents gives a state that Zigs does not know. Do not send another deposit. Contact '
     + 'NEAR Intents support with the quote ID.',
 });
 // The end states of a swap from ZEC: the payout is SOL, and a refund is ZEC.
 const ZEC_STATES = Object.freeze({
   SUCCESS: 'Provider reports SOL payout sent. Check the transaction and your wallet’s public SOL balance.',
-  REFUNDED: 'NEAR Intents reports a ZEC refund. Check the transparent balance in Receive before moving it to the shielded address.',
+  REFUNDED: 'NEAR Intents reports a ZEC refund. Check the refund address and any transaction reference on Zcash.',
 });
 const swapState = (live) => (!live.status ? 'Asking NEAR Intents for the state of the swap…'
-  : (live.from === 'zec' && ZEC_STATES[live.status.status]) || SWAP_STATES[live.status.status]);
+  : (live.from === 'zec' && ZEC_STATES[live.status.status]) || SWAP_STATES[live.status.status] || SWAP_STATES.other);
+const SWAP_ATTENTION = new Set(['FAILED', 'REFUNDED', 'INCOMPLETE_DEPOSIT', 'other']);
 const short = (address) => address.slice(0, 10) + '…' + address.slice(-8);
 const utc = (iso) => iso.slice(0, 10) + ' ' + iso.slice(11, 19) + ' UTC';
 const addressText = (value) => el('span', { class: 'swap-deposit-address' }, value);
@@ -202,6 +201,7 @@ export function createSwapPreview(context = {}, provider = new NearIntentsSwapPr
   let simulation = null;
   let pickerSide = null, searchText = '', rotation = 0;
   let liveReview = null, shown = null, depositCopy = null, depositState = null, depositClose = null;
+  let depositTerms = [], depositWarning, depositFootnote;
   let records = [], historyWallet = null, historyError = '', historyLoading = false;
   // Connected wallet contexts always fund their own swaps. Legacy standalone receipts remain trackable.
   let solPayer = source.solGroup ? 'group' : 'outside';
@@ -936,8 +936,21 @@ export function createSwapPreview(context = {}, provider = new NearIntentsSwapPr
     depositClose.textContent =
       journal && !live.restored ? 'Hide tracking'
         : SWAP_FINAL.includes(live.status?.status) ? 'Done' : 'Hide details';
-    const waiting = !live.status || ['unknown', 'PENDING_DEPOSIT'].includes(live.status.status);
+    const status = live.status?.status;
+    const waiting = !live.status || ['unknown', 'PENDING_DEPOSIT'].includes(status);
     const expired = model.swapExpired(), words = DEPOSIT_TEXT[depositKind(live)];
+    const historical = !waiting || expired;
+    const attention = SWAP_ATTENTION.has(status);
+    const final = SWAP_FINAL.includes(status);
+    depositWarning.hidden = historical && depositKind(live) !== 'sol' && live.funding !== 'private';
+    const footnote = model.journal ? 'Saved receipts are encrypted in this browser. Check the saving status above before leaving.' : '';
+    depositFootnote.textContent = final ? footnote : model.journal
+      ? footnote + ' Hiding tracking does not cancel the swap.' : SWAP_KEEP;
+    depositFootnote.hidden = !depositFootnote.textContent;
+    for (const { label, action, reference } of depositTerms) {
+      const value = historical ? reference : action;
+      if (label.textContent !== value) label.textContent = value;
+    }
     depositCopy.hidden = expired || !waiting;
     depositCopy.disabled = !payOn(live);
     const tx = (name, list) => (list?.length ? [detail(name, list.map(addressText))] : []);
@@ -947,17 +960,20 @@ export function createSwapPreview(context = {}, provider = new NearIntentsSwapPr
     const receiptWord = receipt?.confirmed && receipt.meetsMinimum
       ? 'Shielded ZEC received and confirmed in this wallet.'
       : receipt ? 'Shielded ZEC detected in this wallet. Waiting for confirmation or the rest of the payout.' : '';
+    const statusText = expired ? 'The deposit window closed. Check the status of any payment you already sent.'
+      : attention || !receiptWord ? swapState(live) : receiptWord;
+    const routeIssue = swapPrivacyProblem(live, { tracking: historical });
     depositState.replaceChildren(...(waiting ? proposalState(source.solGroup, live) : []),
-      lifecycle(live, receipt),
+      ...(!attention && !expired ? [lifecycle(live, receipt)] : []),
       ...(live.proposal?.recovering ? [text('swap-caption', 'A previous payment proposal may exist. Review Approvals before proposing another.')] : []),
       ...(recoveryError || live.recoveryRemovalError ? [text('swap-error', recoveryError || live.recoveryRemovalError)] : []),
       ...(zecProposal ? [text('swap-caption', 'Zcash transaction expiry: '
         + (Number.isInteger(zecProposal.expiryHeight) ? 'block ' + zecProposal.expiryHeight : 'not known here')
         + '. This is separate from the swap deposit cutoff.'),
         button('Open deposit payment', 'swap-secondary', zecProposal.open)] : []),
-      el('p', { class: 'swap-deposit-status', role: 'status' }, 'Status: ' + (receiptWord || swapState(live))),
-      ...(swapPrivacyProblem(live) ? [el('p', { class: 'swap-error', role: 'alert' },
-        swapPrivacyProblem(live))] : []),
+      el('p', { class: 'swap-deposit-status', role: 'status' }, 'Status: ' + statusText),
+      ...(attention && receiptWord ? [text('swap-caption', receiptWord)] : []),
+      ...(routeIssue ? [el('p', { class: 'swap-error', role: 'alert' }, routeIssue)] : []),
       ...(live.storageError ? [el('p', { class: 'swap-error', role: 'alert' }, live.storageError), button('Retry saving receipt',
         'swap-secondary', async () => { await model.keepSwap(live); update(); })] : []),
       ...(expired ? [text('swap-error', words.expired)] : []),
@@ -971,17 +987,19 @@ export function createSwapPreview(context = {}, provider = new NearIntentsSwapPr
           swapAsset(live.from === 'sol' ? SOL_ID : ZEC_ID)) + (live.from === 'sol' ? ' SOL' : ' ZEC'))] : []),
         ...(live.status?.refundReason ? [detail('Refund reason', live.status.refundReason.replaceAll('_', ' ').toLowerCase())] : []),
         tx(words.txs[0], live.status?.originTxs), tx(words.txs[1], live.status?.destinationTxs)),
-      ...(['FAILED', 'REFUNDED', 'INCOMPLETE_DEPOSIT', 'other'].includes(live.status?.status)
+      ...(attention
         ? [el('a', { class: 'swap-secondary', href: 'https://docs.near-intents.org/resources/faqs', target: '_blank', rel: 'noopener noreferrer' },
           'NEAR Intents help (opens external site)')] : []));
     drawHistory();
   }
   function lifecycle(live, receipt) {
-    const state = live.status?.status, inRoute = ['KNOWN_DEPOSIT_TX', 'PROCESSING', 'SUCCESS'].includes(state);
+    const state = live.status?.status;
     const confirmed = receipt?.confirmed && receipt.meetsMinimum;
-    const step = confirmed ? 4 : state === 'SUCCESS' ? 3 : inRoute ? 2 : live.proposal?.id ? 1 : 0;
-    const labels = [live.group ? 'Propose withdrawal' : 'Send deposit',
-      live.group ? 'Device approvals' : 'Deposit confirmation', 'Provider processing',
+    const step = receipt ? 4 : ({ SUCCESS: 3, PROCESSING: 2, KNOWN_DEPOSIT_TX: 1 })[state]
+      ?? (live.proposal?.id ? 1 : 0);
+    const walletPays = live.group || live.from === 'zec';
+    const labels = [walletPays ? 'Propose deposit' : 'Send deposit',
+      walletPays ? 'Approvals and deposit confirmation' : 'Deposit confirmation', 'Provider processing',
       ...(live.from === 'sol' ? ['Shielded ZEC detection', 'Wallet confirmation'] : ['Verify public SOL in wallet'])];
     return el('ol', { class: 'swap-lifecycle', 'aria-label': 'Swap progress' }, labels.map((label, i) =>
       el('li', { class: i < step || confirmed ? 'is-complete' : i === step ? 'is-current' : '',
@@ -1047,8 +1065,17 @@ export function createSwapPreview(context = {}, provider = new NearIntentsSwapPr
     const [paid, got] = [live.from, live.from === 'zec' ? 'sol' : 'zec']
       .map((key) => SWAP_ASSETS.find((a) => a.key === key));
     const amount = (value, asset) => swapDecimal(value, asset) + ' ' + asset.symbol;
+    depositTerms = [];
+    const depositTerm = (action, reference, value) => {
+      const label = el('dt', {}, action);
+      depositTerms.push({ label, action, reference });
+      return el('div', { class: 'swap-detail-row' }, label, el('dd', {}, value));
+    };
     depositCopy = depositAction(live);
     depositState = el('div', { class: 'swap-deposit-state' });
+    depositWarning = el('div', { class: 'swap-review-warning' }, text('', words.head, 'strong'),
+      text('', live.funding === 'private' ? privateRoute(w.confidentiality) + ' ' + PRIVATE_REFUND : words.warn));
+    depositFootnote = text('swap-caption', '');
     depositClose = button('Hide details', 'swap-secondary', () => {
       if (journal && !live.restored) { void model.closeSwap(); return; }
       if (!SWAP_FINAL.includes(live.status?.status)) { live.collapsed = true; update(); return; }
@@ -1061,14 +1088,13 @@ export function createSwapPreview(context = {}, provider = new NearIntentsSwapPr
     deposit.replaceChildren(
       el('div', { class: 'swap-deposit-heading' },
         el('h2', { id: 'swap-deposit-title' }, live.funding === 'private' ? 'Private SOL → shielded ZEC' : words.title), previewTag(true)),
-      el('div', { class: 'swap-review-warning' }, text('', words.head, 'strong'),
-        text('', live.funding === 'private' ? privateRoute(w.confidentiality) + ' ' + PRIVATE_REFUND : words.warn)),
+      depositWarning,
       el('dl', { class: 'swap-review-details' },
-        detail(words.pay, amount(w.amountIn, paid) + ' ('
+        depositTerm(words.pay, 'Quoted deposit', amount(w.amountIn, paid) + ' ('
           + BigInt(w.amountIn).toLocaleString('en-US') + ' ' + words.unit + ')'),
-        detail('To this address', addressText(w.depositAddress)),
-        detail('Pay before', utc(w.deadline) + '. A deposit after this time can be lost.'),
-        ...((live.group || live.from === 'zec') ? [detail('Complete wallet sending before',
+        depositTerm('To this address', 'Deposit address for reference', addressText(w.depositAddress)),
+        depositTerm('Pay before', 'Deposit cutoff', utc(w.deadline) + '. A deposit after this time can be lost.'),
+        ...((live.group || live.from === 'zec') ? [depositTerm('Complete wallet sending before', 'Wallet cutoff',
           utc(new Date(Date.parse(w.deadline) - GROUP_MARGIN_MS).toISOString())
             + ' · wallet payments stop 30 minutes before the provider deadline.')] : []),
         detail('Refund address', addressText(w.refundTo)),
@@ -1087,7 +1113,7 @@ export function createSwapPreview(context = {}, provider = new NearIntentsSwapPr
         ...(live.restored || !journal
           ? [copyBtn(() => swapRecoveryText(live), 'Copy recovery record', 'swap-secondary')]
           : [copyBtn(JSON.stringify(swapRecordOf(live) || {}), 'Copy recovery receipt', 'swap-secondary')])),
-      text('swap-caption', model.journal ? 'Saved receipts are encrypted in this browser. Check the saving status above before leaving. Hiding tracking does not cancel the swap.' : SWAP_KEEP),
+      depositFootnote,
       depositClose);
   }
   // A change of any of these closes the dialogs and drops the quote. The addresses of a swap from

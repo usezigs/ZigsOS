@@ -20,8 +20,8 @@ import { proposeSend, swapTyped, unitsOf } from "./propose.js";
 import { readBalances } from "./reads.js";
 import { ENDED, SESSIONS, feeShared, filterSessions, showable } from "./sessions.js";
 import {
-  NOTHING_PROPOSED, announceChanges, approveLooked, closeLook, depositPaid, pendingList,
-  pendingRows, rowsOf, startLook, swapPayError,
+  NOTHING_PROPOSED, PROPOSAL_UNCERTAIN, announceChanges, approveLooked, closeLook, depositPaid, pendingList,
+  pendingRows, publicActivityRows, rowsOf, startLook, swapPayError,
 } from "./sends.js";
 import { limited, reactSessions } from "./sign.js";
 import { plainDetailsView, plainSetup, plainView, readTexts } from "./view.js";
@@ -73,6 +73,7 @@ const blank = () => ({
   commits: {},
   shares: {},
   sessWait: 0,
+  sessionsFailed: false,
   watching: new Map(),
   tries: new Map(),
   fails: new Map(),
@@ -163,9 +164,15 @@ function watchSessions(c, gid, base) {
     if (c.gid !== gid) return;
     c.raw[SESSIONS] = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()]));
     c.loaded[SESSIONS] = true;
+    c.sessionsFailed = false;
     c.host.refilter();
   };
-  const onError = (e) => c.host.log("subscription error on solsessions: " + e.code);
+  const onError = (e) => {
+    if (c.gid !== gid) return;
+    c.sessionsFailed = true;
+    c.host.log("subscription error on solsessions: " + e.code);
+    c.host.render();
+  };
   c.unsubs.push(c.host.sdb.collection(base + "/" + SESSIONS).onSnapshot(onDocs, onError));
 }
 
@@ -343,16 +350,29 @@ const sessionActions = (c) => {
   const ensure = () => ensureWorker(c);
   const once = (name, step) => c.host.once("sol:" + name, async () => {
     c.host.announce(SAYS[name][0]);
-    await step();
-    c.host.announce(SAYS[name][1]);
+    if (await step() !== false) c.host.announce(SAYS[name][1]);
   });
   const propose = async (typed) => {
+    const { opened, gid } = c;
+    const current = () => c.opened === opened && c.gid === gid && c.host.state.gid === gid;
+    let unacknowledged = false;
     try {
-      await proposeSend(c, ensure, typed);
+      await proposeSend(c, ensure, typed, () => { unacknowledged = true; });
+      if (!current()) return false;
       c.form.error = null;
+      c.form.resumedDraft = null;
     } catch (e) {
+      if (unacknowledged) {
+        if (!current()) return false;
+        c.form.asset = typed.asset;
+        c.form.error = null;
+        c.form.resumedDraft = null;
+        c.form.uncertainDraft = typed;
+        c.host.announce(PROPOSAL_UNCERTAIN);
+        return false;
+      }
       const text = String(e?.message ?? e);
-      c.form.error = { text, review: e?.review };
+      if (current()) c.form.error = { text, review: e?.review };
       // No live node of the form says it. The words of a refusal are short: its rules are long.
       c.host.announce(`${e?.review?.kind === "refused" ? REFUSED : text} ${NOTHING_PROPOSED}`);
       throw e;
@@ -456,6 +476,9 @@ export async function attach(host) {
     pick: shown.pick,
     pending: () => fresh(c, (it) => pendingList(it).length, 0),
     pendingRows: () => fresh(c, pendingRows, []),
+    activity: () => fresh(c, it => plainSetup(it).status === "ready" ? publicActivityRows(it) : null, null),
+    activityWaits: () => c.sessWait > 0,
+    activityFailed: () => c.sessionsFailed,
     setup: () => setupOf(c),
     made: (i) => madeOf(c, i),
     read: () => readTexts(c),

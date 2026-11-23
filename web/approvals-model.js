@@ -41,19 +41,29 @@ export function bucketOf(f) {
 const holdBucket = (f) => (f.held ? "attention" : null);
 const over = (f) => f.landed || f.ended || f.error;
 
+/** Whether a checked proposal list can report its contents as current. */
+export function proposalReadState({ failed, loaded, checking }) {
+  if (failed) return "failed";
+  if (!loaded) return "reading";
+  return checking ? "checking" : "ready";
+}
+
 /**
- * What the inbox may say when it shows no payment: "failed", "loading", "syncing", "ignored",
- * "zec" or "empty". Only "empty" lets the page say that no payment waits; "zec" says it of Zcash
- * only, because the Solana line counts only the proposals that this browser can approve.
+ * What the inbox can say about the completeness of its displayed approvals. The proposal read
+ * and the Zcash sync can independently limit that view. Only "empty" lets the page say that no
+ * payment waits; "zec" says it of Zcash, because the Solana line only counts proposals that
+ * this browser can approve.
  * @param {object} s loaded: the payments of the wallet arrived; failed: their read failed;
- *   checking: a check of a stored record is still open; synced: the chain synced, so the holds
- *   of approvals here are known; ignored: records that failed their check; sol: the wallet can
- *   have a Solana part.
+ *   checking: a check of a stored record is still open; synced: a Zcash chain snapshot is
+ *   present; syncing: its sync is active; syncFailed: its last sync failed; ignored: records
+ *   that failed their check; sol: the wallet can have a Solana part.
  */
-export function emptyState({ loaded, failed, checking, synced, ignored, sol }) {
+export function emptyState({ loaded, failed, checking, synced, syncing, syncFailed, ignored, sol }) {
   if (failed) return "failed";
   if (!loaded || checking) return "loading";
-  if (!synced) return "syncing";
+  if (syncFailed) return "syncFailed";
+  if (syncing) return "syncing";
+  if (!synced) return "syncWaiting";
   if (ignored) return "ignored";
   return sol ? "zec" : "empty";
 }

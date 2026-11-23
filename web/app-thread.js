@@ -16,7 +16,7 @@ import {
 } from "./app-dom.js";
 import {
   chat, chatMembers, chatPins, chatWhy, contactName, contactOf, createChat, dmTrust, leaveChat,
-  NO_SIGNING, rooms, roomWarn, sendDm, sendMessage, sendSeats, signing, toggleNotify, trust,
+  messageHistoryState, NO_SIGNING, rooms, roomWarn, sendDm, sendMessage, sendSeats, signing, trust,
   unreadIn,
 } from "./app-messages.js";
 import { chatRequest, requestCard, requestForm, requestOf, roomRequest } from "./app-payreq.js";
@@ -25,6 +25,7 @@ import { clearMessageDraft, focusAfter, render } from "./app-loop.js";
 import { ON_CHAIN } from "./app-wallet.js";
 import { messagingInboxBack, relayConnectionNotice, relayUnavailable } from "./app-messaging-workspace.js";
 import { icon } from "./app-icons.js";
+import { messageNotificationControl } from "./app-settings-ui.js";
 
 const FINE = "Every device of this wallet, and anyone else who has the invite link, can read "
   + "these messages. The group server stores them sealed. It sees when each message is sent, how "
@@ -38,7 +39,7 @@ export function messagesCard(titled = true) {
     head.some(Boolean) ? el("div", { class: "card-head" }, ...head) : null,
     changed.length ? el("div", { class: "callout bad", role: "alert" }, "Signing key changed: "
       + changed.map((i) => "device " + i).join(", ") + ". Their messages are not verified.") : null,
-    chat[state.gid] || memoMessages().length ? chatLog("wallet") : null,
+    rooms[state.gid] || chat[state.gid] || memoMessages().length ? chatLog("wallet") : null,
     el("div", { class: "messages-composer" }, walletComposer("wallet")));
 }
 
@@ -70,7 +71,7 @@ function conversationDetails(audience, identity, extra = null) {
     el("div", { class: "messages-details-body" },
       el("h3", {}, "Who can read this?"), el("p", { class: "small muted" }, audience),
       el("h3", {}, "Sender identity"), el("p", { class: "small muted" }, identity), extra,
-      notifyButton(), el("p", { class: "small faint" },
+      messageNotificationControl(scope + ":notifications"), el("p", { class: "small faint" },
         "Notifications apply to all relay chats while Zigs is open. Message text is never included.")));
 }
 
@@ -78,27 +79,30 @@ function conversationDetails(audience, identity, extra = null) {
 export function discussion(ss) {
   const thread = "pay:" + ss.id;
   return el("section", { class: "chat-section" }, el("span", { class: "label" }, "Discussion"),
-    chat[state.gid] ? chatLog(thread) : null, walletComposer(thread));
-}
-
-export function notifyButton() {
-  if (!("Notification" in window)) return null;
-  return el("button", {
-    class: "btn sm", type: "button", "aria-pressed": ui.notify ? "true" : "false",
-    onclick: act(toggleNotify),
-  }, ui.notify ? "Notifications on" : "Notify me while Zigs is open");
+    rooms[state.gid] || chat[state.gid] ? chatLog(thread) : null, walletComposer(thread));
 }
 
 function chatLog(thread) {
-  const wallet = thread === "wallet", items = threadItems(thread, rooms[state.gid]);
+  const gid = state.gid, wallet = thread === "wallet", items = threadItems(thread, rooms[gid]);
   const none = wallet
     ? el("div", { class: "empty" }, el("h3", {}, "No messages yet"),
       el("p", { class: "small muted" }, "A shared space to plan, ask and keep everyone in the loop."))
     : el("p", { class: "small faint" }, "No messages about this payment yet.");
-  const id = (wallet ? "log-wallet-" + state.gid : "log-pay-" + state.gid + "-" + thread.slice(4));
+  if (rooms[gid]) addHistoryStatus(items, gid, chat[gid]?.some((m) => m.thread === thread));
+  const id = (wallet ? "log-wallet-" + gid : "log-pay-" + gid + "-" + thread.slice(4));
   return [logBox(id, wallet ? "Messages" : "Discussion", items, none),
     wallet && memoMessages().length ? el("p", { class: "small faint" },
       explorerText(curNet(), "View payment")) : null];
+}
+
+// Keep history status inside the log so it can refresh while the mobile keyboard stays open.
+function addHistoryStatus(items, id, retained) {
+  const status = messageHistoryState(id);
+  if (status === "loading") items.push(el("p", { class: "small muted" }, "Loading messages…"));
+  if (status === "checking") items.push(el("p", { class: "small muted" }, "Checking for newer messages…"));
+  if (status === "unavailable") items.push(el("div", { class: "callout" },
+    el("p", {}, "Message history unavailable."),
+    retained ? el("p", { class: "small muted" }, "Showing previously read messages.") : null));
 }
 
 // Messages of one thread, with the payment events of the wallet thread, oldest first.
@@ -329,7 +333,8 @@ export function chatView() {
 function chatCard(cid) {
   const msgs = chat[cid], kind = "dm-" + cid;
   const items = (msgs || []).map((m) => guard(dmItem, m, cid));
-  const none = el("p", { class: "small faint" }, msgs ? "No messages yet." : "Loading messages…");
+  addHistoryStatus(items, cid, msgs?.length > 0);
+  const none = el("p", { class: "small faint" }, "No messages yet.");
   const alert = chatWarning(chatPins, cid, chatMembers[cid], msgs || []);
   return el("section", { class: "card card-pad chat" },
     alert ? el("div", { class: "callout bad", role: "alert" }, alert) : null,

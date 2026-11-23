@@ -79,12 +79,15 @@ export function SharedControlVisual({ required, total, participants = [], loaded
  * `participants` is optional and contains only already-visible device labels and approval facts.
  * Without those facts the component renders an aggregate, never invented device statuses.
  */
-export function ApprovalVisualization({ required, total, confirmed, stage, participants,
+export function ApprovalVisualization({ required, total, confirmed, previous, stage, participants,
   error = false, isBusy = false, context = "", showStage = true }) {
   const known = Number.isInteger(confirmed) && confirmed >= 0 && confirmed <= total;
   const count = known ? confirmed + " of " + required : "Count unavailable";
+  const lastChecked = !known && Number.isInteger(previous) && previous > 0 && previous <= total
+    ? "Last checked: " + previous + " approval record" + (previous === 1 ? "" : "s") + "." : "";
   const summary = (known ? confirmed + " of " + required + " required approvals received. "
-    : "Approval count unavailable. ") + (isBusy ? "Checking approval records. " : "")
+    : "Approval count unavailable. ") + (lastChecked ? lastChecked + " " : "")
+    + (isBusy ? "Checking approval records. " : "")
     + stage.title + ". " + stage.detail;
   const individual = known && total <= 5 && participants?.length === total
     && participants.every((p) => typeof p.confirmed === "boolean")
@@ -97,8 +100,9 @@ export function ApprovalVisualization({ required, total, confirmed, stage, parti
     el("span", {}, "Approval rule"), el("strong", {}, required + " of " + total + " devices")),
   el("div", { class: "approval-stage" },
     approvalQuorum(confirmed, required, known),
-    el("div", { class: "approval-count" }, el("strong", {}, count),
+    el("div", { class: known ? "approval-count" : "approval-count unavailable" }, el("strong", {}, count),
       el("span", {}, known ? "required approvals received" : "Approval records not available")),
+    lastChecked ? el("p", { class: "small muted" }, lastChecked) : null,
     showStage ? el("p", { class: "approval-current" }, stage.title) : null,
     isBusy ? el("p", { class: "small muted" }, "Checking approval records…") : null),
   individual ? el("ol", { class: "approval-constellation", "aria-label": "Device approval records" },

@@ -34,6 +34,9 @@
 .business-content .business-section-head{margin-bottom:16px}
 .business-content .business-empty{min-height:80px;display:grid;align-content:center}
 .live-business-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px}
+.request-workspace-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,25rem),1fr));align-items:start}
+.request-link[open]{justify-items:stretch}
+.request-link>summary{min-height:44px;align-content:center;cursor:pointer}
 .live-business-stage{min-width:0}
 .live-business-stage>h2,.live-recovery-intro>h2{margin:0 0 8px}
 .live-business-stage>.small,.live-recovery-intro>p{margin-bottom:18px}

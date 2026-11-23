@@ -99,7 +99,7 @@ try {
   await keyboardDialog(); await page.keyboard.press("Escape");
   await page.evaluate(async () => { (await import("/app-state.js")).ui.receive = true;
     (await import("/app-loop.js")).draw(); });
-  await page.getByRole("dialog").getByRole("button", { name: "Copy address", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Copy ZEC address", exact: true }).click();
   check(await page.locator("#app > .page").first().evaluate(node => node.inert),
     "Receive keeps the underlying wallet view inert");
   check(await page.evaluate(() => globalThis.__auditClipboard === "utest1" + "q".repeat(180)), "Receive copies the exact synthetic address");
@@ -213,6 +213,25 @@ try {
       width + ': the visible Appearance control changes the theme');
     await appearance.selectOption('dark');
   }
+  await page.setViewportSize({ width: 1366, height: 600 });
+  await overviewFixture(context, page, { messaging: true });
+  await installMessagingFixture(page, "team", "after");
+  const draft = "Synthetic draft for a sidebar redraw.";
+  await page.locator('textarea[id^="chat-text-"]').fill(draft);
+  await settleOverview(page);
+  const sidebar = await page.evaluate(async () => {
+    const selector = "#nav-group-wallet + .side-section-items";
+    const before = document.querySelector(selector), field = document.activeElement;
+    before.scrollTop = before.scrollHeight;
+    const scroll = before.scrollTop;
+    (await import("/app-loop.js")).draw();
+    const after = document.querySelector(selector);
+    return { scroll, restored: after.scrollTop, replaced: after !== before,
+      editing: field === document.activeElement && field.isConnected, value: field.value };
+  });
+  check(sidebar.scroll > 0 && sidebar.replaced && sidebar.restored === sidebar.scroll,
+    "Short desktop sidebar preserves scroll during a live redraw while a message draft has focus");
+  check(sidebar.editing && sidebar.value === draft, "The same message draft remains focused after the redraw");
   assert.deepEqual(errors, [], "No runtime errors during audited interactions");
   console.log(`OpenGlass interactions: ${checks.length} checks passed`);
 } finally {

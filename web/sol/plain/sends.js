@@ -29,6 +29,8 @@ const PAID = "A send of this wallet already pays this deposit address. Get a new
 const GONE = "This proposal is not in the list any more.";
 const LOG_MAX = 300;
 export const NOTHING_PROPOSED = "Nothing was proposed.";
+export const PROPOSAL_UNCERTAIN = "The wallet could not confirm whether the proposal reached the group. "
+  + "Check Approvals and Activity before proposing again.";
 /** The keys that give the focus back (data-key): the heading of a review, the list of sends. */
 export const LOOK_TITLE = "sol-look-title";
 export const PROPOSALS_KEY = "sol-proposals";
@@ -148,7 +150,7 @@ function stateOf(c, ss, seats) {
 }
 
 /**
- * The rows of the sends, newest first: { id, title, by, state, word, tone, seats, ended, error,
+ * The rows of the sends, newest first: { id, t, title, by, state, word, tone, seats, ended, error,
  * txId }. `state` is a key of CHIPS. `txId` (base58 of the fee signature) is there once the
  * session is signed. The row holds no recipient and no amount.
  */
@@ -159,9 +161,17 @@ export function rowsOf(c) {
     const [word, tone] = CHIPS[state];
     const txId = ["signed", "sent"].includes(ss.status) ? base58(ss.feeSig) : null;
     const error = ss.status === "failed" ? String(ss.error ?? "").slice(0, LOG_MAX) : "";
-    return { id: ss.id, title: titleOf(ss), by: ss.by, state, word, tone, seats, error, txId,
+    return { id: ss.id, t: ss.createdAt, title: titleOf(ss), by: ss.by, state, word, tone, seats, error, txId,
       ended: ENDED.has(ss.status) };
   });
+}
+
+/** Activity uses the same checked status as Sends. Amounts stay in the explicit review. */
+export function publicActivityRows(c) {
+  if (!c.loaded[SESSIONS]) return null;
+  return rowsOf(c).map(({ id, t, title, by, word, tone }) => ({
+    id, t, title, by, word, tone, sign: "out", publicSend: true,
+  }));
 }
 
 /** The proposals that a seat of this browser can approve: the count of Approvals. */
@@ -196,7 +206,6 @@ export async function startLook(c, ensure, id, seat) {
   }
   if (c.look !== state) return;
   Object.assign(state, change);
-  c.host.focusAfter(LOOK_TITLE, true);
   c.host.render();
 }
 

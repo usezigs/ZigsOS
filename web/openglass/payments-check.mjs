@@ -27,9 +27,57 @@ try {
     Object.assign(sol.ctl.sync, { usdcUnits: "125000000", lamports: "0", at: Date.now() });
   });
   check(await page.locator(".overview-action-picker").count() === 0, "Overview has direct actions without an asset menu");
+  const overview = page.getByRole("region", { name: "Wallet balance and actions", exact: true });
+  const shielded = page.getByRole("region", { name: "Shielded ZEC", exact: true });
+  const nativeBalance = async ({ spendable, syncing = false, failed = false }) => {
+    await page.evaluate(async ({ spendable, syncing, failed }) => {
+      const { ui } = await import("/app-state.js");
+      const { curChain } = await import("/app-chain.js");
+      Object.assign(curChain(), { syncing, error: failed ? "Synthetic sync error" : "", bal: spendable == null ? null : {
+        spendable, pending: 0, height: 4528665, tip: 4528665,
+      } });
+      ui.tab = "overview";
+      (await import("/app-loop.js")).draw();
+    }, { spendable, syncing, failed });
+    await settle();
+  };
+  for (const [width, height] of [[1440, 900], [390, 844], [320, 780]]) {
+    await page.setViewportSize({ width, height });
+    const loading = shielded.getByRole("img", { name: "Loading balance", exact: true });
+    await nativeBalance({});
+    check((await overview.innerText()).includes("Not synced yet") && await loading.count() === 0,
+      `${width}px: an idle first read is visibly unsynced without a loading placeholder`);
+    await nativeBalance({ syncing: true });
+    check((await overview.innerText()).includes("Syncing…") && await loading.isVisible(),
+      `${width}px: actual first sync shows loading in the summary and asset row`);
+    await nativeBalance({ failed: true });
+    check((await overview.innerText()).includes("Sync failed") && (await shielded.innerText()).includes("Sync failed")
+      && await shielded.getByText("Unavailable", { exact: true }).first().isVisible() && await loading.count() === 0,
+      `${width}px: a failed first read has no amount or loading placeholder`);
+    for (const status of ["Syncing", "Sync failed"]) {
+      await nativeBalance({ spendable: 500000000, syncing: status === "Syncing", failed: status === "Sync failed" });
+      const label = status + " · last known balance";
+      for (const region of [overview, shielded]) {
+        const content = await region.innerText();
+        check(content.includes(label) && content.includes("5.00"), `${width}px: ${status} qualifies the retained 5.00 ZEC amount`);
+      }
+      check(await page.evaluate(() => [document.documentElement, ...document.querySelectorAll(".overview-hero, .asset-card")]
+        .every(node => node.scrollWidth <= node.clientWidth + 1)), `${width}px: retained amount and status fit without horizontal scroll`);
+    }
+    await nativeBalance({ spendable: 0 });
+    check((await overview.innerText()).includes("0.00") && (await shielded.innerText()).includes("Up to date")
+      && !await shielded.getByText("Unavailable", { exact: true }).first().isVisible(), `${width}px: settled zero remains a real amount`);
+    await overview.getByRole("button", { name: "Swap", exact: true }).press("Enter");
+    await settle();
+    check(await page.locator("#panel-swap").evaluate(node => node === document.activeElement),
+      `${width}px: keyboard activation of Overview Swap focuses the destination`);
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await nativeBalance({ spendable: 0 });
   await page.getByRole("button", { name: "Receive", exact: true }).click(); await settle();
   const receive = page.getByRole("dialog", { name: "Receive", exact: true });
   await receive.waitFor();
+  check(await receive.getByText("Everyday wallet", { exact: true }).isVisible(), "Receive names the selected wallet inside the dialog");
   check(await receive.locator("[data-receive-address]").count() === 2, "Receive shows both verified shielded addresses");
   check(await receive.locator("svg[role=img]").count() === 0, "QR codes remain hidden until requested");
   await receive.getByRole("button", { name: "Show ZEC QR code", exact: true }).click(); await settle();
@@ -37,11 +85,15 @@ try {
   await receive.getByRole("button", { name: "Show SOL QR code", exact: true }).click(); await settle();
   check(await page.locator("#receive-code-sol").isVisible() && !await page.locator("#receive-code-zec").isVisible(),
     "SOL QR uses a separate disclosure and replaces the ZEC code");
-  await receive.getByRole("button", { name: "Copy address", exact: true }).nth(1).click(); await settle();
+  await receive.getByRole("button", { name: "Copy ZEC address", exact: true }).click(); await settle();
+  check(await page.evaluate(() => globalThis.__copiedAddress === "utest1" + "q".repeat(180)), "ZEC copy preserves every address byte");
+  await receive.getByRole("button", { name: "Copy SOL address", exact: true }).click(); await settle();
   check(await page.evaluate(() => globalThis.__copiedAddress === "01".repeat(99)), "SOL copy preserves every address byte");
   await capture("receive-desktop-dark");
   await page.keyboard.press("Escape");
   await receive.waitFor({ state: "detached" });
+  check(await page.getByRole("button", { name: "Receive", exact: true }).evaluate(button => button === document.activeElement),
+    "Escape closes Receive and returns focus to its opener");
 
   await page.locator('[data-key="overview-send"]').click(); await settle();
   await page.locator("#panel-send").waitFor();
@@ -61,6 +113,9 @@ try {
   check(await panel.getByRole("button", { name: "Use one recipient", exact: true }).isVisible(), "Leaving a populated batch asks before discarding payments");
   await panel.getByRole("button", { name: "Keep batch", exact: true }).click(); await settle();
   await panel.getByRole("group", { name: "Asset", exact: true }).getByRole("button", { name: "SOL", exact: true }).click(); await settle();
+  await page.keyboard.press("Escape"); await settle();
+  check(await panel.getByRole("button", { name: "SOL", exact: true }).getAttribute("aria-pressed") === "true",
+    "Escape without a dialog preserves the selected asset in Send");
   check(await panel.getByText("SOL supports one recipient per payment.", { exact: true }).isVisible(), "Unsupported SOL batching is explicit");
   check(await panel.getByRole("group", { name: "Batch multiple payments", exact: true }).getByRole("button", { name: "Yes", exact: true }).isDisabled(),
     "The page cannot promise an unsupported SOL batch");

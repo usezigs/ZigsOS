@@ -3,7 +3,7 @@ import { mainnetSetup } from "./tor-setup-policy.js";
 // The wallet page: its sections (overview, activity, messages, signers, settings, Solana).
 import { fmtInt, seatBackedUp, usesV2 } from "./util.js";
 import { IGNORED_NOTE } from "./signed.js";
-import { inbox, log, ready, showBanner, state, ui } from "./app-state.js";
+import { inbox, log, ready, showBanner, showError, state, ui } from "./app-state.js";
 import { fmtZec, short, when } from "./app-kit.js";
 import { groupLedgerDates } from "./activity-dates.js";
 import { gkeys, lockedVault, mySeatSecrets, sec } from "./app-keystore.js";
@@ -12,7 +12,7 @@ import { inviteLink, senderNote } from "./app-links.js";
 import {
   addrHidden, balanceNow, balOf, chain, curChain, curNet, explorerText,
   inFlight,
-  mempoolNow, mempoolTotal, netName, readsMemos, runSync, setMemoReading, spanMs,
+  mempoolNow, mempoolTotal, netName, readsMemos, runSync, setMemoReading, spanMs, validNet,
 } from "./app-chain.js";
 import { canWriteAs, netConfirmed, signedMode } from "./app-filter.js";
 import {
@@ -34,17 +34,18 @@ import { teamConversation } from "./app-thread.js";
 import { messagingWorkspace } from "./app-messaging-workspace.js";
 import { openBackup, openBackupCheck, restore, restoreProgressNote, staleRestoreNote } from "./app-backups.js";
 import { browserSettings, loadingView } from "./app-shell.js";
-import { focusAfter, render } from "./app-loop.js";
+import { focusAfter, react, render } from "./app-loop.js";
 import { openSendPage, sendWorkspace } from "./app-send.js";
-import { guidedSetupView, setupView, solSetupCard, solUnfinished } from "./app-setup.js";
+import { deviceRosterKnown, deviceRosterReadNotice, guidedSetupView, setupView, solSetupCard, solUnfinished } from "./app-setup.js";
 import { generalSettings, settingsDisclosure, settingsGroup, settingsLabel, settingsRow } from "./app-settings-ui.js";
 import { labsSettings, networkPrivacySettings } from "./app-network-privacy.js";
 import { helpView } from "./app-help.js";
 import {
   sol, solActivity, solBackup, solBalance, solError, solFile, solLoad, solLoading, solMode,
-  solActivityWaits, solLoadingCount, solOlderCount, solOn, solPending, solPendingRows, solSetup,
+  solActivityWaits, solActivityFailed, solLoadingCount, solOlderCount, solOn, solPending, solPendingRows,
+  solSetup,
   solNotAdded, solObserveOverview, solPartError, solPartSetup, solSync, solTab, solTabOn, solUsdcUnits,
-  plainAdded, plainLoading, plainNotAdded, plainRead, plainSetup, plainShown, plainSol,
+  plainAdded, plainLoading, plainNotAdded, plainProposalRead, plainRead, plainSetup, plainShown, plainSol,
   plainTab, solDetails,
 } from "./app-sol.js";
 import {
@@ -69,7 +70,8 @@ import { formatUsdcUnits } from "./shielded-assets.js";
 
 export function groupView({ showHeader = true } = {}) {
   const g = state.g;
-  const back = el("button", {
+  const back = (entryTarget = false) => el("button", {
+    "data-key": entryTarget ? "wallet-entry-title" : null,
     class: "btn ghost sm", type: "button", onclick: () => openGroup(null),
   }, icon("back"), "Wallets");
   const files = globalThis.zigsFileSetup?.panel(state.gid, el, () => {
@@ -78,17 +80,17 @@ export function groupView({ showHeader = true } = {}) {
     return { Z, key, verified:walletReady() && myVerified(), secret: role => sec(gid, role),
       active: () => !lockedVault && state.gid === gid && gkeys[gid] === key };
   });
-  if (!g) return el("div", { class: "page" }, back, restoreProgressNote(), files || loadingView());
+  if (!g) return el("div", { class: "page" }, back(!!files), restoreProgressNote(), files || loadingView({ walletEntry: true }));
   if (g.unreadable) {
-    return el("div", { class: "page" }, back, el("div", { class: "card" }, unreadable()));
+    return el("div", { class: "page" }, back(true), el("div", { class: "card" }, unreadable()));
   }
   if (!groupVersion()) {
-    return el("div", { class: "page" }, back, el("div", { class: "callout bad", role: "alert" },
+    return el("div", { class: "page" }, back(true), el("div", { class: "callout bad", role: "alert" },
       "A newer version of Zigs made this wallet. This version cannot set it up. Reload the page "
       + "to get the newest version."));
   }
   if (signedMode(state.gid) && signing === false) {
-    return el("div", { class: "page" }, back, el("div", { class: "callout bad", role: "alert" },
+    return el("div", { class: "page" }, back(true), el("div", { class: "callout bad", role: "alert" },
       NO_SIGNING_WALLET));
   }
   if (mainnetSetup()) {
@@ -129,7 +131,11 @@ function unfinishedDestination(head, id) {
       el("p", { class: "small muted" }, recovery
         ? "Review the devices and recovery information below, or return to the existing setup checks. Recovery files and file checks are optional."
         : "Payment approvals become available after this wallet’s existing setup checks finish. This is not an empty approval queue."),
-      el("button", { class: "btn", type: "button", onclick: openWalletSection("overview") }, "Resume wallet setup")),
+      el("button", { class: "btn", type: "button", onclick: () => {
+        ui.tab = "overview";
+        focusAfter("wallet-entry-title", true, { scroll: true, fallback: "panel-overview" });
+        render();
+      } }, "Resume wallet setup")),
     recovery ? securityRecoveryTab(false) : null));
 }
 
@@ -137,10 +143,17 @@ function unfinishedDestination(head, id) {
 export const walletShown = () => !!state.g && !state.g.unreadable && !!groupVersion()
   && !(signedMode(state.gid) && signing === false) && walletReady();
 
-// A note for any wallet version: the store shows another network than the first this device saw.
-const networkNote = () => state.g.networkMoved ? el("div", { class: "callout bad", role: "alert" },
-  "The store shows another network than the first this browser saw. Zigs keeps the first. "
-  + "Ask the other people who use this wallet.") : null;
+function networkNote() {
+  if (!state.g.networkMoved) return null;
+  const network = state.g.network;
+  const name = validNet(network) ? "Zcash " + curNet().label : null;
+  const scope = !name ? "This browser could not identify its recorded network."
+    : netConfirmed(state.gid) === network ? "Zigs is using " + name + ", the network confirmed by this wallet’s devices."
+      : "Zigs is using " + name + ", the first network this browser recorded. This browser has no network confirmation for this wallet yet.";
+  return el("div", { class: "callout bad", role: "alert" },
+    "The wallet record does not match the network recorded in this browser. " + scope
+    + " Confirm the network with the other people who use this wallet.");
+}
 
 const NO_SIGNING_WALLET = "This wallet needs signatures, and this browser cannot check them. "
   + "Use a current Chrome, Edge, Firefox or Safari.";
@@ -247,10 +260,12 @@ export function walletView(head, why) {
 export const walletHeader = (g = state.g) => groupHead(g, true, null, true);
 
 function groupHead(g, ready, why, persistent = false) {
-  const seated = seatIds().filter((i) => state.seats[i]).length;
   const old = state.groups.find((x) => x.id === g.movedFrom);
   const approvals = ui.tab === "approvals", overview = ready && ui.tab === "overview";
   const recovery = ui.tab === "recovery", compact = persistent || approvals || overview || recovery;
+  const rosterKnown = !compact && deviceRosterKnown();
+  const seated = rosterKnown ? seatIds().filter((i) => state.seats[i]).length : null;
+  const rosterStatus = state.seatReadIssue?.status;
   return el("header", { class: "page-head wallet-topbar"
     + (persistent ? " wallet-context-header" : approvals ? " approvals-topbar" : overview ? " overview-topbar"
       : recovery ? " security-topbar" : ""),
@@ -258,7 +273,7 @@ function groupHead(g, ready, why, persistent = false) {
     el("div", { class: "ph-left wallet-identity" },
       walletHeadingMarble(g),
       el("div", { class: "wallet-name-block" },
-        el("div", { class: "wallet-name-line" }, el("h1", {}, g.name),
+        el("div", { class: "wallet-name-line" }, el("h1", { "data-key": "wallet-entry-title", tabindex: "-1" }, g.name),
           persistent ? localDevicesWarning(g, { compact: true }) : null),
         descriptionOf(g.id).text
           ? el("p", { class: "small wallet-description" }, descriptionOf(g.id).text) : null)),
@@ -266,8 +281,11 @@ function groupHead(g, ready, why, persistent = false) {
         netBadge(g, true),
         !compact ? el("span", { class: "badge plain", title: ruleText(g.t, g.n) },
           "Any " + g.t + " of " + g.n + " devices") : null,
-        !compact ? el("span", { class: "stack" }, seatIds().map((i) => avatar(i))) : null,
-        !compact ? el("span", {}, seated + " of " + g.n + " devices joined") : null,
+        rosterKnown ? el("span", { class: "stack" }, seatIds().map((i) => avatar(i))) : null,
+        !compact ? el("span", {}, rosterKnown
+          ? seated + " of " + g.n + " devices joined"
+          : rosterStatus === "failed" ? "Device records unavailable"
+            : rosterStatus === "retrying" ? "Retrying device records…" : "Reading device records…") : null,
         g.movedFrom
           ? el("span", {}, "Replaces " + ((old || {}).name || "an older wallet")) : null),
       el("button", { class: "btn ghost wallet-home", type: "button", "data-key": "wallet-home",
@@ -325,19 +343,21 @@ function balanceOverview() {
       el("button", { class: "btn", type: "button", "data-key": "overview-receive",
         onclick: () => { ui.receiveQr = null; ui.receive = true; render(); } }, icon("receive"), "Receive"),
       globalThis.zigsPrivateSession ? null : el("button", { "data-glass": "button", class: "btn", type: "button", "data-key": "overview-swap",
-        title: "Open Swap", onclick: () => { ui.tab = "swap"; render(); } },
+        title: "Open Swap", onclick: openWalletSection("swap") },
       icon("swap"), "Swap")));
 }
 
 // Testnet uses its actual native balance; test assets have no USD valuation.
 function testnetTotal() {
-  const total = zecTotal(zecBal(curChain()));
+  const c = curChain(), total = zecTotal(zecBal(c));
+  const status = zecBalanceStatus(c);
+  const note = ["Zcash " + curNet().label, status].filter(Boolean).join(" · ");
   if (globalThis.zigsGlass) return globalThis.zigsGlass.stat({
     "data-valuation-state": total === null ? "unknown" : "known",
-  }, { label: "ZEC balance on " + curNet().label, value: total === null ? "—" : fmtZec(total), change: "Zcash " + curNet().label });
+  }, { label: "ZEC balance on " + curNet().label, value: total === null ? "—" : fmtZec(total), change: note });
   return [el("p", { class: "portfolio-value", "data-valuation-state": total === null ? "unknown" : "known" },
     total === null ? "—" : fmtZec(total)),
-  el("p", { class: "portfolio-network-note" }, "Zcash " + curNet().label)];
+  el("p", { class: "portfolio-network-note" }, note)];
 }
 
 function overviewApprovals() {
@@ -370,6 +390,7 @@ function overviewApprovalSummary() {
     return transactionEmpty("No approvals waiting");
   return el("section", { class: "card card-pad overview-inbox-summary" },
     inboxNote(shown.length > 0 || rows.lost.length > 0),
+    solApprovalReadNote(sol),
     zecPreview.length || solPreview.length ? el("div", { class: "list stacked approval-preview" },
       zecPreview.map((ss) => guard(approvalRow, ss)),
       solPreview.map((row) => guard(solInboxRow, row))) : null,
@@ -377,35 +398,33 @@ function overviewApprovalSummary() {
       el("dt", {}, "Zcash · " + label), el("dd", {}, String(rows[id].length)),
     ]).flat()) : null,
     rows.lost.length ? lostNote(rows.lost) : null,
-    sol ? el("p", { class: "small muted" }, sol.text) : null,
+    sol?.text ? el("p", { class: "small muted" }, sol.text) : null,
     el("p", { class: "small muted" }, "Open Approvals to review payments, waiting devices and items needing attention. Chat messages are separate."));
 }
 
 function recentTransactions() {
-  const list = activity().slice(0, 1);
-  if (!list.length && state.sessionsLoaded && !state.sessionsFailed && !state.pending
-    && historyState() === "ready" && !solReading("all"))
+  const list = activity().slice(0, 1), { proposals, receipts } = zcashHistoryLimits("all");
+  if (!list.length && !proposals && !receipts && !solModuleUnread("all") && !solReading("all") && !solActivityFailed())
     return el("div", { class: "recent-transactions" },
       transactionEmpty("No recent transactions"), activityNote("all"));
   return el("section", { class: "card recent-transactions", "aria-label": "Latest transaction" },
-    activityRows(list), receivedNote(list), list.length ? historyNote("all") : null, activityNote("all"));
+    list.length ? historyNote(proposals) : null, activityRows(list), receivedNote(list),
+    list.length || proposals ? historyNote(receipts) : null, activityNote("all"));
 }
 
 // Decorative blank list, not loading placeholders or invented transactions.
-function transactionEmpty(text, id = null) {
+function transactionEmpty(text) {
   const approvals = /approval/i.test(text);
   return el("section", { class: "card transaction-empty", role: "status" },
     el("span", { class: "transaction-empty-mark", "aria-hidden": "true" }, icon(approvals ? "security" : "activity")),
-    el("div", {}, el("p", { class: "transaction-empty-label", id }, text),
+    el("div", {}, el("p", { class: "transaction-empty-label" }, text),
       el("p", { class: "transaction-empty-detail" }, approvals
         ? "Transactions requiring your approval will appear here."
         : "Your wallet’s transactions will appear here.")));
 }
 
 function emptyApprovalsRead(sol) {
-  const why = emptyState({ loaded: state.sessionsLoaded, failed: state.sessionsFailed,
-    checking: state.pending, synced: chainReady(curChain()), ignored: state.ignored,
-    sol: solWallet() });
+  const why = inboxReadState();
   return ["empty", "zec"].includes(why) && (!sol || sol.kind === "info"
     && solPartSetup()?.status === "ready" && !solLoadingCount() && !solOlderCount());
 }
@@ -571,12 +590,20 @@ const assetHead = (id, symbol, network) => el("div", { class: "asset-title" },
 
 const zecBal = (c) => c && c.bal ? balanceNow(c.bal) : null;
 
+function zecBalanceStatus(c) {
+  if (c?.error) return c.bal ? "Sync failed · last known balance" : "Sync failed";
+  if (c?.syncing) return c.bal ? "Syncing · last known balance" : "Syncing…";
+  return c?.bal ? null : "Not synced yet";
+}
+
 function zecAsset(c) {
   const b = zecBal(c);
-  const amount = (zat, size = "md") => b ? money(zat, size)
-    : el("span", { class: "skel", role: "img", "aria-label": "Loading balance" });
-  const status = c?.error ? (b ? "Sync failed · saved balance" : "Sync failed") : c?.syncing ? "Syncing…"
-    : c?.bal ? "Up to date" : "Not synced yet";
+  const amount = (zat, size = "md") => {
+    if (b) return money(zat, size);
+    if (c?.syncing && !c.error) return el("span", { class: "skel", role: "img", "aria-label": "Loading balance" });
+    return el("span", { class: "asset-balance unknown" }, "Unavailable");
+  };
+  const status = zecBalanceStatus(c) || "Up to date";
   return el("section", { class: "card card-pad asset-card asset-row", "aria-labelledby": "asset-zec" },
     el("div", { class: "asset-row-main" },
     el("div", { class: "asset-position" },
@@ -898,38 +925,50 @@ const EMPTY = {
   sol: "Solana " + DEVICES + " show up here.",
 };
 
-// The history of the Zcash side: "waiting" before the sync of this wallet starts, "failed" after a
-// failed sync, "syncing" before a sync finished.
+// Zcash receipts can remain from the previous sync while a refresh is still running.
 function historyState() {
   const c = curChain();
   if (!c) return "waiting";
   if (c.error) return "failed";
-  return chainReady(c) ? "ready" : "syncing";
+  if (!chainReady(c)) return "syncing";
+  return c.syncing ? "refreshing" : "ready";
 }
 const HISTORY = {
   waiting: ["Not synced yet", "Sync starts after this device checks the address."],
   syncing: ["Reading the chain", "Payments you received show after the first sync."],
+  refreshing: ["Refreshing Zcash activity", "Zcash receipts may change when this refresh finishes."],
   failed: ["The sync failed", "This list can be incomplete. Use Refresh in the ZEC card on the "
     + "Overview."],
 };
-const SOL_READING = ["Reading the Solana transactions",
-  "Solana payments of this wallet show after Zigs reads them."];
+const PROPOSAL_HISTORY = {
+  loading: ["Reading Zcash payment proposals", "Proposals appear as their records load."],
+  checking: ["Checking Zcash payment proposals", "Some records are still being verified."],
+  failed: ["Zcash payment proposals could not be read", "Previously read records can still appear. Reload the page to try again."],
+};
+// Received ZEC syncs from the chain, while proposals arrive through the wallet's record read.
+function zcashHistoryLimits(pick) {
+  if (pick === "sol") return {};
+  const proposals = state.sessionsFailed ? PROPOSAL_HISTORY.failed
+    : !state.sessionsLoaded ? PROPOSAL_HISTORY.loading : state.pending ? PROPOSAL_HISTORY.checking : null;
+  return { proposals, receipts: HISTORY[historyState()] };
+}
+const historyNote = (limit) => limit ? noteRow(limit.join(". ")) : null;
+const SOL_READING = ["Reading Solana activity",
+  "Solana proposals appear after their records have been checked."];
+const SOL_READ_FAILED = ["Solana history could not be read",
+  "This list may be incomplete. Reload the wallet to try again."];
 // The Solana rows of a wallet with a Solana part are not read yet, or not all checked yet.
 const solReading = (pick) => pick !== "zec" && solPart()
   && (solActivity() === null || solActivityWaits());
 // The heading and the text of an empty list. Only a finished read can say that nothing is there.
 function emptyText(pick) {
-  const state = pick === "sol" ? "ready" : historyState();
-  if (state !== "ready") return HISTORY[state];
+  const { proposals, receipts } = zcashHistoryLimits(pick);
+  if (proposals || receipts) return proposals || receipts;
+  if (solModuleUnread(pick)) return [solPartError() ? "Solana history unavailable" : "Loading Solana activity", solModuleNote()];
+  if (pick !== "zec" && solActivityFailed()) return SOL_READ_FAILED;
   if (solReading(pick)) return SOL_READING;
   return ["No activity yet", EMPTY[pick === "all" && !solPart() ? "none" : pick]];
 }
-// Rows next to a history that is not read or not complete: the list may lack received payments.
-const historyNote = (pick) => {
-  const state = pick === "sol" ? "ready" : historyState();
-  return state === "ready" ? null : noteRow(HISTORY[state].join(". "));
-};
-
 // `line` is the rule above the rows: the card of the Activity section has no head to separate.
 function activityRows(list, pick = "all", line = "border-top:1px solid var(--line)", flying = null) {
   if (!list.length) {
@@ -951,7 +990,7 @@ function rowOf(a, flying) {
 
 // The Solana part is there while it sets up or is ready. A stopped part, or one with keys that
 // differ, shows no rows and no select (activityNote says why).
-const solPart = () => ["running", "ready"].includes(solSetup()?.status);
+const solPart = () => ["running", "ready"].includes(solPartSetup()?.status);
 const CHAIN_FILTERS = [["all", "All"], ["zec", "Zcash"], ["sol", "Solana"]];
 const KEEP = { all: () => true, zec: (a) => !a.sol, sol: (a) => !!a.sol };
 // A wallet with no Solana part shows its Zcash rows, whatever ui.chainFilter says.
@@ -976,17 +1015,19 @@ const noteRow = (text) => el("p", { class: "row-note" }, text);
 // What the list cannot show: Solana that did not load, stopped or is not read yet, and Solana that
 // this page never knows (a deposit by another person).
 function solNoteText() {
-  if (solOn() && solError) return "Solana did not load, so its transactions are not shown here.";
-  const status = solSetup()?.status;
+  if (solWallet() && solPartError()) return "Solana did not load, so its transactions are not shown here.";
+  if (solActivityFailed()) return SOL_READ_FAILED.join(". ");
+  const status = solPartSetup()?.status;
   if (!solPart() || status === "running") return SOL_LOST[status];
   if (solActivity() === null) return "Reading the Solana transactions…";
-  return solLacks().trim();
+  return ((plainShown() ? "Public Solana activity includes wallet send proposals. Incoming transfers are outside this history." : "")
+    + solLacks()).trim();
 }
 // The Solana rows that the list lacks: older proposals, and proposals that wait for their check.
 const solLacks = () => (solOlderCount() > 0 ? " Older Solana proposals are available in Solana’s proposal history." : "")
   + (solActivityWaits() ? " Zigs still reads some Solana proposals, so more rows can show." : "");
 function activityNote(pick) {
-  const text = pick === "zec" ? null : solNoteText();
+  const text = pick === "zec" ? null : solNoteText() || (solModuleUnread(pick) ? solModuleNote() : null);
   return text ? noteRow(text) : null;
 }
 
@@ -1015,13 +1056,15 @@ function solActivityRow(r) {
   const subs = r.added ? [solNetwork() + slot, r.added + " by " + who + time]
     : [solNetwork() + " · Proposed by " + who + time];
   return el("button", {
-    class: "row-item", type: "button", "data-key": "sol-act-" + r.id, onclick: openSolana,
+    class: "row-item", type: "button", "data-key": "sol-act-" + r.id,
+    onclick: r.added ? openSolana : openSolanaProposal(r.id),
   },
   el("span", { class: "tx-ico " + (r.sign || "out"), "aria-hidden": "true" },
     SOL_ICONS[r.sign] ? icon(SOL_ICONS[r.sign]) : null),
   el("span", { class: "ri-main" }, el("span", { class: "ri-title" }, r.title),
     subs.map((text) => el("span", { class: "ri-sub" }, text)),
-    privacyBadge(el, r.added ? "public" : "unknown", r.added ? "Public transfer" : "Privacy in details")),
+    privacyBadge(el, r.added || r.publicSend ? "public" : "unknown",
+      r.added || r.publicSend ? "Public transfer" : "Privacy in details")),
   el("span", { class: "ri-end" }, r.amount ? solAmount(r.amount, "md", r.sign) : null,
     el("span", { class: "badge " + r.tone }, r.word)),
   el("span", { class: "chev" }, icon("chevronRight")));
@@ -1030,9 +1073,13 @@ function solActivityRow(r) {
 // The memos of a received payment, for display. A memo that is not text says so.
 export const ON_CHAIN = "On chain · shared with all devices";
 
+// Keep the same incoming transaction focused as Activity moves it from mempool to a block.
+const incomingZecKey = (txid) => "zec-received:" + state.gid + ":" + netName(state.g) + ":" + txid;
+
 function receivedRow(r) {
   const memos = memoTexts(r);
-  return el("a", { class: "row-item", href: curNet().explorer + r.txid, target: "_blank", rel: "noopener", title: "View in explorer" },
+  return el("a", { class: "row-item", "data-key": incomingZecKey(r.txid), href: curNet().explorer + r.txid,
+    target: "_blank", rel: "noopener", title: "View in explorer" },
     el("span", { class: "tx-ico in", "aria-hidden": "true" }, icon("receive")),
     el("span", { class: "ri-main" },
       el("span", { class: "ri-title" }, "Received ZEC"),
@@ -1051,8 +1098,8 @@ function receivedRow(r) {
 // A payment that the server shows in its mempool and that no block holds yet. It has no block, no
 // memo and no confirmation count. When a block holds it, the received row replaces this one.
 function mempoolRow(m) {
-  return el("a", { class: "row-item", href: curNet().explorer + m.txid, target: "_blank",
-    rel: "noopener", title: "View in explorer" },
+  return el("a", { class: "row-item", "data-key": incomingZecKey(m.txid), href: curNet().explorer + m.txid,
+    target: "_blank", rel: "noopener", title: "View in explorer" },
     el("span", { class: "tx-ico in", "aria-hidden": "true" }, icon("receive")),
     el("span", { class: "ri-main" },
       el("span", { class: "ri-title" }, "Receiving · not in a block yet"),
@@ -1066,7 +1113,7 @@ function mempoolRow(m) {
 // network, and those that need attention, then one line for the Solana part. A row opens its
 // payment; the drawer keeps every action. Empty buckets do not show.
 function approvalsTab() {
-  const rows = inboxRows(), sol = solInbox(), flying = new Set(inFlight());
+  const c = curChain(), rows = inboxRows(), sol = solInbox(), flying = new Set(inFlight());
   const sections = BUCKETS.map(([id, label]) => {
     const list = rows[id], extra = solExtra(sol, id);
     const lost = id === "attention" ? lostNote(rows.lost) : null;
@@ -1079,10 +1126,11 @@ function approvalsTab() {
       el("div", { class: "approval-requests" }, list.map((ss) => guard(approvalRequest, ss, id, flying)), extra,
         lost));
   }).filter(Boolean);
-  const other = sol && !["review", "attention"].includes(sol.kind)
+  const other = sol?.text && !["review", "attention"].includes(sol.kind)
     ? el("p", { class: "small muted row-actions" }, sol.text, " ", openSolanaButton()) : null;
   return el("div", { class: "approvals-layout" },
-    el("div", { class: "approvals-queue" }, inboxNote(sections.length > 0), ...sections, other),
+    el("div", { class: "approvals-queue" }, inboxNote(sections.length > 0, !!c),
+      solApprovalReadNote(sol, sol?.kind === "unavailable"), approvalSyncControls(c), ...sections, other),
     sections.length ? el("aside", { class: "approvals-support", "aria-label": "Wallet shared control" },
       SharedControlVisual({ required: state.g.t, total: state.g.n, loaded: state.seatsLoaded,
         participants: seatIds().map((i) => ({ id: i, name: state.seats[i] ? named(i) : "Device " + i,
@@ -1091,6 +1139,22 @@ function approvalsTab() {
       el("div", {}, el("h3", {}, "Previous payments"),
         el("p", { class: "small muted" }, "Review recorded payments and their outcomes in Activity.")),
       el("button", { class: "btn ghost sm", type: "button", onclick: openWalletSection("activity") }, "View activity", icon("activity"))));
+}
+
+function approvalSyncControls(c) {
+  if (!c) return null;
+  const current = () => !lockedVault && ui.tab === "approvals" && curChain() === c;
+  const lastSync = when(c.balAt);
+  return el("div", { class: "sync" },
+    el("button", { class: "btn sm", type: "button", "data-key": "approvals-refresh-zcash:" + c.gid,
+      "aria-disabled": c.syncing ? "true" : null, onclick: async () => {
+        if (!current() || c.syncing) return;
+        try { await runSync(c); }
+        catch (error) { if (current() && !error?.shown) showError(error); }
+        finally { if (current()) react(); }
+      } }, c.syncing ? "Refreshing Zcash…" : "Refresh Zcash"),
+    lastSync ? el("p", { class: "small muted", role: "status" }, "Last successful Zcash sync: ",
+      el("time", { datetime: new Date(c.balAt).toISOString() }, lastSync)) : null);
 }
 
 // Proposal amounts and recipients are labelled as such. No per-payment approval count is
@@ -1125,8 +1189,17 @@ const lostNote = (ids) => ids.length ? el("p", { class: "row-note" }, ids.length
 const openSolana = () => {
   ui.tab = "solana";
   ui.solanaAction = { gid: state.gid, action: "send" };
+  focusAfter("panel-solana", true);
   render();
 };
+function openSolanaProposal(id) {
+  const gid = state.gid, plain = plainShown();
+  return () => {
+    if (lockedVault || !gid || state.gid !== gid || plainShown() !== plain) return;
+    ui.solanaProposal = { gid, plain, id };
+    openSolana();
+  };
+}
 // Form controls already present in the loaded Solana view use the render loop’s normal keys.
 // Loading and setup screens keep their own focus when no payment form exists yet.
 const openSolanaControl = (id) => {
@@ -1151,7 +1224,7 @@ function solExtra(line, id) {
 // Keep that summary intact and open the existing Solana review; do not infer missing facts.
 function solApprovalRequest(r) {
   return el("button", { class: "approval-request approval-request--review", type: "button",
-    "data-key": "sol-" + r.id, onclick: openSolana },
+    "data-key": "sol-" + r.id, onclick: openSolanaProposal(r.id) },
     el("span", { class: "approval-request-type" }, icon("send"), "Solana proposal"),
     el("span", { class: "approval-request-recipient" }, r.title),
     el("span", { class: "approval-request-meta" },
@@ -1162,7 +1235,7 @@ function solApprovalRequest(r) {
     el("span", { class: "approval-request-disclosure" }, "Open Solana to inspect the complete proposal before approving."));
 }
 const solInboxRow = (r) => el("button", {
-  class: "row-item", type: "button", "data-key": "sol-" + r.id, onclick: openSolana,
+  class: "row-item", type: "button", "data-key": "sol-" + r.id, onclick: openSolanaProposal(r.id),
 },
 el("span", { class: "tx-ico out", "aria-hidden": "true" }, icon("send")),
 el("span", { class: "ri-main" }, el("span", { class: "ri-title" }, r.title),
@@ -1203,58 +1276,90 @@ function inboxBucket(ss, held) {
   }
 }
 
-const solInbox = () => solLine({ on: solWallet(), error: solPartError(),
-  loading: plainShown() ? !!(plainSol || plainLoading) : !!(sol || solLoading),
-  setup: solPartSetup(), toApprove: solPending(), reading: solLoadingCount(),
-  older: solOlderCount() });
+const PUBLIC_APPROVAL_READ = {
+  reading: "Reading public Solana proposals…",
+  checking: "Checking public Solana proposals…",
+  failed: "Public Solana proposals could not be read. The approval list may be incomplete. Reload the wallet to try again.",
+};
+
+function solInbox() {
+  const setup = solPartSetup();
+  const line = solLine({ on: solWallet(), error: solPartError(),
+    loading: plainShown() ? !!(plainSol || plainLoading) : !!(sol || solLoading),
+    setup, toApprove: solPending(), reading: solLoadingCount(), older: solOlderCount() });
+  const readNotice = setup?.status === "ready" && PUBLIC_APPROVAL_READ[plainProposalRead()];
+  if (!readNotice || line?.kind === "attention") return line;
+  return line?.kind === "review" ? { ...line, readNotice } : { kind: "unavailable", readNotice };
+}
+
+function solApprovalReadNote(line, open = false) {
+  if (!line?.readNotice) return null;
+  const note = el("p", { class: "small muted", role: "status" }, line.readNotice);
+  return open ? el("div", { class: "row-actions" }, note, openSolanaButton()) : note;
+}
+
 // The wallet can have a Solana part: the pool (testnet) or the plain part of a mainnet wallet.
 const solWallet = () => solOn() || plainShown();
 
 const INBOX_EMPTY = {
   failed: "The payments of this wallet could not be read. Reload the page.",
   loading: "Checking the payments of this wallet…",
-  syncing: "The wallet syncs. A payment that you approved and that someone cancelled shows after "
-    + "the sync.",
   ignored: "No payment shows here. " + IGNORED_NOTE,
   zec: "No Zcash payment waits for this browser, the other devices or the network.",
   empty: "No payment waits for this browser, the other devices or the network.",
 };
-// What the inbox says about its own state. A failed read, a check that runs and a chain that
-// syncs show also next to rows: the list may lack payments then. The rest shows only when no row
-// does.
-function inboxNote(rows) {
-  const why = emptyState({ loaded: state.sessionsLoaded, failed: state.sessionsFailed,
-    checking: state.pending, synced: chainReady(curChain()), ignored: state.ignored,
-    sol: solWallet() });
+const INBOX_SYNC = {
+  syncWaiting: ["Waiting for Zcash sync", "The Zcash approval list may be incomplete until the first sync finishes."],
+  syncing: ["Syncing Zcash", "The Zcash approval list may be incomplete while syncing."],
+  syncFailed: ["Zcash sync failed", "The Zcash approval list may be incomplete."],
+};
+
+function inboxReadState() {
+  const c = curChain();
+  return emptyState({ loaded: state.sessionsLoaded, failed: state.sessionsFailed,
+    checking: state.pending, synced: chainReady(c), syncing: c?.syncing, syncFailed: !!c?.error,
+    ignored: state.ignored, sol: solWallet() });
+}
+
+// Read and sync notices also appear next to retained proposals when the list may be incomplete.
+function inboxNote(rows, canRefresh = false) {
+  const why = inboxReadState(), sync = INBOX_SYNC[why];
+  const detail = why === "syncFailed" && !canRefresh
+    ? sync[1] + " On Overview, open Balance details (+) in Shielded ZEC, then choose Refresh." : sync?.[1] || INBOX_EMPTY[why];
   if (why === "failed") return el("div", { class: "callout bad", role: "alert" }, INBOX_EMPTY[why]);
-  const partial = ["loading", "syncing"].includes(why);
-  if (rows && !partial) return null;
-  if (rows) return el("p", { class: "small muted", role: "status" }, INBOX_EMPTY[why]);
+  if (rows && !sync && why !== "loading") return null;
+  if (rows) return el("p", { class: "small muted", role: "status" },
+    sync ? [el("strong", {}, sync[0]), ". ", detail] : detail);
   const empty = why === "empty" || why === "zec";
   return el("section", { class: "approval-empty", role: "status" },
     el("span", { class: "approval-empty-mark", "aria-hidden": "true" }, sculptedIcon("approvals")),
     el("div", {}, el("h3", {}, empty ? (why === "zec" ? "No Zcash approvals waiting" : "No approvals waiting")
-      : why === "loading" ? "Checking payments" : why === "syncing" ? "Syncing this wallet" : "Some records could not be verified"),
-    el("p", {}, empty ? "Payment requests and transactions in progress will appear here." : INBOX_EMPTY[why]),
+      : sync?.[0] || (why === "loading" ? "Checking payments" : "Some records could not be verified")),
+    el("p", {}, empty ? "Payment requests and transactions in progress will appear here." : detail),
     empty ? el("p", { class: "approval-empty-detail" }, INBOX_EMPTY[why]) : null));
 }
 
 function activityTab() {
   const pick = chainPick(), all = activity(), list = all.filter(KEEP[pick]);
+  const { proposals, receipts } = zcashHistoryLimits(pick);
+  const incomplete = proposals || receipts || solModuleUnread(pick) || solReading(pick)
+    || (pick !== "zec" && solActivityFailed());
+  const count = list.length + (list.length === 1 ? " record" : " records");
+  const summary = incomplete ? list.length ? count + " shown · history incomplete" : "History not fully read" : count;
   return el("section", { class: "activity-workspace", "aria-label": "Recorded wallet activity" },
     el("div", { class: "activity-toolbar" },
       solPart() ? chainSelect(pick) : el("span", { class: "activity-network small muted" }, "Zcash activity"),
       el("span", { class: "activity-record-count small muted", role: "status" },
-        (!list.length && (solModuleUnread(pick) || solReading(pick) || (pick !== "sol" && historyState() !== "ready"))
-          ? "History not fully read" : list.length + (list.length === 1 ? " record" : " records"))
-          + (pick === "all" ? "" : " · " + (pick === "sol" ? "Solana" : "Zcash")))),
+        summary + (pick === "all" ? "" : " · " + (pick === "sol" ? "Solana" : "Zcash")))),
     activityLimit(pick),
     el("div", { class: "row-actions activity-resume", "aria-label": "Continue wallet operations" },
       el("button", { class: "btn sm", type: "button", onclick: openWalletSection("approvals") }, "Continue payment approvals"),
+      plainAdded() ? el("button", { class: "btn sm", type: "button", onclick: openSolana }, "View public Solana sends") : null,
       isMainnet() && !globalThis.zigsPrivateSession ? el("button", { class: "btn sm", type: "button", onclick: openWalletSection("swap") }, "Resume saved swaps") : null),
     el("div", { class: "activity-ledger" },
+      list.length ? historyNote(proposals) : null,
       list.length ? datedActivityRows(list, pick) : activityEmpty(pick, all.length > 0),
-      list.length ? historyNote(pick) : null),
+      list.length || proposals ? historyNote(receipts) : null),
     list.some((row) => row.r) ? el("p", { class: "activity-date-note small muted" },
       "Dates for received Zcash are estimated from block heights.") : null,
     receivedNote(list),
@@ -1273,9 +1378,7 @@ function datedActivityRows(list, pick) {
 }
 
 function activityEmpty(pick, filtered) {
-  const [head, text] = solModuleUnread(pick) && (pick === "sol" || historyState() === "ready")
-    ? [solError ? "Solana history unavailable" : "Loading Solana activity", solModuleNote()]
-    : emptyText(pick);
+  const [head, text] = emptyText(pick);
   const complete = head === "No activity yet";
   return el("div", { class: "activity-empty" + (complete ? "" : " activity-unavailable"), role: "status" },
     el("span", { class: "activity-empty-art", "aria-hidden": "true" }, sculptedIcon("activity")),
@@ -1291,13 +1394,15 @@ function activityEmpty(pick, filtered) {
 function activityLimit(pick) {
   const text = pick === "zec" ? null : solNoteText() || (solModuleUnread(pick) ? solModuleNote() : null);
   if (!text) return null;
-  const status = solSetup()?.status;
-  const title = solOn() && solError ? "Solana history unavailable"
+  const status = solPartSetup()?.status;
+  const title = solPartError() || solActivityFailed() ? "Solana history unavailable"
     : solModuleUnread(pick) ? "Loading Solana activity"
     : status === "stopped" ? "Solana is stopped"
       : status === "differs" ? "Solana keys differ"
         : status === "running" ? "Solana setup in progress"
-          : solActivity() === null ? "Reading Solana activity" : "Solana activity may be incomplete";
+          : solActivity() === null ? "Reading Solana activity"
+            : solActivityWaits() ? "Checking more Solana proposals"
+              : plainShown() ? "About public Solana activity" : "Solana activity may be incomplete";
   return el("details", { class: "activity-limitation" },
     el("summary", {}, el("span", { class: "activity-info-mark", "aria-hidden": "true" }, "i"),
       el("span", {}, title)),
@@ -1305,18 +1410,25 @@ function activityLimit(pick) {
 }
 
 // Read existing module availability flags without starting or retrying a network operation.
-const solModuleUnread = (pick) => pick !== "zec" && solOn() && !sol && !!(solLoading || solError);
-const solModuleNote = () => solError
+const solModuleUnread = (pick) => pick !== "zec" && (plainShown()
+  ? plainAdded() && (!plainSol || solPartSetup() === null)
+  : solOn() && !sol && !!(solLoading || solError));
+const solModuleNote = () => solPartError()
   ? "Solana did not load, so its transactions are not shown here. Open Solana for details."
   : "Solana is still loading. Its activity is not available yet.";
 
 function deviceRoster() {
+  const known = deviceRosterKnown();
+  const devices = known ? seatIds() : seatIds().filter((i) => state.seats[i]);
   return el("section", { class: "card" },
-      el("div", { class: "card-pad", style: "padding-bottom:14px" },
-        el("div", { class: "card-head" },
-          el("span", { class: "small muted" }, ruleText(state.g.t, state.g.n)))),
-      el("div", { style: "border-top:1px solid var(--line)" },
-        seatIds().map((i) => guard(memberRow, i))));
+    el("div", { class: "card-pad", style: "padding-bottom:14px" },
+      el("div", { class: "card-head" },
+        el("span", { class: "small muted" }, ruleText(state.g.t, state.g.n))),
+      !known ? deviceRosterReadNotice("panel-members")
+        ?? el("p", { class: "small muted", role: "status" }, "Reading device records…") : null,
+      !known && devices.length ? el("p", { class: "small muted" }, "Previously read devices") : null),
+    devices.length ? el("div", { style: "border-top:1px solid var(--line)" },
+      devices.map((i) => guard(memberRow, i, !known))) : null);
 }
 
 function membersTab() {
@@ -1377,14 +1489,14 @@ function memberSub(i, s) {
   return joined && "J" + joined.slice(1);
 }
 
-function memberRow(i) {
+function memberRow(i, retained) {
   const s = state.seats[i], mine = s && seatMine(i) && sec(state.gid, i);
   const title = el("span", { class: "ri-title" }, seatTitle(i, s),
     mine ? el("span", { class: "you" }, "You") : null);
   const sub = el("span", { class: "ri-sub" }, memberSub(i, s));
   const backup = mine && sec(state.gid, i).keyPackage ? keyBackupButton(i) : null;
   return el("div", { class: "member" }, avatar(i, "lg"), el("div", { class: "ri-main" }, title, sub),
-    el("div", { class: "m-actions" }, seatBadge(i), backup));
+    el("div", { class: "m-actions" }, retained ? el("span", { class: "badge" }, "Last read") : seatBadge(i), backup));
 }
 
 // The Solana files that the page lists: the plain part of a served mainnet wallet, else the pool.
@@ -1404,7 +1516,7 @@ function solScope(f) {
 // None of these presentation values authorize setup, signing, export, restore or spending.
 function securityRecoveryTab(formed = true) {
   const f = guidedState(), mine = localSeats(), scope = solScope(f);
-  const rosterKnown = state.seatsLoaded && (!signedMode(state.gid) || state.seatsSettled);
+  const rosterKnown = deviceRosterKnown();
   const signers = seatIds().map((id) => {
     const s = state.seats[id], local = mine.includes(id), held = local ? sec(state.gid, id) : null;
     const progress = f.backups.find((b) => b.seat === id), part = local ? solFile(id) : null;
@@ -1435,7 +1547,8 @@ function securityRecoveryTab(formed = true) {
       if (file) restore(file);
     } });
   const muted = signedMode(state.gid) && mine.find((i) => !canWriteAs(i));
-  const facts = { n: state.g.n, t: state.g.t, formed, signers, solScope: scope, rosterKnown,
+  const facts = { walletId: state.gid, n: state.g.n, t: state.g.t, formed, signers, solScope: scope, rosterKnown,
+    rosterIssue: state.seatReadIssue?.status, rosterNotice: deviceRosterReadNotice("panel-recovery"),
     blocked: f.blocked || (muted ? "This browser has no signing key for device " + muted
       + ". Restore that device’s recovery file." : ""),
     storageIssue: f.storageIssue, reportIssue: f.reportIssue,

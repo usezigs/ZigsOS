@@ -4,6 +4,7 @@ import { canonical, samePackages, shareShape } from "./util.js";
 export const MAX_CHECK_BYTES = 1000000;
 const WRONG = "This is not the saved recovery file for this device, wallet and network. "
   + "No key shares were changed.";
+const inputError = (message, checkInput) => Object.assign(new Error(message), { checkInput });
 const object = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const same = (a, b) => a !== undefined && b !== undefined && canonical(a) === canonical(b);
 const fits = (a, b) => shareShape(a) && same(a, b);
@@ -37,28 +38,28 @@ const kinds = new Map([["zigs-key-share", zecChecks], ["zigs-sol-backup", solChe
 
 /** Compare the decrypted file with a snapshot of the existing, verified local share. */
 export function checkBackupPayload(file, expected) {
-  if (!object(file) || !object(expected)) throw new Error(WRONG);
+  if (!object(file) || !object(expected)) throw inputError(WRONG, "file");
   const checks = kinds.get(expected.kind);
   if (!checks || file.kind !== expected.kind || file.group !== expected.group
-      || file.seat !== expected.seat) throw new Error(WRONG);
-  if (!checks.every((check) => check(file, expected))) throw new Error(WRONG);
+      || file.seat !== expected.seat) throw inputError(WRONG, "file");
+  if (!checks.every((check) => check(file, expected))) throw inputError(WRONG, "file");
   return true;
 }
 
 async function encryptedText(file) {
   if (!file || file.size > MAX_CHECK_BYTES) {
-    throw new Error("Choose a Zigs recovery file smaller than 1 MB.");
+    throw inputError("Choose a Zigs recovery file smaller than 1 MB.", "file");
   }
   const text = await file.text();
   if (new TextEncoder().encode(text).length > MAX_CHECK_BYTES) {
-    throw new Error("This recovery file is too large.");
+    throw inputError("This recovery file is too large.", "file");
   }
   let outer;
   try { outer = JSON.parse(text); }
-  catch { throw new Error("Choose the encrypted .zigsbackup file you saved."); }
+  catch { throw inputError("Choose the encrypted .zigsbackup file you saved.", "file"); }
   if (!object(outer) || outer.kind !== "zigs-backup") {
-    throw new Error("This is not an encrypted Zigs recovery file. "
-      + "Save an encrypted backup, then reopen that file.");
+    throw inputError("This is not an encrypted Zigs recovery file. "
+      + "Save an encrypted backup, then reopen that file.", "file");
   }
   return text;
 }
@@ -66,15 +67,15 @@ async function encryptedText(file) {
 async function openedPayload(passphrase, text, open) {
   try { return JSON.parse(await open(passphrase, text)); }
   catch {
-    throw new Error("The file could not be opened. Check its passphrase and choose the saved "
-      + "file again. No key shares were changed.");
+    throw inputError("The file could not be opened. Check the passphrase for this file, "
+      + "or choose a different saved file. No key shares were changed.", "passphrase");
   }
 }
 
 /** Only an encrypted, reopened file counts. `open` is the existing backupOpen engine call. */
 export async function checkSavedBackup(file, passphrase, expected, open) {
   if (!passphrase) {
-    throw new Error("Enter the passphrase you saved separately from this file.");
+    throw inputError("Enter the passphrase you saved separately from this file.", "passphrase");
   }
   const text = await encryptedText(file);
   return checkBackupPayload(await openedPayload(passphrase, text, open), expected);
