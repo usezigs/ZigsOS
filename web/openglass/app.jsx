@@ -69,6 +69,12 @@ const root = createRoot(document.getElementById("openglass-root"));
 const syncMaterialMotion = installMaterialMotion(document.getElementById("openglass-root"));
 const syncSidebarMotion = installSidebarMotion(document.getElementById("openglass-root"), animate);
 const syncSetupMotion = installSetupMotion(document.getElementById("openglass-root"), animate);
+// One explicit lifecycle for presentation owners; native wallet state remains independent.
+window.addEventListener("pagehide", (event) => {
+  for (const owner of [syncMaterialMotion, syncSidebarMotion, syncSetupMotion])
+    if (event.persisted) owner.settle?.();
+    else owner.destroy?.();
+});
 let queued = false, drawing = false, last = "";
 function refresh() {
   if (drawing) return;

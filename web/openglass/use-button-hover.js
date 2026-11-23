@@ -1,10 +1,10 @@
 import { useEffect } from "react";
 import { cancelFrame, frame, springValue } from "motion";
+import { BUTTON_HOVER_SPRINGS } from "../interface-motion.js";
 
 const CONTROLS = 'button, [role="button"], summary, a.btn, a.hw-reference-link, a.swap-secondary, [data-button-surface]';
 const BLOCKED = ':disabled, [aria-disabled="true"], [aria-busy="true"], [data-button-surface]:has(> input:disabled)';
-const POSITION = { stiffness: 360, damping: 28, mass: .55, restDelta: .002, restSpeed: .01 };
-const PRESENCE = { stiffness: 240, damping: 26, mass: .7, restDelta: .002, restSpeed: .01 };
+const { position: POSITION, presence: PRESENCE } = BUTTON_HOVER_SPRINGS;
 const VARIABLES = ["--button-hover-x", "--button-hover-y", "--button-hover-opacity",
   "--button-hover-magnet-x", "--button-hover-magnet-y", "--button-hover-radius"];
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
