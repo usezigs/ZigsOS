@@ -30,6 +30,11 @@ try {
       await nav(id);
       check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${id} fits ${width}px ${theme}`);
       check(await page.locator('.ent-provider .icon-object svg').count() === 1, `${id} uses original dimensional artwork`);
+      if (id === "enterprise" || id === "company-cards") {
+        const specimen = page.getByRole("img", { name: /^Example.*card ending.*Cannot be used to pay\.$/i });
+        check(await specimen.getByText("Example card", { exact: true }).isVisible(),
+          `${id}: example scope travels with the visible card at ${width}px ${theme}`);
+      }
       if (id === 'company-cards') check(await page.locator('.ent-payment-card').evaluate(card => {
         const shape = card.getBoundingClientRect(), gallery = card.closest('.ent-card-gallery').getBoundingClientRect();
         return shape.left >= gallery.left + 4 && shape.right <= gallery.right - 4;

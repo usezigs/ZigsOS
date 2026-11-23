@@ -4,6 +4,7 @@ import { icon, sculptedIcon } from "./app-icons.js";
 import { deriveSecurityDashboard, recoveryFileStatus, signerRecoveryStatus } from "./security-dashboard-model.js";
 import { SECURITY_DISCLOSURES } from "./security-disclosures.js";
 import { assessLostDevice } from "./recovery-check-model.js";
+import { recoveryEvidenceArt } from "./recovery-evidence-art.js";
 
 const CHAIN = { zec: "Zcash", sol: "Solana" };
 const badge = (text, tone = "neutral", attrs = {}) =>
@@ -208,7 +209,16 @@ function recoveryAccess(f, m, actions, advanced) {
         paragraph("Choose View details on a device above to save or check its individual chain files. Checking reopens a file without restoring shares or changing wallet keys."),
         button("Open recovery guide", actions.guide, { "data-key": "security-guide" }),
         el("details", { class: "security-explainer" }, el("summary", {}, "What the progress can tell you"),
-          paragraph("Saved labels record copies exported or restored in this browser. Checked labels apply to files matched to this browser’s current share. Other devices’ signed reports are reported progress, not file checks performed here. No label proves that a file or passphrase remains accessible."),
+          el("div", { class: "security-evidence-pair" },
+            el("section", { class: "security-evidence-explanation" },
+              el("div", { class: "security-evidence-heading" }, recoveryEvidenceArt("local-file"),
+                el("h4", {}, "File check in this browser")),
+              paragraph("Save and restore records describe file actions recorded by this browser. A file check matches the copy you reopen to the share held here at that time.")),
+            el("section", { class: "security-evidence-explanation" },
+              el("div", { class: "security-evidence-heading" }, recoveryEvidenceArt("device-report"),
+                el("h4", {}, "Report from another device")),
+              paragraph("Other devices’ signed reports describe their own progress. This browser has not opened their files."))),
+          paragraph("Access to a file and its passphrase can change after a check."),
           paragraph("Store each file and its passphrase safely and separately. The personal account has its own backup in Settings. Other wallets need their own files, and direct chats are not included in recovery files."))),
       disclosure("security-restore", "restore", "Restore an existing device", "Recover a share in another browser or device.",
         paragraph("Use the encrypted recovery file and the passphrase chosen when it was saved. Restore the Zcash file first, then its separate Solana file when applicable. A passkey or backup passphrase alone cannot restore a share."),
