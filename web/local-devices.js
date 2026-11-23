@@ -1,9 +1,8 @@
+import { validShape } from "./signed.js";
 // Local presentation consent and share counts, never payment authorization or backup data.
 const PREFIX = "zf-mainnet-local-devices:";
-const validRule = (g) => Number.isInteger(g.n) && g.n >= 2 && g.n <= 7
-  && Number.isInteger(g.t) && g.t >= 2 && g.t <= g.n;
 const valid = (g) => g?.network === "mainnet" && /^[0-9a-f]{20}$/.test(g.id)
-  && validRule(g);
+  && validShape(g.n, g.t);
 const choice = (g) => JSON.stringify({ v: 1, network: g.network, n: g.n, t: g.t });
 
 export function mainnetLocalDevicesAllowed(g) {

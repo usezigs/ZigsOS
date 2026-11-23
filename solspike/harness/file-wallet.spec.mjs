@@ -91,7 +91,7 @@ try {
   await status(b).getByText(/could not be authenticated/).waitFor();
   await input.setInputFiles(first); await status(b).getByText(/already imported/).waitFor();
   stage = "join";
-  await btn(b,"Skip for now").click(); await btn(b,"Continue without protection").click();
+  await btn(b,"Skip for now").click();
   await b.locator("#seat-name").fill("Test device 2");
   await b.locator("#j-private").check(); await btn(b,"Join as device 2").click();
   const progress = p => p.evaluate(async () => (await import("/file-setup-store.js")).progress(

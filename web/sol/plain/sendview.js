@@ -235,6 +235,12 @@ function rowView(c, actions, row) {
       el("strong", { "data-key": "solana-proposal-" + row.id, tabindex: "-1" }, row.title),
       el("span", { class: "small" }, "Device " + row.by),
       el("span", { class: "badge " + row.tone, "data-sol": "state-" + row.id }, row.word)),
+    row.approvalCount !== null && row.approvalCount !== undefined
+      ? el("p", { class: "small", "data-sol": "approvals-" + row.id },
+        `${Math.min(row.approvalCount, c.host.state.g.t)} of ${c.host.state.g.t} approvals received.`) : null,
+    row.state === "signing" ? el("p", { class: "small muted" }, "Keep the signing devices open while they finish signing.") : null,
+    row.state === "signed" ? el("p", { class: "small muted" }, "Signing is complete. Waiting for submission to Solana.") : null,
+    row.state === "sent" ? el("p", { class: "small muted" }, "Confirmed on Solana.") : null,
     row.error ? el("p", { class: "small", "data-sol": "error-" + row.id }, row.error) : null,
     row.state === "unconfirmed" ? el("p", { class: "small", "data-sol": "unsure-" + row.id },
       UNSURE) : null,
@@ -265,6 +271,9 @@ export function sendList(c, actions) {
     el("h4", { id: PROPOSALS_KEY, tabindex: "-1", "data-key": PROPOSALS_KEY }, "Sends"),
     notes[read] ? el("p", { class: "small " + (read === "failed" ? "callout warn" : "muted"),
       role: "status", "data-sol": "send-list-read" }, notes[read]) : null,
+    open.some(row => ["mine", "collecting"].includes(row.state)) ? el("p", { class: "small muted" },
+      c.host.state.g.t === 1 ? "Review the request in Approvals on any one signing device."
+        : "On another signing device, open this wallet and choose Approvals to review the request.") : null,
     open.length ? list(open) : null,
     ended.length ? el("details", { "data-disclosure-key": finishedKey },
       el("summary", { "data-key": finishedKey }, `Finished (${ended.length})`),

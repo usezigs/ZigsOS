@@ -5,7 +5,7 @@
 import { deviceWords, fitsPublished, samePackages } from "../util.js";
 import { CLUSTER } from "./docs.js";
 import { feeUnpublished, publishFee } from "./fee.js";
-import { holdsShare, putSol, refuseStopped, solOf, stopOf } from "./secrets.js";
+import { holdsShare, putSol, putSolHeld, refuseStopped, solOf, stopOf } from "./secrets.js";
 import { isPlain, labelOf, programOf } from "./wallet.js";
 
 const J = JSON.parse,
@@ -265,20 +265,28 @@ function openRound3(c, i, s, label) {
 }
 
 async function round3(c, i) {
-  const { host, gid } = c,
-    label = labelOf(c),
-    s = solOf(host, gid, i);
-  const r = await guarded(c, i, () => openRound3(c, i, s, label));
-  const saved = await putSol(host, gid, i, {
-    keyPackage: r.key_package,
-    publicKeyPackage: r.public_key_package,
-    groupKey: r.group_key,
-    solSeed: r.sol_seed,
-    r2secret: null,
-    r1package: null,
-    rSol: null,
-    echo: null,
+  const { host, gid } = c;
+  const saved = await host.exclusive("secrets", async () => {
+    try { await host.takeStored(); } catch { return false; }
+    const s = solOf(host, gid, i);
+    if (host.state.gid !== gid || !needR3(c, i, s)) return true;
+    let r;
+    try { r = openRound3(c, i, s, labelOf(c)); } catch (error) { return { error }; }
+    const singleApproval = r.key_package.min_signers === 1;
+    return putSolHeld(host, gid, i, {
+      keyPackage: r.key_package,
+      publicKeyPackage: r.public_key_package,
+      groupKey: r.group_key,
+      solSeed: r.sol_seed,
+      // Fee accounts are personal to each device, including when any device can spend wallet funds.
+      ...(singleApproval ? { feeSeed: randomHex32() } : {}),
+      r2secret: null,
+      r1package: null,
+      rSol: null,
+      echo: null,
+    });
   });
+  if (saved?.error) return abortSeat(c, i, saved.error);
   if (!saved)
     host.showBanner(
       "bad",

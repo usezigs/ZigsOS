@@ -86,14 +86,13 @@ export async function createCeremonyWallet(page, n, protectedBrowser = false,
   } else {
     await ceremonyButton(page, "Create wallet").click();
     await ceremonyButton(page, "Skip for now").click();
-    await ceremonyButton(page, "Continue without protection").click();
   }
   await setRule(page, n);
   if (n === 2) await page.locator("#g-margin-ack").check();
   await ceremonyNext(page, "Use this arrangement");
   await page.locator("#g-name").fill("Disposable QA wallet");
   await page.locator("#my-name").fill("QA device 1");
-  await page.locator("#g-net-" + network).check(); await ceremonyNext(page, "Continue");
+  await page.evaluate(async (net) => { (await import("/app-state.js")).ui.net = net; }, network); await ceremonyNext(page, "Continue");
   assert.equal(await page.locator("#g-sol").count(), 0);
   await ceremonyNext(page, "Create wallet");
   await page.getByRole("heading", { name: "Connect your second device", exact: true }).waitFor();

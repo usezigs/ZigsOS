@@ -195,6 +195,27 @@ async function publicApprovalRead() {
   }
 }
 
+async function publishedBeforeEcho(mode) {
+  await seed(mode);
+  await drawRoute("solana");
+  await page.evaluate(async () => {
+    const { c } = navigationFixture;
+    navigationFixture.published = c.sessions.find(record => record.id === "second-record");
+    c.sessions = c.sessions.filter(record => record.id !== "second-record");
+    (await import("/app-sol.js")).solHost().paymentProposed("second-record");
+    (await import("/app-loop.js")).draw();
+  });
+  assert.equal(await page.locator("#solana-proposal-unavailable").count(), 0);
+  await page.evaluate(async () => {
+    const { c, published } = navigationFixture;
+    c.sessions.unshift(published);
+    (await import("/app-loop.js")).draw();
+  });
+  const heading = page.locator('[data-key="solana-proposal-second-record"]');
+  await heading.waitFor();
+  assert.equal(await heading.evaluate(node => node === document.activeElement), true);
+}
+
 async function unavailableProposalChecks(mode) {
   await seed(mode);
   const panel = page.locator("#panel-solana");
@@ -327,6 +348,9 @@ try {
       }
       await unavailableProposalChecks(mode);
     }
+  }
+  if (!baseline) for (const mode of ["plain", "devnet"]) {
+    await publishedBeforeEcho(mode);
   }
   if (!baseline) for (const [width, height] of [[1440, 900], [390, 844], [320, 780]]) {
     await page.setViewportSize({ width, height });

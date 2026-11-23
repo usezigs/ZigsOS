@@ -202,8 +202,9 @@ fn the_echo_needs_the_seats_1_to_n() {
     let mut docs = round1_docs(&seats);
     docs.as_object_mut().unwrap().remove("2");
     assert!(frost::echo(WALLET, SAFETY, CLUSTER, &docs.to_string()).is_err());
-    let one = json!({"1": round1_docs(&seats)["1"].clone()});
-    assert!(frost::echo(WALLET, SAFETY, CLUSTER, &one.to_string()).is_err());
+    assert!(frost::echo(WALLET, SAFETY, CLUSTER, "{}").is_err());
+    let one = round1_docs(&start(WALLET, 1, 1));
+    assert!(frost::echo(WALLET, SAFETY, CLUSTER, &one.to_string()).is_ok());
 }
 
 #[test]
@@ -725,10 +726,9 @@ fn text_that_is_not_a_key_package_does_not_fit() {
 fn n_t_and_the_seat_number_have_limits() {
     // Frost refuses some of these too. The text tells which limit of the wallet applies.
     let cases = [
-        ((1, 1, 1), "n must"),
         ((1, 8, 2), "n must"),
         ((1, 0, 0), "n must"),
-        ((1, 3, 1), "t must"),
+        ((1, 3, 0), "t must"),
         ((1, 3, 4), "t must"),
         ((0, 3, 2), "seat must"),
         ((4, 3, 2), "seat must"),
@@ -737,7 +737,7 @@ fn n_t_and_the_seat_number_have_limits() {
         let why = frost::dkg1(id, n, t).unwrap_err();
         assert!(why.contains(text), "id {id} n {n} t {t}: {why}");
     }
-    for (id, n, t) in [(1, 2, 2), (2, 2, 2), (7, 7, 7), (1, 7, 2), (3, 5, 3)] {
+    for (id, n, t) in [(1, 1, 1), (2, 2, 1), (1, 2, 2), (2, 2, 2), (7, 7, 7), (1, 7, 2), (3, 5, 3)] {
         assert!(frost::dkg1(id, n, t).is_ok(), "id {id} n {n} t {t}");
     }
 }

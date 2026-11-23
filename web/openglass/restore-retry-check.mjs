@@ -108,7 +108,7 @@ try {
 
     assert.equal(await reason.innerText(), rejection);
     assert.equal(await reason.getAttribute("role"), "alert");
-    assert.equal(await pass.getAttribute("aria-describedby"), "restore-file-help restore-error");
+    assert.equal(await pass.getAttribute("aria-describedby"), "restore-file-help restore-business-warning restore-error");
     assert.equal(await pass.inputValue(), "");
     assert.ok(await isFocused(pass), "The next keyboard action starts at the passphrase field");
     assert.equal(await banner.isVisible(), false, "Failure appears inside the active dialog");
@@ -137,7 +137,7 @@ try {
     await openFile("Example replacement.zigsbackup");
     assert.equal(await reason.count(), 0, "A newly chosen file begins without the earlier error");
     assert.equal(await pass.inputValue(), "");
-    assert.equal(await pass.getAttribute("aria-describedby"), "restore-file-help");
+    assert.equal(await pass.getAttribute("aria-describedby"), "restore-file-help restore-business-warning");
     assert.equal(await attempts(), 2, "Selecting an encrypted file does not open it");
   }
   assert.deepEqual(errors, []);

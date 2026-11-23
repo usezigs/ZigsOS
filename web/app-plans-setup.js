@@ -1,7 +1,7 @@
 import { sculptedIcon } from "./app-icons.js";
 import { el, act } from "./app-dom.js";
 import { ui } from "./app-state.js";
-import { passkeyProtected } from "./app-keystore.js";
+import { setupProtectionReady } from "./app-keystore.js";
 import { render } from "./app-loop.js";
 import { sidebarIcon } from "./sidebar-icons.js";
 import { BUSINESS_WALLET_LIMIT, planPrice as commercialPrice, promotionStatus, subscriptionActive } from "./wallet-plan-model.js";
@@ -30,7 +30,7 @@ export function walletTypeChoices() {
     return el("label", { class: "wallet-plan-choice" + (kind === selected ? " selected" : "") },
       el("input", { type: "radio", name: "wallet-plan", value: kind, checked: kind === selected,
         onchange: () => { ui.walletPlanKind = kind; ui.createError = null; render();
-          if (business && passkeyProtected()) void loadKnownBusinesses(); } }),
+          if (business) void loadKnownBusinesses(); } }),
       sculptedIcon(business ? "devices" : "wallet"),
       el("span", { class: "wallet-plan-choice-copy" }, el("strong", {}, business ? "Business wallet" : "Individual wallet"),
         el("span", { class: "small muted" }, business ? "Team treasury payments."
@@ -65,7 +65,7 @@ export function businessSetupSelector() {
         onkeydown: (event) => { if (event.key === "Enter" && !event.isComposing) {
           event.preventDefault(); event.currentTarget.closest(".business-create-row").querySelector("button").click();
         } } })),
-    el("button", { class: selected ? "btn" : "btn primary", type: "button", disabled: !passkeyProtected() || planState.working,
+    el("button", { class: selected ? "btn" : "btn primary", type: "button", disabled: !setupProtectionReady() || planState.working,
       onclick: act(async () => {
         planState.working = true;
         try { await createBusinessProfile(ui.businessName || "Business"); }

@@ -283,7 +283,7 @@ function checkStateRecords() {
   }
 }
 function clearSetupAcknowledgement() { unprotectedSetupAcknowledged = false; return false; }
-/** Called only by the explicit confirmation action, never by a cancelled credential prompt. */
+/** Called only by the explicit skip action, never by a cancelled credential prompt. */
 export function acknowledgeUnprotectedSetup() {
   if (!canSkipPasskeyProtection()) throw new Error("Browser protection cannot be skipped while "
     + "saved data is locked, unreadable or incompletely protected. Reload and unlock the saved "
@@ -314,7 +314,7 @@ export function setupProtectionReady() {
 export function requireSetupProtection() {
   if (setupProtectionReady()) return;
   throw new Error(lockedElsewhere() ? LOCKED_ELSEWHERE : "Protect this browser with a passkey or "
-    + "explicitly confirm continuing without protection before creating or joining a wallet.");
+    + "choose Skip for now before creating or joining a wallet.");
 }
 function canEnableProtection() {
   if (!storageOk) throw new Error("This browser does not let the page save data.");

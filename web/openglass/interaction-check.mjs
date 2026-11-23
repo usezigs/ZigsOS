@@ -39,12 +39,9 @@ try {
   check(await page.locator('.guided-plan > .openglass-backdrop-slot [data-ogui-material="frosted"]').count() === 1,
     "Create protection step is frosted");
   await page.getByRole("button", { name: "Skip for now", exact: true }).click();
-  await page.getByRole("heading", { name: "Continue without passkey protection?", exact: true }).waitFor();
-  check(await page.locator('.skip-protection-confirmation > .openglass-backdrop-slot [data-ogui-glass]').count() === 1,
-    "Optional protection warning retains its glass surface and explicit acknowledgement");
-  await page.getByRole("button", { name: "Back to protection", exact: true }).click();
-  await page.getByRole("button", { name: "Skip for now", exact: true }).click();
-  await page.getByRole("button", { name: "Continue without protection", exact: true }).click();
+  await page.locator(".guide-step:not([hidden])").getByText(/Without a passkey, someone with access/).waitFor();
+  check(await page.getByRole("button", { name: "Skip for now", exact: true }).count() === 0,
+    "One skip advances to the approval rule and shows the storage warning");
   await page.getByRole("button", { name: "Use this arrangement", exact: true }).focus();
   await page.keyboard.press("Enter");
   await page.getByRole("heading", { name: "Set up this device", exact: true }).waitFor();

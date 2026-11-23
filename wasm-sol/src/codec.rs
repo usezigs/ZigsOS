@@ -139,12 +139,12 @@ pub fn seat_map(json: &str, what: &str) -> Result<BTreeMap<u16, Value>, String> 
     Ok(seats)
 }
 
-/// `seat_map` for a map that must hold the seats 1 to n with n >= 2.
+/// `seat_map` for a map that must hold the seats 1 to n with n >= 1.
 pub fn full_seat_map(json: &str, what: &str) -> Result<BTreeMap<u16, Value>, String> {
     let seats = seat_map(json, what)?;
-    if seats.len() < 2 || !seats.keys().zip(1u16..).all(|(key, want)| *key == want) {
+    if seats.is_empty() || !seats.keys().zip(1u16..).all(|(key, want)| *key == want) {
         return Err(format!(
-            "{what} must hold the seats 1 to n, with n of 2 or more"
+            "{what} must hold the seats 1 to n, with at least one seat"
         ));
     }
     Ok(seats)

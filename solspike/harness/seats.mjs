@@ -28,10 +28,9 @@ export async function openApp(rig, name, url) {
   return page;
 }
 
-/** The passkey step of the create dialog and of the join card: Skip for now, then confirm. */
+/** The passkey step of the create dialog and of the join card: Skip for now. */
 export async function skipProtection(page) {
   await clickText(page, "Skip for now", { exact: true, ms: 40000 });
-  await clickText(page, "Continue without protection", { exact: true });
 }
 
 // The create dialog draws its four steps at once and hides three: a step shows when its section
@@ -78,6 +77,7 @@ export async function makeWallet(page, name, { solana = false } = {}) {
   await atStep(page, 1);
   await clickText(page, "Use this arrangement", { exact: true });
   await atStep(page, 2);
+  await run(page, async () => { (await import("/app-state.js")).ui.net = "testnet"; });
   await setInput(page, "#g-name", name);
   await clickText(page, "Continue", { exact: true });
   await atStep(page, 3);

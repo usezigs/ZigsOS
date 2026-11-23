@@ -529,7 +529,8 @@ step("a refusal of the checker shows one line and its rules in the form, and wri
   assert.equal(live(row).length, 0, "a row has no live node");
   assert.equal(mark(tab, "approve"), undefined, "no Approve before a review");
   assert.equal(text(mark(tab, "nonces")), "Nonce accounts: 4, free: 3.", "one account is in use");
-  assert.ok(wordsIn(words(row).join(" ")) <= 6, "a row stays short: " + words(row).join(" "));
+  assert.match(text(row), /0 of 2 approvals received/);
+  assert.ok(wordsIn(words(row).join(" ")) <= 11, "a row stays short: " + words(row).join(" "));
 }
 step("a row shows its title, its proposer and a chip, and no amount and no recipient");
 

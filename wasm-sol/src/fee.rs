@@ -1,8 +1,7 @@
-//! The fee key of a seat (ZOLANA.md 5): an Ed25519 key that the seat derives from its own key
-//! share. It pays the fees and the rents of the proposals of its seat, so the group key never
-//! pays. Every copy of the seat (a second tab, a second browser, any restored backup) derives the
-//! same key, and no other seat can: the other seats hold other shares. The Worker gets the
-//! address only.
+//! Each seat pays the fees and rents of its own proposals (ZOLANA.md 5). Wallets requiring
+//! one approval keep an independent fee seed on each device. Their signing shares have the
+//! same scalar and cannot isolate fee keys. Other wallets derive the seed from the seat’s
+//! signing share. The Worker gets the public address only.
 //!
 //! - `derive`: HKDF-SHA256 with an empty salt. The input key material is the 32-byte signing
 //!   share of the key package, and the info is `zigs-sol/fee-key/v1 || group key || seat` (the
@@ -54,6 +53,9 @@ pub fn seed_of(share: &[u8; 32], group: &Key, seat: u16) -> Result<[u8; 32], Str
 /// The fee key of the seat that holds `key_package` (JSON): `{"secret", "public"}`, both as hex.
 pub fn derive(key_package: &str) -> Result<String, String> {
     let package: KeyPackage = from_json(key_package, "key package")?;
+    if *package.min_signers() == 1 {
+        return Err("a one-approval wallet needs an independent fee key".to_string());
+    }
     if !share_fits(key_package) {
         return Err("the key share does not fit its public share: no fee key".to_string());
     }
@@ -69,6 +71,11 @@ pub fn derive(key_package: &str) -> Result<String, String> {
     )?;
     let key = SigningKey::from_bytes(&seed);
     Ok(json!({ "secret": hex(&seed), "public": hex(&public_bytes(&key)) }).to_string())
+}
+
+/// The public address for a locally generated fee seed.
+pub fn public(secret: &str) -> Result<String, String> {
+    Ok(hex(&public_bytes(&signing_key(secret)?)))
 }
 
 /// The signature (hex) of `message` by the fee key of `round`, `{"now", "secret"}`. `check` holds

@@ -134,7 +134,9 @@ assert.match(paymentNextStep("signing", { pendingSigners: ["device 1", "device 3
   /device 1, device 3 to sign/);
 assert.doesNotMatch(paymentNextStep("signing"), /combined|finished/,
   "missing participant facts do not imply progress");
-assert.match(paymentNextStep("waiting", { remaining: 2 }), /2 more device approvals/);
+assert.match(paymentNextStep("waiting", { remaining: 1, received: 1, required: 2 }),
+  /1 of 2 approvals received.*another signing device.*choose Approvals/);
+assert.doesNotMatch(paymentNextStep("waiting", { remaining: null }), /approvals received/);
 assert.match(paymentNextStep("signed"), /Build proof.*does not send/);
 assert.match(paymentNextStep("resend"), /same transaction.*separate payment/);
 for (const stage of ["held", "sendFailed", "error", "late", "sentUnsynced"])

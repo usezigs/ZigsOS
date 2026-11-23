@@ -195,7 +195,9 @@ export function payTitle(ss) {
 }
 // What the proposer says leaves the wallet: the payees plus the fee.
 export const leavesOf = (ss) => Number.isFinite(ss.amount) ? ss.amount + finite(ss.fee) : NaN;
-export const ruleText = (t, n) => "Any " + t + " of " + n + " devices must approve each payment.";
+export const ruleText = (t, n) => t === 1
+  ? (n === 1 ? "This device must approve each payment." : "Any one device can approve a payment.")
+  : "Any " + t + " of " + n + " devices must approve each payment.";
 export const groupName = (gid) => (state.groups.find((x) => x.id === gid) || {}).name || "the new wallet";
 // In a version 3 wallet the proposer is the seat in `by`. Before, it is the identity in
 // `createdBy`.

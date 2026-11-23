@@ -254,12 +254,12 @@ export async function solBackupPayload(i) {
   const gid = state.gid;
   if (plainShown()) await plainLoad();
   else await solLoad();
+  const { backupWords, backupText } = await import("./sol/backup.js");
   const controller = plainShown() ? plainSol : sol;
   if (!controller || controller.ctl.gid !== gid || state.gid !== gid || !solReady()) {
     throw new Error("Wait for this device’s Solana preparation before saving a combined recovery file.");
   }
-  const { backupWords, backupText } = await import("./sol/backup.js");
-  backupWords(controller.ctl, i); // the existing stopped-wallet refusal
+  backupWords(controller.ctl, i); // Check that the wallet and its fee address are ready for backup.
   return JSON.parse(backupText(controller.ctl.host, gid, i));
 }
 const SOL_OFF = "Solana is not available on this server";
@@ -286,7 +286,18 @@ export const solHost = () => ({
   openFundingSettings: () => {
     ui.tab = "settings"; ui.solDetailsTarget = { gid: state.gid, surface: "settings" }; render();
   },
-  paymentProposed: () => { ui.tab = "approvals"; render(); },
+  paymentProposed: (id) => {
+    if (!["send", "solana"].includes(ui.tab)) return;
+    ui.tab = "solana";
+    const target = { gid: state.gid, plain: plainShown(), id, awaitingEchoUntil: Date.now() + 10000 };
+    ui.solanaProposal = target;
+    setTimeout(() => { if (ui.solanaProposal === target) render(); }, 10000);
+    showBanner("ok", state.g.t === 1
+      ? "Payment proposed. Review it in Approvals on any one signing device."
+      : "Payment proposed. To review it on another signing device, open this wallet and choose Approvals.");
+    focusAfter("panel-solana", true);
+    render();
+  },
   checkPublicSendOutcome: (controller, tab) => {
     if (lockedVault || ui.menu || ui.tab !== "solana" || !plainHere() || plainSol.ctl !== controller) return;
     if (tab === "activity" && ui.chainFilter === "zec") ui.chainFilter = "sol";

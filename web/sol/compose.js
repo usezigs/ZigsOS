@@ -126,8 +126,8 @@ function review(c, actions, form, why, message) {
       const currentBlock = blocker(c);
       if (currentBlock) throw new Error(currentBlock);
       if (c.opened !== opened) throw new Error("The wallet changed. Review the payment again.");
-      await actions.propose(payment.kind, { ...payment.args });
-      if (c.opened === opened) { c.compose = null; c.host.paymentProposed(); }
+      const id = await actions.propose(payment.kind, { ...payment.args });
+      if (c.opened === opened) { c.compose = null; c.host.paymentProposed(id); }
     } catch (error) { if (c.opened === opened) form.error = errorText(error); }
     finally { form.busy = false; c.host.paymentBusy(false); c.host.render(); }
   };

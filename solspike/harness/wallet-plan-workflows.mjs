@@ -136,7 +136,7 @@ export async function businessWorkflows(p, browser, plansApi, capture) {
     await p.getByRole("heading", { name: "Example payroll batch", exact: true }).waitFor();
     await open(p, "team");
     await button(p, "Recovery").click();
-    await button(p, "Back up protected Business access").click();
+    await button(p, "Back up Business access").click();
     await p.getByRole("heading", { name: "Back up Business access" }).waitFor();
     await p.keyboard.press("Escape");
     await button(p, "Billing").click();

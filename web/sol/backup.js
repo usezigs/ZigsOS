@@ -1,22 +1,15 @@
-// The allowlisted Solana payload and legacy second-file support (ZOLANA.md 4.3). The browser
-// includes this payload in its combined device backup. Legacy files use the same cipher shell
-// (outer kind zigs-backup, made
-// by the unchanged engine) and the inner kind `zigs-sol-backup`: the wallet id, the seat, the
-// cluster, the key package, the public key package, the group key and solSeed. It has no snapshot
-// and no nonce, and no fee key: the key share gives the fee key (fee.js), so a restore of any
-// file brings back the key that the seat published. A restore runs only on a seat that settled
-// and fits. When the document of the seat shows another key than the key share gives, the restore
-// says that this seat cannot pay and what can still be done.
-import { validSolBackup } from "../device-backup.js";
+// The allowlisted Solana payload and legacy second-file support (ZOLANA.md 4.3). The encrypted
+// backup includes an independent fee seed when the wallet needs one approval. Older wallets
+// derive their fee key from the signing share. Nonces and snapshots stay out of every file.
+import { SOL_BACKUP_KIND, solBackupPart, validSolBackup } from "../device-backup.js";
 import { backupName } from "../util.js";
 import { agreement, fitsLocal } from "./ceremony.js";
-import { CLUSTER, COLLECTIONS } from "./docs.js";
-import { feeMismatch, mismatchText } from "./fee.js";
+import { COLLECTIONS } from "./docs.js";
+import { feeMismatch, mismatchText, publishedFee, readyFee } from "./fee.js";
 import { holdsShare, localStop, putSol, refuseStopped, solOf, stopOf } from "./secrets.js";
 import { isPlain, labelOf } from "./wallet.js";
 
-/** The inner kind of the sealed text. app-sol.js sends a file of this kind to restoreSolana. */
-export const KIND = "zigs-sol-backup";
+export const KIND = SOL_BACKUP_KIND;
 const NOT_A_BACKUP = "This file is not a Zigs Solana backup.";
 const NOT_ENCRYPTED = "This Solana backup file is not encrypted. Make a new encrypted backup.";
 const NO_FIT = "This Solana backup does not fit this wallet. It was not used.";
@@ -28,33 +21,28 @@ const pinOf = (part) => (part.proveLocal === true ? { proveLocal: true } : {});
 /** The plain text of the backup of seat `i`. */
 export function backupText(host, gid, i) {
   const s = solOf(host, gid, i);
-  return JSON.stringify({
-    kind: KIND,
-    group: gid,
-    groupName: host.state.g.name,
-    seat: i,
-    cluster: s.cluster ?? CLUSTER,
-    keyPackage: s.keyPackage,
-    publicKeyPackage: s.publicKeyPackage,
-    groupKey: s.groupKey,
-    solSeed: s.solSeed,
-    ...pinOf(s),
-  });
+  return JSON.stringify({ ...solBackupPart(s, gid, i), groupName: host.state.g.name });
 }
 
 const POOL_FILE_WORDS =
   "The file holds your Solana key share and the secret that gives the Solana viewing and " +
-  "proving keys. Your fee key comes from the key share. Anyone who has the file and the " +
+  "proving keys. Anyone who has the file and the " +
   "passphrase can sign as this device on Solana and spend the SOL of its fee address.";
 const PLAIN_FILE_WORDS =
   "The file holds your Solana key share. Anyone who has the file and the passphrase can sign " +
   "as this device for the funds at the group address. They can also spend the SOL of its fee " +
   "address.";
 
-/** The words and the save call of the backup dialog of seat `i` (backupDialog, app-backups.js). */
+// Restore needs a signed fee address to verify an independently generated seed.
+function checkBackupFee(c, i) {
+  if (solOf(c.host, c.gid, i).keyPackage?.min_signers === 1) readyFee(c, i);
+}
+
+/** The words and the save call of the backup dialog of seat `i`. */
 export function backupWords(c, i) {
   const { host, gid } = c;
   refuseStopped(c);
+  checkBackupFee(c, i);
   return {
     title: "Back up the Solana part of device " + i,
     scope: { gid, cluster: c.wallet?.cluster },
@@ -66,6 +54,7 @@ export function backupWords(c, i) {
       refuseStopped(c);
       if (!holdsShare(solOf(host, gid, i)))
         throw new Error("Device " + i + " has no Solana part yet.");
+      checkBackupFee(c, i);
       const name = backupName(host.state.g.name + " solana", i);
       if (!(await host.sealAndSave(pass, backupText(host, gid, i), name))) return false;
       // The flag makes the backup note of the wallet stop asking for this file.
@@ -128,8 +117,15 @@ const noFit = (c, f) =>
 const badShare = (c, f) =>
   !c.W.sol_share_fits(JSON.stringify(f.keyPackage)) &&
   REFUSE("The key share in this Solana backup is damaged. It was not used.");
+function badFee(c, f) {
+  if (f.keyPackage.min_signers !== c.host.state.g.t) return REFUSE(NO_FIT);
+  if (f.keyPackage.min_signers !== 1) return null;
+  const pinned = publishedFee(c, f.seat);
+  if (!pinned) return WAIT("The Solana fee address for this device is not available yet.");
+  return c.W.sol_fee_public(f.feeSeed) !== pinned && REFUSE(NO_FIT);
+}
 const CHECKS = [noSeat, notLoaded, otherLabel, stopped, notSettled, noDone, hasData, noFit,
-  badShare];
+  badShare, badFee];
 
 /** What a restore of `f` may do now: { ok }, { wait: why } or { refuse: why }. */
 function verdict(c, f) {
@@ -170,6 +166,7 @@ export async function restoreSolana(c, b, encrypted) {
     publicKeyPackage: f.publicKeyPackage,
     groupKey: f.groupKey,
     solSeed: f.solSeed,
+    ...(f.feeSeed === undefined ? {} : { feeSeed: f.feeSeed }),
     cluster: f.cluster, // the verdict above proved it equal to the label of the wallet
     doneSent: true,
     otherCopy: null,

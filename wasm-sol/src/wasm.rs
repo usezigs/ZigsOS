@@ -378,6 +378,12 @@ pub fn sol_fee_key(key_package: &str) -> Result<String, JsError> {
     js(fee::derive(key_package))
 }
 
+/// The public address for a locally generated fee seed.
+#[wasm_bindgen]
+pub fn sol_fee_public(secret: &str) -> Result<String, JsError> {
+    js(fee::public(secret))
+}
+
 /// The signature (hex) of the fee key of a proposal. It runs `approve` on the exact bytes first,
 /// as `sol_sign_share` does, and throws the refusal. `round` is `{"now", "secret"}`.
 #[wasm_bindgen]

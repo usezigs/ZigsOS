@@ -254,7 +254,7 @@ const parts = partsOf(seats);
 parts[2].r = hex(randomBytes(32));
 assert.throws(() => finish(seats, mid, parts), /seat 2/);
 assert.throws(() => S.sol_dkg1(1, 8, 2), /n must be/);
-assert.throws(() => S.sol_dkg1(1, 3, 1), /t must be/);
+assert.throws(() => S.sol_dkg1(1, 3, 0), /t must be/);
 
 // A different echo ends the seat, in the wasm: the saved echo, the echo of a peer, and documents
 // that changed after the echo was saved. The peer is named.

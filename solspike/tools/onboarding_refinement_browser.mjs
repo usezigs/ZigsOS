@@ -391,7 +391,6 @@ async function joinDevice(p, link, seat) {
   await matrix(p, "07-join");
   if (phase === "after") await preferences(p, "07-join");
   await button(p, "Skip for now").click();
-  await button(p, "Continue without protection").click();
   await p.locator("#seat-name").fill("Device " + seat);
   await button(p, "Join as device " + seat).click();
 }

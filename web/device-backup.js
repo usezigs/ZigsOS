@@ -3,15 +3,26 @@
 import { shareShape } from "./util.js";
 
 export const DEVICE_BACKUP_KIND = "zigs-device-backup";
+export const SOL_BACKUP_KIND = "zigs-sol-backup";
 export const SOL_LABELS = ["devnet", "mainnet-plain", "mainnet-private"];
 const object = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const hex = (v) => typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
 
+/** The Solana fields shared by the file exporter and the read-only backup check. */
+export function solBackupPart(s, gid, seat) {
+  return { kind: SOL_BACKUP_KIND, group: gid, seat, cluster: s.cluster ?? "devnet",
+    keyPackage: s.keyPackage, publicKeyPackage: s.publicKeyPackage,
+    groupKey: s.groupKey, solSeed: s.solSeed,
+    ...(s.keyPackage.min_signers === 1 ? { feeSeed: s.feeSeed } : {}),
+    ...(s.proveLocal === true ? { proveLocal: true } : {}) };
+}
+
 export function validSolBackup(b) {
-  return object(b) && b.kind === "zigs-sol-backup" && typeof b.group === "string"
+  return object(b) && b.kind === SOL_BACKUP_KIND && typeof b.group === "string"
     && Number.isInteger(b.seat) && b.seat >= 1 && b.seat <= 7
     && SOL_LABELS.includes(b.cluster) && hex(b.solSeed) && hex(b.groupKey)
     && shareShape(b.keyPackage) && object(b.publicKeyPackage)
+    && (b.keyPackage.min_signers === 1 ? hex(b.feeSeed) : b.feeSeed === undefined)
     && (b.proveLocal === undefined || b.proveLocal === true);
 }
 

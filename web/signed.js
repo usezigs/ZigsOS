@@ -19,9 +19,9 @@ export function writerOf(rel) {
 export const docFields = (d) => Object.fromEntries(
   Object.entries(d).filter(([k]) => k !== "by" && k !== "sig"));
 
-// A wallet has 2 to 7 signers, and an approval rule of at least 2 and at most all of them.
-export const validShape = (n, t) => Number.isInteger(n) && n >= 2 && n <= 7
-  && Number.isInteger(t) && t >= 2 && t <= n;
+// A wallet has 1 to 7 signers and needs between one and all of them to approve.
+export const validShape = (n, t) => Number.isInteger(n) && n >= 1 && n <= 7
+  && Number.isInteger(t) && t >= 1 && t <= n;
 
 // A version 3 wallet keeps the first valid number of signers (n) and rule (t) that this device
 // saw, in `pins` under "shape:<wallet id>" as "n/t". The group document has no signature, so a

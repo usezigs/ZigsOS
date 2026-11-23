@@ -43,8 +43,34 @@ async function plan() {
   await page.getByRole('button', { name: 'New wallet', exact: true }).click(); await settle();
   await fits('protection', '.guide-step:not([hidden])'); await capture('protection-desktop');
   await page.getByRole('button', { name: 'Skip for now', exact: true }).click();
-  await page.getByRole('button', { name: 'Continue without protection', exact: true }).click();
   await page.locator('#g-n').waitFor();
+  check(await page.locator(".guide-step:not([hidden])").getByText(/Without a passkey, someone with access/).isVisible(), 'Skip shows the storage warning on the next step');
+  check(await page.locator('.guide-step:not([hidden]) [data-key^=protect-device]').count() === 0, 'Skip does not repeat the passkey request');
+  check(await page.locator('input[name=g-network]').count() === 0, 'Regular wallet setup offers no network picker');
+  check(await page.evaluate(async () => (await import('/app-state.js')).ui.net === 'mainnet'), 'Regular wallet setup uses Mainnet');
+  await page.locator('#g-n').fill('2');
+  await page.locator('#g-t-less').click();
+  check(await page.locator('#g-t').inputValue() === '1', 'the approval counter allows one of two');
+  check((await page.locator('#margin-text').innerText()).includes('Any one device can spend all wallet funds'),
+    'one of two shows the spending warning');
+  check(!await page.locator('#g-margin-ack').isVisible(), 'one approval has no extra confirmation');
+  await capture('threshold-one-of-two-desktop');
+  await page.locator('#g-n-less').click();
+  check(await page.locator('#g-n').inputValue() === '1', 'the device counter allows one of one');
+  check((await page.locator('#margin-text').innerText()).includes('This device alone can spend all wallet funds'),
+    'one of one shows the single-device warning');
+  await fits('one of one desktop', '.guide-step:not([hidden])');
+  await capture('threshold-one-of-one-desktop');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await settle();
+  await fits('one of one mobile', '.guide-step:not([hidden])', false);
+  await capture('threshold-one-of-one-mobile');
+  await page.getByRole('button', { name: 'Use this arrangement', exact: true }).press('Enter');
+  await page.locator('#g-name').waitFor();
+  check(await page.locator('#g-name').isVisible(), 'one of one continues directly to device details');
+  await page.getByRole('button', { name: 'Back', exact: true }).press('Enter');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator('#g-t').fill('2');
   for (const n of [2, 3, 4, 5, 6, 7]) {
     await page.locator('#g-n').fill(String(n)); await settle();
     const row = await page.locator('.guide-step:not([hidden]) .security-nodes').evaluate(node => {
@@ -164,9 +190,43 @@ async function liveLayouts() {
     await capture((complete ? 'backup-' : 'connect-') + n + '-desktop');
   }
 }
+async function businessSkip() {
+  const businessContext = await browser.newContext({ reducedMotion: 'reduce' });
+  try {
+    const businessPage = await businessContext.newPage();
+    await overviewFixture(businessContext, businessPage, { messaging: true });
+    await businessPage.evaluate(async () => {
+      document.documentElement.dataset.walletPlans = '1';
+      (await import('/app-engine.js')).setZ({ normalizeAddress: a => a });
+      (await import('/app-groups.js')).setDb({});
+    });
+    await businessPage.getByRole('button', { name: 'New wallet', exact: true }).click();
+    await businessPage.locator('input[name=wallet-plan][value=business]').check();
+    await businessPage.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).press('Enter');
+    await businessPage.getByRole('button', { name: 'Skip for now', exact: true }).click();
+    const warning = businessPage.locator('.guide-step:not([hidden]) .callout.warn');
+    await warning.waitFor();
+    check((await warning.innerText()).includes('Business access'), 'Business setup shows its own warning after one skip');
+    const result = await businessPage.evaluate(async () => {
+      const { ensureBusinessProfile, planState } = await import('/app-plan-state.js');
+      const { browserBusinessVault, hasBrowserBusinessProfile } = await import('/business-store.js');
+      const created = await ensureBusinessProfile(true);
+      planState.profile = null;
+      const reopened = await ensureBusinessProfile(false);
+      const browserVault = await browserBusinessVault();
+      return {
+        sameIdentity: reopened.identity.signPk === created.identity.signPk,
+        encrypted: hasBrowserBusinessProfile() && !localStorage.getItem('zf-business-vault').includes(created.identity.signSk),
+        nonExportableKey: !browserVault.key.extractable,
+        noPasskey: !localStorage.getItem('zf-vault'),
+      };
+    });
+    check(Object.values(result).every(Boolean), 'Business profile creates and reopens with encrypted local storage after one skip');
+  } finally { await businessContext.close(); }
+}
 try {
   await overviewFixture(context, page, { messaging: true });
-  await plan(); await liveLayouts();
+  await plan(); await liveLayouts(); await businessSkip();
   check(await page.evaluate(() => globalThis.__setupCspViolations.length === 0),
     'setup has no blocked inline styles under the deployed content policy');
   check(errors.length === 0, 'no browser runtime errors: ' + errors.join(', '));

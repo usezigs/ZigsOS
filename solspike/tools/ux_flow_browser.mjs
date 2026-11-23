@@ -168,11 +168,8 @@ async function copyChecks() {
     await page.setViewportSize({ width, height: width < 600 ? 844 : 1000 });
     await mount("setup-protection");
     await page.locator('[data-key="skip-device-create-first"]').click();
-    await page.getByText("Continue without passkey protection?", { exact: true }).waitFor();
-    check(await page.locator('[data-key="skip-back-create-first"]').textContent()
-      === "Back to protection", "Skip names the consequence and the safe return action");
+    await page.locator(".guide-step:not([hidden])").getByText(/Without a passkey, someone with access/).waitFor();
     await inspect("setup-skip", "light", width);
-    await page.locator('[data-key="skip-back-create-first"]').click();
   }
   await mount("payment-review");
   check(await page.getByRole("button", { name: "Request approvals", exact: true }).count() === 1,

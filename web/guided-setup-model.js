@@ -1,3 +1,4 @@
+import { validShape } from "./signed.js";
 // Tutorial progress and remote backup reports describe the journey only. No caller may use
 // these values to authorize formation, signing, or spending.
 export const GUIDED_STAGES = ["Plan", "Connect", "Verify", "Prepare", "Back up"];
@@ -10,7 +11,7 @@ export const actualSafety = (v) => typeof v === "string"
 const recordKeys = ["v", "review", "paused", "completed", "safety", "checked", "solExpected"];
 const validReview = (v) => v === null || Number.isInteger(v) && v >= 0 && v < 5;
 const validHash = (v) => v === null || typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
-const validCount = (v) => Number.isInteger(v) && v >= 2 && v <= 7;
+const validCount = (v) => Number.isInteger(v) && v >= 1 && v <= 7;
 const count = (v, n) => Number.isInteger(v) && v > 0 ? Math.min(n, v) : 0;
 function recordHeader(v) {
   return only(v, recordKeys) && v.v === 1 && own(v, "review") && validReview(v.review);
@@ -108,7 +109,7 @@ function backupCounts(backups, t, n) {
     .map((name) => [name + "Count", backups.filter((b) => b[name]).length]));
   return { ...perChain, backupSavedCount: backups.filter((b) => b.zecSaved || b.solSaved).length,
     backupCheckedCount: backups.filter((b) => b.zecChecked || b.solChecked).length,
-    backupThreshold: Number.isInteger(t) && t >= 2 && t <= n ? t : 2 };
+    backupThreshold: validShape(n, t) ? t : Math.min(n, 2) };
 }
 
 /** Derive presentation readiness exclusively from existing, verified wallet facts. */

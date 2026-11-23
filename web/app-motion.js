@@ -1,3 +1,4 @@
+import { validShape } from "./signed.js";
 // Presentation only. These short-lived observations never authorize or advance wallet work.
 import { presentPaymentExperience } from "./payment-experience.js";
 const BRAND_KEY = "zigs-ui-brand-arrived-v1";
@@ -86,7 +87,7 @@ function browserMedia() {
 
 /** Illustrative combinations only. This helper never reads payment or signer state. */
 export function approvalExamples(n, t) {
-  if (!Number.isInteger(n) || !Number.isInteger(t) || n < 2 || n > 7 || t < 2 || t > n)
+  if (!validShape(n, t))
     return [];
   const examples = Array.from({ length: Math.min(n, 4) }, (_, start) =>
     Array.from({ length: t }, (_, i) => (start + i) % n));

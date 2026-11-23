@@ -1,6 +1,6 @@
 // Browser coordination only; entitlement and membership authority stays in the service.
 import { state, ui, showBanner } from "./app-state.js";
-import { gkeys, lockedVault, passkeyProtected, setupProtectionReady, vault, putKey } from "./app-keystore.js";
+import { canSkipPasskeyProtection, gkeys, lockedVault, passkeyProtected, setupProtectionReady, vault, putKey } from "./app-keystore.js";
 import { newRoom } from "./chat.js";
 import { relayWriteKey, relayNamespace } from "./relay-write-auth.js";
 import { exclusive } from "./app-kit.js";
@@ -8,7 +8,7 @@ import { render, focusAfter } from "./app-loop.js";
 import { announce } from "./app-dom.js";
 import { newBusinessIdentity } from "./business-auth.js";
 import { BusinessClient } from "./business-client.js";
-import { beginCreationDraft, creationIdentity, loadBusinessProfile, readCreationDraft,
+import { beginCreationDraft, browserBusinessVault, creationIdentity, hasBrowserBusinessProfile, loadBusinessProfile, readCreationDraft,
   updateBusinessProfile, writeCreationDraft } from "./business-store.js";
 import { PlanError, planPrice as commercialPrice, promotionStatus, walletPlan as normalizedPlan } from "./wallet-plan-model.js";
 import { clearBusinessWorkspace } from "./app-business-workspace.js";
@@ -36,7 +36,7 @@ export function planServiceClient() {
     identity: async (scope) => {
       if (lockedVault) throw new PlanError("identity_locked", "Unlock this browser before continuing.", 401);
       if (scope === "campaign") {
-        if (!setupProtectionReady()) throw new PlanError("protection_required", "Complete browser protection before reserving a wallet.", 401);
+        if (!setupProtectionReady()) throw new PlanError("protection_required", "Choose browser protection or Skip for now before reserving a wallet.", 401);
         return creationIdentity();
       }
       return (await ensureBusinessProfile(false)).identity;
@@ -55,25 +55,47 @@ export function warmPlanCampaign() {
   if (plansFeatureEnabled() && !planState.campaignLoading && !planState.campaignAt
     && !planState.campaignError) void refreshPlanCampaign();
 }
+const businessProfileAvailable = () => !lockedVault && (passkeyProtected() || canSkipPasskeyProtection());
+
+export async function businessProfileStorage() {
+  const protectedHere = passkeyProtected();
+  if (!businessProfileAvailable()) throw new PlanError("business_protection_required",
+    "Unlock the browser or recover its saved data before managing a business.", 401);
+  const target = protectedHere ? vault : await browserBusinessVault();
+  return { target, options: {
+    isCurrent: protectedHere ? () => passkeyProtected() && vault === target : canSkipPasskeyProtection,
+    readBrowserVault: protectedHere ? browserBusinessVault : undefined,
+    lock: (fn) => exclusive("business-profile", fn),
+  } };
+}
+
 export async function ensureBusinessProfile(create = false) {
-  if (lockedVault || !passkeyProtected()) throw new PlanError("business_protection_required",
-    "Protect and unlock this browser with a passkey before managing a business.", 401);
-  const options = { isCurrent: passkeyProtected, lock: (fn) => exclusive("business-profile", fn) };
-  let profile = await loadBusinessProfile(vault, options);
-  if (!profile && create) profile = await updateBusinessProfile(vault, async (previous) => previous
+  if (create && !setupProtectionReady()) throw new PlanError("protection_required", "Choose browser protection or Skip for now before continuing.", 401);
+  const { target, options } = await businessProfileStorage();
+  let profile = await loadBusinessProfile(target, options);
+  if (profile && options.readBrowserVault && hasBrowserBusinessProfile()) {
+    profile = await updateBusinessProfile(target, (current) => current, options);
+  }
+  if (!profile && create) profile = await updateBusinessProfile(target, async (previous) => previous
     || { version: 1, identity: await newBusinessIdentity(), businesses: [] }, options);
-  if (!profile) throw new PlanError("business_identity_required", "Set up this browser's protected business profile first.", 401);
+  if (!profile) throw new PlanError("business_identity_required", "Set up this browser’s Business profile first.", 401);
   planState.profile = profile; return profile;
 }
+
+export async function changeBusinessProfile(change) {
+  const { target, options } = await businessProfileStorage();
+  planState.profile = await updateBusinessProfile(target, change, options);
+  return planState.profile;
+}
+
 export async function rememberBusiness(id) {
-  planState.profile = await updateBusinessProfile(vault, (profile) => ({ ...profile,
-    businesses: profile.businesses.some((b) => b.id === id) ? profile.businesses : [...profile.businesses, { id }] }),
-  { isCurrent: passkeyProtected, lock: (fn) => exclusive("business-profile", fn) });
+  await changeBusinessProfile((profile) => ({ ...profile,
+    businesses: profile.businesses.some((b) => b.id === id) ? profile.businesses : [...profile.businesses, { id }] }));
   planState.selectedBusiness = id;
 }
 export async function refreshBusiness(id) {
   const snapshot = await planServiceClient().command(id, { type: "business.snapshot" });
-  if (lockedVault || !passkeyProtected()) return null;
+  if (!businessProfileAvailable()) return null;
   planState.snapshots[id] = snapshot;
   for (const wallet of snapshot.wallets) planState.walletPlans[wallet.id] = wallet.plan;
   planState.selectedBusiness ||= id; planState.error = ""; render(); return snapshot;
@@ -85,7 +107,8 @@ export async function createBusinessProfile(label) {
   await rememberBusiness(id); return refreshBusiness(id);
 }
 export async function loadKnownBusinesses() {
-  if (planState.profileLoading || !passkeyProtected()) return;
+  if (planState.profileLoading || !businessProfileAvailable()) return;
+  if (!passkeyProtected() && !hasBrowserBusinessProfile()) return;
   planState.profileLoading = true;
   planState.profileChecked = true;
   try {
@@ -97,7 +120,7 @@ export async function loadKnownBusinesses() {
   finally { planState.profileLoading = false; render(); }
 }
 export function warmBusinessProfile() {
-  if (plansFeatureEnabled() && passkeyProtected() && !planState.profileChecked && !planState.profileLoading) void loadKnownBusinesses();
+  if (plansFeatureEnabled() && businessProfileAvailable() && !planState.profileChecked && !planState.profileLoading) void loadKnownBusinesses();
 }
 export async function preparePlanCreation(input) {
   if (!plansFeatureEnabled()) return null;

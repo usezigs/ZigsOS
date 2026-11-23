@@ -315,12 +315,12 @@ export interface InitOutput {
     readonly walletVerifyV2: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly rustsecp256k1_v0_14_default_error_callback_fn: (a: number, b: number) => void;
     readonly rustsecp256k1_v0_14_default_illegal_callback_fn: (a: number, b: number) => void;
-    readonly rustsecp256k1_v0_14_context_destroy: (a: number) => void;
     readonly rustsecp256k1_v0_14_context_create: (a: number) => number;
-    readonly wasm_bindgen_731503a097e03799___convert__closures_____invoke___js_sys_5d8c77ac1d4ec89f___Function_fn_wasm_bindgen_731503a097e03799___JsValue_____wasm_bindgen_731503a097e03799___sys__Undefined___js_sys_5d8c77ac1d4ec89f___Function_fn_wasm_bindgen_731503a097e03799___JsValue_____wasm_bindgen_731503a097e03799___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
-    readonly wasm_bindgen_731503a097e03799___convert__closures_____invoke___wasm_bindgen_731503a097e03799___JsValue__core_f0fd674eaa06beef___result__Result_____wasm_bindgen_731503a097e03799___JsError___true_: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_731503a097e03799___convert__closures_____invoke___wasm_bindgen_731503a097e03799___JsValue______true_: (a: number, b: number, c: any) => void;
-    readonly wasm_bindgen_731503a097e03799___convert__closures_____invoke_______true_: (a: number, b: number) => void;
+    readonly rustsecp256k1_v0_14_context_destroy: (a: number) => void;
+    readonly wasm_bindgen_c6db41a729432475___convert__closures_____invoke___js_sys_aae44504d3c886c3___Function_fn_wasm_bindgen_c6db41a729432475___JsValue_____wasm_bindgen_c6db41a729432475___sys__Undefined___js_sys_aae44504d3c886c3___Function_fn_wasm_bindgen_c6db41a729432475___JsValue_____wasm_bindgen_c6db41a729432475___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
+    readonly wasm_bindgen_c6db41a729432475___convert__closures_____invoke___wasm_bindgen_c6db41a729432475___JsValue__core_d941ad8722425d2e___result__Result_____wasm_bindgen_c6db41a729432475___JsError___true_: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_c6db41a729432475___convert__closures_____invoke___wasm_bindgen_c6db41a729432475___JsValue______true_: (a: number, b: number, c: any) => void;
+    readonly wasm_bindgen_c6db41a729432475___convert__closures_____invoke_______true_: (a: number, b: number) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_exn_store: (a: number) => void;

@@ -1,3 +1,4 @@
+import { validShape } from "./signed.js";
 // Educational diagrams only. Actual setup status and safeguards stay in the existing ceremony.
 import { el } from "./app-dom.js";
 import { icon, sculptedIcon } from "./app-icons.js";
@@ -86,7 +87,7 @@ const DIAGRAMS = {
   protection: { caption: "A passkey protects this device’s share", nodes: [
     ["lock", "This device", "Passkey unlock"], ["approvals", "Another device", "A separate approval"],
     ["phone", "Reserve device", "A separate share"]],
-    note: "A passkey unlocks one signing share. It does not count as another device or authorize a payment alone." },
+    note: "A passkey unlocks this browser. Payment approval is a separate step." },
   connect: { caption: "Connect a separate device", nodes: [
     ["phone", "This device", "Its own share"], ["devices", "Second device", "Joins with the private code"],
     ["phone", "Reserve device", "Joins next"]],
@@ -186,7 +187,7 @@ export function browserProtectionExplanation() {
 }
 
 export function thresholdExplanation(n = 3, t = 2) {
-  const valid = Number.isInteger(n) && Number.isInteger(t) && n >= 2 && n <= 7 && t >= 2 && t <= n;
+  const valid = validShape(n, t);
   return el("div", { class: "setup-explainer", "data-threshold-explanation": "" },
     valid ? el("figure", { class: "threshold-example" },
       el("figcaption", { class: "small muted" }, "Illustration · possible approvals, not live activity"),
@@ -197,7 +198,8 @@ export function thresholdExplanation(n = 3, t = 2) {
           el("span", { class: "small muted" }, "Enough to participate in signing; transaction checks, proofs and network submission still follow.")),
         el("p", {}, el("strong", {}, "Fewer than " + t + " approve"),
           el("span", { class: "small muted" }, "No group authorization. Wait for enough usable independent shares.")))) : null,
-    el("p", { class: "small muted" }, "All chosen devices take part in a key-generation ceremony. Each creates and keeps an independent share; no device receives the whole wallet spending key. Zcash uses re-randomized FROST over RedPallas; Solana has a separate FROST-Ed25519 key and its own checks."),
+    el("p", { class: "small muted" }, t === 1 ? "Any one device can authorize a payment after setup. Zcash and Solana each have their own spending key."
+      : "All chosen devices take part in a key-generation ceremony. Each keeps its own share. Zcash uses re-randomized FROST over RedPallas. Solana has a separate FROST-Ed25519 key."),
     technicalDiagram("formation", "Initial setup · every chosen device participates", [
       ["devices", "Join independent devices", "Each device keeps its own setup keys. The arrangement includes the participant count, approval threshold and network."],
       ["approvals", "Compare all 30 digits", "The safety number binds the setup device keys, wallet id, rule and network. Compare the actual screens; each device still needs its existing acknowledgement."],
@@ -224,7 +226,7 @@ export function thresholdExplanation(n = 3, t = 2) {
     ], "This diagram describes the current payment path. Some setup or legacy operations sign checked messages instead. Proofs are checked at different stages from Zcash; the existing service/privacy disclosures still apply. Fee funding is needed for paid operations, not initial wallet formation."),
     el("p", { class: "small" }, "Where the server offers it, a plain Solana account of a mainnet wallet sends SOL and USDC with the same approvals. Each approving device checks the transaction, and the group signs it. Everything in it is public on chain."),
     el("p", { class: "small muted" }, "Use independent physical devices. Multiple browsers on one device can be lost together. A reserve device connects for setup and whenever needed for signing; it is not a hardware wallet or an offline-signing system."),
-    el("p", { class: "small muted" }, "If too few independent shares remain usable, payments stop until enough are restored from recovery files and separate passphrases. A copy of one share is not another independent share. This version supports 2 to 7 devices and at least 2 approvals; 1 of 1 and 1 of 2 are unavailable."),
+    el("p", { class: "small muted" }, "If too few independent shares remain usable, payments stop until enough are restored from recovery files and separate passphrases. A copy of one share is not another independent share. Choose between one and seven devices. A one-approval wallet gives each device full spending access."),
     el("p", { class: "small muted" }, "Change devices creates a new wallet and address. Moving Zcash funds needs the old wallet’s approvals; existing Solana funds do not move through that process."));
 }
 

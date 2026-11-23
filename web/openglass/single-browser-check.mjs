@@ -72,9 +72,9 @@ async function next(page, name) {
   await page.getByRole("dialog").getByRole("button", { name, exact: true }).click();
 }
 
-async function formWallet(network, n, protectedBrowser) {
+async function formWallet(network, n, protectedBrowser, threshold = 2) {
   const { context, page } = await fresh();
-  const label = `${network} 2-of-${n}`;
+  const label = `${network} ${threshold}-of-${n}`;
   try {
     await button(page, "Create wallet").click();
     if (protectedBrowser) {
@@ -84,56 +84,62 @@ async function formWallet(network, n, protectedBrowser) {
       await next(page, "Continue to approval rule");
     } else {
       await button(page, "Skip for now").click();
-      await button(page, "Continue without protection").click();
     }
     await page.locator("#g-n").fill(String(n));
-    await page.locator("#g-t").fill("2");
-    if (n === 2) await page.locator("#g-margin-ack").check();
+    await page.locator("#g-t").fill(String(threshold));
+    if (threshold === 1) {
+      check(await page.locator("#margin-text").getByText(/can spend all wallet funds/).isVisible(),
+        `${label}: the threshold warning is visible`);
+      check(!await page.locator("#g-margin-ack").isVisible(), `${label}: the warning needs no checkbox`);
+    } else if (n === threshold) await page.locator("#g-margin-ack").check();
     await next(page, "Use this arrangement");
     await page.locator("#g-name").fill("Single-browser " + network + " review");
     await page.locator("#my-name").fill("Demo device 1");
-    await page.locator("#g-net-" + network).check();
+    await page.evaluate(async (net) => { (await import("/app-state.js")).ui.net = net; }, network);
     await next(page, "Continue");
     // The review derives the chain selection from the network.
     assert.equal(await page.locator("#g-sol").count(), 0);
     await next(page, "Create wallet");
-    const demo = page.locator("details.testing");
-    await demo.getByText(demoLabel, { exact: true }).waitFor();
-    check(await demo.locator("summary").isVisible(), `${label}: solo-browser option remains visible`);
-    if (network === "mainnet") {
-      await demo.locator("summary").click();
-      check((await demo.innerText()).includes("real mainnet payments by itself")
-        && !(await demo.innerText()).includes("For a demo or a review only"),
-      `${label}: mainnet explains that local shares can authorize real payments`);
-      check(await button(page, "Play device 2").isDisabled(),
-        `${label}: passkey/skip alone does not acknowledge mainnet local devices`);
-      await button(page, "Review single-browser mainnet setup").click();
-      await button(page, "Keep devices separate").click();
-      check(await button(page, "Play device 2").isDisabled(), `${label}: cancellation keeps gate`);
-      await button(page, "Review single-browser mainnet setup").click();
-      await button(page, "Enable for this wallet").click();
-    }
-
-    // Check the actual disclosure/controls across both palettes and the narrowest layout.
-    for (const theme of ["dark", "light"]) for (const width of [320, 1440]) {
-      await page.setViewportSize({ width, height: width === 320 ? 844 : 1000 });
-      await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
-      if (!await demo.getAttribute("open").then(value => value !== null))
+    if (n > 1) {
+      const demo = page.locator("details.testing");
+      await demo.getByText(demoLabel, { exact: true }).waitFor();
+      check(await demo.locator("summary").isVisible(), `${label}: solo-browser option remains visible`);
+      if (network === "mainnet") {
         await demo.locator("summary").click();
-      const play = button(page, "Play device 2");
-      check(await play.isVisible() && await play.isEnabled(),
-        `${label} ${theme} ${width}: Play device 2 is usable`);
-      check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
-        `${label} ${theme} ${width}: no horizontal overflow`);
-    }
-    await page.screenshot({ path: resolve(out, `${network}-solo-2-of-${n}.png`), fullPage: true,
-      mask: [page.locator(".qr,.secret-link,.safety,.safety-quick")] });
-    // Keyboard activation exercises the native handlers under the glass/hover bridge.
-    for (let seat = 2; seat <= n; seat++) {
-      await button(page, "Play device " + seat).focus();
-      await page.keyboard.press("Enter");
-      await page.waitForFunction(expected => globalThis.__solo.seats.localSeats().includes(expected), seat);
-      check(true, `${label}: keyboard joins device ${seat} in the same tab`);
+        check((await demo.innerText()).includes("real mainnet payments by itself")
+          && !(await demo.innerText()).includes("For a demo or a review only"),
+        `${label}: mainnet explains that local shares can authorize real payments`);
+        check(await button(page, "Play device 2").isDisabled(),
+          `${label}: passkey/skip alone does not acknowledge mainnet local devices`);
+        await button(page, "Review single-browser mainnet setup").click();
+        await button(page, "Keep devices separate").click();
+        check(await button(page, "Play device 2").isDisabled(), `${label}: cancellation keeps gate`);
+        await button(page, "Review single-browser mainnet setup").click();
+        await button(page, "Enable for this wallet").click();
+      }
+
+      // Check the actual disclosure/controls across both palettes and the narrowest layout.
+      for (const theme of ["dark", "light"]) for (const width of [320, 1440]) {
+        await page.setViewportSize({ width, height: width === 320 ? 844 : 1000 });
+        await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
+        if (!await demo.getAttribute("open").then(value => value !== null))
+          await demo.locator("summary").click();
+        const play = button(page, "Play device 2");
+        await play.and(page.locator(":enabled")).waitFor({ state: "visible" });
+        check(await play.isVisible() && await play.isEnabled(),
+          `${label} ${theme} ${width}: Play device 2 is usable`);
+        check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+          `${label} ${theme} ${width}: no horizontal overflow`);
+      }
+      await page.screenshot({ path: resolve(out, `${network}-solo-2-of-${n}.png`), fullPage: true,
+        mask: [page.locator(".qr,.secret-link,.safety,.safety-quick")] });
+      // Keyboard activation exercises the native handlers under the glass/hover bridge.
+      for (let seat = 2; seat <= n; seat++) {
+        await button(page, "Play device " + seat).focus();
+        await page.keyboard.press("Enter");
+        await page.waitForFunction(expected => globalThis.__solo.seats.localSeats().includes(expected), seat);
+        check(true, `${label}: keyboard joins device ${seat} in the same tab`);
+      }
     }
     await page.waitForFunction(() => {
       const { app: { state }, seats: { localSeats, keysAgree }, dkg: { seatCheck } } = globalThis.__solo;
@@ -147,7 +153,7 @@ async function formWallet(network, n, protectedBrowser) {
         seats: localSeats(), address: state.wallet.address?.startsWith(
           state.g.network === "mainnet" ? "u1" : "utest1") };
     });
-    check(facts.network === network && facts.n === n && facts.t === 2 && facts.address,
+    check(facts.network === network && facts.n === n && facts.t === threshold && facts.address,
       `${label}: real engine forms and verifies an unfunded wallet on the selected network`);
     check(facts.seats.length === n && context.pages().length === 1,
       `${label}: every device stays in one browser tab`);
@@ -155,13 +161,13 @@ async function formWallet(network, n, protectedBrowser) {
       `${label}: no impossible cross-device code comparison blocks solo setup`);
     const reveal = button(page, "Continue to backup options");
     if (await reveal.count()) await reveal.click();
-    check((await page.locator(".setup-wallet-status").innerText())
+    if (n > 1) check((await page.locator(".setup-wallet-status").innerText())
       .includes(`This browser holds ${n} of ${n} signing shares`),
     `${label}: completed setup identifies shares held together in this browser`);
     await readyCeremonyOverview(page);
     check(await page.locator(".overview-hero").isVisible(),
       `${label}: solo setup reaches the normal wallet Overview`);
-    if (network === "mainnet") check(await page.locator('[data-local-devices-warning="threshold"]')
+    if (network === "mainnet" && n > 1) check(await page.locator('[data-local-devices-warning="threshold"]')
       .isVisible(), `${label}: a persistent warning identifies the held approval threshold`);
 
     // No proposal is made. Exercise the actual approval renderer against the verified local
@@ -177,8 +183,8 @@ async function formWallet(network, n, protectedBrowser) {
       globalThis.zigsGlass.flush();
     });
     for (let seat = 1; seat <= n; seat++) check(
-      await button(page, "Approve as device " + seat).isVisible()
-        && await button(page, "Approve as device " + seat).isEnabled(),
+      await button(page, n === 1 ? "Approve payment" : "Approve as device " + seat).isVisible()
+        && await button(page, n === 1 ? "Approve payment" : "Approve as device " + seat).isEnabled(),
       `${label}: separate approval for local device ${seat} remains available`);
     await page.reload();
     await bindModules(page);
@@ -188,7 +194,7 @@ async function formWallet(network, n, protectedBrowser) {
       return localSeats().length === expected && localSeats().every(seat => seatCheck(seat) === true);
     }, n, { timeout: 30000 });
     check(true, `${label}: all local devices survive reload${protectedBrowser ? " and passkey unlock" : ""}`);
-    if (network === "mainnet") check(await page.locator('[data-local-devices-warning="threshold"]')
+    if (network === "mainnet" && n > 1) check(await page.locator('[data-local-devices-warning="threshold"]')
       .isVisible(), `${label}: warning survives reload and unlock`);
   } catch (error) {
     const facts = await page.evaluate(async () => {
@@ -199,13 +205,14 @@ async function formWallet(network, n, protectedBrowser) {
         demo: !!document.querySelector("details.testing") };
     });
     console.error(JSON.stringify(facts));
-    await page.screenshot({ path: resolve(out, `${network}-failure-2-of-${n}.png`), fullPage: true,
+    await page.screenshot({ path: resolve(out, `${network}-failure-${threshold}-of-${n}.png`), fullPage: true,
       mask: [page.locator(".qr,.secret-link,.safety,.safety-quick")] });
     throw error;
   } finally { await context.close(); }
 }
 
 try {
+  await formWallet("mainnet", 1, false, 1);
   for (const network of ["testnet", "mainnet"]) {
     await formWallet(network, 2, false);
     await formWallet(network, 3, true);

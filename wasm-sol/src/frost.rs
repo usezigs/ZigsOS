@@ -98,11 +98,11 @@ pub fn id_map<T: serde::de::DeserializeOwned>(
 }
 
 fn check_limits(id: u16, n: u16, t: u16) -> Result<(), String> {
-    if !(2..=MAX_SEATS).contains(&n) {
-        return Err(format!("n must be from 2 to {MAX_SEATS}"));
+    if !(1..=MAX_SEATS).contains(&n) {
+        return Err(format!("n must be from 1 to {MAX_SEATS}"));
     }
-    if t < 2 || t > n {
-        return Err("t must be at least 2 and at most n".to_string());
+    if t == 0 || t > n {
+        return Err("t must be at least 1 and at most n".to_string());
     }
     if id < 1 || id > n {
         return Err("the seat must be from 1 to n".to_string());

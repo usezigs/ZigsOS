@@ -201,7 +201,7 @@ try {
     });
     await b.page.goto("about:blank"); await connect(b, invite);
     const btn = label => b.page.getByRole("button", { name: label, exact: true });
-    await btn("Skip for now").click(); await btn("Continue without protection").click();
+    await btn("Skip for now").click();
     await b.page.locator("#seat-name").fill("Test device");
     if (mainnet) await b.page.locator("#j-private").check();
     await btn("Join as device 2").click();

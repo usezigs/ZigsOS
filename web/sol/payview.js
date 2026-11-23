@@ -881,7 +881,7 @@ function stepsOf(c, ss) {
   const out = ss.status === "signed" && (c.tries?.[ss.id] ?? 0) >= EXECUTE_TRIES;
   const [approvals, signed, last] = stepStates(ss, count, t, out);
   const records = approvalRecords(c, ss), known = records === "available";
-  const approvalTitle = ss.package || known ? `Approvals · ${count} of ${t}` : `Approvals · ${t} required`;
+  const approvalTitle = ss.package || known ? `Approvals · ${count} of ${t} received` : `Approvals · ${t} required`;
   const approvalBody = known ? approvalNodes(c, ss) : el("p", { class: "small muted" },
     ss.package ? "Signing package received. " : null,
     records === "checking" ? "Checking device approval records…" : "Device approval records unavailable.");
@@ -889,10 +889,13 @@ function stepsOf(c, ss) {
     "div",
     { class: "steps sol-steps", "data-sol": "steps-" + ss.id },
     solStep(c, "done", "Proposed", "By device " + ss.by + "."),
-    solStep(c, approvals, approvalTitle, approvalBody,
+    solStep(c, approvals, approvalTitle, [approvalBody,
+      approvals === "now" ? el("p", { class: "small muted" },
+        c.host.state.g.t === 1 ? "Review the request in Approvals on any one signing device."
+        : "On another signing device, open this wallet and choose Approvals to review the request.") : null],
       thresholdMotion(c, ss, count >= t)),
-    solStep(c, signed, "Signed"),
-    solStep(c, last, isPayment(ss) ? "Executed" : "Landed"),
+    solStep(c, signed, "Signed", signed === "now" ? "Keep the signing devices open while they finish signing." : null),
+    solStep(c, last, "Confirmed on Solana", last === "now" ? "Signing is complete. Waiting for execution and confirmation." : null),
   );
 }
 
