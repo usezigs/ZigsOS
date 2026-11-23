@@ -6,7 +6,6 @@ import { Button, Glass, GlassSystemProvider, GlassThemeProvider, IconButton } fr
 import "open-glass-ui/styles.css";
 import "./theme.css";
 import { collectPortals, installBridge, syncOverlayThemes } from "./bridge.jsx";
-import { installMaterialMotion } from "./material-motion.jsx";
 import { installSidebarMotion } from "./sidebar-motion.js";
 import { installSetupMotion } from "./setup-motion.js";
 import { SIDEBAR_GLYPHS } from "../sidebar-icons.js";
@@ -66,12 +65,11 @@ function AppShell() {
 }
 
 const root = createRoot(document.getElementById("openglass-root"));
-const syncMaterialMotion = installMaterialMotion(document.getElementById("openglass-root"));
 const syncSidebarMotion = installSidebarMotion(document.getElementById("openglass-root"), animate);
 const syncSetupMotion = installSetupMotion(document.getElementById("openglass-root"), animate);
 // One explicit lifecycle for presentation owners; native wallet state remains independent.
 window.addEventListener("pagehide", (event) => {
-  for (const owner of [syncMaterialMotion, syncSidebarMotion, syncSetupMotion])
+  for (const owner of [syncSidebarMotion, syncSetupMotion])
     if (event.persisted) owner.settle?.();
     else owner.destroy?.();
 });
@@ -84,7 +82,7 @@ function refresh() {
     const appearance = document.documentElement.dataset.theme || "system";
     const signature = appearance + ":" + window.matchMedia("(prefers-color-scheme: dark)").matches
       + ":" + portals.map((entry) => entry.id).join(",");
-    if (signature === last) { syncOverlayThemes(); syncMaterialMotion(); syncSidebarMotion(); syncSetupMotion(); return; }
+    if (signature === last) { syncOverlayThemes(); syncSidebarMotion(); syncSetupMotion(); return; }
     last = signature;
     flushSync(() => root.render(
       <GlassSystemProvider renderer="auto" theme={{ appearance: "system" }}>
@@ -95,7 +93,6 @@ function refresh() {
       </GlassSystemProvider>,
     ));
     syncOverlayThemes();
-    syncMaterialMotion();
     syncSidebarMotion();
     syncSetupMotion();
   } finally { drawing = false; }

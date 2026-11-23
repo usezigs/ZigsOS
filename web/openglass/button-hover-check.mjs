@@ -29,6 +29,7 @@ async function hover(target, x = .8, y = .3) {
   const box = await target.boundingBox();
   await page.mouse.move(box.x + box.width * x, box.y + box.height * y);
   await target.locator(":scope > .button-hover-light").waitFor();
+  return box;
 }
 try {
   await overviewFixture(context, page);
@@ -36,8 +37,7 @@ try {
   check(await page.locator(".button-hover-light").count() === 0, "Idle buttons allocate no cursor layers");
   // Exercise the actual dashboard button without activating the wallet operation.
   const button = page.getByRole("button", { name: "New wallet", exact: true });
-  const before = await button.boundingBox();
-  await hover(button, .2, .3); await ticks(24);
+  const before = await hover(button, .2, .3); await ticks(24);
   const start = await button.evaluate(node => ({
     x: Number.parseFloat(node.style.getPropertyValue("--button-hover-x")),
     color: getComputedStyle(node).color, font: getComputedStyle(node).font,
@@ -46,8 +46,8 @@ try {
   await page.mouse.move(before.x + before.width * .8, before.y + before.height * .7);
   const immediate = await button.evaluate(node => Number.parseFloat(node.style.getPropertyValue("--button-hover-x")));
   check(immediate < 79, "Cursor light follows through a spring instead of jumping to the new position");
-  await page.waitForFunction(() => Number.parseFloat(document.querySelector('[data-button-hover="active"]')
-    ?.style.getPropertyValue("--button-hover-x")) > 77);
+  await page.waitForFunction(node => Number.parseFloat(node.style.getPropertyValue("--button-hover-x")) > 77,
+    await button.elementHandle());
   const after = await button.evaluate(node => {
     const style = getComputedStyle(node);
     return { box: node.getBoundingClientRect().toJSON(), x: Number.parseFloat(node.style.getPropertyValue("--button-hover-x")),
@@ -56,7 +56,7 @@ try {
       ariaHidden: node.querySelector(".button-hover-light").getAttribute("aria-hidden") };
   });
   check(start.x < 23 && after.x > 77, "Highlight tracks both sides of the button");
-  check(Math.hypot(after.box.x - before.x, after.box.y - before.y) < 1, "Magnetic travel stays below one pixel");
+  check(Math.hypot(after.box.x - before.x, after.box.y - before.y) < .01, "Hover keeps the button at its original position");
   check(Math.abs(after.box.width - before.width) < .01 && Math.abs(after.box.height - before.height) < .01,
     `Hover preserves button dimensions (${before.width}×${before.height} to ${after.box.width}×${after.box.height})`);
   check(start.color === after.color && start.font === after.font && start.fill === after.fill && start.text === after.text,
@@ -95,7 +95,7 @@ try {
   await page.mouse.move(1420, 980);
   await page.waitForFunction(() => !document.querySelector("[data-button-hover=active]"));
   const settled = await button.boundingBox();
-  check(Math.abs(settled.x - before.x) < .01 && Math.abs(settled.y - before.y) < .01, "Leaving springs back to the original position");
+  check(Math.abs(settled.x - before.x) < .01 && Math.abs(settled.y - before.y) < .01, "Pointer exit preserves button position");
   check(await page.locator(".button-hover-light").count() === 0, "Settled springs release layers and style hints");
 
   await page.evaluate(async () => {
@@ -108,11 +108,16 @@ try {
   const native = page.locator("#native-hover-check");
   await hover(native); await ticks(16);
   check(await native.locator(":scope > .button-hover-light").count() === 1, "New native buttons adopt the same hook automatically");
-  await native.click();
+  const nativeBefore = await native.boundingBox();
+  await page.mouse.down();
+  await ticks(8);
+  check(await native.evaluate(node => node.matches(":active")), "Pointer holds the native control in its pressed state");
+  assert.deepEqual(await native.boundingBox(), nativeBefore, "Press keeps native control geometry fixed");
+  await page.mouse.up();
   check(await page.evaluate(() => globalThis.__hoverClicks === 1), "Native click handler still runs exactly once");
   await native.focus(); await page.keyboard.press("Enter");
   check(await page.evaluate(() => globalThis.__hoverClicks === 2), "Keyboard activation retains the original action");
-  check(await page.locator(".button-hover-light").count() === 0, "Keyboard use clears magnetic movement");
+  check(await page.locator(".button-hover-light").count() === 0, "Keyboard use clears pointer lighting");
   await hover(native);
   await native.evaluate(node => { node.disabled = true; });
   await page.waitForFunction(() => !document.querySelector("[data-button-hover=active]"));
@@ -171,22 +176,22 @@ try {
   check(await page.locator(".button-hover-light").count() === 0, "Dialog keyboard dismissal leaves no cursor layers behind");
 
   await page.evaluate(async () => {
-    const { createSwapPreview } = await import("/app-swap-preview.js"), { MockSwapProvider } = await import("/swap-preview-model.js");
-    document.getElementById("app").replaceChildren(createSwapPreview({ live: true, network: "mainnet",
+    const { createSwap } = await import("/app-swap.js"), { MockSwapProvider } = await import("/swap-model.js");
+    document.getElementById("app").replaceChildren(createSwap({ live: true, network: "mainnet",
       preferredFrom: "sol" }, new MockSwapProvider()).element);
     globalThis.zigsGlass.flush();
   });
   const route = page.locator('.swap-execution-option[data-mode="basic"]');
-  const routeBefore = await route.boundingBox();
-  await hover(route); await ticks(16);
+  const routeBefore = await hover(route); await ticks(16);
   check(await route.evaluate(node => node.tagName === "LABEL" && node.querySelector('input[type="radio"]') !== null),
     "Routing cards retain native radio semantics while adopting cursor light");
   check(!await route.locator("input").isChecked(), "Hover does not change the selected routing mode");
   const routeAfter = await route.boundingBox();
-  check(Math.hypot(routeAfter.x - routeBefore.x, routeAfter.y - routeBefore.y) < 1
+  check(Math.hypot(routeAfter.x - routeBefore.x, routeAfter.y - routeBefore.y) < .01
     && Math.abs(routeBefore.width - routeAfter.width) < .01
+    && Math.abs(routeBefore.height - routeAfter.height) < .01
     && await route.evaluate(node => getComputedStyle(node).transform === "none"),
-    "Routing-card movement stays subpixel and replaces the older hover lift");
+    "Routing cards keep their position and dimensions throughout hover");
   await route.locator("input").evaluate(node => { node.disabled = true; });
   await page.waitForFunction(() => !document.querySelector('.swap-execution-option[data-mode="basic"] .button-hover-light'));
   check(await route.locator("input").isDisabled(), "Disabling the native radio clears its parent surface interaction");
@@ -197,8 +202,10 @@ try {
   await overviewFixture(touchContext, touch);
   const receive = touch.locator('[data-key="overview-receive"]');
   await receive.tap();
-  check(await touch.locator(".button-hover-light").count() === 0, "Touch input retains native taps with no hover layer or magnetic movement");
-  check(await touch.getByRole("dialog", { name: "Receive", exact: true }).isVisible(), "Touch opens Receive directly");
+  const receiveDialog = touch.getByRole("dialog", { name: "Receive", exact: true });
+  await receiveDialog.waitFor();
+  check(await touch.locator(".button-hover-light").count() === 0, "Touch input retains native taps without pointer lighting");
+  check(await receiveDialog.isVisible(), "Touch opens Receive directly");
   await touchContext.close();
   check(errors.length === 0, "No runtime errors during cursor interaction checks");
   passed = true;

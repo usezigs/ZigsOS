@@ -25,7 +25,7 @@
 .portfolio-change-label { color:var(--muted); }
 .portfolio-chart-date { position:absolute; top:0; right:6px; z-index:1; margin:0;
   color:var(--muted); font:400 10px/16px var(--sans); opacity:0; pointer-events:none;
-  background:var(--panel); padding:0 3px; transition:opacity 120ms ease-out; }
+  background:var(--panel); padding:0 3px; }
 .portfolio-chart[data-scrubbing=true] .portfolio-chart-date { opacity:1; }
 .portfolio-chart-plot { position:relative; height:96px; width:100%; color:var(--chart-color);
   touch-action:pan-y pinch-zoom; user-select:none; -webkit-user-select:none; cursor:crosshair;
@@ -36,9 +36,8 @@
 .portfolio-chart-line,.portfolio-chart-end,.portfolio-chart-dots,.portfolio-chart-area {
   transition:color 180ms ease-out; }
 .portfolio-chart-end { fill:currentColor; }
-.portfolio-chart-crosshair { stroke:var(--muted); opacity:0; transition:opacity 120ms ease-out; }
-.portfolio-chart-marker { fill:var(--panel); stroke:currentColor; opacity:0;
-  transition:opacity 120ms ease-out; }
+.portfolio-chart-crosshair { stroke:var(--muted); opacity:0; }
+.portfolio-chart-marker { fill:var(--panel); stroke:currentColor; opacity:0; }
 .portfolio-chart[data-scrubbing=true] .portfolio-chart-crosshair { opacity:.45; }
 .portfolio-chart[data-scrubbing=true] .portfolio-chart-marker { opacity:1; }
 .portfolio-chart[data-scrubbing=true] .portfolio-chart-end { opacity:.4; }
@@ -50,15 +49,13 @@
 .portfolio-chart-ranges>button { appearance:none; position:relative; z-index:1; display:block;
   min-width:0; min-height:44px; border:0; border-radius:6px; background:transparent;
   color:var(--muted); font:500 11px/18px var(--sans); cursor:pointer;
-  transition:color 140ms ease-out,transform 100ms ease-out; }
+  transition:color var(--motion-hover) var(--ease); }
 .portfolio-chart-ranges>button:hover { color:var(--text); }
-.portfolio-chart-ranges>button:active { transform:scale(.95); }
 .portfolio-chart-ranges>button[aria-pressed=true] { color:var(--text); }
 .portfolio-chart-ranges>button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 .portfolio-range-indicator { position:absolute; z-index:0; top:2px; bottom:2px; left:2px;
   width:calc((100% - 4px)/6); background:var(--panel); border-radius:6px;
-  box-shadow:0 2px 4px #0000000d; pointer-events:none;
-  transition:transform 280ms cubic-bezier(.22,1,.36,1); }
+  box-shadow:0 2px 4px #0000000d; pointer-events:none; }
 .portfolio-chart-coverage,.portfolio-chart-storage { margin:6px 0 0; color:var(--muted);
   font:400 11px/16px var(--sans); overflow-wrap:anywhere; }
 .portfolio-chart-storage { color:var(--bad); }
@@ -95,10 +92,6 @@
   top:calc(var(--portfolio-plot-y,96px) + 26px); left:50%; right:auto; transform:translateX(-50%);
   padding:6px 10px; border-radius:6px; }
 .portfolio-chart[data-loading=true] .portfolio-chart-value { opacity:.45; }
-.portfolio-enter .portfolio-chart-line { animation:portfolio-line-in 650ms cubic-bezier(.16,1,.3,1) both; }
-.portfolio-enter .portfolio-chart-area { animation:portfolio-fill-in 500ms ease-out both; }
-@keyframes portfolio-line-in { from { clip-path:inset(0 100% 0 0); } to { clip-path:inset(0); } }
-@keyframes portfolio-fill-in { from { opacity:0; } to { opacity:1; } }
 .premium-overview-grid .overview-portfolio .overview-actions { width:100%; max-width:none;
   grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
 .premium-overview-grid .overview-portfolio .overview-actions .btn { min-height:44px;

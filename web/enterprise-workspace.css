@@ -25,3 +25,17 @@
   .ent-account-title{flex-wrap:wrap}.ent-account-title .ws-actions{width:100%}
   .ent-environment{font-size:10px}
 }
+
+/* Integration facts and privacy disclosures are live-size text, not card microprinting. */
+.workspace-surface :is(.ent-environment,.ent-provider p,.ent-under-card,
+  .ent-privacy-note,.ent-facts,.ent-rule small,.ent-operation small,
+  .ent-currency-row small,.ent-account-title p,.ent-account-totals>div,
+  .ent-money-route small,.ent-inline-facts,.ent-steps li,.ent-timeline small,
+  .ent-event-route small,.ent-readiness-row small,.ent-event-source small) {
+  font-size:.8125rem;
+  line-height:1.5385;
+}
+.workspace-surface .ent-environment { max-width:100%; white-space:normal; }
+.workspace-surface .ent-facts :is(dt,dd) { min-width:0; overflow-wrap:anywhere; }
+.workspace-surface .ent-account-title .ws-badge { font-size:.8125rem; line-height:1.5385; }
+.workspace-surface .ent-wizard-form>.ws-actions .ws-btn.primary { min-height:48px; font-size:.875rem; }

@@ -370,13 +370,12 @@
 :is(.zigs-openglass, .openglass-overlay) ::selection { background: var(--accent); color: var(--on-accent); }
 .zigs-openglass { scrollbar-color: var(--line-2) transparent; }
 
-/* Reflections stay on the rim. Text, QR codes and balances never shimmer or drift. */
-@property --openglass-light-angle { syntax: "<angle>"; inherits: false; initial-value: 35deg; }
+/* A fixed rim gives the surface a material edge during focus and interaction. */
 :is(.zigs-openglass, .openglass-overlay) .openglass-reflective { position: relative; }
 .openglass-edge-shine {
   display: none; position: absolute; inset: 0; z-index: 2; padding: 1px;
   border-radius: inherit; pointer-events: none; opacity: .25;
-  background: conic-gradient(from var(--openglass-light-angle),
+  background: conic-gradient(from 35deg,
     transparent 0deg 22deg, rgb(255 255 255 / .08) 40deg,
     rgb(255 255 255 / .8) 64deg, rgb(255 255 255 / .08) 90deg,
     transparent 116deg 242deg, rgb(255 255 255 / .2) 276deg, transparent 310deg);
@@ -384,16 +383,9 @@
   -webkit-mask-composite: xor;
   mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   mask-composite: exclude;
-  transition: opacity 200ms ease-out;
 }
 @supports (mask-composite: exclude) or (-webkit-mask-composite: xor) { .openglass-edge-shine { display: block; } }
 .zigs-openglass[data-ogui-appearance="light"] .openglass-edge-shine { opacity: .5; }
-[data-openglass-motion] :is(.openglass-reflective, .openglass-sheet):is(:hover, :focus-within)
-  > .openglass-edge-shine[data-openglass-visible],
-[data-openglass-motion] .openglass-sheet:is(:hover, :focus-within) > .openglass-backdrop-slot .openglass-edge-shine[data-openglass-visible] {
-  animation: openglass-rim-light 12s linear infinite;
-}
-@keyframes openglass-rim-light { from { --openglass-light-angle: 35deg; } to { --openglass-light-angle: 395deg; } }
 
 @media (max-width: 1099px) { :is(.zigs-openglass, .openglass-overlay) .overview-hero[data-ogui-glass] { grid-area: auto; } }
 @media (max-width: 760px) {
@@ -511,14 +503,6 @@
     background: Canvas !important;
   }
 }
-/* Native top-layer dialogs carry their own motion scope outside the React root. */
-[data-openglass-motion].openglass-overlay:is(:hover, :focus-within) > .openglass-backdrop-slot .openglass-edge-shine[data-openglass-visible] {
-  animation: openglass-rim-light 12s linear infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .openglass-overlay .openglass-edge-shine { animation: none !important; }
-}
-
 /* One neutral action finish for library buttons, native wallet actions and feature dialogs. */
 :is(.zigs-openglass, .openglass-overlay) :is(button.primary, a.primary, summary.primary, .swap-primary, .pp-primary, .ogui-button--primary, .hw-reference-link) {
   --openglass-action-fill: linear-gradient(180deg,
@@ -771,8 +755,6 @@
 /* Cursor light is clipped to the original surface and never changes its base finish. */
 [data-button-hover="active"] {
   isolation: isolate;
-  translate: var(--button-hover-magnet-x, 0px) var(--button-hover-magnet-y, 0px);
-  will-change: translate;
 }
 .button-hover-positioned { position: relative; }
 .button-hover-light {

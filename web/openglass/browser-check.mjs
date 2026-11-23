@@ -208,22 +208,31 @@ try {
   await setup.evaluate(async () => {
     const { state, ui } = await import("/app-state.js");
     const { setSecrets, setGkeys } = await import("/app-keystore.js");
+    const { setMe } = await import("/app-groups.js");
     const { beginGuided } = await import("/app-guided-setup.js");
-    state.g = { ...state.g, name: "Treasury", network: "mainnet" };
-    state.wallet = null;
-    state.seats = { 1: { uid: "synthetic-device", boxPk: "11".repeat(32), signPk: "22".repeat(32) } };
-    setSecrets({ [state.gid + ":1"]: { uid: "synthetic-device", version: 3,
+    const gid = "ab".repeat(10);
+    const g = { id: gid, name: "Treasury", n: 3, t: 2, version: 3, network: "mainnet" };
+    const seats = { 1: { uid: "synthetic-device", boxPk: "11".repeat(32), signPk: "22".repeat(32) } };
+    Object.assign(state, { g, gid, groups: [g], wallet: null, seats, seatsLoaded: true, seatsSettled: true });
+    setMe(seats[1].uid);
+    setSecrets({ [gid + ":1"]: { uid: "synthetic-device", version: 3,
       boxPk: "11".repeat(32), signPk: "22".repeat(32), signSk: "33".repeat(32) } });
-    setGkeys({ [state.gid]: "00".repeat(32) });
+    setGkeys({ [gid]: "00".repeat(32) });
     ui.tab = "overview";
-    beginGuided(state.gid);
+    beginGuided(gid, { ownership: "personal" });
     (await import("/app-loop.js")).draw();
   });
   await setup.getByRole("heading", { name: "Connect your second device" }).waitFor();
   assert.equal(await setup.locator(".setup-wallet-status > .openglass-backdrop-slot [data-ogui-material=regular]").count(), 1);
-  assert.equal(await setup.locator(".setup-device-row > .openglass-backdrop-slot [data-ogui-glass]").count(), 3);
+  const deviceStatus = setup.getByRole("list", { name: "Participating devices", exact: true });
+  assert.equal(await deviceStatus.getByRole("listitem").count(), 3);
+  assert.equal(await deviceStatus.getByText("Waiting to join", { exact: true }).count(), 2);
   assert.equal(await setup.locator(".guided-invitation.openglass-sheet").count(), 1);
-  assert.equal(await setup.locator(".setup-invite-actions button.ogui-button").count(), 3);
+  const invitation = setup.locator(".guided-invitation");
+  for (const name of ["Show QR code", "Copy link"]) {
+    assert.equal(await invitation.getByRole("button", { name, exact: true })
+      .evaluate(node => node.matches(".ogui-button,.openglass-control")), true);
+  }
   for (const theme of ["dark", "light"]) for (const width of [1440, 390, 320]) {
     await setup.setViewportSize({ width, height: width < 761 ? 844 : 1000 });
     await setup.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, theme);
@@ -319,12 +328,15 @@ try {
   await bootPage.emulateMedia({ reducedMotion: "no-preference" });
   const heroRim = bootPage.locator(".home-hero > .openglass-backdrop-slot .openglass-edge-shine");
   await bootPage.locator(".home-hero").hover();
-  await bootPage.waitForFunction(() => {
-    const rim = document.querySelector(".home-hero > .openglass-backdrop-slot .openglass-edge-shine");
-    return rim?.hasAttribute("data-openglass-visible") && window.getComputedStyle(rim).animationName === "openglass-rim-light";
+  await settleOverview(bootPage);
+  const rimStyle = await heroRim.evaluate(node => {
+    const style = getComputedStyle(node);
+    return { animation: style.animationName, finish: style.backgroundImage };
   });
+  assert.equal(rimStyle.animation, "none", "Welcome rim does not animate on hover");
+  assert.match(rimStyle.finish, /^conic-gradient\(from 35deg/, "The original artwork keeps a fixed rim");
   await bootPage.emulateMedia({ reducedMotion: "reduce" });
-  assert.equal(await heroRim.evaluate(node => window.getComputedStyle(node).animationName), "none", "Reduced motion stops hero reflections");
+  assert.equal(await heroRim.evaluate(node => window.getComputedStyle(node).animationName), "none", "Welcome rim remains still with reduced motion");
   const cdp = await boot.newCDPSession(bootPage);
   await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "reduce" }] });
   const heroMaterial = bootPage.locator(".home-hero > .openglass-backdrop-slot > [data-ogui-glass]");

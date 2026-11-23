@@ -52,49 +52,137 @@ async function matrixFrame(width, theme) {
 async function motion() {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.emulateMedia({ reducedMotion: "no-preference" }); await settleOverview(page);
-  for (const id of ["overview", "send", "approvals", "activity", "recipients", "swap", "chats",
-     "recovery", "settings"]) {
-    await page.mouse.move(500, 800); await page.locator("#tab-" + id).hover();
-    check(await page.locator("#tab-" + id + " .sidebar-glyph-trace").evaluate((
-      node) => node.getAnimations().length > 0),
-      `${id}: actual Motion plays its icon acknowledgement on hover`);
-  }
-  const trace = page.locator("#tab-settings .sidebar-glyph-trace");
-  await trace.evaluate((node) => node.getAnimations().forEach((effect) => effect.pause()));
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.waitForFunction(() => document.querySelector(
-    "#tab-settings .sidebar-glyph-trace").getAnimations().length === 0);
-  check(true, "Live reduced motion cancels an ongoing icon effect");
-  await page.mouse.move(500, 800); await page.locator("#tab-activity").hover();
-  check(await page.locator("#tab-activity .sidebar-glyph-trace").evaluate((
-    node) => node.getAnimations().length === 0), "Reduced motion retains static hover feedback");
-  await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.evaluate(async () => {
-    (await import("/app-loop.js")).draw();
     globalThis.__sidebarNativeAnimate = Element.prototype.animate;
     globalThis.__sidebarRailAnimation = null;
+    globalThis.__sidebarGlyphCalls = 0;
+    globalThis.__sidebarRailCalls = 0;
+    globalThis.__sidebarPauseRail = false;
     Element.prototype.animate = function(...args) {
       const effect = globalThis.__sidebarNativeAnimate.apply(this, args);
-      if (this.matches(".sidebar-active-marker")) globalThis.__sidebarRailAnimation = effect;
+      if (this.matches(".sidebar-glyph-trace,.sidebar-glyph-detail")) globalThis.__sidebarGlyphCalls++;
+      if (this.matches(".sidebar-active-marker")) {
+        globalThis.__sidebarRailCalls++;
+        globalThis.__sidebarRailAnimation = effect;
+        if (globalThis.__sidebarPauseRail) { effect.pause(); effect.currentTime = 0; }
+      }
       return effect;
     };
   });
+  const glyphsStill = control => control.evaluate(node => {
+    const glyphs = [...node.querySelectorAll(".sidebar-glyph-trace,.sidebar-glyph-detail")];
+    return glyphs.length > 0 && glyphs.every(glyph => glyph.getAnimations().length === 0
+      && getComputedStyle(glyph).transform === "none");
+  });
+  const markerAligned = (fixture = false) => page.evaluate((fixture) => {
+    const nav = fixture ? globalThis.__sidebarPreferenceFixture.root.querySelector("#side-nav")
+      : document.getElementById("side-nav");
+    const active = nav.querySelector("[data-sidebar-nav].active");
+    const marker = nav.querySelector(".sidebar-active-marker");
+    if (!active || !marker || marker.hidden || marker.getAnimations().length) return false;
+    const a = active.getBoundingClientRect(), m = marker.getBoundingClientRect();
+    return m.top >= a.top && m.bottom <= a.bottom
+      && Math.abs((m.top + m.bottom) / 2 - (a.top + a.bottom) / 2) < 1;
+  }, fixture);
+  try {
+    for (const id of walletRoutes) {
+      const control = page.locator("#tab-" + id);
+      await page.mouse.move(500, 800); await control.hover();
+      check(await glyphsStill(control), `${id}: pointer hover keeps the original glyph still`);
+      await page.keyboard.press("Tab"); await control.focus();
+      check(await glyphsStill(control) && await control.evaluate(node => {
+        const style = getComputedStyle(node);
+        return node.matches(":focus-visible") && style.outlineStyle !== "none"
+          && Number.parseFloat(style.outlineWidth) >= 2;
+      }), `${id}: keyboard focus has a visible static ring without icon choreography`);
+    }
+    check(await page.evaluate(() => globalThis.__sidebarGlyphCalls === 0),
+      "No glyph animation is started and merely allowed to finish before the hover/focus assertions");
+    await page.evaluate(async () => {
+      document.getElementById("side-nav").scrollTop = 0;
+      document.querySelectorAll(".side-section-items").forEach(node => { node.scrollTop = 0; });
+      (await import("/app-loop.js")).draw();
+      globalThis.__sidebarRailAnimation = null;
+      globalThis.__sidebarPauseRail = true;
+    });
   await page.locator("#tab-activity").click();
   await page.waitForFunction(() => document.getElementById("tab-activity")?.getAttribute(
     "aria-current") === "page");
   check(await page.evaluate(() => {
     const effect = globalThis.__sidebarRailAnimation, frames = effect?.effect.getKeyframes();
-    Element.prototype.animate = globalThis.__sidebarNativeAnimate;
     if (!frames || frames[0].transform === frames.at(-1).transform) return false;
-    effect.pause(); effect.currentTime = 120; return true;
-  }), "The selected-section rail moves with real navigation");
+    return effect.effect.getComputedTiming().duration === 160
+      && document.getElementById("tab-activity").getAttribute("aria-current") === "page";
+  }), "Selection changes immediately while its independent rail uses the shared 160ms role");
   await page.evaluate(async () => (await import("/app-loop.js")).draw());
   check(await page.locator(".sidebar-active-marker").evaluate((node) => node.getAnimations(
     ).length === 0)
     && await page.evaluate(() => globalThis.__sidebarRailAnimation.playState === "idle"),
        ("An ordinary redraw cancels the previous rail and settles selection " +
   "without replaying it"));
-  await page.emulateMedia({ forcedColors: "active" });
+  check(await markerAligned(), "The settled indicator remains aligned with the selected row");
+  const preferenceFixture = await page.evaluate(async () => {
+    // Actual app redraws intentionally settle replaced markers. Use the production owner on
+    // persistent synthetic nodes to isolate preference cancellation from unrelated redraws.
+    const { installSidebarMotion } = await import("/openglass/sidebar-motion.js");
+    const root = document.createElement("div"), nav = document.createElement("nav");
+    root.style.cssText = "position:fixed;left:500px;top:100px;width:200px;z-index:200";
+    nav.id = "side-nav"; nav.style.cssText = "position:relative;width:200px;height:120px";
+    const buttons = ["first", "second"].map(name => {
+      const button = document.createElement("button");
+      button.type = "button"; button.textContent = "Synthetic " + name;
+      button.dataset.sidebarNav = name;
+      button.style.cssText = "display:block;width:200px;height:48px";
+      nav.append(button); return button;
+    });
+    const marker = document.createElement("span");
+    marker.className = "sidebar-active-marker"; marker.setAttribute("aria-hidden", "true");
+    nav.append(marker); root.append(nav); document.body.append(root);
+    const sync = installSidebarMotion(root, globalThis.zigsGlass.animate);
+    const activate = index => {
+      buttons.forEach((button, at) => {
+        button.classList.toggle("active", at === index);
+        if (at === index) button.setAttribute("aria-current", "page");
+        else button.removeAttribute("aria-current");
+      });
+      sync();
+    };
+    globalThis.__sidebarPreferenceFixture = { root, sync, activate };
+    activate(0); activate(1);
+    const effect = globalThis.__sidebarRailAnimation;
+    effect.pause(); effect.currentTime = 0;
+    return { paused: effect.playState === "paused", duration: effect.effect.getComputedTiming().duration };
+  });
+  check(preferenceFixture.paused && preferenceFixture.duration === 160,
+    "The production sidebar owner has a held real 160ms effect before the preference change");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.waitForFunction(() => globalThis.__sidebarRailAnimation?.playState === "idle");
+  check(await markerAligned(true), "Live reduced motion cancels the in-flight rail at its correct final selection");
+  const reducedCalls = await page.evaluate(() => globalThis.__sidebarRailCalls);
+  await page.evaluate(() => globalThis.__sidebarPreferenceFixture.activate(0));
+  check(await markerAligned(true) && await page.evaluate(calls => globalThis.__sidebarRailCalls === calls,
+    reducedCalls), "Reduced motion preserves navigation and exact selection without creating marker playback");
+  await page.locator("#tab-overview").click();
+  await page.waitForFunction(() => document.getElementById("tab-overview")?.getAttribute("aria-current") === "page");
+  check(await markerAligned(), "The real application also settles selection immediately with reduced motion");
+  check(await glyphsStill(page.locator("#tab-activity")), "Reduced motion retains the same static glyphs");
+  await page.emulateMedia({ forcedColors: "active", reducedMotion: "no-preference" });
+  const forcedCalls = await page.evaluate(() => globalThis.__sidebarRailCalls);
+  await page.evaluate(() => globalThis.__sidebarPreferenceFixture.activate(1));
+  check(await page.evaluate(calls => {
+    const nav = globalThis.__sidebarPreferenceFixture.root.querySelector("#side-nav");
+    return globalThis.__sidebarRailCalls === calls
+      && nav.querySelector('[aria-current="page"]')?.dataset.sidebarNav === "second"
+      && getComputedStyle(nav.querySelector(".sidebar-active-marker")).display === "none";
+  }, forcedCalls), "Forced colors keep semantic selection while hiding the decorative rail without playback");
+  await page.evaluate(() => {
+    globalThis.__sidebarPreferenceFixture.sync.destroy(); globalThis.__sidebarPreferenceFixture.root.remove();
+  });
+  await page.locator("#tab-activity").click();
+  await page.waitForFunction(() => document.getElementById("tab-activity")?.getAttribute("aria-current") === "page");
+  check(await page.locator("#tab-activity").getAttribute("aria-current") === "page"
+    && await page.locator(".sidebar-active-marker").evaluate(node => getComputedStyle(node).display === "none"),
+  "The real application keeps its current section when forced colors replace the decorative rail");
   await page.mouse.move(500, 800); await page.locator("#tab-settings").hover();
   check(await page.locator("#tab-settings .sidebar-glyph-trace").evaluate((
     node) => node.getAnimations().length === 0), "Forced colors settle decorative motion");
@@ -117,6 +205,12 @@ async function motion() {
   }
   await shot("sidebar-forced-colors");
   await page.emulateMedia({ forcedColors: "none", reducedMotion: "reduce" });
+  } finally {
+    await page.evaluate(() => {
+      globalThis.__sidebarPreferenceFixture?.sync.destroy(); globalThis.__sidebarPreferenceFixture?.root.remove();
+      Element.prototype.animate = globalThis.__sidebarNativeAnimate;
+    });
+  }
 }
 
 async function keyboardAndMobile() {
