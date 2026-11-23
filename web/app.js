@@ -71,6 +71,7 @@ import "./security-disclosures.js";
 import "./help-model.js";
 import "./recipients.js";
 import "./guided-setup-model.js";
+import "./device-backup.js";
 import "./backup-check.js";
 import "./wallet-description.js";
 import "./wallet-art.js";

@@ -6793,7 +6793,9 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
 
   // The file holds the new kind, no nonce and no flag, even when the seat still holds the old one.
   assert.equal(await t.saveBackup(2, pass), true);
-  const made = JSON.parse(Z.backupOpen(pass, files.at(-1).data));
+  const deviceFile = JSON.parse(Z.backupOpen(pass, files.at(-1).data));
+  assert.equal(deviceFile.kind, "zigs-device-backup");
+  const made = deviceFile.zcash;
   assert.equal(made.kind, "zigs-key-share");
   assert.deepEqual(Object.keys(made.secret).sort(), ["keyPackage", "uid"]);
   assert.deepEqual([t.sec(A, 2).backupSaved, "backedUp" in t.sec(A, 2), unsaved(A, 2)],

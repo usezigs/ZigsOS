@@ -74,8 +74,8 @@ try {
         });
         (await import("/app-loop.js")).draw();
       });
-      assert.equal(await page.getByText("Save recorded · file unchecked", { exact: true }).isVisible(), true);
-      assert.equal(await page.getByText("No save or check recorded", { exact: true }).isVisible(), true);
+      assert.equal(await page.getByText("Zcash · Save recorded · file unchecked", { exact: true }).isVisible(), true);
+      assert.equal(await page.getByText("Zcash · No save or check recorded", { exact: true }).isVisible(), true);
     }
 
     await show("overview", theme, true);

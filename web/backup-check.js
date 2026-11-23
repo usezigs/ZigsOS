@@ -1,5 +1,7 @@
 // Read-only saved-file checks. This module has no storage, restore or network capabilities.
 import { canonical, samePackages, shareShape } from "./util.js";
+import { DEVICE_BACKUP_KIND, readDeviceBackup, SOL_LABELS } from "./device-backup.js";
+export { SOL_LABELS } from "./device-backup.js";
 
 export const MAX_CHECK_BYTES = 1000000;
 const WRONG = "This is not the saved recovery file for this device, wallet and network. "
@@ -26,7 +28,6 @@ const zecChecks = [
 // The labels of a Solana backup file: the pool on Devnet, the plain wallet on mainnet and the
 // private wallet on mainnet. This module is eager and cannot read /sol, so a test ties the list
 // to the wasm.
-export const SOL_LABELS = ["devnet", "mainnet-plain", "mainnet-private"];
 const solChecks = [
   (f, e) => f.cluster === e.cluster && SOL_LABELS.includes(e.cluster),
   (f, e) => fits(f.keyPackage, e.keyPackage),
@@ -39,6 +40,19 @@ const kinds = new Map([["zigs-key-share", zecChecks], ["zigs-sol-backup", solChe
 /** Compare the decrypted file with a snapshot of the existing, verified local share. */
 export function checkBackupPayload(file, expected) {
   if (!object(file) || !object(expected)) throw inputError(WRONG, "file");
+  if (file.kind === DEVICE_BACKUP_KIND) {
+    try { readDeviceBackup(file); } catch { throw inputError(WRONG, "file"); }
+    if (expected.kind === DEVICE_BACKUP_KIND) {
+      try { readDeviceBackup(expected); } catch { throw inputError(WRONG, "file"); }
+      if (file.group !== expected.group || file.seat !== expected.seat
+        || !!file.solana !== !!expected.solana) throw inputError(WRONG, "file");
+      checkBackupPayload(file.zcash, expected.zcash);
+      if (expected.solana) checkBackupPayload(file.solana, expected.solana);
+      return true;
+    }
+    file = expected.kind === "zigs-key-share" ? file.zcash : file.solana;
+    if (!object(file)) throw inputError(WRONG, "file");
+  }
   const checks = kinds.get(expected.kind);
   if (!checks || file.kind !== expected.kind || file.group !== expected.group
       || file.seat !== expected.seat) throw inputError(WRONG, "file");
@@ -74,9 +88,13 @@ async function openedPayload(passphrase, text, open) {
 
 /** Only an encrypted, reopened file counts. `open` is the existing backupOpen engine call. */
 export async function checkSavedBackup(file, passphrase, expected, open) {
+  return checkBackupPayload(await openSavedBackup(file, passphrase, open), expected);
+}
+
+export async function openSavedBackup(file, passphrase, open) {
   if (!passphrase) {
     throw inputError("Enter the passphrase you saved separately from this file.", "passphrase");
   }
   const text = await encryptedText(file);
-  return checkBackupPayload(await openedPayload(passphrase, text, open), expected);
+  return openedPayload(passphrase, text, open);
 }

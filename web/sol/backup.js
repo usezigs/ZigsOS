@@ -1,13 +1,14 @@
-// The second backup file (ZOLANA.md 4.3). The Zcash `.zigsbackup` and its restore stay as they
-// are. This file has the same Argon2id and XChaCha20-Poly1305 shell (outer kind zigs-backup, made
+// The allowlisted Solana payload and legacy second-file support (ZOLANA.md 4.3). The browser
+// includes this payload in its combined device backup. Legacy files use the same cipher shell
+// (outer kind zigs-backup, made
 // by the unchanged engine) and the inner kind `zigs-sol-backup`: the wallet id, the seat, the
 // cluster, the key package, the public key package, the group key and solSeed. It has no snapshot
 // and no nonce, and no fee key: the key share gives the fee key (fee.js), so a restore of any
 // file brings back the key that the seat published. A restore runs only on a seat that settled
 // and fits. When the document of the seat shows another key than the key share gives, the restore
 // says that this seat cannot pay and what can still be done.
-import { SOL_LABELS } from "../backup-check.js";
-import { backupName, shareShape } from "../util.js";
+import { validSolBackup } from "../device-backup.js";
+import { backupName } from "../util.js";
 import { agreement, fitsLocal } from "./ceremony.js";
 import { CLUSTER, COLLECTIONS } from "./docs.js";
 import { feeMismatch, mismatchText } from "./fee.js";
@@ -20,8 +21,6 @@ const NOT_A_BACKUP = "This file is not a Zigs Solana backup.";
 const NOT_ENCRYPTED = "This Solana backup file is not encrypted. Make a new encrypted backup.";
 const NO_FIT = "This Solana backup does not fit this wallet. It was not used.";
 const WAIT_MS = 20000;
-const HEX64 = /^[0-9a-f]{64}$/;
-const isObj = (x) => !!x && typeof x === "object";
 
 // The pin of local proving (SOL-4): a restored seat proves on its device without the server.
 const pinOf = (part) => (part.proveLocal === true ? { proveLocal: true } : {});
@@ -76,16 +75,8 @@ export function backupWords(c, i) {
   };
 }
 
-const FILE_CHECKS = [
-  (b) => b.kind === KIND && typeof b.group === "string" && SOL_LABELS.includes(b.cluster),
-  (b) => Number.isInteger(b.seat) && b.seat >= 1 && b.seat <= 7,
-  (b) => HEX64.test(b.solSeed) && HEX64.test(b.groupKey),
-  (b) => shareShape(b.keyPackage) && isObj(b.publicKeyPackage),
-  (b) => b.proveLocal === undefined || b.proveLocal === true,
-];
-
 function readFile(b) {
-  if (!isObj(b) || !FILE_CHECKS.every((ok) => ok(b))) throw new Error(NOT_A_BACKUP);
+  if (!validSolBackup(b)) throw new Error(NOT_A_BACKUP);
   return b;
 }
 

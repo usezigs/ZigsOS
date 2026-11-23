@@ -646,7 +646,20 @@ flowchart TD
     `0123456789abcdefghjkmnpqrstvwxyz`. The app shows them as 6 groups of 5, with `-` between the
     groups. The app asks the person to type or paste the passphrase again before it makes the
     file. Zigs cannot recover a lost passphrase.
-  - Sealed text. The JSON of the plain backup: `kind` (`zigs-key-share`), `group`,
+  - Browser device envelope. New browser exports seal `kind: "zigs-device-backup"`,
+    `version: 1`, `group`, `seat`, `zcash` and optional `solana` in the same cipher envelope.
+    Each child is the existing chain payload and must match the envelope’s wallet and seat.
+    The Solana child is `zigs-sol-backup`; signing nonces, proof snapshots and cached fee keys
+    are excluded. One passphrase opens both chains’ shares for that device. The browser
+    shows coverage and supports an explicit Zcash-only export. Adding Solana later requires
+    a fresh file. Existing separate files remain readable. Native-client device-envelope
+    support is not implemented or claimed.
+    Recovery validates both children structurally before writes, then checks the Zcash share
+    against the wallet before invoking the unchanged Solana restore gates. A persisted
+    incomplete-recovery flag survives reload; reopening the original file retries Solana.
+    A verified Zcash share is retained if Solana fails. No generic completion is shown until
+    both finish. Read-only file checks acknowledge only the included, verified chains.
+  - Legacy sealed text. The JSON of the plain backup: `kind` (`zigs-key-share`), `group`,
     `groupName`, `seat`, `threshold`, `of`, `key` (the wallet secret), `wallet` and `secret` (the
     seat secret). It never holds nonces. For a version 2 or 3 wallet the seat secret holds `vaultSk`,
     the ZIP 2005 `sk` that the signers agreed on. From it anyone can compute `qsk`, so keep the

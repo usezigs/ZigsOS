@@ -1,6 +1,6 @@
 // A plain controller that fails to load (plainLoad in web/app-sol.js): the Solana tab says so, one
-// banner shows, the page does not try again (only a reload mends it), and a backup or a restore
-// says that Solana did not load. The Security page and the diagnostics say that they could not
+// banner shows, the page does not try again (only a reload mends it), and Solana restore
+// says that Solana did not load. The unified backup can still save Zcash. Security and diagnostics say they could not
 // read the part. attach fails at its listener for a tab that shows again.
 // Run: node web/test/sol-plain-load.mjs   (Node 26)
 import assert from "node:assert/strict";
@@ -63,7 +63,13 @@ assert.equal(attached, 1, "the page does not try again");
 assert.equal(t.plainSol, null);
 await assert.rejects(t.applyBackup({ kind: KIND, group: gid, seat: 1, cluster: "mainnet-plain" },
   true), /Solana did not load\./, "a restore says that Solana did not load");
-await assert.rejects(t.solBackup(1), new RegExp(shown), "so does a backup");
+t.setDownloads({ save: async () => {} });
+await t.solBackup(1);
+assert.equal(t.ui.backup?.seat, 1, "unified recovery remains available for the Zcash share");
+const { deviceBackupText } = await import("../app-backups.js");
+assert.equal(JSON.parse(await deviceBackupText(1)).solana, undefined,
+  "an unavailable Solana part is never claimed in a Zcash-only file");
+t.ui.backup = null;
 assert.equal(attached, 1, "and neither loaded again");
 assert.match(pageText("recovery"), /Solana · Status could not be read\. Reload to retry\./,
   "the Security page says that it could not read the part");

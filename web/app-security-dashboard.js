@@ -277,13 +277,13 @@ function recoveryAccess(f, m, actions, advanced) {
         f.rosterKnown === false ? paragraph("Check the device records to review recovery progress.", "small muted")
           : el("div", { class: "security-chain-progress" }, m.chainCounts.map((c) => paragraph(CHAIN[c.chain] + " · " + c.checked
             + (c.localTotal === null ? " checked here" : " of " + c.localTotal + " checked here")))),
-        paragraph("Choose View details on a device above to save or check its individual chain files. Checking reopens a file without restoring shares or changing wallet keys."),
+        paragraph("Choose View details on a device above to save one device file for both prepared chains, or check its Zcash and Solana contents. Checking reopens a file without restoring shares or changing wallet keys."),
         button("Open recovery guide", actions.guide, { "data-key": "security-guide" }),
         el("details", { class: "security-explainer" }, el("summary", {}, "What the progress can tell you"),
           paragraph("Save and restore records describe file actions recorded by this browser. A file check matches the copy you reopen to the share held here at that time. Other devices’ signed reports describe their own progress. Access to a file and its passphrase can change after a check."),
           paragraph("Store each file and its passphrase safely and separately. The personal account has its own backup in Settings. Other wallets need their own files, and direct chats are not included in recovery files."))),
       disclosure("security-restore", "restore", "Restore an existing device", "Recover a share in another browser or device.",
-        paragraph("Use the encrypted recovery file and the passphrase chosen when it was saved. Restore the Zcash file first, then its separate Solana file when applicable. A passkey or backup passphrase alone cannot restore a share."),
+        paragraph("Use the encrypted recovery file and the passphrase chosen when it was saved. New device files include Zcash and Solana together when both shares were ready when saved. For older separate files, restore Zcash first, then Solana. A passkey or backup passphrase alone cannot restore a share."),
         paragraph("A restored copy represents the same device; it does not add another approval. Keep working copies intact and avoid using two copies of the same device at once."),
         el("p", { id: "security-restore-timing" }, RECOVERY_FILE_TIMING),
         actions.restoreInput,

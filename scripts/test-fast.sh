@@ -31,7 +31,7 @@ FAST="wallet-upgrade private-wallet file-setup tor-transport optional-passkey de
   audit-tests/stale-keystore-save audit-tests/final-transaction-binding audit-tests/solana-message-mutations
   solspike/test/pool-run.test solspike/test/policy.test solspike/test/plain-equiv.test
   solspike/test/worker.test solspike/test/worker-schema.test solspike/test/mainnet-proof.test"
-SLOW="app sol-fee sol-sessions sol-limits sol-ceremony sol-app sol-pay sol-pay-exec sol-pay-seats
+SLOW="device-backup app sol-fee sol-sessions sol-limits sol-ceremony sol-app sol-pay sol-pay-exec sol-pay-seats
   sol-pay-lease sol-pay-look sol-pay-end unified-setup sol-prove sol-plain-ceremony
   sol-plain-sign sol-swap-proposal"
 HELPERS="sol-view-rig sol-receive-fixture passkey-fixture sol-rig sol-setup sol-chain sol-vector

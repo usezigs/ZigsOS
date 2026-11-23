@@ -15,7 +15,7 @@ import {
 import { openGroup, sdb, unsubGroup } from "./app-groups.js";
 import { act, announce, el, guard, qrBox, receiveAddress } from "./app-dom.js";
 import { confirmedNo, groupVersion, safetyNo, seatCheck } from "./app-dkg.js";
-import { openBackupCheck, restore, sealAndSave } from "./app-backups.js";
+import { openBackup, openBackupCheck, restore, sealAndSave } from "./app-backups.js";
 import { focusAfter, once, react, render } from "./app-loop.js";
 import { checkSolSwap, swapPayout } from "./app-swap-sol.js";
 import { proposalReadState } from "./approvals-model.js";
@@ -246,12 +246,21 @@ function madeOf(c, i) {
 const solShare = (s) => !!(s?.keyPackage && s.solSeed && s.groupKey) && !s.aborted;
 // The backup dialog of the Solana part of seat i, from the backup note of the wallet.
 export async function solBackup(i) {
-  if (plainShown()) return plainBackup(i);
-  await solLoad();
-  if (!sol) throw new Error(solError || "Solana did not load.");
-  const { backupWords } = await import("./sol/backup.js");
-  ui.backup = { words: backupWords(sol.ctl, i), made: false, busy: false };
-  render();
+  openBackup(i);
+}
+
+/** Reuse the Solana exporter and stop gate, without opening a second backup dialog. */
+export async function solBackupPayload(i) {
+  const gid = state.gid;
+  if (plainShown()) await plainLoad();
+  else await solLoad();
+  const controller = plainShown() ? plainSol : sol;
+  if (!controller || controller.ctl.gid !== gid || state.gid !== gid || !solReady()) {
+    throw new Error("Wait for this device’s Solana preparation before saving a combined recovery file.");
+  }
+  const { backupWords, backupText } = await import("./sol/backup.js");
+  backupWords(controller.ctl, i); // the existing stopped-wallet refusal
+  return JSON.parse(backupText(controller.ctl.host, gid, i));
 }
 const SOL_OFF = "Solana is not available on this server";
 export let sol = null, solLoading = null, solError = "";
@@ -296,6 +305,7 @@ export const solHost = () => ({
   exclusive, takeStored,
   canWriteAs, localSeats, seatIds, checkIn, safetyNo, seatCheck, confirmedNo, openGroup, restore,
   groupVersion, sealAndSave, network: () => netName(state.g), netConfirmed, mode: "pool", solMode,
+  backupDevice: (seat) => openBackup(seat),
   askBackup: (words) => { ui.backup = { words, made: false, busy: false }; render(); },
   newWallet,
   swapCheck: (ask) => checkSolSwap(ask, undefined, ask.mode === "private"
@@ -692,13 +702,6 @@ async function plainRestore(b, encrypted) {
   if (!plainSol) throw new Error("Solana did not load.");
   const { restoreSolana } = await import("./sol/backup.js");
   return restoreSolana(plainSol.ctl, b, encrypted);
-}
-async function plainBackup(i) {
-  await plainLoad();
-  if (!plainSol) throw new Error(plainError || "Solana did not load.");
-  const { backupWords } = await import("./sol/backup.js");
-  ui.backup = { words: backupWords(plainSol.ctl, i), made: false, busy: false };
-  render();
 }
 const NOT_LISTED = "This browser does not know this wallet yet. Wait a moment, then open the file "
   + "again.";

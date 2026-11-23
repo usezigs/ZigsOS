@@ -166,7 +166,7 @@ export async function finishGuidedWallet(pages, qa) {
   for (const page of pages) await page.getByRole("button", {
     name: "Continue to backup options", exact: true }).click();
   await capture(first, "prepared-optional-backups");
-  await first.getByRole("button", { name: "Save ZEC backup", exact: true }).click();
+  await first.getByRole("button", { name: "Save device backup", exact: true }).click();
   await capture(first, "backup-encryption-form");
   await first.locator("#bk-pass").fill("synthetic local backup verification 4728");
   await first.locator("#bk-again").fill("synthetic local backup verification 4728");
@@ -175,7 +175,7 @@ export async function finishGuidedWallet(pages, qa) {
   const download = await pending, file = await download.path();
   await first.getByRole("dialog").waitFor({ state: "detached" });
   await first.getByText("Optional: check saved files", { exact: true }).first().click();
-  await first.getByRole("button", { name: "Check saved ZEC file", exact: true }).first().click();
+  await first.getByRole("button", { name: "Check device recovery file", exact: true }).first().click();
   await capture(first, "backup-file-check");
   await first.locator("#bc-file").setInputFiles(file);
   await first.locator("#bc-pass").fill("wrong synthetic passphrase");

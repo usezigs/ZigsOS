@@ -63,7 +63,7 @@ export const zcashBackup = (page) =>
     await clickSelector(page, 'button[aria-label^="Back up Zcash share"]');
   });
 
-/** The Solana backup of seat `seat`: a second file, with its own passphrase. */
+/** A second combined copy made through the Solana entry, for legacy rehearsal callers. */
 export const solanaBackup = (page, seat) =>
   makeBackup(page, async () => {
     await openSolana(page);
@@ -133,7 +133,7 @@ export async function assertBlank(page) {
   );
 }
 
-const matches = (page) => async () => /It matches the wallet/.test(await banner(page));
+const matches = (page) => async () => /It matches the wallet|Both match the wallet/.test(await banner(page));
 
 /**
  * Restores the Zcash seat from its file on a blank page, then waits until the seat fits the
@@ -158,8 +158,10 @@ export async function restoreSolana(page, file) {
  */
 export function checkFiles(zcash, solana) {
   Z.initSync({ module: readFileSync(WASM) });
-  const z = JSON.parse(Z.backupOpen(zcash.pass, zcash.text));
-  const sol = JSON.parse(Z.backupOpen(solana.pass, solana.text));
+  const zFile = JSON.parse(Z.backupOpen(zcash.pass, zcash.text));
+  const solFile = JSON.parse(Z.backupOpen(solana.pass, solana.text));
+  const z = zFile.kind === "zigs-device-backup" ? zFile.zcash : zFile;
+  const sol = solFile.kind === "zigs-device-backup" ? solFile.solana : solFile;
   assert.equal(z.kind, "zigs-key-share");
   assert.ok(!("sol" in z.secret), "the Zcash file has no sol field");
   assert.ok(!/solSeed|solana/i.test(JSON.stringify(z)), "the Zcash file holds nothing of Solana");

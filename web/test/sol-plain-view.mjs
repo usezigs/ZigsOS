@@ -632,9 +632,10 @@ step("the rows of Overview are real, and Receive and Send work");
   const tab = draw("solana");
   assert.match(text(mark(tab, "backup-state-1")), /^Device 1: not backed up/);
   assert.equal(mark(tab, "check-1"), undefined, "no saved file to check yet");
+  t.setDownloads({ save: async () => {} });
   await click(mark(tab, "backup-1"));
-  assert.match(t.ui.backup?.words.title ?? "", /Back up the Solana part of device 1/,
-    "the backup dialog of a plain seat");
+  assert.equal(t.ui.backup?.seat, 1,
+    "the unified backup dialog of a plain seat");
   assert.equal(t.sol, null, "the backup dialog loaded no pool code");
   assert.equal(config.calls, 0);
   t.ui.backup = null;

@@ -177,9 +177,10 @@ const SAME_RULE = /Zcash \+ Solana · same approval rule/;
   assert.match(live, /^Solana part: ready$/m);
   assert.match(live, /^Solana backup files not saved: 3$/m);
   assert.match(live, /^Solana payments to approve: 0$/m);
+  t.setDownloads({ save: async () => {} });
   await click(key(tree, "security-backup-2-sol"));
-  assert.match(t.ui.backup?.words.title ?? "", /Back up the Solana part of device 2/,
-    "Back up opens the backup of the plain seat");
+  assert.equal(t.ui.backup?.seat, 2,
+    "Back up opens the unified device backup for the plain seat");
   t.ui.backup = null;
   await click(key(tree, "security-check-2-sol"));
   assert.deepEqual([t.ui.backup?.check, t.ui.backup?.chain, t.ui.backup?.seat],

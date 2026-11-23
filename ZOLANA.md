@@ -403,17 +403,24 @@ do not change.
 | Merge | When `merging_enabled` is true, anyone can submit `merge_transact` with no owner signature [Z]docs/spec.md:2270-2274. A merge consolidates inputs into the same owner, so no funds move. It does spend the inputs of an open proposal, and the proposal then fails. That is a denial of service. The group merges with a normal approved self-transfer |
 | Members | A removed member keeps the secrets and reads the history permanently. A member change needs a new wallet and group key (PROTOCOL.md section 8). The beta has no Solana move: Change devices moves the Zcash funds only, so the Solana funds stay with the old group key, and a member that the change leaves out keeps its key share of the old group. A Solana move would be one approved payment that links the old key to the new key in public |
 
-**4.3 Backups.** The Zcash `.zigsbackup` and its restore stay unchanged. The engine seals an opaque
-plaintext string, and restore reads a fixed list of fields and drops the rest
+**4.3 Backups.** New browser exports combine both chains in one encrypted device file.
+Legacy Zcash `.zigsbackup` and separate Solana recovery remain supported. The engine seals an
+opaque plaintext string; legacy restore reads a fixed list of fields and drops the rest
 (`wasm/src/backup.rs`).
 
 | Design | Result |
 |---|---|
-| Second file, kind `zigs-sol-backup`, same Argon2id and XChaCha20-Poly1305 format and passphrase rules (PROTOCOL.md section 9) | Cost: a second file and a second passphrase. Recommended, because one file would hold the keys of both chains |
+| Second file, kind `zigs-sol-backup`, same Argon2id and XChaCha20-Poly1305 format and passphrase rules (PROTOCOL.md section 9) | Cost: a second file and a second passphrase. Retained for compatibility; new browser exports use the combined device envelope |
 | Solana fields inside the plaintext of the existing file | `v` stays 1, so iPhone and Mac restore still opens it. A re-backup there drops the Solana part without a warning |
 | `v: 2` in the Zcash file | The engine refuses `v` other than 1, so restore breaks on iPhone and Mac |
 
-The second file holds the key package, public key package, group key and `solSeed`. It holds no
+The browser now includes this allowlisted payload as `solana` in a versioned
+`zigs-device-backup` envelope alongside that same device’s Zcash payload (PROTOCOL.md section 9).
+The file is encrypted once, with one passphrase. It still contains only one participant’s
+shares. Existing second files remain supported. A combined recovery verifies the Zcash
+share first and retains an explicit incomplete state if Solana needs a retry.
+
+The legacy second file holds the key package, public key package, group key and `solSeed`. It holds no
 fee key: the key share gives it (section 5), so the restore of any file, also one from before the
 fee keys, brings back the key that the seat published. Restore and Fit check that the key share
 equals the `soldone` entry and that `solSeed` gives the published keys and address, and the PDA

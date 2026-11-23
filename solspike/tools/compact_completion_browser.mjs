@@ -12,7 +12,7 @@ const { beginGuided, markBackupChecked } = await import("../../web/app-guided-se
 const { walletArtFacts } = await import("../../web/app-wallet-art.js");
 const { walletArtEntry } = await import("../../web/wallet-art.js");
 const { closeBackup } = await import("../../web/app-backups.js");
-const web = resolve("web"), output = resolve("docs/ux-redesign/visuals/compact-completion");
+const web = resolve("web"), output = resolve(process.env.ZIGS_BROWSER_OUTPUT || "docs/ux-redesign/visuals/compact-completion");
 mkdirSync(output, { recursive: true });
 const checks = [], facts = [];
 const check = (pass, label) => { checks.push({ pass: !!pass, label }); assert.ok(pass, label); };
@@ -23,6 +23,9 @@ class Rec extends Node {
   setAttribute(key, value) { this.attrs[key] = String(value); }
   addEventListener(type, fn) { this.on[type] = fn; }
   append(...kids) { this.kids.push(...kids); }
+  querySelector(selector) {
+    return find(this, (node) => (node.className || "").split(/\s+/).includes(selector.slice(1)));
+  }
 }
 const text = (node) => node.text ?? node.kids.map(text).join("");
 const find = (node, test) => test(node) ? node : (node.kids || []).map((kid) => find(kid,
@@ -61,21 +64,15 @@ check(all(ready, (node) => node.className === "compact-backup-device").length ==
 const originalShares = JSON.stringify([1, 2, 3].map((seat) => t.sec(gid, seat)));
 await forEachCase([1, 2, 3], async (seat) => {
   const rows = all(ready, (node) => node.attrs?.["data-backup-seat"] === String(seat));
-  await forEachCase(["ZEC", "SOL"], async (chain) => {
-    const save = find(rows[0], (node) => node.attrs?.["aria-label"] === "Save " + chain +
-      " backup");
-    await save.on.click({ preventDefault() {}, currentTarget: null });
-    check(chain === "ZEC" ? t.ui.backup?.seat === seat
-      : t.ui.backup?.words?.title === "Back up the Solana part of device " + seat,
-    "Save " + chain + " opens the existing dialog for device " + seat);
-    closeBackup();
-    find(rows[1], (node) => node.tag === "button" && text(node) === "Check saved " + chain +
-      " file").on.click();
-    check(t.ui.backup?.check === true && t.ui.backup.seat === seat && t.ui.backup.chain ===
-      chain.toLowerCase(),
-      "Check " + chain + " opens the existing read-only check for device " + seat);
-    closeBackup();
-  });
+  const save = find(rows[0], (node) => node.attrs?.["aria-label"] === "Save device backup");
+  await save.on.click({ preventDefault() {}, currentTarget: null });
+  check(t.ui.backup?.seat === seat,
+    "one Save opens the combined recovery dialog for device " + seat);
+  closeBackup();
+  find(rows[1], (node) => node.tag === "button" && text(node) === "Check device recovery file").on.click();
+  check(t.ui.backup?.check === true && t.ui.backup.seat === seat && t.ui.backup.chain === "device",
+    "one Check opens both-chain verification for device " + seat);
+  closeBackup();
 });
 check(originalShares === JSON.stringify([1, 2, 3].map((seat) => t.sec(gid, seat))),
   "opening every compact save/check control leaves all key shares unchanged");
@@ -131,7 +128,7 @@ try {
             (node) => node.getBoundingClientRect());
           return { left: left.height, right: right.height,
             overflow: document.documentElement.scrollWidth > innerWidth + 1,
-            operable: actions.length === 6 && actions.every((box) => box.width >= 48 &&
+            operable: actions.length === 3 && actions.every((box) => box.width >= 48 &&
               box.height >= 48),
             visible: actions.every((box) => box.bottom <= innerHeight),
             final: document.querySelector(
@@ -142,7 +139,7 @@ try {
         check(!value.overflow && value.operable && value.final, scene +
           " accessible compact actions " + width + " " + theme);
         if (width >= 1366) check(value.right <= value.left + 1 && value.visible,
-          scene + " all six backups and continuation fit within left-panel height " + width +
+          scene + " all three device backups and continuation fit within left-panel height " + width +
             " " + theme);
         if (width < 900) await page.locator(".setup-completion-actions").scrollIntoViewIfNeeded();
         await page.screenshot({ path: resolve(output, scene + "-" + width + "-" + theme +
@@ -151,11 +148,9 @@ try {
       });
     });
     await page.getByText("Optional: check saved files", { exact: true }).click();
-    check(await page.getByRole("button", { name: "Check saved ZEC file",
-      exact: true }).count() === 3
-      && await page.getByRole("button", { name: "Check saved SOL file",
-        exact: true }).count() === 3,
-    scene + " all six optional checks remain available");
+    check(await page.getByRole("button", { name: "Check device recovery file",
+      exact: true }).count() === 3,
+    scene + " all three device file checks remain available");
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
       scene + " expanded checks fit mobile");
     await page.screenshot({ path: resolve(output, scene + "-checks-320.png"), fullPage: true });
@@ -179,7 +174,8 @@ try {
   console.log(JSON.stringify({ checks: checks.length, errors: 0, facts }));
 } finally {
   await browser.close(); await new Promise((resolve) => server.close(resolve));
-  writeFileSync("docs/ux-redesign/compact-completion-validation.json", JSON.stringify({
+  writeFileSync(process.env.ZIGS_BROWSER_OUTPUT ? resolve(output, "validation.json")
+    : "docs/ux-redesign/compact-completion-validation.json", JSON.stringify({
     checks, facts }, null, 2) + "\n");
   process.exit(checks.every((item) => item.pass) ? 0 : 1);
 }

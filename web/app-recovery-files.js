@@ -29,12 +29,12 @@ export function recoveryFilesWorkspace() {
     "data-key": "panel-recovery-files", tabindex: "-1" },
     el("header", { class: "business-page-title" }, sculptedIcon("key"),
       el("div", {}, el("h1", {}, "Recovery"), el("p", { class: "small muted" },
-        "Save or check Zcash recovery files. Restore a device share or an account from a backup."))),
+        "Save or check one recovery file per device for Zcash and Solana. Restore a device or account from a backup."))),
     restoreProgressNote(),
     file,
     el("section", { class: "live-recovery-intro" }, el("h2", {}, "Keep your recovery plan ready"),
       el("p", {}, state.g ? state.g.name + " · " + state.g.t + " of " + state.g.n + " signing devices required."
-        : "Open a wallet to review its Zcash shares, or restore from a recovery file."),
+        : "Open a wallet to review its device shares, or restore from a recovery file."),
       el("p", { class: "small muted", id: "restore-file-scope" },
         "A device file applies to its original wallet and device. Messaging and Business access backups recover their own records. The wallet’s approval rule still applies.",
         seats.length ? " Check recovery file verifies a saved copy." : null),
@@ -42,24 +42,27 @@ export function recoveryFilesWorkspace() {
       el("div", { class: "row-actions" }, button("Restore from a file", () => file.click(), false,
         { "aria-describedby": "restore-file-scope restore-file-guidance" }),
         state.g ? null : button("Review signing devices", () => go("recovery")))),
-    el("section", { class: "business-content" }, el("h2", {}, "Zcash shares in this browser"),
+    el("section", { class: "business-content" }, el("h2", {}, "Device shares in this browser"),
       rosterNotice,
       !rosterKnown && seats.length ? el("p", { class: "small muted" },
         "The devices shown are from the last available records.") : null,
       seats.length ? seats.map(id => {
         const held = sec(state.gid, id), backup = progress.find(item => item.seat === id);
         const hasShare = !!held?.keyPackage;
+        const hasSol = !!(held?.sol?.keyPackage && held.sol.solSeed && held.sol.groupKey);
         const checked = !!backup?.zecChecked, saved = !!held && seatBackedUp(held);
         return el("section", { class: "business-record" }, el("div", {},
           el("strong", {}, (state.seats[id]?.name || "Device") + " · " + id),
-          el("p", { class: "small muted" }, recoveryFileStatus({ has: hasShare, checked, saved, restored: !!held?.restored }, true))),
+          el("p", { class: "small muted" }, "Zcash · " + recoveryFileStatus({ has: hasShare, checked, saved, restored: !!held?.restored }, true)),
+          el("p", { class: "small muted" }, hasSol ? "Zcash + Solana · one encrypted file" : "Zcash only · save a new file after adding Solana"),
+          hasSol ? el("p", { class: "small muted" }, "Solana · " + recoveryFileStatus({ has: true, checked: !!backup?.solChecked, saved: !!held.sol.backupSaved, restored: !!held.sol.restored }, true)) : null),
           button("Save recovery file", () => openBackup(id), !hasShare || !Z),
-          button("Check recovery file", () => openBackupCheck(id, "zec"), !hasShare || !Z || seatCheck(id) !== true));
+          button("Check recovery file", () => openBackupCheck(id, "device"), !hasShare || !Z || seatCheck(id) !== true));
       }) : rosterNotice ? null : el("p", { class: "business-empty", role: "status" }, !state.g
         ? "No wallet selected." : rosterKnown
-          ? "This browser has no local Zcash signing devices for this wallet."
+          ? "This browser has no local signing devices for this wallet."
           : "Reading device records…"),
       state.g ? el("p", { class: "small muted" },
-        "Security shows Solana recovery files when available and reports from other devices.") : null,
+        "One file includes both chains when their shares are ready here. Save a new file after adding Solana. Existing separate files still work. Security shows reports from other devices.") : null,
       state.g ? button("View recovery status in Security", () => go("recovery")) : null));
 }

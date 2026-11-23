@@ -35,6 +35,8 @@
     "test:restore-retry": "node openglass/restore-retry-check.mjs",
     "test:restore-chooser-focus": "node openglass/restore-chooser-focus-check.mjs",
     "test:backup-check-retry": "node openglass/backup-check-retry-check.mjs",
+    "test:device-backup": "node test/device-backup.mjs",
+    "test:device-backup-ui": "node openglass/device-backup-check.mjs",
     "test:saved-recipients": "node openglass/saved-recipient-check.mjs",
     "test:recipient-editor": "node openglass/recipient-edit-scope-check.mjs",
     "test:public-solana-review": "node openglass/public-solana-review-context-check.mjs",

@@ -399,7 +399,7 @@ async function joinDevice(p, link, seat) {
 async function savedBackupCheck(p) {
   check(await button(p, "Open Overview").isEnabled(),
     "zero backup files do not block Overview");
-  await button(p, "Save ZEC backup").click();
+  await button(p, "Save device backup").click();
   const passphrase = "synthetic local recovery check 4728 only";
   await p.locator("#bk-pass").fill(passphrase); await p.locator("#bk-again").fill(passphrase);
   const pending = p.waitForEvent("download");
@@ -410,7 +410,7 @@ async function savedBackupCheck(p) {
     "Saved, not checked")),
     "a saved download does not claim a checked recovery file");
   await p.getByText("Optional: check saved files", { exact: true }).click();
-  await button(p, "Check saved ZEC file").click();
+  await button(p, "Check device recovery file").click();
   const fingerprint = () => p.evaluate(async () => {
     const { state } = await import("/app-state.js"), { localSeats } = await import("/app-seats.js");
     const share = (await import("/app-keystore.js")).sec(state.gid, localSeats()[0]);

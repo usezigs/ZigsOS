@@ -14,11 +14,11 @@ async function shareDigest(p) {
 }
 
 async function saveFile(p) {
-  await role(p, "Save ZEC backup").click();
+  await role(p, "Save device backup").click();
   await p.locator("#bk-pass").fill(PASSPHRASE);
   await p.locator("#bk-again").fill(PASSPHRASE);
   const download = p.waitForEvent("download");
-  await role(p, "Encrypt and save").click();
+  await role(p, "Encrypt and save file").click();
   const file = await download;
   await p.getByRole("dialog").waitFor({ state: "hidden" });
   return file.path();
@@ -32,7 +32,7 @@ async function checkFile(p, path, passphrase) {
 
 async function reopenFile(p, path, check, wrongPassword) {
   await optionalChecks(p);
-  await role(p, "Check saved ZEC file").click();
+  await role(p, "Check device recovery file").click();
   const before = await shareDigest(p);
   if (wrongPassword) {
     await checkFile(p, path, "wrong synthetic recovery passphrase");
@@ -47,7 +47,7 @@ async function reopenFile(p, path, check, wrongPassword) {
 async function optionalChecks(p) {
   const summary = p.getByText("Optional: check saved files", { exact: true }).first();
   await summary.waitFor();
-  if (!await role(p, "Check saved ZEC file").first().isVisible()) {
+  if (!await role(p, "Check device recovery file").first().isVisible()) {
     await summary.click();
   }
 }
@@ -168,11 +168,11 @@ export async function unavailableService(p, qa) {
   await qa.patchEngine(p);
   await p.getByText("Solana setup is waiting for service availability. "
     + "Your Zcash setup is saved.", { exact: true }).first().waitFor();
-  await role(p, "Save ZEC backup").waitFor();
+  await role(p, "Save device backup").waitFor();
   await optionalChecks(p);
-  await role(p, "Check saved ZEC file").waitFor();
-  qa.check(await role(p, "Save ZEC backup").isVisible()
-    && await role(p, "Check saved ZEC file").isVisible(),
+  await role(p, "Check device recovery file").waitFor();
+  qa.check(await role(p, "Save device backup").isVisible()
+    && await role(p, "Check device recovery file").isVisible(),
   "unavailable Solana leaves existing Zcash backups accessible");
   qa.check(before === await shareDigest(p), "service retry keeps the existing Zcash share");
   qa.check(await p.evaluate(async () => {
@@ -185,7 +185,7 @@ export async function unavailableService(p, qa) {
 
 async function wrongSeat(p, path, check) {
   await optionalChecks(p);
-  await role(p, "Check saved ZEC file").click();
+  await role(p, "Check device recovery file").click();
   const before = await shareDigest(p);
   await checkFile(p, path, PASSPHRASE);
   await p.getByRole("alert").filter({ hasText: "not the saved recovery file" }).waitFor();

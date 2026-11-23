@@ -242,7 +242,7 @@ export async function attach(host, { setupOnly = false } = {}) {
     },
     add: () => addSolana(c),
     sync: () => syncNow(c),
-    backup: (seat) => host.askBackup(backupWords(c, seat)),
+    backup: (seat) => host.backupDevice ? host.backupDevice(seat) : host.askBackup(backupWords(c, seat)),
     restoreFile: (file) => host.restore(file),
     refresh: () => refreshChain(c),
     propose: (kind, args) => propose(c, kind, args),

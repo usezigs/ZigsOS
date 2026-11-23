@@ -23,7 +23,7 @@ import { focusAfter, once, react, render } from "./app-loop.js";
 import { activityLog } from "./app-wallet.js";
 import { deviceProtection, offOf } from "./app-shell.js";
 import { acceptPrivate, newWallet, privateDisclosure, privatePlanned, SOL_DISCLOSURE, sol,
-  solBackup, solError, solLoad, solLoading, solOn, solPlanned, solServed, solSetup,
+  solError, solLoad, solLoading, solOn, solPlanned, solServed, solSetup,
 } from "./app-sol.js";
 import { quickCode, SETUP_STAGES, setupStage } from "./setup-model.js";
 import { setupHeader } from "./setup-wizard.js";
@@ -390,7 +390,7 @@ function backupWords(b, chain) {
 
 function recoveryExplanation() {
   return el("div", { class: "guided-recovery-copy" },
-    el("p", {}, "Save encrypted recovery files if you want a separate copy of this device’s share. Saving and reopening files is optional; you can use Overview after the wallet is prepared."),
+    el("p", {}, "Save one encrypted recovery file per device. It includes Zcash and, when ready on that device, Solana. Save a new file if you add Solana later. Saving and reopening files is optional; you can use Overview after the wallet is prepared."),
     el("p", { class: "small muted" }, "Each file needs its passphrase. Keep the file and passphrase separately. Copying one share does not create another independent device. Recovery still needs "
       + state.g.t + " usable independent shares. Saved payment recipients, general chats and private descriptions are not included in these files."));
 }
@@ -412,36 +412,37 @@ function guidedBackupRow(b) {
   const one = (chain) => {
     const upper = chain.toUpperCase();
     return el("div", { class: "guided-backup-chain" },
-      el("span", { class: "small" }, upper + " · " + backupWords(b, chain)),
-      b.local ? backupSaveButton(b, chain) : null);
+      el("span", { class: "small" }, upper + " · " + backupWords(b, chain)));
   };
   return el("section", { class: "guided-backup-device surface-quiet" },
     el("h3", {}, el("span", { class: "setup-backup-device-mark", "aria-hidden": "true" }, String(b.seat).padStart(2, "0")),
       seatLabel(b.seat) + (b.local ? " · This browser" : " · Another device")),
     ...chains.map(one),
+    b.local ? backupSaveButton(b, "device") : null,
     b.local ? el("details", { class: "optional-backup-check" },
       el("summary", {}, "Optional: check saved files"),
       el("p", { class: "small muted" }, "Reopen a saved file with its passphrase to check this copy without restoring or replacing any key shares."),
       el("div", { class: "row-actions" }, backupCheckButtons(b))) : null);
 }
 
-const backupChains = (b) => b.solRequired ? ["zec", "sol"] : ["zec"];
 function backupSaveButton(b, chain, compact = false) {
-  const label = "Save " + chain.toUpperCase() + " backup";
+  const label = "Save device backup";
   const statusId = "backup-status-" + b.seat + "-" + chain;
+  const part = sec(state.gid, b.seat)?.sol;
+  const includesSol = !!(part?.keyPackage && part.solSeed && part.groupKey);
   return el("button", { class: "btn" + (compact ? " compact-backup-save" : ""), type: "button",
     "aria-label": compact ? label : null, "aria-describedby": compact ? statusId : null,
-    onclick: chain === "zec" ? () => openBackup(b.seat) : act(() => solBackup(b.seat)) },
-    compact ? [el("span", {}, label), el("span", { class: "small muted", id: statusId }, backupWords(b, chain))] : label);
+    onclick: () => openBackup(b.seat) },
+    compact ? [el("span", {}, label), el("span", { class: "small muted", id: statusId }, (includesSol ? "Zcash + Solana" : "Zcash"))] : label);
 }
-const backupCheckButtons = (b) => backupChains(b).map((chain) => el("button", {
-  class: "btn", type: "button", onclick: () => openBackupCheck(b.seat, chain),
-}, "Check saved " + chain.toUpperCase() + " file"));
+const backupCheckButtons = (b) => [el("button", {
+  class: "btn", type: "button", onclick: () => openBackupCheck(b.seat, "device"),
+}, "Check device recovery file")];
 function compactBackupRow(b, check = false) {
   return el("section", { class: "compact-backup-device", "data-backup-seat": String(b.seat) },
     el("h4", {}, "Device " + b.seat),
-    el("div", { class: "compact-backup-chains", "data-chains": String(backupChains(b).length) },
-      check ? backupCheckButtons(b) : backupChains(b).map((chain) => backupSaveButton(b, chain, true))));
+    el("div", { class: "compact-backup-chains", "data-chains": "1" },
+      check ? backupCheckButtons(b) : backupSaveButton(b, "device", true)));
 }
 
 function finishSetupPresentation(zcashOnly = false) {
@@ -506,7 +507,7 @@ export function setupView() {
     el("details", { class: "card card-pad setup-education" }, el("summary", {}, "Why these setup steps matter"),
       walletDiagram("shares"),
       el("p", { class: "small muted" }, "First the devices join, then you compare their safety number. They create the wallet key together and each checks the shared address. Save a separate encrypted backup for every device when setup finishes."),
-      bothParts() ? el("p", { class: "small muted" }, "Solana follows the Zcash address check automatically for this wallet. It uses a separate key share and backup file, plus public fee addresses. Funding and network details are available in the Solana section.") : null),
+      bothParts() ? el("p", { class: "small muted" }, "Solana follows the Zcash address check automatically for this wallet. It uses a separate key share, included in the same device backup when ready, plus public fee addresses. Funding and network details are available in the Solana section.") : null),
     safetyCard(),
     el("div", { class: "setup" }, progressCard(), seatsCard(open, known)),
     localSeats().length ? el("div", { class: "row-actions" },
