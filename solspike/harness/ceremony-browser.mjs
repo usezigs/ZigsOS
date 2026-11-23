@@ -62,7 +62,7 @@ export async function fixedBirthday(page) {
 
 export async function protectCeremonyPage(page) {
   await ceremonyButton(page, "Create wallet").click();
-  await ceremonyButton(page, "Just me").click();
+  await ceremonyButton(page, "Just Me").click();
   await ceremonyNext(page, "Use this arrangement");
   await protectPreparedBrowser(page);
 }
@@ -83,7 +83,7 @@ async function setRule(page, n) {
 
 export async function createCeremonyWallet(page, n, protectedBrowser = false,
   { network = "testnet", shared = false } = {}) {
-  const ownership = shared ? "Me and other people" : "Just me";
+  const ownership = shared ? "My Team" : "Just Me";
   await ceremonyButton(page, "Create wallet").click();
   await ceremonyButton(page, ownership).click();
   const protection = ceremonyButton(page, "Protect this browser");
@@ -101,21 +101,24 @@ export async function createCeremonyWallet(page, n, protectedBrowser = false,
   };
   if (protectionFirst) await protect("Continue to approval rule");
   if (shared) {
-    await page.locator("#shared-wallet-name").fill("Disposable QA wallet");
+    if (protectionFirst) await page.locator("#shared-wallet-name").fill("Disposable QA wallet");
     await page.locator("#people-count").selectOption(String(n));
     await ceremonyNext(page, "Choose approval rule");
   }
   await setRule(page, n);
   if (n === 2) await page.locator("#g-margin-ack").check();
   await ceremonyNext(page, "Use this arrangement");
-  if (!protectionFirst) await protect("Continue to wallet details");
-  if (!shared) await page.locator("#g-name").fill("Disposable QA wallet");
+  if (!shared && protectionFirst) await page.locator("#g-name").fill("Disposable QA wallet");
   await page.locator("#my-name").fill("QA device 1");
   // Keep these local ceremonies on their assigned test network without changing the public UI.
   await page.evaluate(async (net) => { (await import("/app-state.js")).ui.net = net; }, network);
-  await ceremonyNext(page, "Continue");
+  if (protectionFirst) await ceremonyNext(page, "Continue");
+  else {
+    await protect("Continue to review");
+    await page.locator("#g-name").fill("Disposable QA wallet");
+  }
   assert.equal(await page.locator("#g-sol").count(), 0);
-  await ceremonyNext(page, "Start wallet setup");
+  await ceremonyNext(page, "Create wallet");
   await page.getByRole("heading", { name: shared ? "Invite the other participants" : "Connect your second device", exact: true }).waitFor();
 }
 

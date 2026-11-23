@@ -34,24 +34,25 @@ try {
       value: { writeText: async value => { globalThis.__auditClipboard = value;
         globalThis.__auditCopyWrites = (globalThis.__auditCopyWrites || 0) + 1; } } });
   });
-  await page.getByRole("button", { name: "New wallet", exact: true }).click();
-  await page.getByRole("heading", { name: "Protect this browser", exact: true }).waitFor();
+  const button = name => page.getByRole("button", { name, exact: true });
+  await button("New wallet").click();
+  await button("Just Me").press("Enter");
+  await button("Use this arrangement").press("Enter");
+  await page.getByRole("heading", { name: "Get your devices ready", exact: true }).waitFor();
   check(await page.locator('.guided-plan > .openglass-backdrop-slot [data-ogui-material="frosted"]').count() === 1,
     "Create protection step is frosted");
-  await page.getByRole("button", { name: "Skip for now", exact: true }).click();
-  await page.locator(".guide-step:not([hidden])").getByText(/Without a passkey, someone with access/).waitFor();
-  check(await page.getByRole("button", { name: "Skip for now", exact: true }).count() === 0,
-    "One skip advances to the approval rule and shows the storage warning");
-  await page.getByRole("button", { name: "Use this arrangement", exact: true }).focus();
-  await page.keyboard.press("Enter");
-  await page.getByRole("heading", { name: "Set up this device", exact: true }).waitFor();
-  await page.locator("#g-name").fill("Treasury");
-  await page.getByRole("textbox", { name: "This device's label", exact: true }).fill("Everyday phone");
-  await page.getByRole("button", { name: "Continue", exact: true }).focus();
-  await page.keyboard.press("Enter");
-  await page.getByRole("heading", { name: "Review your wallet", exact: true }).waitFor();
-  check((await page.locator(".guided-plan").innerText()).includes("Treasury"), "Create review retains the wallet name");
-  check((await page.locator(".guided-plan").innerText()).includes("Everyday phone"), "Create review retains the labelled TextField value");
+  await page.getByRole("textbox", { name: /^Name this device/ }).fill("Everyday phone");
+  await button("Skip for now").press("Enter");
+  const skip = page.getByRole("dialog", { name: "Continue without passkey protection?" });
+  await skip.getByText(/someone with access to this browser profile/i).waitFor();
+  await skip.getByRole("button", { name: "Continue without protection", exact: true }).press("Enter");
+  const review = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Review your wallet", exact: true }) });
+  const name = review.getByRole("textbox", { name: "Wallet name", exact: true });
+  await name.fill("Example wallet");
+  check(await name.inputValue() === "Example wallet", "Create review accepts the wallet name");
+  await review.locator("summary").filter({ hasText: "Setup details" }).press("Enter");
+  check(await review.getByText("Everyday phone", { exact: true }).isVisible(),
+    "Create review retains the labelled device value");
   await keyboardDialog();
   await page.keyboard.press("Escape");
   await page.getByRole("dialog").waitFor({ state: "detached" });

@@ -21,6 +21,11 @@ export function intentRules(ownership, people, fileSetup = false) {
   }
   const both = { n: 2, t: 2, title: "Both devices must approve",
     detail: "Use two separate devices for every payment. Losing either stops payments until you restore access." };
-  return fileSetup ? [both] : [both, { n: 3, t: 2, title: "Any two of three devices",
-    detail: "Keep a third device separately. Any pair can approve, even if one device is unavailable." }];
+  return fileSetup ? [both] : [
+    { n: 1, t: 1, title: "Just me on this device",
+      detail: "This device can approve payments on its own." },
+    both,
+    { n: 3, t: 2, title: "Any two of three devices",
+      detail: "Keep one as a backup. Any two can approve if one device is unavailable." },
+  ];
 }

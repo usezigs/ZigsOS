@@ -21,7 +21,7 @@ async function noWallet(page, label) {
 
 async function protectionErrors() {
   let page = await fresh(true); await button(page, "Create wallet").click();
-  await button(page, "Just me").click();
+  await button(page, "Just Me").click();
   await button(page, "Use this arrangement").press("Enter");
   check(await button(page, "Protect this browser").isDisabled(), "unsupported API is unavailable");
   await noWallet(page, "unsupported protection creates no wallet or share");
@@ -34,7 +34,7 @@ async function protectionErrors() {
     hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: false,
     hasPrf: true } });
   await button(page, "Create wallet").click();
-  await button(page, "Just me").click();
+  await button(page, "Just Me").click();
   await button(page, "Use this arrangement").press("Enter");
   await page.evaluate(() => {
     const original = navigator.credentials.create.bind(navigator.credentials);

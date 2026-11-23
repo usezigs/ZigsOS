@@ -94,8 +94,28 @@ export function approvalExamples(n, t) {
   return [...examples, examples[0]];
 }
 
+const CUE_FRAMES = Object.freeze({
+  source: [{ transform: "translateX(-2px)", opacity: .82 },
+    { transform: "none", opacity: 1, offset: .43 }, { transform: "none", opacity: 1 }],
+  path: [{ transform: "translateX(-4px)", opacity: .45 },
+    { transform: "translateX(-4px)", opacity: .45, offset: .2 },
+    { transform: "translateX(2px)", opacity: 1, offset: .6 }, { transform: "none", opacity: 1 }],
+  target: [{ transform: "scale(.96)", opacity: .75 },
+    { transform: "scale(.96)", opacity: .75, offset: .38 },
+    { transform: "scale(1.04)", opacity: 1, offset: .78 }, { transform: "none", opacity: 1 }],
+});
+
+const cueType = "onboarding-cue";
+const educationHidden = node => node.closest("[hidden],details:not([open])");
+function educationKey(node) {
+  const kind = node.getAttribute("data-education");
+  return kind === cueType ? kind + ":" + node.getAttribute("data-education-value") : kind;
+}
+
 function educationFrames(node, mark) {
-  if (node.getAttribute("data-education") === "passkey") {
+  const kind = node.getAttribute("data-education");
+  if (kind === cueType) return CUE_FRAMES[mark.getAttribute("data-education-mark")] ?? [];
+  if (kind === "passkey") {
     const fingerprint = mark.getAttribute("data-education-mark") === "fingerprint";
     return fingerprint ? [{ opacity: 0, transform: "translateY(6px)" },
       { opacity: 1, transform: "none", offset: .4 }, { opacity: 1, transform: "none" }]
@@ -116,8 +136,11 @@ function educationFrames(node, mark) {
 function educationValues(root, previous, animate) {
   const values = new Map();
   for (const node of root.querySelectorAll("[data-education]")) {
-    if (node.closest("[hidden]")) continue;
-    const key = node.getAttribute("data-education");
+    const key = educationKey(node);
+    if (educationHidden(node)) {
+      if (previous.has(key)) values.set(key, previous.get(key));
+      continue;
+    }
     const value = node.getAttribute("data-education-value");
     values.set(key, value);
     if (previous.get(key) !== value) animate(node);
@@ -126,18 +149,22 @@ function educationValues(root, previous, animate) {
 }
 
 function animateEducation(node, animations) {
-  const approval = node.getAttribute("data-education") === "approval";
+  const kind = node.getAttribute("data-education"), active = new Set();
+  const approval = kind === "approval";
   for (const mark of node.querySelectorAll("[data-education-mark]")) {
     if (!mark.animate) continue;
     const frames = educationFrames(node, mark);
     if (!frames.length) continue;
     const animation = mark.animate(frames, {
-      duration: approval ? (frames.length - 1) * 1000 : 1800,
-      easing: approval ? "linear" : "ease-out", iterations: 1,
+      duration: approval ? (frames.length - 1) * 1000 : kind === cueType ? 720 : 1800,
+      easing: approval ? "linear" : kind === cueType ? "cubic-bezier(.16,1,.3,1)" : "ease-out", iterations: 1,
     });
+    active.add(animation);
     animations.add(animation);
-    animation.finished.then(() => animations.delete(animation), () => animations.delete(animation));
+    const clear = () => { active.delete(animation); animations.delete(animation); };
+    animation.finished.then(clear, clear);
   }
+  return active;
 }
 
 /** Decorative angles only. They never describe wallet, device or security state. */
@@ -252,7 +279,7 @@ function animateRecordedEffect(node, animations) {
 /** Isolated galleries can supply their own document, media query and UI-only memory storage. */
 export function createMotionController({ document, storage = null, media = null,
   now = () => globalThis.performance.now() }) {
-  const active = new Set(), scopes = new Map(), animations = new Set();
+  const active = new Set(), scopes = new Map(), animations = new Set(), educationEffects = new WeakMap();
   let brandSeen = storageFlag(storage), plateNow = null, tilt = null;
   const stop = (settleArrival = true) => {
     if (settleArrival) for (const scope of scopes.values()) scope.arrivalStarted = null;
@@ -277,10 +304,12 @@ export function createMotionController({ document, storage = null, media = null,
   media?.addEventListener?.("change", preference);
   visibility();
   const education = (node) => {
-    if (!allowed() || !node.isConnected || node.closest("[hidden]")) return;
-    for (const animation of animations) animation.cancel();
-    animations.clear();
-    animateEducation(node, animations);
+    if (!allowed() || !node.isConnected || educationHidden(node)) return;
+    for (const animation of educationEffects.get(node) ?? []) {
+      animation.cancel();
+      animations.delete(animation);
+    }
+    educationEffects.set(node, animateEducation(node, animations));
   };
   const brand = (view) => {
     const plate = view.querySelector("[data-motion=brand]");
@@ -301,7 +330,7 @@ export function createMotionController({ document, storage = null, media = null,
       ? "motion-dialog-enter" : "motion-content-enter");
     const arrival = arrivalState(root, old, changed);
     if (arrival.shown && !arrival.seen && allowed()) arrival.started = now();
-    scopes.set(name, { key, values: observe(root, previous, add),
+    scopes.set(name, { key, root, values: observe(root, previous, add),
       ...resumeArrival(arrival, now, add),
       illustrations: educationValues(root, illustrations, education) });
   };
@@ -311,9 +340,12 @@ export function createMotionController({ document, storage = null, media = null,
     if (view) brand(view);
   };
   const liveEducation = (node) => {
-    const key = node.getAttribute("data-education");
-    const value = node.getAttribute("data-education-value");
-    for (const scope of scopes.values()) scope.illustrations.set(key, value);
+    if (educationHidden(node)) return;
+    const key = educationKey(node), value = node.getAttribute("data-education-value");
+    const parts = [...scopes.values()].filter(scope => scope.root.contains(node));
+    if (node.getAttribute("data-education") === cueType
+      && parts.some(scope => scope.illustrations.has(key))) return;
+    for (const scope of parts) scope.illustrations.set(key, value);
     education(node);
   };
   const destroy = () => {

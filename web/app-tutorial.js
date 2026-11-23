@@ -233,11 +233,11 @@ export function thresholdExplanation(n = 3, t = 2) {
 /** All labels describe a proposed arrangement, never detected hardware or real approvals. */
 export function setupArrangement(n, t, kind = "rule", labels = {}) {
   const diagram = distributedSecurity({ n, t, preview: true, illustrate: kind === "rule",
-    explain: kind !== "rule",
-    walletName: labels.name || "Your shared wallet",
+    explain: kind !== "rule", compact: labels.compact === true,
+    walletName: labels.name || (labels.ownership === "personal" ? "My wallet" : "Your shared wallet"),
     devices: Array.from({ length: n }, (_, i) => ({
       label: i === 0 ? labels.label || "This device" : "Device " + (i + 1),
-      detail: "Own share",
+      detail: labels.compact ? null : "Own share",
     })),
   });
   diagram.className += " setup-arrangement";
@@ -261,8 +261,8 @@ export function updateSetupIllustrations(form, n, t, valid, labels = {}) {
   }
   for (const old of form.querySelectorAll(".setup-arrangement")) {
     let diagram = old;
-    if (old.getAttribute("data-rule") !== (valid ? n + ":" + t : "invalid")) {
-      diagram = valid ? setupArrangement(n, t, old.getAttribute("data-preview"))
+    if (old.getAttribute("data-rule") !== rule) {
+      diagram = valid ? setupArrangement(n, t, old.getAttribute("data-preview"), labels)
         : el("figure", { class: "setup-arrangement", "data-preview": old.getAttribute("data-preview"),
           "data-rule": "invalid" }, el("p", { class: "small muted" },
           "Enter a supported arrangement to preview its devices."));
@@ -272,7 +272,7 @@ export function updateSetupIllustrations(form, n, t, valid, labels = {}) {
     }
     const wallet = diagram.querySelector("[data-preview-wallet]");
     const device = diagram.querySelector("[data-preview-device]");
-    if (wallet) wallet.textContent = name || "Your shared wallet";
+    if (wallet) wallet.textContent = name || (labels.ownership === "personal" ? "My wallet" : "Your shared wallet");
     if (device) device.textContent = localLabel || "This device";
   }
 }

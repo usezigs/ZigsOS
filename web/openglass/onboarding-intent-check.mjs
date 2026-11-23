@@ -17,6 +17,12 @@ async function inspect(page, scene) {
   scene + " fits its viewport");
   await page.screenshot({ path: resolve(output, scene + ".png"), animations: "disabled" });
 }
+async function actionInViewport(action) {
+  assert.ok(await action.evaluate(node => {
+    const rect = node.getBoundingClientRect();
+    return rect.top >= 0 && rect.bottom <= innerHeight && rect.left >= 0 && rect.right <= innerWidth;
+  }), "the primary action fits without scrolling");
+}
 async function advance(page, label) {
   // Cross the UI's deliberate protection against two taps falling on different steps.
   await page.waitForTimeout(430);
@@ -49,7 +55,7 @@ async function journey(ownership, count, width, height, theme, plans) {
     await button(page, "Create wallet").press("Enter");
     await page.getByRole("heading", { name: "Who is this wallet for?" }).waitFor();
     await inspect(page, "ownership-" + label);
-    await button(page, ownership === "personal" ? "Just me" : "Me and other people").press("Enter");
+    await button(page, ownership === "personal" ? "Just Me" : "My Team").press("Enter");
     if (plans) {
       const plan = page.getByRole("dialog", { name: "Choose your wallet plan" });
       await plan.waitFor();
@@ -60,7 +66,6 @@ async function journey(ownership, count, width, height, theme, plans) {
     assert.equal(await button(page, "Protect this browser").count(), 0,
       "the approval choice precedes browser protection");
     if (ownership === "shared") {
-      await page.locator("#shared-wallet-name").fill("Example group");
       await page.locator("#people-count").selectOption(String(count));
       await inspect(page, "people-" + label);
       await advance(page, "Choose approval rule");
@@ -70,8 +75,43 @@ async function journey(ownership, count, width, height, theme, plans) {
           "changing the people count requires a fresh choice");
       }
     }
+    await page.locator('input[name="intent-policy"]').first().waitFor();
+    assert.equal(await page.getByRole("textbox", { name: "Wallet name" }).count(), 0);
+    assert.equal(await page.getByRole("combobox").count(), 0);
+    if (ownership === "personal") {
+      const presets = page.locator('input[name="intent-policy"]');
+      assert.equal(await presets.count(), 4);
+      for (const [devices, approvals] of [[1, 1], [2, 2], [3, 2]]) {
+        await page.locator('[data-key="rule-' + devices + '-' + approvals + '"]').check();
+        await page.locator('[data-rule-preview="' + devices + ':' + approvals + '"]').waitFor();
+        assert.equal(await page.locator("#g-n, #g-t").count(), 0);
+        assert.equal(await page.locator(".intent-rule-preview .security-node").count(), devices);
+        assert.equal(await page.locator(".intent-rule-preview .example-selected").count(), approvals);
+      }
+      const custom = page.getByRole("radio", { name: "Custom configuration" });
+      await custom.check();
+      await page.locator("#g-n").waitFor();
+      assert.equal(await page.locator("#g-n").inputValue(), "3");
+      assert.equal(await page.locator("#g-t").inputValue(), "2");
+      await page.locator("#g-n").fill("4");
+      await page.locator("#g-t").fill("3");
+      await page.locator('[data-rule-preview="4:3"]').waitFor();
+      assert.equal(await page.locator(".intent-rule-preview .example-selected").count(), 3);
+      assert.ok(await custom.isChecked());
+      await inspect(page, "custom-" + label);
+    }
     const policy = page.locator('[data-key="rule-' + count + '-2"]');
     await policy.check();
+    if (ownership === "personal") {
+      const preview = page.locator('[data-rule-preview="' + count + ':2"]');
+      await preview.waitFor();
+      const layout = await page.locator(".intent-policy-unified").evaluate(node => {
+        const options = node.querySelector(".intent-rules").getBoundingClientRect();
+        const diagram = node.querySelector(".intent-rule-preview").getBoundingClientRect();
+        return { right: diagram.left >= options.right, below: diagram.top >= options.bottom };
+      });
+      assert.ok(width >= 800 ? layout.right : layout.below);
+    }
     await inspect(page, "policy-" + label);
     if (width === 390 && count === 2) {
       await page.setViewportSize({ width: 320, height: 568 });
@@ -89,8 +129,7 @@ async function journey(ownership, count, width, height, theme, plans) {
     if (business) {
       assert.ok(await button(page, "Protect this browser").isVisible());
       assert.ok(await button(page, "Skip for now").isVisible());
-      assert.equal(await button(page, "Continue to wallet details").count(), 0);
-      return;
+      assert.equal(await button(page, "Continue to review").count(), 0);
     }
     if (count === 2 && width === 390) {
       await inspect(page, "preparation-" + label);
@@ -99,22 +138,56 @@ async function journey(ownership, count, width, height, theme, plans) {
       assert.ok(await page.locator("#g-margin-ack").isChecked(), "the accepted consequence stays with the rule");
       await advance(page, "Use this arrangement");
     }
-    await button(page, "Skip for now").press("Enter");
-    await button(page, "Continue without protection").press("Enter");
-    if (ownership === "personal") await page.locator("#g-name").fill("Example wallet");
     await page.locator("#my-name").fill("Example device");
-    await advance(page, "Continue");
-    if (plans) await advance(page, "Review wallet setup");
-    await button(page, "Start wallet setup").waitFor();
-    const summary = page.locator(".setup-review-summary");
+    assert.ok(await page.locator('[data-protection-visual="idle"]').isVisible());
+    assert.equal(await page.locator('input[name="g-network"], select[name="g-network"]').count(), 0);
+    await button(page, "Skip for now").press("Enter");
+    await page.getByRole("dialog", { name: "Continue without passkey protection?" }).waitFor();
+    if (count === 2) await inspect(page, "skip-" + label);
+    await button(page, "Continue without protection").press("Enter");
+    const review = page.locator(".intent-review");
+    await review.waitFor();
+    const createWallet = page.getByRole("dialog").getByRole("button", { name: "Create wallet", exact: true });
+    assert.equal(await page.getByRole("heading", { name: "Review your plan", exact: true }).count(), 0);
+    const summary = review.locator(".setup-review-summary");
     assert.match(await summary.innerText(), new RegExp("2 of " + count));
-    assert.ok(await page.getByRole("dialog").getByText(ownership === "shared" ? "Example group" : "Example wallet", { exact: true }).isVisible());
+    const walletName = page.getByRole("textbox", { name: "Wallet name" });
+    const named = ownership === "shared" ? "Example group" : "Example wallet";
+    await settleOverview(page);
+    await walletName.fill(named);
+    await page.waitForFunction(async (name) => {
+      const { ui } = await import("/app-state.js");
+      return document.querySelector("#g-name")?.value === name && ui.createDraft?.name === name;
+    }, named);
     assert.match(await summary.innerText(), /mainnet/i);
-    assert.ok(await button(page, "Start wallet setup").isVisible());
+    assert.match(await summary.innerText(), /private Solana/i);
+    assert.match(await summary.innerText(), /Skipped/i);
+    assert.equal(await review.locator(".security-node").count(), 0, "review does not repeat the approval illustration");
+    await actionInViewport(createWallet);
+    if (plans) {
+      const planSummary = review.getByRole("region", { name: "Wallet plan" });
+      assert.match(await planSummary.innerText(), business ? /Business wallet[\s\S]*1 SOL monthly/
+        : /Individual wallet[\s\S]*Free during the launch offer/);
+    }
+    if (business) {
+      assert.ok(await createWallet.isDisabled());
+      assert.ok(await button(page, "Create business profile").isEnabled());
+    } else assert.ok(await createWallet.isEnabled());
     await inspect(page, "review-" + label);
+    const details = review.locator(".setup-review-information");
+    assert.ok(await details.evaluate(node => !node.open));
+    await details.locator("summary").click();
+    assert.ok(await details.getByText("Example device", { exact: true }).isVisible());
+    await details.locator("summary").click();
+    if (width === 390) {
+      await page.setViewportSize({ width: 320, height: 568 });
+      await inspect(page, "review-small-" + label);
+      await createWallet.scrollIntoViewIfNeeded();
+      await actionInViewport(createWallet);
+    }
     await advance(page, "Back");
-    await (plans ? page.getByRole("heading", { name: "Review your plan" })
-      : page.locator("#my-name")).waitFor();
+    await page.locator("#my-name").waitFor();
+    assert.equal(await page.locator("#my-name").inputValue(), "Example device");
   } finally { await context.close(); }
 }
 async function completion() {
@@ -205,5 +278,5 @@ try {
   await journey("shared", 3, 1440, 900, "dark", "business");
   await completion();
   assert.deepEqual(errors, []);
-  console.log("Desktop and mobile intent paths, enlarged policy text and verified-wallet completion actions passed.");
+  console.log("Desktop and mobile intent paths, compact wallet and plan review, enlarged policy text and verified-wallet completion actions passed.");
 } finally { await browser.close(); }

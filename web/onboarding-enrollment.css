@@ -152,3 +152,95 @@
   .zigs-openglass .guided-setup .guided-progress .setup-stage-number { border:1px solid CanvasText; }
   .zigs-openglass .guided-setup .guided-progress .current .setup-stage-number { background:Highlight; color:HighlightText; }
 }
+
+/* Enrollment cues share the wallet’s optical shell and leave instructions on an opaque surface. */
+:is(.guided-setup,.setup-qr-dialog,.first-receive) .onboarding-cue {
+  display:inline-grid; grid-template-columns:28px 15px 28px; place-items:center;
+  flex:none; gap:4px; color:var(--muted);
+}
+:is(.guided-setup,.setup-qr-dialog,.first-receive) .onboarding-cue > :not([data-education-mark="path"]) {
+  display:grid; place-items:center; inline-size:28px; block-size:28px;
+  border:1px solid var(--glass-panel-edge,var(--line-2)); border-radius:8px;
+  background:var(--glass-panel-fill,var(--raised)); color:var(--text);
+}
+:is(.guided-setup,.setup-qr-dialog,.first-receive) .onboarding-cue .symbol { width:16px; height:16px; }
+:is(.guided-setup,.setup-qr-dialog,.first-receive) .onboarding-cue [data-education-mark="path"] .symbol {
+  width:14px; height:14px;
+}
+.guided-setup .setup-handoff-method {
+  grid-template-columns:34px minmax(0,1fr) auto; gap:10px; padding-block:13px;
+}
+.setup-handoff-mark,.first-receive .first-receive-source > .first-receive-source-mark {
+  display:grid; place-items:center; inline-size:34px; block-size:34px;
+  border:1px solid var(--glass-panel-edge,var(--line-2)); border-radius:10px;
+  background:var(--glass-panel-fill,var(--raised)); color:var(--text);
+}
+.setup-handoff-mark .symbol,.first-receive .first-receive-source-mark .symbol { width:19px; height:19px; }
+.guided-setup .setup-handoff-method .btn {
+  justify-self:end; min-inline-size:0; max-inline-size:100%; padding-inline:10px; gap:6px;
+  white-space:normal; line-height:1.35;
+}
+.setup-handoff-copy { min-width:0; }
+.setup-handoff-copy > :is(h3,p) { overflow-wrap:anywhere; }
+.guided-setup .setup-handoff-method p { line-height:1.45; }
+.setup-invitation-heading,.setup-enrollment-heading { display:flex; align-items:center; gap:12px; }
+.setup-invitation-heading h2 { min-width:0; margin:0; }
+.setup-invitation-heading .icon-object { flex:none; width:46px; height:46px; }
+.setup-enrollment-heading { justify-content:space-between; }
+.guided-setup :is(.setup-enrollment-heading,.setup-invitation-heading) > h2 {
+  margin:0; font:500 clamp(24px,2.5vw,30px)/1.25 var(--sans); letter-spacing:-.03em; text-wrap:balance;
+}
+:is(.setup-safety-instruction,.setup-qr-instruction):has(.onboarding-cue) {
+  display:grid; grid-template-columns:max-content minmax(0,1fr); align-items:start; gap:10px;
+}
+:is(.setup-safety-instruction,.setup-qr-instruction) p { margin:0; }
+.setup-qr-instruction .onboarding-cue { margin-top:2px; }
+.setup-qr-dialog .qr { border-radius:12px; box-shadow:0 16px 30px -24px rgb(0 0 0 / .45); }
+.zigs-openglass .guided-setup :is(.guided-invitation,.setup-verification-document,.setup-recovery-files) {
+  background:var(--glass-panel-fill,var(--panel)) !important;
+  box-shadow:var(--glass-panel-shadow,var(--glass-shadow));
+}
+.first-receive .receive-asset-heading > .onboarding-cue {
+  margin-inline-start:auto; grid-template-columns:28px 15px 28px; gap:4px;
+}
+.first-receive .receive-asset-heading > div:not(.onboarding-cue) { min-width:0; }
+.first-receive .receive-asset-heading:has(.onboarding-cue) { gap:8px; }
+.first-receive .receive-asset-heading h3[tabindex="-1"]:focus-visible { outline:none; }
+.first-receive .first-receive-sources > .first-receive-source {
+  grid-template-columns:34px minmax(0,1fr) 16px; gap:10px;
+}
+
+@media(min-width:761px) and (prefers-reduced-transparency:no-preference) {
+  .zigs-openglass .guided-setup .guided-progress > ol { gap:0; }
+  .zigs-openglass .guided-setup .guided-progress > .setup-progress-active {
+    display:block; top:0; bottom:auto; inset-inline-start:0; height:48px;
+    width:calc(100% / var(--setup-step-count)); background:var(--glass);
+    border:1px solid var(--glass-panel-edge,var(--line-2)); box-shadow:var(--glass-panel-shadow);
+  }
+}
+@media(max-width:359px) {
+  .guided-setup .setup-handoff-method { grid-template-columns:28px minmax(0,1fr) minmax(64px,auto); gap:8px; }
+  .setup-handoff-mark { inline-size:28px; block-size:28px; }
+  .setup-handoff-mark .symbol,.guided-setup .setup-handoff-method .btn .symbol { width:15px; height:15px; }
+  .guided-setup .setup-handoff-method .btn { font-size:12px; padding-inline:6px; }
+  :is(.guided-setup,.setup-qr-dialog,.first-receive) .onboarding-cue,
+  .first-receive .receive-asset-heading > .onboarding-cue {
+    grid-template-columns:24px 12px 24px; gap:3px;
+  }
+  :is(.guided-setup,.setup-qr-dialog,.first-receive) .onboarding-cue > :not([data-education-mark="path"]) {
+    inline-size:24px; block-size:24px;
+  }
+}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more) {
+  .zigs-openglass .guided-setup :is(.guided-invitation,.setup-verification-document,.setup-recovery-files) {
+    background:var(--panel) !important;
+  }
+  :is(.guided-setup,.setup-qr-dialog,.first-receive) .onboarding-cue > :not([data-education-mark="path"]),
+  .setup-handoff-mark,.first-receive .first-receive-source > .first-receive-source-mark { background:var(--raised); }
+}
+@media(forced-colors:active) {
+  :is(.guided-setup,.setup-qr-dialog,.first-receive) .onboarding-cue > :not([data-education-mark="path"]),
+  .setup-handoff-mark,.first-receive .first-receive-source > .first-receive-source-mark {
+    border-color:CanvasText; background:Canvas; color:CanvasText;
+  }
+}

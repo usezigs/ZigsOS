@@ -72,6 +72,7 @@ import "./help-model.js";
 import "./recipients.js";
 import "./guided-setup-model.js";
 import "./onboarding-intent.js";
+import "./onboarding-visuals.js";
 import "./first-deposit-model.js";
 import "./device-backup.js";
 import "./backup-check.js";

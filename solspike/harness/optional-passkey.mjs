@@ -5,9 +5,9 @@ import { layout, navigation, palette, settled, THEMES, WIDTHS } from "./premium-
 import { installAuthenticator, unlockIfNeeded } from "./passkey-ui.mjs";
 
 export const button = (page, name) => page.getByRole("button", { name, exact: true });
-export const NEXT = "Continue to approval rule";
+export const NEXT = "Continue to review";
 export const SKIP = "Skip for now";
-export const WARNING = /Without a passkey, someone with access/;
+export const WARNING = /Your signing share will be saved in this browser without passkey encryption/;
 export const continuationBlocked = async (page) => !await button(page, NEXT).count()
   || await button(page, NEXT).isDisabled();
 
@@ -43,7 +43,7 @@ async function doubleText(page, qa, scene) {
       node.style.fontSize = parseFloat(size) * 2 + "px";
   });
   await layout(page, qa, scene + " actual 200% text");
-  const action = button(page, scene === "warning" ? "Use this arrangement" : "Protect this browser");
+  const action = button(page, scene === "warning" ? "Continue without protection" : "Protect this browser");
   await action.evaluate((node) => node.scrollIntoView({ block: "center" }));
   qa.check(await action.isVisible(), scene + " 200% action remains reachable by internal scroll");
   await qa.capture(page, scene + "-320-double-text");
@@ -66,9 +66,25 @@ export async function protectionPreferences(page, qa, scene) {
   await page.emulateMedia({ forcedColors: "none", reducedMotion: "reduce" });
 }
 
-export async function acknowledge(page, qa) {
+export async function openPreparation(page, qa) {
+  await button(page, "Create wallet").click();
+  if (!qa.after) return;
+  await button(page, "Just Me").click();
+  await page.locator('[data-key="rule-3-2"]').check();
+  await button(page, "Use this arrangement").press("Enter");
+}
+
+async function showSkipWarning(page) {
   await button(page, SKIP).click();
-  await page.locator(".callout.warn:visible").filter({ hasText: WARNING }).waitFor(); await settled(page);
+  await page.getByText(WARNING).waitFor();
+}
+export async function acknowledge(page, qa) {
+  await showSkipWarning(page);
+  await confirmSkip(page, qa);
+}
+async function confirmSkip(page, qa) {
+  await button(page, "Continue without protection").press("Enter");
+  await settled(page);
   const facts = await protectionFacts(page);
   qa.check(facts.ready && !facts.protected && !facts.sealed,
     "one explicit skip enables an honestly unprotected new entry");
@@ -81,14 +97,17 @@ export async function confirmationChecks(page, qa) {
   const facts = await protectionFacts(page);
   qa.check(!facts.ready && !facts.protected && !facts.sealed && !facts.secrets && !facts.groups,
     "opening setup creates no wallet, signing share, vault or acknowledgement");
-  await acknowledge(page, qa);
-  qa.check(await page.getByRole("heading", { name: "Set the approval threshold", exact: true })
-    .isVisible(), "one skip advances to threshold selection with the warning");
+  await showSkipWarning(page);
+  qa.check(!(await protectionFacts(page)).ready && await continuationBlocked(page),
+    "Skip for now does not grant consent before confirmation");
   await protectionMatrix(page, qa, "warning");
   await protectionPreferences(page, qa, "warning");
+  await confirmSkip(page, qa);
+  qa.check(await page.getByRole("heading", { name: "Review your wallet", exact: true })
+    .isVisible(), "explicit confirmation opens the wallet review");
   await page.reload(); await openBrowserWallet(page);
   await page.locator(".welcome").waitFor();
-  await button(page, "Create wallet").click();
+  await openPreparation(page, qa);
   qa.check(await continuationBlocked(page) && !(await protectionFacts(page)).ready,
     "reload clears tab consent and restores the protection choice for a new wallet");
 }
@@ -98,18 +117,15 @@ export async function createUnprotected(page, qa) {
     const engine = await import("/app-engine.js");
     engine.setZ({ ...engine.Z, latestHeight: async () => 4500000 });
   });
-  await acknowledge(page, qa);
-  await page.getByRole("heading", { name: "Set the approval threshold", exact: true }).waitFor();
-  await page.waitForTimeout(420); await button(page, "Use this arrangement").click();
-  await page.getByRole("heading", { name: "Set up this device", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Get your devices ready", exact: true }).waitFor();
   qa.check(!(await protectionFacts(page)).protected && await page.locator("#my-name").isVisible()
     && await page.locator('.device-protection[data-motion-value="verified"]').count() === 0,
   "unprotected device step remains usable without a verified-passkey claim");
   await page.evaluate(async () => { (await import("/app-state.js")).ui.net = "testnet"; });
-  await page.locator("#g-name").fill("Optional protection wallet");
   await page.locator("#my-name").fill("Everyday browser");
-  await page.waitForTimeout(420); await button(page, "Continue").click();
+  await acknowledge(page, qa);
   await page.getByRole("heading", { name: "Review your wallet", exact: true }).waitFor();
+  await page.locator("#g-name").fill("Optional protection wallet");
   qa.check(await page.getByText("Skipped · no passkey encryption", { exact: true }).isVisible(),
     "final review truthfully identifies the skipped browser protection");
   qa.check(await page.locator("#g-sol").count() === 0, "The isolated test wallet keeps its configured chain setup");
@@ -126,8 +142,8 @@ export async function createUnprotected(page, qa) {
 
 export async function joinUnprotected(page, qa, invite, seat) {
   await page.goto(invite); await openBrowserWallet(page);
-  await page.getByRole("heading", { name: "Join Optional protection wallet", exact: true })
-    .waitFor();
+  await page.getByRole("heading", { name: "You’re invited to join Optional protection wallet", exact: true }).waitFor();
+  await button(page, "Continue to device setup").press("Enter");
   await page.evaluate(async () => {
     const engine = await import("/app-engine.js");
     engine.setZ({ ...engine.Z, latestHeight: async () => 4500000 });

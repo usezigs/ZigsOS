@@ -1,14 +1,13 @@
 .wallet-plan-start { display: grid; gap: 20px; margin-block: 0 24px; }
-.wallet-plan-choices { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; border: 0; padding: 0; margin: 0; }
+.wallet-plan-choices { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; border: 0; padding: 0; margin: 0; min-width: 0; }
 .wallet-plan-choices legend { font-size: 1rem; font-weight: 600; margin-bottom: 12px; }
 .wallet-plan-choice { display: flex; align-items: flex-start; gap: 12px; padding: 20px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--panel); cursor: pointer; }
 .wallet-plan-choice.selected { border-color: var(--focus); background: var(--raised); box-shadow: inset 0 0 0 1px var(--focus); }
 .wallet-plan-choice:focus-within { outline: 2px solid var(--focus); outline-offset: -3px; }
 .wallet-plan-choice input { margin: 4px 0 0; accent-color: var(--focus); flex: none; }
-.wallet-plan-choice-copy { display: grid; gap: 10px; min-width: 0; }
+.wallet-plan-choice-copy { display: grid; gap: 2px 12px; min-width: 0; }
 .wallet-plan-choice-copy > strong { font-size: 1rem; line-height: 1.4; }
-.wallet-plan-choice-price { display: block; font-size: 1.5rem; font-weight: 500; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1.5; }
-.wallet-plan-choice-price > span { display: block; font-weight: 400; letter-spacing: normal; }
+.wallet-plan-choice-price { font-size: .875rem; font-weight: 500; font-variant-numeric: tabular-nums; }
 .wallet-plan-counter { display: grid; gap: 8px; padding: 16px 0; border-block: 1px solid var(--line); font-variant-numeric: tabular-nums; }
 .wallet-plan-counter-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .wallet-plan-counter-line > p { font-weight: 500; }
@@ -81,8 +80,6 @@
 .business-content ::selection { background: var(--focus); color: var(--bg); }
 .business-content input,.business-content textarea { caret-color: var(--focus); }
 @media(max-width:600px) {
-  .wallet-plan-choices { grid-template-columns: minmax(0,1fr); }
-  .wallet-plan-choice { padding: 16px; }
   .business-create-row { align-items: stretch; flex-direction: column; }
   .wallet-plan-counter-line { align-items: flex-start; }
   .business-form-grid,.business-batch-row,.business-checks { grid-template-columns: minmax(0,1fr); }
@@ -140,12 +137,13 @@
 .plan-window .wallet-plan-counter { padding: 8px 0 0; border-bottom: 0; gap: 4px; }
 .plan-window .wallet-plan-counter p { margin: 0; }
 .plan-window .wallet-plan-choice {
-  display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px; padding: 16px;
+  display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 12px; padding: 12px 14px;
 }
-.wallet-plan-choice > .icon-object { grid-area: 1/1; width: 36px; height: 36px; }
-.plan-window .wallet-plan-choice input { grid-area: 1/2; margin: 0; }
-.plan-window .wallet-plan-choice-copy { grid-column: 1/-1; gap: 4px; }
-.wallet-plan-choice-price > span { display: inline; }
+.wallet-plan-choice > .symbol { grid-area: 1/1; width: 24px; height: 24px; }
+.plan-window .wallet-plan-choice input { grid-area: 1/3; margin: 0; }
+.plan-window .wallet-plan-choice-copy { grid-area: 1/2; grid-template-columns: minmax(0,1fr) auto; align-items: center; }
+.plan-window .wallet-plan-choice-price { grid-area: 1/2/3; text-align: right; }
+.plan-offer-details > summary { padding-block: 6px; }
 .plan-window .wallet-plan-review { padding: 0; margin: 0; border: 0; gap: 8px; }
 .business-page-title { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
 .business-page-title > .icon-object { flex: none; width: 52px; height: 52px; }
@@ -163,10 +161,7 @@
   .dialog.plan-window { max-height: calc(100dvh - 12px); padding: 12px 16px; }
   .dialog.plan-window > .dialog-form { max-height: calc(100dvh - 40px); gap: 10px; }
   .dialog.plan-window .card-head { padding-bottom: 8px; }
-  .plan-window .wallet-plan-choice { grid-template-columns: auto 1fr auto; padding: 10px; gap: 8px; }
-  .plan-window .wallet-plan-choice-copy { grid-area: 1/2; gap: 2px; }
-  .plan-window .wallet-plan-choice input { grid-column: 3; }
-  .plan-window .wallet-plan-choice-price { font-size: 1.125rem; }
+  .plan-window .wallet-plan-choice { padding: 10px; gap: 10px; }
   .business-page-title > .icon-object { width: 40px; height: 40px; }
   .business-workspace .business-context-line { flex-direction: column; align-items: stretch; }
 }
@@ -175,7 +170,6 @@
   .dialog.plan-window > .dialog-form { gap: 6px; }
   .plan-window .wallet-plan-choices { gap: 6px; }
   .plan-window .wallet-plan-choice { padding: 7px 8px; }
-  .plan-window .wallet-plan-choice > .icon-object { width: 30px; height: 30px; }
   .plan-window .wallet-plan-start { gap: 6px; }
   .plan-window .plan-terms { margin-block: 8px; row-gap: 4px; }
   .plan-window .plan-disclosure summary { padding-block: 8px; }
@@ -190,5 +184,62 @@
 }
 
 .plan-window .plan-invoice-review { margin: 0; padding: 0; border: 0; gap: 8px; }
-.plan-window .plan-invoice-review :is(p,dl) { margin-block: 0; }
-.plan-window .plan-invoice-review dt { color: var(--muted); }
+.plan-invoice-review p { margin-block: 0; }
+.wallet-plan-review.wallet-plan-review-compact { margin: 0; padding: 0; border: 0; gap: 8px; }
+.wallet-plan-review-compact p { margin-block: 0; }
+.wallet-plan-review-row,.plan-payment-header {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px;
+}
+.wallet-plan-review-row > span { font-size: .875rem; }
+.wallet-plan-review-compact .business-setup-selection { margin: 0; gap: 8px; }
+.wallet-plan-review-compact :is(.plan-disclosure,.business-profile-create) summary { padding-block: 4px; }
+.plan-payment-amount { font-size: 1.625rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.plan-payment-status { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: .875rem; }
+.plan-payment-status.is-confirmed { color: var(--ok); }
+.plan-payment-status > .symbol { width: 16px; height: 16px; flex: none; }
+.plan-payment-destination { display: grid; justify-items: start; gap: 6px; margin-block: 6px; }
+.plan-payment-destination > .hex { user-select: all; }
+.plan-invoice-review .plan-disclosure > summary { padding-block: 6px; }
+.plan-receipt-check { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; gap: 6px 8px; }
+.plan-receipt-check .input { width: 100%; min-width: 0; }
+.plan-receipt-check > p { grid-column: 1/-1; }
+
+@media (max-width: 520px) {
+  .plan-window .wallet-plan-choice-copy { grid-template-columns: minmax(0,1fr); }
+  .plan-window .wallet-plan-choice-price { grid-area: auto; text-align: left; }
+  .plan-receipt-check { grid-template-columns: minmax(0,1fr); }
+  .plan-receipt-check > .btn { justify-self: start; }
+}
+
+/* The frosted shell frames opaque amounts and disclosures. */
+.zigs-openglass .setup-plan-window > .dialog-form > .card-head {
+  background:transparent !important;
+  border-block-end:1px solid var(--line);
+  box-shadow:none;
+}
+.zigs-openglass .setup-plan-window .wallet-plan-choice.selected {
+  box-shadow:inset 0 1px 0 var(--glass-rim),inset 0 0 0 1px var(--focus);
+}
+.plan-destination-details > summary {
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+  list-style:none;
+}
+.plan-destination-details > summary::-webkit-details-marker { display:none; }
+.plan-destination-details > summary .symbol { width:16px; height:16px; flex:none; }
+.plan-destination-details[open] > summary .symbol { transform:rotate(180deg); }
+.plan-receipt-cue { margin:0 0 8px; }
+.plan-receipt-cue .onboarding-cue { display:flex; align-items:center; gap:8px; }
+.plan-receipt-cue .onboarding-cue > span {
+  display:grid; place-items:center; width:30px; height:30px; border-radius:8px;
+  color:var(--text); background:var(--raised); box-shadow:inset 0 1px 0 var(--glass-rim);
+}
+.plan-receipt-cue [data-education-mark="path"] {
+  width:20px; color:var(--muted); background:transparent; box-shadow:none;
+}
+.plan-receipt-cue .symbol { width:16px; height:16px; }
+@media (forced-colors:active) {
+  .plan-receipt-cue .onboarding-cue > span { color:CanvasText; background:Canvas; box-shadow:none; }
+  .plan-receipt-cue :is([data-education-mark="source"],[data-education-mark="target"]) {
+    outline:1px solid CanvasText; outline-offset:-1px;
+  }
+}

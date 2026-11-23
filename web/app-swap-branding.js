@@ -7,8 +7,8 @@ export const nearSwapCredit = () => el('div', { class: 'swap-powered' },
   el('span', { class: 'swap-powered-copy' },
     el('span', {}, 'Powered by'), el('strong', {}, 'NEAR Intents')));
 
-export const heliusSwapCredit = () => el('span', { class: 'swap-helius-credit' },
+export const heliusSwapCredit = (name = 'Helius Privacy Rings') => el('span', { class: 'swap-helius-credit' },
   el('img', { src: '/assets/helius.svg', alt: '', width: '22', height: '22',
     'aria-hidden': 'true' }),
   el('span', {}, el('span', { class: 'swap-helius-prefix' }, 'Powered by '),
-    el('strong', {}, 'Helius Privacy Rings')));
+    el('strong', {}, name)));

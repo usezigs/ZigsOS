@@ -22,7 +22,7 @@ class Rec extends Node {
 const text = (n) => n.attrs?.hidden === "" ? "" : n.text ?? n.kids.map(text).join("");
 const find = (n, id) => n.attrs?.id === id ? n
   : (n.kids ?? []).map((k) => find(k, id)).find(Boolean);
-const summaryOf = (n) => n.className === "setup-review-summary" ? n
+const summaryOf = (n) => n.attrs?.["aria-label"] === "Wallet setup summary" ? n
   : (n.kids ?? []).map(summaryOf).find(Boolean);
 const continueOf = (n) => n.attrs?.["data-key"] === "create-continue" ? n
   : (n.kids ?? []).map(continueOf).find(Boolean);
@@ -143,7 +143,7 @@ for (const served of [true, false, null]) {
     const summary = text(summaryOf(reviewed));
     assert.equal(summary.includes("Zcash only"), false,
       "the summary matches the preserved setup choice regardless of availability");
-    assert.ok(summary.includes("private Solana on devnet"));
+    assert.ok(summary.includes("Private Solana Devnet"));
   }
 }
 config.down = true;

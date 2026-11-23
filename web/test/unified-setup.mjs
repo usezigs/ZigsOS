@@ -1506,7 +1506,7 @@ assert.equal(solPlanned(null), false);
     await dataKey("overview-receive").on.click({ preventDefault() {} });
     assert.equal(ui.receive, true, "Receive for Zcash opens");
     ui.receive = false;
-    assert.match(pageText(), /Confidential SOLSolana Devnet/, "Overview shows the confidential asset row");
+    assert.match(pageText(), /Private SOLSolana Devnet/, "Overview shows the private asset row");
     assert.equal(t.solLoading, null, "the probe does not load or start the Solana controller");
     assert.equal(t.sec(resumed, 1).solAuto, undefined, "tutorial intent is not local consent");
     assert.equal(data.has(`groups/${resumed}/solstart/1`), false, "no signed start was written");
@@ -1532,7 +1532,7 @@ assert.equal(solPlanned(null), false);
     const id = await rig.wallet({ name });
     ui.tab = "overview";
     guided.beginGuided(id);
-    await press("Continue to backup options");
+    if (buttonOf("Continue to backup options")) await press("Continue to backup options");
     return id;
   };
   const entry = () => findNode(pageTree(), (n) => n.attrs?.["data-key"] === "funding-demo-entry");
@@ -1679,17 +1679,24 @@ assert.match(pageText(), /Private setup invitation2 devices to join/, "two open 
 assert.match(SOL_DISCLOSURE, /public program address.*fee address.*Helius.*Program upgrades/);
 assert.ok(SOL_DISCLOSURE.includes(PUBLIC_TEXT), "the choice says what the Solana tab says");
 assert.match(SOL_DISCLOSURE, /Every device sees the whole Solana history/);
-// A browser with no seat of the wallet gets the join card, with the disclosure before the seat.
+// A new device reviews the invitation before opening the join card and its detailed disclosure.
 {
-  const kept = t.secrets[gid + ":1"];
+  const kept = t.secrets[gid + ":1"], preview = ui.join.preview;
   delete t.secrets[gid + ":1"];
-  const join = pageText();
-  t.secrets[gid + ":1"] = kept;
-  assert.match(join, /Join as device 2/);
-  assert.ok(join.includes(SOL_DISCLOSURE), "the join card says what Solana makes public");
-  assert.match(join,
-    /Use a regular browser\. Chat-app browsers and private windows may delete your signing share\./,
-    "where to open the link");
+  try {
+    assert.match(pageText(), /Continue to device setup/);
+    assert.doesNotMatch(pageText(), /Join as device 2/);
+    ui.join.preview = gid;
+    const join = pageText();
+    assert.match(join, /Join as device 2/);
+    assert.ok(join.includes(SOL_DISCLOSURE), "the join card says what Solana makes public");
+    assert.match(join,
+      /Use a regular browser\. Chat-app browsers and private windows may delete your signing share\./,
+      "where to open the link");
+  } finally {
+    t.secrets[gid + ":1"] = kept;
+    ui.join.preview = preview;
+  }
 }
 // The full setup page of a replacement wallet explains the passkey in terms of devices.
 {
@@ -1879,7 +1886,7 @@ async function walkSteps(fields, times, fresh = true) {
     const review = findNode(dialogTree(),
       (kid) => kid.attrs?.["aria-labelledby"] === "create-step-3");
     assert.match(textOf(review), network === "mainnet"
-      ? /\+ private Solana on mainnet/ : /\+ private Solana on devnet/,
+      ? /Private Solana Mainnet/ : /Private Solana Devnet/,
     "new-wallet review always includes private Solana on its matching network");
     assert.equal(byId(dialogTree(), "g-sol"), null, "no separate opt-in control");
     assert.equal(byId(dialogTree(), "g-private"), null, "no private-mode opt-in control");
@@ -1989,8 +1996,9 @@ async function walkSteps(fields, times, fresh = true) {
   assert.equal(says(setup({ Z: null }), "why-play"), WHY.loading, "Play device");
   assert.equal(says(setup({}, true), "why-play"), WHY.pending, "Play device waits");
   assert.equal(byId(setup({}), "why-play"), null, "Play device is on");
-  const kept = t.secrets[gid + ":1"];
+  const kept = t.secrets[gid + ":1"], preview = ui.join.preview;
   delete t.secrets[gid + ":1"];
+  ui.join.preview = gid;
   try {
     const join = (change, pending) => setup(change, pending);
     assert.equal(says(join({ Z: null }), "why-take"), WHY.loading, "Join as device");
@@ -1998,6 +2006,7 @@ async function walkSteps(fields, times, fresh = true) {
     assert.equal(byId(join({}), "why-take"), null, "Join as device is on");
   } finally {
     t.secrets[gid + ":1"] = kept;
+    ui.join.preview = preview;
   }
 }
 
@@ -2456,18 +2465,15 @@ async function walkSteps(fields, times, fresh = true) {
       + "BackUse this arrangement$", "s"));
   assert.match(shown(2),
     /Set up this device.*This device's label.*Wallet name.*Zcash Mainnet.*BackContinue$/s);
-  ui.createDraft = { n: 4, t: 3, name: "Team", label: "Ana's phone", sol: true };
-  assert.match(shown(3), /Review your wallet.*Wallet nameTeam.*This device's labelAna's phone/s);
-  assert.match(shown(3), /1 device can be lost or offline/);
-  assert.match(shown(3),
-    /4devices at setup3 of 4approvals per paymentZcash Mainnet\+ private Solana on mainnet/);
+  ui.createDraft = { n: 4, t: 3, name: "Team", label: "Example phone", sol: true };
+  assert.match(shown(3), /Review your wallet.*Wallet nameTeam.*This device’s labelExample phone/s);
+  assert.doesNotMatch(shown(3), /1 device can be lost or offline/, "the review does not repeat the rule explanation");
+  assert.match(shown(3), /Payment approvals3 of 4 devices.*NetworksZcash MainnetPrivate Solana Mainnet/s);
   ui.createDraft = { n: 3, t: 3, name: "", label: "", sol: false };
-  assert.match(shown(3),
-    /Wallet nameTreasuryThis device's labelNone\. The other devices show Device 1\./);
-  assert.match(shown(3), /Each payment needs every device/,
+  assert.match(shown(3), /Wallet nameTreasury.*This device’s labelDevice 1/s);
+  assert.match(shown(3), /Losing one device stops payments until you restore access/,
     "the warning of a rule without margin remains visible in review");
-  assert.match(shown(3),
-    /3devices at setup3 of 3approvals per paymentZcash Mainnet\+ private Solana on mainnet/);
+  assert.match(shown(3), /Payment approvals3 of 3 devices.*NetworksZcash MainnetPrivate Solana Mainnet/s);
   ui.createDraft = null;
   const titles = ["Protect this browser", "Set the approval threshold", "Set up this device",
     "Review your wallet"];
@@ -2491,13 +2497,18 @@ async function walkSteps(fields, times, fresh = true) {
           "the label step keeps the wallet and device fields");
         return;
       }
-      const explanation = i === 3
-        ? findNode(section, (n) => n.attrs?.["data-security-explanation"] === "review")
-        : findNode(section, (n) => n.tag === "figure");
+      if (i === 3) {
+        assert.equal(findNode(section, (n) => n.tag === "figure"), null,
+          "the review does not repeat the approval illustration");
+        assert.ok(findNode(section, (n) => n.tag === "summary" && textOf(n) === "Setup details"),
+          "supplemental setup information remains accessible");
+        return;
+      }
+      const explanation = findNode(section, (n) => n.tag === "figure");
       assert.ok(explanation, "each step has contextual guidance or an educational illustration");
       const symbol = findNode(explanation, (n) => n.className?.split(" ").includes("symbol"));
       assert.equal(symbol?.attrs["aria-hidden"], "true", "the repeated icon is decorative");
-      assert.ok(findNode(explanation, (n) => n.tag === (i === 3 ? "strong" : "figcaption")),
+      assert.ok(findNode(explanation, (n) => n.tag === "figcaption"),
         "guidance has visible explanatory text");
     });
   }));
@@ -2567,7 +2578,7 @@ assert.match(marginText(3, 3), /Each payment needs every device/);
   // This recorder exercises the existing risk/reset handlers; the browser harness checks artwork.
   dialog.querySelectorAll = () => [];
   dialog.querySelector = () => null;
-  withFields(fields, () => dialog.on.input());
+  withFields(fields, () => dialog.on.input({ target: { id: "g-t" } }));
   assert.match(margin.textContent, /Each payment needs every device/, "update() names the risk");
   assert.equal(ack.hidden, false, "3 of 3: the box shows");
   ui.marginAck = true;
@@ -2583,7 +2594,7 @@ assert.match(marginText(3, 3), /Each payment needs every device/);
     "the reset: the 2 of 3 line");
   assert.equal(ack.hidden, true, "and hides the box");
   assert.equal(fields.focused, true, "the focus goes to the heading of the step");
-  withFields({ ...fields, "g-t": { value: "2.5" } }, () => dialog.on.input());
+  withFields({ ...fields, "g-t": { value: "2.5" } }, () => dialog.on.input({ target: { id: "g-t" } }));
   assert.match(byId(dialog, "rule-text").textContent, /^Choose 1 to 7 devices/,
     "2.5 devices is no rule");
 }
@@ -2607,7 +2618,7 @@ assert.match(marginText(3, 3), /Each payment needs every device/);
     assert.match(seats, /BoDevice 2/, "the seat of setup: the name, then the device number");
     assert.doesNotMatch(seats, /Device 3Device 3/, "an unnamed seat reads Device N once");
     t.state.seats = { ...t.state.seats, 3: undefined };
-    assert.match(pageText(), /Awaiting connection/, "an open seat clearly awaits connection");
+    assert.match(pageText(), /Waiting to join/, "an open seat clearly awaits connection");
   } finally {
     Object.assign(t.state, keepState, { seats: keepSeats });
     t.secrets[gidD + ":2"] = keepSec[2];
@@ -2826,10 +2837,11 @@ await plainSetupBrowser();
     t.secrets[k1] = { ...t.secrets[k1], checkedWallet: kept[1].checkedWallet };
     assert.doesNotMatch(seen(), /Check that your devices match/,
       "a seat that checked the address gets no safety card");
-    // A browser without a seat of this wallet only sees the number.
+    // A browser without a seat of this wallet is directed to recovery.
     delete t.secrets[k1];
     ui.mismatchAsk = null;
-    assert.match(seen(), /Check that your devices match/);
+    assert.match(seen(), /Every device slot is taken.*Recover access/s);
+    assert.doesNotMatch(seen(), /Check that your devices match/);
     assert.deepEqual([button("Codes match"), button("Codes don’t match"), button("Stop setup")],
       [null, null, null], "a browser without a seat cannot confirm or stop");
     assert.doesNotMatch(seen(), /Confirmed on this device|tap "Codes don’t match"/,
@@ -2944,12 +2956,12 @@ assert.equal(quickCode(null), null);
     assert.equal(t.wantFocus?.key, "join-link", "the choice moves focus to the field");
     assert.equal(byText(lobbyTree(), "Join a wallet").attrs["aria-expanded"], "true",
       "the open form shows in the choice");
-    // A second press closes the form and its error. It asks for no focus on the field that is gone.
+    // A second press closes the form and its error, then returns focus to the choice.
     ui.joinBad = PASTE_BAD;
     focusAfter(null);
     byText(lobbyTree(), "Join a wallet").on.click();
     assert.equal(ui.joinOpen, false, "a second press closes the form");
-    assert.equal(t.wantFocus, null, "closing the form asks for no focus");
+    assert.equal(t.wantFocus?.key, "welcome-join", "closing the form returns focus to the choice");
     assert.equal(ui.joinBad, "", "closing the form ends its error");
     const shut = lobbyTree();
     assert.equal(byId(shut, "join-link"), null, "the closed form is gone");
@@ -2965,7 +2977,7 @@ assert.equal(quickCode(null), null);
     assert.equal(field.attrs.autocomplete, "off", "the join field is not remembered");
     assert.equal(field.attrs["aria-invalid"], undefined, "the field starts valid");
     assert.equal(field.attrs["aria-describedby"], "join-help", "the field starts with its hint");
-    assert.match(textOf(byId(first, "join-help")), /invite link/);
+    assert.match(textOf(byId(first, "join-help")), /private invitation to review the wallet and its approval rule/);
     assert.equal(byId(first, "join-error"), null, "no error before a paste");
 
     // An empty or bad paste shows its error next to the field, and opens nothing.
@@ -3083,8 +3095,8 @@ assert.equal(quickCode(null), null);
     const headings = findAll(welcome, (n) => n.tag === "h1");
     assert.equal(headings.length, 1,
       "the empty lobby has one primary heading rather than competing Wallets and welcome titles");
-    assert.match(textOf(headings[0]), /Your assets.*Secured together/);
-    assert.match(textOf(card), /Payments follow the approval rules you choose/);
+    assert.match(textOf(headings[0]), /Your money\.Your rules\./);
+    assert.match(textOf(card), /private SOL and shielded Zcash.*Choose who can approve payments/);
     assert.doesNotMatch(textOf(card), /Beta ·|Not audited|New wallets use test networks only/i,
       "the welcome card omits the recurring release badge and footer warning");
     assert.equal(findNode(card, (n) => n.className === "welcome-facts"), null,
@@ -3255,10 +3267,10 @@ assert.equal(quickCode(null), null);
   const stored = (gid, i) => JSON.parse(storage.get("zf-secrets") ?? "{}")[gid + ":" + i];
   const button = (text) => findNode(pageTree(),
     (n) => n.attrs?.type === "button" && textOf(n) === text);
-  // The real buttons: the person picks Skip for now once, then
-  // presses Play device N (Join as device N where this browser holds no seat).
+  // The real buttons: the person confirms unprotected storage, then plays or joins the device.
   const choose = async () => {
     await button("Skip for now").on.click(EV);
+    await button("Continue without protection").on.click(EV);
   };
   const takeButton = (seat) => button("Play device " + seat) ?? button("Join as device " + seat);
   const takeCore = async (seat) => {
@@ -3496,6 +3508,8 @@ assert.equal(quickCode(null), null);
     delete t.secrets[gidK + ":1"];   // this browser holds no seat of the wallet: the join card
     await keystore.lockWithPasskey().catch(() => {});   // a passkey step that fails: choose again
     assert.equal(keystore.setupProtectionReady(), false, "the choice starts again");
+    assert.equal(button("Join as device 2"), null, "the invitation preview has no join action");
+    await button("Continue to device setup").on.click(EV);
     assert.equal(button("Join as device 2").attrs.disabled, "", "Join waits for the choice");
     assert.ok(button("Skip for now"), "the join card offers Skip for now");
     await choose();

@@ -52,6 +52,9 @@ assert.equal(actualSafety(no.slice(0, 8)), false, "a short quick code is not a s
 
 const clean = emptyGuidedRecord();
 assert.deepEqual(readGuidedRecord(clean), clean);
+assert.deepEqual(readGuidedRecord({ ...clean, devicePlan: ["laptop", null, "reserve"] }), clean,
+  "obsolete preview device preferences do not interrupt setup");
+assert.deepEqual(readGuidedRecord({ ...clean, devicePlan: ["obsolete"] }), clean);
 for (const invalid of [null, [], { ...clean, v: 2 }, { ...clean, review: 5 },
   { ...clean, solAuto: true }, { ...clean, safety: "short" },
   { ...clean, checked: { 8: { zec: true, sol: true } } },

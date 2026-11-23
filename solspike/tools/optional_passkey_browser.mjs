@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { entryReady } from "../harness/entry-flow.mjs";
 import { acknowledge, button, confirmationChecks, createUnprotected, finishUnprotected,
   joinUnprotected, laterProtection, protectionFacts, protectionMatrix,
-  protectionPreferences, replacementAndReload, continuationBlocked,
+  protectionPreferences, replacementAndReload, continuationBlocked, openPreparation,
 } from "../harness/optional-passkey.mjs";
 import { settled, WIDTHS } from "../harness/premium-visuals.mjs";
 import { browserOutput, launchTestBrowser } from "../harness/browser-test.mjs";
@@ -58,13 +58,13 @@ async function page(unsupported = false) {
 
 async function unsupportedChoice() {
   const current = await page(true); await entryReady(current, origin);
-  await button(current, "Create wallet").click();
+  await openPreparation(current, qa);
   qa.check(await button(current, "Protect this browser").isDisabled()
     && await continuationBlocked(current),
   "unsupported provider neither creates protection nor acknowledges automatically");
   await acknowledge(current, qa);
   qa.check(await current.getByRole("heading", {
-    name: "Set the approval threshold", exact: true }).isVisible()
+    name: "Review your wallet", exact: true }).isVisible()
     && !(await protectionFacts(current)).protected,
     "unsupported but healthy browser can explicitly choose the confirmed unprotected path");
   await qa.capture(current, "unsupported-explicit-choice");
@@ -72,8 +72,8 @@ async function unsupportedChoice() {
 
 try {
   const first = await page(); pages.push(first); await entryReady(first, origin);
-  await button(first, "Create wallet").click();
-  await first.getByRole("heading", { name: "Protect this browser", exact: true }).waitFor();
+  await openPreparation(first, qa);
+  await button(first, "Protect this browser").waitFor();
   await protectionMatrix(first, qa, "protect-step");
   await protectionPreferences(first, qa, "protect-step");
   if (qa.after) {

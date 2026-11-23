@@ -39,6 +39,7 @@ import { icon, sculptedIcon } from "./app-icons.js";
 import { mainnetLocalDevicesChoice } from "./app-local-devices.js";
 import { mainnetLocalDevicesAllowed } from "./local-devices.js";
 import { walletMark, walletReveal } from "./app-wallet-art.js";
+import { onboardingCue } from "./onboarding-visuals.js";
 
 // Invitation display and its pending clipboard request live only in this setup view.
 let setupQr = null, setupCopy = null;
@@ -91,9 +92,11 @@ export function setupQrDialog() {
     el("div", { class: "card-head" }, el("h2", { id: "setup-qr-title" }, "Private setup invitation"),
       el("button", { class: "icon-btn", type: "button", "aria-label": "Close invitation QR code",
         "data-first-focus": copy ? null : "", onclick: () => { closeSetupQr(); render(); } }, icon("close"))),
-    el("p", { class: "small muted", id: "setup-qr-warning" }, copy
-      ? "Your browser could not copy automatically. Select the text below and send it only to the device or person you intend to join."
-      : "Scan with the camera on the device you’re adding, then open the invitation in its regular browser. Anyone with this QR can read wallet information, interrupt setup, or join an open slot. Keep it out of photos and public screens."),
+    el("div", { class: "setup-qr-instruction" },
+      copy ? null : onboardingCue(el, "phone-invitation", "devices", "phone"),
+      el("p", { class: "small muted", id: "setup-qr-warning" }, copy
+        ? "Your browser could not copy automatically. Select the text below and send it only to the device or person you intend to join."
+        : "Scan with the camera on the device you’re adding, then open the invitation in its regular browser. Anyone with this QR can read wallet information, interrupt setup, or join an open slot. Keep it out of photos and public screens.")),
     copy ? null : qrBox(link, "Private wallet invitation", 240),
     copy ? el("label", { class: "field" },
       copy === "message" ? "Select and copy the private invite message" : "Select and copy the private link",
@@ -176,9 +179,7 @@ function setupDeviceStatus(f, phase = "connect", joining = false) {
     })),
     el("p", { class: "small muted" }, phase === "verify"
       ? "Confirm on each actual device. A device’s reported confirmation does not replace your comparison."
-      : complete ? "Preparation checks are complete. " + (sharedBrowser
-        ? "This browser holds " + mine.length + " of " + f.n + " signing shares. Payments still need your approval rule."
-        : "Each device keeps its own share; payments still need your approval rule.")
+      : complete ? "Wallet checks are complete. Your approval rule applies to every payment."
         : (sharedBrowser ? "This browser holds " + mine.length + " of " + f.n
           + " signing shares. Shares in one browser do not provide separate-device protection. Keep Zigs open until setup finishes."
           : "Device labels show participation, not identity or live connectivity. Use separate physical devices. Every device must keep Zigs open until setup finishes.")
@@ -298,7 +299,7 @@ function guidedConnect(f) {
       : joining
       ? "Give this device its own place in the wallet. Then compare the safety number together."
       : shared ? "Each participant joins from their own device. Share this invitation privately with the people who will approve payments."
-        : reserve ? "Keep your third device separate from the first two. After setup, any two of the three can approve a payment."
+        : reserve ? "Connect your third device and keep it open until setup finishes. Afterwards, store it separately and bring it online when you need its approval."
           : joinedHere ? "Keep Zigs open while the remaining devices join. Then compare the safety number together."
             : "Use a separate phone or computer. Keep Zigs open on each device until the wallet checks finish."),
     !known && !state.seatReadIssue ? el("p", { class: "small muted" }, ROSTER_WAITING) : null,
@@ -312,8 +313,9 @@ function guidedConnect(f) {
 function invitationPreview(seat, f) {
   const gid = state.gid, { name, n, t } = state.g;
   const creatorDevice = state.seats[1]?.name;
+  const solanaNetwork = privatePlanned() ? "Private Solana Mainnet" : "Solana Mainnet";
   const network = netName(state.g) === "mainnet"
-    ? "Zcash Mainnet" + (f.solWanted ? " · Solana Mainnet" : "")
+    ? "Zcash Mainnet" + (f.solWanted ? " · " + solanaNetwork : "")
     : "Zcash Testnet" + (f.solWanted ? " · Solana Devnet" : "");
   const facts = [
     ["Network", network],
@@ -322,8 +324,9 @@ function invitationPreview(seat, f) {
   ].filter(Boolean);
   return el("section", { class: "guided-card setup-connect setup-invitation-preview",
     "aria-labelledby": "setup-invitation-title" },
-  el("h2", { id: "setup-invitation-title", tabindex: "-1", "data-key": "setup-invitation-title" },
-    "You’re invited to join " + name),
+  el("div", { class: "setup-invitation-heading" }, sculptedIcon("devices"),
+    el("h2", { id: "setup-invitation-title", tabindex: "-1", "data-key": "setup-invitation-title" },
+      "You’re invited to join " + name)),
   el("dl", { class: "setup-invitation-facts" }, facts.map(([label, value]) =>
     el("div", {}, el("dt", {}, label), el("dd", {}, value)))),
   el("p", { class: "muted setup-invitation-role" },
@@ -457,7 +460,8 @@ function guidedSolConsent(f) {
 
 function guidedBackups(f) {
   return el("section", { class: "card card-pad guided-card setup-recovery-files" },
-    el("h2", {}, "Keep a way back in"),
+    el("div", { class: "setup-enrollment-heading" }, el("h2", {}, "Keep a way back in"),
+      onboardingCue(el, "recovery-file", "devices", "download", "lock")),
     el("p", { class: "setup-phase-intro muted" }, "Recovery files are optional. Save an encrypted copy of each device’s share to help prepare for a lost device."),
     recoveryExplanation(), recoveryProgress(f),
     el("div", { class: "guided-backup-list" }, f.backups.map(guidedBackupRow)),
@@ -650,8 +654,6 @@ function setupNextSteps(f) {
     el("div", { class: "setup-completion-rule" }, el("h3", { id: "setup-review-approval" },
       state.g.t + " of " + f.n + " approvals per payment"),
       el("p", { class: "small muted" }, rule),
-      f.localSeats.length >= state.g.t ? el("p", { class: "callout warn small" },
-        "This browser holds enough signing shares to approve payments by itself.") : null,
       el("p", { class: "small muted setup-replacement-note" },
         "Changing signing devices later creates a replacement wallet. Moving Zcash needs approvals from the wallet that holds it. SOL and USDC require separate review.")),
     privateSol ? el("div", { class: "setup-destination" },
@@ -762,9 +764,11 @@ function safetyCard(compact = false) {
     el("div", { class: "card-head" }, el("h2", {}, "Check that your devices match"),
       el("span", { class: "badge " + (yes === n ? "ok" : "warn") }, yes + " of " + n + " confirmed")),
     compact ? null : securityExplanation("verify"),
-    el("p", { class: "small" }, "Compare the full safety number on every participating device. "
-      + "If someone else holds a device, compare with them on a call or in person. "
-      + "If every device shows the same number, only your devices joined this wallet."),
+    el("div", { class: "setup-safety-instruction" },
+      compact ? onboardingCue(el, "safety-number", "laptop", "phone", "swap") : null,
+      el("p", { class: "small" }, "Compare all 30 digits on every participating device. "
+        + "If someone else holds a device, compare with them on a call or in person. "
+        + "Continue only if all numbers match.")),
     compact ? null : walletDiagram("verify", { number: no, devices: seatIds().map(seatLabel) }),
     el("div", { class: "safety", "aria-label": "30-digit verification code" },
       no.split(" ").map((digits, i) => el("span", { class: "safety-group" }, digits + (i < 5 ? " " : "")))),
@@ -916,7 +920,7 @@ function joinCard(seat, compact = false, reviewed = false) {
       el("h2", { tabindex: reviewed ? "-1" : null, "data-key": reviewed ? "setup-join-title" : null },
         reviewed ? "Set up this device" : "Join " + state.g.name),
       compact ? null : securityExplanation("connect"),
-      compact ? el("p", { class: "small muted" }, "Name this device and protect its local share. Keep this page open through safety-number comparison and wallet preparation.")
+      compact ? el("p", { class: "small muted" }, "Give this device a label you’ll recognize when approving payments. Protect its signing access, then keep this page open until the wallet checks finish.")
         : el("p", { class: "small muted" }, joinText()),
       el("p", { class: "small muted" }, compact ? "Use a regular browser. Chat-app browsers and private windows may delete your signing share." : OPEN_HERE),
       solPlanned() ? el("p", { class: "small muted" }, SOL_DISCLOSURE) : null),
@@ -962,7 +966,8 @@ function inviteCard(openCount, guided = false, personalSeat = null) {
   const canShowPhone = personalSeat != null && !mainnetSetup() && !globalThis.zigsFileSetup;
   const qr = guided ? el("button", { "data-glass": "button", class: canShowPhone ? "btn primary" : "btn",
     type: "button", "data-key": "setup-show-qr",
-    onclick: () => openSetupQr(canShowPhone ? { ...scope, seat: personalSeat } : scope) }, icon("phone"), "Show QR code")
+    onclick: () => openSetupQr(canShowPhone ? { ...scope, seat: personalSeat } : scope) },
+    canShowPhone ? null : icon("phone"), "Show QR code")
     : secretQr(link, "wallet", true);
   return el("section", { class: "card card-pad hero-card" + (guided ? " guided-invitation" : "") },
     el("div", { class: "card-head" },
@@ -977,10 +982,8 @@ function inviteCard(openCount, guided = false, personalSeat = null) {
     !guided ? invitationGuidance() : null,
     guided ? null : qr,
     canShowPhone ? el("div", { class: "setup-handoff-methods" },
-      el("section", { class: "setup-handoff-method" }, el("div", {},
-        el("h3", {}, "Connect a phone"), el("p", { class: "small muted" }, "Scan the QR with the camera on the phone you’re adding.")), qr),
-      el("section", { class: "setup-handoff-method" }, el("div", {},
-        el("h3", {}, "Connect another computer"), el("p", { class: "small muted" }, "Send the link privately and open it on the other computer.")),
+      setupHandoffMethod("phone", "Connect a phone", "Scan with the phone you’re adding.", qr),
+      setupHandoffMethod("laptop", "Connect a computer", "Open the private link on the computer you’re adding.",
         copy(link, "Copy link", "btn", "link"))) : el("div", { class: "row-actions setup-invite-actions" },
           copy(link, "Copy link", "btn primary", "link"),
           copy(message, "Copy invite message", "btn", "message"), guided ? qr : null),
@@ -997,6 +1000,14 @@ function inviteCard(openCount, guided = false, personalSeat = null) {
       + "file of a device does not add a new device: it holds the same key share. "
       + senderNote("each person who joins")));
   }
+}
+
+function setupHandoffMethod(device, title, detail, action) {
+  return el("section", { class: "setup-handoff-method" },
+    el("span", { class: "setup-handoff-mark", "aria-hidden": "true" }, icon(device)),
+    el("div", { class: "setup-handoff-copy" },
+      el("h3", {}, title), el("p", { class: "small muted" }, detail)),
+    action);
 }
 
 // Counts for the three setup steps.

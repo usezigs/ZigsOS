@@ -42,20 +42,25 @@ export async function checkInvoiceWindow(page, output) {
   await page.evaluate(async () => {
     const { planState } = await import("/app-plan-state.js");
     const { ui } = await import("/app-state.js");
-    ui.walletPlanKind = "individual";
-    planState.invoice = { scope: "campaign", network: "devnet", status: "pending",
+    const walletId = "a0".repeat(10);
+    ui.walletPlanKind = "individual"; ui.planCheckout = true;
+    planState.resume = { kind: "individual", walletId, setup: { ...ui.createDraft, network: ui.net } };
+    planState.invoice = { scope: "campaign", walletId, network: "devnet", status: "pending",
       id: "0".repeat(32), kind: "individual", amountLamports: "100000000",
       receiver: "synthetic-private-destination" };
     (await import("/app-loop.js")).draw();
   });
   await checkPlanWindow(page, "private-invoice", output);
-  assert.ok(await page.getByRole("button", { name: "Review wallet setup" }).isDisabled());
+  const checkout = page.getByRole("dialog", { name: "Plan checkout" });
+  assert.equal(await checkout.getByRole("button", { name: "Create wallet", exact: true }).count(), 0);
+  assert.ok(await checkout.getByText("Awaiting confirmation", { exact: true }).isVisible());
   await page.getByText("Private payment destination", { exact: true }).click();
   await page.getByText("synthetic-private-destination", { exact: true }).waitFor();
   await page.evaluate(async () => {
     const { planState } = await import("/app-plan-state.js");
     const { ui } = await import("/app-state.js");
-    planState.invoice = null; ui.walletPlanKind = "business";
+    planState.invoice = null; planState.resume = null;
+    ui.walletPlanKind = "business"; ui.planCheckout = false;
     (await import("/app-loop.js")).draw();
   });
 }

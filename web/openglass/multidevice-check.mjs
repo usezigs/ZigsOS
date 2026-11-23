@@ -15,7 +15,7 @@ async function join(devices, invite, seat) {
   const { page } = device, url = new URL(invite);
   if (seat === 2) await page.setViewportSize({ width: 390, height: 844 });
   url.searchParams.set("qaDevice", String(seat));
-  await page.goto(url.href); await bindCeremony(page);
+  await page.goto(url.href); await page.bringToFront(); await bindCeremony(page);
   await page.waitForFunction(() => globalThis.__ceremony.engine.Z && globalThis.__ceremony.app.state.g);
   await fixedBirthday(page);
   const preview = button(page, "Continue to device setup");

@@ -88,7 +88,7 @@ try {
         if (kind === "package") assert.match(body, /Signing package received/);
       }
       const title = !baseline && unknown ? "Approvals · 2 required" :
-        `Approvals · ${kind === "package" ? 2 : kind === "checked-one" ? 1 : 0} of 2`;
+        `Approvals · ${kind === "package" ? 2 : kind === "checked-one" ? 1 : 0} of 2${baseline ? "" : " received"}`;
       assert.equal(await approval.locator("strong").innerText(), title);
       if (checked) {
         assert.equal(await nodes.count(), 3, "Checked records retain the expected device rows");

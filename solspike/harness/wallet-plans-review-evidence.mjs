@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { WALLET_PERMISSIONS } from "../../web/wallet-plan-model.js";
 import { settleOverview } from "./overview-redesign-fixture.mjs";
 
-import { checkInvoiceWindow, checkPlanWindow } from "./wallet-plan-windows.mjs";
+import { checkInvoiceWindow } from "./wallet-plan-windows.mjs";
 
 const evidenceSizes = [["dark", 1440], ["dark", 390], ["light", 320]];
 const scrollPanel = (page, selector, end) => page.evaluate(({ selector, end }) => {
@@ -176,11 +176,12 @@ async function checkForms({ page, context, size, shot, output }) {
   }
   await page.locator("#g-name").fill("Example Business wallet");
   await page.getByRole("button", { name: "Continue", exact: true }).press("Enter");
-  await page.waitForFunction(() => document.activeElement?.id === "plan-screen-heading");
-  await checkPlanWindow(page, "business-plan-review", output);
+  await page.waitForFunction(() => document.activeElement?.id === "create-step-3");
+  const review = page.locator(".intent-review");
+  await review.getByText("Included in your plan", { exact: true }).waitFor();
   for (const theme of ["light", "dark"]) for (const width of [1440, 390, 320]) {
-    await size(theme, width); await scrollPanel(page, ".setup-plan-window", false);
-    await page.getByText(/Private billing is unavailable here/).waitFor();
+    await size(theme, width); await scrollPanel(page, ".dialog", false);
+    assert.ok(await review.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
     await shot(`business-final-review-${theme}-${width}`, { viewport: true });
   }
   await checkInvoiceWindow(page, output);

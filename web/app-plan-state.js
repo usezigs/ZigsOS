@@ -123,6 +123,12 @@ export async function loadKnownBusinesses() {
 export function warmBusinessProfile() {
   if (plansFeatureEnabled() && businessProfileAvailable() && !planState.profileChecked && !planState.profileLoading) void loadKnownBusinesses();
 }
+export function savedIndividualPrice(draft) {
+  const claim = draft?.claim;
+  if (claim?.status === "reserved" && Number.isSafeInteger(claim.expiresAt) && claim.expiresAt <= Date.now()) return null;
+  return claim?.priceLamports ?? null;
+}
+
 export async function preparePlanCreation(input) {
   if (!plansFeatureEnabled()) return null;
   const kind = ui.walletPlanKind || "individual";
@@ -145,15 +151,27 @@ export async function preparePlanCreation(input) {
   if (draft.status === "created" && !gkeys[draft.walletId]) throw new PlanError("creation_key_missing",
     "This wallet was already created. Restore its saved share or use its existing devices; do not pay or create it again.", 409);
   if (kind === "individual") {
-    const price = commercialPrice(kind, planState.campaign);
-    if (!price.confirmed && draft.claim?.priceLamports == null) throw new PlanError("campaign_unavailable", "Refresh the free-wallet counter before confirming this wallet's price.", 503);
-    const result = await planServiceClient().command("campaign", { type: "creation.reserve", walletId: draft.walletId,
-      creationId: draft.creationId, expectedPriceLamports: draft.claim?.priceLamports || price.lamports });
+    const price = commercialPrice(kind, planState.campaign), savedPrice = savedIndividualPrice(draft);
+    if (!price.confirmed && savedPrice == null) throw new PlanError("campaign_unavailable", "Refresh the free-wallet counter before confirming this wallet's price.", 503);
+    let result;
+    try {
+      result = await planServiceClient().command("campaign", { type: "creation.reserve", walletId: draft.walletId,
+        creationId: draft.creationId, expectedPriceLamports: savedPrice ?? price.lamports });
+    } catch (error) {
+      if (error.code === "price_changed" && draft.claim?.status === "reserved" && draft.claim.priceLamports === "0") {
+        delete draft.claim;
+        await writeCreationDraft(draft);
+        planState.resume = draft;
+      }
+      throw error;
+    }
     draft.claim = result.claim; draft.invoice = result.invoice;
     await writeCreationDraft(draft);
+    planState.resume = draft;
+    const previous = planState.invoice;
+    planState.invoice = result.invoice ? { ...result.invoice, scope: "campaign", walletId: draft.walletId,
+      receiptHint: previous?.id === result.invoice.id ? previous.receiptHint : "" } : null;
     if (!["reserved", "payment-confirmed", "confirmed"].includes(result.claim.status)) {
-      planState.invoice = { ...result.invoice, scope: "campaign", walletId: draft.walletId };
-      ui.planReviewDone = false; focusAfter("plan-screen-heading", true); render();
       throw new PlanError("payment_pending", "Private payment confirmation is pending. Keep this setup and check its invoice before continuing.", 409);
     }
   } else {
@@ -189,6 +207,6 @@ export async function resumePlanCreation() {
   ui.createDraft = { ...draft.setup }; ui.net = draft.setup.network; ui.create = true;
   ui.intentEntry = null; ui.peopleChosen = draft.setup.ownership === "shared"; ui.marginAck = false;
   ui.createStep = approvalBeforeBrowserProtection(ui.createDraft) ? 1 : 0;
-  ui.planTypeChosen = true; ui.planReviewDone = false;
+  ui.planTypeChosen = true; ui.planCheckout = false; planState.invoice = null;
   focusAfter("create-step-" + ui.createStep, true); render();
 }

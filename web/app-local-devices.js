@@ -16,25 +16,29 @@ export function localDevicesWarning(g = state.g, { compact = false } = {}) {
   if (!g || g.id !== state.gid) return null;
   const ready = !!state.wallet && state.seatsLoaded
     && (!signedMode(g.id) || state.seatsSettled) && !state.pending && !g.shapeMoved;
-  const risk = localDeviceRisk(g, localSeats().map((id) => ({ id,
-    has: !!sec(g.id, id)?.keyPackage,
-    verified: ready && seatCheck(id) === true && canWriteAs(id),
-  })));
-  if (!risk) return null;
-  const kind = risk.canApproveZcash ? "threshold" : "shared";
+  const shares = localSeats().map((id) => ({ id, has: !!sec(g.id, id)?.keyPackage,
+    verified: ready && seatCheck(id) === true && canWriteAs(id) }));
+  const risk = localDeviceRisk(g, shares);
+  const oneApproval = compact && g.network === "mainnet" && g.t === 1
+    && shares.some(share => share.has && share.verified);
+  if (!risk && !oneApproval) return null;
+  const canApprove = risk?.canApproveZcash || oneApproval;
+  const kind = canApprove ? "threshold" : "shared";
+  const details = risk
+    ? risk.held + " distinct shares are stored together. This wallet requires " + risk.required
+      + " to approve. These shares do not provide separate-device protection."
+    : "One signing share on this browser meets the wallet’s one-approval rule.";
   const note = el("div", { class: "local-devices-warning", role: "note",
     "data-local-devices-warning": compact ? null : kind },
-  el("strong", {}, risk.canApproveZcash ? "This browser can approve Zcash payments by itself."
+  el("strong", {}, canApprove ? "This browser can approve Zcash payments by itself."
     : risk.held + " Zcash signing shares are held in this browser."),
-  el("p", {}, risk.held + " distinct shares are stored together; " + risk.required
-    + " are required. They do not provide separate-device protection."
-    + " Keep each share’s recovery file and its separate passphrase safe."));
+  el("p", {}, details + " Keep each share’s recovery file and its separate passphrase safe."));
   if (!compact) return note;
   note.id = "wallet-device-warning-" + g.id;
   note.classList.add("overview-detail-popover", "wallet-device-warning-popover");
   const trigger = el("button", { class: "icon-btn wallet-device-warning", type: "button",
     "aria-label": "Wallet device warning",
-    popovertarget: note.id, title: "Signing shares stored in this browser" }, icon("unshield"));
+    popovertarget: note.id, title: "Signing shares stored in this browser" }, icon("security"));
   positionOverviewPopover(trigger, note);
   return el("div", { class: "wallet-warning-control", "data-local-devices-warning": kind }, trigger, note);
 }

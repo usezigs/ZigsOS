@@ -138,6 +138,17 @@ try {
   await overviewFixture(context, page, { messaging: true });
   await seed(1); check(await page.locator("[data-local-devices-warning]").count() === 0,
     "one held share does not claim concentration");
+  await seed(1, 1);
+  const shield = button("Wallet device warning");
+  check(await shield.isVisible(), "one verified share in a one-approval wallet has a discreet header shield");
+  check(!await page.getByText("One signing share on this browser meets the wallet’s one-approval rule.",
+    { exact: false }).isVisible(), "the approval disclosure stays hidden until opened");
+  await shield.press("Enter");
+  check(await page.getByText("One signing share on this browser meets the wallet’s one-approval rule.",
+    { exact: false }).isVisible(), "the shield explains the verified one-approval rule on keyboard activation");
+  await page.keyboard.press("Escape");
+  await seed(1, 1, false);
+  check(await shield.count() === 0, "an unverified share does not imply this browser can approve");
   await optIn();
   await seed(2, 3); check(await page.locator('[data-local-devices-warning="shared"]').isVisible(),
     "two of three required shares report co-location without an approval claim");

@@ -77,14 +77,8 @@ async function formWallet(network, n, protectedBrowser, threshold = 2) {
   const label = `${network} ${threshold}-of-${n}`;
   try {
     await button(page, "Create wallet").click();
-    if (protectedBrowser) {
-      await installAuthenticator(page);
-      await button(page, "Protect this browser").click();
-      await page.waitForFunction(() => globalThis.__solo.keys.passkeyProtected());
-      await next(page, "Continue to approval rule");
-    } else {
-      await button(page, "Skip for now").click();
-    }
+    await button(page, "Just Me").click();
+    await page.getByRole("radio", { name: "Custom configuration" }).check();
     await page.locator("#g-n").fill(String(n));
     await page.locator("#g-t").fill(String(threshold));
     if (threshold === 1) {
@@ -93,10 +87,18 @@ async function formWallet(network, n, protectedBrowser, threshold = 2) {
       check(!await page.locator("#g-margin-ack").isVisible(), `${label}: the warning needs no checkbox`);
     } else if (n === threshold) await page.locator("#g-margin-ack").check();
     await next(page, "Use this arrangement");
-    await page.locator("#g-name").fill("Single-browser " + network + " review");
     await page.locator("#my-name").fill("Demo device 1");
     await page.evaluate(async (net) => { (await import("/app-state.js")).ui.net = net; }, network);
-    await next(page, "Continue");
+    if (protectedBrowser) {
+      await installAuthenticator(page);
+      await button(page, "Protect this browser").click();
+      await page.waitForFunction(() => globalThis.__solo.keys.passkeyProtected());
+      await next(page, "Continue to review");
+    } else {
+      await button(page, "Skip for now").click();
+      await button(page, "Continue without protection").click();
+    }
+    await page.locator("#g-name").fill("Single-browser " + network + " review");
     // The review derives the chain selection from the network.
     assert.equal(await page.locator("#g-sol").count(), 0);
     await next(page, "Create wallet");

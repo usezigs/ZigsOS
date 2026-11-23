@@ -12,17 +12,17 @@ import { icon, sculptedIcon } from "./app-icons.js";
 // Actual configurations stay static. Explicit setup examples may illustrate possible groups.
 // Zcash spending-key copy is scoped explicitly; viewing access is a separate capability.
 export function distributedSecurity({ n, t, devices = [], walletName = "This wallet",
-  preview = false, illustrate = false, explain = true }) {
+  preview = false, illustrate = false, explain = true, compact = false }) {
   const valid = validShape(n, t);
   if (!valid) return el("figure", { class: "distributed-security" },
     el("figcaption", { class: "small muted" }, "The approval arrangement is unavailable."));
   const examples = preview && illustrate;
   return el("figure", { class: "distributed-security", "data-security-mode": preview ? "education" : "configuration" },
-    el("figcaption", { class: "security-caption" },
+    compact ? null : el("figcaption", { class: "security-caption" },
       el("span", { class: "label" }, preview ? "Illustration · proposed arrangement" : "Wallet configuration · Zcash"),
       el("strong", { "data-preview-wallet": preview ? "" : null }, walletName)),
     el("div", { class: "security-group" },
-      el("p", { class: "label security-group-label" }, t === 1 ? "Signing devices" : "Independent signing shares"),
+      compact ? null : el("p", { class: "label security-group-label" }, t === 1 ? "Signing devices" : "Independent signing shares"),
       devices.length ? el("ul", { class: "security-nodes", role: "list",
         "data-education": examples ? "approval" : null,
         "data-education-value": examples ? n + ":" + t : null }, devices.map(({ label, detail }, i) =>
@@ -33,7 +33,7 @@ export function distributedSecurity({ n, t, devices = [], walletName = "This wal
               : icon(preview && i % 2 === 0 ? "phone" : "devices")),
           el("div", { class: "security-node-copy" },
             el("strong", { "data-preview-device": preview && i === 0 ? "" : null }, label),
-            el("span", { class: "small muted" }, detail)))))
+            detail ? el("span", { class: "small muted" }, detail) : null))))
         : el("p", { class: "small muted" }, "Device details are not available here. Check the device list below.")),
     explain ? el("div", { class: "security-rule" },
       el("span", { class: "security-rule-ring", "aria-hidden": "true" },

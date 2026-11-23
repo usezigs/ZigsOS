@@ -330,16 +330,16 @@ async function confidentialOverview() {
   for (const [width, height] of [[1280, 720], [390, 844]]) {
     await page.setViewportSize({ width, height }); await settleChart();
     const assets = page.getByRole("region", { name: "Your assets" });
-    check(await assets.getByRole("heading", { name: "Confidential SOL" }).isVisible()
-      && await assets.getByRole("heading", { name: "Confidential USDC" }).isVisible(),
+    check(await assets.getByRole("heading", { name: "Private SOL" }).isVisible()
+      && await assets.getByRole("heading", { name: "Private USDC" }).isVisible(),
     width + ": the asset list uses the confidential names for a legacy wallet");
     check(!/321\.987654|Open Solana|Public Solana/.test(await assets.innerText()),
       width + ": public balances and entry points stay out of Overview");
-    check(await assets.getByText("Helius Privacy Rings", { exact: true }).count() === 2,
+    check(await assets.getByText("Helius Rings", { exact: true }).count() === 2,
       width + ": both confidential assets show the provider credit");
     check((await page.locator(".portfolio-chart-title").innerText()) === "Last recorded portfolio value",
       width + ": public holdings cannot make a current confidential total");
-    const detail = assets.getByLabel("SOL · Confidential SOL details");
+    const detail = assets.getByLabel("SOL · Private SOL details");
     await detail.click();
     await page.locator("#sol-asset-details .asset-note-body:popover-open").waitFor();
     await page.evaluate(async () => { (await import("/app-loop.js")).draw(); });

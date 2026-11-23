@@ -182,8 +182,8 @@ const SECTIONS = ["overview", "send", "approvals", "activity", "messages", "memb
 assert.deepEqual(ids(), SECTIONS, "an unserved mainnet wallet has no Solana section");
 {
   const tree = draw("overview");
-  assert.match(text(asset(tree, "sol")), /Confidential SOL.*Unavailable/);
-  assert.match(text(asset(tree, "usdc")), /^Confidential USDC/);
+  assert.match(text(asset(tree, "sol")), /Private SOL.*Unavailable/);
+  assert.match(text(asset(tree, "usdc")), /^Private USDC/);
   assert.equal(action(tree, "Receive").attrs.disabled, undefined);
   assert.equal(one(tree, (n) => n.attrs?.["data-sol"]), undefined, "no plain element");
   assert.equal(t.solStays(), "", "and Change devices names no Solana part");
@@ -193,7 +193,7 @@ assert.deepEqual(ids(), [...SECTIONS, "solana"], "a testnet wallet keeps its Sol
 {
   const tree = draw("overview");
   assert.doesNotMatch(text(asset(tree, "sol")), /Mainnet|Public/, "the SOL row is the Devnet row");
-  assert.match(text(asset(tree, "usdc")), /^Confidential USDC/);
+  assert.match(text(asset(tree, "usdc")), /^Private USDC/);
   assert.equal(action(tree, "Receive").attrs.disabled, undefined);
   assert.equal(mainnetConfig.calls, 1, "only the mainnet wallet asked the server");
 }
@@ -565,7 +565,7 @@ step("each state of Set up sending stays within its words and names no promise")
   const none = draw("solana");
   assert.equal(text(mark(none, "balance-usdc")), "No USDC yet", "no USDC account yet");
   assert.doesNotMatch(text(none), /receive USDC now/, "and no note on top of it");
-  assert.match(text(asset(draw("overview"), "usdc")), /Confidential USDC.*Unavailable/);
+  assert.match(text(asset(draw("overview"), "usdc")), /Private USDC.*Unavailable/);
   Object.assign(record, { usdc: 9_007_199_254_740_993n, sol: 18_446_744_073_709_551_615n });
   const exact = draw("solana");
   assert.equal(text(mark(exact, "balance-sol")), "18446744073.709551615 SOL",
@@ -584,8 +584,8 @@ step("a bad USDC account and a failed update stay on their own rows");
 // ── The Overview rows are real, Receive works, Send waits ──
 {
   const tree = draw("overview");
-  assert.match(text(asset(tree, "sol")), /^Confidential SOLSolana Mainnet.*Unavailable/);
-  assert.match(text(asset(tree, "usdc")), /^Confidential USDCSolana Mainnet.*Unavailable/);
+  assert.match(text(asset(tree, "sol")), /^Private SOLSolana Mainnet.*Unavailable/);
+  assert.match(text(asset(tree, "usdc")), /^Private USDCSolana Mainnet.*Unavailable/);
   assert.ok(one(tree, (n) => n.className === "portfolio-slot"));
   for (const id of ["sol", "usdc"]) {
     assert.doesNotMatch(text(asset(tree, id)), /1\.5SOL|12\.345678USDC|Open Solana/);

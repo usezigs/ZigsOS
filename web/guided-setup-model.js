@@ -8,7 +8,7 @@ const only = (v, keys) => object(v) && Object.keys(v).every((k) => keys.includes
 const seat = (v) => /^[1-7]$/.test(v);
 export const actualSafety = (v) => typeof v === "string"
   && /^\d{5}(?: \d{5}){5}$/.test(v);
-const recordKeys = ["v", "review", "paused", "completed", "safety", "checked", "solExpected", "ownership", "firstDeposit"];
+const recordKeys = ["v", "review", "paused", "completed", "safety", "checked", "solExpected", "ownership", "firstDeposit", "devicePlan"];
 const validReview = (v) => v === null || Number.isInteger(v) && v >= 0 && v < 5;
 const validHash = (v) => v === null || typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
 const validCount = (v) => Number.isInteger(v) && v >= 1 && v <= 7;
@@ -32,7 +32,10 @@ function checkedFlags([id, flags]) {
 export function readGuidedRecord(v) {
   if (!recordHeader(v) || !recordFlags(v) || !object(v.checked)) return null;
   if (!Object.entries(v.checked).every(checkedFlags)) return null;
-  return structuredClone(v);
+  // Drop the optional device preferences saved by earlier onboarding previews.
+  const current = { ...v };
+  delete current.devicePlan;
+  return structuredClone(current);
 }
 
 export const emptyGuidedRecord = () => ({

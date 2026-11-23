@@ -18,7 +18,8 @@
 }
 .intent-entry-choice > .icon-object { width: 3rem; height: 3rem; flex: none; }
 .intent-entry-choice > .symbol { width: 1.25rem; height: 1.25rem; flex: none; margin-inline-start: auto; }
-.intent-entry-choice > span:not(.icon-object), .intent-rule > span { display: grid; min-width: 0; gap: .25rem; }
+.intent-entry-choice > span:not(.icon-object, .intent-ownership-mark, .symbol),
+.intent-rule > span { display: grid; min-width: 0; gap: .25rem; }
 .intent-entry-choice strong, .intent-rule strong { font-size: 1rem; font-weight: 600; }
 .intent-entry-choice .muted, .intent-rule .muted { font-size: .875rem; line-height: 1.5; }
 .intent-entry-choice:hover, .intent-rule:hover { background: var(--raised); }
@@ -37,7 +38,7 @@
 .intent-preparation > .symbol { width: 24px; height: 24px; flex: none; }
 .intent-preparation h4 { font-size: 15px; line-height: 1.4; font-weight: 650; }
 .intent-preparation p { margin-top: 4px; line-height: 1.55; }
-.intent-browser-protection { max-width: 640px; min-width: 0; }
+.intent-browser-protection { min-width: 0; }
 @media (max-width: 480px) {
   .intent-entry-choice, .intent-rule { gap: .75rem; padding: .875rem; }
   .intent-entry-choice > .icon-object { width: 2.25rem; height: 2.25rem; }
@@ -50,17 +51,363 @@
   position: static; margin: 0; padding: 0; background: transparent !important;
   border: 0; box-shadow: none; backdrop-filter: none;
 }
-.intent-progress { margin: 0; padding: 0; }
-.intent-progress ol { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; margin: 0; padding: 0; list-style: none; }
-.intent-progress li {
-  border-top: 2px solid var(--line); padding-block-start: .4rem;
-  color: var(--muted); font-size: .8125rem; line-height: 1.4;
+.zigs-openglass .dialog.guided-plan:has(.intent-progress) {
+  background:radial-gradient(ellipse at 50% 0%,
+    color-mix(in srgb,var(--raised) 52%,var(--bg)),var(--bg) 70%) !important;
 }
-.intent-progress li.reached { border-color: var(--text); }
-.intent-progress li[aria-current=step] { color: var(--text); font-weight: 650; }
+.zigs-openglass .guided-plan:has(.guide-step:not([hidden]) .intent-browser-protection)
+  > .dialog-form > :is(.card-head,.intent-progress) {
+  width:min(100%,52rem); margin-inline:auto;
+}
+.intent-progress {
+  --setup-step-count:3;
+  --setup-active:0;
+  position:relative; isolation:isolate;
+  margin:0; padding:3px; border:0; border-radius:12px;
+  box-shadow:inset 0 1px 0 var(--glass-rim);
+}
+.intent-progress[data-stage-count="4"] { --setup-step-count:4; }
+.intent-progress[data-active-step="1"] { --setup-active:1; }
+.intent-progress[data-active-step="2"] { --setup-active:2; }
+.intent-progress[data-active-step="3"] { --setup-active:3; }
+.intent-progress > .setup-progress-active {
+  inset:3px auto 3px 3px;
+  width:calc((100% - 6px) / var(--setup-step-count)); border-radius:9px;
+}
+.intent-progress ol {
+  position:relative; z-index:1; display:grid;
+  grid-template-columns:repeat(var(--setup-step-count),minmax(0,1fr));
+  margin:0; padding:0; list-style:none;
+}
+.intent-progress li {
+  padding:5px 3px; text-align:center;
+  color:var(--muted); font-size:.8125rem; line-height:1.4; overflow-wrap:anywhere;
+}
+.intent-progress li[aria-current=step] { color:var(--text); font-weight:650; }
 
 @media (min-width: 761px) and (max-height: 780px) {
   .zigs-openglass .guided-plan .guide-step:has(> .intent-policy-custom) {
     padding: 24px; gap: 20px;
   }
+}
+
+
+/* Ownership choices are navigation rows with one clear alignment and a consistent mark. */
+.zigs-openglass .dialog.intent-ownership { width:min(100%,34rem); gap:16px; }
+.intent-ownership .intent-entry-body { gap:1rem; }
+.intent-ownership .intent-entry-choices { gap:0; border-block:1px solid var(--line); }
+.zigs-openglass .intent-ownership .intent-entry-choice {
+  display:grid; grid-template-columns:46px minmax(0,1fr) 18px;
+  min-height:84px; gap:14px; padding:12px 10px;
+  border:0; border-radius:0; background:transparent; box-shadow:none;
+  transform:none; transition:background-color 180ms ease-out;
+}
+.intent-ownership .intent-entry-choice + .intent-entry-choice { border-top:1px solid var(--line); }
+.intent-ownership .intent-entry-choice > .openglass-backdrop-slot { display:none; }
+.zigs-openglass .intent-ownership .intent-entry-choice:hover { background:var(--sunk); }
+.zigs-openglass .intent-ownership .intent-entry-choice:focus-visible {
+  outline:2px solid var(--focus); outline-offset:-2px; border-radius:8px;
+}
+.intent-ownership-mark {
+  display:grid; place-items:center; width:46px; height:46px;
+  border-radius:12px; color:var(--text);
+  background:linear-gradient(145deg,var(--raised),var(--sunk));
+  border:1px solid var(--line); box-shadow:inset 0 1px 0 var(--glass-rim);
+}
+.intent-ownership-mark svg { width:30px; height:30px; }
+.intent-approval-example > summary {
+  display:flex; align-items:center; gap:8px; min-height:40px;
+  color:var(--text); font-size:.875rem; cursor:pointer; list-style:none; border-radius:8px;
+}
+.intent-approval-example > summary:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+.intent-approval-example > summary::-webkit-details-marker { display:none; }
+.intent-approval-example > summary .symbol { width:16px; height:16px; flex:none; }
+.intent-approval-example > summary .symbol:last-child { margin-inline-start:auto; }
+.intent-approval-example[open] > summary .symbol:last-child { transform:rotate(180deg); }
+.intent-approval-example .intent-rule-preview {
+  border:0; padding:10px 0 0;
+}
+.intent-approval-example .intent-rule-preview .setup-arrangement { margin-block:0; }
+.intent-ownership .intent-entry-choice > .symbol { width:16px; height:16px; color:var(--muted); }
+.intent-ownership .intent-entry-choice strong { letter-spacing:-.015em; }
+
+.zigs-openglass .dialog.guided-plan:has(.intent-policy-unified) {
+  padding-inline:max(16px, calc((100% - 38rem) / 2));
+}
+.zigs-openglass .guided-plan .guide-step:has(.intent-policy-unified):not([hidden]) {
+  padding:clamp(18px,4vw,28px); gap:20px;
+}
+.intent-policy-unified { display:grid; gap:18px; min-width:0; }
+.intent-policy-unified .intent-rules { gap:6px; }
+.intent-policy-unified .intent-rule { min-height:48px; gap:12px; padding:10px 14px; }
+.intent-policy-unified .intent-rule:focus-within,
+.intent-policy-unified .intent-rule > input:focus-visible { outline:none; }
+.intent-policy-unified .intent-rule:has(input:focus-visible) {
+  outline:2px solid var(--focus); outline-offset:-2px;
+}
+.intent-rule-preview {
+  display:grid; justify-items:center; gap:10px; min-width:0;
+  padding:16px 0 0; border-top:1px solid var(--line); text-align:center;
+}
+.intent-rule-preview > strong { font-size:15px; font-weight:650; }
+.intent-rule-preview > p, .intent-rule-notice > p { margin:0; line-height:1.5; }
+.intent-rule-preview .setup-arrangement { width:100%; }
+.intent-rule-preview .security-nodes {
+  width:min(100%, calc(var(--setup-device-count) * 6rem)); margin-inline:auto;
+}
+.zigs-openglass .guided-plan .intent-rule-preview .security-node {
+  gap:4px; padding:6px 2px; border-radius:10px;
+}
+.zigs-openglass .guided-plan .intent-rule-preview .security-node.example-selected {
+  box-shadow:inset 0 0 0 2px var(--accent-text);
+}
+.intent-rule-preview .security-node-copy { overflow-wrap:anywhere; }
+.intent-rule-notice:has(> :not([hidden])) { display:grid; gap:8px; }
+.intent-rule-notice:not(:has(> :not([hidden]))), .intent-rule-notice > [hidden] { display:none; }
+@media(min-width:800px) {
+  .zigs-openglass .dialog.guided-plan:has(.intent-policy-unified) {
+    padding-inline:max(24px, calc((100% - 56rem) / 2));
+  }
+  .intent-policy-unified {
+    grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start;
+    grid-template-areas:"choices preview" "notice notice"; gap:16px 24px;
+  }
+  .intent-policy-unified:has(.intent-custom-counts) {
+    grid-template-areas:"choices preview" "counts preview" "notice notice";
+  }
+  .intent-policy-unified .intent-rules { grid-area:choices; }
+  .intent-rule-preview { grid-area:preview; padding:8px 0 8px 20px; border-block-start:0; border-inline-start:1px solid var(--line); }
+  .intent-custom-counts { grid-area:counts; }
+  .intent-rule-notice { grid-area:notice; }
+}
+.intent-custom-counts { display:grid; gap:10px 16px; min-width:0; }
+.guided-plan .intent-custom-counts .rule-counter {
+  grid-template-columns:minmax(0,1fr); min-width:0; padding-block-end:10px;
+}
+.guided-plan .intent-custom-counts .rule-counter-control {
+  grid-area:3/1; justify-self:start; grid-template-columns:44px 48px 44px;
+}
+.guided-plan .intent-custom-counts .rule-counter-control > .rule-adjust { width:44px; min-width:44px; }
+/* The last setup step is one checklist. Plan controls can grow without clipping the form. */
+.zigs-openglass .dialog.guided-plan:has(.intent-review) {
+  padding-inline:max(16px, calc((100% - 42rem) / 2));
+}
+.zigs-openglass .guided-plan .guide-step:has(> .intent-review):not([hidden]) {
+  gap:16px; padding:clamp(18px,4vw,28px);
+}
+.intent-review, .intent-review-overview { min-width:0; }
+.intent-review-overview { display:grid; gap:14px; }
+.intent-review-name { margin:0; }
+.intent-review-name > .input { min-height:44px; }
+.zigs-openglass .guided-plan .intent-review-facts {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:0;
+  margin:0; padding:0; border:0; border-block:1px solid var(--line);
+  border-radius:0; background:transparent; box-shadow:none;
+}
+.zigs-openglass .guided-plan .intent-review-facts > div {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.65fr);
+  align-items:baseline; gap:6px 12px; padding:9px 0;
+  border:0; border-radius:0; background:transparent; box-shadow:none;
+}
+.zigs-openglass .guided-plan .intent-review-facts > div + div { border-block-start:1px solid var(--line); }
+.intent-review-facts :is(dt,dd) { margin:0; min-width:0; font-size:14px; line-height:1.4; overflow-wrap:anywhere; }
+.intent-review-facts dt { color:var(--muted); }
+.intent-review-facts dd { color:var(--text); }
+.intent-review-facts .intent-review-network { display:block; color:inherit; font:inherit; }
+.guided-plan .setup-plan-recovery { row-gap:8px; }
+.setup-plan-recovery > [role="status"] { flex:1 0 100%; margin:0; }
+.intent-review-plan { min-width:0; margin-block-start:10px; }
+.intent-review-plan > :first-child { margin-block-start:0; }
+.intent-review-details { min-width:0; }
+.guided-plan .intent-review-details > summary { min-height:44px; }
+.intent-review-details > :not(summary) { margin-block-start:10px; }
+.zigs-openglass .guided-plan .guide-step:has(> .intent-review) .setup-plan-actions {
+  padding-block-start:12px;
+}
+@media (min-width:601px) and (max-height:800px) {
+  .zigs-openglass .guided-plan .guide-step:has(> .intent-review):not([hidden]) {
+    gap:12px; padding:20px 24px;
+  }
+}
+@media(max-width:600px) {
+  .zigs-openglass .guided-plan .intent-review-facts > div {
+    grid-template-columns:minmax(0,43%) minmax(0,1fr);
+  }
+  .guided-plan .guide-step:has(> .intent-review) .setup-plan-actions > .btn:not(.primary) {
+    flex:0 0 auto;
+  }
+}
+@media(min-width:570px) {
+  .intent-custom-counts { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media(max-width:600px) {
+  .zigs-openglass .dialog.guided-plan:has(.intent-progress) { gap:12px; }
+  .intent-policy-unified .intent-rule { min-height:44px; }
+  .intent-policy-unified:has(.intent-custom-counts) .intent-rule-preview { gap:6px; padding-block-start:10px; }
+  .intent-policy-unified:has(.intent-custom-counts) .security-node-mark { max-width:58px; }
+  .zigs-openglass .guided-plan .guide-step:has(.intent-custom-counts):not([hidden]) { gap:16px; }
+  /* The field labels cover the visible meaning; retain the descriptions for assistive technology. */
+  .intent-custom-counts .rule-counter > p {
+    position:absolute; width:1px; height:1px; padding:0; margin:-1px; border:0;
+    white-space:nowrap; clip-path:inset(50%); overflow:hidden;
+  }
+  .guided-plan .intent-custom-counts .rule-counter-control { grid-area:2/1; }
+}
+@media(min-width:374px) and (max-width:569px) {
+  .intent-custom-counts { grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:10px; }
+}
+@media(max-width:420px) {
+  .intent-policy-unified { gap:12px; }
+  .intent-rule-preview { padding-block-start:12px; }
+  .guided-plan .guide-step:has(.intent-policy) .setup-plan-actions .btn {
+    flex:0 0 auto; padding-inline:12px;
+  }
+  .guided-plan .guide-step:has(.intent-policy) .setup-plan-actions .primary { flex:1 1 auto; }
+}
+
+.zigs-openglass .guided-plan .guide-step:has(.intent-browser-protection) {
+  width:min(100%,52rem); margin-inline:auto; gap:20px;
+}
+.zigs-openglass .guided-plan .guide-step:has(.intent-browser-protection) > .btn {
+  justify-self:start;
+}
+.intent-preparation { max-width:none; }
+.intent-preparation h4 { margin:0; }
+.intent-preparation p { margin:4px 0 0; }
+.intent-browser-protection {
+  display:grid; grid-template-columns:minmax(124px,200px) minmax(0,1fr);
+  align-items:center; gap:12px 24px;
+}
+.intent-browser-protection > .intent-protection-visual { grid-column:1; grid-row:1/span 2; }
+.intent-browser-protection > :is(.intent-protection-purpose,.device-protection) { grid-column:2; }
+.intent-protection-purpose { margin:0; max-width:48ch; line-height:1.6; }
+.intent-preparation > div { min-width:0; }
+.intent-device-label { margin-block-start:12px; max-width:28rem; }
+.intent-protection-visual { display:grid; place-items:center; width:100%; min-width:0; }
+.intent-protection-visual > svg { display:block; height:auto; width:min(100%,200px); overflow:visible; }
+.intent-protection-browser-back { fill:var(--raised); stroke:var(--line-2); stroke-width:1.25; }
+.intent-protection-browser { stroke:var(--line-2); stroke-width:1.5; }
+.intent-protection-rim { stroke:var(--glass-rim); stroke-width:1.1; }
+.intent-protection-browser-rule { stroke:var(--line); stroke-width:1.25; }
+.intent-protection-controls { stroke:var(--muted); stroke-width:2.75; }
+.intent-protection-data { stroke:var(--line-2); stroke-width:3; }
+.intent-protection-link { stroke:var(--line-2); stroke-width:1.5; stroke-dasharray:4 7; }
+.intent-protection-signal {
+  stroke:var(--accent-text); stroke-width:2.5; stroke-dasharray:17 83;
+  stroke-dashoffset:17; opacity:0;
+}
+.intent-protection-shield {
+  transform-box:fill-box; transform-origin:center;
+}
+.intent-protection-shield-body {
+  fill:var(--raised); stroke:var(--text); stroke-width:1.7;
+}
+.intent-protection-shield-trace {
+  stroke:var(--accent-text); stroke-width:2.5; stroke-dasharray:29 71;
+  opacity:0;
+}
+.intent-protection-lock, .intent-protection-check, .intent-protection-skip {
+  stroke:var(--text); stroke-width:2; display:none;
+}
+.intent-protection-visual:is([data-protection-visual="idle"], [data-protection-visual="pending"])
+.intent-protection-lock,
+.intent-protection-visual[data-protection-visual="verified"] .intent-protection-check,
+.intent-protection-visual[data-protection-visual="skipped"] .intent-protection-skip { display:block; }
+.intent-protection-visual[data-protection-visual="pending"] .intent-protection-signal {
+  animation:intent-protection-transfer 1.8s cubic-bezier(.3,.1,.3,1) 2;
+}
+.intent-protection-visual[data-protection-visual="pending"] .intent-protection-shield-trace {
+  animation:intent-protection-seal 1.8s cubic-bezier(.3,.1,.3,1) 2;
+}
+.intent-protection-visual[data-protection-visual="verified"] .intent-protection-shield-body {
+  fill:color-mix(in srgb,var(--ok) 15%,var(--panel)); stroke:var(--ok);
+}
+.intent-protection-visual[data-protection-visual="verified"] .intent-protection-check {
+  stroke:var(--ok); stroke-dasharray:100;
+  animation:intent-protection-check 420ms cubic-bezier(.16,1,.3,1) both;
+}
+@keyframes intent-protection-transfer {
+  0%, 7% { opacity:0; stroke-dashoffset:17; }
+  20% { opacity:1; }
+  64% { opacity:1; stroke-dashoffset:-100; }
+  65%, 100% { opacity:0; stroke-dashoffset:-100; }
+}
+@keyframes intent-protection-seal {
+  0%, 38% { opacity:0; stroke-dashoffset:29; }
+  48% { opacity:.9; }
+  86% { opacity:.9; stroke-dashoffset:-100; }
+  100% { opacity:0; stroke-dashoffset:-100; }
+}
+@keyframes intent-protection-check {
+  from { stroke-dashoffset:100; }
+  to { stroke-dashoffset:0; }
+}
+
+/* This is a narrow confirmation, separate in appearance from the setup canvas. */
+.zigs-openglass .dialog.guided-plan:is(.intent-skip-window,:has(.guide-step:not([hidden]) .skip-protection-confirmation)) {
+  inset:50% auto auto 50%;
+  transform:translate(-50%,-50%); width:min(31rem,calc(100% - 28px));
+  height:auto; max-height:calc(var(--visual-height,100dvh) - 28px);
+  padding:clamp(20px,4vw,32px); margin:0;
+  border:1px solid var(--line); border-radius:20px; box-shadow:var(--shadow);
+  background:var(--sheet) !important;
+}
+.zigs-openglass .intent-skip-window > .dialog-form > :is(.card-head,.intent-progress,.setup-plan-progress),
+.zigs-openglass .guided-plan:has(.guide-step:not([hidden]) .skip-protection-confirmation)
+  > .dialog-form > :is(.card-head,.intent-progress,.setup-plan-progress),
+.zigs-openglass .guided-plan .guide-step:has(.skip-protection-confirmation) > :is(h3,.setup-plan-actions,.openglass-backdrop-slot) {
+  display:none;
+}
+.zigs-openglass .guided-plan .guide-step:has(.skip-protection-confirmation):not([hidden]) {
+  display:block; width:100%; padding:0; margin:0; box-shadow:none; background:transparent;
+}
+.zigs-openglass .guided-plan .guide-step:has(.skip-protection-confirmation)
+  > :is(.intent-browser-protection,.setup-protection-layout) { display:block; padding:0; }
+.zigs-openglass .guided-plan .skip-protection-confirmation {
+  justify-items:center; text-align:center; width:100%; max-width:27rem; margin-inline:auto; gap:14px;
+}
+.intent-skip-window .skip-protection-confirmation > p { max-width:44ch; }
+.skip-protection-confirmation .skip-protection-heading { display:grid; justify-items:center; gap:10px; }
+.skip-protection-confirmation .skip-protection-heading .symbol {
+  display:grid; place-items:center; width:44px; height:44px; border:1px solid var(--line);
+  border-radius:12px; background:linear-gradient(145deg,var(--raised),var(--sunk)); color:var(--text);
+  box-shadow:inset 0 1px 0 var(--glass-rim);
+}
+.skip-protection-confirmation .skip-protection-heading .symbol svg { width:23px; height:23px; }
+.skip-protection-confirmation h4 { margin:0; font-size:clamp(20px,5vw,24px); letter-spacing:-.03em; text-wrap:balance; }
+.skip-protection-confirmation > p { margin:0; line-height:1.55; }
+.zigs-openglass .guided-plan .skip-protection-confirmation > .row-actions {
+  display:flex; flex-wrap:wrap; justify-content:center; width:100%; gap:8px; margin-top:4px;
+}
+.zigs-openglass .guided-plan .skip-protection-confirmation > .row-actions > .btn {
+  flex:0 1 auto; width:auto; min-width:0; max-inline-size:100%; min-block-size:44px;
+  white-space:normal; overflow-wrap:anywhere; text-align:center;
+}
+
+@media (max-width:600px) {
+  .zigs-openglass .dialog.intent-ownership { width:100%; }
+  .zigs-openglass .intent-ownership .intent-entry-choice { grid-template-columns:42px minmax(0,1fr) 16px; min-height:76px; padding-inline:2px; gap:11px; }
+  .intent-ownership-mark { width:42px; height:42px; }
+  .intent-ownership-mark svg { width:28px; height:28px; }
+  .intent-policy-unified .intent-rules .intent-rule { padding:10px 12px; }
+  .zigs-openglass .guided-plan .guide-step:has(.intent-browser-protection) { gap:16px; }
+  .intent-preparation { gap:10px; padding-block-end:12px; }
+  .intent-device-label { margin-block-start:10px; }
+  .intent-browser-protection { grid-template-columns:100px minmax(0,1fr); gap:12px; }
+  .intent-browser-protection > :is(.intent-protection-visual,.intent-protection-purpose) { grid-row:1; }
+  .intent-browser-protection > .device-protection { grid-column:1/-1; }
+  .intent-protection-visual > svg { width:100%; }
+  .zigs-openglass .guided-plan .skip-protection-confirmation > .row-actions { margin-top:0; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .intent-ownership .intent-entry-choice,
+  .intent-protection-visual * { animation:none !important; transition:none !important; }
+}
+@media (forced-colors:active) {
+  .zigs-openglass .dialog.guided-plan:has(.intent-progress) { background:Canvas !important; }
+  .intent-ownership-mark { border-color:ButtonText; }
+  .intent-protection-visual svg { forced-color-adjust:none; }
+  .intent-protection-browser-back,.intent-protection-browser,.intent-protection-shield-body { fill:Canvas !important; stroke:CanvasText !important; }
+  .intent-protection-visual path { stroke:CanvasText; }
+  .intent-protection-visual[data-protection-visual="verified"] .intent-protection-check { stroke:LinkText; }
 }

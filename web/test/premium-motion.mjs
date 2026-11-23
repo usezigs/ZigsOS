@@ -169,7 +169,8 @@ test("illustrative combinations always contain exactly the proposed distinct sha
 });
 
 function educationNode(kind, value = "explanation") {
-  const calls = [], marks = kind === "approval" ? ["0", "1", "2", "3"] : ["fingerprint", "lock"];
+  const calls = [], marks = kind === "approval" ? ["0", "1", "2", "3"]
+    : kind === "onboarding-cue" ? ["source", "path", "target"] : ["fingerprint", "lock"];
   const node = new Element("div", { "data-education": kind, "data-education-value": value },
     ...marks.map((mark) => {
       const child = new Element("span", { "data-education-mark": mark });
@@ -213,6 +214,28 @@ test("education runs once, settles on redraw and stops on reduced motion or hidd
     const count = passkey.calls.length; f.controller.education(passkey.node);
     assert.equal(passkey.calls.length, count, "hidden documents cannot start educational effects");
   } finally { f.controller.destroy(); globalThis.getComputedStyle = old; }
+});
+
+test("a closed onboarding cue waits for disclosure and leaves other cues playing", () => {
+  const f = fixture();
+  const visible = educationNode("onboarding-cue", "safety-number");
+  const guidance = educationNode("onboarding-cue", "private-funding");
+  const details = new Element("details", {}, guidance.node);
+  try {
+    f.draw(view(visible.node, details));
+    assert.equal(visible.calls.length, 3);
+    assert.equal(guidance.calls.length, 0);
+    details.attrs.set("open", "");
+    f.controller.education(guidance.node);
+    assert.equal(guidance.calls.length, 3);
+    assert.ok(visible.calls.every(call => !call.cancelled));
+    f.controller.education(guidance.node);
+    assert.equal(guidance.calls.length, 3, "a repeated toggle settles the same cue");
+    f.draw(view(visible.node, details));
+    assert.equal(visible.calls.length, 3);
+    assert.equal(guidance.calls.length, 3);
+    assert.ok(guidance.calls.every(call => call.cancelled));
+  } finally { f.controller.destroy(); }
 });
 
 test("entrances preserve DOM, focus and forms; refreshes settle immediately", () => {

@@ -41,6 +41,7 @@ import { DEVICE_CHANGE_PRIVACY, privacyNotice, ZEC_EXPOSURE } from "./privacy-la
 import { walletAvatarFor } from "./app-wallet-identity.js";
 import { paymentJourney } from "./payment-experience.js";
 import { paymentImpactView } from "./payment-impact.js";
+import { onboardingCue } from "./onboarding-visuals.js";
 import { swapDeadline } from "./app-swap-zec.js";
 
 const MAX_PAYEES = 8;
@@ -196,6 +197,7 @@ function firstReceiveAssets(moved) {
     "Your Zcash address is available after this device verifies the wallet and its network.", {
       primary: true, titleKey: selected ? "first-zec-title" : null,
       before: selected ? back("zec") : null,
+      cue: ["shielded-zec-receive", "wallet", "security"],
       guidance: "Send on this Zcash network. Shielded payments hide the recipient and amount on chain.",
     });
   const sol = (selected = false) => solana.address ? firstSolReceive(solana, selected ? back("sol") : null)
@@ -236,7 +238,7 @@ function sameFirstSolAddress(scope, { address, network }) {
 function firstReceiveOption(key, label, detail, mark, choose) {
   return el("button", { class: "first-receive-source", type: "button", "data-key": key,
     "aria-labelledby": key + "-label", "aria-describedby": key + "-detail", onclick: choose },
-    icon(mark),
+    el("span", { class: "first-receive-source-mark", "aria-hidden": "true" }, icon(mark)),
     el("span", {}, el("strong", { id: key + "-label" }, label),
       el("span", { id: key + "-detail", class: "small muted" }, detail)),
     icon("chevronRight"));
@@ -265,12 +267,14 @@ function firstSolReceive(destination, assetBack) {
   if (firstSolSource === "private") return receiveAsset("sol", "Private SOL address", destination, null, {
     primary: true, titleKey: SOL_SOURCE_TITLE, copyLabel: "Copy private SOL address",
     before: back("private"),
+    cue: ["private-sol-receive", "lock", "wallet"],
     guidance: "Send from a wallet that supports shielded SOL on this network. This is not a standard Solana account address. The amount of a private payment stays hidden on chain. The recipient’s owner key is public.",
   });
   if (firstSolSource === "regular") {
     const available = canOpenPrivateAddSol();
     return el("section", { class: "receive-asset", "aria-labelledby": "receive-sol-title" },
-      receiveAssetHeading("sol", "Add SOL from a regular wallet", destination.network, SOL_SOURCE_TITLE),
+      receiveAssetHeading("sol", "Add SOL from a regular wallet", destination.network, SOL_SOURCE_TITLE,
+        ["regular-sol-receive", "wallet", "lock"]),
       back("regular"),
       el("p", { class: "small muted first-receive-guidance" },
         "Add SOL moves SOL from this device’s fee address into your shielded balance. If your SOL is in another wallet, find your fee address under Solana settings → Transaction fee accounts and fund the device shown in Add SOL. The source address and deposit amount are visible on Solana."),
@@ -292,15 +296,16 @@ function firstSolReceive(destination, assetBack) {
       firstReceiveOption("first-sol-source-private", "From a private wallet",
         "Receive from a compatible shielded wallet.", "lock", choose("private")),
       firstReceiveOption("first-sol-source-regular", "From a regular Solana wallet",
-        "Move SOL into your private balance with Add SOL.", "wallet", choose("regular"))),
+        "Add SOL moves it into your private balance. The source and deposit amount are public.", "wallet", choose("regular"))),
     confidentialOnramp());
 }
 
-function receiveAssetHeading(asset, label, network, titleKey = null) {
+function receiveAssetHeading(asset, label, network, titleKey = null, cue = null) {
   return el("div", { class: "receive-asset-heading" }, el("span", { class: "coin-mark" }, icon(asset)),
     el("div", {}, el("h3", { id: "receive-" + asset + "-title", "data-key": titleKey,
       tabindex: titleKey ? "-1" : null }, label),
-      el("p", { class: "small muted" }, network)));
+      el("p", { class: "small muted" }, network)),
+    cue ? onboardingCue(el, ...cue) : null);
 }
 
 function receiveAsset(asset, label, { network, address }, unavailable, first = null) {
@@ -313,7 +318,7 @@ function receiveAsset(asset, label, { network, address }, unavailable, first = n
   };
   const controls = address ? receiveCopyControls(asset, network, address, first) : null;
   return el("section", { class: "receive-asset", "aria-labelledby": "receive-" + asset + "-title" },
-    receiveAssetHeading(asset, label, network, first?.titleKey),
+    receiveAssetHeading(asset, label, network, first?.titleKey, address ? first?.cue : null),
     first?.before,
     first && address ? el("p", { class: "small muted first-receive-guidance" }, first.guidance) : null,
     address ? first ? receiveAddress(address, { class: "receive-full-address", "data-receive-address": asset })

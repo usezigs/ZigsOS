@@ -182,6 +182,20 @@ try {
       await completeCopy(page, 11);
       assert.equal(await dialog.count(), 0, "A changed invitation invalidates an older pending copy");
 
+      await page.evaluate(async () => {
+        const { state } = await import("/app-state.js");
+        const { beginGuided } = await import("/app-guided-setup.js");
+        inviteCopyFixture.select(0);
+        state.seats[2] = { uid: "synthetic-second-device", name: "Example second device" };
+        beginGuided(state.gid, { ownership: "personal" });
+        inviteCopyFixture.draw();
+      });
+      await page.getByRole("heading", { name: "Connect your reserve device", exact: true }).waitFor();
+      assert.ok(await page.getByText("Connect your third device and keep it open until setup finishes.", { exact: false }).isVisible());
+      assert.ok(await showQr.isVisible());
+      assert.ok(await link.isVisible());
+      await capture("reserve-handoff");
+
       assert.deepEqual(errors, []);
       console.log(`Setup invitation clipboard scope, focus and basic copy verified in ${browserName} at ${width}px.`);
     } finally { await context.close(); }

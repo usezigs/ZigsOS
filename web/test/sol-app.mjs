@@ -158,7 +158,7 @@ const hashes = [1, 2, 3].map((i) => sha(solOf(gid, i).solSeed));
       assert.equal(track, undefined, "unknown holdings do not imply a measured allocation");
     }
     const usdc = asset(tree, "usdc");
-    assert.match(text(usdc), /Confidential USDC/);
+    assert.match(text(usdc), /Private USDC/);
     assert.match(text(usdc), /Not synced yet/,
       "missing shielded USDC data is not displayed as a zero balance");
     assert.match(text(usdc), /View only · transfers unavailable/);

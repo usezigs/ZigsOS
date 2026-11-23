@@ -23,7 +23,8 @@ const scripts = ["welcome-check.mjs", "local-devices-check.mjs", "security-text-
   "public-send-entry-check.mjs", "public-send-outcome-check.mjs", "public-send-list-check.mjs",
   "public-receive-entry-check.mjs",
   "transaction-privacy-check.mjs", "swap-tracking-check.mjs"];
-if (mode === "full") scripts.push("onboarding-intent-check.mjs",
+if (mode === "full") scripts.push("onboarding-intent-check.mjs", "onboarding-motion-check.mjs",
+  "onboarding-checkout-check.mjs",
   "first-deposit-check.mjs", "private-first-receive-check.mjs", "flow-audit.mjs");
 for (const script of scripts) {
   const child = spawn(process.execPath, [fileURLToPath(new URL(script, import.meta.url))], {

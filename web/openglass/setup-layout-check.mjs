@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { browserOutput, launchTestBrowser } from '../../solspike/harness/browser-test.mjs';
+import { browserName, browserOutput, launchTestBrowser } from '../../solspike/harness/browser-test.mjs';
 import { overviewFixture, settleOverview } from '../../solspike/harness/overview-redesign-fixture.mjs';
 process.chdir(fileURLToPath(new URL('../../', import.meta.url)));
 const output = browserOutput('finalui'), checks = [], errors = [];
@@ -12,13 +12,21 @@ const context = await browser.newContext({ viewport: { width: 1440, height: 900 
 await context.addInitScript(() => {
   globalThis.__setupCspViolations = [];
   document.addEventListener('securitypolicyviolation', event => {
-    globalThis.__setupCspViolations.push(event.violatedDirective);
+    const { violatedDirective, blockedURI, sourceFile, lineNumber, target } = event;
+    const source = sourceFile.split('/').at(-1);
+    const resource = blockedURI.split('/').at(-1);
+    globalThis.__setupCspViolations.push([violatedDirective, resource, source, lineNumber, target.nodeName].join(' '));
   });
 });
 const page = await context.newPage(); page.setDefaultTimeout(12000);
 page.on('pageerror', error => errors.push(error.message));
 const check = (pass, name) => { assert.ok(pass, name); checks.push(name); };
-const capture = name => page.screenshot({ path: resolve(output, name + '.png'), fullPage: true, animations: 'disabled' });
+// WebKit's screenshot runner injects an inline style even on the unchanged welcome page.
+const capture = async name => {
+  if (browserName !== 'webkit') await page.screenshot({
+    path: resolve(output, name + '.png'), fullPage: true, animations: 'disabled',
+  });
+};
 async function settle() { await settleOverview(page); await page.waitForTimeout(80); }
 async function fits(label, selector, vertical = true) {
   const result = await page.locator(selector).evaluate(node => {
@@ -42,21 +50,27 @@ async function plan() {
   });
   await page.getByRole('button', { name: 'New wallet', exact: true }).click();
   await fits('ownership', '.intent-window');
-  await page.getByRole('button', { name: 'Just me', exact: true }).click(); await settle();
+  await page.getByRole('button', { name: 'Just Me', exact: true }).click(); await settle();
   await fits('approval rule', '.guide-step:not([hidden])');
   await page.getByRole('button', { name: 'Use this arrangement', exact: true }).press('Enter');
   await page.getByRole('heading', { name: 'Get your devices ready', exact: true }).waitFor();
   await fits('preparation', '.guide-step:not([hidden])'); await capture('protection-desktop');
   await page.getByRole('button', { name: 'Back', exact: true }).press('Enter');
-  await page.getByRole('button', { name: 'Custom approval rule', exact: true }).click();
+  await page.getByRole('radio', { name: 'Custom configuration', exact: true }).check();
   await page.locator('#g-n').waitFor();
   check(await page.locator('input[name=g-network]').count() === 0, 'Regular wallet setup offers no network picker');
   check(await page.evaluate(async () => (await import('/app-state.js')).ui.net === 'mainnet'), 'Regular wallet setup uses Mainnet');
   await page.locator('#g-n').fill('2');
   await page.locator('#g-t-less').click();
   check(await page.locator('#g-t').inputValue() === '1', 'the approval counter allows one of two');
-  check((await page.locator('#margin-text').innerText()).includes('Any one device can spend all wallet funds'),
+  const warning = page.locator('#margin-text');
+  check((await warning.innerText()).includes('One device or its backup and passphrase can spend all funds.'),
     'one of two shows the spending warning');
+  check(await warning.evaluate(node => {
+    const text = document.createRange();
+    text.selectNodeContents(node);
+    return text.getClientRects().length === 1;
+  }), 'the single-approval warning fits on one desktop line');
   check(!await page.locator('#g-margin-ack').isVisible(), 'one approval has no extra confirmation');
   await capture('threshold-one-of-two-desktop');
   await page.locator('#g-n-less').click();
@@ -72,15 +86,8 @@ async function plan() {
   await page.locator('#g-t').fill('2');
   for (const n of [2, 3, 4, 5, 6, 7]) {
     await page.locator('#g-n').fill(String(n)); await settle();
-    const row = await page.locator('.guide-step:not([hidden]) .security-nodes').evaluate(node => {
-      const rects = [...node.children].map(n => n.getBoundingClientRect());
-      return { count: rects.length, oneRow: rects.every(r => Math.abs(r.top - rects[0].top) < 1),
-        fits: rects.every(r => r.right <= node.getBoundingClientRect().right + 1),
-        size: node.querySelector('.security-node-mark').getBoundingClientRect().width };
-    });
-    check(row.count === n && row.oneRow && row.fits, n + ' proposed devices stay in a single row');
-    if (n === 3) globalThis.threeSize = row.size;
-    if (n === 7) check(row.size < globalThis.threeSize, 'icons shrink as devices are added');
+    const marks = page.locator('.guide-step:not([hidden]) .intent-rule-preview .security-node');
+    check(await marks.count() === n, n + ' proposed devices appear in the configuration');
   }
   await capture('threshold-seven-desktop');
   for (const [width, height] of [[1440, 900], [1366, 768], [1280, 720], [1024, 768]]) {
@@ -88,22 +95,20 @@ async function plan() {
     for (const n of [2, 3, 4, 5, 6, 7]) for (const t of [...new Set([2, n])]) {
       await page.locator('#g-n').fill(String(n));
       await page.locator('#g-t').fill(String(t)); await settle();
-      const row = await page.locator('.guide-step:not([hidden]) .security-nodes').evaluate(node => {
+      const row = await page.locator('.guide-step:not([hidden]) .intent-rule-preview .security-nodes').evaluate(node => {
         const rects = [...node.children].map(n => n.getBoundingClientRect());
         return rects.length > 0 && rects.every(r => Math.abs(r.top - rects[0].top) < 1)
           && node.scrollWidth <= node.clientWidth + 1;
       });
       check(row, width + ': ' + t + ' of ' + n + ' devices stay side by side under the content policy');
       const label = width + ': ' + t + ' of ' + n;
-      await fits(label + ' custom rule', '.guide-step:not([hidden])', height >= 768);
-      if (height < 768) {
-        await page.getByRole('button', { name: 'Use this arrangement', exact: true }).scrollIntoViewIfNeeded();
-        await fits(label + ' reachable actions', '.guide-step:not([hidden]) .setup-plan-actions');
-      }
+      await fits(label + ' custom rule', '.guide-step:not([hidden])', false);
+      await page.getByRole('button', { name: 'Use this arrangement', exact: true }).scrollIntoViewIfNeeded();
+      await fits(label + ' reachable actions', '.guide-step:not([hidden]) .setup-plan-actions');
       if (n === 2 || n === 7 && t === 2) await capture('threshold-' + t + '-of-' + n + '-' + width);
     }
   }
-  await page.getByRole('button', { name: 'Return to preset rules', exact: true }).press('Enter');
+  await page.locator('[data-key="rule-3-2"]').check();
   await page.getByRole('button', { name: 'Use this arrangement', exact: true }).press('Enter');
   await page.getByRole('button', { name: 'Skip for now', exact: true }).click();
   await page.getByRole('button', { name: 'Continue without protection', exact: true }).click();
@@ -116,7 +121,9 @@ async function plan() {
     for (const width of [1440, 390, 320]) for (const theme of ['dark', 'light']) {
       await page.setViewportSize({ width, height: width < 900 ? 844 : 900 });
       await page.evaluate(t => { document.documentElement.dataset.theme = t; }, theme); await settle();
-      await fits('plan ' + step + ' ' + width + ' ' + theme, '.guide-step:not([hidden])', width >= 900);
+      const label = 'plan ' + step + ' ' + width + ' ' + theme;
+      await fits(label, '.guide-step:not([hidden])', width >= 900 && step !== 1);
+      if (width >= 900 && step === 1) await fits(label + ' actions', '.guide-step:not([hidden]) .setup-plan-actions');
       if (width === 390 && theme === 'light') await capture('plan-' + step + '-mobile');
     }
   }
@@ -131,9 +138,10 @@ async function plan() {
     await settle();
     check(await page.locator('#g-sol,#g-private').count() === 0,
       network + ': automatic private Solana has no opt-in control');
-    check((await page.locator('.setup-review-summary').innerText()).includes(
-      '+ private Solana on ' + (network === 'mainnet' ? 'mainnet' : 'devnet')),
-    network + ': review includes private Solana despite a stale draft opt-out');
+    const names = await page.locator('.setup-review-summary .intent-review-network').allTextContents();
+    check(names[0] === (network === 'mainnet' ? 'Zcash Mainnet' : 'Zcash Testnet')
+      && names[1] === (network === 'mainnet' ? 'Private Solana Mainnet' : 'Private Solana Devnet'),
+    network + ': review includes both networks despite a stale private Solana opt-out');
     check(await page.locator('.setup-review-information').evaluate(node => !node.open),
       network + ': supporting setup details are collapsed initially');
     await capture('review-' + network);
@@ -215,7 +223,7 @@ async function businessSkip() {
       (await import('/app-groups.js')).setDb({});
     });
     await businessPage.getByRole('button', { name: 'New wallet', exact: true }).click();
-    await businessPage.getByRole('button', { name: 'Just me', exact: true }).press('Enter');
+    await businessPage.getByRole('button', { name: 'Just Me', exact: true }).press('Enter');
     await businessPage.locator('input[name=wallet-plan][value=business]').check();
     await businessPage.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).press('Enter');
     await businessPage.getByRole('button', { name: 'Use this arrangement', exact: true }).press('Enter');
@@ -224,7 +232,7 @@ async function businessSkip() {
     await warning.waitFor();
     check((await warning.innerText()).includes('Business access'), 'Business setup explains its protection before the explicit confirmation');
     await businessPage.getByRole('button', { name: 'Continue without protection', exact: true }).press('Enter');
-    await businessPage.locator('#my-name').waitFor();
+    await businessPage.getByRole('heading', { name: 'Review your wallet', exact: true }).waitFor();
     const result = await businessPage.evaluate(async () => {
       const { ensureBusinessProfile, planState } = await import('/app-plan-state.js');
       const { browserBusinessVault, hasBrowserBusinessProfile } = await import('/business-store.js');
@@ -245,8 +253,9 @@ async function businessSkip() {
 try {
   await overviewFixture(context, page, { messaging: true });
   await plan(); await liveLayouts(); await businessSkip();
-  check(await page.evaluate(() => globalThis.__setupCspViolations.length === 0),
-    'setup has no blocked inline styles under the deployed content policy');
+  const violations = await page.evaluate(() => [...new Set(globalThis.__setupCspViolations)]);
+  check(violations.length === 0,
+    'setup has no content-policy violations' + (violations.length ? ': ' + violations.join(', ') : ''));
   check(errors.length === 0, 'no browser runtime errors: ' + errors.join(', '));
   console.log('Setup layout: ' + checks.length + ' checks passed. Evidence: ' + output);
 } finally {
