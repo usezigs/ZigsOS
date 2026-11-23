@@ -13,7 +13,7 @@ import { recoveryFileStatus } from "./security-dashboard-model.js";
 import { openBackup, openBackupCheck, restore, restoreProgressNote } from "./app-backups.js";
 import { focusAfter, render } from "./app-loop.js";
 
-export const RECOVERY_FILE_TIMING = "Encrypted files ask for their passphrase. A supported unencrypted file can start restoring as soon as you select it.";
+export const RECOVERY_FILE_TIMING = "Encrypted files ask for their passphrase so you can review the contents before restoring. A supported unencrypted file can start restoring as soon as you select it.";
 
 export function recoveryFilesWorkspace() {
   const go = tab => { ui.tab = tab; focusAfter("panel-" + tab, true); render(); };

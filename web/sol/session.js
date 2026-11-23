@@ -187,6 +187,7 @@ export async function syncSolana(c, busyText = "syncing") {
     if (!stillOpen(c, opened)) return;
     c.sync = {
       at: snap.at,
+      observed: true,
       balance: solText(r.balance),
       ...notesOf(r, syncCluster(c)),
       oldBalance: old.movable,

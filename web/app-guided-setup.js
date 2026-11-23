@@ -58,9 +58,10 @@ export const guidedEnabled = (gid = state.gid) => {
   const r = guidedRecord(gid);
   return !!r && !r.completed;
 };
-export function beginGuided(gid, { replay = false, solExpected = false } = {}) {
+export function beginGuided(gid, { replay = false, solExpected = false, ownership } = {}) {
   return change(gid, (r) => ({ ...r, paused: false, completed: false,
-    solExpected: r.solExpected || solExpected === true, review: replay ? 0 : r.review }));
+    solExpected: r.solExpected || solExpected === true, review: replay ? 0 : r.review,
+    ...(["personal", "shared"].includes(ownership) ? { ownership } : {}) }));
 }
 export const pauseGuided = (gid = state.gid) => change(gid, (r) => ({ ...r, paused: true }));
 export const resumeGuided = (gid = state.gid) => change(gid, (r) => ({ ...r, paused: false }));
@@ -198,7 +199,8 @@ export function guidedState() {
         reported: !local && b?.reported === true };
     }),
   });
-  return { ...facts, localSeats: mine, review: r?.review ?? null, paused: r?.paused === true,
+  return { ...facts, localSeats: mine, ownership: r?.ownership ?? null,
+    review: r?.review ?? null, paused: r?.paused === true,
     completed: r?.completed === true, storageIssue: issues.get(state.gid) || "",
     reportIssue: reportIssues.get(state.gid) || "" };
 }
@@ -282,11 +284,17 @@ export async function markBackupChecked(gid, seat, chain) {
  * while the requested Solana part still sets up: Overview shows that part and the Zcash Send and
  * Receive buttons work. Nothing here starts, stops or skips a Solana step.
  */
-export function completeGuided(gid = state.gid, { zcashOnly = false } = {}) {
+export function completeGuided(gid = state.gid, { zcashOnly = false, firstDeposit = false } = {}) {
   const f = guidedState();
   const open = f.protocolReady || (zcashOnly && f.zecReady && f.index >= 3 && !f.blocked);
   if (gid !== state.gid || !open) {
     throw new Error("Complete the remaining setup steps before opening Overview.");
   }
-  return change(gid, (r) => ({ ...r, completed: true, paused: false, review: null }));
+  return change(gid, (r) => ({ ...r, completed: true, paused: false, review: null,
+    ...(firstDeposit && r.firstDeposit === undefined ? { firstDeposit: true } : {}) }));
+}
+
+export function dismissFirstDeposit(gid = state.gid) {
+  if (gid !== state.gid || !guidedRecord(gid)?.firstDeposit) return;
+  return change(gid, (r) => ({ ...r, firstDeposit: false }));
 }

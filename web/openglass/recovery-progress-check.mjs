@@ -35,6 +35,7 @@ async function mount(theme) {
         ui.tab = "recovery-files";
         draw();
       },
+      checkSolana() { restoreWatch.get(watch).phase = "solana"; draw(); },
       finish() { restoreWatch.delete(watch); draw(); },
     };
   }, theme);
@@ -75,6 +76,9 @@ try {
       assert.equal(await note.count(), 0, "An unrelated wallet never inherits the pending restore notice");
       await page.evaluate(() => recoveryProgressFixture.show("target"));
       assert.match(await note.innerText(), /Checking device 2 against this wallet/);
+      await page.evaluate(() => recoveryProgressFixture.checkSolana());
+      assert.match(await note.innerText(), /Zcash matched for device 2. Checking the Solana part/,
+        "A combined file distinguishes the completed Zcash check from pending Solana");
       await page.evaluate(() => recoveryProgressFixture.finish());
       assert.equal(await note.count(), 0, "The notice clears when the existing restore check ends");
     }

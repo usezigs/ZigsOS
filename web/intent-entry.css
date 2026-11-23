@@ -1,0 +1,51 @@
+/* The primary action opens a new wallet. Returning paths share one quieter row. */
+.lobby-home .welcome-intro .welcome-start-actions {
+  display: grid;
+  align-items: stretch;
+  gap: 8px;
+  margin: 0;
+}
+.lobby-home .welcome-new .welcome-entry-paths { max-width: 26rem; }
+.zigs-openglass .lobby-home .home-hero .welcome-start-actions > .btn {
+  width: 100%;
+  min-height: 52px;
+  justify-content: space-between;
+  padding-inline: 20px;
+  border-radius: 12px;
+  font: 600 15px/22px var(--sans);
+}
+.welcome-existing-access {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.zigs-openglass .lobby-home .welcome .welcome-existing-access .btn {
+  flex: 1 0 max-content;
+  max-width: 100%;
+  min-height: 48px;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent !important;
+  box-shadow: none;
+  font: 500 14px/20px var(--sans);
+  color: var(--text);
+}
+.welcome-existing-access .btn > .openglass-backdrop-slot { display: none; }
+.lobby-home .welcome-existing-access .btn:hover { text-decoration: underline; text-underline-offset: 4px; }
+.lobby-home .welcome-new .welcome-entry-paths { gap: 4px; }
+.lobby-home .welcome-new .welcome-entry-meta { border-top: 1px solid var(--line); padding-top: 12px; }
+.lobby-home .welcome-new .welcome-restore-guidance { max-width: none; font-size: 12px; line-height: 18px; }
+.lobby-home .welcome-new .home-hero h1 {
+  font-size: clamp(42px, 5vw, 76px);
+  letter-spacing: -.04em;
+  line-height: 1.02;
+}
+.lobby-home .welcome-new .welcome-title-accent { font-weight: 400; }
+.lobby-home .welcome-entry-paths > .join { margin-top: 12px; }
+@media (max-width: 760px) {
+  .lobby-home .welcome-new .welcome-intro { gap: 18px; }
+  .lobby-home .welcome-new .welcome-summary { max-width: 39ch; }
+}

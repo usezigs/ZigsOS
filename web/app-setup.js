@@ -5,7 +5,7 @@ import { showBanner, state, ui } from "./app-state.js";
 import { linkView } from "./app-engine.js";
 import { mySeatSecrets, requireSetupProtection, sec, setupProtectionReady } from "./app-keystore.js";
 import {
-  allDone, allSeated, keysDiffer, localSeats, seatIds, seatMine, seatStage, STAGE_LABEL,
+  allDone, allSeated, isCreator, keysDiffer, localSeats, seatIds, seatMine, seatStage, STAGE_LABEL,
 } from "./app-seats.js";
 import { BROWSER_NOTE, inviteLink, senderNote } from "./app-links.js";
 import { signedMode } from "./app-filter.js";
@@ -13,7 +13,7 @@ import {
   act, avatar, copyBtn, el, guard, nameField, netBadge, qrBox,
   seatLabel, secretQr,
 } from "./app-dom.js";
-import { netName } from "./app-chain.js";
+import { addrHidden, netName } from "./app-chain.js";
 import {
   abortedText, confirmedBy, confirmSeats, confirmSeatsOf, groupVersion, holdsAllSeats,
   rejectedSeats, remoteAborts, safetyNo, SAVE_FAILED, saveFailed, stopSetup, takeSeat,
@@ -21,8 +21,9 @@ import {
 } from "./app-dkg.js";
 import { focusAfter, once, react, render } from "./app-loop.js";
 import { activityLog } from "./app-wallet.js";
+import { firstReceiveDestination, openFirstReceive } from "./app-send.js";
 import { deviceProtection, offOf } from "./app-shell.js";
-import { acceptPrivate, newWallet, privateDisclosure, privatePlanned, SOL_DISCLOSURE, sol,
+import { acceptPrivate, newWallet, plainOn, privateDisclosure, privatePlanned, SOL_DISCLOSURE, sol,
   solError, solLoad, solLoading, solOn, solPlanned, solServed, solSetup,
 } from "./app-sol.js";
 import { quickCode, SETUP_STAGES, setupStage } from "./setup-model.js";
@@ -32,7 +33,8 @@ import { beginGuided, completeGuided, guidedState, pauseGuided,
   retryGuidedReports, reviewGuided } from "./app-guided-setup.js";
 import { openGroup, retrySeatRead } from "./app-groups.js";
 import { outcomeSeal } from "./outcome-seal.js";
-import { openBackup, openBackupCheck } from "./app-backups.js";
+import { openBackup, openBackupCheck, restore } from "./app-backups.js";
+import { RECOVERY_FILE_TIMING } from "./app-recovery-files.js";
 import { icon, sculptedIcon } from "./app-icons.js";
 import { mainnetLocalDevicesChoice } from "./app-local-devices.js";
 import { mainnetLocalDevicesAllowed } from "./local-devices.js";
@@ -44,7 +46,7 @@ export const closeSetupQr = () => { setupQr = null; setupCopy = null; };
 function currentSetupInvite(invite) {
   if (invite.gid !== state.gid || invite.tab !== ui.tab || !state.g || ui.menu
     || !deviceRosterKnown() || state.sid || state.cid || state.contact != null
-    || ui.backup || ui.restore || ui.newChat) return false;
+    || ui.backup || ui.restore || ui.newChat || invite.seat && state.seats[invite.seat]) return false;
   const f = guidedState();
   return f.index === 1 && !f.blocked && (f.review === null || f.review === 1)
     && localSeats().length > 0 && invite.link === inviteLink(invite.gid)
@@ -75,25 +77,33 @@ export function setupQrDialog() {
   const invite = setupQr?.invite ?? setupCopy;
   if (!invite) return null;
   if (!currentSetupInvite(invite) || setupQr?.opening && !setupQr.opening()) {
+    if (setupQr && invite.gid === state.gid && invite.tab === ui.tab && invite.seat
+      && deviceRosterKnown() && state.seats[invite.seat]) {
+      focusAfter(allSeated() ? "wallet-entry-title" : "setup-connect-title", true);
+    }
     closeSetupQr(); return null;
   }
   if (!setupQr) return null;
   setupQr.opening = null;
-  const { link, copy, text } = invite;
+  const { link, copy, text, seat } = invite;
   return el("section", { class: "dialog setup-qr-dialog", role: "dialog", "aria-modal": "true",
     "aria-labelledby": "setup-qr-title", "aria-describedby": "setup-qr-warning" },
     el("div", { class: "card-head" }, el("h2", { id: "setup-qr-title" }, "Private setup invitation"),
       el("button", { class: "icon-btn", type: "button", "aria-label": "Close invitation QR code",
         "data-first-focus": copy ? null : "", onclick: () => { closeSetupQr(); render(); } }, icon("close"))),
-    el("p", { class: "small muted", id: "setup-qr-warning" },
-      "Scan on your intended device. This QR contains the private invitation: anyone with it can read wallet information and join an open device slot. Keep it out of photos and public screens."),
-    qrBox(link, "Private wallet invitation"),
+    el("p", { class: "small muted", id: "setup-qr-warning" }, copy
+      ? "Your browser could not copy automatically. Select the text below and send it only to the device or person you intend to join."
+      : "Scan with the camera on the device you’re adding, then open the invitation in its regular browser. Anyone with this QR can read wallet information, interrupt setup, or join an open slot. Keep it out of photos and public screens."),
+    copy ? null : qrBox(link, "Private wallet invitation", 240),
     copy ? el("label", { class: "field" },
       copy === "message" ? "Select and copy the private invite message" : "Select and copy the private link",
       el("textarea", { class: "input secret-link", rows: copy === "message" ? "5" : "2",
         readonly: true, "data-first-focus": "", onfocus: (ev) => ev.currentTarget.select(),
         onclick: (ev) => ev.currentTarget.select() }, text)) : null,
-    el("p", { class: "small muted" }, "Open the invitation in your device’s regular browser, then keep both devices connected."));
+    copy ? null : el("p", { class: "small muted setup-qr-wait", role: "status" }, seat
+      ? "Waiting for the next device to join. Leave this screen open while you set up the other device."
+      : "Keep this screen open. The setup roster updates after a device joins."),
+    copy ? null : el("p", { class: "small muted" }, "If scanning doesn’t work, close this window and choose Copy link."));
 }
 
 export const deviceRosterKnown = () => !state.seatReadIssue
@@ -124,40 +134,44 @@ const rosterStatus = () => state.seatReadIssue?.status === "failed"
 /** Compact presentation of the same seat/check facts used by the existing setup cards. */
 function setupDeviceStatus(f, phase = "connect", joining = false) {
   const mine = localSeats(), known = deviceRosterKnown();
+  const shared = f.ownership === "shared";
   const open = known ? seatIds().find((i) => !state.seats[i]) : undefined;
   const sharedBrowser = mine.length > 1;
   const confirmed = confirmedBy(safetyNo()), complete = f.protocolReady && !f.blocked;
   const waiting = f.blocked || complete ? [] : seatIds().filter((i) => phase === "verify"
     ? !confirmed.includes(i) : phase === "prepare" ? seatStage(i) < 5 : !state.seats[i]);
+  const roleName = (i) => shared ? "Participant " + i : "Device " + i;
+  const rowName = (i, here) => shared && here && !sharedBrowser ? "You" : roleName(i) + (here ? " · You" : "");
   return el("section", { class: "setup-wallet-status surface-quiet", "data-setup-phase": phase,
     "data-device-count": String(f.n) },
     el("div", { class: "setup-status-wallet" }, walletMark(state.g),
-      el("div", {}, el("span", { class: "label" }, "Shared wallet"),
-        el("h3", {}, state.g.name), el("p", { class: "small muted" },
+      el("div", {}, el("h3", {}, state.g.name), el("p", { class: "small muted" },
           "Any " + state.g.t + " of " + f.n + " devices · Zcash " + (state.g.network || "testnet")
             + (f.solWanted ? (state.g.network === "mainnet" ? " · Solana mainnet" : " · Solana Devnet") : "")))),
     !known || waiting.length ? el("p", { class: "setup-waiting-label small muted" },
       !known ? rosterStatus() : "Waiting for " + waiting.map((i) =>
-        "Device " + i + (state.seats[i]?.name ? " (" + state.seats[i].name + ")" : "")).join(", ")) : null,
-    el("ul", { class: "setup-device-list", "aria-label": "Participating devices" }, seatIds().map((i) => {
+        roleName(i) + (state.seats[i]?.name ? " (" + state.seats[i].name + ")" : "")).join(", ")) : null,
+    el("ul", { class: "setup-device-list", "aria-label": shared ? "Wallet participants" : "Participating devices" }, seatIds().map((i) => {
       const here = mine.includes(i), target = joining && i === open, seated = !!state.seats[i];
+      const stage = seatStage(i);
       const pending = !f.blocked && !complete && (target || here && (phase === "connect"
-        || phase === "verify" && !confirmed.includes(i) || phase === "prepare" && seatStage(i) < 5));
+        || phase === "verify" && !confirmed.includes(i) || phase === "prepare" && stage < 5));
       const status = !known ? state.seatReadIssue ? seated ? "Last read" : "Status unverified"
         : "Reading device details…"
-        : !seated ? target ? "This device · Not joined" : "Awaiting connection"
-        : phase === "verify" ? confirmed.includes(i) ? "Matching code confirmed" : "Awaiting code comparison"
-          : complete ? "Wallet checked" : STAGE_LABEL[seatStage(i)];
+        : !seated ? target ? "This device · Not joined" : "Waiting to join"
+        : phase === "verify" ? confirmed.includes(i) ? "Safety check complete" : "Awaiting code comparison"
+          : complete ? "Wallet checked" : stage === 5 ? "Zcash address checked"
+            : stage >= 3 ? "Preparing wallet" : "Joined";
       return el("li", { class: "setup-device-row" + (here || target ? " active-device" : "")
         + (pending ? " setup-device-pending" : ""),
       "data-device-seat": String(i), "data-device-role": i === 1 ? "initiator" : "joiner",
       "data-motion-watch": "setup-device:" + i, "data-motion-value": known ? seated ? "on" : "off" : "unknown" },
       el("span", { class: "setup-device-mark", "data-motion-mark": "", "aria-hidden": "true" },
-        sculptedIcon(i === 1 ? "laptop" : "phone")),
-      el("div", {}, el("strong", {}, "Device " + i + (here ? " · You" : "")),
+        icon(shared ? "people" : here ? "browser" : "devices")),
+      el("div", {}, el("strong", {}, rowName(i, here)),
         el("span", { class: "small muted setup-device-label" + (state.seats[i]?.name ? "" : " setup-device-label-generic"),
           title: state.seats[i]?.name || null }, state.seats[i]?.name
-          || (here && sharedBrowser ? "Signing share in this browser" : "Independent signing share"))),
+          || (here ? "This browser" : seated ? "Device joined" : "Open place"))),
       el("span", { class: "small setup-device-state" }, status));
     })),
     el("p", { class: "small muted" }, phase === "verify"
@@ -187,7 +201,10 @@ export function guidedSetupView(notices = []) {
   const current = localCheckNeeded ? { ...facts, index: 2, stage: "Verify" } : facts;
   const f = { ...current, review: current.review > current.index ? null : current.review };
   const at = f.review ?? f.index;
-  const reveal = f.complete && f.review === null
+  const noSlot = deviceRosterKnown() && !localSeats().length && seatIds().every((i) => !!state.seats[i]);
+  // Keep the dedicated setup experience and the reveal for existing wallet versions.
+  const separateReveal = mainnetSetup() || !!globalThis.zigsFileSetup || groupVersion() < 3;
+  const reveal = separateReveal && f.complete && f.review === null && !noSlot
     ? walletReveal(state.g, () => { focusAfter("setup-completion-title", true); render(); }) : null;
   const exit = () => {
     try { pauseGuided(); } catch (e) { showBanner("bad", e.message); }
@@ -200,14 +217,16 @@ export function guidedSetupView(notices = []) {
       el("button", { class: "btn ghost", type: "button", onclick: exit }, "Save and exit")),
     f.storageIssue ? el("div", { class: "callout bad", role: "alert" }, f.storageIssue) : null,
     deviceRosterReadNotice(), saveFailedCard(), reveal);
-  const body = f.review !== null && f.review < f.index ? guidedExplanation(at, f)
+  const body = noSlot ? guidedExistingDevice(f)
+    : f.review !== null && f.review < f.index ? guidedExplanation(at, f)
     : f.complete ? guidedReady(f)
     : at === 1 ? guidedConnect(f) : at === 2 ? guidedVerify(f)
       : at === 3 ? guidedPrepare(f) : at === 4 ? guidedBackups(f) : guidedExplanation(0, f);
   const sharedStatus = f.review === null && !f.complete && at >= 1 && at <= 4;
   const phase = ["plan", "connect", "verify", "prepare", "backup"][at];
   return el("div", { class: "page guided-setup", "data-key": "guided-setup",
-    "data-motion-watch": "setup", "data-motion-value": f.protocolReady ? "on" : "off" },
+    "data-motion-watch": "setup", "data-motion-value": f.protocolReady ? "on" : "off",
+    "data-enrollment-phase": f.complete ? "complete" : phase },
     ...notices,
     setupHeader(el, state.g, f.solWanted, exit),
     tutorialProgress(f.index, f.review, review),
@@ -254,19 +273,87 @@ function guidedExplanation(index, f) {
 function guidedConnect(f) {
   const known = deviceRosterKnown();
   const open = known ? seatIds().filter((i) => !state.seats[i]) : [];
-  const joining = !localSeats().length;
-  const reserve = f.n === 3 && state.g.t === 2 && open.length === 1;
-  const title = !known ? "Connect devices" : joining ? "Connect this device" : reserve ? "Connect your reserve device"
-    : f.seated === 1 ? "Connect your second device"
+  const mine = localSeats(), joining = !mine.length;
+  const joinedHere = mine.length > 0 && !mine.includes(1);
+  const shared = f.ownership === "shared", personal = f.ownership === "personal";
+  const reserve = personal && f.n === 3 && state.g.t === 2 && f.seated === 2 && open.length === 1;
+  const device = open[0];
+  const firstDevicePending = joining && device === 1 && isCreator();
+  if (!f.blocked && known && joining && device != null && !firstDevicePending && !mainnetSetup() && !globalThis.zigsFileSetup) {
+    return ui.join.preview === state.gid
+      ? el("div", { class: "guided-card setup-connect" }, joinCard(device, true, true))
+      : invitationPreview(device, f);
+  }
+  const title = !known ? "Connect devices" : firstDevicePending ? "Finish connecting your first device"
+    : joining ? "Connect this device" : reserve ? "Connect your reserve device"
+    : shared ? "Invite the other participants"
+    : joinedHere ? "This device has joined"
+    : f.seated === 1 ? personal ? "Connect your second device" : "Connect the next device"
     : open.length === 1 ? "Connect the remaining device" : "Connect the remaining devices";
   return el("section", { class: "guided-card setup-connect" },
-    el("h2", {}, title),
+    el("h2", { "data-key": "setup-connect-title", tabindex: "-1" }, title),
+    el("p", { class: "setup-phase-intro muted" }, !known
+      ? "Zigs is checking the existing devices before offering a place in this wallet."
+      : firstDevicePending ? "Your setup was saved. Connect this browser as the first device to continue."
+      : joining
+      ? "Give this device its own place in the wallet. Then compare the safety number together."
+      : shared ? "Each participant joins from their own device. Share this invitation privately with the people who will approve payments."
+        : reserve ? "Keep your third device separate from the first two. After setup, any two of the three can approve a payment."
+          : joinedHere ? "Keep Zigs open while the remaining devices join. Then compare the safety number together."
+            : "Use a separate phone or computer. Keep Zigs open on each device until the wallet checks finish."),
     !known && !state.seatReadIssue ? el("p", { class: "small muted" }, ROSTER_WAITING) : null,
-    open.length ? el("div", { class: "setup-action-column" },
-      joining ? joinCard(open[0], true) : inviteCard(open.length, true)) : null,
+    open.length && !f.blocked ? el("div", { class: "setup-action-column" },
+      joining ? joinCard(device, true) : inviteCard(open.length, true, personal ? device : null)) : null,
     demoDevices(open, known),
     f.solWanted && solError ? el("p", { class: "small muted", role: "status" },
       "Solana setup is waiting for service availability. Your Zcash progress is saved.") : null);
+}
+
+function invitationPreview(seat, f) {
+  const gid = state.gid, { name, n, t } = state.g;
+  const creatorDevice = state.seats[1]?.name;
+  const network = netName(state.g) === "mainnet"
+    ? "Zcash Mainnet" + (f.solWanted ? " · Solana Mainnet" : "")
+    : "Zcash Testnet" + (f.solWanted ? " · Solana Devnet" : "");
+  const facts = [
+    ["Network", network],
+    ["Payment approval", t === n ? "All " + n + " devices must approve" : "Any " + t + " of " + n + " devices can approve"],
+    creatorDevice ? ["Device that started setup", creatorDevice] : null,
+  ].filter(Boolean);
+  return el("section", { class: "guided-card setup-connect setup-invitation-preview",
+    "aria-labelledby": "setup-invitation-title" },
+  el("h2", { id: "setup-invitation-title", tabindex: "-1", "data-key": "setup-invitation-title" },
+    "You’re invited to join " + name),
+  el("dl", { class: "setup-invitation-facts" }, facts.map(([label, value]) =>
+    el("div", {}, el("dt", {}, label), el("dd", {}, value)))),
+  el("p", { class: "muted setup-invitation-role" },
+    "This device will hold signing access and can help approve payments. Continue on the device you intend to use. You’ll compare a safety number with the other devices."),
+  el("div", { class: "row-actions" }, el("button", { class: "btn primary", type: "button",
+    "data-key": "setup-review-invitation", onclick: () => {
+      if (state.gid !== gid || !deviceRosterKnown() || localSeats().length || state.seats[seat]) return;
+      ui.join.preview = gid;
+      focusAfter("setup-join-title", true); render();
+    } }, "Continue to device setup")));
+}
+
+function guidedExistingDevice(f) {
+  const input = el("input", { type: "file", hidden: true,
+    accept: ".zigsbackup,.json,application/json", onchange: (ev) => {
+      const file = ev.target.files[0]; ev.target.value = "";
+      if (file) restore(file);
+    } });
+  return el("section", { class: "guided-card setup-existing-device" },
+    el("h2", {}, "Every device slot is taken"),
+    el("p", { class: "setup-phase-intro muted" }, "This browser does not hold a signing share for this wallet. Continue on a device that already joined, or restore one of its saved recovery files here."),
+    el("p", { class: "small muted", id: "setup-existing-device-recovery" },
+      "A device recovery file restores the original signing access. " + RECOVERY_FILE_TIMING),
+    input,
+    el("div", { class: "row-actions" },
+      el("button", { class: "btn primary", type: "button", "data-key": "setup-recover-access",
+        "aria-describedby": "setup-existing-device-recovery", onclick: () => input.click() },
+        icon("restore"), "Recover access"),
+      f.protocolReady && !mainnetSetup() && !globalThis.zigsFileSetup
+        ? el("button", { class: "btn", type: "button", onclick: guideAct(finishSetupPresentation) }, "Open Overview") : null));
 }
 
 function guidedVerify(f) {
@@ -278,10 +365,11 @@ function guidedVerify(f) {
 function verificationWaiting() {
   const no = safetyNo();
   const local = confirmSeatsOf().filter((i) => sec(state.gid, i).confirmed !== no);
-  if (local.length) return "On this device, compare all 30 digits with the other devices. Then confirm below the number.";
+  if (local.length) return "This browser still needs you to compare and confirm the actual number on every device. "
+    + "A remote report cannot replace your confirmation here.";
   const waiting = seatIds().filter((i) => !confirmedBy(no).includes(i));
-  return waiting.length ? "Next, " + waiting.map(seatLabel).join(", ")
-    + (waiting.length === 1 ? " needs" : " need") + " to compare and confirm the safety number in Zigs."
+  return waiting.length ? "Waiting for " + waiting.map(seatLabel).join(", ")
+    + " to confirm. Every device must confirm before wallet preparation starts."
     : "Every device reported a matching number. Preparation continues automatically after the existing local checks.";
 }
 
@@ -305,7 +393,7 @@ function guidedPrepare(f) {
     ? "Solana setup is waiting for service availability. Your Zcash setup is saved."
     : f.solWanted && f.zecReady && !f.solReady ? "Zcash is checked. The same devices now prepare Solana automatically when the existing local consent and service checks allow it."
       : "Keep Zigs open on every device while they exchange encrypted setup messages and check the shared address.";
-  return el("section", { class: "card card-pad guided-card" },
+  return el("section", { class: "card card-pad guided-card setup-preparing" },
     el("h2", {}, "Prepare your wallet"), el("p", {}, solText),
     f.blocked ? null : el("p", { class: "small muted", role: "status" }, preparationWaiting(c, f)),
     linkLine(),
@@ -333,9 +421,9 @@ function guidedPrepare(f) {
 function continueWithZcash(f) {
   if (f.blocked || !f.zecReady || !f.solWanted || f.solReady) return null;
   return el("section", { class: "surface-quiet guided-zcash-only" },
-    el("h3", {}, "Use Zcash while Solana sets up"),
-    el("p", { class: "small muted" }, "Send and Receive for Zcash work now. Overview shows the Solana "
-      + "part while it sets up. " + BOTH_OPEN),
+    el("h3", {}, "Zcash is ready. Solana is still in setup."),
+    el("p", { class: "small muted" }, "You can open Overview and use the verified Zcash address. "
+      + "Wait for Solana’s own address check before sending SOL here. " + BOTH_OPEN),
     el("button", { class: "btn primary", type: "button", "data-key": "guided-zcash-only",
       onclick: guideAct(() => finishSetupPresentation(true)) }, "Continue with Zcash"));
 }
@@ -368,8 +456,9 @@ function guidedSolConsent(f) {
 }
 
 function guidedBackups(f) {
-  return el("section", { class: "card card-pad guided-card" },
-    el("h2", {}, "Recovery files are optional"),
+  return el("section", { class: "card card-pad guided-card setup-recovery-files" },
+    el("h2", {}, "Keep a way back in"),
+    el("p", { class: "setup-phase-intro muted" }, "Recovery files are optional. Save an encrypted copy of each device’s share to help prepare for a lost device."),
     recoveryExplanation(), recoveryProgress(f),
     el("div", { class: "guided-backup-list" }, f.backups.map(guidedBackupRow)),
     el("details", { class: "setup-context" }, el("summary", {}, "How recovery files work"),
@@ -445,29 +534,43 @@ function compactBackupRow(b, check = false) {
 }
 
 function finishSetupPresentation(zcashOnly = false) {
-  completeGuided(state.gid, { zcashOnly });
+  completeGuided(state.gid, { zcashOnly, firstDeposit: !globalThis.zigsFileSetup && !plainOn() });
   ui.tab = "overview";
 }
 
-function overviewAfterSetup(f) {
+function overviewAfterSetup(f, receiving = false) {
   if (mainnetSetup()) return el("button", { class: "btn primary", type: "button", disabled: !f.protocolReady,
     onclick: guideAct(() => { completeGuided(state.gid); openGroup(null); }) }, "Finish setup");
 
-  return el("div", { class: "row-actions" },
-    el("button", { class: "btn primary", type: "button", disabled: !f.protocolReady,
-      onclick: guideAct(finishSetupPresentation) }, "Open Overview"));
+  return el("button", { class: receiving ? "btn" : "btn primary", type: "button", disabled: !f.protocolReady,
+    onclick: guideAct(finishSetupPresentation) }, "Open Overview");
 }
 
 function guidedReady(f) {
   const local = f.backups.filter((b) => b.local);
+  const formationOnly = mainnetSetup() || !!globalThis.zigsFileSetup;
+  const finishing = setupNextSteps(f);
+  const localLabel = !local.length ? "No recovery file to check on this device."
+    : local.every((b) => b.zecChecked && (!b.solRequired || b.solChecked))
+      ? "All recovery files for this browser have been checked."
+      : local.every((b) => b.zecSaved && (!b.solRequired || b.solSaved))
+        ? "Recovery files saved on this browser. A file check is still optional."
+        : "Save a recovery file for each signing share kept on this browser.";
   return el("section", { class: "guided-card setup-completion", "data-device-count": String(f.n) },
-    el("h2", { class: "outcome-heading", "data-key": "setup-completion-title", tabindex: "-1" }, outcomeSeal("setup"),
-      el("span", {}, "Your wallet is prepared")),
+    el("header", { class: "setup-completion-heading" },
+      el("h2", { class: "outcome-heading", "data-key": "setup-completion-title", tabindex: "-1" }, outcomeSeal("setup"),
+        el("span", {}, formationOnly ? "Your wallet is prepared"
+          : checkedZcashDestination(f) ? "Your wallet is ready" : "Wallet checks complete")),
+      el("p", { class: "muted" }, f.localSeats.length === 1 && f.localSeats[0] > 1
+        ? "This device is ready. All " + f.n + " signing devices have completed the wallet checks."
+        : "All " + f.n + " signing devices have completed the wallet checks.")),
+    finishing,
     el("div", { class: "setup-two-columns" },
-      setupDeviceStatus(f, "complete"),
+      el("div", { class: "setup-confirmed-arrangement" }, setupDeviceStatus(f, "complete"), approvalPairs(f)),
       el("section", { class: "setup-action-column setup-completion-actions surface-quiet" },
         el("h3", {}, "Backup & recovery"),
-        el("p", { class: "small muted" }, "Optional · Keep encrypted files and passphrases apart. Recovery needs " + state.g.t + " usable independent shares. Without enough working devices or usable recovery files, funds can become inaccessible."),
+        el("p", { class: "small muted" }, localLabel + " Keep recovery files and passphrases apart. "
+          + "Each file restores one existing share."),
         el("div", { class: "compact-backup-list", "aria-label": "Backup shares on this browser" }, local.map((b) => compactBackupRow(b))),
         el("div", { class: "setup-completion-details" },
           el("details", { class: "optional-backup-check setup-completion-checks" },
@@ -478,7 +581,97 @@ function guidedReady(f) {
             recoveryExplanation(), recoveryProgress(f),
             el("div", { class: "guided-backup-list" }, f.backups.filter((b) => !b.local).map(guidedBackupRow)),
             reportIssueCard(f))),
-        overviewAfterSetup(f))));
+        formationOnly ? overviewAfterSetup(f) : null)));
+}
+
+function approvalPairs(f) {
+  if (f.n !== 3 || state.g.t !== 2) return null;
+  const label = (id) => "Device " + id + (state.seats[id]?.name ? " (" + state.seats[id].name + ")" : "");
+  return el("details", { class: "setup-approval-pairs" },
+    el("summary", {}, "Which devices can approve?"),
+    el("p", { class: "small muted" }, "Any of these pairs can approve a payment. One device can be unavailable."),
+    el("ul", {}, [[1, 2], [1, 3], [2, 3]].map(([a, b]) => el("li", {}, label(a) + " + " + label(b)))));
+}
+
+function checkedZcashDestination(f) {
+  if (!f.protocolReady || !f.localSeats.length || !deviceRosterKnown()) return null;
+  const destination = firstReceiveDestination("zec");
+  return destination.address ? { ...destination, gid: state.gid } : null;
+}
+
+function setupReceiveAddress(destination) {
+  const { address, network, gid } = destination;
+  const current = () => {
+    const fresh = checkedZcashDestination(guidedState());
+    return fresh?.gid === gid && fresh.address === address && fresh.network === network;
+  };
+  const value = el("code", { class: "setup-destination-value", tabindex: "0" }, address);
+  const selectAddress = () => {
+    if (!current() || !value.isConnected) return;
+    const range = document.createRange();
+    range.selectNodeContents(value);
+    const selection = document.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    value.focus();
+  };
+  return el("div", { class: "setup-destination" },
+    el("div", { class: "setup-destination-heading" },
+      el("div", {}, el("h3", {}, "Shielded Zcash address"), el("p", { class: "small muted" }, network)),
+      copyBtn(address, "Copy ZEC address", "btn sm", selectAddress, icon,
+        (button) => button.isConnected && current() ? () => current() : null)),
+    value);
+}
+
+/** These actions use the existing Receive, Overview and Security destinations. */
+function setupNextSteps(f) {
+  if (mainnetSetup() || globalThis.zigsFileSetup) return null;
+  const destination = checkedZcashDestination(f);
+  const solDestination = firstReceiveDestination("sol");
+  const privateSol = f.protocolReady && f.localSeats.length && deviceRosterKnown() && !addrHidden()
+    && solDestination.address ? solDestination : null;
+  const receiving = !!(privateSol || destination), gid = state.gid;
+  const open = (section) => guideAct(() => {
+    if (state.gid !== gid) return;
+    const fresh = guidedState();
+    if (!fresh.protocolReady || section === "receive" && !(checkedZcashDestination(fresh)
+      || privateSol && privateSol.address === firstReceiveDestination("sol").address && state.gid === gid
+        && !state.g.movedTo && !state.g.networkMoved && !addrHidden()
+        && fresh.localSeats.length && deviceRosterKnown())) return;
+    finishSetupPresentation();
+    if (section === "receive") {
+      if (plainOn()) { ui.receiveQr = null; ui.receive = true; }
+      else openFirstReceive();
+    } else { ui.tab = section; focusAfter("panel-" + section, true); }
+  });
+  const rule = state.g.t === f.n ? "Every device must approve each payment. Losing access to one blocks payments until access is restored."
+    : "Any " + state.g.t + " of " + f.n + " devices can approve. Payments can continue with that many available.";
+  return el("section", { class: "setup-next-steps", "aria-labelledby": "setup-review-approval" },
+    el("div", { class: "setup-completion-rule" }, el("h3", { id: "setup-review-approval" },
+      state.g.t + " of " + f.n + " approvals per payment"),
+      el("p", { class: "small muted" }, rule),
+      f.localSeats.length >= state.g.t ? el("p", { class: "callout warn small" },
+        "This browser holds enough signing shares to approve payments by itself.") : null,
+      el("p", { class: "small muted setup-replacement-note" },
+        "Changing signing devices later creates a replacement wallet. Moving Zcash needs approvals from the wallet that holds it. SOL and USDC require separate review.")),
+    privateSol ? el("div", { class: "setup-destination" },
+      el("div", { class: "setup-receive-assets", id: "setup-receive-network" },
+        el("h3", {}, "Private SOL · " + privateSol.network),
+        destination ? el("h3", {}, "Shielded ZEC · " + destination.network) : null),
+      el("p", { class: "small muted" }, destination
+        ? "Choose either asset for your first deposit."
+        : "Choose where you’re sending from to get the right receiving instructions."))
+      : destination ? setupReceiveAddress(destination)
+      : el("p", { class: "small muted", id: "setup-receive-unavailable" }, state.g.movedTo
+        ? "This wallet has been replaced. Use the replacement wallet’s checked Zcash address."
+        : "Receiving is available after this device verifies the wallet’s current address."),
+    el("div", { class: "row-actions" },
+      el("button", { class: "btn primary", type: "button", disabled: !receiving,
+        "aria-describedby": !receiving ? "setup-receive-unavailable" : privateSol ? "setup-receive-network" : null,
+        "data-key": "setup-add-assets", onclick: open("receive") }, icon("receive"), "Receive"),
+      el("button", { class: "btn", type: "button", disabled: !f.protocolReady,
+        "data-key": "setup-security", onclick: open("recovery") }, icon("security"), "Security & access"),
+      overviewAfterSetup(f, receiving)));
 }
 
 function reportIssueCard(f) {
@@ -565,11 +758,11 @@ function safetyCard(compact = false) {
   }
   const yes = confirmedBy(no).length, clash = numberClash(no, state.confirm, seatIds());
   const seated = mySeatSecrets(state.gid).length > 0;
-  return el("section", { class: "card card-pad hero-card" },
+  return el("section", { class: "card card-pad hero-card setup-verification-document" },
     el("div", { class: "card-head" }, el("h2", {}, "Check that your devices match"),
       el("span", { class: "badge " + (yes === n ? "ok" : "warn") }, yes + " of " + n + " confirmed")),
     compact ? null : securityExplanation("verify"),
-    el("p", { class: "small" }, "Compare the full safety number on each of your devices. "
+    el("p", { class: "small" }, "Compare the full safety number on every participating device. "
       + "If someone else holds a device, compare with them on a call or in person. "
       + "If every device shows the same number, only your devices joined this wallet."),
     compact ? null : walletDiagram("verify", { number: no, devices: seatIds().map(seatLabel) }),
@@ -600,7 +793,7 @@ const doneHere = (no) => {
   const done = mine.length > 0 && mine.every(([, s]) => s.confirmed === no);
   // The key of the It matches button: after the confirm, the focus stays here.
   return done ? el("p", { class: "small muted", tabindex: "-1", "data-key": "confirm-number" },
-    "Confirmed on this device.") : null;
+    "Confirmed on this device. Waiting for the other devices.") : null;
 };
 
 // The person confirms only after a tick for this number of this wallet: a new number or another
@@ -706,9 +899,8 @@ function acceptJoin() {
   acceptPrivate(state.gid);
 }
 
-function joinCard(seat, compact = false) {
+function joinCard(seat, compact = false, reviewed = false) {
   const off = offOf({ pending: state.pending, newSigner: true }, "why-take");
-  if (compact && off.note) off.note.className += " sr-only";
   const take = el("button", {
     class: "btn primary lg", type: "button", "data-key": "join-device-" + seat, ...off.attrs,
     onclick: act(() => {
@@ -719,10 +911,12 @@ function joinCard(seat, compact = false) {
       return takeSeat(seat);
     }),
   }, "Join as device " + seat);
-  return el("section", { class: "card card-pad hero-card" },
-    el("div", { style: "display:grid;gap:4px" }, el("h2", {}, "Join " + state.g.name),
+  return el("section", { class: "card card-pad hero-card setup-join-document" },
+    el("div", { style: "display:grid;gap:4px" },
+      el("h2", { tabindex: reviewed ? "-1" : null, "data-key": reviewed ? "setup-join-title" : null },
+        reviewed ? "Set up this device" : "Join " + state.g.name),
       compact ? null : securityExplanation("connect"),
-      compact ? el("p", { class: "small muted" }, "Protect this browser, then join as an independent device. After joining, keep Zigs open to compare the safety number and prepare the wallet.")
+      compact ? el("p", { class: "small muted" }, "Name this device and protect its local share. Keep this page open through safety-number comparison and wallet preparation.")
         : el("p", { class: "small muted" }, joinText()),
       el("p", { class: "small muted" }, compact ? "Use a regular browser. Chat-app browsers and private windows may delete your signing share." : OPEN_HERE),
       solPlanned() ? el("p", { class: "small muted" }, SOL_DISCLOSURE) : null),
@@ -732,7 +926,10 @@ function joinCard(seat, compact = false) {
     deviceProtection("join:" + state.gid,
       () => { focusAfter("join-device-" + seat, true); render(); }),
     compact ? null : el("p", { class: "small muted" }, "A passkey unlocks the encrypted wallet data in this browser. It is not another device and cannot restore a missing share. Recovery uses this device’s backup file and passphrase."),
-    el("div", { style: "display:grid;gap:6px;justify-items:start" }, take, off.note));
+    el("div", { style: "display:grid;gap:6px;justify-items:start" }, take, off.note,
+      reviewed ? el("button", { class: "btn ghost", type: "button", onclick: () => {
+        delete ui.join.preview; focusAfter("setup-invitation-title", true); render();
+      } }, "Back to invitation") : null));
 }
 
 // The message carries the link, so it is as secret as the link.
@@ -746,13 +943,14 @@ export const inviteMessage = (link) => "I made a shared wallet \"" + state.g.nam
     : netName(state.g) === "mainnet" ? "\nThis is a mainnet wallet, so every device must use the "
     + "web app for now." : "")
   + "\n\n1. Open this link on your phone or computer: " + link + "\n" + BROWSER_NOTE
-  + "\n2. Protect this browser with a passkey (recommended), or choose Skip for now. "
-  + "Then tap \"Join as device\".\n3. Keep the page open until the "
+  + "\n2. Protect this browser with a passkey (recommended), or choose Skip for now and confirm "
+  + "the warning. Then tap \"Join as device\".\n3. Keep the page open until the "
   + (solPlanned() || privatePlanned() ? "Zcash and the Solana parts are" : "wallet is") + " ready.\n\nThis link is a "
   + "secret. Do not post it in a public place. About Zigs: https://zigs.app";
 
-function inviteCard(openCount, guided = false) {
+function inviteCard(openCount, guided = false, personalSeat = null) {
   const gid = state.gid, link = inviteLink(gid), message = inviteMessage(link);
+  const shared = guided && guidedState().ownership === "shared";
   const scope = { gid, tab: ui.tab, link };
   const copy = (text, label, cls, kind) => copyBtn(text, label, cls, null, icon,
     guided ? (button) => prepareSetupCopy({ ...scope, copy: kind, text }, button) : null);
@@ -761,29 +959,44 @@ function inviteCard(openCount, guided = false) {
     onclick: () => navigator.share({ title: "Join " + state.g.name + " on Zigs", text: message })
       .catch(() => {}),
   }, "Share") : null;
-  const qr = guided ? el("button", { "data-glass": "button", class: "btn primary", type: "button", "data-key": "setup-show-qr",
-    onclick: () => openSetupQr(scope) }, icon("phone"), "Show QR code")
+  const canShowPhone = personalSeat != null && !mainnetSetup() && !globalThis.zigsFileSetup;
+  const qr = guided ? el("button", { "data-glass": "button", class: canShowPhone ? "btn primary" : "btn",
+    type: "button", "data-key": "setup-show-qr",
+    onclick: () => openSetupQr(canShowPhone ? { ...scope, seat: personalSeat } : scope) }, icon("phone"), "Show QR code")
     : secretQr(link, "wallet", true);
   return el("section", { class: "card card-pad hero-card" + (guided ? " guided-invitation" : "") },
     el("div", { class: "card-head" },
       el("h2", {}, guided ? "Private setup invitation" : openCount === 1 ? "Add the other device" : "Add the other devices"),
       el("span", { class: "badge plain" },
-        openCount === 1 ? "1 device to join" : openCount + " devices to join")),
+        openCount + (shared ? openCount === 1 ? " participant to join" : " participants to join"
+          : openCount === 1 ? " device to join" : " devices to join"))),
     guided ? null : securityExplanation("connect"),
-    guided ? el("p", { class: "small muted" }, "Show the QR code and scan it with the next device. If someone else has that device, send them the link privately. Keep the QR code and link private.") : null,
-    el(guided ? "details" : "div", { class: "setup-invitation-guidance" },
+    guided ? el("p", { class: "small muted" }, "Anyone with this invitation can read wallet information, stop setup, or join an open slot. "
+      + (shared ? "Send it only to your intended participants, each using their own device."
+        : "Share it privately.")) : null,
+    !guided ? invitationGuidance() : null,
+    guided ? null : qr,
+    canShowPhone ? el("div", { class: "setup-handoff-methods" },
+      el("section", { class: "setup-handoff-method" }, el("div", {},
+        el("h3", {}, "Connect a phone"), el("p", { class: "small muted" }, "Scan the QR with the camera on the phone you’re adding.")), qr),
+      el("section", { class: "setup-handoff-method" }, el("div", {},
+        el("h3", {}, "Connect another computer"), el("p", { class: "small muted" }, "Send the link privately and open it on the other computer.")),
+        copy(link, "Copy link", "btn", "link"))) : el("div", { class: "row-actions setup-invite-actions" },
+          copy(link, "Copy link", "btn primary", "link"),
+          copy(message, "Copy invite message", "btn", "message"), guided ? qr : null),
+    guided ? invitationGuidance() : null,
+    share ? el("div", { class: "row-actions" }, share) : null,
+    guided ? null : el("p", { class: "small muted" }, "Share only with your intended independent devices."));
+
+  function invitationGuidance() {
+    return el(guided ? "details" : "div", { class: "setup-invitation-guidance" },
       guided ? el("summary", {}, "Invitation privacy and browser guidance") : null,
       el("p", { class: "small muted" }, "Send this invite link through a private channel. Open it "
       + "on each device that joins. It holds the wallet secret. Anyone who has it can read the "
       + "wallet, write documents that can stop it, and join as one of the open devices. A backup "
       + "file of a device does not add a new device: it holds the same key share. "
-      + senderNote("each person who joins"))),
-    guided ? null : qr,
-    el("div", { class: "row-actions setup-invite-actions" },
-      guided ? qr : null, copy(link, "Copy link", guided ? "btn" : "btn primary", "link"),
-      copy(message, "Copy invite message", "btn ghost", "message")),
-    share ? el("div", { class: "row-actions" }, share) : null,
-    guided ? null : el("p", { class: "small muted" }, "Share only with your intended independent devices."));
+      + senderNote("each person who joins")));
+  }
 }
 
 // Counts for the three setup steps.

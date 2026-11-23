@@ -86,14 +86,14 @@ const dialog = () => drawn(() => createDialog());
 t.ui.create = true; t.ui.createStep = 2; t.ui.net = "mainnet";
 {
   const fields = { "g-n": { value: "3" }, "g-t": { value: "2" },
-    "g-name": { value: "Team" }, "my-name": { value: "Ana" } };
+    "g-name": { value: "Team" }, "my-name": { value: "Example device" } };
   const real = globalThis.document;
   globalThis.document = new Proxy(real, { get: (o, k) => k === "getElementById"
     ? id => fields[id] ?? real.getElementById(id) : real[k] });
   try { await dialog().on.submit(EV); } finally { globalThis.document = real; }
   assert.equal(t.ui.createStep, 3, "mainnet proceeds to review without an audit checkbox");
   const review = textOf(dialog());
-  assert.match(review, /Zcash mainnet/);
+  assert.match(review, /Zcash Mainnet/);
   assert.doesNotMatch(review, /unaudited|not audited|0\.5|staging test/i);
   assert.equal(byId(dialog(), "g-ack"), null);
   findAll(dialog(), n => n.attrs?.["aria-label"] === "Close")[0].on.click();
@@ -126,14 +126,22 @@ console.log("ok  a chat reads testnet and mainnet requests");
 // ── A device that joins a mainnet wallet ──
 {
   const pageTree = () => drawn(() => t.groupView());
-  // A testnet wallet shows no badge, no risk line and no tick on its join card.
+  const reviewInvitation = (network) => {
+    const preview = pageTree();
+    assert.match(textOf(preview), new RegExp("Zcash " + network));
+    assert.equal(button(preview, "Join as device 2"), null, "review the invitation before choosing a device");
+    assert.equal(ticks(preview).length, 0, "the network preview needs no acknowledgement");
+    button(preview, "Continue to device setup").on.click(EV);
+    return pageTree();
+  };
+  // A testnet wallet shows its network at preview, without a risk line or tick on its join card.
   await t.createGroup("Plain", 3, 2, null, "testnet");
   const plain = t.state.gid;
   await waitFor("seat 1", () => t.state.seats[1]);
   const held = t.secrets[plain + ":1"];
   delete t.secrets[plain + ":1"];
   try {
-    const page = pageTree();
+    const page = reviewInvitation("Testnet");
     assert.match(textOf(page), /Join as device 2/);
     assert.equal(ticks(page).length, 0, "a testnet wallet needs no tick to join");
     assert.doesNotMatch(textOf(page), /Real ZEC/);
@@ -146,7 +154,7 @@ console.log("ok  a chat reads testnet and mainnet requests");
   const kept = t.secrets[joined + ":1"];
   delete t.secrets[joined + ":1"];
   try {
-    const page = pageTree(), text = textOf(page);
+    const page = reviewInvitation("Mainnet"), text = textOf(page);
     assert.match(text, /Join as device 2/);
     assert.match(text, /Mainnet/, "the joining device sees the network");
     assert.doesNotMatch(text, /unaudited|not audited|beta|0\.5/i);
@@ -309,7 +317,7 @@ console.log("ok  the faucet is the Valar testnet faucet; mainnet has no trial ca
 
 // Metadata names the actual networks; visible navigation omits repeated release boilerplate.
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8").replace(/\s+/g, " ");
-assert.match(html, /Shared wallets for Zcash and Solana/);
+assert.match(html, /A wallet for private SOL and shielded Zcash/);
 assert.doesNotMatch(html, /Beta:|>Beta<|Not audited\./,
   "visible navigation omits repeated release warnings");
 assert.doesNotMatch(html, /plain Solana account[^.]*(private|hides|shielded)/);

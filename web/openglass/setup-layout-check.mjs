@@ -40,12 +40,16 @@ async function plan() {
     (await import('/app-groups.js')).setDb({});
     (await import('/app-keystore.js')).setSecrets({});
   });
-  await page.getByRole('button', { name: 'New wallet', exact: true }).click(); await settle();
-  await fits('protection', '.guide-step:not([hidden])'); await capture('protection-desktop');
-  await page.getByRole('button', { name: 'Skip for now', exact: true }).click();
+  await page.getByRole('button', { name: 'New wallet', exact: true }).click();
+  await fits('ownership', '.intent-window');
+  await page.getByRole('button', { name: 'Just me', exact: true }).click(); await settle();
+  await fits('approval rule', '.guide-step:not([hidden])');
+  await page.getByRole('button', { name: 'Use this arrangement', exact: true }).press('Enter');
+  await page.getByRole('heading', { name: 'Get your devices ready', exact: true }).waitFor();
+  await fits('preparation', '.guide-step:not([hidden])'); await capture('protection-desktop');
+  await page.getByRole('button', { name: 'Back', exact: true }).press('Enter');
+  await page.getByRole('button', { name: 'Custom approval rule', exact: true }).click();
   await page.locator('#g-n').waitFor();
-  check(await page.locator(".guide-step:not([hidden])").getByText(/Without a passkey, someone with access/).isVisible(), 'Skip shows the storage warning on the next step');
-  check(await page.locator('.guide-step:not([hidden]) [data-key^=protect-device]').count() === 0, 'Skip does not repeat the passkey request');
   check(await page.locator('input[name=g-network]').count() === 0, 'Regular wallet setup offers no network picker');
   check(await page.evaluate(async () => (await import('/app-state.js')).ui.net === 'mainnet'), 'Regular wallet setup uses Mainnet');
   await page.locator('#g-n').fill('2');
@@ -61,14 +65,9 @@ async function plan() {
     'one of one shows the single-device warning');
   await fits('one of one desktop', '.guide-step:not([hidden])');
   await capture('threshold-one-of-one-desktop');
-  await page.setViewportSize({ width: 390, height: 844 });
-  await settle();
+  await page.setViewportSize({ width: 390, height: 844 }); await settle();
   await fits('one of one mobile', '.guide-step:not([hidden])', false);
   await capture('threshold-one-of-one-mobile');
-  await page.getByRole('button', { name: 'Use this arrangement', exact: true }).press('Enter');
-  await page.locator('#g-name').waitFor();
-  check(await page.locator('#g-name').isVisible(), 'one of one continues directly to device details');
-  await page.getByRole('button', { name: 'Back', exact: true }).press('Enter');
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.locator('#g-t').fill('2');
   for (const n of [2, 3, 4, 5, 6, 7]) {
@@ -95,10 +94,19 @@ async function plan() {
           && node.scrollWidth <= node.clientWidth + 1;
       });
       check(row, width + ': ' + t + ' of ' + n + ' devices stay side by side under the content policy');
-      await fits(width + ': ' + t + ' of ' + n + ' complete threshold page', '.guide-step:not([hidden])');
+      const label = width + ': ' + t + ' of ' + n;
+      await fits(label + ' custom rule', '.guide-step:not([hidden])', height >= 768);
+      if (height < 768) {
+        await page.getByRole('button', { name: 'Use this arrangement', exact: true }).scrollIntoViewIfNeeded();
+        await fits(label + ' reachable actions', '.guide-step:not([hidden]) .setup-plan-actions');
+      }
       if (n === 2 || n === 7 && t === 2) await capture('threshold-' + t + '-of-' + n + '-' + width);
     }
   }
+  await page.getByRole('button', { name: 'Return to preset rules', exact: true }).press('Enter');
+  await page.getByRole('button', { name: 'Use this arrangement', exact: true }).press('Enter');
+  await page.getByRole('button', { name: 'Skip for now', exact: true }).click();
+  await page.getByRole('button', { name: 'Continue without protection', exact: true }).click();
   for (const step of [0, 1, 2, 3]) {
     await page.evaluate(async step => {
       const { ui } = await import('/app-state.js');
@@ -185,7 +193,13 @@ async function liveLayouts() {
     for (const [width, height] of [[1440, 900], [1366, 768]]) for (const theme of ['dark', 'light']) {
       await page.setViewportSize({ width, height });
       await page.evaluate(t => { document.documentElement.dataset.theme = t; }, theme); await settle();
-      await fits((complete ? 'backup' : 'expanded connection') + ' ' + n + ' ' + width, '.guided-setup');
+      const label = (complete ? 'verified arrangement' : 'expanded connection') + ' ' + n + ' ' + width;
+      await fits(label, '.guided-setup', false);
+      if (complete) {
+        const overview = page.getByRole('button', { name: 'Open Overview', exact: true });
+        await overview.scrollIntoViewIfNeeded();
+        await fits(label + ': actions remain reachable', '.setup-next-steps .row-actions');
+      }
     }
     await capture((complete ? 'backup-' : 'connect-') + n + '-desktop');
   }
@@ -201,12 +215,16 @@ async function businessSkip() {
       (await import('/app-groups.js')).setDb({});
     });
     await businessPage.getByRole('button', { name: 'New wallet', exact: true }).click();
+    await businessPage.getByRole('button', { name: 'Just me', exact: true }).press('Enter');
     await businessPage.locator('input[name=wallet-plan][value=business]').check();
     await businessPage.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).press('Enter');
+    await businessPage.getByRole('button', { name: 'Use this arrangement', exact: true }).press('Enter');
     await businessPage.getByRole('button', { name: 'Skip for now', exact: true }).click();
-    const warning = businessPage.locator('.guide-step:not([hidden]) .callout.warn');
+    const warning = businessPage.locator('[id="skip-protection-warning-create-first"]');
     await warning.waitFor();
-    check((await warning.innerText()).includes('Business access'), 'Business setup shows its own warning after one skip');
+    check((await warning.innerText()).includes('Business access'), 'Business setup explains its protection before the explicit confirmation');
+    await businessPage.getByRole('button', { name: 'Continue without protection', exact: true }).press('Enter');
+    await businessPage.locator('#my-name').waitFor();
     const result = await businessPage.evaluate(async () => {
       const { ensureBusinessProfile, planState } = await import('/app-plan-state.js');
       const { browserBusinessVault, hasBrowserBusinessProfile } = await import('/business-store.js');

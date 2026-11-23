@@ -21,6 +21,8 @@ async function noWallet(page, label) {
 
 async function protectionErrors() {
   let page = await fresh(true); await button(page, "Create wallet").click();
+  await button(page, "Just me").click();
+  await button(page, "Use this arrangement").press("Enter");
   check(await button(page, "Protect this browser").isDisabled(), "unsupported API is unavailable");
   await noWallet(page, "unsupported protection creates no wallet or share");
   await page.context().close();
@@ -32,6 +34,8 @@ async function protectionErrors() {
     hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: false,
     hasPrf: true } });
   await button(page, "Create wallet").click();
+  await button(page, "Just me").click();
+  await button(page, "Use this arrangement").press("Enter");
   await page.evaluate(() => {
     const original = navigator.credentials.create.bind(navigator.credentials);
     navigator.credentials.create = (options) => {
@@ -96,10 +100,18 @@ async function coldRestore(path) {
   await page.getByText(/This file is not a Zigs backup/).first().waitFor();
   await noWallet(page, "malformed backup imports no wallet or share");
   await page.locator("#restore").setInputFiles(path); await page.locator("#rs-pass").fill("wrong");
-  await button(page, "Restore backup").click();
+  await button(page, "Review file").click();
   await page.waitForFunction(() => globalThis.__ceremony.app.ui.restore?.busy === false);
   await noWallet(page, "wrong restore passphrase imports no share");
-  await page.locator("#rs-pass").fill(passphrase); await button(page, "Restore backup").click();
+  await page.locator("#rs-pass").fill(passphrase); await button(page, "Review file").click();
+  const review = page.getByRole("dialog", { name: "Review recovery file", exact: true });
+  await review.waitFor();
+  check(await review.getByText("Device 1", { exact: true }).isVisible()
+    && await review.getByText("2 of 2 approvals", { exact: true }).isVisible(),
+  "encrypted device review identifies the signer and approval rule before restore");
+  await noWallet(page, "opening the review imports no wallet or share");
+  await safeCeremonyCapture(page, resolve(output, "restore-review.png"));
+  await button(page, "Restore access").click();
   await page.waitForFunction(() => globalThis.__ceremony.seats.localSeats().length === 1
     && globalThis.__ceremony.dkg.seatCheck(1) === true, null, { timeout: 45000 });
   check(await page.evaluate(() => globalThis.__ceremony.app.state.g.t === 2
@@ -114,7 +126,7 @@ async function coldRestore(path) {
 
 try {
   await protectionErrors();
-  const page = await fresh(); await createCeremonyWallet(page, 2);
+  const page = await fresh(); await createCeremonyWallet(page, 2, false, { shared: true });
   await page.locator("details.testing summary").click(); await button(page, "Play device 2").click();
   await readyCeremonyOverview(page);
   await coldRestore(await exportAndCheck(page));

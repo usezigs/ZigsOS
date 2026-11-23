@@ -23,7 +23,7 @@ import {
 import { noteSessions, reactSession, toWatch } from "./app-payments.js";
 import { acct, personal } from "./app-account.js";
 import { newChatDialog } from "./app-thread.js";
-import { backupDialog, closeBackup, restoreDialog, settleRestore } from "./app-backups.js";
+import { backupDialog, closeBackup, discardRestore, restoreDialog, settleRestore } from "./app-backups.js";
 import {
   clearMessagingCostReview, closeMessagingCostReview, contactDialog,
   hasMessagingCostReview, messagingCostReviewDialog,
@@ -456,7 +456,7 @@ export function draw() {
   const pending = state.groups.reduce((n, g) => n + toApprove(g.id).length + solPending(g.id)
     + unreadIn(g.id), 0) + Object.keys(chats.list).reduce((n, cid) => n + unreadIn(cid), 0);
   const form = saveFormState(app);
-  if (lockedVault) { closeSetupQr(); closeNetworkPrivacy(); closeHowZigsWorks(); }
+  if (lockedVault) { discardRestore(); closeSetupQr(); closeNetworkPrivacy(); closeHowZigsWorks(); }
   const view = pageView(), top = lockedVault ? [] : layers();
   const siteNotice = siteRequestNotice();
   if (siteNotice) view.prepend(siteNotice);

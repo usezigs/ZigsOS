@@ -321,6 +321,14 @@ const made = await (async () => {
 }
 step("the choice on pins, writes the hint, then solAuto, and seat 1 never signs mainnet-plain");
 
+function continueInvitation() {
+  const preview = drawn(() => t.groupView());
+  assert.doesNotMatch(textOf(preview), /Join as device 2/, "the signing choice follows the invitation review");
+  const next = button(preview, "Continue to device setup");
+  assert.ok(next, "the invitation can continue to device setup");
+  next.on.click(EV);
+}
+
 // ── The join card of a wallet with the private hint: the text and the accept tick ──
 {
   await t.createGroup("Join", 3, 2, null, "mainnet");
@@ -332,6 +340,7 @@ step("the choice on pins, writes the hint, then solAuto, and seat 1 never signs 
   const kept = t.secrets[gid + ":1"];
   delete t.secrets[gid + ":1"];
   try {
+    continueInvitation();
     const page = () => drawn(() => t.groupView());
     const join = () => button(page(), "Join as device 2");
     assert.ok(join(), "the join card");
@@ -360,6 +369,7 @@ step("the choice on pins, writes the hint, then solAuto, and seat 1 never signs 
   const held = t.secrets[other + ":1"];
   delete t.secrets[other + ":1"];
   try {
+    continueInvitation();
     const page = drawn(() => t.groupView());
     assert.ok(button(page, "Join as device 2"), "the join card");
     assert.equal(byId(page, "j-private"), null, "no private tick without the hint");

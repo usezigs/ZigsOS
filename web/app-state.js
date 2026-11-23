@@ -60,12 +60,12 @@ export const ui = {
 // A create dialog opens at its first step, with no values kept from an earlier one. A network
 // for this entry point is reset when the dialog closes.
 export function resetCreate() {
-  ui.siteWalletOrigin = null;
+  ui.siteWalletOrigin = null; ui.intentEntry = null; ui.peopleChosen = false;
   ui.createStep = 0; ui.createDraft = globalThis.zigsFileSetup ? { n: 2, t: 2 } : null; ui.marginAck = false; ui.sol = undefined;
   ui.createError = null; ui.net = globalThis.zigsTorWallet?.network || "mainnet";
   ui.walletPlanKind = "individual"; ui.planTypeChosen = false; ui.planReviewDone = false;
 }
-export const openCreate = () => { resetCreate(); ui.create = true; };
+export const openCreate = () => { resetCreate(); ui.intentEntry = "ownership"; ui.create = true; };
 // The network choice of the account card does not outlive the card.
 export function resetPersonalPick() {
   Object.assign(ui.personal, { net: "testnet" });

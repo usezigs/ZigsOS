@@ -61,7 +61,13 @@ export async function fixedBirthday(page) {
 }
 
 export async function protectCeremonyPage(page) {
-  await installAuthenticator(page); await ceremonyButton(page, "Create wallet").click();
+  await ceremonyButton(page, "Create wallet").click();
+  await ceremonyButton(page, "Just me").click();
+  await ceremonyNext(page, "Use this arrangement");
+  await protectPreparedBrowser(page);
+}
+async function protectPreparedBrowser(page) {
+  await installAuthenticator(page);
   await ceremonyButton(page, "Protect this browser").click();
   await page.waitForFunction(() => globalThis.__ceremony.keys.passkeyProtected());
 }
@@ -71,31 +77,46 @@ export async function ceremonyNext(page, name) {
   await page.getByRole("dialog").getByRole("button", { name, exact: true }).click();
 }
 
-async function setRule(page,n) {
-  for (const [field, value] of [["#g-n", String(n)], ["#g-t", "2"]]) {
-    const input = page.locator(field);
-    if (await input.isEditable()) await input.fill(value);
-    else assert.equal(await input.inputValue(), value);
-  }
+async function setRule(page, n) {
+  await page.locator('[data-key="rule-' + n + '-2"]').check();
 }
 
 export async function createCeremonyWallet(page, n, protectedBrowser = false,
-  { network = "testnet" } = {}) {
-  if (protectedBrowser) {
-    await protectCeremonyPage(page); await ceremonyNext(page, "Continue to approval rule");
-  } else {
-    await ceremonyButton(page, "Create wallet").click();
-    await ceremonyButton(page, "Skip for now").click();
+  { network = "testnet", shared = false } = {}) {
+  const ownership = shared ? "Me and other people" : "Just me";
+  await ceremonyButton(page, "Create wallet").click();
+  await ceremonyButton(page, ownership).click();
+  const protection = ceremonyButton(page, "Protect this browser");
+  const arrangement = ceremonyButton(page, shared ? "Choose approval rule" : "Use this arrangement");
+  await protection.or(arrangement).first().waitFor();
+  const protectionFirst = await protection.isVisible();
+  const protect = async (next) => {
+    if (protectedBrowser) {
+      await protectPreparedBrowser(page);
+      await ceremonyNext(page, next);
+    } else {
+      await ceremonyButton(page, "Skip for now").click();
+      await ceremonyButton(page, "Continue without protection").click();
+    }
+  };
+  if (protectionFirst) await protect("Continue to approval rule");
+  if (shared) {
+    await page.locator("#shared-wallet-name").fill("Disposable QA wallet");
+    await page.locator("#people-count").selectOption(String(n));
+    await ceremonyNext(page, "Choose approval rule");
   }
   await setRule(page, n);
   if (n === 2) await page.locator("#g-margin-ack").check();
   await ceremonyNext(page, "Use this arrangement");
-  await page.locator("#g-name").fill("Disposable QA wallet");
+  if (!protectionFirst) await protect("Continue to wallet details");
+  if (!shared) await page.locator("#g-name").fill("Disposable QA wallet");
   await page.locator("#my-name").fill("QA device 1");
-  await page.evaluate(async (net) => { (await import("/app-state.js")).ui.net = net; }, network); await ceremonyNext(page, "Continue");
+  // Keep these local ceremonies on their assigned test network without changing the public UI.
+  await page.evaluate(async (net) => { (await import("/app-state.js")).ui.net = net; }, network);
+  await ceremonyNext(page, "Continue");
   assert.equal(await page.locator("#g-sol").count(), 0);
-  await ceremonyNext(page, "Create wallet");
-  await page.getByRole("heading", { name: "Connect your second device", exact: true }).waitFor();
+  await ceremonyNext(page, "Start wallet setup");
+  await page.getByRole("heading", { name: shared ? "Invite the other participants" : "Connect your second device", exact: true }).waitFor();
 }
 
 export async function readyCeremonyOverview(page) {
@@ -111,6 +132,6 @@ export async function readyCeremonyOverview(page) {
 
 export async function safeCeremonyCapture(page, path) {
   await page.screenshot({ path, fullPage: true,
-    mask: [page.locator(".safety,.qr,.secret-link,#bk-pass,#bk-again,#bc-pass,#rs-pass,"
+    mask: [page.locator(".safety,.qr,.secret-link,.setup-destination-value,#bk-pass,#bk-again,#bc-pass,#rs-pass,"
       + "input[type=password],input[type=file]")] });
 }

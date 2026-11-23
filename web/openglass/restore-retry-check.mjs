@@ -1,4 +1,4 @@
-// The wallet handles the file chooser and dialog. A synthetic worker always rejects.
+// The wallet handles the file chooser and review. A synthetic worker opens a disposable fixture.
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,7 +20,7 @@ const fileName = "Example recovery.zigsbackup";
 const opener = page.getByRole("button", { name: "Restore from a file", exact: true });
 const dialog = page.getByRole("dialog", { name: "Restore a backup", exact: true });
 const pass = dialog.locator("#rs-pass");
-const submit = dialog.getByRole("button", { name: "Restore backup", exact: true });
+const submit = dialog.getByRole("button", { name: baseline ? "Restore backup" : "Review file", exact: true });
 const reason = dialog.locator("#restore-error");
 const banner = page.locator("#banner");
 const isFocused = node => node.evaluate(element => element === document.activeElement);
@@ -35,10 +35,20 @@ async function mount(theme) {
     setZ({});
     globalThis.mockRestoreAttempts = 0;
     globalThis.Worker = class {
-      postMessage({ id, method }) {
+      postMessage({ id, method, args }) {
         if (method !== "backupOpen") throw new Error("Unexpected synthetic worker method");
         globalThis.mockRestoreAttempts++;
-        setTimeout(() => this.onmessage({ data: { id, ok: false, error: rejection } }), 200);
+        const ok = args[0] === "synthetic opened input";
+        const group = "ef".repeat(10), seat = 2;
+        const share = { identifier: "sample-id", verifying_share: "sample-verifying", signing_share: "sample-secret" };
+        const out = JSON.stringify({
+          kind: "zigs-device-backup", version: 1, group, seat,
+          zcash: { kind: "zigs-key-share", group, seat, groupName: "Example reserve", threshold: 2, of: 3,
+            wallet: { network: "testnet" }, secret: { keyPackage: share } },
+          solana: { kind: "zigs-sol-backup", group, seat, cluster: "devnet", keyPackage: share,
+            publicKeyPackage: {}, solSeed: "aa".repeat(32), groupKey: "bb".repeat(32) },
+        });
+        setTimeout(() => this.onmessage({ data: ok ? { id, ok, out } : { id, ok, error: rejection } }), 200);
       }
     };
     ui.tab = "recovery-files";
@@ -139,6 +149,32 @@ try {
     assert.equal(await pass.inputValue(), "");
     assert.equal(await pass.getAttribute("aria-describedby"), "restore-file-help restore-business-warning");
     assert.equal(await attempts(), 2, "Selecting an encrypted file does not open it");
+
+    await pass.fill("synthetic opened input");
+    await submit.click();
+    const review = page.getByRole("dialog", { name: "Review recovery file", exact: true });
+    await review.waitFor();
+    await settleOverview(page);
+    assert.ok(await isFocused(review.getByRole("heading", { name: "Review recovery file" })));
+    const copy = await review.innerText();
+    assert.match(copy, /Example reserve[\s\S]*Device 2[\s\S]*Zcash Testnet and Solana Devnet[\s\S]*2 of 3 approvals/);
+    assert.match(copy, /file is for a different wallet/);
+    assert.doesNotMatch(copy, /sample-secret|sample-verifying|synthetic opened input/);
+    await page.keyboard.press("Enter");
+    assert.ok(await review.isVisible(), "Enter on the review title does not start recovery");
+    assert.equal(await page.evaluate(async () => (await import("/app-backups.js")).restoreWatch.size), 0);
+    await capture("review", width);
+
+    const [replacement] = await Promise.all([page.waitForEvent("filechooser"),
+      review.getByRole("button", { name: "Choose another file", exact: true }).click()]);
+    await replacement.setFiles({ name: "Example next file.zigsbackup", mimeType: "application/json",
+      buffer: Buffer.from('{"kind":"zigs-backup"}') });
+    await dialog.waitFor();
+    await settleOverview(page);
+    assert.equal(await pass.inputValue(), "");
+    assert.ok(await isFocused(dialog.getByRole("heading", { name: "Restore a backup" })));
+    assert.equal(await page.getByRole("button", { name: "Restore access", exact: true }).count(), 0,
+      "Changing files discards the prior review");
   }
   assert.deepEqual(errors, []);
   console.log(baseline ? "Captured the original failed restore, keyboard repeat, and dismissible error."

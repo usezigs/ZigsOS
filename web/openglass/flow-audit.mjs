@@ -297,6 +297,7 @@ try {
         const { state, g, seats, secret, no, wallet } = globalThis.__glassAudit;
         const { setSecrets } = await import("/app-keystore.js");
         const record = (await import("/guided-setup-model.js")).emptyGuidedRecord();
+        if (mode === "reserve-connect") record.ownership = "personal";
         state.wallet = null; state.seats = ["connect", "join"].includes(mode) ? { 1: seats[1] } : seats;
         if (advanced) {
           g.n = advanced.n; g.t = advanced.t;

@@ -55,6 +55,18 @@
   font:500 13px/20px var(--sans); color:var(--text); background:var(--raised);
   border:1px solid var(--line-2); border-radius:6px; cursor:pointer; }
 .recovery-sheet .callout { line-height:1.7; }
+.restore-flow .recovery-dialog-heading > .icon-object { width:40px; height:40px; flex:none; }
+.restore-selected-file { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px 16px; }
+.restore-selected-file .recovery-file-name { margin:0; overflow-wrap:anywhere; }
+.restore-selected-file > .btn { min-height:44px; text-align:start; }
+.restore-review { display:grid; gap:12px; }
+.restore-review > p { margin:0; }
+.restore-review-details { padding:16px; background:var(--raised); border-radius:12px; }
+.restore-review-details dd { overflow-wrap:anywhere; }
+@media (max-width:620px) {
+  .restore-review-details { grid-template-columns:minmax(0, 5fr) minmax(0, 7fr); gap:8px 12px; padding:12px; }
+  .restore-review-details dd { margin:0; }
+}
 :is(.recovery-sheet,.recovery-sheet>.dialog-form)>.row-actions { gap:8px; }
 /* Supporting journeys share the rhythm; records carry the emphasis. */
 .recipient-card>.card-head { align-items:start; gap:12px; }

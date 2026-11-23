@@ -12,7 +12,7 @@ import { clearBadBanner, log, showBanner, state, ui } from "./app-state.js";
 import { isObj, J, S } from "./app-kit.js";
 import { engineOffThread, Z } from "./app-engine.js";
 import { curNet, validNet } from "./app-chain.js";
-import { acknowledgeUnprotectedSetup, canSkipPasskeyProtection, gkeys, mySeatSecrets, persist,
+import { acknowledgeUnprotectedSetup, canSkipPasskeyProtection, gkeys, lockedVault, mySeatSecrets, persist,
   putKey, putSec, sec, secrets, setupProtectionReady } from "./app-keystore.js";
 import { fitState } from "./app-seats.js";
 import { isChatId } from "./app-links.js";
@@ -24,14 +24,17 @@ import {
 } from "./app-account.js";
 import { focusAfter, once, react, render } from "./app-loop.js";
 import { solBackupPayload, solReady, solRestore } from "./app-sol.js";
-import { DEVICE_BACKUP_KIND, SOL_BACKUP_KIND, deviceBackup, readDeviceBackup, solBackupPart } from "./device-backup.js";
+import { DEVICE_BACKUP_KIND, SOL_BACKUP_KIND, deviceBackup, readDeviceBackup, solBackupPart, validSolBackup } from "./device-backup.js";
 import { heldApprovals } from "./app-payments.js";
 import { checkBackupPayload, checkSavedBackup, openSavedBackup } from "./backup-check.js";
 import { markBackupChecked, reportBackupSaved } from "./app-guided-setup.js";
 import { restoreBusinessAccess } from "./app-business-backup.js";
 import { BUSINESS_ACCESS_BACKUP_KIND } from "./business-store.js";
 import { errorFeedback } from "./error-feedback.js";
+import { validShape } from "./signed.js";
 
+// Decrypted data belongs to the active review only. Render only its summary.
+const restoreReviews = new WeakMap();
 
 // A backup file is the key share, sealed with a passphrase (PROTOCOL.md section 9). The engine
 // does the Argon2id and the cipher. The passphrase lives only in the dialog's input and in the
@@ -75,8 +78,14 @@ export function openBackup(i) {
 
 export function closeBackup() {
   if ((ui.backup || ui.restore || {}).busy) return;
-  ui.backup = null; ui.restore = null;
+  discardRestore();
+  ui.backup = null;
   render();
+}
+
+export function discardRestore() {
+  if (ui.restore) restoreReviews.delete(ui.restore);
+  ui.restore = null;
 }
 
 // Seals `plain`, opens the file again in memory to prove it holds the same text, and only then
@@ -365,7 +374,9 @@ function backupCheckDialog() {
 
 export function restoreDialog() {
   const r = ui.restore;
-  const businessWarning = canSkipPasskeyProtection();
+  const review = restoreReviews.get(r);
+  const businessWarning = (!review || review.payload.kind === BUSINESS_ACCESS_BACKUP_KIND)
+    && canSkipPasskeyProtection();
   const pass = el("input", {
     class: "input mono", id: "rs-pass", type: "password", autocomplete: "off",
     spellcheck: "false", autocapitalize: "off", disabled: r.busy, "data-key": "rs-pass",
@@ -374,22 +385,19 @@ export function restoreDialog() {
   });
   const submit = async (ev) => {
     ev.preventDefault();
-    if (r.busy || ui.restore !== r) return;
-    const p = pass.value;
+    if (review || restoreReviews.has(r) || r.busy || ui.restore !== r || lockedVault) return;
+    const phrase = pass.value;
     try {
-      if (!p) throw new Error("Enter the passphrase of this backup.");
+      if (!phrase) throw new Error("Enter the passphrase of this backup.");
       r.busy = true;
       r.error = "";
       pass.value = "";
       render();
-      const plain = await engineOffThread("backupOpen", p, r.text);
+      const plain = await engineOffThread("backupOpen", phrase, r.text);
+      if (ui.restore !== r || lockedVault) return;
       const payload = parseBackup(plain);
-      if (payload?.kind === BUSINESS_ACCESS_BACKUP_KIND && !setupProtectionReady()) {
-        acknowledgeUnprotectedSetup();
-      }
-      await applyBackup(payload, true);
-      ui.restore = null;
-      clearBadBanner();
+      restoreReviews.set(r, { payload, summary: recoverySummary(payload) });
+      focusAfter("restore-title", true);
     } catch (e) {
       const { message, detail } = errorFeedback(e);
       if (detail) log(detail);
@@ -403,53 +411,171 @@ export function restoreDialog() {
       react();
     }
   };
+  const confirm = async () => {
+    if (!review || r.busy || ui.restore !== r || restoreReviews.get(r) !== review || lockedVault) return;
+    r.busy = true;
+    r.error = "";
+    render();
+    try {
+      if (review.payload.kind === BUSINESS_ACCESS_BACKUP_KIND && !setupProtectionReady()) {
+        acknowledgeUnprotectedSetup();
+      }
+      await applyBackup(review.payload, true);
+      if (ui.restore === r) discardRestore();
+      clearBadBanner();
+    } catch (e) {
+      const { message, detail } = errorFeedback(e);
+      if (detail) log(detail);
+      if (ui.restore === r) {
+        r.error = message;
+        focusAfter("restore-error", true);
+      }
+    } finally {
+      r.busy = false;
+      render();
+      react();
+    }
+  };
+  const file = el("input", { type: "file", hidden: true, accept: ".zigsbackup,.json,application/json",
+    onchange: ev => {
+      const selected = ev.target.files?.[0];
+      ev.target.value = "";
+      if (selected && ui.restore === r && !r.busy) void chooseRecoveryFile(selected, r);
+    },
+  });
   return dialogForm({
-    class: "dialog recovery-sheet", role: "dialog", "aria-modal": "true", "aria-labelledby": "restore-title",
+    class: "dialog recovery-sheet restore-flow", role: "dialog", "aria-modal": "true", "aria-labelledby": "restore-title",
+    "data-restore-stage": review ? "review" : "unlock",
     onsubmit: submit,
   },
   el("div", { class: "card-head" },
     el("div", { class: "recovery-dialog-heading" }, sculptedIcon("key"),
-      el("h2", { id: "restore-title", tabindex: "-1", "data-key": "restore-title", "data-first-focus": "" }, "Restore a backup")),
+      el("h2", { id: "restore-title", tabindex: "-1", "data-key": "restore-title", "data-first-focus": "" },
+        review ? "Review recovery file" : "Restore a backup")),
     el("button", {
-      class: "icon-btn", type: "button", "aria-label": "Close", onclick: closeBackup,
+      class: "icon-btn", type: "button", "aria-label": "Close", disabled: r.busy, onclick: closeBackup,
     }, icon("close"))),
-  el("p", { class: "small" }, "Selected file: " + r.name),
-  el("p", { class: "small ux-flow-summary", id: "restore-file-help" },
-    "Restores the signing share, messaging account or Business access in this file. "
-      + "Check that it belongs to the wallet or account you want to recover. "
-      + "Restoring a share does not add another independent device."),
+  el("div", { class: "restore-selected-file" },
+    el("p", { class: "small recovery-file-name" }, "Selected file: " + r.name),
+    file, el("button", { class: "btn ghost sm", type: "button", disabled: r.busy,
+      "data-key": "restore-change-file", onclick: () => file.click() }, "Choose another file")),
+  review ? restoreReviewBody(review.summary) : [
+    el("p", { class: "small ux-flow-summary", id: "restore-file-help" },
+      "Unlock the file to check what it contains before you restore. Use the passphrase saved with this file."),
+    el("label", { class: "field" }, el("span", {}, "Passphrase"), pass),
+  ],
   businessWarning ? el("p", { class: "small muted", id: "restore-business-warning" },
     "If this file restores Business access, continuing saves that access on this browser without passkey protection.") : null,
-  el("label", { class: "field" }, el("span", {}, "Passphrase"), pass,
-    el("span", { class: "hint" }, "Use the passphrase you saved separately from this file.")),
-  r.error ? el("p", { class: "callout bad", id: "restore-error", role: "alert" }, r.error) : null,
+  r.error ? el("p", { class: "callout bad", id: "restore-error", "data-key": "restore-error",
+    role: "alert", tabindex: "-1" }, r.error) : null,
   el("div", { class: "dialog-actions" },
     el("button", {
       class: "btn", type: "button", disabled: r.busy, onclick: closeBackup,
     }, "Cancel"),
-    el("button", { class: "btn primary", type: "submit", disabled: r.busy || !Z },
-      r.busy ? "Opening backup…" : "Restore backup")));
+    review ? el("button", { class: "btn primary", type: "button", disabled: r.busy || !Z,
+      "aria-describedby": businessWarning ? "restore-business-warning" : null, onclick: confirm },
+      r.busy ? "Restoring…" : "Restore access")
+      : el("button", { class: "btn primary", type: "submit", disabled: r.busy || !Z },
+        r.busy ? "Opening backup…" : "Review file")));
 }
 
 function parseBackup(text) {
   try { return J(text); } catch { throw new Error(NOT_A_BACKUP); }
 }
 
+function recoveryNetwork(network) {
+  return network === "mainnet" ? "Mainnet" : network === "testnet" ? "Testnet" : null;
+}
+
+function recoverySummary(b) {
+  const combined = b?.kind === DEVICE_BACKUP_KIND ? readDeviceBackup(b) : null;
+  const zcash = combined?.zcash || (b?.kind === BACKUP_KIND ? b : null);
+  const solana = combined?.solana || (b?.kind === SOL_BACKUP_KIND ? b : null);
+  if (zcash) checkShape(zcash);
+  if (solana && !validSolBackup(solana)) throw new Error("This file is not a supported Zigs Solana backup.");
+  if (zcash || solana) {
+    const source = zcash || solana;
+    const walletName = typeof source.groupName === "string" ? source.groupName.trim().slice(0, 80) : "";
+    const network = recoveryNetwork(zcash?.wallet?.network);
+    const chains = [zcash && (network ? "Zcash " + network : "Zcash"), solana && solanaBackupNetwork(solana.cluster)]
+      .filter(Boolean).join(" and ");
+    const { threshold, of } = zcash || {};
+    const rule = validShape(of, threshold) ? threshold + " of " + of + (threshold === 1 ? " approval" : " approvals") : null;
+    return {
+      rows: [["Wallet name in file", walletName || "Name not saved"], ["Signing access", "Device " + source.seat],
+        ["Included networks", chains], ...(rule ? [["Approval rule in file", rule]] : [])],
+      explanation: "This file restores one existing device’s signing access. Zigs checks it against the original wallet, and the wallet’s current approval rule still applies.",
+      next: combined?.solana ? "Zcash is checked first. If Solana needs another attempt, you can reopen this file." : null,
+      differentWallet: !!state.gid && state.gid !== source.group,
+    };
+  }
+  if (b?.kind === PERSONAL_KIND) {
+    return { rows: [["Access to restore", "Messaging account"],
+      ["Network", recoveryNetwork(b.network) || "Network not recognized"]],
+    explanation: "This restores the messaging account saved in this file. Wallet signing devices are managed separately." };
+  }
+  if (b?.kind === BUSINESS_ACCESS_BACKUP_KIND) {
+    return { rows: [["Access to restore", "Business access"]],
+      explanation: "This restores the saved Business identity in this browser." };
+  }
+  throw new Error(NOT_A_BACKUP);
+}
+
+function restoreReviewBody(summary) {
+  return el("section", { class: "restore-review", "aria-label": "Recovery file details" },
+    el("dl", { class: "kv restore-review-details" }, summary.rows.flatMap(([label, value]) =>
+      [el("dt", {}, label), el("dd", {}, value)])),
+    summary.differentWallet ? el("p", { class: "callout warn" },
+      "This file is for a different wallet. Confirm only if you want to restore access to the wallet named here.") : null,
+    el("p", { class: "small" }, summary.explanation),
+    summary.next ? el("p", { class: "small muted" }, summary.next) : null);
+}
+
 // An encrypted file asks for its passphrase. A plain file of the current kind restores at once and
 // leaves the backup note up, so the person makes an encrypted file. A plain file of an older
 // version has another kind: checkShape refuses it.
 export async function restore(file) {
+  return chooseRecoveryFile(file);
+}
+
+let recoveryFileRead = 0;
+async function chooseRecoveryFile(file, previous = null) {
+  if (lockedVault || ui.restore?.busy) return;
+  const reading = ++recoveryFileRead;
+  const current = () => reading === recoveryFileRead && !lockedVault && (!previous || ui.restore === previous);
+  if (previous) {
+    restoreReviews.delete(previous);
+    previous.busy = true;
+    previous.error = "";
+    render();
+  }
   try {
     if (file.size > MAX_BACKUP_BYTES) throw new Error(NOT_A_BACKUP);
     const text = await file.text();
+    if (!current()) return;
     const b = parseBackup(text);
     if (b && b.kind === "zigs-backup") {
+      discardRestore();
       ui.restore = { text, name: file.name, busy: false };
+      if (previous) focusAfter("restore-title", true);
       render();
       return;
     }
+    // Keep the historical direct import at legacy file-picker entry points. The in-dialog
+    // replacement picker accepts encrypted files only, so it cannot bypass an active review.
+    if (previous) throw new Error("Choose an encrypted recovery file here. For a legacy unencrypted file, close this dialog and use the original file picker.");
     await applyBackup(b, false);
-  } catch (e) { showBanner("bad", e.message); }
+  } catch (e) {
+    if (!current()) return;
+    if (!previous) { showBanner("bad", e.message); return; }
+    previous.error = e.message;
+    focusAfter("restore-error", true);
+  } finally {
+    if (previous) {
+      previous.busy = false;
+      if (current()) render();
+    }
+  }
 }
 const BACKUP_SEAT_MAX = 7;
 const wellFormed = (b) => isObj(b) && b.kind === BACKUP_KIND && isObj(b.secret);
@@ -537,12 +663,13 @@ export async function applyBackup(b, encrypted) {
     late: lateFields(b.secret, held),
     solana: combined?.solana,
   });
-  announceRestore(where, encrypted);
+  announceRestore(where, encrypted, !!combined?.solana);
   openGroup(group);
 }
 
-function announceRestore(where, encrypted) {
-  const text = "Backup opened for " + where + ". Checking that this share matches the wallet. Keep the wallet open.";
+function announceRestore(where, encrypted, includesSolana) {
+  const text = "Backup opened for " + where + ". Checking that this share matches the wallet. Keep the wallet open."
+    + (includesSolana ? " This file also includes Solana access, which is checked after Zcash." : "");
   if (encrypted) showBanner("info", text);
   else showBanner("bad", text + " " + NOT_ENCRYPTED);
 }
@@ -551,18 +678,24 @@ function announceRestore(where, encrypted) {
 // This reads the existing fit checks; it cannot import keys or declare a restore successful.
 export function restoreProgressNote() {
   if (!state.gid) return null;
-  const pending = new Set([...restoreWatch.values()].filter((w) => w.gid === state.gid).map((w) => w.seat));
+  const active = [...restoreWatch.values()].filter(w => w.gid === state.gid);
+  const solana = new Set(active.filter(w => w.phase === "solana").map(w => w.seat));
+  const pending = new Set(active.filter(w => !solana.has(w.seat)).map(w => w.seat));
   const incomplete = mySeatSecrets(state.gid).filter(([seat, s]) => s.combinedRestorePending
     && !restoreWatch.has(skey(state.gid, seat))).map(([seat]) => seat);
   for (const [seat, secret] of mySeatSecrets(state.gid)) {
-    if (secret.restored && fitState(seat, secret) === null) pending.add(seat);
+    if (!solana.has(seat) && secret.restored && fitState(seat, secret) === null) pending.add(seat);
   }
   if (incomplete.length) return el("div", { class: "callout warn", role: "status", "data-restore-progress": "partial" },
     "Solana recovery is incomplete for device " + incomplete.join(", ")
       + ". Reopen the same combined recovery file to finish. The Zcash share has its own wallet checks.");
-  return pending.size ? el("div", { class: "callout", role: "status", "data-restore-progress": "checking" },
-    "Backup opened. Checking " + [...pending].map((i) => "device " + i).join(", ")
-      + " against this wallet. Keep it open while the wallet data loads. This is not a completed restore yet.") : null;
+  if (!pending.size && !solana.size) return null;
+  return el("div", { class: "callout", role: "status", "data-restore-progress": "checking" },
+    pending.size ? "Backup opened. Checking " + [...pending].map(i => "device " + i).join(", ")
+      + " against this wallet. " : null,
+    solana.size ? "Zcash matched for " + [...solana].map(i => "device " + i).join(", ")
+      + ". Checking the Solana part. " : null,
+    "Keep this wallet open while recovery is being checked.");
 }
 
 // Removes the seat secret that the restore made (undoPlan). Returns false when it leaves the seat

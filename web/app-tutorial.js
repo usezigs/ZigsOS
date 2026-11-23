@@ -250,7 +250,9 @@ export function setupArrangement(n, t, kind = "rule", labels = {}) {
 }
 
 /** Update only illustrations. Inputs, selection, draft storage and validation stay untouched. */
-export function updateSetupIllustrations(form, n, t, valid) {
+export function updateSetupIllustrations(form, n, t, valid, labels = {}) {
+  const name = form.querySelector("#g-name")?.value ?? labels.name;
+  const localLabel = form.querySelector("#my-name")?.value ?? labels.label;
   const explanation = form.querySelector("[data-threshold-explanation]");
   const rule = valid ? n + ":" + t : "invalid";
   if (explanation && explanation.getAttribute("data-rule") !== rule) {
@@ -270,8 +272,8 @@ export function updateSetupIllustrations(form, n, t, valid) {
     }
     const wallet = diagram.querySelector("[data-preview-wallet]");
     const device = diagram.querySelector("[data-preview-device]");
-    if (wallet) wallet.textContent = form.querySelector("#g-name").value || "Your shared wallet";
-    if (device) device.textContent = form.querySelector("#my-name").value || "This device";
+    if (wallet) wallet.textContent = name || "Your shared wallet";
+    if (device) device.textContent = localLabel || "This device";
   }
 }
 

@@ -14,10 +14,10 @@ import { effectiveWalletPlan } from "./app-plan-state.js";
 import { routeVisibilityPanel } from "./app-shared-wallet-tools.js";
 import { requestProposalId } from "./payment-request-model.js";
 import { DRAFT_MS, draftLive, draftOf, emptyForm, reviewFresh } from "./payment-model.js";
-import { addrHidden, curChain, curNet, netName } from "./app-chain.js";
+import { addrHidden, curChain, curNet, netName, validNet } from "./app-chain.js";
 import {
   act, addrGroups, copyBtn, dialogForm, el, groupName, memoRow, money, normalized, noteFor, onNetwork,
-  payeeOnNetwork, qrBox, setNote, transparentOnNetwork,
+  payeeOnNetwork, qrBox, receiveAddress, setNote, transparentOnNetwork,
 } from "./app-dom.js";
 import {
   feeEstimate, inspectOf, newSpend, prepareSpend, PRIORITY_FACTOR, proposeMoveNow, proposePrepared,
@@ -26,12 +26,14 @@ import {
 import { requestOf } from "./app-payreq.js";
 import { nameOf, recentNote, registry, resolveRecipient, zecName } from "./zns.js";
 import { focusAfter, render } from "./app-loop.js";
+import { guidedRecord } from "./app-guided-setup.js";
 import {
-  movedNote, plainStays, receiveWhat,
+  movedNote, openSolanaControl, plainStays, receiveWhat,
   SOL_STAYS,
 } from "./app-wallet.js";
 import {
-  plainOn, solOn, solReceiveInfo, solSendComposer,
+  canOpenPrivateAddSol, plainOn, privatePlanned, solMode, solOn, solPlanned,
+  solReceiveInfo, solSendComposer, solSetup,
 } from "./app-sol.js";
 import { recipientSelect } from "./app-recipients.js";
 import { securityExplanation } from "./app-tutorial.js";
@@ -46,6 +48,9 @@ const TOO_MANY = "A payment can have at most " + MAX_PAYEES + " recipients.";
 let receiveGeneration = 0;
 const receiveLayers = new WeakMap();
 let receiveQrTarget = null;
+let firstReceiveWallet = null;
+let firstReceiveAsset = null;
+let firstSolSource = null;
 const receiveScope = () => receiveGeneration + ":" + state.gid;
 
 // The title of a dialog, with the network of the open wallet under it. The name comes from the
@@ -62,8 +67,23 @@ const dialogTitle = (id, text, net = "Zcash " + curNet().label) =>
 export function closeReceive() {
   receiveGeneration++;
   receiveQrTarget = null;
+  firstReceiveWallet = null;
+  firstReceiveAsset = null;
+  firstSolSource = null;
   ui.receive = false;
   ui.receiveQr = null;
+}
+
+const firstReceiveScopeValid = () => !!state.gid && !state.g?.unreadable && validNet(state.g?.network)
+  && !state.g.movedTo && !state.g.networkMoved;
+
+/** Begin the private receiving experience for the currently open wallet. */
+export function openFirstReceive() {
+  if (lockedVault || !firstReceiveScopeValid()) return;
+  closeReceive();
+  firstReceiveWallet = state.gid;
+  ui.receive = true;
+  render();
 }
 
 // Receive uses the same dialog element for both the scrolling content and its sticky heading.
@@ -94,47 +114,196 @@ function revealReceiveQr(layer, asset) {
   else if (end > bottom) layer.scrollTop += end - bottom;
 }
 
-function shieldedReceiveDestination(asset) {
+function shieldedReceiveDestination(asset, first = false) {
   const moved = !!state.g?.movedTo;
-  if (asset === "zec") return { network: "Zcash " + curNet().label,
-    address: !moved && !addrHidden() ? state.wallet?.address : null };
-  const info = solReceiveInfo();
-  return { network: info?.network || "Solana", address: moved ? null : info?.address };
+  const available = !moved && (!first || firstReceiveScopeValid());
+  if (asset === "zec") {
+    const network = netName(state.g), destination = curNet();
+    const address = state.wallet?.address;
+    const matches = !first || (!state.wallet?.network || state.wallet.network === network)
+      && typeof address === "string" && address.startsWith(destination.prefix);
+    return { network: "Zcash " + destination.label,
+      address: available && matches && !addrHidden() ? address : null };
+  }
+  const info = first && plainOn() ? null : solReceiveInfo();
+  const mainnet = netName(state.g) === "mainnet";
+  const expectedCluster = mainnet ? "mainnet" : "devnet";
+  const expectedNetwork = mainnet ? "Solana Mainnet" : "Solana Devnet";
+  const matches = !first || info?.network === expectedNetwork && (!info.cluster || info.cluster === expectedCluster);
+  return { network: (first ? expectedNetwork : info?.network) || "Solana",
+    address: available && matches ? info?.address : null };
 }
+
+/** Verified destination for first receipt, scoped to the current wallet and network. */
+export const firstReceiveDestination = asset => shieldedReceiveDestination(asset, true);
 
 export function receiveDialog() {
   const hidden = addrHidden(), moved = !!state.g.movedTo;
+  const first = !!firstReceiveWallet && firstReceiveWallet === state.gid;
   const close = el("button", {
     class: "icon-btn", type: "button", "aria-label": "Close",
     "data-first-focus": "",
     onclick: () => { closeReceive(); render(); },
   }, icon("close"));
-  const title = el("div", { class: "receive-heading" }, el("h2", { id: "recv-title" }, "Receive"),
+  const title = el("div", { class: "receive-heading" }, el("h2", { id: "recv-title", "data-key": "recv-title", tabindex: "-1" }, first ? "Receive your first deposit" : "Receive"),
     el("p", { class: "receive-network-label", id: "recv-wallet" }, state.g.name || groupName(state.gid)));
   const layer = el("div", {
-    class: "dialog receive-dialog receive-unified", role: "dialog", "aria-modal": "true",
+    class: "dialog receive-dialog receive-unified" + (first ? " first-receive" : ""), role: "dialog", "aria-modal": "true",
     "aria-labelledby": "recv-title", "aria-describedby": "recv-wallet",
   }, el("div", { class: "card-head" }, title, close),
   hidden || moved ? receiveLead(hidden, moved) : null,
-  receiveAsset("zec", "Zcash shielded address", shieldedReceiveDestination("zec"),
-    moved ? "Use the replacement wallet’s Zcash address."
-      : "Your Zcash address is available after this device verifies the wallet."),
-  receiveAsset("sol", "Confidential SOL address", shieldedReceiveDestination("sol"),
-    moved ? "Confidential SOL does not move with Zcash."
-      : "No verified confidential SOL address is available for this wallet."),
-  el("p", { class: "small muted receive-compatible" },
-    "Use the matching network. The confidential SOL address requires a compatible wallet."));
+  first ? firstReceiveAssets(moved) : [
+    receiveAsset("zec", "Zcash shielded address", shieldedReceiveDestination("zec"),
+      moved ? "Use the replacement wallet’s Zcash address."
+        : "Your Zcash address is available after this device verifies the wallet."),
+    receiveAsset("sol", "Confidential SOL address", shieldedReceiveDestination("sol"),
+      moved ? "Confidential SOL does not move with Zcash."
+        : "No verified confidential SOL address is available for this wallet."),
+    el("p", { class: "small muted receive-compatible" },
+      "Use the matching network. The confidential SOL address requires a compatible wallet."),
+  ]);
   receiveLayers.set(layer, receiveScope());
   return layer;
 }
 
-function receiveAssetHeading(asset, label, network) {
+function firstReceiveAssets(moved) {
+  if (!firstReceiveScopeValid()) return moved ? null
+    : el("p", { class: "small muted", role: "status" }, "The addresses are unavailable while this wallet’s network cannot be verified.");
+  const zcash = shieldedReceiveDestination("zec", true);
+  const solana = shieldedReceiveDestination("sol", true);
+  const mode = solMode(), status = solSetup()?.status;
+  const expectsSolana = !plainOn() && (privatePlanned() || solPlanned() || guidedRecord()?.solExpected
+    || ["private", "accept", "unserved"].includes(mode));
+  const solNote = mode === "unserved" || ["unavailable", "stopped", "differs"].includes(status)
+    ? "Private Solana is unavailable here."
+    : "A shielded SOL address appears when Solana setup is complete and verified.";
+  const scope = receiveScope();
+  const change = (asset, focus) => () => {
+    if (!currentFirstReceive(scope)) return;
+    if (asset && !firstReceiveDestination(asset).address) return;
+    receiveGeneration++;
+    receiveQrTarget = null;
+    ui.receiveQr = null;
+    firstReceiveAsset = asset;
+    firstSolSource = null;
+    focusAfter(focus, true);
+    render();
+  };
+  const back = (asset) => el("button", { class: "btn ghost sm first-receive-back", type: "button",
+    onclick: change(null, solana.address && zcash.address ? "first-receive-asset-" + asset : "recv-title") },
+    icon("back"), "Back to asset choices");
+  const zec = (selected = false) => receiveAsset("zec", "Shielded ZEC", zcash,
+    "Your Zcash address is available after this device verifies the wallet and its network.", {
+      primary: true, titleKey: selected ? "first-zec-title" : null,
+      before: selected ? back("zec") : null,
+      guidance: "Send on this Zcash network. Shielded payments hide the recipient and amount on chain.",
+    });
+  const sol = (selected = false) => solana.address ? firstSolReceive(solana, selected ? back("sol") : null)
+    : receiveAsset("sol", "Private SOL", solana, solNote, {
+      primary: false, before: selected ? back("sol") : null,
+    });
+
+  if (firstReceiveAsset === "sol") return sol(true);
+  if (firstReceiveAsset === "zec") return zec(true);
+  if (solana.address && zcash.address) {
+    return el("section", { class: "receive-asset first-receive-asset-choice", "aria-labelledby": "first-receive-asset-title" },
+      el("h3", { id: "first-receive-asset-title" }, "Choose an asset"),
+      el("div", { class: "first-receive-sources" },
+        firstReceiveOption("first-receive-asset-sol", "Receive private SOL", solana.network,
+          "sol", change("sol", SOL_SOURCE_TITLE)),
+        firstReceiveOption("first-receive-asset-zec", "Receive shielded ZEC", zcash.network,
+          "zec", change("zec", "first-zec-title"))),
+      confidentialOnramp());
+  }
+  if (solana.address) return sol();
+  const pendingSol = expectsSolana ? sol() : null;
+  return zcash.address ? [zec(), pendingSol] : [pendingSol, zec()];
+}
+
+const SOL_SOURCE_TITLE = "first-sol-source-title";
+
+function currentFirstReceive(scope) {
+  return !lockedVault && ui.receive && firstReceiveWallet === state.gid
+    && firstReceiveScopeValid() && receiveScope() === scope;
+}
+
+function sameFirstSolAddress(scope, { address, network }) {
+  if (!currentFirstReceive(scope)) return false;
+  const current = firstReceiveDestination("sol");
+  return current.address === address && current.network === network;
+}
+
+function firstReceiveOption(key, label, detail, mark, choose) {
+  return el("button", { class: "first-receive-source", type: "button", "data-key": key,
+    "aria-labelledby": key + "-label", "aria-describedby": key + "-detail", onclick: choose },
+    icon(mark),
+    el("span", {}, el("strong", { id: key + "-label" }, label),
+      el("span", { id: key + "-detail", class: "small muted" }, detail)),
+    icon("chevronRight"));
+}
+
+function confidentialOnramp() {
+  return el("div", { class: "first-receive-onramp" },
+    el("div", {}, el("strong", {}, "Confidential onramp"), el("p", { class: "small muted" }, "Powered by Crossmint")),
+    el("span", { class: "small first-receive-upcoming" }, "Coming soon"));
+}
+
+function firstSolReceive(destination, assetBack) {
+  const scope = receiveScope();
+  const choose = (source, focus = SOL_SOURCE_TITLE) => () => {
+    if (!sameFirstSolAddress(scope, destination)) return;
+    receiveGeneration++;
+    receiveQrTarget = null;
+    ui.receiveQr = null;
+    firstSolSource = source;
+    focusAfter(focus, true);
+    render();
+  };
+  const back = (from) => el("button", { class: "btn ghost sm first-receive-back", type: "button",
+    onclick: choose(null, "first-sol-source-" + from) }, icon("back"), "Back to funding options");
+
+  if (firstSolSource === "private") return receiveAsset("sol", "Private SOL address", destination, null, {
+    primary: true, titleKey: SOL_SOURCE_TITLE, copyLabel: "Copy private SOL address",
+    before: back("private"),
+    guidance: "Send from a wallet that supports shielded SOL on this network. This is not a standard Solana account address. The amount of a private payment stays hidden on chain. The recipient’s owner key is public.",
+  });
+  if (firstSolSource === "regular") {
+    const available = canOpenPrivateAddSol();
+    return el("section", { class: "receive-asset", "aria-labelledby": "receive-sol-title" },
+      receiveAssetHeading("sol", "Add SOL from a regular wallet", destination.network, SOL_SOURCE_TITLE),
+      back("regular"),
+      el("p", { class: "small muted first-receive-guidance" },
+        "Add SOL moves SOL from this device’s fee address into your shielded balance. If your SOL is in another wallet, find your fee address under Solana settings → Transaction fee accounts and fund the device shown in Add SOL. The source address and deposit amount are visible on Solana."),
+      available ? el("div", { class: "receive-asset-actions" }, el("button", { class: "btn primary",
+        type: "button", "data-key": "first-receive-add-sol", onclick: () => {
+          if (!sameFirstSolAddress(scope, destination) || !canOpenPrivateAddSol()) return;
+          closeReceive();
+          openSolanaControl("sol-add-amount");
+        } }, "Open Add SOL"))
+        : el("p", { class: "callout first-receive-unavailable", role: "status" },
+          "Add SOL is unavailable here. It needs a verified fee address on a signing device that can make Solana deposits."));
+  }
+
+  return el("section", { class: "receive-asset", "aria-labelledby": "receive-sol-title" },
+    receiveAssetHeading("sol", "Private SOL", destination.network, SOL_SOURCE_TITLE),
+    assetBack,
+    el("p", { class: "first-receive-source-question" }, "Where is your SOL now?"),
+    el("div", { class: "first-receive-sources" },
+      firstReceiveOption("first-sol-source-private", "From a private wallet",
+        "Receive from a compatible shielded wallet.", "lock", choose("private")),
+      firstReceiveOption("first-sol-source-regular", "From a regular Solana wallet",
+        "Move SOL into your private balance with Add SOL.", "wallet", choose("regular"))),
+    confidentialOnramp());
+}
+
+function receiveAssetHeading(asset, label, network, titleKey = null) {
   return el("div", { class: "receive-asset-heading" }, el("span", { class: "coin-mark" }, icon(asset)),
-    el("div", {}, el("h3", { id: "receive-" + asset + "-title" }, label),
+    el("div", {}, el("h3", { id: "receive-" + asset + "-title", "data-key": titleKey,
+      tabindex: titleKey ? "-1" : null }, label),
       el("p", { class: "small muted" }, network)));
 }
 
-function receiveAsset(asset, label, { network, address }, unavailable) {
+function receiveAsset(asset, label, { network, address }, unavailable, first = null) {
   const shown = !!address && ui.receiveQr === asset;
   const toggleKey = "receive-qr-" + asset, scope = receiveScope();
   const toggle = () => {
@@ -142,15 +311,18 @@ function receiveAsset(asset, label, { network, address }, unavailable) {
     receiveQrTarget = { scope, asset };
     focusAfter(toggleKey, true); render();
   };
-  const controls = address ? receiveCopyControls(asset, network, address) : null;
+  const controls = address ? receiveCopyControls(asset, network, address, first) : null;
   return el("section", { class: "receive-asset", "aria-labelledby": "receive-" + asset + "-title" },
-    receiveAssetHeading(asset, label, network),
-    address ? el("code", { class: "receive-full-address", "data-receive-address": asset }, address)
+    receiveAssetHeading(asset, label, network, first?.titleKey),
+    first?.before,
+    first && address ? el("p", { class: "small muted first-receive-guidance" }, first.guidance) : null,
+    address ? first ? receiveAddress(address, { class: "receive-full-address", "data-receive-address": asset })
+      : el("code", { class: "receive-full-address", "data-receive-address": asset }, address)
       : el("p", { class: "small muted receive-missing", role: "status" }, unavailable),
     controls?.manual,
     el("div", { class: "receive-asset-actions", "data-receive-copy-actions": controls ? asset : null },
       controls?.copy,
-      el("button", { class: "btn", type: "button", disabled: !address,
+      first && !address ? null : el("button", { class: "btn", type: "button", disabled: !address,
         "data-key": toggleKey, "aria-expanded": String(shown),
         "aria-controls": "receive-code-" + asset, onclick: toggle },
       (shown ? "Hide " : "Show ") + asset.toUpperCase() + " QR code")),
@@ -164,14 +336,17 @@ export function focusReceiveCopy(layer, asset) {
   (copy || layer.querySelector("[data-first-focus]"))?.focus();
 }
 
-function receiveCopyControls(asset, network, address) {
+function receiveCopyControls(asset, network, address, first) {
   const gid = state.gid, generation = receiveGeneration;
   const key = ["receive-copy", asset, gid, generation, network, address].join(":");
   const ticker = asset.toUpperCase();
-  const copy = copyBtn(address, "Copy " + ticker + " address", "btn ghost sm", () => {
-    if (lockedVault || !ui.receive || state.gid !== gid || receiveGeneration !== generation) return;
-    const destination = shieldedReceiveDestination(asset);
-    if (destination.address !== address || destination.network !== network) return;
+  const active = () => {
+    if (lockedVault || !ui.receive || state.gid !== gid || receiveGeneration !== generation) return false;
+    const destination = shieldedReceiveDestination(asset, !!first);
+    return destination.address === address && destination.network === network;
+  };
+  const copy = copyBtn(address, first?.copyLabel || "Copy " + ticker + " address", first?.primary ? "btn primary" : "btn ghost sm", () => {
+    if (!active()) return;
     const current = document.querySelector(`.receive-unified [data-receive-copy="${asset}"]`);
     const field = current?.querySelector("textarea");
     // A failed clipboard write can finish after a redraw. Select only the same address.
@@ -179,7 +354,7 @@ function receiveCopyControls(asset, network, address) {
     current.open = true;
     field.focus();
     field.select();
-  });
+  }, icon, first ? button => button.isConnected && active() ? active : null : null);
   const label = "Full " + ticker + " address";
   const manual = el("details", { class: "receive-manual-copy", "data-receive-copy": asset,
     "data-disclosure-key": key },

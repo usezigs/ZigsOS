@@ -84,7 +84,7 @@ TESTS=(device-backup wallet-upgrade private-wallet file-setup tor-transport
   messaging-presentation messaging-cost-review messaging-account-view premium-motion
   homepage-motion local-devices
   outcome-seal passkey-setup optional-passkey guided-create wallet-description
-  backup-check guided-setup
+  backup-check guided-setup first-deposit
   recipients swap swap-recovery swapflow near-confidential hackathon-swap sol-swap-proposal
   chat signed app
   requests account personal payees

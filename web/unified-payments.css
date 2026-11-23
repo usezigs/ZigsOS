@@ -159,3 +159,39 @@
 @media(forced-colors:active) {
   #app:has(>.wallet-page>#panel-solana)>.wallet-context-header { background:Canvas !important; }
 }
+
+/* First receipt keeps the network and privacy terms alongside the address action. */
+.receive-unified.first-receive .receive-asset { gap:12px; }
+.first-receive .receive-asset-heading h3 { font-size:17px; font-weight:650; }
+.first-receive .first-receive-guidance { margin:0; max-width:62ch; line-height:1.6; }
+.first-receive .receive-asset-actions { justify-content:flex-start; gap:8px; }
+.first-receive .receive-asset-actions:empty { display:none; }
+.first-receive .receive-address { border-bottom:1px solid var(--line); }
+.first-receive .receive-address>summary { padding:8px 0; }
+.first-receive :is(.receive-address>summary,.first-receive-source):focus-visible {
+  outline:2px solid var(--focus); outline-offset:2px;
+}
+.first-receive .receive-address .receive-full-address { margin:0 0 12px; }
+.first-receive .receive-asset:has(.receive-manual-copy[open])>.receive-address { display:none; }
+.first-receive-source-question { margin:0; font-weight:600; }
+.first-receive-asset-choice>h3 { margin:0; }
+.first-receive-sources { display:grid; border-block:1px solid var(--line); }
+.first-receive-source {
+  width:100%; display:grid; grid-template-columns:20px minmax(0,1fr) 16px;
+  align-items:center; gap:12px; min-height:62px; padding:10px 8px;
+  background:none; border:0; color:var(--text); text-align:start; font:inherit;
+  border-radius:4px; cursor:pointer;
+}
+.first-receive-source + .first-receive-source { border-top:1px solid var(--line); }
+.first-receive-source:hover { background:var(--sunk); }
+.first-receive-source>span:not(.symbol) { display:grid; gap:3px; min-width:0; }
+.first-receive-source strong,.first-receive-onramp strong { font-size:14px; line-height:1.4; font-weight:650; }
+.first-receive-source>.symbol { width:100%; height:auto; aspect-ratio:1; }
+.first-receive-onramp {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
+  gap:6px 12px; padding:10px 12px; border:1px solid var(--line); border-radius:12px;
+}
+.first-receive-onramp p { margin:2px 0 0; }
+.first-receive-upcoming { padding:2px 6px; border-radius:6px; background:var(--sunk); color:var(--muted); white-space:nowrap; }
+.first-receive-back { justify-self:start; min-height:44px; padding-inline:0; }
+.first-receive-unavailable { margin:0; }

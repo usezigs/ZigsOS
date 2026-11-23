@@ -14,6 +14,7 @@ import { backupWords, restoreSolana } from "./backup.js";
 import { addSolana, reactCeremony } from "./ceremony.js";
 import { COLLECTIONS, filterSol } from "./docs.js";
 import { tryAgain } from "./execute.js";
+import { privateApprover, readySeat, signingBlock } from "./gate.js";
 import { reactProve, turnOnLocal } from "./localprove.js";
 import { propose } from "./propose.js";
 import {
@@ -261,6 +262,28 @@ export async function attach(host, { setupOnly = false } = {}) {
   return {
     ctl: c, // the state of the controller, for the tests
     receiveInfo: () => shieldedReceiveInfo(c),
+    canAddSol: () => !!c.gid && c.gid === host.state.gid && !!c.rpcUrl
+      && !(globalThis.zigsPrivateSession && !globalThis.zigsPrivateSession.payments)
+      && !privateApprover(c) && !signingBlock(c) && readySeat(c) !== undefined,
+    async syncReceiveBalance() {
+      if (c.gid !== host.state.gid || !c.rpcUrl || c.sync.busy) return;
+      const { opened, added } = c;
+      await syncNow(c);
+      if (c.opened !== opened || c.gid !== host.state.gid || c.added !== added
+        || !["unknown", "pending"].includes(added?.status)) return;
+      try {
+        const worker = await ensureWorker(c);
+        if (c.opened !== opened || c.gid !== host.state.gid || c.added !== added) return;
+        const { status, slot } = await worker.call("status", { signature: added.txId });
+        if (c.opened === opened && c.gid === host.state.gid && c.added === added
+          && ["pending", "confirmed", "finalized", "failed"].includes(status)) {
+          c.added = { ...added, status, slot };
+          host.render();
+        }
+      } catch {
+        // The balance check succeeded. Keep the last known transaction status.
+      }
+    },
     sendComposer: () => {
       c.viewed = true;
       refresh(c);

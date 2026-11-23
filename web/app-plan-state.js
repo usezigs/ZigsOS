@@ -12,6 +12,7 @@ import { beginCreationDraft, browserBusinessVault, creationIdentity, hasBrowserB
   updateBusinessProfile, writeCreationDraft } from "./business-store.js";
 import { PlanError, planPrice as commercialPrice, promotionStatus, walletPlan as normalizedPlan } from "./wallet-plan-model.js";
 import { clearBusinessWorkspace } from "./app-business-workspace.js";
+import { approvalBeforeBrowserProtection } from "./onboarding-intent.js";
 
 export const planState = { campaign: null, campaignError: "", campaignLoading: false, campaignAt: 0,
   profile: null, profileLoading: false, profileChecked: false, snapshots: {}, walletPlans: {}, selectedBusiness: "",
@@ -185,6 +186,9 @@ export async function resumePlanCreation() {
   const draft = await readCreationDraft();
   if (!draft || draft.status === "complete") return;
   planState.resume = draft; ui.walletPlanKind = draft.kind; planState.selectedBusiness = draft.businessId || "";
-  ui.createDraft = { ...draft.setup }; ui.net = draft.setup.network; ui.create = true; ui.createStep = 0; ui.planTypeChosen = true; ui.planReviewDone = false;
-  focusAfter("create-step-0", true); render();
+  ui.createDraft = { ...draft.setup }; ui.net = draft.setup.network; ui.create = true;
+  ui.intentEntry = null; ui.peopleChosen = draft.setup.ownership === "shared"; ui.marginAck = false;
+  ui.createStep = approvalBeforeBrowserProtection(ui.createDraft) ? 1 : 0;
+  ui.planTypeChosen = true; ui.planReviewDone = false;
+  focusAfter("create-step-" + ui.createStep, true); render();
 }

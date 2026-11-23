@@ -434,6 +434,26 @@ export const solSync = (gid = state.gid) => solOpenHere(gid)
 export const solReceiveInfo = () => solOpenHere()
   ? fromSol("receive destination", () => sol.receiveInfo?.() ?? null, null) : null;
 
+/** Read the private controller's existing deposit admission checks without opening its form. */
+export const canOpenPrivateAddSol = () => solOpenHere()
+  && fromSol("Add SOL availability", () => sol.canAddSol?.() === true, false);
+
+export function solDepositObservation() {
+  if (!solOpenHere()) return null;
+  return fromSol("first deposit", (c) => {
+    const sync = c.sync ?? {};
+    return { balance: sync.balance ?? null, lamports: sync.lamports ?? null,
+      observed: sync.observed === true, busy: !!sync.busy, stale: !!sync.busy || sync.text?.startsWith("failed") === true,
+      attempt: c.added?.status ?? null,
+      refreshable: !!c.rpcUrl && typeof sol.syncReceiveBalance === "function" };
+  }, null);
+}
+
+export async function syncPrivateReceiveBalance(gid) {
+  if (gid !== state.gid || !solOpenHere(gid)) return;
+  await sol.syncReceiveBalance?.();
+}
+
 export function openPublicSolana(action) {
   ui.tab = "solana";
   ui.solanaAction = { gid: state.gid, action };
