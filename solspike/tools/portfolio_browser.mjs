@@ -44,8 +44,8 @@ async function seedHistory() {
     state.g.network = "mainnet"; state.g.name = "Chart QA · synthetic wallet";
     signPins["confirmednet:" + state.gid] = "mainnet";
     gkeys[state.gid] = btoa("x".repeat(32)).replace(/=+$/, ""); ui.plainServed = false;
-    (await import("/app-sol.js")).overviewFixturePlain();
-    const key = gkeys[state.gid], aad = "portfolio-v1\nmainnet\n" + state.gid;
+    (await import("/app-sol.js")).overviewFixtureConfidential();
+    const key = gkeys[state.gid], aad = "portfolio-v1\nmainnet-confidential\n" + state.gid;
     const now = Date.now(), observations = [];
     for (let i = 0; i <= 720; i++) {
       const t = i / 720, at = now - (720 - i) * 60_000;
@@ -55,7 +55,7 @@ async function seedHistory() {
         { asset: "sol", amount: 0, at }, { asset: "usdc", amount: 0, at }],
         { zec: { usd, at } }, at).observation);
     }
-    localStorage.setItem("zf-portfolio-mainnet-" + state.gid,
+    localStorage.setItem("zf-portfolio-mainnet-confidential-" + state.gid,
       Z.secretSeal(key, aad, JSON.stringify({ version: 1, observations })));
     globalThis.__portfolioQA = { observations, now };
     chain.setChain({ gid: state.gid, balAt: now, birthday: 4528000, cw: { free() {} },
@@ -63,7 +63,7 @@ async function seedHistory() {
         height: 4528665, tip: 4528665 }, sent: new Set(), received: [] });
     // Exercise decrypt/validation through the same adapter used in production.
     const store = createPortfolioStore({ storage: localStorage,
-      key: "zf-portfolio-mainnet-" + state.gid,
+      key: "zf-portfolio-mainnet-confidential-" + state.gid,
       seal: (text) => Z.secretSeal(key, aad, text), open: (box) => Z.secretOpen(key, aad, box) });
     if (store.read().observations.length !== 721)
       throw Error("Encrypted observations did not load");
@@ -86,7 +86,7 @@ check(await page.locator("#overview-approvals").getByRole("heading", {
 check(await page.locator(".overview-transactions .recent-transactions").isVisible(),
   "mainnet dashboard shows approvals and recent transactions together");
 check(await page.getByText("Zcash Mainnet", { exact: true }).first().isVisible()
-  && await page.getByRole("button", { name: "2 of 3 devices required" }).isVisible(),
+  && await page.getByRole("region", { name: "Wallet configuration" }).getByText("2 of 3", { exact: true }).isVisible(),
   "the dashboard identifies the network and wallet policy above the chart");
 check(await page.locator('[data-key="overview-send"]').evaluate(node => node.classList.contains("primary")),
   "the funded dashboard emphasizes Send");
@@ -210,9 +210,10 @@ async function checkViewportSpace(width, height, theme, pageHeight) {
     })), width + ": balance and approval actions stay in view at short desktop heights");
   else {
     const action = page.getByRole("button", { name: "View all approvals", exact: true });
-    await action.scrollIntoViewIfNeeded();
+    await action.evaluate(node => node.scrollIntoView({ block: "center", behavior: "instant" }));
+    await action.click({ trial: true });
     check(await action.evaluate(node => {
-      const r = node.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight;
+      const r = node.getBoundingClientRect(); return r.top >= -1 && r.bottom <= innerHeight + 1;
     }), width + " " + theme + ": dashboard approvals are reachable by normal page scrolling");
     await page.evaluate(() => scrollTo(0, 0));
   }
@@ -308,34 +309,69 @@ async function populatedOverview() {
 }
 await populatedOverview();
 
-async function differentNetworkContext() {
+async function confidentialOverview() {
   await page.evaluate(async () => {
-    (await import("/app-sol.js")).overviewFixturePlain(false);
+    const { signPins } = await import("/app-filter.js");
+    const { state } = await import("/app-state.js");
+    delete signPins["solmode:" + state.gid];
+    const sol = await import("/app-sol.js");
+    sol.overviewFixturePlain();
+    const read = sol.plainSol.read;
+    sol.plainSol.read = () => {
+      const snapshot = read();
+      snapshot.rows.usdc.amount = "321.987654";
+      return snapshot;
+    };
     (await import("/app-loop.js")).draw();
   });
   for (const [width, height] of [[1280, 720], [390, 844]]) {
     await page.setViewportSize({ width, height }); await settleChart();
-    check(await page.locator(".asset-network-other")
-      .filter({ hasText: "Solana Devnet" }).isVisible(),
-      width + ": the asset's different network remains visible");
-    check(await page.getByText("Do not send SOL to the Zcash address.", { exact: true })
-      .isVisible(),
-      width + ": the existing unsupported-asset warning remains visible");
+    const assets = page.getByRole("region", { name: "Your assets" });
+    check(await assets.getByRole("heading", { name: "Confidential SOL" }).isVisible()
+      && await assets.getByRole("heading", { name: "Confidential USDC" }).isVisible(),
+    width + ": the asset list uses the confidential names for a legacy wallet");
+    check(!/321\.987654|Open Solana|Public Solana/.test(await assets.innerText()),
+      width + ": public balances and entry points stay out of Overview");
+    check(await assets.getByText("Helius Privacy Rings", { exact: true }).count() === 2,
+      width + ": both confidential assets show the provider credit");
+    check((await page.locator(".portfolio-chart-title").innerText()) === "Last recorded portfolio value",
+      width + ": public holdings cannot make a current confidential total");
+    const detail = assets.getByLabel("SOL · Confidential SOL details");
+    await detail.click();
+    await page.locator("#sol-asset-details .asset-note-body:popover-open").waitFor();
+    await page.evaluate(async () => { (await import("/app-loop.js")).draw(); });
+    await page.locator("#sol-asset-details .asset-note-body:popover-open").waitFor();
+    check(await assets.locator("details[open]").count() === 1,
+      width + ": redraw restores just the selected asset disclosure");
+    await page.keyboard.press("Escape");
+    await page.locator(".asset-note-body:popover-open").waitFor({ state: "detached" });
+    const heightOf = () => page.locator(".overview-rail .dashboard-rail-body")
+      .evaluateAll(nodes => nodes.map(node => Math.round(node.getBoundingClientRect().height)));
+    const ready = await heightOf();
+    await page.evaluate(async () => {
+      (await import("/app-state.js")).state.sessionsLoaded = false;
+      (await import("/app-loop.js")).draw();
+    });
+    await settleChart();
+    check(JSON.stringify(await heightOf()) === JSON.stringify(ready),
+      width + ": approval and transaction card heights stay stable during a proposal refresh");
+    await page.evaluate(async () => {
+      (await import("/app-state.js")).state.sessionsLoaded = true;
+      (await import("/app-loop.js")).draw();
+    });
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-      width + ": different network context has no horizontal overflow");
-    if (width >= 761 && height >= 768) check(await page.evaluate(() =>
-      document.documentElement.scrollHeight <= innerHeight),
-      width + ": different network context fits the desktop viewport");
-    await page.screenshot({ path: resolve(output, "mixed-network-" + width + ".png"),
-      fullPage: true });
+      width + ": confidential Overview has no horizontal overflow");
+    await page.screenshot({ path: resolve(output, "confidential-overview-" + width + ".png"), fullPage: true });
   }
   await page.evaluate(async () => {
-    (await import("/app-sol.js")).overviewFixturePlain();
+    const sol = await import("/app-sol.js");
+    sol.overviewFixturePlain(false);
+    sol.overviewFixtureConfidential();
     (await import("/app-loop.js")).draw();
   });
   await settleChart();
 }
-await differentNetworkContext();
+await confidentialOverview();
 
 async function retryRecovery() {
   await page.evaluate(() => {

@@ -65,7 +65,7 @@ async function portfolio() {
       checkedWallet: JSON.stringify(state.wallet) } });
     signPins["confirmednet:" + state.gid] = "mainnet";
     gkeys[state.gid] = btoa("x".repeat(32)).replace(/=+$/, ""); ui.plainServed = false;
-    (await import("/app-sol.js")).overviewFixturePlain();
+    (await import("/app-sol.js")).overviewFixtureConfidential();
     const now = Date.now(), observations = [];
     for (let i = 0; i <= 720; i++) {
       const t = i / 720, at = now - (720 - i) * 60000;
@@ -74,8 +74,8 @@ async function portfolio() {
         { asset: "sol", amount: 0, at }, { asset: "usdc", amount: 0, at }], { zec: { usd, at } },
            at).observation);
     }
-    localStorage.setItem("zf-portfolio-mainnet-" + state.gid, Z.secretSeal(gkeys[state.gid],
-      "portfolio-v1\nmainnet\n" + state.gid, JSON.stringify({ version: 1, observations })));
+    localStorage.setItem("zf-portfolio-mainnet-confidential-" + state.gid, Z.secretSeal(gkeys[state.gid],
+      "portfolio-v1\nmainnet-confidential\n" + state.gid, JSON.stringify({ version: 1, observations })));
     (await import("/app-chain.js")).setChain({ gid: state.gid, balAt: now, birthday: 4528000, cw:
        { free() {} },
       bal: { spendable: 10_000_000_000, pending: 0, max_send: 10_000_000_000,

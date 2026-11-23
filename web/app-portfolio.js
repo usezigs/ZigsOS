@@ -4,8 +4,7 @@ import { state } from "./app-state.js";
 import { Z } from "./app-engine.js";
 import { gkeys } from "./app-keystore.js";
 import { balanceNow, curChain, netName } from "./app-chain.js";
-import { plainNotAdded, plainRead, plainShown, solMode, solNotAdded,
-  solOn, solPortfolioHolding } from "./app-sol.js";
+import { solOn, solPortfolioHolding } from "./app-sol.js";
 import { render } from "./app-loop.js";
 import { appendObservation, PORTFOLIO_RANGES, valuePortfolio } from "./portfolio-model.js";
 import { createPortfolioPrices } from "./portfolio-prices.js";
@@ -40,16 +39,8 @@ function liveHoldings() {
   const zecKnown = b && !c.error && !c.syncing && c.bal.height >= c.bal.tip;
   const result = [{ asset: "zec", amount: zecKnown ? (b.spendable + b.pending) / 1e8 : null,
     at: zecKnown ? c.balAt ?? null : null }];
-  if (plainShown() && !plainNotAdded()) {
-    const read = plainRead();
-    for (const asset of ["sol", "usdc"]) {
-      const row = read?.rows[asset], known = row?.state === "ready" || row?.state === "off";
-      result.push({ asset, amount: known ? (row.state === "off" ? 0 : Number(row.amount)) : null,
-        at: known ? read.at : null });
-    }
-  } else if (solOn() && solMode() !== "plain" && !solNotAdded()) {
-    result.push(solPortfolioHolding());
-    result.push(solPortfolioHolding("usdc"));
+  for (const asset of ["sol", "usdc"]) {
+    result.push(solOn() ? solPortfolioHolding(asset) : { asset, amount: null, at: null });
   }
   return result;
 }
@@ -64,9 +55,9 @@ function memoryHistory() {
 }
 function historyStore(gid, secret) {
   if (!Z || !secret) return memoryHistory();
-  const context = "portfolio-v1\nmainnet\n" + gid;
+  const context = "portfolio-v1\nmainnet-confidential\n" + gid;
   try {
-    return createPortfolioStore({ storage: localStorage, key: "zf-portfolio-mainnet-" + gid,
+    return createPortfolioStore({ storage: localStorage, key: "zf-portfolio-mainnet-confidential-" + gid,
       seal: (text) => Z.secretSeal(secret, context, text),
       open: (box) => Z.secretOpen(secret, context, box) });
   } catch { return memoryHistory(); }

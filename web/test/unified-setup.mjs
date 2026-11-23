@@ -225,8 +225,8 @@ function overviewWiring(ctl) {
     assert.match(pageText(), /1\.25\s*SOL.*at the last sync\./, "the SOL row shows the balance");
     assert.doesNotMatch(pageText(), /Devices & recovery|Signers in /,
       "device management is not duplicated on Overview");
-    assert.match(pageText(), /2 Solana proposals wait for your approval\./, "the shortcut");
-    byText(pageTree(), "Review").on.click();
+    assert.match(pageText(), /2 payments need your approval/, "the approval shortcut shows its count");
+    byText(pageTree(), "Review approvals").on.click();
     assert.equal(t.ui.tab, "approvals", "Review opens the dedicated Approvals inbox");
     assert.deepEqual(t.wantFocus, { key: "panel-approvals", force: true },
       "Review focuses the Approvals page");
@@ -728,7 +728,7 @@ async function receiveTexts() {
     const box = receiveDialog();
     assert.ok(byText(box, "Zcash Testnet"), "the badge names the network of the wallet");
     assert.match(textOf(box), /Zcash shielded address/);
-    assert.match(textOf(box), /Solana shielded address/);
+    assert.match(textOf(box), /Confidential SOL address/);
     assert.match(textOf(box), /Use the matching network/);
     const destinations = findAll(box, n => n.attrs?.["data-receive-address"]);
     assert.equal(destinations.length, 2, "both verified shielded destinations are shown");
@@ -780,7 +780,7 @@ async function receiveTexts() {
     assert.ok(byText(main, "Zcash Mainnet"), "a mainnet wallet reads Mainnet");
     assert.doesNotMatch(textOf(main), /testnet|faucet/i, "and claims no testnet");
     assert.match(textOf(main), /Use the matching network/);
-    assert.match(textOf(main), /compatible shielded wallet/);
+    assert.match(textOf(main), /confidential SOL address requires a compatible wallet/);
     // At the cap of a mainnet wallet the dialog shows the cap note and no address.
     t.setChain({ gid: t.state.gid, cw: {}, bal: { spendable: 60000000, pending: 0,
       height: 4500100 }, sent: new Set(), received: [] });
@@ -1035,8 +1035,19 @@ function activityList(ctl) {
 // The full history lives in Activity; Overview previews the latest activity beside approvals.
 function activityOverview(ctl, at, solRows) {
   t.ui.tab = "overview";
-  assert.equal(findAll(pageTree(), (n) => n.attrs?.["data-key"]?.startsWith("sol-act-")).length, 1,
-    "Overview previews the latest Solana history row alongside approvals");
+  assert.doesNotMatch(pageText(), /Public SOL withdrawal/,
+    "Overview excludes the public withdrawal from its transaction preview");
+  const latest = () => findNode(pageTree(), n => n.attrs?.["aria-label"] === "Latest transaction");
+  assert.match(textOf(latest()), /Office rent/, "Overview still previews Zcash transactions");
+  const privatePayment = proposal("private", {
+    createdAt: at(35), status: "sent", outcome: "confirmed",
+    intent: intentHex("approve", { expiry: 9999999999n, inputs: 1, outputs: 1,
+      payee: "ab".repeat(99), amount: 3_000_000n }),
+  });
+  ctl.sessions = [privatePayment, ...solRows];
+  assert.match(textOf(latest()), /Private SOL payment/, "Overview previews a confidential SOL payment");
+  assert.equal(byText(latest(), "Private SOL payment").tag, "strong", "the preview is read-only");
+  ctl.sessions = solRows;
   t.ui.tab = "activity";
   t.ui.chainFilter = "all";
   assert.match(pageText(), /Public SOL withdrawal.*Office rent.*Move legacy funds/,
@@ -1095,8 +1106,8 @@ function activityStates(ctl, kept) {
   assert.equal(select(), null, "no select for a Solana part that stopped");
   assert.match(stopped, /The Solana part stopped, so its payments do not show here/);
   assert.doesNotMatch(stopped, /The Solana rows show/, "no note that says the rows show");
-  assert.match(overviewText(), /The Solana part stopped\. The Zcash part still works\./,
-    "Overview keeps the stopped-part warning; Activity keeps the missing-history disclosure");
+  assert.match(overviewText(), /The Solana part stopped, so its payments do not show here/,
+    "Overview also discloses the missing transaction history");
   assert.ok(sorted(order(stopped, [TITLES[1], TITLES[3]])), "the Zcash rows of a stopped part");
   assert.ok(gone(stopped, [TITLES[0], TITLES[2], TITLES[4]]), "no Solana row of a stopped part");
   const done = kept.docs.soldone;
@@ -1495,7 +1506,7 @@ assert.equal(solPlanned(null), false);
     await dataKey("overview-receive").on.click({ preventDefault() {} });
     assert.equal(ui.receive, true, "Receive for Zcash opens");
     ui.receive = false;
-    assert.match(pageText(), /SOLSolana Devnet/, "Overview still shows the Solana row");
+    assert.match(pageText(), /Confidential SOLSolana Devnet/, "Overview shows the confidential asset row");
     assert.equal(t.solLoading, null, "the probe does not load or start the Solana controller");
     assert.equal(t.sec(resumed, 1).solAuto, undefined, "tutorial intent is not local consent");
     assert.equal(data.has(`groups/${resumed}/solstart/1`), false, "no signed start was written");
@@ -2079,7 +2090,8 @@ async function walkSteps(fields, times, fresh = true) {
   delete t.secrets[gidW + ":1"];
   const other = pageText();
   t.secrets[gidW + ":1"] = seat1;
-  assert.match(other, /Device 1 starts it after the Zcash address check\./, "a browser of seat 2");
+  assert.doesNotMatch(other, /Finish Solana setup|Open Solana/,
+    "Overview offers no legacy setup shortcut to device 2");
   await t.putSec(gidW, 1, { checkedWallet: wallet, rejectedWallet: null });
   t.refilter();
   const done = (i) => data.has(`groups/${gidW}/soldone/${i}`);
@@ -2100,7 +2112,7 @@ async function walkSteps(fields, times, fresh = true) {
   rig.hook.before = (_p, v) => v;
 }
 
-// ── After the Zcash part, the Overview shows the Solana steps until the fee is funded ──
+// ── Solana setup status stays on its own page after Zcash formation ──
 {
   const gidH = await rig.wallet({ name: "Hinted" });
   data.set(groupPath(gidH), { ...data.get(groupPath(gidH)), solana: true });
@@ -2108,12 +2120,13 @@ async function walkSteps(fields, times, fresh = true) {
   await waitFor("the hint", () => t.state.g.solana === true);
   await t.solLoad();
   // Seat 1 has no choice in its own secret (a hint that someone else wrote): it starts by hand.
-  const BY_HAND = /Solana is still setting up.*Tap Add Solana in the Solana section to start/s;
-  assert.match(pageText(), BY_HAND);
+  assert.doesNotMatch(pageText(), /Finish Solana setup|Open Solana/);
+  ui.tab = "solana";
+  assert.ok(byText(pageTree(), "Add Solana"), "device 1 can start from the separate Solana page");
+  ui.tab = "overview";
   await sleep(1500);
   assert.equal(data.has(`groups/${gidH}/solstart/1`), false, "the hint alone starts nothing");
   await t.sol.add();
-  // The page sees the key ceremony run, so it keeps the fee step after it (sawSetup).
   await waitFor("the ceremony on screen", () => (pageText(), solSetup()?.status === "running"));
   const done = (i) => data.has(`groups/${gidH}/soldone/${i}`);
   await waitFor("every soldone", () => [1, 2, 3].every(done), 30000);
@@ -2143,9 +2156,8 @@ async function walkSteps(fields, times, fresh = true) {
   const aborted = "Solana setup stopped: a test. Do not use the Solana part of this wallet.";
   await t.putSec(gidH, 1, { sol: { ...kept, aborted } });
   const NEXT = /The Zcash part of this wallet still works\. To use Solana, create a new wallet\./;
-  assert.match(pageText(), /The Solana part stopped.*The Solana setup stopped/s);
-  assert.match(pageText(), NEXT);
-  assert.match(pageText(), /Create a new wallet/);
+  assert.match(pageText(), /ZEC balance.*Shielded ZEC/s);
+  assert.doesNotMatch(pageText(), /Open Solana|Create a new wallet/);
   assert.ok(walletReady(), "the Zcash part is still ready");
   assert.ok(solOn(), "this wallet has a Solana part");
   assert.match(dialogText(t.state.g),
@@ -2153,22 +2165,14 @@ async function walkSteps(fields, times, fresh = true) {
     "Change devices says that the Solana part does not move");
   ui.tab = "solana";
   assert.match(pageText(), new RegExp(aborted.replace(/\./g, "\\.") + " " + NEXT.source));
-  ui.tab = "overview";
-  // The button leaves the wallet for the wallet list, where the create dialog shows.
+  // The stop card on the separate page can still open the create dialog.
   Object.assign(ui, { createStep: 2, createDraft: { n: 3, t: 2 }, marginAck: true });
-  byText(pageTree(), "Create a new wallet").on.click();
-  assert.equal(t.state.gid, null, "the wallet closed");
-  assert.equal(ui.create, true, "the create dialog opens");
-  assert.deepEqual([ui.createStep, ui.createDraft, ui.marginAck], [0, null, false],
-    "a dialog opens at its first step");
-  ui.create = false;
-  t.openGroup(gidH);
-  await waitFor("the wallet again", () => t.state.g?.solana === true && t.state.wallet);
-  // The stop card of the Solana tab has the same button.
-  ui.tab = "solana";
   await waitFor("the stop card", () => byText(pageTree(), "Create a new wallet"));
   byText(pageTree(), "Create a new wallet").on.click();
-  assert.equal(t.state.gid, null, "the Solana tab button closes the wallet too");
+  assert.equal(t.state.gid, null, "the Solana tab button closes the wallet");
+  assert.equal(ui.create, true, "the create dialog opens");
+  assert.deepEqual([ui.createStep, ui.createDraft, ui.marginAck], [0, null, false],
+    "the dialog opens at its first step");
   Object.assign(ui, { create: false, tab: "overview" });
   t.openGroup(gidH);
   await waitFor("the wallet again", () => t.state.g?.solana === true && t.state.wallet);
@@ -2205,9 +2209,10 @@ async function walkSteps(fields, times, fresh = true) {
   data.set(`groups/${gidX}/solabort/2`, stop);
   rig.notify();
   await waitFor("the stop", () => solSetup()?.status === "stopped");
-  assert.match(pageText(), /The Solana part stopped/);
+  assert.doesNotMatch(pageText(), /Open Solana|Finish Solana setup/);
   assert.ok(walletReady(), "the Zcash part is still ready");
   ui.tab = "solana";
+  assert.match(pageText(), /Solana.*stopped/i, "the separate Solana page shows the stop");
   assert.doesNotMatch(pageText(), /Add Solana/, "a stopped part offers no start");
   ui.tab = "overview";
 }

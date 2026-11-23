@@ -173,8 +173,8 @@ async function overview() {
     signPins['confirmednet:' + g.id] = 'mainnet';
     Object.assign(state, { g, gid: g.id, wallet, groups: [g], pending: false });
     ui.tab = 'overview'; ui.plainServed = true;
-    localStorage.removeItem('zf-portfolio-mainnet-' + g.id);
-    (await import('/app-sol.js')).overviewFixturePlain();
+    localStorage.removeItem('zf-portfolio-mainnet-confidential-' + g.id);
+    (await import('/app-sol.js')).overviewFixtureConfidential();
     (await import('/app-chain.js')).setChain({ gid: g.id, cw: {}, balAt: Date.now(),
       bal: { spendable: 0, pending: 0, height: 5000000, tip: 5000000, max_send: 0 },
       sent: new Set(), received: [] });

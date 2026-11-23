@@ -133,6 +133,7 @@ function sessionRow(ss, waits) {
     id: ss.id, t: Number(ss.createdAt) || 0, title: titleOf(ss), by: ss.by, word, tone,
     amount: intent?.amount === undefined ? null : solText(intent.amount),
     sign: PAYMENT_KINDS.has(intent?.kind) ? "out" : "",
+    confidentialPayment: intent?.kind === "approve",
   };
 }
 // Only a confirmed deposit is SOL that arrived. A deposit that is not confirmed yet, or that

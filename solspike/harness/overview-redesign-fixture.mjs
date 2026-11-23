@@ -14,10 +14,14 @@ const solFixture = (
   + "loadingCount=()=>0; olderCount=()=>0; "
   + "activityRows=()=>rows;\n  activityWaits=()=>false;\n  "
   + "sol={ctl:{gid:state.gid,loaded:{},wait:0,sync:{\n    "
-  + "balance:mode==='unsynced'?null:'0 SOL',\n    "
+  + "balance:mode==='unsynced'?null:'0 SOL',lamports:mode==='unsynced'?null:'0',"
+  + "usdcUnits:mode==='unsynced'?null:'0',at:Date.now(),\n    "
   + "text:mode==='stale'?'failed: synthetic "
   + "offline':'',busy:mode==='resync'}},observe(){},close(){"
   + "}};\n}\n"
+  + "export function overviewFixtureConfidential() {\n"
+  + "fixturePins['solmode:'+state.gid]='mainnet-private'; ui.privateServed=true;"
+  + "overviewFixtureSol();\n}\n"
   + "export function overviewFixturePlain(enabled=true) {\n"
   + "if(!enabled){plainSol=null;ui.plainServed=false;return;}\n"
   + "ui.plainServed=true; plainSol={ctl:{gid:state.gid,loaded:{solstart:true,solsessions:true},"
@@ -32,7 +36,7 @@ function fixtureModule(relative, content, messaging) {
   if (relative === "app.js") return "// Isolated fixture; no wallet boot.";
   if (relative === "network-privacy-demo-entry.js") return content.replace(
     "installPrivacyPopup();", "installPrivacyPopup({ autoOpen: false });");
-  if (relative === "app-sol.js") return content + solFixture;
+  if (relative === "app-sol.js") return content + "\nimport { signPins as fixturePins } from \"./app-filter.js\";" + solFixture;
   if (relative === "app-groups.js") return content.replace("dbReady = false;", "dbReady = true;");
   if (relative === "app-loop.js") return fixtureLoop(content, messaging);
   if (relative === "app-wallet.js") return content + "\nexport { balanceOverview };";

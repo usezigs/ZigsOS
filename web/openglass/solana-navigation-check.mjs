@@ -134,7 +134,7 @@ async function publicActivity(width) {
     plainSol.setup = () => null;
   });
   await drawRoute("overview");
-  assert.equal(await page.getByRole("heading", { name: "Loading Solana activity" }).isVisible(), true);
+  assert.equal(await page.getByRole("heading", { name: "Loading Solana activity" }).count(), 0);
 }
 
 async function publicApprovalRead() {
@@ -177,25 +177,10 @@ async function publicApprovalRead() {
       c.sessions = retained ? [checkedProposal] : [];
     }, { state, retained });
     await drawRoute("overview");
-    const overviewText = await overview.innerText();
-    if (notice) {
-      assert.match(overviewText, notice);
-      assert.doesNotMatch(overviewText, /No approvals waiting|No Solana proposal waits/);
-    } else if (!retained) assert.match(overviewText, /No approvals waiting/);
-    assert.equal(await overview.locator('[data-key="sol-second-record"]').count(), retained ? 1 : 0);
-
-    const review = page.getByRole("button", { name: "Review approvals", exact: true });
-    if (retained) {
-      const title = notice ? "Previously listed approvals" : "A payment needs your approval";
-      assert.equal(await page.getByRole("heading", { name: title }).isVisible(), true);
-      await capture(`overview-approval-${state}-${await page.evaluate(() => innerWidth)}`);
-      await review.press("Enter");
-      await approvals.waitFor();
-      assert.equal(await approvals.evaluate(node => node === document.activeElement), true);
-    } else {
-      assert.equal(await review.count(), 0);
-      await drawRoute("approvals");
-    }
+    assert.doesNotMatch(await overview.innerText(), /Public Solana|Solana proposal waits/);
+    assert.equal(await overview.locator('[data-key="sol-second-record"]').count(), 0);
+    assert.equal(await page.getByRole("button", { name: "Review approvals", exact: true }).count(), 0);
+    await drawRoute("approvals");
     const text = await approvals.innerText();
     if (notice) {
       assert.match(text, notice);

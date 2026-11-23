@@ -1,10 +1,11 @@
 /* Wallet overview. Keep the financial surface opaque and reserve color for action. */
 .zigs-openglass .main #app>.wallet-topbar.dashboard-wallet-header {
   grid-template-columns:minmax(0,1fr) auto;
-  padding:12px 16px;
-  border:1px solid var(--line);
-  border-radius:16px;
-  background:var(--sunk);
+  padding:8px 0 12px;
+  border:0;
+  border-bottom:1px solid var(--line);
+  border-radius:0;
+  background:var(--bg);
   box-shadow:none;
 }
 .dashboard-wallet-header .wallet-identity { min-width:0; }
@@ -21,26 +22,64 @@
   font-size:12px;
   white-space:nowrap;
 }
-.dashboard-custody {
-  display:flex;
-  flex-wrap:wrap;
+#panel-overview .dashboard-configuration {
+  grid-column:1/-1;
+  min-width:0;
+  padding:12px 14px;
+  border:1px solid var(--line);
+  border-radius:12px;
+  background:var(--panel);
+}
+#panel-overview .dashboard-configuration .section-heading {
+  display:grid;
+  grid-template-columns:48px minmax(0,1fr) auto;
   align-items:center;
-  column-gap:12px;
+  gap:8px;
+  padding-bottom:8px;
+  border-bottom:1px solid var(--line);
+}
+.dashboard-configuration .section-heading>.icon-object {
+  width:48px;
+  height:48px;
+}
+#panel-overview .dashboard-configuration .btn {
+  min-height:44px;
+  padding-inline:8px;
   color:var(--muted);
-  font-size:12px;
-  line-height:18px;
 }
-.zigs-openglass .dashboard-custody .btn {
-  min-height:36px;
-  padding:0;
-  gap:6px;
-  border-color:transparent;
-  border-radius:6px;
-  color:var(--text);
-  font:600 12px/18px var(--sans);
+.dashboard-configuration-list {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);
+  gap:12px;
+  margin:12px 0 0;
 }
-.dashboard-custody .symbol { width:15px; height:15px; }
-.dashboard-custody .btn:hover { text-decoration:underline; text-underline-offset:3px; }
+.dashboard-configuration-list>div+div {
+  padding-inline-start:12px;
+  border-inline-start:1px solid var(--line);
+}
+.dashboard-configuration-list dt {
+  display:flex;
+  align-items:flex-start;
+  gap:5px;
+  color:var(--muted);
+  font:500 12px/18px var(--sans);
+}
+.dashboard-configuration-list dt>.symbol {
+  flex:none;
+  width:14px;
+  height:14px;
+  margin-block-start:2px;
+  color:var(--accent-text);
+}
+.dashboard-configuration-list dd { margin:4px 0 0; font:500 13px/19px var(--sans); }
+.dashboard-configuration-list dd strong { font-weight:700; font-variant-numeric:tabular-nums; }
+.dashboard-configuration-threshold { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 6px; }
+.dashboard-configuration-threshold>strong { font:650 20px/24px var(--sans); letter-spacing:-.025em; }
+.dashboard-configuration-threshold>span,.dashboard-configuration-empty,
+.dashboard-configuration-scope { color:var(--muted); }
+.dashboard-configuration-scope { display:block; margin-bottom:3px; font:400 12px/16px var(--sans); }
+.dashboard-configuration-list ul { display:grid; gap:2px; padding:0; margin:0; list-style:none; }
+.dashboard-configuration-list li { overflow-wrap:anywhere; }
 
 #panel-overview .overview-page { gap:16px; }
 #panel-overview .premium-overview-grid {
@@ -206,18 +245,23 @@
   color:var(--muted);
 }
 #panel-overview :is(.overview-all-approvals,.overview-all-activity):hover { color:var(--text); }
-#panel-overview .transaction-empty {
-  min-height:0;
-  padding:14px;
-  gap:12px;
-  align-items:center;
-  justify-content:flex-start;
+#panel-overview .overview-rail .dashboard-rail-body {
+  display:grid;
+  align-content:center;
+  min-block-size:104px;
+  gap:10px;
+  padding:12px 14px;
   border:1px solid var(--line);
   border-radius:12px;
   background:var(--sunk);
   box-shadow:none;
 }
-#panel-overview .overview-approvals .transaction-empty { min-height:0; }
+#panel-overview .overview-rail .transaction-empty {
+  grid-template-columns:auto minmax(0,1fr);
+  align-items:center;
+  justify-content:stretch;
+}
+#panel-overview .dashboard-confidential-record>p { margin:3px 0 0; }
 #panel-overview .transaction-empty-label { font:600 13px/18px var(--sans); }
 #panel-overview .transaction-empty-detail {
   position:static;
@@ -244,12 +288,15 @@
 }
 #panel-overview .asset-row+.asset-row { border-top:1px solid var(--line); }
 #panel-overview .asset-title>div>:is(.asset-network,.asset-network-other),
-#panel-overview .asset-privacy-caption {
+#panel-overview .asset-helius-credit {
   display:block;
   color:var(--muted);
   font:400 12px/16px var(--sans);
 }
-#panel-overview .asset-row .asset-position { gap:4px; }
+#panel-overview .asset-row .asset-position { gap:5px; }
+#panel-overview .asset-helius-credit .swap-helius-credit { gap:5px; font-size:11px; line-height:16px; }
+#panel-overview .asset-helius-credit .swap-helius-credit>img { width:14px; height:14px; }
+#panel-overview .asset-helius-credit .swap-helius-prefix { display:inline; }
 #panel-overview .asset-title h3 { font-weight:650; }
 #panel-overview .asset-row .asset-balance-block { justify-items:end; }
 #panel-overview .asset-row .asset-balance-block>* { max-width:100%; text-align:right; overflow-wrap:anywhere; }
@@ -262,7 +309,7 @@
   padding:0;
 }
 #panel-overview .asset-rows .asset-row .asset-row-main {
-  grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);
+  grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);
   gap:8px;
   padding-right:36px;
 }
@@ -273,6 +320,18 @@
   font-size:12px;
   white-space:normal;
   box-shadow:none;
+}
+
+#panel-overview .wallet-balance-filters .btn[aria-pressed=true]>.openglass-backdrop-slot {
+  display:none;
+}
+
+@media (forced-colors:none) {
+  #panel-overview .wallet-balance-filters .btn[aria-pressed=true] {
+    background:var(--text) !important;
+    color:var(--bg);
+    border-color:var(--text);
+  }
 }
 
 @media (min-width:761px) and (max-width:999px) {
@@ -297,13 +356,11 @@
 }
 @media (max-width:760px) {
   .zigs-openglass .main #app>.wallet-topbar.dashboard-wallet-header {
-    padding:8px;
+    padding:4px 0 8px;
     column-gap:4px;
   }
   .dashboard-wallet-header .wallet-name-block h1 { font-size:16px; }
   .dashboard-wallet-header .dashboard-network { font-size:10px; }
-  .dashboard-custody { column-gap:8px; font-size:11px; }
-  .zigs-openglass .dashboard-custody .btn { min-height:44px; font-size:11px; }
   #panel-overview .premium-overview-grid .overview-hero { padding:14px; gap:12px; }
   #panel-overview .portfolio-chart { --portfolio-balance-base:34px; }
   #panel-overview .portfolio-chart-change { flex-direction:column; }
@@ -315,7 +372,7 @@
   #panel-overview .wallet-balance-filters .btn { padding-inline:7px; }
   #panel-overview .asset-rows>.asset-row { padding-inline:10px; }
   #panel-overview .asset-rows .asset-row .asset-row-main {
-    grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);
+    grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);
   }
   .main:has(.overview-page .overview-portfolio) .app-foot { position:static; margin-block:8px; }
 }

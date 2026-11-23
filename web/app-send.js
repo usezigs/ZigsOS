@@ -31,7 +31,7 @@ import {
   SOL_STAYS,
 } from "./app-wallet.js";
 import {
-  openPublicSolana, plainOn, plainSetup, plainShown, solOn, solReceiveInfo, solSendComposer,
+  plainOn, solOn, solReceiveInfo, solSendComposer,
 } from "./app-sol.js";
 import { recipientSelect } from "./app-recipients.js";
 import { securityExplanation } from "./app-tutorial.js";
@@ -94,19 +94,16 @@ function revealReceiveQr(layer, asset) {
   else if (end > bottom) layer.scrollTop += end - bottom;
 }
 
-const publicReceiveOn = () => !globalThis.zigsPrivateSession && !globalThis.zigsTorWallet && plainOn();
-
 function shieldedReceiveDestination(asset) {
   const moved = !!state.g?.movedTo;
   if (asset === "zec") return { network: "Zcash " + curNet().label,
     address: !moved && !addrHidden() ? state.wallet?.address : null };
-  const info = publicReceiveOn() ? null : solReceiveInfo();
+  const info = solReceiveInfo();
   return { network: info?.network || "Solana", address: moved ? null : info?.address };
 }
 
 export function receiveDialog() {
   const hidden = addrHidden(), moved = !!state.g.movedTo;
-  const publicSol = publicReceiveOn();
   const close = el("button", {
     class: "icon-btn", type: "button", "aria-label": "Close",
     "data-first-focus": "",
@@ -122,13 +119,11 @@ export function receiveDialog() {
   receiveAsset("zec", "Zcash shielded address", shieldedReceiveDestination("zec"),
     moved ? "Use the replacement wallet’s Zcash address."
       : "Your Zcash address is available after this device verifies the wallet."),
-  publicSol ? publicReceiveAsset(moved)
-    : receiveAsset("sol", "Solana shielded address", shieldedReceiveDestination("sol"),
-    moved ? "Solana does not move with Zcash. Check this wallet’s Solana status."
-      : "No verified shielded SOL address is available for this wallet."),
+  receiveAsset("sol", "Confidential SOL address", shieldedReceiveDestination("sol"),
+    moved ? "Confidential SOL does not move with Zcash."
+      : "No verified confidential SOL address is available for this wallet."),
   el("p", { class: "small muted receive-compatible" },
-    publicSol ? "Use the matching network."
-      : "Use the matching network. The SOL address requires a compatible shielded wallet."));
+    "Use the matching network. The confidential SOL address requires a compatible wallet."));
   receiveLayers.set(layer, receiveScope());
   return layer;
 }
@@ -137,26 +132,6 @@ function receiveAssetHeading(asset, label, network) {
   return el("div", { class: "receive-asset-heading" }, el("span", { class: "coin-mark" }, icon(asset)),
     el("div", {}, el("h3", { id: "receive-" + asset + "-title" }, label),
       el("p", { class: "small muted" }, network)));
-}
-
-function publicReceiveAsset(moved) {
-  const gid = state.gid, tab = ui.tab;
-  const available = plainShown(), ready = plainSetup()?.status === "ready";
-  const note = moved ? "Solana does not move with Zcash. Check this wallet’s Solana status."
-    : !available ? (ui.plainServed === false ? "Public Solana receiving is unavailable on this server."
-      : "Checking availability for public Solana receiving…")
-    : ready ? "Receive only SOL and USDC. Transfers are public on chain."
-      : "Open Solana to check whether this wallet is ready to receive.";
-  return el("section", { class: "receive-asset", "aria-labelledby": "receive-sol-title" },
-    receiveAssetHeading("sol", "Public SOL and USDC", "Solana Mainnet"),
-    el("p", { class: "small muted receive-missing", role: ready && !moved ? null : "status" }, note),
-    !moved && available ? el("div", { class: "receive-asset-actions" },
-      el("button", { class: "btn", type: "button", "data-key": "public-solana-receive", onclick: () => {
-        if (lockedVault || state.gid !== gid || ui.tab !== tab || !ui.receive || !state.wallet
-          || state.g?.movedTo || !plainShown()) return;
-        closeReceive();
-        openPublicSolana("receive");
-      } }, ready ? "Open public Solana Receive" : "Open Solana")) : null);
 }
 
 function receiveAsset(asset, label, { network, address }, unavailable) {

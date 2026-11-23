@@ -215,104 +215,55 @@ async function walletChange(width) {
   assert.equal(await modal.locator("#receive-code-zec").isVisible(), false, "the QR starts closed in the new wallet");
 }
 
+async function openDedicatedReceive() {
+  await page.evaluate(async () => (await import("/app-sol.js")).openPublicSolana("receive"));
+  await destination.waitFor();
+}
+
 try {
   for (const [width, height] of [[1440, 900], [390, 844], [320, 700]]) {
     await page.setViewportSize({ width, height });
     if (!baseline && !copyBaseline) await stoppedFunds(width);
     if (stoppedBaseline) continue;
     await seed();
-    await openReceive();
     if (copyBaseline) {
-      await handoff.click();
-      await destination.waitFor();
+      await openDedicatedReceive();
       await checkCopyRefusal(width);
       continue;
     }
-    if (baseline) {
-      await modal.getByText("No verified shielded SOL address is available for this wallet.",
-        { exact: true }).waitFor();
-      await capture(`entry-${width}`);
-    } else {
-      await handoff.waitFor();
-      assert.equal(await modal.locator("[data-receive-address=sol]").count(), 0);
-      assert.equal(await modal.getByText("Demo treasury", { exact: true }).isVisible(), true);
-      assert.equal(await modal.evaluate(node => node.scrollWidth <= node.clientWidth + 1), true);
-      await capture(`entry-${width}`);
-      await page.keyboard.press("Escape");
-      await modal.waitFor({ state: "detached" });
-      assert.equal(await opener.evaluate(node => node === document.activeElement), true);
-      await openReceive();
-      await handoff.press("Enter");
-      await destination.waitFor();
-      assert.equal(await modal.count(), 0);
-      assert.equal(await destination.evaluate(node => node === document.activeElement), true);
-      assert.equal(await page.locator(".sol-payment-tools").evaluate(node => node.open), false);
-      assert.equal(await destination.getByRole("heading").evaluate(node => {
-        const bounds = node.getBoundingClientRect();
-        const header = document.querySelector(".wallet-context-header").getBoundingClientRect();
-        return bounds.top >= Math.max(0, header.bottom) - 1 && bounds.bottom <= innerHeight + 1;
-      }), true, "the checked receive address starts in view below the wallet identity");
-      assert.equal(await destination.getByText("Solana Mainnet", { exact: true }).isVisible(), true);
-      assert.match(await destination.innerText(), /Only SOL and USDC.*Public on chain/s);
-      await capture(`destination-${width}`);
-      const address = await destination.locator('[data-sol="address"]').textContent();
-      await destination.getByRole("button", { name: "Copy the Solana address", exact: true }).click();
-      assert.equal(await page.evaluate(() => copiedAddress), address, "the existing control copies the checked address");
-      await checkCopyRefusal(width);
-      if (width < 761) await page.getByRole("button", { name: "Menu", exact: true }).click();
-      await page.locator("#tab-overview").click();
-      await openReceive();
-      assert.equal(await modal.getByText("Demo treasury", { exact: true }).isVisible(), true);
-    }
+
+    await openReceive();
+    assert.equal(await handoff.count(), 0, "Overview Receive has no public entry point");
+    assert.equal(await modal.locator("[data-receive-address=sol]").count(), 0);
+    assert.equal(await modal.getByText("Demo treasury", { exact: true }).isVisible(), true);
+    await modal.getByText("No verified confidential SOL address is available for this wallet.",
+      { exact: true }).waitFor();
+    assert.equal(await modal.evaluate(node => node.scrollWidth <= node.clientWidth + 1), true);
+    await capture(`entry-${width}`);
+    await page.keyboard.press("Escape");
+    await modal.waitFor({ state: "detached" });
+    assert.equal(await opener.evaluate(node => node === document.activeElement), true);
+    await openReceive();
     await modal.getByRole("button", { name: "Show ZEC QR code", exact: true }).click();
     await modal.locator("#receive-code-zec").waitFor();
     await walletChange(width);
+
+    await seed();
+    await openDedicatedReceive();
+    assert.equal(await modal.count(), 0);
+    assert.equal(await destination.getByText("Solana Mainnet", { exact: true }).isVisible(), true);
+    assert.match(await destination.innerText(), /Only SOL and USDC.*Public on chain/s);
+    const address = await destination.locator('[data-sol="address"]').textContent();
+    await destination.getByRole("button", { name: "Copy the Solana address", exact: true }).click();
+    assert.equal(await page.evaluate(() => copiedAddress), address);
+    await checkCopyRefusal(width);
   }
   if (!baseline && !copyBaseline && !stoppedBaseline) {
     await seed("private");
     await openReceive();
     assert.equal(await modal.locator("[data-receive-address=sol]").textContent(), "01".repeat(99));
-    assert.equal(await handoff.count(), 0, "private addresses stay in the modal");
-    await seed("unavailable");
-    await openReceive();
-    await modal.getByText("Public Solana receiving is unavailable on this server.", { exact: true }).waitFor();
-    assert.equal(await handoff.count(), 0);
-    await seed("unready");
-    await openReceive();
-    await modal.getByRole("button", { name: "Open Solana", exact: true }).press("Enter");
-    const panel = page.locator("#panel-solana");
-    await panel.waitFor();
-    assert.equal(await destination.count(), 0);
-    assert.equal(await panel.evaluate(node => node === document.activeElement), true);
-    await seed();
-    await openReceive();
-    const result = await page.evaluate(async () => {
-      const { state, ui } = await import("/app-state.js");
-      const link = document.querySelector('[data-key="public-solana-receive"]');
-      state.g.movedTo = state.groups[1].id;
-      link.click();
-      const whileMoved = [ui.tab, ui.receive];
-      state.g.movedTo = null;
-      document.querySelector(".receive-dialog .icon-btn").click();
-      link.click();
-      return { whileMoved, afterClose: [ui.tab, ui.receive] };
-    });
-    assert.deepEqual(result, { whileMoved: ["overview", true], afterClose: ["overview", false] });
-    await modal.waitFor({ state: "detached" });
-    await page.evaluate(async () => {
-      const { state, ui } = await import("/app-state.js");
-      state.g.movedTo = state.groups[1].id;
-      ui.receive = true;
-      (await import("/app-loop.js")).draw();
-    });
-    assert.equal(await modal.locator("[data-receive-address]").count(), 0);
-    assert.equal(await handoff.count(), 0);
+    assert.equal(await handoff.count(), 0, "confidential destinations stay in the shared sheet");
   }
   assert.deepEqual(errors, []);
-  console.log(stoppedBaseline ? "Captured the unreadable stopped public Solana view."
-    : copyBaseline ? "Captured public Receive before selectable clipboard fallback."
-    : baseline ? "Captured public Receive and wallet switch baseline."
-      : "Verified public Receive navigation, scoped clipboard feedback, private and moved states, QR and focus return.");
-} finally {
-  await browser.close();
-}
+  console.log("Verified confidential Overview Receive and the separate legacy address page.");
+} finally { await browser.close(); }

@@ -178,14 +178,10 @@ try {
       await page.setViewportSize({ width, height }); await settle();
       check(await page.locator(".asset-rows>[aria-labelledby]").count() === 3, "Overview has three primary assets");
       const usdc = page.locator('[aria-labelledby="asset-usdc"]');
-      check(await usdc.getByRole("heading", { name: "Shielded USDC", exact: true }).isVisible(), "USDC is a shielded primary holding");
+      check(await usdc.getByRole("heading", { name: "Confidential USDC", exact: true }).isVisible(), "USDC is a shielded primary holding");
       check(await usdc.locator(".asset-network,.asset-network-other").textContent()
         === (network === "mainnet" ? "Solana Mainnet" : "Solana Devnet"), "USDC keeps the wallet’s actual network");
-      await usdc.locator("summary").click();
-      await usdc.locator(".asset-note-body:popover-open").waitFor();
-      check(await usdc.locator(".asset-helius-credit").isVisible(), "USDC details include Helius Privacy Rings attribution");
-      await page.keyboard.press("Escape");
-      await usdc.locator(".asset-note-body:popover-open").waitFor({ state: "detached" });
+      check(await usdc.locator(".asset-helius-credit").isVisible(), "USDC shows Helius Privacy Rings attribution under its name");
       check(await usdc.locator(".asset-balance-block").innerText().then(text => text.includes("125")), "USDC reads the shielded amount without a public-balance fallback");
       await page.evaluate(() => scrollTo(0, 0));
       await capture(`overview-${network}-${width}`);

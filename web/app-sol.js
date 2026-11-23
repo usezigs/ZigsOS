@@ -455,7 +455,6 @@ export function solSendComposer() {
 /** Overview starts the existing balance sync without opening Solana payment/prover tools. */
 export function solObserveOverview() {
   if (globalThis.document?.visibilityState === "hidden") return;
-  if (plainHere()) plainSol.observe(state.gid);
   if (!solOpenHere()) return;
   sol.observe(state.gid);
 }

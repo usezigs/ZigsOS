@@ -1,15 +1,9 @@
 // The wallet page of a private Solana wallet on mainnet (slice 8g) against the real page modules
 // and the rig (sol-rig.mjs). The Solana tab shows for a wallet that waits for the accept of this
-// browser and for a wallet that this server does not serve: the tab says why, and the Open Solana
-// button of the SOL row of Overview opens it, as a person does. A testnet wallet
-// and a served plain wallet keep their tabs, and a plain wallet on a server that does not serve
-// it has none. The parts of the page that name the Solana network (the tab header, the SOL and
-// USDC rows, the Send and Receive pickers and the Add SOL row of Activity) say Mainnet for a
-// private wallet and Devnet for a testnet wallet. They name no test network for a private wallet
-// that does not open here, and its SOL row says why. The page loads the plain controller once and
-// never unloads it, so the plain wallet comes last and only its sections are read. The fake chain
-// of the tests (sol-chain.mjs) holds the deployed approvals program of Devnet, so the program
-// guard of Add SOL passes there.
+// browser and for a wallet that this server does not serve. Overview shows confidential
+// assets on the matching network without opening the separate Solana page. A testnet wallet
+// and a served plain wallet keep their tabs. An unserved plain wallet has no Solana tab.
+// The fake Devnet chain supplies the deployed approvals program for the Add SOL guard.
 // Run: node web/test/sol-wallet-page.mjs   (Node 26)
 import assert from "node:assert/strict";
 import { SOL_EXPOSURE } from "../privacy-language.js";
@@ -31,8 +25,6 @@ const path = (gid, rel) => `groups/${gid}/${rel}`;
 const PRIVATE = "mainnet-private";
 const ACCEPT_INTRO = "Device 1 started a private Solana wallet on mainnet.";
 const UNSERVED = "This server does not serve the private Solana wallet, so it does not open here.";
-const ACCEPT_ROW = "This browser takes part only after you accept it in the Solana tab.";
-const UNSERVED_ROW = "This server does not serve it, so it does not open here.";
 assert.doesNotMatch(MAINNET_DISCLOSURE.join(" "), /audited|staging|0\.5 SOL/);
 
 // The private Worker (D14): HEAD /sol/worker-mainnet.js answers `probe.status`.
@@ -103,19 +95,10 @@ function panel(id) {
   const tree = drawn(() => t.walletView(null, null));
   return one(tree, (n) => n.attrs?.id === "panel-" + id);
 }
-// The Solana panel as a person reaches it: the Open Solana button of the SOL row of Overview,
-// then the page as it draws after the click. No write to ui.tab after Overview.
-function viaSolRow() {
-  t.ui.tab = "overview";
-  const row = one(drawn(() => t.walletView(null, null)),
-    (n) => n.attrs?.["aria-labelledby"] === "asset-sol");
-  const open = one(row, (n) => n.tag === "button" && textOf(n) === "Open Solana");
-  assert.ok(open && !("disabled" in open.attrs), "the SOL row has an Open Solana button");
-  open.on.click();
-  assert.equal(t.ui.tab, "solana", "the button opens the Solana tab");
-  const tab = one(drawn(() => t.walletView(null, null)), (n) => n.attrs?.id === "panel-solana");
-  assert.ok(tab, "the page draws the Solana panel");
-  return tab;
+function overviewHasNoSolanaEntry() {
+  const overview = panel("overview");
+  assert.equal(one(overview, (n) => n.tag === "button" && textOf(n) === "Open Solana"), null);
+  return panel("solana");
 }
 // The texts of the parts of the open wallet that name the Solana network: the lead above the
 // title and the identity line of the Solana tab, the SOL and USDC rows and the two pickers of
@@ -176,9 +159,9 @@ const testnet = await rig.wallet({ name: "Testnet" });
   assert.equal(parts.identity, "Shared wallet · Solana Devnet");
   assert.match(parts.sol, /^Confidential SOLSolana Devnet/);
   assert.ok(parts.sol.includes(SOL_EXPOSURE), "the SOL row says what Devnet shows");
-  assert.match(parts.usdc, /^Shielded USDC/, "shielded USDC has its own primary row");
-  assert.equal(parts.actions, "Send | Receive");
-  assert.match(parts.receive, /Solana shielded addressSolana Devnet/);
+  assert.match(parts.usdc, /^Confidential USDC/, "shielded USDC has its own primary row");
+  assert.equal(parts.actions, "Receive | Send");
+  assert.match(parts.receive, /Confidential SOL addressSolana Devnet/);
   assert.equal(solReceiveInfo().address, agreement(t.sol.ctl).done.pdaAddress);
   assert.match(parts.activity, /^Received SOLSolana Devnet · slot/);
 }
@@ -205,9 +188,9 @@ const priv = await rig.wallet({ name: "Private", network: "mainnet" });
     "Add SOL and withdrawals show amounts and addresses."]) {
     assert.ok(parts.sol.includes(line), "the SOL row says: " + line);
   }
-  assert.match(parts.usdc, /^Shielded USDC/);
-  assert.equal(parts.actions, "Send | Receive");
-  assert.match(parts.receive, /Solana shielded addressSolana Mainnet/);
+  assert.match(parts.usdc, /^Confidential USDC/);
+  assert.equal(parts.actions, "Receive | Send");
+  assert.match(parts.receive, /Confidential SOL addressSolana Mainnet/);
   assert.equal(solReceiveInfo().address, "solana-mainnet:" + agreement(t.sol.ctl).done.pdaAddress);
   assert.match(parts.activity, /^Received SOLSolana Mainnet · slot/);
 }
@@ -223,7 +206,7 @@ const wait = await rig.wallet({ name: "Waits", network: "mainnet" });
   assert.ok(sections().includes("solana"), "the accept wallet lists the Solana tab");
   privateDisclosure();
   await waitFor("the disclosure", () => privateDisclosure() !== null);
-  const tab = viaSolRow();
+  const tab = overviewHasNoSolanaEntry();
   const text = textOf(tab);
   for (const line of [ACCEPT_INTRO, ...MAINNET_DISCLOSURE]) {
     assert.ok(text.includes(line), "the accept card says: " + line);
@@ -232,10 +215,10 @@ const wait = await rig.wallet({ name: "Waits", network: "mainnet" });
   assert.equal(accept.length, 1, "with its Accept button");
   const parts = networkParts();
   noTestnet(parts, "a wallet that waits for the accept");
-  assert.ok(parts.sol.includes(ACCEPT_ROW), "the SOL row says how the wallet opens here");
+  assert.match(parts.sol, /Unavailable/, "the unaccepted account does not show a balance");
   assert.deepEqual([parts.lead, parts.activity], ["Solana Mainnet", null]);
 }
-step("the SOL row of a wallet that waits for the accept opens the tab with the accept card");
+step("the separate Solana section has the accept card and Overview shows unavailable");
 
 // ── Unserved: the tab says that this server does not serve the private wallet ──
 const off = await rig.wallet({ name: "Off", network: "mainnet" });
@@ -245,16 +228,16 @@ const off = await rig.wallet({ name: "Off", network: "mainnet" });
   assert.equal(solMode(off), "unserved");
   assert.deepEqual([t.solOn(off), t.plainOn(off), solTabOn(off)], [false, false, true]);
   assert.ok(sections().includes("solana"), "the unserved wallet lists the Solana tab");
-  const tab = viaSolRow();
+  const tab = overviewHasNoSolanaEntry();
   assert.ok(textOf(tab).includes(UNSERVED), "the tab says why it does not open");
   assert.notEqual(t.sol.ctl.gid, off, "and the pool controller does not follow it");
   const parts = networkParts();
   noTestnet(parts, "an unserved wallet");
-  assert.ok(parts.sol.includes(UNSERVED_ROW), "the SOL row says why the wallet does not open");
+  assert.match(parts.sol, /Unavailable/, "the unserved account does not show a balance");
   assert.deepEqual([parts.lead, parts.activity], ["Solana Mainnet", null]);
   await probeWith(200);
 }
-step("the SOL row of an unserved private wallet opens the tab with the unserved text");
+step("the separate Solana section explains an unserved private wallet");
 
 // ── Plain: a served plain wallet keeps its tab, and one that is not served has none ──
 {
@@ -265,21 +248,11 @@ step("the SOL row of an unserved private wallet opens the tab with the unserved 
   assert.equal(solMode(bare), "plain");
   assert.equal(solTabOn(bare), false);
   assert.ok(!sections().includes("solana"), "no Solana tab without the plain server");
-  const unavailableText = () => textOf(one(panel("overview"),
-    (n) => n.attrs?.id === "sol-unavailable"));
-  assert.match(unavailableText(), /Solana mainnet is unavailable on this server/);
-  assert.doesNotMatch(unavailableText(), /testnet wallets/,
-    "a disabled mainnet service never claims that Solana is testnet only");
-  const confirmedKey = "confirmednet:" + bare;
-  const confirmed = t.signPins[confirmedKey];
-  delete t.signPins[confirmedKey];
-  assert.match(unavailableText(), /Complete this wallet’s safety-number checks/,
-    "an unconfirmed wallet explains its own blocker");
-  t.signPins[confirmedKey] = confirmed;
-  const version = t.state.g.version;
-  t.state.g.version = 2;
-  assert.match(unavailableText(), /Solana needs a version 3 wallet/);
-  t.state.g.version = version;
+  const unavailableText = textOf(one(panel("overview"),
+    (n) => n.attrs?.["aria-labelledby"] === "asset-sol"));
+  assert.match(unavailableText, /Confidential SOL.*Unavailable/);
+  assert.doesNotMatch(unavailableText, /testnet wallets|Open Solana/,
+    "Overview keeps the confidential asset visible without routing to the Solana page");
   mainnetConfig.status = 200;
   delete t.ui.plainServed;
   const plain = await rig.wallet({ name: "Plain", network: "mainnet" });

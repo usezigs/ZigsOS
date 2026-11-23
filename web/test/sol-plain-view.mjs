@@ -25,8 +25,6 @@ const START_NOTE = "Helius sees your IP and wallet address. "
 const RECEIVE_ONLY = "Only SOL and USDC. Other tokens can be lost.";
 const FEE_NOTE = "Fee addresses pay for setup and for sending.";
 const EXPLORER_NOTE = "Helius and the explorer see your IP.";
-const EXPOSURE = "Solana mainnet shows every balance and payment of this wallet to everyone. "
-  + "Helius sees your IP address and the address of this wallet.";
 const FUNDS_STAY = "Funds sent to this address stay there.";
 const STAYS = "SOL and USDC stay at this wallet’s Solana address. A device left out keeps "
   + "its key share.";
@@ -184,8 +182,8 @@ const SECTIONS = ["overview", "send", "approvals", "activity", "messages", "memb
 assert.deepEqual(ids(), SECTIONS, "an unserved mainnet wallet has no Solana section");
 {
   const tree = draw("overview");
-  assert.match(text(asset(tree, "sol")), /Unavailable.*Do not send SOL to the Zcash address/);
-  assert.match(text(asset(tree, "usdc")), /^Shielded USDC/);
+  assert.match(text(asset(tree, "sol")), /Confidential SOL.*Unavailable/);
+  assert.match(text(asset(tree, "usdc")), /^Confidential USDC/);
   assert.equal(action(tree, "Receive").attrs.disabled, undefined);
   assert.equal(one(tree, (n) => n.attrs?.["data-sol"]), undefined, "no plain element");
   assert.equal(t.solStays(), "", "and Change devices names no Solana part");
@@ -195,7 +193,7 @@ assert.deepEqual(ids(), [...SECTIONS, "solana"], "a testnet wallet keeps its Sol
 {
   const tree = draw("overview");
   assert.doesNotMatch(text(asset(tree, "sol")), /Mainnet|Public/, "the SOL row is the Devnet row");
-  assert.match(text(asset(tree, "usdc")), /^Shielded USDC/);
+  assert.match(text(asset(tree, "usdc")), /^Confidential USDC/);
   assert.equal(action(tree, "Receive").attrs.disabled, undefined);
   assert.equal(mainnetConfig.calls, 1, "only the mainnet wallet asked the server");
 }
@@ -213,15 +211,14 @@ assert.equal(t.solStays(), "", "a wallet without a start document names no Solan
 {
   const tree = draw("overview");
   for (const id of ["sol", "usdc"]) {
-    assert.match(text(asset(tree, id)), /Not added/, id + " row of a wallet with no Solana part");
+    assert.match(text(asset(tree, id)), /Unavailable/, id + " row has no confidential balance");
   }
   assert.equal(t.plainSol, null, "Overview loads no module");
   assert.equal(t.sol, null);
-  const buttons = (id) => all(asset(tree, id), (n) => n.tag === "button");
-  assert.deepEqual(buttons("sol").map(text), ["Add Solana"], "the SOL row leads to the start");
-  assert.equal(buttons("usdc").length, 0, "one route, on the SOL row");
-  click(buttons("sol")[0]);
-  assert.equal(t.ui.tab, "solana", "Add Solana opens the Solana tab");
+  for (const id of ["sol", "usdc"]) {
+    assert.equal(all(asset(tree, id), (n) => n.tag === "button").length, 0,
+      "Overview does not open the legacy Solana account");
+  }
 }
 {
   assert.match(text(draw("solana")), /Loading Solana…/, "the tab loads the plain controller");
@@ -372,13 +369,12 @@ const readFrom = async (tab) => {
   return draw("solana");
 };
 {
-  // Only Overview shows: the tab drew the wallet before, so the wallet is not watched now and no
-  // read job runs. A read can come only from the Overview draw.
   c.watched = false;
   await waitFor("no read job", () => !t.busy.has("sol:read"));
-  await readFrom("overview");
-  assert.equal(c.balances.sol, 1_500_000_000n, "Overview alone starts the read");
+  draw("overview");
+  assert.equal(c.watched, false, "Overview does not observe public balances");
   const tab = await readFrom("solana");
+  assert.equal(c.balances.sol, 1_500_000_000n, "the separate account page reads public balances");
   assert.equal(text(mark(tab, "status")), "ready");
   const marks = all(tab, (n) => n.attrs?.["data-sol"]).map((n) => n.attrs["data-sol"]);
   assert.ok(marks.indexOf("facts") < marks.indexOf("balance-sol"),
@@ -533,10 +529,11 @@ step("the tab shows the address of the group key, Copy, the explorer link, the b
   assert.equal(mark(done, "direct-result").kids[0].attrs.role, undefined, "nor is a result");
   for (const name of ["reading", "sending", "poor", "error"]) {
     const tree = built(() => plainView({ ...c, direct: states[name][0] }, (fn) => fn, {}));
-    // The saved recipient picker of the send form is the shared component: its hint is a status.
+    // The recipient picker and the separate proposal list have their own status messages.
     const picker = all(tree, (n) => n.className === "recipient-picker")
       .flatMap((n) => all(n, () => true));
     const live = all(tree, (n) => /^(status|alert)$/.test(n.attrs?.role ?? "")
+      && n.attrs["data-sol"] !== "send-list-read"
       && !/copy/.test(n.attrs["data-sol"] ?? "") && !picker.includes(n));
     assert.equal(live.length, 0, "no live node in the step state " + name);
   }
@@ -562,25 +559,24 @@ step("each state of Set up sending stays within its words and names no promise")
   assert.equal(text(mark(tab, "fee-balance-1")), "0.005 SOL", "so does a fee balance");
   assert.equal(text(mark(tab, "balance-usdc")), "The USDC account is not usable.");
   const rows = draw("overview");
-  assert.match(text(asset(rows, "sol")), /1\.5SOL/);
-  assert.doesNotMatch(text(asset(rows, "sol")), /not usable/);
-  assert.match(text(asset(rows, "usdc")), /Unavailable.*not usable/);
+  assert.doesNotMatch(text(asset(rows, "sol")), /1\.5SOL/);
+  assert.doesNotMatch(text(asset(rows, "usdc")), /not usable/, "public account error stays on its page");
   Object.assign(record, { usdcError: "" });
   const none = draw("solana");
   assert.equal(text(mark(none, "balance-usdc")), "No USDC yet", "no USDC account yet");
   assert.doesNotMatch(text(none), /receive USDC now/, "and no note on top of it");
-  assert.match(text(asset(draw("overview"), "usdc")), /No USDC yet/);
+  assert.match(text(asset(draw("overview"), "usdc")), /Confidential USDC.*Unavailable/);
   Object.assign(record, { usdc: 9_007_199_254_740_993n, sol: 18_446_744_073_709_551_615n });
   const exact = draw("solana");
   assert.equal(text(mark(exact, "balance-sol")), "18446744073.709551615 SOL",
     "an amount above 2^53 shows exactly");
   assert.equal(text(mark(exact, "balance-usdc")), "9007199254.740993 USDC");
   const big = draw("overview");
-  assert.match(text(asset(big, "sol")), /18446744073\.709551615SOL/, "so does the Overview row");
-  assert.match(text(asset(big, "usdc")), /9007199254\.740993USDC/);
+  assert.doesNotMatch(text(big), /18446744073\.709551615|9007199254\.740993/,
+    "public balances stay off Overview");
   Object.assign(record, { sol: 1_500_000_000n, error: "Helius is not answering." });
   assert.equal(text(mark(draw("solana"), "read-error")), "Helius is not answering.");
-  assert.match(text(asset(draw("overview"), "sol")), /1\.5SOL.*Update failed/);
+  assert.doesNotMatch(text(asset(draw("overview"), "sol")), /1\.5SOL|Update failed/);
   Object.assign(record, { error: "", usdc: 12_345_678n });
 }
 step("a bad USDC account and a failed update stay on their own rows");
@@ -588,22 +584,14 @@ step("a bad USDC account and a failed update stay on their own rows");
 // ── The Overview rows are real, Receive works, Send waits ──
 {
   const tree = draw("overview");
-  assert.match(text(asset(tree, "sol")), /^SOLSolana Mainnet.*Public.*1\.5SOL/, "the SOL row");
-  assert.match(text(asset(tree, "usdc")), /^USDCSolana Mainnet.*Public.*12\.345678USDC/,
-    "the USDC row is real");
-  assert.ok(one(tree, (n) => n.className === "portfolio-slot"),
-    "mainnet mounts the portfolio chart alongside its actual asset rows");
-  assert.doesNotMatch(text(asset(tree, "sol")), /Unavailable|Demo/);
+  assert.match(text(asset(tree, "sol")), /^Confidential SOLSolana Mainnet.*Unavailable/);
+  assert.match(text(asset(tree, "usdc")), /^Confidential USDCSolana Mainnet.*Unavailable/);
+  assert.ok(one(tree, (n) => n.className === "portfolio-slot"));
   for (const id of ["sol", "usdc"]) {
-    assert.ok(text(asset(tree, id)).includes(EXPOSURE), id + " row says what Solana mainnet shows");
+    assert.doesNotMatch(text(asset(tree, id)), /1\.5SOL|12\.345678USDC|Open Solana/);
+    assert.equal(all(asset(tree, id), (n) => n.tag === "button").length, 0);
   }
   assert.doesNotMatch(everything(tree), KEY, "and holds no key");
-  for (const id of ["sol", "usdc"]) {
-    const shield = all(asset(tree, id), (n) => n.tag === "button" && /shield/i.test(text(n)));
-    assert.equal(shield.length, 0, id + " row has no Shield and no Unshield");
-  }
-  assert.deepEqual(all(asset(tree, "sol"), (n) => n.tag === "button").map(text), ["Open Solana"],
-    "a ready part keeps the route to its tab");
   assert.equal(action(tree, "Send").attrs.disabled, undefined);
   action(tree, "Receive").on.click();
   assert.equal(t.ui.receive, true, "Receive opens the shared shielded-address sheet");
@@ -635,7 +623,6 @@ step("a bad USDC account and a failed update stay on their own rows");
     Object.assign(t.ui, { send: false, sendMove: null });
     g.movedTo = movedTo;
   }
-  assert.match(text(asset(tree, "usdc")), /Wallet balance.*12\.345678.*USDC/);
 }
 step("the rows of Overview are real, and Receive and Send work");
 

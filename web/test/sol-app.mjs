@@ -145,10 +145,10 @@ const hashes = [1, 2, 3].map((i) => sha(solOf(gid, i).solSeed));
     assert.equal(new Set(summaries).size, summaries.length,
       "each asset disclosure keeps a distinct identity for the existing open-state restorer");
     assert.match(text(asset(tree, "sol")), /0\.123456789SOL/);
-    assert.match(text(asset(tree, "sol")), /last saved sync/);
+    assert.match(text(asset(tree, "sol")), /earlier saved balance/);
     assert.doesNotMatch(text(asset(tree, "sol")), /900 SOL|800 SOL/,
       "legacy group and device fee-account balances are not silently added to holdings");
-    for (const id of ["zec", "sol"]) {
+    for (const id of ["zec"]) {
       const privacy = one(asset(tree, id), (n) => n.className?.split(" ")
         .includes("asset-shielding"));
       assert.match(text(privacy), /Privacy breakdown unavailable/);
@@ -158,7 +158,7 @@ const hashes = [1, 2, 3].map((i) => sha(solOf(gid, i).solSeed));
       assert.equal(track, undefined, "unknown holdings do not imply a measured allocation");
     }
     const usdc = asset(tree, "usdc");
-    assert.match(text(usdc), /Shielded USDC/);
+    assert.match(text(usdc), /Confidential USDC/);
     assert.match(text(usdc), /Not synced yet/,
       "missing shielded USDC data is not displayed as a zero balance");
     assert.match(text(usdc), /View only · transfers unavailable/);
@@ -170,10 +170,9 @@ const hashes = [1, 2, 3].map((i) => sha(solOf(gid, i).solSeed));
       assert.equal(button(usdc, label), undefined,
         "USDC introduces no unsupported transfer action");
     }
-    button(asset(tree, "sol"), "Shield").on.click();
-    assert.deepEqual([t.ui.tab, t.wantFocus?.key], ["solana", "INPUT:sol-add-amount:0"]);
-    button(asset(tree, "sol"), "Unshield").on.click();
-    assert.deepEqual([t.ui.tab, t.wantFocus?.key], ["solana", "INPUT:sol-withdraw-to:0"]);
+    for (const label of ["Open Solana", "Shield", "Unshield"]) {
+      assert.equal(button(asset(tree, "sol"), label), undefined, "Overview has no Solana route");
+    }
     action(tree, "send").on.click();
     assert.deepEqual([t.ui.tab, t.wantFocus?.key], ["send", "panel-send"],
       "Overview Send opens the unified payment page");
@@ -192,8 +191,8 @@ const hashes = [1, 2, 3].map((i) => sha(solOf(gid, i).solSeed));
     assert.equal(button(receiveDialog(), "Show SOL QR code").attrs.disabled, "",
       "an unavailable shielded SOL destination has no QR action");
     const solOff = one(asset(off, "sol"), (n) => n.className === "asset-balance-block");
-    assert.match(text(solOff), /Unavailable.*Do not send SOL to the Zcash address/,
-      "the ineligible asset retains its address warning outside collapsed details");
+    assert.match(text(solOff), /Unavailable/,
+      "an ineligible confidential asset shows no balance");
     const offSummaries = ["zec", "sol", "usdc"].map((id) => text(one(asset(off, id),
       (n) => n.tag === "summary")));
     assert.equal(new Set(offSummaries).size, offSummaries.length,
