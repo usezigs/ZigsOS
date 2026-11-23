@@ -90,4 +90,5 @@ panic = "abort"
 # widths 2, 3, 4 and 8, which the checker hashes with, and nothing else changes
 # (tools/trim_poseidon.py in the P3 crate).
 [patch.crates-io]
+frost-core = { path = "vendor/frost-core" }
 light-poseidon = { path = "vendor/light-poseidon" }

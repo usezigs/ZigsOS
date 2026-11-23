@@ -1,9 +1,9 @@
+import { validShape } from "./signed.js";
 // Read-only assessment. This module never reads, requests, changes, or reconstructs a secret.
 import { PlanError } from "./wallet-plan-model.js";
 
 export function assessLostDevice({ threshold, deviceCount, devices, lostIds = [] }) {
-  if (!Number.isInteger(threshold) || !Number.isInteger(deviceCount)
-    || threshold < 2 || threshold > deviceCount || deviceCount > 7 || !Array.isArray(devices)) {
+  if (!validShape(deviceCount, threshold) || !Array.isArray(devices)) {
     throw new PlanError("invalid_recovery_rule", "The wallet's verified approval rule is required.");
   }
   const lost = new Set(lostIds.map(String)), unique = new Map();

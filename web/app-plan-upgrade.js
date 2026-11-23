@@ -2,18 +2,17 @@ import { state, ui } from "./app-state.js";
 import { sculptedIcon } from "./app-icons.js";
 import { act, dialogForm, el } from "./app-dom.js";
 import { focusAfter, render } from "./app-loop.js";
-import { gkeys, mySeatSecrets, passkeyProtected, vault } from "./app-keystore.js";
+import { gkeys, mySeatSecrets, passkeyProtected, setupProtectionReady } from "./app-keystore.js";
 import { sdb } from "./app-groups.js";
 import { signedDoc } from "./app-filter.js";
 import { Z } from "./app-engine.js";
 import { verifyMsg } from "./chat.js";
 import { docFields } from "./signed.js";
-import { exclusive } from "./app-kit.js";
-import { updateBusinessProfile } from "./business-store.js";
+import { deviceProtection } from "./app-shell.js";
 import { BUSINESS_WALLET_LIMIT, subscriptionActive, termsFingerprint } from "./wallet-plan-model.js";
 import { isBusinessTab, openBusinessTab } from "./app-plan-navigation.js";
 import { businessSetupSelector } from "./app-plans-setup.js";
-import { ensureBusinessProfile, loadKnownBusinesses, planRandomId, planServiceClient, planState,
+import { changeBusinessProfile, loadKnownBusinesses, planRandomId, planServiceClient, planState,
   refreshBusiness } from "./app-plan-state.js";
 
 export function openPlanUpgrade(trigger = "wallet-plan-upgrade") {
@@ -21,7 +20,7 @@ export function openPlanUpgrade(trigger = "wallet-plan-upgrade") {
   planState.upgrade = { trigger, walletId: state.g.id, name: state.g.name, n: state.g.n, t: state.g.t,
     operationId: planRandomId(), status: "review", page: "terms", proof: null };
   ui.walletPlanKind = "business"; focusAfter("plan-upgrade-title", true); render();
-  if (passkeyProtected()) void (async () => {
+  void (async () => {
     await loadKnownBusinesses();
     const saved = planState.profile?.conversions?.[planState.upgrade?.walletId];
     if (saved && planState.upgrade?.walletId === saved.walletId) {
@@ -39,10 +38,8 @@ async function conversionProof(context, businessId) {
   if (state.g?.id !== context.walletId || !gkeys[context.walletId]) throw new Error("Reopen the original wallet to authorize its conversion.");
   const binding = { walletId: context.walletId, businessId, operationId: context.operationId,
     billingAdmin: planState.snapshots[businessId].member.id };
-  const profile = await ensureBusinessProfile(false);
-  await updateBusinessProfile(vault, (current) => ({ ...current, conversions: { ...(current.conversions || {}),
-    [context.walletId]: { walletId: context.walletId, operationId: context.operationId, businessId } } }),
-  { isCurrent: passkeyProtected, lock: (fn) => exclusive("business-profile", fn) });
+  await changeBusinessProfile((current) => ({ ...current, conversions: { ...(current.conversions || {}),
+    [context.walletId]: { walletId: context.walletId, operationId: context.operationId, businessId } } }));
   const seat = mySeatSecrets(context.walletId).find(([, secret]) => secret.keyPackage && secret.signSk)?.[0];
   if (!seat) throw new Error("An authorized signing device must request this conversion. Billing access alone cannot approve it.");
   const rel = "plan-conversions/" + context.operationId;
@@ -122,11 +119,9 @@ export function planUpgradeDialog() {
           el("p", {}, "The billing admin gains Business duties for this wallet. Access to other wallets requires a grant. Authorized members can see submitted Business records. Signing shares stay on your devices."),
           el("p", {}, "The Individual purchase gives no subscription credit. Cancellation pauses automation after the paid period. Custody and ordinary transfers stay available.")),
         el("button", { type: "button", class: "btn ghost sm", onclick: () => go("approvals") }, "Review a pending device request")
-      ] : page === "business" ? passkeyProtected() ? businessSetupSelector() : [
-        el("p", {}, "Protect this browser with a passkey in Settings to create or choose a business."),
-        el("button", { type: "button", class: "btn primary", onclick: () => {
-          closePlanUpgrade(); ui.tab = "settings"; focusAfter("panel-settings", true); render();
-        } }, "Open browser settings")
+      ] : page === "business" ? [
+        !passkeyProtected() ? deviceProtection("business-upgrade", render) : null,
+        businessSetupSelector(),
       ] : [
         el("p", {}, context.name + ` needs its billing admin and ${context.t} of ${context.n} signing devices to approve.`),
         selected ? el("p", { class: "small muted" }, selected.business.label + " · 1 SOL per month") : null,
@@ -140,7 +135,7 @@ export function planUpgradeDialog() {
       page === "terms" ? el("button", { class: "btn", type: "button", onclick: closePlanUpgrade }, "Back to wallet")
         : next("Back", page === "business" ? "terms" : context.approvalOrigin || "business"),
       page === "terms" ? next("Choose business", "business", true)
-        : page === "business" ? selected && passkeyProtected() ? next("Review approvals", "approvals", true) : null
+        : page === "business" ? selected && setupProtectionReady() ? next("Review approvals", "approvals", true) : null
         : !selected ? null : el("button", { class: "btn primary", type: "button", disabled: !admin || !active || atLimit || context.working,
         onclick: act(async () => {
           context.working = true; context.error = "";

@@ -7,9 +7,7 @@ import { installAuthenticator, unlockIfNeeded } from "./passkey-ui.mjs";
 export const button = (page, name) => page.getByRole("button", { name, exact: true });
 export const NEXT = "Continue to approval rule";
 export const SKIP = "Skip for now";
-export const CONTINUE = "Continue without protection";
-export const RETURN = "Back to protection";
-export const WARNING = "Continue without passkey protection?";
+export const WARNING = /Without a passkey, someone with access/;
 export const continuationBlocked = async (page) => !await button(page, NEXT).count()
   || await button(page, NEXT).isDisabled();
 
@@ -45,7 +43,7 @@ async function doubleText(page, qa, scene) {
       node.style.fontSize = parseFloat(size) * 2 + "px";
   });
   await layout(page, qa, scene + " actual 200% text");
-  const action = button(page, scene === "warning" ? CONTINUE : "Protect this browser");
+  const action = button(page, scene === "warning" ? "Use this arrangement" : "Protect this browser");
   await action.evaluate((node) => node.scrollIntoView({ block: "center" }));
   qa.check(await action.isVisible(), scene + " 200% action remains reachable by internal scroll");
   await qa.capture(page, scene + "-320-double-text");
@@ -70,53 +68,29 @@ export async function protectionPreferences(page, qa, scene) {
 
 export async function acknowledge(page, qa) {
   await button(page, SKIP).click();
-  await page.getByRole("heading", { name: WARNING, exact: true }).waitFor();
-  await button(page, CONTINUE).click(); await settled(page);
+  await page.locator(".callout.warn:visible").filter({ hasText: WARNING }).waitFor(); await settled(page);
   const facts = await protectionFacts(page);
   qa.check(facts.ready && !facts.protected && !facts.sealed,
-    "only explicit confirmation enables an honestly unprotected new entry");
+    "one explicit skip enables an honestly unprotected new entry");
   qa.check(await page.locator(".device-protection[data-motion-value=verified]").count() === 0,
     "unprotected entry never renders the verified passkey status mark");
 }
 
-async function beforeCreation(page, qa) {
+export async function confirmationChecks(page, qa) {
   qa.check(await continuationBlocked(page), "default create continuation is blocked");
-  await button(page, SKIP).click();
-  await page.getByRole("heading", { name: WARNING, exact: true }).waitFor();
-  const safe = button(page, RETURN);
-  qa.check(await safe.evaluate((node) => node === document.activeElement),
-    "confirmation initially focuses the safer protection action");
-  qa.check(await page.locator("[data-skip-protection]").innerText()
-    .then((text) => /saved.*without Zigs’ passkey encryption/s.test(text)),
-    "confirmation explains unencrypted signing-share storage");
-  qa.check(await page.getByText(/approval rule still applies/).isVisible(),
-    "confirmation preserves the wallet approval rule explanation");
   const facts = await protectionFacts(page);
   qa.check(!facts.ready && !facts.protected && !facts.sealed && !facts.secrets && !facts.groups,
-    "opening the warning creates no wallet, signing share, vault or acknowledgement");
-}
-
-export async function confirmationChecks(page, qa) {
-  await beforeCreation(page, qa);
-  await protectionMatrix(page, qa, "warning");
-  await protectionPreferences(page, qa, "warning");
-  await page.keyboard.press("Escape"); await settled(page);
-  qa.check(await button(page, SKIP).evaluate((node) => node === document.activeElement),
-    "Escape cancels the warning and returns focus to Skip");
-  qa.check(await continuationBlocked(page), "Escape does not acknowledge unprotected entry");
-  await button(page, SKIP).click(); await settled(page);
-  await button(page, RETURN).click(); await settled(page);
-  qa.check(await button(page, SKIP).evaluate((node) => node === document.activeElement),
-    "safer return cancels and restores focus to Skip");
-  qa.check(!(await protectionFacts(page)).ready, "safer return does not acknowledge opt-out");
+    "opening setup creates no wallet, signing share, vault or acknowledgement");
   await acknowledge(page, qa);
   qa.check(await page.getByRole("heading", { name: "Set the approval threshold", exact: true })
-    .isVisible(), "explicit creation confirmation advances to threshold selection");
+    .isVisible(), "one skip advances to threshold selection with the warning");
+  await protectionMatrix(page, qa, "warning");
+  await protectionPreferences(page, qa, "warning");
   await page.reload(); await openBrowserWallet(page);
   await page.locator(".welcome").waitFor();
   await button(page, "Create wallet").click();
   qa.check(await continuationBlocked(page) && !(await protectionFacts(page)).ready,
-    "reload clears only tab consent and restores protected-first setup");
+    "reload clears tab consent and restores the protection choice for a new wallet");
 }
 
 export async function createUnprotected(page, qa) {
@@ -131,13 +105,14 @@ export async function createUnprotected(page, qa) {
   qa.check(!(await protectionFacts(page)).protected && await page.locator("#my-name").isVisible()
     && await page.locator('.device-protection[data-motion-value="verified"]').count() === 0,
   "unprotected device step remains usable without a verified-passkey claim");
+  await page.evaluate(async () => { (await import("/app-state.js")).ui.net = "testnet"; });
   await page.locator("#g-name").fill("Optional protection wallet");
   await page.locator("#my-name").fill("Everyday browser");
   await page.waitForTimeout(420); await button(page, "Continue").click();
   await page.getByRole("heading", { name: "Review your wallet", exact: true }).waitFor();
   qa.check(await page.getByText("Skipped · no passkey encryption", { exact: true }).isVisible(),
     "final review truthfully identifies the skipped browser protection");
-  qa.check(await page.locator("#g-sol").count() === 0, "Network selection determines the chains");
+  qa.check(await page.locator("#g-sol").count() === 0, "The isolated test wallet keeps its configured chain setup");
   await page.waitForTimeout(420);
   await page.getByRole("dialog")
     .getByRole("button", { name: "Create wallet", exact: true }).click();
@@ -159,14 +134,14 @@ export async function joinUnprotected(page, qa, invite, seat) {
   });
   const action = button(page, "Join as device " + seat);
   qa.check(await action.isDisabled(), "new join is blocked before explicit confirmation");
-  await button(page, SKIP).click();
-  await page.getByRole("heading", { name: WARNING, exact: true }).waitFor();
-  await settled(page); await page.keyboard.press("Escape"); await settled(page);
-  qa.check(await action.isDisabled() && !(await protectionFacts(page)).ready,
-    "join warning cancellation keeps the join gate closed");
   await acknowledge(page, qa);
   await page.locator("#seat-name").fill(seat === 2 ? "Second browser" : "Reserve browser");
   await action.click();
+  await page.waitForFunction(async (device) => {
+    const { state } = await import("/app-state.js");
+    const { sec } = await import("/app-keystore.js");
+    return !!sec(state.gid, device)?.uid && !!localStorage.getItem("zf-secrets");
+  }, seat);
   const facts = await protectionFacts(page);
   qa.check(!facts.protected && !facts.sealed && facts.plain && facts.secrets === 1,
     "actual join keeps its new share unencrypted without a false protected badge");
@@ -206,10 +181,6 @@ export async function replacementAndReload(page, qa) {
   await page.getByRole("heading", { name: "Change devices", exact: true }).waitFor();
   const create = button(page, "Create new wallet");
   qa.check(await create.isDisabled(), "replacement wallet is protected-first after reload");
-  await button(page, SKIP).click();
-  await page.getByRole("heading", { name: WARNING, exact: true }).waitFor();
-  await settled(page); await page.keyboard.press("Escape"); await settled(page);
-  qa.check(await create.isDisabled(), "replacement warning cancellation keeps creation blocked");
   await acknowledge(page, qa);
   qa.check(await create.isEnabled(), "explicit acknowledgement applies to replacement entry");
   await qa.capture(page, "replacement-unprotected");

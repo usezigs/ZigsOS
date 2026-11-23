@@ -2250,7 +2250,7 @@ async function walkSteps(fields, times, fresh = true) {
   await waitFor("Security backup controls", () => solButtons().length === 3);
   assert.match(pageText(), /Zcash \+ Solana · same approval rule/,
     "a ready Devnet part gives Security the rule of both chains");
-  assert.match(pageText(), /Restore the Zcash file first, then its separate Solana file/);
+  assert.match(pageText(), /New device files include Zcash and Solana together.*For older separate files, restore Zcash first, then Solana/);
   assert.match(pageText(), /Keep the devices that still work/, "the Security text says device");
   assert.doesNotMatch(pageText(), /Keep the signers|restore signers/);
   assert.match(pageText(), /Device · 1/, "a device with no name reads Device");
@@ -2298,7 +2298,7 @@ async function walkSteps(fields, times, fresh = true) {
   assert.equal(ui.createStep, 3, "the review");
   assert.deepEqual(ui.createDraft,
     { n: 3, t: 2, name: "Steps", label: "Ana", description: "",
-      sol: true, solExpected: true, solPrivate: false },
+      sol: true, solExpected: true, solPrivate: true },
     "each Next keeps the values of its step");
   let held = 0;
   const click = (detail) => byText(dialogTree(), "Create wallet").on.click({ detail,
@@ -2331,7 +2331,7 @@ async function walkSteps(fields, times, fresh = true) {
   assert.equal(ui.sol, undefined, "The closed form forgets its active Solana choice");
   await walkSteps({ ...fields, "g-n": { value: "9" } }, 2);
   assert.equal(ui.createStep, 1, "Next checks the rule");
-  assert.match(ui.createError ?? "", /between 2 and 7 devices/);
+  assert.match(ui.createError ?? "", /Choose 1 to 7 devices/);
   const noMargin = { ...fields, "g-t": { value: "3" } };
   await walkSteps(noMargin, 2);
   assert.equal(ui.createStep, 1, "no tick: the rule step stays");
@@ -2455,19 +2455,19 @@ async function walkSteps(fields, times, fresh = true) {
       + "How approvals work.*Technical details.*"
       + "BackUse this arrangement$", "s"));
   assert.match(shown(2),
-    /Set up this device.*This device's label.*Wallet name.*Network.*BackContinue$/s);
+    /Set up this device.*This device's label.*Wallet name.*Zcash Mainnet.*BackContinue$/s);
   ui.createDraft = { n: 4, t: 3, name: "Team", label: "Ana's phone", sol: true };
   assert.match(shown(3), /Review your wallet.*Wallet nameTeam.*This device's labelAna's phone/s);
   assert.match(shown(3), /1 device can be lost or offline/);
   assert.match(shown(3),
-    /4devices at setup3 of 4approvals per paymentZcash testnet\+ private Solana on devnet/);
+    /4devices at setup3 of 4approvals per paymentZcash Mainnet\+ private Solana on mainnet/);
   ui.createDraft = { n: 3, t: 3, name: "", label: "", sol: false };
   assert.match(shown(3),
     /Wallet nameTreasuryThis device's labelNone\. The other devices show Device 1\./);
   assert.match(shown(3), /Each payment needs every device/,
     "the warning of a rule without margin remains visible in review");
   assert.match(shown(3),
-    /3devices at setup3 of 3approvals per paymentZcash testnet\+ private Solana on devnet/);
+    /3devices at setup3 of 3approvals per paymentZcash Mainnet\+ private Solana on mainnet/);
   ui.createDraft = null;
   const titles = ["Protect this browser", "Set the approval threshold", "Set up this device",
     "Review your wallet"];
@@ -2519,7 +2519,7 @@ assert.match(marginText(3, 3), /Each payment needs every device/);
 {
   const draft = ui.createDraft;
   try {
-    for (let n = 2; n <= 7; n++) for (let approvals = 2; approvals <= n; approvals++) {
+    for (let n = 1; n <= 7; n++) for (let approvals = 1; approvals <= n; approvals++) {
       ui.createDraft = { n, t: approvals };
       const tree = atStep(1, () => dialogTree());
       const illustration = findNode(tree, (node) => node.attrs?.["data-preview"] === "rule");
@@ -2535,7 +2535,7 @@ assert.match(marginText(3, 3), /Each payment needs every device/);
       assert.equal(info.attrs.open, undefined, "extra guidance is collapsed by default");
       assert.equal(byId(tree, "g-n").attrs.value, String(n));
       assert.equal(byId(tree, "g-t").attrs.value, String(approvals));
-      assert.equal(byId(tree, "g-n-less").attrs.disabled === "", n === 2);
+      assert.equal(byId(tree, "g-n-less").attrs.disabled === "", n === 1);
       assert.equal(byId(tree, "g-t-more").attrs.disabled === "", approvals === n);
       const names = findNode(tree, (node) => node.attrs?.["data-preview"] === "names");
       assert.equal(names, null, "the diagram is limited to the threshold step");
@@ -2584,7 +2584,7 @@ assert.match(marginText(3, 3), /Each payment needs every device/);
   assert.equal(ack.hidden, true, "and hides the box");
   assert.equal(fields.focused, true, "the focus goes to the heading of the step");
   withFields({ ...fields, "g-t": { value: "2.5" } }, () => dialog.on.input());
-  assert.match(byId(dialog, "rule-text").textContent, /^Choose 2 to 7 devices/,
+  assert.match(byId(dialog, "rule-text").textContent, /^Choose 1 to 7 devices/,
     "2.5 devices is no rule");
 }
 
@@ -3240,7 +3240,7 @@ assert.equal(quickCode(null), null);
 
 // ── A join that cannot save its key share is refused before the store sees the seat ──
 // The refusals and rollbacks below run through the real buttons of the page, after a real
-// Skip for now and Continue without protection.
+// Skip for now.
 // This block comes last: it leaves a vault, a lease and wallets behind.
 {
   const JOIN_REFUSED = "This device could not save its key share, so it did not join. Free "
@@ -3255,11 +3255,10 @@ assert.equal(quickCode(null), null);
   const stored = (gid, i) => JSON.parse(storage.get("zf-secrets") ?? "{}")[gid + ":" + i];
   const button = (text) => findNode(pageTree(),
     (n) => n.attrs?.type === "button" && textOf(n) === text);
-  // The real buttons: the person picks Skip for now and Continue without protection once, then
+  // The real buttons: the person picks Skip for now once, then
   // presses Play device N (Join as device N where this browser holds no seat).
   const choose = async () => {
     await button("Skip for now").on.click(EV);
-    await button("Continue without protection").on.click(EV);
   };
   const takeButton = (seat) => button("Play device " + seat) ?? button("Join as device " + seat);
   const takeCore = async (seat) => {

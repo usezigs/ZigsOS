@@ -1,7 +1,6 @@
+import { validShape } from "./signed.js";
 // Display-only interpretation of existing wallet facts. Never used by a security/payment gate.
 // A remote report is not a local file check or evidence of device independence.
-const validRule = (n, t) => Number.isInteger(n) && Number.isInteger(t)
-  && n >= 2 && n <= 7 && t >= 2 && t <= n;
 const knownScope = (f) => f.formed && f.rosterKnown !== false
   && ["none", "ready"].includes(f.solScope);
 const localChecked = (p) => p.local && p.has && p.checked === true;
@@ -78,7 +77,7 @@ function concentrationText(f, held, valid) {
 }
 
 export function deriveSecurityDashboard(f) {
-  const valid = validRule(f.n, f.t);
+  const valid = validShape(f.n, f.t);
   const chains = f.solScope === "ready" ? ["zec", "sol"] : ["zec"];
   const files = f.signers.flatMap((s) => chains.map((chain) => ({ ...s[chain],
     id: s.id, chain, local: s.local })));

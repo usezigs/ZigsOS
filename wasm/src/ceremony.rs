@@ -47,7 +47,7 @@ fn hex_array<const N: usize>(s: &str, what: &str) -> R<[u8; N]> {
         .map_err(|_| format!("bad {what}: need {N} bytes"))
 }
 
-/// Reads `{"1": X, "2": Y, ...}` in seat order. The seats must be exactly 1..=n with n >= 2.
+/// Reads `{"1": X, "2": Y, ...}` in seat order. The seats must be exactly 1..=n with n >= 1.
 fn seat_map<T: serde::de::DeserializeOwned>(json: &str, what: &str) -> R<BTreeMap<u16, T>> {
     let v: Value = from_json(json, what)?;
     let obj = v
@@ -61,7 +61,7 @@ fn seat_map<T: serde::de::DeserializeOwned>(json: &str, what: &str) -> R<BTreeMa
             &format!("seat {k} twice in {what}"),
         )?;
     }
-    ensure(seats.len() >= 2, &format!("{what} needs at least 2 seats"))?;
+    ensure(!seats.is_empty(), &format!("{what} needs at least one seat"))?;
     ensure(
         seats.keys().zip(1u16..).all(|(k, i)| *k == i),
         &format!("{what} must hold seats 1 to n"),
@@ -152,6 +152,8 @@ pub fn vault_sk(wallet_id: &str, echo_hex: &str, parts: &str) -> R<String> {
 /// collision.
 pub fn safety_number(wallet_id: &str, t: u16, n: u16, network: &str, seats: &str) -> R<String> {
     let keys: BTreeMap<u16, String> = seat_map(seats, "seats")?;
+    ensure(t > 0 && t <= n, "invalid approval rule")?;
+    ensure(keys.len() == usize::from(n), "seat count does not match the rule")?;
     let one_byte = |x: u16, what: &str| u8::try_from(x).map_err(|_| format!("{what} is too big"));
     let mut data = wallet_id.as_bytes().to_vec();
     data.extend_from_slice(&[one_byte(t, "t")?, one_byte(n, "n")?]);
@@ -527,7 +529,7 @@ mod tests {
 
     #[test]
     fn safety_number_changes_with_any_key_wallet_or_setting() {
-        let seats = |keys: [u16; 3]| {
+        let seats = |keys: &[u16]| {
             let docs = keys
                 .iter()
                 .zip(1u16..)
@@ -535,18 +537,20 @@ mod tests {
             Value::Object(docs.collect()).to_string()
         };
         let number =
-            |id: &str, t, n, net: &str, keys| safety_number(id, t, n, net, &seats(keys)).unwrap();
-        let base = number(WALLET, 2, 3, "testnet", [1, 2, 3]);
-        assert_eq!(number(WALLET, 2, 3, "testnet", [1, 2, 3]), base);
-        assert_ne!(number(WALLET, 2, 3, "testnet", [1, 2, 4]), base);
-        assert_ne!(number(WALLET, 2, 3, "testnet", [2, 1, 3]), base);
-        assert_ne!(number("other-wallet", 2, 3, "testnet", [1, 2, 3]), base);
-        assert_ne!(number(WALLET, 3, 3, "testnet", [1, 2, 3]), base);
-        assert_ne!(number(WALLET, 2, 4, "testnet", [1, 2, 3]), base);
-        assert_ne!(number(WALLET, 2, 3, "mainnet", [1, 2, 3]), base);
+            |id: &str, t, n, net: &str, keys: &[u16]| safety_number(id, t, n, net, &seats(keys)).unwrap();
+        let base = number(WALLET, 2, 3, "testnet", &[1, 2, 3]);
+        assert_eq!(number(WALLET, 2, 3, "testnet", &[1, 2, 3]), base);
+        assert_ne!(number(WALLET, 2, 3, "testnet", &[1, 2, 4]), base);
+        assert_ne!(number(WALLET, 2, 3, "testnet", &[2, 1, 3]), base);
+        assert_ne!(number("other-wallet", 2, 3, "testnet", &[1, 2, 3]), base);
+        assert_ne!(number(WALLET, 3, 3, "testnet", &[1, 2, 3]), base);
+        assert_ne!(number(WALLET, 2, 4, "testnet", &[1, 2, 3, 4]), base);
+        assert_ne!(number(WALLET, 2, 3, "mainnet", &[1, 2, 3]), base);
         assert!(safety_number(WALLET, 2, 3, "testnet", r#"{"1": "00", "2": "00"}"#).is_err());
-        assert!(safety_number(WALLET, 256, 3, "testnet", &seats([1, 2, 3])).is_err());
-        assert!(safety_number(WALLET, 2, 256, "testnet", &seats([1, 2, 3])).is_err());
+        assert!(safety_number(WALLET, 256, 3, "testnet", &seats(&[1, 2, 3])).is_err());
+        assert!(safety_number(WALLET, 2, 256, "testnet", &seats(&[1, 2, 3])).is_err());
+        assert!(safety_number(WALLET, 2, 4, "testnet", &seats(&[1, 2, 3])).is_err());
+        assert!(safety_number(WALLET, 1, 1, "testnet", &seats(&[1])).is_ok());
     }
 
     #[test]

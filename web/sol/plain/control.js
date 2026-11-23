@@ -357,10 +357,11 @@ const sessionActions = (c) => {
     const current = () => c.opened === opened && c.gid === gid && c.host.state.gid === gid;
     let unacknowledged = false;
     try {
-      await proposeSend(c, ensure, typed, () => { unacknowledged = true; });
+      const id = await proposeSend(c, ensure, typed, () => { unacknowledged = true; });
       if (!current()) return false;
       c.form.error = null;
       c.form.resumedDraft = null;
+      c.host.paymentProposed?.(id);
     } catch (e) {
       if (unacknowledged) {
         if (!current()) return false;

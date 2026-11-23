@@ -302,14 +302,14 @@ function keptPayee({ to, amount, memo, name }) {
 }
 
 async function proposeNow(payees, note, move = null, priority = false, after) {
-  const at = { gid: state.gid, approvals: state.g.t };
+  const at = { gid: state.gid };
   readyToSpend(at.gid);
   payees = payees.map(keptPayee);
   // `after`: the approved PCZT of an expired payment. The engine spends all of its notes too.
   await publishSpend(at, payees, note, J(await spendOrStall(chain, payees, priority, after)), move);
 }
 async function proposeBuilt(prep, note, proposalId, onUnacknowledged) {
-  const at = { gid: state.gid, approvals: state.g.t };
+  const at = { gid: state.gid };
   readyToSpend(at.gid);
   if (prep.gid !== at.gid) throw new Error("The review belongs to another wallet.");
   return publishSpend(at, prep.payees, note, prep.t, null, proposalId, onUnacknowledged);
@@ -338,8 +338,12 @@ async function publishSpend(at, payees, note, t, move, proposalId = null, onUnac
       throw error;
     }
     log("new spend: " + fmtZec(t.amount));
-    showBanner("ok", "Payment proposed. It needs " + at.approvals + " approvals.");
-    if (state.gid === at.gid) openSession(ref.id);
+    if (state.gid === at.gid) {
+      showBanner("ok", state.g.t === 1
+      ? "Payment proposed. Review it in Approvals on any one signing device."
+      : "Payment proposed. To review it on another signing device, open this wallet and choose Approvals.");
+      openSession(ref.id);
+    } else showBanner("ok", "Payment proposed in the original wallet. Open it to see the proposal in Approvals.");
     return ref.id;
   } finally { if (proposalId) await ref.acquire({ holder, ttlMs: 1 }).catch(() => {}); }
 }

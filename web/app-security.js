@@ -1,3 +1,4 @@
+import { validShape } from "./signed.js";
 // Presentational grammar only. No subscriptions, persistence or protocol state.
 import { el } from "./app-dom.js";
 import { icon, sculptedIcon } from "./app-icons.js";
@@ -12,7 +13,7 @@ import { icon, sculptedIcon } from "./app-icons.js";
 // Zcash spending-key copy is scoped explicitly; viewing access is a separate capability.
 export function distributedSecurity({ n, t, devices = [], walletName = "This wallet",
   preview = false, illustrate = false, explain = true }) {
-  const valid = Number.isInteger(n) && Number.isInteger(t) && n >= 2 && n <= 7 && t >= 2 && t <= n;
+  const valid = validShape(n, t);
   if (!valid) return el("figure", { class: "distributed-security" },
     el("figcaption", { class: "small muted" }, "The approval arrangement is unavailable."));
   const examples = preview && illustrate;
@@ -21,7 +22,7 @@ export function distributedSecurity({ n, t, devices = [], walletName = "This wal
       el("span", { class: "label" }, preview ? "Illustration · proposed arrangement" : "Wallet configuration · Zcash"),
       el("strong", { "data-preview-wallet": preview ? "" : null }, walletName)),
     el("div", { class: "security-group" },
-      el("p", { class: "label security-group-label" }, "Independent signing shares"),
+      el("p", { class: "label security-group-label" }, t === 1 ? "Signing devices" : "Independent signing shares"),
       devices.length ? el("ul", { class: "security-nodes", role: "list",
         "data-education": examples ? "approval" : null,
         "data-education-value": examples ? n + ":" + t : null }, devices.map(({ label, detail }, i) =>
@@ -38,15 +39,17 @@ export function distributedSecurity({ n, t, devices = [], walletName = "This wal
       el("span", { class: "security-rule-ring", "aria-hidden": "true" },
         el("strong", {}, String(t)), el("span", {}, "/ " + n)),
       el("div", {}, el("span", { class: "label" }, "Approval rule"),
-        el("strong", {}, "Any " + t + " of " + n + " devices together"),
+        el("strong", {}, t === 1 ? "One device can approve" : "Any " + t + " of " + n + " devices together"),
         examples ? null : el("p", { class: "small muted" },
           "A rule for authorizing payments, not a live approval status."))) : null,
-    explain ? el("div", { class: "security-meaning" },
+    explain && t === 1 ? el("p", { class: "callout warn" }, "One device can spend all wallet funds.")
+      : explain ? el("div", { class: "security-meaning" },
       el("p", {}, "No single device holds the complete spending key for Zcash."),
       el("p", { class: "small muted" }, "Shares stay separate during signing. They contribute to an authorization, without assembling a complete spending key.")) : null,
     explain ? el("p", { class: "security-footnote small muted" }, examples
       ? "Highlighted outlines are examples, not real approvals. Any " + t
-        + " devices could sign together. All " + n + " join setup."
+        + (t === 1 ? " device can approve. " : " devices could sign together. ")
+        + (n === 1 ? "This device completes setup." : "All " + n + " join setup.")
       : preview
       ? "Proposed device labels are examples, not connected devices or payment approvals. All chosen devices take part in setup."
       : "Names identify configured devices; they do not verify identity, availability or approval. Viewing wallet activity is separate from spending authorization.") : null);

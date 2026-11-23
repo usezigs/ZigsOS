@@ -156,7 +156,7 @@ test("decorative pointer tilt stays within two degrees and rests at the centre",
 });
 
 test("illustrative combinations always contain exactly the proposed distinct shares", () => {
-  for (let n = 2; n <= 7; n++) for (let t = 2; t <= n; t++) {
+  for (let n = 1; n <= 7; n++) for (let t = 1; t <= n; t++) {
     const examples = approvalExamples(n, t);
     for (const group of examples) {
       assert.equal(new Set(group).size, t);
@@ -164,7 +164,7 @@ test("illustrative combinations always contain exactly the proposed distinct sha
     }
     assert.deepEqual(examples[0], examples.at(-1), "settles to the static first combination");
   }
-  for (const [n, t] of [[1, 1], [8, 2], [3, 4], [3.5, 2], [3, NaN]])
+  for (const [n, t] of [[0, 1], [8, 2], [3, 4], [3.5, 2], [3, NaN]])
     assert.deepEqual(approvalExamples(n, t), []);
 });
 

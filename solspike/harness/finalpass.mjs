@@ -586,7 +586,6 @@ async function webkitEntry(browser) {
     await capture(page, "webkit-protection", "WebKit real local entry; no wallet creation");
     await page.getByRole("button", { name: "Skip for now", exact: true }).click();
     await capture(page, "webkit-skip-warning", "WebKit real local opt-out warning");
-    await page.getByRole("button", { name: "Continue without protection", exact: true }).click();
     await capture(page, "webkit-approval-rule", "WebKit real setup form; no wallet creation");
     await page.getByRole("button", { name: "Use this arrangement", exact: true }).click();
     await capture(page, "webkit-device-naming", "WebKit real setup form; no wallet creation");

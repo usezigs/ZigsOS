@@ -4,7 +4,7 @@ import { sculptedIcon } from "./app-icons.js";
 import { state, ui } from "./app-state.js";
 import { act, copyBtn, el } from "./app-dom.js";
 import { focusAfter, render } from "./app-loop.js";
-import { gkeys, mySeatSecrets, passkeyProtected } from "./app-keystore.js";
+import { gkeys, mySeatSecrets } from "./app-keystore.js";
 import { closeSession, openGroup, openSession } from "./app-groups.js";
 import { BUSINESS_TOOLS, WALLET_PERMISSIONS, requireWalletPermission, subscriptionActive } from "./wallet-plan-model.js";
 import { ACCOUNTING_FIELDS, PAYOUT_CSV_HEADER, displayToAtomic, formatAtomic, parsePayoutCsv,
@@ -110,7 +110,7 @@ export function businessWorkspaceView() {
   if (!descriptor || !snapshot || !businessTabPermission(tab, snapshot)) return el("section", root,
     el("header", { class: "business-page-title" }, sculptedIcon("lock"), el("h1", {}, "Permission required")), note("Ask a business admin to review your duties and wallet assignments."),
     planState.error ? el("p", { class: "callout bad", role: "alert" }, planState.error) : null,
-    button("Check protected business access", act(loadKnownBusinesses)),
+    button("Check Business access", act(loadKnownBusinesses)),
     button("Back to wallet", () => { ui.tab = "overview"; render(); }));
   const w = workspace();
   if (!w.data && !w.loading && !w.error) void loadWorkspace(w);
@@ -201,7 +201,7 @@ function teamView(w, snapshot) {
     { id: "invite", label: w.form.memberId ? "Edit duties" : "Invite member", body: editor },
     snapshot.member.role === "admin" && { id: "billing", label: "Billing", body: () => billingControls(w, snapshot) },
     { id: "recovery", label: "Recovery", body: () => el("section", { class: "business-section" }, heading("Business access recovery", "This browser's Business identity is separate from wallet signing shares."),
-      button("Back up protected Business access", openBusinessAccessBackup), note("Restore its encrypted file through Recover access. Wallet signing shares use their own recovery files.")) }
+      button("Back up Business access", openBusinessAccessBackup), note("Restore its encrypted file through Recover access. Wallet signing shares use their own recovery files.")) }
   ]);
 }
 const DUTY_LABELS = {
@@ -266,7 +266,7 @@ function treasuryView(w) {
       button("Open Tor reader", () => {
         const scope = currentBusinessSnapshot().business.id;
         openBusinessReader(scope, async () => {
-          if (!passkeyProtected() || currentBusinessSnapshot()?.business.id !== scope) throw new Error("Unlock the original business");
+          if (currentBusinessSnapshot()?.business.id !== scope) throw new Error("Unlock the original business");
           return (await ensureBusinessProfile(false)).identity;
         });
       })) : null,

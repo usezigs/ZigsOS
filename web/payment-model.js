@@ -151,23 +151,28 @@ const CHECK_NEXT = "Check Activity and the transaction before creating another p
 const signingReminder = (pending) => pending.length
   ? "Waiting for " + pending.join(", ") + " to sign. Keep Zigs open on those devices."
   : "Keep the selected signing devices and the proposing device open until signing finishes.";
-function approvalReminder(remaining) {
-  const count = remaining > 0 ? remaining
-    + (remaining === 1 ? " more device approval is" : " more device approvals are") + " needed. "
-    : "";
-  return count + "Open this wallet on the other devices to review the request. "
-    + "Approval alerts are not guaranteed.";
+function approvalReminder(remaining, received, required, here, deviceCount) {
+  const count = Number.isInteger(received) && Number.isInteger(required)
+    ? received + " of " + required + " approvals received. " : "";
+  if (remaining === 0) return count;
+  if (required === 1) {
+    const where = here ? "here" : deviceCount === 1 ? "on the signing device" : "on any one signing device";
+    return count + "Review this request in Approvals " + where + ".";
+  }
+  return count + (here ? "Review this request here. " : "")
+    + "On another signing device, open this wallet and choose Approvals to review the request.";
 }
 const nextFacts = (facts = {}) => ({ checking: facts.checking ?? false,
   proposer: facts.proposer ?? "the proposing device", pendingSigners: facts.pendingSigners ?? [],
-  remaining: facts.remaining ?? null });
+  remaining: facts.remaining ?? null, received: facts.received, required: facts.required,
+  deviceCount: facts.deviceCount });
 export function paymentNextStep(stage, facts) {
-  const { checking, proposer, pendingSigners, remaining } = nextFacts(facts);
+  const { checking, proposer, pendingSigners, remaining, received, required, deviceCount } = nextFacts(facts);
   if (checking) return "Checking payment data. Wait for the device checks before taking another "
     + "step.";
   if (stage === "approved") return "Keep " + proposer
     + " open to prepare signing. No further approvals are needed.";
   if (stage === "signing") return signingReminder(pendingSigners);
-  if (stage === "mine" || stage === "waiting") return approvalReminder(remaining);
+  if (stage === "mine" || stage === "waiting") return approvalReminder(remaining, received, required, stage === "mine", deviceCount);
   return PAYMENT_NEXT.get(stage) ?? (CHECK_PAYMENT.has(stage) ? CHECK_NEXT : "");
 }

@@ -278,11 +278,10 @@ function guidedVerify(f) {
 function verificationWaiting() {
   const no = safetyNo();
   const local = confirmSeatsOf().filter((i) => sec(state.gid, i).confirmed !== no);
-  if (local.length) return "This browser still needs you to compare and confirm the actual number on every device. "
-    + "A remote report cannot replace your confirmation here.";
+  if (local.length) return "On this device, compare all 30 digits with the other devices. Then confirm below the number.";
   const waiting = seatIds().filter((i) => !confirmedBy(no).includes(i));
-  return waiting.length ? "Waiting for " + waiting.map(seatLabel).join(", ")
-    + " to confirm. Every device must confirm before wallet preparation starts."
+  return waiting.length ? "Next, " + waiting.map(seatLabel).join(", ")
+    + (waiting.length === 1 ? " needs" : " need") + " to compare and confirm the safety number in Zigs."
     : "Every device reported a matching number. Preparation continues automatically after the existing local checks.";
 }
 
@@ -601,7 +600,7 @@ const doneHere = (no) => {
   const done = mine.length > 0 && mine.every(([, s]) => s.confirmed === no);
   // The key of the It matches button: after the confirm, the focus stays here.
   return done ? el("p", { class: "small muted", tabindex: "-1", "data-key": "confirm-number" },
-    "Confirmed on this device. Waiting for the other devices.") : null;
+    "Confirmed on this device.") : null;
 };
 
 // The person confirms only after a tick for this number of this wallet: a new number or another
@@ -723,7 +722,7 @@ function joinCard(seat, compact = false) {
   return el("section", { class: "card card-pad hero-card" },
     el("div", { style: "display:grid;gap:4px" }, el("h2", {}, "Join " + state.g.name),
       compact ? null : securityExplanation("connect"),
-      compact ? el("p", { class: "small muted" }, "Protect this browser, then join as an independent device. Keep it open through code comparison and key preparation.")
+      compact ? el("p", { class: "small muted" }, "Protect this browser, then join as an independent device. After joining, keep Zigs open to compare the safety number and prepare the wallet.")
         : el("p", { class: "small muted" }, joinText()),
       el("p", { class: "small muted" }, compact ? "Use a regular browser. Chat-app browsers and private windows may delete your signing share." : OPEN_HERE),
       solPlanned() ? el("p", { class: "small muted" }, SOL_DISCLOSURE) : null),
@@ -747,8 +746,8 @@ export const inviteMessage = (link) => "I made a shared wallet \"" + state.g.nam
     : netName(state.g) === "mainnet" ? "\nThis is a mainnet wallet, so every device must use the "
     + "web app for now." : "")
   + "\n\n1. Open this link on your phone or computer: " + link + "\n" + BROWSER_NOTE
-  + "\n2. Protect this browser with a passkey (recommended), or choose Skip for now and confirm "
-  + "the warning. Then tap \"Join as device\".\n3. Keep the page open until the "
+  + "\n2. Protect this browser with a passkey (recommended), or choose Skip for now. "
+  + "Then tap \"Join as device\".\n3. Keep the page open until the "
   + (solPlanned() || privatePlanned() ? "Zcash and the Solana parts are" : "wallet is") + " ready.\n\nThis link is a "
   + "secret. Do not post it in a public place. About Zigs: https://zigs.app";
 
@@ -762,7 +761,7 @@ function inviteCard(openCount, guided = false) {
     onclick: () => navigator.share({ title: "Join " + state.g.name + " on Zigs", text: message })
       .catch(() => {}),
   }, "Share") : null;
-  const qr = guided ? el("button", { "data-glass": "button", class: "btn", type: "button", "data-key": "setup-show-qr",
+  const qr = guided ? el("button", { "data-glass": "button", class: "btn primary", type: "button", "data-key": "setup-show-qr",
     onclick: () => openSetupQr(scope) }, icon("phone"), "Show QR code")
     : secretQr(link, "wallet", true);
   return el("section", { class: "card card-pad hero-card" + (guided ? " guided-invitation" : "") },
@@ -771,7 +770,7 @@ function inviteCard(openCount, guided = false) {
       el("span", { class: "badge plain" },
         openCount === 1 ? "1 device to join" : openCount + " devices to join")),
     guided ? null : securityExplanation("connect"),
-    guided ? el("p", { class: "small muted" }, "Keep this invitation private. Anyone with it can read wallet information, stop setup and join an open slot. Open it on your intended independent device.") : null,
+    guided ? el("p", { class: "small muted" }, "Show the QR code and scan it with the next device. If someone else has that device, send them the link privately. Keep the QR code and link private.") : null,
     el(guided ? "details" : "div", { class: "setup-invitation-guidance" },
       guided ? el("summary", {}, "Invitation privacy and browser guidance") : null,
       el("p", { class: "small muted" }, "Send this invite link through a private channel. Open it "
@@ -781,8 +780,8 @@ function inviteCard(openCount, guided = false) {
       + senderNote("each person who joins"))),
     guided ? null : qr,
     el("div", { class: "row-actions setup-invite-actions" },
-      copy(link, "Copy link", "btn primary", "link"),
-      copy(message, "Copy invite message", "btn", "message"), guided ? qr : null),
+      guided ? qr : null, copy(link, "Copy link", guided ? "btn" : "btn primary", "link"),
+      copy(message, "Copy invite message", "btn ghost", "message")),
     share ? el("div", { class: "row-actions" }, share) : null,
     guided ? null : el("p", { class: "small muted" }, "Share only with your intended independent devices."));
 }

@@ -1,8 +1,7 @@
 import { ui } from "./app-state.js";
-import { exclusive } from "./app-kit.js";
-import { passkeyProtected, vault } from "./app-keystore.js";
+import { requireSetupProtection } from "./app-keystore.js";
 import { render } from "./app-loop.js";
-import { ensureBusinessProfile, loadKnownBusinesses, planState } from "./app-plan-state.js";
+import { businessProfileStorage, ensureBusinessProfile, loadKnownBusinesses, planState } from "./app-plan-state.js";
 import { BUSINESS_ACCESS_BACKUP_KIND, restoreBusinessProfile } from "./business-store.js";
 import { sealAndSave } from "./app-backups.js";
 export function openBusinessAccessBackup() {
@@ -16,8 +15,9 @@ export function openBusinessAccessBackup() {
   } }; render();
 }
 export async function restoreBusinessAccess(backup, encrypted) {
-  if (!encrypted || backup.version !== 1 || !passkeyProtected()) throw new Error("Protect and unlock this browser first, then restore the encrypted Business access file.");
-  planState.profile = await restoreBusinessProfile(vault, backup.profile,
-    { isCurrent: passkeyProtected, lock: (fn) => exclusive("business-profile", fn) });
+  if (!encrypted || backup.version !== 1) throw new Error("Choose an encrypted Business access file.");
+  requireSetupProtection();
+  const { target, options } = await businessProfileStorage();
+  planState.profile = await restoreBusinessProfile(target, backup.profile, options);
   planState.profileChecked = false; await loadKnownBusinesses();
 }

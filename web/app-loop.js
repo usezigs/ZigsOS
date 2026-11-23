@@ -240,6 +240,12 @@ function focusSolanaProposal(view, target) {
   if (!panel) return false;
   const key = SOLANA_PROPOSAL_KEY + target.id;
   const title = controlByKey(panel, key);
+  if (!title && target.awaitingEchoUntil) {
+    // The relay acknowledged publication before the signed proposal reaches this view.
+    if (Date.now() < target.awaitingEchoUntil) ui.solanaProposal = target;
+    else showBanner("info", "Proposal saved. Its details have not loaded yet. Check Approvals or Activity before proposing again.");
+    return false;
+  }
   wantFocus = null;
   if (title) {
     // A proposal may have finished between opening it and rendering the list.

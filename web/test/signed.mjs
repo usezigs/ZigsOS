@@ -376,8 +376,8 @@ assert.deepEqual([junk.g.n, junk.g.t, junk.g.unreadable, junk.g.shapeMoved], [3,
 const blank = {};
 const unseen = trustShape(blank, GID, { n: 65540, t: 2 });
 assert.deepEqual([unseen.fresh, blank, unseen.g.n], [false, {}, 65540], "junk is not pinned");
-assert.equal(validShape(2, 2) && validShape(7, 7) && validShape(7, 2), true);
-for (const [n, t] of [[1, 1], [8, 2], [3, 4], [3, 1], [3.5, 2], ["3", 2], [65540, 2]]) {
+assert.equal(validShape(1, 1) && validShape(2, 1) && validShape(2, 2) && validShape(7, 7) && validShape(7, 2), true);
+for (const [n, t] of [[0, 1], [8, 2], [3, 4], [3, 0], [3.5, 2], ["3", 2], [65540, 2]]) {
   assert.equal(validShape(n, t), false, `${n}/${t}`);
 }
 

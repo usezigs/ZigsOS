@@ -48,7 +48,7 @@ assert.equal(passkeyProtected(), false, "cancellation never unlocks the setup fl
 assert.equal(continueOf(reviewTree()), undefined,
   "cancellation never exposes continuation");
 
-// The real buttons: Skip for now, then Continue without protection. A damaged address book or
+// The real buttons: One Skip for now click. A damaged address book or
 // messaging account, and a vault whose check did not finish, never leave the person without a way
 // on. Each press builds the page again, as a redraw does.
 const byKey = (n, key) => n.attrs?.["data-key"] === key ? n
@@ -74,14 +74,11 @@ t.adoptPersonal({ damaged: true });
 assert.ok(ks.recipientsError, "the address book is damaged");
 assert.equal(isOff(createNew(reviewTree(move))), true, "Change devices waits for a choice");
 tap(byKey(reviewTree(move), "skip-device-move"), "Skip for now in Change devices");
-assert.match(text(reviewTree(move)), /Continue without passkey protection\?/);
-tap(byKey(reviewTree(move), "skip-confirm-move"), "Continue without protection");
 assert.equal(isOff(createNew(reviewTree(move))), false, "Change devices goes on after Skip");
 await resetChoice();
 tap(byKey(reviewTree(), "skip-device-create-first"), "Skip for now in the create dialog");
-assert.match(text(reviewTree()), /Continue without passkey protection\?/);
-tap(byKey(reviewTree(), "skip-confirm-create-first"), "Continue without protection");
 assert.equal(ui.createStep, 1, "a damaged book and account do not stop Skip for now");
+assert.match(text(reviewTree()), /someone with access to this browser profile/i, "one click advances with a warning");
 assert.equal(storage.get(ks.RECIPIENTS_KEY), BOOK, "the damaged book stays as it is");
 Object.assign(ui, { createStep: 3, createDraft: { n: 3, t: 2 } });
 assert.match(text(reviewTree()), /Browser protectionSkipped · no passkey encryption/);

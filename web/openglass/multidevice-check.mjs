@@ -19,10 +19,9 @@ async function join(invite, seat) {
   await fixedBirthday(page);
   const action = button(page, "Join as device " + seat); await action.waitFor();
   check(await action.isDisabled(), `device ${seat}: joining requires a protection choice`);
-  await button(page, "Skip for now").click(); await button(page, "Back to protection").click();
-  check(await action.isDisabled(), `device ${seat}: cancellation grants no joining consent`);
-  await page.waitForTimeout(430); await button(page, "Skip for now").click();
-  await button(page, "Continue without protection").click();
+  await button(page, "Skip for now").click();
+  await page.getByText(/Without a passkey, someone with access/).waitFor();
+  check(await action.isEnabled(), `device ${seat}: one skip shows a warning and enables joining`);
   await page.locator("#seat-name").fill("QA device " + seat); await action.click();
   await page.waitForFunction((seat) => globalThis.__ceremony.seats.localSeats().includes(seat), seat);
 }

@@ -12,7 +12,8 @@ import { clearBadBanner, log, showBanner, state, ui } from "./app-state.js";
 import { isObj, J, S } from "./app-kit.js";
 import { engineOffThread, Z } from "./app-engine.js";
 import { curNet, validNet } from "./app-chain.js";
-import { gkeys, mySeatSecrets, persist, putKey, putSec, sec, secrets } from "./app-keystore.js";
+import { acknowledgeUnprotectedSetup, canSkipPasskeyProtection, gkeys, mySeatSecrets, persist,
+  putKey, putSec, sec, secrets, setupProtectionReady } from "./app-keystore.js";
 import { fitState } from "./app-seats.js";
 import { isChatId } from "./app-links.js";
 import { downloads, openGroup } from "./app-groups.js";
@@ -23,7 +24,7 @@ import {
 } from "./app-account.js";
 import { focusAfter, once, react, render } from "./app-loop.js";
 import { solBackupPayload, solReady, solRestore } from "./app-sol.js";
-import { DEVICE_BACKUP_KIND, deviceBackup, readDeviceBackup } from "./device-backup.js";
+import { DEVICE_BACKUP_KIND, SOL_BACKUP_KIND, deviceBackup, readDeviceBackup, solBackupPart } from "./device-backup.js";
 import { heldApprovals } from "./app-payments.js";
 import { checkBackupPayload, checkSavedBackup, openSavedBackup } from "./backup-check.js";
 import { markBackupChecked, reportBackupSaved } from "./app-guided-setup.js";
@@ -31,7 +32,6 @@ import { restoreBusinessAccess } from "./app-business-backup.js";
 import { BUSINESS_ACCESS_BACKUP_KIND } from "./business-store.js";
 import { errorFeedback } from "./error-feedback.js";
 
-const SOL_BACKUP_KIND = "zigs-sol-backup";
 
 // A backup file is the key share, sealed with a passphrase (PROTOCOL.md section 9). The engine
 // does the Argon2id and the cipher. The passphrase lives only in the dialog's input and in the
@@ -272,10 +272,7 @@ export function backupCheckExpected(gid, seat, chain) {
       || !s.solSeed || !s.groupKey || s.aborted) {
     throw new Error("Wait for this device’s Solana address checks before checking its Solana recovery file.");
   }
-  return structuredClone({ kind: SOL_BACKUP_KIND, group: gid, seat, cluster: s.cluster ?? "devnet",
-    keyPackage: s.keyPackage, publicKeyPackage: s.publicKeyPackage,
-    groupKey: s.groupKey, solSeed: s.solSeed,
-    ...(s.proveLocal === true ? { proveLocal: true } : {}) });
+  return structuredClone(solBackupPart(s, gid, seat));
 }
 const localSeatReady = (seat) => mySeatSecrets(state.gid).some(([i]) => i === seat)
   && seatCheck(seat) === true;
@@ -368,10 +365,12 @@ function backupCheckDialog() {
 
 export function restoreDialog() {
   const r = ui.restore;
+  const businessWarning = canSkipPasskeyProtection();
   const pass = el("input", {
     class: "input mono", id: "rs-pass", type: "password", autocomplete: "off",
     spellcheck: "false", autocapitalize: "off", disabled: r.busy, "data-key": "rs-pass",
-    "aria-describedby": r.error ? "restore-file-help restore-error" : "restore-file-help",
+    "aria-describedby": ["restore-file-help", businessWarning && "restore-business-warning",
+      r.error && "restore-error"].filter(Boolean).join(" "),
   });
   const submit = async (ev) => {
     ev.preventDefault();
@@ -384,7 +383,11 @@ export function restoreDialog() {
       pass.value = "";
       render();
       const plain = await engineOffThread("backupOpen", p, r.text);
-      await applyBackup(parseBackup(plain), true);
+      const payload = parseBackup(plain);
+      if (payload?.kind === BUSINESS_ACCESS_BACKUP_KIND && !setupProtectionReady()) {
+        acknowledgeUnprotectedSetup();
+      }
+      await applyBackup(payload, true);
       ui.restore = null;
       clearBadBanner();
     } catch (e) {
@@ -412,9 +415,11 @@ export function restoreDialog() {
     }, icon("close"))),
   el("p", { class: "small" }, "Selected file: " + r.name),
   el("p", { class: "small ux-flow-summary", id: "restore-file-help" },
-    "Restores the signing share or messaging account in this file. "
+    "Restores the signing share, messaging account or Business access in this file. "
       + "Check that it belongs to the wallet or account you want to recover. "
       + "Restoring a share does not add another independent device."),
+  businessWarning ? el("p", { class: "small muted", id: "restore-business-warning" },
+    "If this file restores Business access, continuing saves that access on this browser without passkey protection.") : null,
   el("label", { class: "field" }, el("span", {}, "Passphrase"), pass,
     el("span", { class: "hint" }, "Use the passphrase you saved separately from this file.")),
   r.error ? el("p", { class: "callout bad", id: "restore-error", role: "alert" }, r.error) : null,

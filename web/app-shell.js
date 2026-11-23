@@ -1,3 +1,4 @@
+import { validShape } from "./signed.js";
 import { mainnetSetup } from "./tor-setup-policy.js";
 // Side navigation, lock screen, wallet list and create dialog.
 import {
@@ -12,10 +13,10 @@ import {
   setupProtectionReady, storageOk, unlockVault, vault,
 } from "./app-keystore.js";
 import { joinWalletLink, openChat } from "./app-links.js";
-import { balOf, MAINNET_ON, netOf } from "./app-chain.js";
+import { balOf, netOf } from "./app-chain.js";
 import { canWrite, closeSession, db, dbReady, openGroup, toApprove } from "./app-groups.js";
 import {
-  act, countBadge, dialogForm, el, guard, money, nameField, networkPick, newBadge,
+  act, countBadge, dialogForm, el, guard, money, nameField, newBadge,
   ruleText, unreadable, unreadChip,
 } from "./app-dom.js";
 import { contactName, contactOf, joinChat, joinLinks, unreadIn } from "./app-messages.js";
@@ -50,9 +51,10 @@ import { sidebarIcon } from "./sidebar-icons.js";
 import { labsSettings, networkPrivacySettings } from "./app-network-privacy.js";
 import { openHowZigsWorks } from "./app-how-zigs-works.js";
 import { PLAN_REVISION } from "./wallet-plan-model.js";
-import { effectiveWalletPlan, finalizePlanCreation, plansFeatureEnabled, planServiceClient, planState, preparePlanCreation, resumePlanCreation, warmBusinessProfile } from "./app-plan-state.js";
+import { ensureBusinessProfile, effectiveWalletPlan, finalizePlanCreation, plansFeatureEnabled, planServiceClient, planState, preparePlanCreation, resumePlanCreation, warmBusinessProfile } from "./app-plan-state.js";
 import { businessNavigation, isBusinessTab } from "./app-plan-navigation.js";
 import { planReviewBlocker, walletPlanReview, walletTypeChoices } from "./app-plans-setup.js";
+import { hasBrowserBusinessProfile } from "./business-store.js";
 import { bindCreatedSiteWallet } from "./app-connected-sites.js";
 
 /**
@@ -67,7 +69,7 @@ export function offOf(more, id) {
     note: why ? el("span", { class: "off-why", id }, why) : null,
   };
 }
-const PASSKEY_REQUIRED = "Protect this browser with a passkey, or choose Skip for now and confirm "
+const PASSKEY_REQUIRED = "Protect this browser with a passkey, or choose Skip for now to use "
   + "unprotected storage if it is available, before creating or joining a signing device.";
 
 export function renderSide() {
@@ -337,7 +339,7 @@ function lockButton() {
       : "This browser cannot enable passkey protection" }, "Enable passkey protection");
 }
 
-let protectionPending = false, protectionError = "", skipProtectionAsk = null;
+let protectionPending = false, protectionError = "";
 const protectionAvailable = () => storageOk && !!window.PublicKeyCredential
   && !!navigator.credentials;
 const protectionAttrs = (context, value) => ({ class: "device-protection",
@@ -348,15 +350,21 @@ export async function protectThisDevice() {
   if (protectionPending) return false;
   if (passkeyProtected()) return true;
   if (vault) return false;
-  skipProtectionAsk = null;
   protectionPending = true; protectionError = ""; render();
   try {
     await lockWithPasskey();
+    if (passkeyProtected()) {
+      try {
+        if (hasBrowserBusinessProfile()) await ensureBusinessProfile(false);
+      } catch {
+        showBanner("warn", "Browser protection is enabled. Business access could not be moved to the passkey. Check Business access before relying on it.");
+      }
+    }
     return passkeyProtected();
   }
   catch (e) {
     protectionError = e.name === "NotAllowedError"
-      ? "Passkey setup was cancelled or timed out. This browser is not passkey-protected. Try again, or choose Skip for now to review unprotected storage."
+      ? "Passkey setup was cancelled or timed out. This browser is not passkey-protected. Try again, or choose Skip for now."
       : e.name === "SecurityError"
         ? "This site address cannot create a passkey. Open Zigs directly at its secure site address, or use localhost for a local preview. Wallet data stays at the browser address where it was saved."
       : "Passkey protection was not enabled: " + (e.message || "this browser or authenticator could not complete it.")
@@ -365,44 +373,17 @@ export async function protectThisDevice() {
     return false;
   } finally { protectionPending = false; render(); }
 }
-function cancelSkipProtection(context) {
-  skipProtectionAsk = null;
-  focusAfter("skip-device-" + context, true); render();
-}
-function skipProtectionConfirmation(context, onReady, allowed) {
-  const title = "skip-protection-title-" + context, description = "skip-protection-warning-" + context;
-  const accept = (ev) => {
-    try {
-      acknowledgeUnprotectedSetup();
-      skipProtectionAsk = null;
-      clearBadBanner(protectionError); protectionError = "";
-      if (context === "create-first" && ui.create && ui.createStep === 0) nextStep(ev);
-      else { onReady?.(); render(); }
-    } catch (e) { protectionError = e.message; render(); }
-  };
-  return el("div", { class: "device-protection skip-protection-confirmation", role: "group",
-    "data-skip-protection": context, "aria-labelledby": title, "aria-describedby": description,
-    onkeydown: (ev) => {
-      if (ev.key !== "Escape") return;
-      ev.preventDefault(); ev.stopPropagation(); cancelSkipProtection(context);
-    } },
-  el("div", { class: "skip-protection-heading" }, icon("unshield"),
-    el("h4", { id: title }, "Continue without passkey protection?")),
-  el("p", { id: description }, "Without a passkey, new signing shares and other local wallet data "
-    + "are saved in this browser without Zigs’ passkey encryption. Someone with access to this "
-    + "browser profile or its saved site data may be able to use this device’s share without "
-    + "unlocking Zigs."),
-  el("p", { class: "small muted" }, "Your wallet’s approval rule still applies. Protecting this "
-    + "browser is recommended; you can enable it later in Settings."),
-  !allowed ? el("p", { class: "callout bad", role: "alert" },
-    "The saved protection or storage state changed. Go back and check it before continuing.") : null,
-  protectionError ? el("p", { class: "callout bad", role: "alert" }, protectionError) : null,
-  el("div", { class: "row-actions" },
-    el("button", { class: "btn primary", type: "button", "data-key": "skip-back-" + context,
-      onclick: () => cancelSkipProtection(context) }, "Back to protection"),
-    el("button", { class: "btn", type: "button", disabled: !allowed,
-      "data-key": "skip-confirm-" + context, "aria-describedby": description,
-      onclick: accept }, "Continue without protection")));
+const unprotectedWarning = (business = false) => "Without a passkey, someone with access to this browser profile may be able to use "
+  + (business ? "your Business access or device share." : "this device’s share.")
+  + " You can enable protection in Settings.";
+
+function skipProtection(context, onReady, event) {
+  try {
+    acknowledgeUnprotectedSetup();
+    clearBadBanner(protectionError); protectionError = "";
+    if (context === "create-first" && ui.create && ui.createStep === 0) nextStep(event);
+    else { onReady?.(); render(); }
+  } catch (e) { protectionError = e.message; render(); }
 }
 const PROTECTION_UNFINISHED = "Protection did not finish. Keep this tab open and save this "
   + "device’s recovery files. Do not repeat locking over an incomplete saved copy; check the "
@@ -418,32 +399,24 @@ export function deviceProtection(context = "setup", onReady = null) {
       : " Do not set up another wallet until you have reviewed the unprotected copy.")));
   if (passkeyProtected()) return el("div", protectionAttrs(context, "verified"),
     el("p", { class: "small ok", role: "status" }, protectionMark(), "This browser’s shares are protected by its passkey."),
-    el("p", { class: "small muted" }, "Unlocking this browser is separate from authorizing a payment with another device."));
+    el("p", { class: "small muted" }, "Unlocking this browser is separate from approving a payment."));
   const supported = protectionAvailable(), skippable = canSkipPasskeyProtection();
-  if (skipProtectionAsk === context) return skipProtectionConfirmation(context, onReady, skippable);
   const skipped = setupProtectionReady();
   return el("div", protectionAttrs(context, skipped ? "unprotected" : protectionError ? "error" : "idle"),
-    skipped ? el("p", { class: "small warn", role: "status" }, icon("unshield"),
-      "Passkey protection skipped in this tab.") : null,
-    skipped ? el("p", { class: "small muted" }, "New signing shares are saved without passkey encryption. You can protect this browser later in Settings.") : null,
-    el("div", { class: "row-actions" },
-      el("button", { class: "btn primary", type: "button", disabled: !supported,
-        "data-key": "protect-device-" + context,
-        "data-first-focus": context === "create-first" && supported,
-        onclick: async () => { if (await protectThisDevice()) onReady?.(); } },
-      protectionMark(), "Protect this browser"),
-      !skipped && skippable ? el("button", { class: "btn ghost", type: "button",
-        "data-key": "skip-device-" + context,
-        onclick: () => {
-          skipProtectionAsk = context;
-          clearBadBanner(protectionError); protectionError = "";
-          focusAfter("skip-back-" + context, true); render();
-        } }, "Skip for now") : null),
+    skipped ? el("p", { class: "callout warn", role: "status" }, icon("unshield"), unprotectedWarning(context.startsWith("business-"))) :
+      el("div", { class: "row-actions" },
+        el("button", { class: "btn primary", type: "button", disabled: !supported,
+          "data-key": "protect-device-" + context,
+          "data-first-focus": context === "create-first" && supported,
+          onclick: async () => { if (await protectThisDevice()) onReady?.(); } },
+        protectionMark(), "Protect this browser"),
+        skippable ? el("button", { class: "btn ghost", type: "button", "data-key": "skip-device-" + context,
+          onclick: (event) => skipProtection(context, onReady, event) }, "Skip for now") : null),
     !skipped ? el("p", { class: "small muted" }, supported
       ? "Recommended. A passkey locks this device’s key. It does not count as another device."
       : !storageOk ? "Storage is unavailable. Keep this tab open, enable persistent browser storage, and retry before relying on it as a signing device."
         : "This browser cannot enable passkey protection. Use a supported browser or authenticator."
-          + (skippable ? " Or choose Skip for now to review unprotected storage." : " You can close setup, or restore an existing device from its recovery file.")) : null,
+          + (skippable ? " Or choose Skip for now." : " You can close setup, or restore an existing device from its recovery file.")) : null,
     protectionError ? el("p", { class: "callout bad", role: "alert" }, protectionError) : null);
 }
 
@@ -792,7 +765,7 @@ const solSummary = () => ui.siteWalletOrigin ? "+ public Solana · website accou
 function chainPlan(from, network) {
   if (from || globalThis.zigsTorWallet?.network === "testnet") return null;
   if (ui.siteWalletOrigin) {
-    if (network !== "mainnet") throw new Error("Website accounts use Solana Mainnet. Choose Mainnet to continue.");
+    if (network !== "mainnet") throw new Error("Website accounts use Solana Mainnet. Open a Mainnet setup to continue.");
     return planSolana;
   }
   return network === "mainnet" ? planPrivate : planSolana;
@@ -806,13 +779,13 @@ const names = (from) => [nameField("my-name", "", from ? undefined : ui.createDr
       autocomplete: "off" }))];
 // `note`: the id of the line that says what the numbers mean, for a screen reader.
 const number = (label, id, name, value, note) => el("label", { class: "field" },
-  el("span", {}, label), el("input", { class: "input", id, name, type: "number", min: "2",
+  el("span", {}, label), el("input", { class: "input", id, name, type: "number", min: "1",
     max: "7", value: String(value), "aria-describedby": note ?? null }));
 const counts = (n0, t0, note) => el("div", { class: "two" },
   number("Devices", "g-n", "n", n0, note), number("Approvals needed", "g-t", "t", t0, note));
 // Presentation controls for the same numeric fields; the form keeps its existing validation.
 function ruleCounter(label, id, name, value, help) {
-  const input = el("input", { class: "input", id, name, type: "number", min: "2", max: globalThis.zigsFileSetup ? "2" : "7",
+  const input = el("input", { class: "input", id, name, type: "number", min: globalThis.zigsFileSetup ? "2" : "1", max: globalThis.zigsFileSetup ? "2" : "7",
     readonly: !!globalThis.zigsFileSetup, value: String(value), "aria-describedby": id + "-help margin-text" });
   const adjust = (amount) => () => {
     input.stepUp(amount);
@@ -821,7 +794,7 @@ function ruleCounter(label, id, name, value, help) {
   const less = el("button", { class: "btn rule-adjust", type: "button",
     id: id + "-less",
     "aria-label": "Fewer " + label.toLowerCase(), "aria-controls": id,
-    disabled: value <= 2, onclick: adjust(-1) }, icon("minus"));
+    disabled: value <= 1, onclick: adjust(-1) }, icon("minus"));
   const more = el("button", { class: "btn rule-adjust", type: "button",
     id: id + "-more",
     "aria-label": "More " + label.toLowerCase(), "aria-controls": id,
@@ -851,48 +824,50 @@ const moveFundsText = (from) => "This wallet sends its Zcash funds to the new on
   + "or more. Like any payment, each one needs " + from.t + " approvals." + solStays();
 // What a rule means when devices are lost: how many can be missing, and how many can spend. With
 // every device needed, one lost device stops the wallet.
-export const marginText = (t, n) => (t === n ? "Each payment needs every device. When one "
+const singleApprovalWarning = (n) => n === 1
+  ? "This device alone can spend all wallet funds. Keep its backup and passphrase safe so you can recover if you lose the device."
+  : "Any one device can spend all wallet funds. Anyone with a device’s backup and passphrase can do the same.";
+const needsMarginAck = (n, t) => t > 1 && t === n;
+export const marginText = (t, n) => (t === 1 ? singleApprovalWarning(n) : t === n ? "Each payment needs every device. When one "
   + "device is lost, the wallet cannot pay until its key share comes back from its backup file."
   : lostText(n - t) + " Any " + t + " devices together can spend the funds, so keep each one "
     + "safe.");
 const lostText = (m) => (m === 1 ? "1 device" : m + " devices")
   + " can be lost or offline, and the wallet still pays.";
-const BAD_RULE = "Choose 2 to 7 devices, and at least 2 approvals but no more than the devices.";
+const BAD_RULE = "Choose 1 to 7 devices and between 1 approval and the number of devices.";
 const ACK_FIRST = "Confirm that one lost device stops all payments, or use the recommended 2 of 3.";
 const fieldValue = (id) => document.getElementById(id)?.value ?? "";
 // The numbers of a rule that a wallet can have: 2.5 devices is no rule.
-const ruleOk = (n, t) => Number.isInteger(n) && Number.isInteger(t) && n >= 2 && n <= 7
-  && t >= 2 && t <= n;
+const ruleOk = (n, t) => validShape(n, t) && (!globalThis.zigsFileSetup || (n === 2 && t === 2));
 
 function checkRule(n, t) {
-  if (!Number.isInteger(n) || n < 2 || n > 7) {
-    throw new Error("A wallet needs between 2 and 7 devices.");
-  }
-  if (!Number.isInteger(t) || t < 2 || t > n) {
-    throw new Error("Approvals needed must be at least 2 and at most the number of devices.");
-  }
+  if (!ruleOk(n, t)) throw new Error(globalThis.zigsFileSetup ? "File setup needs two devices and two approvals." : BAD_RULE);
 }
 
 // The line of the rule, the line of t = n and its box. `update` redraws them from the fields.
 function ruleLines(n0, t0, preview = () => {}) {
   const rule = el("p", { class: "rule", id: "rule-text" }, ruleText(t0, n0));
-  const margin = el("p", { class: "small muted", id: "margin-text", role: "status" },
+  const margin = el("p", { class: t0 === 1 ? "callout warn small" : "small muted", id: "margin-text", role: "status" },
     marginText(t0, n0));
-  const update = () => {
-    const n = Number(fieldValue("g-n")), t = Number(fieldValue("g-t"));
+  const update = (event) => {
+    const n = Number(fieldValue("g-n"));
+    const approval = document.getElementById("g-t");
+    if (event?.target?.id === "g-n" && validShape(n, 1) && Number(approval.value) > n) approval.value = String(n);
+    const t = Number(fieldValue("g-t"));
     const ok = ruleOk(n, t);
     rule.textContent = ok ? ruleText(t, n) : BAD_RULE;
     rule.classList.toggle("bad", !ok);
     margin.textContent = ok ? marginText(t, n) : "";
-    ack.hidden = !(ok && t === n);
+    margin.className = ok && t === 1 ? "callout warn small" : "small muted";
+    ack.hidden = !(ok && needsMarginAck(n, t));
     for (const [id, value] of [["g-n", n], ["g-t", t]]) {
       const less = document.getElementById(id + "-less"), more = document.getElementById(id + "-more");
-      if (less) less.disabled = value <= 2;
+      if (less) less.disabled = value <= 1;
       if (more) more.disabled = value >= (id === "g-t" ? n : 7);
     }
     preview(n, t, ok);
   };
-  const ack = marginAck(t0 !== n0, update);
+  const ack = marginAck(!needsMarginAck(n0, t0), update);
   return { rule, margin, ack, update };
 }
 
@@ -919,7 +894,7 @@ function marginAck(hidden, update) {
 }
 
 export function endCreate() {
-  skipProtectionAsk = null; ui.create = false; ui.move = false; resetCreate(); planState.invoice = null;
+  ui.create = false; ui.move = false; resetCreate(); planState.invoice = null;
 }
 const closeCreate = () => { endCreate(); render(); };
 
@@ -954,7 +929,7 @@ function moveSubmit(from) {
     requireSetupProtection();
     if (state.g?.movedTo) throw new Error(MOVED_ALREADY);
     const fd = new FormData(ev.target), n = Number(fd.get("n")), t = Number(fd.get("t"));
-    if (t === n && !ui.marginAck) throw new Error(ACK_FIRST);
+    if (needsMarginAck(n, t) && !ui.marginAck) throw new Error(ACK_FIRST);
     await submitWallet({ name: String(fd.get("name") || "").trim() || from.name, n, t,
       sol: fd.get("sol") === "on" }, from);
   });
@@ -971,7 +946,7 @@ const NEXT = ["Continue to approval rule", "Use this arrangement", "Continue", "
 function takeRule() {
   const n = Number(fieldValue("g-n")), t = Number(fieldValue("g-t"));
   checkRule(n, t);
-  if (t === n && !ui.marginAck) throw new Error(ACK_FIRST);
+  if (needsMarginAck(n, t) && !ui.marginAck) throw new Error(ACK_FIRST);
   ui.createDraft = { ...ui.createDraft, n, t };
 }
 function takeNames() {
@@ -994,7 +969,6 @@ function nextStep(ev) {
   ev.preventDefault();
   try {
     requireSetupProtection();
-    if (plansFeatureEnabled() && ui.walletPlanKind === "business" && !passkeyProtected()) throw new Error("Protect this browser with a passkey before continuing Business setup.");
     TAKE[ui.createStep]();
   } catch (e) { ui.createError = e.shown ? null : e.message; render(); return; }
   goStep(ui.createStep + 1);
@@ -1004,7 +978,7 @@ function nextStep(ev) {
 async function createFromDraft() {
   requireSetupProtection();
   const d = ui.createDraft;
-  if (d.t === d.n && !ui.marginAck) throw new Error(ACK_FIRST);
+  if (needsMarginAck(d.n, d.t) && !ui.marginAck) throw new Error(ACK_FIRST);
   try { localStorage.setItem("zf-name", d.label ?? ""); } catch { /* no storage: as typed */ }
   await submitWallet({ ...d, name: d.name || "Treasury" }, null);
 }
@@ -1027,17 +1001,20 @@ i < 3 ? null
 i === ui.createStep ? stepActions() : null);
 const introStep = () => step(0,
   el("div", { class: "setup-protection-layout" },
-    skipProtectionAsk === "create-first" ? null : el("div", { class: "setup-protection-intro" },
+    el("div", { class: "setup-protection-intro" },
       passkeyIllustration(protectionPending ? "pending" : passkeyProtected() ? "verified" : "unprotected")),
     deviceProtection("create-first", () => {
       ui.createError = null; focusAfter("create-continue", true); render();
     })),
-  skipProtectionAsk === "create-first" ? null : el("details", { class: "setup-protection-details" },
+  el("details", { class: "setup-protection-details" },
     el("summary", {}, "How browser protection works"),
     browserProtectionExplanation()));
 const ruleStep = (lines) => step(1,
   el("div", { class: "threshold-layout" },
-    setupArrangement(ui.createDraft?.n ?? 3, ui.createDraft?.t ?? 2, "rule", ui.createDraft ?? {}),
+    el("div", { class: "threshold-summary" },
+      setupArrangement(ui.createDraft?.n ?? 3, ui.createDraft?.t ?? 2, "rule", ui.createDraft ?? {}),
+      setupProtectionReady() && !passkeyProtected() && !protectionUnverified()
+        ? el("p", { class: "callout warn small", role: "status" }, unprotectedWarning(ui.walletPlanKind === "business")) : null),
     el("div", { class: "threshold-controls" },
       el("div", { class: "threshold-counter-pair" }, ruleCounter("Devices", "g-n", "n", ui.createDraft?.n ?? 3,
         "Devices sharing control."),
@@ -1047,7 +1024,7 @@ const ruleStep = (lines) => step(1,
       el("details", { class: "setup-threshold-info" },
         el("summary", {}, icon("info"), el("span", {}, "How approvals work"), icon("chevronDown")),
         el("div", { class: "threshold-info-body" },
-          el("p", {}, "Each device keeps its own signing share. No single device holds the complete spending key for Zcash."),
+          el("p", {}, "Each device keeps its own signing share. The approval rule determines how many devices it takes to spend."),
           el("p", {}, "All chosen devices must join and stay open for initial setup. After setup, the required number can approve a payment."),
           el("p", {}, "The illustration shows proposed devices and example groups, not connected devices or real approvals."),
           el("details", { class: "setup-threshold-details" }, el("summary", {}, "Technical details"),
@@ -1056,9 +1033,8 @@ const namesStep = () => step(2,
   el("div", { class: "setup-device-layout setup-labels-layout" },
     el("div", { class: "setup-device-fields" },
   ...names(null),
-  el("div", { class: "setup-network-choice" }, networkPick(), !MAINNET_ON
-    ? el("div", { class: "net-opt setup-network-unavailable", "aria-disabled": "true" },
-      el("strong", {}, "Mainnet"), el("span", { class: "small muted" }, "Unavailable in this release")) : null))));
+  el("p", { class: "small muted" }, "Zcash " + curNetLabel()
+    + (ui.net === "mainnet" ? " · Transactions use real funds and network fees." : " · Uses test funds.")))));
 function reviewStep() {
   const d = ui.createDraft ?? { n: 3, t: 2 };
   const row = (k, v) => [el("dt", {}, k), el("dd", {}, v)];
@@ -1073,9 +1049,9 @@ function reviewStep() {
               el("span", {}, i === 0 ? d.label || "This device" : "Device " + (i + 1)))))),
         el("dl", { class: "kv" }, row("Wallet name", d.name || "Treasury"),
           d.description ? row("Private description", d.description) : null,
-          row("This device's label", d.label || "None. The other devices show Device 1."),
+          row("This device's label", d.label || (d.n === 1 ? "Device 1" : "None. The other devices show Device 1.")),
           row("Browser protection", protectionLabel())),
-        full ? el("p", { class: "callout warn" }, marginText(d.t, d.n))
+        d.t === 1 ? null : full ? el("p", { class: "callout warn" }, marginText(d.t, d.n))
           : el("p", { class: "small muted" }, marginText(d.t, d.n))),
       el("section", { class: "setup-review-configuration" },
         el("div", { class: "setup-review-summary", "aria-label": "Wallet setup summary" },
@@ -1091,7 +1067,7 @@ function reviewStep() {
           el("p", { class: "small muted" }, "All " + d.n + " devices join and check the wallet before use. Initial formation needs no fee funding or on-chain deployment. Later Deposit and Send operations show their own costs."),
           el("p", { class: "small muted" }, "Recovery files are recommended and optional. Each copies one device’s share and needs its separate passphrase. You can save or check files later.")))));
 }
-const curNetLabel = () => (ui.net === "mainnet" ? "mainnet" : "testnet");
+const curNetLabel = () => (ui.net === "mainnet" ? "Mainnet" : "Testnet");
 const protectionLabel = () => passkeyProtected() ? "Passkey protected"
   : protectionUnverified() ? "Passkey copy not fully checked"
   : setupProtectionReady() ? "Skipped · no passkey encryption" : "Protection choice needed";
@@ -1101,11 +1077,11 @@ const stepError = () => (ui.createError ? el("p", { class: "callout bad", role: 
 function stepActions() {
   const s = ui.createStep, last = s === STEPS.length - 1;
   const chooseType = () => el("button", { class: "btn", type: "button", onclick: () => planScreen("choose") }, "Wallet type");
-  if (s === 0 && (skipProtectionAsk === "create-first" || !setupProtectionReady())) {
+  if (s === 0 && !setupProtectionReady()) {
     return plansFeatureEnabled() && !protectionPending ? chooseType() : null;
   }
   const off = offOf({ db: !!db, newSigner: true }, "why-create-submit");
-  const entryReady = setupProtectionReady() && (!plansFeatureEnabled() || ui.walletPlanKind !== "business" || passkeyProtected());
+  const entryReady = setupProtectionReady();
   return el("div", { class: "dialog-actions setup-plan-actions" },
     s > 0 ? el("button", { class: "btn", type: "button", onclick: last && plansFeatureEnabled() ? () => planScreen("review") : backClick(s) }, "Back")
       : plansFeatureEnabled() ? chooseType() : null,
@@ -1170,7 +1146,8 @@ function newDialog() {
         "aria-current": i === at ? "step" : null,
       }, el("span", { class: "setup-stage-mark", "aria-hidden": "true" }, sculptedIcon(STEP_ICONS[i]),
         el("span", { class: "setup-stage-number" }, i < at ? icon("check") : String(i + 1))),
-      el("span", { class: "setup-stage-label" }, label))))),
+      el("span", { class: "setup-stage-label" }, i === 0 && at > 0
+        && !passkeyProtected() && !protectionUnverified() ? "Protection skipped" : label))))),
     introStep(), ruleStep(lines), namesStep(), reviewStep());
   return form;
 }

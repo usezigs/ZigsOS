@@ -141,6 +141,11 @@ export function sol_echo(wallet_id: string, safety: string, cluster: string, rou
 export function sol_fee_key(key_package: string): string;
 
 /**
+ * The public address for a locally generated fee seed.
+ */
+export function sol_fee_public(secret: string): string;
+
+/**
  * The signature (hex) of the fee key of a proposal. It runs `approve` on the exact bytes first,
  * as `sol_sign_share` does, and throws the refusal. `round` is `{"now", "secret"}`.
  */
@@ -246,6 +251,7 @@ export interface InitOutput {
     readonly sol_dkg3: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly sol_echo: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly sol_fee_key: (a: number, b: number, c: number) => void;
+    readonly sol_fee_public: (a: number, b: number, c: number) => void;
     readonly sol_fee_sign: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
     readonly sol_fee_verify: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly sol_nonces: (a: number, b: number, c: number, d: number, e: number) => void;

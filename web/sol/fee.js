@@ -1,21 +1,19 @@
-// The fee key of a seat (ZOLANA.md 5). Each seat has its own Devnet key. It pays the fees and the
-// rents of the proposals that its seat makes, so the group key never pays. The wasm derives it from
-// the key share of the seat, so a second tab, a second browser and a restore of any Solana backup
-// hold the same key, and the page stores no fee key. The seat publishes the public key in the
-// signed document `solfee/<i>` when no valid document shows a key for the seat. A valid document
-// with another key is forged or broken: the page writes nothing over it, and the seat says that
-// it cannot pay. An approver takes the payer of a proposal from the document of the proposing
-// seat and never from the proposal.
+// Each device pays for its proposals from its own fee account. With one approval, the fee seed
+// is random and backed up alongside the signing share. Other wallets derive it from their share.
+// The signed solfee document pins the fee address for proposal review and restore.
 import { holdsShare, solOf } from "./secrets.js";
 import { labelOf } from "./wallet.js";
 
 const J = JSON.parse;
 const isKey = (v) => typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
 
-/** The fee key that the key share of seat `seat` gives: { secret, key } (hex), or null. */
+/** The fee key of seat `seat`: { secret, key } (hex), or null. */
 export function feeOf(c, seat) {
   const s = solOf(c.host, c.gid, seat);
   if (!holdsShare(s)) return null;
+  if (s.keyPackage.min_signers === 1) {
+    return isKey(s.feeSeed) ? { secret: s.feeSeed, key: c.W.sol_fee_public(s.feeSeed) } : null;
+  }
   const made = J(c.W.sol_fee_key(JSON.stringify(s.keyPackage)));
   return { secret: made.secret, key: made.public };
 }
@@ -51,7 +49,7 @@ export const mismatchText = (seat) =>
 export async function publishFee(c, seat) {
   const label = labelOf(c),
     held = feeOf(c, seat);
-  if (held === null) return;
+  if (held === null || publishedFee(c, seat) !== undefined) return;
   const rel = "solfee/" + seat;
   const doc = await c.host.signedDoc(c.gid, rel, seat, {
     key: held.key,

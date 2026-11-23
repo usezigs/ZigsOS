@@ -91,7 +91,7 @@ TESTS=(device-backup wallet-upgrade private-wallet file-setup tor-transport
   vault util qr shim shim-status
   lwd zns near-quote wallet-plan-model business-client payment-request-model
   plan-creation native-plan-proposals
-  sol-config sol-receive sol-docs sol-ceremony sol-plain-ceremony sol-plain-app sol-plain-reads
+  sol-config sol-receive sol-docs sol-ceremony sol-one-signer sol-plain-ceremony sol-plain-app sol-plain-reads
   sol-plain-view sol-plain-load sol-plain-security sol-plain-review sol-plain-direct
   sol-plain-sessions sol-plain-sign sol-plain-ui sol-mode sol-private sol-start-watch
   sol-wallet-page unified-payments sol-app

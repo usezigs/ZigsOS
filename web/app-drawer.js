@@ -627,6 +627,9 @@ function headline(ss, rejected, rc, approvals) {
     proposer: Number.isInteger(ss.by) ? device(ss.by) : "the proposing device",
     pendingSigners: signersOf(ss).filter((id) => seatIds().includes(id) && !state.shares[id]).map(device),
     remaining: approvals.count === null ? null : Math.max(0, state.g.t - approvals.count),
+    received: approvals.count === null ? null : Math.min(approvals.count, state.g.t),
+    required: state.g.t,
+    deviceCount: state.g.n,
   });
   return outcomePanel({ ...selected, next: guidance });
 }

@@ -161,7 +161,10 @@ export function rowsOf(c) {
     const [word, tone] = CHIPS[state];
     const txId = ["signed", "sent"].includes(ss.status) ? base58(ss.feeSig) : null;
     const error = ss.status === "failed" ? String(ss.error ?? "").slice(0, LOG_MAX) : "";
-    return { id: ss.id, t: ss.createdAt, title: titleOf(ss), by: ss.by, state, word, tone, seats, error, txId,
+    const approvalCount = ss.status === "collecting" && sessionsRead(c) && !c.sessionsFailed
+      && Object.hasOwn(c.raw.solcommits ?? {}, ss.id)
+      ? Object.keys(c.commits[ss.id] ?? {}).length : null;
+    return { id: ss.id, t: ss.createdAt, title: titleOf(ss), by: ss.by, state, word, tone, seats, error, txId, approvalCount,
       ended: ENDED.has(ss.status) };
   });
 }

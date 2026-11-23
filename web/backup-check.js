@@ -33,6 +33,7 @@ const solChecks = [
   (f, e) => fits(f.keyPackage, e.keyPackage),
   (f, e) => samePackages([f.publicKeyPackage, e.publicKeyPackage]),
   (f, e) => same(f.groupKey, e.groupKey) && same(f.solSeed, e.solSeed),
+  (f, e) => f.feeSeed === e.feeSeed,
   (f, e) => e.proveLocal !== true || f.proveLocal === true,
 ];
 const kinds = new Map([["zigs-key-share", zecChecks], ["zigs-sol-backup", solChecks]]);

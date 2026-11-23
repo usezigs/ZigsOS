@@ -99,7 +99,9 @@ assert.equal(derive(facts({ formed: false })).total, null);
 assert.equal(derive(facts({ rosterKnown: false })).label, "Status unavailable");
 assert.equal(derive(facts({ rosterKnown: false })).total, null);
 assert.equal(derive(facts({ n: 0, t: 0 })).total, null);
-assert.equal(derive(facts({ n: 2, t: 1 })).rule, "Rule unavailable");
+assert.equal(derive(facts({ n: 2, t: 1 })).rule, "1 of 2 required");
+assert.equal(derive(facts({ n: 1, t: 1 })).rule, "1 of 1 required");
+assert.equal(derive(facts({ n: 2, t: 0 })).rule, "Rule unavailable");
 
 m = derive(facts({ signers: [
   signer(1, { sol: share({ has: false, missing: true }) }), signer(2),

@@ -76,9 +76,12 @@ submit(); assert.match(c.compose.error, /sync/); c.sync.lamports = before;
 submit(); assert.equal(c.compose.review.amount, 250000000n);
 const reviewed = c.compose.review;
 c.compose.recipient = "02".repeat(99); c.compose.amount = "0.5";
+t.ui.tab = "send";
+const proposalId = "c".repeat(20);
 let finish, calls = [];
 const actions = { propose: async (kind, args) => { calls.push({ kind, args });
-  await new Promise(resolve => { finish = resolve; }); } };
+  await new Promise(resolve => { finish = resolve; });
+  return proposalId; } };
 const node = build(actions), request = button(node, "Request approvals");
 assert.ok(request, "The recipient review has one explicit approval action");
 const pending = request.on.click();
@@ -87,7 +90,9 @@ await request.on.click(); assert.equal(calls.length, 1,
 assert.deepEqual(calls[0], { kind: "pay", args: reviewed.args },
   "Only the reviewed address and amount reach the proposer");
 finish(); await pending; assert.equal(c.compose, null);
-assert.equal(t.ui.tab, "approvals", "A created proposal leads to the approvals destination");
+assert.equal(t.ui.tab, "solana", "A created proposal opens its Solana status");
+assert.equal(t.ui.solanaProposal?.id, proposalId, "The handoff is scoped to the submitted proposal");
+assert.match(t.banner.text, /another signing device.*choose Approvals/);
 
 c.compose = { recipient, amount: "0.25", review: null, error: "", busy: false };
 let staleCalls = 0;

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { aesKey } from "../vault.js";
 import { newBusinessIdentity, signedBusinessRequest, verifyBusinessRequest } from "../business-auth.js";
 import { BusinessClient } from "../business-client.js";
-import { loadBusinessProfile, restoreBusinessProfile, updateBusinessProfile } from "../business-store.js";
+import { hasBrowserBusinessProfile, loadBusinessProfile, restoreBusinessProfile, updateBusinessProfile } from "../business-store.js";
 
 const values = new Map(), storage = { getItem: (key) => values.get(key) ?? null,
   setItem: (key, value) => values.set(key, value) };
@@ -35,6 +35,20 @@ values.set("zf-business-vault", JSON.stringify(corrupted));
 await assert.rejects(() => loadBusinessProfile(vault, options), (e) => e.code === "business_profile_locked");
 assert.equal(values.get("zf-business-vault"), JSON.stringify(corrupted), "a failed read preserves the saved copy");
 values.set("zf-business-vault", encrypted);
+
+// A user who enables passkey protection later keeps the same Business identity and duties.
+const browserVault = { rec: { cred: "browser-storage", salt: "business-profile-v1" },
+  key: await aesKey(crypto.getRandomValues(new Uint8Array(32))) };
+values.delete("zf-business-vault");
+await updateBusinessProfile(browserVault, () => accessBackup, options);
+assert.equal(hasBrowserBusinessProfile(storage), true);
+assert.ok(!values.get("zf-business-vault").includes(identity.signSk));
+const upgraded = await updateBusinessProfile(vault, (profile) => profile,
+  { ...options, readBrowserVault: async () => browserVault });
+assert.deepEqual(upgraded, accessBackup);
+assert.equal(hasBrowserBusinessProfile(storage), false);
+await assert.rejects(() => loadBusinessProfile(browserVault, options), (e) => e.code === "business_profile_locked");
+assert.deepEqual(await loadBusinessProfile(vault, options), accessBackup);
 
 const pair = await crypto.subtle.generateKey("Ed25519", false, ["sign", "verify"]);
 const publicBytes = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));

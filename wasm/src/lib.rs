@@ -136,6 +136,7 @@ fn id_map<T: DeserializeOwned>(v: &Value, what: &str) -> R<BTreeMap<Identifier, 
 // ───────────────────────────── DKG ─────────────────────────────
 
 pub fn dkg_part1(id: u16, n: u16, t: u16) -> R<String> {
+    ensure((1..=n).contains(&id), "the seat must be from 1 to n")?;
     let (secret, package) = dkg::part1(ident(id)?, n, t, OsRng).map_err(e("dkg part1"))?;
     Ok(json!({"secret": secret, "package": package}).to_string())
 }
@@ -1289,12 +1290,15 @@ mod tests {
         Value::Object(map).to_string()
     }
 
-    /// A 2-of-3 DKG through the exact JSON API the web page uses, including encrypted round-2
+    /// A DKG through the exact JSON API the web page uses, including encrypted round-2
     /// transport. With `v2`, the seats also run the sk agreement: commitments in round 1, the echo,
     /// and each secret part `r` inside the sealed round-2 payload. Returns every seat's DKG result
     /// and, with `v2`, the sk that each seat computed from its own view.
     fn run_dkg(v2: bool) -> (Vec<Value>, Vec<String>) {
-        let (n, t) = (3u16, 2u16);
+        dkg_for(3, 2, v2)
+    }
+
+    fn dkg_for(n: u16, t: u16, v2: bool) -> (Vec<Value>, Vec<String>) {
         let boxes: Vec<Value> = (0..n).map(|_| v(&box_keypair())).collect();
         let pk = |i: u16| boxes[i as usize - 1]["pk"].as_str().unwrap().to_string();
         let sk = |i: u16| boxes[i as usize - 1]["sk"].as_str().unwrap().to_string();
@@ -1568,10 +1572,13 @@ mod tests {
     /// Full 2-of-3 flow: DKG, wallet, then a payment that is inspected, signed, aggregated and
     /// finalized with a Halo2 proof. Version 2 wallets must pass every step that version 1 passes.
     fn full_flow(pool: &str, signers: &[u16], v2: bool) {
-        let t = 2u16;
         let (fin, sks) = run_dkg(v2);
+        spend_demo(pool, signers, 2, &fin, &sks);
+    }
+
+    fn spend_demo(pool: &str, signers: &[u16], t: u16, fin: &[Value], sks: &[String]) {
         let pkp = fin[0]["public_key_package"].to_string();
-        let w = make_wallet(&fin, &sks);
+        let w = make_wallet(fin, sks);
         let fvk = w["orchard_fvk"].as_str().unwrap();
         let tx = v(&tx_demo_create(fvk, 100_000, 1_000_000, pool).unwrap());
         let pczt = tx["pczt"].as_str().unwrap();
@@ -1630,6 +1637,10 @@ mod tests {
             payees_read_their_memos(out["tx_hex"].as_str().unwrap(), &tx);
         }
 
+        if signers.len() == 1 {
+            assert!(sign_aggregate(pczt, &pkp, &pkg, "{}").is_err());
+            return;
+        }
         // wrong share is attributed
         let mut bad = shares.clone();
         let a = signers[0].to_string();
@@ -2044,6 +2055,23 @@ mod tests {
     }
 
     #[test]
+    fn orchard_one_approval() {
+        assert!(dkg_part1(1, 2, 0).is_err());
+        assert!(dkg_part1(2, 1, 1).is_err());
+        for n in 1..=2 {
+            let (fin, sks) = dkg_for(n, 1, true);
+            let packages: Vec<String> = fin.iter().map(|v| v["key_package"].to_string()).collect();
+            let keys: Vec<String> = packages.iter().map(|kp| p2sh::p2sh_key(kp, "testnet").unwrap()).collect();
+            assert_eq!(keys.iter().collect::<std::collections::BTreeSet<_>>().len(), usize::from(n));
+            let address = p2sh::p2sh_address(1, &keys, &packages[0], "testnet").unwrap();
+            for (i, kp) in packages.iter().enumerate() {
+                assert_eq!(p2sh::p2sh_address(1, &keys, kp, "testnet").unwrap(), address);
+                spend_demo("orchard", &[i as u16 + 1], 1, &fin, &sks);
+            }
+        }
+    }
+
+    #[test]
     fn ironwood_2_of_3() {
         full_flow("ironwood", &[1, 3], false);
     }
@@ -2376,7 +2404,8 @@ mod tests {
 
     /// Runs the script of each input of the raw transaction `raw` with the interpreter of the
     /// network. `unsigned` is its PCZT before the signatures and `values` the value of each input.
-    fn scripts_verify(unsigned: &str, raw: &[u8], values: &[u64]) {
+    fn scripts_verify(unsigned: &str, raw: &[u8], values: &[u64],
+        (address, redeem): (TransparentAddress, zcash_script::script::Redeem)) {
         use zcash_protocol::consensus::BranchId;
         use zcash_script::{interpreter, script, signature::SignedOutputs};
         use zcash_transparent::{address::Script, sighash::SighashType};
@@ -2385,7 +2414,6 @@ mod tests {
         let effects = pczt_from_b64(unsigned).unwrap().into_effects().unwrap();
         let pre = PrecomputedSighashData::new_zip244(effects).unwrap();
         let bundle = tx.transparent_bundle().unwrap();
-        let (address, redeem) = sweep_script();
         let spk: Script = address.script().into();
         let estimate = p2sh::input_size(&redeem).unwrap();
         assert_eq!(bundle.vin.len(), values.len());
@@ -2458,7 +2486,7 @@ mod tests {
         let out = v(&finish(json!([turned, copied, first, upper, third])).unwrap());
         assert_eq!(out["txid"], check["txid"]);
         let raw = hex::decode(out["tx_hex"].as_str().unwrap()).unwrap();
-        scripts_verify(&pczt, &raw, &[1_000_000, 500_000]);
+        scripts_verify(&pczt, &raw, &[1_000_000, 500_000], sweep_script());
         // Another move has another digest, and a move that carries signatures gets no check.
         let (other, ..) = sweep_of(&fvk, &[500_000, 1_000_000]).unwrap();
         let other = v(&p2sh::sweep_check(&other, &sweep_group(2, 2), &fvk_hex, "testnet").unwrap());
@@ -2468,6 +2496,28 @@ mod tests {
         let signed = pczt_to_b64(signer.finish()).unwrap();
         let err = p2sh::sweep_check(&signed, &sweep_group(2, 2), &fvk_hex, "testnet").unwrap_err();
         assert!(err.contains("carries signatures already"), "{err}");
+    }
+
+    #[test]
+    fn p2sh_sweep_one_approval() {
+        let (fin, sks) = dkg_for(2, 1, true);
+        let wallet = make_wallet(&fin, &sks);
+        let fvk_hex = wallet["orchard_fvk"].as_str().unwrap();
+        let fvk = parse_fvk(fvk_hex).unwrap();
+        let packages: Vec<String> = fin.iter().map(|f| f["key_package"].to_string()).collect();
+        let keys: Vec<String> = packages.iter().map(|kp| p2sh::p2sh_key(kp, "testnet").unwrap()).collect();
+        let group = p2sh::Group { t: 1, keys, key_package: packages[1].clone() };
+        let script = group.script(&Network::TestNetwork).unwrap();
+        let (_, anchor) = incoming_notes(&fvk, &[1], true).unwrap();
+        let values = [500_000];
+        let (pczt, ..) = p2sh::build_sweep(regtest(true), &group_terms(1), (&fvk, anchor),
+            &sweep_coins(&values), &script).unwrap();
+        let pczt = pczt_to_b64(pczt).unwrap();
+        let signed = v(&p2sh::sweep_sign(&pczt, &group, fvk_hex, "testnet", TIP).unwrap());
+        assert!(p2sh::sweep_finish(&pczt, "[]", 1).is_err());
+        let tx = v(&p2sh::sweep_finish(&pczt, &json!([signed]).to_string(), 1).unwrap());
+        let raw = hex::decode(tx["tx_hex"].as_str().unwrap()).unwrap();
+        scripts_verify(&pczt, &raw, &values, script);
     }
 
     #[test]

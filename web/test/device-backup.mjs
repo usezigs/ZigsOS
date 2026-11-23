@@ -237,8 +237,9 @@ delete t.ui.privateServed;
 privateServed();
 await waitFor("synthetic private-mainnet service probe", () => t.ui.privateServed === true);
 
-async function restoreMainnetBundle(mode) {
-  const walletId = await rig.wallet({ name: "Combined " + mode + " recovery", network: "mainnet" });
+async function restoreMainnetBundle(mode, n = 3, k = 2) {
+  const seats = Array.from({ length: n }, (_, i) => i + 1);
+  const walletId = await rig.wallet({ name: "Combined " + mode + " recovery", network: "mainnet", n, k });
   if (mode === "mainnet-private") {
     acceptPrivate(walletId);
     await rig.db.doc("groups/" + walletId).update({ solana: true, solMode: mode });
@@ -249,7 +250,8 @@ async function restoreMainnetBundle(mode) {
     await t.plainSol.add();
   }
   await waitFor(mode + " preparation", () => solReady()
-    && [1, 2, 3].every((seat) => data.has("groups/" + walletId + "/soldone/" + seat)), 45000);
+    && seats.every((seat) => data.has("groups/" + walletId + "/soldone/" + seat)
+      && data.has("groups/" + walletId + "/solfee/" + seat)), 45000);
   const mainnetBundle = JSON.parse(await deviceBackupText(1));
   assert.equal(mainnetBundle.solana.cluster, mode);
   assert.equal(checkBackupPayload(mainnetBundle, backupCheckExpected(walletId, 1, "device")), true);
@@ -265,9 +267,13 @@ async function restoreMainnetBundle(mode) {
   assert.deepEqual(t.sec(walletId, 1).sol.keyPackage, mainnetBundle.solana.keyPackage);
   assert.equal(t.sec(walletId, 1).sol.cluster, mode);
   assert.equal(t.sec(walletId, 1).sol.restored, true);
+  assert.equal(t.sec(walletId, 1).sol.feeSeed, mainnetBundle.solana.feeSeed);
+  assert.equal(typeof mainnetBundle.solana.feeSeed, k === 1 ? "string" : "undefined");
 }
 await restoreMainnetBundle("mainnet-private");
 await restoreMainnetBundle("mainnet-plain");
+await restoreMainnetBundle("mainnet-private", 2, 1);
+await restoreMainnetBundle("mainnet-plain", 2, 1);
 globalThis.fetch = fixtureFetch;
 
 console.log("device-backup: ok (real engines, all Solana modes, one encrypted file, both chains, checks and rejection paths)");

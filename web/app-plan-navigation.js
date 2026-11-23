@@ -104,5 +104,5 @@ export function businessNavigation() {
     onclick: () => openPlanUpgrade("wallet-plan-upgrade") }, "Upgrade to Business wallet"));
   return [group("business", "Business", entries),
     group("enterprise", "Enterprise", [...features].filter(([, feature]) => feature.tier === "Enterprise").map(([tab]) => featureEntry(tab))),
-    !snapshot && !state.g ? el("button", { class: "btn ghost sm", type: "button", onclick: act(loadKnownBusinesses) }, "Load protected businesses") : null].filter(Boolean);
+    !snapshot && !state.g ? el("button", { class: "btn ghost sm", type: "button", onclick: act(loadKnownBusinesses) }, "Load businesses") : null].filter(Boolean);
 }
