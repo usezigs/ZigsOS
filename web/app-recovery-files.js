@@ -34,12 +34,16 @@ export function recoveryFilesWorkspace() {
         const held = sec(state.gid, id), backup = progress.find(item => item.seat === id);
         const hasShare = !!held?.keyPackage;
         const checked = !!backup?.zecChecked, saved = !!held && seatBackedUp(held);
+        const label = state.seats[id]?.name;
+        const target = label ? label + ", device " + id : "device " + id;
         return el("section", { class: "business-record" }, el("div", {},
-          el("strong", {}, (state.seats[id]?.name || "Device") + " · " + id),
+          el("strong", {}, (label || "Device") + " · " + id),
           el("p", { class: "small muted" }, !hasShare ? "No completed Zcash share in this browser."
             : checked ? "Recovery file checked in this browser." : saved ? "File saved · check the copy you keep." : "No saved recovery file recorded here.")),
-          button("Save recovery file", () => openBackup(id), !hasShare || !Z),
-          button("Check recovery file", () => openBackupCheck(id, "zec"), !hasShare || !Z || seatCheck(id) !== true));
+          button("Save recovery file", () => openBackup(id), !hasShare || !Z,
+            { "aria-label": "Save recovery file for " + target }),
+          button("Check recovery file", () => openBackupCheck(id, "zec"), !hasShare || !Z || seatCheck(id) !== true,
+            { "aria-label": "Check recovery file for " + target }));
       }) : el("p", { class: "business-empty" }, "No signing shares from this wallet are held here. Files reported by other devices are shown separately in Security."),
       button("Open Security", () => go("recovery"))));
 }
