@@ -147,7 +147,7 @@ async function freeNonce(c, worker, { pins, groupKey, seat }) {
  * ponytail: two proposals that read the chain at once can pick the same index; the later one ends
  * with a reason when both are in the store (sessions.js), so no nonce is spent twice.
  */
-export async function proposeSend(c, ensure, typed) {
+export async function prepareSend(c, ensure, typed) {
   const { build } = checkTyped(typed);
   const extra = swapField(typed);
   const why = await settledBlock(c);
@@ -167,6 +167,11 @@ export async function proposeSend(c, ensure, typed) {
   stillOpen(c, opened);
   const review = reviewText(c, message, intent, pins, chain);
   if (!canApprove(review)) throw Object.assign(new Error(stopText(review)), { review });
+  return { opened, seat, k, intent, pins, message, chain, review, extra };
+}
+
+export async function publishPreparedSend(c, prepared) {
+  const { opened, seat, k, intent, pins, message, chain, extra } = prepared;
   // A proposal that arrived meanwhile counts once its signature is checked. The key signs after.
   const stop = await settledBlock(c);
   if (stop) throw new Error(stop);
@@ -181,4 +186,8 @@ export async function proposeSend(c, ensure, typed) {
   await writeProposal(c, id, fields, seat, () => stillOpen(c, opened));
   c.host.log("device " + seat + ": proposed a send");
   return id;
+}
+
+export async function proposeSend(c, ensure, typed) {
+  return publishPreparedSend(c, await prepareSend(c, ensure, typed));
 }

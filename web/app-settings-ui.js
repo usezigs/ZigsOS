@@ -5,6 +5,7 @@ import { ui } from "./app-state.js";
 import { toggleNotify } from "./app-messages.js";
 import { render } from "./app-loop.js";
 import { themeChoice } from "./app-theme.js";
+import { connectedSitesSetting } from "./app-connected-sites.js";
 
 export const settingsGroup = (title, ...rows) => el("section", { class: "preferences-group",
   "aria-label": title }, el("h3", {}, title), el("div", { class: "preferences-surface" }, ...rows));
@@ -52,7 +53,9 @@ function notificationSetting() {
 }
 
 export function generalSettings(...extra) {
+  const sites = connectedSitesSetting();
   return settingsGroup("General",
     settingsRow("Appearance", "Choose how Zigs looks on this browser.", themeChoice(), "theme"),
-    notificationSetting(), ...extra);
+    notificationSetting(),
+    sites ? settingsRow("Website access", "Review connected websites, public accounts and payment-request permissions.", sites) : null, ...extra);
 }

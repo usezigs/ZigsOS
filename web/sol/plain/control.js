@@ -25,6 +25,7 @@ import {
 } from "./sends.js";
 import { limited, reactSessions } from "./sign.js";
 import { plainDetailsView, plainSetup, plainView, readTexts } from "./view.js";
+import { prepareWebsiteTransfer, reviewWebsiteTransfer, proposeWebsiteTransfer } from "./website.js";
 
 const LOG_MAX = 200;
 // Helius allows few calls: one read job at a time, and one read of a wallet in 30 s, also after a
@@ -444,6 +445,9 @@ export async function attach(host) {
     add: () => addSolana(c),
     ...sessions,
     ...swapActions(c),
+    prepareWebsiteTransfer: (origin, typed) => prepareWebsiteTransfer(c, () => ensureWorker(c), origin, typed),
+    reviewWebsiteTransfer: (origin, tx) => reviewWebsiteTransfer(c, () => ensureWorker(c), origin, tx),
+    proposeWebsiteTransfer: (origin, tx, rows) => proposeWebsiteTransfer(c, () => ensureWorker(c), origin, tx, rows),
     observe,
     view: (act, actions) => plainView(c, act,
       { ...actions, add: () => addSolana(c), ...directActions(c), ...shown }),

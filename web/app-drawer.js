@@ -33,6 +33,7 @@ import { zecApprovalMotionValue } from "./app-motion.js";
 import { ApprovalVisualization } from "./app-approval-visualization.js";
 import { walletAvatarFor } from "./app-wallet-identity.js";
 import { paymentJourney } from "./payment-experience.js";
+import { paymentImpactView } from "./payment-impact.js";
 
 // The expiry of an open payment, or why an expired one ends here. The engine counts from the
 // last sync, so the time since that sync comes off. A height from saved state gives no time.
@@ -355,6 +356,12 @@ function sessionDrawer(ss) {
         el("span", { class: "small muted" }, "Zcash payment")),
       leavesHead(ss, read),
       guard(recipientBox, ss, rc),
+      read && rc.match && paymentView === "approve" ? paymentImpactView(el, {
+        amount: ss.amount, fee: read.fee, decimals: 8, symbol: "ZEC",
+        swapDeposit: swapDeadline(ss.note) !== null
+          && ss.payees?.length === 1 && read.lines.some(l => isPayee(l) && l.pool === "Transparent"),
+        balance: curChain()?.bal?.spendable,
+        observedAt: !curChain()?.error && !curChain()?.syncing ? curChain()?.balAt : null }) : null,
       read ? guard(breakdown, read, ss) : null,
       paymentPrivacy(read, rc)),
       guard(approvalReminder, ss),

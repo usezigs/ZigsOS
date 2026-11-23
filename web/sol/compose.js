@@ -6,6 +6,8 @@ import { provesLocally } from "./localprove.js";
 import { checkSendPayment } from "./propose.js";
 import { solText } from "./session.js";
 import { BASE_FEE, EXECUTE_FEE } from "./intent.js";
+import { fundingAssist, composeShortfall } from "./funding-assist.js";
+import { exactAmount } from "../payment-impact.js";
 
 const errorText = error => String(error?.message || "The payment could not be prepared.");
 const notice = (c, form) => form.error
@@ -36,6 +38,8 @@ function readPayment(c, form) {
     throw new Error("Wait for the SOL balance to sync before reviewing.");
   if (checked.amount > BigInt(c.sync.lamports))
     throw new Error("The amount exceeds this wallet’s shielded SOL balance.");
+  const short = composeShortfall(c, form.amount);
+  if (short?.missing > 0n) throw new Error("Fund the shortfall or change the amount before reviewing.");
   return { kind: checked.kind, args, amount: checked.amount };
 }
 
@@ -45,6 +49,8 @@ export function sendComposer(c, actions) {
   const form = c.compose ||= { recipient: "", amount: "", review: null, error: "", busy: false };
   const why = blocker(c);
   const message = notice(c, form);
+  const funding = el("div", { "data-funding-assist": "" });
+  const drawFunding = () => funding.replaceChildren(...[fundingAssist(c, actions, form)].filter(Boolean));
   if (form.review) return review(c, actions, form, why, message);
   const hint = el("span", { class: "hint", id: "sol-compose-recipient-hint" });
   const checkRecipient = () => {
@@ -71,7 +77,10 @@ export function sendComposer(c, actions) {
   const amount = el("input", { class: "input", id: "sol-compose-amount", type: "text",
     required: true,
     inputmode: "decimal", autocomplete: "off", value: form.amount, placeholder: "0.00",
-    oninput: ev => { form.amount = ev.target.value; form.error = ""; } });
+    oninput: ev => { form.amount = ev.target.value; form.error = "";
+      if (!["sending", "waiting", "unresolved"].includes(form.funding?.phase)) form.funding = null;
+      drawFunding(); } });
+  drawFunding();
   checkRecipient();
   const submit = ev => {
     ev.preventDefault();
@@ -87,6 +96,7 @@ export function sendComposer(c, actions) {
     el("label", { class: "field" }, el("span", {}, "Amount · SOL"), amount),
     el("label", { class: "field" }, el("span", {}, "Recipient"), to), hint,
     savedRecipient(c, form, to, checkRecipient),
+    funding,
     el("div", { class: "summary" },
       el("div", {}, el("span", { class: "muted" }, "Shielded balance"), el("span", {},
         c.sync.balance ?? "Not synced yet")),
@@ -131,6 +141,13 @@ function review(c, actions, form, why, message) {
       ...fact("Network", c.wallet?.cluster === "mainnet" ? "Solana Mainnet" : "Solana Devnet"),
       ...fact("Payment", publicSend ? "Public withdrawal" : "Shielded payment"),
       ...fact("Approvals needed", c.host.state.g.t + " of " + c.host.state.g.n)),
+    el("dl", { class: "send-review-facts", "aria-label": "Expected balance changes" },
+      ...fact("Leaves shielded balance", solText(payment.amount)),
+      ...fact("Recipient receives", solText(payment.amount)),
+      ...fact("Estimated balance after", c.sync.lamports != null && BigInt(c.sync.lamports) >= payment.amount
+        && !c.sync.busy && !c.sync.text?.startsWith("failed") && Date.now() >= c.sync.at && Date.now() - c.sync.at <= 60_000
+        ? exactAmount(BigInt(c.sync.lamports) - payment.amount, 9, "SOL") : "Refresh balance to estimate")),
+    el("p", { class: "small muted" }, "Estimated before other pending payments. Tree and network fees are checked during proposal preparation and approval."),
     el("p", { class: "small muted" },
       publicSend ? "The recipient and amount will be public on chain."
       : "The amount is hidden on chain. The payee owner key remains public."),

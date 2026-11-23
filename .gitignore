@@ -4,6 +4,7 @@
 /web/dist
 /web/node_modules
 /web/openglass-dist
+/web/extension-dist
 /.impeccable/review/
 /cf/node_modules
 /cf/.wrangler

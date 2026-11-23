@@ -255,6 +255,7 @@ export async function attach(host, { setupOnly = false } = {}) {
       c.added = await addSol(c, args);
       host.render();
       if (c.added.status !== "failed") pollBalances(c);
+      return c.added;
     },
   };
   return {

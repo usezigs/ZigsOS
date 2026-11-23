@@ -52,6 +52,7 @@ import { PLAN_REVISION } from "./wallet-plan-model.js";
 import { effectiveWalletPlan, finalizePlanCreation, plansFeatureEnabled, planServiceClient, planState, preparePlanCreation, resumePlanCreation, warmBusinessProfile } from "./app-plan-state.js";
 import { businessNavigation, isBusinessTab } from "./app-plan-navigation.js";
 import { planReviewBlocker, walletPlanReview, walletTypeChoices } from "./app-plans-setup.js";
+import { bindCreatedSiteWallet } from "./app-connected-sites.js";
 
 /**
  * Why a button is off (S1): `attrs` go on the button, `note` goes next to it. `more` has the
@@ -84,7 +85,7 @@ export function renderSide() {
     ["recovery", "Security"], ["recovery-files", "Recovery"],
     ["settings", "Settings"],
   ];
-  const selected = isBusinessTab(ui.tab) ? ui.tab : ["recipients", "swap", "settings", "chats", "approvals", "recovery"].includes(ui.tab) ? ui.tab
+  const selected = ui.tab === "connected-sites" ? "settings" : isBusinessTab(ui.tab) ? ui.tab : ["recipients", "swap", "settings", "chats", "approvals", "recovery"].includes(ui.tab) ? ui.tab
     : state.cid || state.contact != null || ui.tab === "messages" ? "chats"
     : ui.tab === "members" ? "recovery"
     : ui.tab === "solana" ? "overview" : ui.tab;
@@ -731,10 +732,14 @@ function joinTyped(ev) {
 
 // New wallets include private Solana on their matching network. A replacement wallet
 // keeps the existing explicit migration behavior and does not plan a new Solana part.
-const solSummary = () => globalThis.zigsTorWallet?.network === "testnet" ? "Zcash only" : ui.net === "mainnet"
+const solSummary = () => ui.siteWalletOrigin ? "+ public Solana · website account" : globalThis.zigsTorWallet?.network === "testnet" ? "Zcash only" : ui.net === "mainnet"
   ? "+ private Solana on mainnet" : "+ private Solana on devnet";
 function chainPlan(from, network) {
   if (from || globalThis.zigsTorWallet?.network === "testnet") return null;
+  if (ui.siteWalletOrigin) {
+    if (network !== "mainnet") throw new Error("Website accounts use Solana Mainnet. Choose Mainnet to continue.");
+    return planSolana;
+  }
   return network === "mainnet" ? planPrivate : planSolana;
 }
 
@@ -868,12 +873,14 @@ async function submitWallet({ name, n, t, description = "" }, from) {
   requireSetupProtection();
   checkRule(n, t);
   const network = from ? from.network || "testnet" : ui.net;
+  const site = ui.siteWalletOrigin;
   const plan = chainPlan(from, network);
   const commercial = from ? null : await preparePlanCreation({ name, n, t, description,
     label: ui.createDraft?.label || "" });
   endCreate();
   const gid = await createGroup(name, n, t, from && from.id, network,
     commercial ? { id: commercial.walletId } : null);
+  if (site) await bindCreatedSiteWallet(gid, site);
   await finalizePlanCreation(gid, commercial);
   if (!from && description) {
     try { setWalletDescription(gid, description); } catch (e) { showBanner("bad", e.message); }
@@ -1023,7 +1030,8 @@ function reviewStep() {
             el("span", {}, solSummary()))),
         el("details", { class: "setup-threshold-info setup-review-information" },
           el("summary", {}, icon("info"), el("span", {}, "Setup details"), icon("chevronDown")),
-          ...(ui.net === "mainnet" ? (privateDisclosure() || []).map(line =>
+          ...(ui.siteWalletOrigin ? [el("p", { class: "small muted" }, "This is a separate public Solana account for " + ui.siteWalletOrigin + ". Its balance and transfers are public. It has fresh shared keys and separate recovery files; all devices must finish setup before connecting.")]
+            : ui.net === "mainnet" ? (privateDisclosure() || []).map(line =>
             el("p", { class: "small muted" }, line)) : []),
           el("p", { class: "small muted" }, "All " + d.n + " devices join and check the wallet before use. Initial formation needs no fee funding or on-chain deployment. Later Deposit and Send operations show their own costs."),
           el("p", { class: "small muted" }, "Recovery files are recommended and optional. Each copies one device’s share and needs its separate passphrase. You can save or check files later.")))));
