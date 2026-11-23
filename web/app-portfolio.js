@@ -84,11 +84,13 @@ export function portfolioOverview() {
 function refreshPortfolio() {
   if (!active) return;
   const now = Date.now(), read = prices.read();
-  const current = valuePortfolio(liveHoldings(), read.prices, now);
+  const holdings = liveHoldings();
+  const current = valuePortfolio(holdings, read.prices, now);
   // Do not record a timestamp during a hidden/background redraw.
   if (document.visibilityState !== "hidden") active.store.record(current.observation);
   const history = active.store.read();
-  const props = { ...history, current, now, range: selectedRange(), storageNote: history.note,
+  const props = { ...history, current, assets: holdings.map(({ asset }) => asset),
+    now, range: selectedRange(), storageNote: history.note,
     loading: read.loading, failed: read.failed, priceError: read.error, priceSource: read.source, retryAfterMs: read.retryAfterMs,
     onRange: selectRange, onRetry: () => { void prices.ask(); refreshPortfolio(); },
     onInteractionEnd: () => {

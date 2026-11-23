@@ -1,0 +1,321 @@
+/* Wallet overview. Keep the financial surface opaque and reserve color for action. */
+.zigs-openglass .main #app>.wallet-topbar.dashboard-wallet-header {
+  grid-template-columns:minmax(0,1fr) auto;
+  padding:12px 16px;
+  border:1px solid var(--line);
+  border-radius:16px;
+  background:var(--sunk);
+  box-shadow:none;
+}
+.dashboard-wallet-header .wallet-identity { min-width:0; }
+.dashboard-wallet-header .wallet-name-block { min-width:0; }
+.dashboard-wallet-header .wallet-name-line { flex-wrap:wrap; gap:4px 10px; }
+.dashboard-wallet-header .wallet-name-block h1 { overflow-wrap:anywhere; }
+.zigs-openglass .main #app>.dashboard-wallet-header>.wallet-identity { grid-area:1/1; }
+.zigs-openglass .main #app>.dashboard-wallet-header>.wallet-home { grid-area:1/2; }
+.zigs-openglass .main #app>.dashboard-wallet-header>.ph-meta { grid-row:2; grid-column:1/-1; }
+.dashboard-wallet-header .dashboard-network {
+  min-height:28px;
+  padding:4px 9px;
+  background:var(--panel);
+  font-size:12px;
+  white-space:nowrap;
+}
+.dashboard-custody {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  column-gap:12px;
+  color:var(--muted);
+  font-size:12px;
+  line-height:18px;
+}
+.zigs-openglass .dashboard-custody .btn {
+  min-height:36px;
+  padding:0;
+  gap:6px;
+  border-color:transparent;
+  border-radius:6px;
+  color:var(--text);
+  font:600 12px/18px var(--sans);
+}
+.dashboard-custody .symbol { width:15px; height:15px; }
+.dashboard-custody .btn:hover { text-decoration:underline; text-underline-offset:3px; }
+
+#panel-overview .overview-page { gap:16px; }
+#panel-overview .premium-overview-grid {
+  grid-template-columns:minmax(0,1fr);
+  grid-template-areas:"balance" "assets" "status";
+  gap:20px;
+}
+#panel-overview .overview-hero { grid-area:balance; }
+#panel-overview .asset-section { grid-area:assets; }
+#panel-overview .overview-rail {
+  grid-area:status;
+  grid-template-columns:minmax(0,1fr);
+  gap:16px;
+}
+#panel-overview .overview-rail>.overview-transactions { grid-column:auto; }
+@media (min-width:1000px) {
+  #panel-overview .premium-overview-grid {
+    grid-template-columns:minmax(0,1.65fr) minmax(280px,1fr);
+    grid-template-areas:"balance status" "assets status";
+    grid-template-rows:auto auto;
+  }
+}
+#panel-overview .premium-overview-grid .overview-hero {
+  --studio-surface:var(--panel);
+  --studio-shadow:none;
+  padding:22px;
+  gap:16px;
+  border:1px solid var(--line);
+  border-radius:16px;
+  background:var(--panel);
+  color:var(--text);
+  box-shadow:none;
+  --on-portfolio:var(--text);
+  --on-portfolio-muted:var(--muted);
+}
+#panel-overview .overview-actions {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:8px;
+}
+#panel-overview .overview-actions .btn {
+  --interaction-rest:var(--sunk);
+  --interaction-ink:var(--text);
+  --interaction-edge:var(--line-2);
+  min-width:0;
+  min-height:48px;
+  padding:8px 5px;
+  gap:6px;
+  background:var(--sunk);
+  color:var(--text);
+  border:1px solid var(--line-2);
+  border-radius:8px;
+  box-shadow:none;
+}
+#panel-overview .overview-actions .btn:hover { background:var(--raised); }
+#panel-overview .overview-actions .btn.primary {
+  --interaction-rest:var(--primary);
+  --interaction-ink:var(--on-primary);
+  --interaction-edge:var(--primary);
+  --openglass-action-fill:var(--primary);
+  color:var(--on-primary);
+  font-weight:700;
+}
+#panel-overview .overview-actions .btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+
+#panel-overview .portfolio-chart {
+  display:grid;
+  gap:6px;
+  --portfolio-balance-base:44px;
+}
+#panel-overview .portfolio-chart [hidden] { display:none; }
+#panel-overview .portfolio-chart .portfolio-chart-title {
+  font:600 14px/20px var(--sans);
+  color:var(--text);
+}
+#panel-overview .portfolio-chart-value {
+  height:auto;
+  min-height:calc(var(--portfolio-balance-base) * 1.12);
+  margin:0;
+  font-weight:550;
+  letter-spacing:-.04em;
+}
+#panel-overview .portfolio-chart[data-value-status=unavailable] .portfolio-chart-value {
+  font-size:26px;
+  min-height:1.2em;
+  color:var(--muted);
+}
+#panel-overview .portfolio-chart-status:has(.portfolio-change-value[hidden]):has(.portfolio-change-label[hidden]):has(.portfolio-retry[hidden]) {
+  display:none;
+}
+#panel-overview .portfolio-chart-change {
+  min-height:0;
+  flex-direction:row;
+  flex-wrap:wrap;
+  gap:0 8px;
+}
+#panel-overview .portfolio-change-label { white-space:normal; }
+#panel-overview .portfolio-chart-storage { margin:0; color:var(--muted); }
+#panel-overview .portfolio-chart-coverage {
+  grid-row:4;
+  margin:0;
+  font:500 12px/18px var(--sans);
+  color:var(--muted);
+}
+#panel-overview .portfolio-chart-plot { grid-row:5; margin-top:4px; }
+#panel-overview .portfolio-chart-ranges { grid-row:6; margin-top:0; }
+#panel-overview .portfolio-chart[data-has-history=false] .portfolio-chart-plot {
+  height:auto;
+  margin:0;
+}
+#panel-overview .portfolio-chart[data-has-history=false] .portfolio-chart-plot> :not(.portfolio-chart-empty) {
+  display:none;
+}
+#panel-overview .portfolio-chart[data-has-history=false] .portfolio-chart-empty {
+  position:static;
+  display:block;
+  padding:0;
+  text-align:start;
+}
+#panel-overview .portfolio-chart[data-has-history=false] .portfolio-empty-title:empty { display:none; }
+#panel-overview .portfolio-chart[data-has-history=false] .portfolio-empty-text { font-size:12px; line-height:18px; }
+
+.dashboard-review-notice {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:center;
+  gap:12px;
+  padding:12px 16px;
+  border:1px solid color-mix(in srgb,var(--warning) 45%,var(--line));
+  border-radius:12px;
+  background:color-mix(in srgb,var(--warning) 8%,var(--panel));
+}
+.dashboard-review-mark {
+  display:grid;
+  place-items:center;
+  width:34px;
+  height:34px;
+  border-radius:8px;
+  background:var(--warning-soft);
+  color:var(--warning);
+}
+.dashboard-review-notice h2 { margin:0; font:700 15px/22px var(--sans); }
+.dashboard-review-notice p { margin:2px 0 0; color:var(--muted); font:400 12px/18px var(--sans); }
+#panel-overview .dashboard-review-notice .btn {
+  min-height:44px;
+  border:1px solid currentColor;
+  border-radius:8px;
+  background:transparent;
+  color:var(--warning);
+  box-shadow:none;
+}
+#panel-overview .dashboard-review-notice .btn:hover { background:var(--warning-soft); }
+
+#panel-overview .section-heading h2 {
+  font:650 17px/24px var(--sans);
+  letter-spacing:-.02em;
+}
+#panel-overview :is(.asset-section,.overview-approvals,.overview-transactions) { gap:8px; }
+#panel-overview :is(.approval-heading,.transaction-heading) { min-height:40px; }
+#panel-overview :is(.overview-all-approvals,.overview-all-activity) {
+  min-height:44px;
+  padding-inline:8px;
+  color:var(--muted);
+}
+#panel-overview :is(.overview-all-approvals,.overview-all-activity):hover { color:var(--text); }
+#panel-overview .transaction-empty {
+  min-height:0;
+  padding:14px;
+  gap:12px;
+  align-items:center;
+  justify-content:flex-start;
+  border:1px solid var(--line);
+  border-radius:12px;
+  background:var(--sunk);
+  box-shadow:none;
+}
+#panel-overview .overview-approvals .transaction-empty { min-height:0; }
+#panel-overview .transaction-empty-label { font:600 13px/18px var(--sans); }
+#panel-overview .transaction-empty-detail {
+  position:static;
+  width:auto;
+  height:auto;
+  clip-path:none;
+  margin:3px 0 0;
+  font:400 12px/18px var(--sans);
+}
+#panel-overview .asset-rows {
+  gap:0;
+  overflow:hidden;
+  border:1px solid var(--line);
+  border-radius:12px;
+  background:var(--panel);
+  box-shadow:none;
+}
+#panel-overview .asset-rows>.asset-row {
+  padding:10px 14px;
+  border:0;
+  border-radius:0;
+  background:var(--panel);
+  box-shadow:none;
+}
+#panel-overview .asset-row+.asset-row { border-top:1px solid var(--line); }
+#panel-overview .asset-title>div>:is(.asset-network,.asset-network-other),
+#panel-overview .asset-privacy-caption {
+  display:block;
+  color:var(--muted);
+  font:400 12px/16px var(--sans);
+}
+#panel-overview .asset-row .asset-position { gap:4px; }
+#panel-overview .asset-title h3 { font-weight:650; }
+#panel-overview .asset-row .asset-balance-block { justify-items:end; }
+#panel-overview .asset-row .asset-balance-block>* { max-width:100%; text-align:right; overflow-wrap:anywhere; }
+#panel-overview .asset-rows .asset-row .asset-note>summary {
+  top:calc(50% - 22px);
+  right:2px;
+  height:44px;
+  width:44px;
+  min-height:44px;
+  padding:0;
+}
+#panel-overview .asset-rows .asset-row .asset-row-main {
+  grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);
+  gap:8px;
+  padding-right:36px;
+}
+#panel-overview .wallet-balance-filters { gap:4px; }
+#panel-overview .wallet-balance-filters .btn {
+  min-height:44px;
+  padding:6px 9px;
+  font-size:12px;
+  white-space:normal;
+  box-shadow:none;
+}
+
+@media (min-width:761px) and (max-width:999px) {
+  #panel-overview .overview-rail { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #panel-overview .portfolio-chart-plot { height:80px; }
+}
+@media (max-width:999px) {
+  .zigs-openglass .main #app>.dashboard-wallet-header>.wallet-home {
+    width:44px;
+    min-height:44px;
+    padding:8px;
+    gap:0;
+    font-size:0;
+  }
+}
+@media (min-width:761px) and (max-height:820px) {
+  .zigs-openglass .main #app>.wallet-topbar.dashboard-wallet-header { padding-block:8px; }
+  #panel-overview .premium-overview-grid { row-gap:10px; }
+  #panel-overview .premium-overview-grid .overview-hero { padding-block:14px; gap:10px; }
+  #panel-overview .portfolio-chart { --portfolio-balance-base:40px; }
+  #panel-overview .asset-rows>.asset-row { padding-block:8px; }
+}
+@media (max-width:760px) {
+  .zigs-openglass .main #app>.wallet-topbar.dashboard-wallet-header {
+    padding:8px;
+    column-gap:4px;
+  }
+  .dashboard-wallet-header .wallet-name-block h1 { font-size:16px; }
+  .dashboard-wallet-header .dashboard-network { font-size:10px; }
+  .dashboard-custody { column-gap:8px; font-size:11px; }
+  .zigs-openglass .dashboard-custody .btn { min-height:44px; font-size:11px; }
+  #panel-overview .premium-overview-grid .overview-hero { padding:14px; gap:12px; }
+  #panel-overview .portfolio-chart { --portfolio-balance-base:34px; }
+  #panel-overview .portfolio-chart-change { flex-direction:column; }
+  #panel-overview .premium-overview-grid,
+  #panel-overview .overview-rail { gap:16px; }
+  #panel-overview .dashboard-review-notice { grid-template-columns:auto minmax(0,1fr); }
+  #panel-overview .dashboard-review-notice .btn { grid-column:2; justify-self:start; }
+  #panel-overview .wallet-assets-heading { align-items:flex-start; flex-direction:column; gap:4px; }
+  #panel-overview .wallet-balance-filters .btn { padding-inline:7px; }
+  #panel-overview .asset-rows>.asset-row { padding-inline:10px; }
+  #panel-overview .asset-rows .asset-row .asset-row-main {
+    grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);
+  }
+  .main:has(.overview-page .overview-portfolio) .app-foot { position:static; margin-block:8px; }
+}

@@ -80,7 +80,7 @@
   align-items:center; justify-content:center; gap:3px; text-align:center; color:var(--muted);
   padding:4px 12px 14px; pointer-events:none; }
 .portfolio-chart-empty[hidden],.portfolio-retry[hidden],.portfolio-chart-storage[hidden],
-.portfolio-chart-coverage[hidden] { display:none; }
+.portfolio-chart-coverage[hidden],.portfolio-chart-ranges[hidden] { display:none; }
 .portfolio-empty-title { font:500 12px/18px var(--sans); color:var(--text); margin:0; }
 .portfolio-empty-text { max-width:40ch; font:400 11px/16px var(--sans); margin:0; }
 .portfolio-chart[data-history=single] .portfolio-chart-plot>svg { visibility:hidden; }

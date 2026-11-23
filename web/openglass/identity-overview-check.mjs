@@ -181,6 +181,10 @@ async function overview() {
     (await import('/app-loop.js')).draw();
   });
   await page.locator('.portfolio-chart').waitFor(); await settle();
+  check(await page.locator('.portfolio-chart-value').innerText() === '$0.00'
+    && await page.locator('.portfolio-change-label').isHidden()
+    && await page.locator('.portfolio-chart-ranges').isHidden(),
+  'a verified zero needs neither market quotes nor empty history controls');
   const warning = page.getByRole('button', { name: 'Wallet device warning', exact: true });
   check(await warning.isVisible(), 'the mainnet share warning remains available beside the wallet name');
   check(await page.locator('.wallet-device-warning-popover').isHidden(), 'the warning does not occupy an overview row');

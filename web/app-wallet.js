@@ -12,7 +12,7 @@ import { inviteLink, senderNote } from "./app-links.js";
 import {
   addrHidden, balanceNow, balOf, chain, curChain, curNet, explorerText,
   inFlight,
-  mempoolNow, mempoolTotal, netName, readsMemos, runSync, setMemoReading, spanMs, validNet,
+  mempoolNow, mempoolTotal, netName, netOf, readsMemos, runSync, setMemoReading, spanMs, validNet,
 } from "./app-chain.js";
 import { canWriteAs, netConfirmed, signedMode } from "./app-filter.js";
 import {
@@ -261,12 +261,14 @@ export const walletHeader = (g = state.g) => groupHead(g, true, null, true);
 
 function groupHead(g, ready, why, persistent = false) {
   const old = state.groups.find((x) => x.id === g.movedFrom);
-  const approvals = ui.tab === "approvals", overview = ready && ui.tab === "overview";
+  const approvals = ui.tab === "approvals", overview = ready && ui.tab === "overview" && state.gid === g.id;
   const recovery = ui.tab === "recovery", compact = persistent || approvals || overview || recovery;
   const rosterKnown = !compact && deviceRosterKnown();
   const seated = rosterKnown ? seatIds().filter((i) => state.seats[i]).length : null;
   const rosterStatus = state.seatReadIssue?.status;
+  const local = overview ? localSeats().length : 0;
   return el("header", { class: "page-head wallet-topbar"
+    + (overview ? " dashboard-wallet-header" : "")
     + (persistent ? " wallet-context-header" : approvals ? " approvals-topbar" : overview ? " overview-topbar"
       : recovery ? " security-topbar" : ""),
     ...(persistent ? { "data-wallet-context": g.id, "aria-label": "Selected wallet" } : {}) },
@@ -274,11 +276,19 @@ function groupHead(g, ready, why, persistent = false) {
       walletHeadingMarble(g),
       el("div", { class: "wallet-name-block" },
         el("div", { class: "wallet-name-line" }, el("h1", { "data-key": "wallet-entry-title", tabindex: "-1" }, g.name),
-          persistent ? localDevicesWarning(g, { compact: true }) : null),
+          persistent ? localDevicesWarning(g, { compact: true }) : null,
+          overview ? el("span", { class: "badge plain dashboard-network" }, "Zcash " + netOf(g).label) : null),
         descriptionOf(g.id).text
-          ? el("p", { class: "small wallet-description" }, descriptionOf(g.id).text) : null)),
-      el("div", { class: "ph-meta wallet-meta" },
-        netBadge(g, true),
+          ? el("p", { class: "small wallet-description" }, descriptionOf(g.id).text) : null,
+        overview ? el("div", { class: "dashboard-custody" },
+          el("button", { class: "btn ghost", type: "button", "data-key": "overview-signers",
+            title: ruleText(g.t, g.n), onclick: openWalletSection(globalThis.zigsPrivateSession ? "recovery" : "members") },
+          icon("security"), g.t + " of " + g.n + " devices required"),
+          el("span", {}, local
+            ? local + (local === 1 ? " signing share" : " signing shares") + " in this browser"
+            : "No signing share found here")) : null)),
+      !overview || g.movedFrom ? el("div", { class: "ph-meta wallet-meta" },
+        overview ? null : netBadge(g, true),
         !compact ? el("span", { class: "badge plain", title: ruleText(g.t, g.n) },
           "Any " + g.t + " of " + g.n + " devices") : null,
         rosterKnown ? el("span", { class: "stack" }, seatIds().map((i) => avatar(i))) : null,
@@ -287,8 +297,9 @@ function groupHead(g, ready, why, persistent = false) {
           : rosterStatus === "failed" ? "Device records unavailable"
             : rosterStatus === "retrying" ? "Retrying device records…" : "Reading device records…") : null,
         g.movedFrom
-          ? el("span", {}, "Replaces " + ((old || {}).name || "an older wallet")) : null),
+          ? el("span", {}, "Replaces " + ((old || {}).name || "an older wallet")) : null) : null,
       el("button", { class: "btn ghost wallet-home", type: "button", "data-key": "wallet-home",
+        "aria-label": "Return home",
         onclick: () => { ui.tab = "overview"; focusAfter("home-page", true); openGroup(null); } },
         icon("home"), "Return home"));
 }
@@ -297,18 +308,32 @@ const isMainnet = () => netName(state.g) === "mainnet";
 
 function overviewTab() {
   solObserveOverview();
-  const c = curChain();
+  const c = curChain(), rows = inboxRows(), sol = solInbox();
+  const reviews = rows.review.length + (sol?.kind === "review" ? solPending() : 0);
+  const readIncomplete = state.pending || !state.sessionsLoaded || state.sessionsFailed
+    || sol?.readNotice || solLoadingCount() > 0;
   return el("div", { class: "page overview-page" },
     state.g.movedTo ? moveCard(c) : null,
-    fundCard(c),
-    pendingCard(),
+    reviews ? approvalSpotlight(reviews, readIncomplete) : pendingCard(),
     solUnfinished() ? el("details", { class: "overview-setup-note" },
       el("summary", {}, "Finish Solana setup"), solSetupCard()) : null,
     el("div", { class: "overview-layout premium-overview-grid" },
       balanceOverview(),
       balanceScope(c),
       el("aside", { class: "overview-rail", "aria-label": "Wallet status and transactions" },
-        overviewApprovals(), overviewTransactions())));
+        overviewApprovals(rows, sol), overviewTransactions())));
+}
+
+function approvalSpotlight(count, readIncomplete) {
+  return el("section", { class: "dashboard-review-notice", "aria-labelledby": "dashboard-review-title" },
+    el("span", { class: "dashboard-review-mark", "aria-hidden": "true" }, icon("security")),
+    el("div", {}, el("h2", { id: "dashboard-review-title" },
+      readIncomplete ? "Previously listed approvals" :
+        count === 1 ? "A payment needs your approval" : count + " payments need your approval"),
+    el("p", {}, readIncomplete ? "The latest approval list is still being checked or unavailable."
+      : "Review the payment details before approving.")),
+    el("button", { class: "btn", type: "button", "data-key": "overview-review",
+      onclick: openWalletSection("approvals") }, "Review approvals", icon("chevronRight")));
 }
 
 function balanceScope(c) {
@@ -323,28 +348,35 @@ function balanceScope(c) {
       el("div", { class: "wallet-balance-filters", role: "group", "aria-label": "Filter asset list", "aria-describedby": "balance-filter-scope" },
         choices.map(([id, label]) => el("button", { class: "btn sm", type: "button",
           "aria-pressed": String(selected === id), onclick: () => { ui.balanceScope = id; render(); } }, label)))),
-    el("p", { class: "sr-only", id: "balance-filter-scope" }, "Filters affect this asset list only. The portfolio total includes all balances. No funds move and no privacy mode changes."),
+    el("p", { class: "sr-only", id: "balance-filter-scope" },
+      "Filters change which assets this list shows. The portfolio uses the same assets regardless of filter. No funds move and no privacy mode changes."),
     el("div", { class: "assets-grid asset-rows" }, selected === "all" || selected === "shielded" ? zecAsset(c) : null,
       solVisible && (selected === "all" || selected === mode) ? solAsset() : null,
       solVisible && (selected === "all" || selected === mode) ? usdcAsset() : null));
 }
 
 function balanceOverview() {
-  return el("section", { class: "overview-hero" + (isMainnet() ? " overview-portfolio" : ""),
+  const portfolio = isMainnet() && !globalThis.zigsPrivateSession;
+  const c = curChain(), b = zecBal(c);
+  // This changes emphasis only. The composer still owns the chain-specific send checks.
+  const funded = !zecBalanceStatus(c) && b?.spendable > 0;
+  const receive = el("button", { class: funded ? "btn" : "btn primary", type: "button",
+    "data-key": "overview-receive", onclick: () => { ui.receiveQr = null; ui.receive = true; render(); } },
+  icon("receive"), "Receive");
+  const send = el("button", { class: funded ? "btn primary" : "btn", type: "button",
+    "data-key": "overview-send", onclick: () => { openSendPage(); render(); } }, icon("send"), "Send");
+  return el("section", { class: "overview-hero" + (portfolio ? " overview-portfolio" : ""),
     "aria-label": "Wallet balance and actions" },
-    isMainnet() && !globalThis.zigsPrivateSession ? portfolioOverview() : el("div", { class: "overview-wallet-summary" }, walletMark(state.g, 64),
-    el("div", { class: "portfolio-summary" }, el("div", { class: "balance-heading" },
-      el("h2", { id: "total-balance-title", class: "label" },
-        "ZEC balance"),
-      el("span", { class: "portfolio-currency" }, "ZEC")), testnetTotal())),
+    portfolio ? portfolioOverview() : el("div", { class: "portfolio-summary" },
+      el("div", { class: "balance-heading" },
+        el("h2", { id: "total-balance-title", class: "label" }, "ZEC balance")),
+      testnetTotal()),
     el("div", { class: "overview-actions" },
-      el("button", { class: "btn primary", type: "button", "data-key": "overview-send",
-        onclick: () => { openSendPage(); render(); } }, icon("send"), "Send"),
-      el("button", { class: "btn", type: "button", "data-key": "overview-receive",
-        onclick: () => { ui.receiveQr = null; ui.receive = true; render(); } }, icon("receive"), "Receive"),
+      funded ? [send, receive] : [receive, send],
       globalThis.zigsPrivateSession ? null : el("button", { "data-glass": "button", class: "btn", type: "button", "data-key": "overview-swap",
         title: "Open Swap", onclick: openWalletSection("swap") },
-      icon("swap"), "Swap")));
+      icon("swap"), "Swap")),
+    fundCard(c));
 }
 
 // Testnet uses its actual native balance; test assets have no USD valuation.
@@ -360,7 +392,7 @@ function testnetTotal() {
   el("p", { class: "portfolio-network-note" }, note)];
 }
 
-function overviewApprovals() {
+function overviewApprovals(rows, sol) {
   return el("section", { class: "overview-approvals", id: "overview-approvals",
     "data-key": "overview-approvals", tabindex: "-1", "aria-labelledby": "approvals-title" },
     el("div", { class: "section-heading approval-heading" },
@@ -368,7 +400,7 @@ function overviewApprovals() {
       el("button", { class: "btn ghost sm overview-all-approvals", type: "button",
         "aria-label": "View all approvals", onclick: openWalletSection("approvals") },
       "View all", icon("external"))),
-    overviewApprovalSummary());
+    overviewApprovalSummary(rows, sol));
 }
 
 function overviewTransactions() {
@@ -381,8 +413,7 @@ function overviewTransactions() {
     recentTransactions());
 }
 
-function overviewApprovalSummary() {
-  const rows = inboxRows(), sol = solInbox();
+function overviewApprovalSummary(rows, sol) {
   const shown = BUCKETS.filter(([id]) => rows[id].length);
   const zecPreview = rows.review.slice(0, 1);
   const solPreview = sol?.kind === "review" ? solPendingRows().slice(0, 1 - zecPreview.length) : [];
@@ -593,6 +624,7 @@ const zecBal = (c) => c && c.bal ? balanceNow(c.bal) : null;
 function zecBalanceStatus(c) {
   if (c?.error) return c.bal ? "Sync failed · last known balance" : "Sync failed";
   if (c?.syncing) return c.bal ? "Syncing · last known balance" : "Syncing…";
+  if (c?.bal?.height < c?.bal?.tip) return "Behind chain tip · last known balance";
   return c?.bal ? null : "Not synced yet";
 }
 
@@ -603,7 +635,7 @@ function zecAsset(c) {
     if (c?.syncing && !c.error) return el("span", { class: "skel", role: "img", "aria-label": "Loading balance" });
     return el("span", { class: "asset-balance unknown" }, "Unavailable");
   };
-  const status = zecBalanceStatus(c) || "Up to date";
+  const status = zecBalanceStatus(c) || "At last sync";
   return el("section", { class: "card card-pad asset-card asset-row", "aria-labelledby": "asset-zec" },
     el("div", { class: "asset-row-main" },
     el("div", { class: "asset-position" },
@@ -675,7 +707,7 @@ const fundShown = (b) => noCoins(b) && !!curNet().faucet && addressReady();
 // The card sits at the top of Overview while an empty wallet can use the faucet. It holds the
 // faucet text that emptyNote would repeat.
 function fundCard(c) {
-  if (!fundShown(zecBal(c))) return null;
+  if (zecBalanceStatus(c) || !fundShown(zecBal(c))) return null;
   const showAddress = () => { ui.receive = true; render(); };
   return el("details", { class: "attention overview-funding", "aria-labelledby": "fund-title" },
     el("summary", { id: "fund-title" }, "Fund this wallet"),
@@ -694,8 +726,8 @@ function fundCard(c) {
 }
 
 function emptyNote(b, c) {
-  if (!noCoins(b) || fundShown(b)) return null;
-  const first = lead(c, "This wallet is empty.");
+  if (zecBalanceStatus(c) || !noCoins(b) || fundShown(b)) return null;
+  const first = lead(c, "No shielded ZEC at the last sync.");
   return el("div", { class: "callout" }, curNet().faucet
     ? el("span", {}, first + " Share its address to receive ZEC, or get free "
       + "testnet ZEC from a ", el("a", { href: curNet().faucet, target: "_blank",
@@ -785,13 +817,14 @@ function solAsset() {
   return el("section", { class: "card card-pad asset-card asset-row asset-state-" + row.state, "aria-labelledby": "asset-sol" },
     el("div", { class: "asset-row-main" },
     el("div", { class: "asset-position" }, assetHead("sol", "Confidential SOL", solNetwork()),
-      el("span", { class: "asset-helius-credit" }, heliusSwapCredit())),
+      el("span", { class: "asset-privacy-caption" }, "Amount hidden")),
     el("div", { class: "asset-balance-block" }, el("span", { class: "label" }, "Wallet balance"), amount,
       status ? el("p", { class: "asset-row-status small muted", role: "status" }, status) : null)),
     globalThis.zigsPrivateSession && !globalThis.zigsPrivateSession.payments ? el("p",{class:"small muted"}, "Solana is read-only on this connection.") : assetNote("sol", "Balance & privacy details", [
       shieldingActions("sol", true),
       el("p", {}, row.state === "failed" ? solError : SOL_NOTE[row.state]),
       el("p", {}, solExposure()), shieldingBreakdown("sol"),
+      el("span", { class: "asset-helius-credit" }, heliusSwapCredit()),
       el("p", { id: "sol-shielding-note" }, "Percentages unavailable. Device fee funds are separate from wallet holdings. "
         + "Shield uses this device’s public fee funds. Unshield opens a public withdrawal requiring wallet approvals."),
       el("p", {}, "Shield and Unshield open the existing Solana forms. Setup and fee-address requirements still apply. Solana privacy differs from Zcash; review the disclosures there."),
@@ -809,7 +842,7 @@ function usdcAsset() {
     el("div", { class: "asset-row-main" },
       el("div", { class: "asset-position" }, assetHead("usdc", "Shielded USDC",
         netName(state.g) === "mainnet" ? SOLANA_MAINNET : "Solana Devnet"),
-        el("span", { class: "asset-helius-credit" }, heliusSwapCredit())),
+        balance != null ? el("span", { class: "asset-privacy-caption" }, "Amount hidden") : null),
       el("div", { class: "asset-balance-block" }, el("span", { class: "label" }, "Shielded balance"),
         balance == null ? el("p", { class: "asset-balance unknown" }, row?.text || "Unavailable")
           : unitAmount(balance, "USDC"),
@@ -820,13 +853,14 @@ function usdcAsset() {
       el("p", {}, "Only USDC notes in this wallet’s shielded Solana account count here. Public USDC is separate."),
       el("p", {}, "USDC sending and unshielding are not supported by this wallet yet."),
       el("p", {}, "Privacy Rings hide amounts. The payee owner key remains public."),
+      el("span", { class: "asset-helius-credit" }, heliusSwapCredit()),
       row?.state === "stale" ? el("p", {}, "Sync failed. This is an earlier saved balance.") : null,
     ]));
 }
 
 // The SOL or USDC row of a served plain wallet: the balance of the last read, or the state of its
 // Solana part. It has no Shield and Unshield (no pool), and its details say what is public.
-const PLAIN_STATUS = { stale: "Update failed · old balance" };
+const PLAIN_STATUS = { ready: "At last read", stale: "Update failed · last known balance" };
 // The SOL row is the route to the Solana tab of a plain wallet in every state: the side menu has
 // no wallet sections, and Send and Receive wait until the part is ready. solUnavailableRow uses it
 // for a private wallet that does not open here.

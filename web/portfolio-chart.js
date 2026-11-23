@@ -33,10 +33,16 @@ class PortfolioChart {
       reset: () => this.reset(), enabled: () => this.motion.target.vertices.length > 0,
       key: (key) => this.key(key),
     });
-    this.observer = new ResizeObserver((entries) => {
-      const next = Math.max(160, Math.round(entries[0].contentRect.width));
-      const height = Math.max(72, Math.round(entries[0].contentRect.height));
-      if (next !== this.width || height !== this.height) this.resize(next, height);
+    this.resizeFrame = 0;
+    this.observer = new ResizeObserver(() => {
+      if (this.resizeFrame) return;
+      this.resizeFrame = requestAnimationFrame(() => {
+        this.resizeFrame = 0;
+        const { plot, root } = this.dom;
+        const next = Math.max(160, plot.clientWidth || root.clientWidth);
+        const height = Math.max(72, plot.clientHeight);
+        if (next !== this.width || height !== this.height) this.resize(next, height);
+      });
     });
     this.media.addEventListener("change", () => {
       if (this.media.matches) this.motion.finishShape();
@@ -76,16 +82,23 @@ class PortfolioChart {
   updateHeader() {
     const { dom, motion } = this;
     const content = portfolioHeaderContent(this.props, motion.target, this.selected);
-    motion.desired = content.value;
+    const text = portfolioMoney(content.value);
+    if (dom.value.textContent !== text) dom.value.textContent = text;
     dom.title.textContent = content.title;
     dom.date.textContent = content.date;
     dom.root.dataset.scrubbing = String(this.selected >= 0);
     dom.root.dataset.direction = content.direction;
-    dom.value.setAttribute("aria-label", portfolioMoney(content.value));
+    dom.value.setAttribute("aria-label", content.value === null ? "Value unavailable" : text);
     dom.changeValue.textContent = content.recordedAt || content.change;
     dom.changeLabel.textContent = content.label;
-    if (this.props.failed) dom.changeLabel.textContent = this.props.priceError === "not_configured"
-      ? "Market prices are not enabled" : "Value change · price update failed";
+    if (this.props.loading && content.value === null) dom.changeLabel.textContent = "Checking market prices…";
+    const verifiedZero = !this.props.current.missing.length && this.props.current.value === 0;
+    if (this.props.failed && !verifiedZero) dom.changeLabel.textContent = this.props.priceError === "not_configured"
+      ? "Market prices are not enabled" : "Market price update failed";
+    dom.changeValue.hidden = !dom.changeValue.textContent;
+    dom.changeLabel.hidden = !dom.changeLabel.textContent;
+    dom.root.dataset.valueStatus = content.value === null ? "unavailable" : "available";
+    if (content.value === null) dom.value.style.removeProperty("font-size");
     dom.plot.setAttribute("aria-valuenow", String(this.selected < 0
       ? Math.max(0, motion.target.vertices.length - 1) : this.selected));
     dom.plot.setAttribute("aria-valuetext", content.value === null ? "No observations"
@@ -108,6 +121,7 @@ class PortfolioChart {
   fitValue() {
     if (!this.measure) return;
     const value = this.dom.value, styles = getComputedStyle(value);
+    if (this.dom.root.dataset.valueStatus === "unavailable") return;
     const base = parseFloat(styles.getPropertyValue("--portfolio-balance-base")) || 46;
     const values = this.props.observations.map((p) => p.value);
     const largest = Math.max(this.props.current.value ?? 0, ...values);
@@ -162,16 +176,28 @@ class PortfolioChart {
   paintState() {
     const { dom, props } = this, count = this.motion.target.vertices.length;
     const content = portfolioStateContent(props, count);
+    const hasHistory = props.observations.length >= 2;
     dom.root.dataset.history = count > 1 ? "ready" : count ? "single" : "empty";
+    dom.root.dataset.hasHistory = String(hasHistory);
     dom.root.dataset.loading = String(content.loading);
     dom.root.dataset.failed = String(props.failed);
+    dom.controls.hidden = !hasHistory;
+    dom.plot.hidden = !hasHistory && !content.text;
+    if (!hasHistory || !count) {
+      dom.plot.removeAttribute("role");
+      dom.plot.tabIndex = -1;
+    } else {
+      dom.plot.setAttribute("role", "slider");
+      dom.plot.tabIndex = 0;
+    }
     dom.empty.hidden = count > 1; dom.emptyTitle.textContent = content.title;
     dom.emptyText.textContent = content.text;
-    dom.retry.hidden = !props.failed || props.priceError === "not_configured";
+    const verifiedZero = !props.current.missing.length && props.current.value === 0;
+    dom.retry.hidden = !props.failed || props.priceError === "not_configured" || verifiedZero;
     dom.root.dataset.priceError = props.priceError || "";
     dom.coverage.textContent = content.coverage;
     dom.coverageDetails.textContent = content.coverage;
-    dom.coverage.hidden = true;
+    dom.coverage.hidden = !content.coverage;
     dom.storage.textContent = props.storageNote; dom.storage.hidden = !props.storageNote;
     clearTimeout(this.retryTimer);
     this.retryUntil = performance.now() + (props.retryAfterMs ?? 0);
@@ -197,6 +223,7 @@ class PortfolioChart {
   destroy() {
     this.motion.destroy(); this.observer.disconnect(); this.interaction.destroy();
     this.abort.abort();
+    cancelAnimationFrame(this.resizeFrame);
     clearTimeout(this.retryTimer);
     this.dom.root.remove();
   }
@@ -207,7 +234,7 @@ class PortfolioChart {
 export function createPortfolioChart(props, { animateEntry = true } = {}) {
   const chart = new PortfolioChart(props, animateEntry);
   return { element: chart.dom.root, mount: () => {
-    chart.observer.observe(chart.dom.plot); chart.fitValue();
+    chart.observer.observe(chart.dom.plot); chart.observer.observe(chart.dom.root); chart.fitValue();
   },
     update: (/** @type {Props} */ next) => chart.update(next), destroy: () => chart.destroy(),
     interacting: () => chart.selected >= 0 || chart.interaction.active()

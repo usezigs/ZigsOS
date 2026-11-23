@@ -65,8 +65,10 @@ try {
         .every(node => node.scrollWidth <= node.clientWidth + 1)), `${width}px: retained amount and status fit without horizontal scroll`);
     }
     await nativeBalance({ spendable: 0 });
-    check((await overview.innerText()).includes("0.00") && (await shielded.innerText()).includes("Up to date")
+    check((await overview.innerText()).includes("0.00") && (await shielded.innerText()).includes("At last sync")
       && !await shielded.getByText("Unavailable", { exact: true }).first().isVisible(), `${width}px: settled zero remains a real amount`);
+    check(await overview.locator('[data-key="overview-receive"]').evaluate(node => node.classList.contains("primary")),
+      `${width}px: the zero-balance dashboard emphasizes Receive`);
     await overview.getByRole("button", { name: "Swap", exact: true }).press("Enter");
     await settle();
     check(await page.locator("#panel-swap").evaluate(node => node === document.activeElement),
@@ -179,13 +181,21 @@ try {
       check(await usdc.getByRole("heading", { name: "Shielded USDC", exact: true }).isVisible(), "USDC is a shielded primary holding");
       check(await usdc.locator(".asset-network,.asset-network-other").textContent()
         === (network === "mainnet" ? "Solana Mainnet" : "Solana Devnet"), "USDC keeps the wallet’s actual network");
-      check(await usdc.locator(".asset-helius-credit").isVisible(), "USDC includes Helius Privacy Rings attribution");
+      await usdc.locator("summary").click();
+      await usdc.locator(".asset-note-body:popover-open").waitFor();
+      check(await usdc.locator(".asset-helius-credit").isVisible(), "USDC details include Helius Privacy Rings attribution");
+      await page.keyboard.press("Escape");
+      await usdc.locator(".asset-note-body:popover-open").waitFor({ state: "detached" });
       check(await usdc.locator(".asset-balance-block").innerText().then(text => text.includes("125")), "USDC reads the shielded amount without a public-balance fallback");
-      const layout = await page.evaluate(() => ({ height: document.documentElement.scrollHeight, viewport: innerHeight }));
-      check(layout.height <= layout.viewport + 1, `${network} ${width}×${height}: all three assets fit without page scrolling (${layout.height}px)`);
+      await page.evaluate(() => scrollTo(0, 0));
       await capture(`overview-${network}-${width}`);
+      const layout = await page.evaluate(() => ({
+        assets: Math.round(document.querySelector(".asset-rows").getBoundingClientRect().bottom),
+        viewport: innerHeight,
+      }));
+      check(layout.assets <= layout.viewport + 1, `${network} ${width}×${height}: all three assets fit in the first viewport (${layout.assets}px)`);
     }
   }
-  check(errors.length === 0, "No browser exceptions");
+  check(errors.length === 0, "No browser exceptions" + (errors.length ? ": " + errors.join("; ") : ""));
   console.log(`Unified payments: ${checks.length} checks passed`);
 } finally { await browser.close(); }

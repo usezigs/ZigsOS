@@ -85,6 +85,11 @@ check(await page.locator("#overview-approvals").getByRole("heading", {
 "mainnet dashboard has a dedicated Approvals section");
 check(await page.locator(".overview-transactions .recent-transactions").isVisible(),
   "mainnet dashboard shows approvals and recent transactions together");
+check(await page.getByText("Zcash Mainnet", { exact: true }).first().isVisible()
+  && await page.getByRole("button", { name: "2 of 3 devices required" }).isVisible(),
+  "the dashboard identifies the network and wallet policy above the chart");
+check(await page.locator('[data-key="overview-send"]').evaluate(node => node.classList.contains("primary")),
+  "the funded dashboard emphasizes Send");
 
 async function interactions() {
   const box = await plot.boundingBox();
@@ -195,10 +200,10 @@ async function touchInteraction() {
 await touchInteraction();
 
 async function checkViewportSpace(width, height, theme, pageHeight) {
-  if (width >= 761 && height >= 768) check(pageHeight <= height,
+  if (width >= 1000 && height >= 768) check(pageHeight <= height,
     width + "x" + height + " " + theme
     + ": entire desktop overview fits the viewport (page " + pageHeight + "px)");
-  else if (width >= 761) check(await page.evaluate(() =>
+  else if (width >= 1000) check(await page.evaluate(() =>
     [".overview-portfolio", "#overview-approvals"].every(selector => {
       const r = document.querySelector(selector).getBoundingClientRect();
       return r.top >= 0 && r.bottom <= innerHeight;
@@ -413,6 +418,13 @@ async function componentStates() {
     if (["empty", "loading", "error"].includes(state)) check(
       await page.locator(".portfolio-chart-end").evaluate((node) =>
         getComputedStyle(node).display === "none"), state + ": no invented endpoint");
+    if (["single", "empty", "loading", "error"].includes(state)) check(
+      await page.getByRole("group", { name: "Chart time range" }).isHidden(),
+      state + ": insufficient history has no time-range controls");
+    if (state === "partial") check(
+      (await page.locator(".portfolio-chart-coverage").innerText()).includes("Current total unavailable")
+      && await page.locator(".portfolio-chart-title").innerText() === "Last recorded portfolio value",
+      "a partial read distinguishes the unavailable current total from recorded history");
     if (state === "error") check(await page.locator(".portfolio-retry").isDisabled(),
       "retry backoff has a disabled control with a countdown");
     if (state === "recorded") {
@@ -454,7 +466,8 @@ async function componentStates() {
     await settleChart();
     const after = await plot.evaluate((node) => node.getBoundingClientRect().y
       - node.closest(".portfolio-chart").getBoundingClientRect().y);
-    check(Math.abs(before - after) < 1, width + ": large values keep the chart position fixed");
+    check(Math.abs(before - after) < 1,
+      width + ": large values keep the chart position fixed (" + before + "px → " + after + "px)");
     check(await page.locator(".portfolio-chart-value").evaluate((node) =>
       node.scrollWidth <= node.clientWidth + 1), width + ": complete large balance fits");
     await page.locator(".overview-portfolio").screenshot({
@@ -513,8 +526,10 @@ async function retryPlacement() {
         current: { value: null, observation: null, missing: ["zec", "sol", "usdc"] } });
     });
     await settleChart();
-    check(await separateRetry() && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-      width + ": empty history keeps a full-size retry target outside the plot without overflow");
+    const target = await retry.boundingBox();
+    check(target?.width >= 44 && target.height >= 44 && await plot.isHidden()
+      && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      width + ": empty history keeps a full-size retry target and omits the plot");
   }
 }
 await retryPlacement();

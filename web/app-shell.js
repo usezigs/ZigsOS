@@ -81,11 +81,10 @@ export function renderSide() {
   const pending = state.groups.reduce((n, g) => n + toApprove(g.id).length + solPending(g.id), 0);
   const sections = [
     ["overview", "Overview"],
-    ["send", "Send"],
-    ["manual-batch", "Manual batch"], ["requests", "Requests"],
-    ["swap", "Swap"],
     ["approvals", "Approvals", countBadge(pending, "known requests to approve", "attn")],
-    ["activity", "Activity"], ["recipients", "Address book"],
+    ["activity", "Activity"],
+    ["send", "Send"], ["swap", "Swap"],
+    ["manual-batch", "Manual batch"], ["requests", "Requests"], ["recipients", "Address book"],
     ["chats", "Messages", newBadge(state.groups.reduce((n, g) => n + unreadIn(g.id), 0)
       + Object.keys(chats.list).reduce((n, cid) => n + unreadIn(cid), 0))],
     ["recovery", "Security"], ["recovery-files", "Recovery"],

@@ -9,9 +9,7 @@ const shortDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "num
 const shortTime = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 
 /** @param {Props} props */
-const noChange = (props) => ({ change: "", direction: "neutral", label: props.current.missing.length
-  ? "Unavailable: " + props.current.missing.map((asset) => asset.toUpperCase()).join(", ")
-  : "Portfolio value change appears as history builds" });
+const noChange = () => ({ change: "", direction: "neutral", label: "" });
 /** @param {Observation|undefined} start @param {Observation|null|undefined} end
  * @param {number|null} value @param {number} count */
 const comparable = (start, end, value, count) => !!start && !!end && value !== null
@@ -21,8 +19,8 @@ const comparable = (start, end, value, count) => !!start && !!end && value !== n
  * @param {Observation|undefined} point @param {number|null} value */
 function changeContent(props, geometry, point, value) {
   const start = geometry.vertices[0]?.point, end = point ?? props.current.observation;
-  if (!point && props.current.missing.length) return noChange(props);
-  if (!comparable(start, end, value, geometry.vertices.length)) return noChange(props);
+  if (!point && props.current.missing.length) return noChange();
+  if (!comparable(start, end, value, geometry.vertices.length)) return noChange();
   const delta = valueChange(/** @type {Observation} */ (start).value,
     /** @type {number} */ (value));
   const percent = delta.percent === null ? ""
@@ -31,55 +29,51 @@ function changeContent(props, geometry, point, value) {
     direction: delta.direction, label: "value change · since " + shortDate.format(start.at) };
 }
 /** @param {Observation|undefined} point @param {Props} props @param {Observation|undefined} last */
-const headerValue = (point, props, last) =>
-  point?.value ?? props.current.value ?? last?.value ?? null;
+const currentValue = (props) => props.current.missing.length ? null : props.current.value;
 
 /** @param {Props} props @param {Geometry} geometry @param {number} selected */
 export function portfolioHeaderContent(props, geometry, selected) {
   const point = geometry.vertices[selected]?.point, last = geometry.vertices.at(-1)?.point;
-  const recorded = !point && props.current.value === null ? last : null;
+  const current = currentValue(props);
+  const recorded = !point && current === null ? last : null;
   const recordedAt = recorded ? portfolioDate.format(recorded.at) : "";
   const date = point ? portfolioDate.format(point.at) : recordedAt ? "Last recorded · " + recordedAt : "Current balance";
-  const currentTitle = props.current.value === null ? "Portfolio value"
-    : props.current.missing.length ? "Partial portfolio value" : "Total portfolio value";
+  const currentTitle = current === null ? "Portfolio value unavailable" : "Total portfolio value";
   const title = point ? "Recorded portfolio value" : recorded ? "Last recorded portfolio value" : currentTitle;
-  const value = headerValue(point, props, last);
+  const value = point?.value ?? current ?? recorded?.value ?? null;
   return { value, date, title, recordedAt, ...changeContent(props, geometry, point, value) };
 }
 
 /** @param {Props} props @param {number} count */
 function emptyContent(props, count) {
-  const waiting = props.current.value === null && count === 0;
-  if (waiting && props.loading) return { title: "Reading your portfolio",
-    text: "Your recorded history stays on this device." };
-  if (waiting && props.failed) return { title: "Market prices are unavailable",
-    text: "Try again in a moment. Your saved history is safe." };
+  if (props.observations.length < 2) return currentValue(props) === 0
+    ? { title: "", text: "Use Receive to get the address for the asset you want to deposit." }
+    : { title: "", text: "" };
   if (props.observations.length > 0 && !count) return { title: "No observations in this range",
     text: "Choose a longer range to explore your recorded balances." };
-  return { title: "Your history starts here",
-    text: "As this wallet syncs, its observed value will take shape here." };
+  return { title: "One recorded value in this range",
+    text: "Choose a longer range to see more history." };
 }
 
 /** @param {Props} props @param {number} count */
 function coverageContent(props, count) {
-  if (props.priceError === "not_configured") return "Market prices have not been enabled for "
-    + "this app. Saved observations remain available.";
-  if (props.failed) return "Price update failed. Showing available observations.";
   const missing = props.current.missing.map((id) => id.toUpperCase()).join(", ");
-  if (missing) return missing + " balance or price unavailable · excluded from the current value.";
+  const assets = props.assets ?? props.current.observation?.holdings.map(({ asset }) => asset);
+  const total = assets?.length;
+  const available = total === undefined ? "" : (total - props.current.missing.length) + " of " + total + " assets valued";
+  if (missing) return [count ? "Current total unavailable" : "", available,
+    "Missing a current balance or price for " + missing].filter(Boolean).join(" · ");
+  if (available && currentValue(props) !== null) return available + " · " + assets?.join(", ").toUpperCase();
   if (count) return "Recorded since " + portfolioDate.format(props.observations[0].at)
     + " · observed values, including transfers";
-  return "History begins with your first complete valuation.";
+  return "";
 }
 
 /** @param {Props} props @param {number} count */
 export function portfolioStateContent(props, count) {
-  const empty = props.priceError === "not_configured" ? {
-    title: count > 1 ? "" : "Your history starts here",
-    text: "Market prices have not been enabled. Your balances and saved history are unchanged.",
-  } : emptyContent(props, count);
+  const empty = emptyContent(props, count);
   return { ...empty, coverage: coverageContent(props, count),
-    loading: props.loading && count === 0 && props.current.value === null };
+    loading: props.loading && count === 0 && currentValue(props) === null };
 }
 
 /** @param {Props} props @param {Geometry} geometry */

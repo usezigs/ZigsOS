@@ -184,7 +184,18 @@ async function publicApprovalRead() {
     } else if (!retained) assert.match(overviewText, /No approvals waiting/);
     assert.equal(await overview.locator('[data-key="sol-second-record"]').count(), retained ? 1 : 0);
 
-    await drawRoute("approvals");
+    const review = page.getByRole("button", { name: "Review approvals", exact: true });
+    if (retained) {
+      const title = notice ? "Previously listed approvals" : "A payment needs your approval";
+      assert.equal(await page.getByRole("heading", { name: title }).isVisible(), true);
+      await capture(`overview-approval-${state}-${await page.evaluate(() => innerWidth)}`);
+      await review.press("Enter");
+      await approvals.waitFor();
+      assert.equal(await approvals.evaluate(node => node === document.activeElement), true);
+    } else {
+      assert.equal(await review.count(), 0);
+      await drawRoute("approvals");
+    }
     const text = await approvals.innerText();
     if (notice) {
       assert.match(text, notice);
