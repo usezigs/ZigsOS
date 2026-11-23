@@ -1211,7 +1211,8 @@ function intentProgress(active) {
   const stages = [ruleFirst ? "Prepare" : "Protection", "Approvals", "Details", "Review"];
   const order = ruleFirst ? [1, 0, 3] : [0, 1, 2, 3];
   const position = order.indexOf(active);
-  return el("nav", { class: "intent-progress surface-chrome", "aria-label": "Wallet setup plan",
+  return el("nav", { class: "intent-progress surface-chrome",
+    "aria-label": "Wallet setup plan. Step " + (position + 1) + " of " + order.length,
     "data-setup-navigation": "plan", "data-active-step": String(position), "data-stage-count": String(order.length) },
     el("span", { class: "setup-progress-active", "aria-hidden": "true" }),
     el("p", { class: "sr-only", role: "status" }, "Step " + (position + 1) + " of " + order.length + ": " + stages[active]),
@@ -1373,7 +1374,7 @@ function reviewStep() {
         "This website account uses public Solana. Its balance and transfers are visible onchain.") : null),
     plan ? el("div", { class: "intent-review-plan" }, plan) : null,
     el("details", { class: "setup-threshold-info setup-review-information intent-review-details" },
-      el("summary", {}, icon("info"), el("span", {}, "Setup details"), icon("chevronDown")),
+      el("summary", { "data-key": "review-setup-details" }, icon("info"), el("span", {}, "Setup details"), icon("chevronDown")),
       el("dl", { class: "kv" },
         d.ownership ? row("Signing access", d.ownership === "shared" ? "Shared with other people" : "My own devices") : null,
         row("This device’s label", d.label || "Device 1"),

@@ -18,7 +18,7 @@ export function setupProgress(el, index, review, onReview, stages = SETUP_STAGES
     class: i === shown ? "current" : i < index ? "done" : "",
     "aria-current": i === shown ? "step" : null },
   onReview && i <= index ? el("button", { type: "button", class: "guided-stage-button",
-    onclick: () => onReview(i) }, mark(i), el("span", { class: "setup-stage-label" }, name))
+    "data-key": "guided-stage-" + i, onclick: () => onReview(i) }, mark(i), el("span", { class: "setup-stage-label" }, name))
     : el("span", { class: "guided-stage-label" }, mark(i), el("span", { class: "setup-stage-label" }, name))));
   return el("nav", { class: "guided-progress", "aria-label": "Wallet setup progress",
     "data-setup-navigation": "guided", "data-active-step": String(shown),

@@ -51,8 +51,7 @@
   border: 0; box-shadow: none; backdrop-filter: none;
 }
 .zigs-openglass .dialog.guided-plan:has(.intent-progress) {
-  background:radial-gradient(ellipse at 50% 0%,
-    color-mix(in srgb,var(--raised) 52%,var(--bg)),var(--bg) 70%) !important;
+  background:var(--bg) !important;
 }
 .zigs-openglass .guided-plan:has(.guide-step:not([hidden]) .intent-browser-protection)
   > .dialog-form > :is(.card-head,.intent-progress) {
@@ -82,7 +81,7 @@
   padding:5px 3px; text-align:center;
   color:var(--muted); font-size:.8125rem; line-height:1.4; overflow-wrap:anywhere;
 }
-.intent-progress li[aria-current=step] { color:var(--text); font-weight:650; }
+.intent-progress li[aria-current=step] { color:var(--text); font-weight:650; text-decoration:underline; text-underline-offset:5px; }
 
 @media (min-width: 761px) and (max-height: 780px) {
   .zigs-openglass .guided-plan .guide-step:has(> .intent-policy-custom) {

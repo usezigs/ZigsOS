@@ -446,6 +446,28 @@ export function pageTitle(view, pending) {
   return (pending ? "(" + pending + ") " : "") + (name ? name + " · Zigs" : "Zigs");
 }
 
+let onboardingStatus = null;
+function updateOnboardingStatus(app, view, modal) {
+  const node = view.matches("[data-onboarding-status]") ? view : view.querySelector("[data-onboarding-status]");
+  const text = node?.dataset.onboardingStatus || "";
+  const scope = node && !lockedVault ? state.gid : null;
+  if (!onboardingStatus && !scope) return;
+  if (!onboardingStatus) {
+    const live = el("div", { id: "onboarding-announcement", class: "sr-only", role: "status", "aria-atomic": "true" });
+    app.after(live);
+    onboardingStatus = { live, scope: null, text: "" };
+  }
+  const old = onboardingStatus;
+  if (!scope || scope !== old.scope) {
+    old.live.textContent = "";
+    Object.assign(old, { scope, text });
+    return;
+  }
+  if (modal || text === old.text) return;
+  old.text = text;
+  old.live.textContent = text;
+}
+
 export function draw() {
   const shell = document.querySelector(".shell"), app = document.getElementById("app");
   const snap = focusSnapshot(shell);
@@ -484,6 +506,7 @@ export function draw() {
   settleSide();
   presentPrivacyStatus(document);
   announceApprovalProgress(document);
+  updateOnboardingStatus(app, view, top.length > 0);
   keyControls(shell);
   setModal(view, top.length > 0);
   presentWalletMarble(document);

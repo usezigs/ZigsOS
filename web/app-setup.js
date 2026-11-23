@@ -202,7 +202,13 @@ export function guidedSetupView(notices = []) {
   const current = localCheckNeeded ? { ...facts, index: 2, stage: "Verify" } : facts;
   const f = { ...current, review: current.review > current.index ? null : current.review };
   const at = f.review ?? f.index;
-  const noSlot = deviceRosterKnown() && !localSeats().length && seatIds().every((i) => !!state.seats[i]);
+  const rosterKnown = deviceRosterKnown();
+  const noSlot = rosterKnown && !localSeats().length && seatIds().every((i) => !!state.seats[i]);
+  const progress = f.blocked || noSlot ? ""
+    : f.index === 2 ? "Compare the safety number on the devices."
+      : f.complete ? "Your wallet is ready."
+        : f.index === 1 && rosterKnown ? f.seated + " of " + f.n + " devices joined."
+          : f.index === 3 ? "The devices are preparing your wallet." : "";
   const reveal = f.complete && f.review === null && !noSlot
     ? walletReveal(state.g, () => { focusAfter("setup-completion-title", true); render(); }) : null;
   const exit = () => {
@@ -210,7 +216,7 @@ export function guidedSetupView(notices = []) {
     openGroup(null); render();
   };
   const review = (i) => guideAct(() => reviewGuided(i === f.index ? null : i))();
-  if (reveal) return el("div", { class: "page guided-setup wallet-reveal-page", "data-key": "wallet-entry-title",
+  if (reveal) return el("div", { class: "page guided-setup wallet-reveal-page", "data-key": "wallet-entry-title", "data-onboarding-status": progress,
     tabindex: "-1", role: "region", "aria-label": "Wallet setup for " + state.g.name }, ...notices,
     el("header", { class: "wallet-reveal-nav" }, el("span", { class: "small muted" }, state.g.name),
       el("button", { class: "btn ghost", type: "button", onclick: exit }, "Save and exit")),
@@ -225,6 +231,7 @@ export function guidedSetupView(notices = []) {
   const phase = ["plan", "connect", "verify", "prepare", "backup"][at];
   return el("div", { class: "page guided-setup", "data-key": "guided-setup",
     "data-motion-watch": "setup", "data-motion-value": f.protocolReady ? "on" : "off",
+    "data-onboarding-status": progress,
     "data-enrollment-phase": f.complete ? "complete" : phase },
     ...notices,
     setupHeader(el, state.g, f.solWanted, exit),
