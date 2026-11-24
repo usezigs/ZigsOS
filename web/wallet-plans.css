@@ -220,14 +220,118 @@
   .plan-receipt-check > .btn { justify-self: start; }
 }
 
-/* The frosted shell frames opaque amounts and disclosures. */
+/* Setup choices follow the Vault document and use native radios and disclosures. */
+.zigs-openglass .dialog.setup-plan-window {
+  background:var(--sheet) !important;
+}
 .zigs-openglass .setup-plan-window > .dialog-form > .card-head {
+  align-items:center;
   background:transparent !important;
   border-block-end:1px solid var(--line);
   box-shadow:none;
 }
+.setup-plan-window .plan-window-title > .symbol {
+  display:grid;
+  place-items:center;
+  width:32px;
+  height:32px;
+  flex:none;
+  color:var(--text);
+  background:var(--sunk);
+  border:1px solid var(--line);
+  border-radius:var(--r-inset);
+}
+.setup-plan-window .plan-window-title > .symbol svg { width:18px; height:18px; }
+.dialog.setup-plan-window .card-head h2 {
+  font:var(--font-section);
+  font-size:clamp(19px,4.7vw,26px);
+  line-height:1.2;
+  letter-spacing:-.03em;
+}
+.setup-plan-window .wallet-plan-choice {
+  min-height:72px;
+  border-color:var(--control-line);
+  border-radius:var(--r-control);
+}
+@media(hover:hover) and (pointer:fine) {
+  .setup-plan-window .wallet-plan-choice:hover { background:var(--raised); }
+}
 .zigs-openglass .setup-plan-window .wallet-plan-choice.selected {
-  box-shadow:inset 0 1px 0 var(--glass-rim),inset 0 0 0 1px var(--focus);
+  border-color:var(--focus);
+  background:var(--raised);
+  box-shadow:none;
+}
+.setup-plan-window .wallet-plan-choice-copy { gap:2px 12px; }
+.setup-plan-window .wallet-plan-choice-copy > strong,
+.setup-plan-window .wallet-plan-enterprise h3 { font:600 15px/22px var(--sans); }
+.setup-plan-window .wallet-plan-choice-price {
+  color:var(--text);
+  font:600 14px/20px var(--sans);
+  font-variant-numeric:tabular-nums;
+}
+.setup-plan-window .wallet-plan-enterprise {
+  padding:8px 12px;
+  border:0;
+  border-block:1px solid var(--line);
+  border-radius:0;
+  background:transparent;
+}
+.setup-plan-window .wallet-plan-enterprise p { margin-block:1px 0; }
+.setup-plan-window .wallet-plan-enterprise a {
+  min-height:44px;
+  padding-block:4px;
+  text-decoration:underline;
+}
+.setup-plan-window .plan-offer-details > summary {
+  min-height:44px;
+  align-content:center;
+}
+.setup-plan-window :is(.plan-window-body a,.plan-window-body summary):focus-visible {
+  outline:2px solid var(--focus);
+  outline-offset:-2px;
+  border-radius:var(--r-sm);
+}
+@media(max-width:600px) {
+  .setup-plan-window .wallet-plan-start { gap:8px; }
+  .plan-window .wallet-plan-choice > .symbol { width:20px; height:20px; }
+  .setup-plan-window .wallet-plan-enterprise > .symbol { width:20px; height:20px; }
+}
+@media(max-width:370px) {
+  .setup-plan-window .plan-window-title > .symbol { display:none; }
+}
+@media(forced-colors:active) {
+  .setup-plan-window .wallet-plan-choice { border-color:ButtonText; }
+  .zigs-openglass .setup-plan-window .wallet-plan-choice.selected { border-color:Highlight; }
+  .setup-plan-window .wallet-plan-choice:focus-within,
+  .setup-plan-window :is(.plan-window-body a,.plan-window-body summary):focus-visible { outline-color:Highlight; }
+}
+
+/* Checkout gives the destination and existing receipt check distinct places in the same document. */
+.plan-checkout-window .plan-payment-amount { font:var(--font-review); font-variant-numeric:tabular-nums; }
+.plan-checkout-window .plan-payment-network { color:var(--text); }
+.plan-checkout-window .plan-destination-details {
+  padding-inline:12px;
+  border:1px solid var(--control-line);
+  border-radius:var(--r-control);
+  background:var(--sunk);
+}
+.plan-checkout-window .plan-destination-details > summary {
+  min-height:44px;
+  color:var(--text);
+  font:600 14px/20px var(--sans);
+}
+.plan-checkout-window .plan-receipt-check {
+  padding-block-start:10px;
+  border-block-start:1px solid var(--line);
+}
+.plan-receipt-heading {
+  grid-column:1/-1;
+  margin:0;
+  font:var(--font-control);
+  font-weight:650;
+}
+@media(max-width:520px) {
+  .plan-checkout-window .plan-receipt-check > .btn { justify-self:stretch; }
 }
 .plan-destination-details > summary {
   display:flex; align-items:center; justify-content:space-between; gap:8px;

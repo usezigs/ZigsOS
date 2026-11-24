@@ -22,12 +22,39 @@
 .intent-rule > span { display: grid; min-width: 0; gap: .25rem; }
 .intent-entry-choice strong, .intent-rule strong { font-size: 1rem; font-weight: 600; }
 .intent-entry-choice .muted, .intent-rule .muted { font-size: .875rem; line-height: 1.5; }
-.intent-entry-choice:hover, .intent-rule:hover { background: var(--raised); }
+@media(hover:hover) and (pointer:fine) {
+  .intent-entry-choice:hover, .intent-rule:hover { background:var(--raised); }
+}
+.intent-rule {
+  min-height:48px;
+  padding:12px 14px;
+  gap:12px;
+  border-radius:var(--r-control);
+  border-color:var(--control-line);
+  background:var(--panel);
+}
+.intent-rule > input { align-self:start; }
+.intent-rule > .intent-rule-copy { flex:1; }
+.intent-rule .intent-rule-heading {
+  display:flex;
+  justify-content:space-between;
+  align-items:baseline;
+  flex-wrap:wrap;
+  column-gap:10px;
+  row-gap:2px;
+}
+.intent-rule .intent-rule-threshold {
+  margin-inline-start:auto;
+  color:var(--muted);
+  font:500 12px/18px var(--mono);
+  white-space:nowrap;
+}
 .intent-entry-choice:focus-visible, .intent-rule:focus-within { outline: 2px solid var(--text); outline-offset: -3px; }
 .intent-policy { display: grid; gap: 1rem; }
 .intent-rules { min-width: 0; margin: 0; padding: 0; border: 0; }
-.intent-rule:has(input:checked) { background: var(--raised); border-color: var(--muted); }
-.intent-rule input[type=radio] { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--text); }
+.intent-rule:has(input:checked) { background:var(--raised); border-color:var(--focus); }
+.intent-rule:has(input:checked) .intent-rule-threshold { color:var(--text); }
+.intent-rule input[type=radio] { flex:none; width:18px; height:18px; margin:3px 0 0; accent-color:var(--focus); }
 .intent-policy .intent-policy-alternate { justify-self:start; }
 .intent-policy-details { display: grid; gap: .5rem; }
 .intent-policy-details p { margin: 0; }
@@ -93,26 +120,27 @@
 /* Ownership choices are navigation rows with one clear alignment and a consistent mark. */
 .zigs-openglass .dialog.intent-ownership { width:min(100%,34rem); gap:16px; }
 .intent-ownership .intent-entry-body { gap:1rem; }
-.intent-ownership .intent-entry-choices { gap:0; border-block:1px solid var(--line); }
+.intent-ownership .intent-entry-choices { gap:8px; }
 .zigs-openglass .intent-ownership .intent-entry-choice {
   display:grid; grid-template-columns:46px minmax(0,1fr) 18px;
-  min-height:84px; gap:14px; padding:12px 10px;
-  border:0; border-radius:0; background:transparent; box-shadow:none;
+  min-height:78px; gap:12px; padding:10px 14px;
+  border:1px solid var(--control-line); border-radius:var(--r-control);
+  background:var(--panel); box-shadow:none;
   transform:none; transition:background-color 180ms ease-out;
 }
-.intent-ownership .intent-entry-choice + .intent-entry-choice { border-top:1px solid var(--line); }
 .intent-ownership .intent-entry-choice > .openglass-backdrop-slot { display:none; }
-.zigs-openglass .intent-ownership .intent-entry-choice:hover { background:var(--sunk); }
+@media(hover:hover) and (pointer:fine) {
+  .zigs-openglass .intent-ownership .intent-entry-choice:hover { background:var(--raised); }
+}
 .zigs-openglass .intent-ownership .intent-entry-choice:focus-visible {
-  outline:2px solid var(--focus); outline-offset:-2px; border-radius:8px;
+  outline:2px solid var(--focus); outline-offset:2px;
 }
 .intent-ownership-mark {
-  display:grid; place-items:center; width:46px; height:46px;
-  border-radius:12px; color:var(--text);
-  background:linear-gradient(145deg,var(--raised),var(--sunk));
-  border:1px solid var(--line); box-shadow:inset 0 1px 0 var(--glass-rim);
+  display:grid; place-items:center; width:42px; height:42px;
+  border-radius:var(--r-inset); color:var(--text);
+  background:var(--sunk); border:1px solid var(--line);
 }
-.intent-ownership-mark svg { width:30px; height:30px; }
+.intent-ownership-mark svg { width:26px; height:26px; }
 .intent-approval-example > summary {
   display:flex; align-items:center; gap:8px; min-height:40px;
   color:var(--text); font-size:.875rem; cursor:pointer; list-style:none; border-radius:8px;
@@ -180,9 +208,9 @@
   display:grid; min-width:0; gap:12px; padding-block-start:12px; border-block-start:1px solid var(--line);
 }
 .intent-rule-configuration > .intent-rule-preview { border:0; padding:0; gap:6px; }
-.intent-rule-configuration > .intent-rule-preview:not([data-rule-preview="invalid"]) > strong {
-  position:absolute; width:1px; height:1px; padding:0; overflow:hidden; white-space:nowrap;
-  clip-path:inset(50%);
+.intent-rule-configuration > .intent-rule-preview > strong {
+  font:var(--font-section);
+  color:var(--text);
 }
 .intent-rule-counts { display:grid; gap:10px 16px; min-width:0; }
 .guided-plan .intent-rule-counts .rule-counter {
@@ -216,7 +244,7 @@
 .zigs-openglass .guided-plan .intent-review-facts > div + div { border-block-start:1px solid var(--line); }
 .intent-review-facts :is(dt,dd) { margin:0; min-width:0; font-size:14px; line-height:1.4; overflow-wrap:anywhere; }
 .intent-review-facts dt { color:var(--muted); }
-.intent-review-facts dd { color:var(--text); }
+.intent-review-facts dd { color:var(--text); font-weight:600; }
 .intent-review-facts .intent-review-network { display:block; color:inherit; font:inherit; }
 .guided-plan .setup-plan-recovery { row-gap:8px; }
 .setup-plan-recovery > [role="status"] { flex:1 0 100%; margin:0; }
@@ -259,6 +287,9 @@
 }
 @media(min-width:374px) and (max-width:569px) {
   .intent-rule-counts { grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:10px; }
+}
+@media(max-width:360px) {
+  .intent-rule-threshold[aria-hidden="true"] { display:none; }
 }
 @media(max-width:420px) {
   .intent-policy-unified { gap:12px; }
@@ -400,9 +431,10 @@
 
 @media (max-width:600px) {
   .zigs-openglass .dialog.intent-ownership { width:100%; }
-  .zigs-openglass .intent-ownership .intent-entry-choice { grid-template-columns:42px minmax(0,1fr) 16px; min-height:76px; padding-inline:2px; gap:11px; }
-  .intent-ownership-mark { width:42px; height:42px; }
-  .intent-ownership-mark svg { width:28px; height:28px; }
+  .zigs-openglass .intent-ownership .intent-entry-choice {
+    grid-template-columns:42px minmax(0,1fr) 16px;
+    min-height:72px; padding-inline:10px; gap:10px;
+  }
   .intent-policy-unified .intent-rules .intent-rule { padding:10px 12px; }
   .zigs-openglass .guided-plan .guide-step:has(.intent-browser-protection) { gap:16px; }
   .intent-prepare-grid { gap:16px; }
@@ -419,7 +451,10 @@
 }
 @media (forced-colors:active) {
   .zigs-openglass .dialog.guided-plan:has(.intent-progress) { background:Canvas !important; }
-  .intent-ownership-mark { border-color:ButtonText; }
+  .intent-ownership-mark,.zigs-openglass .intent-ownership .intent-entry-choice { border-color:ButtonText; }
+  .zigs-openglass .intent-ownership .intent-entry-choice:focus-visible,
+  .intent-rule:has(input:focus-visible) { outline-color:Highlight; }
+  .intent-rule:has(input:checked) { border-color:Highlight; }
   .intent-protection-visual svg { forced-color-adjust:none; }
   .intent-protection-browser-back,.intent-protection-browser,.intent-protection-shield-body { fill:Canvas !important; stroke:CanvasText !important; }
   .intent-protection-visual path { stroke:CanvasText; }

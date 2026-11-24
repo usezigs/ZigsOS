@@ -45,7 +45,7 @@ export async function followBusinessRoute() {
   } catch { planState.error = "Permission required. Ask a business admin for access."; }
   render(); return true;
 }
-const glyphs = { "business-overview": "wallet", team: "devices", treasury: "wallet", "business-recipients": "addressBook", payouts: "send",
+export const businessToolGlyphs = { "business-overview": "wallet", team: "devices", treasury: "wallet", "business-recipients": "addressBook", payouts: "send",
   payroll: "approvals", expenses: "receive", accounting: "activity", support: "chat" };
 const locked = (label, tier, description, glyph = "lock") => el("div", { class: "side-item plan-locked", "aria-disabled": "true",
   title: description || `${tier} feature`, "data-plan-locked": tier },
@@ -65,9 +65,9 @@ const features = new Map([
   ["feature-business-overview", { label: "Business overview", tier: "Business", glyph: "wallet" }],
   ["feature-enterprise-overview", { label: "Enterprise overview", tier: "Enterprise", glyph: "wallet" }],
   ...BUSINESS_TOOLS.map(([key, label]) => ["feature-" + key,
-    { label, tier: "Business", description: businessCopy[key], glyph: glyphs[key] }]),
+    { label, tier: "Business", description: businessCopy[key], glyph: businessToolGlyphs[key] }]),
   ...ENTERPRISE_TOOLS.map(([label, description]) => ["feature-" + label.toLowerCase().replaceAll(" ", "-"),
-    { label, tier: "Enterprise", description: description + ".", glyph: ({ "Virtual accounts": "wallet", "Bank payouts": "send", "Company cards": "wallet", "Payee portal": "addressBook", "API and webhooks": "sliders", "Dedicated support": "chat" })[label] || "lock" }]),
+    { label, tier: "Enterprise", description: description + ".", glyph: ({ "Virtual accounts": "wallet", "Bank payouts": "send", "Company cards": "cards", "Payee portal": "addressBook", "API and webhooks": "sliders", "Dedicated support": "chat" })[label] || "lock" }]),
 ]);
 
 function featureEntry(tab) {
@@ -96,8 +96,8 @@ export function businessNavigation() {
   const entries = [["business-overview", "Business overview"], ...BUSINESS_TOOLS].map(([tab, label]) => business
     ? businessTabPermission(tab, snapshot) ? el("button", { class: "side-item" + (ui.tab === tab ? " active" : ""),
       type: "button", id: "tab-" + tab, "data-sidebar-nav": tab, "aria-current": ui.tab === tab ? "page" : null,
-      onclick: () => openBusinessTab(tab) }, sidebarIcon(glyphs[tab]), el("span", { class: "side-name" }, label))
-      : locked(label, "Permission required", "Ask a business admin to review your wallet duties.", glyphs[tab])
+      onclick: () => openBusinessTab(tab) }, sidebarIcon(businessToolGlyphs[tab]), el("span", { class: "side-name" }, label))
+      : locked(label, "Permission required", "Ask a business admin to review your wallet duties.", businessToolGlyphs[tab])
     : featureEntry("feature-" + tab));
   if (!business) entries.push(el("button", { class: "btn plan-upgrade-action", type: "button", id: "wallet-plan-upgrade",
     "data-key": "wallet-plan-upgrade", disabled: !state.g,

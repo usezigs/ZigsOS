@@ -151,8 +151,20 @@ async function journey(ownership, count, width, height, theme, plans) {
         "/workspace.html#enterprise");
       assert.equal(await plan.getByRole("radio").count(), 2, "only available wallet plans can be selected");
       await inspect(page, "plan-" + label);
-      if (business) await plan.getByRole("radio", { name: /Business wallet/ }).check();
-      else assert.ok(await plan.getByRole("radio", { name: /Individual wallet/ }).isChecked());
+      const individualPlan = plan.getByRole("radio", { name: /Individual wallet/ });
+      const businessPlan = plan.getByRole("radio", { name: /Business wallet/ });
+      assert.ok(await individualPlan.isChecked());
+      await individualPlan.press("ArrowDown");
+      await businessPlan.and(page.locator(":focus:checked")).waitFor();
+      if (business) {
+        await advance(page, "Back");
+        await page.getByRole("heading", { name: "Who is this wallet for?" }).waitFor();
+        await button(page, "My Team").press("Enter");
+        await businessPlan.and(page.locator(":checked")).waitFor();
+      } else {
+        await businessPlan.press("ArrowUp");
+        await individualPlan.and(page.locator(":focus:checked")).waitFor();
+      }
       await advance(page, "Continue");
     }
     assert.equal(await button(page, "Protect this device").count(), 0,

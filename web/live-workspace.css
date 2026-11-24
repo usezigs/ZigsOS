@@ -111,3 +111,149 @@
 }
 .business-workspace .business-content > .business-payout-detail { margin-block-start:0; }
 .business-payout-detail > .badge { justify-self:start; }
+
+/* Live Business and the feature catalogue use the same opaque Vault controls and records. */
+.ws-live-notice {
+  align-items:flex-start;
+  gap:var(--space-1) var(--space-4);
+  padding:var(--space-3) var(--space-4);
+  border:1px solid var(--line);
+  border-radius:var(--r-control);
+  background:var(--sunk);
+}
+.ws-live-notice strong { font-weight:650; }
+
+.zigs-openglass .side #side-nav .live-nav-group > summary {
+  border-radius:var(--r-control);
+}
+.zigs-openglass .side #side-nav .live-nav-group[open] > summary { color:var(--text); }
+.zigs-openglass .side #side-nav .live-nav-group > summary:focus-visible {
+  outline:2px solid var(--focus);
+  outline-offset:-2px;
+}
+
+.business-ledger-glyph {
+  width:44px;
+  height:44px;
+  flex:none;
+  display:grid;
+  place-items:center;
+  background:var(--sunk);
+  border:1px solid var(--line);
+  border-radius:var(--r-control);
+  color:var(--text);
+}
+.business-ledger-glyph > .symbol { width:23px; height:23px; }
+.business-workspace .business-treasury {
+  margin:0;
+  padding:0;
+  border:0;
+  background:transparent;
+  box-shadow:none;
+}
+.business-treasury > .business-section { margin:0; }
+.business-treasury-totals .business-empty { min-height:0; margin:0; }
+.business-balance-list {
+  min-width:0;
+  margin:0;
+  border-block:1px solid var(--line);
+}
+.business-balance-list > div {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  align-items:baseline;
+  gap:8px 16px;
+  padding:10px 0;
+}
+.business-balance-list > div + div { border-block-start:1px solid var(--line); }
+.business-balance-list :is(dt,dd) {
+  min-width:0;
+  margin:0;
+  overflow-wrap:anywhere;
+  font:var(--font-control);
+}
+.business-balance-list dt { color:var(--muted); }
+.business-balance-list dd {
+  color:var(--text);
+  text-align:end;
+  font-variant-numeric:tabular-nums;
+}
+.business-treasury-totals .business-balance-list dd { font:var(--font-section); font-variant-numeric:tabular-nums; }
+.business-treasury-wallet .business-balance-list + p { margin-block-start:12px; }
+.business-content .business-ledger-record {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) max-content max-content;
+  align-items:center;
+  gap:8px 16px;
+  padding:12px 0;
+}
+.business-ledger-record > .badge { justify-self:start; }
+.business-ledger-copy {
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+.business-ledger-copy > strong { font:var(--font-control); color:var(--text); }
+.business-ledger-amounts { margin:2px 0 0; font-variant-numeric:tabular-nums; }
+.business-ledger-actions {
+  min-width:0;
+  display:flex;
+  flex-wrap:wrap;
+  gap:var(--space-2);
+}
+.business-ledger-actions .btn { min-width:0; min-height:var(--control-height); white-space:normal; }
+.business-workspace .business-task-switch {
+  gap:var(--space-2);
+  padding:0 0 var(--space-3);
+}
+.business-workspace .business-task-switch .btn {
+  min-height:44px;
+  border:1px solid var(--control-line);
+  border-radius:var(--r-control);
+  color:var(--text);
+}
+.business-workspace .business-task-switch .btn[aria-pressed=true] {
+  border-color:var(--focus);
+  background:var(--raised);
+}
+.business-workspace .business-task-switch .btn:focus-visible {
+  outline:2px solid var(--focus);
+  outline-offset:2px;
+}
+.business-payout-detail .business-record-detail {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:var(--space-2);
+}
+.business-payout-detail .business-record-detail h4 { overflow-wrap:anywhere; }
+.business-payout-detail .business-payout-facts .hex { user-select:text; }
+
+@media(max-width:760px) {
+  .business-content .business-ledger-record { grid-template-columns:minmax(0,1fr) auto; }
+  .business-ledger-actions { grid-column:1/-1; }
+  .business-payout-detail .business-payout-facts { display:grid; gap:4px 10px; }
+  .business-payout-detail .business-payout-facts dd + dt { margin-block-start:4px; }
+}
+@media(max-width:420px) and (max-height:640px) {
+  /* Give short phones the document space when they scroll to recovery or example controls. */
+  #app:has(> :is(.recovery-files-workspace,.integrated-workspace)) > .wallet-context-header {
+    position:relative;
+    inset-block-start:auto;
+  }
+}
+@media(forced-colors:active) {
+  .zigs-openglass .side #side-nav .live-nav-group > summary {
+    forced-color-adjust:none;
+    background:Canvas;
+    color:CanvasText;
+  }
+  .zigs-openglass .side #side-nav .live-nav-group[open] > summary { color:CanvasText; }
+  .zigs-openglass .side #side-nav .live-nav-group > summary:focus-visible,
+  .business-workspace .business-task-switch .btn:focus-visible { outline-color:Highlight; }
+  .business-workspace .business-task-switch .btn[aria-pressed=true] {
+    forced-color-adjust:none;
+    color:HighlightText;
+    background:Highlight;
+    border-color:Highlight;
+  }
+  .ws-live-notice,.business-ledger-glyph { border-color:CanvasText; }
+}

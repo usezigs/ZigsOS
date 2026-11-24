@@ -11,11 +11,11 @@ export function intentRules(ownership, people, fileSetup = false) {
     if (!Number.isInteger(n) || n < 2 || n > 7) return [];
     const options = Array.from({ length: n - 1 }, (_, index) => {
       const t = index + 2;
-      return { n, t, title: t === n ? "Everyone must approve" : "Any " + t + " people can approve",
+      return { n, t, title: t === n ? "Everyone" : "Any " + t + " people",
         detail: t === n ? "If one person loses access, payments must wait until their signer is restored."
           : "Payments can continue with any " + t + " of the " + n + " signing devices." };
     });
-    if (!fileSetup) options.push({ n, t: 1, title: "Any one person can approve",
+    if (!fileSetup) options.push({ n, t: 1, title: "Any one person",
       detail: "Anyone with a signing device, or its recovery file and passphrase, can spend all wallet funds alone." });
     return options;
   }

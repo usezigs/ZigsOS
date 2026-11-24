@@ -623,11 +623,13 @@ async function setupChecks() {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.evaluate(async () => (await import("/app-loop.js")).draw());
   await setup("connect", 2);
-  check(await page.locator('[data-device-seat="2"] .setup-device-mark').getAttribute(
-    "data-motion-library") === "motion",
-       "A newly joined device gets a short actual Motion acknowledgement");
+  check(await page.locator('[data-device-seat="2"] .setup-device-mark .wallet-milestone-trace[data-motion-library="motion"]').count() === 1,
+    "A newly joined device gets a short actual Motion acknowledgement on its check");
+  await setup("verify");
+  check(await page.locator('.setup-device-mark [data-motion-library="motion"]').count() === 0,
+    "Entering Verify does not replay a join acknowledgement");
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await setup("verify"); await matrix("setup-verify", ".guided-setup");
+  await matrix("setup-verify", ".guided-setup");
   check(await page.locator(".safety-group").allTextContents().then((values) => values.join(
     "").replace(/\s/g, "") === "123456789012345678901234567890"),
        "Verification preserves all 30 actual comparison digits");

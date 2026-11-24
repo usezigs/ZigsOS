@@ -133,18 +133,30 @@ async function approvals() {
     const playbacks = effects[0]?.getAnimations() || [];
     let moves = false;
     if (playbacks.length) {
-      playbacks.forEach((playback) => { playback.pause(); playback.currentTime = 260; });
+      playbacks.forEach((playback) => {
+        playback.pause(); playback.currentTime = playback.effect.getComputedTiming().endTime * .2;
+      });
       const first = getComputedStyle(effects[0]).strokeDashoffset;
-      playbacks.forEach((playback) => { playback.currentTime = 460; });
+      playbacks.forEach((playback) => {
+        playback.currentTime = playback.effect.getComputedTiming().endTime * .9;
+      });
       moves = first !== getComputedStyle(effects[0]).strokeDashoffset
         && Number(getComputedStyle(effects[0]).opacity) > .9;
     }
     const ring = host.querySelector(".approval-quorum-value").getAttribute("stroke-dasharray");
+    const quorum = host.querySelector(".approval-quorum");
+    const checkmark = quorum.querySelector(".wallet-milestone");
+    const ringBox = quorum.getBoundingClientRect(), checkBox = checkmark.getBoundingClientRect();
+    const centeredCheck = checkBox.width <= 22 && checkBox.height <= 22
+      && Math.abs(checkBox.left + checkBox.width / 2 - ringBox.left - ringBox.width / 2) < 1
+      && Math.abs(checkBox.top + checkBox.height / 2 - ringBox.top - ringBox.height / 2) < 1
+      && getComputedStyle(checkmark).transform === "none";
     draw(2);
     const repeated = host.querySelectorAll("[data-motion-library]").length;
     draw(null, { participants: undefined });
-    const unknown = host.querySelector(".approval-quorum-fraction").textContent.startsWith("—")
-      && host.textContent.includes("Count unavailable");
+    const unknown = host.querySelector(".approval-count strong").textContent === "Count unavailable"
+      && !host.querySelector(".approval-quorum .wallet-milestone")
+      && host.querySelector(".approval-quorum-value").getAttribute("visibility") === "hidden";
     draw(1, { confirmed: 2 });
     const mismatch = host.querySelectorAll(".signer-node").length;
     controller.destroy();
@@ -161,13 +173,13 @@ async function approvals() {
          panel: "approvals" } });
     };
     globalThis.__visualApproval.draw(1);
-    return { historical, animated, correct, active, moves, repeated, ring, unknown, mismatch };
+    return { historical, animated, correct, active, moves, repeated, ring, centeredCheck, unknown, mismatch };
   });
   check(result.historical === 0 && result.animated === 1 && result.correct && result.active &&
      result.moves,
     "real Motion animates only the newly recorded device approval: " + JSON.stringify(result));
   check(result.repeated === 0, "ordinary redraw never replays an approval");
-  check(result.ring === "100 100" && result.unknown && result.mismatch === 0,
+  check(result.ring === "100 100" && result.centeredCheck && result.unknown && result.mismatch === 0,
     "quorum uses known counts and preserves unknown/inconsistent record fallbacks");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.evaluate(() => globalThis.__visualApproval.draw(2));
@@ -175,9 +187,12 @@ async function approvals() {
      "reduced motion suppresses the event trace");
   await matrix("approvals");
   await page.emulateMedia({ forcedColors: "active" });
-  check(await page.locator(".approval-medallion").first().evaluate((node) => getComputedStyle(
-    node).display === "none"),
-    "forced colors removes decorative traces and retains the approval text");
+  check(await page.locator(".approval-visualization").evaluate((panel) => {
+    const checkmark = panel.querySelector(".approval-quorum .wallet-milestone");
+    return checkmark.getBoundingClientRect().width > 0
+      && !panel.querySelector("[data-motion-library]")
+      && panel.querySelector(".approval-count strong").textContent === "2 of 2";
+  }), "forced colors preserves the centered check and exact approval count without a drawing effect");
   await page.emulateMedia({ forcedColors: "none" });
   await page.evaluate(() => { globalThis.__visualApproval.controller.destroy();
      delete globalThis.__visualApproval; });
@@ -216,6 +231,7 @@ async function reveal() {
   await page.waitForFunction(() => !!document.querySelector(
     ".wallet-reveal-traits")?.textContent.includes("Ember"));
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.waitForFunction(() => !document.querySelector(".wallet-reveal").classList.contains("wallet-reveal-playing"));
   check(await page.locator(".wallet-reveal").evaluate((node) => !node.classList.contains(
     "wallet-reveal-playing")),
     "live reduced-motion changes settle the reveal");

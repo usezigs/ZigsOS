@@ -8,6 +8,7 @@
 .portfolio-chart { position:relative; --portfolio-balance-base:38px;
   --chart-positive:var(--ok); --chart-negative:var(--bad);
   --chart-color:var(--accent-ink, var(--text)); font-variant-numeric:tabular-nums; }
+.portfolio-chart-summary { position:relative; min-width:0; }
 .portfolio-chart[data-direction=positive] { --chart-color:var(--chart-positive); }
 .portfolio-chart[data-direction=negative] { --chart-color:var(--chart-negative); }
 .portfolio-chart-heading { display:flex; align-items:center; justify-content:space-between;
@@ -26,11 +27,11 @@
 .portfolio-change-label { color:var(--muted); }
 .portfolio-chart-date { position:absolute; top:0; right:6px; z-index:1; margin:0;
   color:var(--muted); font:400 10px/16px var(--sans); opacity:0; pointer-events:none;
-  background:var(--panel); padding:0 3px; }
+  background:var(--sunk); padding:0 3px; }
 .portfolio-chart[data-scrubbing=true] .portfolio-chart-date { opacity:1; }
 .portfolio-chart-plot { position:relative; height:96px; width:100%; color:var(--chart-color);
   touch-action:pan-y pinch-zoom; user-select:none; -webkit-user-select:none; cursor:crosshair;
-  border-radius:4px; }
+  border-radius:8px; background:var(--sunk); box-shadow:inset 0 0 0 1px var(--line); }
 .portfolio-chart-plot[aria-disabled=true] { cursor:default; }
 .portfolio-chart-plot:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 .portfolio-chart-plot>svg { display:block; width:100%; height:100%; overflow:visible; }
@@ -60,7 +61,11 @@
 .portfolio-chart-storage { margin:6px 0 0; color:var(--muted);
   font:400 11px/16px var(--sans); overflow-wrap:anywhere; }
 .portfolio-chart-storage { color:var(--bad); }
-.portfolio-chart-method { position:absolute; top:-12px; right:-10px; }
+.portfolio-chart-method {
+  position:absolute;
+  top:-12px;
+  inset-inline-end:calc(var(--overview-engraving-width) + var(--overview-engraving-gap) - 8px);
+}
 .portfolio-chart-method>button { appearance:none; display:grid; place-items:center;
   width:44px; height:44px; padding:0; border:0; border-radius:8px; color:var(--muted);
   background:transparent; cursor:pointer; }

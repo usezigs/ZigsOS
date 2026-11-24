@@ -1036,7 +1036,8 @@ let stepAt = 0;
 const goStep = (i) => {
   ui.planCheckout = false;
   ui.createStep = i; ui.createError = null; stepAt = Date.now();
-  const focusKey = (i === 0 && plansFeatureEnabled() && !ui.planTypeChosen) ? "plan-screen-heading"
+  // The plan dialog's heading receives initial layer focus when it opens.
+  const focusKey = (i === 0 && plansFeatureEnabled() && !ui.planTypeChosen) ? null
     : i === 1 && ui.createDraft?.ownership === "shared" && !ui.peopleChosen
       ? outcomeFirst() ? "people-count" : "shared-wallet-name"
     : "create-step-" + i;
@@ -1059,7 +1060,8 @@ function showPlanCheckout() {
   ui.planCheckout = true;
   ui.createError = null;
   stepAt = Date.now();
-  focusAfter("plan-checkout-heading", true);
+  // The checkout dialog owns its initial heading focus. Clear any request from the previous step.
+  focusAfter(null);
   render();
 }
 
@@ -1230,7 +1232,8 @@ function ownershipScreen() {
   return frame("Who is this wallet for?", { class: "dialog intent-window intent-ownership",
     onsubmit: ev => ev.preventDefault() },
     el("div", { class: "intent-entry-body" },
-      el("p", { class: "muted" }, "Choose who will hold the devices that approve payments."),
+      el("p", { class: "muted" }, "Choose who will hold the devices that approve payments.",
+        plansFeatureEnabled() ? " You’ll choose a wallet plan next." : ""),
       el("div", { class: "intent-entry-choices" },
         option("personal", "Just Me", "Set up one or more of your own devices."),
         option("shared", "My Team", "Approve payments together."))));
@@ -1285,15 +1288,18 @@ function rulePreview(n, t, valid = ruleOk(n, t)) {
   const diagram = valid ? setupArrangement(n, t, "rule", { compact: true }) : null;
   diagram?.setAttribute("aria-hidden", "true");
   return el("div", { class: "intent-rule-preview", "data-rule-preview": valid ? n + ":" + t : "invalid", role: "status" },
-    el("strong", {}, valid ? n + (n === 1 ? " device" : " devices") + " · "
-      + t + (t === 1 ? " approval" : " approvals") : BAD_RULE),
+    el("strong", {}, valid ? t + " of " + n + (n === 1 ? " device" : " devices") + " required" : BAD_RULE),
     diagram, valid ? el("p", { class: "small muted" }, "Example approvals") : null);
 }
 
-function approvalChoice(key, title, detail, checked, choose) {
+function approvalChoice(key, title, detail, checked, choose, threshold) {
   return el("label", { class: "intent-rule" },
     el("input", { type: "radio", name: "intent-policy", checked, "data-key": key, oninput: choose }),
-    el("span", {}, el("strong", {}, title), detail ? el("span", { class: "muted" }, detail) : null));
+    el("span", { class: "intent-rule-copy" },
+      el("span", { class: "intent-rule-heading" }, el("strong", {}, title),
+        threshold ? el("span", { class: "intent-rule-threshold", "aria-hidden": threshold.announce ? null : "true" },
+          threshold.t + " of " + threshold.n) : null),
+      detail ? el("span", { class: "muted" }, detail) : null));
 }
 
 function ruleStep(lines) {
@@ -1321,7 +1327,8 @@ function ruleStep(lines) {
     el("fieldset", { class: "intent-rules" },
       el("legend", { class: "sr-only" }, stepTitle(1)),
       options.map(({ n, t, title, detail }) => approvalChoice("rule-" + n + "-" + t, title,
-        personal ? null : detail, !d.custom && d.n === n && d.t === t, choose(n, t, false))),
+        personal ? null : detail, !d.custom && d.n === n && d.t === t, choose(n, t, false),
+        { n, t, announce: shared && (t === 1 || t === n) })),
       personal ? approvalChoice(customRuleKey, "Custom configuration", null, d.custom, choose(d.n, d.t, true)) : null),
     personal ? [
       el("div", { class: "intent-rule-configuration" }, rulePreview(d.n, d.t),
@@ -1449,7 +1456,7 @@ function setupPlanScreen() {
   };
   return dialogForm({ class: "dialog plan-window setup-plan-window", role: "dialog", "aria-modal": "true",
     "aria-labelledby": "plan-screen-heading", onsubmit: submit },
-    el("div", { class: "card-head" }, el("div", { class: "plan-window-title" }, sculptedIcon("wallet"),
+    el("div", { class: "card-head" }, el("div", { class: "plan-window-title" }, icon("wallet"),
       el("h2", { id: "plan-screen-heading", "data-key": "plan-screen-heading", "data-first-focus": true, tabindex: "-1" }, "Choose your wallet plan")),
       el("button", { class: "icon-btn", type: "button", "aria-label": "Close", onclick: closeCreate }, icon("close"))),
     el("div", { class: "plan-window-body" }, walletTypeChoices()),
@@ -1463,10 +1470,10 @@ function setupPlanCheckout(invoice) {
   const back = () => goStep(3);
   return dialogForm({ class: "dialog plan-window setup-plan-window plan-checkout-window", role: "dialog",
     "aria-modal": "true", "aria-labelledby": "plan-checkout-heading", onsubmit: event => event.preventDefault() },
-    el("div", { class: "card-head" }, el("div", { class: "plan-window-title" }, sculptedIcon("key"),
+    el("div", { class: "card-head" }, el("div", { class: "plan-window-title" }, icon("key"),
       el("h2", { id: "plan-checkout-heading", "data-key": "plan-checkout-heading", "data-first-focus": true, tabindex: "-1" }, "Plan checkout")),
       el("button", { class: "icon-btn", type: "button", "aria-label": "Close", onclick: closeCreate }, icon("close"))),
-    el("div", { class: "plan-window-body" }, planInvoiceReview(invoice)),
+    el("div", { class: "plan-window-body" }, planInvoiceReview(invoice, { checkout: true })),
     el("div", { class: "dialog-actions" },
       el("button", { class: invoice.status === "paid" ? "btn primary" : "btn", type: "button", onclick: back },
         invoice.status === "paid" ? "Continue to wallet review" : "Back to wallet review")));

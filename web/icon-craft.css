@@ -10,12 +10,9 @@
 }
 .symbol[data-icon] :is(.interface-glyph-body,.sidebar-glyph-body) { stroke-opacity:1; }
 :is([aria-current="page"],[aria-current="location"],[aria-current="true"],[aria-selected="true"],[aria-pressed="true"])
-  .symbol:is([data-icon=home],[data-icon=wallet],[data-icon=activity],[data-icon=approvals],
-  [data-icon=addressBook],[data-icon=chat],[data-icon=security],[data-icon=settings],
-  [data-icon=browser],[data-icon=lock],[data-icon=info],[data-icon=search],
-  [data-icon=phone],[data-icon=laptop],[data-icon=theme],[data-icon=bell])
+  .symbol[data-glyph-surface]
   :is(.icon-plane,.interface-glyph-plane,.sidebar-glyph-plane) {
-  fill-opacity:.26;
+  fill-opacity:.20;
 }
 .side-item>.symbol { width:28px; height:30px; border:0; border-radius:0;
   background:none; box-shadow:none; }

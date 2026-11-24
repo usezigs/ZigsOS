@@ -1,7 +1,7 @@
 // Recovery has a direct destination, using the existing export/check/restore handlers.
 import { state, ui } from "./app-state.js";
 import { el } from "./app-dom.js";
-import { sculptedIcon } from "./app-icons.js";
+import { icon, sculptedIcon } from "./app-icons.js";
 import { localSeats } from "./app-seats.js";
 import { sec } from "./app-keystore.js";
 import { Z } from "./app-engine.js";
@@ -19,8 +19,9 @@ export function recoveryFilesWorkspace() {
   const go = tab => { ui.tab = tab; focusAfter("panel-" + tab, true); render(); };
   const file = el("input", { id: "restore-recovery-page", type: "file", hidden: true, accept: ".zigsbackup,.json,application/json",
     onchange: event => { const selected = event.target.files?.[0]; event.target.value = ""; if (selected) void restore(selected); } });
-  const button = (label, run, disabled = false, attrs = {}) =>
-    el("button", { type: "button", class: "btn", disabled, onclick: run, ...attrs }, label);
+  const button = (label, run, { disabled = false, glyph, ...attrs } = {}) =>
+    el("button", { type: "button", class: "btn", disabled, onclick: run, ...attrs },
+      glyph ? icon(glyph) : null, label);
   const seats = state.g && state.gid ? localSeats() : [];
   const progress = Z && state.wallet && seats.length ? guidedState().backups : [];
   const rosterKnown = deviceRosterKnown();
@@ -39,8 +40,8 @@ export function recoveryFilesWorkspace() {
         "A device file applies to its original wallet and device. Messaging and Business access backups recover their own records. The wallet’s approval rule still applies.",
         seats.length ? " Check recovery file verifies a saved copy." : null),
       el("p", { class: "small muted", id: "restore-file-guidance" }, RECOVERY_FILE_TIMING),
-      el("div", { class: "row-actions" }, button("Restore from a file", () => file.click(), false,
-        { "aria-describedby": "restore-file-scope restore-file-guidance" }),
+      el("div", { class: "row-actions" }, button("Restore from a file", () => file.click(),
+        { glyph: "restore", "aria-describedby": "restore-file-scope restore-file-guidance" }),
         state.g ? null : button("Review signing devices", () => go("recovery")))),
     el("section", { class: "business-content" }, el("h2", {}, "Device shares in this browser"),
       rosterNotice,
@@ -58,10 +59,11 @@ export function recoveryFilesWorkspace() {
           el("p", { class: "small muted" }, "Zcash · " + recoveryFileStatus({ has: hasShare, checked, saved, restored: !!held?.restored }, true)),
           el("p", { class: "small muted" }, hasSol ? "Zcash + Solana · one encrypted file" : "Zcash only · save a new file after adding Solana"),
           hasSol ? el("p", { class: "small muted" }, "Solana · " + recoveryFileStatus({ has: true, checked: !!backup?.solChecked, saved: !!held.sol.backupSaved, restored: !!held.sol.restored }, true)) : null),
-          button("Save recovery file", () => openBackup(id), !hasShare || !Z,
-            { "aria-label": "Save recovery file for " + target }),
-          button("Check recovery file", () => openBackupCheck(id, "device"), !hasShare || !Z || seatCheck(id) !== true,
-            { "aria-label": "Check recovery file for " + target }));
+          button("Save recovery file", () => openBackup(id),
+            { glyph: "download", disabled: !hasShare || !Z, "aria-label": "Save recovery file for " + target }),
+          button("Check recovery file", () => openBackupCheck(id, "device"),
+            { glyph: "search", disabled: !hasShare || !Z || seatCheck(id) !== true,
+              "aria-label": "Check recovery file for " + target }));
       }) : rosterNotice ? null : el("p", { class: "business-empty", role: "status" }, !state.g
         ? "No wallet selected." : rosterKnown
           ? "This browser has no local signing devices for this wallet."

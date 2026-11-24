@@ -10,7 +10,7 @@ import { closeSession, openGroup, openSession } from "./app-groups.js";
 import { BUSINESS_TOOLS, WALLET_PERMISSIONS, requireWalletPermission, subscriptionActive } from "./wallet-plan-model.js";
 import { ACCOUNTING_FIELDS, PAYOUT_CSV_HEADER, displayToAtomic, formatAtomic, parsePayoutCsv,
   payoutVisibility, validOperationDestination, validatePayoutRows } from "./business-operations-model.js";
-import { businessTabPermission, openBusinessTab } from "./app-plan-navigation.js";
+import { businessTabPermission, businessToolGlyphs, openBusinessTab } from "./app-plan-navigation.js";
 import { currentBusinessSnapshot, currentPlanWalletId, ensureBusinessProfile, loadKnownBusinesses,
   planRandomId, planServiceClient, planState, refreshBusiness, rememberBusiness } from "./app-plan-state.js";
 import { sol, solLoad, solMode } from "./app-sol.js";
@@ -44,9 +44,16 @@ function can(capability) {
 const call = (command) => planServiceClient().command(currentBusinessSnapshot().business.id, { walletId: currentPlanWalletId(), ...command });
 const button = (label, run, attrs = {}) => el("button", { class: "btn", type: "button", onclick: run, ...attrs }, label);
 const note = (copy) => el("p", { class: "small muted" }, copy);
-const heading = (title, copy) => el("header", { class: "business-section-head" }, el("h2", {}, title), copy ? note(copy) : null);
+const heading = (title, copy, attrs = {}) => el("header", { class: "business-section-head" },
+  el("h2", attrs, title), copy ? note(copy) : null);
 const empty = (copy) => el("p", { class: "business-empty" }, copy);
 const status = (value, tone = "plain") => el("span", { class: "badge " + tone }, value.replaceAll("-", " "));
+const businessLedgerRecord = (label, totals, state, ...actions) =>
+  el("div", { class: "business-record business-ledger-record" },
+    el("div", { class: "business-ledger-copy" }, el("strong", {}, label),
+      el("p", { class: "small muted business-ledger-amounts" },
+        Object.entries(totals).map(([asset, amount]) => formatAtomic(amount, asset) + " " + asset).join(" · "))),
+    status(state), el("div", { class: "business-ledger-actions" }, ...actions));
 function field(w, key, label, opts = {}) {
   const { type = "text", options, ...attrs } = opts;
   const change = (event) => { w.form[key] = type === "checkbox" ? event.target.checked : event.target.value; w.preview = null; };
@@ -124,8 +131,10 @@ export function businessWorkspaceView() {
     payouts: payoutsView, payroll: payoutsView, expenses: expensesView, accounting: accountingView, support: supportView }[tab];
   const body = w.loading && !w.data ? null : content(w, snapshot);
   if (body && w.loading) body.inert = true;
+  const ledgerTab = tab === "treasury" || tab === "payouts" || tab === "payroll";
   return el("section", root,
-    el("header", { class: "page-head" }, el("div", { class: "business-page-title" }, sculptedIcon(artwork[tab]),
+    el("header", { class: "page-head" }, el("div", { class: "business-page-title" },
+      ledgerTab ? el("span", { class: "business-ledger-glyph", "aria-hidden": "true" }, icon(businessToolGlyphs[tab])) : sculptedIcon(artwork[tab]),
       el("div", {}, el("h1", {}, descriptor[1]), note(descriptions[tab]))),
       button("Refresh", action(w, async () => { w.data = null; }, true), { disabled: w.loading })),
     el("div", { class: "business-context-line" }, el("strong", {}, snapshot.business.label + " · Business wallet · Pro plan"), walletChoice(snapshot)),
@@ -276,7 +285,13 @@ function businessOverviewView(w, snapshot) {
 
 function treasuryView(w) {
   if (!w.data) return null;
-  return el("div", { class: "business-content" }, heading("Available balances", "Totals include current balances only. Stale and unavailable balances are listed separately."),
+  return el("div", { class: "business-content business-treasury" },
+    el("section", { class: "business-section business-treasury-totals" },
+      heading("Available balances", "Totals include current balances only. Stale and unavailable balances are listed separately."),
+      Object.keys(w.data.totals.assets).length ? el("dl", { class: "business-balance-list" },
+        Object.entries(w.data.totals.assets).map(([asset, amount]) => el("div", {},
+          el("dt", {}, asset), el("dd", {}, formatAtomic(amount, asset)))))
+        : empty("No current balances are available. This does not mean the wallets are empty.")),
     devnetReaderAvailable() && validGateway(document.documentElement.dataset.torGateway) ? el("section", { class: "business-section" },
       heading("Read Business access through Tor", "Open a separate read-only tab. This wallet stays on its current connection."),
       button("Open Tor reader", () => {
@@ -286,13 +301,15 @@ function treasuryView(w) {
           return (await ensureBusinessProfile(false)).identity;
         });
       })) : null,
-    Object.keys(w.data.totals.assets).length ? el("dl", { class: "kv" }, Object.entries(w.data.totals.assets).flatMap(([asset, amount]) => [el("dt", {}, asset), el("dd", {}, formatAtomic(amount, asset))]))
-      : empty("No current balances are available. This does not mean the wallets are empty."),
-    w.data.wallets.map((wallet) => el("section", { class: "business-section" }, el("h2", {}, wallet.label),
-      Object.entries(wallet.balances).map(([asset, balance]) => note(asset + " · " + (balance.status === "current" ? formatAtomic(balance.amountAtomic, asset) : balance.status))),
-      wallet.pending.length ? wallet.pending.map((batch) => el("div", { class: "business-record" },
-        el("div", {}, el("strong", {}, batch.kind === "payroll" ? "Pending pay run" : "Pending payout"), note(Object.entries(batch.totals).map(([asset, amount]) => formatAtomic(amount, asset) + " " + asset).join(" · "))),
-        status(batch.status), button(batch.kind === "payroll" ? "Open pay run" : "Open payout details", () => {
+    w.data.wallets.map((wallet) => el("section", { class: "business-section business-treasury-wallet" },
+      heading(wallet.label),
+      el("dl", { class: "business-balance-list" }, Object.entries(wallet.balances || {}).map(([asset, balance]) => el("div", {},
+        el("dt", {}, asset),
+        el("dd", {}, balance?.status === "current" ? formatAtomic(balance.amountAtomic, asset)
+          : status(balance?.status || "unavailable"))))),
+      wallet.pending.length ? wallet.pending.map((batch) => businessLedgerRecord(
+        batch.kind === "payroll" ? "Pending pay run" : "Pending payout", batch.totals, batch.status,
+        button(batch.kind === "payroll" ? "Open pay run" : "Open payout details", () => {
           if (state.gid !== wallet.id) openGroup(gkeys[wallet.id] ? wallet.id : null);
           planState.businessWalletId = wallet.id;
           ui.tab = batch.kind === "payroll" ? "payroll" : "payouts";
@@ -373,13 +390,22 @@ function payoutsView(w) {
   const payroll = ui.tab === "payroll", records = (w.data?.records || []).filter((batch) => payroll ? batch.kind === "payroll" : batch.kind !== "payroll");
   const prepareAllowed = can(payroll ? "payroll.prepare" : "payouts.prepare");
   if (w.selected?.rows) return el("div", { class: "business-content" },
-    button(payroll ? "Back to pay runs" : "Back to batches", () => { w.selected = null; w.task = "list"; render(); }),
+    button(payroll ? "Back to pay runs" : "Back to batches", () => {
+      const id = w.selected.id;
+      w.selected = null; w.task = "list";
+      focusAfter(records.some(record => record.id === id) ? "business-payout-open-" + id : "business-payout-list",
+        true, { scroll: true });
+      render();
+    }),
     batchDetail(w, w.selected));
   return taskView(w, [{ id: "list", label: payroll ? "Pay runs" : "Batches", body: () => [
-    heading(payroll ? "Pay runs" : "Payout batches"),
-    records.length ? records.map((batch) => el("div", { class: "business-record" },
-      el("div", {}, el("strong", {}, batch.label), note(Object.entries(batch.totals).map(([asset, amount]) => formatAtomic(amount, asset) + " " + asset).join(" · "))),
-      status(batch.status), button("Open details", () => { w.selected = batch; render(); }),
+    heading(payroll ? "Pay runs" : "Payout batches", null, { tabindex: "-1", "data-key": "business-payout-list" }),
+    records.length ? records.map((batch) => businessLedgerRecord(batch.label, batch.totals, batch.status,
+      button("Open details", () => {
+        w.selected = batch;
+        focusAfter("business-payout-detail-title", true, { scroll: true });
+        render();
+      }, { "data-key": "business-payout-open-" + batch.id }),
       prepareAllowed && batch.status === "template" ? button("Reuse batch", () => {
         w.task = "prepare"; w.form = { label: batch.label + " · copy", rows: batch.rows.map((row) => ({ ...row, amount: formatAtomic(row.amountAtomic, row.asset) })) }; render();
       }) : null)) : empty(payroll ? "No pay runs for this wallet." : "No payout batches for this wallet."),
@@ -429,9 +455,11 @@ function batchDetail(w, batch) {
   const prepareAllowed = can(batch.kind === "payroll" ? "payroll.prepare" : "payouts.prepare");
   const preparing = ["draft", "reviewed"].includes(batch.status);
   return el("section", { class: "business-section business-payout-detail" },
-    heading(batch.label, preparing ? "Each payment still needs the wallet's required signatures. A Business role cannot sign by itself." : null),
+    heading(batch.label, preparing ? "Each payment still needs the wallet's required signatures. A Business role cannot sign by itself." : null,
+      { tabindex: "-1", "data-key": "business-payout-detail-title" }),
     status(batch.status),
-    el("dl", { class: "kv" }, Object.entries(batch.totals).flatMap(([asset, amount]) => [el("dt", {}, asset + " total"), el("dd", {}, formatAtomic(amount, asset))])),
+    el("dl", { class: "business-balance-list" }, Object.entries(batch.totals).map(([asset, amount]) =>
+      el("div", {}, el("dt", {}, asset + " total"), el("dd", {}, formatAtomic(amount, asset))))),
     el("section", { class: "business-review-recipients", "aria-label": "Payout recipients" },
     el("h3", { tabindex: "-1", "data-key": "business-payout-recipients" }, "Recipients"),
     batch.rows.map((row) => {

@@ -7,22 +7,22 @@ const money = (amount, currency = "USD") => new Intl.NumberFormat("en-US", { sty
 const field = (name, label, options = {}) => ({ name, label, ...options });
 const amountField = (name, label, value) => field(name, label, { type: "number", min: ".01", max: "10000000", step: ".01", value });
 
-function trackCardTilt(event) {
+function trackCardEngraving(event) {
   if (event.pointerType !== "mouse" || document.hidden ||
       !matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) and (forced-colors: none)").matches) return;
 
   const scene = event.currentTarget;
   const bounds = scene.getBoundingClientRect();
   const centered = (point, edge, size) => Math.max(-1, Math.min(1, (point - edge) / size * 2 - 1));
-  scene.style.setProperty("--ent-card-tilt-x", -3 * centered(event.clientY, bounds.top, bounds.height) + "deg");
-  scene.style.setProperty("--ent-card-tilt-y", 3 * centered(event.clientX, bounds.left, bounds.width) + "deg");
+  scene.style.setProperty("--ent-engraving-x", 4 * centered(event.clientX, bounds.left, bounds.width) + "px");
+  scene.style.setProperty("--ent-engraving-y", 3 * centered(event.clientY, bounds.top, bounds.height) + "px");
   scene.dataset.tracking = "";
 }
 
-function resetCardTilt({ currentTarget: scene }) {
+function resetCardEngraving({ currentTarget: scene }) {
   delete scene.dataset.tracking;
-  scene.style.removeProperty("--ent-card-tilt-x");
-  scene.style.removeProperty("--ent-card-tilt-y");
+  scene.style.removeProperty("--ent-engraving-x");
+  scene.style.removeProperty("--ent-engraving-y");
 }
 export function createEnterpriseWorkspace(api) {
   const { node: h, button, link, badge, recordSummary, records, ledger, render, announce, showDetail, closeDetail, panelContent, openEditor } = api;
@@ -70,13 +70,13 @@ export function createEnterpriseWorkspace(api) {
   function cardVisual(row, compact = false) {
     const card = meta(row), frozen = row.at(-1) === "Frozen";
     const description = `Example ${card.purpose} ${card.type.toLowerCase()} card ending ${card.end}${frozen ? ", frozen" : ""}. Cannot be used to pay.`;
-    const tilt = compact ? {} : {
-      "data-card-tilt": "",
-      onpointermove: trackCardTilt,
-      onpointerleave: resetCardTilt,
-      onpointercancel: resetCardTilt,
+    const engraving = compact ? {} : {
+      "data-card-engraving": "",
+      onpointermove: trackCardEngraving,
+      onpointerleave: resetCardEngraving,
+      onpointercancel: resetCardEngraving,
     };
-    return h("div", { class: "ent-card-scene" + (compact ? " compact" : ""), role: "img", "aria-label": description, ...tilt },
+    return h("div", { class: "ent-card-scene" + (compact ? " compact" : ""), role: "img", "aria-label": description, ...engraving },
       h("div", { class: "ent-card-edge" }), h("div", { class: "ent-payment-card" + (card.purpose === "Travel" ? " silver" : "") + (frozen ? " frozen" : "") },
         h("div", { class: "ent-card-top" }, h("span", { class: "ent-card-brand" }, "Zigs"), h("span", { class: "ent-card-example" }, "Example card")),
         h("div", { class: "ent-card-chip", "aria-hidden": "true" }, h("span"), h("span"), h("span")),

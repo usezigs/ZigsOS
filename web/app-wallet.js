@@ -321,14 +321,16 @@ function overviewTab() {
   const reviews = rows.review.length + (sol?.kind === "review" ? solPending() : 0);
   const readIncomplete = state.pending || !state.sessionsLoaded || state.sessionsFailed
     || sol?.readNotice || (confidential && solLoadingCount() > 0);
+  const approvals = overviewApprovals(rows, sol);
   return el("div", { class: "page overview-page" },
     state.g.movedTo ? moveCard(c) : null,
     reviews ? approvalSpotlight(reviews, readIncomplete) : pendingCard(confidential),
-    el("div", { class: "overview-layout premium-overview-grid" },
+    el("div", { class: "overview-layout premium-overview-grid", "data-overview-priority": reviews ? "approvals" : null },
       balanceOverview(c),
+      reviews ? approvals : null,
       overviewAssets(c),
       el("aside", { class: "overview-rail", "aria-label": "Wallet configuration and activity" },
-        dashboardConfiguration(), overviewApprovals(rows, sol), overviewTransactions(confidential))));
+        dashboardConfiguration(), reviews ? null : approvals, overviewTransactions(confidential))));
 }
 
 function approvalSpotlight(count, readIncomplete) {
@@ -449,7 +451,10 @@ function firstDepositStatus(c, deposit) {
     if (failed && ui.chainFilter === "zec") ui.chainFilter = "sol";
     openWalletSection("activity")();
   };
-  return el("section", { class: "first-deposit-status", "aria-labelledby": "first-deposit-title" },
+  const tone = synced ? "available" : failed ? "failed" : solUnknown ? "uncertain" : "neutral";
+  return el("section", { class: "first-deposit-status", "data-deposit-tone": tone, "aria-labelledby": "first-deposit-title" },
+    el("span", { class: "first-deposit-mark", "aria-hidden": "true" },
+      icon(synced ? "check" : failed || solUnknown ? "info" : status.phase === "checking" ? "refresh" : "activity")),
     el("div", { class: "first-deposit-status-copy", role: "status" },
       el("h3", { id: "first-deposit-title" }, title),
       pending || failed ? el("p", { class: "small muted", "data-first-deposit-attempt": "" },
@@ -480,15 +485,17 @@ function balanceOverview(c = curChain()) {
     "data-key": "overview-send", "data-button-featured": funded, onclick: () => { openSendPage(); render(); } }, icon("send"), "Send");
   return el("section", { class: "overview-hero" + (portfolio ? " overview-portfolio" : ""),
     "data-first-deposit-state": deposit?.status.phase ?? null, "aria-label": "Wallet balance and actions" },
-    portfolio ? portfolioOverview() : el("div", { class: "portfolio-summary" },
-      el("div", { class: "balance-heading" },
-        el("h2", { id: "total-balance-title", class: "label" }, "ZEC balance")),
-      testnetTotal()),
+    portfolio ? portfolioOverview() : el("div", { class: "overview-vault-face" },
+      el("div", { class: "portfolio-summary" },
+        el("div", { class: "balance-heading" },
+          el("h2", { id: "total-balance-title", class: "label" }, "ZEC balance")),
+        testnetTotal()),
+      el("div", { class: "overview-vault-engraving", "aria-hidden": "true" })),
     el("div", { class: "overview-actions" },
       funded ? [send, receive] : [receive, send],
       globalThis.zigsPrivateSession ? null : el("button", { "data-glass": "button", class: "btn", type: "button", "data-key": "overview-swap",
         title: "Open Swap", onclick: openWalletSection("swap") }, icon("swap"), "Swap")),
-    first ? el("p", { class: "sr-only", id: "first-deposit-action-context", "data-first-deposit-context": "" },
+    first ? el("p", { class: "first-deposit-context small muted", id: "first-deposit-action-context", "data-first-deposit-context": "" },
       deposit.networks.join(". ") || "Waiting for a verified receiving address.")
       : deposit ? firstDepositStatus(c, deposit) : null,
     fundCard(c));
@@ -532,7 +539,7 @@ function overviewApprovalSummary(rows, sol) {
   const shown = BUCKETS.filter(([id]) => rows[id].length);
   const incomplete = inboxReadState();
   if (!shown.length && !rows.lost.length && emptyApprovalsRead(sol))
-    return transactionEmpty("No approvals waiting", "Payments that need approval will appear here.");
+    return transactionEmpty("No approvals waiting", "Payments that need approval will appear here.", null);
   if (!shown.length && !rows.lost.length && sol?.kind !== "review") {
     const sync = INBOX_SYNC[incomplete];
     return transactionEmpty(sync?.[0] || "Checking approvals", sync?.[1]
@@ -559,7 +566,7 @@ function recentTransactions(confidential) {
       || (confidential && solActivityFailed());
     const [title, detail] = busy ? emptyText(pick) : ["No recent transactions",
       "Your wallet’s transactions will appear here."];
-    return el("div", { class: "recent-transactions" }, transactionEmpty(title, detail, "activity"));
+    return el("div", { class: "recent-transactions" }, transactionEmpty(title, detail, busy ? "activity" : null));
   }
   const record = list[0];
   return el("section", { class: "dashboard-rail-body recent-transactions", "aria-label": "Latest transaction" },
@@ -572,7 +579,8 @@ function recentTransactions(confidential) {
 
 function transactionEmpty(title, detail, symbol = "security") {
   return el("section", { class: "dashboard-rail-body transaction-empty", role: "status" },
-    el("span", { class: "transaction-empty-mark", "aria-hidden": "true" }, sculptedIcon(symbol)),
+    el("span", { class: "transaction-empty-mark" + (symbol ? "" : " transaction-empty-plate"),
+      "aria-hidden": "true" }, symbol ? sculptedIcon(symbol) : icon("activity")),
     el("div", {}, el("p", { class: "transaction-empty-label" }, title),
       detail ? el("p", { class: "transaction-empty-detail" }, detail) : null));
 }
@@ -710,6 +718,9 @@ function approvalsCard(list) {
 }
 
 function approvalRow(ss) {
+  const total = leavesOf(ss);
+  const hasFee = Number.isSafeInteger(ss.fee) && ss.fee >= 0
+    && Number.isSafeInteger(total) && total >= ss.fee;
   return el("button", {
     class: "row-item", type: "button", "data-key": "pay-approve-" + ss.id,
     onclick: () => openSession(ss.id),
@@ -718,7 +729,8 @@ function approvalRow(ss) {
   el("span", { class: "ri-main" }, el("span", { class: "ri-title" }, payTitle(ss)),
     el("span", { class: "ri-sub" }, "Zcash " + curNet().label + " · Proposed by " + proposer(ss)
       + " · " + when(ss.createdAt))),
-  el("span", { class: "ri-end" }, money(leavesOf(ss), "md", "out")),
+  el("span", { class: "ri-end" }, money(hasFee ? total : ss.amount, "md", "out"),
+    el("span", { class: "overview-approval-total-label" }, hasFee ? "Proposed total with fee" : "Proposed amount")),
   el("span", { class: "btn sm primary", "aria-hidden": "true" }, "Review"));
 }
 

@@ -16,7 +16,7 @@ class PortfolioChart {
   constructor(props) {
     this.props = props;
     this.dom = portfolioChartDom(PORTFOLIO_RANGES);
-    this.width = 600; this.height = HEIGHT; this.selected = -1; this.signature = "";
+    this.width = 600; this.height = HEIGHT; this.summaryWidth = 0; this.selected = -1; this.signature = "";
     this.retryTimer = 0; this.retryUntil = 0;
     /** @type {Props|null} */
     this.pendingProps = null;
@@ -37,10 +37,11 @@ class PortfolioChart {
       if (this.resizeFrame) return;
       this.resizeFrame = requestAnimationFrame(() => {
         this.resizeFrame = 0;
-        const { plot, root } = this.dom;
+        const { plot, root, value } = this.dom;
         const next = Math.max(160, plot.clientWidth || root.clientWidth);
         const height = Math.max(72, plot.clientHeight);
         if (next !== this.width || height !== this.height) this.resize(next, height);
+        else if (value.clientWidth && value.clientWidth !== this.summaryWidth) this.fitValue();
       });
     });
     this.bindRanges();
@@ -114,20 +115,21 @@ class PortfolioChart {
     this.props.onInteractionEnd?.();
   }
   fitValue() {
-    if (!this.measure) return;
-    const value = this.dom.value, styles = getComputedStyle(value);
-    if (this.dom.root.dataset.valueStatus === "unavailable") return;
+    const value = this.dom.value;
+    this.summaryWidth = value.clientWidth || this.width;
+    if (!this.measure || this.dom.root.dataset.valueStatus === "unavailable") return;
+    const styles = getComputedStyle(value);
     const base = parseFloat(styles.getPropertyValue("--portfolio-balance-base")) || 46;
     const values = this.props.observations.map((p) => p.value);
     const largest = Math.max(this.props.current.value ?? 0, ...values);
     this.measure.font = `${styles.fontWeight} ${base}px ${styles.fontFamily}`;
     const measured = this.measure.measureText(portfolioMoney(largest)).width;
-    const fitted = Math.min(base, base * (this.width - 4) / Math.max(1, measured));
+    const fitted = Math.min(base, base * (this.summaryWidth - 4) / Math.max(1, measured));
     value.style.fontSize = Math.max(12, fitted).toFixed(2) + "px";
     this.measure.font = `600 11px ${styles.fontFamily}`;
     const changeWidth = this.measure.measureText(this.dom.changeValue.textContent ?? "").width;
     this.dom.changeValue.style.fontSize = Math.max(9,
-      Math.min(11, 11 * (this.width - 4) / Math.max(1, changeWidth))).toFixed(2) + "px";
+      Math.min(11, 11 * (this.summaryWidth - 4) / Math.max(1, changeWidth))).toFixed(2) + "px";
   }
   updateRetry() {
     const remaining = Math.max(0, this.retryUntil - performance.now());
@@ -225,7 +227,10 @@ class PortfolioChart {
 export function createPortfolioChart(props) {
   const chart = new PortfolioChart(props);
   return { element: chart.dom.root, mount: () => {
-    chart.observer.observe(chart.dom.plot); chart.observer.observe(chart.dom.root); chart.fitValue();
+    chart.observer.observe(chart.dom.plot);
+    chart.observer.observe(chart.dom.root);
+    chart.observer.observe(chart.dom.value);
+    chart.fitValue();
   },
     update: (/** @type {Props} */ next) => chart.update(next), destroy: () => chart.destroy(),
     interacting: () => chart.selected >= 0 || chart.interaction.active()

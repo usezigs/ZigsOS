@@ -212,11 +212,20 @@ async function checkoutJourney(kind, viewport) {
     assert.equal(await paymentCue.evaluate(node => node.getAnimations({ subtree: true }).length), 0,
       "the receipt illustration stays static with reduced motion");
     await checkout.getByText("Private payment destination", { exact: true }).click();
+    const reference = checkout.getByRole("textbox", { name: "Private receipt reference" });
+    await reference.fill(receipt);
+    await page.evaluate(async () => (await import("/app-loop.js")).draw());
+    assert.ok(await reference.evaluate(node => node === document.activeElement),
+      "a checkout redraw retains receipt focus");
     await button(checkout, "Back to wallet review").press("Enter");
     await review.waitFor();
-    if (!business) assert.ok(await review.getByRole("textbox", { name: "Wallet name" }).evaluate(node => node.readOnly));
+    await settleOverview(page);
+    const returnedName = review.getByRole("textbox", { name: "Wallet name" });
+    assert.equal(await returnedName.inputValue(), "Example wallet", "Back preserves the wallet name");
+    if (!business) assert.ok(await returnedName.evaluate(node => node.readOnly));
     await continueToPayment.press("Enter");
     await checkout.waitFor();
+    assert.equal(await reference.inputValue(), receipt, "Back preserves the receipt reference on the current invoice");
     if (!business) {
       assert.deepEqual(calls, ["creation.reserve"], "returning to checkout does not reserve twice in the same page");
       await page.reload();
@@ -236,7 +245,6 @@ async function checkoutJourney(kind, viewport) {
       assert.equal(await paymentStatus.innerText(), "Awaiting confirmation");
     }
 
-    const reference = checkout.getByRole("textbox", { name: "Private receipt reference" });
     await reference.fill(receipt);
     await verifyPayment.press("Enter");
     await checkout.getByRole("alert").filter({ hasText: "example receipt" }).waitFor();

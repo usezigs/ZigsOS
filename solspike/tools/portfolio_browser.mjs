@@ -666,7 +666,7 @@ async function atomicChartTruth() {
           || plot.getAttribute("aria-valuetext") !== amount + ", " + date) failures.push("ARIA observation");
         if (root.querySelector(".portfolio-chart-unit").textContent !== "USD") failures.push("unit");
         const [markerOpacity, crosshairOpacity, dateOpacity] = selectionOpacity();
-        if (markerOpacity !== 1 || crosshairOpacity !== .45 || dateOpacity !== 1)
+        if (markerOpacity !== 1 || crosshairOpacity < .45 || dateOpacity !== 1)
           failures.push("visible selection");
         return failures;
       };

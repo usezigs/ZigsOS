@@ -54,6 +54,7 @@ export function icon(name) {
   span.className = "symbol";
   span.setAttribute("data-icon", name);
   span.setAttribute("aria-hidden", "true");
+  if (glyph.surface) span.setAttribute("data-glyph-surface", "");
   const svg = svgNode("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
     "stroke-width": "1.5", "stroke-linecap": "round", "stroke-linejoin": "round",
     focusable: "false" });
@@ -61,7 +62,8 @@ export function icon(name) {
     svg.append(svgNode("image", { href: glyph.asset, width: "24", height: "24" }));
   } else {
     if (glyph.body) {
-      svg.append(symbolPath(glyph.body, "icon-plane"), symbolPath(glyph.body, "icon-body"));
+      if (glyph.surface) svg.append(symbolPath(glyph.body, "icon-plane"));
+      svg.append(symbolPath(glyph.body, "icon-body"));
     }
     if (glyph.detail) {
       const detail = svgNode("g", { class: "icon-detail" });

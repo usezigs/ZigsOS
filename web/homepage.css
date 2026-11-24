@@ -69,13 +69,120 @@
   border:1px solid var(--line-2); background:var(--panel); color:var(--text);
   box-shadow:var(--shadow-floating); }
 
-/* New visitors get a complete first screen, without a framed banner and empty space below. */
+/* The signed-out entry fits the actions and the original portrait in separate areas. */
 .main:has(.lobby-empty) { display:flex; padding:0; background:var(--bg); }
-.main:has(.lobby-empty) .lobby-empty { max-width:none; margin:0; }
-.lobby-empty>.welcome { gap:0; }
-.lobby-empty .welcome-new .welcome-main { min-height:100dvh; border-radius:0; }
-.lobby-empty .welcome-new .welcome-intro { min-height:100dvh; padding:64px clamp(40px,5vw,88px); }
-.lobby-empty .welcome-new .welcome-brand { width:68%; right:-4%; max-width:1060px; }
+.main:has(.lobby-empty) .lobby-empty {
+  max-width:1360px;
+  margin:auto;
+  padding:clamp(24px,5vw,64px) clamp(20px,4vw,56px);
+}
+.lobby-empty>.welcome { gap:16px; }
+.lobby-home .welcome-new .welcome-main {
+  grid-template-columns:minmax(0, .9fr) minmax(0, 1.1fr);
+  gap:0;
+  min-height:clamp(500px, 74svh, 690px);
+  border:1px solid var(--line);
+  border-radius:var(--r-hero);
+  background:var(--panel);
+}
+.welcome-new .home-hero::after { display:none; }
+.lobby-home .welcome-new .welcome-intro {
+  grid-area:1 / 1;
+  container-type:inline-size;
+  align-self:center;
+  min-height:0;
+  max-width:none;
+  gap:20px;
+  padding:clamp(32px,4.4vw,72px);
+  pointer-events:auto;
+}
+.lobby-home .welcome-new .home-hero h1 {
+  font:500 clamp(38px,17.8cqi,68px)/1.04 var(--sans);
+  letter-spacing:-.04em;
+}
+.lobby-home .welcome-new .welcome-title-accent { font-weight:400; }
+.lobby-home .welcome-new .welcome-summary { max-width:39ch; }
+.lobby-home .welcome-new .welcome-brand {
+  grid-area:1 / 2;
+  position:relative;
+  inset:auto;
+  align-self:stretch;
+  translate:none;
+  width:100%;
+  height:auto;
+  max-width:none;
+  aspect-ratio:auto;
+  margin:0;
+  border-inline-start:1px solid var(--line);
+  mask-image:none;
+  background:radial-gradient(ellipse at 51% 36%,
+    color-mix(in srgb,var(--metal) 29%,var(--raised)), var(--sunk) 76%);
+}
+.welcome-new .home-hero-art { position:absolute; inset:0; }
+.welcome-new :is(.home-hero-art,.home-hero-portrait) {
+  mask-image:linear-gradient(#000 74%, transparent 92%);
+}
+.lobby-home .welcome-new .welcome-entry-paths { max-width:26rem; margin-top:4px; gap:12px; }
+.lobby-home .welcome-new .welcome-actions {
+  display:grid;
+  align-items:stretch;
+  gap:8px;
+  margin:0;
+}
+.lobby-home .welcome-new .welcome-actions>.btn {
+  min-height:52px;
+  justify-content:space-between;
+  border-radius:var(--r-control);
+  padding-inline:16px;
+  font:600 15px/22px var(--sans);
+}
+.lobby-home .welcome-new .welcome-actions>.btn.primary:not(:disabled) {
+  --interaction-rest:var(--primary);
+  --interaction-ink:var(--on-primary);
+  --interaction-edge:var(--primary);
+  background:var(--primary);
+  border-color:var(--primary);
+}
+.lobby-home .welcome-new .welcome-actions>.btn.primary:hover:not(:disabled) {
+  background:var(--primary-hover);
+  border-color:var(--primary-hover);
+}
+.welcome-new .welcome-existing-access {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:8px;
+}
+.lobby-home .welcome-new .welcome-existing-access>.btn {
+  justify-content:center;
+  gap:8px;
+  min-width:0;
+  min-height:48px;
+  padding:8px;
+  border:1px solid var(--control-line);
+  border-radius:var(--r-control);
+  background:var(--panel);
+  color:var(--text);
+  font:500 13px/18px var(--sans);
+  white-space:normal;
+}
+.lobby-home .welcome-new .welcome-existing-access>.btn:is(:hover,[aria-expanded="true"]) {
+  border-color:var(--focus);
+  background:var(--raised);
+  text-decoration:none;
+}
+.lobby-home .welcome-new :is(.btn,.input):focus-visible {
+  outline:2px solid var(--focus);
+  outline-offset:3px;
+}
+.lobby-home .welcome-new .welcome-entry-meta { padding-top:12px; border-top:1px solid var(--line); gap:0; }
+.lobby-home .welcome-new .welcome-restore-guidance { max-width:none; font:400 12px/18px var(--sans); }
+.lobby-home .welcome-new .welcome-secondary-actions { gap:4px 8px; }
+.lobby-home .welcome-new .welcome-secondary-actions>.btn {
+  justify-content:flex-start;
+  padding-inline:8px;
+  font:500 13px/20px var(--sans);
+}
+.lobby-home .welcome-new .welcome-entry-paths>.join { margin:0; box-shadow:none; }
 .main:has(.lobby-empty) .app-foot { display:none; }
 
 /* Returning visitors reach their real wallets before any secondary material. */
@@ -123,8 +230,6 @@
 @media(min-width:761px) and (max-width:1100px) {
   .lobby-home .home-hero h1 { font-size:48px; }
   .lobby-home .welcome .welcome-intro { padding:40px 32px; max-width:580px; }
-  .lobby-empty .welcome-new .welcome-intro { padding-inline:40px; }
-  .lobby-empty .welcome-new .welcome-brand { width:90%; right:-32%; }
   .lobby-home .welcome-returning .welcome-brand { width:320px; right:-48px; }
   .home-launcher-single { grid-template-columns:minmax(0,1fr); }
   .home-wallet-note { display:none; }
@@ -142,10 +247,6 @@
   .home-hero::after { display:none; }
   .lobby-home .home-hero h1 { font-size:40px; max-width:16ch; }
   .lobby-home .home-hero .welcome-summary { font-size:14px; line-height:24px; max-width:34ch; }
-  .lobby-empty>.welcome { gap:0; }
-  .lobby-empty .welcome-new .welcome-main { min-height:calc(100svh - 68px); }
-  .lobby-empty .welcome-new .welcome-intro { min-height:0; padding:48px 24px 16px; }
-  .lobby-empty .welcome-new .welcome-brand { right:auto; width:100%; margin-top:-16px; max-width:440px; }
   .lobby-home .welcome-actions { gap:8px; margin:0; width:100%; }
   .lobby-home .welcome-actions>.btn { flex:1 1 auto; padding:12px 16px; gap:12px; }
   .lobby-home .welcome-secondary-actions { gap:8px 24px; }
@@ -162,8 +263,41 @@
   .lobby-home .wallet-vault-card>.vault-card-entry { grid-column:2; grid-row:3; justify-self:start; }
   .home-principles { grid-template-columns:minmax(0,1fr); padding-block:24px; }
 }
+@media(max-width:940px) {
+  .main:has(.lobby-empty) .lobby-empty {
+    padding:max(16px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right))
+      max(16px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+  }
+  .lobby-home .welcome-new .welcome-main {
+    display:flex;
+    flex-direction:column;
+    align-items:stretch;
+    min-height:0;
+  }
+  .lobby-home .welcome-new .welcome-intro {
+    order:0;
+    gap:16px;
+    max-width:520px;
+    padding:clamp(18px,5vw,32px);
+  }
+  .lobby-home .welcome-new .home-hero h1 { font-size:clamp(38px,9vw,58px); }
+  .lobby-home .welcome-new .welcome-entry-paths { margin:0; max-width:none; }
+  .lobby-home .welcome-new .welcome-brand {
+    order:1;
+    mask-image:none;
+    aspect-ratio:6 / 5;
+    max-width:none;
+    max-height:350px;
+    margin:0;
+    border-inline-start:0;
+    border-block-start:1px solid var(--line);
+  }
+  .lobby-home .welcome-new .welcome-entry-paths>.join { padding:16px; }
+  .welcome-new :is(.home-hero-art,.home-hero-portrait) {
+    mask-image:linear-gradient(#000 84%, transparent 100%);
+  }
+}
 @media(max-width:360px) {
-  .lobby-empty .welcome-new .welcome-intro { padding:32px 20px 16px; }
   .lobby-home .home-hero h1 { font-size:36px; }
   .lobby-home .welcome-actions>.btn { padding-inline:12px; gap:8px; }
 }
@@ -175,6 +309,13 @@
   .lobby-home .welcome .welcome-intro { max-width:none; }
   .lobby-home .home-hero :is(h1,p,.welcome-title-accent,.off-why) { color:CanvasText; }
   .lobby-home .welcome-actions>.btn,.lobby-home .welcome-actions>.btn.primary { background:ButtonFace; color:ButtonText; border-color:ButtonText; }
+  .lobby-home .welcome-new .welcome-actions>.btn.primary:not(:disabled),
+  .lobby-home .welcome-new .welcome-existing-access>.btn {
+    background:ButtonFace; color:ButtonText; border-color:ButtonText;
+  }
+  .lobby-home .welcome-new .welcome-main { grid-template-columns:minmax(0,1fr); }
+  .lobby-home .welcome-new .welcome-intro { justify-self:center; max-width:540px; }
+  .lobby-home .welcome-new :is(.btn,.input):focus-visible { outline-color:Highlight; }
   .lobby-home .welcome-actions>.btn:disabled { color:GrayText; border-color:GrayText; }
   .lobby-home .home-hero .welcome-secondary-actions>.btn { color:LinkText; }
 }

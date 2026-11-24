@@ -143,6 +143,8 @@ async function receivePath(page, width) {
   assert.match(networkContext, /Private SOL · Solana Mainnet/);
   assert.match(networkContext, /Shielded ZEC · Zcash Mainnet/);
   assert.equal(await entry.innerText(), "Receive your first deposit");
+  assert.ok(await home(page).locator("[data-first-deposit-context]").isVisible(),
+    "the checked network context is visible at the first-receive action");
   await entry.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Receive your first deposit" });
   await dialog.waitFor();
@@ -203,6 +205,7 @@ async function statusChanges(page, width) {
   const phase = () => panel.getAttribute("data-first-deposit-state");
   const heading = panel.locator("#first-deposit-title");
   const attempt = panel.locator("[data-first-deposit-attempt]");
+  const depositTone = () => panel.locator(".first-deposit-status").getAttribute("data-deposit-tone");
   assert.equal(await phase(), "start");
   for (const [status, expected, label] of [
     ["unknown", "incoming", /original transfer may still be processed/], ["confirmed", "incoming", /Waiting for wallet balance/],
@@ -210,6 +213,7 @@ async function statusChanges(page, width) {
   ]) {
     await change(page, { attempt: { at: Date.now(), status, amount: "45000000", seat: 1 } });
     assert.equal(await phase(), expected);
+    assert.equal(await depositTone(), status === "unknown" ? "uncertain" : status === "failed" ? "failed" : "neutral");
     assert.match(await attempt.innerText(), label);
     assert.doesNotMatch(await heading.innerText(), /0\.045 SOL|available/i);
     if (status === "unknown") {
@@ -227,7 +231,12 @@ async function statusChanges(page, width) {
   await page.locator("#tab-overview").click();
   await change(page, { attempt: null, sync: { lamports: "45000000", balance: "0.045 SOL" } });
   assert.equal(await phase(), "available");
+  assert.equal(await depositTone(), "available");
   assert.equal(await heading.innerText(), "0.045 SOL available");
+  const mark = panel.locator(".first-deposit-mark");
+  assert.equal(await mark.locator('[data-icon="check"]').count(), 1);
+  assert.equal(await mark.evaluate(node => node.getAnimations({ subtree: true }).length), 0,
+    "the settled available mark shows immediately with reduced motion");
   await panel.locator(".portfolio-chart").waitFor();
   const headingRect = await heading.boundingBox();
   assert.ok(headingRect && headingRect.y >= 0 && headingRect.y + headingRect.height <= page.viewportSize().height,
@@ -238,6 +247,7 @@ async function statusChanges(page, width) {
   await change(page, { zec: { spendable: 0 } });
   await change(page, { sync: { text: "failed: synthetic sync interruption" } });
   assert.equal(await phase(), "checking");
+  assert.equal(await depositTone(), "neutral");
   assert.equal(await heading.innerText(), "Check your latest balance");
   assert.ok(await panel.getByText(/The last balance may be out of date/).isVisible());
   assert.ok(await panel.getByRole("button", { name: "Check balances", exact: true }).isEnabled());

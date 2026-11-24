@@ -40,7 +40,7 @@ async function visibleArt(page) {
 }
 
 async function oneCase(width, theme) {
-  const context = await browser.newContext({ viewport: { width, height: width < 761 ? 844 : 1000 },
+  const context = await browser.newContext({ viewport: { width, height: width === 320 ? 568 : width < 761 ? 844 : 1000 },
     colorScheme: theme, reducedMotion: "reduce" });
   const page = await context.newPage();
   page.on("pageerror", (e) => errors.push({ width, theme, message: e.message }));
@@ -53,7 +53,21 @@ async function oneCase(width, theme) {
     check(await visibleArt(page), label + ": visible proportion-preserving on-page artwork");
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
       label + ": no horizontal overflow");
-    if (width === widths[0] && theme === "light") await negativeControls(page);
+    const intro = await page.locator(".welcome-intro").boundingBox();
+    const art = await page.locator(".welcome-brand").boundingBox();
+    check(width <= 940 ? intro.y + intro.height <= art.y + 1 : intro.x + intro.width <= art.x + 1,
+      label + ": dedicated portrait area does not overlap the controls");
+    if (width === 320) {
+      for (const name of ["Create wallet", "Join a wallet", "Recover access"]) {
+        const rect = await page.getByRole("button", { name, exact: true }).boundingBox();
+        check(rect.height >= 48 && rect.y >= 0 && rect.y + rect.height <= 568,
+          label + ": " + name + " fits the first short viewport");
+      }
+    }
+    if (width === 320 && theme === "light") {
+      await negativeControls(page);
+      await capabilityCopy(page);
+    }
     if (width === 1440) await preferenceStates(page, theme);
   } finally { await context.close(); }
 }
@@ -73,14 +87,31 @@ async function preferenceStates(page, theme) {
     theme + ": keyboard focus is visible");
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.locator(".home-hero").hover();
-  const rim = page.locator(".home-hero .openglass-edge-shine").first();
-  check(await rim.evaluate(node => getComputedStyle(node).animationName === "none"),
-    theme + ": the welcome rim stays still on pointer entry");
+  const portrait = page.locator(".welcome-brand");
+  check(await portrait.evaluate(node => {
+    const style = getComputedStyle(node);
+    return style.animationName === "none" && style.backdropFilter === "none";
+  }), theme + ": the material around the portrait stays still on pointer entry");
   await page.waitForTimeout(800);
   check(await visibleArt(page), theme + ": live artwork or its supported fallback is visible");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.waitForFunction(() => !document.querySelector(".home-scene-live"));
   check(await visibleArt(page), theme + ": reduced motion restores the visible still");
+}
+
+async function capabilityCopy(page) {
+  for (const [file, expected] of [[false, "Each device connects through Tor"],
+    [true, "Exchange encrypted setup files"]]) {
+    await page.evaluate(async file => {
+      globalThis.zigsTorWallet = { network: "mainnet" };
+      if (file) globalThis.zigsFileSetup = {};
+      (await import("/app-loop.js")).draw();
+    }, file);
+    check((await page.locator(".welcome-summary").textContent()).includes(expected),
+      "320 light: " + expected + " capability copy remains visible");
+    const recover = await page.getByRole("button", { name: "Recover access", exact: true }).boundingBox();
+    check(recover.y + recover.height <= 568, "320 light: longer capability copy gives Recovery room");
+  }
 }
 
 async function negativeControls(page) {
@@ -92,7 +123,7 @@ async function negativeControls(page) {
   const remove = index => page.evaluate(index => {
     [...document.styleSheets].find(s => s.href?.endsWith('/setup-refinement.css')).deleteRule(index);
   }, index);
-  const ink = await add('.welcome-intro h1{color:#10151d!important}');
+  const ink = await add('.welcome-intro h1{color:white!important}');
   check((await welcomeContrast(page)).some((r) => !r.pass), 'negative control rejects unreadable ink');
   await remove(ink);
   const hidden = await add('.home-hero-art,.home-hero-portrait{opacity:0!important}');

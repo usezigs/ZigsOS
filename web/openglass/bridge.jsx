@@ -125,7 +125,7 @@ const surfaces = [
   ".security-overview", ".security-signer", ".security-access-entry", ".messages-layout",
   ".security-access-list", ".approval-empty", ".shared-control", ".approval-verify", ".transaction-receipt", ".sol-review",
   ".stage-panel", ".guide-step", ".network-privacy-mode", ".home-wallet-note",
-  ".approval-visualization", ".home-hero",
+  ".approval-visualization", ".welcome-returning .home-hero",
   ".swap-execution", ".swap-execution-option", ".swap-payer",
   ".swap-history", ".swap-history-row", ".swap-privacy-explainer", ".privacy-film",
   ".browser-status > summary", ".side.menu-open #side-nav",

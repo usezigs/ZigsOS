@@ -89,8 +89,13 @@
   #panel-settings .preferences-heading :is(h1,h2) { font:var(--font-page); }
 }
 @media(max-width:374px) {
-  .preference-row:has(.preference-control) { flex-wrap:wrap; }
-  .preference-row:has(.preference-control)>.preference-label { flex-basis:100%; }
+  .preference-row:has(>.preference-control) {
+    display:grid; grid-template-columns:minmax(0,1fr); gap:10px; align-items:start;
+  }
+  .preference-row:has(>.preference-symbol):has(>.preference-control) {
+    grid-template-columns:24px minmax(0,1fr); column-gap:10px;
+  }
+  .preference-row:has(>.preference-symbol)>.preference-control { grid-column:2; }
   .preference-control { max-width:100%; width:100%; justify-content:flex-start; }
   .preference-notifications { flex-direction:row; align-items:center; justify-content:flex-start; }
   .preference-notifications>.preference-state { text-align:start; }

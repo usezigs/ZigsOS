@@ -177,8 +177,10 @@
   .security-details-link { grid-column:2; padding-top:2px; justify-content:space-between; }
   .security-signer-body { padding:18px 16px; }
   .security-signer-facts { grid-template-columns:1fr; gap:14px; }
-  .security-file-actions { margin-left:40px; width:100%; }
-  .security-file-actions .btn { min-height:48px; flex:1; }
+  .security-file-actions { flex:1 0 100%; min-width:0; }
+  .security-file-actions .btn {
+    min-height:48px; flex:1 1 auto; min-width:0; max-width:100%; white-space:normal;
+  }
   .security-access-entry>summary { padding:18px 16px; gap:12px; }
   .security-access-body { padding:0 16px 20px; }
   .security-optional { max-width:8rem; text-align:right; }

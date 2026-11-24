@@ -108,9 +108,17 @@
   text-align:left;
   white-space:normal;
 }
-.receipt-outcome [data-outcome-kind=included] {
+.approval-review .receipt-outcome .pay-status[data-outcome-kind=included] {
   background:color-mix(in srgb, var(--ok) 7%, var(--panel));
 }
+.approval-review .receipt-outcome .outcome-seal--included {
+  color:var(--ok);
+  border:1px solid var(--line-2);
+  border-radius:12px;
+  background:var(--raised);
+}
+.approval-review .receipt-outcome .outcome-seal--included::before,
+.approval-review .receipt-outcome .outcome-seal--included::after { display:none; }
 .receipt-outcome .outcome-seal.motion-complete-enter {
   animation:none;
 }
@@ -120,5 +128,8 @@
 }
 @media(forced-colors:active) {
   .drawer[data-payment-view=record] :is(.drawer-head,.transaction-receipt .approval-handoff-ledger),
-  .receipt-outcome [data-outcome-kind=included] { background:Canvas; color:CanvasText; border-color:CanvasText; }
+  .approval-review .receipt-outcome .pay-status[data-outcome-kind=included],
+  .approval-review .receipt-outcome .outcome-seal--included {
+    background:Canvas; color:CanvasText; border-color:CanvasText;
+  }
 }

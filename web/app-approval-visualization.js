@@ -39,7 +39,7 @@ function approvalQuorum(confirmed, required, known) {
   const ratio = known && Number.isInteger(required) && required > 0
     ? Math.min(1, confirmed / required) : 0;
   return el("span", { class: "approval-quorum", "aria-hidden": "true" },
-    svg("svg", { viewBox: "0 0 80 80", focusable: "false" },
+    svg("svg", { class: "approval-quorum-ring", viewBox: "0 0 80 80", focusable: "false" },
       svg("circle", { class: "approval-quorum-track", cx: "40", cy: "40", r: "34", fill: "none" }),
       svg("circle", { class: "approval-quorum-value", cx: "40", cy: "40", r: "34", fill: "none",
         pathLength: "100", visibility: ratio > 0 ? "visible" : "hidden",

@@ -39,7 +39,7 @@ export function portfolioChartDom(ranges) {
   const gradient = chartSvg("linearGradient", { id: id + "-fill", x1: "0", y1: "0",
     x2: "0", y2: "1" });
   gradient.append(chartSvg("stop", { offset: "0", "stop-color": "currentColor",
-    "stop-opacity": ".13" }), chartSvg("stop", { offset: "1", "stop-color": "currentColor",
+    "stop-opacity": ".17" }), chartSvg("stop", { offset: "1", "stop-color": "currentColor",
     "stop-opacity": "0" }));
   defs.append(gradient);
   const area = chartSvg("path", { class: "portfolio-chart-area", fill: `url(#${id}-fill)` });
@@ -112,8 +112,13 @@ export function portfolioChartDom(ranges) {
   methodBody.append(coverageDetails, explanation, attribution);
   positionOverviewPopover(summary, methodBody);
   details.append(summary, methodBody);
-  root.append(heading, value, status, fundingNote, plot, controls, storage,
-    details, help, spoken);
+  const face = chartNode("div", "overview-vault-face");
+  const summaryContent = chartNode("div", "portfolio-chart-summary");
+  const engraving = chartNode("div", "overview-vault-engraving");
+  engraving.setAttribute("aria-hidden", "true");
+  summaryContent.append(heading, value, status, fundingNote);
+  face.append(summaryContent, engraving);
+  root.append(face, plot, controls, storage, details, help, spoken);
   return { root, value, changeValue, changeLabel, date, plot, svg, line, area, marker, halo,
     crosshair, end, dots, empty, retry, firstDate, lastDate,
     controls, indicator, buttons, coverageDetails, fundingNote, storage, spoken, title, attribution };

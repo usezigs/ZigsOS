@@ -19,7 +19,7 @@ export function freeWalletCounter() {
   return el("section", { class: "wallet-plan-counter", "data-key": "free-wallet-counter", "aria-label": "Free Individual wallet availability" },
     el("div", { class: "wallet-plan-counter-line" }, el("p", {}, value.available ? value.text : "Free wallet availability"),
       el("button", { class: "btn ghost sm", type: "button", disabled: planState.campaignLoading,
-        "aria-label": "Refresh free wallet availability", onclick: () => refreshPlanCampaign(true) }, sidebarIcon("restore"))),
+        "aria-label": "Refresh free wallet availability", onclick: () => refreshPlanCampaign(true) }, sidebarIcon("refresh"))),
     value.available ? el("progress", { max: 10000, value: value.claimed,
       "aria-label": value.text }) : null,
     el("p", { class: "small muted" }, planState.campaignError || (value.available
@@ -39,6 +39,7 @@ export function walletTypeChoices() {
     const price = business ? "1 SOL monthly" : individualPriceLabel(commercialPrice(kind, planState.campaign));
     return el("label", { class: "wallet-plan-choice" + (kind === selected ? " selected" : "") },
       el("input", { type: "radio", name: "wallet-plan", value: kind, checked: kind === selected,
+        "data-key": "wallet-plan-" + kind,
         onchange: () => {
           if (ui.walletPlanKind !== kind) planState.invoice = null;
           ui.walletPlanKind = kind; ui.createError = null; render();
@@ -251,7 +252,7 @@ function refreshSubscriptionAction(invoice) {
     invoice.checking ? "Refreshing subscription…" : "Refresh subscription status");
 }
 
-export function planInvoiceReview(invoice = planState.invoice) {
+export function planInvoiceReview(invoice = planState.invoice, { checkout = false } = {}) {
   if (!invoice) return null;
   const paid = invoice.status === "paid", business = invoice.kind === "pro";
   const reviewInvoice = invoice === planCheckoutInvoice();
@@ -266,7 +267,7 @@ export function planInvoiceReview(invoice = planState.invoice) {
         el("p", { class: "small muted" }, business ? "Monthly per business" : "One time per wallet")),
       el("p", { class: "plan-payment-status" + (paid ? " is-confirmed" : ""), role: "status" },
         icon(paid ? "check" : "activity"), paid ? "Payment confirmed" : "Awaiting confirmation")),
-    el("p", { class: "small muted" }, "Private SOL payment · " + scope),
+    el("p", { class: "small muted plan-payment-network" }, "Private SOL payment · " + scope),
     expired ? el("p", { class: "small muted" }, "This payment window has closed. If you already paid, check your receipt below.")
       : !paid && invoice.receiver ? el("details", { class: "plan-disclosure plan-destination-details", "data-link": "",
         ontoggle: ({ currentTarget }) => {
@@ -281,8 +282,10 @@ export function planInvoiceReview(invoice = planState.invoice) {
         el("div", { class: "plan-payment-destination" }, el("p", { class: "hex" }, invoice.receiver),
           copyBtn(invoice.receiver, "Copy destination"))) : null,
     paid ? null : el("div", { class: "plan-receipt-check" },
+      checkout ? el("h3", { class: "plan-receipt-heading" }, "Already sent the payment?") : null,
       el("label", { class: "field" }, el("span", {}, "Private receipt reference"),
         el("input", { class: "input", value: invoice.receiptHint || "", maxlength: "2048", autocomplete: "off",
+          "data-key": checkout ? "plan-checkout-receipt" : null,
           oninput: (event) => { invoice.receiptHint = event.target.value; },
           onkeydown: (event) => { if (event.key === "Enter" && !event.isComposing) {
             event.preventDefault(); event.target.closest(".plan-receipt-check").querySelector("button").click();

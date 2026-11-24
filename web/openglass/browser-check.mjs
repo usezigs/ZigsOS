@@ -316,9 +316,10 @@ try {
   await bootPage.goto(origin);
   await openBrowserWallet(bootPage);
   await bootPage.locator("#welcome-title").waitFor();
-  assert.match(await bootPage.locator("#welcome-title").innerText(), /Your assets\s*Secured together/);
+  assert.match(await bootPage.locator("#welcome-title").innerText(), /Your money\.\s*Your rules\./);
   await bootPage.waitForFunction(() => document.getElementById("engine-dot").classList.contains("ok"));
-  await checkWelcomeHero(bootPage, "welcome-new");
+  assert.equal(await bootPage.locator(".welcome-new .home-hero > .openglass-backdrop-slot").count(), 0,
+    "Signed-out Welcome uses its own opaque surface");
   // The decorative layer must not stop the actual welcome entry controls working.
   await bootPage.getByRole("button", { name: "Join a wallet", exact: true }).click();
   await bootPage.getByRole("textbox", { name: "Invite link", exact: true }).fill("Synthetic invitation draft");
@@ -326,28 +327,22 @@ try {
   await bootPage.getByRole("button", { name: "Join a wallet", exact: true }).click();
   await bootPage.setViewportSize({ width: 1440, height: 1000 });
   await bootPage.emulateMedia({ reducedMotion: "no-preference" });
-  const heroRim = bootPage.locator(".home-hero > .openglass-backdrop-slot .openglass-edge-shine");
-  await bootPage.locator(".home-hero").hover();
+  const portrait = bootPage.locator(".welcome-new .welcome-brand");
+  await portrait.hover({ force: true }); // Decorative art deliberately lets pointer events pass through.
   await settleOverview(bootPage);
-  const rimStyle = await heroRim.evaluate(node => {
-    const style = getComputedStyle(node);
-    return { animation: style.animationName, finish: style.backgroundImage };
-  });
-  assert.equal(rimStyle.animation, "none", "Welcome rim does not animate on hover");
-  assert.match(rimStyle.finish, /^conic-gradient\(from 35deg/, "The original artwork keeps a fixed rim");
+  assert.equal(await portrait.evaluate(node => getComputedStyle(node).animationName), "none",
+    "Welcome material remains still when hovered");
   await bootPage.emulateMedia({ reducedMotion: "reduce" });
-  assert.equal(await heroRim.evaluate(node => window.getComputedStyle(node).animationName), "none", "Welcome rim remains still with reduced motion");
   const cdp = await boot.newCDPSession(bootPage);
   await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "reduce" }] });
-  const heroMaterial = bootPage.locator(".home-hero > .openglass-backdrop-slot > [data-ogui-glass]");
-  assert.equal(await heroMaterial.evaluate(node => window.getComputedStyle(node).backdropFilter), "none");
-  assert.equal(await heroMaterial.evaluate(node => window.getComputedStyle(node).backgroundColor), "rgb(8, 8, 8)");
+  const hero = bootPage.locator(".welcome-new .home-hero");
+  assert.equal(await hero.evaluate(node => getComputedStyle(node).backdropFilter), "none");
   assert.equal(await bootPage.locator(".side").evaluate(node => window.getComputedStyle(node).backdropFilter), "none",
     "Sidebar respects reduced transparency");
   await cdp.send("Emulation.setEmulatedMedia", { features: [] });
   await bootPage.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
-  assert.equal(await heroMaterial.evaluate(node => window.getComputedStyle(node).backdropFilter), "none");
-  assert.equal(await heroRim.evaluate(node => window.getComputedStyle(node).display), "none");
+  assert.equal(await portrait.evaluate(node => getComputedStyle(node).display), "none",
+    "Forced colors suppresses the decorative portrait");
   await bootPage.emulateMedia({ forcedColors: "none", reducedMotion: "reduce" });
   await bootPage.getByRole("button", { name: "Create wallet", exact: true }).click();
   await bootPage.getByRole("dialog").waitFor();
@@ -356,7 +351,8 @@ try {
   assert.deepEqual(bootErrors, [], "real app boots without JavaScript errors");
   assert.deepEqual(await bootPage.evaluate(() => globalThis.__policyViolations), [], "no CSP violations");
   writeFileSync(`${out}/welcome-hero-report.json`, JSON.stringify({ passed: true, layouts: heroLayouts,
-    checks: ["visible material above artwork", "crisp copy above material", "shallow refraction", "readable secondary actions",
+    checks: ["returning wallet material above artwork", "crisp copy above material", "shallow refraction", "readable secondary actions",
+      "opaque signed-out Welcome", "still material", "forced-colors artwork fallback",
       "responsive fit", "working Join/Create controls", "hover reflections", "reduced motion", "reduced transparency", "forced colors", "strict CSP"],
     runtimeErrors: [...errors, ...bootErrors] }, null, 2));
   await boot.close();

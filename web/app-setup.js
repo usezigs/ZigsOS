@@ -142,6 +142,7 @@ function setupDeviceStatus(f, phase = "connect", joining = false) {
   const open = known ? seatIds().find((i) => !state.seats[i]) : undefined;
   const sharedBrowser = mine.length > 1;
   const confirmed = confirmedBy(safetyNo()), complete = f.protocolReady && !f.blocked;
+  const connect = phase === "connect";
   const waiting = f.blocked || complete ? [] : seatIds().filter((i) => phase === "verify"
     ? !confirmed.includes(i) : phase === "prepare" ? seatStage(i) < 5 : !state.seats[i]);
   const roleName = (i) => shared ? "Participant " + i : "Device " + i;
@@ -163,15 +164,20 @@ function setupDeviceStatus(f, phase = "connect", joining = false) {
       const status = !known ? state.seatReadIssue ? seated ? "Last read" : "Status unverified"
         : "Reading device details…"
         : !seated ? target ? "This device · Not joined" : "Waiting to join"
-        : phase === "verify" ? confirmed.includes(i) ? "Safety check complete" : "Awaiting code comparison"
+        : phase === "verify" ? confirmed.includes(i) ? "Matching number reported" : "Awaiting code comparison"
           : complete ? "Wallet checked" : stage === 5 ? "Zcash address checked"
             : stage >= 3 ? "Preparing wallet" : "Joined";
+      const checked = known && seated && !f.blocked && (connect
+        || (phase === "verify" ? confirmed.includes(i) : complete || stage === 5));
       return el("li", { class: "setup-device-row" + (here || target ? " active-device" : "")
         + (pending ? " setup-device-pending" : ""),
       "data-device-seat": String(i), "data-device-role": i === 1 ? "initiator" : "joiner",
-      "data-motion-watch": "setup-device:" + i, "data-motion-value": known ? seated ? "on" : "off" : "unknown" },
-      el("span", { class: "setup-device-mark", "data-motion-mark": "", "aria-hidden": "true" },
-        known && seated ? milestoneMark("setup") : icon(shared ? "people" : here ? "browser" : "devices")),
+      "data-setup-device-checked": checked ? "" : null,
+      "data-motion-watch": connect ? "setup-device:" + i : null,
+      "data-motion-value": connect ? known ? seated ? "on" : "off" : "unknown" : null },
+      el("span", { class: "setup-device-mark", "data-motion-mark": connect ? "" : null, "aria-hidden": "true" },
+        checked ? connect ? milestoneMark("setup") : icon("check")
+          : icon(shared ? "people" : here ? "browser" : "devices")),
       el("div", {}, el("strong", {}, rowName(i, here)),
         el("span", { class: "small muted setup-device-label" + (state.seats[i]?.name ? "" : " setup-device-label-generic"),
           title: state.seats[i]?.name || null }, state.seats[i]?.name
@@ -248,9 +254,9 @@ export function guidedSetupView(notices = []) {
       newWalletButton()) : null,
     saveFailedCard(),
     sharedStatus ? el("div", { class: "setup-live-layout" },
+      el("div", { class: "setup-live-actions" }, body),
       el("aside", { class: "setup-continuity", "aria-label": "Setup device progress" },
-        setupDeviceStatus(f, phase, phase === "connect" && !localSeats().length)),
-      el("div", { class: "setup-live-actions" }, body)) : body,
+        setupDeviceStatus(f, phase, phase === "connect" && !localSeats().length))) : body,
     f.complete && f.review === null ? null
       : el("p", { class: "small faint guided-footnote" }, "Device names help recognition. Compare the actual safety number to verify the devices."));
 }
@@ -662,24 +668,26 @@ function setupNextSteps(f) {
       el("p", { class: "small muted" }, rule),
       el("p", { class: "small muted setup-replacement-note" },
         "Changing signing devices later creates a replacement wallet. Moving Zcash needs approvals from the wallet that holds it. SOL and USDC require separate review.")),
-    privateSol ? el("div", { class: "setup-destination" },
-      el("div", { class: "setup-receive-assets", id: "setup-receive-network" },
-        el("h3", {}, "Private SOL · " + privateSol.network),
-        destination ? el("h3", {}, "Shielded ZEC · " + destination.network) : null),
-      el("p", { class: "small muted" }, destination
-        ? "Choose either asset for your first deposit."
-        : "Choose where you’re sending from to get the right receiving instructions."))
-      : destination ? setupReceiveAddress(destination)
-      : el("p", { class: "small muted", id: "setup-receive-unavailable" }, state.g.movedTo
-        ? "This wallet has been replaced. Use the replacement wallet’s checked Zcash address."
-        : "Receiving is available after this device verifies the wallet’s current address."),
-    el("div", { class: "row-actions" },
-      el("button", { class: "btn primary", type: "button", disabled: !receiving,
-        "aria-describedby": !receiving ? "setup-receive-unavailable" : privateSol ? "setup-receive-network" : null,
-        "data-key": "setup-add-assets", onclick: open("receive") }, icon("receive"), "Receive"),
-      el("button", { class: "btn", type: "button", disabled: !f.protocolReady,
-        "data-key": "setup-security", onclick: open("recovery") }, icon("security"), "Security & access"),
-      overviewAfterSetup(f, receiving)));
+    el("section", { class: "setup-funding-handoff", "aria-labelledby": "setup-funding-title" },
+      el("h3", { id: "setup-funding-title" }, "First deposit"),
+      privateSol ? el("div", { class: "setup-destination" },
+        el("div", { class: "setup-receive-assets", id: "setup-receive-network" },
+          el("h3", {}, "Private SOL · " + privateSol.network),
+          destination ? el("h3", {}, "Shielded ZEC · " + destination.network) : null),
+        el("p", { class: "small muted" }, destination
+          ? "Choose either asset for your first deposit."
+          : "Choose where you’re sending from to get the right receiving instructions."))
+        : destination ? setupReceiveAddress(destination)
+        : el("p", { class: "small muted", id: "setup-receive-unavailable" }, state.g.movedTo
+          ? "This wallet has been replaced. Use the replacement wallet’s checked Zcash address."
+          : "Receiving is available after this device verifies the wallet’s current address."),
+      el("div", { class: "row-actions" },
+        el("button", { class: "btn primary", type: "button", disabled: !receiving,
+          "aria-describedby": !receiving ? "setup-receive-unavailable" : privateSol ? "setup-receive-network" : null,
+          "data-key": "setup-add-assets", onclick: open("receive") }, icon("receive"), "Receive"),
+        el("button", { class: "btn", type: "button", disabled: !f.protocolReady,
+          "data-key": "setup-security", onclick: open("recovery") }, icon("security"), "Security & access"),
+        overviewAfterSetup(f, receiving))));
 }
 
 function reportIssueCard(f) {
@@ -768,7 +776,7 @@ function safetyCard(compact = false) {
   const seated = mySeatSecrets(state.gid).length > 0;
   return el("section", { class: "card card-pad hero-card setup-verification-document" },
     el("div", { class: "card-head" }, el("h2", {}, "Check that your devices match"),
-      el("span", { class: "badge " + (yes === n ? "ok" : "warn") }, yes + " of " + n + " confirmed")),
+      el("span", { class: "badge " + (yes === n ? "ok" : "plain") }, yes + " of " + n + " confirmed")),
     compact ? null : securityExplanation("verify"),
     el("div", { class: "setup-safety-instruction" },
       compact ? onboardingCue(el, "safety-number", "laptop", "phone", "swap") : null,
@@ -776,8 +784,10 @@ function safetyCard(compact = false) {
         + "If someone else holds a device, compare with them on a call or in person. "
         + "Continue only if all numbers match.")),
     compact ? null : walletDiagram("verify", { number: no, devices: seatIds().map(seatLabel) }),
-    el("div", { class: "safety", "aria-label": "30-digit verification code" },
-      no.split(" ").map((digits, i) => el("span", { class: "safety-group" }, digits + (i < 5 ? " " : "")))),
+    el("div", { class: "setup-safety-number" },
+      compact ? el("p", { class: "small muted", "aria-hidden": "true" }, "30-digit safety number") : null,
+      el("div", { class: "safety", role: "group", "aria-label": "30-digit verification code" },
+        no.split(" ").map((digits, i) => el("span", { class: "safety-group" }, digits + (i < 5 ? " " : ""))))),
     ...(compact ? [el("details", { class: "safety-details" },
       el("summary", {}, "About the verification code"), ...safetyHelp(no, seated))] : safetyHelp(no, seated)),
     clash.length ? el("div", { class: "callout bad", role: "alert" }, "Device " + clash.join(", ")
@@ -933,9 +943,12 @@ function joinCard(seat, compact = false, reviewed = false) {
     ...mainnetConsent(),
     ...privateConsent(),
     nameField("seat-name"),
-    deviceProtection("join:" + state.gid,
-      () => { focusAfter("join-device-" + seat, true); render(); }),
-    compact ? null : el("p", { class: "small muted" }, "A passkey unlocks the encrypted wallet data in this browser. It is not another device and cannot restore a missing share. Recovery uses this device’s backup file and passphrase."),
+    el("div", { class: "setup-join-protection" },
+      compact ? el("h3", {}, "Browser protection") : null,
+      compact ? el("p", { class: "small muted" }, "A passkey protects the signing access stored in this browser. Keep this device’s backup file and passphrase for recovery.") : null,
+      deviceProtection("join:" + state.gid,
+        () => { focusAfter("join-device-" + seat, true); render(); }),
+      compact ? null : el("p", { class: "small muted" }, "A passkey unlocks the encrypted wallet data in this browser. It is not another device and cannot restore a missing share. Recovery uses this device’s backup file and passphrase.")),
     el("div", { style: "display:grid;gap:6px;justify-items:start" }, take, off.note,
       reviewed ? el("button", { class: "btn ghost", type: "button", onclick: () => {
         delete ui.join.preview; focusAfter("setup-invitation-title", true); render();

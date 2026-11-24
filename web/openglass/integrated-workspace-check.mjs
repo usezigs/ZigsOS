@@ -194,8 +194,18 @@ try {
   await page.screenshot({ path: resolve(output, "business-invitation-ready.png"), fullPage: true });
 
   await select("payouts");
-  await page.getByRole("button", { name: "Open details", exact: true }).click();
+  const openPayout = page.getByRole("button", { name: "Open details", exact: true });
   const payout = page.locator(".business-payout-detail");
+  const payoutTitle = payout.locator('[data-key="business-payout-detail-title"]');
+  await openPayout.press("Enter");
+  await payoutTitle.waitFor();
+  check(await payoutTitle.evaluate(title => title === document.activeElement),
+    "Keyboard entry focuses the selected batch title");
+  await page.getByRole("button", { name: "Back to batches", exact: true }).press("Enter");
+  await openPayout.waitFor();
+  check(await openPayout.evaluate(button => button === document.activeElement),
+    "Back restores focus to the same payout batch");
+  await openPayout.press("Enter");
   const recipients = payout.getByRole("region", { name: "Payout recipients" });
   const signingRow = recipients.locator(".business-record").filter({ hasText: "Example supplier" });
   const unsupportedRow = recipients.locator(".business-record").filter({ hasText: "Example public payout" });
