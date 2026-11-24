@@ -307,6 +307,12 @@ try {
       await home(page).locator(".portfolio-chart").waitFor();
       await home(page).locator(".portfolio-funding-note").waitFor({ state: "visible" });
       assert.equal(await home(page).locator(".portfolio-chart-value").innerText(), "$0.00");
+      assert.ok(await home(page).locator(".portfolio-chart-plot").isVisible());
+      assert.equal(await home(page).locator(".portfolio-chart-unit").count(), 0);
+      assert.equal(await home(page).getByRole("button", { name: "About this chart" }).count(), 0);
+      const zec = page.locator('[aria-labelledby="asset-zec"]');
+      assert.equal(await zec.getByText("Shielded in Ironwood", { exact: true }).count(), 1);
+      assert.equal(await zec.locator('[data-icon="ironwood"][aria-hidden="true"]').count(), 1);
       assert.equal(await home(page).getByRole("slider", { name: "Explore portfolio history" }).count(), 0);
       assert.equal(await page.getByText("Your wallet is open", { exact: true }).count(), 0);
       assert.equal(await page.getByRole("heading", { name: "Wallet balances", exact: true }).count(), 0);

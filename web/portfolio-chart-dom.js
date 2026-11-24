@@ -1,5 +1,4 @@
 // @ts-check
-import { positionOverviewPopover } from "./overview-popover.js";
 let chartIds = 0;
 /** @param {string} tag @param {string} className @param {string} [text] */
 export function chartNode(tag, className, text = "") {
@@ -21,8 +20,7 @@ export function portfolioChartDom(ranges) {
   root.setAttribute("aria-label", "Portfolio value history");
   const heading = chartNode("div", "portfolio-chart-heading");
   const title = chartNode("h2", "portfolio-chart-title", "Total portfolio value");
-  const unit = chartNode("span", "portfolio-chart-unit", "USD");
-  heading.append(title, unit);
+  heading.append(title);
   const value = chartNode("p", "portfolio-chart-value", "—");
   const change = chartNode("p", "portfolio-chart-change");
   const changeValue = chartNode("span", "portfolio-change-value");
@@ -32,7 +30,7 @@ export function portfolioChartDom(ranges) {
   const plot = chartNode("div", "portfolio-chart-plot");
   plot.setAttribute("role", "slider");
   plot.setAttribute("aria-label", "Explore portfolio history");
-  plot.setAttribute("aria-describedby", id + "-help");
+  plot.setAttribute("aria-describedby", id + "-help " + id + "-gaps");
   plot.setAttribute("aria-valuemin", "0");
   const svg = chartSvg("svg", { "aria-hidden": "true", focusable: "false" });
   const defs = chartSvg("defs");
@@ -67,6 +65,10 @@ export function portfolioChartDom(ranges) {
   const firstDate = chartNode("span", ""), lastDate = chartNode("span", "");
   endpoints.append(firstDate, lastDate);
   plot.append(svg, date, endpoints, empty);
+  const gaps = chartNode("p", "portfolio-chart-gaps",
+    "Recorded balances only. Gaps indicate periods without comparable data.");
+  gaps.id = id + "-gaps";
+  gaps.hidden = true;
   const controls = chartNode("div", "portfolio-chart-ranges");
   controls.setAttribute("role", "group"); controls.setAttribute("aria-label", "Chart time range");
   const indicator = chartNode("span", "portfolio-range-indicator");
@@ -78,18 +80,9 @@ export function portfolioChartDom(ranges) {
     button.dataset.range = range;
     controls.append(button); return button;
   });
-  const details = document.createElement("div");
-  details.className = "portfolio-chart-method";
-  const summary = document.createElement("button");
-  summary.type = "button"; summary.setAttribute("aria-label", "About this chart");
-  const infoIcon = chartSvg("svg", { viewBox: "0 0 24 24", width: "16", height: "16",
-    fill: "none", stroke: "currentColor", "stroke-width": "1.5", "aria-hidden": "true" });
-  infoIcon.append(chartSvg("circle", { cx: "12", cy: "12", r: "9" }),
-    chartSvg("path", { d: "M12 11v6M12 7v1" }));
-  summary.append(infoIcon);
-  const methodBody = chartNode("div", "overview-detail-popover portfolio-method-body");
-  methodBody.id = id + "-method";
-  summary.setAttribute("popovertarget", methodBody.id);
+  const details = chartNode("div", "sr-only");
+  details.id = id + "-method";
+  root.setAttribute("aria-describedby", details.id);
   const coverageDetails = chartNode("p", "");
   const explanation = chartNode("p", "", "Value is the sum of each observed asset balance × its "
     + "USD market price. Value changes include deposits, withdrawals and fees; they are not "
@@ -97,29 +90,24 @@ export function portfolioChartDom(ranges) {
     + "browser records the wallet and is saved encrypted on this device, up to 10,000 "
     + "observations. "
     + "Earlier holdings and offline activity cannot be reconstructed.");
-  const attribution = chartNode("a", "", "Data provided by CoinGecko");
-  attribution.setAttribute("href", "https://www.coingecko.com/en/api");
-  attribution.setAttribute("target", "_blank");
-  attribution.setAttribute("rel", "noopener noreferrer");
+  const attribution = chartNode("span", "", "Data provided by CoinGecko");
   const help = chartNode("p", "sr-only", "Use Left and Right arrows to explore observations. "
     + "Home and End select the first and last. Escape returns to the portfolio summary.");
   help.id = id + "-help";
   const storage = chartNode("p", "portfolio-chart-storage");
   const fundingNote = chartNode("p", "portfolio-funding-note",
-    "A history chart will appear as this browser records more balances.");
+    "History starts in this browser with your first complete balance observation.");
   const spoken = chartNode("span", "sr-only");
   spoken.setAttribute("role", "status"); spoken.setAttribute("aria-live", "polite");
-  methodBody.append(coverageDetails, explanation, attribution);
-  positionOverviewPopover(summary, methodBody);
-  details.append(summary, methodBody);
+  details.append(coverageDetails, explanation, attribution);
   const face = chartNode("div", "overview-vault-face");
   const summaryContent = chartNode("div", "portfolio-chart-summary");
   const engraving = chartNode("div", "overview-vault-engraving");
   engraving.setAttribute("aria-hidden", "true");
   summaryContent.append(heading, value, status, fundingNote);
   face.append(summaryContent, engraving);
-  root.append(face, plot, controls, storage, details, help, spoken);
+  root.append(face, plot, gaps, controls, storage, details, help, spoken);
   return { root, value, changeValue, changeLabel, date, plot, svg, line, area, marker, halo,
-    crosshair, end, dots, empty, retry, firstDate, lastDate,
-    controls, indicator, buttons, coverageDetails, fundingNote, storage, spoken, title, attribution };
+    crosshair, end, dots, empty, emptyTitle, emptyText, retry, firstDate, lastDate,
+    gaps, controls, indicator, buttons, coverageDetails, fundingNote, storage, spoken, title, attribution };
 }

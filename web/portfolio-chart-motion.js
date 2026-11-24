@@ -41,9 +41,14 @@ export class PortfolioChartMotion {
     dom.end.style.display = end ? "" : "none";
     dom.end.setAttribute("cx", String(end?.x ?? 0));
     dom.end.setAttribute("cy", String(end?.y ?? 0));
-    const isolated = target.vertices.filter((p, i, list) => (i === 0 || p.breakBefore)
-      && (!list[i + 1] || list[i + 1].breakBefore));
-    dom.dots.replaceChildren(...isolated.map((p) => chartSvg("circle", {
+    const hasGaps = target.vertices.some((p, i) => i > 0 && p.breakBefore);
+    const flat = target.vertices.length > 0
+      && target.vertices.every((p) => p.point.value === target.vertices[0].point.value);
+    dom.root.dataset.gaps = String(hasGaps);
+    dom.root.dataset.flat = String(flat);
+    const marked = target.vertices.filter((p, i, list) =>
+      (i === 0 || p.breakBefore || !list[i + 1] || list[i + 1].breakBefore));
+    dom.dots.replaceChildren(...marked.map((p) => chartSvg("circle", {
       cx: String(p.x), cy: String(p.y), r: "2.5", fill: "currentColor" })));
   }
   paintMarker() {

@@ -154,8 +154,10 @@ export function collectPortals() {
   // These controls already sit inside a shared material. Avoid layering a glass portal on each row.
   const controls = ["button:not(.wallet-picker-trigger,.wallet-picker-row,.wallet-picker-close,.utility-popover-close,.side-item[data-sidebar-nav],.wallet-context)",
     "summary.btn", ".swap-settings > summary", "a.btn", "a.swap-secondary"];
-  for (const control of document.querySelectorAll(controls.join(", ")))
+  for (const control of document.querySelectorAll(controls.join(", "))) {
+    if (control.closest(".portfolio-chart-ranges")) continue;
     addMaterial(control, true);
+  }
   return [...document.querySelectorAll("[data-openglass-slot]")]
     .map((slot) => entries.get(slot)).filter(Boolean)
     .map((entry) => ({ id: entry.id, portal: createPortal(<Island entry={entry} />, entry.slot, entry.id) }));

@@ -161,7 +161,8 @@ class PortfolioChart {
     dom.svg.setAttribute("height", String(this.height));
     dom.crosshair.setAttribute("y2", String(this.height - 4));
     const dates = portfolioEndpointContent(props, this.motion.target);
-    dom.firstDate.textContent = dates.first; dom.lastDate.textContent = dates.last;
+    dom.firstDate.textContent = dates.first ? "Recorded " + dates.first : "";
+    dom.lastDate.textContent = dates.last;
     dom.plot.setAttribute("aria-valuemax", String(Math.max(0, points.length - 1)));
   }
   paintState() {
@@ -169,14 +170,24 @@ class PortfolioChart {
     const content = portfolioStateContent(props, count);
     const hasHistory = props.observations.length >= 2;
     dom.root.dataset.history = count > 1 ? "ready" : count ? "single" : "empty";
+    const vertices = this.motion.target.vertices;
+    dom.gaps.hidden = !vertices.some((vertex, index) => index > 0 && vertex.breakBefore);
+    const flat = vertices.length > 1 && vertices.every(vertex => vertex.point.value === vertices[0].point.value);
+    dom.gaps.textContent = flat
+      ? "All recorded values are " + portfolioMoney(vertices[0].point.value)
+        + ". Gaps indicate periods without comparable data."
+      : "Recorded balances only. Gaps indicate periods without comparable data.";
     dom.root.dataset.loading = String(content.loading);
     dom.root.dataset.failed = String(props.failed);
     const verifiedZero = !props.current.missing.length && props.current.value === 0;
     const firstDeposit = verifiedZero && !hasHistory && !props.failed && !content.loading;
     dom.root.dataset.funding = firstDeposit ? "first-deposit" : "";
     dom.fundingNote.hidden = !firstDeposit;
-    dom.controls.hidden = !hasHistory;
-    dom.plot.hidden = firstDeposit || (!count && !content.emptyRange);
+    dom.fundingNote.textContent = count
+      ? "First balance recorded. History builds as balances update."
+      : "History starts once this browser records a complete balance.";
+    dom.controls.hidden = !props.observations.length;
+    dom.plot.hidden = false;
     const canExplore = hasHistory && count > 0;
     dom.plot.setAttribute("aria-disabled", String(!canExplore));
     if (!canExplore) {
@@ -186,7 +197,13 @@ class PortfolioChart {
       dom.plot.setAttribute("role", "slider");
       dom.plot.tabIndex = 0;
     }
-    dom.empty.hidden = !content.emptyRange;
+    dom.empty.hidden = count > 0;
+    dom.emptyTitle.textContent = content.emptyRange ? "No observations in this range"
+      : content.loading ? "Checking balances" : props.current.missing.length
+        ? "Waiting for complete balances" : "Starting your history";
+    dom.emptyText.textContent = content.emptyRange ? "Choose a longer range to explore your recorded balances."
+      : content.loading || props.current.missing.length ? "The chart will appear when the data is available."
+        : "Your first recorded balance will appear here.";
     dom.retry.hidden = !props.failed || props.priceError === "not_configured" || verifiedZero;
     dom.root.dataset.priceError = props.priceError || "";
     dom.coverageDetails.textContent = content.details;
@@ -201,8 +218,6 @@ class PortfolioChart {
     this.dom.attribution.hidden = !props.priceSource;
     this.dom.attribution.textContent = props.priceSource === "kraken"
       ? "USD quotes from Kraken · bid/ask midpoint at retrieval" : "Data provided by CoinGecko";
-    this.dom.attribution.href = props.priceSource === "kraken"
-      ? "https://www.kraken.com/features/api" : "https://www.coingecko.com/en/api";
     if (this.selected >= 0 && props.range === this.props.range) {
       this.pendingProps = props; return;
     }

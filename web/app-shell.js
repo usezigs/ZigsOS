@@ -89,6 +89,7 @@ export function renderSide() {
     ["overview", "Overview"],
     ["approvals", "Approvals", countBadge(pending, "known requests to approve", "attn")],
     ["activity", "Activity"],
+    ["feature-personal-cards", "Cards"],
     ["send", "Send"], ["swap", "Swap"],
     ["manual-batch", "Manual batch"], ["requests", "Requests"], ["recipients", "Address book"],
     ["chats", "Messages", newBadge(state.groups.reduce((n, g) => n + unreadIn(g.id), 0)
@@ -160,6 +161,7 @@ function lockPage(on) {
 const SECTION_ICONS = {
   "manual-batch": "activity", requests: "wallet", "recovery-files": "restore",
   overview: "home", send: "send", approvals: "approvals", activity: "activity", messages: "chat",
+  "feature-personal-cards": "cards",
   members: "devices", recovery: "security",
   settings: "settings", solana: "sol", recipients: "addressBook", swap: "swap", chats: "chat",
 };

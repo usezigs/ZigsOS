@@ -23,7 +23,7 @@ page.on("pageerror", (error) => errors.push(error.stack));
 const shot = (name) => page.screenshot({ path: resolve(out, name + ".png") });
 const nav = () => page.locator("#side-nav");
 const walletRoutes = ["overview", "send", "manual-batch", "requests", "swap", "approvals",
-  "activity", "recipients", "chats", "recovery", "recovery-files", "settings"];
+  "activity", "feature-personal-cards", "recipients", "chats", "recovery", "recovery-files", "settings"];
 
 async function matrix() {
   for (const width of [1440, 1024, 390, 320]) for (const theme of ["dark", "light"]) {
@@ -248,6 +248,55 @@ async function keyboardAndMobile() {
   }
 }
 
+async function personalCardsNavigation() {
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate(async () => {
+      const { ui } = await import("/app-state.js");
+      ui.tab = "overview"; ui.menu = false;
+      (await import("/app-loop.js")).draw();
+    });
+    await settleOverview(page);
+    await page.waitForTimeout(150);
+    if (width < 761 && !await nav().isVisible()) await page.locator("#wallet-menu").click();
+    const wallet = nav().locator('details[aria-label="Wallet"]');
+    if (await wallet.getAttribute("open") === null) await wallet.locator("summary").click();
+    const entry = nav().locator("#tab-feature-personal-cards");
+    if (width < 761) await entry.click();
+    else { await entry.focus(); await entry.press("Enter"); }
+    const panel = page.locator("#panel-feature-personal-cards");
+    await panel.waitFor();
+    await page.waitForFunction(() => document.activeElement?.id === "panel-feature-personal-cards");
+    check(await panel.evaluate(node => node === document.activeElement),
+      width + "px Cards navigation focuses its page");
+    check(await page.title() === "Cards · Zigs"
+      && await nav().locator("#tab-feature-personal-cards").getAttribute("aria-current") === "page",
+    width + "px Cards has the correct title and selected navigation");
+    check(await panel.getByRole("heading", { name: "Cards are not available yet" }).isVisible()
+      && (await panel.innerText()).includes("Card account setup, funding and card issuance are not available")
+      && await panel.locator("button").count() === 0,
+    width + "px Cards accurately discloses availability without transaction controls");
+    if (width < 761) check(!await nav().isVisible(), "Cards navigation closes the phone menu");
+  }
+  await page.evaluate(async () => {
+    const shell = await import("/app-shell.js");
+    const privateSession = globalThis.zigsPrivateSession;
+    const torWallet = globalThis.zigsTorWallet;
+    globalThis.zigsPrivateSession = { solana: false };
+    shell.renderSide();
+    globalThis.__cardsPrivateVisible = !!document.querySelector("#tab-feature-personal-cards");
+    globalThis.zigsPrivateSession = null;
+    globalThis.zigsTorWallet = { network: "mainnet" };
+    shell.renderSide();
+    globalThis.__cardsSetupVisible = !!document.querySelector("#tab-feature-personal-cards");
+    globalThis.zigsPrivateSession = privateSession;
+    globalThis.zigsTorWallet = torWallet;
+    shell.renderSide();
+  });
+  check(await page.evaluate(() => !globalThis.__cardsPrivateVisible && !globalThis.__cardsSetupVisible),
+    "Cards remains excluded from private session and restricted setup navigation");
+}
+
 async function walletSelectionFocus() {
   const menu = page.locator("#wallet-menu");
   const wallet = (name) => nav().locator("button.wallet-context").filter({ hasText: name });
@@ -324,7 +373,7 @@ try {
        "sidebar-detail-before.png") });
     console.log("Sidebar baseline saved: " + out);
   } else {
-    await matrix(); await motion(); await keyboardAndMobile(); await walletSelectionFocus();
+    await matrix(); await motion(); await keyboardAndMobile(); await personalCardsNavigation(); await walletSelectionFocus();
     check(errors.length === 0, "No browser runtime errors");
     writeFileSync(resolve(out, "validation.json"), JSON.stringify({ checks, errors }, null, 2));
     console.log(`${checks.length} sidebar checks passed. Screenshots: ${out}`);

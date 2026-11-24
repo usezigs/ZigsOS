@@ -31,7 +31,7 @@
 .portfolio-chart[data-scrubbing=true] .portfolio-chart-date { opacity:1; }
 .portfolio-chart-plot { position:relative; height:96px; width:100%; color:var(--chart-color);
   touch-action:pan-y pinch-zoom; user-select:none; -webkit-user-select:none; cursor:crosshair;
-  border-radius:8px; background:var(--sunk); box-shadow:inset 0 0 0 1px var(--line); }
+  border-radius:0; background:transparent; box-shadow:none; }
 .portfolio-chart-plot[aria-disabled=true] { cursor:default; }
 .portfolio-chart-plot:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 .portfolio-chart-plot>svg { display:block; width:100%; height:100%; overflow:visible; }
@@ -47,7 +47,7 @@
   justify-content:space-between; gap:12px; color:var(--muted); pointer-events:none;
   font:400 10px/16px var(--sans); }
 .portfolio-chart-ranges { position:relative; display:grid; grid-template-columns:repeat(6,minmax(0,1fr));
-  padding:2px; margin-top:6px; border-radius:8px; background:var(--sunk); isolation:isolate; }
+  padding:2px; margin-top:6px; border-radius:8px; background:transparent; isolation:isolate; }
 .portfolio-chart-ranges>button { appearance:none; position:relative; z-index:1; display:block;
   min-width:0; min-height:44px; border:0; border-radius:6px; background:transparent;
   color:var(--muted); font:500 11px/18px var(--sans); cursor:pointer;
@@ -56,8 +56,8 @@
 .portfolio-chart-ranges>button[aria-pressed=true] { color:var(--text); }
 .portfolio-chart-ranges>button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 .portfolio-range-indicator { position:absolute; z-index:0; top:2px; bottom:2px; left:2px;
-  width:calc((100% - 4px)/6); background:var(--panel); border-radius:6px;
-  box-shadow:0 2px 4px #0000000d; pointer-events:none; }
+  width:calc((100% - 4px)/6); background:var(--raised); border-radius:6px;
+  box-shadow:none; pointer-events:none; }
 .portfolio-chart-storage { margin:6px 0 0; color:var(--muted);
   font:400 11px/16px var(--sans); overflow-wrap:anywhere; }
 .portfolio-chart-storage { color:var(--bad); }
@@ -128,3 +128,25 @@
   .portfolio-chart-ranges>button[aria-pressed=true] { color:HighlightText; }
   .portfolio-chart-area { display:none; }
 }
+
+/* One observation is a point, so keep its plot compact until a history exists. */
+.portfolio-chart[data-history=single] .portfolio-chart-plot { height:64px; }
+
+/* Disconnected observations remain distinct, with no shaded blocks across uncertain periods. */
+.portfolio-chart:is([data-gaps=true],[data-flat=true]) .portfolio-chart-area { display:none; }
+.portfolio-chart-gaps { margin:2px 0 0; color:var(--muted); font:400 11px/16px var(--sans); }
+.portfolio-chart-gaps[hidden] { display:none; }
+
+/* This is the time axis, separate from the recorded-value marks. */
+.portfolio-chart[data-gaps=true] .portfolio-chart-plot::after {
+  content:""; position:absolute; left:8px; right:8px; bottom:16px;
+  border-top:1px solid color-mix(in srgb, var(--muted) 30%, transparent);
+  pointer-events:none;
+}
+.portfolio-chart-gaps { color:var(--muted); font:400 12px/18px var(--sans); }
+@media (forced-colors:active) {
+  .portfolio-chart[data-gaps=true] .portfolio-chart-plot::after { border-color:CanvasText; }
+}
+
+/* The balance heading no longer reserves space for the removed information control. */
+#panel-overview .portfolio-chart-heading { padding-right:0; }

@@ -87,6 +87,36 @@ async function chart() {
   await page.getByRole('button', { name: '1D', exact: true }).click();
   check(await page.getByRole('button', { name: '1D', exact: true }).getAttribute('aria-pressed') === 'true', 'chart ranges remain functional');
   await capture('chart-history');
+  await page.evaluate(async () => {
+    const { valuePortfolio } = await import('/portfolio-model.js');
+    const now = Date.now();
+    const offsets = [12, 11, 6, 1, 0];
+    const observations = offsets.map(minutes => {
+      const at = now - minutes * 60000;
+      return valuePortfolio([{ asset: 'zec', amount: 0, at }], {}, at).observation;
+    });
+    Object.assign(globalThis.__chartProps, { observations, now, range: '1D',
+      current: valuePortfolio([{ asset: 'zec', amount: 0, at: now }], {}, now),
+      failed: false, priceError: '' });
+    globalThis.__chart.update(globalThis.__chartProps);
+  });
+  await settle();
+  const gaps = page.locator('.portfolio-chart-gaps');
+  check(await gaps.isVisible() && (await gaps.innerText()).includes('periods without comparable data'),
+    'fragmented recorded history explains gaps');
+  check((await page.locator('.portfolio-chart-line').getAttribute('d')).split('M').length === 4
+    && await page.locator('.portfolio-chart-dots circle').count() === 5,
+    'separate real segments and isolated observations remain distinct');
+  check(await page.locator('.portfolio-chart-area').evaluate(node => getComputedStyle(node).display === 'none'),
+    'fragmented history has no misleading shaded blocks');
+  await capture('chart-gaps-desktop');
+  await page.setViewportSize({ width: 390, height: 844 }); await settle();
+  check(await gaps.isVisible() && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    'gap explanation fits on a phone');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await capture('chart-gaps-phone');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page.evaluate(() => globalThis.__chart.destroy());
 }
 async function reveal() {
@@ -235,8 +265,10 @@ async function overview() {
   await page.locator('.portfolio-chart').waitFor(); await settle();
   check(await page.locator('.portfolio-chart-value').innerText() === '$0.00'
     && await page.locator('.portfolio-change-label').isHidden()
-    && await page.locator('.portfolio-chart-ranges').isHidden(),
-  'a verified zero needs neither market quotes nor empty history controls');
+    && await page.locator('.portfolio-chart-plot').isVisible()
+    && await page.locator('.portfolio-chart-dots circle').count() === 1
+    && await page.getByRole('slider', { name: 'Explore portfolio history' }).count() === 0,
+  'a verified zero shows its first recorded observation without needing market quotes');
   const warning = page.getByRole('button', { name: 'Wallet device warning', exact: true });
   check(await warning.isVisible(), 'the mainnet share warning remains available beside the wallet name');
   check(await page.locator('.wallet-device-warning-popover').isHidden(), 'the warning does not occupy an overview row');

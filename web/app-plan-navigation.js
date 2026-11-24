@@ -82,6 +82,17 @@ function featureEntry(tab) {
 }
 
 export function planFeatureView() {
+  if (ui.tab === "feature-personal-cards") {
+    return el("section", { class: "page", id: "panel-feature-personal-cards",
+      "data-key": "panel-feature-personal-cards", tabindex: "-1", "aria-labelledby": "personal-cards-title" },
+      el("header", { class: "business-page-title" }, sculptedIcon("cards"),
+        el("div", {}, el("h1", { id: "personal-cards-title" }, "Cards"),
+          el("p", { class: "small muted" }, "Consumer cards"))),
+      el("div", { class: "card card-pad", role: "note" },
+        el("h2", {}, "Cards are not available yet"),
+        el("p", {}, "The prepaid card experience is in development. Card account setup, "
+          + "funding and card issuance are not available in this wallet.")));
+  }
   return features.has(ui.tab) ? integratedWorkspaceView(ui.tab) : null;
 }
 
