@@ -72,7 +72,8 @@ for (const rel of paths.sort()) {
 }
 // Worker modules and nested prover workers share the file wallet's service-worker scope.
 const modules = new Set(["sol/hasher_wasm_simd_bg.wasm","sol/light_wasm_hasher_bg.wasm","sol/worker.js","sol/zolana.bundle.js","sol/guard.js","sol/localprover.js",
-  "sol/prepare.js","sol/transfer.js","sol/owned.js",...paths.filter(p => p.startsWith("sol/"))]);
+  "sol/prepare.js","sol/transfer.js","sol/owned.js","sol/plain/signature-status.js",
+  ...paths.filter(p => p.startsWith("sol/"))]);
 async function includeTree(dir) {
   for (const e of await readdir(join(root,dir),{withFileTypes:true})) {
     const p = join(dir,e.name);

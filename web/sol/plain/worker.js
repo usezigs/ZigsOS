@@ -10,6 +10,7 @@ import {
   makeRedactor,
   rpcEndpoint,
 } from "/sol/plain/guard.js";
+import { readSignatureStatus } from "/sol/plain/signature-status.js";
 
 const scope = self;
 const redact = makeRedactor();
@@ -314,12 +315,8 @@ async function send({ tx }) {
 
 /** One look at a signature: none, pending (seen, not confirmed), confirmed, finalized, failed. */
 function statusView(seen) {
-  if (!seen) return { status: "none", slot: "", err: null };
-  const slot = u64(seen.slot);
-  if (seen.err) return { status: "failed", slot, err: JSON.stringify(seen.err) };
-  const level = seen.confirmationStatus;
-  const done = level === "confirmed" || level === "finalized";
-  return { status: done ? level : "pending", slot, err: null };
+  const result = readSignatureStatus(seen);
+  return { ...result, err: result.status === "failed" ? JSON.stringify(seen.err) : null };
 }
 
 async function statuses(signatures, search) {

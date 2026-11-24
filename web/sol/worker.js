@@ -16,6 +16,7 @@ import {
   testProof,
 } from "/sol/localprover.js";
 import { proposalFilters } from "/sol/owned.js";
+import { readSignatureStatus } from "/sol/plain/signature-status.js";
 import {
   commitmentOf,
   cutTransact,
@@ -588,13 +589,9 @@ async function balance({ account }) {
 
 /** One look at a signature: none, pending (seen, not confirmed), confirmed, finalized, failed. */
 async function status({ signature }) {
-  const { value } = await need().client.solanaRpc.getSignatureStatuses([signature]).send();
-  const seen = value[0];
-  if (!seen) return { status: "none", slot: "" };
-  const slot = seen.slot.toString();
-  if (seen.err) return { status: "failed", slot };
-  const confirmed = ["confirmed", "finalized"].includes(seen.confirmationStatus);
-  return { status: confirmed ? seen.confirmationStatus : "pending", slot };
+  const result = await need().client.solanaRpc.getSignatureStatuses([signature]).send();
+  const rows = result?.value;
+  return readSignatureStatus(Array.isArray(rows) && rows.length === 1 ? rows[0] : undefined);
 }
 
 async function send({ tx }) {
@@ -603,15 +600,10 @@ async function send({ tx }) {
 }
 
 async function confirm({ signature }) {
-  const { solanaRpc } = need().client;
   const end = Date.now() + CONFIRM_MS;
   while (Date.now() < end) {
-    const { value } = await solanaRpc.getSignatureStatuses([signature]).send();
-    const status = value[0];
-    if (status?.err) return { status: "failed", slot: status.slot.toString() };
-    if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") {
-      return { status: status.confirmationStatus, slot: status.slot.toString() };
-    }
+    const result = await status({ signature });
+    if (result.status !== "none" && result.status !== "pending") return result;
     await sleep(1500);
   }
   return { status: "unknown", slot: "" };

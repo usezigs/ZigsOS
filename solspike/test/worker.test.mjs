@@ -822,8 +822,73 @@ async function commandOrder() {
 }
 
 // The P8e commands: a balance, a status of one signature, and the two simulations. The real
-// worker.js runs over the fake RPC of the stub. preflight must not ask for the signatures to be
-// checked and simulate must.
+async function signatureStatusCommands() {
+  const SIGNATURE = "5".repeat(88);
+  const instructionError = { InstructionError: [0, "InvalidArgument"] };
+  const confirmed = (slot, err) => ({ slot, err, confirmationStatus: "confirmed" });
+  const seen = {
+    none: null,
+    failed: confirmed(7n, instructionError),
+    processed: { slot: 8n, err: null, confirmationStatus: "processed" },
+    processedError: { slot: 11n, err: instructionError, confirmationStatus: "processed" },
+    unknownError: { slot: 12n, err: instructionError, confirmationStatus: null },
+    finalizedError: { slot: 13n, err: instructionError, confirmationStatus: "finalized" },
+    missingOutcome: { slot: 14n, confirmationStatus: "confirmed" },
+    undefinedOutcome: { slot: 15n, err: undefined, confirmationStatus: "confirmed" },
+    falseOutcome: { slot: 16n, err: false, confirmationStatus: "confirmed" },
+    arrayOutcome: { slot: 17n, err: [], confirmationStatus: "confirmed" },
+    emptyOutcome: { slot: 18n, err: {}, confirmationStatus: "confirmed" },
+    invalidDetail: confirmed(19n, { InstructionError: [0, "not-a-real-error"] }),
+    validCustom: confirmed(20n, { InstructionError: [1, { Custom: 7008n }] }),
+    validString: { slot: 21n, err: "AccountInUse", confirmationStatus: "confirmed" },
+    alreadyProcessed: { slot: 22n, err: "AlreadyProcessed", confirmationStatus: "confirmed" },
+    invalidSlot: { slot: -1n, err: null, confirmationStatus: "confirmed" },
+    confirmed: { slot: 9n, err: null, confirmationStatus: "confirmed" },
+    finalized: { slot: 10n, err: null, confirmationStatus: "finalized" },
+  };
+  const want = {
+    none: { status: "none", slot: "" },
+    failed: { status: "failed", slot: "7" },
+    processed: { status: "pending", slot: "8" },
+    processedError: { status: "pending", slot: "11" },
+    unknownError: { status: "pending", slot: "12" },
+    finalizedError: { status: "failed", slot: "13" },
+    missingOutcome: { status: "pending", slot: "14" },
+    undefinedOutcome: { status: "pending", slot: "15" },
+    falseOutcome: { status: "pending", slot: "16" },
+    arrayOutcome: { status: "pending", slot: "17" },
+    emptyOutcome: { status: "pending", slot: "18" },
+    invalidDetail: { status: "pending", slot: "19" },
+    validCustom: { status: "failed", slot: "20" },
+    validString: { status: "failed", slot: "21" },
+    alreadyProcessed: { status: "pending", slot: "22" },
+    invalidSlot: { status: "pending", slot: "" },
+    confirmed: { status: "confirmed", slot: "9" },
+    finalized: { status: "finalized", slot: "10" },
+  };
+  for (const [name, entry] of Object.entries(seen)) {
+    control.rpc.getSignatureStatuses = async () => ({ value: [entry] });
+    const answer = await ask("status", { signature: SIGNATURE });
+    assert.deepEqual(answer.result, want[name], name);
+  }
+  for (const envelope of [{}, { value: [] }, { value: [seen.confirmed, null] }]) {
+    control.rpc.getSignatureStatuses = async () => envelope;
+    assert.deepEqual((await ask("status", { signature: SIGNATURE })).result,
+      { status: "pending", slot: "" }, "malformed status list stays pending");
+  }
+  for (const pending of [seen.processedError, seen.missingOutcome, seen.falseOutcome]) {
+    const observations = [pending, seen.confirmed];
+    control.rpc.getSignatureStatuses = async () => ({ value: [observations.shift()] });
+    assert.deepEqual((await ask("confirm", { signature: SIGNATURE })).result,
+      { status: "confirmed", slot: "9" }, "pending outcome did not terminate confirmation");
+    assert.equal(observations.length, 0);
+  }
+  control.rpc.getSignatureStatuses = async () => ({ value: [seen.failed] });
+  assert.deepEqual((await ask("confirm", { signature: SIGNATURE })).result,
+    { status: "failed", slot: "7" }, "confirmed failure remains a failure");
+}
+
+// Preflight skips signature checks. Simulation requires them.
 async function readCommands() {
   await initialised();
   const asked = [];
@@ -834,26 +899,7 @@ async function readCommands() {
   const balance = await ask("balance", { account: NONCE_ACCOUNT });
   assert.deepEqual(balance.result, { lamports: "1056640" });
   assert.deepEqual(asked, [["getBalance", NONCE_ACCOUNT, "confirmed"]]);
-  const SIGNATURE = "5".repeat(88);
-  const seen = {
-    none: null,
-    failed: { slot: 7n, err: { InstructionError: [0, "x"] }, confirmationStatus: "confirmed" },
-    processed: { slot: 8n, err: null, confirmationStatus: "processed" },
-    confirmed: { slot: 9n, err: null, confirmationStatus: "confirmed" },
-    finalized: { slot: 10n, err: null, confirmationStatus: "finalized" },
-  };
-  const want = {
-    none: { status: "none", slot: "" },
-    failed: { status: "failed", slot: "7" },
-    processed: { status: "pending", slot: "8" },
-    confirmed: { status: "confirmed", slot: "9" },
-    finalized: { status: "finalized", slot: "10" },
-  };
-  for (const [name, entry] of Object.entries(seen)) {
-    control.rpc.getSignatureStatuses = async () => ({ value: [entry] });
-    const answer = await ask("status", { signature: SIGNATURE });
-    assert.deepEqual(answer.result, want[name], name);
-  }
+  await signatureStatusCommands();
   const options = [];
   control.rpc.simulateTransaction = async (tx, option) => {
     options.push(option.sigVerify);

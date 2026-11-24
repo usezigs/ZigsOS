@@ -407,7 +407,7 @@ function lastCall(method, params) {
   const w = await ready();
   const mixed = [null, { slot: 7, err: null, confirmationStatus: "processed" },
     { slot: 8, err: null, confirmationStatus: "confirmed" },
-    { slot: 9, err: { InstructionError: [0, "x"] }, confirmationStatus: "finalized" },
+    { slot: 9, err: { InstructionError: [0, "GenericError"] }, confirmationStatus: "finalized" },
     { slot: 10, err: null, confirmationStatus: "finalized" }];
   results.getSignatureStatuses = () => ({ context: { slot: 11 }, value: mixed });
   const sigs = [SIG, SIG2, SIG, SIG2, SIG];
@@ -415,8 +415,59 @@ function lastCall(method, params) {
   lastCall("getSignatureStatuses", [sigs, { searchTransactionHistory: true }]);
   assert.deepEqual(got.statuses.map((s) => [s.status, s.slot]),
     [["none", ""], ["pending", "7"], ["confirmed", "8"], ["failed", "9"], ["finalized", "10"]]);
+  results.getSignatureStatuses = () => ({ context: { slot: 11 }, value: [
+    { slot: 11, err: { InstructionError: [0, "GenericError"] }, confirmationStatus: "processed" },
+    { slot: 12, err: { InstructionError: [0, "GenericError"] }, confirmationStatus: null },
+    { slot: 13, confirmationStatus: "confirmed" },
+    { slot: 13, err: false, confirmationStatus: "confirmed" },
+    { slot: 14, err: { InstructionError: [0, "GenericError"] }, confirmationStatus: "confirmed" },
+    { slot: 15, err: { InstructionError: [0, "GenericError"] }, confirmationStatus: "finalized" },
+  ] });
+  const failedLevels = await ok(w, "status", { signatures: [SIG, SIG2, SIG, SIG2, SIG, SIG2] });
+  assert.deepEqual(failedLevels.statuses.map(({ status }) => status),
+    ["pending", "pending", "pending", "pending", "failed", "failed"],
+    "only confirmed or finalized errors are failures");
+  assert.equal(failedLevels.statuses[0].err, null, "a fork observation is not a verified failure");
+  results.getSignatureStatuses = () => ({ value: [
+    false,
+    { err: null, confirmationStatus: "confirmed" },
+    { slot: "18446744073709551616", err: null, confirmationStatus: "finalized" },
+    { slot: "18446744073709551615", err: null, confirmationStatus: "finalized" },
+  ] });
+  const invalidSlots = await ok(w, "status", { signatures: [SIG, SIG2, SIG, SIG2] });
+  assert.deepEqual(invalidSlots.statuses.map(({ status, slot }) => [status, slot]), [
+    ["pending", ""], ["pending", ""], ["pending", ""], ["finalized", "18446744073709551615"],
+  ]);
+  const rawErrors = [
+    "AlreadyProcessed", "unknown-future-error", {}, false,
+    { InstructionError: [0, "not-a-real-variant"] },
+    { InstructionError: [256, "GenericError"] },
+    { InstructionError: [0, { Custom: -1 }] },
+    { InstructionError: [0, { Custom: 4294967296 }] },
+    { DuplicateInstruction: 256 },
+    "AccountNotFound", { InstructionError: [0, "GenericError"] },
+    { InstructionError: [1, { Custom: 42 }] },
+    { DuplicateInstruction: 255 },
+  ];
+  results.getSignatureStatuses = () => ({ context: { slot: 11 }, value:
+    rawErrors.map((err) => ({ slot: 11, err, confirmationStatus: "finalized" })) });
+  const variants = await ok(w, "status", { signatures: rawErrors.map(() => SIG) });
+  assert.deepEqual(variants.statuses.map((v) => v.status),
+    ["pending", "pending", "pending", "pending", "pending", "pending",
+      "pending", "pending", "pending", "failed", "failed", "failed", "failed"],
+    "unknown, AlreadyProcessed and malformed outcomes never release an attempt");
   results.getSignatureStatuses = () => ({ context: { slot: 11 }, value: [] });
   assert.match((await w.ask("status", { signatures: [SIG] })).error, /bad status list/);
+
+  const forkError = [
+    { slot: 2, err: { InstructionError: [0, "GenericError"] }, confirmationStatus: "processed" },
+    { slot: 3, err: null, confirmationStatus: "confirmed" },
+  ];
+  results.getSignatureStatuses = () => ({ context: { slot: 11 }, value: [forkError.shift()] });
+  calls.length = 0;
+  assert.deepEqual(await ok(w, "confirm", { signature: SIG }),
+    { status: "confirmed", slot: "3", err: null }, "processed failure is not terminal");
+  assert.equal(calls.length, 2, "confirmation continues after a processed failure");
 
   const steps = [null, { slot: 3, err: null, confirmationStatus: "processed" },
     { slot: 4, err: null, confirmationStatus: "confirmed" }];
@@ -428,7 +479,7 @@ function lastCall(method, params) {
   lastCall("getSignatureStatuses", [[SIG], { searchTransactionHistory: false }]);
 
   results.getSignatureStatuses = () => ({ context: { slot: 11 }, value: [{ slot: 4,
-    err: { InstructionError: [1, "x"] }, confirmationStatus: "confirmed" }] });
+    err: { InstructionError: [1, "GenericError"] }, confirmationStatus: "confirmed" }] });
   assert.equal((await ok(w, "confirm", { signature: SIG })).status, "failed");
   // No answer in 45 s: the clock jumps with the first look, so the Worker gives up at once.
   results.getSignatureStatuses = () => {
@@ -622,16 +673,16 @@ function lastCall(method, params) {
 
 // ── The Worker has no SDK, no wasm and no key share ──
 {
-  const sources = ["worker.js", "guard.js"].map((name) =>
+  const sources = ["worker.js", "guard.js", "signature-status.js"].map((name) =>
     readFileSync(new URL(`plain/${name}`, WEB_SOL), "utf8"));
-  const [worker, guard] = sources;
+  const [worker, ...dependencies] = sources;
   const specifiers = [...worker.matchAll(/^import [^"]*"([^"]+)";/gm)].map((m) => m[1]);
-  assert.deepEqual(specifiers, ["/sol/plain/guard.js"], "the Worker imports its guard only");
-  assert.doesNotMatch(guard, /^\s*import /m, "the guard imports nothing");
+  assert.deepEqual(specifiers, ["/sol/plain/guard.js", "/sol/plain/signature-status.js"]);
+  for (const dependency of dependencies) assert.doesNotMatch(dependency, /^\s*import /m);
   for (const source of sources) {
     assert.doesNotMatch(source, /importScripts|import\(|WebAssembly|\.wasm|localStorage/);
   }
-  step("the Worker imports nothing but its guard: no SDK, no prover, no wasm");
+  step("the Worker imports only its guard and status parser, with no SDK, prover or wasm");
 }
 
 // ── No message of this run holds the key ──
