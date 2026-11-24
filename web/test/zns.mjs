@@ -13,7 +13,9 @@ const NEAR = new URL("../../cf/src/near.js", import.meta.url).href;
 let copies = 0; // a copy of the Worker has its own snapshot: the comment makes a new data: URL
 const loadWorker = async () => {
   const code = workerSource.replace('import { DurableObject } from "cloudflare:workers";',
-    "const DurableObject = class {};").replace('from "./relay-write-auth.js";',
+    "const DurableObject = class {};").replace('from "./sol-execution.js";',
+    `from "${new URL("../../cf/src/sol-execution.js", import.meta.url).href}";`)
+  .replace('from "./relay-write-auth.js";',
     `from "${new URL("../../cf/src/relay-write-auth.js", import.meta.url).href}";`)
   .replace('from "./gate.js";', `from "${GATE}";`)
     .replace('from "./near.js";', `from "${NEAR}";`)

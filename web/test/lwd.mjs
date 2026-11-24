@@ -13,7 +13,9 @@ const NEAR = new URL("../../cf/src/near.js", import.meta.url).href;
 const source = readFileSync(new URL("../../cf/src/index.js", import.meta.url), "utf8").replace(
   'import { DurableObject } from "cloudflare:workers";',
   "const DurableObject = class { constructor(ctx, env) { this.ctx = ctx; this.env = env; } };",
-).replace('from "./relay-write-auth.js";',
+).replace('from "./sol-execution.js";',
+    `from "${new URL("../../cf/src/sol-execution.js", import.meta.url).href}";`)
+  .replace('from "./relay-write-auth.js";',
     `from "${new URL("../../cf/src/relay-write-auth.js", import.meta.url).href}";`)
   .replace('from "./gate.js";', `from "${GATE}";`)
   .replace('from "./near.js";', `from "${NEAR}";`)

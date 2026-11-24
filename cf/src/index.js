@@ -7,6 +7,7 @@ import { planSwapConfigured, nearQuote, nearStatus, nearSwap, nearSwapSolGroup, 
 import { portfolioPrices } from "./portfolio.js";
 import { bindWalletAssignment, plansRoute, PlansService } from "./plans.js";
 import { RelayWriteAuth } from "./relay-write-auth.js";
+import { SolExecutionRelay } from "./sol-execution.js";
 
 const GROUP_ID = /^[0-9a-f]{20}$/;
 // The light-wallet servers in NETWORKS (web/app-chain.js) that the page calls itself. The page may
@@ -732,6 +733,7 @@ export class Store extends DurableObject {
     this.sql = ctx.storage.sql;
     this.sql.exec("CREATE TABLE IF NOT EXISTS docs (path TEXT PRIMARY KEY, data TEXT NOT NULL)");
     this.writeAuth = new RelayWriteAuth(ctx.storage);
+    this.solExecution = new SolExecutionRelay(ctx.storage, env);
     this.total = this.sql.exec("SELECT COALESCE(SUM(LENGTH(data)), 0) AS n FROM docs").one().n;
     this.leases = new Map();
     this.rates = new Map();
@@ -758,7 +760,7 @@ export class Store extends DurableObject {
       .map(row => [row.path, row.revision]));
   }
 
-  async authorized(gid, envelope) {
+  async authorized(gid, envelope, hostedExecution = false) {
     // This secret binding is populated only during an explicit operator migration.
     // It is neither a public API parameter nor an invitation/participant credential.
     if (this.env.RELAY_LEGACY_WRITE_KEYS) {
@@ -773,6 +775,12 @@ export class Store extends DurableObject {
     let reply;
     try {
       reply = await this.writeAuth.apply(gid, envelope, command => {
+        if (command.op === "sol-execution") {
+          if (!hostedExecution || torWalletEnabled(this.env) || !this.walletExists(gid)) {
+            throw fail("permission_denied", "Payment submission recovery is unavailable.");
+          }
+          return { execution: command };
+        }
         if (mainnetSetupEnabled(this.env) && (command.op === "claim-broadcast" || !setupPath(gid, command.path))) {
           throw fail("permission_denied", "This record is outside wallet setup");
         }
@@ -794,12 +802,15 @@ export class Store extends DurableObject {
           path: command.path, data: JSON.parse(this.sql.exec("SELECT data FROM docs WHERE path = ?", command.path).one().data),
           revision: command.revision + 1,
         };
-        return { result, doc };
+        const executionRelay = command.op === "acquire" && hostedExecution &&
+          !torWalletEnabled(this.env) && this.solExecution.protects(gid);
+        return { result, doc, ...(executionRelay ? { executionRelay: 1 } : {}) };
       });
     } catch (error) {
       this.total = this.sql.exec("SELECT COALESCE(SUM(LENGTH(data)), 0) AS n FROM docs").one().n;
       throw error;
     }
+    if (reply.execution) return { result: await this.solExecution.handle(gid, reply.execution) };
     // Publish only after the SQLite transaction and replay/version records commit.
     if (reply.doc) this.broadcast({ type: "put", ...reply.doc });
     return reply;
@@ -830,7 +841,9 @@ export class Store extends DurableObject {
     server.serializeAttachment({ gid });
     const docs = this.sql.exec("SELECT path, data FROM docs").toArray()
       .map((r) => ({ path: r.path, data: JSON.parse(r.data) }));
-    server.send(JSON.stringify({ type: "init", docs, versions: this.versions(), writeAuth: 1 }));
+    const executionRelay = !torWalletEnabled(this.env) && this.solExecution.protects(gid);
+    server.send(JSON.stringify({ type: "init", docs, versions: this.versions(), writeAuth: 1,
+      ...(executionRelay ? { executionRelay: 1 } : {}) }));
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -842,7 +855,7 @@ export class Store extends DurableObject {
       const m = JSON.parse(raw);
       rid = m.rid;
       this.limitRate(this.ctx.getTags(ws)[0] || "local", size);
-      const reply = await this.authorized(ws.deserializeAttachment()?.gid, m);
+      const reply = await this.authorized(ws.deserializeAttachment()?.gid, m, true);
       ws.send(JSON.stringify({ type: "reply", rid, ok: true, ...reply }));
     } catch (e) {
       ws.send(JSON.stringify({ type: "reply", rid, ok: false, code: e.code || "internal", message: String(e.message || e) }));

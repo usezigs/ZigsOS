@@ -104,6 +104,7 @@
     const ws = window.zigsTorWallet ? window.zigsTorWallet.openGroup(gid) : new WebSocket(wsUrl(gid, "ws"));
     g.ws = ws;
     g.registration = null;
+    g.executionModeReady = false;
     let opened = false;
     // A socket that hangs while it connects counts as refused.
     const hang = setTimeout(() => ws.readyState === WebSocket.CONNECTING && ws.close(), CONNECT_MS);
@@ -116,8 +117,13 @@
     };
     ws.onmessage = (ev) => {
       const m = JSON.parse(ev.data);
+      if ((m.type === "init" || m.type === "reply") && m.executionRelay === 1) {
+        g.executionRelay = true;
+        try { localStorage.setItem(executionRelayKey(gid), "1"); } catch {}
+      }
       if (m.type === "init") {
         g.writeAuth = m.writeAuth;
+        g.executionModeReady = true;
         g.versions = new Map(Object.entries(m.versions || {}));
         for (const p of [...docs.keys()]) if (gidOf(p) === gid) docs.delete(p);
         for (const d of m.docs) docs.set(d.path, d.data);
@@ -228,7 +234,21 @@
     }, onError),
   });
 
+  const executionRelayKey = (gid) => "zf-sol-execution-relay-v1:" + gid;
+  async function solExecutionMode(gid) {
+    if (window.zigsFileSetup || window.zigsTorWallet || window.zigsPrivateSession) return false;
+    const g = groups.get(gid);
+    if (g?.executionRelay === true || localStorage.getItem(executionRelayKey(gid)) === "1") return true;
+    if (!g?.executionModeReady || !g.open) throw NO_ANSWER;
+    return false;
+  }
+
   const db = { collection: colRef, doc: docRef, join: (gid) => { join(gid); },
+    solExecutionMode,
+    async solExecution(gid, command) {
+      if (!await solExecutionMode(gid)) throw NO_ANSWER;
+      return send({ ...command, op: "sol-execution", path: "groups/" + gid });
+    },
     setWriteKeyResolver: (fn, signer) => { writeKeyFor = fn; signCommand = signer; } };
 
   function myId() {

@@ -15,6 +15,8 @@ import { COOKIE, MAX_AGE_S, gate, relayTicket, sessionCookie, withCookie } from 
 // resolve.
 const index = readFileSync(new URL("../src/index.js", import.meta.url), "utf8")
   .replace('import { DurableObject } from "cloudflare:workers";', "const DurableObject = class {};")
+  .replace('from "./sol-execution.js";',
+    `from "${new URL("../src/sol-execution.js", import.meta.url).href}";`)
   .replace('from "./relay-write-auth.js";',
     `from "${new URL("../src/relay-write-auth.js", import.meta.url).href}";`)
   .replace('from "./gate.js";', `from "${new URL("../src/gate.js", import.meta.url).href}";`)

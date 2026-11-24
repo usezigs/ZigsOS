@@ -15,7 +15,7 @@ const G1 = "a".repeat(20), G2 = "b".repeat(20);
 function load() {
   let now = 1_000_000;
   const timers = [];
-  const sockets = [], fetched = [];
+  const sockets = [], fetched = [], local = new Map();
   const page = { answer: 429 };
   class WebSocket {
     static CONNECTING = 0;
@@ -41,7 +41,7 @@ function load() {
     WebSocket, setTimeout, clearTimeout, console: { error: console.error, log: console.log },
     Date: { now: () => now },
     location: { protocol: "https:", host: "app.zigs.app" },
-    localStorage: { getItem: () => null, setItem() {} },
+    localStorage: { getItem: (key) => local.get(key) ?? null, setItem: (key, value) => local.set(key, value) },
     crypto: globalThis.crypto,
     fetch: async (url) => { fetched.push(url); return { status: page.answer }; },
     window: { addEventListener() {} },
@@ -261,6 +261,31 @@ const plain = (x) => JSON.parse(JSON.stringify(x));   // an object of the vm rea
   assert.match(slowError?.message ?? "", /did not answer/);
   p.sockets[0].say({ type: "reply", rid: late.rid, ok: true, result: "late" });
   console.log("ok  a write times out after 10 s and is never sent late");
+}
+
+// The protected route survives a stale reply or socket reconnect.
+{
+  const p = load();
+  const db = await p.sandbox.window.zigs.use("db");
+  db.join(G1);
+  await assert.rejects(db.solExecutionMode(G1), { code: "unavailable" });
+  const [socket] = p.sockets;
+  socket.up();
+  socket.say({ type: "init", docs: [] });
+  assert.equal(await db.solExecutionMode(G1), false);
+  socket.close();
+  await assert.rejects(db.solExecutionMode(G1), { code: "unavailable" });
+  await p.advance(1000);
+  const reconnected = p.sockets[1];
+  reconnected.up();
+  reconnected.say({ type: "init", docs: [] });
+  assert.equal(await db.solExecutionMode(G1), false);
+  reconnected.say({ type: "reply", executionRelay: 1 });
+  assert.equal(await db.solExecutionMode(G1), true, "a fresh lease can reveal the protected route");
+  assert.equal(p.sandbox.localStorage.getItem("zf-sol-execution-relay-v1:" + G1), "1");
+  reconnected.close();
+  assert.equal(await db.solExecutionMode(G1), true, "a known protected wallet never falls back");
+  console.log("ok  protected execution mode survives reconnect and stale initialization");
 }
 
 // ── What the status line shows ──

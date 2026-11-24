@@ -95,6 +95,8 @@ function wrapDoc(ref) {
 function wrapStore(raw) {
   return {
     doc: (path) => wrapDoc(raw.doc(path)),
+    solExecutionMode: raw.solExecutionMode,
+    solExecution: raw.solExecution,
     collection: (path) => ({
       doc: (id) => wrapDoc(raw.collection(path).doc(id)),
       onSnapshot: (next, err) => raw.collection(path).onSnapshot((snap) => {

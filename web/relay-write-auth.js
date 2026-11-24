@@ -52,7 +52,7 @@ export async function verifiedRelayCommand(writeKey, gid, envelope, now = Date.n
     throw new Error("Invalid relay authorization");
   }
   const command = JSON.parse(envelope.body);
-  if (!command || !["set", "update", "acquire", "claim-broadcast"].includes(command.op)) {
+  if (!command || !["set", "update", "acquire", "claim-broadcast", "sol-execution"].includes(command.op)) {
     throw new Error("Invalid relay operation");
   }
   if (command.op !== "claim-broadcast" && (typeof command.path !== "string"
