@@ -271,7 +271,8 @@ const NONE = { pin: null, hint: [null, null], auto: null };
   await probeWith(404);
   await review("Service waiting");
   assert.equal(choice(), null, "new mainnet wallets have no private-mode checkbox");
-  assert.match(reviewText(), /\+ private Solana on mainnet/);
+  assert.match(reviewText(), /Private Solana Mainnet/);
+  assert.doesNotMatch(reviewText(), /Solana Devnet/);
   const waiting = await submit();
   assert.ok(waiting, "a server outage does not discard the requested wallet");
   assert.deepEqual(planned(waiting), { pin: PRIVATE, hint: [true, PRIVATE], auto: true },

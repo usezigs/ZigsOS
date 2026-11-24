@@ -83,7 +83,7 @@ try {
   });
   const result = await page.evaluate(async () => {
     const { ApprovalVisualization, announceApprovalProgress } = await import(
-      "/app-approval-visualization.js");
+      "/approval-visualization.js");
     const { el } = await import("/app-dom.js");
     const app = document.getElementById("app"); app.replaceChildren();
     const stage = (title, detail) => ({ title, detail });

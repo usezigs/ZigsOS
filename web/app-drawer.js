@@ -31,7 +31,7 @@ import { localDevicesWarning } from "./app-local-devices.js";
 import { solStays } from "./app-wallet.js";
 import { swapDeadline, swapReview } from "./app-swap-zec.js";
 import { zecApprovalMotionValue } from "./app-motion.js";
-import { ApprovalVisualization, milestoneMark } from "./app-approval-visualization.js";
+import { ApprovalVisualization, milestoneMark } from "./approval-visualization.js";
 import { walletAvatarFor } from "./app-wallet-identity.js";
 import { paymentImpactView } from "./payment-impact.js";
 

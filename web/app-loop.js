@@ -15,7 +15,7 @@ import { el } from "./app-dom.js";
 import { presentMotion } from "./app-motion.js";
 import { presentWalletMarble } from "./wallet-marble.js";
 import { presentWalletReveal } from "./app-wallet-art.js";
-import { announceApprovalProgress } from "./app-approval-visualization.js";
+import { announceApprovalProgress } from "./approval-visualization.js";
 import { markRead, syncRooms, unreadIn } from "./app-messages.js";
 import {
   canCreateWallet, createWallet, groupVersion, myVerified, reactConfirm, reactSeat, reactStops,

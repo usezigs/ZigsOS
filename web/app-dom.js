@@ -41,7 +41,7 @@ export function dialogForm(attrs, ...kids) {
 }
 // One live region outside #app, which every redraw rebuilds: a status node that is new on each
 // redraw is not announced reliably, and an alert node is said again. The region stays; only its
-// text changes. app-approval-visualization.js keeps its own region the same way. The text is
+// text changes. approval-visualization.js keeps its own region the same way. The text is
 // cleared first and set later, so that the same words twice, and the first words in a region that
 // was just added, are a change that screen readers say.
 const ANNOUNCE_MS = 100;

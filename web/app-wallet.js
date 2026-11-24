@@ -62,7 +62,7 @@ import {
   DEVICE_CHANGE_PRIVACY, privacyBadge, SOL_EXPOSURE,
 } from "./privacy-language.js";
 import { securityDashboard } from "./app-security-dashboard.js";
-import { SharedControlVisual } from "./app-approval-visualization.js";
+import { SharedControlVisual } from "./approval-visualization.js";
 import { walletMark } from "./app-wallet-art.js";
 import { walletSwitcher } from "./app-wallet-switcher.js";
 import { walletHeadingMarble } from "./app-wallet-marble.js";

@@ -32,7 +32,7 @@ import { labelOf } from "./wallet.js";
 import { HISTORY_PAGE_SIZE, proposalPage } from "./proposal-history.js";
 import { poolSwapOf } from "./swap.js";
 import { paymentImpactView } from "../payment-impact.js";
-import { milestoneMark } from "../app-approval-visualization.js";
+import { milestoneMark } from "../approval-visualization.js";
 
 export const SHOWN = HISTORY_PAGE_SIZE;
 const clusterOf = (c) => c.wallet?.cluster ?? CLUSTER;

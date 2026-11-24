@@ -99,7 +99,7 @@ TESTS=(device-backup wallet-upgrade private-wallet file-setup tor-transport
   sol-sessions
   sol-limits
   sol-pay sol-pay-exec
-  sol-pay-seats sol-pay-lease sol-pay-look sol-pay-end sol-transfer
+  sol-pay-seats sol-pay-lease sol-pay-look sol-pay-end sol-transfer sol-proposal-recovery sol-execution-recovery
   unified-setup help
   graph sol-fee sol-rent sol-addsol sol-pool-mainnet sol-errors sol-sdk sol-prove demo-check
   mainnet-on mempool

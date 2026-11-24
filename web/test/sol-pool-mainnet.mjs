@@ -180,11 +180,15 @@ async function noFundedLine() {
   const ss = { id, by: 1, status: "signed", account: BLOCK, body, expiry, digest };
   // The run waits 15 s after the line: the test reads the line and does not wait for it.
   const launch = (_c, _key, run) => void run();
-  maybeExecute(c, ss, { launch, failSession: () => assert.fail("the payment did not end") });
-  await waitFor("the line of the wait", () => c.execWait[id] !== undefined);
-  const line = c.execWait[id];
-  delete c.execWait[id];
-  return line;
+  c.sessions = [...c.sessions, ss];
+  try {
+    maybeExecute(c, ss, { launch, failSession: () => assert.fail("the payment did not end") });
+    await waitFor("the line of the wait", () => c.execWait[id] !== undefined);
+    return c.execWait[id];
+  } finally {
+    c.sessions = c.sessions.filter((session) => session.id !== id);
+    delete c.execWait[id];
+  }
 }
 const FUND = 'to a fee address in "Fund the fee address".';
 

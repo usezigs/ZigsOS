@@ -39,7 +39,7 @@ import { icon, sculptedIcon } from "./app-icons.js";
 import { mainnetLocalDevicesChoice } from "./app-local-devices.js";
 import { mainnetLocalDevicesAllowed } from "./local-devices.js";
 import { walletMark, walletReveal } from "./app-wallet-art.js";
-import { milestoneMark } from "./app-approval-visualization.js";
+import { milestoneMark } from "./approval-visualization.js";
 import { onboardingCue } from "./onboarding-visuals.js";
 
 // Invitation display and its pending clipboard request live only in this setup view.

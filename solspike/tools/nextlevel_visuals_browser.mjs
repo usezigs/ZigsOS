@@ -104,7 +104,7 @@ async function portfolio() {
 async function approvals() {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   const result = await page.evaluate(async () => {
-    const { ApprovalVisualization } = await import("/app-approval-visualization.js");
+    const { ApprovalVisualization } = await import("/approval-visualization.js");
     const { createMotionController } = await import("/app-motion.js");
     const host = document.createElement("div"); host.style.cssText =
        "max-width:640px;margin:24px auto";

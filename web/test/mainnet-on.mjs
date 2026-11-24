@@ -21,6 +21,7 @@ class Rec extends globalThis.Node {
   constructor(tag) {
     super();
     Object.assign(this, { tag, kids: [], attrs: {}, style: {}, on: {}, dataset: {} });
+    this.ownerDocument = globalThis.document;
     this.classList = { add: (...names) => {
       this.className = [...new Set([...(this.className || "").split(" "), ...names])]
         .filter(Boolean).join(" ");
@@ -44,7 +45,7 @@ const drawn = (build) => {
   const real = globalThis.document;
   globalThis.document = { createElement: (tag) => new Rec(tag),
     createElementNS: (_namespace, tag) => new Rec(tag), createTextNode: (text) => ({ text }),
-    documentElement: { dataset: {} } };
+    documentElement: { dataset: {} }, defaultView: {} };
   try { return build(); } finally { globalThis.document = real; }
 };
 const findAll = (node, ok) => typeof node !== "object" || node === null ? []
