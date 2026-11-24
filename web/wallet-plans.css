@@ -243,3 +243,26 @@
     outline:1px solid CanvasText; outline-offset:-1px;
   }
 }
+
+.wallet-plan-enterprise {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  align-items:start;
+  gap:var(--space-3);
+  padding:var(--space-3) var(--space-4);
+  border:1px solid var(--line);
+  border-radius:var(--r);
+  background:var(--sunk);
+}
+.wallet-plan-enterprise > .symbol { width:24px; height:24px; color:var(--muted); }
+.wallet-plan-enterprise > div { min-width:0; }
+.wallet-plan-enterprise h3 { margin:0; font:var(--font-control); }
+.wallet-plan-enterprise p { margin:var(--space-1) 0; }
+.wallet-plan-enterprise a {
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
+  color:var(--text);
+  font:var(--font-notice);
+  text-underline-offset:3px;
+}

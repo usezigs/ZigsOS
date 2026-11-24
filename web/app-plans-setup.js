@@ -51,6 +51,13 @@ export function walletTypeChoices() {
   };
   return el("section", { class: "wallet-plan-start" },
     el("fieldset", { class: "wallet-plan-choices" }, el("legend", { class: "sr-only" }, "Wallet type"), option("individual"), option("business")),
+    el("section", { class: "wallet-plan-enterprise", "aria-labelledby": "wallet-plan-enterprise-title" },
+      icon("lock"),
+      el("div", {},
+        el("h3", { id: "wallet-plan-enterprise-title" }, "Enterprise"),
+        el("p", { class: "small muted" }, "Enterprise accounts are unavailable."),
+        el("a", { href: "/workspace.html#enterprise", target: "_blank", rel: "noopener noreferrer" },
+          "Explore Enterprise example (opens in a new tab)"))),
     el("details", { class: "plan-disclosure plan-offer-details" }, el("summary", {}, "Individual launch offer"),
       el("p", { class: "small muted" }, "The first 10,000 Individual wallets are free. After that, each wallet costs 0.1 SOL once."),
       freeWalletCounter()));

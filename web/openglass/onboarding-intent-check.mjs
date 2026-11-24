@@ -145,6 +145,12 @@ async function journey(ownership, count, width, height, theme, plans) {
     if (plans) {
       const plan = page.getByRole("dialog", { name: "Choose your wallet plan" });
       await plan.waitFor();
+      const enterprise = plan.getByRole("region", { name: "Enterprise", exact: true });
+      assert.ok(await enterprise.getByText("Enterprise accounts are unavailable.", { exact: true }).isVisible());
+      assert.equal(await enterprise.getByRole("link", { name: /Explore Enterprise example/ }).getAttribute("href"),
+        "/workspace.html#enterprise");
+      assert.equal(await plan.getByRole("radio").count(), 2, "only available wallet plans can be selected");
+      await inspect(page, "plan-" + label);
       if (business) await plan.getByRole("radio", { name: /Business wallet/ }).check();
       else assert.ok(await plan.getByRole("radio", { name: /Individual wallet/ }).isChecked());
       await advance(page, "Continue");

@@ -7,7 +7,11 @@ import { parseArgs, parseEnv } from "node:util";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
 const { values } = parseArgs({
-  options: { "credentials-file": { type: "string" }, port: { type: "string", default: "8787" } },
+  options: {
+    "credentials-file": { type: "string" },
+    port: { type: "string", default: "8787" },
+    plans: { type: "boolean", default: false },
+  },
 });
 const envFile = resolve(root, values["credentials-file"] ?? ".dev.vars");
 
@@ -37,10 +41,13 @@ if (missing.length) {
 }
 
 const wrangler = fileURLToPath(new URL("./node_modules/wrangler/bin/wrangler.js", import.meta.url));
-const child = spawn(process.execPath, ["--", wrangler, "dev", "--env=", "--local", "--ip", "127.0.0.1",
+const args = ["--", wrangler, "dev", "--env=", "--local", "--ip", "127.0.0.1",
   "--port", values.port, "--env-file", envFile, "--var", "SOL:1", "--var", "SOL_MAINNET:1",
-  "--var", "SOL_POOL_MAINNET:1", "--var", "DEV_NO_AUTH:1", "--var", "NEAR_LIVE:0"],
-{ cwd: root, stdio: "inherit", env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
+  "--var", "SOL_POOL_MAINNET:1", "--var", "DEV_NO_AUTH:1", "--var", "NEAR_LIVE:0"];
+if (values.plans) args.push("--var", "PLANS_ENABLED:1", "--var", "BUSINESS_FEATURES_READY:0");
+const child = spawn(process.execPath, args, {
+  cwd: root, stdio: "inherit", env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
+});
 child.on("error", () => { console.error("Could not start the local wallet preview."); process.exitCode = 1; });
 child.on("exit", (code, signal) => { process.exitCode = code ?? (signal ? 1 : 0); });
 process.on("SIGINT", () => child.kill("SIGINT"));
