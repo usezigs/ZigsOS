@@ -172,3 +172,70 @@
   .approval-request:focus-visible { outline-color:Highlight; }
   .approval-review .drawer-head { backdrop-filter:none; background:Canvas; }
 }
+
+/* The payment reached from Send keeps its own place while the approval list updates. */
+.approval-handoff {
+  display:grid;
+  gap:12px;
+  min-width:0;
+  padding:16px;
+  border:1px solid var(--line-2);
+  border-radius:16px;
+  background:var(--raised);
+}
+.approval-handoff-head,.approval-handoff-title {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  min-width:0;
+}
+.approval-handoff-head { justify-content:space-between; }
+.approval-handoff-title>.symbol { flex:none; color:var(--muted); }
+.approval-handoff-title>h3 { margin:0; font:500 1rem/1.4 var(--sans); }
+.approval-handoff-head>.icon-btn { flex:none; }
+.approval-handoff>p { margin:0; }
+.approval-handoff .approval-request { border-color:var(--line-2); }
+.approval-handoff .approval-request:is(:hover,:active) { transform:none; }
+.approval-handoff-amount {
+  display:grid;
+  min-width:0;
+  gap:8px;
+  padding:14px;
+  background:var(--sunk);
+  border:1px solid var(--line);
+  border-radius:10px;
+}
+.approval-handoff-amount>.money { font:500 clamp(1.55rem,3vw,2rem)/1.2 var(--sans); }
+.approval-handoff-amount .money { font-variant-numeric:tabular-nums; white-space:normal; overflow-wrap:anywhere; }
+.approval-handoff-recipient {
+  display:grid;
+  min-width:0;
+  gap:5px;
+  padding-top:10px;
+  border-top:1px solid var(--line);
+}
+.approval-handoff-fee,.approval-handoff-recipient-head {
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:space-between;
+  align-items:baseline;
+  gap:4px 10px;
+}
+.approval-handoff-recipient>.mono { font-size:.8125rem; line-height:1.65; overflow-wrap:anywhere; }
+.drawer.approval-review .approval-handoff-ledger {
+  padding:18px;
+  border:1px solid var(--line-2);
+  border-radius:14px;
+  background:var(--sunk);
+}
+@media(max-width:600px) {
+  .approval-handoff { padding:12px; }
+  .approvals-layout .approval-handoff .approval-request { padding:12px; }
+}
+@media(forced-colors:active) {
+  .approval-handoff,.approval-handoff-amount,.drawer.approval-review .approval-handoff-ledger {
+    color:CanvasText;
+    background:Canvas;
+    border-color:CanvasText;
+  }
+}

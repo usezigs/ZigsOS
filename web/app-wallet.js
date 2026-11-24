@@ -25,10 +25,10 @@ import {
 import { signing, unreadIn } from "./app-messages.js";
 import { groupVersion, myVerified, rejectedSeats, seatCheck, verifiedCount } from "./app-dkg.js";
 import {
-  cancelMove, chainReady, ended, expired, heldApprovals, isOpen, landed, proposeMove, sendBlocker,
+  cancelMove, chainReady, ended, expired, heldApprovals, isOpen, landed, payeesOf, proposeMove, sendBlocker,
   signingSeen,
 } from "./app-payments.js";
-import { finishStep, refusedSend } from "./app-drawer.js";
+import { activityPaymentStage, checkedApprovalTerms, finishStep, refusedSend } from "./app-drawer.js";
 import { BUCKETS, bucketOf, emptyState, solLine } from "./approvals-model.js";
 import { teamConversation } from "./app-thread.js";
 import { messagingWorkspace } from "./app-messaging-workspace.js";
@@ -1074,22 +1074,53 @@ function activityNote(pick) {
   return text ? noteRow(text) : null;
 }
 
+const ACTIVITY_OUTCOMES = {
+  landed: ["In a block", "ok"],
+  sent: ["Submitted", "info"],
+  sentUnsynced: ["Submitted", "info"],
+  ended: ["Expired", ""],
+  endedSigned: ["Expired · check outcome", "warn"],
+  stopped: ["Stopped", "bad"],
+  sendFailed: ["Check submission", "warn"],
+  sentStopped: ["Check outcome", "warn"],
+  check: ["Check outcome", "warn"],
+  error: ["Check outcome", "warn"],
+  held: ["Check outcome", "warn"],
+  signingLost: ["Check outcome", "warn"],
+  late: ["Check outcome", "warn"],
+  refused: ["Needs attention", "warn"],
+  approvalLost: ["Needs attention", "warn"],
+  approvalChanged: ["Needs attention", "warn"],
+};
+
 function sentRow(ss, flying) {
-  const inBlock = ui.tab === "activity" && !ss.checking && landed(ss);
-  const proposedDebit = ui.tab === "activity" && !inBlock;
-  const chip = inBlock ? el("span", { class: "badge ok" }, "In a block")
+  const inActivity = ui.tab === "activity";
+  const stage = inActivity ? activityPaymentStage(ss) : null;
+  const terms = stage === "landed" ? checkedApprovalTerms(ss) : null;
+  const proposedDebit = inActivity && !terms;
+  const handoff = inActivity && ui.activityReceipt?.gid === state.gid && ui.activityReceipt.id === ss.id;
+  const outcome = stage === "stopped" && ss.status === "failed" ? ["Failed", "bad"]
+    : stage === "stopped" && ss.status === "cancelled" ? ["Cancelled", ""]
+      : ACTIVITY_OUTCOMES[stage] || (inActivity && !ss.broadcastTxid && ss.status === "broadcast"
+        && stage !== "checking" ? ["Check submission", "warn"] : null);
+  const chip = outcome ? el("span", { class: "badge " + outcome[1] }, outcome[0])
     : needsMyApproval(state.gid, ss) ? el("span", { class: "badge warn" }, "Your approval")
-      : flying.has(ss) ? el("span", { class: "badge info" }, "Confirming")
+      : !inActivity && flying.has(ss) ? el("span", { class: "badge info" }, "Confirming")
       : statusChip(ss, approvalsDone(ss) === true);
+  const recipients = inActivity && ss.note ? payeesOf(ss) : [];
   return el("button", {
-    class: "row-item", type: "button", "data-key": "pay-" + ss.id,
+    class: "row-item" + (inActivity ? " activity-payment-row" : ""), type: "button",
+    "data-key": "pay-" + ss.id, "data-activity-handoff": handoff || null,
     "aria-current": ss.id === state.sid ? "true" : "false", onclick: () => openSession(ss.id),
   },
   el("span", { class: "tx-ico out", "aria-hidden": "true" }, icon("send")),
   el("span", { class: "ri-main" }, el("span", { class: "ri-title" }, payTitle(ss)),
+    recipients.length ? el("span", { class: "ri-recipient" }, recipients.length === 1
+      ? ["To ", el("span", { class: "ri-address-short" }, short(recipients[0].to, 6))]
+      : recipients.length + " recipients") : null,
     el("span", { class: "ri-sub" }, "Zcash " + curNet().label + " · Proposed by " + proposer(ss)
       + " · " + when(ss.createdAt))),
-  el("span", { class: "ri-end" }, money(leavesOf(ss), "md", proposedDebit ? "" : "out"),
+  el("span", { class: "ri-end" }, money(terms?.total ?? leavesOf(ss), "md", proposedDebit ? "" : "out"),
     proposedDebit ? el("span", { class: "ri-amount-context small muted" }, "Proposed debit") : null, chip),
   el("span", { class: "chev" }, icon("chevronRight")));
 }
@@ -1165,8 +1196,12 @@ function mempoolRow(m) {
 // payment; the drawer keeps every action. Empty buckets do not show.
 function approvalsTab() {
   const c = curChain(), rows = inboxRows(), sol = solInbox(), flying = new Set(inFlight());
+  const handoff = ui.approvalHandoff?.gid === state.gid ? ui.approvalHandoff : null;
+  const session = handoff && state.sessions.find((ss) => ss.id === handoff.id);
+  const bucket = session && BUCKETS.find(([id]) => rows[id].includes(session))?.[0];
   const sections = BUCKETS.map(([id, label]) => {
-    const list = rows[id], extra = solExtra(sol, id);
+    const list = bucket === id ? rows[id].filter((ss) => ss !== session) : rows[id];
+    const extra = solExtra(sol, id);
     const lost = id === "attention" ? lostNote(rows.lost) : null;
     if (!list.length && !extra && !lost) return null;
     const count = list.length + (Array.isArray(extra) ? extra.length : extra ? 1 : 0)
@@ -1180,9 +1215,10 @@ function approvalsTab() {
   const other = sol?.text && !["review", "attention"].includes(sol.kind)
     ? el("p", { class: "small muted row-actions" }, sol.text, " ", openSolanaButton()) : null;
   return el("div", { class: "approvals-layout" },
-    el("div", { class: "approvals-queue" }, inboxNote(sections.length > 0, !!c),
+    el("div", { class: "approvals-queue" }, inboxNote(sections.length > 0 || !!handoff, !!c),
+      handoff ? approvalHandoffCard(handoff, session, bucket, flying) : null,
       solApprovalReadNote(sol, sol?.kind === "unavailable"), approvalSyncControls(c), ...sections, other),
-    sections.length ? el("aside", { class: "approvals-support", "aria-label": "Wallet shared control" },
+    sections.length || bucket ? el("aside", { class: "approvals-support", "aria-label": "Wallet shared control" },
       SharedControlVisual({ required: state.g.t, total: state.g.n, loaded: state.seatsLoaded,
         participants: seatIds().map((i) => ({ id: i, name: state.seats[i] ? named(i) : "Device " + i,
           joined: !!state.seats[i] })) })) : null,
@@ -1190,6 +1226,47 @@ function approvalsTab() {
       el("div", {}, el("h3", {}, "Previous payments"),
         el("p", { class: "small muted" }, "Review recorded payments and their outcomes in Activity.")),
       el("button", { class: "btn ghost sm", type: "button", onclick: openWalletSection("activity") }, "View activity", icon("activity"))));
+}
+
+function approvalHandoffCard(handoff, session, bucket, flying) {
+  const checking = state.pending || !state.sessionsLoaded || !!session?.checking;
+  const detail = state.sessionsFailed ? "The wallet record could not be read. Check the payment list again."
+    : !session || checking ? "Waiting for the wallet to read the recorded proposal."
+    : "This payment is outside the current approval queue. You can check it in Activity.";
+  const dismiss = () => {
+    if (lockedVault || ui.approvalHandoff !== handoff || state.gid !== handoff.gid || ui.tab !== "approvals") return;
+    ui.approvalHandoff = null;
+    focusAfter(bucket ? "pay-" + handoff.id : "panel-approvals", true, { scroll: true, fallback: "panel-approvals" });
+    render();
+  };
+  return el("section", { class: "approval-handoff", "aria-labelledby": "approval-handoff-title",
+    "data-focus-scroll-anchor": "" },
+    el("header", { class: "approval-handoff-head" },
+      el("div", { class: "approval-handoff-title" }, icon("send"),
+        el("h3", { id: "approval-handoff-title", "data-key": "approval-handoff", tabindex: "-1" }, "Payment from review")),
+      el("button", { type: "button", class: "icon-btn", "aria-label": "Dismiss payment highlight",
+        onclick: dismiss }, icon("close"))),
+    bucket ? approvalRequest(session, bucket, flying, true) : [
+      el("p", { class: "small muted", role: "status" }, detail),
+      !session ? handoffAmount(handoff.review, "Reviewed total", true) : null,
+      session && !checking && !state.sessionsFailed ? el("button", { type: "button", class: "btn sm",
+        onclick: openWalletSection("activity") }, "Open Activity") : null,
+    ]);
+}
+
+function handoffAmount(terms, title, withSource = false) {
+  return el("span", { class: "approval-handoff-amount" },
+    withSource ? el("span", { class: "small muted" }, groupName(state.gid) + " · Zcash " + curNet().label) : null,
+    el("span", { class: "small muted" }, title),
+    money(terms.total, "lg"),
+    el("span", { class: "approval-handoff-fee" },
+      el("span", { class: "small muted" }, "Network fee"), money(terms.fee)),
+    terms.recipients.length === 1
+      ? el("span", { class: "approval-handoff-recipient" },
+        el("span", { class: "approval-handoff-recipient-head" },
+          el("span", { class: "small muted" }, "Recipient"), money(terms.recipients[0].amount)),
+        el("span", { class: "mono" }, addrGroups(terms.recipients[0].to)))
+      : el("span", { class: "small muted" }, terms.recipients.length + " recipients"));
 }
 
 function approvalSyncControls(c) {
@@ -1210,16 +1287,18 @@ function approvalSyncControls(c) {
 
 // Proposal amounts and recipients are labelled as such. No per-payment approval count is
 // available in the inbox; the existing drawer reads and verifies those records when opened.
-function approvalRequest(ss, bucket, flying) {
+function approvalRequest(ss, bucket, flying, handoff = false) {
+  const terms = handoff ? checkedApprovalTerms(ss) : null;
   return el("button", { class: "approval-request approval-request--" + bucket, type: "button",
     "data-key": "pay-" + ss.id, "aria-current": ss.id === state.sid ? "true" : "false",
     onclick: () => openSession(ss.id) },
     el("span", { class: "approval-request-top" },
       el("span", { class: "approval-request-type" }, icon("send"), "Outgoing payment"),
       el("span", { class: "small muted" }, when(ss.createdAt))),
-    el("span", { class: "approval-request-amount" }, money(ss.amount, "lg")),
-    el("span", { class: "approval-request-recipient" }, payTitle(ss)),
-    el("span", { class: "approval-request-meta" }, "Zcash " + curNet().label
+    terms ? handoffAmount(terms, "Leaves the wallet")
+      : el("span", { class: "approval-request-amount" }, money(ss.amount, "lg")),
+    terms ? null : el("span", { class: "approval-request-recipient" }, payTitle(ss)),
+    el("span", { class: "approval-request-meta" }, (handoff ? groupName(state.gid) + " · " : "") + "Zcash " + curNet().label
       + " · Proposed by " + proposer(ss)),
     el("span", { class: "approval-request-bottom" },
       el("span", { class: "approval-request-status" }, flying.has(ss) ? "Waiting for a block"
@@ -1228,8 +1307,8 @@ function approvalRequest(ss, bucket, flying) {
       el("span", { class: "approval-request-action" }, bucket === "review" ? "Review payment"
         : bucket === "attention" ? "View details" : "View progress",
         el("span", { "aria-hidden": "true" }, icon("chevronRight")))),
-    el("span", { class: "approval-request-disclosure" }, bucket === "review"
-      ? "Proposed amount · verify recipient and total cost in review" : "Proposed amount"));
+    el("span", { class: "approval-request-disclosure" }, terms ? "Open to check the payment and its approval status"
+      : bucket === "review" ? "Proposed amount · verify recipient and total cost in review" : "Proposed amount"));
 }
 
 // Approvals that hold Send although the list has no record of their payment: the Overview counts

@@ -112,3 +112,25 @@
   .activity-ledger,.activity-filters,.activity-limitation { background:Canvas; color:CanvasText; border:1px solid CanvasText; box-shadow:none; }
   .activity-filter-chip[aria-pressed=true] { border-color:Highlight; color:Highlight; }
 }
+
+/* Keep the row selected from Approvals recognizable in the ordinary dated ledger. */
+.activity-ledger .activity-payment-row .ri-recipient {
+  color:var(--muted);
+  font:var(--font-notice);
+  overflow-wrap:anywhere;
+}
+.activity-ledger .activity-payment-row .ri-address-short { white-space:nowrap; }
+.activity-ledger .list.stacked .activity-payment-row[data-activity-handoff] {
+  background:var(--raised);
+  box-shadow:inset 3px 0 var(--metal);
+}
+.activity-ledger .list.stacked .activity-payment-row[data-activity-handoff]:focus-visible {
+  outline:2px solid var(--focus);
+  outline-offset:-3px;
+}
+@media(forced-colors:active) {
+  .activity-ledger .list.stacked .activity-payment-row[data-activity-handoff] {
+    border-inline-start:3px solid Highlight;
+    box-shadow:none;
+  }
+}

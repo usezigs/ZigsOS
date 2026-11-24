@@ -7,7 +7,10 @@ export function positionOverviewPopover(trigger, panel, {
   panel.setAttribute("popover", "auto");
   panel.classList.add("utility-popover");
   if (close) {
-    const dismiss = panel.ownerDocument.createElement("button");
+    const doc = panel.ownerDocument;
+    const actions = doc.createElement("div");
+    actions.className = "utility-popover-actions";
+    const dismiss = doc.createElement("button");
     dismiss.type = "button";
     dismiss.className = "utility-popover-close";
     dismiss.textContent = "Close";
@@ -22,13 +25,14 @@ export function positionOverviewPopover(trigger, panel, {
       event.stopPropagation();
       hide();
     });
-    panel.append(dismiss);
+    actions.append(dismiss);
+    panel.append(actions);
   }
   let observer = null;
   const viewport = win.visualViewport;
   const stop = () => {
     win.removeEventListener("resize", place);
-    win.removeEventListener("scroll", place, true);
+    win.removeEventListener("scroll", followScroll, true);
     viewport?.removeEventListener("resize", place);
     viewport?.removeEventListener("scroll", place);
     observer?.disconnect();
@@ -55,13 +59,16 @@ export function positionOverviewPopover(trigger, panel, {
     panel.style.bottom = flip ? win.innerHeight - box.top + gap + "px" : "auto";
     panel.dataset.placement = flip ? "above" : "below";
   };
+  const followScroll = (event) => {
+    if (!event.composedPath().includes(panel)) place();
+  };
   panel.addEventListener("beforetoggle", (event) => {
     stop();
     if (event.newState !== "open") return;
     place();
     win.requestAnimationFrame(() => { if (panel.matches(":popover-open")) place(); });
     win.addEventListener("resize", place);
-    win.addEventListener("scroll", place, true);
+    win.addEventListener("scroll", followScroll, true);
     viewport?.addEventListener("resize", place);
     viewport?.addEventListener("scroll", place);
     // A detached trigger releases the listeners after a redraw.

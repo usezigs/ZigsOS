@@ -14,7 +14,7 @@ import {
   approvedHold, ended, expired, heldApprovals, landed, payeesOf, refusedFinal, signingLost,
   signingSeen, stoppedHere, tooLate,
 } from "./app-payments.js";
-import { focusAfter, react, render } from "./app-loop.js";
+import { focusAfter, react, render, wantFocus } from "./app-loop.js";
 
 export const netBadge = (g) => el("span", { class: "badge plain" }, netOf(g).label);
 
@@ -69,7 +69,7 @@ export function setNote(hint, text, cls) {
 }
 // A success makes an earlier error message obsolete, so it is cleared.
 // A disabled button loses focus, so the key of the focused control is kept to give it back.
-export const act = (fn) => async (ev) => {
+export const act = (fn, { requestedFocusKey = null } = {}) => async (ev) => {
   ev.preventDefault();
   const b = ev.currentTarget, key = document.activeElement.dataset.key;
   if (b) b.disabled = true;
@@ -79,34 +79,51 @@ export const act = (fn) => async (ev) => {
   } catch (e) { if (!e.shown) showError(e); }
   finally {
     if (b) b.disabled = false;
-    focusAfter(key, false);
+    if (!wantFocus?.force || wantFocus.key !== requestedFocusKey) focusAfter(key, false);
     render(); react();
   }
 };
 export function copyBtn(text, label = "Copy", cls = "btn sm", onFailure = null, makeIcon = icon, prepareCopy = null) {
+  const mark = el("span", { class: "copy-control-mark", "aria-hidden": "true" }, makeIcon("copy"));
+  const words = el("span", { class: "copy-control-text" }, label);
+  let attempt = 0, reset;
+  const idle = (button) => {
+    button.removeAttribute("data-copy-state");
+    mark.replaceChildren(makeIcon("copy"));
+    words.replaceChildren(document.createTextNode(label));
+  };
   const copy = async (ev) => {
-    const b = ev.currentTarget, labelNode = b.querySelector(".openglass-native") || b;
+    const b = ev.currentTarget;
     // A scoped caller can bind completion to this click before the clipboard settles.
     const complete = prepareCopy?.(b);
     if (prepareCopy && !complete) return;
+    const current = ++attempt;
+    clearTimeout(reset);
+    if (reset !== undefined) { idle(b); reset = undefined; }
     let copied = false;
     try {
       await navigator.clipboard.writeText(typeof text === "function" ? text() : text);
       copied = true;
     } catch { /* Report the clipboard result below. */ }
-    if (complete && !complete(copied)) return;
-    if (copied) {
-      labelNode.replaceChildren(makeIcon("check"), document.createTextNode("Copied"));
-    } else {
-      // A caller may open a private overlay; older cards keep their existing disclosure fallback.
-      labelNode.replaceChildren(makeIcon("copy"), document.createTextNode("Select and copy"));
+    if (current !== attempt || (complete && !complete(copied))) return;
+    if (b.isConnected) {
+      b.setAttribute("data-copy-state", copied ? "copied" : "denied");
+      mark.replaceChildren(makeIcon(copied ? "check" : "copy"));
+      words.replaceChildren(document.createTextNode(copied ? "Copied" : "Select and copy"));
+      reset = setTimeout(() => {
+        idle(b);
+        reset = undefined;
+      }, 1500);
+    }
+    if (!copied) {
+      // Callers can restore a scoped fallback even after Receive redraws its button.
       if (onFailure) onFailure();
       else if (!complete) b.closest("section")?.querySelector("details[data-link]")?.setAttribute("open", "");
     }
-    setTimeout(() => labelNode.replaceChildren(makeIcon("copy"), document.createTextNode(label)), 1500);
   };
-  return el("button", { "data-glass": "button", class: cls, type: "button", "aria-live": "polite", "aria-atomic": "true", onclick: copy },
-    makeIcon("copy"), label);
+  return el("button", { "data-glass": "button", "data-copy-control": "", class: cls, type: "button",
+    "aria-live": "polite", "aria-atomic": "true", onclick: copy },
+    mark, el("span", { class: "copy-control-label", "data-copy-label": label }, words));
 }
 
 // One bad document from another signer must not break the page: the item it feeds shows as a

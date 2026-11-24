@@ -317,7 +317,7 @@ export function restoreFocus(root, snap, layer) {
     && revealProposalTitle(n, n.closest("#panel-solana"));
   n.focus({ preventScroll: true });
   if (revealField && layer) showField(n);
-  if (moved || scroll && !layer) scrollBelowWalletHeader(n);
+  if (moved || scroll && !layer) scrollBelowWalletHeader(n.closest?.("[data-focus-scroll-anchor]") || n);
   if (!layer && !scroll && current && snap?.key === key && snap.recordInView) {
     const edge = recordFocusEdge(n);
     if (edge === "above" || edge === "below") n.scrollIntoView({
@@ -479,8 +479,15 @@ export function draw() {
   const pending = state.groups.reduce((n, g) => n + toApprove(g.id).length + solPending(g.id)
     + unreadIn(g.id), 0) + Object.keys(chats.list).reduce((n, cid) => n + unreadIn(cid), 0);
   const form = saveFormState(app);
-  if (lockedVault) { discardRestore(); closeSetupQr(); closeNetworkPrivacy(); closeHowZigsWorks(); }
+  if (lockedVault) {
+    ui.approvalHandoff = null;
+    ui.activityReceipt = null;
+    discardRestore(); closeSetupQr(); closeNetworkPrivacy(); closeHowZigsWorks();
+  }
   const view = pageView(), top = lockedVault ? [] : layers();
+  if (top[1]?.dataset?.paymentView === "record" && app.querySelector('.drawer[data-payment-view="approve"]')) {
+    form.scroll = 0;
+  }
   const siteNotice = siteRequestNotice();
   if (siteNotice) view.prepend(siteNotice);
   document.title = pageTitle(view, pending);
@@ -679,9 +686,21 @@ function restoreScroll(app, form) {
 function trackLayer(top) {
   const layer = top[1];
   const key = layer ? layer.getAttribute("aria-labelledby") || layer.getAttribute("aria-label") : "";
-  if (key && !openLayer) { opener = lastTrigger; lastTrigger = ""; }
+  const handoff = ui.tab === "approvals" && ui.approvalHandoff?.gid === state.gid
+    ? ui.approvalHandoff : null;
+  const handoffKey = handoff && "pay-" + handoff.id;
+  const receipt = ui.tab === "activity" && ui.activityReceipt?.gid === state.gid ? ui.activityReceipt : null;
+  const receiptKey = receipt && "pay-" + receipt.id;
+  if (key && !openLayer) {
+    opener = handoff && state.sid === handoff.id && layer.classList.contains("drawer")
+      ? handoffKey : lastTrigger;
+    lastTrigger = "";
+  }
+  if (key && receipt && state.sid === receipt.id && layer.classList.contains("drawer")) opener = receiptKey;
   if (!key && openLayer && opener) {
-    if (!wantFocus?.force) wantFocus = { key: opener, force: true };
+    if (!wantFocus?.force) wantFocus = { key: opener, force: true,
+      ...(opener === handoffKey ? { fallback: "approval-handoff", scroll: true } : {}),
+      ...(opener === receiptKey ? { fallback: "panel-activity", scroll: true } : {}) };
     opener = "";
   }
   const entered = !!key && key !== openLayer;

@@ -177,8 +177,8 @@
 }
 @supports(interpolate-size:allow-keywords) {
   @supports selector(details::details-content) {
-    .asset-note::details-content { interpolate-size:allow-keywords; block-size:0; overflow:clip; transition:block-size 240ms var(--ease),content-visibility 240ms allow-discrete; }
-    .asset-note[open]::details-content { block-size:auto; }
+    .asset-note:not([data-overview-popover])::details-content { interpolate-size:allow-keywords; block-size:0; overflow:clip; transition:block-size 240ms var(--ease),content-visibility 240ms allow-discrete; }
+    .asset-note:not([data-overview-popover])[open]::details-content { block-size:auto; }
   }
 }
 @media(prefers-reduced-motion:reduce) {

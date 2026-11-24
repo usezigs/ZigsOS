@@ -263,7 +263,11 @@ export function learnNetwork() {
 }
 
 export function openGroup(gid) {
-  if (gid !== state.gid) closeReceive();
+  if (gid !== state.gid) {
+    closeReceive();
+    ui.approvalHandoff = null;
+    ui.activityReceipt = null;
+  }
   stopSeatRead();
   for (const u of unsubGroup) u(); unsubGroup = [];
   if (sdb) unsubGroup.push(watchGuidedReports(gid, sdb), watchTaddress(gid, sdb));

@@ -1394,6 +1394,8 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
       Object.assign(this, { tag, attrs: {}, kids: [], on: {}, style: {} });
     }
     setAttribute(k, v) { this.attrs[k] = String(v); }
+    removeAttribute(k) { delete this.attrs[k]; }
+    get isConnected() { return !this.removed; }
     addEventListener(type, fn) { this.on[type] = fn; }
     replaceChildren(...x) { this.kids = x; }
     querySelector(selector) {
@@ -2259,10 +2261,11 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
       "the balance details do not repeat the faucet text");
     const copyBtn = named(fund, "button", "Copy address");
     assert.equal(copyBtn.className, "btn primary");
-    const clipboard = { text: [], fail: false };
+    const clipboard = { text: [], fail: false, delay: null };
     const navBefore = Object.getOwnPropertyDescriptor(globalThis, "navigator");
     Object.defineProperty(globalThis, "navigator", { configurable: true, value: { clipboard: {
       writeText: async (x) => {
+        if (clipboard.delay) await clipboard.delay;
         if (clipboard.fail) throw new Error("clipboard refused");
         clipboard.text.push(x);
       },
@@ -2271,6 +2274,17 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
       await copyBtn.on.click({ currentTarget: copyBtn });
       assert.deepEqual(clipboard.text, [wallet.address], "Copy address copies the address");
       assert.equal(textOf(copyBtn), "Copied");
+      let refuse;
+      clipboard.delay = new Promise((_, reject) => { refuse = reject; });
+      const earlier = copyBtn.on.click({ currentTarget: copyBtn });
+      assert.equal(textOf(copyBtn), "Copy address", "a new copy clears the earlier confirmation while pending");
+      clipboard.delay = null;
+      t.ui.receive = false;
+      await copyBtn.on.click({ currentTarget: copyBtn });
+      refuse(new Error("stale clipboard refusal"));
+      await earlier;
+      assert.equal(textOf(copyBtn), "Copied", "the latest result wins");
+      assert.equal(t.ui.receive, false, "an older failure does not open Receive");
       clipboard.fail = true;
       t.ui.receive = false;
       await copyBtn.on.click({ currentTarget: copyBtn });
@@ -3969,8 +3983,8 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
       t.noteSessions();
       const back = JSON.parse(localStorage.getItem("zf-signing"));
       assert.equal(back[t.state.gid + ":h7"] && back.other, true, "merged and written again");
-      // The activity list shows "Confirming" for a payment that holds notes, also when the status
-      // of the document says otherwise.
+      // The activity list uses the recorded submission even when the document still says ready
+      // to send. A submitted proposal remains a proposed debit until checked block inclusion.
       at(4500100);
       const h10 = { ...open("h10", "PB", Date.now()), package: "PK", status: "complete",
         broadcastTxid: "tx-b", final: { txid: "tx-b", tx_hex: "00" } };
@@ -3979,7 +3993,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
       const previousActivityTab = t.ui.tab;
       t.ui.tab = "activity";
       const row = all(t.walletView(null, null), (x) => x.attrs?.["data-key"] === "pay-h10")[0];
-      assert.match(textOf(row), /Confirming/);
+      assert.match(textOf(row), /Proposed debitSubmitted/);
       assert.match(textOf(row), /Zcash Testnet · Proposed by /, "a payment row names its chain");
       t.ui.tab = previousActivityTab;
       // A wallet with no Solana part has no chain select on its Activity section.

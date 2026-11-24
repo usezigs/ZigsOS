@@ -39,13 +39,24 @@ export function outcomeSeal(kind) {
 }
 
 /** Use stageHeadline's winning stage so errors/expiry/refusals keep their existing precedence. */
-export function outcomePanel({ stage, title, detail, next }) {
+export function outcomePanel({ stage, title, detail, next }, confirmation = null) {
   const kind = Object.hasOwn(KINDS, stage) ? KINDS[stage] : "pending";
   const panel = node("div", "pay-status");
   panel.setAttribute("data-outcome-kind", kind);
   const copy = node("div", "outcome-copy");
   copy.append(node("h3", "", title), node("p", "small muted", detail));
   if (next) copy.append(node("p", "small", next));
-  panel.append(outcomeSeal(kind), copy);
+  const seal = outcomeSeal(kind);
+  if (confirmation !== null) {
+    panel.setAttribute("data-motion-watch", "receipt-confirmation:zec");
+    panel.setAttribute("data-motion-value", confirmation);
+    if (confirmation === "on" && kind === "included") {
+      seal.setAttribute("data-motion-mark", "");
+      const trace = seal.querySelector("path");
+      trace.setAttribute("class", "wallet-milestone-trace");
+      trace.setAttribute("pathLength", "100");
+    }
+  }
+  panel.append(seal, copy);
   return panel;
 }

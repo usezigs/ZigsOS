@@ -171,11 +171,35 @@ async function handoff(mode) {
       await sender.getByRole("button", { name: "Review in signing wallet", exact: true }).click();
       await sender.getByRole("button", { name: "Review payment", exact: true }).click();
     }
+    await capture(sender, mode, "input-review");
     await sender.getByRole("button", { name: "Request approvals", exact: true }).click();
-    await sender.waitForFunction(async sid => (await import("/app-state.js")).state.sid === sid, proposalId);
+    await sender.waitForFunction(async sid => {
+      const { state, ui } = await import("/app-state.js");
+      return state.sid === sid && ui.tab === "approvals";
+    }, proposalId);
     assert.ok(store.session, "The normal request button writes one synthetic proposal");
     assert.deepEqual(store.commits, {}, "Requesting an approval does not approve the payment");
+    const handoff = sender.locator(".approval-handoff");
+    await handoff.getByText("Payment from review", { exact: true }).waitFor();
+    assert.match(await handoff.innerText(), /Waiting for the wallet to read.*Reviewed total.*0\.2501.*Network fee.*0\.0001/s);
+    assert.equal(await handoff.locator(".approval-handoff-recipient .mono").evaluate(node =>
+      node.textContent.replace(/\s/g, "")), recipient);
+    assert.equal(await sender.getByRole("heading", { name: "No approvals waiting", exact: true }).count(), 0);
+    assert.equal(await sender.locator('[data-key="pay-' + proposalId + '"]').count(), 0,
+      "A write acknowledgement does not create a proposal row before the wallet reads it");
+    await capture(sender, mode, "just-requested");
     await publish(sender);
+    await approval(sender).waitFor();
+    await capture(sender, mode, "sender-recorded");
+    await drawer(sender).getByRole("button", { name: "Close", exact: true }).click();
+    const selected = sender.locator('[data-key="pay-' + proposalId + '"]');
+    await selected.waitFor();
+    assert.equal(await selected.count(), 1, "The handoff appears once in the Approvals queue");
+    assert.ok(await handoff.locator('[data-key="pay-' + proposalId + '"]').isVisible());
+    assert.match(await selected.innerText(), /Leaves the wallet.*0\.2501.*Recipient.*0\.25/s);
+    await sender.waitForFunction(id => document.activeElement?.dataset.key === "pay-" + id, proposalId);
+    await capture(sender, mode, "located-in-approvals");
+    await selected.click();
     await approval(sender).click();
     await sender.getByText("Approval recorded for this device.", { exact: true }).waitFor();
     assert.deepEqual(Object.keys(store.commits), ["1"]);
@@ -189,6 +213,10 @@ async function handoff(mode) {
 
     await publish(signer);
     const row = signer.locator('[data-key="pay-' + proposalId + '"]');
+    await row.waitFor();
+    assert.equal(await signer.locator(".approval-handoff").count(), 0,
+      "The sender’s handoff highlight stays in their browser");
+    await capture(signer, mode, "recipient-approvals-list");
     await row.tap();
     await publish(signer);
     await signer.waitForFunction(() => document.activeElement?.dataset.key === "payment-review-title");
@@ -221,13 +249,28 @@ async function handoff(mode) {
     const submitted = { ...final, status: "broadcast", broadcastTxid: transactionId, broadcastAt: Date.now() };
     await publish(sender, "", submitted);
     assert.ok(await stage(sender).getByRole("heading", { name: "Transaction submitted", exact: true }).isVisible());
-    await publish(sender, "confirmed", submitted);
-    await sender.keyboard.press("Escape");
-    await navigate(sender, "activity");
-    await sender.locator('.activity-ledger [data-key="pay-' + proposalId + '"]').click();
+    await capture(sender, mode, "submitted-in-approvals");
+    await drawer(sender).getByRole("button", { name: "Open Activity record", exact: true }).click();
+    await sender.waitForFunction(id => document.activeElement?.dataset.key === "payment-record-title"
+      && document.querySelector(".activity-ledger [data-activity-handoff]")?.dataset.key === "pay-" + id, proposalId);
+    assert.equal(await drawer(sender).getAttribute("data-payment-view"), "record");
+    assert.equal(await drawer(sender).locator(".drawer-body").evaluate(node => node.scrollTop), 0);
+    assert.equal(await drawer(sender).locator(".receipt-payment-name").innerText(), store.session.note);
+    assert.ok(await stage(sender).getByRole("heading", { name: "Transaction submitted", exact: true }).isVisible());
+    assert.equal(await stage(sender).getAttribute("data-motion-value"), "off");
+    await capture(sender, mode, "submitted-receipt");
     await publish(sender, "confirmed", submitted);
     assert.ok(await stage(sender).getByRole("heading", { name: "Transaction in a block", exact: true }).isVisible());
+    assert.equal(await stage(sender).getAttribute("data-motion-value"), "on");
+    assert.equal(await drawer(sender).locator('[data-motion-watch="landed:zec"] [data-motion-mark]').count(), 0,
+      "The receipt keeps only one confirmation cue");
     await capture(sender, mode, "confirmed-in-activity");
+    await sender.keyboard.press("Escape");
+    await sender.waitForFunction(id => document.activeElement?.dataset.key === "pay-" + id, proposalId);
+    const activityRow = sender.locator('.activity-ledger [data-key="pay-' + proposalId + '"]');
+    assert.equal(await activityRow.count(), 1);
+    assert.match(await activityRow.innerText(), /0\.2501.*In a block/s);
+    await capture(sender, mode, "confirmed-activity-ledger");
     if (mode === "individual") {
       const expired = { ...store.session, id: "e1".repeat(10), note: "Example expired request" };
       const dismissBanner = signer.locator("#banner button");

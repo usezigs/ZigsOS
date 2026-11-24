@@ -2,14 +2,14 @@
 import { deviceWords, finite, fmtInt } from "./util.js";
 import { busy, log, showBanner, state, ui } from "./app-state.js";
 import { about, elapsed, fmtZec, J, short, when, zecText } from "./app-kit.js";
-import { sec } from "./app-keystore.js";
+import { lockedVault, sec } from "./app-keystore.js";
 import { localSeats, seatIds, signersOf } from "./app-seats.js";
 import { curChain, curNet, explorerText, inFlight, netName } from "./app-chain.js";
 import { Z } from "./app-engine.js";
 import { canWriteAs, mayAct } from "./app-filter.js";
 import {
   act, addrGroups, closeBtn, copyBtn, el, groupName, guard, isPayee, leavesOf, memoRow,
-  money, named, netBadge, proposer, unreadable,
+  money, named, payTitle, proposer, unreadable,
 } from "./app-dom.js";
 import { seatCheck } from "./app-dkg.js";
 import { deviceRosterKnown } from "./app-setup.js";
@@ -353,34 +353,40 @@ function sessionDrawer(ss) {
   const unmatchedSubmission = !!ss.broadcastTxid && read?.txid !== ss.broadcastTxid;
   const privacy = unmatchedSubmission ? "unknown" : recipientPrivacy(read, rc);
   const record = ui.tab === "activity";
-  const proposalOnly = record && (unmatchedSubmission || !landed(ss));
+  const fromReview = ui.tab === "approvals" && ui.approvalHandoff?.gid === state.gid
+    && ui.approvalHandoff.id === ss.id;
+  const checkedReceipt = record && recordMatches(ss, read) && rc.match === true && rc.intoNew !== false;
+  const included = record && landed(ss);
+  const proposalOnly = record && (!checkedReceipt || !included);
   const paymentView = record ? "record" : "approve";
   const approvals = approvalRecords(ss);
-  const outcome = guard(headline, ss, refused, rc, approvals);
+  const outcome = guard(headline, ss, refused, rc, approvals, record ? checkedReceipt : null);
   const syncNotice = receiptSyncNotice(ss);
   const context = el("div", { class: "review-context", "data-review": "context" },
     el("div", { class: "wallet-context-label" }, walletAvatarFor(state.g),
       el("strong", {}, groupName(state.gid))),
-    record ? [netBadge(state.g), el("span", { class: "small muted" }, "Zcash payment")]
-      : el("span", { class: "badge plain" }, "Zcash " + curNet().label));
-  return el("div", { class: "drawer approval-review payment-surface", "data-payment-view": paymentView,
+    el("span", { class: "badge plain" }, "Zcash " + curNet().label));
+  return el("div", { class: "drawer approval-review payment-surface" + (fromReview ? " approval-from-review" : ""),
+    "data-payment-view": paymentView,
     role: "dialog", "aria-modal": "true", "aria-label": "Payment details" },
     el("div", { class: "drawer-head" }, el("div", { class: "review-heading" },
     el("h2", { tabindex: "-1", "data-first-focus": "", "data-key": record ? "payment-record-title" : "payment-review-title" },
       record ? "Payment record" : "Review payment"),
-    record ? null : context),
+    el("p", { class: "receipt-payment-name" }, payTitle(ss)),
+    context),
       closeBtn()),
     el("div", { class: "drawer-body" },
       localDevicesWarning(),
       el("div", { class: "review-warnings", "data-review": "warnings" },
         ...notes(ss, refused, rc)),
-      record ? null : [outcome, syncNotice],
+      record ? null : [outcome, syncNotice, ui.tab === "approvals" ? activityReceiptLink(ss) : null],
       el("section", { class: "transaction-receipt", "aria-label": "Transaction record" },
-      record ? context : null,
       record ? el("div", { class: "receipt-outcome" }, outcome, syncNotice,
         unmatchedSubmission ? el("p", { class: "callout warn small" },
-          "Shown payment terms come from the proposal. This browser could not match them to the submitted transaction.") : null) : null,
-      leavesHead(ss, read, proposalOnly),
+          "Shown payment terms come from the proposal. This browser could not match them to the submitted transaction.")
+          : included && !checkedReceipt ? el("p", { class: "callout warn small" },
+            "A synced block holds the payment. This browser could not verify these terms for that transaction.") : null) : null,
+      leavesHead(ss, read, proposalOnly, record || fromReview && rc.match === true),
       guard(recipientBox, ss, rc, proposalOnly),
       record && (ss.final || ss.broadcastTxid) ? guard(txDetails, ss, true) : null,
       read && rc.match && !record ? paymentImpactView(el, {
@@ -392,12 +398,27 @@ function sessionDrawer(ss) {
       read ? guard(breakdown, read, ss) : null,
       paymentPrivacy(privacy)),
       guard(approvalReminder, ss),
-      guard(timeline, ss, refused, rc, approvals),
+      guard(timeline, ss, refused, rc, approvals, record),
       guard(discussion, ss),
       !record && ss.final ? guard(txDetails, ss) : null,
       ss.broadcastTxid ? chainSees(privacy) : null,
       read ? technical(read) : null),
     drawerFoot(ss, ins, rc));
+}
+
+function activityReceiptLink(ss) {
+  const gid = state.gid, id = ss.id;
+  return el("div", { class: "receipt-open-activity" },
+    el("button", { class: "btn sm", type: "button", "data-key": "open-activity-record",
+      onclick: () => {
+        if (lockedVault || ui.menu || ui.tab !== "approvals" || state.gid !== gid
+          || state.sid !== id || !state.sessions.some((payment) => payment.id === id)) return;
+        ui.activityReceipt = { gid, id };
+        ui.tab = "activity";
+        if (ui.chainFilter === "sol") ui.chainFilter = "zec";
+        focusAfter("payment-record-title", true);
+        render();
+      } }, icon("activity"), "Open Activity record", icon("chevronRight")));
 }
 
 function receiptSyncNotice(ss) {
@@ -504,9 +525,23 @@ function decodedTotals(ins) {
   return { spent, paid, back, fee: spent - paid - back, leaves: spent - back };
 }
 
-function leavesHead(ss, ins, proposalOnly) {
+function recordMatches(ss, ins) {
+  if (!ins?.txid || ss.broadcastTxid && ins.txid !== ss.broadcastTxid) return false;
+  const checked = verdict(ss);
+  return !checked?.bound || checked.state !== "done" || ins.txid === checked.txid;
+}
+
+export function checkedApprovalTerms(ss) {
+  if (state.pending || state.sessionsFailed || ss.checking) return null;
+  const ins = inspectOf(ss), rc = recipientCheck(ss, ins);
+  if (rc.match !== true || rc.intoNew === false || !recordMatches(ss, ins)) return null;
+  const t = decodedTotals(ins);
+  return { total: t.leaves, fee: t.fee, recipients: rc.rows };
+}
+
+function leavesHead(ss, ins, proposalOnly, fromReview) {
   const t = ins ? decodedTotals(ins) : { leaves: leavesOf(ss), fee: finite(ss.fee) };
-  return el("div", { class: "leaves", "data-review": "amount" },
+  return el("div", { class: "leaves" + (fromReview ? " approval-handoff-ledger" : ""), "data-review": "amount" },
     el("span", { class: "label" }, ins && !proposalOnly ? "Leaves the wallet" : "Proposed to leave the wallet"),
     money(t.leaves, "lg"),
     el("span", { class: "small muted" }, "includes " + zecText(t.fee)
@@ -630,7 +665,7 @@ function presentedStage(ss, rejected, rc, approvals) {
   return selected;
 }
 
-function headline(ss, rejected, rc, approvals) {
+function headline(ss, rejected, rc, approvals, checkedReceipt = null) {
   const selected = presentedStage(ss, rejected, rc, approvals);
   const device = (id) => "device " + id + (state.seats[id]?.name ? " (" + state.seats[id].name + ")" : "");
   const remaining = approvals.count === null ? null : Math.max(0, state.g.t - approvals.count);
@@ -650,7 +685,11 @@ function headline(ss, rejected, rc, approvals) {
     deviceCount: state.g.n,
     finishAction: finishStep(ss),
   });
-  return outcomePanel({ ...selected, next: guidance });
+  const chain = curChain();
+  const current = checkedReceipt && !ss.checking && !state.pending && !state.sessionsFailed
+    && !chain?.error && syncedHere();
+  const confirmation = checkedReceipt === null ? null : current ? selected.stage === "landed" ? "on" : "off" : "unknown";
+  return outcomePanel({ ...selected, next: guidance }, confirmation);
 }
 // The facts that end, stop or block a payment. `stopped`: before a sync, or once signing started
 // here, the page cannot tell that no device sent it.
@@ -671,14 +710,23 @@ const endFacts = (ss, rejected) => ({
 });
 // The facts of the steps. `late`: a node refuses the finished transaction now (expiryLine).
 // `sendHere`: this browser can send it.
-const stepFacts = (ss, rc, approvals) => ({
-  mismatch: !ss.package && rc.match === false,
-  wrongMove: !ss.package && rc.intoNew === false,
+const submissionFacts = (ss) => ({
   sentUnsynced: !!ss.broadcastTxid && !syncedHere(),
-  resend: finishStep(ss) === "resend",
   sent: !!ss.broadcastTxid,
   late: tooLate(ss),
   sendFailed: !!ss.final && !!ss.broadcastError,
+});
+
+export function activityPaymentStage(ss) {
+  if (ss.checking) return "checking";
+  return stageHeadline({ ...endFacts(ss, false), ...submissionFacts(ss) }).stage;
+}
+
+const stepFacts = (ss, rc, approvals) => ({
+  ...submissionFacts(ss),
+  mismatch: !ss.package && rc.match === false,
+  wrongMove: !ss.package && rc.intoNew === false,
+  resend: finishStep(ss) === "resend",
   sendHere: finishStep(ss) === "send",
   proved: !!ss.final,
   proving: !!ss.signed && ss.status === "proving" && !proofStalled(ss),
@@ -692,10 +740,10 @@ const STEP_STATE = { done: "Done: ", bad: "Stopped: " };
 const mark = (cls, n) => (cls === "done" ? "✓" : cls === "bad" ? "!" : String(n));
 
 // One numbered step. Its class is "done", "bad", "now" (the step that waits now) or "".
-function stepItem(cls, n, title, body, attrs = {}, milestone = null) {
+function stepItem(cls, n, title, body, attrs = {}, milestone = null, animate = true) {
   return el("li", { class: "step " + cls, "aria-current": cls === "now" ? "step" : null,
     ...attrs },
-    el("span", { class: "tick", "aria-hidden": "true", "data-motion-mark": "" },
+    el("span", { class: "tick", "aria-hidden": "true", "data-motion-mark": animate ? "" : null },
       cls === "done" && milestone ? milestoneMark(milestone) : mark(cls, n)),
     el("div", { style: "display:grid;gap:6px;min-width:0" },
       el("h3", {}, STEP_STATE[cls] ? el("span", { class: "sr-only" }, STEP_STATE[cls]) : null,
@@ -705,14 +753,14 @@ function stepItem(cls, n, title, body, attrs = {}, milestone = null) {
 // The numbered steps of a payment, under its headline. The step that waits now is the one of the
 // next action. A payment that expired, that is too late to send or that stopped has none; its
 // done and stopped marks stay. A block marks each step done (the step functions below).
-function timeline(ss, refused, rc, approvals) {
+function timeline(ss, refused, rc, approvals, record = false) {
   const g = state.g;
   const signers = signersOf(ss), shared = signers.filter((i) => state.shares[i]).length;
   const { over, wait, block } = waitTexts(ss);
   let n = 0;
-  const tl = (cls, title, body, attrs, milestone) => {
+  const tl = (cls, title, body, attrs, milestone, animate) => {
     n += 1;
-    return stepItem(over && cls === "now" ? "" : cls, n, title, body, attrs, milestone);
+    return stepItem(over && cls === "now" ? "" : cls, n, title, body, attrs, milestone, animate);
   };
   const watch = (key, value) => ({ "data-motion-watch": key,
     "data-motion-value": key === "threshold:zec"
@@ -731,7 +779,7 @@ function timeline(ss, refused, rc, approvals) {
       tl(sendStep(ss), "Sent to the network", sendBody(ss, wait),
         watch("submitted:zec", !!ss.broadcastTxid), "submitted"),
       tl(blockStep(ss), "In a block", el("p", {}, blockText(ss, block)),
-        watch("landed:zec", landed(ss)), "confirmed")));
+        watch("landed:zec", landed(ss)), "confirmed", !record)));
 }
 
 // What the waiting steps of a payment that cannot go on (`over`) say: "Not done." where the page

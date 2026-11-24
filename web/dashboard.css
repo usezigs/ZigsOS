@@ -125,7 +125,7 @@
   color:var(--text);
   border:1px solid var(--line-2);
   border-radius:8px;
-  box-shadow:none;
+  box-shadow:var(--everyday-press-shadow, none);
 }
 #panel-overview .overview-actions .btn:hover { background:var(--raised); }
 #panel-overview .overview-actions .btn.primary {

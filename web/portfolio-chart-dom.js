@@ -90,7 +90,6 @@ export function portfolioChartDom(ranges) {
   const methodBody = chartNode("div", "overview-detail-popover portfolio-method-body");
   methodBody.id = id + "-method";
   summary.setAttribute("popovertarget", methodBody.id);
-  positionOverviewPopover(summary, methodBody);
   const coverageDetails = chartNode("p", "");
   const explanation = chartNode("p", "", "Value is the sum of each observed asset balance × its "
     + "USD market price. Value changes include deposits, withdrawals and fees; they are not "
@@ -111,6 +110,7 @@ export function portfolioChartDom(ranges) {
   const spoken = chartNode("span", "sr-only");
   spoken.setAttribute("role", "status"); spoken.setAttribute("aria-live", "polite");
   methodBody.append(coverageDetails, explanation, attribution);
+  positionOverviewPopover(summary, methodBody);
   details.append(summary, methodBody);
   root.append(heading, value, status, fundingNote, plot, controls, storage,
     details, help, spoken);

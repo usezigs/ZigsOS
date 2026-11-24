@@ -5,7 +5,7 @@ import {
   MEMO_BYTES, memoBytes, memoError, parsePayeeList, toZat, zatText,
 } from "./payees.js";
 import { payeeRows, requestProblem } from "./requests.js";
-import { banner, showBanner, state, ui } from "./app-state.js";
+import { banner, hideBanner, showBanner, state, ui } from "./app-state.js";
 import { fmtZec } from "./app-kit.js";
 import { Z } from "./app-engine.js";
 import { gkeys, lockedVault } from "./app-keystore.js";
@@ -965,8 +965,8 @@ export function sendWorkspace() {
   if (!ui.sendPage || ui.sendPageGid !== state.gid) openSendPage();
   if (ui.sendAsset === "zec" && !ui.pay) freshForm();
   return el("div", { class: "send-workspace" },
-    ui.sendReview ? null : sendChoices(),
-    ui.sendAsset === "sol" ? solSendComposer() : sendDialog({ inline: true }));
+    ui.sendAsset === "sol" ? [ui.sendReview ? null : sendChoices(), solSendComposer()]
+      : sendDialog({ inline: true }));
 }
 /**
  * Builds the transaction of the form and opens its review, unless Send closed or opened again
@@ -980,7 +980,7 @@ export async function openReview(payees, note, run = sendRun) {
     planRevision: JSON.stringify(effectiveWalletPlan(state.g)),
     requestContext: ui.requestPayment ? { ...ui.requestPayment } : null,
     businessContext: ui.businessPayment ? { ...ui.businessPayment } : null };
-    if (ui.sendPage) focusAfter("review-title", true);
+    if (ui.sendPage && ui.tab === "send") focusAfter("review-title", true, { scroll: true });
   }
 }
 const closeSend = () => { endSend(); render(); };
@@ -1051,12 +1051,12 @@ let actingRun = null;
 // An action of the Send dialogs. A failure shows in the notice and the form keeps its values. A
 // stale review goes back to the form: that is a new dialog, and it focuses the notice itself. The
 // focus goes to the notice only where the action began: a person who types elsewhere keeps it.
-function inDialog(fn) {
+function inDialog(fn, requestedFocusKey = "review-title") {
   const run = act(async (ev) => {
     const at = sendRun;
     clearNotice();
     try { await fn(ev); clearNotice(); } catch (e) { failed(e, at); }
-  });
+  }, { requestedFocusKey });
   return async (ev) => {
     if (actingRun === sendRun) { ev.preventDefault(); return; }
     const mine = sendRun, kind = dialogKind(), shown = banner, started = focusKey();
@@ -1095,6 +1095,36 @@ async function submitSend(rows, spendable, why, ev) {
   ui.after = null;
 }
 
+function sendStageHeading(id, title, review = false) {
+  return el("header", { class: "send-stage-heading", "data-focus-scroll-anchor": "",
+    "data-motion-watch": "send-review:zec",
+    "data-motion-value": review ? "on" : "off" },
+    el("div", { class: "payment-review-scope send-stage-source", role: "group",
+      "aria-label": "Payment wallet and network" },
+      el("span", { class: "wallet-context-label" }, walletAvatarFor(state.g),
+        el("span", {}, groupName(state.gid))),
+      el("span", { class: "badge plain" }, "Zcash " + curNet().label)),
+    el("h3", { id, "data-key": id, tabindex: "-1" }, title),
+    el("span", { class: "send-stage-rule", "aria-hidden": "true",
+      "data-stage": review ? "review" : "compose", "data-motion-mark": "" }));
+}
+
+const approvalRule = () => state.g.t + " of " + state.g.n;
+const decodedFeeLabel = (ins) => ins.fee > ins.standard_fee ? "Network fee (priority)" : "Network fee";
+
+function sendLedger(total, feeLabel, fee, available = null) {
+  const estimate = available !== null;
+  const line = (label, value) => el("div", {}, el("dt", {}, label), el("dd", {}, value));
+  return el("section", { class: "send-ledger",
+    "aria-label": estimate ? "Estimated payment summary" : "Exact payment summary" },
+    el("div", { class: "send-ledger-title" },
+      el("span", {}, estimate ? "Leaves the wallet (estimate)" : "Leaves the wallet")),
+    el("p", { class: "send-ledger-value" }, total),
+    el("dl", {},
+      line(feeLabel, fee), line("Approvals needed", approvalRule()),
+      estimate ? line("Available", available) : null));
+}
+
 export function sendDialog({ inline = false } = {}) {
   if (ui.sendMove) return moveDialog();
   if (ui.sendReview) return reviewDialog(inline);
@@ -1109,14 +1139,7 @@ export function sendDialog({ inline = false } = {}) {
     total.replaceChildren(money(rows.reduce((n, r) => n + (toZat(r.amt) || 0), 0) + f));
   };
   const why = sendBlocker();
-  const f = dialogForm({ class: (inline ? "send-inline" : "dialog") + " payment-flow payment-composer payment-surface", "data-payment-view": "send",
-    role: inline ? null : "dialog", "aria-modal": inline ? null : "true",
-    "aria-labelledby": inline ? null : "send-title", oninput: typed, onchange: typed, onclick: keepDraft,
-    onsubmit: inDialog((ev) => submitSend(rows, spendable, why, ev)) },
-    inline ? null : el("div", { class: "card-head" }, dialogTitle("send-title", "Send ZEC"), closeX()),
-    inline ? null : paymentJourney(el, "send"),
-    sendNotice(),
-    inline ? null : el("p", { class: "small muted" }, "Enter a recipient and amount. Review the payment before requesting approvals."),
+  const editor = [
     el("div", { class: "field" },
       rows.length > 1 ? el("span", {}, rows.length + " recipients, one transaction") : null,
       rows.map((r, i) => payRow(r, i, rows, sumUp, inline))),
@@ -1149,15 +1172,29 @@ export function sendDialog({ inline = false } = {}) {
     el("p", { class: "small faint" }, "A memo goes on chain with the payment. Its recipient, "
       + "the devices of this wallet, and anyone else who has the invite link can read it. A "
       + "device that Change devices leaves out later can still read it."),
-    priorityBox(rows, sumUp)),
-    el("div", { class: "summary" },
-      el("div", {}, el("span", { class: "muted" }, "Available"), money(spendable)),
-      el("div", {}, el("span", { class: "muted" }, "Network fee (estimate)"), fee),
-      el("div", { class: "total" }, el("span", {}, "Total leaving the wallet (estimate)"), total),
-      el("div", {}, el("span", { class: "muted" }, "Approvals needed"),
-        el("span", {}, state.g.t + " of " + state.g.n))),
-    inline ? null : el("p", { class: "small faint" }, EXPIRY_NOTE),
-    sendFoot(why, inline));
+    priorityBox(rows, sumUp))
+  ];
+  const f = dialogForm({ class: (inline ? "send-inline" : "dialog") + " payment-flow payment-composer payment-surface", "data-payment-view": "send",
+    role: inline ? null : "dialog", "aria-modal": inline ? null : "true",
+    "aria-labelledby": inline ? null : "send-title", oninput: typed, onchange: typed, onclick: keepDraft,
+    onsubmit: inDialog((ev) => submitSend(rows, spendable, why, ev)) },
+    inline ? sendStageHeading("send-details-title", "Payment details")
+      : el("div", { class: "card-head" }, dialogTitle("send-title", "Send ZEC"), closeX()),
+    inline ? null : paymentJourney(el, "send"),
+    sendNotice(),
+    inline ? null : el("p", { class: "small muted" }, "Enter a recipient and amount. Review the payment before requesting approvals."),
+    inline ? el("div", { class: "send-composer-grid" },
+      el("div", { class: "send-entry-card" }, sendChoices(), editor),
+      el("div", { class: "send-composer-summary" },
+        sendLedger(total, "Network fee (estimate)", fee, money(spendable)),
+        sendFoot(why, true)))
+      : [...editor,
+        el("div", { class: "summary" },
+          el("div", {}, el("span", { class: "muted" }, "Available"), money(spendable)),
+          el("div", {}, el("span", { class: "muted" }, "Network fee (estimate)"), fee),
+          el("div", { class: "total" }, el("span", {}, "Total leaving the wallet (estimate)"), total),
+          el("div", {}, el("span", { class: "muted" }, "Approvals needed"), el("span", {}, approvalRule()))),
+        el("p", { class: "small faint" }, EXPIRY_NOTE), ...sendFoot(why)]);
   sumUp();
   return f;
 }
@@ -1220,15 +1257,15 @@ function reviewDialog(inline = false) {
   const ins = decodedMatch(prep), ok = !!ins;
   const publicPayee = prep.payees.some((p) => transparentOnNetwork(p.to));
   const swapDeposit = publicPayee && prep.payees.length === 1 && swapDeadline(note) !== null;
+  const extraTerms = inline && ok
+    ? note && el("dl", { class: "kv" }, el("dt", {}, "Wallet note"), el("dd", {}, note))
+    : reviewFacts(ins, note);
   return el("section", { class: (inline ? "send-inline" : "dialog") + " payment-flow payment-review payment-surface", "data-payment-view": "review",
     role: inline ? null : "dialog", "aria-modal": inline ? null : "true",
     "aria-labelledby": "review-title" },
-  el("div", { class: "card-head" }, inline
-    ? el("h3", { id: "review-title", tabindex: "-1", "data-key": "review-title" }, "Check the payment")
-    : dialogTitle("review-title", "Review the payment"), inline ? null : closeX()),
-  inline ? el("div", { class: "payment-review-scope", role: "group", "aria-label": "Payment wallet and network" },
-    el("span", {}, groupName(prep.gid)), el("span", { class: "badge plain" }, "Zcash " + curNet().label))
-    : paymentJourney(el, "review"),
+  inline ? sendStageHeading("review-title", "Check the payment", true)
+    : el("div", { class: "card-head" }, dialogTitle("review-title", "Review the payment"), closeX()),
+  inline ? null : paymentJourney(el, "review"),
   localDevicesWarning(),
   sendNotice(),
   outcomeUncertain ? reviewOutcome(review) : null,
@@ -1238,17 +1275,18 @@ function reviewDialog(inline = false) {
       "Public recipient: its address and amount are visible on chain. Transparent recipients cannot receive memos.") : null,
   ok ? inline ? null : el("p", { class: "callout ok" }, REVIEW_OK)
     : el("p", { class: "callout bad", role: "alert" }, REVIEW_BAD),
-  el("div", { class: "payment-review-document" },
-  el("section", { class: "payment-review-terms", "aria-label": "Exact payment terms" },
-    ok ? el("div", { class: "review-hero" }, el("span", { class: "label" }, "Leaves the wallet"),
+  el("div", { class: "payment-review-document" + (inline ? " send-review-grid" : "") },
+  inline && ok ? sendLedger(money(t.amount + ins.fee, "lg"), decodedFeeLabel(ins), money(ins.fee)) : null,
+  el("section", { class: "payment-review-terms", "aria-label": ok ? "Exact payment terms" : "Proposed payment terms" },
+    ok && !inline ? el("div", { class: "review-hero" }, el("span", { class: "label" }, "Leaves the wallet"),
       money(t.amount + ins.fee, "lg"), el("span", { class: "small muted" },
         "Includes recipient amounts and the network fee")) : null,
-    prep.payees.map((p, i) => reviewRow(p, i, prep.payees.length)),
-    reviewFacts(ins, note)),
+    prep.payees.map((p, i) => reviewRow(p, i, prep.payees.length, inline)),
+    extraTerms),
   el("section", { class: "payment-review-effects", "aria-label": "Payment effects and next steps" },
   ok ? paymentImpactView(el, { amount: t.amount, fee: ins.fee, balance: curChain()?.bal?.spendable,
     observedAt: !curChain()?.error && !curChain()?.syncing ? curChain()?.balAt : null,
-    decimals: 8, symbol: "ZEC", swapDeposit }) : null,
+    decimals: 8, symbol: "ZEC", swapDeposit, summarizeBalance: inline }) : null,
   inline ? null : routeVisibilityPanel(publicPayee ? "zec-transparent" : "zec-shielded"),
   el("details", { class: "workflow-details" }, el("summary", {}, "Payment privacy details"),
     inline ? routeVisibilityPanel(publicPayee ? "zec-transparent" : "zec-shielded") : null,
@@ -1265,11 +1303,16 @@ function reviewDialog(inline = false) {
       + "Follow the proposal in Approvals. Requesting approvals does not sign or send the payment.")) : null)),
   !outcomeUncertain ? el("div", { class: "dialog-actions" },
     el("button", { class: "btn", type: "button",
-      onclick: () => { ui.sendReview = null; clearNotice(); render(); } }, "Back to edit"),
+      onclick: () => {
+        ui.sendReview = null;
+        clearNotice();
+        if (inline) focusAfter("send-details-title", true, { scroll: true });
+        render();
+      } }, "Back to edit"),
     ok ? el("button", { class: "btn primary", type: "button", disabled: !!ui.proposing,
       "data-key": REQUEST_APPROVALS_KEY,
       "aria-describedby": "proposal-help",
-      onclick: inDialog(() => proposeReviewed(review)) }, "Request approvals") : null) : null);
+      onclick: inDialog(() => proposeReviewed(review), "approval-handoff") }, "Request approvals") : null) : null);
 }
 
 const moveAmount = () => curChain()?.bal?.max_send ?? 0;
@@ -1331,18 +1374,19 @@ const privacyNotes = (move = false) => (move ? [MOVE_NOW, MOVE_LATER]
 
 // The fee as the engine decoded it (none when the decode does not match), the approvals, the note.
 function reviewFacts(ins, note) {
-  const fee = ins ? [el("dt", {}, ins.fee > ins.standard_fee ? "Network fee (priority)"
-    : "Network fee"), el("dd", {}, money(ins.fee))] : null;
+  const fee = ins ? [el("dt", {}, decodedFeeLabel(ins)), el("dd", {}, money(ins.fee))] : null;
   return el("dl", { class: "kv" }, fee, el("dt", {}, "Approvals needed"),
-    el("dd", {}, state.g.t + " of " + state.g.n),
+    el("dd", {}, approvalRule()),
     note ? [el("dt", {}, "Wallet note"), el("dd", {}, note)] : null);
 }
 
-function reviewRow(p, i, n) {
+function reviewRow(p, i, n, inline) {
+  const label = el("span", { class: "label" }, n > 1 ? "Recipient " + (i + 1) : "Recipient");
+  const amount = money(p.amount);
   return el("section", { class: "review-row" },
-    el("span", { class: "label" }, n > 1 ? "Recipient " + (i + 1) : "Recipient"),
+    inline ? el("div", { class: "send-recipient-heading" }, label, amount) : label,
     p.name ? el("p", { class: "small" }, zecName(p.name) + " gives this address:") : null,
-    el("div", { class: "addr-full" }, addrGroups(p.to)), money(p.amount),
+    el("div", { class: "addr-full" }, addrGroups(p.to)), inline ? null : amount,
     memoRow("Memo", p.memo));
 }
 
@@ -1352,7 +1396,8 @@ export async function proposeReviewed(r) {
   if (r.outcomeUncertain) return;
   const gid = state.gid, why = sendBlocker();
   if (why) throw new Error(why);
-  if (!decodedMatch(r.prep)) throw new Error(REVIEW_BAD);
+  const decoded = decodedMatch(r.prep);
+  if (!decoded) throw new Error(REVIEW_BAD);
   if (r.planRevision && r.planRevision !== JSON.stringify(effectiveWalletPlan(state.g))) {
     ui.sendReview = null; throw new Error("The wallet plan changed. Review the current payment terms again.");
   }
@@ -1360,6 +1405,7 @@ export async function proposeReviewed(r) {
     ui.sendReview = null;
     throw new Error("This review is out of date. Review the payment again.");
   }
+  const originTab = ui.tab, currentReview = ui.sendReview === r;
   const businessProposalId = await authorizeBusinessNativePayment(r.businessContext, r.prep);
   let requestId = null;
   if (r.requestContext) {
@@ -1368,16 +1414,26 @@ export async function proposeReviewed(r) {
       || String(payee.amount) !== request.amountAtomic || payee.memo !== request.memo) throw new Error("The request details changed. Reopen the original request for a fresh review.");
     requestId = await requestProposalId(request, walletId);
   }
-  let unacknowledged = false;
+  let unacknowledged = false, id;
   try {
-    await proposePrepared(r.prep, r.note, businessProposalId || requestId, () => { unacknowledged = true; });
+    id = await proposePrepared(r.prep, r.note, businessProposalId || requestId, () => { unacknowledged = true; });
   } catch (error) {
     if (!unacknowledged) throw error;
     if (state.gid === gid && ui.sendReview === r) r.outcomeUncertain = true;
     return;
   }
   if (r.own !== false) dropDraft(gid);
+  if (lockedVault || state.gid !== gid || currentReview && ui.sendReview !== r) return;
+  const follow = currentReview && ui.tab === originTab && !ui.menu && !!id;
   Object.assign(ui, { send: false, sendPage: false, sendReview: null, pay: null, note: "", priority: false });
+  if (!follow) return;
+  if (banner?.kind === "ok" && banner.text.startsWith("Payment proposed.")) hideBanner(banner);
+  // The acknowledgement identifies the payment. These terms come from this browser’s review
+  // until the wallet record arrives and can be decoded independently.
+  ui.approvalHandoff = { gid, id, review: { total: r.prep.t.amount + decoded.fee,
+    fee: decoded.fee, recipients: r.prep.payees.map(({ to, amount }) => ({ to, amount })) } };
+  ui.tab = "approvals";
+  focusAfter("approval-handoff", true, { fallback: "panel-approvals", scroll: true });
 }
 
 // The expiry window of the engine (wasm/src/expiry.rs), in words.

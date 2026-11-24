@@ -179,7 +179,7 @@ try {
       await page.keyboard.press("Escape");
       await dialog.waitFor({ state: "detached" });
       await page.waitForFunction(() => document.activeElement?.dataset.key === "pay-synthetic-zcash-receipt");
-      assert.match(await row.innerText(), /Proposed debit/);
+      assert.match(await row.innerText(), /Proposed debit.*Check submission/s);
       assert.doesNotMatch(await row.locator(".money").innerText(), /^−/);
       if (width === 390) {
         await row.tap();

@@ -37,6 +37,12 @@ export function showError(error) {
   // are not copied into diagnostics by this helper.
   if (feedback.detail) log(feedback.detail);
 }
+// A more durable on-page status can take over from its own transient banner.
+export function hideBanner(shown) {
+  if (banner !== shown) return;
+  clearTimeout(bannerTimer);
+  document.getElementById("banner").hidden = true;
+}
 // Hides a bad banner. With `text`, only while the banner still shows that text.
 export function clearBadBanner(text) {
   if (banner && banner.kind === "bad" && (text === undefined || banner.text === text)) {
@@ -48,6 +54,7 @@ export function log(msg) { state.log.unshift(new Date().toLocaleTimeString() + "
 // View state that only this browser cares about.
 export const ui = {
   forget: false, tab: "overview", send: false, pay: null, payKey: 0, listError: "", after: null,
+  approvalHandoff: null, activityReceipt: null,
   create: false, receive: false, move: false, net: globalThis.zigsTorWallet?.network || "mainnet", notify: false,
   createStep: 0, createDraft: null, marginAck: false,
   walletPlanKind: "individual", businessName: "",

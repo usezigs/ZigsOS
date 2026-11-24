@@ -80,6 +80,8 @@ try {
   });
   const route = name => page.getByRole('radio', { name, exact: true });
   const review = button('Review swap');
+  const slippage = page.locator('.swap-settings summary');
+  const settings = page.locator('.swap-settings-panel');
   assert.equal(await page.getByRole('radio').count(), 2);
   assert.ok(await route('NEAR Intents').isChecked());
   for (const [width, height] of [[1440, 900], [1366, 768], [1280, 720], [390, 844], [320, 844]]) {
@@ -88,6 +90,14 @@ try {
       await page.evaluate(t => document.documentElement.dataset.theme = t, theme);
       await settleOverview(page);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      await slippage.press('Enter');
+      await settings.locator('.utility-popover-close').waitFor();
+      assert.deepEqual(await settings.evaluate(node => {
+        const { opacity, pointerEvents } = getComputedStyle(node);
+        return [opacity, pointerEvents];
+      }), ['1', 'auto'], 'open slippage settings are visible and interactive');
+      await settings.getByRole('button', { name: 'Close', exact: true }).click();
+      assert.ok(await slippage.evaluate(node => node === document.activeElement));
       await page.locator('#swap-amount').fill('1');
       await review.click();
       assert.equal(await page.locator('#swap-refund').count(), 0);

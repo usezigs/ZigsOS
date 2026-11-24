@@ -27,9 +27,11 @@ export function paymentImpactView(el, input) {
   const row = (label, text) => el("div", {}, el("dt", {}, label), el("dd", {}, text));
   return el("section", { class: "payment-impact", "aria-label": "Expected balance changes" },
     el("h3", {}, "Expected balance changes"),
-    el("dl", {}, row("Leaves this wallet", fmt(value.leaving)),
-      row(input.swapDeposit ? "Proposed swap deposit" : "Recipients receive", fmt(value.sent)),
-      row(value.feeFromWallet ? "Network fee" : "Network fee · device funds", exactAmount(value.fee, input.feeDecimals ?? value.decimals, input.feeSymbol ?? value.symbol)),
+    el("dl", {}, input.summarizeBalance ? null : row("Leaves this wallet", fmt(value.leaving)),
+      !input.summarizeBalance || input.swapDeposit
+        ? row(input.swapDeposit ? "Proposed swap deposit" : "Recipients receive", fmt(value.sent)) : null,
+      input.summarizeBalance ? null : row(value.feeFromWallet ? "Network fee" : "Network fee · device funds",
+        exactAmount(value.fee, input.feeDecimals ?? value.decimals, input.feeSymbol ?? value.symbol)),
       value.rent > 0n ? row("Account rent · device funds", exactAmount(value.rent, 9, "SOL")) : null,
       row("Estimated balance after", value.remaining === null ? "Refresh balance to estimate" : fmt(value.remaining))),
     el("p", { class: "small muted" }, "Estimate from this browser’s latest balance. Other pending payments can change it. Approval checks still apply."));
