@@ -449,7 +449,7 @@ export function restoreDialog() {
     onsubmit: submit,
   },
   el("div", { class: "card-head" },
-    el("div", { class: "recovery-dialog-heading" }, sculptedIcon("key"),
+    el("div", { class: "recovery-dialog-heading" }, sculptedIcon("restore"),
       el("h2", { id: "restore-title", tabindex: "-1", "data-key": "restore-title", "data-first-focus": "" },
         review ? "Review recovery file" : "Restore a backup")),
     el("button", {

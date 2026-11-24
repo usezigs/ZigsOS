@@ -18,11 +18,11 @@ const svg = (tag, attrs, ...children) => {
 };
 
 const MILESTONE_PATHS = {
-  setup: "M7 13h3l2-5 2 8 2-3h2",
-  approval: "m7 12 3 3 7-7",
-  signature: "m6 15 4-1 6-6-2-2-6 6-2 3h12",
+  setup: "M5 15c2 0 3-.8 4-3l2-5 2 9 2-4c1-2 2-3 4-3",
+  approval: "M6 12c2 0 3 1 5 3 2-3 4-5 7-7",
+  signature: "M5 16c1-2 2-3 4-4l6-6 3 3-6 6c-2 1-4 2-7 1Zm1 3c3-2 6-2 9-1 2 .5 3 .5 4 0",
   proof: "m12 5 6 3.5v7L12 19l-6-3.5v-7L12 5Zm-3 7 2 2 4-4",
-  submitted: "m6 11 12-5-5 12-2-5-5-2Zm5 2 3-3",
+  submitted: "M5 18c1-5 4-8 10-9l-2-3 6-1v6l-3-2c-5 1-8 4-11 9",
   confirmed: "M12 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16Zm-4 8 3 3 5-6",
 };
 

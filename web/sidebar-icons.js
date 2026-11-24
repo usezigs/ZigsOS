@@ -1,3 +1,6 @@
+import { ribbonIcon } from "./ribbon-icons.js";
+import { vaultEmblem } from "./icon-objects.js";
+
 // Original Zigs interface glyphs on a 24-unit grid. Cut corners and short inset seams
 // belong to objects. Plain directional strokes stay open to read at 16–20 px.
 // Only a declared surface can pick up fill in a selected control.
@@ -6,16 +9,6 @@ export const SIDEBAR_GLYPHS = Object.freeze({
     surface: true,
     body: "M5 4.5h12.5l3 3V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18V6A1.5 1.5 0 0 1 5 4.5Z",
     detail: "M3.5 9h17M9.5 9v10.5M12.75 13h4.5",
-  },
-  approvals: {
-    surface: true,
-    body: "M6.5 5.5h11A1.5 1.5 0 0 1 19 7v10.5l-3 3H6.5A1.5 1.5 0 0 1 5 19V7a1.5 1.5 0 0 1 1.5-1.5Z",
-    detail: "M9 5.5V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1.5M8.5 12.5l2.5 2.5 4.5-5",
-  },
-  activity: {
-    surface: true,
-    body: "M6.5 3.5h8.25L19 7.75V19a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19V5a1.5 1.5 0 0 1 1.5-1.5Z",
-    detail: "M14.75 3.5v4.25H19M8.5 12h7M8.5 16h4.5",
   },
   addressBook: {
     surface: true,
@@ -47,11 +40,6 @@ export const SIDEBAR_GLYPHS = Object.freeze({
     body: "M5.5 6.5H17l3 3V18a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18V8a1.5 1.5 0 0 1 1.5-1.5Z",
     detail: "M5.5 6.5 15 3.5M20 11h-4a2.5 2.5 0 0 0 0 5h4M16 13.5h.01",
   },
-  cards: {
-    surface: true,
-    body: "M5 8.5h13l2.5 2.5v7.5A1.5 1.5 0 0 1 19 20H5a1.5 1.5 0 0 1-1.5-1.5V10A1.5 1.5 0 0 1 5 8.5Z",
-    detail: "M6.5 5H18l2 2M3.5 13h17M7 16.5h3",
-  },
   browser: { surface: true, body: "M3.5 5h17v14h-17zM3.5 9h17", detail: "M6.5 7h.01M9 7h.01M8 12.5h8M8 15.5h5" },
   menu: { body: "M5 6h14M5 18h14", detail: "M5 12h14", open: "M6 6l12 12M18 6 6 18" },
   chevronDown: { body: "", detail: "m7 10 5 5 5-5" },
@@ -72,10 +60,6 @@ export const SIDEBAR_GLYPHS = Object.freeze({
   send: { body: "m5.5 18.5 13-13", detail: "M11 5.5h7.5V13" },
   receive: { body: "m18.5 5.5-13 13", detail: "M5.5 11v7.5H13" },
   external: { body: "M10 4.5H4.5v15h15V14", detail: "M14 4.5h5.5V10M19 5 10 14" },
-  restore: {
-    body: "M8 8V5a1.5 1.5 0 0 1 1.5-1.5H15L19.5 8v11a1.5 1.5 0 0 1-1.5 1.5H9.5A1.5 1.5 0 0 1 8 19v-2",
-    detail: "M15 3.5V8h4.5M13 12.5H4m5.5-3.5 3.5 3.5L9.5 16",
-  },
   refresh: { body: "M19.5 9A8 8 0 0 0 5.6 7.1M4.5 15a8 8 0 0 0 13.9 1.9", detail: "M19.5 4.5V9H15M4.5 19.5V15H9" },
   play: { body: "", detail: "m8 5 11 7-11 7Z" },
   pause: { body: "", detail: "M7 5h3v14H7zM14 5h3v14h-3z" },
@@ -98,6 +82,8 @@ const attributes = (node, attrs) => { for (const [key, value] of Object.entries(
 const node = (tag, attrs) => attributes(document.createElementNS(SVG, tag), attrs);
 
 function glyphIcon(name, sidebar) {
+  const emblem = ribbonIcon(name, sidebar ? "sidebar" : "interface") || vaultEmblem(name, sidebar ? "sidebar" : "interface");
+  if (emblem) return emblem;
   if (!Object.hasOwn(SIDEBAR_GLYPHS, name)) throw new Error("Unknown interface icon: " + name);
   const glyph = SIDEBAR_GLYPHS[name];
   const span = attributes(document.createElement("span"), { class: "symbol " + (sidebar ? "sidebar-symbol" : "interface-symbol"),

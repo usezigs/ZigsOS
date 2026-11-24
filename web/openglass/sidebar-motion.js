@@ -1,15 +1,29 @@
 import { createInterfaceMotionScope } from "../interface-motion.js";
 
-// Only the selected-context marker moves. Native focus and glyphs remain still.
+// Presentation feedback for the selected marker and the dimensional sidebar glyphs.
 export function installSidebarMotion(root, animate) {
   const doc = root.ownerDocument, win = doc.defaultView;
   let destroyed = false;
   let previous = null, currentMarker = null, observedNav = null, observedButton = null;
-  let markerEffect = null;
+  let markerEffect = null, touchPress = null;
   const scope = createInterfaceMotionScope(root, { onChange: () => restrict() });
   const allowed = scope.allowed;
+  function releaseTouch(event) {
+    if (!touchPress || (event && event.pointerId !== touchPress.pointerId)) return;
+    touchPress.button.removeAttribute("data-vault-pressed");
+    touchPress = null;
+  }
+  function pressTouch(event) {
+    if (event.pointerType !== "touch" || !event.isPrimary || !allowed()) return;
+    const button = event.target.closest?.(".side-item[data-sidebar-nav]");
+    if (!button?.querySelector("[data-vault-emblem]") || button.matches(':disabled,[aria-disabled="true"]')) return;
+    releaseTouch();
+    touchPress = { button, pointerId: event.pointerId };
+    button.setAttribute("data-vault-pressed", "");
+  }
   const stop = () => { scope.settle(); markerEffect = null; previous = null; };
-  const restrict = () => { if (!allowed()) stop(); else sync(); };
+  const settle = () => { releaseTouch(); stop(); };
+  const restrict = () => { if (!allowed()) settle(); else sync(); };
   const observer = typeof win.ResizeObserver === "function" ? new win.ResizeObserver(() => sync()) : null;
   function sync() {
     if (destroyed) return;
@@ -52,12 +66,17 @@ export function installSidebarMotion(root, animate) {
     }
     currentMarker = marker; previous = next;
   }
+  scope.on(root, "pointerdown", pressTouch);
+  scope.on(win, "pointerup", releaseTouch);
+  scope.on(win, "pointercancel", releaseTouch);
+  scope.on(win, "blur", () => releaseTouch());
   scope.on(root, "scroll", sync, true);
   scope.on(win, "resize", sync);
-  sync.settle = stop;
+  sync.settle = settle;
   sync.destroy = () => {
     if (destroyed) return;
     destroyed = true;
+    releaseTouch();
     observer?.disconnect();
     scope.destroy();
     previous = currentMarker = observedNav = observedButton = markerEffect = null;

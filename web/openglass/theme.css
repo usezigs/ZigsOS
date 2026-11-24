@@ -602,14 +602,18 @@
 }
 .zigs-openglass .side .side-item.wallet-context {
   margin-top: 6px;
-  border-color: var(--glass-hairline);
-  background: linear-gradient(145deg, color-mix(in srgb, var(--raised) 75%, transparent),
-    color-mix(in srgb, var(--panel) 58%, transparent)) !important;
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 13%, transparent),
-    0 6px 14px -12px rgb(0 0 0 / .6);
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
 }
-.zigs-openglass .side .side-item.wallet-context.active { border-color: var(--accent-edge); }
-.zigs-openglass .side .side-item.wallet-context > .openglass-backdrop-slot { opacity: .55; }
+.zigs-openglass .side .side-item.wallet-context:hover:not(.active):not(:disabled) {
+  background: var(--sunk);
+}
+.zigs-openglass .side .side-item.wallet-context.active {
+  border-color: var(--line);
+  background: var(--raised);
+  box-shadow: none;
+}
 .zigs-openglass .side .side-foot { border-color: var(--glass-hairline); }
 .zigs-openglass .side .browser-status > summary.openglass-sheet {
   min-height: 44px;
@@ -660,7 +664,7 @@
     backdrop-filter: none !important;
     box-shadow: none !important;
   }
-  .zigs-openglass .side .side-item:is(.active, .wallet-context) { background: var(--raised) !important; }
+  .zigs-openglass .side .side-item.active { background: var(--raised) !important; }
   .zigs-openglass .side.menu-open #side-nav { --sidebar-menu-fill: var(--panel); }
   .zigs-openglass .side.menu-open #side-nav > .openglass-backdrop-slot > [data-ogui-glass] {
     -webkit-backdrop-filter: none !important;

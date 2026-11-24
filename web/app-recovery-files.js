@@ -28,7 +28,7 @@ export function recoveryFilesWorkspace() {
   const rosterNotice = state.g ? deviceRosterReadNotice("panel-recovery-files") : null;
   return el("section", { class: "page business-workspace recovery-files-workspace", id: "panel-recovery-files",
     "data-key": "panel-recovery-files", tabindex: "-1" },
-    el("header", { class: "business-page-title" }, sculptedIcon("key"),
+    el("header", { class: "business-page-title" }, sculptedIcon("restore"),
       el("div", {}, el("h1", {}, "Recovery"), el("p", { class: "small muted" },
         "Save or check one recovery file per device for Zcash and Solana. Restore a device or account from a backup."))),
     restoreProgressNote(),

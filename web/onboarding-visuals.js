@@ -11,17 +11,16 @@ function svg(tag, attrs) {
 }
 
 export function ownershipMark(el, ownership) {
-  const mark = svg("svg", { viewBox: "0 0 32 32", focusable: "false", fill: "none",
-    stroke: "currentColor", "stroke-width": "1.55", "stroke-linecap": "round", "stroke-linejoin": "round" });
+  const mark = svg("svg", { viewBox: "0 0 32 32", focusable: "false", fill: "currentColor" });
   if (ownership === "shared") {
     mark.append(
-      svg("circle", { cx: "6.5", cy: "12.5", r: "2.75" }),
-      svg("circle", { cx: "25.5", cy: "12.5", r: "2.75" }),
-      svg("path", { d: "M3 23v-1a4.25 4.25 0 0 1 5.1-4.16M29 23v-1a4.25 4.25 0 0 0-5.1-4.16" }));
+      svg("path", { opacity: ".62",
+        d: "M7.5 8.7a3.2 3.2 0 1 1 0 6.4 3.2 3.2 0 0 1 0-6.4ZM24.5 8.7a3.2 3.2 0 1 1 0 6.4 3.2 3.2 0 0 1 0-6.4ZM2 23.8c0-4 2.1-6.4 5.5-6.4 1 0 2 .2 2.8.7-1.3 1.5-2 3.4-2 5.7v2H2Zm22 2v-2c0-2.3-.7-4.2-2-5.7.8-.5 1.8-.7 2.8-.7 3.4 0 5.2 2.4 5.2 6.4v2Z" }));
   }
   mark.append(
-    svg("circle", { cx: "16", cy: ownership === "shared" ? "10" : "10.5", r: "3.65" }),
-    svg("path", { d: "M9.5 25v-1.9a6.5 6.5 0 0 1 13 0V25" }));
+    svg("path", { d: "M16 4.4a4.6 4.6 0 1 1 0 9.2 4.6 4.6 0 0 1 0-9.2ZM8.9 25.8v-2.5c0-4.5 2.7-7.4 7.1-7.4s7.1 2.9 7.1 7.4v2.5h-3.2v-2.4c0-2.4-1.3-3.9-3.9-3.9s-3.9 1.5-3.9 3.9v2.4Z" }),
+    svg("path", { opacity: ".6",
+      d: "M8.9 25.8h3.2c.5 1.2 1.9 1.8 4.1 1.8h4.7c-1.1.9-2.8 1.4-4.9 1.4-3.7 0-6.2-1-7.1-3.2Z" }));
   return el("span", { class: "intent-ownership-mark", "aria-hidden": "true" }, mark);
 }
 

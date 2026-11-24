@@ -1,6 +1,8 @@
-// Small interface symbols use fixed stroked paths. Asset marks use the official, locally
+// Small interface symbols use fixed vector paths. Asset marks use the official, locally
 // bundled artwork; sources and trademark terms are recorded in assets/README.md. No artwork
 // comes from a wallet document, a person or a remote request.
+import { ribbonIcon } from "./ribbon-icons.js";
+import { vaultEmblem } from "./icon-objects.js";
 import { SIDEBAR_GLYPHS } from "./sidebar-icons.js";
 export { sculptedIcon } from "./icon-objects.js";
 const SVG = "http://www.w3.org/2000/svg";
@@ -46,6 +48,8 @@ export function zigsEmblem(size = "hero") {
  * @returns {HTMLSpanElement}
  */
 export function icon(name) {
+  const emblem = ribbonIcon(name) || vaultEmblem(name);
+  if (emblem) return emblem;
   if (!Object.hasOwn(SIDEBAR_GLYPHS, name)) {
     throw new Error("app-icons: no symbol named " + name);
   }

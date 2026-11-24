@@ -1,5 +1,6 @@
 // Tor demo. Never imports wallet code, routes traffic, stores a choice or changes wallet data.
 // Nothing here is a Tor connection: every screen identifies the preview and direct traffic.
+import { ribbonIcon } from "./ribbon-icons.js";
 import { CAMOUFLAGE_MS, privacyCamouflage } from "./network-privacy-camouflage.js";
 
 export const PILL_TEXT = "Tor · Preview";
@@ -53,6 +54,8 @@ const button = (content, action, primary = false, attrs = {}) => el("button", {
 const actions = (...children) => el("div", { class: "pp-actions" }, ...children);
 
 function icon(name) {
+  const ribbon = ribbonIcon(name === "approvals" ? "check" : name);
+  if (ribbon) return ribbon;
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   const attrs = { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
     "stroke-width": "1.6", "stroke-linecap": "round", "stroke-linejoin": "round",

@@ -1,3 +1,5 @@
+import { ribbonIcon } from "./ribbon-icons.js";
+
 // Original Zigs vector objects, inspired by Vitrum's bevels and studio-lit materials.
 // Fixed local geometry only. No WebGL, image requests, wallet data or animation loop.
 const SVG = "http://www.w3.org/2000/svg";
@@ -51,31 +53,6 @@ const OBJECTS = Object.freeze({
     line("M65 80 71 79", 1.5),
     line("M27 33 36 39 48 27", 2),
   ],
-  security: [
-    shape("M46 11C56 18 65 21 76 21V46C76 64 63 77 46 85"
-      + "C29 77 16 64 16 46V21C27 21 36 18 46 11Z", "metal"),
-    shape("M46 19C54 24 62 27 68 27V46C68 60 58 71 46 78"
-      + "C34 71 24 60 24 46V27C30 27 38 24 46 19Z", "body", false),
-    line("M30 31V45C30 56 37 65 46 71", 1),
-    shape("M46 34a7 7 0 0 1 4 13L52 59H40L42 47a7 7 0 0 1 4-13Z",
-      "accent", false),
-  ],
-  approvals: [
-    shape("M30 25 69 18Q76 17 76 24V65Q76 71 70 72L30 79Z", "metal"),
-    shape("M20 19 59 12Q66 11 66 18V59Q66 65 60 66L21 73Q15 74 15 67V26"
-      + "Q15 20 20 19Z"),
-    line("M23 27 56 21", 1),
-    line("M28 45 37 53 54 33", 4, "accent"),
-    line("M28 62 52 58", 1.5),
-  ],
-  activity: [
-    shape("M25 14 63 9Q68 8 69 14L75 69 68 66 63 74 56 70 50 78 43 74 37 82"
-      + "L30 78 24 85 17 24Q16 16 25 14Z", "metal"),
-    shape("M26 23 59 18 60 26 27 31Z", "body", false),
-    line("M29 41 57 36M30 50 49 47M31 60 43 58", 2.5, "body"),
-    shape("M67 48a18 18 0 1 1 0 36 18 18 0 0 1 0-36Z", "body"),
-    line("M67 56V67L74 70", 2.5, "accent"),
-  ],
   lock: [
     line("M30 45V30a16 16 0 0 1 32 0V41", 10, "side"),
     line("M28 42V27a16 16 0 0 1 32 0V39", 7),
@@ -112,13 +89,6 @@ const OBJECTS = Object.freeze({
     shape("M13 76 48 88 85 64 77 61 48 80 22 71Z", "metal", false),
     line("M27 37 47 23 68 29", 1, "accent"),
   ],
-  cards: [
-    shape("M24 17 74 12Q81 11 81 19V63Q81 70 74 71L24 77Q17 78 17 71V25Q17 18 24 17Z", "metal"),
-    shape("M15 30 65 24Q72 23 72 31V76Q72 83 65 84L15 90Q8 91 8 84V38Q8 31 15 30Z", "body"),
-    shape("M20 47 34 45V57L20 59Z", "accent", false),
-    line("M19 38 62 33M19 72 43 69M19 79 32 77", 1.4),
-    line("M49 69 61 67M62 45V56", 2, "accent"),
-  ],
   swap: [
     shape("M21 28 61 21V11L82 29 61 54V42L21 49Q15 50 15 44V35Q15 29 21 28Z",
       "metal"),
@@ -126,6 +96,46 @@ const OBJECTS = Object.freeze({
       "accent"),
     line("M23 34 61 27", 1),
   ],
+});
+
+// The wallet controls and their larger artwork share geometry. The slanted edge and
+// paired polished cuts are part of the object, independent of selection or payment state.
+const VAULT_EMBLEMS = Object.freeze({
+  approvals: {
+    back: "M8 4.2 16.8 2.5q1.5-.3 1.8 1.2l2.8 13.1q.3 1.4-1.1 1.7l-2.2.5Z",
+    face: "M5.2 6.4 13.9 4.7 18.5 8.6v10.1q0 1.2-1.2 1.5L5.6 22.4Q4 22.7 4 21.1V8q0-1.4 1.2-1.6Z",
+    mark: "M7.6 11.2l6.9-1.3m-6.9 5.2 5.7-1.1",
+    rim: "M5.8 7.1l7.9-1.5 3 2.5",
+    engraving: "M7.8 18.6l1.7-.3m1.1-.2 1.7-.4m1.1-.2 1.7-.3",
+  },
+  cards: {
+    back: "M3.5 6.5 16.2 3.3q1.6-.4 2.1 1.1l1.1 4-15.5 5.8-1.7-5.7q-.4-1.6 1.3-2Z",
+    face: "M4.3 10.4 19 6.8q2-.5 2 1.6v8q0 1.6-1.7 2L5 22q-2 .5-2-1.6v-8q0-1.7 1.3-2Z",
+    mark: "M6.6 13.6l2.8-.7v2.8l-2.8.7Zm6.3 2.2 4.7-1.2",
+    rim: "M4.9 11.1l13.8-3.4",
+    engraving: "M14.3 10.5l-1.8 2.7m4.9-3.5-1.8 2.7m4-3.1-1.8 2.7",
+  },
+  activity: {
+    back: "M7 4 17.2 2.8q1.7-.2 2 1.4l2.2 13.5-2.2 2-2.7-1.1-2.6 1.9Z",
+    face: "M5.3 5.7 15.5 4.3q1.8-.2 2 1.5l1.6 13.5-2.5-1.1-2.2 2.2-2.8-1.1-2.1 2.3-2.8-1.1-2.1 1.6L3.7 7.5q-.1-1.6 1.6-1.8Z",
+    mark: "M7.4 10.3l6.8-1.05m-6.5 4.4 1.2-.2m2.6-.4 3.2-.5m-6.7 4.5 1.2-.2m2.6-.4 3.2-.5",
+    rim: "M5.9 6.6 15.5 5.25",
+    engraving: "M5.65 10.5l.6 7.1",
+  },
+  security: {
+    back: "M13.2 1.9q4.1 2.4 8.3 2.3l-.6 7.5q-.4 5.2-6.3 9.1l-2.1-.4Z",
+    face: "M11.2 3.3C9.1 5 6.5 6 3.7 6.4l.4 6c.3 4.2 3.4 7.4 7.6 9.5 4.2-2.1 7.1-5.5 7.4-9.6l.4-7.2c-2.8.1-5.5-.5-8.3-1.8Z",
+    mark: "M11.6 9.4a1.85 1.85 0 1 1 0 3.7 1.85 1.85 0 0 1 0-3.7Zm0 3.9v3.1",
+    rim: "M5 7.1q3.4-.8 6.3-2.7Q14 5.5 18.4 6",
+    engraving: "M6.3 10.2l.2 2.6q.3 2.3 2.3 4.4",
+  },
+  restore: {
+    back: "M8.7 4.8 16.4 2.7l4.1 3.2.6 9.4-5.2 3.3Z",
+    face: "M4.2 8.1 9 7.3l2.2 1.7 7.2-1.2q1.5-.3 1.5 1.3v8.7q0 1.4-1.5 1.8L5 22.2q-1.8.4-1.8-1.4V9.6q0-1.2 1-1.5Z",
+    mark: "M7.2 12.2v4l8-1.5m-3.4-2.15 3.4 2.15-3.4 3.3",
+    rim: "M4.6 9l4.2-.7 2.2 1.7 7.4-1.3",
+    engraving: "M12.5 5.5l4.25-.9",
+  },
 });
 
 function node(tag, attrs) {
@@ -167,8 +177,40 @@ function objectPart(part, id, index) {
   return group;
 }
 
+/** Use one mark at control and illustration sizes, with an engraved finish on the larger object. */
+export function vaultEmblem(name, variant = "control") {
+  if (!Object.hasOwn(VAULT_EMBLEMS, name)) return null;
+  const art = VAULT_EMBLEMS[name];
+  const object = variant === "object";
+  const span = document.createElement("span");
+  span.className = "symbol" + (object ? " symbol-sculpted icon-object"
+    : variant === "sidebar" ? " sidebar-symbol" : variant === "interface" ? " interface-symbol" : "");
+  span.setAttribute("aria-hidden", "true");
+  span.setAttribute("data-icon", name);
+  span.setAttribute("data-vault-emblem", "");
+  if (variant === "sidebar") span.setAttribute("data-sidebar-icon", "");
+  if (variant === "interface") span.setAttribute("data-interface-icon", "");
+  const svg = node("svg", { viewBox: "0 0 24 24", fill: "none", focusable: "false",
+    "stroke-linejoin": "round", "stroke-linecap": "round" });
+  const back = node("path", { d: art.back, class: "vault-emblem-back" });
+  const face = node("path", { d: art.face, class: "vault-emblem-face" });
+  if (object) {
+    const id = "zigs-object-" + ++sequence;
+    svg.append(materials(id));
+    back.setAttribute("fill", "url(#" + id + "-side)");
+    face.setAttribute("fill", "url(#" + id + "-metal)");
+  }
+  svg.append(back, face, node("path", { d: art.mark, class: "vault-emblem-mark" }),
+    node("path", { d: art.rim, class: "vault-emblem-rim" }));
+  if (object) svg.append(node("path", { d: art.engraving, class: "vault-emblem-engraving" }));
+  span.append(svg);
+  return span;
+}
+
 /** Decorative, finite vector object. Adjacent text supplies all meaning and status. */
 export function sculptedIcon(name) {
+  const emblem = ribbonIcon(name, "object") || vaultEmblem(name, "object");
+  if (emblem) return emblem;
   if (!Object.hasOwn(OBJECTS, name)) throw new Error("app-icons: no object named " + name);
   const span = document.createElement("span"), id = "zigs-object-" + ++sequence;
   span.className = "symbol symbol-sculpted icon-object";

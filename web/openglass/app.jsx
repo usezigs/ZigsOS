@@ -8,19 +8,18 @@ import "./theme.css";
 import { collectPortals, installBridge, syncOverlayThemes } from "./bridge.jsx";
 import { installSidebarMotion } from "./sidebar-motion.js";
 import { installSetupMotion } from "./setup-motion.js";
-import { SIDEBAR_GLYPHS } from "../sidebar-icons.js";
+import { ribbonPaths } from "../ribbon-icons.js";
 import { useButtonHover } from "./use-button-hover.js";
 
 function ShellGlyph({ name }) {
-  const glyph = SIDEBAR_GLYPHS[name];
-  return <span className="symbol sidebar-symbol" data-icon={name} data-sidebar-icon="" aria-hidden="true">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"
-      strokeLinecap="round" strokeLinejoin="round" focusable="false">
-      <path className="sidebar-glyph-plane" d={glyph.body} />
-      <path className="sidebar-glyph-body" d={glyph.body} />
-      <g className="sidebar-glyph-detail"><path d={glyph.detail} /></g>
-      <path className="sidebar-glyph-trace" d={glyph.detail} pathLength="1" />
-      {glyph.open ? <path className="sidebar-glyph-open" d={glyph.open} /> : null}
+  const paths = ribbonPaths(name);
+  const close = name === "menu" ? ribbonPaths("close") : null;
+  const draw = (items) => items.map((attrs, index) =>
+    <path key={index} d={attrs.d} opacity={attrs.opacity} fillRule={attrs["fill-rule"]} />);
+  return <span className="symbol sidebar-symbol ribbon-icon" data-icon={name} data-sidebar-icon="" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" focusable="false">
+      <g className="sidebar-glyph-ribbon">{draw(paths)}</g>
+      {close && <g className="sidebar-glyph-open" fill="currentColor">{draw(close)}</g>}
     </svg>
   </span>;
 }
@@ -57,8 +56,7 @@ function AppShell() {
     </div>
     <div id="banner" hidden role="status"><span id="banner-text" />
       <IconButton className="icon-btn" id="banner-close" type="button" aria-label="Close">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-          strokeWidth="1.5" strokeLinecap="round" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18" /></svg>
+        <ShellGlyph name="close" />
       </IconButton>
     </div>
   </>;

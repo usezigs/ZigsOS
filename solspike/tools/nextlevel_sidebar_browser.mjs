@@ -75,7 +75,7 @@ async function motion() {
     };
   });
   const glyphsStill = control => control.evaluate(node => {
-    const glyphs = [...node.querySelectorAll(".sidebar-glyph-trace,.sidebar-glyph-detail")];
+    const glyphs = [...node.querySelectorAll(".sidebar-glyph-trace,.sidebar-glyph-detail,.ribbon-icon svg")];
     return glyphs.length > 0 && glyphs.every(glyph => glyph.getAnimations().length === 0
       && getComputedStyle(glyph).transform === "none");
   });
@@ -189,7 +189,7 @@ async function motion() {
     && await page.locator(".sidebar-active-marker").evaluate(node => getComputedStyle(node).display === "none"),
   "The real application keeps its current section when forced colors replace the decorative rail");
   await page.mouse.move(500, 800); await page.locator("#tab-settings").hover();
-  check(await page.locator("#tab-settings .sidebar-glyph-trace").evaluate((
+  check(await page.locator("#tab-settings .ribbon-icon svg").evaluate((
     node) => node.getAnimations().length === 0), "Forced colors settle decorative motion");
   for (const selector of ["[data-sidebar-nav].active", ".wallet-context.active"]) {
     check(await nav().locator(selector).evaluate((row) => {
