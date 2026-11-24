@@ -160,6 +160,41 @@
 .sol-review { padding:24px; border:1px solid var(--pay-line); border-radius:12px; background:var(--pay-ground); box-shadow:none; }
 .sol-review :is(.privacy-notice,.callout) { border-radius:8px; box-shadow:none; }
 .payment-inline-form { padding-block:16px; }
+
+/* One document: exact terms precede estimates and next-step context in native reading order.
+   The container decides whether both columns have room; neither column scrolls on its own. */
+.payment-flow.payment-review { container-name:payment-review; container-type:inline-size; }
+.payment-review-document,
+.payment-review-terms,
+.payment-review-effects { display:grid; align-content:start; gap:24px; min-width:0; }
+.payment-review-document { grid-template-columns:minmax(0,1fr); }
+.payment-review-document > section { max-width:100%; }
+.payment-flow.payment-review .payment-review-terms .review-hero {
+  padding:0; border:0; border-radius:0; background:none;
+}
+.payment-flow.payment-review .payment-review-terms .review-row {
+  padding:0 0 24px; border:0; border-bottom:1px solid var(--pay-line);
+  border-radius:0; background:none;
+}
+.payment-review-terms > .kv { margin:0; gap:12px 24px; line-height:1.65; }
+.payment-review-terms > .kv dd { min-width:0; overflow-wrap:anywhere; }
+.payment-review-effects { gap:16px; padding-top:24px; border-top:1px solid var(--pay-line); }
+.payment-review-effects > :is(p,.payment-impact) { margin:0; }
+.payment-review-effects > .payment-impact { padding:0; border:0; }
+.payment-review-effects .payment-impact dl > div {
+  display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px;
+}
+.payment-review-effects .payment-impact dd { text-align:start; }
+.payment-review-effects .payment-impact :is(dt,p),
+.payment-review-effects > p { font-size:13px; line-height:1.6; }
+@media(min-width:761px) {
+  .dialog.payment-flow.payment-review { width:min(960px,calc(100vw - 48px)); }
+}
+@container payment-review (min-width:48rem) {
+  .payment-review-document { grid-template-columns:minmax(0,1.6fr) minmax(260px,1fr); gap:32px; }
+  .payment-review-effects { padding-top:0; border-top:0;
+    padding-inline-start:24px; border-inline-start:1px solid var(--pay-line); }
+}
 @media(max-width:600px) {
   .dialog.payment-flow {
     width:100%; max-height:calc(var(--visual-height,100dvh) - 24px - env(safe-area-inset-top,0px));

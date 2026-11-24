@@ -14,7 +14,7 @@ import { presentOverviewDetails } from "./overview-popover.js";
 
 const prices = createPortfolioPrices({ settled: () => render(),
   fetcher: (url, options) => globalThis.fetch(url, options) });
-const slots = new WeakMap(), entered = new Set();
+const slots = new WeakMap();
 let active = null, range = "1M";
 let rememberedRange = false;
 function selectedRange() {
@@ -88,11 +88,7 @@ function refreshPortfolio() {
       if (active?.deferred) { active.deferred = false; render(); }
     } };
   if (active.chart) active.chart.update(props);
-  else {
-    active.chart = createPortfolioChart(props, { animateEntry: !entered.has(active.gid) });
-    entered.add(active.gid);
-    if (entered.size > 50) entered.delete(entered.values().next().value);
-  }
+  else active.chart = createPortfolioChart(props);
 }
 
 // Background wallet updates must not disconnect a focused slider or captured pointer. Keep the

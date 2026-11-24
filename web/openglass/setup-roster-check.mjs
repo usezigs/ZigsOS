@@ -90,6 +90,8 @@ try {
     await capture(page, "join-roster-retrying", width);
 
     await set(1);
+    if (!baseline) await page.getByRole("button", { name: "Continue to device setup", exact: true }).click();
+    if (!baseline) await join(2).waitFor();
     assert.ok(await join(2).isVisible());
     assert.ok(await join(2).isDisabled(), "A known device's existing read-only restriction remains in force");
     assert.match(await page.locator("#why-take").textContent(), /read-only/);

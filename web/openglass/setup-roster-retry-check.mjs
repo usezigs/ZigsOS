@@ -152,9 +152,13 @@ try {
       await retry.press("Enter");
       await settleOverview(page);
       await call("read", [1]);
-      assert.ok(await join(2).isVisible());
       assert.equal(await retry.count(), 0);
       assert.ok(await isFocused(heading), "Completion returns focus to that setup's heading");
+      if (surface === "guided") {
+        await page.getByRole("button", { name: "Continue to device setup", exact: true }).click();
+        await join(2).waitFor();
+      }
+      assert.ok(await join(2).isVisible());
 
       await call("fail");
       assert.ok(await unavailable.isVisible());
@@ -199,10 +203,12 @@ try {
       assert.ok(await unavailable.isVisible());
       await retry.focus();
       await call("read", [1]);
-      assert.ok(await join(2).isVisible(), "A reconnect snapshot of the same listener also clears the error");
       assert.equal(await retry.count(), 0);
       assert.deepEqual((await call("facts")).watchers, next.watchers, "Automatic recovery does not replace its listener");
       assert.ok(await isFocused(heading), "Automatic recovery also restores the still-focused Retry");
+      await page.getByRole("button", { name: "Continue to device setup", exact: true }).click();
+      await join(2).waitFor();
+      assert.ok(await join(2).isVisible(), "A reconnect snapshot of the same listener also clears the error");
     }
     assert.deepEqual(errors, []);
     await context.close();

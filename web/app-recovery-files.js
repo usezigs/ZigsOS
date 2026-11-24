@@ -51,13 +51,17 @@ export function recoveryFilesWorkspace() {
         const hasShare = !!held?.keyPackage;
         const hasSol = !!(held?.sol?.keyPackage && held.sol.solSeed && held.sol.groupKey);
         const checked = !!backup?.zecChecked, saved = !!held && seatBackedUp(held);
+        const label = state.seats[id]?.name;
+        const target = label ? label + ", device " + id : "device " + id;
         return el("section", { class: "business-record" }, el("div", {},
-          el("strong", {}, (state.seats[id]?.name || "Device") + " · " + id),
+          el("strong", {}, (label || "Device") + " · " + id),
           el("p", { class: "small muted" }, "Zcash · " + recoveryFileStatus({ has: hasShare, checked, saved, restored: !!held?.restored }, true)),
           el("p", { class: "small muted" }, hasSol ? "Zcash + Solana · one encrypted file" : "Zcash only · save a new file after adding Solana"),
           hasSol ? el("p", { class: "small muted" }, "Solana · " + recoveryFileStatus({ has: true, checked: !!backup?.solChecked, saved: !!held.sol.backupSaved, restored: !!held.sol.restored }, true)) : null),
-          button("Save recovery file", () => openBackup(id), !hasShare || !Z),
-          button("Check recovery file", () => openBackupCheck(id, "device"), !hasShare || !Z || seatCheck(id) !== true));
+          button("Save recovery file", () => openBackup(id), !hasShare || !Z,
+            { "aria-label": "Save recovery file for " + target }),
+          button("Check recovery file", () => openBackupCheck(id, "device"), !hasShare || !Z || seatCheck(id) !== true,
+            { "aria-label": "Check recovery file for " + target }));
       }) : rosterNotice ? null : el("p", { class: "business-empty", role: "status" }, !state.g
         ? "No wallet selected." : rosterKnown
           ? "This browser has no local signing devices for this wallet."

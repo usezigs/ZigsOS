@@ -2255,7 +2255,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     assert.match(textOf(fund), /That site is not Zigs: it sees the address that you paste and/);
     assert.match(textOf(fund), /Try again later, or ask the Zigs team for test coins\.$/,
       "the card keeps the privacy and paused-faucet text");
-    assert.doesNotMatch(detailsText(), /faucet|This wallet is empty/,
+    assert.doesNotMatch(detailsText(), /faucet|No shielded ZEC at the last sync/,
       "the balance details do not repeat the faucet text");
     const copyBtn = named(fund, "button", "Copy address");
     assert.equal(copyBtn.className, "btn primary");
@@ -2304,7 +2304,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
       [k, k.startsWith(t.state.gid + ":") ? { ...v, checkedWallet: "another" } : v]));
     try {
       assert.equal(fundCardOf(), undefined, "no card before a seat here checked the address");
-      assert.match(detailsText(), /This wallet is empty\. .* from a faucet\. That site is not/,
+      assert.match(detailsText(), /No shielded ZEC at the last sync\. .* from a faucet\. That site is not/,
         "the empty note shows again, with the faucet text");
     } finally {
       t.secrets = secretsWere;
@@ -2312,7 +2312,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     const testnet = t.state.g;
     t.state.g = { ...testnet, network: "mainnet" };
     assert.equal(fundCardOf(), undefined, "a network with no faucet has no card");
-    assert.match(detailsText(), /This wallet is empty\. Share its address to receive ZEC\./,
+    assert.match(detailsText(), /No shielded ZEC at the last sync\. Share its address to receive ZEC\./,
       "the empty note stays for that network");
     assert.doesNotMatch(detailsText(), /faucet/);
     t.state.g = { ...testnet, movedTo: "MV1" };
@@ -6615,7 +6615,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     // The backup dialog serves a seat and the account, and the file note says what it holds.
     t.ui.backup = { seat: 2, made: false, busy: false };
     assert.match(textOf(t.backupDialog()),
-      /Back up device 2.*opens your key share.*sign as this device/);
+      /Back up device 2.*Anyone with the file and passphrase can sign as this device on Zcash/);
     // S13: the seat dialog and the note no longer name the format change of 16 October 2026 or
     // the iPhone and Mac apps. Only the restore error of an old file names the change.
     const CHANGED = /backup format changed on 16 October 2026|iPhone and Mac apps/;
@@ -6771,7 +6771,9 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
   t.setDownloads({ save: async (file) => { files.push(file); } });
   const pass = "this is a long test passphrase";
   const share = { identifier: "02" + "0".repeat(62), verifying_share: "ab", signing_share: "cd" };
-  const seatOf = (extra) => ({ keyPackage: share, uid: "u2", ...extra });
+  const publicKeyPackage = JSON.stringify({ verifying_shares: { [share.identifier]: share.verifying_share } });
+  const seatOf = (extra) => ({ keyPackage: share, uid: "u2", groupKey: "synthetic-group-key",
+    publicKeyPackage, ...extra });
   const unsaved = (gid, seat) => !seatBackedUp(t.sec(gid, seat));
   t.state.gid = A;
   t.state.g = { id: A, name: "Team", n: 3, t: 2, version: 3, network: "testnet" };
@@ -6797,7 +6799,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
   assert.equal(deviceFile.kind, "zigs-device-backup");
   const made = deviceFile.zcash;
   assert.equal(made.kind, "zigs-key-share");
-  assert.deepEqual(Object.keys(made.secret).sort(), ["keyPackage", "uid"]);
+  assert.deepEqual(Object.keys(made.secret).sort(), ["groupKey", "keyPackage", "publicKeyPackage", "uid"]);
   assert.deepEqual([t.sec(A, 2).backupSaved, "backedUp" in t.sec(A, 2), unsaved(A, 2)],
     [true, false, false], "the saved file marks the seat");
 

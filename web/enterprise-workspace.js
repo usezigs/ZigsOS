@@ -51,9 +51,10 @@ export function createEnterpriseWorkspace(api) {
   }
   function cardVisual(row, compact = false) {
     const card = meta(row), frozen = row.at(-1) === "Frozen";
-    return h("div", { class: "ent-card-scene" + (compact ? " compact" : ""), "aria-label": `${card.purpose} ${card.type.toLowerCase()} card ending ${card.end}${frozen ? ", frozen" : ""}` },
+    const description = `Example ${card.purpose} ${card.type.toLowerCase()} card ending ${card.end}${frozen ? ", frozen" : ""}. Cannot be used to pay.`;
+    return h("div", { class: "ent-card-scene" + (compact ? " compact" : ""), role: "img", "aria-label": description },
       h("div", { class: "ent-card-edge" }), h("div", { class: "ent-payment-card" + (card.purpose === "Travel" ? " silver" : "") + (frozen ? " frozen" : "") },
-        h("div", { class: "ent-card-top" }, h("span", { class: "ent-card-brand" }, "Zigs"), h("span", { class: "ent-card-program" }, "BUSINESS")),
+        h("div", { class: "ent-card-top" }, h("span", { class: "ent-card-brand" }, "Zigs"), h("span", { class: "ent-card-example" }, "Example card")),
         h("div", { class: "ent-card-chip", "aria-hidden": "true" }, h("span"), h("span"), h("span")),
         h("div", { class: "ent-card-number" }, "••••  ••••  ••••  ", card.end),
         h("div", { class: "ent-card-bottom" }, h("div", {}, h("span", {}, card.holder), h("small", {}, card.type + " · " + card.purpose)),

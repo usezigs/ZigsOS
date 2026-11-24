@@ -12,18 +12,17 @@ import { bindPortfolioInteraction } from "./portfolio-interaction.js";
 const HEIGHT = 96;
 
 class PortfolioChart {
-  /** @param {Props} props @param {boolean} animateEntry */
-  constructor(props, animateEntry) {
-    this.props = props; this.animateEntry = animateEntry; this.hasEntered = false;
+  /** @param {Props} props */
+  constructor(props) {
+    this.props = props;
     this.dom = portfolioChartDom(PORTFOLIO_RANGES);
-    this.media = matchMedia("(prefers-reduced-motion: reduce)");
     this.width = 600; this.height = HEIGHT; this.selected = -1; this.signature = "";
     this.retryTimer = 0; this.retryUntil = 0;
     /** @type {Props|null} */
     this.pendingProps = null;
     this.measure = document.createElement("canvas").getContext("2d");
     this.abort = new AbortController();
-    this.motion = new PortfolioChartMotion(this.dom, () => this.media.matches, (x) => {
+    this.motion = new PortfolioChartMotion(this.dom, (x) => {
       const width = this.dom.plot.getBoundingClientRect().width || this.width;
       if (this.motion.target.vertices.length) this.select(nearestPortfolioPoint(
         this.motion.target.vertices, x * this.motion.target.width / width));
@@ -44,10 +43,6 @@ class PortfolioChart {
         if (next !== this.width || height !== this.height) this.resize(next, height);
       });
     });
-    this.media.addEventListener("change", () => {
-      if (this.media.matches) this.motion.finishShape();
-      this.updateHeader();
-    }, { signal: this.abort.signal });
     this.bindRanges();
     this.dom.root.addEventListener("focusout", () => queueMicrotask(() => {
       if (!this.motion.destroyed && !this.dom.root.contains(document.activeElement))
@@ -166,10 +161,6 @@ class PortfolioChart {
     const dates = portfolioEndpointContent(props, this.motion.target);
     dom.firstDate.textContent = dates.first; dom.lastDate.textContent = dates.last;
     dom.plot.setAttribute("aria-valuemax", String(Math.max(0, points.length - 1)));
-    if (!this.hasEntered && points.length > 1) {
-      dom.root.classList.toggle("portfolio-enter", this.animateEntry && !this.media.matches);
-      this.hasEntered = true;
-    }
   }
   paintState() {
     const { dom, props } = this, count = this.motion.target.vertices.length;
@@ -227,9 +218,9 @@ class PortfolioChart {
 }
 
 /** Framework-independent live component. Scrubbing never invokes the application's render loop.
- * @param {Props} props @param {{animateEntry?:boolean}} [options] */
-export function createPortfolioChart(props, { animateEntry = true } = {}) {
-  const chart = new PortfolioChart(props, animateEntry);
+ * @param {Props} props */
+export function createPortfolioChart(props) {
+  const chart = new PortfolioChart(props);
   return { element: chart.dom.root, mount: () => {
     chart.observer.observe(chart.dom.plot); chart.observer.observe(chart.dom.root); chart.fitValue();
   },

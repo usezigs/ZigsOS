@@ -2947,11 +2947,6 @@ summary { min-height:var(--control-height); align-content:center; }
 }
 /* Existing operation labels remain visible and keep their natural width. No simulated progress. */
 :is(.btn,.icon-btn)[aria-busy="true"] { cursor:progress; }
-/* Floating controls dismiss immediately; explanatory text uses the guarded native reveal above. */
-@keyframes micro-popover-in { from { translate:0 -4px; } to { translate:0 0; } }
-.welcome-wallets[open]>.wallet-popover {
-  animation:micro-popover-in var(--motion-dialog) var(--entrance);
-}
 /* Existing heading entrances use the same four-pixel limit and preserve text contrast. */
 @keyframes motion-content-in { from { opacity:1; transform:translateY(4px); }
   to { opacity:1; transform:translateY(0); } }

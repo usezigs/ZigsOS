@@ -236,7 +236,7 @@ export function backupDialog() {
   },
   el("div", { class: "card-head" },
     el("div", { class: "recovery-dialog-heading" }, sculptedIcon("lock"),
-      el("h2", { id: "backup-title" }, words.title)),
+      el("h2", { id: "backup-title", tabindex: "-1", "data-key": "backup-title", "data-first-focus": "" }, words.title)),
     el("button", {
       class: "icon-btn", type: "button", "aria-label": "Close", onclick: closeBackup,
     }, icon("close"))),

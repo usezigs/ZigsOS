@@ -68,7 +68,8 @@ try {
     await overviewFixture(context, page, { messaging: true });
     await mount(page, theme);
     const screen = page.locator("#panel-recovery-files");
-    const empty = screen.getByText(/has no local Zcash signing devices/);
+    const empty = baseline ? screen.getByText(/has no local Zcash signing devices/)
+      : screen.getByText("This browser has no local signing devices for this wallet.", { exact: true });
     const restore = screen.getByRole("button", { name: "Restore from a file", exact: true });
     const retry = screen.getByRole("button", { name: "Retry reading devices", exact: true });
     const device = screen.getByText("Example saved device · 1", { exact: true });

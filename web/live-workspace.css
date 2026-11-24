@@ -66,3 +66,9 @@
 @media(forced-colors:active){.live-nav-group>summary{color:CanvasText}.live-wallet-slab{border-color:CanvasText}}
 
 .plan-window-title h2:focus-visible{outline:none}
+
+/* Illustrative scope stays legible inside the real shell, alongside the actual task. */
+.ws-live-notice { font-size:.8125rem; line-height:1.5385; flex-wrap:wrap; }
+.ws-live-notice strong { white-space:normal; }
+.integrated-workspace .ws-head-actions .ws-btn { min-height:48px; }
+.business-record .badge { font-size:.8125rem; line-height:1.5385; }

@@ -43,7 +43,7 @@ try {
             chain: scenario.name.startsWith("sol-") ? "sol" : "zec",
             cluster: scenario.cluster, busy: false, file: null, error: "" };
         } else if (scenario.name === "sol-save") {
-          const c = { gid, host: { state, localSeats: () => [] },
+          const c = { gid, host: { state, localSeats: () => [], sec: () => null },
             wallet: { cluster: scenario.cluster, mode: "pool" } };
           ui.backup = { words: backupWords(c, 2), made: false, busy: false };
         } else if (scenario.name === "personal-save") {

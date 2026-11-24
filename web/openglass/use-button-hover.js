@@ -1,18 +1,18 @@
 import { useEffect } from "react";
 import { cancelFrame, frame, springValue } from "motion";
+import { BUTTON_HOVER_SPRINGS } from "../interface-motion.js";
 
 const CONTROLS = 'button, [role="button"], summary, a.btn, a.hw-reference-link, a.swap-secondary, [data-button-surface]';
 const BLOCKED = ':disabled, [aria-disabled="true"], [aria-busy="true"], [data-button-surface]:has(> input:disabled)';
-const POSITION = { stiffness: 360, damping: 28, mass: .55, restDelta: .002, restSpeed: .01 };
-const PRESENCE = { stiffness: 240, damping: 26, mass: .7, restDelta: .002, restSpeed: .01 };
+const { position: POSITION, presence: PRESENCE } = BUTTON_HOVER_SPRINGS;
 const VARIABLES = ["--button-hover-x", "--button-hover-y", "--button-hover-opacity",
-  "--button-hover-magnet-x", "--button-hover-magnet-y", "--button-hover-radius"];
+  "--button-hover-radius"];
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const owners = new WeakMap();
 
 // Presentation only: no wrappers, operation handlers, React state updates or continuous loop.
 // Delegation includes cached native views and body-mounted feature dialogs automatically.
-export function installButtonHover(scope, { magnet = .65 } = {}) {
+export function installButtonHover(scope) {
   const doc = scope.ownerDocument || scope, win = doc.defaultView;
   const fine = win.matchMedia("(any-hover: hover) and (any-pointer: fine)");
   const restricted = ["(prefers-reduced-motion: reduce)", "(prefers-reduced-transparency: reduce)",
@@ -20,7 +20,6 @@ export function installButtonHover(scope, { magnet = .65 } = {}) {
     .map(query => win.matchMedia(query));
   const controllers = new Map(), listeners = [];
   let current = null, destroyed = false;
-  const strength = clamp(magnet, 0, .8);
   const enabled = () => !destroyed && !doc.hidden && fine.matches
     && !restricted.some(media => media.matches) && !win.navigator.connection?.saveData;
   const eligible = node => node.isConnected && within(node) && !node.matches(BLOCKED)
@@ -84,9 +83,6 @@ export function installButtonHover(scope, { magnet = .65 } = {}) {
       node.style.setProperty("--button-hover-x", `${((px + 1) * 50).toFixed(2)}%`);
       node.style.setProperty("--button-hover-y", `${((py + 1) * 50).toFixed(2)}%`);
       node.style.setProperty("--button-hover-opacity", amount.toFixed(3));
-      // Less than one physical pixel in total, including diagonal travel. The layout stays put.
-      node.style.setProperty("--button-hover-magnet-x", `${(px * strength * amount).toFixed(3)}px`);
-      node.style.setProperty("--button-hover-magnet-y", `${(py * strength * .65 * amount).toFixed(3)}px`);
     }
     function schedule() { frame.render(paint); }
     const subscriptions = values.map(value => value.on("change", schedule));
@@ -140,6 +136,6 @@ export function installButtonHover(scope, { magnet = .65 } = {}) {
 }
 
 /** Add to an app shell, or pass a ref to a smaller button group. Opt out with data-button-hover="off". */
-export function useButtonHover(scopeRef, { magnet = .65 } = {}) {
-  useEffect(() => installButtonHover(scopeRef?.current || document, { magnet }), [scopeRef, magnet]);
+export function useButtonHover(scopeRef) {
+  useEffect(() => installButtonHover(scopeRef?.current || document), [scopeRef]);
 }

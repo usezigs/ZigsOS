@@ -144,16 +144,17 @@ try {
     check(colors.dialog === colors.control, `External dialog follows ${theme} system text colors: ${JSON.stringify(colors)}`);
   }
   await page.emulateMedia({ reducedMotion: "no-preference" });
+  const dialogRim = page.locator("body > dialog > .openglass-backdrop-slot .openglass-edge-shine");
+  const rimFinish = await dialogRim.evaluate(node => getComputedStyle(node).backgroundImage);
   await page.locator("body > dialog").hover();
-  await page.waitForFunction(() => document.querySelector("body > dialog")?.hasAttribute("data-openglass-motion")
-    && document.querySelector("body > dialog > .openglass-backdrop-slot .openglass-edge-shine")?.hasAttribute("data-openglass-visible"));
-  check(await page.locator("body > dialog > .openglass-backdrop-slot .openglass-edge-shine")
-    .evaluate(node => getComputedStyle(node).animationName === "openglass-rim-light"),
-    "Native dialog reflections respond to interaction");
+  check(await dialogRim.evaluate((node, finish) => getComputedStyle(node).animationName === "none"
+    && getComputedStyle(node).backgroundImage === finish
+    && node.parentElement.closest("dialog").contains(document.activeElement), rimFinish),
+    "Native dialog rim stays still on hover with keyboard focus inside");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await settleOverview(page);
   check(await page.locator("body > dialog > .openglass-backdrop-slot .openglass-edge-shine")
-    .evaluate(node => getComputedStyle(node).animationName === "none"), "Reduced motion stops native dialog reflections");
+    .evaluate(node => getComputedStyle(node).animationName === "none"), "Native dialog rim remains still with reduced motion");
   let cdp = null;
   if (browserName === "chromium") {
     cdp = await context.newCDPSession(page);

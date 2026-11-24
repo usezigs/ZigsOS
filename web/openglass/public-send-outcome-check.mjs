@@ -190,6 +190,7 @@ try {
     assert.equal(await recipient.inputValue(), "");
     assert.equal(await amount.inputValue(), "");
 
+    await page.locator("#banner").waitFor({ state: "hidden" });
     await scenario("changed-wallet");
     await recipient.fill(syntheticRecipient);
     await amount.fill("0.1");

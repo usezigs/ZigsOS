@@ -72,6 +72,10 @@ async function preferenceStates(page, theme) {
   check(await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle !== "none"),
     theme + ": keyboard focus is visible");
   await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.locator(".home-hero").hover();
+  const rim = page.locator(".home-hero .openglass-edge-shine").first();
+  check(await rim.evaluate(node => getComputedStyle(node).animationName === "none"),
+    theme + ": the welcome rim stays still on pointer entry");
   await page.waitForTimeout(800);
   check(await visibleArt(page), theme + ": live artwork or its supported fallback is visible");
   await page.emulateMedia({ reducedMotion: "reduce" });

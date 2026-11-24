@@ -36,3 +36,21 @@
   .ws-head:has(.ws-head-actions>:nth-child(4)) .ws-head-actions{width:100%;align-items:end}
   .ws-head:has(.ws-head-actions>:nth-child(4)) .ws-plan-control{margin-right:auto}
 }
+
+/* Keep wallet scope, review facts and destination comparisons readable as records. */
+.workspace-surface :is(.ws-plan-control,.ws-upgrade-local,.ws-nav-access,
+  .biz-context,.biz-wallet-slab small,.biz-stage-footer small,.biz-task small,
+  .biz-role-matrix small,.biz-roles-strip small,.biz-permission-tags span,
+  .biz-wallet-tile small,.biz-change-title p,.biz-address-compare span,
+  .biz-address-compare code,.biz-address,.biz-run-pipeline li,
+  .biz-payment-row legend,.biz-case-heading p,.biz-support-message small) {
+  font-size:.8125rem;
+  line-height:1.5385;
+}
+.workspace-surface :is(.biz-context,.ws-nav-access) { white-space:normal; }
+.workspace-surface .biz-task>.ws-badge { font-size:.8125rem; line-height:1.5385; }
+.workspace-surface :is(.biz-address-compare code,.biz-address) {
+  overflow-wrap:anywhere;
+  word-break:normal;
+}
+.workspace-surface .ws-upgrade-actions .ws-btn.primary { min-height:48px; font-size:.875rem; }

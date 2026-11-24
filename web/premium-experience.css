@@ -23,8 +23,6 @@
 :is(.btn,.icon-btn,.side-item,.row-item,.asset-choice,.guided-stage-button,summary):active:not(:disabled):not([aria-disabled=true]) {
   transform:none; box-shadow:none;
 }
-:is(.btn,.icon-btn,.swap-primary,.swap-secondary):active:not(:disabled) { translate:0 1px; }
-:is(.btn,.icon-btn,.swap-primary,.swap-secondary):focus-visible:active { translate:none; }
 .wallet-picker-chevron,.preference-chevron { transition:rotate var(--motion-hover) var(--ease); }
 .wallet-picker[open] .wallet-picker-chevron,details[open]>.preference-row .preference-chevron { rotate:180deg; }
 .input:focus { box-shadow:none; }
@@ -82,11 +80,10 @@
 }
 @media(hover:hover) and (pointer:fine) {
   .lobby-home .welcome-wallet-list .wallet-vault-card,.approval-request {
-    transition:transform var(--motion-hover) var(--ease),
-      box-shadow var(--motion-hover) var(--ease),border-color var(--motion-hover) var(--ease);
+    transition:border-color var(--motion-hover) var(--ease);
   }
   .lobby-home .welcome-wallet-list .wallet-vault-card:hover,.approval-request:hover {
-    transform:translateY(-1px); box-shadow:var(--shadow-raised);
+    border-color:var(--line-2);
   }
 }
 @media(max-width:760px) {
@@ -103,8 +100,6 @@
 }
 @media(prefers-reduced-motion:reduce) {
   .symbol,.symbol *,.wallet-picker-chevron,.preference-chevron { animation:none!important; transition:none!important; }
-  :is(.btn,.icon-btn,.swap-primary,.swap-secondary):active { translate:none; }
-  .lobby-home .welcome-wallet-list .wallet-vault-card:hover,.approval-request:hover { transform:none; }
 }
 @media(forced-colors:active) {
   .symbol .icon-body,.symbol .icon-face,.symbol .icon-detail,.symbol-sculpted .relief-face { stroke:currentColor; }

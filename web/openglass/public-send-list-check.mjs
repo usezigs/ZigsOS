@@ -29,6 +29,7 @@ async function seed() {
     const { plainView } = await import("/sol/plain/view.js");
     const sol = await import("/app-sol.js");
     const c = receiveFixture(el, "plain");
+    c.raw = { solcommits: {} };
     c.gid = state.gid;
     const identifier = "01" + "0".repeat(62);
     const keyPackage = { identifier, verifying_share: "fixture-verifying-share" };

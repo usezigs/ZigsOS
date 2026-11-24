@@ -67,6 +67,25 @@ async function seedHistory() {
       seal: (text) => Z.secretSeal(key, aad, text), open: (box) => Z.secretOpen(key, aad, box) });
     if (store.read().observations.length !== 721)
       throw Error("Encrypted observations did not load");
+    // Observe the first render with real history, before any entry animation can settle.
+    globalThis.__portfolioFirstHistory = new Promise((done) => {
+      const capture = () => {
+        const chart = document.querySelector('.portfolio-chart[data-history="ready"]');
+        const line = chart?.querySelector(".portfolio-chart-line");
+        if (!line?.getAttribute("d")) return;
+        observer.disconnect();
+        requestAnimationFrame(() => {
+          const area = chart.querySelector(".portfolio-chart-area");
+          done({ lineClip: getComputedStyle(line).clipPath,
+            areaClip: getComputedStyle(area).clipPath,
+            running: [line, area].flatMap(node => node.getAnimations())
+              .filter(effect => effect.playState === "running").length });
+        });
+      };
+      const observer = new MutationObserver(capture);
+      observer.observe(document.getElementById("app"), { childList: true, subtree: true, attributes: true });
+      capture();
+    });
     (await import("/app-loop.js")).draw();
   });
   await page.waitForFunction(() => document.querySelector(".portfolio-chart-value")
@@ -74,6 +93,10 @@ async function seedHistory() {
   await settleOverview(page);
 }
 await seedHistory();
+const firstHistory = await page.evaluate(() => globalThis.__portfolioFirstHistory);
+check(firstHistory.lineClip === "none" && firstHistory.areaClip === "none"
+  && firstHistory.running === 0,
+  "The first history frame shows the complete line and area without entry clipping or animation");
 const plot = page.getByRole("slider", { name: "Explore portfolio history" });
 check(await page.locator(".portfolio-chart-line").getAttribute("d") !== "",
   "live SVG line renders");
@@ -201,6 +224,7 @@ async function touchInteraction() {
   await settleChart();
 }
 await touchInteraction();
+await atomicChartTruth();
 
 async function checkViewportSpace(width, height, theme, pageHeight) {
   if (width >= 1000 && height >= 768) check(pageHeight <= height,
@@ -410,7 +434,7 @@ async function componentStates() {
     const props = { observations, current, now, range: "1D", loading: false, failed: false,
       storageNote: "", onRange() {}, onRetry() {} };
     const slot = document.querySelector(".portfolio-slot");
-    const component = createPortfolioChart(props, { animateEntry: false });
+    const component = createPortfolioChart(props);
     slot.replaceChildren(component.element); component.mount();
     globalThis.__portfolioState = { component, props };
   });
@@ -583,6 +607,131 @@ async function retryPlacement() {
   }
 }
 await retryPlacement();
+
+async function atomicChartTruth() {
+  const previouslyReduced = await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
+  for (const preference of ["no-preference", "reduce"]) {
+    await page.emulateMedia({ reducedMotion: preference });
+    const results = await page.evaluate(async () => {
+      const { portfolioPoints, samplePortfolio, portfolioMoney, valuePortfolio } = await import("/portfolio-model.js");
+      const { portfolioGeometry } = await import("/portfolio-geometry.js");
+      const { portfolioDate } = await import("/portfolio-chart-content.js");
+      const { createPortfolioChart } = await import("/portfolio-chart.js");
+      const { observations, now } = globalThis.__portfolioQA;
+      const current = valuePortfolio([{ asset: "zec", amount: 100, at: now },
+        { asset: "sol", amount: 0, at: now }, { asset: "usdc", amount: 0, at: now }],
+      { zec: { usd: 245.8293, at: now } }, now);
+      const props = { observations, current, now, range: "1D", loading: false, failed: false,
+        storageNote: "", onRange() {}, onRetry() {} };
+      // Keep this controlled component outside the native wallet renderer, which may
+      // legitimately redraw #app while the component's input task is under test.
+      const host = document.createElement("section");
+      host.style.cssText = "position:fixed;left:16px;top:16px;width:calc(100vw - 32px);max-width:640px;z-index:200;background:var(--panel)";
+      const component = createPortfolioChart(props);
+      host.append(component.element); document.body.append(host); component.mount();
+      const root = component.element, plot = root.querySelector(".portfolio-chart-plot");
+      const svg = plot.querySelector("svg"), results = [];
+      const geometry = (source) => ({ ...portfolioGeometry(samplePortfolio(portfolioPoints(
+        source.observations, source.range, source.now)),
+      Number(svg.getAttribute("width")), Number(svg.getAttribute("height"))), source });
+      const key = name => plot.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
+      const geometryFailures = (expected) => {
+        expected = geometry(expected.source);
+        const failures = [];
+        if (root.querySelector(".portfolio-chart-line").getAttribute("d") !== expected.line) failures.push("line");
+        if (root.querySelector(".portfolio-chart-area").getAttribute("d") !== expected.area) failures.push("area");
+        if (root.dataset.animating !== "false") failures.push("interpolated geometry");
+        const selected = root.querySelector('.portfolio-chart-ranges [aria-pressed="true"]');
+        const indicator = root.querySelector(".portfolio-range-indicator");
+        if (!selected || Math.abs(selected.getBoundingClientRect().x - indicator.getBoundingClientRect().x) > 1)
+          failures.push("range indicator");
+        return failures;
+      };
+      const selectionOpacity = () => [".portfolio-chart-marker", ".portfolio-chart-crosshair", ".portfolio-chart-date"]
+        .map(selector => Number(getComputedStyle(root.querySelector(selector)).opacity));
+      const selectionFailures = (expected, index) => {
+        // A responsive resize may run before this frame; compare truth in its current axes.
+        expected = geometry(expected.source);
+        const failures = geometryFailures(expected), vertex = expected.vertices[index];
+        const amount = portfolioMoney(vertex.point.value), date = portfolioDate.format(vertex.point.at);
+        const marker = root.querySelector(".portfolio-chart-marker");
+        const crosshair = root.querySelector(".portfolio-chart-crosshair");
+        const near = (node, attr, value) => Math.abs(Number(node.getAttribute(attr)) - value) < .001;
+        if (!near(marker, "cx", vertex.x) || !near(marker, "cy", vertex.y)) failures.push("selected marker");
+        if (!near(crosshair, "x1", vertex.x) || !near(crosshair, "x2", vertex.x)) failures.push("crosshair");
+        if (root.querySelector(".portfolio-chart-value").textContent !== amount) failures.push("amount");
+        if (root.querySelector(".portfolio-chart-date").textContent !== date) failures.push("date");
+        if (root.querySelector(".portfolio-chart-title").textContent !== "Recorded portfolio value") failures.push("recorded label");
+        if (plot.getAttribute("aria-valuenow") !== String(index)
+          || plot.getAttribute("aria-valuetext") !== amount + ", " + date) failures.push("ARIA observation");
+        if (root.querySelector(".portfolio-chart-unit").textContent !== "USD") failures.push("unit");
+        const [markerOpacity, crosshairOpacity, dateOpacity] = selectionOpacity();
+        if (markerOpacity !== 1 || crosshairOpacity !== .45 || dateOpacity !== 1)
+          failures.push("visible selection");
+        return failures;
+      };
+      const record = (label, failures, diagnostic) => results.push({ label, failures, diagnostic });
+      const frame = () => new Promise(done => requestAnimationFrame(done));
+      try {
+      // Establish responsive geometry before the input whose first frame is under test.
+      await frame(); await frame();
+      record("The synthetic input fixture remains visibly mounted outside native wallet redraws",
+        plot.getBoundingClientRect().width > 0 ? [] : ["fixture detached or hidden"]);
+      key("Escape"); component.update(props); plot.focus();
+      const expected = geometry(props), last = expected.vertices.length - 1;
+      for (const [name, index] of [["Home", 0], ["End", last], ["ArrowLeft", last - 1]]) {
+        key(name);
+        record(name + ": exact sample, marker, crosshair, amount, date and ARIA in the input task",
+          selectionFailures(expected, index));
+        await frame();
+        record(name + ": the same truthful observation in the first render frame",
+          selectionFailures(expected, index));
+      }
+      const pointerGeometry = geometry(props), index = Math.floor(last / 3);
+      const vertex = pointerGeometry.vertices[index], box = plot.getBoundingClientRect();
+      plot.dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse", bubbles: true,
+        clientX: box.left + vertex.x / pointerGeometry.width * box.width, clientY: box.top + box.height / 2 }));
+      await frame();
+      record("Pointer batching presents one aligned observation in its first render frame",
+        selectionFailures(expected, index), { expectedIndex: index,
+          actualIndex: plot.getAttribute("aria-valuenow"), width: svg.getAttribute("width"),
+          pointerWidth: pointerGeometry.width, cssWidth: box.width });
+
+      const replacement = { ...props, observations: props.observations.map((point, i) =>
+        ({ ...point, value: point.value + i % 5 * 777 })) };
+      component.update(replacement);
+      record("A live update defers all data and geometry while the user inspects an observation",
+        selectionFailures(expected, index));
+      key("Escape");
+      const replaced = geometry(replacement);
+      record("Releasing inspection publishes the replacement geometry atomically",
+        [...geometryFailures(replaced), ...(replaced.line === expected.line ? ["fixture did not change shape"] : []),
+          ...(root.dataset.scrubbing !== "false" ? ["inspection did not end"] : []),
+          ...(selectionOpacity().some(Boolean) ? ["old selection remains visible"] : [])]);
+
+      const gap = { ...props, range: "1W",
+        observations: props.observations.filter((_, i) => i < 300 || i > 400) };
+      component.update(gap);
+      const gapped = geometry(gap);
+      record("A range/data change displays the exact gapped series before waiting for animation",
+        [...geometryFailures(gapped), ...((gapped.line.match(/M/g) || []).length < 2 ? ["fixture lost its gap"] : []),
+          ...(root.querySelector('.portfolio-chart-ranges [aria-pressed="true"]')?.dataset.range !== "1W"
+            ? ["selected range"] : [])]);
+      key("End");
+      record("Selection across a gap uses an actual observation with aligned value and ARIA immediately",
+        selectionFailures(gapped, gapped.vertices.length - 1));
+      key("Escape"); plot.blur();
+      } finally {
+        component.destroy(); host.remove();
+      }
+      return results;
+    });
+    for (const result of results) check(result.failures.length === 0,
+      `${preference}: ${result.label}${result.failures.length ? " (" + result.failures.join(", ") + ")"
+        + (result.diagnostic ? " " + JSON.stringify(result.diagnostic) : "") : ""}`);
+  }
+  await page.emulateMedia({ reducedMotion: previouslyReduced ? "reduce" : "no-preference" });
+}
 
 check(errors.length === 0, "no browser exceptions: " + errors.join(", "));
 writeFileSync(resolve(output, "checks.json"),

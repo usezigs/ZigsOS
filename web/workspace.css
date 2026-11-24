@@ -69,3 +69,32 @@
   .ws-nav a[aria-current]{outline:1px solid Highlight;outline-offset:-2px}
   .ws-input[aria-invalid=true]{outline:2px solid Mark}
 }
+
+/* Context, disclosure and record metadata use the shared readable meta role. */
+.workspace-surface :is(.ws-notice,.ws-help,.ws-table th,.ws-table-foot,
+  .ws-list-row small,.ws-panel-head p,.ws-message small,.ws-setting p,
+  .ws-setting label,.ws-field-error,.ws-error,.ws-code,.ws-assets small) {
+  font-size:.8125rem;
+  line-height:1.5385;
+}
+.workspace-surface .ws-badge {
+  max-width:100%;
+  font-size:.8125rem;
+  line-height:1.5385;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.workspace-surface .ws-notice { flex-wrap:wrap; gap:6px 14px; }
+.workspace-surface .ws-notice>span { min-width:0; flex:1 1 20rem; }
+.workspace-surface .ws-notice>a { flex:none; }
+.workspace-surface :is(.ws-btn.primary,.ws-head-actions>.ws-btn) {
+  min-height:48px;
+  font-size:.875rem;
+  line-height:1.4286;
+  white-space:normal;
+}
+
+@media (min-width:1101px) and (max-height:780px) {
+  .ws-main:has(.ws-overview) { padding-bottom:16px; }
+  .ws-overview-right { gap:12px; }
+}
