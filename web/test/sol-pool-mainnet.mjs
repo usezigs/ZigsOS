@@ -20,6 +20,7 @@ import { feeOf } from "../sol/fee.js";
 import { CLUSTERS } from "../sol/guard.js";
 import { propose } from "../sol/propose.js";
 import { ensureWorker } from "../sol/session.js";
+import { labelOf } from "../sol/wallet.js";
 import { solSurfaces as solView } from "./sol-view-rig.mjs";
 import { answersOf } from "./sol-chain.mjs";
 import { W, c, chain, data, path, rig, t, waitFor } from "./sol-setup.mjs";
@@ -171,11 +172,12 @@ async function poorAdd() {
 async function noFundedLine() {
   forgetBalances();
   const id = "unfunded-" + c.gid;
-  const body = "cd".repeat(40);
+  const body = "cd".repeat(104) + "00";
   const account = { exists: true, owner: "00".repeat(32), lamports: "1", data: "01ff" + body };
   world.proposal = { address: base58(BLOCK), account };
   const expiry = String(Math.floor(Date.now() / 1000) + 3600);
-  const ss = { id, by: 1, status: "signed", account: BLOCK, body, expiry };
+  const digest = W.sol_approval_digest(labelOf(c), BLOCK, body);
+  const ss = { id, by: 1, status: "signed", account: BLOCK, body, expiry, digest };
   // The run waits 15 s after the line: the test reads the line and does not wait for it.
   const launch = (_c, _key, run) => void run();
   maybeExecute(c, ss, { launch, failSession: () => assert.fail("the payment did not end") });

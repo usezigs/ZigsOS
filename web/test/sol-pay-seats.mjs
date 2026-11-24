@@ -53,7 +53,7 @@ await installTestGroup();
 }
 step("a refused balance read shows its text, counts no try, and the next good read executes");
 
-// ── A retry after a dropped send uses the seat that sent, not the first seat ──
+// ── A delayed submission remains bound to its original transaction ──
 {
   await forgetPairs();
   const id = await proposedPay();
@@ -65,21 +65,24 @@ step("a refused balance read shows its text, counts no try, and the next good re
   await approve(c, ssOf(id), 2);
   await waitFor("the send of seat 3", () => c.sending[id] !== undefined, 60000);
   assert.equal(c.sending[id].seat, 3, "the tab keeps the seat that sent");
-  const poor = [];
-  const watch = setInterval(() => poor.push(c.execErrors[id] ?? ""), 50);
-  chain.late.splice(0); // the send is dropped: it never lands
-  chain.sendMode = null;
-  c.sending[id].at -= 200_000; // past the send window: the retry runs
-  await waitStatus(id, "sent", 60000);
-  clearInterval(watch);
-  assert.ok(!poor.some((text) => /too little Devnet SOL/.test(text)), "no text of an empty seat");
-  assert.equal(c.tries[id] ?? 0, 0, "the retry is no counted try");
-  assert.equal(count("send"), sent + 2, "the dropped send, then the retry");
+  await waitFor("the original submission is unverified", () => c.execUncertain[id]);
+  assert.equal(count("send"), sent + 1, "unknown status never starts a second send");
+  const seats = c.host.localSeats;
+  c.host.localSeats = () => seats().filter((seat) => seat !== 3);
+  try {
+    chain.sendMode = null;
+    chain.release();
+    await waitStatus(id, "sent", 60000);
+  } finally {
+    c.host.localSeats = seats;
+  }
+  assert.equal(c.tries[id] ?? 0, 0, "delay counts no execution failure");
+  assert.equal(count("send"), sent + 1, "another seat records the original transaction");
   const landed = chain.landed.find((x) => x.signature === ssOf(id).txId);
   assert.ok(verifies(feeOf(c, 3).key, bytesOf(landed.message), bytesOf(landed.sigs[0])));
   fund(FUNDED);
 }
-step("a retry after a dropped send uses the seat that sent it");
+step("seat removal can recover a delayed send without submitting again");
 
 // ── An unfunded tab with a missing proposal account cannot establish execution ──
 {

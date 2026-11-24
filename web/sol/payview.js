@@ -733,6 +733,16 @@ function approveRow(c, ss, act, actions, seats) {
   });
 }
 
+function uncertainExecutionText(sent) {
+  if (sent?.sharedApproval) {
+    return "A submission is already recorded for this approval. Check the original proposal.";
+  }
+  if (sent) {
+    return "The wallet is checking the original submission. It can retry only after finalized failure.";
+  }
+  return "This wallet could not verify whether the payment executed. Check before sending it again.";
+}
+
 /** Why no seat of this browser executes the payment (execute.js unfunded), or null. */
 function execWaitLine(c, ss) {
   const text = c.execWait?.[ss.id];
@@ -750,7 +760,7 @@ function executeLine(c, ss, act, actions) {
   if (ss.status !== "signed") return null;
   if (outcomeUncertain(c, ss)) {
     return el("p", { class: "small", role: "status", "data-sol": "exec-uncertain-" + ss.id },
-      "This wallet could not verify whether the payment executed. Check before sending it again.");
+      uncertainExecutionText(c.sending?.[ss.id]));
   }
   if (!error) return execWaitLine(c, ss);
   const out = (c.tries?.[ss.id] ?? 0) >= EXECUTE_TRIES;

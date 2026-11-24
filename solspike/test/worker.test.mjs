@@ -883,6 +883,13 @@ async function signatureStatusCommands() {
   };
   const archived = await ask("status", { signature: SIGNATURE, searchTransactionHistory: true });
   assert.deepEqual(archived.result, want.finalized);
+  for (const row of [seen.failed, seen.finalizedError]) {
+    control.rpc.getSignatureStatuses = async () => ({ value: [row] });
+    const archived = await ask("status", { signature: SIGNATURE, searchTransactionHistory: true });
+    assert.deepEqual(archived.result, {
+      status: "failed", slot: String(row.slot), failureCommitment: row.confirmationStatus,
+    });
+  }
   for (const pending of [seen.processedError, seen.missingOutcome, seen.falseOutcome]) {
     const observations = [pending, seen.confirmed];
     control.rpc.getSignatureStatuses = async () => ({ value: [observations.shift()] });

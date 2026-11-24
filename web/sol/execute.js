@@ -9,14 +9,15 @@
 // counts no try: it reads the proposal account for availability
 // and waits for a funded seat. Its card says why: a failed read, or no seat that can pay.
 //
-// An execute that this tab sent and that may still land is checked before any other send: a
-// blockhash lives about 60 to 90 s, so a second execute waits until the first one landed, failed
-// or ran out of time. Only a confirmed execute is a sent mark; a failed one is a counted try.
+// A sealed browser record keeps a submitted transaction identifiable after reload.
+// Only finalized failure of that exact transaction can release it for another try.
 // A missing or changed proposal account does not establish the outcome of an approved payment.
 import { agreement } from "./ceremony.js";
 import { base58 } from "./docs.js";
 import { feeOf, feeProblem, poorFeeText, readyFee } from "./fee.js";
-import { writerSeats } from "./gate.js";
+import { privateApprover, signingBlock, writerSeats } from "./gate.js";
+import { executionContext, readExecution, recordExecution,
+  releaseFinalizedFailure, sameExecution } from "./execution-journal.js";
 import { poolNote } from "./localprove.js";
 import {
   bytesOf,
@@ -36,8 +37,6 @@ import { checkPoolSwap, poolSwapProblem } from "./swap.js";
 export const EXECUTE_TRIES = 3;
 const STALE_ROOT = /\b7008\b/;
 const HOLDER = crypto.randomUUID();
-// A blockhash lives 150 slots; a sent execute is past it well before this.
-const SEND_WINDOW_MS = 150_000;
 // The server keeps a lease 60 s at most (cf/src/index.js), so a try takes it again before send.
 const LEASE_MS = 60_000;
 // The fee address of the executor keeps the rent-exempt minimum of a System account (890,880
@@ -59,7 +58,8 @@ export function forgetBalances() {
   looks.clear();
 }
 const CONFIRMED = new Set(["confirmed", "finalized"]);
-const FAILED = "The execute failed on chain. The approval is still valid.";
+const FAILED = "The execution failed on chain and the result is finalized. " +
+  "The approval is still valid.";
 export const PAYMENT_EXPIRED = "This payment expired before it was executed. Propose it again.";
 export const OUTCOME_UNVERIFIED = "Outcome unverified";
 /** Why no seat of this browser executes: none can pay. `coin` is the SOL of the network. */
@@ -139,18 +139,6 @@ async function fundedSeat(c, worker, seats) {
 }
 
 /**
- * The seat that tries the execute now: { seat }, or { failed } as fundedSeat gives it. A tab that
- * sent an execute checks it with the seat that sent it, and a payment past its expiry ends:
- * neither pays a fee, so the funding check does not hold them up.
- */
-async function executor(c, worker, ss, seats) {
-  const sent = c.sending[ss.id];
-  if (sent) return { seat: sent.seat };
-  if (pastExpiry(ss)) return { seat: seats[0] };
-  return fundedSeat(c, worker, seats);
-}
-
-/**
  * The payee of the session intent as the Worker `reprove` takes it: the shielded payee of a
  * payment ("0" withdrawn), or the public recipient and the amount of a withdrawal.
  */
@@ -203,67 +191,87 @@ const holdsBody = (account, ss) =>
   account.data.slice(4) === String(ss.body);
 
 const sameApproval = (first, second) =>
-  ["account", "body", "digest", "signature", "intent"].every((field) =>
+  ["account", "body", "digest", "signature", "intent", "swap", "expiry"].every((field) =>
     first[field] === second[field]);
 
 function currentApproval(c, ss, opened) {
   const current = c.sessions.find((item) => item.id === ss.id);
-  return stillOpen(c, opened) && current?.status === "signed" && sameApproval(current, ss);
+  return stillOpen(c, opened) && c.gid === c.host.state.gid &&
+    current?.status === "signed" && sameApproval(current, ss);
 }
 
-function markSent(c, ss, seat, txId, seen) {
-  const { opened } = c;
-  const isCurrent = () => currentApproval(c, ss, opened);
+function executionScope(c, ss, opened, worker, { scope }) {
+  return currentApproval(c, ss, opened) && scope.gid === c.gid &&
+    scope.cluster === (c.wallet?.cluster ?? "devnet") && worker === c.worker;
+}
+
+function markSent(c, ss, seat, { txId, seen, inScope }) {
+  const isCurrent = () => inScope() && !signingBlock(c) &&
+    writerSeats(c).includes(seat);
   if (!isCurrent()) return;
   const mark = { txId, slot: seen.slot, outcome: seen.status };
   return writePart(c, ss.id, "sent", mark, { seat, isCurrent });
 }
 
-/** The execute that this tab sent before: "done" (it landed and is marked), "wait" or "go". */
-async function sentState(c, worker, ss, seat, opened) {
-  const sent = c.sending[ss.id];
-  if (!sent) return "go";
-  if (!sameApproval(ss, sent.approval)) {
-    showOnCard(c, "execUncertain", ss, true);
-    return "wait";
-  }
-  const seen = await worker.call("status", { signature: sent.txId });
-  if (c.sending[ss.id] !== sent) return "done";
-  if (!currentApproval(c, ss, opened)) return "done";
-  if (CONFIRMED.has(seen.status)) {
-    delete c.sending[ss.id];
-    await markSent(c, ss, seat, sent.txId, seen);
-    return "done";
-  }
-  if (seen.status !== "failed" && Date.now() - sent.at < SEND_WINDOW_MS) return "wait";
-  delete c.sending[ss.id];
-  return "go";
-}
-
-/** What the confirm of a sent execute decides: the mark, a counted failure or a later check. */
-function afterConfirm(c, ss, sent, seen, opened) {
-  if (!currentApproval(c, ss, opened) || c.sending[ss.id] !== sent) return;
-  // Not settled yet: the next pass of the reactor asks for its status (sentState).
-  if (!CONFIRMED.has(seen.status) && seen.status !== "failed") return undefined;
-  delete c.sending[ss.id];
-  if (seen.status === "failed") throw new Error(FAILED);
-  return markSent(c, ss, sent.seat, sent.txId, seen);
-}
-
 const leased = async (ref) => (await ref.acquire({ holder: HOLDER, ttlMs: LEASE_MS })).acquired;
 
-async function attempt(c, worker, ss, seat) {
+async function recheckSubmission(c, worker, ss, { ctx, saved, opened, seen }) {
+  const isCurrent = () => executionScope(c, ss, opened, worker, ctx);
+  if (!isCurrent()) return;
+  if (saved.fingerprint !== ctx.fingerprint) {
+    c.sending[ss.id] = { ...saved, sharedApproval: true };
+    showOnCard(c, "execUncertain", ss, true);
+    return sleep(LOOK_AGAIN_MS);
+  }
+  c.sending[ss.id] = saved;
+  seen ??= await readSubmissionStatus(worker, saved.txId);
+  if (!isCurrent()) return;
+  if (CONFIRMED.has(seen.status)) {
+    await publishExecution(c, ss, { ctx, saved, seen, isCurrent });
+    // Keep the compact marker. A stale tab can still see the approval as executable.
+    return sleep(LOOK_AGAIN_MS);
+  }
+  if (await releaseFinalizedFailure(ctx, saved, seen, isCurrent)) {
+    if (!isCurrent()) return;
+    delete c.sending[ss.id];
+    showOnCard(c, "execUncertain", ss, undefined);
+    throw new Error(FAILED);
+  }
+  showOnCard(c, "execUncertain", ss, true);
+  return sleep(LOOK_AGAIN_MS);
+}
+
+function readSubmissionStatus(worker, txId) {
+  return worker.call("status", { signature: txId, searchTransactionHistory: true })
+    .catch(() => ({ status: "unknown" }));
+}
+
+async function publishExecution(c, ss, { ctx, saved, seen, isCurrent }) {
+  try {
+    const ref = c.host.sdb.doc(c.base + "/" + SESSIONS + "/" + ss.id);
+    if (!(await leased(ref))) return;
+    await ctx.store.run(ctx.scope, async () => {
+      if (!isCurrent() || !sameExecution(readExecution(ctx), saved)) return;
+      const writers = writerSeats(c);
+      const seat = writers.includes(saved.seat) ? saved.seat : writers[0];
+      if (seat !== undefined) {
+        await markSent(c, ss, seat, { txId: saved.txId, seen, inScope: isCurrent });
+      }
+    });
+  } catch {
+    if (isCurrent()) showOnCard(c, "execUncertain", ss, true);
+  }
+}
+
+async function attempt(c, worker, ss, seat, ctx) {
   const { opened } = c;
   const ref = c.host.sdb.doc(c.base + "/" + SESSIONS + "/" + ss.id);
   if (!(await leased(ref))) return sleep(3000);
   if (!stillOpen(c, opened)) return;
-  const state = await sentState(c, worker, ss, seat, opened);
-  if (state === "wait") return sleep(3000);
-  if (state === "done") return undefined;
   const observation = await observeProposal(c, worker, ss, opened);
   if (observation === "uncertain") return sleep(LOOK_AGAIN_MS);
   if (observation !== "open") return;
-  return submitExecution(c, worker, ss, seat, ref);
+  return submitExecution(c, worker, ss, { seat, ref, ctx });
 }
 
 async function observeProposal(c, worker, ss, opened) {
@@ -274,31 +282,57 @@ async function observeProposal(c, worker, ss, opened) {
   return uncertain ? "uncertain" : "open";
 }
 
-async function submitExecution(c, worker, ss, seat, ref) {
+async function submitExecution(c, worker, ss, { seat, ref, ctx }) {
   const { opened } = c;
   await checkPoolSwap(c, ss);
   const { tx, txId } = await signedExecute(c, worker, ss, seat);
   const sim = await worker.call("simulate", { tx });
   if (sim.err !== null) throw new Error(await poolNote(c, worker, refusalOf(c, sim, seat)));
-  // The re-proof may outlast the lease: take it again, or leave the send to the tab that holds it.
-  if (!(await leased(ref))) return sleep(3000);
-  if (!currentApproval(c, ss, opened)) return;
-  const { account, body, digest, signature, intent } = ss;
-  await sendCheckedSwap(worker, ss, tx);
+
+  const saved = await ctx.store.run(ctx.scope, async () => {
+    const claimed = readExecution(ctx);
+    if (claimed) return { entry: claimed };
+    await checkPoolSwap(c, ss);
+    const deadline = await freshLease(ref);
+    if (deadline === null) return null;
+    if (!executionScope(c, ss, opened, worker, ctx)) return null;
+    if (!canDispatch(c, ss, seat, opened)) return null;
+    const why = poolSwapProblem(ss);
+    if (why) throw new Error(why);
+    const entry = recordExecution(ctx, txId, seat);
+    if (performance.now() >= deadline) {
+      // This process still owns the lock and has not called send.
+      ctx.store.clear(ctx.scope);
+      return null;
+    }
+    c.sending[ss.id] = entry;
+    // A lost response still leaves this exact transaction as the only possible dispatch.
+    const sending = worker.call("send", { tx }).catch(() => {});
+    showOnCard(c, "execErrors", ss, undefined);
+    showOnCard(c, "execUncertain", ss, true);
+    return { entry, sending };
+  });
   if (!stillOpen(c, opened)) return;
-  const sent = { txId, at: Date.now(), seat,
-    approval: { account, body, digest, signature, intent } };
-  c.sending[ss.id] = sent;
-  // The confirm (45 s at most) ends before this lease, so no other tab sends meanwhile.
-  await leased(ref);
-  const seen = await worker.call("confirm", { signature: txId });
-  return afterConfirm(c, ss, sent, seen, opened);
+  if (!saved) return sleep(3000);
+  const inputs = { ctx, saved: saved.entry, opened };
+  if (!saved.sending) return recheckSubmission(c, worker, ss, inputs);
+  await saved.sending;
+  if (!executionScope(c, ss, opened, worker, ctx)) return;
+  const seen = await worker.call("confirm", { signature: txId }).catch(() => null);
+  if (CONFIRMED.has(seen?.status)) inputs.seen = seen;
+  return recheckSubmission(c, worker, ss, inputs);
 }
 
-function sendCheckedSwap(worker, ss, tx) {
-  const why = poolSwapProblem(ss);
-  if (why) throw new Error(why);
-  return worker.call("send", { tx });
+function canDispatch(c, ss, seat, opened) {
+  const readOnly = globalThis.zigsPrivateSession && !globalThis.zigsPrivateSession.payments;
+  return currentApproval(c, ss, opened) && !signingBlock(c) &&
+    !readOnly && !privateApprover(c) && !pastExpiry(ss) && executorsOf(c, ss).includes(seat);
+}
+
+async function freshLease(ref) {
+  const started = performance.now();
+  const deadline = started + LEASE_MS;
+  return (await leased(ref)) && performance.now() < deadline ? deadline : null;
 }
 
 /**
@@ -328,7 +362,7 @@ function showOnCard(c, field, ss, text) {
 async function unfunded(c, worker, ss, failed) {
   const { opened } = c;
   const last = looks.get(ss.id);
-  if (last?.opened === opened && Date.now() - last.at < LOOK_MS) {
+  if (last && last.opened === opened && Date.now() - last.at < LOOK_MS) {
     showLook(c, ss, failed ?? last.error);
     return sleep(LOOK_AGAIN_MS);
   }
@@ -366,31 +400,38 @@ function wakeAtEnd(c, ss) {
   setTimeout(() => c.host.refilter(), Math.min(Math.max(ms, 0), 2 ** 31 - 1));
 }
 
+async function executeStep(c, ss, { opened, out }) {
+  const worker = await ensureWorker(c);
+  const ctx = await executionContext(c, ss);
+  if (!stillOpen(c, opened)) return;
+  const saved = readExecution(ctx);
+  if (saved) return recheckSubmission(c, worker, ss, { ctx, saved, opened });
+  delete c.sending[ss.id];
+  if (pastExpiry(ss)) {
+    showOnCard(c, "execUncertain", ss, true);
+    return sleep(LOOK_AGAIN_MS);
+  }
+  if (out) {
+    wakeAtEnd(c, ss);
+    return sleep(LOOK_AGAIN_MS);
+  }
+  const { seat, failed } = await fundedSeat(c, worker, executorsOf(c, ss));
+  if (!stillOpen(c, opened)) return;
+  if (seat === undefined) return unfunded(c, worker, ss, failed);
+  showOnCard(c, "execWait", ss, undefined);
+  await attempt(c, worker, ss, seat, ctx);
+  if (stillOpen(c, opened)) delete c.execErrors[ss.id];
+}
+
 export function maybeExecute(c, ss, { launch }) {
   const { opened } = c;
-  if (pastExpiry(ss) && !c.sending[ss.id]) {
-    showOnCard(c, "execUncertain", ss, true);
-    return;
-  }
-  const seats = executorsOf(c, ss);
-  // After the expiry, the end check (attempt) runs also when the tries ran out: it sends nothing.
   const out = (c.tries[ss.id] ?? 0) >= EXECUTE_TRIES;
-  if (!c.rpcUrl || !seats.length) return;
-  if (out && !pastExpiry(ss)) return wakeAtEnd(c, ss);
+  if (!c.rpcUrl || !writerSeats(c).length) return;
   launch(c, "exec:" + ss.id, async () => {
     try {
-      const worker = await ensureWorker(c);
-      const { seat, failed } = await executor(c, worker, ss, seats);
-      if (!stillOpen(c, opened)) return;
-      if (seat === undefined) {
-        return await unfunded(c, worker, ss, failed);
-      }
-      showOnCard(c, "execWait", ss, undefined);
-      await attempt(c, worker, ss, seat);
-      if (stillOpen(c, opened)) delete c.execErrors[ss.id];
+      await executeStep(c, ss, { opened, out });
     } catch (e) {
       if (!stillOpen(c, opened)) return;
-      // A failed end check shows its text and reads again later, with no try and no banner.
       if (out) {
         showOnCard(c, "execErrors", ss, errorText(e));
         return sleep(LOOK_AGAIN_MS);

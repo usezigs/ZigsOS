@@ -5,11 +5,12 @@ import assert from 'node:assert/strict';
 import { approve } from '../sol/approve.js';
 import { base58 } from '../sol/docs.js';
 import { decodeIntent } from '../sol/intent.js';
+import { executionContext, readExecution } from '../sol/execution-journal.js';
 import { propose } from '../sol/propose.js';
 import { ensureWorker } from '../sol/session.js';
 import { poolSwapMark, poolSwapProblem } from '../sol/swap.js';
 import { G, preparedOf, transactOf, utxoOf } from './sol-fixture.mjs';
-import { installTestGroup } from './sol-pay-rig.mjs';
+import { count, installTestGroup } from './sol-pay-rig.mjs';
 import { c, chain, feeAddress, ssOf, waitFor, waitStatus } from './sol-setup.mjs';
 
 await installTestGroup();
@@ -19,8 +20,14 @@ const deadline = new Date(Date.now() + 6 * 3600_000).toISOString();
 const mode = process.argv.includes('--public') ? 'public' : 'basic';
 const cutoff = Math.floor((Date.parse(deadline) - 30 * 60_000) / 1000);
 const deposit = base58(G.withdraw.withdraw.recipient), reads = [];
-c.host.swapCheck = async (ask) => { reads.push(ask); return {
-   lines: ['Synthetic checked swap'] }; };
+let simulationsBeforeApproval = Infinity, rejectChangedQuote = true;
+c.host.swapCheck = async (ask) => {
+  reads.push(ask);
+  if (rejectChangedQuote && count("simulate") > simulationsBeforeApproval) {
+    return { why: "The synthetic swap quote changed before dispatch." };
+  }
+  return { lines: ['Synthetic checked swap'] };
+};
 chain.utxos = [utxoOf(G.withdraw)];
 chain.prepared = (args) => {
   assert.equal(args.recipient, G.withdraw.withdraw.recipient);
@@ -40,8 +47,14 @@ assert.equal(reads.length, 2, 'proposer checks before proving and before creatin
 assert.equal(reads[0].refundTo, feeAddress(1));
 await assert.rejects(propose(c, 'withdraw', args), /already has a withdrawal/);
 await waitFor('independent withdrawal review', () => c.snaps[id] && c.seen[id]);
+simulationsBeforeApproval = count("simulate");
+const sendsBeforeApproval = count("send");
 await approve(c, ssOf(id), 1);
 await approve(c, ssOf(id), 2);
+await waitFor("the changed quote blocks dispatch", () => /quote changed/.test(c.execErrors[id]));
+assert.equal(count("send"), sendsBeforeApproval);
+assert.equal(readExecution(await executionContext(c, ssOf(id))), null);
+rejectChangedQuote = false;
 await waitStatus(id, 'sent', 60000);
 assert.ok(reads.length >= 5, 'both approving devices and executor verify the swap');
 assert.ok(reads.every((ask) => ask.confidentiality === mode),

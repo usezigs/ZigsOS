@@ -595,7 +595,11 @@ async function status({ signature, searchTransactionHistory }) {
     : solanaRpc.getSignatureStatuses([signature]);
   const result = await request.send();
   const rows = result?.value;
-  return readSignatureStatus(Array.isArray(rows) && rows.length === 1 ? rows[0] : undefined);
+  const row = Array.isArray(rows) && rows.length === 1 ? rows[0] : undefined;
+  const outcome = readSignatureStatus(row);
+  return searchTransactionHistory && outcome.status === "failed"
+    ? { ...outcome, failureCommitment: row.confirmationStatus }
+    : outcome;
 }
 
 async function send({ tx }) {

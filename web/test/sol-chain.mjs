@@ -404,7 +404,7 @@ export function answersOf(chain) {
       if (raced) return lostRace(chain, parts, raced);
       return SENDS[chain.sendMode ?? "land"](chain, parts);
     },
-    status: ({ signature }) => statusOf(chain, signature, "pending"),
+    status: (args) => signatureStatus(chain, args),
     confirm: ({ signature }) => statusOf(chain, signature, "unknown"),
     transaction: ({ signature }) => {
       const found = chain.landed.find((x) => x.signature === signature);
@@ -476,6 +476,12 @@ function statusOf(chain, signature, notYet) {
   if (pending) return { status: notYet, slot: "" };
   const found = chain.landed.find((x) => x.signature === signature);
   return found ? { status: "confirmed", slot: "10" } : { status: "none", slot: "" };
+}
+
+function signatureStatus(chain, { signature, searchTransactionHistory }) {
+  const result = statusOf(chain, signature, "pending");
+  return searchTransactionHistory && result.status === "failed"
+    ? { ...result, failureCommitment: chain.failureCommitment ?? "finalized" } : result;
 }
 
 // The wire bytes of a landed transaction (base64): the message, then its signatures.

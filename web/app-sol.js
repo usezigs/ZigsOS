@@ -8,6 +8,7 @@ import { pin } from "./chat.js";
 import { Z } from "./app-engine.js";
 import { lockedVault, mySeatSecrets, putSec, putSecHeld, sec, takeStored } from "./app-keystore.js";
 import { solCreateStore } from "./app-sol-create-store.js";
+import { solExecutionStore } from "./app-sol-execution-store.js";
 import { localSeats, seatIds } from "./app-seats.js";
 import { netName } from "./app-chain.js";
 import {
@@ -314,7 +315,7 @@ export const solHost = () => ({
   },
   signedDoc,
   recipientSelect,
-  exclusive, takeStored, solCreateStore, partNow,
+  exclusive, takeStored, solCreateStore, solExecutionStore, partNow,
   canWriteAs, localSeats, seatIds, checkIn, safetyNo, seatCheck, confirmedNo, openGroup, restore,
   groupVersion, sealAndSave, network: () => netName(state.g), netConfirmed, mode: "pool", solMode,
   backupDevice: (seat) => openBackup(seat),
