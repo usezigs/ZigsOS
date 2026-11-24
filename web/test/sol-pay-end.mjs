@@ -4,66 +4,24 @@
 import assert from "node:assert/strict";
 import { approve } from "../sol/approve.js";
 import { base58 } from "../sol/docs.js";
-import { tryAgain } from "../sol/execute.js";
 import { readSolSession } from "../sol/sessions.js";
-import { c, chain, ssOf, waitFor, waitStatus } from "./sol-setup.mjs";
+import { c, chain, notify, ssOf, waitFor } from "./sol-setup.mjs";
 import { step } from "./sol-vector.mjs";
 import {
   DAY,
-  approvalOf,
+  count,
   cur,
   forgetPairs,
   installTestGroup,
   later,
-  pause,
   proposedPay,
   realNow,
 } from "./sol-pay-rig.mjs";
 
 await installTestGroup();
 
-// ── An account that is gone with only its create in the history: the session ends ──
-{
-  await forgetPairs();
-  const id = await proposedPay();
-  cur.id = id;
-  chain.refuse = "Custom 9999";
-  await approve(c, ssOf(id), 1);
-  await approve(c, ssOf(id), 2);
-  await waitFor("a refused try", () => (c.tries[id] ?? 0) >= 1);
-  chain.accounts.delete(base58(ssOf(id).account));
-  chain.refuse = null;
-  // Before the expiry a node may lag: the page reads the history again later, and fails nothing.
-  await pause(6000);
-  assert.equal(ssOf(id).status, "signed", "no failure before the expiry");
-  later(DAY);
-  await waitStatus(id, "failed", 60000);
-  Date.now = realNow;
-  assert.match(ssOf(id).error, /no execute of it landed/);
-}
-step("an account that is gone with no execute in its history ends the session at the expiry");
-
-// ── A signed payment past its expiry with its account still open ends ──
-{
-  await forgetPairs();
-  const id = await proposedPay();
-  cur.id = id;
-  chain.refuse = "Custom 9999";
-  await approve(c, ssOf(id), 1);
-  await approve(c, ssOf(id), 2);
-  await waitFor("a refused try", () => (c.tries[id] ?? 0) >= 1);
-  chain.refuse = null;
-  later(DAY);
-  tryAgain(c, ssOf(id));
-  await waitStatus(id, "failed");
-  Date.now = realNow;
-  assert.match(ssOf(id).error, /expired before it was executed/);
-  assert.ok(chain.accounts.has(base58(ssOf(id).account)), "it read the open account first");
-}
-step("a signed payment past its expiry ends only after the page read its open account");
-
-// ── A history that the node does not give in full: the page reads it again, no failure ──
-{
+// ── Expiry alone cannot establish the outcome of an approved payment ──
+for (const exists of [false, true]) {
   await forgetPairs();
   const id = await proposedPay();
   cur.id = id;
@@ -72,39 +30,26 @@ step("a signed payment past its expiry ends only after the page read its open ac
   await approve(c, ssOf(id), 2);
   await waitFor("a refused try", () => (c.tries[id] ?? 0) >= 1);
   const address = base58(ssOf(id).account);
-  const [create] = chain.history.get(address);
-  chain.accounts.delete(address);
-  chain.refuse = null;
-  const executed = "8".repeat(88);
-  const unread = () => /history of the proposal account is not complete/.test(c.execErrors[id]);
-  // Past the expiry the page reports an incomplete history (before it, it waits in silence).
-  later(DAY);
-  const readAgain = async (history, what) => {
-    chain.history.set(address, history);
-    delete c.execErrors[id];
-    tryAgain(c, ssOf(id));
-    await waitFor(what, unread);
-    assert.equal(ssOf(id).status, "signed", what + ": no failure");
-  };
-  // A history that does not reach back to the create, then one whose execute the node lacks.
-  const other = "9".repeat(88);
-  chain.txs.set(other, { found: true, failed: false, tx: Buffer.from([0xcc]).toString("base64") });
-  await readAgain([{ signature: other, failed: false, slot: "13" }], "no create");
-  chain.txs.set(executed, { found: false, failed: false, tx: "" });
-  const entry = { signature: executed, failed: false, slot: "12" };
-  await readAgain([entry, create], "an unread execute");
-  const signed = Buffer.from("aa" + approvalOf(ssOf(id)), "hex").toString("base64");
-  chain.txs.set(executed, { found: true, failed: false, tx: signed });
-  tryAgain(c, ssOf(id));
-  await waitStatus(id, "sent");
-  Date.now = realNow;
-  assert.equal(ssOf(id).txId, executed, "the execute, once the node gives it, past the expiry");
+  if (!exists) chain.accounts.delete(address);
+  const calls = [count("send"), count("history"), count("transaction")];
+  try {
+    later(DAY);
+    notify();
+    await waitFor("expired outcome stays unverified", () => c.execUncertain[id]);
+    assert.equal(ssOf(id).status, "signed");
+    assert.equal(ssOf(id).txId, undefined);
+    assert.equal(ssOf(id).error, undefined);
+    assert.deepEqual([count("send"), count("history"), count("transaction")], calls);
+  } finally {
+    Date.now = realNow;
+    chain.refuse = null;
+  }
 }
-step("a history with no create or with an unread transaction is read again, not failed");
+step("signed expiry is uncertain whether or not the proposal account is still present");
 
 // ── The sent mark of a payment needs the approval signature and a transaction id ──
 {
-  const ss = ssOf(cur.id);
+  const ss = c.sessions.find((session) => session.status === "signed");
   const PARTS = ["intent", "plan", "inputIds", "salt", "transact", "account", "body", "createTx"];
   const d = Object.fromEntries([...PARTS, "expiry", "createdAt"].map((k) => [k, ss[k]]));
   Object.assign(d, { package: "{}", signers: [1, 2], digest: "d".repeat(64) });

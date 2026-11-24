@@ -4,6 +4,7 @@
 // a button action (act of app-dom.js).
 import { agreement, seatProgress, started, startBlock } from "./ceremony.js";
 import { base58 } from "./docs.js";
+import { OUTCOME_UNVERIFIED, outcomeUncertain } from "./execute.js";
 import { checkLine, provesLocally, switchCard } from "./localprove.js";
 import {
   PAYMENT_STATES, SHOWN, STATES, approveLater, approveSeats, fundCard, payCards, titleOf,
@@ -126,13 +127,15 @@ function badgeOf(ss, waits) {
   const words = isPayment(ss) ? PAYMENT_STATES : STATES;
   return [words[key] ?? key, TONES[key] ?? "plain"];
 }
-function sessionRow(ss, waits) {
+function sessionRow(c, ss, waits) {
   const intent = decodeIntent(ss.intent);
-  const [word, tone] = badgeOf(ss, waits);
+  const unverified = outcomeUncertain(c, ss);
+  const [word, tone] = unverified ? [OUTCOME_UNVERIFIED, "warn"] : badgeOf(ss, waits);
   return {
     id: ss.id, t: Number(ss.createdAt) || 0, title: titleOf(ss), by: ss.by, word, tone,
     amount: intent?.amount === undefined ? null : solText(intent.amount),
     sign: PAYMENT_KINDS.has(intent?.kind) ? "out" : "",
+    unverified,
     confidentialPayment: intent?.kind === "approve",
   };
 }
@@ -159,7 +162,7 @@ function addedRow(a) {
 export function activityRows(c) {
   if (!c.loaded[SESSIONS]) return null;
   const waiting = new Set(pendingList(c).map((ss) => ss.id));
-  const rows = shownWhere(c, () => true).map((ss) => sessionRow(ss, waiting.has(ss.id)));
+  const rows = shownWhere(c, () => true).map((ss) => sessionRow(c, ss, waiting.has(ss.id)));
   return c.added ? [...rows, addedRow(c.added)] : rows;
 }
 /** True while documents of the proposals wait for their signature check: more rows can come. */

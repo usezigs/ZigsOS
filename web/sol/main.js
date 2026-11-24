@@ -76,6 +76,7 @@ const blank = () => ({
   tries: {},
   execErrors: {},
   execWait: {},
+  execUncertain: {},
   readFails: {},
   sending: {},
   added: null,

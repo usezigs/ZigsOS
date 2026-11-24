@@ -1156,7 +1156,9 @@ function solActivityRow(r) {
     subs.map((text) => el("span", { class: "ri-sub" }, text)),
     privacyBadge(el, r.added || r.publicSend ? "public" : "unknown",
       r.added || r.publicSend ? "Public transfer" : "Privacy in details")),
-  el("span", { class: "ri-end" }, r.amount ? solAmount(r.amount, "md", r.sign) : null,
+  el("span", { class: "ri-end" }, r.amount && r.unverified
+    ? el("span", { class: "ri-sub" }, "Proposed · " + r.amount)
+    : r.amount ? solAmount(r.amount, "md", r.sign) : null,
     el("span", { class: "badge " + r.tone }, r.word)),
   el("span", { class: "chev" }, icon("chevronRight")));
 }

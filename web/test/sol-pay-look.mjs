@@ -4,17 +4,19 @@
 import assert from "node:assert/strict";
 import { approve } from "../sol/approve.js";
 import { base58 } from "../sol/docs.js";
-import { forgetBalances } from "../sol/execute.js";
+import { forgetBalances, maybeExecute } from "../sol/execute.js";
+import { activityRows } from "../sol/view.js";
 import { c, chain, ssOf, waitFor, waitStatus } from "./sol-setup.mjs";
 import { step } from "./sol-vector.mjs";
 import {
   FUNDED,
-  approvalOf,
   count,
   cur,
   forgetPairs,
   fund,
   installTestGroup,
+  marked,
+  textOf,
   proposedPay,
 } from "./sol-pay-rig.mjs";
 
@@ -49,43 +51,50 @@ await installTestGroup();
 }
 step("a tab with no funded seat shows a refused account read and reads once a minute");
 
-// ── An account that another device executed is read back as sent ──
+// Real WASM builds and signs the approval. The fake chain cannot establish execution.
 {
   await forgetPairs();
   const id = await proposedPay();
   cur.id = id;
-  const ss = ssOf(id);
-  const elsewhere = "4".repeat(88);
-  const before = chain.refuse;
-  chain.refuse = "Custom 9999"; // this device cannot land it
+  chain.refuse = "Custom 9999";
   await approve(c, ssOf(id), 1);
   await approve(c, ssOf(id), 2);
   await waitFor("a refused try", () => (c.tries[id] ?? 0) >= 1);
-  // Someone sent lamports to the open account, then the execute of another device closed it.
-  // Later, someone sent lamports to the address again (a System account now) and landed a
-  // transaction that names it. Only the execute carries the approval of this payment.
-  const address = base58(ss.account);
+  const address = base58(ssOf(id).account);
+  const reads = [count("history"), count("transaction")];
+  const sends = count("send");
   chain.accounts.set(address, { owner: "00".repeat(32), data: "" });
-  const [early, late] = ["6".repeat(88), "7".repeat(88)];
-  chain.history.set(address, [
-    { signature: late, failed: false, slot: "14" },
-    { signature: elsewhere, failed: false, slot: "12" },
-    { signature: "5".repeat(88), failed: true, slot: "11" },
-    { signature: early, failed: false, slot: "10" },
-    ...(chain.history.get(address) ?? []),
-  ]);
-  const base64 = (text) => Buffer.from(text, "hex").toString("base64");
-  const tx = (text) => ({ found: true, failed: false, tx: base64(text) });
-  chain.txs.set(elsewhere, tx("aa" + approvalOf(ssOf(id)) + "bb"));
-  // A failed execute of this payment by another device carries the approval too.
-  chain.txs.set("5".repeat(88), { ...tx("dd" + approvalOf(ssOf(id))), failed: true });
-  // An earlier memo with the approval signature alone, and a later copy of the whole approval.
-  chain.txs.set(early, tx("cc" + ssOf(id).signature));
-  chain.txs.set(late, tx("ee" + approvalOf(ssOf(id))));
-  chain.refuse = before;
-  await waitStatus(id, "sent");
-  assert.equal(ssOf(id).txId, elsewhere, "the transaction that holds the approval");
+  chain.refuse = null;
+  await waitFor("unverified outcome", () => c.execUncertain[id]);
+  const row = activityRows(c).find((item) => item.id === id);
+  assert.equal(row.word, "Outcome unverified");
+  assert.match(textOf(marked("exec-uncertain-" + id)[0]), /could not verify/);
+  assert.equal(marked("execute-" + id).length, 0);
+  assert.equal(ssOf(id).status, "signed");
+  assert.equal(ssOf(id).txId, undefined);
+  assert.deepEqual([count("history"), count("transaction")], reads);
+  assert.equal(count("send"), sends);
 }
-step("an execute that another device landed is read back from the history of the account");
+step("a changed proposal account leaves the approved payment unverified");
+
+{
+  const ss = ssOf(cur.id);
+  let run, respond;
+  const delayed = {
+    ...c, tries: {}, sending: {}, execUncertain: {}, execWait: {}, execErrors: {},
+    host: { ...c.host, sdb: { doc: () => ({ acquire: async () => ({ acquired: true }) }) } },
+    worker: { call: (command, args) => command === "account"
+      ? new Promise((resolve) => { respond = resolve; })
+      : c.worker.call(command, args) },
+  };
+  maybeExecute(delayed, ss, { launch: (_c, _key, task) => { run = task(); } });
+  await waitFor("the account read is in flight", () => respond);
+  delayed.opened++;
+  respond({ exists: false });
+  await run;
+  assert.deepEqual(delayed.execUncertain, {}, "the old read cannot annotate the new wallet");
+  assert.deepEqual(delayed.execErrors, {});
+}
+step("an account observation is discarded after the wallet switches");
 console.log("sol-pay-look: ok");
 process.exit(0);

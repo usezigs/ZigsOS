@@ -407,7 +407,7 @@ function coordinateSession(c,ss) {
   if (!ss.package) return maybePackage(c, ss);
   signMine(c, ss);
   if (!ss.signature) return maybeAggregate(c, ss);
-  return isPayment(ss) ? maybeExecute(c, ss, { launch, failSession }) : maybeSend(c, ss);
+  return isPayment(ss) ? maybeExecute(c, ss, { launch }) : maybeSend(c, ss);
 }
 
 /** Nonces that no signature can use any more: the session ended, or the wallet stopped. */

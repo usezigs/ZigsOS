@@ -79,27 +79,18 @@ step("an execute waits for the lease of another device, and stops after its trie
   assert.equal(marked("execute-" + id).length, 1, "before the expiry the card asks for a click");
   chain.refuse = null;
   const [sims, sends] = [count("simulate"), count("send")];
-  // First the node shows no account and a history with no create: the end check fails.
-  const address = base58(ssOf(id).account);
-  const [stored, history] = [chain.accounts.get(address), chain.history.get(address)];
-  chain.accounts.delete(address);
-  chain.history.set(address, []);
+  chain.accounts.delete(base58(ssOf(id).account));
   later(DAY);
-  notify(); // a pass of the reactor, with no click
-  const unread = () => /history of the proposal account is not complete/.test(c.execErrors[id]);
-  await waitFor("the failed end check", unread);
-  assert.equal(c.tries[id], EXECUTE_TRIES, "a failed end check is no new try");
-  // Then the node shows the open account: the end check reads again later, and the payment ends.
-  chain.accounts.set(address, stored);
-  chain.history.set(address, history);
-  await waitStatus(id, "failed", 60000);
+  notify();
+  await waitFor("the uncertain outcome", () => c.execUncertain[id]);
   Date.now = realNow;
-  assert.match(ssOf(id).error, /expired before it was executed/);
+  assert.equal(ssOf(id).status, "signed");
+  assert.equal(marked("execute-" + id).length, 0, "the card no longer offers a retry");
   assert.equal(c.tries[id], EXECUTE_TRIES, "the end check is no new try");
   assert.equal(count("simulate"), sims, "it tests no execute");
   assert.equal(count("send"), sends, "and sends nothing");
 }
-step("a signed payment whose tries ran out ends at its expiry, with no click and no new try");
+step("an expired signed payment with no tries left stays unverified");
 
 // ── A signed payment past its expiry ends also when no seat of this browser can pay ──
 {
@@ -113,12 +104,12 @@ step("a signed payment whose tries ran out ends at its expiry, with no click and
   await waitFor("the look of the tab", () => count("balance") >= reads + 3);
   assert.equal(ssOf(id).status, "signed", "no seat can pay: no execute");
   later(DAY); // past the expiry and the clock margin of 600 s
-  await waitStatus(id, "failed", 60000);
+  await waitFor("the uncertain outcome", () => c.execUncertain[id], 60000);
   Date.now = realNow;
-  assert.match(ssOf(id).error, /expired before it was executed/);
+  assert.equal(ssOf(id).status, "signed");
   fund(FUNDED);
 }
-step("a signed payment with no funded seat still ends at its expiry: its end pays no fee");
+step("an expired signed payment stays unverified when no seat can pay");
 
 // ── The one-time move of the beta funds: the card shows while the group key holds SOL ──
 {

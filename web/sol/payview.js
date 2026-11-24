@@ -8,7 +8,7 @@
 import { approvalClosed, reviewOf, reviewWaits, showable } from "./approve.js";
 import { agreement } from "./ceremony.js";
 import { CLUSTER, base58 } from "./docs.js";
-import { EXECUTE_TRIES, endsAt } from "./execute.js";
+import { EXECUTE_TRIES, OUTCOME_UNVERIFIED, endsAt, outcomeUncertain } from "./execute.js";
 import { feeMismatch, feeOf, mismatchText } from "./fee.js";
 import { privateApprover, readySeat } from "./gate.js";
 import {
@@ -324,9 +324,9 @@ function holderText(holders) {
   const name = `of device ${first.by} (${first.id})`;
   const who =
     holders.length === 1
-      ? `an open proposal ${name}. It ends at ${end}.`
-      : `${holders.length} open proposals. The one that ends first, ${name}, ends at ${end}.`;
-  return `All your notes are held by ${who} Add SOL or wait.`;
+      ? `an open proposal ${name}. Its approval expires by ${end}.`
+      : `${holders.length} open proposals. The first approval expires by ${end}.`;
+  return `All your notes are held by ${who} An unresolved payment can keep its notes reserved.`;
 }
 
 function intentCard(c, act, actions) {
@@ -748,6 +748,10 @@ function executeLine(c, ss, act, actions) {
   const { el } = c.host;
   const error = c.execErrors?.[ss.id];
   if (ss.status !== "signed") return null;
+  if (outcomeUncertain(c, ss)) {
+    return el("p", { class: "small", role: "status", "data-sol": "exec-uncertain-" + ss.id },
+      "This wallet could not verify whether the payment executed. Check before sending it again.");
+  }
   if (!error) return execWaitLine(c, ss);
   const out = (c.tries?.[ss.id] ?? 0) >= EXECUTE_TRIES;
   const again = () => actions.execute(ss);
@@ -876,12 +880,21 @@ const stepMotion = (c, ss, stage, ready) => ({
     : c.wait > 0 || c.sessWait > 0 ? "unknown" : ready ? "on" : "off",
 });
 
+function confirmationStep(c, ss, state, uncertain) {
+  const title = uncertain ? OUTCOME_UNVERIFIED : "Confirmed on Solana";
+  const body = !uncertain && state === "now"
+    ? "Signing is complete. Waiting for execution and confirmation." : null;
+  const landed = ss.status === "sent" && ["confirmed", "finalized"].includes(ss.outcome);
+  return solStep(c, state, title, body, stepMotion(c, ss, "landed", landed), "confirmed");
+}
+
 function stepsOf(c, ss) {
   const { el } = c.host,
     t = c.host.state.g.t;
   // A package is made from t approvals, also when this page holds none of their records.
   const count = ss.package ? t : Math.min(Object.keys(c.commits[ss.id] ?? {}).length, t);
-  const out = ss.status === "signed" && (c.tries?.[ss.id] ?? 0) >= EXECUTE_TRIES;
+  const uncertain = outcomeUncertain(c, ss);
+  const out = !uncertain && ss.status === "signed" && (c.tries?.[ss.id] ?? 0) >= EXECUTE_TRIES;
   const [approvals, signed, last] = stepStates(ss, count, t, out);
   const records = approvalRecords(c, ss), known = records === "available";
   const approvalTitle = ss.package || known ? `Approvals · ${count} of ${t} received` : `Approvals · ${t} required`;
@@ -899,8 +912,7 @@ function stepsOf(c, ss) {
       stepMotion(c, ss, "threshold", count >= t), "approval"),
     solStep(c, signed, "Signed", signed === "now" ? "Keep the signing devices open while they finish signing." : null,
       stepMotion(c, ss, "signature", !!ss.signature), "signature"),
-    solStep(c, last, "Confirmed on Solana", last === "now" ? "Signing is complete. Waiting for execution and confirmation." : null,
-      stepMotion(c, ss, "landed", ss.status === "sent" && ["confirmed", "finalized"].includes(ss.outcome)), "confirmed"),
+    confirmationStep(c, ss, last, uncertain),
   );
 }
 
@@ -932,6 +944,7 @@ function reviewLayout(c, ss, review) {
 
 function sessionBadge(c, ss) {
   const { el } = c.host;
+  if (outcomeUncertain(c, ss)) return el("span", { class: "badge receipt-stage warn" }, OUTCOME_UNVERIFIED);
   const states = isPayment(ss) ? PAYMENT_STATES : STATES;
   // Reuse the result line's existing outcome; "sent" can also mean failed on chain.
   const failedOnChain = ss.status === "sent" && ss.outcome === "failed";

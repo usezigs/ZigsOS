@@ -277,7 +277,7 @@ export function filterSessions(raw, check, onBad) {
  * Signs the fields of part `name` as seat `seat` and writes them into the session `id`. The
  * proposal makes the document (`create`), every later part updates it.
  */
-export async function writePart(c, id, name, fields, { seat, create = false }) {
+export async function writePart(c, id, name, fields, { seat, create = false, isCurrent }) {
   const gid = c.gid, base = c.base;
   const rel = SESSIONS + "/" + id;
   const sig = await signPart(name, fields, async (signed) => {
@@ -285,6 +285,7 @@ export async function writePart(c, id, name, fields, { seat, create = false }) {
     return { by: doc.by, sig: doc.sig };
   });
   if (c.gid !== gid || c.base !== base) throw new Error("The signing wallet changed.");
+  if (isCurrent && !isCurrent()) return;
   const ref = c.host.sdb.doc(base + "/" + rel);
   await (create ? ref.set({ ...fields, ...sig }) : ref.update({ ...fields, ...sig }));
 }

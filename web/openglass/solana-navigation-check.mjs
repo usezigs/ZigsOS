@@ -55,6 +55,7 @@ async function seed(mode) {
         view: () => plainView(c, fn => fn, actions) });
     } else {
       const { payCards } = await import("/sol/payview.js");
+      const { activityRows } = await import("/sol/view.js");
       const history = await import("/sol/proposal-history.js");
       const { intentHex } = await import("/sol/intent.js");
       c.sessions = Array.from({ length: 14 }, (_, i) => ({
@@ -66,7 +67,7 @@ async function seed(mode) {
         createdAt: time - i * 1000,
       }));
       c.sessionPage = 1;
-      sol.overviewFixtureSol("synced", activity, pending);
+      sol.overviewFixtureSol("synced", () => c.liveActivity ? activityRows(c) : activity, pending);
       sol.sol.view = (id) => {
         const page = id && history.pageForProposal?.(c.sessions, id);
         if (Number.isInteger(page)) c.sessionPage = page;
@@ -75,7 +76,7 @@ async function seed(mode) {
       };
     }
     c.loaded.solsessions = true;
-    globalThis.navigationFixture = { c, count };
+    globalThis.navigationFixture = { c, count, pending };
     ui.tab = "approvals";
     draw();
   }, mode);
@@ -94,6 +95,37 @@ async function drawRoute(tab, pick = "all") {
     (await import("/app-loop.js")).draw();
   }, { tab, pick });
   await settleOverview(page);
+}
+
+async function privatePaymentOutcome(width) {
+  await seed("devnet");
+  await page.evaluate(() => {
+    const { c, pending } = navigationFixture;
+    const record = c.sessions.find((entry) => entry.id === "second-record");
+    c.sessions = [{ ...record, status: "signed", signature: "ab".repeat(64),
+      expiry: Math.floor(Date.now() / 1000) + 3600, error: undefined }];
+    c.sessionPage = 0;
+    c.execUncertain = {};
+    c.liveActivity = true;
+    pending.length = 0;
+  });
+  const row = page.locator('[data-key="sol-act-second-record"]');
+  await drawRoute("activity", "sol");
+  assert.match(await row.innerText(), /Approved, executing/);
+  await capture(`private-payment-pending-${width}`);
+  await page.evaluate(() => { navigationFixture.c.execUncertain["second-record"] = true; });
+  await drawRoute("activity", "sol");
+  assert.match(await row.innerText(), /Outcome unverified/);
+  assert.match(await row.innerText(), /Proposed · 0\.017 SOL/);
+  assert.doesNotMatch(await row.innerText(), /−0\.017/);
+  await capture(`private-payment-unverified-${width}`);
+  await row.click();
+  const receipt = page.locator('[data-session="second-record"]');
+  assert.match(await receipt.innerText(), /Outcome unverified.*could not verify/s);
+  assert.doesNotMatch(await receipt.innerText(), /Approved, executing|Executed in slot|Retry execution/);
+  assert.equal(await receipt.locator('[data-motion-watch^="landed:"][data-motion-value="on"]').count(), 0);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await capture(`private-payment-receipt-${width}`);
 }
 
 async function publicActivity(width) {
@@ -355,6 +387,10 @@ try {
   }
   if (!baseline) for (const mode of ["plain", "devnet"]) {
     await publishedBeforeEcho(mode);
+  }
+  if (!baseline) for (const [width, height] of [[1440, 900], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    await privatePaymentOutcome(width);
   }
   if (!baseline) for (const [width, height] of [[1440, 900], [390, 844], [320, 780]]) {
     await page.setViewportSize({ width, height });

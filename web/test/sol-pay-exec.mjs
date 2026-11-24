@@ -380,11 +380,12 @@ step("a create that meets the same body in its account takes it; another body fa
   assert.equal(endsAt(held[0].expiry), held[0].expiry + 600n, "the margin of the end");
   const name = `of device ${ssOf(held[0].id).by} (${held[0].id})`;
   c.sync = { ...kept.sync, lamports: String(note), notes };
-  const two = `All your notes are held by 2 open proposals. The one that ends first, ${name}, ends`;
-  assert.deepEqual(line(), [`${two} at ${end}. Add SOL or wait.`], "two holders");
+  const heldNote = " An unresolved payment can keep its notes reserved.";
+  const two = "All your notes are held by 2 open proposals. The first approval expires by";
+  assert.deepEqual(line(), [`${two} ${end}.${heldNote}`], "two holders");
   c.sessions = kept.sessions.filter((ss) => ss.id !== held[1].id);
-  const one = `All your notes are held by an open proposal ${name}. It ends at ${end}.`;
-  assert.deepEqual(line(), [one + " Add SOL or wait."], "one holder");
+  const one = `All your notes are held by an open proposal ${name}. Its approval expires by ${end}.`;
+  assert.deepEqual(line(), [one + heldNote], "one holder");
   c.sessions = kept.sessions;
   const extra = { hash: "ee".repeat(32), amount: "1000" };
   c.sync = { ...c.sync, lamports: String(note + 1000n), notes: [...notes, extra] };
@@ -395,7 +396,7 @@ step("a create that meets the same body in its account takes it; another body fa
   const intent = intentHex("withdraw", sentFields);
   const spent = { id: "spent-s4", by: 1, status: "sent", intent, inputIds: [extra.hash] };
   c.sessions = [...kept.sessions, spent];
-  assert.deepEqual(line(), [`${two} at ${end}. Add SOL or wait.`], "the spent note is gone");
+  assert.deepEqual(line(), [`${two} ${end}.${heldNote}`], "the spent note is gone");
   c.sessions = kept.sessions;
   c.sync = { ...c.sync, notes: [] };
   assert.deepEqual(line(), [], "no line while no open proposal holds a synced note");

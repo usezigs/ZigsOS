@@ -12,7 +12,7 @@ const solFixture = (
   + "{\n  collections=[]; setupSummary=()=>({status:'ready'})"
   + "; pendingCount=()=>pending.length;\n  pendingRows=()=>pending; "
   + "loadingCount=()=>0; olderCount=()=>0; "
-  + "activityRows=()=>rows;\n  activityWaits=()=>false;\n  "
+  + "activityRows=typeof rows==='function'?rows:()=>rows;\n  activityWaits=()=>false;\n  "
   + "sol={ctl:{gid:state.gid,loaded:{},wait:0,sync:{\n    "
   + "balance:mode==='unsynced'?null:'0 SOL',lamports:mode==='unsynced'?null:'0',"
   + "usdcUnits:mode==='unsynced'?null:'0',at:Date.now(),\n    "

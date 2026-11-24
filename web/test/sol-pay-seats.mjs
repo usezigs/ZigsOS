@@ -14,7 +14,6 @@ import { c, chain, data, ssOf, waitFor, waitStatus } from "./sol-setup.mjs";
 import { step } from "./sol-vector.mjs";
 import {
   FUNDED,
-  approvalOf,
   count,
   cur,
   forgetPairs,
@@ -82,37 +81,27 @@ step("a refused balance read shows its text, counts no try, and the next good re
 }
 step("a retry after a dropped send uses the seat that sent it");
 
-// ── A tab with no funded seat writes the mark of an execute that another device landed ──
+// ── An unfunded tab with a missing proposal account cannot establish execution ──
 {
   await forgetPairs();
   const id = await proposedPay();
   cur.id = id;
   fund([0n, 0n, 0n]);
-  const sent = count("send");
-  const reads = count("balance");
+  const sends = count("send");
   await approve(c, ssOf(id), 1);
   await approve(c, ssOf(id), 2);
-  await waitFor("the look of the tab", () => count("balance") >= reads + 3);
-  assert.equal(ssOf(id).status, "signed", "the account is open: nothing to mark yet");
-  // Another device executed it: the account is a System account, the history holds the execute.
-  const address = base58(ssOf(id).account);
-  const executed = "3".repeat(88);
-  const tx = Buffer.from("aa" + approvalOf(ssOf(id)), "hex").toString("base64");
-  chain.accounts.set(address, { owner: "00".repeat(32), data: "" });
-  chain.history.set(address, [
-    { signature: executed, failed: false, slot: "14" },
-    ...(chain.history.get(address) ?? []),
-  ]);
-  chain.txs.set(executed, { found: true, failed: false, tx });
-  forgetBalances(); // the tab looks at the account once a minute: the next pass looks now
-  await waitStatus(id, "sent", 60000);
-  assert.equal(ssOf(id).txId, executed, "the transaction of the history");
-  assert.equal(count("send"), sent, "the tab sent nothing");
-  assert.equal(c.tries[id] ?? 0, 0, "and counted no try");
-  assert.equal(c.execWait[id], undefined, "the account that is gone clears the line of the wait");
+  await waitStatus(id, "signed");
+  chain.accounts.delete(base58(ssOf(id).account));
+  forgetBalances();
+  await waitFor("the uncertainty line", () => c.execUncertain[id], 60000);
+  assert.equal(ssOf(id).status, "signed");
+  assert.equal(ssOf(id).txId, undefined);
+  assert.equal(count("send"), sends);
+  assert.equal(c.tries[id] ?? 0, 0);
+  assert.match(textOf(marked("exec-uncertain-" + id)[0]), /could not verify/);
   fund(FUNDED);
 }
-step("a tab with no funded seat marks an execute that another device landed");
+step("an unfunded tab leaves a missing proposal account unverified");
 
 // ── No fee address of this browser can pay: a neutral line says why, and no try counts ──
 {
