@@ -141,8 +141,41 @@ try {
       const ink = luminance(style.color), fill = luminance(style.backgroundColor);
       return (Math.max(ink, fill) + .05) / (Math.min(ink, fill) + .05) >= 4.5;
     })), `${width}px ${theme}: selected asset and batch text meet contrast requirements`);
+    check(await panel.locator(".send-choice").evaluateAll(nodes => nodes.every(node => {
+      const marker = getComputedStyle(node, "::before");
+      return marker.content !== "none" && marker.display !== "none"
+        && parseFloat(marker.width) >= 16 && parseFloat(marker.height) >= 16;
+    })), `${width}px ${theme}: every choice has a visible selection marker`);
+    check(await panel.locator(".send-choice-buttons").evaluateAll(groups => groups.every(group => {
+      const selected = group.querySelector('[aria-pressed="true"]');
+      const other = group.querySelector('[aria-pressed="false"]');
+      return selected && other && getComputedStyle(selected, "::before").backgroundColor
+        !== getComputedStyle(other, "::before").backgroundColor;
+    })), `${width}px ${theme}: selected and unselected markers are distinct`);
     await capture(`send-${width}-${theme}`);
   }
+  await page.evaluate(async () => { (await import("/app-state.js")).ui.sendingSol = true; });
+  await draw(); await settle();
+  const disabledAssets = panel.locator('.send-choice-buttons[aria-label="Asset"] .send-choice');
+  check(await disabledAssets.count() === 2 && await disabledAssets.evaluateAll(nodes => nodes.every(node =>
+    node.disabled && Number(getComputedStyle(node).opacity) < 1)),
+  "In-progress sending visibly disables both asset choices");
+  check(await panel.locator('.send-choice-buttons[aria-label="Asset"] .send-choice[aria-pressed="true"]').count() === 1,
+    "In-progress sending retains the selected asset");
+  await capture("send-disabled-choices");
+  await page.evaluate(async () => { (await import("/app-state.js")).ui.sendingSol = false; });
+  await draw(); await settle();
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.emulateMedia({ forcedColors: "active" });
+  await settle();
+  check(await panel.locator(".send-choice-buttons").evaluateAll(groups => groups.every(group => {
+    const selected = group.querySelector('[aria-pressed="true"]');
+    const other = group.querySelector('[aria-pressed="false"]');
+    return selected && other && getComputedStyle(selected).outlineStyle !== "none"
+      && getComputedStyle(selected, "::before").backgroundColor !== getComputedStyle(other, "::before").backgroundColor;
+  })), "Forced colors keep selected payment choices visibly distinct");
+  await capture("send-320-forced-colors");
+  await page.emulateMedia({ forcedColors: "none" });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.locator("#tab-overview").click(); await settle();
   await page.locator("#tab-send").click(); await settle();

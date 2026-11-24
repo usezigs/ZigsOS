@@ -803,3 +803,16 @@
   [data-button-hover="active"] { translate: none; will-change: auto; }
   .button-hover-light { display: none; }
 }
+
+/* Selection is a choice, not a primary submission action. */
+@media (forced-colors:none) {
+  .zigs-openglass :is(#panel-send .send-choice-buttons .send-choice.selected,
+    [data-sol="send-form"] .btn[aria-pressed="true"]) {
+    background:var(--raised) !important;
+    border-color:var(--muted) !important;
+    color:var(--text) !important;
+    box-shadow:none !important;
+  }
+  .zigs-openglass :is(#panel-send .send-choice-buttons .send-choice.selected,
+    [data-sol="send-form"] .btn[aria-pressed="true"]) > .openglass-backdrop-slot { display:none; }
+}

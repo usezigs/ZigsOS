@@ -52,6 +52,9 @@ try {
       check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), descriptor.id + ": no horizontal overflow " + width + " " + theme);
       check(await page.locator(".ws-shell,.ws-side,iframe").count() === 0, descriptor.id + ": no second shell, iframe or external page");
       if (descriptor.action) check(await page.locator(".ws-head").getByRole("button", { name: descriptor.action, exact: true }).getAttribute("aria-disabled") === "true", descriptor.id + ": mutating feature stays gated");
+      if (["team", "enterprise"].includes(descriptor.id) && [390, 1440].includes(width)) {
+        await page.screenshot({ path: resolve(output, `${descriptor.id}-${theme}-${width}.png`), fullPage: true });
+      }
     }
     if (width === 1440) await page.screenshot({ path: resolve(output, "enterprise-" + theme + "-desktop.png"), fullPage: true });
   }
@@ -90,8 +93,9 @@ try {
   await settleOverview(page);
   check(await visibleInGroup(recoveryNav), "A redraw preserves the scroll position of the current navigation group");
   check(await page.getByRole("heading", { name: "Recovery", exact: true }).isVisible(), "Recovery is a direct wallet destination");
-  check(await page.getByRole("heading", { name: "Zcash shares in this browser" }).isVisible(),
-    "The recovery list identifies the chain it covers");
+  check(await page.getByRole("heading", { name: "Device shares in this browser" }).isVisible()
+    && await page.getByText(/One file includes both chains when their shares are ready here/).isVisible(),
+    "The recovery list identifies its device and chain scope");
   const restoreDevice = page.getByRole("button", { name: "Restore from a file", exact: true });
   check(await restoreDevice.getAttribute("aria-describedby") === "restore-file-scope restore-file-guidance"
     && await page.locator("#restore-file-guidance").innerText().then(text => text.includes("ask for their passphrase")
@@ -106,7 +110,7 @@ try {
       business: { id: bid, label: "Synthetic live business", walletCount: 1,
         subscription: { status: "active", periodEnd: Date.now() + 86400000 } },
       member: { id: memberId, businessId: bid, role: "admin", status: "accepted", wallets: { [walletId]: [...WALLET_PERMISSIONS.admin] } },
-      wallets: [{ id: walletId, label: "Synthetic operating wallet" }],
+      wallets: [{ id: walletId, label: "Synthetic operating wallet", plan: { kind: "business", businessId: bid } }],
     };
     planState.selectedBusiness = bid; planState.businessWalletId = walletId;
     planState.snapshots[bid] = snapshot; planState.walletPlans[walletId] = { kind: "business", businessId: bid };
@@ -127,6 +131,15 @@ try {
   await page.locator(".live-wallet-slab strong").filter({ hasText: "Synthetic operating wallet" }).waitFor();
   check(await page.locator(".live-business-overview").innerText().then(text => text.includes("2.5") && !text.includes("$100,000")), "Active Business overview renders only service-backed balances");
   check(await page.locator(".ws-live-notice").count() === 0, "Active Business uses real controllers rather than illustrative records");
+  for (const theme of ["dark", "light"]) for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+    await settleOverview(page);
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+      `Active Business overview fits ${width}px ${theme}`);
+    await page.screenshot({ path: resolve(output, `active-business-${theme}-${width}.png`), fullPage: true });
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
   for (const tab of ["treasury", "team", "business-recipients", "payouts", "payroll", "expenses", "accounting", "support"]) {
     await select(tab);
     await page.waitForFunction(() => !document.querySelector(".business-workspace [role=status]")?.textContent.includes("Checking"));

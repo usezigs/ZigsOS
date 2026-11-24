@@ -44,3 +44,9 @@
   font:500 .8125rem/1.25 var(--sans);
   text-align:end;
 }
+
+/* Preserve readable explanatory copy in both the example and live shells. */
+.workspace-surface :is(.ent-provider strong,.ent-provider p,.ent-hub-copy p) {
+  font-size:.875rem;
+  line-height:1.5;
+}

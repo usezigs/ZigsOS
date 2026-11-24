@@ -54,3 +54,9 @@
   word-break:normal;
 }
 .workspace-surface .ws-upgrade-actions .ws-btn.primary { min-height:48px; font-size:.875rem; }
+
+/* Explanations use the same supporting-text role as wallet setup. */
+.workspace-surface :is(.biz-intro strong,.biz-intro p,.biz-stage-copy p) {
+  font-size:.875rem;
+  line-height:1.5;
+}

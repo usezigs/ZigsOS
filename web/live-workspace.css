@@ -72,3 +72,18 @@
 .ws-live-notice strong { white-space:normal; }
 .integrated-workspace .ws-head-actions .ws-btn { min-height:48px; }
 .business-record .badge { font-size:.8125rem; line-height:1.5385; }
+
+/* Availability and example disclosures share onboarding's supporting-text role. */
+.ws-live-notice { font-size:.875rem; line-height:1.5; }
+.business-workspace :is(.business-page-title p,.business-section-head p,.business-empty) {
+  font-size:.875rem;
+  line-height:1.5;
+}
+.business-workspace .business-context-line>strong { font-size:.875rem; }
+/* The overview stages are the surfaces; avoid framing them in a second card. */
+.business-workspace .business-content.live-business-overview {
+  padding:0;
+  border:0;
+  background:transparent;
+  box-shadow:none;
+}

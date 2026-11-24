@@ -92,10 +92,14 @@ async function checkSelectedAsset(form, asset) {
     return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
   });
   assert.ok(contrast >= 4.5, `${asset} selection has readable text (${contrast.toFixed(2)}:1)`);
+  assert.ok(await selected.evaluate(node => {
+    const marker = getComputedStyle(node, "::before");
+    return marker.display !== "none" && parseFloat(marker.width) >= 16 && parseFloat(marker.height) >= 16;
+  }), `${asset} selection has a visible indicator`);
 }
 
 try {
-  for (const [width, height] of [[1440, 900], [390, 844]]) {
+  for (const [width, height] of [[1440, 900], [390, 844], [320, 844]]) {
     await page.setViewportSize({ width, height });
     await seed("plain");
     await page.locator('[data-key="overview-send"]').click();

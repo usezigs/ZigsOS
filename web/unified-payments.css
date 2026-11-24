@@ -198,3 +198,30 @@
 .first-receive-upcoming { padding:2px 6px; border-radius:6px; background:var(--sunk); color:var(--muted); white-space:nowrap; }
 .first-receive-back { justify-self:start; min-height:44px; padding-inline:0; }
 .first-receive-unavailable { margin:0; }
+
+/* Match onboarding's outlined, explicitly marked choices without changing their state. */
+#panel-send .send-choice-buttons .send-choice::before,
+[data-sol="send-form"] .btn[aria-pressed]::before {
+  content:""; display:block; flex:none; width:16px; height:16px; border:1px solid var(--muted);
+  border-radius:50%; background:var(--sunk);
+}
+#panel-send .send-choice-buttons .send-choice.selected,
+[data-sol="send-form"] .btn[aria-pressed="true"] {
+  --accent:var(--raised); --on-accent:var(--text);
+  --interaction-rest:var(--raised); --interaction-ink:var(--text); --interaction-edge:var(--muted);
+  background:var(--raised); color:var(--text); border-color:var(--muted);
+}
+#panel-send .send-choice-buttons .send-choice.selected:not(:disabled):hover,
+[data-sol="send-form"] .btn[aria-pressed="true"]:not(:disabled):hover { background:var(--raised); }
+#panel-send .send-choice-buttons .send-choice.selected::before,
+[data-sol="send-form"] .btn[aria-pressed="true"]::before {
+  border-color:var(--text); background:var(--text); box-shadow:inset 0 0 0 4px var(--raised);
+}
+@media(forced-colors:active) {
+  #panel-send .send-choice-buttons .send-choice::before,
+  [data-sol="send-form"] .btn[aria-pressed]::before { forced-color-adjust:none; background:Canvas; border-color:CanvasText; }
+  #panel-send .send-choice-buttons .send-choice.selected::before,
+  [data-sol="send-form"] .btn[aria-pressed="true"]::before { background:Highlight; border-color:Highlight; box-shadow:inset 0 0 0 4px Canvas; }
+}
+#panel-send .send-choice-buttons .send-choice:disabled,
+[data-sol="send-form"] .btn[aria-pressed]:disabled { opacity:.6; cursor:not-allowed; }
