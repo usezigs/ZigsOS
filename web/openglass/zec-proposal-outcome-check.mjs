@@ -115,6 +115,8 @@ try {
         return box.top >= Math.max(0, chrome) - 1 && box.bottom <= innerHeight + 1;
       }), "the outcome heading is visible below the wallet header");
       assert.ok(await review.getByText("Example invoice", { exact: true }).isVisible());
+      assert.match(await review.locator("#zec-outcome-message").innerText(), /A missing entry does not confirm failure/);
+      assert.ok(await review.getByRole("button", { name: "Open Approvals", exact: true }).evaluate(node => node.classList.contains("primary")));
     }
     assert.equal(await page.evaluate(() => zecOutcomeFixture.calls.length), 1);
     await page.screenshot({ path: resolve(output, `store-unavailable-viewport-${width}.png`), animations: "disabled" });

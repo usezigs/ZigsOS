@@ -124,9 +124,11 @@ function memoLines(r) {
   return own === "" ? [] : [memoRow("Memo", own)];
 }
 
-function checkHead(rc) {
+function checkHead(rc, proposalOnly) {
+  const subject = proposalOnly ? "the proposed transaction" : "the transaction";
   return el("div", { class: "card-head" }, el("span", { class: "label" }, rc.rows.length > 1 ? rc.rows.length + " recipients" : "To"),
-    el("span", { class: "badge " + (rc.match ? "ok" : "bad") }, rc.match ? "Matches the transaction" : "Does not match the transaction"));
+    el("span", { class: "badge " + (rc.match ? "ok" : "bad") },
+      (rc.match ? "Matches " : "Does not match ") + subject));
 }
 
 // A payee that was paid by name: the name of the proposal, which is text from the proposer. The
@@ -135,16 +137,16 @@ const nameLine = (r) => typeof r.name === "string" && nameOf(r.name) === r.name
   ? el("p", { class: "small muted" }, el("strong", {}, zecName(r.name)),
     " This browser checks the name again when it approves.") : null;
 
-function recipientBox(ss, rc) {
+function recipientBox(ss, rc, proposalOnly) {
   // Payments proposed before batch payments have no list; only one still open for approval needs
   // the check.
   if (rc.match === null || (!rc.rows.length && ss.package)) return null;
-  return el("div", { class: "to-box" }, checkHead(rc),
+  return el("div", { class: "to-box" }, checkHead(rc, proposalOnly),
     rc.rows.map((r) => el("div", { class: "payee-item" },
       el("div", { class: "payee" }, el("span", { class: "hex" }, addrGroups(r.to)),
         el("span", { class: "payee-end" }, money(r.amount), r.ok ? null
           : el("span", { class: "badge bad" },
-            r.got === undefined ? "Not in the transaction" : "Memo differs"))),
+            r.got === undefined ? proposalOnly ? "Not in the proposed transaction" : "Not in the transaction" : "Memo differs"))),
       copyBtn(r.to, "Copy recipient address"),
       nameLine(r), memoLines(r))),
     rc.rows.some((r) => r.memo) ? el("p", { class: "small faint" },
@@ -345,32 +347,40 @@ function holdLeft(end) {
 function sessionDrawer(ss) {
   const ins = inspectOf(ss), refused = ins && ins.error, rc = recipientCheck(ss, ins);
   const read = refused ? null : ins;
-  const privacy = ss.broadcastTxid && read?.txid !== ss.broadcastTxid
-    ? "unknown" : recipientPrivacy(read, rc);
-  const paymentView = ui.tab === "activity" ? "record" : "approve";
+  const unmatchedSubmission = !!ss.broadcastTxid && read?.txid !== ss.broadcastTxid;
+  const privacy = unmatchedSubmission ? "unknown" : recipientPrivacy(read, rc);
+  const record = ui.tab === "activity";
+  const proposalOnly = record && (unmatchedSubmission || !landed(ss));
+  const paymentView = record ? "record" : "approve";
   const approvals = approvalRecords(ss);
+  const outcome = guard(headline, ss, refused, rc, approvals);
+  const syncNotice = receiptSyncNotice(ss);
   return el("div", { class: "drawer approval-review payment-surface", "data-payment-view": paymentView,
     role: "dialog", "aria-modal": "true", "aria-label": "Payment details" },
     el("div", { class: "drawer-head" }, el("div", { class: "review-heading" },
-    el("span", { class: "label" }, paymentView === "record" ? "Activity record" : "Transaction review"),
-    el("h2", {}, paymentView === "record" ? "Payment record" : "Review payment"),
-    statusChip(ss, approvals.reached)),
+    record ? null : el("span", { class: "label" }, "Transaction review"),
+    el("h2", record ? { tabindex: "-1", "data-first-focus": "", "data-key": "payment-record-title" } : {},
+      record ? "Payment record" : "Review payment"),
+    record ? null : statusChip(ss, approvals.reached)),
       closeBtn()),
     el("div", { class: "drawer-body" },
-      paymentJourney(el, paymentView),
+      record ? null : paymentJourney(el, paymentView),
       localDevicesWarning(),
       el("div", { class: "review-warnings", "data-review": "warnings" },
         ...notes(ss, refused, rc)),
-      guard(headline, ss, refused, rc, approvals),
-      receiptSyncNotice(ss),
+      record ? null : [outcome, syncNotice],
       el("section", { class: "transaction-receipt", "aria-label": "Transaction record" },
       el("div", { class: "review-context", "data-review": "context" },
         el("div", { class: "wallet-context-label" }, walletAvatarFor(state.g),
           el("strong", {}, groupName(state.gid))), netBadge(state.g),
         el("span", { class: "small muted" }, "Zcash payment")),
-      leavesHead(ss, read),
-      guard(recipientBox, ss, rc),
-      read && rc.match && paymentView === "approve" ? paymentImpactView(el, {
+      record ? el("div", { class: "receipt-outcome" }, outcome, syncNotice,
+        unmatchedSubmission ? el("p", { class: "callout warn small" },
+          "Shown payment terms come from the proposal. This browser could not match them to the submitted transaction.") : null) : null,
+      leavesHead(ss, read, { record, proposalOnly }),
+      guard(recipientBox, ss, rc, proposalOnly),
+      record && (ss.final || ss.broadcastTxid) ? guard(txDetails, ss, true) : null,
+      read && rc.match && !record ? paymentImpactView(el, {
         amount: ss.amount, fee: read.fee, decimals: 8, symbol: "ZEC",
         swapDeposit: swapDeadline(ss.note) !== null
           && ss.payees?.length === 1 && read.lines.some(l => isPayee(l) && l.pool === "Transparent"),
@@ -381,7 +391,7 @@ function sessionDrawer(ss) {
       guard(approvalReminder, ss),
       guard(timeline, ss, refused, rc, approvals),
       guard(discussion, ss),
-      ss.final ? guard(txDetails, ss) : null,
+      !record && ss.final ? guard(txDetails, ss) : null,
       ss.broadcastTxid ? chainSees(privacy) : null,
       read ? technical(read) : null),
     drawerFoot(ss, ins, rc));
@@ -491,12 +501,12 @@ function decodedTotals(ins) {
   return { spent, paid, back, fee: spent - paid - back, leaves: spent - back };
 }
 
-function leavesHead(ss, ins) {
+function leavesHead(ss, ins, { record, proposalOnly }) {
   const t = ins ? decodedTotals(ins) : { leaves: leavesOf(ss), fee: finite(ss.fee) };
   return el("div", { class: "leaves", "data-review": "amount" },
     el("div", { style: "display:flex;align-items:center;gap:8px;flex-wrap:wrap" },
-      el("span", { class: "label" }, ins ? "Leaves the wallet" : "Proposed to leave the wallet"),
-      netBadge(state.g)),
+      el("span", { class: "label" }, ins && !proposalOnly ? "Leaves the wallet" : "Proposed to leave the wallet"),
+      record ? null : netBadge(state.g)),
     money(t.leaves, "lg"),
     el("span", { class: "small muted" }, "includes " + zecText(t.fee)
       + (priorityTimes(ins) ? " priority fee" : " fee")),
@@ -630,6 +640,7 @@ function headline(ss, rejected, rc, approvals) {
     received: approvals.count === null ? null : Math.min(approvals.count, state.g.t),
     required: state.g.t,
     deviceCount: state.g.n,
+    finishAction: finishStep(ss),
   });
   return outcomePanel({ ...selected, next: guidance });
 }
@@ -802,26 +813,45 @@ function blockText(ss, block) {
   return expiryOf(ss)?.expired ? NO_BLOCK : NOT_IN_BLOCK;
 }
 
-export function txDetails(ss) {
-  const size = Number.isFinite(ss.final.size) ? fmtInt(ss.final.size) + " bytes" : "unknown";
+export function txDetails(ss, record = false) {
+  const { final, broadcastTxid } = ss;
+  const size = Number.isFinite(final?.size) ? fmtInt(final.size) + " bytes" : "unknown";
   // The id that the send step checks (sendRefusal), so a false id never sits next to a Send.
   const id = approvedTxid(ss);
-  const source = markOf(state.gid, ss.id).approved ? "the approved proposal" : "the proposal";
-  const falseId = id && id !== ss.final.txid ? el("div", { class: "callout bad" }, "The finished "
-    + "transaction names the id " + short(String(ss.final.txid), 12) + ", but " + source
+  const approved = !!markOf(state.gid, ss.id).approved;
+  const source = approved ? "the approved proposal" : "the proposal";
+  const falseId = final && id && id !== final.txid ? el("div", { class: "callout bad" }, "The finished "
+    + "transaction names the id " + short(String(final.txid), 12) + ", but " + source
     + " gives the id " + short(id, 12) + ". One device wrote one of them alone. "
     + "Check the payment in an explorer.") : null;
+  const shownId = id || final?.txid || broadcastTxid;
+  const distinctSubmission = record && broadcastTxid && shownId !== broadcastTxid;
+  const differsFromFinal = id && final?.txid && id !== final.txid;
+  const label = differsFromFinal || id && !final && distinctSubmission
+    ? approved ? "Approved transaction" : "Proposed transaction"
+    : distinctSubmission || !broadcastTxid ? "Prepared transaction" : "Transaction";
+  const idValue = (txid, copyLabel) => {
+    const copy = txid ? copyBtn(txid, copyLabel) : null;
+    if (record && copy) copy.dataset.key = "receipt-copy:" + txid;
+    return el("dd", { class: "receipt-identifier" }, el("span", { class: "hex" }, txid), copy);
+  };
   return el("section", { class: "receipt-execution", "aria-label": "Transaction identifier and execution details" },
-    el("span", { class: "label" }, "Transaction"),
+    record ? el("h3", {}, "Transaction") : el("span", { class: "label" }, "Transaction"),
     falseId,
     el("dl", { class: "kv", style: "grid-template-columns:110px minmax(0,1fr)" },
-      el("dt", {}, "ID"), el("dd", { class: "receipt-identifier" },
-        el("span", { class: "hex" }, id || ss.final.txid),
-        id || ss.final.txid ? copyBtn(id || ss.final.txid, "Copy transaction ID") : null),
-      el("dt", {}, "Size"), el("dd", {}, size)),
-    el("details", {}, el("summary", {}, "Raw transaction"),
-      el("div", { class: "log" }, ss.final.tx_hex),
-      el("div", { style: "margin-top:8px" }, copyBtn(ss.final.tx_hex, "Copy hex"))));
+      el("dt", {}, record ? label + " ID" : "ID"),
+      idValue(shownId, record ? "Copy " + label.toLowerCase() + " ID" : "Copy transaction ID"),
+      distinctSubmission ? [el("dt", {}, "Submitted transaction ID"), idValue(broadcastTxid, "Copy submitted transaction ID")] : null,
+      final && !record ? [el("dt", {}, "Size"), el("dd", {}, size)] : null),
+    record && broadcastTxid ? el("div", { class: "receipt-explorer" },
+      el("a", { class: "btn", href: curNet().explorer + broadcastTxid, target: "_blank", rel: "noopener",
+        "aria-describedby": "receipt-explorer-privacy", "data-key": "receipt-explorer:" + broadcastTxid },
+        "View submitted transaction", icon("external")),
+      el("p", { class: "small muted", id: "receipt-explorer-privacy" }, explorerText(curNet(), "View submitted transaction"))) : null,
+    final ? el("details", {}, el("summary", {}, "Raw transaction"),
+      record ? el("p", { class: "small muted" }, size) : null,
+      el("div", { class: "log" }, final.tx_hex),
+      el("div", { style: "margin-top:8px" }, copyBtn(final.tx_hex, "Copy hex"))) : null);
 }
 
 // What an observer of the chain learns from a sent payment.

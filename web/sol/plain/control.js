@@ -12,6 +12,7 @@ import { COLLECTIONS, filterSol } from "../docs.js";
 import { pendingShare, savedNonces } from "../nonces.js";
 import * as W from "../wasm/sol_wasm.js";
 import { walletOf } from "../wallet.js";
+import { PROPOSAL_UNCERTAIN } from "../../payment-model.js";
 import { approvePlain, reviewSession } from "./approve.js";
 import { closeDirect, confirmDirect, startDirect } from "./direct.js";
 import { PLAIN_WORKER_POLICY } from "./guard.js";
@@ -20,7 +21,7 @@ import { proposeSend, swapTyped, unitsOf } from "./propose.js";
 import { readBalances } from "./reads.js";
 import { ENDED, SESSIONS, feeShared, filterSessions, showable } from "./sessions.js";
 import {
-  NOTHING_PROPOSED, PROPOSAL_UNCERTAIN, announceChanges, approveLooked, closeLook, depositPaid, pendingList,
+  NOTHING_PROPOSED, announceChanges, approveLooked, closeLook, depositPaid, pendingList,
   pendingRows, publicActivityRows, rowsOf, startLook, swapPayError,
 } from "./sends.js";
 import { limited, reactSessions } from "./sign.js";

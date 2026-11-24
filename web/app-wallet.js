@@ -412,24 +412,39 @@ function firstDepositStatus(c, deposit) {
   };
   const pending = status.phase === "incoming", synced = status.phase === "available";
   const failed = status.phase === "action";
-  const title = pending ? "Your deposit is on its way" : synced
+  const solUnknown = status.waitingForSol && sol?.attempt === "unknown";
+  const canRefresh = !!(sol?.refreshable || c);
+  const title = pending ? solUnknown ? "Solana deposit status unknown" : "Deposit in progress" : synced
     ? available.length ? available.join(" and ") + " available" : "Funds are available"
     : failed ? "Check your deposit" : "Check your latest balance";
   const waiting = status.waitingForSol
-    ? status.solAttempt === "Confirmed on Solana" ? "Confirmed on Solana · Waiting for wallet balance"
+    ? solUnknown ? "The original transfer may still be processed."
+      : status.solAttempt === "Confirmed on Solana" ? "Confirmed on Solana · Waiting for wallet balance"
       : "Confirmation pending on Solana"
     : zec.pending ? "Waiting for confirmations on Zcash" : "Seen before a block on Zcash";
+  const balanceCheck = canRefresh ? "Refresh to see what you can spend." : "Check Activity for the original deposit.";
+  const next = failed ? "Review the original Add SOL attempt before trying again."
+    : pending ? "Wait for the deposit to appear in your balance before spending it."
+      + (solUnknown ? " Hold off on sending another transfer." : "")
+      : status.phase === "checking" ? "The last balance may be out of date. " + balanceCheck
+        : "Use Send to review a payment. Your wallet’s approval rule still applies.";
+  const viewActivity = () => {
+    if (!stillHere()) return;
+    if (failed && ui.chainFilter === "zec") ui.chainFilter = "sol";
+    openWalletSection("activity")();
+  };
   return el("section", { class: "first-deposit-status", "aria-labelledby": "first-deposit-title" },
     el("div", { class: "first-deposit-status-copy", role: "status" },
       el("h3", { id: "first-deposit-title" }, title),
       pending || failed ? el("p", { class: "small muted", "data-first-deposit-attempt": "" },
-        pending ? waiting : "Add SOL failed on Solana.") : null),
+        pending ? waiting : "Add SOL failed on Solana.") : null,
+      el("p", { class: "small muted" }, next)),
     synced ? el("button", { class: "btn ghost sm", type: "button", "data-key": "first-deposit-dismiss",
       onclick: finish }, "Done")
-      : !failed && (sol?.refreshable || c) ? el("button", { class: "btn ghost sm", type: "button",
+      : !failed && canRefresh ? el("button", { class: "btn ghost sm", type: "button",
         disabled: status.refreshing, "data-key": "first-deposit-refresh", onclick: refresh },
         status.refreshing ? "Checking balances…" : "Check balances")
-        : el("button", { class: "btn ghost sm", type: "button", onclick: openWalletSection("activity") }, "View activity"));
+        : el("button", { class: "btn ghost sm", type: "button", onclick: viewActivity }, "View activity"));
 }
 
 function balanceOverview(c = curChain()) {
@@ -1044,8 +1059,11 @@ function activityNote(pick) {
 }
 
 function sentRow(ss, flying) {
-  const chip = needsMyApproval(state.gid, ss) ? el("span", { class: "badge warn" }, "Your approval")
-    : flying.has(ss) ? el("span", { class: "badge info" }, "Confirming")
+  const inBlock = ui.tab === "activity" && !ss.checking && landed(ss);
+  const proposedDebit = ui.tab === "activity" && !inBlock;
+  const chip = inBlock ? el("span", { class: "badge ok" }, "In a block")
+    : needsMyApproval(state.gid, ss) ? el("span", { class: "badge warn" }, "Your approval")
+      : flying.has(ss) ? el("span", { class: "badge info" }, "Confirming")
       : statusChip(ss, approvalsDone(ss) === true);
   return el("button", {
     class: "row-item", type: "button", "data-key": "pay-" + ss.id,
@@ -1055,7 +1073,8 @@ function sentRow(ss, flying) {
   el("span", { class: "ri-main" }, el("span", { class: "ri-title" }, payTitle(ss)),
     el("span", { class: "ri-sub" }, "Zcash " + curNet().label + " · Proposed by " + proposer(ss)
       + " · " + when(ss.createdAt))),
-  el("span", { class: "ri-end" }, money(leavesOf(ss), "md", "out"), chip),
+  el("span", { class: "ri-end" }, money(leavesOf(ss), "md", proposedDebit ? "" : "out"),
+    proposedDebit ? el("span", { class: "ri-amount-context small muted" }, "Proposed debit") : null, chip),
   el("span", { class: "chev" }, icon("chevronRight")));
 }
 
@@ -1091,10 +1110,11 @@ const incomingZecKey = (txid) => "zec-received:" + state.gid + ":" + netName(sta
 function receivedRow(r) {
   const memos = memoTexts(r);
   return el("a", { class: "row-item", "data-key": incomingZecKey(r.txid), href: curNet().explorer + r.txid,
-    target: "_blank", rel: "noopener", title: "View in explorer" },
+    target: "_blank", rel: "noopener", title: "View in Zcash explorer" },
     el("span", { class: "tx-ico in", "aria-hidden": "true" }, icon("receive")),
     el("span", { class: "ri-main" },
-      el("span", { class: "ri-title" }, "Received ZEC"),
+      el("span", { class: "ri-title" }, "Received ZEC",
+        el("span", { class: "activity-explorer-mark", "aria-hidden": "true" }, icon("external"))),
       el("span", { class: "ri-sub" }, "Zcash " + curNet().label + " · block\u00a0"
         + r.height.toLocaleString()),
       privacyBadge(el, "shielded"),
@@ -1104,21 +1124,24 @@ function receivedRow(r) {
       r.memo_pending && readsMemos(state.gid)
         ? el("span", { class: "ri-sub" }, "Memo not read yet") : null),
     el("span", { class: "ri-end" }, money(r.value, "md", "in"), el("span", { class: "badge " + (r.confirmed ? "ok" : "info") }, r.confirmed ? "Confirmed" : "Confirming")),
-    el("span", { class: "chev" }, icon("external")));
+    el("span", { class: "chev", "aria-hidden": "true" }, icon("external")),
+    el("span", { class: "sr-only" }, "Opens Zcash explorer in a new tab"));
 }
 
 // A payment that the server shows in its mempool and that no block holds yet. It has no block, no
 // memo and no confirmation count. When a block holds it, the received row replaces this one.
 function mempoolRow(m) {
   return el("a", { class: "row-item", "data-key": incomingZecKey(m.txid), href: curNet().explorer + m.txid,
-    target: "_blank", rel: "noopener", title: "View in explorer" },
+    target: "_blank", rel: "noopener", title: "View in Zcash explorer" },
     el("span", { class: "tx-ico in", "aria-hidden": "true" }, icon("receive")),
     el("span", { class: "ri-main" },
-      el("span", { class: "ri-title" }, "Receiving · not in a block yet"),
+      el("span", { class: "ri-title" }, "Receiving · not in a block yet",
+        el("span", { class: "activity-explorer-mark", "aria-hidden": "true" }, icon("external"))),
       el("span", { class: "ri-sub" }, "Zcash " + curNet().label),
       privacyBadge(el, "shielded")),
     el("span", { class: "ri-end" }, money(m.value, "md", "in")),
-    el("span", { class: "chev" }, icon("external")));
+    el("span", { class: "chev", "aria-hidden": "true" }, icon("external")),
+    el("span", { class: "sr-only" }, "Opens Zcash explorer in a new tab"));
 }
 
 // The Approvals inbox: the payments that wait for this browser, for the other signers or for the
@@ -1364,14 +1387,14 @@ function activityTab() {
       el("span", { class: "activity-record-count small muted", role: "status" },
         summary + (pick === "all" ? "" : " · " + (pick === "sol" ? "Solana" : "Zcash")))),
     activityLimit(pick),
+    el("div", { class: "activity-ledger" },
+      list.length ? historyNote(proposals) : null,
+      list.length || proposals ? historyNote(receipts) : null,
+      list.length ? datedActivityRows(list, pick) : activityEmpty(pick, all.length > 0)),
     el("div", { class: "row-actions activity-resume", "aria-label": "Continue wallet operations" },
       el("button", { class: "btn sm", type: "button", onclick: openWalletSection("approvals") }, "Continue payment approvals"),
       plainAdded() ? el("button", { class: "btn sm", type: "button", onclick: openSolana }, "View public Solana sends") : null,
       isMainnet() && !globalThis.zigsPrivateSession ? el("button", { class: "btn sm", type: "button", onclick: openWalletSection("swap") }, "Resume saved swaps") : null),
-    el("div", { class: "activity-ledger" },
-      list.length ? historyNote(proposals) : null,
-      list.length ? datedActivityRows(list, pick) : activityEmpty(pick, all.length > 0),
-      list.length || proposals ? historyNote(receipts) : null),
     list.some((row) => row.r) ? el("p", { class: "activity-date-note small muted" },
       "Dates for received Zcash are estimated from block heights.") : null,
     receivedNote(list),

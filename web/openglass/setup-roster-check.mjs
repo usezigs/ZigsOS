@@ -16,7 +16,7 @@ assert.ok(groupsSource.includes(initialRelay));
 const readOnlyGroups = groupsSource.replace(initialRelay, "canWrite = false, dbReady = true");
 
 async function show(page, fixture) {
-  await page.evaluate(async ({ theme, roster, loaded, settled, creator, retry, version = 3 }) => {
+  await page.evaluate(async ({ theme, roster, loaded, settled, creator, retry, version = 3, deviceCount = 3 }) => {
     const { state, ui } = await import("/app-state.js");
     const { setZ } = await import("/app-engine.js");
     const { setSecrets } = await import("/app-keystore.js");
@@ -32,6 +32,7 @@ async function show(page, fixture) {
     setZ({});
     setDb({});
     state.g.version = version;
+    state.g.n = deviceCount;
     state.g.name = "Example shared wallet";
     Object.assign(state, { wallet: null, seats, seatsLoaded: loaded, seatsSettled: settled, pending: false });
     ui.tab = "overview";
@@ -106,6 +107,20 @@ try {
     assert.equal(await label.inputValue(), "Example joining device");
     assert.equal(await label.evaluate(node => node === document.activeElement), true);
     assert.equal(await page.evaluate(async () => (await import("/app-state.js")).state.gid), gid);
+
+    if (!baseline) {
+      await set(2, { deviceCount: 2 });
+      assert.ok(await page.getByText(/open this wallet in the browser where a device already joined/).isVisible());
+      const fileHelp = await page.locator("#setup-existing-device-recovery").innerText();
+      assert.match(fileHelp, /choose its saved recovery file/);
+      assert.match(fileHelp, /Encrypted files ask for their passphrase.*unencrypted file can start restoring/);
+      assert.equal(await joinActions.count(), 0);
+      assert.equal(await page.getByRole("button", { name: "Open Overview", exact: true }).count(), 0);
+      const recovery = page.getByRole("button", { name: "Recover access", exact: true });
+      const [chooser] = await Promise.all([page.waitForEvent("filechooser"), recovery.click()]);
+      assert.equal(chooser.isMultiple(), false);
+      await capture(page, "use-existing-device", width);
+    }
 
     await set(1, { creator: true, settled: false });
     assert.ok(await notice.isVisible());

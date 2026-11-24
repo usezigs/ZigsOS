@@ -137,7 +137,11 @@ assert.doesNotMatch(paymentNextStep("signing"), /combined|finished/,
 assert.match(paymentNextStep("waiting", { remaining: 1, received: 1, required: 2 }),
   /1 of 2 approvals received.*another signing device.*choose Approvals/);
 assert.doesNotMatch(paymentNextStep("waiting", { remaining: null }), /approvals received/);
-assert.match(paymentNextStep("signed"), /Build proof.*does not send/);
+assert.match(paymentNextStep("signed", { finishAction: "proof" }), /Build proof.*does not send/);
+for (const stage of ["signed", "proved"]) {
+  assert.match(paymentNextStep(stage, { finishAction: null }), /Approvals on a signing device/);
+  assert.doesNotMatch(paymentNextStep(stage, { finishAction: null }), /Build proof|Send to network/);
+}
 assert.match(paymentNextStep("resend"), /same transaction.*separate payment/);
 for (const stage of ["held", "sendFailed", "error", "late", "sentUnsynced"])
   assert.match(paymentNextStep(stage), /Check Activity.*may still reach the chain/,

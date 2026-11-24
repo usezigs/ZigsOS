@@ -9,12 +9,10 @@ process.chdir(fileURLToPath(new URL("../../", import.meta.url)));
 const baseline = process.env.ZIGS_ZEC_RECEIPT_SYNC_BASELINE === "1";
 const output = browserOutput(baseline ? "zcash-receipt-sync-before" : "zcash-receipt-sync-after");
 const browser = await launchTestBrowser();
-const context = await browser.newContext({ reducedMotion: "reduce" });
-const page = await context.newPage();
-page.setDefaultTimeout(8000);
+let context, page;
 const errors = [];
-page.on("pageerror", error => errors.push(error.message));
 const transactionId = "ab".repeat(32);
+const differentSubmissionId = "ef".repeat(32);
 
 async function mount(theme) {
   await overviewFixture(context, page, { messaging: true });
@@ -22,6 +20,7 @@ async function mount(theme) {
     const { state, ui } = await import("/app-state.js");
     const { setZ } = await import("/app-engine.js");
     const { setIdb } = await import("/app-keystore.js");
+    const { setDb } = await import("/app-groups.js");
     const { setChain, runSync } = await import("/app-chain.js");
     const { draw } = await import("/app-loop.js");
     const recipient = "utest1" + "r".repeat(180), amount = 25_000_000, fee = 15_000;
@@ -29,6 +28,7 @@ async function mount(theme) {
     const url = location.origin;
     let include = true, attempt = null, syncing = null;
     setIdb(async () => undefined);
+    setDb({ collection: () => ({ onSnapshot: () => () => {} }) });
     setZ({ latestHeight: async () => balance.height, isDeepReorg: () => false,
       secretSeal: () => "synthetic-sync-cache", normalizeAddress: address => address, payeeAddress: address => address,
       inspect: () => JSON.stringify({ txid, sighash: "synthetic-receipt-sighash", tx_version: "v5", fee,
@@ -45,7 +45,7 @@ async function mount(theme) {
       by: 1, amount, fee, payees: [{ to: recipient, amount, memo: "" }], broadcastAt: Date.now(), broadcastTxid: txid,
       final: { txid, tx_hex: "00", size: 1 } };
     state.sessions = [session];
-    state.sid = session.id;
+    state.sid = null;
     ui.tab = "activity";
     document.documentElement.dataset.theme = theme;
     await runSync(chain);
@@ -63,6 +63,16 @@ async function mount(theme) {
       },
       facts() { return { syncing: !!chain.syncing, failed: !!chain.error, included: chain.sent.has(txid), lastRead: chain.balAt }; },
       resetObservation() { Object.assign(chain, { bal: null, balAt: null, sent: new Set() }); },
+      differentSubmission(submittedId) {
+        session.final.txid = "cd".repeat(32);
+        session.broadcastTxid = submittedId;
+        draw();
+      },
+      failSubmission() {
+        session.final.txid = txid;
+        Object.assign(session, { broadcastTxid: null, broadcastAt: null, broadcastError: "Synthetic submission interruption" });
+        draw();
+      },
     };
   }, { theme, txid: transactionId });
 }
@@ -73,9 +83,20 @@ async function capture(name, width) {
 }
 
 try {
-  for (const [width, height, theme] of [[1440, 900, "dark"], [390, 844, "light"]]) {
-    await page.setViewportSize({ width, height });
+  for (const [width, height, theme] of [[390, 844, "light"], [1440, 900, "dark"]]) {
+    context = await browser.newContext({ viewport: { width, height }, hasTouch: width === 390, reducedMotion: "reduce" });
+    page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    page.on("pageerror", error => errors.push(error.message));
     await mount(theme);
+    const row = page.locator(".activity-ledger [data-key=pay-synthetic-zcash-receipt]");
+    await row.waitFor();
+    if (!baseline) {
+      assert.ok(await row.getByText("In a block", { exact: true }).isVisible());
+      assert.ok(await row.evaluate(node => !!(node.compareDocumentPosition(document.querySelector(".activity-resume")) & Node.DOCUMENT_POSITION_FOLLOWING)));
+    }
+    await capture("activity", width);
+    await row.press("Enter");
     const dialog = page.getByRole("dialog", { name: "Payment details" });
     await dialog.getByRole("heading", { name: "Transaction in a block", exact: true }).waitFor();
     const blockStatus = dialog.locator('[data-motion-watch="landed:zec"]');
@@ -85,7 +106,20 @@ try {
     const first = await page.evaluate(() => receiptSyncFixture.facts());
     assert.ok(first.included && first.lastRead > 0, "The initial successful sync holds the checked transaction");
     assert.equal(await syncNotice.count(), 0, "The current receipt needs no refresh warning");
+    if (!baseline) {
+      await page.waitForFunction(() => document.activeElement?.dataset.key === "payment-record-title");
+      const explorer = dialog.getByRole("link", { name: "View submitted transaction", exact: true });
+      assert.ok((await explorer.getAttribute("href")).endsWith(transactionId));
+      assert.equal(await dialog.getByRole("button", { name: "Copy transaction ID", exact: true }).count(), 1);
+      assert.equal(await dialog.getByRole("list", { name: "Payment views, not transaction status" }).count(), 0);
+      assert.ok(await dialog.getByText("0.25015", { exact: false }).first().isVisible());
+    }
     await capture("current", width);
+    if (!baseline) {
+      await dialog.locator(".receipt-execution h3").scrollIntoViewIfNeeded();
+      await capture("transaction-actions", width);
+      await dialog.locator(".drawer-body").evaluate(body => { body.scrollTop = 0; });
+    }
 
     await page.evaluate(() => receiptSyncFixture.start());
     assert.deepEqual(await page.evaluate(() => receiptSyncFixture.facts()), { ...first, syncing: true });
@@ -101,6 +135,8 @@ try {
     assert.equal(await heading.innerText(), blockEvidence, "The failed refresh does not erase the prior block outcome");
     assert.match(await blockStatus.innerText(), /A synced block holds the payment/);
     assert.equal(await dialog.getByText(transactionId, { exact: true }).count(), 1, "The transaction identifier stays on the receipt");
+    assert.ok(await page.locator(".activity-ledger .row-note").filter({ hasText: "The sync failed" }).evaluate(note =>
+      !!(note.compareDocumentPosition(note.closest(".activity-ledger").querySelector(".activity-day")) & Node.DOCUMENT_POSITION_FOLLOWING)));
     await capture("failed", width);
 
     await page.evaluate(async () => { receiptSyncFixture.start(); await receiptSyncFixture.finish(false); });
@@ -119,7 +155,42 @@ try {
       assert.match(await syncNotice.innerText(), /latest Zcash sync failed.*Block status is unavailable until a sync finishes/i);
       assert.match(await blockStatus.innerText(), /has not synced the blocks since you opened this wallet/);
       assert.equal(await dialog.getByRole("heading", { name: "Transaction in a block", exact: true }).count(), 0);
+      await capture("submitted-status-unavailable", width);
+      await page.evaluate(async () => {
+        receiptSyncFixture.start();
+        await receiptSyncFixture.finish(false, false);
+      });
+      assert.ok(await dialog.getByRole("heading", { name: "Transaction submitted", exact: true }).isVisible());
+      assert.ok(await dialog.getByText("Proposed to leave the wallet", { exact: true }).isVisible());
+      await capture("submitted-pending", width);
+      await page.evaluate(id => receiptSyncFixture.differentSubmission(id), differentSubmissionId);
+      assert.ok(await dialog.getByText(/This browser could not match them to the submitted transaction/).isVisible());
+      assert.ok(await dialog.getByText("Proposed to leave the wallet", { exact: true }).isVisible());
+      assert.ok(await dialog.getByText("Matches the proposed transaction", { exact: true }).isVisible());
+      assert.ok(await dialog.getByRole("button", { name: "Copy proposed transaction ID", exact: true }).isVisible());
+      assert.ok(await dialog.getByRole("button", { name: "Copy submitted transaction ID", exact: true }).isVisible());
+      assert.ok((await dialog.getByRole("link", { name: "View submitted transaction", exact: true }).getAttribute("href")).endsWith(differentSubmissionId));
+      await page.evaluate(() => receiptSyncFixture.failSubmission());
+      assert.ok(await dialog.getByRole("heading", { name: "The send did not finish", exact: true }).isVisible());
+      assert.ok(await dialog.getByRole("button", { name: "Copy prepared transaction ID", exact: true }).isVisible());
+      assert.equal(await dialog.getByRole("link", { name: "View submitted transaction", exact: true }).count(), 0);
+      await capture("submission-interrupted", width);
+
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "detached" });
+      await page.waitForFunction(() => document.activeElement?.dataset.key === "pay-synthetic-zcash-receipt");
+      assert.match(await row.innerText(), /Proposed debit/);
+      assert.doesNotMatch(await row.locator(".money").innerText(), /^−/);
+      if (width === 390) {
+        await row.tap();
+        const close = dialog.getByRole("button", { name: "Close", exact: true });
+        await close.waitFor();
+        assert.ok((await close.boundingBox()).height >= 44, "The receipt close control is touch-sized");
+        await close.tap();
+        await dialog.waitFor({ state: "detached" });
+      }
     }
+    await context.close();
   }
   assert.deepEqual(errors, []);
   console.log(baseline ? "Captured Zcash receipts before qualifying a pending or failed refresh."

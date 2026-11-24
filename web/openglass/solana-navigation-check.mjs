@@ -115,6 +115,10 @@ async function publicActivity(width) {
   const title = page.locator('[data-key="solana-proposal-first-record"]');
   await title.waitFor();
   assert.equal(await title.evaluate(node => node === document.activeElement), true);
+  const record = page.locator('[data-sol="proposal-first-record"]');
+  assert.match(await record.innerText(), /Failed on chain.*Solana Mainnet/s);
+  assert.doesNotMatch(await record.innerText(), /0\.012000001/);
+  await capture(`plain-history-record-${width}`);
   const finished = page.locator('details').filter({ has: page.locator('summary').getByText(/^Finished/) }).last();
   await finished.locator(":scope > summary").click();
   await drawRoute("solana");

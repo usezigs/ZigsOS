@@ -5,6 +5,9 @@
 export const DRAFT_MS = 24 * 60 * 60 * 1000;
 /** A reviewed transaction older than this is built again before it is proposed. */
 export const REVIEW_MS = 5 * 60 * 1000;
+export const PROPOSAL_UNCERTAIN = "The wallet could not confirm whether the proposal reached the group. "
+  + "Check Approvals for the request and Activity for a payment record. A missing entry does not confirm failure. "
+  + "Wait until you know the outcome before requesting approvals again.";
 const MAX_ROWS = 20;
 
 // A text of at most `max` characters; a missing one is empty.
@@ -136,10 +139,8 @@ export function stageHeadline(f) {
 // Guidance consumes the already-selected stage and verified participant facts. It never
 // authorizes an action, infers connectivity, or treats an unknown outcome as a failure.
 const PAYMENT_NEXT = new Map(Object.entries({
-  signed: "Next: choose Build proof. Building a proof does not send the payment.",
   proving: "Keep the device building the proof open. Sending to the network is still a "
     + "separate step.",
-  proved: "Next: choose Send to network. Then check Activity for block inclusion.",
   sendHere: "Next: choose Send to network. Then check Activity for block inclusion.",
   resend: "Resending submits the same transaction again. A new proposal would be a separate "
     + "payment.",
@@ -165,14 +166,16 @@ function approvalReminder(remaining, received, required, here, deviceCount) {
 const nextFacts = (facts = {}) => ({ checking: facts.checking ?? false,
   proposer: facts.proposer ?? "the proposing device", pendingSigners: facts.pendingSigners ?? [],
   remaining: facts.remaining ?? null, received: facts.received, required: facts.required,
-  deviceCount: facts.deviceCount });
+  deviceCount: facts.deviceCount, finishAction: facts.finishAction });
 export function paymentNextStep(stage, facts) {
-  const { checking, proposer, pendingSigners, remaining, received, required, deviceCount } = nextFacts(facts);
+  const { checking, proposer, pendingSigners, remaining, received, required, deviceCount, finishAction } = nextFacts(facts);
   if (checking) return "Checking payment data. Wait for the device checks before taking another "
     + "step.";
   if (stage === "approved") return "Keep " + proposer
     + " open to prepare signing. No further approvals are needed.";
   if (stage === "signing") return signingReminder(pendingSigners);
   if (stage === "mine" || stage === "waiting") return approvalReminder(remaining, received, required, stage === "mine", deviceCount);
+  if (stage === "signed" && finishAction === "proof") return "Choose Build proof. Building a proof does not send the payment.";
+  if (stage === "signed" || stage === "proved") return "Open this payment in Approvals on a signing device to check the next available action.";
   return PAYMENT_NEXT.get(stage) ?? (CHECK_PAYMENT.has(stage) ? CHECK_NEXT : "");
 }

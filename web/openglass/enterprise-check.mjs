@@ -82,12 +82,22 @@ try {
   await page.getByRole("button", { name: "Issue card", exact: true }).click();
   check(await page.getByRole("heading", { name: "Example physical card ordered", exact: true }).isVisible(), "Physical issuance shows shipping lifecycle");
   await page.getByRole('button', { name: 'Track delivery', exact: true }).click();
-  check(await page.locator('#workspace-detail').getByText(delivery, { exact: true }).isVisible(),
+  const detail = page.locator('#workspace-detail');
+  const currentExampleStage = detail.locator('[aria-current="step"]');
+  const deliveryScope = detail.getByText(/This preview cannot ship or activate a card/);
+  check(await detail.getByText(delivery, { exact: true }).isVisible(),
     'The physical delivery record keeps the reviewed destination');
+  check(await deliveryScope.isVisible() && await currentExampleStage.getByText('Personalization', { exact: true }).isVisible(),
+    'Physical delivery identifies the example and the current stage');
   await page.getByRole('button', { name: 'Preview next delivery stage', exact: true }).click();
   await page.getByRole('button', { name: 'Preview next delivery stage', exact: true }).click();
+  check(await deliveryScope.isVisible() && await currentExampleStage.getByText('Delivery confirmed', { exact: true }).isVisible(),
+    'The example scope stays visible at the activation decision');
+  await shot('physical-card-example');
   await page.getByRole('button', { name: 'Activate example card', exact: true }).click();
-  check(await page.locator('#workspace-detail').innerText().then(text => text.includes('Active')), 'Physical delivery reaches example activation');
+  check(await detail.innerText().then(text => text.includes('Active'))
+    && await deliveryScope.isVisible() && await currentExampleStage.count() === 0,
+  'Physical delivery completes the example timeline with the scope still visible');
   await nav("company-cards");
   await page.getByRole('button', { name: 'Fund program', exact: true }).click(); await next();
   await page.getByRole('button', { name: 'Request funding approvals', exact: true }).click();
@@ -97,9 +107,21 @@ try {
   await page.locator('.ent-card-selector').getByRole('button', { name: 'Software', exact: true }).click();
   await page.getByRole('button', { name: 'Transactions', exact: true }).click();
   await page.getByRole('button', { name: 'View record 2', exact: true }).click();
+  check(await detail.getByText('Example card transaction.', { exact: true }).isVisible()
+    && await detail.getByText('Nov 21, 16:18', { exact: true }).isVisible()
+    && await detail.locator('.ws-record-summary').getByText('Pending', { exact: true }).isVisible(),
+  'The card record identifies its example scope, transaction date and pending status');
   await page.getByLabel('Receipt reference', { exact: true }).fill('INV-EXAMPLE-240');
   await page.getByRole('button', { name: 'Attach receipt reference', exact: true }).click();
-  check(await page.getByRole('cell', { name: 'INV-EXAMPLE-240', exact: true }).isVisible(), 'Receipt is attached to its transaction');
+  check(await page.getByRole('cell', { name: 'INV-EXAMPLE-240', exact: true }).isVisible()
+    && await detail.getByText('INV-EXAMPLE-240', { exact: true }).isVisible(),
+  'Attaching a receipt keeps the same card record open and updates the ledger');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await detail.getByRole('heading', { name: 'Cloud infrastructure' }).scrollIntoViewIfNeeded();
+  await shot('card-transaction-receipt-390');
+  await detail.getByRole('button', { name: 'Close details', exact: true }).click();
+  await detail.waitFor({ state: 'detached' });
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await nav("virtual-accounts");
   await page.getByRole("button", { name: "Request account", exact: true }).click();
   await page.getByRole('checkbox', { name: 'I have reviewed this example business profile', exact: true }).check();
@@ -137,7 +159,14 @@ try {
     && await payoutReview.getByText('EXAMPLE · •••• 5720', { exact: true }).isVisible()
     && await payoutReview.getByText('November services', { exact: true }).isVisible(), 'The quote retains the reviewed destination and payment reference');
   await page.getByRole("button", { name: "Request payout approvals", exact: true }).click();
-  check(await page.locator('#workspace-detail').innerText().then(text => text.includes('Needs review')), 'Payout enters approval stage');
+  check(await detail.innerText().then(text => text.includes('Needs review'))
+    && await currentExampleStage.getByText('Wallet approvals', { exact: true }).isVisible(), 'Payout enters approval stage');
+  const reviewedAmount = await page.evaluate(() => new Intl.NumberFormat("en-US", { style: "currency", currency: "EUR" }).format(2400));
+  check(await detail.locator('.ws-record-summary').getByText(reviewedAmount, { exact: true }).count() === 1
+    && await detail.getByText('November services', { exact: true }).isVisible()
+    && await detail.getByText('SEPA', { exact: true }).isVisible()
+    && await detail.getByText('EXAMPLE · •••• 5720', { exact: true }).isVisible(),
+  'The bank payout record retains the reviewed amount, reference, bank rail and masked destination');
   await page.getByRole("button", { name: "Record example approval", exact: true }).click();
   await page.getByRole("button", { name: "Preview next settlement stage", exact: true }).click();
   await page.getByRole("button", { name: "Preview next settlement stage", exact: true }).click();

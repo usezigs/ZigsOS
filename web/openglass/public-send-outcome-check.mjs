@@ -161,7 +161,9 @@ try {
     assert.equal(await uncertain.locator('[data-sol="row-recipient"]').innerText(), syntheticRecipient);
     assert.equal(await uncertain.locator('[data-sol="row-amount"]').innerText(), "0.1 SOL");
     assert.equal((await snapshot()).localWrites, 2, "each explicit attempt reaches the in-memory store once");
-    assert.match((await snapshot()).announce.at(-1), /Check Approvals and Activity/);
+    assert.match((await snapshot()).announce.at(-1), /Check Approvals for the request and Activity for a payment record/);
+    assert.match(await uncertain.locator("#sol-send-outcome-info").innerText(), /A missing entry does not confirm failure/);
+    assert.ok(await uncertain.getByRole("button", { name: "Open Approvals", exact: true }).evaluate(node => node.classList.contains("primary")));
     assert.ok(await page.locator("#banner").isHidden());
     await capture("uncertain", width, uncertain);
 

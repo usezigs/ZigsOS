@@ -352,12 +352,12 @@ function guidedExistingDevice(f) {
     } });
   return el("section", { class: "guided-card setup-existing-device" },
     el("h2", {}, "Every device slot is taken"),
-    el("p", { class: "setup-phase-intro muted" }, "This browser does not hold a signing share for this wallet. Continue on a device that already joined, or restore one of its saved recovery files here."),
+    el("p", { class: "setup-phase-intro muted" }, "To continue setup, open this wallet in the browser where a device already joined."),
     el("p", { class: "small muted", id: "setup-existing-device-recovery" },
-      "A device recovery file restores the original signing access. " + RECOVERY_FILE_TIMING),
+      "To restore that device’s signing access here, choose its saved recovery file. " + RECOVERY_FILE_TIMING),
     input,
     el("div", { class: "row-actions" },
-      el("button", { class: "btn primary", type: "button", "data-key": "setup-recover-access",
+      el("button", { class: "btn", type: "button", "data-key": "setup-recover-access",
         "aria-describedby": "setup-existing-device-recovery", onclick: () => input.click() },
         icon("restore"), "Recover access"),
       f.protocolReady && !mainnetSetup() && !globalThis.zigsFileSetup

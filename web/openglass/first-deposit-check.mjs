@@ -195,17 +195,24 @@ async function statusChanges(page, width) {
   const attempt = panel.locator("[data-first-deposit-attempt]");
   assert.equal(await phase(), "start");
   for (const [status, expected, label] of [
-    ["unknown", "incoming", /Confirmation pending/], ["confirmed", "incoming", /Waiting for wallet balance/],
+    ["unknown", "incoming", /original transfer may still be processed/], ["confirmed", "incoming", /Waiting for wallet balance/],
     ["failed", "action", /Failed on Solana/i],
   ]) {
     await change(page, { attempt: { at: Date.now(), status, amount: "45000000", seat: 1 } });
     assert.equal(await phase(), expected);
     assert.match(await attempt.innerText(), label);
     assert.doesNotMatch(await heading.innerText(), /0\.045 SOL|available/i);
+    if (status === "unknown") {
+      assert.equal(await heading.innerText(), "Solana deposit status unknown");
+      assert.ok(await panel.getByText(/Hold off on sending another transfer/).isVisible());
+      await capture(page, "deposit-unknown-" + width);
+    }
     if (status === "confirmed") await capture(page, "pending-balance-" + width);
   }
+  await page.evaluate(async () => { (await import("/app-state.js")).ui.chainFilter = "zec"; });
   await panel.getByRole("button", { name: "View activity", exact: true }).click();
   await page.locator("#panel-activity").waitFor();
+  assert.equal(await page.evaluate(async () => (await import("/app-state.js")).ui.chainFilter), "sol");
   if (!await page.locator("#tab-overview").isVisible()) await page.getByRole("button", { name: "Menu", exact: true }).click();
   await page.locator("#tab-overview").click();
   await change(page, { attempt: null, sync: { lamports: "45000000", balance: "0.045 SOL" } });
@@ -222,6 +229,7 @@ async function statusChanges(page, width) {
   await change(page, { sync: { text: "failed: synthetic sync interruption" } });
   assert.equal(await phase(), "checking");
   assert.equal(await heading.innerText(), "Check your latest balance");
+  assert.ok(await panel.getByText(/The last balance may be out of date/).isVisible());
   assert.ok(await panel.getByRole("button", { name: "Check balances", exact: true }).isEnabled());
   assert.equal(await panel.getByRole("button", { name: "Receive your first deposit", exact: true }).count(), 0);
   assert.doesNotMatch(await heading.innerText(), /0\.045 SOL|available/i);
@@ -268,7 +276,7 @@ async function modeEdges(page) {
 }
 
 try {
-  for (const [width,height,theme] of [[1440,900,"dark"], [390,844,"light"]]) {
+  for (const [width,height,theme] of [[390,844,"light"], [1440,900,"dark"]]) {
     const context = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce", colorScheme: theme });
     try {
       const page = await context.newPage();

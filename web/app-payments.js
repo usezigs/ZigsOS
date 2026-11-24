@@ -765,7 +765,7 @@ export const sendBlocker = () => setupBlocker() || holdBlocker() || fundsBlocker
 function setupBlocker() {
   const c = curChain();
   if (keysDiffer()) return "The devices hold different wallet keys. Do not use this wallet.";
-  if (!localSeats().length) return "This browser holds no device of this wallet.";
+  if (!localSeats().length) return "To prepare a payment, open this wallet in a browser that holds one of its signing shares.";
   if (!myVerified()) return "Your device is still checking the wallet address.";
   return !c || !c.bal ? "Wait for the first sync to finish." : null;
 }

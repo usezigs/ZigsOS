@@ -11,7 +11,7 @@ const amount = (name, label, value) => f(name, label, { type: "number", min: ".0
 const walletNames = ["Operations", "Reserve", "Payroll"];
 const roster = [1600, 1400, 1250, 1100, 950, 850, 700, 600].map((pay, index) => ({ label: "Team member " + String(index + 1).padStart(2, "0"), pay, route: "USDC", included: true }));
 export function createBusinessWorkspace(api) {
-  const { node: h, button, link, badge, records, ledger, render, announce, showDetail, panelContent, exportRows, workflows } = api;
+  const { node: h, button, link, badge, recordSummary, records, ledger, render, announce, showDetail, panelContent, exportRows, workflows } = api;
   const { wizard, input, rows, panel, table } = workflows;
   let walletIndex = 0, selectedExpense = records.get("expenses")[0], supportCase = records.get("support")[0];
   const memberInfo = new WeakMap(), recipientInfo = new WeakMap(), annotations = new WeakMap(), caseReplies = new WeakMap(), caseDescriptions = new WeakMap(), batchInfo = new WeakMap(), expenseInfo = new WeakMap();
@@ -195,9 +195,15 @@ export function createBusinessWorkspace(api) {
   }
   function batchDetails(row) {
     const info = batchInfo.get(row);
-    showDetail(h("section", {}, h("h2", {}, row[0]), rows([["Recipients", row[1]], ["Total", row[2]], ["Status", row[3]], ["Source", info?.wallet || "Operations"], ["Next step", row[3] === "Completed" ? "Review settlement records" : "Collect wallet approvals before preparation"]]),
+    showDetail(h("section", { class: "workspace-review-confirmation" }, h("h2", {}, row[0]),
+      h("p", { class: "ws-muted" }, "Example payout batch."),
+      recordSummary("Batch total", row[2], row[3]),
+      rows([["Recipients", row[1]], ["Source", info?.wallet || "Operations"]]),
       info ? table(["Recipient", "Destination", "Amount"], info.payments.map(payment => [payment.label, payment.destination, payment.amount + " " + info.asset])) : h("p", { class: "ws-help" }, "The sample run contains six recipients. Open a newly prepared run to inspect every entered row."),
-      row[3] === "Draft" ? button("Request approvals", () => { row[3] = "Needs review"; queue("Payout run · " + row[0], row[2], info); save("Payout approval requested."); }, true) : link("Open approvals", "approvals"), button("Close details", close)));
+      h("div", { class: "ws-actions" },
+        row[3] === "Draft" ? button("Request approvals", () => { row[3] = "Needs review"; queue("Payout run · " + row[0], row[2], info); save("Payout approval requested."); }, true)
+          : row[3] === "Completed" ? null : link("Open approvals", "approvals"),
+        button("Close details", close))));
   }
   function payroll(page) {
     return h("div", { class: "biz-workspace" }, intro("Pay runs with a private review", "Compensation planning, recipient checks, and approval snapshots in one place.", "devices"),

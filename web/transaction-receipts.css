@@ -35,10 +35,28 @@
 .receipt-identifier .hex { overflow-wrap:anywhere; line-height:1.8; user-select:all; }
 .receipt-identifier .btn { justify-self:start; max-width:100%; white-space:normal; }
 .receipt-execution .log { overflow-wrap:anywhere; word-break:break-all; }
+.receipt-execution h3 { margin:0; font:var(--font-control); }
+.receipt-explorer { display:grid; justify-items:start; gap:8px; min-width:0; }
+.receipt-explorer .btn { min-height:44px; white-space:normal; }
+.drawer[data-payment-view=record] .review-context {
+  padding-bottom:0; border:0;
+}
+.drawer[data-payment-view=record] .review-context>.wallet-context-label { flex:1 1 10rem; }
+.drawer[data-payment-view=record] .receipt-outcome { display:grid; gap:8px; min-width:0; }
+.drawer[data-payment-view=record] .receipt-outcome .pay-status { margin:0; }
+.drawer[data-payment-view=record] .receipt-outcome .callout { margin:0; }
+.drawer[data-payment-view=record] .transaction-receipt .leaves { padding-bottom:16px; }
+.drawer[data-payment-view=record] .receipt-identifier .btn { min-height:44px; }
+.drawer[data-payment-view=record] .stage-panel :is(.motion-complete-enter,.motion-feedback-enter) { animation:none; }
 .sol-review { background:var(--panel); color:var(--text); min-width:0; }
 .sol-review>.receipt-stage { justify-self:start; white-space:normal; max-width:100%; }
 .sol-review [data-sol=result] { padding-top:20px; border-top:1px solid var(--line); }
 .sol-review [data-sol=result] a { overflow-wrap:anywhere; word-break:break-all; }
+.solana-ledger-entry { display:grid; gap:8px; min-width:0; padding-block:12px; }
+.solana-ledger-entry-heading { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
+.solana-ledger-entry-heading strong { min-width:0; overflow-wrap:anywhere; }
+.solana-ledger-entry-heading .badge { white-space:normal; }
+.solana-ledger-entry .row-actions > :is(button,a) { min-height:44px; }
 .drawer:has(.transaction-receipt) .stage-panel,
 .drawer:has(.transaction-receipt) .kv { overflow-wrap:anywhere; }
 .drawer:has(.transaction-receipt) .stage-panel .tick { overflow:hidden; }

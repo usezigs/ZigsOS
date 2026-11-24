@@ -41,13 +41,15 @@ const link = (label, id, primary = false) => node("a", { class: "ws-btn" + (prim
 const badge = value => node("span", { class: "ws-badge" +
   (["Active", "Verified", "Completed", "Approved", "Ready", "Reconciled", "Reimbursed", "Settled", "Resolved"].includes(value) ? " good" :
     ["Needs review", "In review", "Processing", "Invited"].includes(value) ? " review" : "") }, value);
+const recordSummary = (label, amount, status) => node("div", { class: "ws-record-summary" },
+  node("dl", {}, node("dt", {}, label), node("dd", {}, amount)), badge(status));
 const rowsByPage = new Map(workspacePages.filter(page => page.rows).map(page => [page.id, structuredClone(page.rows)]));
 const approvalTerms = new WeakMap();
 const drafts = new Map();
-const enterprise = createEnterpriseWorkspace({ node, button, link, badge, inputField,
+const enterprise = createEnterpriseWorkspace({ node, button, link, badge, recordSummary, inputField,
   records: rowsByPage, ledger, render, announce, showDetail, closeDetail, panelContent, openEditor,
   afterRender: () => access?.decorate(root) });
-const business = createBusinessWorkspace({ node, button, link, badge, records: rowsByPage,
+const business = createBusinessWorkspace({ node, button, link, badge, recordSummary, records: rowsByPage,
   ledger, render, announce, showDetail, closeDetail, panelContent, exportRows, queueApproval, workflows: enterprise.workflows });
 access = host.access?.({ node, button, render }) || createWorkspaceAccess({ node, button, render });
 const preferences = { notifications: true, hideBalances: false, reminders: true };

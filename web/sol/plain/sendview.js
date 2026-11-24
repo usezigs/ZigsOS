@@ -8,8 +8,9 @@ import { refusalPart, rowList, txLink } from "./rowsview.js";
 import { SESSIONS, sameProposal } from "./sessions.js";
 import { proposalReadState } from "../../approvals-model.js";
 import { paymentImpactView } from "../../payment-impact.js";
+import { PROPOSAL_UNCERTAIN } from "../../payment-model.js";
 import {
-  LOOK_TITLE, NOTHING_PROPOSED, PROPOSALS_KEY, PROPOSAL_UNCERTAIN, formError, offered, reviewKey, rowsOf,
+  LOOK_TITLE, NOTHING_PROPOSED, PROPOSALS_KEY, formError, offered, reviewKey, rowsOf,
 } from "./sends.js";
 
 const GRID = "display:grid;gap:8px";
@@ -87,7 +88,7 @@ function uncertainProposal(c, draft, focusKey) {
       { name: "recipient", label: "Draft recipient", value: draft.recipient },
     ], "send-outcome-draft"),
     el("div", { class: "row-actions" },
-      el("button", { class: "btn", type: "button", "data-key": "sol-outcome-approvals", onclick: check("approvals") },
+      el("button", { class: "btn primary", type: "button", "data-key": "sol-outcome-approvals", onclick: check("approvals") },
         "Open Approvals"),
       el("button", { class: "btn", type: "button", "data-key": "sol-outcome-activity", onclick: check("activity") },
         "Open Activity"),
@@ -230,11 +231,11 @@ function rowView(c, actions, row) {
   const look = lookFor(c, row);
   const link = row.txId && ["sent", "chain", "unconfirmed"].includes(row.state)
     ? txLink(c, row.txId, "tx-" + row.id, `solana-explorer:${c.gid}:${row.id}:${row.txId}`) : null;
-  return el("li", { "data-sol": "proposal-" + row.id },
-    el("div", { class: "row-actions" },
+  return el("li", { class: "solana-ledger-entry", "data-sol": "proposal-" + row.id },
+    el("div", { class: "solana-ledger-entry-heading" },
       el("strong", { "data-key": "solana-proposal-" + row.id, tabindex: "-1" }, row.title),
-      el("span", { class: "small" }, "Device " + row.by),
       el("span", { class: "badge " + row.tone, "data-sol": "state-" + row.id }, row.word)),
+    el("p", { class: "small muted" }, "Solana Mainnet · Proposed by device " + row.by),
     row.approvalCount !== null && row.approvalCount !== undefined
       ? el("p", { class: "small", "data-sol": "approvals-" + row.id },
         `${Math.min(row.approvalCount, c.host.state.g.t)} of ${c.host.state.g.t} approvals received.`) : null,
@@ -244,7 +245,8 @@ function rowView(c, actions, row) {
     row.error ? el("p", { class: "small", "data-sol": "error-" + row.id }, row.error) : null,
     row.state === "unconfirmed" ? el("p", { class: "small", "data-sol": "unsure-" + row.id },
       UNSURE) : null,
-    el("div", { class: "row-actions" }, ...(look ? [] : reviewButtons(c, actions, row)), link),
+    link || !look && row.seats.length ? el("div", { class: "row-actions" },
+      ...(look ? [] : reviewButtons(c, actions, row)), link) : null,
     look ? lookScreen(c, actions, look) : null);
 }
 

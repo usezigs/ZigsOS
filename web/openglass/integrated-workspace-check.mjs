@@ -114,6 +114,20 @@ try {
     };
     planState.selectedBusiness = bid; planState.businessWalletId = walletId;
     planState.snapshots[bid] = snapshot; planState.walletPlans[walletId] = { kind: "business", businessId: bid };
+    const batch = {
+      id: "example-batch", walletId, label: "Example supplier run", kind: "payout",
+      status: "reviewed", totals: { ZEC: "300000000", SOL: "10000000" }, review: { fingerprint: "synthetic-review" },
+      rows: [{
+        id: "example-row", label: "Example supplier", asset: "ZEC", amountAtomic: "250000000",
+        route: "zec-shielded", address: "utest1" + "q".repeat(180), status: "draft",
+      }, {
+        id: "example-public-row", label: "Example public payout", asset: "SOL", amountAtomic: "10000000",
+        route: "sol-public", address: "11111111111111111111111111111111", status: "draft",
+      }, {
+        id: "example-second-row", label: "Example second supplier", asset: "ZEC", amountAtomic: "50000000",
+        route: "zec-shielded", address: "utest1" + "r".repeat(180), status: "draft",
+      }],
+    };
     globalThis.__integratedCommands = [];
     (await import("/business-client.js")).BusinessClient.prototype.command = async function (_id, command) {
       globalThis.__integratedCommands.push(command.type);
@@ -125,15 +139,17 @@ try {
       if (command.type === "member.invite") return {
         invitation: { id: "example-invitation" }, token: "synthetic-link-token",
       };
+      if (command.type === "batch.submit") return { batch: { ...batch, status: "approval-pending",
+        rows: batch.rows.map(row => ({ ...row, status: "awaiting-wallet-proposal" })) } };
+      if (command.type === "batch.reconcile") return { batch: { ...batch, status: "partial",
+        rows: [
+          { ...batch.rows[0], status: "settled", settlementId: "verified-example-settlement",
+            settledAt: Date.UTC(2026, 10, 24, 10, 15) },
+          { ...batch.rows[1], status: "awaiting-wallet-proposal" },
+          { ...batch.rows[2], status: "failed-final", failureConfirmed: true },
+        ] } };
       if (command.type === "operations.snapshot") return command.collection === "batches"
-        ? { records: [{
-          id: "example-batch", walletId, label: "Example supplier run", kind: "payout",
-          status: "reviewed", totals: { ZEC: "250000000" }, review: { fingerprint: "synthetic-review" },
-          rows: [{
-            id: "example-row", label: "Example supplier", asset: "ZEC", amountAtomic: "250000000",
-            route: "zec-shielded", address: "utest1" + "q".repeat(180), status: "draft",
-          }],
-        }], recipients: [] }
+        ? { records: [batch], recipients: [] }
         : { records: [], recipients: [] };
       throw new Error("Unexpected fixture command: " + command.type);
     };
@@ -171,7 +187,8 @@ try {
     return document.activeElement === heading && box.top >= Math.max(0, chrome) - 1 && box.bottom <= innerHeight;
   }), "Invitation confirmation receives visible keyboard focus");
   check(await invitation.getByRole("button", { name: "Copy invitation link", exact: true }).isVisible()
-    && (await invitation.innerText()).includes("No message has been sent automatically"),
+    && (await invitation.innerText()).includes("No message has been sent automatically")
+    && (await invitation.innerText()).includes("accept the invitation. Check its status in Members."),
   "The invitation result explains the handoff and offers the existing copy action");
   await page.screenshot({ path: resolve(output, "business-invitation-ready.png"), fullPage: true });
 
@@ -179,17 +196,51 @@ try {
   await page.getByRole("button", { name: "Open details", exact: true }).click();
   const payout = page.locator(".business-payout-detail");
   const recipients = payout.getByRole("region", { name: "Payout recipients" });
+  const signingRow = recipients.locator(".business-record").filter({ hasText: "Example supplier" });
+  const unsupportedRow = recipients.locator(".business-record").filter({ hasText: "Example public payout" });
   await recipients.getByText("Example supplier", { exact: true }).waitFor();
-  check((await recipients.locator(".hex").textContent()) === "utest1" + "q".repeat(180),
+  check((await signingRow.locator(".hex").textContent()) === "utest1" + "q".repeat(180),
     "The active payout review retains the exact recipient address");
   const nextStep = payout.getByRole("region", { name: "Next step", exact: true });
   await nextStep.getByRole("button", { name: "Request wallet approvals", exact: true }).waitFor();
-  check(await nextStep.getByText(/open each payment in its signing wallet to prepare the proposal/).isVisible(),
+  check(await nextStep.getByText(/open payments with supported routes in their signing wallet/).isVisible(),
     "The active payout review explains the gated next action");
   await page.setViewportSize({ width: 390, height: 844 });
   await settleOverview(page);
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "Active payout review fits 390px");
   await page.screenshot({ path: resolve(output, "business-payout-review-390.png"), fullPage: true });
+  await nextStep.getByRole("button", { name: "Request wallet approvals", exact: true }).press("Enter");
+  await signingRow.getByRole("button", { name: "Review in signing wallet", exact: true }).waitFor();
+  const recipientsHeading = recipients.getByRole("heading", { name: "Recipients", exact: true });
+  await page.waitForFunction(() => document.activeElement?.dataset.key === "business-payout-recipients");
+  await settleOverview(page);
+  check(await recipientsHeading.evaluate(heading => {
+    const box = heading.getBoundingClientRect();
+    const chrome = document.querySelector(".wallet-context-header")?.getBoundingClientRect().bottom ?? 0;
+    return document.activeElement === heading && box.top >= Math.max(0, chrome) - 1 && box.bottom <= innerHeight;
+  }), "Submitting a reviewed batch sends visible keyboard focus to its recipient handoff");
+  check(await signingRow.getByText(/An authorized signer can review this payment in the signing wallet/).isVisible(),
+    "A pending payout row identifies the next actor before the signing-wallet handoff");
+  check(await unsupportedRow.getByText(/awaiting a supported signing adapter/).isVisible()
+    && await unsupportedRow.getByRole("button", { name: "Review in signing wallet", exact: true }).count() === 0,
+  "A public Solana row stays pending without a signing action");
+  await page.screenshot({ path: resolve(output, "business-payout-handoff-390.png") });
+  await payout.getByRole("button", { name: "Check verified settlement", exact: true }).click();
+  await signingRow.getByText("Settlement reference", { exact: true }).waitFor();
+  const failureRow = recipients.locator(".business-record").filter({ hasText: "Example second supplier" });
+  check(await signingRow.getByText("verified-example-settlement", { exact: true }).isVisible()
+    && await signingRow.getByText("Settled", { exact: true }).isVisible()
+    && await signingRow.getByText("Shielded Zcash", { exact: true }).isVisible()
+    && await signingRow.locator("time").getAttribute("datetime") === "2026-11-24T10:15:00.000Z",
+  "Only the verified supplier shows a settlement reference");
+  check(await failureRow.getByText("Failure confirmed", { exact: true }).isVisible()
+    && await failureRow.getByText("Settlement reference", { exact: true }).count() === 0,
+  "A terminal failure has its own stage and no inferred receipt");
+  await page.setViewportSize({ width: 320, height: 760 });
+  await signingRow.scrollIntoViewIfNeeded();
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+    "A populated partial payout fits 320px without clipping long destinations");
+  await page.screenshot({ path: resolve(output, "business-payout-history-320.png") });
   await page.setViewportSize({ width: 1440, height: 900 });
   commands.push(...await page.evaluate(() => globalThis.__integratedCommands));
   check(commands.includes("treasury.snapshot") && commands.includes("operations.snapshot") && commands.includes("member.list"), "Actual Business command paths are exercised");

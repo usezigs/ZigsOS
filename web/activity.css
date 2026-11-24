@@ -25,8 +25,8 @@
 }
 .activity-ledger:has(>.activity-empty) { border:0; background:transparent; box-shadow:none; }
 .activity-ledger .list.stacked .row-item {
-  grid-template-columns:40px minmax(0,1fr) auto 16px; gap:16px; min-height:108px;
-  padding:20px 24px; background:var(--panel); transition:background-color 160ms var(--ease);
+  grid-template-columns:40px minmax(0,1fr) auto 16px; gap:16px; min-height:86px;
+  padding:16px 24px; background:var(--panel); transition:background-color 160ms var(--ease);
 }
 .activity-ledger .list.stacked .row-item:focus-visible { outline:2px solid var(--focus); outline-offset:-3px; }
 .activity-ledger .list.stacked .row-item[aria-current=true] { background:var(--raised); box-shadow:inset 3px 0 var(--accent); }
@@ -39,6 +39,7 @@
 .activity-ledger .ri-sub { color:var(--muted); font-size:13px; line-height:1.6; white-space:normal; overflow-wrap:anywhere; }
 .activity-ledger .ri-memo { max-width:100%; overflow-wrap:anywhere; white-space:normal; }
 .activity-ledger .list.stacked .ri-end { display:grid; justify-items:end; gap:8px; min-width:0; }
+.activity-ledger .ri-amount-context { font:var(--font-notice); text-align:end; }
 .activity-ledger .money { font-size:20px; line-height:1.4; font-weight:500; letter-spacing:0; font-variant-numeric:lining-nums tabular-nums; }
 .activity-ledger .money .cur { font-size:13px; color:var(--muted); margin-left:5px; }
 .activity-ledger .badge { font-size:13px; line-height:1.5; padding:3px 8px; border-radius:7px; min-height:0; white-space:normal; text-align:end; }
@@ -47,6 +48,7 @@
 }
 .activity-ledger .privacy-motif { width:12px; height:12px; }
 .activity-ledger .chev { color:var(--muted); font-size:18px; }
+.activity-explorer-mark { display:none; }
 .activity-workspace>.card-pad { padding:0 4px; font-size:13px; line-height:1.7; max-width:75em; }
 .activity-history-help { border:0; background:transparent; color:var(--muted); font-size:13px; }
 .activity-history-help>summary { width:fit-content; min-height:48px; padding:10px 4px; }
@@ -78,17 +80,20 @@
   .activity-filters { width:100%; }
   .activity-filter-chip { flex:1; padding:10px 8px; font-size:13px; }
   .activity-record-count { font-size:13px; }
-  .activity-ledger .list.stacked .row-item { grid-template-columns:30px minmax(0,1fr) minmax(90px,.85fr); gap:10px; padding:18px 14px; min-height:112px; }
+  .activity-ledger .list.stacked .row-item { grid-template-columns:30px minmax(0,1fr) auto; gap:10px; padding:14px; min-height:92px; }
   .activity-ledger .tx-ico { width:30px; height:34px; border-radius:10px; font-size:17px; }
   .activity-ledger .ri-title { font-size:14px; }
   .activity-ledger .ri-sub { font-size:13px; }
-  .activity-ledger .list.stacked .ri-end { grid-column:3; grid-row:1; grid-auto-flow:row; justify-content:stretch; justify-items:end; max-width:100%; align-self:center; }
+  .activity-ledger .list.stacked .ri-end { grid-column:3; grid-row:1; grid-auto-flow:row; justify-content:stretch; justify-items:end; max-width:min(36vw,10.5rem); align-self:center; }
   .activity-ledger .ri-main { grid-column:2; grid-row:1; }
   .activity-ledger .tx-ico { grid-column:1; grid-row:1; }
   .activity-ledger .money { font-size:17px; white-space:normal; overflow-wrap:anywhere; overflow:visible; text-align:right; }
   .activity-ledger .money .cur { font-size:13px; margin-left:3px; }
   .activity-ledger .badge { font-size:13px; padding:3px 6px; }
   .activity-ledger .chev { display:none; }
+  .activity-ledger .activity-explorer-mark {
+    display:inline-flex; margin-inline-start:4px; vertical-align:middle; color:var(--muted); font-size:12px;
+  }
   .activity-empty { padding:32px 20px 36px; }
   .activity-empty h3 { font-size:19px; }
   .activity-limitation>summary { padding:12px; font-size:13px; }
@@ -99,8 +104,9 @@
 }
 @media (max-width:360px) {
   .activity-ledger .list.stacked .row-item { grid-template-columns:30px minmax(0,1fr); }
-  .activity-ledger .list.stacked .ri-end { grid-column:2; grid-row:2; justify-items:start; gap:8px; }
+  .activity-ledger .list.stacked .ri-end { grid-column:2; grid-row:2; display:flex; align-items:center; justify-content:start; flex-wrap:wrap; gap:6px 8px; max-width:100%; }
   .activity-ledger .list.stacked .ri-end .money { text-align:start; }
+  .activity-ledger .ri-amount-context { text-align:start; }
 }
 @media (forced-colors:active) {
   .activity-ledger,.activity-filters,.activity-limitation { background:Canvas; color:CanvasText; border:1px solid CanvasText; box-shadow:none; }

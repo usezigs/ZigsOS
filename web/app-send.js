@@ -13,7 +13,7 @@ import { authorizeBusinessNativePayment } from "./app-business-signing.js";
 import { effectiveWalletPlan } from "./app-plan-state.js";
 import { routeVisibilityPanel } from "./app-shared-wallet-tools.js";
 import { requestProposalId } from "./payment-request-model.js";
-import { DRAFT_MS, draftLive, draftOf, emptyForm, reviewFresh } from "./payment-model.js";
+import { DRAFT_MS, PROPOSAL_UNCERTAIN, draftLive, draftOf, emptyForm, reviewFresh } from "./payment-model.js";
 import { addrHidden, curChain, curNet, netName, validNet } from "./app-chain.js";
 import {
   act, addrGroups, copyBtn, dialogForm, el, groupName, memoRow, money, normalized, noteFor, onNetwork,
@@ -1200,18 +1200,18 @@ function reviewOutcome(review) {
     if (tab === "activity" && ui.chainFilter === "sol") ui.chainFilter = "zec";
     focusAfter("panel-" + tab, true); render();
   };
-  const button = (label, onclick) => el("button", { class: "btn", type: "button", onclick }, label);
+  const button = (label, onclick, className = "btn") =>
+    el("button", { class: className, type: "button", onclick }, label);
   return el("section", { class: "callout warn", "aria-labelledby": "zec-outcome-title" },
     el("h4", { id: "zec-outcome-title", tabindex: "-1", "data-key": REQUEST_APPROVALS_KEY,
       "aria-describedby": "zec-outcome-message" }, "Proposal outcome unknown"),
-    el("p", { id: "zec-outcome-message" }, "The wallet could not confirm whether the proposal reached the group. "
-      + "Check Approvals and Activity before preparing another payment."),
+    el("p", { id: "zec-outcome-message" }, PROPOSAL_UNCERTAIN),
     el("div", { class: "row-actions" },
-      button("Open Approvals", open("approvals")), button("Open Activity", open("activity")),
+      button("Open Approvals", open("approvals"), "btn primary"), button("Open Activity", open("activity")),
       button("Return to draft", () => {
         if (!current()) return;
         ui.sendReview = null; clearNotice(); focusAfter("panel-send", true); render();
-      })));
+      }, "btn ghost")));
 }
 
 function reviewDialog(inline = false) {
