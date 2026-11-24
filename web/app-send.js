@@ -198,7 +198,8 @@ function firstReceiveAssets(moved) {
       primary: true, titleKey: selected ? "first-zec-title" : null,
       before: selected ? back("zec") : null,
       cue: ["shielded-zec-receive", "wallet", "security"],
-      guidance: "Send on this Zcash network. Shielded payments hide the recipient and amount on chain.",
+      guidance: "Send on this Zcash network. A shielded-to-shielded payment generally hides the recipient and amount on chain. "
+        + "A transfer from a transparent Zcash address exposes the sending address and the amount entering the shielded pool on chain.",
     });
   const sol = (selected = false) => solana.address ? firstSolReceive(solana, selected ? back("sol") : null)
     : receiveAsset("sol", "Private SOL", solana, solNote, {

@@ -66,6 +66,9 @@ export function recoveryFilesWorkspace() {
         ? "No wallet selected." : rosterKnown
           ? "This browser has no local signing devices for this wallet."
           : "Reading device records…"),
+      state.g && rosterKnown && !rosterNotice && !seats.length ? el("p", { class: "small muted" },
+        "To save or check a file, open this wallet in the browser that holds the device’s signing share. "
+        + "To recover a device here, use Restore from a file.") : null,
       state.g ? el("p", { class: "small muted" },
         "One file includes both chains when their shares are ready here. Save a new file after adding Solana. Existing separate files still work. Security shows reports from other devices.") : null,
       state.g ? button("View recovery status in Security", () => go("recovery")) : null));

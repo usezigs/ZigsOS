@@ -70,6 +70,7 @@ try {
     const screen = page.locator("#panel-recovery-files");
     const empty = baseline ? screen.getByText(/has no local Zcash signing devices/)
       : screen.getByText("This browser has no local signing devices for this wallet.", { exact: true });
+    const guidance = screen.getByText(/To save or check a file, open this wallet/);
     const restore = screen.getByRole("button", { name: "Restore from a file", exact: true });
     const retry = screen.getByRole("button", { name: "Retry reading devices", exact: true });
     const device = screen.getByText("Example saved device · 1", { exact: true });
@@ -77,6 +78,7 @@ try {
     else {
       await screen.getByText(/Reading device records/).waitFor();
       assert.equal(await empty.count(), 0);
+      assert.equal(await guidance.count(), 0);
     }
     assert.ok(await restore.isEnabled());
     await capture(page, "initial", width);
@@ -85,6 +87,7 @@ try {
     if (baseline) assert.ok(await empty.isVisible());
     else {
       await retry.waitFor();
+      assert.equal(await guidance.count(), 0);
       assert.equal(await empty.count(), 0);
     }
     assert.ok(await restore.isEnabled());
@@ -112,6 +115,7 @@ try {
     if (!baseline) {
       await retry.waitFor();
       assert.ok(await device.isVisible(), "A failed refresh keeps the locally known device visible");
+      assert.equal(await guidance.count(), 0);
       assert.equal(await empty.count(), 0);
       await capture(page, "failed-retained-device", width);
       await retry.press("Enter");
@@ -120,6 +124,7 @@ try {
     await page.evaluate(() => recoveryRosterFixture.receive(true));
     await empty.waitFor();
     assert.equal(await device.count(), 0);
+    if (!baseline) assert.ok(await guidance.isVisible());
     await capture(page, "checked-no-local-device", width);
     assert.deepEqual(errors, []);
     await context.close();

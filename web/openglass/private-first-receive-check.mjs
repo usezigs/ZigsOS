@@ -75,6 +75,8 @@ try {
     await zecAsset.press("Enter");
     const zec = first.getByRole("heading", { name: "Shielded ZEC", exact: true });
     assert.ok(await zec.evaluate((el) => el === document.activeElement));
+    await first.getByText(/A transfer from a transparent Zcash address exposes the sending address and the amount entering the shielded pool on chain/).waitFor();
+    await page.screenshot({ path: resolve(output, `first-receive-zec-${width}.png`), animations: "disabled" });
     await first.getByRole("button", { name: "Copy ZEC address", exact: true }).press("Enter");
     assert.equal(await page.evaluate(() => globalThis.copied), "u1" + "q".repeat(180));
     await backAsset.press("Enter");
