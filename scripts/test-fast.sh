@@ -26,6 +26,7 @@ FAST="wallet-upgrade private-wallet file-setup tor-transport optional-passkey de
   sol-plain-sessions sol-plain-ui
   smoke help contrast orientation overview portfolio setup-stage approvals recovery security-dashboard
   payment-model error-feedback proposal-history
+  card-account card-onboarding card-pilot-client card-reloadable-topup cards-funding-fixture cards-order
   plain-worker
   cf/test/gate cf/test/plans cf/test/business-operations cf/test/relay-write-auth sol-nonce-tabs nonce-locks no-storage sync-pause
   audit-tests/stale-keystore-save audit-tests/final-transaction-binding audit-tests/solana-message-mutations

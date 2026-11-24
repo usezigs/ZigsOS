@@ -172,6 +172,7 @@ import "./app-setup.js";
 import "./app-sol-create-store.js";
 import "./app-sol-execution-store.js";
 import "./app-sol.js";
+import "./app-cards-preview.js";
 import "./app-wallet.js";
 import "./app-send.js";
 import { loadEngine } from "./app-engine.js";
