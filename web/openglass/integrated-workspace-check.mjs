@@ -122,7 +122,19 @@ try {
         wallets: [{ id: walletId, label: "Synthetic operating wallet", balances: { ZEC: { status: "current", amountAtomic: "250000000" } }, pending: [] }] };
       if (command.type === "member.list") return { members: [snapshot.member] };
       if (command.type === "invitation.list") return { invitations: [] };
-      if (command.type === "operations.snapshot") return { records: [], recipients: [] };
+      if (command.type === "member.invite") return {
+        invitation: { id: "example-invitation" }, token: "synthetic-link-token",
+      };
+      if (command.type === "operations.snapshot") return command.collection === "batches"
+        ? { records: [{
+          id: "example-batch", walletId, label: "Example supplier run", kind: "payout",
+          status: "reviewed", totals: { ZEC: "250000000" }, review: { fingerprint: "synthetic-review" },
+          rows: [{
+            id: "example-row", label: "Example supplier", asset: "ZEC", amountAtomic: "250000000",
+            route: "zec-shielded", address: "utest1" + "q".repeat(180), status: "draft",
+          }],
+        }], recipients: [] }
+        : { records: [], recipients: [] };
       throw new Error("Unexpected fixture command: " + command.type);
     };
     (await import("/app-loop.js")).draw();
@@ -146,6 +158,39 @@ try {
     check(await page.locator(".business-workspace").count() === 1, tab + ": service-backed controller is retained");
     check(await page.locator(".integrated-workspace").count() === 0, tab + ": active Business never uses example state");
   }
+  await select("team");
+  await page.getByRole("button", { name: "Invite member", exact: true }).click();
+  await page.getByLabel("Member label", { exact: true }).fill("Example teammate");
+  await page.getByRole("button", { name: "Create invitation link", exact: true }).click();
+  const invitation = page.getByRole("region", { name: "Invitation link ready" });
+  await invitation.waitFor();
+  await settleOverview(page);
+  check(await invitation.getByRole("heading").evaluate(heading => {
+    const box = heading.getBoundingClientRect();
+    const chrome = document.querySelector(".wallet-context-header")?.getBoundingClientRect().bottom ?? 0;
+    return document.activeElement === heading && box.top >= Math.max(0, chrome) - 1 && box.bottom <= innerHeight;
+  }), "Invitation confirmation receives visible keyboard focus");
+  check(await invitation.getByRole("button", { name: "Copy invitation link", exact: true }).isVisible()
+    && (await invitation.innerText()).includes("No message has been sent automatically"),
+  "The invitation result explains the handoff and offers the existing copy action");
+  await page.screenshot({ path: resolve(output, "business-invitation-ready.png"), fullPage: true });
+
+  await select("payouts");
+  await page.getByRole("button", { name: "Open details", exact: true }).click();
+  const payout = page.locator(".business-payout-detail");
+  const recipients = payout.getByRole("region", { name: "Payout recipients" });
+  await recipients.getByText("Example supplier", { exact: true }).waitFor();
+  check((await recipients.locator(".hex").textContent()) === "utest1" + "q".repeat(180),
+    "The active payout review retains the exact recipient address");
+  const nextStep = payout.getByRole("region", { name: "Next step", exact: true });
+  await nextStep.getByRole("button", { name: "Request wallet approvals", exact: true }).waitFor();
+  check(await nextStep.getByText(/open each payment in its signing wallet to prepare the proposal/).isVisible(),
+    "The active payout review explains the gated next action");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await settleOverview(page);
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "Active payout review fits 390px");
+  await page.screenshot({ path: resolve(output, "business-payout-review-390.png"), fullPage: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
   commands.push(...await page.evaluate(() => globalThis.__integratedCommands));
   check(commands.includes("treasury.snapshot") && commands.includes("operations.snapshot") && commands.includes("member.list"), "Actual Business command paths are exercised");
   await select("feature-company-cards");

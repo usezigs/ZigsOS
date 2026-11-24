@@ -87,3 +87,27 @@
   background:transparent;
   box-shadow:none;
 }
+
+.business-workspace .business-review-step {
+  display:grid;
+  justify-items:start;
+  gap:var(--space-2);
+  padding:var(--space-4);
+  border:1px solid var(--line);
+  border-radius:var(--r-control);
+  background:var(--sunk);
+}
+.business-review-step h3,.business-review-step p { margin:0; }
+.business-review-step h3,.business-review-recipients h3 { font:var(--font-control); }
+.business-review-step p { font:var(--font-notice); }
+.business-review-step .btn { min-height:var(--control-height); }
+.business-review-step :focus-visible { outline:2px solid var(--focus); outline-offset:3px; }
+.business-review-recipients { min-width:0; }
+.business-review-recipients .hex { overflow-wrap:anywhere; }
+.business-workspace .business-content:has(> .business-payout-detail) {
+  padding:0;
+  border:0;
+  background:transparent;
+}
+.business-workspace .business-content > .business-payout-detail { margin-block-start:0; }
+.business-payout-detail > .badge { justify-self:start; }

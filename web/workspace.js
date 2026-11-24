@@ -45,7 +45,7 @@ const rowsByPage = new Map(workspacePages.filter(page => page.rows).map(page => 
 const approvalTerms = new WeakMap();
 const drafts = new Map();
 const enterprise = createEnterpriseWorkspace({ node, button, link, badge, inputField,
-  records: rowsByPage, ledger, render, announce, showDetail, panelContent, openEditor,
+  records: rowsByPage, ledger, render, announce, showDetail, closeDetail, panelContent, openEditor,
   afterRender: () => access?.decorate(root) });
 const business = createBusinessWorkspace({ node, button, link, badge, records: rowsByPage,
   ledger, render, announce, showDetail, closeDetail, panelContent, exportRows, queueApproval, workflows: enterprise.workflows });

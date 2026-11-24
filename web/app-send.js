@@ -1226,7 +1226,9 @@ function reviewDialog(inline = false) {
   el("div", { class: "card-head" }, inline
     ? el("h3", { id: "review-title", tabindex: "-1", "data-key": "review-title" }, "Check the payment")
     : dialogTitle("review-title", "Review the payment"), inline ? null : closeX()),
-  inline ? null : paymentJourney(el, "review"),
+  inline ? el("div", { class: "payment-review-scope", role: "group", "aria-label": "Payment wallet and network" },
+    el("span", {}, groupName(prep.gid)), el("span", { class: "badge plain" }, "Zcash " + curNet().label))
+    : paymentJourney(el, "review"),
   localDevicesWarning(),
   sendNotice(),
   outcomeUncertain ? reviewOutcome(review) : null,
@@ -1240,7 +1242,7 @@ function reviewDialog(inline = false) {
   el("section", { class: "payment-review-terms", "aria-label": "Exact payment terms" },
     ok ? el("div", { class: "review-hero" }, el("span", { class: "label" }, "Leaves the wallet"),
       money(t.amount + ins.fee, "lg"), el("span", { class: "small muted" },
-        "Zcash " + curNet().label + ": the amounts and the network fee")) : null,
+        "Includes recipient amounts and the network fee")) : null,
     prep.payees.map((p, i) => reviewRow(p, i, prep.payees.length)),
     reviewFacts(ins, note)),
   el("section", { class: "payment-review-effects", "aria-label": "Payment effects and next steps" },
@@ -1257,8 +1259,10 @@ function reviewDialog(inline = false) {
       ? "Wallet devices and anyone with the private invite link can read the payment and wallet note."
       : REVIEW_NOW)),
   el("p", { class: "small faint" }, EXPIRY_NOTE),
-  !outcomeUncertain ? el("p", { class: "small ux-flow-summary", id: "proposal-help" },
-    "Requesting approvals shares this payment with the wallet’s devices. It does not sign or send it.") : null)),
+  ok && !outcomeUncertain ? el("section", { class: "payment-next-step", "aria-labelledby": "payment-next-title" },
+    el("h4", { id: "payment-next-title" }, "Next step"),
+    el("p", { id: "proposal-help" }, "Request approvals to share this proposal with the wallet’s devices. "
+      + "Follow the proposal in Approvals. Requesting approvals does not sign or send the payment.")) : null)),
   !outcomeUncertain ? el("div", { class: "dialog-actions" },
     el("button", { class: "btn", type: "button",
       onclick: () => { ui.sendReview = null; clearNotice(); render(); } }, "Back to edit"),

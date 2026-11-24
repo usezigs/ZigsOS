@@ -66,6 +66,7 @@ export function createBusinessWorkspace(api) {
   function inviteMember(existing) {
     const current = existing ? member(existing) : { role: "preparer", wallets: ["Operations"] };
     wizard({ title: existing ? "Review member access" : "Invite a team member", description: "Assign a role, choose wallets, and review the scope of access.", icon: "devices", submitLabel: existing ? "Save wallet duties" : "Create invitation",
+      reviewNext: existing ? "Save these duties to the example workspace." : "Create an example invitation. The link grants no access and sends no message.",
       values: { label: existing?.[0] || "", role: current.role[0].toUpperCase() + current.role.slice(1), assigned: [...current.wallets] },
       steps: [{ label: "Member", fields: [f("label", "Member label"), f("role", "Role", { options: ["Preparer", "Approver", "Bookkeeper", "Admin", "Member"] })] },
         { label: "Wallet access", content: draft => h("div", {}, h("p", { class: "ws-muted" }, "Select the wallets this member can access. Their role determines the available duties."),
@@ -178,7 +179,9 @@ export function createBusinessWorkspace(api) {
   }
   function paymentTotal(draft) { return formatAtomic(draft.payments.reduce((sum, payment) => sum + BigInt(displayToAtomic(payment.amount, draft.asset)), 0n).toString(), draft.asset) + " " + draft.asset; }
   function preparePayout() {
-    wizard({ title: "Prepare a payout run", description: "Build the list, check every destination, and request approvals.", icon: "approvals", submitLabel: "Request payout approvals", values: { label: "", wallet: "Operations", asset: "ZEC" },
+    wizard({ title: "Prepare a payout run", description: "Build the list, check every destination, and request approvals.", icon: "approvals", submitLabel: "Request payout approvals",
+      reviewNext: "Add this run to the example approval queue. No payments are sent.",
+      values: { label: "", wallet: "Operations", asset: "ZEC" },
       steps: [{ label: "Run details", fields: [f("label", "Run name"), f("wallet", "Source wallet", { options: records.get("treasury").map(row => row[0]) }), f("asset", "Asset", { options: ["ZEC", "SOL"] })] },
         { label: "Recipients", content: payoutRows, validate: draft => { try {
           if (!draft.payments.length || draft.payments.some(row => !row.label.trim() || !row.destination.trim())) return "Add a recipient label and full destination to every row.";

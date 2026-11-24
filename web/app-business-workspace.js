@@ -55,11 +55,15 @@ function field(w, key, label, opts = {}) {
       ...(type !== "textarea" ? { type } : {}), value: w.form[key] || "", oninput: change, ...attrs }, type === "textarea" ? w.form[key] || "" : null);
   return el("label", { class: "field" }, el("span", { id: fieldId + "-label" }, label), input);
 }
-function action(w, run, refresh = true) {
+function action(w, run, refresh = true, onSuccess) {
   return async (event) => {
     event?.preventDefault(); if (w.loading) return;
     w.error = ""; w.loading = true; render();
-    try { await run(); if (refresh) { w.data = null; await loadWorkspace(w, true); } }
+    try {
+      await run();
+      if (refresh) { w.data = null; await loadWorkspace(w, true); }
+      if (!w.error) onSuccess?.();
+    }
     catch (error) {
       w.error = error.message || "This operation did not finish. Check its status before retrying.";
       const first = Object.entries(w.rowErrors || {})[0];
@@ -158,6 +162,10 @@ function teamView(w, snapshot) {
     const result = await call({ type: "member.invite", operationId: w.form.inviteOperation,
       label: w.form.label, role: w.form.role, wallets });
     w.invitation = location.origin + location.pathname + `#business-invite/${snapshot.business.id}/${result.invitation.id}/${result.token}`;
+  }, true, () => {
+    if (w.invitation && ui.tab === "team" && workspace() === w && w.task === "invite") {
+      focusAfter("business-invitation-ready", true, { scroll: true });
+    }
   });
   const editor = () => [
     el("header", { class: "business-section-head" }, el("h2", { tabindex: "-1", "data-key": "business-member-editor",
@@ -174,7 +182,9 @@ function teamView(w, snapshot) {
       el("label", {}, el("input", { type: "checkbox", checked: w.form["wallet-" + wallet.id], onchange: (event) => { w.form["wallet-" + wallet.id] = event.target.checked; render(); } }), wallet.label))),
     snapshot.wallets.filter((wallet) => w.form["wallet-" + wallet.id]).map((wallet) => walletDuties(w, wallet)),
     button(w.form.memberId ? "Save reviewed wallet duties" : "Create invitation link", invite, { disabled: w.loading }),
-    w.invitation ? el("div", { class: "business-share-result" }, note("Share this private invitation with its intended recipient. It expires after seven days. No message has been sent automatically."),
+    w.invitation ? el("section", { class: "business-share-result business-review-step", "aria-labelledby": "business-invitation-ready" },
+      el("h3", { id: "business-invitation-ready", "data-key": "business-invitation-ready", tabindex: "-1" }, "Invitation link ready"),
+      note("Share this private invitation with its intended recipient. It expires after seven days. No message has been sent automatically."),
       copyBtn(w.invitation, "Copy invitation link")) : null,
   ];
   const members = () => [heading("Members and invitations"),
@@ -413,6 +423,8 @@ function batchDetail(w, batch) {
   const prepareAllowed = can(batch.kind === "payroll" ? "payroll.prepare" : "payouts.prepare");
   return el("section", { class: "business-section business-payout-detail" }, heading(batch.label, "Each payment still needs the wallet's required signatures. A Business role cannot sign by itself."), status(batch.status),
     el("dl", { class: "kv" }, Object.entries(batch.totals).flatMap(([asset, amount]) => [el("dt", {}, asset + " total"), el("dd", {}, formatAtomic(amount, asset))])),
+    el("section", { class: "business-review-recipients", "aria-label": "Payout recipients" },
+    el("h3", {}, "Recipients"),
     batch.rows.map((row) => el("div", { class: "business-record business-record-detail" },
       el("strong", {}, row.label || "Recipient " + row.id), note(formatAtomic(row.amountAtomic, row.asset) + " " + row.asset + " · " + row.route),
       el("p", { class: "hex" }, row.address), status(row.status), row.settlementId ? el("p", { class: "hex" }, "Settlement: " + row.settlementId) : null,
@@ -426,13 +438,17 @@ function batchDetail(w, batch) {
         if (state.gid !== batch.walletId) { openGroup(batch.walletId); return; }
         if (row.route === "sol-private") { ui.tab = "solana"; render(); }
         else openSession(row.proposalId);
-      }) : null)),
+      }) : null))),
     el("details", {}, el("summary", {}, "Visibility by route"), payoutVisibility(batch.rows).map((preview) => el("div", {}, el("h3", {}, preview.label), preview.visible.map(note), note(preview.notice)))),
     !prepareAllowed ? note("Preparing, editing, or retrying payouts requires an assigned preparation duty. Ask a business admin to review access.") : null,
     prepareAllowed && ["draft", "reviewed"].includes(batch.status) ? button("Refresh and review current terms", action(w, async () => {
       updateWorkspaceBatch(w, (await call({ type: "batch.review", id: batch.id })).batch);
     }, false)) : null,
-    prepareAllowed && batch.status === "reviewed" && review ? el("div", {}, note("This review expires in five minutes. Recipient, policy, plan, or amount changes require another review."),
+    prepareAllowed && batch.status === "reviewed" && review ? el("section", {
+      class: "business-review-step", "aria-labelledby": "business-payout-next-title",
+    }, el("h3", { id: "business-payout-next-title" }, "Next step"),
+      note("After requesting approvals for the batch, open each payment in its signing wallet to prepare the proposal."),
+      note("Reviews expire five minutes after creation. Recipient, policy, plan, or amount changes require another review."),
       button("Request wallet approvals", action(w, async () => {
         batch.clientSubmissionId ||= planRandomId(); updateWorkspaceBatch(w, (await call({ type: "batch.submit", id: batch.id,
           submissionId: batch.clientSubmissionId, fingerprint: review.fingerprint })).batch);

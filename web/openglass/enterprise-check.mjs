@@ -59,7 +59,7 @@ try {
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'Issuance review fits a phone');
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole("button", { name: "Issue card", exact: true }).click();
-  await page.getByRole("heading", { name: "Your card is ready", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Example card ready", exact: true }).waitFor();
   check(await page.locator('.ent-card-selector').getByRole('button', { name: 'Project tools', exact: true }).count() === 1, "Issued card is selectable");
   await page.getByRole("button", { name: "Manage spending controls", exact: true }).click();
   check(await page.getByRole("checkbox").count() === 3, "Spending controls expose purchase rules");
@@ -76,10 +76,14 @@ try {
   await page.getByRole("button", { name: "Create card", exact: true }).click();
   await page.getByLabel("Card label", { exact: true }).fill("Travel reserve");
   await page.getByLabel("Card type", { exact: true }).selectOption("Physical");
+  const delivery = "Cardholder’s verified address";
+  await page.getByLabel("Delivery destination", { exact: true }).selectOption(delivery);
   await next(); await next();
   await page.getByRole("button", { name: "Issue card", exact: true }).click();
-  check(await page.getByRole("heading", { name: "Physical card ordered", exact: true }).isVisible(), "Physical issuance shows shipping lifecycle");
+  check(await page.getByRole("heading", { name: "Example physical card ordered", exact: true }).isVisible(), "Physical issuance shows shipping lifecycle");
   await page.getByRole('button', { name: 'Track delivery', exact: true }).click();
+  check(await page.locator('#workspace-detail').getByText(delivery, { exact: true }).isVisible(),
+    'The physical delivery record keeps the reviewed destination');
   await page.getByRole('button', { name: 'Preview next delivery stage', exact: true }).click();
   await page.getByRole('button', { name: 'Preview next delivery stage', exact: true }).click();
   await page.getByRole('button', { name: 'Activate example card', exact: true }).click();
@@ -117,14 +121,29 @@ try {
   check(await page.getByText("Choose SEPA for EUR, or ACH / Wire for USD.", { exact: true }).isVisible(), "Bank payout blocks a rail/currency mismatch");
   await page.getByLabel("Bank rail", { exact: true }).selectOption("SEPA"); await next();
   await page.getByRole('checkbox', { name: 'I have checked the beneficiary and bank details', exact: true }).check();
-  await next(); await shot('bank-payout-review');
-  check(await page.getByText('2 of 3 signing devices', { exact: true }).isVisible(), 'Review preserves approval requirement');
+  await page.setViewportSize({ width: 320, height: 700 });
+  await next();
+  const payoutReview = page.locator('.workspace-wizard-review');
+  check(await payoutReview.getByRole('heading', { name: 'Review quote' }).evaluate(node => {
+    const box = node.getBoundingClientRect();
+    return node === document.activeElement && box.top >= 0 && box.bottom <= innerHeight;
+  }), 'Payout review heading receives focus within the narrow viewport');
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'Bank payout review fits a 320px phone');
+  await shot('bank-payout-review-320');
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await shot('bank-payout-review');
+  check(await payoutReview.getByText('2 of 3 signing devices', { exact: true }).isVisible(), 'Review preserves approval requirement');
+  check(await payoutReview.getByText('Studio partner', { exact: true }).isVisible()
+    && await payoutReview.getByText('EXAMPLE · •••• 5720', { exact: true }).isVisible()
+    && await payoutReview.getByText('November services', { exact: true }).isVisible(), 'The quote retains the reviewed destination and payment reference');
   await page.getByRole("button", { name: "Request payout approvals", exact: true }).click();
   check(await page.locator('#workspace-detail').innerText().then(text => text.includes('Needs review')), 'Payout enters approval stage');
   await page.getByRole("button", { name: "Record example approval", exact: true }).click();
   await page.getByRole("button", { name: "Preview next settlement stage", exact: true }).click();
   await page.getByRole("button", { name: "Preview next settlement stage", exact: true }).click();
-  check(await page.locator('#workspace-detail').innerText().then(text => text.includes('Completed')), 'Full example payout lifecycle can be inspected');
+  check(await page.locator('#workspace-detail').innerText().then(text => text.includes('Completed') && text.includes('No bank or settlement provider is contacted')), 'Example scope remains visible in the completed payout');
+  await page.getByRole('button', { name: 'Close details', exact: true }).press('Enter');
+  check(await page.locator('#workspace-title').evaluate(node => node === document.activeElement), 'Closing the payout restores focus to the workspace title');
   await nav('payee-portal');
   await page.getByRole('button', { name: 'Preview payee experience', exact: true }).click();
   await next(); await next();

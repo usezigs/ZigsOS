@@ -91,6 +91,11 @@ try {
     const review = page.locator(".payment-review");
     const propose = review.getByRole("button", { name: "Request approvals", exact: true });
     await propose.waitFor();
+    if (!baseline) {
+      assert.match(await review.locator(".payment-review-scope").innerText(), /Zcash Testnet/);
+      assert.match(await review.getByRole("region", { name: "Next step", exact: true }).innerText(),
+        /Follow the proposal in Approvals/);
+    }
     await capture(page, "review", width);
 
     await propose.press("Enter");

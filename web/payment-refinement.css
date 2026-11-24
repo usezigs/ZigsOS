@@ -1,20 +1,10 @@
 /* Payment presentation follows wallet setup. Values, warnings and status selection still
    come from the existing decoder, approval records and chain checks. */
 :is(.payment-flow,.approval-review,.approvals-layout,.sol-review,.payment-inline-form) {
-  --pay-ground:#111316; --pay-raised:#1b1e22; --pay-ink:#eceef0;
-  --pay-secondary:#a5aab2; --pay-line:#34373c; --pay-control-line:#747c87;
-  --text:var(--pay-ink); --muted:var(--pay-secondary); --line:var(--pay-line);
+  --pay-ground:var(--panel); --pay-raised:var(--raised); --pay-ink:var(--text);
+  --pay-secondary:var(--muted); --pay-line:var(--line);
+  --pay-control-line:var(--control-line);
   color:var(--pay-ink);
-}
-:root[data-theme=light] :is(.payment-flow,.approval-review,.approvals-layout,.sol-review,.payment-inline-form) {
-  --pay-ground:#f7f7f5; --pay-raised:#eceeec; --pay-ink:#25292e;
-  --pay-secondary:#60656e; --pay-line:#d3d6d9; --pay-control-line:#7b828b;
-}
-@media(prefers-color-scheme:light) {
-  :root:not([data-theme=dark]) :is(.payment-flow,.approval-review,.approvals-layout,.sol-review,.payment-inline-form) {
-    --pay-ground:#f7f7f5; --pay-raised:#eceeec; --pay-ink:#25292e;
-    --pay-secondary:#60656e; --pay-line:#d3d6d9; --pay-control-line:#7b828b;
-  }
 }
 .dialog.payment-flow {
   width:min(760px,calc(100vw - 48px)); max-height:calc(var(--visual-height,100dvh) - 48px);
@@ -226,4 +216,40 @@
     background:ButtonText; color:ButtonFace; border-color:ButtonText;
   }
   .approval-review .pay-status[data-outcome-kind] { border:1px solid CanvasText; }
+}
+
+
+/* Keep scope and the next action legible throughout payment review. */
+.payment-review .payment-review-scope {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:var(--space-2) var(--space-3);
+  margin:0;
+  color:var(--pay-secondary);
+  font:var(--font-notice);
+}
+.payment-review-scope .badge { white-space:normal; }
+.payment-review-effects .payment-next-step {
+  display:grid;
+  gap:var(--space-2);
+  padding:var(--space-4);
+  border:1px solid var(--pay-line);
+  border-radius:var(--r-control);
+  background:var(--pay-ground);
+}
+.payment-next-step h4,.payment-next-step p { margin:0; }
+.payment-next-step h4 { font:var(--font-control); }
+.payment-next-step p { color:var(--pay-secondary); font:var(--font-notice); }
+.approval-history-link,.activity-resume {
+  padding-block:var(--space-3);
+  border-block-start:1px solid var(--line);
+}
+:is(.approval-history-link,.activity-resume) > .btn { min-height:44px; }
+@media (max-width:600px) {
+  .payment-flow .payment-review-terms > .kv {
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    align-items:baseline;
+    gap:var(--space-3);
+  }
 }

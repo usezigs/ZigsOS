@@ -7,7 +7,7 @@ const money = (amount, currency = "USD") => new Intl.NumberFormat("en-US", { sty
 const field = (name, label, options = {}) => ({ name, label, ...options });
 const amountField = (name, label, value) => field(name, label, { type: "number", min: ".01", max: "10000000", step: ".01", value });
 export function createEnterpriseWorkspace(api) {
-  const { node: h, button, link, badge, records, ledger, render, announce, showDetail, panelContent, openEditor } = api;
+  const { node: h, button, link, badge, records, ledger, render, announce, showDetail, closeDetail, panelContent, openEditor } = api;
   const cardInfo = new WeakMap();
   let selectedCard = records.get("company-cards")[0], cardTab = "Transactions", selectedAccount = 0;
   const accounts = [
@@ -166,7 +166,7 @@ export function createEnterpriseWorkspace(api) {
     }
     return { control, element };
   }
-  function wizard({ title, description, steps, values = {}, icon, finish, submitLabel }) {
+  function wizard({ title, description, steps, values = {}, icon, finish, submitLabel, reviewNext }) {
     const draft = { ...values }; let step = 0;
     const draw = () => {
       const current = steps[step], error = h("p", { class: "ws-error", role: "alert" }), inputs = (current.fields || []).map(spec => [spec, input(spec, draft[spec.name])]);
@@ -186,22 +186,30 @@ export function createEnterpriseWorkspace(api) {
         if (step < steps.length - 1) { step++; draw(); }
         else finish(draft);
       };
-      const form = h("form", { class: "ent-wizard-form", onsubmit: submit }, h("h2", { tabindex: "-1" }, current.label),
+      const reviewing = !!reviewNext && step === steps.length - 1;
+      const form = h("form", { class: reviewing ? "ent-wizard-form workspace-wizard-review" : "ent-wizard-form", onsubmit: submit },
+        h("h2", { tabindex: "-1" }, current.label),
         current.copy ? h("p", { class: "ws-muted" }, current.copy) : null,
         inputs.length ? h("div", { class: "ws-form-grid" }, inputs.map(([, value]) => value.element)) : null,
         current.content?.(draft), error,
+        reviewing ? h("div", { class: "workspace-review-next" },
+          h("h3", {}, "Next step"), h("p", {}, reviewNext)) : null,
         h("div", { class: "ws-actions" }, step ? button("Back", () => { step--; draw(); }) : button("Cancel", render),
           h("button", { class: "ws-btn primary", type: "submit" }, step === steps.length - 1 ? submitLabel : "Continue")));
       const view = h("section", { class: "ent-wizard ws-panel", "aria-label": title },
         h("header", { class: "ent-wizard-head" }, sculptedIcon(icon), h("div", {}, h("h2", {}, title), h("p", {}, description))),
         h("ol", { class: "ent-steps", "aria-label": "Progress" }, steps.map((item, index) => h("li", { "aria-current": index === step ? "step" : null, class: index < step ? "done" : "" },
           h("span", { class: "ent-step-mark", "aria-hidden": "true" }, index < step ? interfaceIcon("check") : String(index + 1)), item.label))), form);
-      panelContent().replaceChildren(view); form.querySelector("h2").focus(); window.scrollTo(0, 0);
+      panelContent().replaceChildren(view);
+      const heading = form.querySelector("h2");
+      heading.focus({ preventScroll: true });
+      heading.scrollIntoView({ block: "start", behavior: "instant" });
       api.afterRender?.();
     }; draw();
   }
   function issueCard() {
     wizard({ title: "Issue a company card", description: "Choose the cardholder, set its scope, and review issuance.", icon: "cards", submitLabel: "Issue card",
+      reviewNext: "Create a non-spendable example card with these controls. No issuer request is sent.",
       values: { type: "Virtual", holder: "Operations lead", purpose: "Project spending", limit: "2000", transaction: "500", category: "Software", usage: "Recurring", delivery: "Example company office" },
       steps: [
         { label: "Cardholder", fields: [field("purpose", "Card label"), field("holder", "Cardholder", { options: ["Operations lead", "Finance lead", "Review desk"] }),
@@ -215,11 +223,12 @@ export function createEnterpriseWorkspace(api) {
       ], finish: draft => {
         const end = String(9012 + records.get("company-cards").length), row = [`${draft.purpose} · Example ${end}`, draft.holder, money(draft.limit), draft.type === "Virtual" ? "Active" : "Ordered"];
         records.get("company-cards").unshift(row); cardInfo.set(row, { purpose: draft.purpose, holder: draft.holder, type: draft.type, limit: Number(draft.limit), transaction: Number(draft.transaction),
-          category: draft.category, singleUse: draft.usage === "Single purchase", online: true, international: true, spent: 0, end });
+          category: draft.category, delivery: draft.delivery, singleUse: draft.usage === "Single purchase",
+          online: true, international: true, spent: 0, end });
         selectedCard = row; cardTab = "Transactions";
         if (location.hash !== "#company-cards") history.replaceState(null, "", "#company-cards");
         render();
-        showDetail(h("section", { class: "ent-issuance-success" }, sculptedIcon("cards"), h("div", {}, h("h2", {}, draft.type === "Virtual" ? "Your card is ready" : "Physical card ordered"),
+        showDetail(h("section", { class: "ent-issuance-success" }, sculptedIcon("cards"), h("div", {}, h("h2", {}, draft.type === "Virtual" ? "Example card ready" : "Example physical card ordered"),
           h("p", { class: "ws-muted" }, draft.type === "Virtual" ? "The card is available in this example workspace with your selected controls." : "Example delivery stages: personalization → dispatched → delivered → activated."),
           h("div", { class: "ws-actions" }, button(draft.type === "Virtual" ? "View card details" : "Track delivery", () => draft.type === "Virtual" ? cardDetails(row) : deliveryDetails(row), true), button("Manage spending controls", () => { cardTab = "Spending controls"; render(); })))));
         announce("Example card issued. No issuer request was sent.");
@@ -227,7 +236,7 @@ export function createEnterpriseWorkspace(api) {
   }
   function deliveryDetails(row) {
     const steps = ["Ordered", "Dispatched", "Delivered", "Active"], current = Math.max(0, steps.indexOf(row.at(-1)));
-    showDetail(h("section", {}, h("h2", {}, "Physical card delivery"), rows([["Cardholder", meta(row).holder], ["Destination", "Example company office"], ["Status", row.at(-1)]]),
+    showDetail(h("section", {}, h("h2", {}, "Physical card delivery"), rows([["Cardholder", meta(row).holder], ["Destination", meta(row).delivery || "Example company office"], ["Status", row.at(-1)]]),
       h("ol", { class: "ent-timeline" }, ["Personalization", "Carrier handoff", "Delivery confirmed", "Card activated"].map((label, index) => h("li", { class: index < current || current === 3 ? "complete" : "" },
         h("strong", {}, label), h("small", {}, index < current || current === 3 ? "Example stage completed" : index === current ? "Current example stage" : "Waiting")))),
       current < 3 ? button(current === 2 ? "Activate example card" : "Preview next delivery stage", () => {
@@ -309,15 +318,19 @@ export function createEnterpriseWorkspace(api) {
       ledger(page));
   }
   function prepareBankPayout() {
+    const exampleAccount = "EXAMPLE · •••• 5720";
     wizard({ title: "Prepare a bank payout", description: "Build the payment, check the quote, and request wallet approvals.", icon: "bank", submitLabel: "Request payout approvals",
+      reviewNext: "Add this payout to the example approval queue. No funds are released.",
       values: { beneficiary: "Studio partner", currency: "USD", rail: "ACH", amount: "2400", reference: "November services", source: "Operations · public USDC", checked: "Bank details checked" },
       steps: [{ label: "Payment", fields: [field("beneficiary", "Beneficiary", { options: ["Studio partner", "Equipment supplier", "Research partner"] }), amountField("amount", "Payout amount"),
         field("currency", "Currency", { options: ["USD", "EUR"] }), field("rail", "Bank rail", { options: ["ACH", "Wire", "SEPA"] }), field("reference", "Payment reference"), field("source", "Source funds", { options: ["Operations · public USDC", "Reserve · public USDC"] })],
         validate: draft => (draft.currency === "EUR") !== (draft.rail === "SEPA") ? "Choose SEPA for EUR, or ACH / Wire for USD." : "" },
-      { label: "Bank details", content: draft => h("div", {}, rows([["Beneficiary", draft.beneficiary], ["Account", "EXAMPLE · •••• 5720"], ["Payment reference", draft.reference], ["Recipient status", "Reviewed example beneficiary"]]),
+      { label: "Bank details", content: draft => h("div", {}, rows([["Beneficiary", draft.beneficiary], ["Account", exampleAccount], ["Payment reference", draft.reference], ["Recipient status", "Reviewed example beneficiary"]]),
         h("label", { class: "ent-rule" }, h("span", {}, "I have checked the beneficiary and bank details"), h("input", { type: "checkbox", required: true, checked: draft.recipientChecked === true,
           onchange: event => { draft.recipientChecked = event.target.checked; } }))) },
-      { label: "Review quote", content: draft => h("div", {}, rows([["Recipient receives", money(draft.amount, draft.currency)], ["Source", draft.source], ["Bank rail", draft.rail],
+      { label: "Review quote", content: draft => h("div", {}, rows([["Recipient receives", money(draft.amount, draft.currency)],
+        ["Beneficiary", draft.beneficiary], ["Account", exampleAccount], ["Payment reference", draft.reference],
+        ["Source", draft.source], ["Bank rail", draft.rail],
         ["Illustrative conversion", draft.currency === "USD" ? "1 USDC = 1.00 USD" : "1 USDC = 0.92 EUR"], ["Illustrative fee", "$1.00"],
         ["Total source debit", new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(draft.amount) / (draft.currency === "USD" ? 1 : .92) + 1) + " USDC"], ["Expected arrival", "1–2 bank days · illustrative"], ["Approval rule", "2 of 3 signing devices"]]),
         h("p", { class: "ws-help" }, "Example quote only. A real payout needs a current executable quote, liquidity, verified beneficiary, provider availability, and authorized release. Shielded funds must be moved through a supported public settlement route first.")) }],
@@ -328,11 +341,12 @@ export function createEnterpriseWorkspace(api) {
   }
   function payoutDetails(row) {
     const states = ["Needs review", "Approved", "Processing", "Completed"], current = Math.max(0, states.indexOf(row.at(-1)));
-    showDetail(h("section", {}, h("h2", {}, "Bank payout · " + row[0]), rows([["Reference", row[1]], ["Recipient receives", row[2]], ["Status", row.at(-1)], ["Provider", "Bridge"]]),
+    showDetail(h("section", { class: "workspace-review-confirmation" }, h("h2", {}, "Bank payout · " + row[0]),
+      h("p", { class: "ws-muted" }, "Example payout. No bank or settlement provider is contacted."), rows([["Reference", row[1]], ["Recipient receives", row[2]], ["Status", row.at(-1)], ["Provider", "Bridge"]]),
       h("ol", { class: "ent-timeline" }, ["Wallet approvals", "Payout released to provider", "Bank processing", "Beneficiary credited"].map((label, index) => h("li", { class: index < current || current === 3 ? "complete" : "" }, h("strong", {}, label), h("small", {}, index < current || current === 3 ? "Example stage completed" : index === current ? "Current example stage" : "Waiting")))),
       h("div", { class: "ws-actions" }, current < states.length - 1 ? button(current === 0 ? "Record example approval" : "Preview next settlement stage", () => {
         row[row.length - 1] = states[current + 1]; render(); payoutDetails(row); announce("Example settlement stage advanced. No provider was contacted.");
-      }, true) : badge("Completed"), button("Close details", () => document.querySelector("#workspace-detail")?.remove()))));
+      }, true) : badge("Completed"), button("Close details", closeDetail))));
   }
   function payeePortal(page) {
     return h("div", { class: "ent-workspace" }, intro("Payee onboarding", "A private destination flow for the people and businesses you pay.", "addressBook"),
