@@ -1,0 +1,541 @@
+// Local fixture only. This module has no signer, funds, or provider transport.
+const { CARD_LIMITS, advanceCardOrder, createCardOrder, parseCardCents, planCardFunding, recoverCardOrder } = await import(
+  typeof window === 'undefined' ? '../../web/cards-order.js' : '/cards-order.js'
+);
+
+const OWNER = 'example-card-owner';
+const PAYER = '8DYCAhqwQSKqqL1h8V1XmY1BTcMWxrASQYKNMy87jeg3';
+const PAYEE = '9DYCAhqwQSKqqL1h8V1XmY1BTcMWxrASQYKNMy87jeg3';
+const FEE_PAYER = '7DYCAhqwQSKqqL1h8V1XmY1BTcMWxrASQYKNMy87jeg3';
+// Canonical Solana USDC token account for the synthetic card payer.
+const TOKEN_ACCOUNT = '5YfoL5RbuE2rLrYuwxYpz5ssT34rajLj9xdAXW3gC24S';
+// Synthetic mainnet-format transparent addresses. No keys or deposits exist in this fixture.
+const ZEC_DEPOSIT = 't1TnoNGqQGtBgsvNjxtPAhZhdEWiPqZyhvh';
+const ZEC_REFUND = 't1g7dtn3K6NSTXLtUBkF5bVsB594gmvUpQN';
+const CLOSED = new Set(['ready', 'cancelled']);
+const PRE_FUNDING = new Set(['review', 'cancelled', 'sourcePending']);
+const HAS_DISPATCH = new Set(['dispatching', 'uncertain', 'issuing', 'ready', 'credit']);
+const HAS_SETTLEMENT = new Set(['issuing', 'ready', 'credit']);
+const STATES = new Set([...PRE_FUNDING, ...HAS_DISPATCH, 'funded', 'paymentReview']);
+const MOCK_SOURCE = 10_000_000_000n;
+const MOCK_SHIELDED_USDC = 1_000_000_000n;
+const MOCK_FEE_BALANCE = 10_000_000n;
+const MOCK_NETWORK_FEE = '5000';
+const MOCK_ZEC_BALANCE = 100_000_000n;
+const MOCK_ZEC_NETWORK_FEE = '10000';
+const MAX_ATOMIC = '18446744073709551615';
+const STARTING_USDC = new Map([
+  ['usdc-ready', 60_000_000n], ['account-setup', 60_000_000n], ['partial-usdc', 2_000_000n],
+  ['funding-journey', 10_000_000n], ['funding-journey-interrupted', 10_000_000n], ['funding-journey-zec', 10_000_000n],
+]);
+const FUNDING_JOURNEYS = new Set([
+  'account-setup', 'funding-journey', 'funding-journey-interrupted', 'funding-journey-zec', 'funding-journey-no-source',
+]);
+const ACCOUNT_ENTRY = new Map([
+  ['account-setup', 'setup'], ['account-recovery', 'recovery'], ['passkey-unavailable', 'passkey-unavailable'],
+]);
+const ELIGIBILITY_STATES = new Set(['required', 'eligible', 'ineligible']);
+
+const identity = (order) => ({ orderId: order.id, ownerId: OWNER, payer: PAYER });
+const advance = (order, event) => advanceCardOrder(order, { ...event, ...identity(order) });
+const settlement = (order, settlementRef = `settlement:${order.id}`) => ({
+  dispatchId: order.dispatchId, challengeId: order.challenge.id, payee: order.challenge.payee,
+  amountUsdcAtomic: order.paymentUsdcAtomic, settlementRef,
+});
+
+// Fixed synthetic swap rates of 160 USDC/SOL and 50 USDC/ZEC. Round source amounts up.
+const sourceLamportsFor = (shortfall) => (BigInt(shortfall) * 1_000_000_000n + 159_999_999n) / 160_000_000n;
+const sourceZatoshisFor = (shortfall) => (BigInt(shortfall) * 100_000_000n + 49_999_999n) / 50_000_000n;
+
+function reviewedFundingSource(id, shortfallUsdcAtomic) {
+  const fee = { destination: TOKEN_ACCOUNT, networkFeeAtomic: MOCK_NETWORK_FEE, networkFeeAsset: 'SOL', feeDecimals: 9 };
+  if (id === 'shielded-usdc') return { id, asset: 'USDC', amountAtomic: shortfallUsdcAtomic, decimals: 6, ...fee };
+  if (id === 'shielded-sol') return { id, asset: 'SOL', amountAtomic: String(sourceLamportsFor(shortfallUsdcAtomic)), decimals: 9, ...fee };
+  if (id === 'shielded-zec') return { id, asset: 'ZEC', amountAtomic: String(sourceZatoshisFor(shortfallUsdcAtomic)), decimals: 8,
+    destination: TOKEN_ACCOUNT, depositAddress: ZEC_DEPOSIT, refundAddress: ZEC_REFUND,
+    networkFeeAtomic: MOCK_ZEC_NETWORK_FEE, networkFeeAsset: 'ZEC', feeDecimals: 8 };
+  throw new Error('This funding source is unavailable in the preview.');
+}
+
+function fundingReview({ id, faceCents, paymentUsdcAtomic, openingUsdcAtomic, validUntil }, sourceId) {
+  if (!Number.isSafeInteger(faceCents) || faceCents < CARD_LIMITS.minCents || faceCents > CARD_LIMITS.maxCents
+    || String(BigInt(faceCents) * 10_000n) !== paymentUsdcAtomic
+    || !Number.isSafeInteger(validUntil) || validUntil < 1) throw new Error('The preview funding amount is invalid.');
+  const { shortfallUsdcAtomic } = planCardFunding(paymentUsdcAtomic, openingUsdcAtomic);
+  if (shortfallUsdcAtomic === '0') throw new Error('The example card wallet already has enough USDC.');
+  const fundingSource = reviewedFundingSource(sourceId, shortfallUsdcAtomic);
+  return { id, ownerId: OWNER, payer: PAYER, faceCents, providerFeeUsdcAtomic: '0', paymentUsdcAtomic,
+    openingUsdcAtomic, minimumOutUsdcAtomic: shortfallUsdcAtomic,
+    sourceLamports: fundingSource.asset === 'SOL' ? fundingSource.amountAtomic : '0',
+    networkFeeLamports: fundingSource.networkFeeAsset === 'SOL' ? fundingSource.networkFeeAtomic : '0',
+    validUntil, fundingSource, state: 'review' };
+}
+
+function sixMonthsAfter(issuedAt) {
+  const expiry = new Date(issuedAt), day = expiry.getUTCDate();
+  expiry.setUTCDate(1);
+  expiry.setUTCMonth(expiry.getUTCMonth() + 6);
+  const monthEnd = new Date(expiry);
+  monthEnd.setUTCMonth(monthEnd.getUTCMonth() + 1, 0);
+  expiry.setUTCDate(Math.min(day, monthEnd.getUTCDate()));
+  return expiry.getTime();
+}
+
+function displayExpiry(expiresAt) {
+  const expiry = new Date(expiresAt);
+  return `${String(expiry.getUTCMonth() + 1).padStart(2, '0')}/${String(expiry.getUTCFullYear()).slice(-2)}`;
+}
+
+function issuedSnapshot(order, now) {
+  const { card, issuedAt } = order;
+  const expiresAt = issuedAt === undefined ? null : sixMonthsAfter(issuedAt);
+  const [month, year] = card.expiry.split('/').map(Number);
+  // An old receipt does not establish the exact day, but a past expiry month is conclusive.
+  const pastExpiry = now >= (expiresAt ?? Date.UTC(2000 + year, month, 1));
+  const status = pastExpiry ? 'expired' : card.balanceCents === 0 ? 'depleted' : 'ready';
+  return { ...card, status, expiresAt, balanceAsOf: issuedAt ?? null };
+}
+
+function restoreZecProgress(value) {
+  if (value.state === 'review' || (value.state === 'cancelled' && !value.fundingRef)) return {};
+  if (value.state === 'sourcePending' && value.fundingPhase === 'withdrawalPending' && !value.withdrawalRef && !value.swapRef) {
+    return { fundingPhase: 'withdrawalPending' };
+  }
+  if (value.withdrawalRef !== `withdrawal:${value.id}`) throw new Error('The preview ZEC withdrawal receipt is missing.');
+  if (value.state === 'sourcePending' && value.fundingPhase === 'swapPending' && !value.swapRef) {
+    return { fundingPhase: 'swapPending', withdrawalRef: value.withdrawalRef };
+  }
+  if (!value.fundingRef || value.swapRef !== `swap:${value.id}` || value.fundingPhase !== undefined) {
+    throw new Error('The preview ZEC swap receipt is missing.');
+  }
+  return { withdrawalRef: value.withdrawalRef, swapRef: value.swapRef };
+}
+
+// Reapply the model's field checks to persisted fixture data. In particular, no stored
+// card fields other than the safe summary can flow back to the dashboard.
+function restore(value, fundingJourney) {
+  if (value?.ownerId !== OWNER || value.payer !== PAYER || !STATES.has(value.state)) {
+    throw new Error('The saved preview belongs to a different card wallet.');
+  }
+  if (fundingJourney && value.fundingSource) {
+    const review = fundingReview({ ...value, openingUsdcAtomic: value.fundingOpeningUsdcAtomic ?? value.openingUsdcAtomic },
+      value.fundingSource.id);
+    if (!Object.keys(review.fundingSource).every((key) => review.fundingSource[key] === value.fundingSource[key])) {
+      throw new Error('The preview funding terms changed.');
+    }
+    const zecProgress = review.fundingSource.asset === 'ZEC' ? restoreZecProgress(value) : {};
+    if (!value.fundingRef && PRE_FUNDING.has(value.state)) return { ...review, ...zecProgress, state: value.state };
+    if (value.fundingRef !== `confirmed:${value.id}` || value.deliveredUsdcAtomic !== review.minimumOutUsdcAtomic
+      || value.openingUsdcAtomic !== review.paymentUsdcAtomic || value.minimumOutUsdcAtomic !== '0'
+      || value.fundingOpeningUsdcAtomic !== review.openingUsdcAtomic || value.state === 'review' || value.state === 'sourcePending') {
+      throw new Error('The preview funding receipt does not match the reviewed order.');
+    }
+    return { ...restoreOrder(value), ...zecProgress, fundingSource: review.fundingSource, fundingOpeningUsdcAtomic: review.openingUsdcAtomic,
+      fundingRef: value.fundingRef, deliveredUsdcAtomic: review.minimumOutUsdcAtomic };
+  }
+  const order = restoreOrder(value);
+  if (!fundingJourney || value.receivedUsdcAtomic === undefined) return order;
+  const received = BigInt(value.receivedUsdcAtomic);
+  if (String(received) !== value.receivedUsdcAtomic || received <= 0n || received > BigInt(order.paymentUsdcAtomic)
+    || order.openingUsdcAtomic !== order.paymentUsdcAtomic || order.minimumOutUsdcAtomic !== '0') {
+    throw new Error('The preview USDC receipt does not match the order.');
+  }
+  return { ...order, receivedUsdcAtomic: value.receivedUsdcAtomic };
+}
+
+function restoreOrder(value) {
+  let order = createCardOrder(value, { now: value.validUntil - 1, availableLamports: MAX_ATOMIC,
+    availableFeeLamports: MAX_ATOMIC, availableUsdcAtomic: value.openingUsdcAtomic });
+  if (value.state === 'review') return order;
+  if (order.state === 'review') {
+    if (value.state === 'cancelled' && !value.fundingRef) return advance(order, { type: 'cancel' });
+    order = advance(order, { type: 'beginFunding', approval: order, now: order.validUntil - 1,
+      availableUsdcAtomic: order.openingUsdcAtomic });
+    if (value.state === 'sourcePending') return order;
+    if (value.fundingRef !== `confirmed:${order.id}`) throw new Error('The funding receipt is missing.');
+    order = advance(order, { type: 'fundingConfirmed', fundingRef: value.fundingRef,
+      amountUsdcAtomic: value.minimumOutUsdcAtomic === undefined ? value.paymentUsdcAtomic : value.deliveredUsdcAtomic });
+  }
+  if (value.state === 'cancelled') return advance(order, { type: 'cancel' });
+  if (value.state === 'funded') return order;
+  order = advance(order, { type: 'preparePayment', challenge: value.challenge,
+    now: value.challenge?.validUntil - 1, availableUsdcAtomic: order.paymentUsdcAtomic });
+  if (value.state === 'paymentReview') return order;
+  order = advance(order, { type: 'dispatch', approval: order.challenge, dispatchId: value.dispatchId,
+    now: order.challenge.validUntil - 1, availableUsdcAtomic: order.paymentUsdcAtomic });
+  if (!HAS_SETTLEMENT.has(value.state)) return recoverCardOrder(order);
+  if (value.settlementRef !== `settlement:${order.id}`) throw new Error('The settlement receipt is missing.');
+  if (value.state === 'credit') return advance(order, { type: 'credited',
+    ...settlement(order, value.settlementRef), creditRef: value.creditRef,
+    creditedUsdcAtomic: order.paymentUsdcAtomic });
+  order = advance(order, { type: 'settled', ...settlement(order, value.settlementRef) });
+  if (value.state !== 'ready') return order;
+  const ready = advance(order, { type: 'cardReady', card: value.card, settlementRef: order.settlementRef });
+  if (value.issuedAt === undefined) return ready; // Existing fixture receipts only stored MM/YY.
+  if (!Number.isSafeInteger(value.issuedAt) || value.issuedAt < 0
+    || displayExpiry(sixMonthsAfter(value.issuedAt)) !== ready.card.expiry) {
+    throw new Error('The saved card expiry does not match the issuance receipt.');
+  }
+  return { ...ready, issuedAt: value.issuedAt };
+}
+
+export function createCardsFixture({ storage, serialize, scenario = 'ready', now = Date.now, autoProgress = false } = {}) {
+  const storageKey = `zigs-cards-fixture:2:${scenario}`;
+  const fundingJourney = FUNDING_JOURNEYS.has(scenario);
+  const zecOnly = scenario === 'funding-journey-zec';
+  const noShieldedSource = scenario === 'funding-journey-no-source';
+  const interruptedPayment = scenario === 'interrupted-after-payment' || scenario === 'funding-journey-interrupted';
+  const listeners = new Set();
+  let orders = [], nextId = 1, error = '', blocked = false, fundingNeed = null, fundingPlan = null;
+  const entryState = ACCOUNT_ENTRY.get(scenario);
+  let cardAccountState = entryState, eligibility = 'required', savedText;
+
+  function readStorage() {
+    try {
+      const text = storage?.getItem(storageKey) ?? null;
+      if (text === savedText && !blocked) return false;
+      const saved = text === null ? { orders: [], nextId: 1, cardAccountState: entryState } : JSON.parse(text);
+      if (!Array.isArray(saved.orders) || !Number.isSafeInteger(saved.nextId) || saved.nextId < 1) {
+        throw new Error('Invalid preview receipt.');
+      }
+      const restored = saved.orders.map((value) => restore(value, fundingJourney));
+      if (new Set(restored.map(({ id }) => id)).size !== restored.length
+        || restored.some(({ id }) => !/^example-[1-9]\d*$/.test(id) || Number(id.slice(8)) >= saved.nextId)
+        || restored.filter(({ state }) => !CLOSED.has(state)).length > 1) {
+        throw new Error('The preview receipts do not match.');
+      }
+      if (entryState) {
+        if (![entryState, 'backup', 'ready'].includes(saved.cardAccountState)
+          || (entryState === 'passkey-unavailable' && saved.cardAccountState !== entryState)
+          || (saved.cardAccountState !== 'ready' && restored.length)) throw new Error('The card account setup could not be resumed.');
+        const savedEligibility = saved.eligibility ?? (saved.cardAccountState === entryState ? 'required' : 'eligible');
+        if (!ELIGIBILITY_STATES.has(savedEligibility)
+          || (savedEligibility !== 'eligible' && saved.cardAccountState !== entryState)) {
+          throw new Error('The saved eligibility check could not be resumed.');
+        }
+        eligibility = savedEligibility;
+        cardAccountState = saved.cardAccountState;
+      }
+      orders = restored;
+      nextId = saved.nextId;
+      savedText = text;
+      blocked = false;
+      error = '';
+      fundingNeed = null;
+      fundingPlan = null;
+      return true;
+    } catch {
+      blocked = true;
+      error = 'The saved preview could not be read. No new card can be created in this session.';
+      return true;
+    }
+  }
+  readStorage();
+
+  const active = () => orders.find(({ state }) => !CLOSED.has(state)) || null;
+  const paid = () => orders.filter(({ state }) => state === 'ready');
+  const sum = (amount) => orders.filter((order) => order.fundingRef || order.state === 'sourcePending')
+    .reduce((total, order) => total + BigInt(amount(order)), 0n);
+  const initialSol = zecOnly || noShieldedSource ? 0n : scenario === 'insufficient' ? 1n : MOCK_SOURCE;
+  const initialShieldedUsdc = zecOnly || noShieldedSource ? 0n : MOCK_SHIELDED_USDC;
+  const initialZec = zecOnly ? MOCK_ZEC_BALANCE : 0n;
+  const sourceBalance = () => initialSol - sum((order) => {
+    if (order.fundingSource?.asset === 'SOL') return order.fundingSource.amountAtomic;
+    return order.sourceLamports;
+  });
+  const shieldedUsdcBalance = () => initialShieldedUsdc - sum((order) =>
+    order.fundingSource?.asset === 'USDC' ? order.fundingSource.amountAtomic : '0');
+  const shieldedZecBalance = () => initialZec - sum((order) => order.fundingSource?.asset === 'ZEC'
+    ? BigInt(order.fundingSource.amountAtomic) + BigInt(order.fundingSource.networkFeeAtomic) : 0n);
+  const feeBalance = () => MOCK_FEE_BALANCE - sum((order) => order.networkFeeLamports);
+  const usdcBalance = () => {
+    if (scenario === 'balance-unavailable') return null;
+    let amount = STARTING_USDC.get(scenario) ?? 0n;
+    for (const order of orders) {
+      if (order.fundingRef) amount += BigInt(order.deliveredUsdcAtomic ?? order.paymentUsdcAtomic);
+      if (order.receivedUsdcAtomic) amount += BigInt(order.receivedUsdcAtomic);
+      if (HAS_DISPATCH.has(order.state)) amount -= BigInt(order.paymentUsdcAtomic);
+    }
+    return String(amount < 0n ? 0n : amount);
+  };
+  const safeOrder = (order) => ({ ...order, ...(order.card ? { cardId: order.card.id } : {}) });
+  const snapshot = () => structuredClone({ orders: orders.map(safeOrder),
+    activeOrder: active() ? safeOrder(active()) : null, cards: paid().map((order) => issuedSnapshot(order, now())),
+    ...(entryState ? { eligibility: { state: eligibility }, cardAccount: { state: cardAccountState,
+      ...(cardAccountState === 'ready' ? { address: PAYER } : {}) } } : {}),
+    ...(autoProgress && interruptedPayment ? { autoReconcile: true } : {}),
+    ...(fundingJourney ? { fundingPlan } : {}),
+    limits: CARD_LIMITS, availableUsdcAtomic: usdcBalance(), fundingNeed, autoProgress, error });
+
+  function emit() {
+    for (const listener of listeners) listener(snapshot());
+  }
+
+  function commit(next, sequence = nextId, accountState = cardAccountState, nextEligibility = eligibility) {
+    const text = JSON.stringify({ orders: next, nextId: sequence,
+      ...(entryState ? { cardAccountState: accountState, eligibility: nextEligibility } : {}) });
+    try { storage?.setItem(storageKey, text); }
+    catch { throw new Error('The preview could not save this step. Check storage before continuing.'); }
+    savedText = text;
+    orders = next;
+    nextId = sequence;
+    cardAccountState = accountState;
+    eligibility = nextEligibility;
+    if (active()) fundingPlan = null;
+    emit();
+  }
+
+  function update(order, event) {
+    let next = advance(order, event);
+    if (event.type === 'cardReady') next = { ...next, issuedAt: event.issuedAt };
+    return replace(order, next);
+  }
+
+  function replace(order, next) {
+    commit(orders.map((value) => value.id === order.id ? next : value));
+    return safeOrder(next);
+  }
+
+  function find(orderId) {
+    const order = orders.find(({ id }) => id === orderId);
+    if (!order) throw new Error('That order belongs to a different card wallet.');
+    return order;
+  }
+
+  function action(run) {
+    return async (...args) => {
+      const execute = () => {
+        const refreshed = serialize ? readStorage() : false;
+        if (blocked) {
+          if (refreshed) emit();
+          throw new Error(error);
+        }
+        const hadError = !!error;
+        error = '';
+        try {
+          const result = run(...args);
+          if (refreshed || hadError) emit();
+          return result;
+        } catch (failure) {
+          error = failure.message;
+          emit();
+          throw failure;
+        }
+      };
+      return serialize ? serialize(execute) : execute();
+    };
+  }
+
+  const freshChallenge = (order) => ({ id: `challenge:${order.id}:${now()}`, payee: PAYEE,
+    feePayer: FEE_PAYER, validUntil: now() + 300_000, amountUsdcAtomic: order.paymentUsdcAtomic });
+  const preparePayment = (order, type = 'preparePayment') => {
+    if (scenario === 'payment-quote-unavailable') {
+      throw new Error('The payment quote is unavailable. Your USDC is in the example card wallet.');
+    }
+    return update(order, { type, challenge: freshChallenge(order), now: now(), availableUsdcAtomic: usdcBalance() });
+  };
+
+  function progressAccount(from, next) {
+    if (!entryState || eligibility !== 'eligible' || !from.includes(cardAccountState)) {
+      throw new Error('Check the current card account setup first.');
+    }
+    commit(orders, nextId, next);
+  }
+
+  function orderTerms(faceCents, paymentUsdcAtomic) {
+    return { id: `example-${nextId}`, ownerId: OWNER, payer: PAYER, faceCents,
+      providerFeeUsdcAtomic: '0', paymentUsdcAtomic, validUntil: now() + 60_000 };
+  }
+
+  function paidFromBalance(terms, availableUsdcAtomic) {
+    return createCardOrder({ ...terms, fundingQuoteId: null, openingUsdcAtomic: availableUsdcAtomic,
+      minimumOutUsdcAtomic: '0', sourceLamports: '0', networkFeeLamports: '0' }, { now: now(), availableUsdcAtomic });
+  }
+
+  function reviewPayment(faceCents, paymentUsdcAtomic, availableUsdcAtomic, receivedUsdcAtomic) {
+    const funded = paidFromBalance(orderTerms(faceCents, paymentUsdcAtomic), availableUsdcAtomic);
+    const payment = advance(funded, { type: 'preparePayment', challenge: freshChallenge(funded), now: now(), availableUsdcAtomic });
+    const order = { ...payment,
+      ...(receivedUsdcAtomic ? { receivedUsdcAtomic } : {}) };
+    commit([order, ...orders], nextId + 1);
+    return safeOrder(order);
+  }
+
+  function reviewFundingOptions(faceCents, paymentUsdcAtomic, balance) {
+    if (balance.shortfallUsdcAtomic === '0') return reviewPayment(faceCents, paymentUsdcAtomic, balance.availableUsdcAtomic);
+    const sources = [
+      { id: 'shielded-usdc', balance: shieldedUsdcBalance() },
+      { id: 'shielded-sol', balance: sourceBalance() },
+      { id: 'shielded-zec', balance: shieldedZecBalance() },
+    ];
+    const options = [];
+    for (const { id, balance: sourceBalanceAtomic } of sources) {
+      const source = reviewedFundingSource(id, balance.shortfallUsdcAtomic);
+      const fee = BigInt(source.networkFeeAtomic);
+      const enough = source.asset === 'ZEC'
+        ? sourceBalanceAtomic >= BigInt(source.amountAtomic) + fee
+        : sourceBalanceAtomic >= BigInt(source.amountAtomic) && feeBalance() >= fee;
+      if (enough) options.push({ id, available: true, asset: source.asset, decimals: source.decimals,
+        balanceAtomic: String(sourceBalanceAtomic) });
+    }
+    const selected = options.length ? {} : { selected: 'receive-usdc' };
+    options.push({ id: 'receive-usdc', available: true, fallback: true });
+    fundingPlan = { faceCents, paymentUsdcAtomic, ...balance, tokenAccount: TOKEN_ACCOUNT, options, ...selected };
+    emit();
+    return snapshot().fundingPlan;
+  }
+
+  function beginReviewedFunding(order) {
+    if (order.state !== 'review') throw new Error('This order cannot take that action now.');
+    if (now() >= order.validUntil) throw new Error('This quote expired. Review a new quote.');
+    if (usdcBalance() !== order.openingUsdcAtomic) {
+      throw new Error('The card wallet’s USDC balance changed. Review funding again.');
+    }
+    const phase = order.fundingSource.asset === 'ZEC' ? { fundingPhase: 'withdrawalPending' } : {};
+    return replace(order, { ...order, ...phase, state: 'sourcePending' });
+  }
+
+  function confirmReviewedFunding(order) {
+    const zecSwap = order.fundingSource.asset === 'ZEC';
+    if (zecSwap && order.fundingPhase === 'withdrawalPending') {
+      return replace(order, { ...order, fundingPhase: 'swapPending', withdrawalRef: `withdrawal:${order.id}` });
+    }
+    if (zecSwap && (order.fundingPhase !== 'swapPending' || order.withdrawalRef !== `withdrawal:${order.id}`)) {
+      throw new Error('The preview ZEC withdrawal must confirm before funding can finish.');
+    }
+    const availableUsdcAtomic = String(BigInt(usdcBalance()) + BigInt(order.minimumOutUsdcAtomic));
+    const funded = paidFromBalance({ ...order, validUntil: now() + 60_000 }, availableUsdcAtomic);
+    const swap = zecSwap ? { withdrawalRef: order.withdrawalRef, swapRef: `swap:${order.id}` } : {};
+    return replace(order, { ...funded, ...swap, fundingSource: order.fundingSource, fundingOpeningUsdcAtomic: order.openingUsdcAtomic,
+      fundingRef: `confirmed:${order.id}`, deliveredUsdcAtomic: order.minimumOutUsdcAtomic });
+  }
+
+  return {
+    snapshot,
+    sync() { if (serialize && readStorage()) emit(); },
+    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+    setEligibility: action((eligible) => {
+      if (!entryState || cardAccountState !== entryState || typeof eligible !== 'boolean') {
+        throw new Error('Check the current card account setup first.');
+      }
+      commit(orders, nextId, cardAccountState, eligible ? 'eligible' : 'ineligible');
+    }),
+    setupCardAccount: action(() => progressAccount(['setup'], 'backup')),
+    verifyCardBackup: action(() => progressAccount(['backup'], 'ready')),
+    restoreCardAccount: action(() => progressAccount(['setup', 'recovery'], 'ready')),
+    quote: action((amountText) => {
+      if (entryState && (eligibility !== 'eligible' || cardAccountState !== 'ready')) {
+        throw new Error('Set up or restore your card account first.');
+      }
+      if (active()) throw new Error('Continue the current order before creating another card.');
+      fundingNeed = null;
+      if (scenario === 'pricing-unavailable') throw new Error('Card pricing is unavailable. Try again later.');
+      const faceCents = parseCardCents(amountText);
+      const payment = String(BigInt(faceCents) * 10_000n);
+      const plan = planCardFunding(payment, usdcBalance());
+      if (fundingJourney) return reviewFundingOptions(faceCents, payment, plan);
+      const id = `example-${nextId}`;
+      const shortfall = BigInt(plan.shortfallUsdcAtomic);
+      const source = sourceLamportsFor(shortfall);
+      if (shortfall) fundingNeed = { ...plan, input: amountText };
+      const order = createCardOrder({ id, ownerId: OWNER, payer: PAYER, faceCents,
+        fundingQuoteId: shortfall ? `funding:${id}` : null, providerFeeUsdcAtomic: '0', paymentUsdcAtomic: payment,
+        openingUsdcAtomic: plan.availableUsdcAtomic, minimumOutUsdcAtomic: plan.shortfallUsdcAtomic,
+        sourceLamports: String(source), networkFeeLamports: shortfall ? MOCK_NETWORK_FEE : '0', validUntil: now() + 60_000,
+      }, { now: now(), availableLamports: String(sourceBalance()), availableFeeLamports: String(feeBalance()),
+        availableUsdcAtomic: usdcBalance() });
+      fundingNeed = null;
+      commit([order, ...orders], nextId + 1);
+      return shortfall ? safeOrder(order) : preparePayment(order);
+    }),
+    selectFunding: action((id) => {
+      const option = fundingPlan?.options.find((value) => value.id === id);
+      if (!option?.available) throw new Error(fundingPlan
+        ? 'This source cannot cover the current USDC shortfall.' : 'Check the card wallet’s USDC balance first.');
+      if (id === 'receive-usdc') {
+        fundingPlan = { ...fundingPlan, selected: id };
+        emit();
+        return snapshot().fundingPlan;
+      }
+      const { faceCents, paymentUsdcAtomic, availableUsdcAtomic } = fundingPlan;
+      const order = fundingReview({ ...orderTerms(faceCents, paymentUsdcAtomic), openingUsdcAtomic: availableUsdcAtomic }, id);
+      commit([order, ...orders], nextId + 1);
+      return safeOrder(order);
+    }),
+    recheckFunding: action(() => {
+      if (!fundingPlan) throw new Error('Check the card wallet’s USDC balance first.');
+      const { faceCents, paymentUsdcAtomic, selected } = fundingPlan;
+      const balance = planCardFunding(paymentUsdcAtomic, usdcBalance());
+      if (selected !== 'receive-usdc' || balance.shortfallUsdcAtomic === '0') {
+        return reviewFundingOptions(faceCents, paymentUsdcAtomic, balance);
+      }
+      // An example deposit becomes visible on the balance check. Persist it with the
+      // order so an interrupted payment or an edited amount cannot count it twice.
+      return reviewPayment(faceCents, paymentUsdcAtomic, paymentUsdcAtomic, balance.shortfallUsdcAtomic);
+    }),
+    clearFundingPlan: action(() => {
+      fundingPlan = null;
+      emit();
+    }),
+    begin: action((id) => {
+      const order = find(id);
+      if (order.fundingSource) return beginReviewedFunding(order);
+      return update(order, { type: 'beginFunding', approval: order, now: now(), availableUsdcAtomic: usdcBalance() });
+    }),
+    checkStatus: action((id) => {
+      let order = find(id);
+      if (order.state === 'dispatching') {
+        return update(order, { type: 'uncertain', dispatchId: order.dispatchId });
+      }
+      if (order.state === 'sourcePending') {
+        if (scenario === 'funding-pending') return safeOrder(order);
+        if (order.fundingSource) return confirmReviewedFunding(order);
+        const delivered = order.minimumOutUsdcAtomic ?? order.paymentUsdcAtomic;
+        const extra = scenario === 'partial-usdc' ? 50_000n : 0n;
+        order = update(order, { type: 'fundingConfirmed', fundingRef: `confirmed:${id}`,
+          amountUsdcAtomic: String(BigInt(delivered) + extra) });
+      }
+      if (order.state === 'funded') return preparePayment(order);
+      if (order.state === 'paymentReview' && now() >= order.challenge.validUntil) {
+        return preparePayment(order, 'refreshPayment');
+      }
+      if (order.state === 'uncertain' && scenario === 'credit') {
+        return update(order, { type: 'credited', ...settlement(order),
+          creditedUsdcAtomic: order.paymentUsdcAtomic, creditRef: `credit:${id}` });
+      }
+      if (order.state === 'uncertain' && interruptedPayment) {
+        // A verified synthetic issuer receipt arrives after the interrupted response.
+        return update(order, { type: 'settled', ...settlement(order) });
+      }
+      if (order.state !== 'issuing' || scenario === 'pending') return safeOrder(order);
+      const issuedAt = now();
+      return update(order, { type: 'cardReady', settlementRef: order.settlementRef,
+        issuedAt,
+        card: { id: `card:${id}`, lastFour: '4242', balanceCents: order.faceCents,
+          expiry: displayExpiry(sixMonthsAfter(issuedAt)) } });
+    }),
+    approvePayment: action((id) => {
+      const order = find(id);
+      // Persist claiming the attempt before the synthetic provider result. If the second
+      // write fails, reload resolves the unfinished attempt to uncertain, never unpaid.
+      const dispatch = update(order, { type: 'dispatch', approval: order.challenge,
+        dispatchId: `payment:${id}`, now: now(), availableUsdcAtomic: usdcBalance() });
+      if (interruptedPayment) return dispatch;
+      if (scenario === 'uncertain' || scenario === 'credit') {
+        return update(dispatch, { type: 'uncertain', dispatchId: dispatch.dispatchId });
+      }
+      return update(dispatch, { type: 'settled', ...settlement(dispatch) });
+    }),
+    cancel: action((id) => {
+      const order = find(id);
+      if (order.fundingSource && order.state === 'review') return replace(order, { ...order, state: 'cancelled' });
+      return update(order, { type: 'cancel' });
+    }),
+    reveal: action((id) => {
+      const order = paid().find(({ card }) => card.id === id);
+      if (!order || scenario === 'reveal-denied') throw new Error('Card details could not be verified for this wallet.');
+      if (issuedSnapshot(order, now()).status !== 'ready') throw new Error('This card is no longer available for payments.');
+      return { number: '4242 4242 4242 4242', cvv: '000', expiry: order.card.expiry };
+    }),
+  };
+}
