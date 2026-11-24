@@ -105,3 +105,25 @@
   .ws-main:has(.ws-overview) { padding-bottom:16px; }
   .ws-overview-right { gap:12px; }
 }
+
+/* Match work surfaces to the shared control and panel rhythm. */
+.workspace-surface .ws-panel { border-radius:var(--r); }
+.workspace-surface .ws-btn { border-radius:var(--r-control); }
+.workspace-surface .ws-main:has(.biz-workspace,.ent-workspace) :is(.ws-btn,.ws-plan-control .ws-input) {
+  min-height:var(--control-height);
+}
+.ws-wallet { border-block-start:0; }
+.ws-nav a { position:relative; border-radius:var(--r-control); }
+.workspace-surface .ws-nav [aria-current=page]>.interface-symbol .interface-glyph-plane { display:block; }
+.ws-nav a[aria-current]::before {
+  content:"";
+  position:absolute;
+  inset-block:25%;
+  inset-inline-start:4px;
+  width:2px;
+  border-radius:2px;
+  background:currentColor;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .ws-nav a { transition:var(--transition-surface); }
+}

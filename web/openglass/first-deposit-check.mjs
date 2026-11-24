@@ -114,10 +114,20 @@ async function verifyPortfolioHistory(page, width) {
       "portfolio-v1\nmainnet-confidential\n" + gid, JSON.stringify({ version: 1, observations })));
     f.draw();
   });
-  await page.getByRole("slider", { name: "Explore portfolio history" }).waitFor();
+  const slider = page.getByRole("slider", { name: "Explore portfolio history" });
+  await slider.waitFor();
   assert.equal(await page.locator(".portfolio-chart-value").innerText(), "$2,450.00");
   assert.match(await page.locator(".portfolio-chart-line").getAttribute("d"), /[CL]/,
     "recorded observations draw a real continuous chart");
+  await slider.press("Home");
+  const observation = await slider.getAttribute("aria-valuetext");
+  assert.equal(await slider.getAttribute("aria-valuenow"), "0");
+  assert.equal(observation, await page.locator(".portfolio-chart-value").innerText()
+    + ", " + await page.locator(".portfolio-chart-date").innerText());
+  const coordinates = await slider.locator(".portfolio-chart-marker-halo, .portfolio-chart-marker")
+    .evaluateAll(dots => dots.map(dot => [dot.getAttribute("cx"), dot.getAttribute("cy")]));
+  assert.deepEqual(coordinates[0], coordinates[1], "the halo and exact data marker select the same sample");
+  await slider.press("Escape");
   await capture(page, "portfolio-chart-" + width);
 }
 
@@ -285,6 +295,9 @@ try {
       await setup(context,page,theme);
       await home(page).waitFor();
       await home(page).locator(".portfolio-chart").waitFor();
+      await home(page).locator(".portfolio-funding-note").waitFor({ state: "visible" });
+      assert.equal(await home(page).locator(".portfolio-chart-value").innerText(), "$0.00");
+      assert.equal(await home(page).getByRole("slider", { name: "Explore portfolio history" }).count(), 0);
       assert.equal(await page.getByText("Your wallet is open", { exact: true }).count(), 0);
       assert.equal(await page.getByRole("heading", { name: "Wallet balances", exact: true }).count(), 0);
       for (const id of ["sol", "usdc"]) {

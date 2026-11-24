@@ -55,7 +55,7 @@ import {
 import { icon, sculptedIcon } from "./app-icons.js";
 import { heliusSwapCredit } from "./app-swap-branding.js";
 import { localDevicesWarning } from "./app-local-devices.js";
-import { beginGuided, dismissFirstDeposit, guidedEnabled, guidedRecord, guidedState } from "./app-guided-setup.js";
+import { beginGuided, dismissFirstDeposit, guidedEnabled, guidedRecord, guidedState, resumeGuided } from "./app-guided-setup.js";
 import { descriptionOf, setWalletDescription } from "./wallet-description.js";
 import { securityExplanation } from "./app-tutorial.js";
 import {
@@ -64,6 +64,7 @@ import {
 import { securityDashboard } from "./app-security-dashboard.js";
 import { SharedControlVisual } from "./app-approval-visualization.js";
 import { walletMark } from "./app-wallet-art.js";
+import { walletSwitcher } from "./app-wallet-switcher.js";
 import { walletHeadingMarble } from "./app-wallet-marble.js";
 import { portfolioOverview } from "./app-portfolio.js";
 import { formatUsdcUnits } from "./shielded-assets.js";
@@ -267,15 +268,30 @@ function groupHead(g, ready, why, persistent = false) {
   const rosterKnown = !compact && deviceRosterKnown();
   const seated = rosterKnown ? seatIds().filter((i) => state.seats[i]).length : null;
   const rosterStatus = state.seatReadIssue?.status;
+  const destinations = state.groups.filter((wallet) => !wallet.unreadable);
+  if (!destinations.some((wallet) => wallet.id === g.id)) destinations.unshift(g);
+  const select = (gid) => {
+    if (lockedVault || (state.gid && g.id !== state.gid)
+      || !state.groups.some((wallet) => wallet.id === gid && !wallet.unreadable)) return;
+    if (guidedEnabled(gid)) {
+      try { resumeGuided(gid); } catch (error) { showBanner("bad", error.message); }
+    }
+    ui.tab = "overview";
+    focusAfter("wallet-entry-title", true);
+    openGroup(gid);
+  };
   return el("header", { class: "page-head wallet-topbar"
     + (overview ? " dashboard-wallet-header" : "")
     + (persistent ? " wallet-context-header" : approvals ? " approvals-topbar" : overview ? " overview-topbar"
       : recovery ? " security-topbar" : ""),
-    ...(persistent ? { "data-wallet-context": g.id, "aria-label": "Selected wallet" } : {}) },
+    ...(persistent ? { "data-wallet-context": g.id, "aria-label": "Selected wallet",
+      "data-wallet-options": JSON.stringify(destinations.map((wallet) => wallet.id)) } : {}) },
     el("div", { class: "ph-left wallet-identity" },
       walletHeadingMarble(g),
       el("div", { class: "wallet-name-block" },
-        el("div", { class: "wallet-name-line" }, el("h1", { "data-key": "wallet-entry-title", tabindex: "-1" }, g.name),
+        el("div", { class: "wallet-name-line" }, (persistent || overview) && destinations.length > 1
+          ? walletSwitcher(destinations, g, select, { compact: true })
+          : el("h1", { "data-key": "wallet-entry-title", tabindex: "-1" }, g.name),
           persistent || overview ? localDevicesWarning(g, { compact: true }) : null),
         descriptionOf(g.id).text
           ? el("p", { class: "small wallet-description" }, descriptionOf(g.id).text) : null)),
@@ -457,11 +473,11 @@ function balanceOverview(c = curChain()) {
   const receive = el("button", { class: funded ? "btn" : "btn primary", type: "button",
     disabled: first ? !deposit.networks.length : null,
     "aria-describedby": first ? "first-deposit-action-context" : null,
-    "data-key": "overview-receive", "data-first-deposit-entry": first ? "" : null,
+    "data-key": "overview-receive", "data-button-featured": !funded, "data-first-deposit-entry": first ? "" : null,
     onclick: first ? openFirstReceive : () => { ui.receiveQr = null; ui.receive = true; render(); } },
     icon("receive"), el("span", {}, first ? "Receive your first deposit" : "Receive"));
   const send = el("button", { class: funded ? "btn primary" : "btn", type: "button",
-    "data-key": "overview-send", onclick: () => { openSendPage(); render(); } }, icon("send"), "Send");
+    "data-key": "overview-send", "data-button-featured": funded, onclick: () => { openSendPage(); render(); } }, icon("send"), "Send");
   return el("section", { class: "overview-hero" + (portfolio ? " overview-portfolio" : ""),
     "data-first-deposit-state": deposit?.status.phase ?? null, "aria-label": "Wallet balance and actions" },
     portfolio ? portfolioOverview() : el("div", { class: "portfolio-summary" },
@@ -1209,8 +1225,11 @@ function approvalRequest(ss, bucket, flying) {
       el("span", { class: "approval-request-status" }, flying.has(ss) ? "Waiting for a block"
         : bucket === "review" ? "Awaiting your approval" : [bucket === "waiting" ? "Waiting · " : "",
           statusChip(ss, approvalsDone(ss) === true)]),
-      el("span", { class: "approval-request-action" }, "Review transaction", el("span", { "aria-hidden": "true" }, icon("external")))),
-    el("span", { class: "approval-request-disclosure" }, "Proposed amount · verify recipient and total cost in review"));
+      el("span", { class: "approval-request-action" }, bucket === "review" ? "Review payment"
+        : bucket === "attention" ? "View details" : "View progress",
+        el("span", { "aria-hidden": "true" }, icon("chevronRight")))),
+    el("span", { class: "approval-request-disclosure" }, bucket === "review"
+      ? "Proposed amount · verify recipient and total cost in review" : "Proposed amount"));
 }
 
 // Approvals that hold Send although the list has no record of their payment: the Overview counts

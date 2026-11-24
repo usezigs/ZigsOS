@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { cancelFrame, frame, springValue } from "motion";
 import { BUTTON_HOVER_SPRINGS } from "../interface-motion.js";
 
-const CONTROLS = 'button, [role="button"], summary, a.btn, a.hw-reference-link, a.swap-secondary, [data-button-surface]';
+const FEATURED = '[data-button-featured]';
 const BLOCKED = ':disabled, [aria-disabled="true"], [aria-busy="true"], [data-button-surface]:has(> input:disabled)';
 const { position: POSITION, presence: PRESENCE } = BUTTON_HOVER_SPRINGS;
 const VARIABLES = ["--button-hover-x", "--button-hover-y", "--button-hover-opacity",
@@ -22,11 +22,11 @@ export function installButtonHover(scope) {
   let current = null, destroyed = false;
   const enabled = () => !destroyed && !doc.hidden && fine.matches
     && !restricted.some(media => media.matches) && !win.navigator.connection?.saveData;
-  const eligible = node => node.isConnected && within(node) && !node.matches(BLOCKED)
+  const eligible = node => node.isConnected && within(node) && node.matches(FEATURED) && !node.matches(BLOCKED)
     && !node.closest('[inert], [hidden], [data-button-hover="off"]');
   const within = node => scope === doc || scope.contains(node);
   const find = event => {
-    const node = event.target instanceof win.Element ? event.target.closest(CONTROLS) : null;
+    const node = event.target instanceof win.Element ? event.target.closest(FEATURED) : null;
     return node && within(node) && eligible(node) ? node : null;
   };
   const mutations = new win.MutationObserver(() => {
@@ -93,7 +93,7 @@ export function installButtonHover(scope) {
     if (positioned) node.classList.add("button-hover-positioned");
     node.append(light); presence.set(1); schedule();
     mutations.observe(doc.body, { childList: true, subtree: true, attributes: true,
-      attributeFilter: ["disabled", "aria-disabled", "aria-busy", "inert", "hidden", "data-button-hover"] });
+      attributeFilter: ["disabled", "aria-disabled", "aria-busy", "inert", "hidden", "data-button-hover", "data-button-featured"] });
     return controller;
   }
 

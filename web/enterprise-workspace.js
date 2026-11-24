@@ -6,6 +6,24 @@ import { interfaceIcon } from "./sidebar-icons.js";
 const money = (amount, currency = "USD") => new Intl.NumberFormat("en-US", { style: "currency", currency }).format(amount);
 const field = (name, label, options = {}) => ({ name, label, ...options });
 const amountField = (name, label, value) => field(name, label, { type: "number", min: ".01", max: "10000000", step: ".01", value });
+
+function trackCardTilt(event) {
+  if (event.pointerType !== "mouse" || document.hidden ||
+      !matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) and (forced-colors: none)").matches) return;
+
+  const scene = event.currentTarget;
+  const bounds = scene.getBoundingClientRect();
+  const centered = (point, edge, size) => Math.max(-1, Math.min(1, (point - edge) / size * 2 - 1));
+  scene.style.setProperty("--ent-card-tilt-x", -3 * centered(event.clientY, bounds.top, bounds.height) + "deg");
+  scene.style.setProperty("--ent-card-tilt-y", 3 * centered(event.clientX, bounds.left, bounds.width) + "deg");
+  scene.dataset.tracking = "";
+}
+
+function resetCardTilt({ currentTarget: scene }) {
+  delete scene.dataset.tracking;
+  scene.style.removeProperty("--ent-card-tilt-x");
+  scene.style.removeProperty("--ent-card-tilt-y");
+}
 export function createEnterpriseWorkspace(api) {
   const { node: h, button, link, badge, recordSummary, records, ledger, render, announce, showDetail, closeDetail, panelContent, openEditor } = api;
   const cardInfo = new WeakMap(), bankPayoutTerms = new WeakMap();
@@ -40,7 +58,7 @@ export function createEnterpriseWorkspace(api) {
     h("div", { class: "ws-panel-head" }, h("div", {}, h("h2", {}, title), subtitle ? h("p", {}, subtitle) : null), action), children);
   const rows = entries => h("dl", { class: "ent-facts" }, entries.map(([label, value]) => h("div", {}, h("dt", {}, label), h("dd", {}, value))));
   const intro = (provider, detail, icon) => h("div", { class: "ent-provider" }, sculptedIcon(icon),
-    h("div", {}, h("strong", {}, provider), h("p", {}, detail)), h("span", { class: "ent-environment" }, "Integration preview"));
+    h("div", {}, h("strong", {}, provider), h("p", {}, detail)), h("span", { class: "ent-environment" }, "Integration example"));
   const localSaved = text => { render(); announce(text + " Saved only in this example workspace."); };
   function table(headers, values, review) {
     return h("div", { class: "ws-table-scroll", tabindex: "0", "aria-label": "Scrollable records" }, h("table", { class: "ws-table ent-table" },
@@ -52,7 +70,13 @@ export function createEnterpriseWorkspace(api) {
   function cardVisual(row, compact = false) {
     const card = meta(row), frozen = row.at(-1) === "Frozen";
     const description = `Example ${card.purpose} ${card.type.toLowerCase()} card ending ${card.end}${frozen ? ", frozen" : ""}. Cannot be used to pay.`;
-    return h("div", { class: "ent-card-scene" + (compact ? " compact" : ""), role: "img", "aria-label": description },
+    const tilt = compact ? {} : {
+      "data-card-tilt": "",
+      onpointermove: trackCardTilt,
+      onpointerleave: resetCardTilt,
+      onpointercancel: resetCardTilt,
+    };
+    return h("div", { class: "ent-card-scene" + (compact ? " compact" : ""), role: "img", "aria-label": description, ...tilt },
       h("div", { class: "ent-card-edge" }), h("div", { class: "ent-payment-card" + (card.purpose === "Travel" ? " silver" : "") + (frozen ? " frozen" : "") },
         h("div", { class: "ent-card-top" }, h("span", { class: "ent-card-brand" }, "Zigs"), h("span", { class: "ent-card-example" }, "Example card")),
         h("div", { class: "ent-card-chip", "aria-hidden": "true" }, h("span"), h("span"), h("span")),

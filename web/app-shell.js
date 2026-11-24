@@ -705,7 +705,8 @@ function welcome(off, restoreLink) {
   const learn = el("button", { "data-glass": "button", class: "btn ghost home-learn", id: "home-how", "data-key": "home-how",
     type: "button", "aria-haspopup": "dialog", onclick: openHowZigsWorks }, "How Zigs works");
   const create = el("button", {
-    class: "btn" + (wallets ? "" : " primary") + " lg", type: "button", ...off.attrs,
+    class: "btn" + (wallets ? "" : " primary") + " lg", type: "button",
+    "data-button-featured": !wallets, ...off.attrs,
     onclick: () => { openCreate(); render(); },
   }, wallets ? "Create another" : "Create wallet",
   icon("forward"));

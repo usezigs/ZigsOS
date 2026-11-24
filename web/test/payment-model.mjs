@@ -66,8 +66,7 @@ assert.equal(title({ rejected: true, mine: true }), "Payment needs attention",
 assert.equal(title({ landed: true, ended: true, error: true }), "Transaction in a block",
   "a block wins");
 assert.equal(title({ mine: "yes" }), "Waiting for approvals", "only true counts");
-assert.ok(stageHeadline({ mine: true }).detail.endsWith("After enough approvals, the devices "
-  + "sign it, a device builds the proof, and any device can send it."));
+assert.match(stageHeadline({ mine: true }).detail, /recipient, amount, network and fee before approving/);
 assert.equal(title({ held: true, error: true }), "Stopped, but it may still go on chain",
   "an approval here still holds Send");
 assert.equal(title({ check: true, error: true }), "Check the payment");
@@ -136,6 +135,16 @@ assert.doesNotMatch(paymentNextStep("signing"), /combined|finished/,
   "missing participant facts do not imply progress");
 assert.match(paymentNextStep("waiting", { remaining: 1, received: 1, required: 2 }),
   /1 of 2 approvals received.*another signing device.*choose Approvals/);
+assert.match(paymentNextStep("waiting", { remaining: 1, received: 1, required: 2, waitingDevice: "device 2 (Phone)" }),
+  /1 of 2 approvals received.*When device 2 \(Phone\) is available.*choose Approvals/);
+assert.doesNotMatch(paymentNextStep("mine", { remaining: 1, received: 1, required: 2, waitingDevice: "device 2 (Phone)" }),
+  /another signing device|When device 2/);
+assert.match(paymentNextStep("mine", { remaining: 1, received: 1, required: 2 }),
+  /Your approval would meet the threshold/);
+assert.match(paymentNextStep("waiting", { remaining: 1, received: 1, required: 2, localApproval: "saved" }),
+  /saved in this browser.*wallet records to update/);
+assert.match(paymentNextStep("waiting", { remaining: 1, received: 1, required: 2, localApproval: "unavailable" }),
+  /Check its signing access in Security/);
 assert.doesNotMatch(paymentNextStep("waiting", { remaining: null }), /approvals received/);
 assert.match(paymentNextStep("signed", { finishAction: "proof" }), /Build proof.*does not send/);
 for (const stage of ["signed", "proved"]) {

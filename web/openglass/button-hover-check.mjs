@@ -36,7 +36,8 @@ try {
   await settleOverview(page);
   check(await page.locator(".button-hover-light").count() === 0, "Idle buttons allocate no cursor layers");
   // Exercise the actual dashboard button without activating the wallet operation.
-  const button = page.getByRole("button", { name: "New wallet", exact: true });
+  const button = page.locator(".overview-actions [data-button-featured]");
+  check(await button.count() === 1, "Overview has one featured action");
   const before = await hover(button, .2, .3); await ticks(24);
   const start = await button.evaluate(node => ({
     x: Number.parseFloat(node.style.getPropertyValue("--button-hover-x")),
@@ -101,13 +102,13 @@ try {
   await page.evaluate(async () => {
     const { el } = await import("/app-dom.js");
     globalThis.__hoverClicks = 0;
-    const native = el("button", { class: "btn primary", id: "native-hover-check", type: "button",
+    const native = el("button", { class: "btn primary", id: "native-hover-check", type: "button", "data-button-featured": "",
       onclick: () => globalThis.__hoverClicks++ }, "Native action");
     document.getElementById("app").append(native); globalThis.zigsGlass.flush();
   });
   const native = page.locator("#native-hover-check");
   await hover(native); await ticks(16);
-  check(await native.locator(":scope > .button-hover-light").count() === 1, "New native buttons adopt the same hook automatically");
+  check(await native.locator(":scope > .button-hover-light").count() === 1, "Marked native controls use the same hook");
   const nativeBefore = await native.boundingBox();
   await page.mouse.down();
   await ticks(8);
@@ -170,8 +171,10 @@ try {
     globalThis.zigsGlass.flush();
   });
   await page.getByRole("button", { name: "Choose asset to pay", exact: true }).click();
-  await hover(page.locator("body > dialog .swap-asset-choice").first());
-  check(await page.locator("body > dialog .button-hover-light").count() === 1, "Native top-layer dialogs receive the same interaction");
+  await page.locator("body > dialog .swap-asset-choice").first().hover();
+  await ticks(8);
+  check(await page.locator("body > dialog .button-hover-light").count() === 0,
+    "Ordinary asset choices in the top layer do not allocate a light");
   await page.keyboard.press("Escape");
   check(await page.locator(".button-hover-light").count() === 0, "Dialog keyboard dismissal leaves no cursor layers behind");
 
@@ -182,9 +185,13 @@ try {
     globalThis.zigsGlass.flush();
   });
   const route = page.locator('.swap-execution-option[data-mode="basic"]');
-  const routeBefore = await hover(route); await ticks(16);
+  const routeBefore = await route.boundingBox();
+  await route.hover();
+  await ticks(16);
+  check(await route.locator(".button-hover-light").count() === 0,
+    "Ordinary routing cards do not allocate a light");
   check(await route.evaluate(node => node.tagName === "LABEL" && node.querySelector('input[type="radio"]') !== null),
-    "Routing cards retain native radio semantics while adopting cursor light");
+    "Routing cards retain native radio semantics");
   check(!await route.locator("input").isChecked(), "Hover does not change the selected routing mode");
   const routeAfter = await route.boundingBox();
   check(Math.hypot(routeAfter.x - routeBefore.x, routeAfter.y - routeBefore.y) < .01

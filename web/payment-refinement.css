@@ -99,6 +99,9 @@
   border-color:var(--pay-line);
 }
 .approval-review .review-heading { gap:8px; }
+.approval-review .drawer-head .review-heading { min-width:0; }
+.approval-review .drawer-head .review-context { padding:0; }
+.approval-review .drawer-head .wallet-context-label { min-width:0; }
 .approval-review .drawer-body { padding:24px; gap:24px; }
 .approval-review .review-warnings:empty { display:none; }
 .approval-review .transaction-receipt {

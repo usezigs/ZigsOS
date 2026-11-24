@@ -1,54 +1,96 @@
-// Supporting overview details open in the top layer, keeping the financial overview in place.
-// Native popovers provide outside-click/Escape dismissal without trapping keyboard focus.
+// Top-layer utilities stay anchored while the financial content behind them holds still.
 /** @param {HTMLElement} trigger @param {HTMLElement} panel */
-export function positionOverviewPopover(trigger, panel) {
+export function positionOverviewPopover(trigger, panel, {
+  align = "end", maxHeight = 340, gap = 8, close = true,
+} = {}) {
+  const win = panel.ownerDocument.defaultView;
   panel.setAttribute("popover", "auto");
+  panel.classList.add("utility-popover");
+  if (close) {
+    const dismiss = panel.ownerDocument.createElement("button");
+    dismiss.type = "button";
+    dismiss.className = "utility-popover-close";
+    dismiss.textContent = "Close";
+    const hide = () => {
+      panel.hidePopover();
+      trigger.focus({ preventScroll: true });
+    };
+    dismiss.addEventListener("click", hide);
+    panel.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      hide();
+    });
+    panel.append(dismiss);
+  }
   let observer = null;
+  const viewport = win.visualViewport;
   const stop = () => {
-    window.removeEventListener('resize', place);
-    window.visualViewport?.removeEventListener('resize', place);
-    observer?.disconnect(); observer = null;
+    win.removeEventListener("resize", place);
+    win.removeEventListener("scroll", place, true);
+    viewport?.removeEventListener("resize", place);
+    viewport?.removeEventListener("scroll", place);
+    observer?.disconnect();
+    observer = null;
   };
   const place = () => {
     if (!trigger.isConnected || !panel.isConnected) { stop(); return; }
     const box = trigger.getBoundingClientRect();
-    const width = Math.min(340, window.innerWidth - 32);
-    panel.style.width = width + "px";
-    panel.style.left = Math.max(16, Math.min(box.right - width,
-      window.innerWidth - width - 16)) + "px";
-    panel.style.top = Math.max(16, Math.min(box.bottom + 8, window.innerHeight - 340)) + "px";
+    const margin = 12;
+    const viewportLeft = viewport?.offsetLeft ?? 0;
+    const viewportTop = viewport?.offsetTop ?? 0;
+    const width = viewport?.width ?? win.innerWidth;
+    const height = viewport?.height ?? win.innerHeight;
+    const panelWidth = Math.min(340, width - 2 * margin);
+    const right = viewportLeft + width - margin, bottom = viewportTop + height - margin;
+    const above = box.top - viewportTop - margin - gap, below = bottom - box.bottom - gap;
+    const flip = below < Math.min(panel.scrollHeight || 260, maxHeight) && above > below;
+    const left = Math.max(viewportLeft + margin,
+      Math.min(align === "start" ? box.left : box.right - panelWidth, right - panelWidth));
+    panel.style.width = panelWidth + "px";
+    panel.style.maxHeight = Math.max(0, Math.min(maxHeight, flip ? above : below)) + "px";
+    panel.style.left = left + "px";
+    panel.style.top = flip ? "auto" : box.bottom + gap + "px";
+    panel.style.bottom = flip ? win.innerHeight - box.top + gap + "px" : "auto";
+    panel.dataset.placement = flip ? "above" : "below";
   };
   panel.addEventListener("beforetoggle", (event) => {
     stop();
     if (event.newState !== "open") return;
     place();
-    window.addEventListener('resize', place);
-    window.visualViewport?.addEventListener('resize', place);
-    // A detached trigger reports a zero size; release listeners if a redraw removes the menu.
-    observer = new ResizeObserver(place);
+    win.requestAnimationFrame(() => { if (panel.matches(":popover-open")) place(); });
+    win.addEventListener("resize", place);
+    win.addEventListener("scroll", place, true);
+    viewport?.addEventListener("resize", place);
+    viewport?.addEventListener("scroll", place);
+    // A detached trigger releases the listeners after a redraw.
+    observer = new win.ResizeObserver(place);
     observer.observe(trigger);
   });
 }
 
-/** Preserve native overview disclosures while moving expanded content out of document flow.
- * @param {ParentNode} root */
+/** Use a native disclosure button to control an anchored utility surface. */
+export function presentUtilityDetails(details, panel) {
+  const summary = details.querySelector("summary");
+  if (!summary || !panel || details.dataset.overviewPopover) return;
+  details.dataset.overviewPopover = "1";
+  panel.classList.add("overview-detail-popover");
+  positionOverviewPopover(summary, panel);
+  details.addEventListener("toggle", () => {
+    if (!panel.isConnected) return;
+    if (details.open) panel.showPopover({ source: summary }); else panel.hidePopover();
+  });
+  panel.addEventListener("beforetoggle", (event) => {
+    if (event.newState === "closed") details.open = false;
+  });
+  if (details.open) panel.showPopover({ source: summary });
+}
+
+/** @param {ParentNode} root */
 export function presentOverviewDetails(root) {
   for (const details of root.querySelectorAll(".asset-note, .overview-action-picker, "
     + ".overview-page:has(.overview-portfolio) .workflow-details")) {
-    if (!(details instanceof HTMLDetailsElement) || details.dataset.overviewPopover) continue;
-    const summary = details.querySelector("summary");
-    const panel = details.querySelector(".asset-note-body, .shared-control, .asset-choices");
-    if (!(summary instanceof HTMLElement) || !(panel instanceof HTMLElement)) continue;
-    details.dataset.overviewPopover = "1";
-    panel.classList.add("overview-detail-popover");
-    positionOverviewPopover(summary, panel);
-    details.addEventListener("toggle", () => {
-      if (!panel.isConnected) return;
-      if (details.open) panel.showPopover(); else panel.hidePopover();
-    });
-    panel.addEventListener("beforetoggle", (event) => {
-      if (event.newState === "closed") details.open = false;
-    });
-    if (details.open) panel.showPopover();
+    presentUtilityDetails(details, details.querySelector(".asset-note-body, .shared-control, .asset-choices"));
   }
 }

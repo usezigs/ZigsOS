@@ -1,0 +1,252 @@
+// Two isolated browser stores with native proposal and approval UI. The relay,
+// commitment generator and later chain observations are synthetic.
+import assert from "node:assert/strict";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { browserName, browserOutput, launchTestBrowser } from "../../solspike/harness/browser-test.mjs";
+import { overviewFixture, settleOverview } from "../../solspike/harness/overview-redesign-fixture.mjs";
+
+process.chdir(fileURLToPath(new URL("../../", import.meta.url)));
+const browser = await launchTestBrowser();
+const output = browserOutput("approval-handoff");
+const transactionId = "a1".repeat(32), proposalId = "c1".repeat(10);
+const recipient = "utest1" + "r".repeat(180), amount = 25_000_000, fee = 10_000;
+const errors = [];
+
+async function mount(context, seat, mode, store) {
+  const page = await context.newPage();
+  page.setDefaultTimeout(7000);
+  page.on("pageerror", error => errors.push(error.name));
+  await page.exposeFunction("handoffWrite", (path, record) => {
+    const match = path.match(/^groups\/[a-f0-9]{20}\/sessions\/([a-f0-9]{20})(?:\/commits\/(\d+))?$/);
+    assert.ok(match && match[1] === proposalId, "Only the synthetic proposal or its approval may be written");
+    if (match[2]) {
+      assert.equal(Number(match[2]), seat, "A synthetic browser writes only its own approval");
+      assert.ok(store.session && !store.commits[seat]);
+      store.commits[seat] = record;
+    } else {
+      assert.equal(seat, 1);
+      assert.equal(store.session, null);
+      store.session = { ...record, id: proposalId, by: 1 };
+    }
+  });
+  await page.exposeFunction("handoffRead", () => store.session);
+  await overviewFixture(context, page, { messaging: true });
+  await page.evaluate(async ({ seat, mode, transactionId, proposalId, recipient, amount, fee }) => {
+    const { state, ui } = await import("/app-state.js");
+    const { signPins } = await import("/app-filter.js");
+    const { setDb, setMe } = await import("/app-groups.js");
+    const { setGkeys, setSecrets, setIdb } = await import("/app-keystore.js");
+    const { setZ } = await import("/app-engine.js");
+    const { curChain } = await import("/app-chain.js");
+    const { openSendPage } = await import("/app-send.js");
+    const { draw } = await import("/app-loop.js");
+    const gid = state.gid, chain = curChain();
+    Object.assign(state.g, { version: 1, n: 2, t: 2, name: mode === "business" ? "Example operating wallet" : "Example joint wallet" });
+    delete signPins["version:" + gid];
+    state.seats = { 1: { name: "Laptop", uid: "synthetic-seat-1" }, 2: { name: "Phone", uid: "synthetic-seat-2" } };
+    state.wallet.orchard_fvk = "synthetic-viewing-context";
+    const secrets = { [gid + ":" + seat]: { uid: state.seats[seat].uid, keyPackage: {},
+      checkedWallet: JSON.stringify(state.wallet) } };
+    const keys = { [gid]: "synthetic-wallet-context" };
+    localStorage.setItem("zf-secrets", JSON.stringify(secrets));
+    localStorage.setItem("zf-keys", JSON.stringify(keys));
+    setSecrets(secrets); setGkeys(keys); setMe(state.seats[seat].uid);
+    setIdb(async () => undefined);
+    const proposal = { amount, fee, change: 0, pczt: "synthetic-reviewed-proposal" };
+    const initialHeight = 4528665, expiry = initialHeight + 40;
+    Object.assign(chain.bal, { spendable: 100_000_000, max_send: 99_990_000 });
+    chain.balAt = Date.now();
+    chain.cw.createSpend = async () => JSON.stringify(proposal);
+    chain.cw.sessionState = () => JSON.stringify({
+      state: chain.sent.has(transactionId) ? "done" : chain.bal.height >= expiry ? "expired" : "unknown",
+      txid: transactionId, why: "synthetic chain state",
+    });
+    setZ({
+      normalizeAddress: a => a, payeeAddress: a => a, secretSeal: () => "synthetic-cache",
+      latestHeight: async () => chain.bal.height,
+      signCommit: () => JSON.stringify({ nonces: {}, commitments: { synthetic: true } }),
+      inspect: () => JSON.stringify({ txid: transactionId, sighash: "synthetic-sighash",
+        fee, standard_fee: fee, expiry_height: expiry, tx_version: "v5",
+        lines: [{ kind: "spend", value: amount + fee },
+          { kind: "output", pool: "Orchard", who: recipient, value: amount, memo_status: "empty" }] }),
+      expiryState: (_net, _height, tip) => JSON.stringify({
+        expired: tip >= expiry, blocks_left: expiry - tip, seconds_left: (expiry - tip) * 75,
+      }),
+    });
+    const documentAt = path => ({
+      id: path.split("/").at(-1),
+      set: data => handoffWrite(path, data),
+      acquire: async () => ({ acquired: true }),
+      get: async () => {
+        const record = await handoffRead();
+        return { exists: !!record, data: () => record };
+      },
+    });
+    setDb({ doc: documentAt, collection: path => ({
+      doc: (id = proposalId) => documentAt(path + "/" + id),
+      onSnapshot: () => () => {},
+    }) });
+    globalThis.showHandoff = ({ session, commits, phase }) => {
+      state.sessions = session ? [session] : [];
+      state.commits = commits;
+      state.commitsLoaded = phase !== "unread";
+      state.shares = phase === "signing" ? { 1: {} } : {};
+      chain.bal = { ...chain.bal, height: phase === "expired" ? expiry + 1 : initialHeight };
+      chain.balAt = phase === "old-estimate" ? Date.now() - 3_601_000 : Date.now();
+      chain.sent = new Set(phase === "confirmed" ? [transactionId] : []);
+      draw();
+    };
+    if (seat === 1 && mode === "individual") {
+      openSendPage();
+      ui.pay = [{ k: 0, to: recipient, amt: "0.25", memo: "" }];
+      ui.sendReview = { prep: { gid, payees: [{ to: recipient, amount }], t: proposal, at: Date.now() },
+        own: true, note: "Example invoice" };
+    } else if (seat === 1) {
+      document.documentElement.dataset.walletPlans = "1";
+      const { planState } = await import("/app-plan-state.js");
+      const { WALLET_PERMISSIONS } = await import("/wallet-plan-model.js");
+      const { BusinessClient } = await import("/business-client.js");
+      const businessId = "d1".repeat(16), plan = { kind: "business", businessId };
+      const snapshot = {
+        business: { id: businessId, label: "Example business", walletCount: 1,
+          subscription: { status: "active", periodEnd: Date.now() + 86400000 } },
+        member: { id: "d2".repeat(16), businessId, label: "Example operator", role: "admin",
+          status: "accepted", wallets: { [gid]: WALLET_PERMISSIONS.admin } },
+        wallets: [{ id: gid, label: state.g.name, plan }],
+      };
+      Object.assign(planState, { selectedBusiness: businessId, businessWalletId: gid });
+      planState.snapshots[businessId] = snapshot;
+      planState.walletPlans[gid] = plan;
+      const payout = { id: "example-batch", walletId: gid, kind: "payout", label: "Example supplier run",
+        status: "approval-pending", totals: { ZEC: String(amount) },
+        rows: [{ id: "example-item", intentId: "example-intent", label: "Example supplier",
+          asset: "ZEC", amountAtomic: String(amount), route: "zec-shielded", address: recipient,
+          status: "awaiting-wallet-proposal" }] };
+      BusinessClient.prototype.command = async (_id, command) => {
+        if (command.type === "business.snapshot") return snapshot;
+        if (command.type === "operations.snapshot") return { records: command.collection === "batches" ? [payout] : [], recipients: [] };
+        if (command.type === "wallet.permission") return {};
+        if (command.type === "batch.authorizeItem") {
+          if (command.walletId === gid && command.id === payout.id && command.itemId === payout.rows[0].id
+              && command.intentId === payout.rows[0].intentId) return { proposalId, row: payout.rows[0] };
+        }
+        throw new Error("Unexpected synthetic Business command");
+      };
+      ui.tab = "payouts";
+    } else ui.tab = "approvals";
+    document.documentElement.dataset.theme = seat === 1 ? "dark" : "light";
+    draw();
+  }, { seat, mode, transactionId, proposalId, recipient, amount, fee });
+  return page;
+}
+
+const drawer = page => page.getByRole("dialog", { name: "Payment details" });
+const stage = page => drawer(page).locator(".pay-status");
+const approval = page => drawer(page).getByRole("button", { name: "Approve payment", exact: true });
+async function capture(page, mode, name) {
+  await settleOverview(page);
+  await page.screenshot({ path: resolve(output, `${mode}-${name}.png`) });
+}
+async function navigate(page, tab) {
+  const menu = page.getByRole("button", { name: "Menu", exact: true });
+  if (await menu.isVisible()) await menu.click();
+  const control = page.locator("#tab-" + tab);
+  const group = control.locator("xpath=ancestor::details[1]");
+  if (await group.count() && await group.getAttribute("open") === null) await group.locator(":scope > summary").click();
+  await control.click();
+}
+
+async function handoff(mode) {
+  const store = { session: null, commits: {} };
+  const desktop = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+  const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: "reduce" });
+  try {
+    const sender = await mount(desktop, 1, mode, store);
+    const signer = await mount(mobile, 2, mode, store);
+    const publish = (page, phase = "", session = store.session, commits = store.commits) =>
+      page.evaluate(data => showHandoff(data), { session, commits, phase });
+    if (mode === "business") {
+      await sender.getByRole("button", { name: "Open details", exact: true }).click();
+      await sender.getByRole("button", { name: "Review in signing wallet", exact: true }).click();
+      await sender.getByRole("button", { name: "Review payment", exact: true }).click();
+    }
+    await sender.getByRole("button", { name: "Request approvals", exact: true }).click();
+    await sender.waitForFunction(async sid => (await import("/app-state.js")).state.sid === sid, proposalId);
+    assert.ok(store.session, "The normal request button writes one synthetic proposal");
+    assert.deepEqual(store.commits, {}, "Requesting an approval does not approve the payment");
+    await publish(sender);
+    await approval(sender).click();
+    await sender.getByText("Approval recorded for this device.", { exact: true }).waitFor();
+    assert.deepEqual(Object.keys(store.commits), ["1"]);
+    await publish(sender);
+    assert.match(await stage(sender).innerText(), /1 of 2 approvals received.*When device 2 \(Phone\) is available/s);
+    await capture(sender, mode, "waiting-for-phone");
+    await publish(sender, "unread");
+    assert.ok(await stage(sender).getByRole("heading", { name: "Approval count unavailable", exact: true }).isVisible());
+    assert.doesNotMatch(await stage(sender).innerText(), /When device 2/);
+    await publish(sender);
+
+    await publish(signer);
+    const row = signer.locator('[data-key="pay-' + proposalId + '"]');
+    await row.tap();
+    await publish(signer);
+    await signer.waitForFunction(() => document.activeElement?.dataset.key === "payment-review-title");
+    assert.match(await stage(signer).innerText(), /Your approval is needed.*Your approval would meet the threshold/s);
+    assert.match(await drawer(signer).locator("[data-review=context]").innerText(), /Example .*wallet.*Zcash Testnet/s);
+    assert.ok(await drawer(signer).getByRole("button", { name: "Copy recipient address", exact: true }).isVisible());
+    if (mode === "individual") {
+      await publish(signer, "old-estimate");
+      assert.ok(await drawer(signer).getByText(/Refresh Zcash in Approvals for an updated time estimate/).isVisible());
+      assert.doesNotMatch(await drawer(signer).innerText(), /less than a minute/);
+      await publish(signer);
+    }
+    await capture(signer, mode, "review-on-phone");
+    await approval(signer).tap();
+    await signer.getByText("Approval recorded for this device.", { exact: true }).waitFor();
+    assert.deepEqual(Object.keys(store.commits), ["1", "2"]);
+    await publish(sender);
+    assert.match(await stage(sender).innerText(), /Approval threshold reached.*Keep device 1 \(Laptop\) open/s);
+    assert.equal(await approval(sender).count(), 0);
+    const signing = { ...store.session, status: "signing", package: "synthetic-package", signers: [1, 2] };
+    await publish(sender, "signing", signing);
+    assert.match(await stage(sender).innerText(), /Waiting for device 2 \(Phone\) to sign/);
+    const signed = { ...signing, status: "signed", signed: "synthetic-signature" };
+    await publish(sender, "", signed);
+    assert.ok(await drawer(sender).getByRole("button", { name: "Build proof", exact: true }).isVisible());
+    const final = { ...signed, status: "complete", final: { txid: transactionId, tx_hex: "00", size: 1 } };
+    await publish(sender, "", { ...final, broadcastError: "Synthetic response lost" });
+    assert.match(await stage(sender).innerText(), /The send did not finish.*original may still reach the chain/s);
+    assert.equal(await drawer(sender).getByRole("link", { name: "View submitted transaction", exact: true }).count(), 0);
+    const submitted = { ...final, status: "broadcast", broadcastTxid: transactionId, broadcastAt: Date.now() };
+    await publish(sender, "", submitted);
+    assert.ok(await stage(sender).getByRole("heading", { name: "Transaction submitted", exact: true }).isVisible());
+    await publish(sender, "confirmed", submitted);
+    await sender.keyboard.press("Escape");
+    await navigate(sender, "activity");
+    await sender.locator('.activity-ledger [data-key="pay-' + proposalId + '"]').click();
+    await publish(sender, "confirmed", submitted);
+    assert.ok(await stage(sender).getByRole("heading", { name: "Transaction in a block", exact: true }).isVisible());
+    await capture(sender, mode, "confirmed-in-activity");
+    if (mode === "individual") {
+      const expired = { ...store.session, id: "e1".repeat(10), note: "Example expired request" };
+      const dismissBanner = signer.locator("#banner button");
+      if (await dismissBanner.isVisible()) await dismissBanner.click();
+      await signer.keyboard.press("Escape");
+      await publish(signer, "expired", expired, {});
+      await navigate(signer, "activity");
+      await signer.locator('.activity-ledger [data-key="pay-' + expired.id + '"]').tap();
+      await stage(signer).getByRole("heading", { name: "Payment expired", exact: true }).waitFor();
+      assert.equal(await approval(signer).count(), 0);
+      await capture(signer, mode, "expired-on-phone");
+    }
+  } finally {
+    await desktop.close(); await mobile.close();
+  }
+}
+
+try {
+  for (const mode of ["individual", "business"]) await handoff(mode);
+  assert.deepEqual(errors, []);
+  console.log(browserName + ": two isolated browsers exercised Individual and Business proposal and approval handoffs with synthetic stores and chain observations.");
+} finally { await browser.close(); }

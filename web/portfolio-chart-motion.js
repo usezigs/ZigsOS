@@ -49,8 +49,10 @@ export class PortfolioChartMotion {
   paintMarker() {
     const vertex = this.target.vertices[this.selected];
     if (!vertex) return;
-    this.dom.marker.setAttribute("cx", String(vertex.x));
-    this.dom.marker.setAttribute("cy", String(vertex.y));
+    for (const dot of [this.dom.halo, this.dom.marker]) {
+      dot.setAttribute("cx", String(vertex.x));
+      dot.setAttribute("cy", String(vertex.y));
+    }
     this.dom.crosshair.setAttribute("x1", String(vertex.x));
     this.dom.crosshair.setAttribute("x2", String(vertex.x));
   }

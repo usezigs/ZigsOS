@@ -39,6 +39,7 @@ import { icon, sculptedIcon } from "./app-icons.js";
 import { mainnetLocalDevicesChoice } from "./app-local-devices.js";
 import { mainnetLocalDevicesAllowed } from "./local-devices.js";
 import { walletMark, walletReveal } from "./app-wallet-art.js";
+import { milestoneMark } from "./app-approval-visualization.js";
 import { onboardingCue } from "./onboarding-visuals.js";
 
 // Invitation display and its pending clipboard request live only in this setup view.
@@ -170,7 +171,7 @@ function setupDeviceStatus(f, phase = "connect", joining = false) {
       "data-device-seat": String(i), "data-device-role": i === 1 ? "initiator" : "joiner",
       "data-motion-watch": "setup-device:" + i, "data-motion-value": known ? seated ? "on" : "off" : "unknown" },
       el("span", { class: "setup-device-mark", "data-motion-mark": "", "aria-hidden": "true" },
-        icon(shared ? "people" : here ? "browser" : "devices")),
+        known && seated ? milestoneMark("setup") : icon(shared ? "people" : here ? "browser" : "devices")),
       el("div", {}, el("strong", {}, rowName(i, here)),
         el("span", { class: "small muted setup-device-label" + (state.seats[i]?.name ? "" : " setup-device-label-generic"),
           title: state.seats[i]?.name || null }, state.seats[i]?.name

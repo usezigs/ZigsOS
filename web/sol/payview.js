@@ -32,6 +32,7 @@ import { labelOf } from "./wallet.js";
 import { HISTORY_PAGE_SIZE, proposalPage } from "./proposal-history.js";
 import { poolSwapOf } from "./swap.js";
 import { paymentImpactView } from "../payment-impact.js";
+import { milestoneMark } from "../app-approval-visualization.js";
 
 export const SHOWN = HISTORY_PAGE_SIZE;
 const clusterOf = (c) => c.wallet?.cluster ?? CLUSTER;
@@ -853,24 +854,26 @@ function approvalNodes(c, ss) {
     return el("span", { class: "approver" + (approved ? " yes" : ""),
       "data-motion-watch": "approval:sol:" + ss.id + ":" + seat,
       "data-motion-value": approvalMotionValue(c, ss, approved) },
-    el("span", { class: "av round", "data-motion-mark": "", "aria-hidden": "true" }, seat),
+    el("span", { class: "av round", "data-motion-mark": "", "aria-hidden": "true" },
+      approved ? milestoneMark("approval") ?? seat : seat),
     el("span", { class: "small" }, "Device " + seat
       + (approved ? " · Approved" : " · Approval not shown")));
   }));
 }
 
-function solStep(c, cls, title, body = null, attrs = {}) {
+function solStep(c, cls, title, body = null, attrs = {}, milestone = null) {
   const { el } = c.host;
   return el("div", { class: "step " + cls, ...attrs },
     el("span", { class: "tick", "aria-hidden": "true", "data-motion-mark": "" },
-      { done: "✓", bad: "!" }[cls] ?? "•"),
+      cls === "done" ? (milestone && milestoneMark(milestone)) || "✓" : cls === "bad" ? "!" : "•"),
     el("div", { class: "step-text" }, el("strong", {}, title),
       typeof body === "string" ? el("span", { class: "small" }, body) : body));
 }
 
-const thresholdMotion = (c, ss, ready) => ({
-  "data-motion-watch": "threshold:sol:" + ss.id,
-  "data-motion-value": approvalMotionValue(c, ss, ready),
+const stepMotion = (c, ss, stage, ready) => ({
+  "data-motion-watch": stage + ":sol:" + ss.id,
+  "data-motion-value": stage === "threshold" ? approvalMotionValue(c, ss, ready)
+    : c.wait > 0 || c.sessWait > 0 ? "unknown" : ready ? "on" : "off",
 });
 
 function stepsOf(c, ss) {
@@ -893,9 +896,11 @@ function stepsOf(c, ss) {
       approvals === "now" ? el("p", { class: "small muted" },
         c.host.state.g.t === 1 ? "Review the request in Approvals on any one signing device."
         : "On another signing device, open this wallet and choose Approvals to review the request.") : null],
-      thresholdMotion(c, ss, count >= t)),
-    solStep(c, signed, "Signed", signed === "now" ? "Keep the signing devices open while they finish signing." : null),
-    solStep(c, last, "Confirmed on Solana", last === "now" ? "Signing is complete. Waiting for execution and confirmation." : null),
+      stepMotion(c, ss, "threshold", count >= t), "approval"),
+    solStep(c, signed, "Signed", signed === "now" ? "Keep the signing devices open while they finish signing." : null,
+      stepMotion(c, ss, "signature", !!ss.signature), "signature"),
+    solStep(c, last, "Confirmed on Solana", last === "now" ? "Signing is complete. Waiting for execution and confirmation." : null,
+      stepMotion(c, ss, "landed", ss.status === "sent" && ["confirmed", "finalized"].includes(ss.outcome)), "confirmed"),
   );
 }
 

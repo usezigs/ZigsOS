@@ -195,9 +195,9 @@ try {
   await page.getByRole("button", { name: "Refresh and review current terms",
     exact: true }).waitFor();
   await page.getByRole("button", { name: "Refresh and review current terms", exact: true }).click();
-  await page.getByRole("button", { name: "Request wallet approvals", exact: true }).click();
+  await page.getByRole("button", { name: "Queue for wallet review", exact: true }).click();
   await page.getByRole("button", { name: "Check verified settlement", exact: true }).click();
-  await page.getByText("Settlement: synthetic-settlement-2", { exact: true }).waitFor();
+  await page.getByText("synthetic-settlement-2", { exact: true }).waitFor();
   for (const [theme, width] of [["dark", 1440], ["dark", 390], ["light", 320]]) {
     await page.setViewportSize({ width, height: 1080 });
     await page.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, theme);

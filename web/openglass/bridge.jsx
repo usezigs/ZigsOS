@@ -151,7 +151,9 @@ export function collectPortals() {
   for (const surface of document.querySelectorAll(surfaces)) addMaterial(surface);
   // These controls are held by imperative wallet code (for example go.disabled or pass.value).
   // Their actual DOM nodes and native events remain stable across theme and material updates.
-  const controls = ["button", "summary.btn", ".swap-settings > summary", "a.btn", "a.swap-secondary"];
+  // These controls already sit inside a shared material. Avoid layering a glass portal on each row.
+  const controls = ["button:not(.wallet-picker-trigger,.wallet-picker-row,.wallet-picker-close,.utility-popover-close)",
+    "summary.btn", ".swap-settings > summary", "a.btn", "a.swap-secondary"];
   for (const control of document.querySelectorAll(controls.join(", ")))
     addMaterial(control, true);
   return [...document.querySelectorAll("[data-openglass-slot]")]

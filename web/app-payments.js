@@ -341,7 +341,7 @@ async function publishSpend(at, payees, note, t, move, proposalId = null, onUnac
     if (state.gid === at.gid) {
       showBanner("ok", state.g.t === 1
       ? "Payment proposed. Review it in Approvals on any one signing device."
-      : "Payment proposed. To review it on another signing device, open this wallet and choose Approvals.");
+      : "Payment proposed. Review it here if your approval is needed. Other signers can open this wallet and choose Approvals.");
       openSession(ref.id);
     } else showBanner("ok", "Payment proposed in the original wallet. Open it to see the proposal in Approvals.");
     return ref.id;
@@ -603,7 +603,7 @@ async function approveNow(ss, i) {
   await keep(gid, ss.id, ss.pczt);
   await sdb.doc("groups/" + gid + "/" + rel).set(doc);
   log("device " + i + ": approved the spend, nonce commitment published");
-  showBanner("ok", "Approved" + (localSeats().length > 1 ? " as device " + i : "") + ".");
+  showBanner("ok", "Approval recorded for " + (localSeats().length > 1 ? "device " + i : "this device") + ".");
 }
 
 // A payee with a ZNS name (testnet only): this browser looks the name up again, in its own copy of

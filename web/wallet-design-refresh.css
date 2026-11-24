@@ -1,0 +1,135 @@
+/* Shared wallet finishing details. Keep data, focus targets and layout geometry stationary. */
+.wallet-name-line>.wallet-switcher { flex:0 1 auto; }
+.wallet-switcher-compact .wallet-picker-name { overflow-wrap:normal; }
+
+.utility-popover,.swap-page .swap-settings-panel.utility-popover {
+  position:fixed;
+  inset:auto;
+  margin:0;
+  overflow:auto;
+  overscroll-behavior:contain;
+  background:var(--glass-fallback);
+  border:1px solid var(--floating-rim);
+  border-radius:16px;
+  box-shadow:var(--shadow-floating);
+  color:var(--text);
+  --utility-travel:-4px;
+  opacity:0;
+  translate:0 var(--utility-travel);
+  pointer-events:none;
+  transition:opacity var(--motion-exit) var(--ease),translate var(--motion-exit) var(--ease),
+    display var(--motion-exit) allow-discrete,overlay var(--motion-exit) allow-discrete;
+}
+.utility-popover[data-placement=above] { --utility-travel:4px; }
+.utility-popover:popover-open {
+  opacity:1;
+  translate:0 0;
+  pointer-events:auto;
+  transition-duration:var(--motion-dialog);
+  transition-timing-function:var(--entrance);
+}
+@starting-style {
+  .utility-popover:popover-open { opacity:0; translate:0 var(--utility-travel); }
+}
+.utility-popover-close {
+  display:block;
+  min-height:44px;
+  margin:8px 0 0 auto;
+  padding:0 12px;
+  border:1px solid var(--button-line);
+  border-radius:var(--r-control);
+  background:var(--panel);
+  color:var(--text);
+  font:inherit;
+  cursor:pointer;
+  transition:var(--transition-surface);
+}
+.utility-popover-close:focus-visible,.wallet-picker-close:focus-visible { outline-offset:-3px; }
+@supports (backdrop-filter:blur(1px)) {
+  .utility-popover,.swap-page .swap-settings-panel.utility-popover {
+    background:var(--floating-glass); backdrop-filter:blur(var(--glass-blur)); }
+}
+@media (hover:hover) and (pointer:fine) {
+  .utility-popover-close:hover { background:var(--raised); }
+}
+
+:where(.wallet-page,.business-workspace,.integrated-workspace,.guided-setup,.send-page,
+  .swap-page,.drawer,.dialog,.welcome) :is(.btn,.ws-btn,.icon-btn)>.symbol {
+  --control-x:0px;
+  --control-y:0px;
+  transition:translate var(--motion-hover) var(--ease);
+}
+:is(.btn,.ws-btn,.icon-btn)>.symbol:is([data-icon=forward],[data-icon=chevronRight],
+  [data-icon=external],[data-icon=send]) { --control-x:2px; }
+:is(.btn,.ws-btn,.icon-btn)>.symbol:is([data-icon=receive],[data-icon=chevronDown]) { --control-y:2px; }
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  :where(.wallet-page,.business-workspace,.integrated-workspace,.guided-setup,.send-page,
+    .swap-page,.drawer,.dialog,.welcome)
+    :is(.btn,.ws-btn,.icon-btn):hover:not(:disabled,[aria-disabled=true])
+    >.symbol { translate:var(--control-x) var(--control-y); }
+}
+:where(.wallet-page,.business-workspace,.integrated-workspace,.guided-setup,.swap-page)
+  :is(.input,.ws-input):focus-visible { border-color:var(--metal); }
+
+.layer-scrim-enter { animation:wallet-scrim-in var(--motion-dialog) var(--entrance) both; }
+@keyframes wallet-scrim-in { from { opacity:0; } to { opacity:1; } }
+/* The native layer can render at its final geometry while its separate scrim settles. */
+:is(.drawer,.recovery-sheet,.payment-surface,.receive-dialog,
+  .dialog[aria-labelledby="send-title"],.dialog[aria-labelledby="review-title"],
+  .dialog[aria-labelledby="move-title"]) .motion-dialog-enter { animation:none; }
+:is(.drawer,.recovery-sheet,.payment-surface,.receive-dialog) { border-color:var(--floating-rim); }
+
+.portfolio-funding-note {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  margin:0 0 6px;
+  color:var(--muted);
+  font:var(--font-caption);
+}
+.portfolio-funding-note[hidden] { display:none; }
+.portfolio-funding-note::before {
+  content:"";
+  flex:none;
+  width:26px;
+  height:26px;
+  background:var(--muted);
+  opacity:.8;
+  mask:url("/assets/brand/empty-plate.svg") center / contain no-repeat;
+}
+.portfolio-chart-marker-halo { fill:currentColor; opacity:0; pointer-events:none; }
+.portfolio-chart[data-scrubbing=true] .portfolio-chart-marker-halo { opacity:.19; }
+.portfolio-chart[data-scrubbing=true] .portfolio-chart-crosshair { opacity:.65; }
+
+.wallet-milestone {
+  display:block;
+  width:20px;
+  height:20px;
+  margin:auto;
+  stroke:currentColor;
+  stroke-width:1.65;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+}
+.tick .wallet-milestone { width:18px; height:18px; }
+.wallet-milestone-trace { stroke-dasharray:100; stroke-dashoffset:0; }
+.motion-complete-enter .wallet-milestone-trace:not([data-motion-library]) {
+  animation:wallet-milestone-draw var(--motion-completion) var(--entrance) both;
+}
+@keyframes wallet-milestone-draw { from { stroke-dashoffset:100; } to { stroke-dashoffset:0; } }
+
+@media (prefers-reduced-transparency:reduce),(prefers-reduced-motion:reduce),(forced-colors:active) {
+  .utility-popover,.scrim { backdrop-filter:none!important; -webkit-backdrop-filter:none!important; }
+  .utility-popover,.swap-page .swap-settings-panel.utility-popover { background:var(--glass-fallback); }
+}
+@media (prefers-reduced-motion:reduce),(forced-colors:active),(update:slow) {
+  .utility-popover,.utility-popover:popover-open { transition:none; translate:none; }
+  .layer-scrim-enter,.motion-complete-enter .wallet-milestone-trace { animation:none; }
+}
+@media (forced-colors:active) {
+  .utility-popover,.swap-page .swap-settings-panel.utility-popover {
+    background:Canvas; color:CanvasText; border-color:CanvasText; box-shadow:none; }
+  .portfolio-chart-marker-halo,.portfolio-funding-note::before { display:none; }
+}
+.motion-document-hidden .layer-scrim-enter,
+.motion-document-hidden .motion-complete-enter .wallet-milestone-trace { animation:none; }

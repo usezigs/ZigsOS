@@ -1918,10 +1918,10 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
         globalThis.document = realDocument;
         assert.equal(testnetShown[0], "Review the payment" + testnetG.name + "Zcash Testnet",
           "the wallet name and network sit under the heading");
-        assert.match(testnetShown[1], /Zcash Testnet: the amounts and the network fee/);
+        assert.match(testnetShown[1], /Includes recipient amounts and the network fee/);
         assert.equal(mainTexts[0], "Review the payment" + testnetG.name + "Zcash Mainnet",
           "the wallet name and network follow the open wallet");
-        assert.match(mainTexts[1], /Zcash Mainnet: the amounts and the network fee/);
+        assert.match(mainTexts[1], /Includes recipient amounts and the network fee/);
         t.ui.sendReview = { prep: { ...prep, t: { ...prep.t, pczt: "REV3" } }, note: "x" };
         assert.match(textOf(drawn()), /Network fee \(priority\)/, "the fee as decoded");
         globalThis.document = realDocument;
@@ -2117,8 +2117,8 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     tipAt(4500000, new Set(), Date.now() - 2 * 3600 * 1000);
     assert.match(textOf(t.expiryLine(proposal)), /in about 22 hours/, "the time since the sync");
     tipAt(4500000, new Set(), null);
-    assert.match(textOf(t.expiryLine(proposal)), /^Expires at block 4,503,456\. The approvals/,
-      "a height from saved state gives no time");
+    assert.match(textOf(t.expiryLine(proposal)), /^Expires at block 4,503,456\. Refresh Zcash in Approvals/,
+      "a height from saved state gives no time estimate");
     assert.deepEqual(labels(t.cancelAction(proposal)), ["Cancel proposal"]);
     tipAt(4503453);
     assert.equal(textOf(t.statusChip(proposal)), "Expired");
@@ -2949,8 +2949,8 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
         "an included transaction record has no forward-looking approval instruction");
       // The head of the drawer names the network, as the wallet head does. What the chain sees
       // names the public expiry, and the explorer link says what that site sees.
-      const drawerHead = (ss) => all(t.sessionLayer(ss), (x) => x.className === "leaves")[0];
-      assert.ok(named(drawerHead(landedA), "span", "Testnet"),
+      const drawerContext = (ss) => all(t.sessionLayer(ss), (x) => x.attrs?.["data-review"] === "context")[0];
+      assert.ok(named(drawerContext(landedA), "span", "Zcash Testnet"),
         "the drawer head names the network");
       assert.match(blockStep(landedA), new RegExp("The expiry height is public too\\. Zigs sets "
         + "it up to one day after the proposal, and a standard wallet sets it about 50 minutes ahead\\. "
@@ -2972,7 +2972,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
       const testnetG = t.state.g;
       t.state.g = { ...testnetG, network: "mainnet" };
       try {
-        assert.ok(named(drawerHead(landedA), "span", "Mainnet"), "a mainnet drawer reads Mainnet");
+        assert.ok(named(drawerContext(landedA), "span", "Zcash Mainnet"), "a mainnet drawer reads Mainnet");
         assert.match(blockStep(landedA), /View in explorer opens zecblock\.com in a new tab/,
           "the explorer host of a mainnet wallet");
       } finally {
@@ -3037,9 +3037,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
             && textOf(x).includes(title))[0];
           return { head: textOf(all(layer, (x) => x.className === "pay-status")[0]), now, step,
             text: textOf(layer), buttons: all(layer, (x) => x.tag === "button").map(textOf),
-            foot: all(layer, (x) => x.className === "drawer-foot").length,
-            chip: textOf(all(all(layer, (x) => x.className === "drawer-head")[0],
-              (x) => /^badge/.test(x.className ?? ""))[0]) };
+            foot: all(layer, (x) => x.className === "drawer-foot").length };
         };
         const nonces = (seat, patch) => seedSec(t.state.gid, seat,
           { nonces: { ...t.sec(t.state.gid, seat).nonces, ...patch } });
@@ -3054,8 +3052,8 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
         const oldOne = look(open("hd1", "PA"));
         const reviewOrder = all(t.sessionLayer(open("hd1", "PA")),
           (x) => x.attrs?.["data-review"]).map((x) => x.attrs["data-review"]);
-        assert.deepEqual(reviewOrder.slice(0, 3), ["warnings", "context", "amount"],
-          "an expired payment explains the block before its wallet context and amount");
+        assert.deepEqual(reviewOrder.slice(0, 3), ["context", "warnings", "amount"],
+          "the sticky header gives wallet context and the expiry warning precedes the amount");
         // A payment to a transparent address says whether this device checks it as a swap.
         const { swapNote } = await import("../app-swap-zec.js");
         const { NOT_CHECKED, SWAP_CHECKED } = await import("../app-drawer.js");
@@ -3132,8 +3130,8 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
           "the stop reason shows next to a signed part");
         assert.ok(textOf(look(failedSigned).step("Proof")).endsWith("Not seen on this page."),
           "an error after signing: not seen on this page");
-        assert.deepEqual([look(failedSigned).chip, textOf(t.statusChip(failedSigned))],
-          ["Check", "Check"], "the chip asks for a check when the headline does");
+        assert.equal(textOf(t.statusChip(failedSigned)), "Check",
+          "the status chip asks for a check when the drawer headline does");
         // An approval here, then a cancel before the package: the hold of the approval ended
         // (this mark has no height), and still the page cannot tell.
         await seedSec(t.state.gid, me, { marks: { ...t.sec(t.state.gid, me).marks,
@@ -3187,7 +3185,8 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
         const resetOne = look(open("hd7", "PA"));
         assert.match(resetOne.head, /^Check the paymentThis browser saw the signing start, and /,
           "headline: one device reset the signing seen here");
-        assert.equal(resetOne.chip, "Check", "the chip of a lost signing asks for a check");
+        assert.equal(textOf(t.statusChip(open("hd7", "PA"))), "Check",
+          "the status chip of a lost signing asks for a check");
         assert.deepEqual(resetOne.now, [], "a reset keeps no approvals step that waits");
         assert.match(resetOne.text, /a device or the server reset it/);
         assert.match(resetOne.text, /saw the signing of this payment start, but the payment does /,
@@ -3432,18 +3431,17 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
         assert.deepEqual(full.buttons.filter((b) => b.startsWith("Approve")), [],
           "no Approve button after t approvals");
         assert.equal(full.step("Approvals").className, "step done");
-        assert.deepEqual([full.chip, textOf(t.statusChip(open("hd5", "PA")))],
-          ["Approved", "Approvals open"], "the drawer chip says Approved after t approvals");
+        assert.equal(textOf(t.statusChip(open("hd5", "PA"))), "Approvals open",
+          "the document status alone does not establish quorum");
         t.state.commitsLoaded = false;
         const unreadRefresh = look(open("hd5", "PA"));
         assert.match(unreadRefresh.head, /^Approval count unavailable/);
         assert.match(textOf(unreadRefresh.step("Approvals")), /Last checked: 2 approval records/);
-        assert.equal(unreadRefresh.chip, "Approvals open");
         assert.deepEqual(unreadRefresh.buttons, full.buttons,
           "unavailable records change the presentation without changing actions");
         t.state.commitsLoaded = true;
-        assert.equal(look({ ...okA, id: "hdk", signed: "" }).chip, "Signing",
-          "the Approved chip is only for a payment that collects approvals");
+        assert.equal(textOf(t.statusChip({ ...okA, id: "hdk", signed: "" }, true)), "Signing",
+          "the Approved status chip is only for a payment that collects approvals");
         assert.ok(look({ ...okA, id: "hdk", signed: "" }).head.startsWith("Signing"),
           "a package with t approvals reads Signing");
         put(open("hd5", "PA", Date.now()));

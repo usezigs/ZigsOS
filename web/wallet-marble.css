@@ -18,7 +18,6 @@
   .wallet-topbar .wallet-marble { flex-basis:48px; width:48px; height:48px; }
   .overview-wallet-summary { gap:12px; }
 }
-@media(max-width:480px) { .wallet-picker-row { grid-template-columns:32px minmax(0,1fr); } }
 @media(forced-colors:active) {
   .wallet-marble>.wallet-art { forced-color-adjust:none; }
   .wallet-marble>canvas { display:none; }

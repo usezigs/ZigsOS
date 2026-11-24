@@ -154,7 +154,7 @@ async function verifyScene(name, result) {
         check(await page.locator(".approval-request").count() === 1,
           "actionable request uses a review card");
         check(await page.locator(".approval-request").innerText().then((s) => s.includes(
-          "Review transaction") && s.includes("12.5") && !s.includes("of 2 approvals")),
+          "Review payment") && s.includes("12.5") && !s.includes("of 2 approvals")),
             "request displays actual amount without inferred approval count");
         await page.locator(".approval-request").focus();
         check(await page.locator(".approval-request").evaluate((n) => n ===

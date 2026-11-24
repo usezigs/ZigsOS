@@ -17,12 +17,23 @@ const svg = (tag, attrs, ...children) => {
   return node;
 };
 
-// Path-based light treatment inspired by Magic UI's Animated Beam. It runs only on an
-// observed approval event; the static check and existing count carry all operational meaning.
-const approvalBeam = () => svg("svg", { class: "approval-medallion", viewBox: "0 0 64 64",
-  "aria-hidden": "true", focusable: "false" },
-  svg("circle", { class: "approval-node-beam", cx: "32", cy: "32", r: "29",
-    pathLength: "100", fill: "none", "stroke-dasharray": "22 78" }));
+const MILESTONE_PATHS = {
+  setup: "M7 13h3l2-5 2 8 2-3h2",
+  approval: "m7 12 3 3 7-7",
+  signature: "m6 15 4-1 6-6-2-2-6 6-2 3h12",
+  proof: "m12 5 6 3.5v7L12 19l-6-3.5v-7L12 5Zm-3 7 2 2 4-4",
+  submitted: "m6 11 12-5-5 12-2-5-5-2Zm5 2 3-3",
+  confirmed: "M12 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16Zm-4 8 3 3 5-6",
+};
+
+// A settled glyph provides the same meaning with or without animation.
+export function milestoneMark(stage) {
+  if (!globalThis.document?.createElementNS) return null;
+  return svg("svg", { class: "wallet-milestone", viewBox: "0 0 24 24",
+    "aria-hidden": "true", focusable: "false" },
+  svg("path", { class: "wallet-milestone-trace", d: MILESTONE_PATHS[stage],
+    pathLength: "100", fill: "none" }));
+}
 
 function approvalQuorum(confirmed, required, known) {
   const ratio = known && Number.isInteger(required) && required > 0
@@ -33,8 +44,7 @@ function approvalQuorum(confirmed, required, known) {
       svg("circle", { class: "approval-quorum-value", cx: "40", cy: "40", r: "34", fill: "none",
         pathLength: "100", visibility: ratio > 0 ? "visible" : "hidden",
         "stroke-dasharray": `${ratio * 100} 100` })),
-    el("span", { class: "approval-quorum-fraction" }, known ? String(confirmed) : "—",
-      el("span", {}, "/ " + required)));
+    ratio === 1 ? milestoneMark("approval") : el("span", { class: "approval-quorum-center" }));
 }
 
 // Neutral hardware geometry denotes a configured participant, never online presence.
@@ -46,8 +56,8 @@ export function SignerNode({ id, name, detail, received = false, joined = true, 
     "data-motion-value": motionValue },
     SignerConnection(),
     el("span", { class: "approval-node signer-hardware", "aria-hidden": "true", "data-motion-mark": "" },
-      approvalBeam(),
-      el("span", { class: "signer-hardware-face" }, received ? "✓" : String(id))),
+      el("span", { class: "signer-hardware-face" },
+        received ? milestoneMark("approval") : String(id))),
     el("span", { class: "signer-node-name approval-device-name" }, name),
     el("span", { class: "signer-node-state approval-device-state" }, detail));
 }

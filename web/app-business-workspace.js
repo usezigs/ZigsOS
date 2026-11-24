@@ -1,6 +1,6 @@
 import { devnetReaderAvailable, openBusinessReader } from "./tor-business-read.js";
 import { validGateway } from "./tor-transport.js";
-import { sculptedIcon } from "./app-icons.js";
+import { icon, sculptedIcon } from "./app-icons.js";
 import { state, ui } from "./app-state.js";
 import { act, copyBtn, el } from "./app-dom.js";
 import { when } from "./app-kit.js";
@@ -251,7 +251,10 @@ function billingControls(w, snapshot) {
 function businessOverviewView(w, snapshot) {
   if (!w.data) return null;
   const wallets = w.data.wallets || [], pending = wallets.flatMap(wallet => wallet.pending || []);
-  const open = tab => button("Open " + (tab === "team" ? "team" : tab === "treasury" ? "treasury" : "review queue"), () => openBusinessTab(tab));
+  const open = tab => button([
+    "Open " + (tab === "team" ? "team" : tab === "treasury" ? "treasury" : "review queue"),
+    icon("chevronRight"),
+  ], () => openBusinessTab(tab), { "data-button-featured": tab === "payouts" });
   return el("div", { class: "business-content live-business-overview" },
     el("div", { class: "live-business-grid" },
       el("section", { class: "live-business-stage" },
@@ -474,9 +477,9 @@ function batchDetail(w, batch) {
     prepareAllowed && batch.status === "reviewed" && review ? el("section", {
       class: "business-review-step", "aria-labelledby": "business-payout-next-title",
     }, el("h3", { id: "business-payout-next-title" }, "Next step"),
-      note("After requesting approvals for the batch, open payments with supported routes in their signing wallet to prepare their proposals."),
+      note("Queue the batch, then open each supported payment in its signing wallet. The required signers can review a prepared proposal in that wallet’s Approvals."),
       note("Reviews expire five minutes after creation. Recipient, policy, plan, or amount changes require another review."),
-      button("Request wallet approvals", action(w, async () => {
+      button("Queue for wallet review", action(w, async () => {
         batch.clientSubmissionId ||= planRandomId(); updateWorkspaceBatch(w, (await call({ type: "batch.submit", id: batch.id,
           submissionId: batch.clientSubmissionId, fingerprint: review.fingerprint })).batch);
       }, false, () => {
@@ -501,7 +504,9 @@ function batchDetail(w, batch) {
 }
 async function openBusinessPayment(batch, row) {
   await call({ type: "wallet.permission", capability: can("proposals.review") ? "proposals.review" : batch.kind === "payroll" ? "payroll.prepare" : "payouts.prepare" });
-  if (!gkeys[batch.walletId] || !mySeatSecrets(batch.walletId).some(([, secret]) => secret.keyPackage)) throw new Error("An authorized wallet signer must open this payout. Business membership does not provide a signing share.");
+  if (!gkeys[batch.walletId] || !mySeatSecrets(batch.walletId).some(([, secret]) => secret.keyPackage)) {
+    throw new Error("To review this payout, open the source wallet in a browser that holds one of its signing shares.");
+  }
   if (!signingWalletRoutes.has(row.route)) throw new Error("This route needs its verified Business signing adapter. The payment remains pending; no public fallback was selected.");
   // A stable intent is carried to the native proposal adapter, preventing duplicate proposals.
   if (state.gid !== batch.walletId) { openGroup(batch.walletId); throw new Error("The signing wallet is opening. Wait for its sync, then reopen this payout review."); }

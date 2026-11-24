@@ -106,15 +106,12 @@ const HEADLINES = [
   ["approved", "Approval threshold reached",
     "Enough devices approved. Another approval is not needed. "
     + "The device that proposed it builds the signing package while this wallet is open there."],
-  ["mine", "Your approval is needed", "Check the recipient, amount, network and fee. Approve only "
-    + "if all are right. After enough approvals, the devices sign it, a device builds the proof, "
-    + "and any device can send it."],
+  ["mine", "Your approval is needed", "Check the recipient, amount, network and fee before approving."],
 ];
 /** The facts of the headline, first rule first. */
 export const headlineFacts = HEADLINES.map(([fact]) => fact);
 const WAITING = { stage: "waiting", title: "Waiting for approvals",
-  detail: "The other devices approve it while "
-  + "this wallet is open on them. You can close this page and come back." };
+  detail: "You can close this page while the required signing devices review the request." };
 
 /**
  * The headline of a payment drawer, from facts that the drawer already reads.
@@ -152,10 +149,14 @@ const CHECK_NEXT = "Check Activity and the transaction before creating another p
 const signingReminder = (pending) => pending.length
   ? "Waiting for " + pending.join(", ") + " to sign. Keep Zigs open on those devices."
   : "Keep the selected signing devices and the proposing device open until signing finishes.";
-function approvalReminder(remaining, received, required, here, deviceCount) {
+function approvalReminder({ remaining, received, required, deviceCount, waitingDevice, localApproval }, here) {
   const count = Number.isInteger(received) && Number.isInteger(required)
     ? received + " of " + required + " approvals received. " : "";
   if (remaining === 0) return count;
+  if (remaining === 1 && here) return count + "Your approval would meet the threshold.";
+  if (localApproval === "saved") return count + "Your approval was saved in this browser. Wait for the wallet records to update.";
+  if (localApproval === "unavailable") return count + "This browser cannot approve right now. Check its signing access in Security.";
+  if (waitingDevice) return count + "When " + waitingDevice + " is available, open this wallet there and choose Approvals.";
   if (required === 1) {
     const where = here ? "here" : deviceCount === 1 ? "on the signing device" : "on any one signing device";
     return count + "Review this request in Approvals " + where + ".";
@@ -166,15 +167,19 @@ function approvalReminder(remaining, received, required, here, deviceCount) {
 const nextFacts = (facts = {}) => ({ checking: facts.checking ?? false,
   proposer: facts.proposer ?? "the proposing device", pendingSigners: facts.pendingSigners ?? [],
   remaining: facts.remaining ?? null, received: facts.received, required: facts.required,
-  deviceCount: facts.deviceCount, finishAction: facts.finishAction });
+  deviceCount: facts.deviceCount, finishAction: facts.finishAction,
+  waitingDevice: facts.waitingDevice, localApproval: facts.localApproval });
 export function paymentNextStep(stage, facts) {
-  const { checking, proposer, pendingSigners, remaining, received, required, deviceCount, finishAction } = nextFacts(facts);
+  const context = nextFacts(facts);
+  const { checking, proposer, pendingSigners, finishAction } = context;
   if (checking) return "Checking payment data. Wait for the device checks before taking another "
     + "step.";
   if (stage === "approved") return "Keep " + proposer
     + " open to prepare signing. No further approvals are needed.";
   if (stage === "signing") return signingReminder(pendingSigners);
-  if (stage === "mine" || stage === "waiting") return approvalReminder(remaining, received, required, stage === "mine", deviceCount);
+  if (stage === "mine" || stage === "waiting") {
+    return approvalReminder(context, stage === "mine");
+  }
   if (stage === "signed" && finishAction === "proof") return "Choose Build proof. Building a proof does not send the payment.";
   if (stage === "signed" || stage === "proved") return "Open this payment in Approvals on a signing device to check the next available action.";
   return PAYMENT_NEXT.get(stage) ?? (CHECK_PAYMENT.has(stage) ? CHECK_NEXT : "");

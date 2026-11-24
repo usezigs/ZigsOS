@@ -104,12 +104,12 @@ try {
       } else if (cached) {
         assert.equal(await heading.innerText(), "Approval count unavailable");
         assert.match(await steps.nth(2).innerText(), /current approval count is unavailable/);
-        assert.doesNotMatch(await drawer.locator(".drawer-head .badge").innerText(), /^Approved$/);
       }
       if (name === "checked-quorum") {
         assert.equal(await heading.innerText(), "Approval threshold reached");
-        assert.equal(await drawer.locator(".drawer-head .badge").innerText(), "Approved");
+        assert.equal(await drawer.getByRole("heading", { name: "Approval threshold reached", exact: true }).count(), 1);
       }
+      assert.match(await drawer.locator(".drawer-head [data-review=context]").innerText(), /Everyday wallet.*Zcash Testnet/s);
       if (pending) assert.match(summary, /Checking approval records/);
 
       await drawer.locator(".drawer-body").evaluate(n => { n.scrollTop = 0; });

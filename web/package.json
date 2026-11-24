@@ -20,6 +20,7 @@
     "test:payment-requests": "node openglass/payment-requests-check.mjs",
     "test:zcash-receipt-sync": "node openglass/zcash-receipt-sync-check.mjs",
     "test:zcash-approval-read": "node openglass/zcash-approval-read-check.mjs",
+    "test:approval-handoff": "node openglass/approval-handoff-check.mjs",
     "test:zec-proposal-outcome": "node openglass/zec-proposal-outcome-check.mjs",
     "test:send-hold-focus": "node openglass/send-hold-focus-check.mjs",
     "test:send-batch-discard-scope": "node openglass/send-batch-discard-scope-check.mjs",

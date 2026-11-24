@@ -1169,7 +1169,7 @@ function sendFoot(why, inline = false) {
       inline ? null : el("button", { class: "btn", type: "button", onclick: closeSend }, "Cancel"),
       el("button", {
         class: "btn primary", type: "submit", disabled: !Z || !!why,
-        "aria-describedby": why ? "why-send" : null,
+        "data-button-featured": inline, "aria-describedby": why ? "why-send" : null,
       }, ui.after ? "Request approvals" : "Review payment"),
       why ? el("span", { class: "off-why", id: "why-send" }, why) : null)];
 }

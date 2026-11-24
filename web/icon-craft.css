@@ -3,9 +3,23 @@
 .symbol:not(.icon-object) svg { stroke-width:1.5; }
 .symbol .icon-relief { display:none; }
 .symbol:not(.icon-object) .icon-body,.symbol:not(.icon-object) .icon-face { stroke:currentColor; }
+/* A fill belongs to a selected control with a closed silhouette. Open glyphs keep
+   an outline, including navigation arrows and send/receive. The icon box stays fixed. */
+.symbol[data-icon] :is(.icon-plane,.interface-glyph-plane,.sidebar-glyph-plane) {
+  fill:currentColor; fill-opacity:0; stroke:none;
+}
+.symbol[data-icon] :is(.interface-glyph-body,.sidebar-glyph-body) { stroke-opacity:1; }
+:is([aria-current="page"],[aria-current="location"],[aria-current="true"],[aria-selected="true"],[aria-pressed="true"])
+  .symbol:is([data-icon=home],[data-icon=wallet],[data-icon=activity],[data-icon=approvals],
+  [data-icon=addressBook],[data-icon=chat],[data-icon=security],[data-icon=settings],
+  [data-icon=browser],[data-icon=lock],[data-icon=info],[data-icon=search],
+  [data-icon=phone],[data-icon=laptop],[data-icon=theme],[data-icon=bell])
+  :is(.icon-plane,.interface-glyph-plane,.sidebar-glyph-plane) {
+  fill-opacity:.26;
+}
 .side-item>.symbol { width:28px; height:30px; border:0; border-radius:0;
   background:none; box-shadow:none; }
-.side-item>.symbol svg { width:20px; height:20px; }
+.side .side-item>.symbol svg { width:20px; height:20px; }
 .side-item.active>.symbol,.side-item:hover>.symbol { background:none; border-color:transparent;
   box-shadow:none; }
 .btn .symbol,.btn.lg .symbol { width:18px; height:18px; }
@@ -55,6 +69,7 @@
   .messages-empty-art>.icon-object,.recipient-empty-art>.icon-object { width:88px; height:88px; }
 }
 @media(forced-colors:active) {
+  .symbol :is(.icon-plane,.interface-glyph-plane,.sidebar-glyph-plane) { display:none; }
   .icon-object svg { filter:none; }
   .icon-object .object-depth,.icon-object .object-ground { display:none; }
   .icon-object .object-face { fill:Canvas; stroke:CanvasText; stroke-width:1.5; }

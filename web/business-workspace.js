@@ -30,7 +30,7 @@ export function createBusinessWorkspace(api) {
       destination: "EXAMPLE-SHIELDED-" + (row[0].includes("Infrastructure") ? "SOL-02" : "ZEC-01"), previous: "EXAMPLE-PREVIOUS-DESTINATION", requested: "Operations lead", reviewed: "Review desk" });
     return recipientInfo.get(row);
   };
-  const intro = (title, copy, icon) => h("div", { class: "biz-intro" }, sculptedIcon(icon), h("div", {}, h("strong", {}, title), h("p", {}, copy)), h("span", { class: "biz-context" }, "Business workspace"));
+  const intro = (title, copy, icon) => h("div", { class: "biz-intro" }, sculptedIcon(icon), h("div", {}, h("strong", {}, title), h("p", {}, copy)), h("span", { class: "biz-context" }, "Business example"));
   const section = (title, content) => h("section", { class: "ws-section biz-section" }, h("h2", {}, title), content);
   const save = message => { render(); announce(message + " Saved in this example workspace."); };
   const queue = api.queueApproval;
@@ -39,7 +39,7 @@ export function createBusinessWorkspace(api) {
     return h("div", { class: "biz-workspace" }, intro("Your company, secured together", "Coordinate the people who prepare, review, and approve your payments.", "devices"),
       h("div", { class: "biz-hub" }, h("section", { class: "ws-panel biz-treasury-stage" },
         h("div", { class: "biz-stage-copy" }, h("h2", {}, "Every wallet has a purpose."), h("p", {}, "Keep operating funds, long-term reserves, and payroll separate. One clear approval rule for each.")),
-        h("div", { class: "biz-wallet-stack" }, records.get("treasury").slice(0, 3).map((row, index) => h("a", { class: "biz-wallet-slab slab-" + index, href: "#treasury", onclick: () => { walletIndex = index; } },
+        h("div", { class: "biz-wallet-stack" }, records.get("treasury").slice(0, 3).map((row, index) => h("a", { class: "biz-wallet-slab", href: "#treasury", onclick: () => { walletIndex = index; } },
           sculptedIcon("wallet"), h("span", {}, h("strong", {}, row[0]), h("small", {}, row[2] + " approvals")), h("span", { class: "biz-slab-value" }, row[1])))),
         h("div", { class: "biz-stage-footer" }, link("Open treasury", "treasury", true), h("small", {}, records.get("treasury").length + " wallets · " + currency(records.get("treasury").reduce((sum, row) => sum + Number(row[1].replace(/[^\d.]/g, "")), 0)) + " allocated"))),
       h("section", { class: "ws-panel biz-review-desk" }, h("div", { class: "ws-panel-head" }, h("div", {}, h("h2", {}, "The review desk"), h("p", {}, "Keep money moving with the right checks."))),

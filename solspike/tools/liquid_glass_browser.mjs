@@ -14,7 +14,8 @@ assert.ok(["before", "after"].includes(phase));
 const origin = process.env.ZIGS_GLASS_ORIGIN || "http://127.0.0.1:8803";
 assert.ok(["localhost", "127.0.0.1"].includes(new URL(origin).hostname));
 const visualSet = phase === "after" ? "wallet-navigation" : "liquid-glass";
-const output = join(root, "docs/ux-redesign/visuals", visualSet, phase);
+const output = resolve(process.env.ZIGS_GLASS_OUTPUT
+  || join(root, "docs/ux-redesign/visuals", visualSet, phase));
 mkdirSync(output, { recursive: true });
 const browser = await chromium.launch({ headless: true,
   executablePath: process.env.CHROME_EXECUTABLE });
@@ -52,7 +53,8 @@ async function fixture(page, count, custom = false, long = false) {
     window.glassMountPicker = async () => {
       const { walletSwitcher } = await import("/app-wallet-switcher.js");
       window.glassPicks = [];
-      document.querySelector("#glass-fixture .wallet-name-block h1").replaceWith(
+      (document.querySelector("#glass-fixture .wallet-switcher")
+        || document.querySelector("#glass-fixture .wallet-name-block h1")).replaceWith(
         walletSwitcher(state.groups, state.g,
         (id) => window.glassPicks.push(id)));
     };
@@ -97,12 +99,14 @@ async function preferenceChecks(page, context, width, theme) {
         delete window.glassSizes; dispatchEvent(new Event("resize"));
       });
       await page.emulateMedia({ reducedMotion: "reduce" });
-      check(await menu.evaluate((n) => getComputedStyle(n).animationName === "none"
-        && getComputedStyle(n).backdropFilter === "none"),
+      check(await menu.evaluate((n) => {
+        const style = getComputedStyle(n.closest(".wallet-picker-panel"));
+        return style.transitionDuration === "0s" && style.backdropFilter === "none";
+      }),
           "reduced motion is opaque and immediate");
       await shot(page, "reduced-motion-" + width + "-" + theme);
       await page.emulateMedia({ forcedColors: "active" });
-      check(await menu.evaluate((n) => getComputedStyle(n).backdropFilter === "none"),
+      check(await menu.evaluate((n) => getComputedStyle(n.closest(".wallet-picker-panel")).backdropFilter === "none"),
         "forced colors disables blur");
       await shot(page, "forced-colors-" + width + "-" + theme);
       await page.emulateMedia({ forcedColors: "none", reducedMotion: "no-preference" });
@@ -112,7 +116,7 @@ async function preferenceChecks(page, context, width, theme) {
         { name: "prefers-color-scheme", value: theme },
       ] });
       check(await menu.evaluate((n) => matchMedia("(prefers-reduced-transparency: reduce)").matches
-        && getComputedStyle(n).backdropFilter === "none"), "reduced transparency is opaque");
+        && getComputedStyle(n.closest(".wallet-picker-panel")).backdropFilter === "none"), "reduced transparency is opaque");
       await shot(page, "reduced-transparency-" + width + "-" + theme);
       await cdp.send("Emulation.setEmulatedMedia", { features: [] });
       await fixture(page, 3);
@@ -185,20 +189,22 @@ try {
         name + " fits page");
       await shot(page, name + "-closed");
       if (phase === "after") {
-        check(await page.locator(".wallet-topbar .wallet-picker").count() === 0,
-          name + " production header has no wallet selector");
+        check(await page.locator(".wallet-topbar .wallet-picker-trigger").count() === (count > 1 ? 1 : 0),
+          name + " production header shows a selector when another wallet is available");
         check(await page.locator(".wallet-topbar").getByRole("button", { name: "← Wallets",
           exact: true }).count() === 0,
           name + " removes duplicate Wallets navigation");
-        check(await page.locator(".wallet-topbar h1").textContent() === "Savings vault",
-          name + " retains a plain wallet identity");
+        check(await page.locator(".wallet-topbar").getByRole("heading", {
+          name: "Savings vault", exact: true,
+        }).count() === 1, name + " retains the accessible wallet identity");
         check(await page.locator("#side-nav .wallet-context").count() === count,
           name + " retains all sidebar wallet choices");
         const home = page.getByRole("button", { name: "Return home", exact: true });
         check(await home.evaluate((node) => {
           const box = node.getBoundingClientRect(), bar = node.closest(
             "header").getBoundingClientRect();
-          return box.height >= 44 && Math.abs(box.right - bar.right) < 2 && box.top < bar.top + 10;
+          return box.height >= 44 && box.right <= bar.right + 1 && box.right > bar.left + bar.width / 2
+            && box.top >= bar.top - 1 && box.bottom <= bar.bottom + 1;
         }), name + " home control is operable at the top right");
       }
       if (count === 1) {
@@ -207,8 +213,6 @@ try {
         return;
       }
       if (phase === "before") return;
-      // Keep the reusable glass component's isolated checks; it is no longer in the product header.
-      await fixture(page, count, true);
       const summary = page.locator(".wallet-picker-trigger"), menu = page.getByRole("menu", {
         name: "Your wallets" });
       await summary.press("Enter");
@@ -220,8 +224,8 @@ try {
       check(await menu.getByRole("menuitemradio").evaluateAll((rows) => rows.every(
         (n) => n.getBoundingClientRect().height >= 44)), name + " touch targets");
       check(await menu.evaluate((n) => {
-        const b = n.getBoundingClientRect();
-        return b.left >= 15 && b.right <= innerWidth - 15 && b.top >= 15 && b.bottom <= innerHeight;
+        const b = n.closest(".wallet-picker-panel").getBoundingClientRect();
+        return b.left >= 11.5 && b.right <= innerWidth - 11.5 && b.top >= 11.5 && b.bottom <= innerHeight;
       }), name + " panel fits viewport");
       check(await menu.evaluate((n) => n.scrollWidth <= n.clientWidth), name + " long rows wrap");
       await shot(page, name + "-open");
@@ -236,25 +240,17 @@ try {
       check(await page.evaluate(() => document.activeElement.dataset.key ===
         "wallet-option-fixture-1"), name + " multi-letter typeahead");
       await page.keyboard.press("Escape");
-      check(await summary.evaluate((n) => n === document.activeElement &&
-        !n.parentElement.open), name + " Escape and focus return");
+      const open = () => page.locator(".wallet-picker-panel:popover-open").count();
+      check(await open() === 0 && await summary.evaluate((n) => n === document.activeElement),
+        name + " Escape dismisses and restores focus");
       await summary.click(); await page.mouse.click(width - 4, 140);
-      check(await summary.evaluate((n) => !n.parentElement.open && n ===
-        document.activeElement), name + " outside click and focus return");
+      check(await open() === 0, name + " outside click dismisses");
       await summary.press("ArrowDown"); await page.keyboard.press("Tab");
-      check(await summary.evaluate((n) => !n.parentElement.open), name + " Tab dismisses");
-      // The real save/restore helpers preserve disclosure, text values and focused option keys.
-      await summary.click(); await page.keyboard.press("End");
-      await page.evaluate(async () => {
-        const { saveFormState, restoreFormState } = await import("/app-loop.js");
-        const { groupView } = await import("/app-wallet.js");
-        const app = document.getElementById("glass-fixture"), saved = saveFormState(app);
-        app.replaceChildren(groupView()); await window.glassMountPicker(); restoreFormState(
-          app, saved);
-      });
-      check(await page.locator(".wallet-picker").evaluate((n) => n.open), name +
-        " disclosure survives redraw");
-      await page.locator(".wallet-picker-trigger").press("Escape");
+      check(await open() === 0, name + " Tab dismisses");
+      await summary.click();
+      await page.getByRole("button", { name: "Close wallet switcher" }).click();
+      check(await open() === 0 && await summary.evaluate((n) => n === document.activeElement),
+        name + " explicit close dismisses and restores focus");
     });
     if (phase === "after") await preferenceChecks(page, context, width, theme);
     await context.close();

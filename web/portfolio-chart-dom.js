@@ -49,10 +49,11 @@ export function portfolioChartDom(ranges) {
   const dots = chartSvg("g", { class: "portfolio-chart-dots" });
   const crosshair = chartSvg("line", { class: "portfolio-chart-crosshair", y1: "4",
     y2: "188", "stroke-width": "1" });
+  const halo = chartSvg("circle", { class: "portfolio-chart-marker-halo", r: "8" });
   const marker = chartSvg("circle", { class: "portfolio-chart-marker", r: "4",
     "stroke-width": "2" });
   const end = chartSvg("circle", { class: "portfolio-chart-end", r: "3" });
-  svg.append(defs, area, line, dots, end, crosshair, marker);
+  svg.append(defs, area, line, dots, end, crosshair, halo, marker);
   const empty = chartNode("div", "portfolio-chart-empty");
   const emptyTitle = chartNode("p", "portfolio-empty-title", "No observations in this range");
   const emptyText = chartNode("p", "portfolio-empty-text", "Choose a longer range to explore your recorded balances.");
@@ -105,13 +106,15 @@ export function portfolioChartDom(ranges) {
     + "Home and End select the first and last. Escape returns to the portfolio summary.");
   help.id = id + "-help";
   const storage = chartNode("p", "portfolio-chart-storage");
+  const fundingNote = chartNode("p", "portfolio-funding-note",
+    "A history chart will appear as this browser records more balances.");
   const spoken = chartNode("span", "sr-only");
   spoken.setAttribute("role", "status"); spoken.setAttribute("aria-live", "polite");
   methodBody.append(coverageDetails, explanation, attribution);
   details.append(summary, methodBody);
-  root.append(heading, value, status, plot, controls, storage,
+  root.append(heading, value, status, fundingNote, plot, controls, storage,
     details, help, spoken);
-  return { root, value, changeValue, changeLabel, date, plot, svg, line, area, marker,
+  return { root, value, changeValue, changeLabel, date, plot, svg, line, area, marker, halo,
     crosshair, end, dots, empty, retry, firstDate, lastDate,
-    controls, indicator, buttons, coverageDetails, storage, spoken, title, attribution };
+    controls, indicator, buttons, coverageDetails, fundingNote, storage, spoken, title, attribution };
 }

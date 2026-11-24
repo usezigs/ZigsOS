@@ -136,6 +136,7 @@ try {
         wallets: [{ id: walletId, label: "Synthetic operating wallet", balances: { ZEC: { status: "current", amountAtomic: "250000000" } }, pending: [] }] };
       if (command.type === "member.list") return { members: [snapshot.member] };
       if (command.type === "invitation.list") return { invitations: [] };
+      if (command.type === "wallet.permission") return {};
       if (command.type === "member.invite") return {
         invitation: { id: "example-invitation" }, token: "synthetic-link-token",
       };
@@ -202,14 +203,15 @@ try {
   check((await signingRow.locator(".hex").textContent()) === "utest1" + "q".repeat(180),
     "The active payout review retains the exact recipient address");
   const nextStep = payout.getByRole("region", { name: "Next step", exact: true });
-  await nextStep.getByRole("button", { name: "Request wallet approvals", exact: true }).waitFor();
-  check(await nextStep.getByText(/open payments with supported routes in their signing wallet/).isVisible(),
+  const queue = nextStep.getByRole("button", { name: "Queue for wallet review", exact: true });
+  await queue.waitFor();
+  check(await nextStep.getByText(/required signers can review a prepared proposal in that wallet’s Approvals/).isVisible(),
     "The active payout review explains the gated next action");
   await page.setViewportSize({ width: 390, height: 844 });
   await settleOverview(page);
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "Active payout review fits 390px");
   await page.screenshot({ path: resolve(output, "business-payout-review-390.png"), fullPage: true });
-  await nextStep.getByRole("button", { name: "Request wallet approvals", exact: true }).press("Enter");
+  await queue.press("Enter");
   await signingRow.getByRole("button", { name: "Review in signing wallet", exact: true }).waitFor();
   const recipientsHeading = recipients.getByRole("heading", { name: "Recipients", exact: true });
   await page.waitForFunction(() => document.activeElement?.dataset.key === "business-payout-recipients");
@@ -225,6 +227,11 @@ try {
     && await unsupportedRow.getByRole("button", { name: "Review in signing wallet", exact: true }).count() === 0,
   "A public Solana row stays pending without a signing action");
   await page.screenshot({ path: resolve(output, "business-payout-handoff-390.png") });
+  await signingRow.getByRole("button", { name: "Review in signing wallet", exact: true }).press("Enter");
+  await page.getByText(/open the source wallet in a browser that holds one of its signing shares/).waitFor();
+  check(await page.evaluate(() => globalThis.__integratedCommands.includes("wallet.permission")
+    && !globalThis.__integratedCommands.includes("batch.authorizeItem")),
+  "A Business reviewer without a signing share cannot prepare a native proposal");
   await payout.getByRole("button", { name: "Check verified settlement", exact: true }).click();
   await signingRow.getByText("Settlement reference", { exact: true }).waitFor();
   const failureRow = recipients.locator(".business-record").filter({ hasText: "Example second supplier" });

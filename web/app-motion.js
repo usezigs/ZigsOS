@@ -253,10 +253,10 @@ export function observeWalletPicker(doc) {
 }
 
 function recordedEffect(node) {
-  const beam = node.querySelector(".approval-node-beam");
-  if (beam) return { target: beam, values: {
-    strokeDashoffset: [100, -100], opacity: [0, 1, 1, 0],
-  }, options: { duration: .72, ease: "linear" } };
+  const trace = node.querySelector(".wallet-milestone-trace");
+  if (trace) return { target: trace, values: {
+    strokeDashoffset: [100, 0],
+  }, options: { duration: .24, ease: [.18, .8, .22, 1] } };
   if (node.matches(".setup-device-mark")) return { target: node,
     values: { transform: ["scale(.96)", "none"] },
     options: { duration: .24, ease: [.18, .8, .22, 1] } };

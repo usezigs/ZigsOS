@@ -100,9 +100,6 @@
   .wallet-reveal-name { font-size:16px; }
   .wallet-reveal-actions { display:grid; }
 }
-@media(max-width:480px) {
-  .wallet-picker-row { grid-template-columns:32px minmax(0,1fr); }
-}
 @media(prefers-reduced-motion:reduce),(forced-colors:active),(update:slow) {
   .wallet-reveal * { animation:none!important; }
   .wallet-reveal-playing .wallet-reveal-code { display:none; }

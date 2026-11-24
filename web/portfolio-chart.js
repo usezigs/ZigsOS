@@ -169,8 +169,12 @@ class PortfolioChart {
     dom.root.dataset.history = count > 1 ? "ready" : count ? "single" : "empty";
     dom.root.dataset.loading = String(content.loading);
     dom.root.dataset.failed = String(props.failed);
+    const verifiedZero = !props.current.missing.length && props.current.value === 0;
+    const firstDeposit = verifiedZero && !hasHistory && !props.failed && !content.loading;
+    dom.root.dataset.funding = firstDeposit ? "first-deposit" : "";
+    dom.fundingNote.hidden = !firstDeposit;
     dom.controls.hidden = !hasHistory;
-    dom.plot.hidden = !count && !content.emptyRange;
+    dom.plot.hidden = firstDeposit || (!count && !content.emptyRange);
     const canExplore = hasHistory && count > 0;
     dom.plot.setAttribute("aria-disabled", String(!canExplore));
     if (!canExplore) {
@@ -181,7 +185,6 @@ class PortfolioChart {
       dom.plot.tabIndex = 0;
     }
     dom.empty.hidden = !content.emptyRange;
-    const verifiedZero = !props.current.missing.length && props.current.value === 0;
     dom.retry.hidden = !props.failed || props.priceError === "not_configured" || verifiedZero;
     dom.root.dataset.priceError = props.priceError || "";
     dom.coverageDetails.textContent = content.details;

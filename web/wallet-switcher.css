@@ -1,25 +1,32 @@
-/* Wallet context: one floating smoke-glass surface; financial content stays opaque. */
-.wallet-picker { min-width:0; width:100%; border:0; background:transparent; }
-.wallet-picker-trigger { display:flex; align-items:center; gap:12px; min-height:48px;
-  --interaction-rest:var(--raised); --interaction-edge:var(--button-line);
-  --interaction-ink:var(--text);
-  padding:10px 14px; list-style:none; border:1px solid var(--button-line);
-  border-radius:var(--r-control); background:var(--raised);
-  box-shadow:var(--shadow-control); font:600 20px/1.3 var(--sans); letter-spacing:-.02em; }
-.wallet-picker-trigger::-webkit-details-marker { display:none; }
+/* Wallet context: one shared floating surface and lightweight wallet rows. */
+.wallet-picker-trigger,.wallet-picker-row,.wallet-picker-close { -webkit-tap-highlight-color:transparent; }
+.wallet-picker-trigger:active .wallet-picker-chevron,.wallet-picker-close:active { background:var(--sunk); }
+.wallet-switcher { min-width:0; }
+.wallet-picker-heading { min-width:0; }
+.wallet-picker-trigger { display:flex; align-items:center; gap:10px; min-height:44px;
+  max-width:100%; padding:6px 11px; border:1px solid var(--button-line);
+  border-radius:var(--r-control); background:var(--raised); color:var(--text);
+  box-shadow:var(--shadow-control); font:inherit; letter-spacing:inherit; text-align:left;
+  transition:var(--transition-surface); cursor:pointer; }
+.wallet-switcher-compact .wallet-picker-trigger { padding:0; border-color:transparent;
+  background:transparent; box-shadow:none; }
 .wallet-picker-trigger>.symbol { width:20px; height:20px; flex:none; color:var(--muted); }
 .wallet-picker-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.wallet-picker-chevron { margin-left:auto; color:var(--muted); font-size:18px; flex:none; }
-.wallet-picker[open]>.wallet-picker-trigger { border-color:var(--metal); }
+.wallet-picker-chevron { display:grid; place-items:center; width:26px; height:26px;
+  margin-left:auto; border-radius:7px; color:var(--muted); background:var(--sunk); flex:none;
+  transition:var(--transition-surface); }
 .wallet-picker-trigger:focus-visible { outline-offset:3px; }
-.wallet-picker-panel { position:fixed; z-index:35; overflow:auto; overscroll-behavior:contain;
-  display:grid; gap:4px; padding:8px; margin:0; border:1px solid var(--floating-rim); border-radius:18px;
-  background:var(--glass-fallback); box-shadow:var(--shadow-floating); isolation:isolate; }
-.wallet-picker[open] .wallet-picker-enter { animation:wallet-picker-in var(--motion-dialog) var(--entrance); }
-.wallet-picker-label { padding:10px 12px; border-radius:var(--r-sm); background:var(--panel);
-  color:var(--muted); font:var(--font-caption); line-height:1.45; }
+.wallet-picker-panel { position:fixed; inset:auto; overflow:auto; overscroll-behavior:contain;
+  padding:8px; margin:0; border:1px solid var(--floating-rim); border-radius:16px;
+  background:var(--glass-fallback); color:var(--text); box-shadow:var(--shadow-floating); }
+.wallet-picker-menu { display:grid; gap:2px; }
+.wallet-picker-label { display:flex; align-items:center; justify-content:space-between;
+  gap:12px; padding:0 3px 4px 10px; color:var(--muted); font:var(--font-caption); }
+.wallet-picker-close { display:grid; place-items:center; flex:none; width:44px; height:44px;
+  border:0; border-radius:var(--r-sm); background:transparent; color:var(--muted);
+  transition:var(--transition-surface); cursor:pointer; }
 .wallet-picker-row { display:flex; align-items:center; gap:12px; width:100%; min-height:64px;
-  padding:12px; border:1px solid transparent; border-radius:10px; background:var(--panel);
+  padding:10px; border:1px solid transparent; border-radius:9px; background:transparent;
   text-align:left; cursor:pointer; box-shadow:none; transition:var(--transition-surface); }
 .wallet-picker-row>.symbol { flex:none; width:20px; height:20px; color:var(--muted); }
 .wallet-picker-copy { display:grid; gap:4px; min-width:0; flex:1; }
@@ -32,26 +39,18 @@
 .wallet-picker-row:focus-visible { outline-offset:-3px; }
 .wallet-picker-row[aria-checked=true] { border-color:var(--line-2); background:var(--raised); }
 .wallet-picker-selected { align-self:flex-start; padding-top:1px; flex:none;
-  color:var(--accent-text); font:var(--font-caption); line-height:1.45; }
+  color:var(--accent-text); font:var(--font-caption); line-height:1.45; white-space:nowrap; }
 @media(max-width:480px) {
-  .wallet-picker-row { display:grid; grid-template-columns:20px minmax(0,1fr); gap:6px 12px; }
-  .wallet-picker-selected { grid-column:2; }
+  .wallet-picker-row { display:grid; grid-template-columns:26px minmax(0,1fr) auto; gap:8px; }
+  .wallet-picker-row>.wallet-marble { width:26px; height:26px; grid-column:1; grid-row:1; }
+  .wallet-picker-copy { grid-column:2; grid-row:1; }
+  .wallet-picker-selected { grid-column:3; grid-row:1; }
 }
 @media(hover:hover) and (pointer:fine) {
-  .wallet-picker-trigger:hover { border-color:var(--metal); }
+  .wallet-picker-trigger:hover .wallet-picker-chevron,.wallet-picker-close:hover {
+    color:var(--text); background:var(--raised); }
   .wallet-picker-row:hover { background:var(--raised); }
 }
-@keyframes wallet-picker-in { from { translate:0 -4px; } to { translate:0 0; } }
-@supports (backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px)) {
-  .wallet-picker-panel { background:var(--floating-glass);
-    backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-saturation));
-    -webkit-backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-saturation)); }
-}
-@media(prefers-reduced-transparency:reduce),(prefers-reduced-motion:reduce) {
-  .wallet-picker-panel { background:var(--glass-fallback); backdrop-filter:none; -webkit-backdrop-filter:none; }
-  .wallet-picker[open] .wallet-picker-enter { animation:none; }
-}
-.motion-document-hidden .wallet-picker-panel { animation:none; }
 @media(forced-colors:active) {
   .wallet-picker-panel { background:Canvas; border-color:CanvasText; backdrop-filter:none;
     -webkit-backdrop-filter:none; box-shadow:none; }

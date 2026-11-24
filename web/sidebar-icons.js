@@ -1,25 +1,25 @@
-// Original interface glyphs. Shared vector data for navigation, Swap and educational controls.
+// Original interface glyphs shared by navigation, wallet controls and workspaces.
 // All paths are local decorative artwork; labels, counts and wallet checks carry meaning.
 export const SIDEBAR_GLYPHS = Object.freeze({
   home: {
-    body: "M4.5 4.5h6v6h-6zM13.5 4.5h6v10h-6zM4.5 13.5h6v6h-6zM13.5 17.5h6v2h-6z",
-    detail: "M7 7.5h1M15.5 7.5h2M7 16.5h1",
+    body: "M4.5 5.5a1 1 0 0 1 1-1h13a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1Z",
+    detail: "M4.5 10.5h15M10.5 10.5v9",
   },
   approvals: {
-    body: "M4 14V4.5A1.5 1.5 0 0 1 5.5 3H15M8 6h10a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z",
-    detail: "m9.5 13 2.5 2.5 4.5-5",
+    body: "M7.5 5.5h9a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2Z",
+    detail: "M9.5 5.5v-1a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1m-6 7 2.5 2.5 4.5-5",
   },
   activity: {
-    body: "M6 3.5h9l3 3v14H6zM15 3.5V7h3",
-    detail: "M9 9.5h5M9 13h6M9 16.5h3",
+    body: "M7 3.5h7.5l4 4V19a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5Z",
+    detail: "M14.5 3.5v4h4M9 11h6M9 14h6M9 17h3",
   },
   addressBook: {
     body: "M7 4h12v16H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM7 4v16M3 8h3M3 12h3M3 16h3",
     detail: "M14.5 9a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM9.5 17v-1a3 3 0 0 1 6 0v1",
   },
   swap: {
-    body: "M8 4H5a1 1 0 0 0-1 1v3M16 20h3a1 1 0 0 0 1-1v-3",
-    detail: "M6 8.5h12m-3-3 3 3-3 3M18 15.5H6m3-3-3 3 3 3",
+    body: "M19 16H5m3.5-3.5L5 16l3.5 3.5",
+    detail: "M5 8h14m-3.5-3.5L19 8l-3.5 3.5",
   },
   chat: {
     body: "M4.5 5h15v12h-8L7 20.5V17H4.5z",
@@ -33,8 +33,11 @@ export const SIDEBAR_GLYPHS = Object.freeze({
     body: "M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4M18.5 12a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z",
     detail: "M14.5 12a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0ZM10.2 13.8l3.6-3.6",
   },
-  plus: { body: "M8 4H5a1 1 0 0 0-1 1v3M16 20h3a1 1 0 0 0 1-1v-3", detail: "M12 7v10M7 12h10" },
-  wallet: { body: "M4 7h15v12H4zM4 7V5h12v2", detail: "M15 11h6v5h-6zM18 13.5h.01" },
+  plus: { body: "M5 12h14", detail: "M12 5v14" },
+  wallet: {
+    body: "M19.5 10V8a1.5 1.5 0 0 0-1.5-1.5H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h12a1.5 1.5 0 0 0 1.5-1.5V15H16a2.5 2.5 0 0 1 0-5Z",
+    detail: "m5 6.7 10.8-3.2a1 1 0 0 1 1.2.9v2.1M19.5 10H21v5h-1.5M16 12.5h.01",
+  },
   browser: { body: "M3.5 5h17v14h-17zM3.5 9h17", detail: "M6.5 7h.01M9 7h.01M8 12.5h8M8 15.5h5" },
   menu: { body: "M5 6h14M5 18h14", detail: "M5 12h14", open: "M6 6l12 12M18 6 6 18" },
   chevronDown: { body: "", detail: "m7 10 5 5 5-5" },
@@ -52,13 +55,22 @@ export const SIDEBAR_GLYPHS = Object.freeze({
   chevronRight: { body: "", detail: "m10 7 5 5-5 5" },
   forward: { body: "M4 12h15", detail: "m13 6 6 6-6 6" },
   back: { body: "M5 12h15", detail: "m11 6-6 6 6 6" },
-  send: { body: "M6 18 18 6", detail: "M7 6h11v11" },
-  receive: { body: "M18 6 6 18", detail: "M6 7v11h11" },
+  send: { body: "m6.5 17.5 11-11", detail: "M7.5 6.5h10v10" },
+  receive: { body: "m17.5 6.5-11 11", detail: "M6.5 7.5v10h10" },
   external: { body: "M10 4.5H4.5v15h15V14", detail: "M14 4.5h5.5V10M19 5 10 14" },
   restore: { body: "M4.5 8a8 8 0 1 1 .2 8", detail: "M4.5 3.5V8H9M12 8v4l3 2" },
   play: { body: "", detail: "m8 5 11 7-11 7Z" },
   pause: { body: "", detail: "M7 5h3v14H7zM14 5h3v14h-3z" },
   fingerprint: { body: "M4.5 8A8 8 0 0 1 20 11v2M4 12v2M7 17c.7-1.2 1-2.6 1-4v-2a4 4 0 0 1 8 0v3c0 2-.4 4-1.1 6", detail: "M11 19c1-2 1-4 1-7M5 18l-1 2M19 16l-1 4" },
+  search: { body: "M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0Z", detail: "m14.5 14.5 5 5" },
+  minus: { body: "M5 12h14", detail: "" },
+  key: { body: "M15 4a5 5 0 1 1-3 9l-7 7H2v-3l7-7a5 5 0 0 1 6-6Z", detail: "M16 8h.01" },
+  phone: { body: "M8 3h8a1.5 1.5 0 0 1 1.5 1.5v15A1.5 1.5 0 0 1 16 21H8a1.5 1.5 0 0 1-1.5-1.5v-15A1.5 1.5 0 0 1 8 3Z", detail: "M10 6h4M12 18h.01" },
+  laptop: { body: "M4.5 5h15v11h-15z", detail: "M2.5 19.5h19l-2-3.5h-15Z" },
+  download: { body: "M4.5 15.5v3a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-3", detail: "M12 4v11m-4-4 4 4 4-4" },
+  theme: { body: "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z", detail: "M12 4v16m3-13v10m2.5-8v6" },
+  bell: { body: "M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z", detail: "M10 20.5h4" },
+  people: { body: "M9 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6ZM3 20v-2a6 6 0 0 1 12 0v2", detail: "M16 5a3 3 0 0 1 0 6m2 4a5 5 0 0 1 3 4v1" },
   sol: { asset: "/assets/solana.svg" },
   zec: { asset: "/assets/zcash.svg" },
   usdc: { asset: "/assets/usdc.svg" },
@@ -68,8 +80,8 @@ const attributes = (node, attrs) => { for (const [key, value] of Object.entries(
 const node = (tag, attrs) => attributes(document.createElementNS(SVG, tag), attrs);
 
 function glyphIcon(name, sidebar) {
+  if (!Object.hasOwn(SIDEBAR_GLYPHS, name)) throw new Error("Unknown interface icon: " + name);
   const glyph = SIDEBAR_GLYPHS[name];
-  if (!glyph) throw new Error("Unknown interface icon: " + name);
   const span = attributes(document.createElement("span"), { class: "symbol " + (sidebar ? "sidebar-symbol" : "interface-symbol"),
     "data-icon": name, [sidebar ? "data-sidebar-icon" : "data-interface-icon"]: "", "aria-hidden": "true" });
   const cls = (part) => "interface-glyph-" + part + (sidebar ? " sidebar-glyph-" + part : "");

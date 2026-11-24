@@ -418,7 +418,8 @@ function selectedWalletHeader(app, view) {
     ? state.groups.find((group) => group.id === previous?.dataset.walletContext) : null;
   if (!g || g.unreadable) return null;
   const next = walletHeader(g);
-  if (previous?.dataset.walletContext === g.id && walletHeaderText(previous) === walletHeaderText(next)
+  if (previous?.dataset.walletContext === g.id && previous.dataset.walletOptions === next.dataset.walletOptions
+    && walletHeaderText(previous) === walletHeaderText(next)
     && previous.querySelector(".wallet-marble")?._walletMarbleEntry
       === next.querySelector(".wallet-marble")?._walletMarbleEntry) return previous;
   return next;
@@ -498,9 +499,14 @@ export function draw() {
   // Swap keeps its input nodes across wallet-status redraws (and phone keyboards).
   const previousView = app.firstElementChild?.classList.contains("wallet-context-header")
     ? app.firstElementChild.nextElementSibling : app.firstElementChild;
-  if (view !== previousView || top.length || app.querySelector(".scrim"))
-    app.replaceChildren(...(header ? [header] : []), view, ...top, appFoot());
-  else placeWalletHeader(app, header);
+  if (view !== previousView || top.length || app.querySelector(".scrim")) {
+    const openPicker = !top.length && header === app.firstElementChild
+      && header?.querySelector(".wallet-picker-panel:popover-open");
+    if (openPicker) {
+      while (header.nextSibling) header.nextSibling.remove();
+      app.append(view, appFoot());
+    } else app.replaceChildren(...(header ? [header] : []), view, ...top, appFoot());
+  } else placeWalletHeader(app, header);
   // Commit the shared React presentation before measuring, restoring fields, or moving focus.
   globalThis.zigsGlass?.flush();
   settleSide();
@@ -511,6 +517,7 @@ export function draw() {
   setModal(view, top.length > 0);
   presentWalletMarble(document);
   const entered = trackLayer(top);
+  if (entered) top[0]?.classList.add("layer-scrim-enter");
   clearTimeout(tickTimer);
   const ss = curSession();
   if (ss && ss.status === "proving") tickTimer = setTimeout(render, 1000);

@@ -215,9 +215,6 @@
 }
 .transaction-receipt .review-context>.wallet-context-label { flex-basis:100%; }
 .transaction-receipt .wallet-context-label>strong { flex:1; min-width:0; }
-@media(max-width:480px) {
-  .wallet-picker-row { grid-template-columns:32px minmax(0,1fr); }
-}
 @media(forced-colors:active) {
   /* Explicit text colours prevent Chromium's text backplate from hiding a shielded label. */
   .premium-overview-grid .privacy-badge,

@@ -14,6 +14,7 @@ import { swapRecordOf } from './swap-records.js';
 import { SWAP_ASSETS, SWAP_FINAL, SWAP_SLIPPAGES, SwapModel, swapAsset,
   swapDecimal, swapExecutablePair, swapInputError, swapPrivacyProblem, swapRate, swapSolAddress, swapTime, swapUsd }
   from './swap-model.js';
+import { presentUtilityDetails } from './overview-popover.js';
 import { nearRouteLabel } from './near-swap-policy.js';
 
 export const SWAP_TAG = 'Mainnet swap';
@@ -264,7 +265,7 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
       openModal('Review swap', ev.currentTarget);
       modal.dataset.swapReview = 'true';
       drawLiveReview();
-    }, { disabled: true, 'data-key': 'swap-review', 'aria-haspopup': 'dialog' });
+    }, { disabled: true, 'data-key': 'swap-review', 'data-button-featured': '', 'aria-haspopup': 'dialog' });
   const privacyExplainer = createSwapPrivacyExplainer();
   const fundingNote = text('swap-caption swap-funding-note', '');
   const max = button('Max', 'swap-max', () => {
@@ -303,9 +304,11 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
   const presets = [50, 100, 200].map((bps) => button(bps / 100 + '%', 'swap-preset', () => {
     void model.update({ slippageBps: bps });
   }, { 'aria-pressed': bps === 50 ? 'true' : 'false' }));
+  const settingsPanel = el('div', { class: 'swap-settings-panel' }, text('', 'Maximum slippage', 'strong'),
+    text('swap-caption', 'Sets the minimum quoted amount you receive.'), el('div', { class: 'swap-presets' }, presets));
   settings.append(el('summary', { 'data-interface-control': '' }, interfaceIcon('sliders'), 'Slippage', settingValue),
-    el('div', { class: 'swap-settings-panel' }, text('', 'Maximum slippage', 'strong'),
-      text('swap-caption', 'Sets the minimum quoted amount you receive.'), el('div', { class: 'swap-presets' }, presets)));
+    settingsPanel);
+  presentUtilityDetails(settings, settingsPanel);
   const sourceLine = text('swap-source-context', '');
   const networkLine = text('', '');
   const composer = el('section', { class: 'swap-composer', 'aria-label': 'Swap composer' },

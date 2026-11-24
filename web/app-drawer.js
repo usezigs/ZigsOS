@@ -9,9 +9,10 @@ import { Z } from "./app-engine.js";
 import { canWriteAs, mayAct } from "./app-filter.js";
 import {
   act, addrGroups, closeBtn, copyBtn, el, groupName, guard, isPayee, leavesOf, memoRow,
-  money, named, netBadge, proposer, statusChip, unreadable,
+  money, named, netBadge, proposer, unreadable,
 } from "./app-dom.js";
 import { seatCheck } from "./app-dkg.js";
+import { deviceRosterKnown } from "./app-setup.js";
 import {
   approvalKept, approve, broadcastTx, cancelPayment, ended, expired, expiryAt, expiryOf, finalizeTx,
   heldApprovals, holdEnd, inspectOf, landed, releaseHold,
@@ -30,9 +31,8 @@ import { localDevicesWarning } from "./app-local-devices.js";
 import { solStays } from "./app-wallet.js";
 import { swapDeadline, swapReview } from "./app-swap-zec.js";
 import { zecApprovalMotionValue } from "./app-motion.js";
-import { ApprovalVisualization } from "./app-approval-visualization.js";
+import { ApprovalVisualization, milestoneMark } from "./app-approval-visualization.js";
 import { walletAvatarFor } from "./app-wallet-identity.js";
-import { paymentJourney } from "./payment-experience.js";
 import { paymentImpactView } from "./payment-impact.js";
 
 // The expiry of an open payment, or why an expired one ends here. The engine counts from the
@@ -62,9 +62,12 @@ function heightLine(ss, v, e) {
       + "expires at " + at + ". If a device sent it, a block can still hold it.");
   }
   if (ss.broadcastTxid) return null;
-  const must = "The approvals, the proof and the send must be done by then.";
-  if (!c.balAt) return el("p", { class: "small muted" }, "Expires at " + at + ". " + must);
-  const left = e.seconds_left - Math.max(0, (Date.now() - c.balAt) / 1000);
+  const must = "Approvals, proof and submission must finish by then.";
+  const left = c?.balAt ? e.seconds_left - Math.max(0, (Date.now() - c.balAt) / 1000) : 0;
+  if (left <= 0 || c?.error || c?.syncing) {
+    const timing = c?.syncing ? "Updating the time estimate." : "Refresh Zcash in Approvals for an updated time estimate.";
+    return el("p", { class: "small muted" }, "Expires at " + at + ". " + timing + " " + must);
+  }
   return el("p", { class: "small muted" }, "Expires at " + at + ", in about "
     + about(Math.max(0, left)) + ". " + must);
 }
@@ -355,29 +358,29 @@ function sessionDrawer(ss) {
   const approvals = approvalRecords(ss);
   const outcome = guard(headline, ss, refused, rc, approvals);
   const syncNotice = receiptSyncNotice(ss);
+  const context = el("div", { class: "review-context", "data-review": "context" },
+    el("div", { class: "wallet-context-label" }, walletAvatarFor(state.g),
+      el("strong", {}, groupName(state.gid))),
+    record ? [netBadge(state.g), el("span", { class: "small muted" }, "Zcash payment")]
+      : el("span", { class: "badge plain" }, "Zcash " + curNet().label));
   return el("div", { class: "drawer approval-review payment-surface", "data-payment-view": paymentView,
     role: "dialog", "aria-modal": "true", "aria-label": "Payment details" },
     el("div", { class: "drawer-head" }, el("div", { class: "review-heading" },
-    record ? null : el("span", { class: "label" }, "Transaction review"),
-    el("h2", record ? { tabindex: "-1", "data-first-focus": "", "data-key": "payment-record-title" } : {},
+    el("h2", { tabindex: "-1", "data-first-focus": "", "data-key": record ? "payment-record-title" : "payment-review-title" },
       record ? "Payment record" : "Review payment"),
-    record ? null : statusChip(ss, approvals.reached)),
+    record ? null : context),
       closeBtn()),
     el("div", { class: "drawer-body" },
-      record ? null : paymentJourney(el, paymentView),
       localDevicesWarning(),
       el("div", { class: "review-warnings", "data-review": "warnings" },
         ...notes(ss, refused, rc)),
       record ? null : [outcome, syncNotice],
       el("section", { class: "transaction-receipt", "aria-label": "Transaction record" },
-      el("div", { class: "review-context", "data-review": "context" },
-        el("div", { class: "wallet-context-label" }, walletAvatarFor(state.g),
-          el("strong", {}, groupName(state.gid))), netBadge(state.g),
-        el("span", { class: "small muted" }, "Zcash payment")),
+      record ? context : null,
       record ? el("div", { class: "receipt-outcome" }, outcome, syncNotice,
         unmatchedSubmission ? el("p", { class: "callout warn small" },
           "Shown payment terms come from the proposal. This browser could not match them to the submitted transaction.") : null) : null,
-      leavesHead(ss, read, { record, proposalOnly }),
+      leavesHead(ss, read, proposalOnly),
       guard(recipientBox, ss, rc, proposalOnly),
       record && (ss.final || ss.broadcastTxid) ? guard(txDetails, ss, true) : null,
       read && rc.match && !record ? paymentImpactView(el, {
@@ -501,12 +504,10 @@ function decodedTotals(ins) {
   return { spent, paid, back, fee: spent - paid - back, leaves: spent - back };
 }
 
-function leavesHead(ss, ins, { record, proposalOnly }) {
+function leavesHead(ss, ins, proposalOnly) {
   const t = ins ? decodedTotals(ins) : { leaves: leavesOf(ss), fee: finite(ss.fee) };
   return el("div", { class: "leaves", "data-review": "amount" },
-    el("div", { style: "display:flex;align-items:center;gap:8px;flex-wrap:wrap" },
-      el("span", { class: "label" }, ins && !proposalOnly ? "Leaves the wallet" : "Proposed to leave the wallet"),
-      record ? null : netBadge(state.g)),
+    el("span", { class: "label" }, ins && !proposalOnly ? "Leaves the wallet" : "Proposed to leave the wallet"),
     money(t.leaves, "lg"),
     el("span", { class: "small muted" }, "includes " + zecText(t.fee)
       + (priorityTimes(ins) ? " priority fee" : " fee")),
@@ -632,11 +633,18 @@ function presentedStage(ss, rejected, rc, approvals) {
 function headline(ss, rejected, rc, approvals) {
   const selected = presentedStage(ss, rejected, rc, approvals);
   const device = (id) => "device " + id + (state.seats[id]?.name ? " (" + state.seats[id].name + ")" : "");
+  const remaining = approvals.count === null ? null : Math.max(0, state.g.t - approvals.count);
+  const waitingSeats = remaining === 1 && state.g.t === state.g.n && deviceRosterKnown()
+    ? seatIds().filter(id => !Object.hasOwn(state.commits, id)) : [];
+  const waitingSeat = waitingSeats.length === 1 && state.seats[waitingSeats[0]] ? waitingSeats[0] : null;
+  const waitingHere = waitingSeat != null && localSeats().includes(waitingSeat);
   const guidance = paymentNextStep(selected.stage, {
     checking: state.pending || ss.checking,
     proposer: Number.isInteger(ss.by) ? device(ss.by) : "the proposing device",
     pendingSigners: signersOf(ss).filter((id) => seatIds().includes(id) && !state.shares[id]).map(device),
-    remaining: approvals.count === null ? null : Math.max(0, state.g.t - approvals.count),
+    remaining,
+    waitingDevice: waitingSeat == null || waitingHere ? null : device(waitingSeat),
+    localApproval: waitingHere ? approvedHere(waitingSeat, ss) ? "saved" : "unavailable" : null,
     received: approvals.count === null ? null : Math.min(approvals.count, state.g.t),
     required: state.g.t,
     deviceCount: state.g.n,
@@ -684,10 +692,11 @@ const STEP_STATE = { done: "Done: ", bad: "Stopped: " };
 const mark = (cls, n) => (cls === "done" ? "✓" : cls === "bad" ? "!" : String(n));
 
 // One numbered step. Its class is "done", "bad", "now" (the step that waits now) or "".
-function stepItem(cls, n, title, body, attrs = {}) {
+function stepItem(cls, n, title, body, attrs = {}, milestone = null) {
   return el("li", { class: "step " + cls, "aria-current": cls === "now" ? "step" : null,
     ...attrs },
-    el("span", { class: "tick", "aria-hidden": "true", "data-motion-mark": "" }, mark(cls, n)),
+    el("span", { class: "tick", "aria-hidden": "true", "data-motion-mark": "" },
+      cls === "done" && milestone ? milestoneMark(milestone) : mark(cls, n)),
     el("div", { style: "display:grid;gap:6px;min-width:0" },
       el("h3", {}, STEP_STATE[cls] ? el("span", { class: "sr-only" }, STEP_STATE[cls]) : null,
         title), body));
@@ -701,25 +710,28 @@ function timeline(ss, refused, rc, approvals) {
   const signers = signersOf(ss), shared = signers.filter((i) => state.shares[i]).length;
   const { over, wait, block } = waitTexts(ss);
   let n = 0;
-  const tl = (cls, title, body, attrs) => {
+  const tl = (cls, title, body, attrs, milestone) => {
     n += 1;
-    return stepItem(over && cls === "now" ? "" : cls, n, title, body, attrs);
+    return stepItem(over && cls === "now" ? "" : cls, n, title, body, attrs, milestone);
   };
   const watch = (key, value) => ({ "data-motion-watch": key,
-    "data-motion-value": key === "landed:zec"
-      ? state.pending ? "unknown" : value ? "on" : "off" : approvalMotion(ss, approvals, value) });
+    "data-motion-value": key === "threshold:zec"
+      ? approvalMotion(ss, approvals, value) : state.pending ? "unknown" : value ? "on" : "off" });
   return el("section", { class: "stage-panel", "aria-label": "Steps of the payment" },
     el("ol", { class: "steps" },
       tl("done", "Proposed", el("p", {}, when(ss.createdAt))),
       tl(approvalsStep(ss, refused, rc, approvals), "Approvals · " + (approvals.count === null
         ? "count unavailable" : Math.min(approvals.count, g.t) + " of " + g.t + " needed"),
-      approvalConstellation(ss, refused, rc, approvals), watch("threshold:zec", approvals.reached)),
+      approvalConstellation(ss, refused, rc, approvals), watch("threshold:zec", approvals.reached), "approval"),
       tl(signatureStep(ss, approvals), "Combined signature",
-        el("p", {}, signatureText(ss, approvals.count, shared, wait))),
-      tl(proofStep(ss), "Proof", el("p", {}, proofText(ss, wait))),
-      tl(sendStep(ss), "Sent to the network", sendBody(ss, wait)),
+        el("p", {}, signatureText(ss, approvals.count, shared, wait)),
+        watch("signature:zec", !!ss.signed), "signature"),
+      tl(proofStep(ss), "Proof", el("p", {}, proofText(ss, wait)),
+        watch("proof:zec", !!ss.final), "proof"),
+      tl(sendStep(ss), "Sent to the network", sendBody(ss, wait),
+        watch("submitted:zec", !!ss.broadcastTxid), "submitted"),
       tl(blockStep(ss), "In a block", el("p", {}, blockText(ss, block)),
-        watch("landed:zec", landed(ss)))));
+        watch("landed:zec", landed(ss)), "confirmed")));
 }
 
 // What the waiting steps of a payment that cannot go on (`over`) say: "Not done." where the page
@@ -773,7 +785,7 @@ function proofText(ss, wait) {
   if (landed(ss)) return ON_CHAIN;
   if (wait) return wait;
   if (ss.signed && ss.status === "proving" && !proofStalled(ss)) {
-    return "A device is building the proof · " + elapsed(ss.provingAt) + " of about a minute.";
+    return "A device is building the proof · " + elapsed(ss.provingAt) + " elapsed.";
   }
   return ss.signed ? "Any device can build the zero-knowledge proof now."
     : "Any device can build the zero-knowledge proof once the payment is signed.";
