@@ -118,9 +118,19 @@ async function coldRestore(path) {
     && globalThis.__ceremony.app.state.g.n === 2), "restore keeps one device under the original 2-of-2 rule");
   check(await page.locator('[data-restore-progress="checking"]').count() === 0,
     "pending note clears after matching relay data is verified");
+  await page.waitForFunction(() => {
+    const { app: { state }, keys } = globalThis.__ceremony;
+    return !!keys.sec(state.gid, 1)?.signSk && !keys.savesWaiting();
+  });
   await page.reload(); await bindCeremony(page); await button(page, "Unlock").click();
   await page.waitForFunction(() => globalThis.__ceremony.dkg.seatCheck(1) === true);
-  check(true, "cold-restored share survives protected reload and virtual passkey unlock");
+  check(await page.evaluate(async () => {
+    const { app: { state }, keys } = globalThis.__ceremony;
+    const [{ canWriteAs }, { signPairMatches }] = await Promise.all([
+      import("/app-filter.js"), import("/chat.js"),
+    ]);
+    return canWriteAs(1) && signPairMatches(keys.sec(state.gid, 1).signSk, state.seats[1].signPk);
+  }), "cold-restored share and device signing key survive protected reload and unlock");
   await safeCeremonyCapture(page, resolve(output, "restored.png"));
 }
 

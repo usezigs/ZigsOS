@@ -2,7 +2,8 @@
 // and the authenticated backup cipher with disposable shares and an in-memory relay.
 // Run with Node.js 26: node web/test/device-backup.mjs
 import assert from "node:assert/strict";
-import { loadRig, mainnetConfig, sleep } from "./sol-rig.mjs";
+import { signPairMatches } from "../chat.js";
+import { loadRig, mainnetConfig, sleep, storage } from "./sol-rig.mjs";
 
 const rig = await loadRig();
 const { t, Z, data, waitFor } = rig;
@@ -162,6 +163,13 @@ assert.equal(t.sec(gid, 1).nonces?.synthetic, undefined);
 assert.equal(solOf().nonces, undefined);
 assert.equal(solOf().snapshot, undefined);
 assert.deepEqual(t.sec(gid, 2).keyPackage, seat2, "another device's share is untouched");
+await waitFor("restored v3 document-signing key is saved", () =>
+  t.canWriteAs(1) && !!JSON.parse(storage.get("zf-secrets"))[key]?.signSk);
+const persisted = JSON.parse(storage.get("zf-secrets"))[key];
+assert.equal(await signPairMatches(persisted.signSk, t.state.seats[1].signPk), true,
+  "the saved document-signing key matches the verified device");
+assert.deepEqual(persisted.keyPackage, originalZcash);
+assert.deepEqual(persisted.sol.keyPackage, originalSolana);
 
 // Reopening the same bundle cannot replace current signing nonces or create another
 // independent participant. An already restored matching Solana part stays intact.

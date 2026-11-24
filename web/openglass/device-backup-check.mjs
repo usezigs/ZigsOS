@@ -51,13 +51,13 @@ try {
       await mount(page, theme);
       const recovery = page.locator("#panel-recovery-files");
       await recovery.getByRole("heading", { name: "Recovery", exact: true }).waitFor();
-      assert.equal(await recovery.getByRole("button", { name: "Save recovery file", exact: true }).count(), 1);
-      assert.equal(await recovery.getByRole("button", { name: "Check recovery file", exact: true }).count(), 1);
+      assert.equal(await recovery.getByRole("button", { name: "Save recovery file for Example laptop, device 2", exact: true }).count(), 1);
+      assert.equal(await recovery.getByRole("button", { name: "Check recovery file for Example laptop, device 2", exact: true }).count(), 1);
       assert.equal(await recovery.getByText("Zcash + Solana · one encrypted file", { exact: true }).isVisible(), true);
       assert.equal(await recovery.evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
       await capture(page, "recovery", width, theme);
 
-      await recovery.getByRole("button", { name: "Save recovery file", exact: true }).click();
+      await recovery.getByRole("button", { name: "Save recovery file for Example laptop, device 2", exact: true }).click();
       const dialog = page.getByRole("dialog", { name: "Back up device 2", exact: true });
       await dialog.waitFor();
       const include = dialog.getByRole("checkbox", { name: /^Include Solana in this file/ });
@@ -86,7 +86,7 @@ try {
       await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
       await dialog.waitFor({ state: "detached" });
 
-      await recovery.getByRole("button", { name: "Check recovery file", exact: true }).click();
+      await recovery.getByRole("button", { name: "Check recovery file for Example laptop, device 2", exact: true }).click();
       const check = page.getByRole("dialog", { name: "Check device recovery file", exact: true });
       await check.waitFor();
       assert.equal(await check.getByText("No file selected", { exact: true }).isVisible(), true);
