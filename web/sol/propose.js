@@ -17,11 +17,10 @@ import { agreement } from "./ceremony.js";
 import { base58, keyOfBase58 } from "./docs.js";
 import { poorText } from "./execute.js";
 import { readyFee } from "./fee.js";
-import { privateApprover, payerSeat, settledBlock } from "./gate.js";
+import { privateApprover, payerSeat, settledBlock, signingBlock } from "./gate.js";
 import { poolNote } from "./localprove.js";
 import {
   bytesOf,
-  bytesOfBase64,
   chainHex,
   hexOf,
   intentHex,
@@ -46,13 +45,14 @@ import {
 import { netOf } from "./net.js";
 import { ensureWorker } from "./session.js";
 import { openInputs, writePart } from "./sessions.js";
+import { CREATE_PENDING, completeCreate, savedCreate } from "./proposal-create.js";
 import { pairsBefore } from "./spend.js";
 import { checkPoolSwap, poolSwapOf } from "./swap.js";
 
 /** A proof binds an expiry: 23 hours, inside the 24 hour window of the checker and its skew. */
 const EXPIRY_SECS = 23 * 3600;
 const CONFIRMED = new Set(["confirmed", "finalized"]);
-// A blockhash lives 150 slots: a create that is not confirmed after this did not land.
+// Bound foreground checking. An elapsed wall-clock window does not establish failure.
 const LAND_WINDOW_MS = 150_000;
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
@@ -216,46 +216,15 @@ async function proved(c, worker, kind, { payee, amount, swap }, fee) {
 }
 
 /** The status of a sent transaction once it landed or failed, or at the end of its blockhash. */
-async function settled(worker, txId) {
+async function settled(worker, txId, assertWallet) {
   const end = Date.now() + LAND_WINDOW_MS;
   let seen = await worker.call("confirm", { signature: txId });
   while (!CONFIRMED.has(seen.status) && seen.status !== "failed" && Date.now() < end) {
     await sleep(3000);
+    assertWallet();
     seen = await worker.call("status", { signature: txId });
   }
   return seen;
-}
-
-/** The test run, the send and the confirmation of a transaction that the fee key signed alone. */
-async function land(c, worker, message, signature, seat) {
-  const tx = wireBase64(message, bytesOf(signature));
-  const run = await worker.call("simulate", { tx });
-  if (run.err !== null) throw new Error(refusalOf(c, run, seat));
-  await worker.call("send", { tx });
-  const txId = base58(signature);
-  const seen = await settled(worker, txId);
-  if (!CONFIRMED.has(seen.status)) {
-    throw new Error("The proposal account is not confirmed yet (" + seen.status + "): " + txId);
-  }
-  return txId;
-}
-
-/**
- * A create that failed or did not confirm: when the account holds the same body, someone created
- * that body first (the address binds it, ZOLANA.md 7.2, N4), or this create landed late. The create
- * is the successful transaction on the account that carries the create data of the body (a
- * transfer to the address may come first). Else it throws `error`.
- */
-async function createdBefore(worker, said, error) {
-  const account = await worker.call("account", { account: base58(said.proposal) });
-  if (!account.exists || String(account.data).slice(4) !== said.body) throw error;
-  const found = await worker.call("history", { account: base58(said.proposal) });
-  const create = "00" + said.body;
-  for (const x of found.filter((y) => !y.failed)) {
-    const got = await worker.call("transaction", { signature: x.signature });
-    if (got.found && hexOf(bytesOfBase64(got.tx)).includes(create)) return x.signature;
-  }
-  throw error;
 }
 
 /**
@@ -292,10 +261,10 @@ async function payDraft(c, worker, seat, fee, { kind, args, assertWallet }) {
   const message = c.W.compile_message(createProposal, inputs.pins, new Uint8Array(0));
   assertWallet();
   const signature = signAsFee(c, seat, message, createProposal, inputs);
-  const createTx = await land(c, worker, message, signature, seat).catch((error) =>
-    createdBefore(worker, said, error),
-  );
-  return { ...fields, account: said.proposal, body: said.body, createTx };
+  return {
+    tx: wireBase64(message, bytesOf(signature)),
+    fields: { ...fields, account: said.proposal, body: said.body, createTx: base58(signature) },
+  };
 }
 
 async function checkSwapDraft(c, seat, kind, args, typed) {
@@ -370,6 +339,80 @@ function checkBusinessWallet(c, kind, business) {
   }
 }
 
+function createContext(c, kind, business) {
+  const { gid, opened, base } = c;
+  const cluster = c.wallet?.cluster ?? "devnet";
+  const sameWallet = () => c.gid === gid && c.host.state.gid === gid &&
+    c.opened === opened && c.base === base && (c.wallet?.cluster ?? "devnet") === cluster;
+  const assertWallet = () => {
+    if (!sameWallet()) {
+      throw new Error("The wallet changed. Return to the original wallet to check the proposal.");
+    }
+    if (globalThis.zigsPrivateSession && !globalThis.zigsPrivateSession.payments)
+      throw new Error("Sending is unavailable in this read-only session.");
+    if (privateApprover(c))
+      throw new Error("Device 1 proposes payments. Both devices approve them.");
+    if (business) checkBusinessWallet(c, kind, business);
+  };
+  return { scope: { gid, cluster }, assertWallet };
+}
+
+async function createPayment(c, kind, args, id, context) {
+  const { scope, assertWallet } = context;
+  assertWallet();
+  c.createPending = !!savedCreate(c, scope);
+  if (c.createPending) throw new Error(CREATE_PENDING);
+  const { worker, seat, fee } = await prepareProposal(c, assertWallet);
+  const { tx, fields } = await payDraft(c, worker, seat, fee, { kind, args, assertWallet });
+  const sim = await worker.call("simulate", { tx });
+  if (sim.err !== null) throw new Error(refusalOf(c, sim, seat));
+  assertWallet();
+  const why = signingBlock(c);
+  if (why) throw new Error(why);
+  const record = { id, seat, fields: { ...fields, createdAt: Date.now() } };
+  try {
+    c.host.solCreateStore.reserve(scope, record);
+  } catch {
+    throw new Error("The proposal could not be saved before submission. No create was sent.");
+  }
+  c.createPending = true;
+  // A disconnected send can still land. The local transaction ID is fixed before dispatch.
+  await worker.call("send", { tx }).catch(() => {});
+  assertWallet();
+  const seen = await settled(worker, fields.createTx, assertWallet)
+    .catch(() => ({ status: "unknown" }));
+  return completeCreate(c, record, worker, seen, context);
+}
+
+/** Recheck the recorded creation. This path never sends a transaction. */
+export function resumeCreate(c) {
+  const context = createContext(c);
+  const { scope, assertWallet } = context;
+  return c.host.solCreateStore.run(scope, async () => {
+    assertWallet();
+    const record = savedCreate(c, scope);
+    c.createPending = record !== null;
+    if (!record) return null;
+    const worker = await ensureWorker(c);
+    assertWallet();
+    const seen = await worker.call("status", {
+      signature: record.fields.createTx, searchTransactionHistory: true,
+    })
+      .catch(() => ({ status: "unknown" }));
+    return completeCreate(c, record, worker, seen, context);
+  });
+}
+
+async function prepareProposal(c, assertWallet) {
+  assertWallet();
+  const block = await settledBlock(c);
+  if (block) throw new Error(block);
+  const seat = payerSeat(c), fee = readyFee(c, seat);
+  const worker = await ensureWorker(c);
+  assertWallet();
+  return { worker, seat, fee };
+}
+
 /**
  * The first ready seat of this browser proposes `kind`: "pay" (a private payment, with
  * `args.recipient` a full shielded address and `args.amount`), "withdraw" (to a public Solana
@@ -377,25 +420,16 @@ function checkBusinessWallet(c, kind, business) {
  * PDA). Its fee key pays. Resolves with the session id.
  */
 export async function propose(c, kind, args = {}, business) {
-  const assertWallet = () => {
-    if (privateApprover(c))
-      throw new Error("Device 1 proposes payments. Both devices approve them.");
-    if (business) checkBusinessWallet(c, kind, business);
-  };
-  assertWallet();
-  const block = await settledBlock(c);
-  if (block) throw new Error(block);
-  const payment = Object.hasOwn(PAYMENTS, kind);
-  if (!payment && !Object.hasOwn(BETA, kind)) throw new Error("Unknown proposal: " + kind);
-  const seat = payerSeat(c);
-  const fee = readyFee(c, seat);
-  const worker = await ensureWorker(c);
-  assertWallet();
-  const fields = payment
-    ? await payDraft(c, worker, seat, fee, { kind, args, assertWallet })
-    : await betaFields(c, worker, seat, fee, await BETA[kind](c, worker, seat, fee));
-  assertWallet();
+  const context = createContext(c, kind, business);
+  const { scope, assertWallet } = context;
   const id = business?.proposalId ?? newId();
+  if (Object.hasOwn(PAYMENTS, kind)) {
+    return c.host.solCreateStore.run(scope, () => createPayment(c, kind, args, id, context));
+  }
+  if (!Object.hasOwn(BETA, kind)) throw new Error("Unknown proposal: " + kind);
+  const { worker, seat, fee } = await prepareProposal(c, assertWallet);
+  const fields = await betaFields(c, worker, seat, fee, await BETA[kind](c, worker, seat, fee));
+  assertWallet();
   await writePart(c, id, "proposal", { ...fields, createdAt: Date.now() }, { seat, create: true });
   c.host.log("device " + seat + ": proposed " + kind);
   return id;

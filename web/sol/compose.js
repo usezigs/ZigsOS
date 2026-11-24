@@ -4,6 +4,7 @@ import { agreement } from "./ceremony.js";
 import { signingBlock, privateApprover } from "./gate.js";
 import { provesLocally } from "./localprove.js";
 import { checkSendPayment } from "./propose.js";
+import { CREATE_PENDING } from "./proposal-create.js";
 import { solText } from "./session.js";
 import { BASE_FEE, EXECUTE_FEE } from "./intent.js";
 import { fundingAssist, composeShortfall } from "./funding-assist.js";
@@ -17,6 +18,7 @@ function blocker(c) {
   if (globalThis.zigsPrivateSession && !globalThis.zigsPrivateSession.payments)
     return "Sending is unavailable in this read-only session.";
   if (privateApprover(c)) return "Device 1 starts payments. Both devices approve them.";
+  if (c.createPending) return CREATE_PENDING;
   if (!provesLocally(c)) return "Enable local proving in Settings before sending SOL.";
   return signingBlock(c) || balanceBlock(c);
 }
@@ -105,7 +107,26 @@ export function sendComposer(c, actions) {
     why ? el("p", { class: "small muted", id: "sol-compose-blocker", role: "status" }, why) : null,
     el("div", { class: "dialog-actions" }, el("button", { class: "btn primary", type: "submit",
       disabled: !!why, "aria-describedby": why ? "sol-compose-blocker" : null },
-        "Review payment")));
+        "Review payment"), recoveryButton(c, actions, form)));
+}
+
+function recoveryButton(c, actions, form) {
+  if (!actions.checkCreate || privateApprover(c)) return null;
+  if (globalThis.zigsPrivateSession && !globalThis.zigsPrivateSession.payments) return null;
+  const { opened } = c;
+  return c.host.el("button", { class: "btn ghost", type: "button", disabled: form.busy,
+    onclick: async () => {
+      if (form.busy || c.opened !== opened) return;
+      form.busy = true;
+      form.error = "";
+      c.host.render();
+      try { await actions.checkCreate(); }
+      catch (error) { if (c.opened === opened) form.error = errorText(error); }
+      finally {
+        form.busy = false;
+        if (c.opened === opened) c.host.render();
+      }
+    } }, "Check interrupted proposal");
 }
 
 function savedRecipient(c, form, to, checkRecipient) {
@@ -161,7 +182,7 @@ function review(c, actions, form, why, message) {
         onclick: () => { form.review = null; form.error = ""; c.host.render(); } }, "Back to edit"),
       el("button", { class: "btn primary", type: "button", disabled: form.busy || !!why,
         "aria-describedby": "sol-compose-consequence", onclick: propose },
-      form.busy ? "Preparing proposal…" : "Request approvals")));
+      form.busy ? "Preparing proposal…" : "Request approvals"), recoveryButton(c, actions, form)));
 }
 
 function proposalCosts(c) {

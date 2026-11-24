@@ -16,7 +16,7 @@ import { PROVER_TEXT, stepStates } from "../sol/payview.js";
 import { heldLamports, heldNotes, partFields, writePart } from "../sol/sessions.js";
 import { selectInputs } from "../sol/transfer.js";
 import { solView } from "../sol/view.js";
-import { FRONT_RUN, verifies } from "./sol-chain.mjs";
+import { verifies } from "./sol-chain.mjs";
 import { G, preparedOf, transactOf, utxoOf } from "./sol-fixture.mjs";
 import {
   c,
@@ -329,26 +329,6 @@ step("an execute that fails on chain is tried again, and only a landed execute i
   assert.equal(count("send"), sent + 1, "one execute in all");
 }
 step("an execute that lands late is not sent twice, and the mark names it");
-
-// ── Someone created the same body first: the page reads the account and takes it ──
-{
-  await forgetPairs();
-  chain.frontRun = "other";
-  await assert.rejects(() => proposedPay(), /"Custom":0\}/, "another body is no create");
-  chain.frontRun = true;
-  const id = await proposedPay();
-  assert.equal(chain.frontRun, false, "the other create landed first");
-  assert.equal(ssOf(id).createTx, FRONT_RUN, "the create of the account is the other one");
-  assert.ok(chain.accounts.has(base58(ssOf(id).account)), "the account holds the body");
-  // The other create lands after the test run of the page passed: the create of the page fails.
-  // The next payment has the one salt of the fixture, so the open one goes first.
-  await dropSessions([id]);
-  chain.frontRun = "send";
-  const raced = await proposedPay();
-  assert.equal(chain.frontRun, false, "the other create landed at the send");
-  assert.equal(ssOf(raced).createTx, FRONT_RUN, "a create that lost the race takes the other one");
-}
-step("a create that meets the same body in its account takes it; another body fails it");
 
 // ── Two payments over one input: the second avoids it, an executed one ends the other ──
 {

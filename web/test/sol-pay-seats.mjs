@@ -144,7 +144,7 @@ step("a browser with no funded seat says why on the card; a funded seat clears i
   const stored = () => [...data.keys()].filter((k) => k.includes("solsessions/")).length;
   const before = stored();
   chain.sendMode = "fail";
-  await assert.rejects(() => proposedPay(), /not confirmed yet \(failed\)/);
+  await assert.rejects(() => proposedPay(), /creation failed on chain/);
   assert.equal(stored(), before, "no session for a create that failed");
   chain.sendMode = "late";
   setTimeout(() => {

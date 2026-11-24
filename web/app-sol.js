@@ -7,10 +7,11 @@ import { exclusive, oldest, readLocal, said, saveMerged } from "./app-kit.js";
 import { pin } from "./chat.js";
 import { Z } from "./app-engine.js";
 import { lockedVault, mySeatSecrets, putSec, putSecHeld, sec, takeStored } from "./app-keystore.js";
+import { solCreateStore } from "./app-sol-create-store.js";
 import { localSeats, seatIds } from "./app-seats.js";
 import { netName } from "./app-chain.js";
 import {
-  canWriteAs, checkIn, netConfirmed, refilter, signedDoc, signedMode, signPins,
+  canWriteAs, checkIn, netConfirmed, partNow, refilter, signedDoc, signedMode, signPins,
 } from "./app-filter.js";
 import { openGroup, sdb, unsubGroup } from "./app-groups.js";
 import { act, announce, el, guard, qrBox, receiveAddress } from "./app-dom.js";
@@ -313,7 +314,7 @@ export const solHost = () => ({
   },
   signedDoc,
   recipientSelect,
-  exclusive, takeStored,
+  exclusive, takeStored, solCreateStore, partNow,
   canWriteAs, localSeats, seatIds, checkIn, safetyNo, seatCheck, confirmedNo, openGroup, restore,
   groupVersion, sealAndSave, network: () => netName(state.g), netConfirmed, mode: "pool", solMode,
   backupDevice: (seat) => openBackup(seat),

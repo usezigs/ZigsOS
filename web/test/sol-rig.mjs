@@ -93,6 +93,16 @@ Object.assign(globalThis, {
   window: new Proxy(stub(), { get: (t, k) => (k === "crypto" ? globalThis.crypto : t[k]) }),
 });
 
+// A shared lock table models cooperating browser tabs for the sealed create record.
+const testLocks = new Map();
+Object.defineProperty(globalThis.navigator, "locks", { configurable: true, value: {
+  request(name, step) {
+    const next = (testLocks.get(name) ?? Promise.resolve()).then(step);
+    testLocks.set(name, next.catch(() => {}));
+    return next;
+  },
+} });
+
 /** Loads the page and returns { t, Z, W, data, ... }. Call it once in a test. */
 export async function loadRig() {
   const t = await loadPage();

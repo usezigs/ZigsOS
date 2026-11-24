@@ -16,7 +16,7 @@ import { COLLECTIONS, filterSol } from "./docs.js";
 import { tryAgain } from "./execute.js";
 import { privateApprover, readySeat, signingBlock } from "./gate.js";
 import { reactProve, turnOnLocal } from "./localprove.js";
-import { propose } from "./propose.js";
+import { propose, resumeCreate } from "./propose.js";
 import {
   autoSync,
   ensureWorker,
@@ -87,6 +87,7 @@ const blank = () => ({
   genesis: null,
   wallet: null,
   compose: null,
+  createPending: false,
 });
 
 function teardown(c) {
@@ -248,6 +249,17 @@ export async function attach(host, { setupOnly = false } = {}) {
     restoreFile: (file) => host.restore(file),
     refresh: () => refreshChain(c),
     propose: (kind, args) => propose(c, kind, args),
+    checkCreate: async () => {
+      const { opened } = c;
+      const id = await resumeCreate(c);
+      if (c.opened !== opened || c.gid !== host.state.gid) return;
+      if (id) {
+        c.compose = null;
+        host.paymentProposed(id);
+      } else {
+        host.showBanner("ok", "No interrupted proposal is saved in this browser.");
+      }
+    },
     approve: (ss, seat) => approve(c, ss, seat),
     /** Tries the execute of a signed payment again, after the tries of this tab ran out. */
     execute: (ss) => tryAgain(c, ss),

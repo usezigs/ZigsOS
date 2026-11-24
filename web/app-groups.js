@@ -79,7 +79,8 @@ export function openDoc(path, raw) {
 }
 function openSnap(path, snap) {
   const data = snap.exists ? openDoc(path, snap.data()) : null;
-  return { id: snap.id, exists: data != null, data: () => data, metadata: snap.metadata };
+  return { id: snap.id, exists: data != null, unreadable: snap.exists && data == null,
+    data: () => data, metadata: snap.metadata };
 }
 function wrapDoc(ref) {
   return {

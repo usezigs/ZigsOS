@@ -588,8 +588,12 @@ async function balance({ account }) {
 }
 
 /** One look at a signature: none, pending (seen, not confirmed), confirmed, finalized, failed. */
-async function status({ signature }) {
-  const result = await need().client.solanaRpc.getSignatureStatuses([signature]).send();
+async function status({ signature, searchTransactionHistory }) {
+  const { solanaRpc } = need().client;
+  const request = searchTransactionHistory
+    ? solanaRpc.getSignatureStatuses([signature], { searchTransactionHistory: true })
+    : solanaRpc.getSignatureStatuses([signature]);
+  const result = await request.send();
   const rows = result?.value;
   return readSignatureStatus(Array.isArray(rows) && rows.length === 1 ? rows[0] : undefined);
 }

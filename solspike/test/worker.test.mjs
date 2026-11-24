@@ -876,6 +876,13 @@ async function signatureStatusCommands() {
     assert.deepEqual((await ask("status", { signature: SIGNATURE })).result,
       { status: "pending", slot: "" }, "malformed status list stays pending");
   }
+  control.rpc.getSignatureStatuses = async (signatures, options) => {
+    assert.deepEqual(signatures, [SIGNATURE]);
+    assert.deepEqual(options, { searchTransactionHistory: true });
+    return { value: [seen.finalized] };
+  };
+  const archived = await ask("status", { signature: SIGNATURE, searchTransactionHistory: true });
+  assert.deepEqual(archived.result, want.finalized);
   for (const pending of [seen.processedError, seen.missingOutcome, seen.falseOutcome]) {
     const observations = [pending, seen.confirmed];
     control.rpc.getSignatureStatuses = async () => ({ value: [observations.shift()] });

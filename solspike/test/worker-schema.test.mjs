@@ -221,12 +221,14 @@ function otherCommands() {
   checkCommand("preflight", { tx: "AQID" });
   checkCommand("inspect", { tx: "AQID" });
   checkCommand("status", { signature: "5".repeat(88) });
+  checkCommand("status", { signature: "5".repeat(88), searchTransactionHistory: true });
   checkCommand("transaction", { signature: "5".repeat(88) });
   for (const [cmd, args] of [
     ["balance", { account: "0OIl" }],
     ["preflight", { tx: "not base64!" }],
     ["inspect", { tx: "not base64!" }],
     ["status", { signature: "short" }],
+    ["status", { signature: "5".repeat(88), searchTransactionHistory: "true" }],
     ["transaction", { signature: "short" }],
   ]) {
     assert.match(

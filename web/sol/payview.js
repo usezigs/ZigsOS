@@ -1054,6 +1054,8 @@ export function payCards(c, act, actions) {
     addSolCard(c, act, actions),
     moveCard(c, act, actions),
     intentCard(c, act, actions),
+    actions.checkCreate ? button(c, act, "check-interrupted-create",
+      "Check interrupted proposal", actions.checkCreate) : null,
     sessionList(c, act, actions),
     rentCard(c, act),
     switchCard(c, act, actions),

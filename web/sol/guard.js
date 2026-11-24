@@ -108,7 +108,7 @@ export const SCHEMA = {
   simulate: { tx: base64 },
   preflight: { tx: base64 },
   send: { tx: base64 },
-  status: { signature },
+  status: { signature, searchTransactionHistory: (v) => v === undefined || v === true },
   confirm: { signature },
   selftest: {},
   poolSlot: {},
