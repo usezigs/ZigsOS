@@ -123,7 +123,7 @@ assert.equal(balanceText().replace(/Not in a block yet: [\d.]+ZEC/, ""), before.
   "the rest of the balance text is as it was");
 const waiting = rows().filter((r) => WAITING.test(r.text));
 assert.equal(waiting.length, 2, "one row for each transaction");
-assert.match(waiting[0].text, /^Receiving · not in a block yetZcash Testnet.*\+0\.01ZEC$/,
+assert.match(waiting[0].text, /^Receiving · not in a block yetZcash Testnet.*\+0\.01ZECOpens Zcash explorer in a new tab$/,
   "the row says what is true: no block, no confirmation count");
 assert.deepEqual(waiting.map((r) => r.href), [NETWORKS.testnet.explorer + T1,
   NETWORKS.testnet.explorer + T2], "each row opens the explorer");
@@ -392,11 +392,11 @@ console.log("ok  no call for a hidden tab or a closed wallet; the 30 s call asks
   t.setChain(mc);
   const details = () => textOf(findAll(page("overview"),
     (n) => n.attrs?.id === "zec-asset-details")[0]);
-  assert.match(details(), /This wallet is empty\. Share its address to receive ZEC\./);
+  assert.match(details(), /No shielded ZEC at the last sync\. Share its address to receive ZEC\./);
   mainCw.reply = [note(T1, 4e6)];
   await runMempool(mc);
   assert.match(details(), /A payment to this wallet is on its way: no block holds it yet\. Share/);
-  assert.doesNotMatch(details(), /is empty/);
+  assert.doesNotMatch(details(), /No shielded ZEC at the last sync/);
   console.log("ok  the empty note of a mainnet wallet says that a waiting payment is on its way");
   console.log("ok  mempool observations preserve the verified receiving address");
 }

@@ -66,8 +66,11 @@ async function loadWorker() {
   for (const name of readdirSync(src)) copyFileSync(join(src, name), join(dir, name));
   for (const name of ["near-quote-signature.js", "near-swap-policy.js", "wallet-plan-model.js",
     "tor-setup-policy.js", "business-auth.js", "chat.js", "relay-write-auth.js",
-     "business-operations-model.js", "visibility-model.js"]) {
-    copyFileSync(join(ROOT, "web", name), join(shared, name));
+    "business-operations-model.js", "visibility-model.js", "signed.js",
+    "sol/clusters.js", "sol/docs.js", "sol/intent.js", "sol/execution-relay-protocol.js"]) {
+    const target = join(shared, name);
+    mkdirSync(dirname(target), { recursive: true });
+    copyFileSync(join(ROOT, "web", name), target);
   }
   writeFileSync(join(dir, "package.json"), '{"type":"module"}');
   writeFileSync(join(dir, "cf-stub.js"), "export class DurableObject {}\n");

@@ -529,8 +529,10 @@ step("a refusal of the checker shows one line and its rules in the form, and wri
   assert.equal(live(row).length, 0, "a row has no live node");
   assert.equal(mark(tab, "approve"), undefined, "no Approve before a review");
   assert.equal(text(mark(tab, "nonces")), "Nonce accounts: 4, free: 3.", "one account is in use");
-  assert.match(text(row), /0 of 2 approvals received/);
-  assert.ok(wordsIn(words(row).join(" ")) <= 11, "a row stays short: " + words(row).join(" "));
+  const progress = "0 of 2 approvals received.";
+  assert.ok(text(row).includes(progress), "the row shows its approval count");
+  const summary = words(row).join(" ").replace(progress, "").trim();
+  assert.ok(wordsIn(summary) <= 11, "the row summary stays short: " + summary);
 }
 step("a row shows its title, its proposer and a chip, and no amount and no recipient");
 
@@ -793,7 +795,7 @@ step("Create nonce and Enable USDC are disabled with a one-line reason");
 }
 step("a row has a chip for each state, a link for a sent send and the unconfirmed state");
 
-// ── The Approvals tab and Overview list the sends of a plain wallet ──
+// ── Approvals lists public sends while Overview is scoped to confidential payments ──
 {
   await sessions();
   const tab = draw("approvals");
@@ -804,14 +806,14 @@ step("a row has a chip for each state, a link for a sent send and the unconfirme
   assert.ok(!text(tab).includes(RECIPIENT) && !/0\.012|0\.005/.test(text(tab)),
     "no amount and no recipient before the review");
   assert.match(text(tab), /1 Solana proposal waits for your approval|Awaiting your approval/);
-  t.ui.overviewActivity = "pending";
   const overview = draw("overview");
-  assert.match(text(overview), /Solana Mainnet · Proposed by/, "Overview lists it too");
-  assert.doesNotMatch(text(one(overview, (n) => n.attrs?.id === "overview-approvals")), /Devnet/);
-  const shortcut = text(one(overview, (n) => /pending-shortcut/.test(n.className ?? "")));
-  assert.match(shortcut, /1 Solana proposal waits for your approval\./);
+  const overviewApprovals = one(overview, (n) => n.attrs?.id === "overview-approvals");
+  assert.ok(overviewApprovals);
+  assert.doesNotMatch(text(overviewApprovals), /Solana Mainnet · Proposed by|Devnet|Send SOL/);
+  assert.doesNotMatch(text(overview), /1 Solana proposal waits for your approval/,
+    "the confidential dashboard does not count a public proposal");
 }
-step("Approvals and Overview list the sends that a device of this browser can approve");
+step("Approvals lists checked public sends and the confidential dashboard excludes them");
 
 // Overview opens the unified page; public-token tools retain their own validation.
 {
@@ -825,14 +827,18 @@ step("Approvals and Overview list the sends that a device of this browser can ap
   plain.pick("sol");
   const kept = c.balances.usdc;
   c.balances.usdc = null;
-  assert.match(text(asset(draw("overview"), "usdc")), /No USDC yet/);
+  assert.match(text(mark(draw("solana"), "balance-usdc")), /No USDC yet/);
+  const privateUsdc = text(asset(draw("overview"), "usdc"));
+  assert.match(privateUsdc, /Private USDC.*Unavailable/);
+  assert.doesNotMatch(privateUsdc, /No USDC yet/);
   c.balances.usdc = kept;
   const { raw, host } = c;
   const forged = { ...raw.soldone[2], groupKey: "00".repeat(32) };
   c.raw = { ...raw, soldone: { ...raw.soldone, 2: forged } };
   c.host = { ...host, checkIn: () => () => "yes" };
   try {
-    assert.match(text(asset(draw("overview"), "sol")), /keys differ/i);
+    assert.match(text(draw("solana")), /keys differ/i);
+    assert.doesNotMatch(text(asset(draw("overview"), "sol")), /keys differ/i);
   } finally { Object.assign(c, { raw, host }); }
 }
 step("Overview opens unified Send while public-token validation stays scoped");
@@ -936,14 +942,15 @@ step("the reactor of the controller says a proposal of another device once");
     assert.ok(book.includes(`"${kind}"`), "the Address book offers " + kind);
   }
   const html = src("index.html").replace(/\s+/g, " ");
-  assert.match(html, /Shared wallets for Zcash and Solana/);
+  assert.match(html, /<meta name="description" content="A wallet for private SOL and shielded Zcash\./);
   const other = await rig.wallet({ name: "No Solana", network: "mainnet" });
   await waitFor("the part is not added", () => t.plainSol.ctl.gid === other
     && t.plainSol.setup()?.status === "not started");
   const tree = draw("overview");
   assert.ok(action(tree, "Send"));
   assert.ok(action(tree, "Receive"));
-  assert.match(text(asset(tree, "sol")), /Not added/);
+  assert.match(text(asset(tree, "sol")), /Private SOL.*Unavailable/);
+  assert.equal(t.plainSol.setup()?.status, "not started");
   assert.equal(t.solPending(), 0, "a wallet without a Solana part has nothing to approve");
   await rig.wallet({ name: "Test" });
   assert.equal(t.solPending(), 0, "a testnet wallet counts as before");

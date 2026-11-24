@@ -532,6 +532,7 @@ class FakeNode extends globalThis.Node {
     Object.assign(this, { tag, attrs: {}, kids: [], on: {}, className: '', id: '', value: '',
       style: { setProperty() {}, cssText: '' }, dataset: {}, hidden: false, disabled: false,
       open: false });
+    this.ownerDocument = globalThis.document;
   }
   setAttribute(k, v) {
     this.attrs[k] = String(v);
@@ -564,8 +565,10 @@ class FakeNode extends globalThis.Node {
   querySelector(sel) { return this.querySelectorAll(sel)[0] ?? null; }
 }
 const body = new FakeNode('body');
-const fakeDocument = { body, activeElement: null, createElement: (tag) => new FakeNode(tag),
-  createElementNS: (_, tag) => new FakeNode(tag), createTextNode: (t) => ({ text: String(t) }),
+const fakeView = { navigator: {}, matchMedia: () => ({ matches: false }), addEventListener() {} };
+const fakeDocument = { body, activeElement: null, defaultView: fakeView,
+  createElement: (tag) => new FakeNode(tag), createElementNS: (_, tag) => new FakeNode(tag),
+  createTextNode: (t) => ({ text: String(t) }),
   querySelector: (sel) => body.querySelector(sel), getElementById: () => null };
 const fire = (node, type, event = {}) => (node.on[type] ?? [])
   .forEach((fn) => fn({ currentTarget: node, target: node, preventDefault() {},
