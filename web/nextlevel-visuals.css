@@ -425,8 +425,9 @@
   .security-dashboard .security-signer-name { grid-column:2; grid-row:1; }
   .security-dashboard .security-signer-status { grid-column:2; grid-row:2; justify-self:start; max-width:100%; }
   .security-dashboard .security-details-link { grid-column:2; grid-row:3; justify-content:space-between; }
-  .security-file-preview { grid-template-columns:minmax(0,1fr); gap:0; }
-  .security-dashboard .security-file-previews { gap:8px; }
+  .security-file-preview { grid-template-columns:48px minmax(0,1fr); gap:8px; }
+  .security-file-preview>span { min-width:0; overflow-wrap:anywhere; }
+  .security-dashboard .security-file-previews { gap:4px; }
   .security-dashboard .security-signer-body { padding:20px 16px; }
   .security-dashboard .security-file-actions { margin-left:0; }
   .security-dashboard .security-access-entry>summary { padding:20px 16px; }

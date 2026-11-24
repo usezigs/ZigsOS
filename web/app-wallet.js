@@ -541,7 +541,7 @@ function recentTransactions(confidential) {
 
 function transactionEmpty(title, detail, symbol = "security") {
   return el("section", { class: "dashboard-rail-body transaction-empty", role: "status" },
-    el("span", { class: "transaction-empty-mark", "aria-hidden": "true" }, icon(symbol)),
+    el("span", { class: "transaction-empty-mark", "aria-hidden": "true" }, sculptedIcon(symbol)),
     el("div", {}, el("p", { class: "transaction-empty-label" }, title),
       detail ? el("p", { class: "transaction-empty-detail" }, detail) : null));
 }
