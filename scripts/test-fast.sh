@@ -28,7 +28,7 @@ FAST="wallet-upgrade private-wallet file-setup tor-transport optional-passkey de
   payment-model error-feedback proposal-history
   card-account card-onboarding card-pilot-client card-reloadable-topup cards-funding-fixture cards-order
   plain-worker
-  cf/test/gate cf/test/plans cf/test/business-operations cf/test/relay-write-auth cf/test/sol-execution-runtime
+  cf/test/card-staging-preflight cf/test/gate cf/test/plans cf/test/business-operations cf/test/relay-write-auth cf/test/sol-execution-runtime
   sol-nonce-tabs nonce-locks no-storage sync-pause
   audit-tests/stale-keystore-save audit-tests/final-transaction-binding audit-tests/solana-message-mutations
   solspike/test/pool-run.test solspike/test/policy.test solspike/test/plain-equiv.test

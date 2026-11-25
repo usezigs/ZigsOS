@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
+import { connectReloadableStaging, rehearseReloadableIssuance } from './cards-reloadable-issuance-fixture.mjs';
 import { createCardReloadableTopUps } from '../../cf/src/card-reloadable-topups.js';
 import { createLasoReloadableTopUp } from '../../cf/src/laso-reloadable-topup.js';
 import { createCardFinalityVerifier } from '../../cf/src/card-pilot-payment-proof.js';
@@ -29,6 +30,7 @@ const rpcUrl = 'http://127.0.0.1:9/';
 const resource = 'https://laso.finance/fund-card-balance?amount=5.25';
 const tokenProgram = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
 const now = () => 1_800_000_000_000;
+const stagingOrigin = 'https://staging.zigs.app';
 const ownerId = 'test:card-holder';
 const session = { ownerId, sessionId: 'test:session' };
 const linked = { ownerId, payer: undefined };
@@ -38,7 +40,7 @@ let tail = Promise.resolve();
 const storage = { transaction(callback) {
   const result = tail.then(async () => {
     const draft = new Map(storageRecords);
-    const value = await callback({ get: (key) => draft.get(key), put: (key, next) => draft.set(key, next) });
+    const value = await callback({ get: (key) => draft.get(key), put: (key, next) => draft.set(key, next), delete: (key) => draft.delete(key) });
     storageRecords.clear();
     for (const [key, record] of draft) storageRecords.set(key, record);
     return value;
@@ -61,7 +63,7 @@ const payees = [merchant.address], feePayers = [sponsor.address];
 const policy = { deriveAssociatedTokenAddress, decodeMessage, payees, feePayers };
 const accountRecords = new Map();
 let passkeyApprovals = 0;
-const accounts = createLocalCardAccounts({ now, audience: 'https://wallet.example.invalid',
+const accounts = createLocalCardAccounts({ now, audience: stagingOrigin,
   store: { get: (id) => accountRecords.get(id), add: (id, record) => accountRecords.set(id, record),
     replace(id, old, record) { assert.equal(accountRecords.get(id), old); accountRecords.set(id, record); } },
   passkey: { create: async () => ({ rec: { cred: 'fixture-credential', salt: 'fixture-salt' }, key: backupKey }),
@@ -107,36 +109,37 @@ const rpc = async (method, params) => {
   return { slot: 20, version: 0, meta: { err: null }, transaction: [bytes.toString('base64'), 'base64'] };
 };
 
-const issuer = createLasoReloadableTopUp({ ownership, credentials, payToAllowlist: payees,
-  feePayerAllowlist: feePayers, verifyFinalizedPayment: createCardFinalityVerifier({ rpc }), now,
-  async fetchFn(url, init) {
-    if (url === 'https://laso.finance/get-card-issuer-status') {
-      assert.equal(init.headers.authorization, 'Bearer ' + idToken);
-      return Response.json({ status: issuerLinked ? 'linked' : 'kyc_required' });
-    }
-    if (url === 'https://laso.finance/list-card-transactions?limit=20') {
-      assert.equal(init.headers.authorization, 'Bearer ' + idToken);
-      return Response.json({ top_ups: delivery ? [{ top_up_id: topUpId, status: delivery, amount: 5.25,
-        payer_address: payer, payment_network: 'solana', payment_transaction_hash: paymentSignature }] : [] });
-    }
-    assert.equal(url, resource);
-    assert.equal(init.headers.authorization, undefined);
-    if (!init.headers['PAYMENT-SIGNATURE']) {
-      return new Response(null, { status: 402, headers: { 'payment-required': json64({
-        x402Version: 2, resource: { url }, accepts: [accepted],
-      }) } });
-    }
+async function fetchIssuer(url, init) {
+  const headers = new Headers(init.headers);
+  if (url === 'https://laso.finance/get-card-issuer-status') {
+    assert.equal(headers.get('authorization'), 'Bearer ' + idToken);
+    return Response.json({ status: issuerLinked ? 'linked' : 'kyc_required' });
+  }
+  if (url === 'https://laso.finance/list-card-transactions?limit=20') {
+    assert.equal(headers.get('authorization'), 'Bearer ' + idToken);
+    return Response.json({ top_ups: delivery ? [{ top_up_id: topUpId, status: delivery, amount: 5.25,
+      payer_address: payer, payment_network: 'solana', payment_transaction_hash: paymentSignature }] : [] });
+  }
+  assert.equal(url, resource);
+  assert.equal(headers.get('authorization'), null);
+  if (!headers.get('payment-signature')) {
+    return new Response(null, { status: 402, headers: { 'payment-required': json64({
+      x402Version: 2, resource: { url }, accepts: [accepted],
+    }) } });
+  }
 
-    paid++;
-    const { payload } = JSON.parse(Buffer.from(init.headers['PAYMENT-SIGNATURE'], 'base64'));
-    const signed = kit.getTransactionDecoder().decode(Buffer.from(payload.transaction, 'base64'));
-    const [sponsorSignature] = await sponsor.signTransactions([signed]);
-    paymentSignature = nearBase58(sponsorSignature[sponsor.address]);
-    settledWire = Buffer.from(kit.getTransactionEncoder().encode({ ...signed,
-      signatures: { ...signed.signatures, ...sponsorSignature } })).toString('base64');
-    throw new Error('Synthetic connection lost after payment dispatch.');
-  },
-});
+  paid++;
+  const { payload } = JSON.parse(Buffer.from(headers.get('payment-signature'), 'base64'));
+  const signed = kit.getTransactionDecoder().decode(Buffer.from(payload.transaction, 'base64'));
+  const [sponsorSignature] = await sponsor.signTransactions([signed]);
+  paymentSignature = nearBase58(sponsorSignature[sponsor.address]);
+  settledWire = Buffer.from(kit.getTransactionEncoder().encode({ ...signed,
+    signatures: { ...signed.signatures, ...sponsorSignature } })).toString('base64');
+  throw new Error('Synthetic connection lost after payment dispatch.');
+}
+const issuer = createLasoReloadableTopUp({ ownership, credentials, payToAllowlist: payees,
+  feePayerAllowlist: feePayers, verifyFinalizedPayment: createCardFinalityVerifier({ rpc }), now, fetchFn: fetchIssuer });
+
 
 const source = {
   async readProposal({ orderId, proposalId, expected }) {
@@ -178,7 +181,20 @@ try {
   assert.equal((await service.issuerStatus()).status, 'kyc_required');
   await assert.rejects(service.begin(525), /Complete Laso/);
   issuerLinked = true;
+  const openStaging = await connectReloadableStaging({ payer, session, accountSigner: accounts, storage, codec,
+    now, idToken, origin: stagingOrigin, options: {
+      rpc, decodeMessage, encodeMessage, deriveAssociatedTokenAddress, verifyWalletSignatureStrict: sol.sol_fee_verify,
+      payees, feePayers, fetchFn(url, init) {
+        assert.equal(new Headers(init.headers).has('payment-signature'), false);
+        return fetchIssuer(url, init);
+      },
+    } });
+  const stage = openStaging().cards;
+  assert.deepEqual(await stage.bootstrap(), { payer, issuerConnected: true, issuance: { state: 'unavailable' } });
+  const initial = await stage.quoteOrder(525, { payer });
   const order = await service.begin(525);
+  assert.equal(initial.order.id, order.id);
+  assert.equal(initial.order.shortfallUsdcAtomic, '3000000');
   assert.equal(order.state, 'needsFunding');
   assert.equal(order.funding.shortfallUsdcAtomic, '3000000');
   await assert.rejects(serviceFor({ withdrawal: undefined }).withdrawalRequest(order.id), /unavailable/);
@@ -208,6 +224,9 @@ try {
   available = '5250000';
   const reopened = serviceFor();
   assert.equal((await reopened.checkFunding(order.id)).state, 'funded');
+  const stageReview = await stage.reviewOrder(order.id, { payer, faceCents: 525 });
+  assert.equal(stageReview.order.state, 'paymentReview');
+  assert.deepEqual(stageReview.quote, { network: CARD_SOLANA_CHAIN, providerFeeUsdcAtomic: '0', validUntil: now() + 300_000 });
 
   const buildPaymentPayload = ({ signer, x402Version, requirements }) =>
     new ExactSvmScheme(signer, { rpcUrl, transactionVersions: [0] }).createPaymentPayload(x402Version, requirements);
@@ -254,15 +273,17 @@ try {
   assert.equal((await service.reconcile(order.id)).state, 'deliveryPending');
   delivery = 'bridging';
   assert.equal((await service.reconcile(order.id)).delivery, 'delivered');
-  delivery = 'credited';
-  const final = await serviceFor().reconcile(order.id);
+  const uncredited = await service.get(order.id);
+  await rehearseReloadableIssuance({ funding: uncredited, credit: () => { delivery = 'credited'; }, session,
+    storage, codec, now, origin: stagingOrigin, openStaging });
+  const final = await service.get(order.id);
   assert.equal(final.state, 'credited');
   assert.equal(final.topUpId, topUpId);
   assert.equal(final.paymentSignature, paymentSignature);
   assert.equal(paid, 1);
   assert.ok([idToken, topUpId, postedEnvelope].every((secret) =>
     [...storageRecords.values()].every((sealed) => !sealed.includes(secret))));
-  console.log('Reloadable Cards: finalized USDC shortfall, exact x402 top-up and lost-response recovery verified locally.');
+  console.log('Reloadable Cards: one synthetic top-up, one issuance, and the original card ID recovered after both lost replies.');
 } finally {
   globalThis.fetch = realFetch;
 }

@@ -5,6 +5,13 @@ import { CARD_LIMITS, planCardFunding } from './cards-order.js';
 import { base64Bytes, isAddress, toBase64 } from './sol/plain/guard.js';
 
 const ROOT = '/api/cards/pilot';
+const RELOADABLE = '/reloadable';
+export const RELOADABLE_CARD_LIMITS = Object.freeze({ minCents: 500, maxCents: 1_000_000 });
+const TOP_UP_STATES = new Set(['needsFunding', 'awaitingWithdrawal', 'funded', 'paymentReview',
+  'dispatching', 'uncertain', 'deliveryPending', 'credited', 'issuerCredit', 'cancelled']);
+const DELIVERY_STATES = new Set(['acknowledged', 'paid', 'bridging', 'delivered', 'credited', 'failed']);
+const ISSUANCE_STATES = new Set(['unavailable', 'notStarted', 'pending', 'expired', 'ready']);
+const ATOMIC = /^(?:0|[1-9][0-9]{0,19})$/;
 const MAX_RESPONSE_BYTES = 24 * 1024;
 const TIMEOUT_MS = 20_000;
 const SUBMITTED_STATES = new Set(['dispatching', 'uncertain', 'issuing', 'ready', 'credit']);
@@ -12,6 +19,8 @@ const object = (value) => value !== null && typeof value === 'object' && !Array.
 const reference = (value) => typeof value === 'string' && /^[a-z0-9:_-]{1,160}$/i.test(value);
 const ownerReference = (value) => reference(value) && value.length <= 128;
 const validAmount = (value) => Number.isSafeInteger(value) && value >= CARD_LIMITS.minCents && value <= CARD_LIMITS.maxCents;
+const validReloadableAmount = (value) => Number.isSafeInteger(value)
+  && value >= RELOADABLE_CARD_LIMITS.minCents && value <= RELOADABLE_CARD_LIMITS.maxCents;
 const encode = new TextEncoder();
 // The API emits these errors before an order can claim a payment dispatch.
 const PRE_DISPATCH_ERRORS = new Map([
@@ -80,6 +89,25 @@ async function readJson(response) {
 function orderPath(orderId, suffix = '') {
   if (!reference(orderId)) throw failure('request_rejected');
   return '/orders/' + encodeURIComponent(orderId) + suffix;
+}
+
+function checkedReloadable(result, { payer, orderId, faceCents } = {}) {
+  const { order, issuance, quote } = result;
+  if (!object(order) || !reference(order.id) || !isAddress(order.payer)
+    || (payer !== undefined && order.payer !== payer) || (orderId !== undefined && order.id !== orderId)
+    || (faceCents !== undefined && order.faceCents !== faceCents) || !validReloadableAmount(order.faceCents)
+    || order.paymentUsdcAtomic !== String(BigInt(order.faceCents) * 10_000n)
+    || typeof order.shortfallUsdcAtomic !== 'string' || !ATOMIC.test(order.shortfallUsdcAtomic)
+    || BigInt(order.shortfallUsdcAtomic) > BigInt(order.paymentUsdcAtomic)
+    || !TOP_UP_STATES.has(order.state)
+    || (order.delivery !== undefined && !DELIVERY_STATES.has(order.delivery))
+    || !object(issuance) || !ISSUANCE_STATES.has(issuance.state)
+    || (issuance.state !== 'unavailable' && order.state !== 'credited')
+    || (issuance.state === 'ready' && !reference(issuance.cardId))) throw failure('request_rejected');
+  if (quote !== undefined && (!object(quote) || order.state !== 'paymentReview'
+    || quote.network !== CARD_SOLANA_CHAIN || quote.providerFeeUsdcAtomic !== '0'
+    || !Number.isSafeInteger(quote.validUntil) || quote.validUntil <= 0)) throw failure('request_rejected');
+  return result;
 }
 
 function checkedFundingQuote(quote, faceCents, payer) {
@@ -180,7 +208,30 @@ export function createCardPilotClient({ origin = globalThis.location?.origin, fe
     throw failure(code, response.status);
   }
 
+  async function requestReloadableOrder(orderId, suffix, { payer, faceCents, signal } = {}) {
+    if (!isAddress(payer)) throw failure('request_rejected');
+    const result = await request(RELOADABLE + orderPath(orderId, suffix), { body: {}, signal });
+    return checkedReloadable(result, { payer, orderId, faceCents });
+  }
+
+  const reloadable = Object.freeze({
+    async bootstrap({ signal } = {}) {
+      const result = await request(RELOADABLE, { signal });
+      if ((result.payer !== null && !isAddress(result.payer)) || typeof result.issuerConnected !== 'boolean'
+        || (result.payer === null && (result.issuerConnected || result.order != null))) throw failure('request_rejected');
+      return result.order == null ? result : checkedReloadable(result, { payer: result.payer });
+    },
+    async quoteOrder(faceCents, { payer, signal } = {}) {
+      if (!validReloadableAmount(faceCents) || !isAddress(payer)) throw failure('request_rejected');
+      const result = await request(RELOADABLE + '/orders', { body: { faceCents }, signal });
+      return checkedReloadable(result, { payer, faceCents });
+    },
+    reviewOrder: (orderId, options) => requestReloadableOrder(orderId, '/review', options),
+    reconcileOrder: (orderId, options) => requestReloadableOrder(orderId, '/reconcile', options),
+    createCard: (orderId, options) => requestReloadableOrder(orderId, '/card', options),
+  });
   return Object.freeze({
+    reloadable,
     bootstrap: ({ signal } = {}) => request('', { signal }),
     async beginLink(payer, { signal } = {}) {
       if (!isAddress(payer)) throw failure('request_rejected');

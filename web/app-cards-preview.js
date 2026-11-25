@@ -233,31 +233,39 @@ function fundingSteps(asset) {
         p("Card account approval after USDC is confirmed on Solana Mainnet."))));
 }
 
-let localPilot;
-let localPilotView;
+let mountPilot;
+let pilotView;
 
 // Only the explicitly started loopback workbench installs a simulated controller.
 export function installLocalCardsPilot(controller) {
   if (location.protocol !== "http:" || location.hostname !== "127.0.0.1"
     || location.pathname !== "/__cards_pilot__") return false;
-  localPilot = controller;
+  mountPilot = root => mountCardsPreview(root, controller, { simulatedPilot: true });
   return true;
 }
 
-export function localCardsPilotView() {
-  if (!localPilot) return null;
-  if (!localPilotView) {
+// The independent staging host registers its own preflight view. An ordinary
+// wallet, query parameter or local preview cannot activate the staging service.
+export function installStagingCardsPreflight(mount) {
+  if (location.origin !== "https://staging.zigs.app" || typeof mount !== "function") return false;
+  mountPilot = mount;
+  return true;
+}
+
+export function cardsPilotView() {
+  if (!mountPilot) return null;
+  if (!pilotView) {
     const id = "panel-feature-personal-cards";
     const element = el("div", { id, "data-key": id, tabindex: "-1" });
-    localPilotView = { element, dispose: mountCardsPreview(element, localPilot, { simulatedPilot: true }) };
+    pilotView = { element, dispose: mountPilot(element) };
   }
-  return localPilotView.element;
+  return pilotView.element;
 }
 
 export function disposeInactiveCardsPilot(view) {
-  if (localPilotView && view !== localPilotView.element) {
-    localPilotView.dispose();
-    localPilotView = null;
+  if (pilotView && view !== pilotView.element) {
+    pilotView.dispose();
+    pilotView = null;
   }
 }
 

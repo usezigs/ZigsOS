@@ -54,11 +54,12 @@ function fixtureLoop(content, messaging) {
       + "if (globalThis.__messagingView) return globalThis.__messagingView();");
 }
 
-export async function overviewFixture(context, page, { messaging = false, walletOriginOnly = false } = {}) {
+export async function overviewFixture(context, page, { messaging = false, walletOriginOnly = false,
+  origin = OVERVIEW_ORIGIN } = {}) {
   const web = resolve("web");
-  await context.route(walletOriginOnly ? OVERVIEW_ORIGIN + "/**" : "**/*", async (route) => {
+  await context.route(walletOriginOnly ? origin + "/**" : "**/*", async (route) => {
     const url = new URL(route.request().url());
-    if (url.origin !== OVERVIEW_ORIGIN) return route.abort();
+    if (url.origin !== origin) return route.abort();
     const relative = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
     const file = resolve(web, relative);
     if (!file.startsWith(web + "/") || !existsSync(file))
@@ -73,7 +74,7 @@ export async function overviewFixture(context, page, { messaging = false, wallet
         "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; "
         + "img-src 'self' data:; connect-src 'self'; worker-src 'self' blob:" } : {} });
   });
-  await page.goto(OVERVIEW_ORIGIN);
+  await page.goto(origin);
   await openBrowserWallet(page);
   await page.locator("#app").waitFor({ state: "attached" });
   await page.evaluate(async () => {

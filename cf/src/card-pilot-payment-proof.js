@@ -79,6 +79,15 @@ export function createCardPilotPaymentVerifier({ readTerms, decodeMessage, encod
   };
 }
 
+export function finalizedCardPaymentMessage(result, signature) {
+  if (!isSignature(signature) || !Number.isSafeInteger(result?.slot) || result.slot < 1
+    || result.meta?.err !== null || result.version !== 0 || !Array.isArray(result.transaction)
+    || result.transaction.length !== 2 || result.transaction[1] !== 'base64') return null;
+  const { sponsorSignature, payerSignature, transactionMessage } = splitCardWire(result.transaction[0]);
+  return payerSignature.some(Boolean) && sameBytes(sponsorSignature, base58Bytes(signature))
+    ? transactionMessage : null;
+}
+
 export function createCardFinalityVerifier({ rpc } = {}) {
   if (typeof rpc !== 'function') throw new Error('A trusted Solana Mainnet RPC is required.');
   return async function verifyFinalizedPayment({ signature, proof }) {
@@ -88,11 +97,7 @@ export function createCardFinalityVerifier({ rpc } = {}) {
       const result = await rpc('getTransaction', [signature, {
         commitment: 'finalized', encoding: 'base64', maxSupportedTransactionVersion: 0,
       }]);
-      if (!Number.isSafeInteger(result?.slot) || result.slot < 1 || result.meta?.err !== null || result.version !== 0
-        || !Array.isArray(result.transaction) || result.transaction.length !== 2 || result.transaction[1] !== 'base64') return false;
-      const { sponsorSignature, payerSignature, transactionMessage } = splitCardWire(result.transaction[0]);
-      return payerSignature.some(Boolean) && sameBytes(sponsorSignature, base58Bytes(signature))
-        && sameBytes(transactionMessage, proof.transactionMessage);
+      return sameBytes(finalizedCardPaymentMessage(result, signature), proof.transactionMessage);
     } catch {
       return false;
     }

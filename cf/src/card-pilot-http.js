@@ -1,7 +1,9 @@
 import { cardAccountLinkMessage, isCardAccountToken, validCardAccountAudience } from "../../web/card-account-link.js";
 import { CARD_LIMITS, planCardFunding } from "../../web/cards-order.js";
-import { isAddress } from "../../web/sol/plain/guard.js";
+import { isAddress, isSignature } from "../../web/sol/plain/guard.js";
 import { LASO_CARD_PRODUCT, LASO_SOLANA_NETWORK, LASO_SOLANA_USDC } from "./laso-card-quotes.js";
+
+import { LASO_TOP_UP_LIMITS } from "./laso-reloadable-topup.js";
 
 const BASE = "/api/cards/pilot";
 const REF = /^[a-z0-9:_-]{1,160}$/i;
@@ -190,6 +192,16 @@ export function projectCardPilotOrderResult(value, context) {
   return value.approval === undefined ? { order } : { order, approval: publicApproval(value.approval, order) };
 }
 
+function publicReconciliation(value, context) {
+  const result = projectCardPilotOrderResult(value, context);
+  const observation = value.chainPayment;
+  if (observation === undefined) return result;
+  requireResult(result.order.state === "uncertain" && reference(value.order.dispatchId)
+    && !value.order.settlementRef && !value.order.issuerCardId && !value.order.creditRef
+    && isSignature(observation?.signature) && Number.isSafeInteger(observation.slot) && observation.slot > 0);
+  return { order: result.order, chainPayment: pick(observation, ["signature", "slot"]) };
+}
+
 function publicReview(value, context) {
   requireResult(value?.approval !== undefined);
   return projectCardPilotOrderResult(value, context);
@@ -234,6 +246,51 @@ function publicInventory(value, { session }) {
 
 const orderPath = (suffix = "") => new RegExp(`^/orders/((?:[A-Za-z0-9:_-]|%3A){1,160})${suffix}$`);
 
+const reloadableAmount = (cents) => Number.isSafeInteger(cents)
+  && cents >= LASO_TOP_UP_LIMITS.minCents && cents <= LASO_TOP_UP_LIMITS.maxCents;
+const RELOADABLE_STATES = new Set(["needsFunding", "awaitingWithdrawal", "funded", "paymentReview",
+  "dispatching", "uncertain", "deliveryPending", "credited", "issuerCredit", "cancelled"]);
+const DELIVERY_STATES = new Set(["acknowledged", "paid", "bridging", "delivered", "credited", "failed"]);
+const ISSUANCE_STATES = new Set(["unavailable", "notStarted", "pending", "expired", "ready"]);
+
+function publicReloadable(value, context) {
+  const { order, issuance, quote } = value;
+  const bootstrap = Object.hasOwn(value, "payer");
+  requireResult(ISSUANCE_STATES.has(issuance?.state)
+    && (issuance.state === "unavailable" || (order?.state === "credited" && order.delivery === "credited"))
+    && (issuance.state !== "ready" || matches(issuance.cardId, CARD_ID))
+    && (!bootstrap || ((value.payer === null || isAddress(value.payer))
+      && typeof value.issuerConnected === "boolean" && (value.payer !== null || (!order && !value.issuerConnected)))));
+  const result = {
+    ...(bootstrap ? pick(value, ["payer", "issuerConnected"]) : {}),
+    issuance: pick(issuance, issuance.state === "ready" ? ["state", "cardId"] : ["state"]),
+  };
+  if (!order && bootstrap) return result;
+  const shortfall = order?.funding?.shortfallUsdcAtomic;
+  requireResult(reference(order?.id) && isAddress(order.payer) && reloadableAmount(order.faceCents)
+    && RELOADABLE_STATES.has(order.state) && (!order.delivery || DELIVERY_STATES.has(order.delivery))
+    && (!bootstrap || order.payer === value.payer) && (!context.orderId || context.orderId === order.id)
+    && (context.faceCents === undefined || context.faceCents === order.faceCents)
+    && order.paymentUsdcAtomic === String(BigInt(order.faceCents) * 10_000n)
+    && matches(shortfall, /^(?:0|[1-9][0-9]{0,19})$/) && BigInt(shortfall) <= BigInt(order.paymentUsdcAtomic));
+  result.order = { ...pick(order, ["id", "payer", "state", "faceCents", "paymentUsdcAtomic", "delivery"]),
+    shortfallUsdcAtomic: shortfall };
+  if (quote) {
+    requireResult(order.state === "paymentReview" && quote.network === LASO_SOLANA_NETWORK
+      && quote.providerFeeUsdcAtomic === "0" && time(quote.validUntil));
+    result.quote = pick(quote, ["validUntil", "network", "providerFeeUsdcAtomic"]);
+  }
+  return result;
+}
+
+const reloadableRoutes = [
+  { path: "/reloadable", method: "GET", operation: "reloadableBootstrap" },
+  { path: "/reloadable/orders", method: "POST", operation: "reloadableBegin", fields: { faceCents: reloadableAmount } },
+  { path: /^\/reloadable\/orders\/([a-f0-9-]{36})\/review$/, method: "POST", operation: "reloadableReview", fields: {} },
+  { path: /^\/reloadable\/orders\/([a-f0-9-]{36})\/reconcile$/, method: "POST", operation: "reloadableReconcile", fields: {} },
+  { path: /^\/reloadable\/orders\/([a-f0-9-]{36})\/card$/, method: "POST", operation: "reloadableCreateCard", fields: {} },
+].map((route) => ({ ...route, project: publicReloadable }));
+
 const routes = [
   { path: "", method: "GET", operation: "bootstrap", project: publicBootstrap },
   { path: "/account/link/begin", method: "POST", operation: "beginLink", project: publicLinkChallenge, fields: { payer: isAddress } },
@@ -248,7 +305,7 @@ const routes = [
   { path: orderPath("/submit"), method: "POST", operation: "submitOrder", project: projectCardPilotOrderResult,
     fields: { challengeId: reference, envelope: (value) => proofHeader(value, 8192) }, limit: 8704 },
   { path: orderPath("/reconcile"), method: "POST", operation: "reconcileOrder",
-    project: projectCardPilotOrderResult, fields: {} },
+    project: publicReconciliation, fields: {} },
   { path: orderPath("/cancel"), method: "POST", operation: "cancelOrder",
     project: projectCardPilotOrderResult, fields: {} },
   { path: "/cards", method: "GET", operation: "listCards", project: publicInventory },
@@ -285,7 +342,9 @@ export function createCardPilotHttp(options = {}) {
     || (!issuer && (operations.beginIssuer !== undefined || operations.finishIssuer !== undefined))) {
     throw new Error("The card pilot needs an explicit origin, owner authentication, eligibility and operation handlers.");
   }
-  const available = routes.filter(({ optional }) => !optional || issuer)
+  const reloadable = origin === "https://staging.zigs.app"
+    && reloadableRoutes.every(({ operation }) => typeof operations[operation] === "function");
+  const available = [...routes.filter(({ optional }) => !optional || issuer), ...(reloadable ? reloadableRoutes : [])]
     .map((route) => ({ ...route, run: operations[route.operation] }));
 
   return async (request) => {

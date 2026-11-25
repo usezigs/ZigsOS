@@ -8,6 +8,7 @@ import { createCardLasoCredentials } from './card-laso-credentials.js';
 import { createLasoCardPurchase } from './card-laso-purchase.js';
 import { createLasoCardStatusReader, LasoCardStatusError } from './card-laso-status.js';
 import { CardOrderApprovalExpiredError, createCardOrderJournal } from './card-order-journal.js';
+import { createReloadableStagingOperations } from './card-reloadable-staging.js';
 import { createCardPaymentProgress } from './card-payment-progress.js';
 import { CardPilotHttpError, createCardPilotHttp } from './card-pilot-http.js';
 import { createCardFinalityVerifier, createCardPilotPaymentVerifier, isCardPaymentBlockhashValid } from './card-pilot-payment-proof.js';
@@ -26,7 +27,7 @@ const inLimits = (faceCents, { minCents, maxCents } = CARD_LIMITS) =>
 
 export function createCardUsdcPilot({ enabled, origin, authenticate, checkEligibility, ownerStorage, payerStorage,
   codec, verifyWalletSignatureStrict, decodeMessage, encodeMessage, deriveAssociatedTokenAddress,
-  payees, feePayers, rpc, fetchFn = fetch, now = Date.now } = {}) {
+  payees, feePayers, rpc, readChainPayment, reloadableStage, fetchFn = fetch, now = Date.now } = {}) {
   if (enabled !== true) return createCardPilotHttp({ enabled: false });
   if (![authenticate, checkEligibility, payerStorage, rpc, verifyWalletSignatureStrict, decodeMessage,
     encodeMessage, deriveAssociatedTokenAddress, fetchFn, now].every((call) => typeof call === 'function')
@@ -125,7 +126,14 @@ export function createCardUsdcPilot({ enabled, origin, authenticate, checkEligib
     });
   }
 
+  const reloadable = origin === 'https://staging.zigs.app' && typeof reloadableStage?.fetchFn === 'function'
+    ? createReloadableStagingOperations({ ownership, credentials, payerStorage, codec, verifyFinalizedPayment,
+      payees: payToAllowlist, feePayers: feePayerAllowlist, rpc, decodeMessage, encodeMessage,
+      deriveAssociatedTokenAddress, verifyWalletSignatureStrict, fetchFn: reloadableStage.fetchFn,
+      mockFetch: reloadableStage.mockFetch, fail, now })
+    : {};
   return createCardPilotHttp({ enabled, origin, authenticate, checkEligibility, operations: {
+    ...reloadable,
     async bootstrap({ session }) {
       const link = await ownership.getLink(session);
       if (!link) return { payer: null, issuerConnected: false };
@@ -235,6 +243,18 @@ export function createCardUsdcPilot({ enabled, origin, authenticate, checkEligib
       const { orders } = scope;
       if (!await findOrder(orders, orderId)) return null;
       const order = await progress(scope).checkStatus(orderId);
+      if (readChainPayment && order.state === 'uncertain' && order.dispatchId
+        && !order.settlementRef && !order.issuerCardId && !order.creditRef) {
+        if (await scope.evidence.readReceipt(order)) return { order };
+        const chainPayment = await readChainPayment({ payer: order.payer, dispatchId: order.dispatchId,
+          orderStartedAt: order.validUntil - ORDER_LIFETIME_MS });
+        const current = await findOrder(orders, orderId);
+        if (!current) return null;
+        if (chainPayment && current.state === 'uncertain' && current.dispatchId === order.dispatchId) {
+          return { order: current, chainPayment };
+        }
+        return { order: current };
+      }
       if (order.state !== 'issuing' || !order.issuerCardId) return { order };
       const card = await readIssuerCard(session, orderId);
       if (card.status !== 'ready') return { order };

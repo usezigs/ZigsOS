@@ -107,6 +107,7 @@ TESTS=(device-backup wallet-upgrade private-wallet file-setup tor-transport
   contrast orientation overview portfolio setup-stage approvals recovery security-dashboard
   payment-model error-feedback proposal-history cf/test/plans cf/test/sol-execution-runtime
   card-account card-onboarding card-pilot-client card-reloadable-topup cards-funding-fixture cards-order
+  cf/test/card-staging-preflight
   plain-worker
   sol-nonce-tabs nonce-locks no-storage sync-pause)
 HELPERS=(sol-view-rig sol-receive-fixture passkey-fixture sol-rig sol-setup sol-chain sol-vector
