@@ -246,6 +246,7 @@
   const db = { collection: colRef, doc: docRef, join: (gid) => { join(gid); },
     solExecutionMode,
     async solExecution(gid, command) {
+      if (command?.action !== "read") throw { code: "permission_denied", message: "The relay only checks existing payment records." };
       if (!await solExecutionMode(gid)) throw NO_ANSWER;
       return send({ ...command, op: "sol-execution", path: "groups/" + gid });
     },

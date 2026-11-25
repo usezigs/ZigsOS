@@ -283,6 +283,9 @@ const plain = (x) => JSON.parse(JSON.stringify(x));   // an object of the vm rea
   reconnected.say({ type: "reply", executionRelay: 1 });
   assert.equal(await db.solExecutionMode(G1), true, "a fresh lease can reveal the protected route");
   assert.equal(p.sandbox.localStorage.getItem("zf-sol-execution-relay-v1:" + G1), "1");
+  const sent = reconnected.sent.length;
+  await assert.rejects(db.solExecution(G1, { action: "submit", tx: "synthetic" }), { code: "permission_denied" });
+  assert.equal(reconnected.sent.length, sent, "the browser never sends payment bytes to the relay");
   reconnected.close();
   assert.equal(await db.solExecutionMode(G1), true, "a known protected wallet never falls back");
   console.log("ok  protected execution mode survives reconnect and stale initialization");

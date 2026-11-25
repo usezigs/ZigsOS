@@ -96,5 +96,24 @@ async function approvedPayment(beforeApproval = () => {}) {
   await waitStatus(id, "sent");
 }
 
+{
+  await forgetPairs();
+  const actions = [];
+  const { id, before, ctx } = await approvedPayment(() => {
+    c.host.sdb.solExecutionMode = async () => true;
+    c.host.sdb.solExecution = async (_wallet, request) => {
+      actions.push(request.action);
+      assert.equal(request.action, "read");
+      // A still-running historical Worker may advertise submission eligibility.
+      return { eligible: true, entry: null, seen: { status: "unknown" } };
+    };
+  });
+  await waitFor("the protected wallet checks recovery without trying another submission", () => c.execUncertain[id]);
+  assert.ok(actions.length > 0);
+  assert.ok(actions.every(action => action === "read"));
+  assert.equal(count("send"), before);
+  assert.equal(readExecution(ctx), null);
+}
+
 console.log("sol-execution-recovery: ok");
 process.exit(0);

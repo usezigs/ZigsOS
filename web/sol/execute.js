@@ -264,18 +264,18 @@ async function publishExecution(c, ss, { ctx, saved, seen, isCurrent }) {
   }
 }
 
-async function relayCommand(c, ctx, action, seat, values, isCurrent) {
+async function readRelayOutcome(c, ctx, seat, isCurrent) {
   const { scope } = ctx;
   const challenge = crypto.randomUUID();
   const validUntil = Math.floor(Date.now() / 1000) + 20;
-  const request = { action, cluster: scope.cluster, digest: scope.digest, challenge, validUntil, ...values };
-  const proof = await c.host.signedDoc(scope.gid, executionRelayPath(action, scope.digest, challenge), seat,
+  const request = { action: "read", cluster: scope.cluster, digest: scope.digest, challenge, validUntil };
+  const proof = await c.host.signedDoc(scope.gid, executionRelayPath("read", scope.digest, challenge), seat,
     executionRelayFields(request));
   if (!isCurrent()) return null;
   const reply = await c.host.sdb.solExecution(scope.gid, { ...request, by: proof.by, sig: proof.sig });
   if (!isCurrent()) return null;
-  const { entry, eligible, seen } = reply ?? {};
-  if (typeof eligible !== "boolean" || !seen || (entry !== null &&
+  const { entry, seen } = reply ?? {};
+  if (!seen || (entry !== null &&
     (!entry || typeof entry.txId !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(entry.txId) ||
       typeof entry.fingerprint !== "string" || !/^[a-f0-9]{64}$/.test(entry.fingerprint) ||
       !Number.isSafeInteger(entry.revision) || entry.revision < 1 ||
@@ -286,7 +286,7 @@ async function relayCommand(c, ctx, action, seat, values, isCurrent) {
 }
 
 async function showRelayOutcome(c, ss, ctx, reply, isCurrent) {
-  const { entry, eligible, seen } = reply;
+  const { entry, seen } = reply;
   if (entry) c.sending[ss.id] = { ...entry, sharedApproval: entry.fingerprint !== ctx.fingerprint };
   if (entry?.fingerprint === ctx.fingerprint && seen.txId === entry.txId &&
     CONFIRMED.has(seen.status) && typeof seen.slot === "string" && /^[1-9][0-9]*$/.test(seen.slot)) {
@@ -296,26 +296,20 @@ async function showRelayOutcome(c, ss, ctx, reply, isCurrent) {
       const seat = writers.includes(entry.seat) ? entry.seat : writers[0];
       if (seat !== undefined) await markSent(c, ss, seat, { txId: entry.txId, seen, inScope: isCurrent });
     }
-    return null;
-  }
-  if (eligible && (!entry || (entry.fingerprint === ctx.fingerprint && entry.state === "failed"))) {
-    delete c.sending[ss.id];
-    showOnCard(c, "execUncertain", ss, undefined);
-    return entry?.revision ?? 0;
+    return;
   }
   showOnCard(c, "execUncertain", ss, true);
-  return null;
 }
 
-async function attempt(c, worker, ss, seat, ctx, relayExpected) {
+async function attempt(c, worker, ss, seat, ctx) {
   const { opened } = c;
   const ref = c.host.sdb.doc(c.base + "/" + SESSIONS + "/" + ss.id);
-  if (relayExpected === undefined && !(await leased(ref))) return sleep(3000);
+  if (!(await leased(ref))) return sleep(3000);
   if (!stillOpen(c, opened)) return;
   const observation = await observeProposal(c, worker, ss, opened);
   if (observation === "uncertain") return sleep(LOOK_AGAIN_MS);
   if (observation !== "open") return;
-  return submitExecution(c, worker, ss, { seat, ref, ctx, relayExpected });
+  return submitExecution(c, worker, ss, { seat, ref, ctx });
 }
 
 async function observeProposal(c, worker, ss, opened) {
@@ -326,26 +320,12 @@ async function observeProposal(c, worker, ss, opened) {
   return uncertain ? "uncertain" : "open";
 }
 
-async function submitExecution(c, worker, ss, { seat, ref, ctx, relayExpected }) {
+async function submitExecution(c, worker, ss, { seat, ref, ctx }) {
   const { opened } = c;
   await checkPoolSwap(c, ss);
   const { tx, txId } = await signedExecute(c, worker, ss, seat);
   const sim = await worker.call("simulate", { tx });
   if (sim.err !== null) throw new Error(await poolNote(c, worker, refusalOf(c, sim, seat)));
-
-  if (relayExpected !== undefined) {
-    await checkPoolSwap(c, ss);
-    const inScope = () => executionScope(c, ss, opened, worker, ctx);
-    const maySubmit = () => inScope() && canDispatch(c, ss, seat, opened);
-    const why = poolSwapProblem(ss);
-    if (why) throw new Error(why);
-    showOnCard(c, "execUncertain", ss, true);
-    // A timeout here goes through the authenticated read on the next pass. There is no
-    // direct RPC fallback for this wallet, even if the relay cannot be reached.
-    await relayCommand(c, ctx, "submit", seat, { tx, txId, expected: relayExpected,
-      fingerprint: ctx.fingerprint }, maySubmit);
-    return sleep(LOOK_AGAIN_MS);
-  }
 
   const saved = await ctx.store.run(ctx.scope, async () => {
     const claimed = readExecution(ctx);
@@ -466,28 +446,27 @@ async function executeStep(c, ss, { opened, out }) {
   const coordinated = await c.host.sdb.solExecutionMode?.(ctx.scope.gid);
   const isCurrent = () => executionScope(c, ss, opened, worker, ctx);
   if (!isCurrent()) return;
-  let relayExpected;
+  // A wallet with a historical relay journal keeps its recovery fence, even if an
+  // older Worker version reports eligibility or its receipt is still unresolved.
   if (coordinated) {
     if (saved) {
-      // A W05 marker may represent a pre-cutover dispatch. Hold this approval in the pilot.
+      // A W05 marker may represent a submission predating the relay journal.
       showOnCard(c, "execUncertain", ss, true);
       return sleep(LOOK_AGAIN_MS);
     }
     try {
       const seat = writerSeats(c)[0];
       if (seat === undefined) return;
-      const reply = await relayCommand(c, ctx, "read", seat, {}, isCurrent);
-      if (!reply) return;
-      relayExpected = await showRelayOutcome(c, ss, ctx, reply, isCurrent);
-      if (relayExpected === null) return sleep(LOOK_AGAIN_MS);
+      const reply = await readRelayOutcome(c, ctx, seat, isCurrent);
+      if (reply) await showRelayOutcome(c, ss, ctx, reply, isCurrent);
     } catch (error) {
       if (isCurrent()) showOnCard(c, "execUncertain", ss, true);
       throw error;
     }
-  } else {
-    if (saved) return recheckSubmission(c, worker, ss, { ctx, saved, opened });
-    delete c.sending[ss.id];
+    return sleep(LOOK_AGAIN_MS);
   }
+  if (saved) return recheckSubmission(c, worker, ss, { ctx, saved, opened });
+  delete c.sending[ss.id];
   if (pastExpiry(ss)) {
     showOnCard(c, "execUncertain", ss, true);
     return sleep(LOOK_AGAIN_MS);
@@ -500,7 +479,7 @@ async function executeStep(c, ss, { opened, out }) {
   if (!stillOpen(c, opened)) return;
   if (seat === undefined) return unfunded(c, worker, ss, failed);
   showOnCard(c, "execWait", ss, undefined);
-  await attempt(c, worker, ss, seat, ctx, relayExpected);
+  await attempt(c, worker, ss, seat, ctx);
   if (stillOpen(c, opened)) delete c.execErrors[ss.id];
 }
 
