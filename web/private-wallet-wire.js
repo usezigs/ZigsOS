@@ -3,7 +3,7 @@ import { verifyExit, verifyZcashMainnet } from "./tor-transport.js";
 import { CLUSTERS } from "./sol/clusters.js";
 import { privateSolanaTarget } from "./private-solana-rpc.js";
 import { chainMethod } from "./tor-wallet-rpc.js";
-import { MAILBOX_PACKET_LIMIT, mailboxOrigin, mailboxTag } from "./wallet-mailbox.js";
+import { MAILBOX_PACKET_LIMIT, mailboxOrigins, mailboxTag } from "./wallet-mailbox.js";
 
 const zcash = "https://zcash-mainnet.chainsafe.dev/cash.z.wallet.sdk.rpc.CompactTxStreamer/";
 const solana = "https://" + CLUSTERS.mainnet.host;
@@ -71,7 +71,7 @@ async function readLimited(res, limit) {
   return bytes;
 }
 
-export function privateTarget(msg, key, payments = false, mailbox = null) {
+export function privateTarget(msg, key, payments = false, mailboxes = []) {
   if (!msg || !(msg.body instanceof Uint8Array) ||
     msg.body.length > (["peer", "mailbox"].includes(msg.kind) ? MAILBOX_PACKET_LIMIT : maxBody)) throw new Error("Invalid request");
   const post = { body:msg.body, method:"POST" };
@@ -81,12 +81,13 @@ export function privateTarget(msg, key, payments = false, mailbox = null) {
     if (msg.method === "POST" && msg.body.length)
       return {url,options:{...post,headers:{"content-type":"application/octet-stream"}},limit:8192};
   }
-  if (msg.kind === "mailbox" && mailbox && mailbox === mailboxOrigin(mailbox) &&
+  if (msg.kind === "mailbox" && mailboxOrigins(mailboxes) && Number.isInteger(msg.mailbox) &&
+    msg.mailbox >= 0 && msg.mailbox < mailboxes.length &&
     typeof msg.slot === "string" && /^[0-9a-f]{64}$/.test(msg.slot)) {
-    const url = mailbox + "/v1/packet";
+    const url = mailboxes[msg.mailbox] + "/v1/packet";
     const headers = { authorization: "Bearer " + msg.slot };
     const { method } = msg;
-    const options = { method, headers, anonOptions: { isolationKey: "wallet-mailbox" } };
+    const options = { method, headers, anonOptions: { isolationKey: "wallet-mailbox-" + msg.mailbox } };
     if (!msg.body.length && method === "GET" && (msg.tag === undefined || mailboxTag(msg.tag))) {
       if (msg.tag) headers["if-none-match"] = msg.tag;
       return { url, options, limit: MAILBOX_PACKET_LIMIT, etag: true };

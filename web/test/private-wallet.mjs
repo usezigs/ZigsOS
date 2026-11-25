@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { privateTarget } from "../private-wallet-wire.js";
 import { operationalOwner } from "../private-wallet-store.js";
-import { mailboxOrigin, walletMailbox } from "../wallet-mailbox.js";
+import { mailboxOrigin, mailboxOrigins, walletMailbox } from "../wallet-mailbox.js";
 
 const body = object => new TextEncoder().encode(JSON.stringify(object));
 const rpc = method => ({jsonrpc:"2.0",id:1,method});
@@ -28,26 +28,34 @@ assert.equal(operationalOwner(id,"groups/" + "b".repeat(20) + "/sweep/sent"),0);
 console.log("private wallet route constraints and journal ownership passed");
 
 const mailbox = "https://outbox.example.invalid";
-const getPacket = { kind: "mailbox", method: "GET", slot: "a".repeat(64), body: new Uint8Array() };
+const backup = "https://backup.example.invalid";
+const getPacket = { kind: "mailbox", mailbox: 0, method: "GET", slot: "a".repeat(64), body: new Uint8Array() };
 const tag = '"' + "b".repeat(64) + '"';
 const putPacket = { ...getPacket, method: "PUT", tag, body: body("synthetic ciphertext") };
 assert.equal(mailboxOrigin(mailbox + "/"), mailbox);
 for (const invalid of ["http://outbox.example.invalid", "https://user@outbox.example.invalid",
   mailbox + "/path", mailbox + "?secret=x", mailbox + "#x", mailbox + ":444"]) {
   assert.equal(mailboxOrigin(invalid), null);
-  assert.throws(() => privateTarget(getPacket, "", false, invalid));
+  assert.throws(() => privateTarget(getPacket, "", false, [invalid]));
 }
+assert.equal(mailboxOrigins([mailbox, backup]), true);
+assert.equal(mailboxOrigins([mailbox, mailbox]), false);
+assert.equal(mailboxOrigins(Array(1)), false);
 assert.throws(() => privateTarget(getPacket, ""));
-assert.throws(() => privateTarget({ ...getPacket, slot: "../../wallet" }, "", false, mailbox));
-assert.throws(() => privateTarget({ ...putPacket, tag: undefined }, "", false, mailbox));
-assert.throws(() => privateTarget({ ...putPacket, tag: '"other"' }, "", false, mailbox));
+assert.throws(() => privateTarget({ ...getPacket, mailbox: 2 }, "", false, [mailbox, backup]));
+assert.throws(() => privateTarget({ ...getPacket, slot: "../../wallet" }, "", false, [mailbox]));
+assert.throws(() => privateTarget({ ...putPacket, tag: undefined }, "", false, [mailbox]));
+assert.throws(() => privateTarget({ ...putPacket, tag: '"other"' }, "", false, [mailbox]));
 const destination = privateTarget({ ...getPacket, url: "https://another.example.invalid",
-  tag }, "", false, mailbox);
+  tag }, "", false, [mailbox, backup]);
+const secondDestination = privateTarget({ ...getPacket, mailbox: 1 }, "", false, [mailbox, backup]);
 assert.equal(destination.url, mailbox + "/v1/packet");
+assert.equal(secondDestination.url, backup + "/v1/packet");
+assert.notEqual(destination.options.anonOptions.isolationKey, secondDestination.options.anonOptions.isolationKey);
 assert.equal(destination.options.headers.authorization, "Bearer " + getPacket.slot);
 assert.equal(destination.options.headers["if-none-match"], tag);
-assert.equal(privateTarget(putPacket, "", false, mailbox).options.headers["if-match"], tag);
-assert.equal(privateTarget({ ...putPacket, tag: "*" }, "", false, mailbox).options.headers["if-none-match"], "*");
+assert.equal(privateTarget(putPacket, "", false, [mailbox]).options.headers["if-match"], tag);
+assert.equal(privateTarget({ ...putPacket, tag: "*" }, "", false, [mailbox]).options.headers["if-none-match"], "*");
 console.log("private mailbox origin, slot and conditional request constraints passed");
 
 Object.defineProperty(navigator, "locks", { configurable: true, value: {
@@ -60,7 +68,7 @@ const sent = [];
 const accepted = [];
 let writes = 0;
 let wrongPeerTag = false;
-const syncMailbox = walletMailbox({ gid: id, role: 1, origin: mailbox,
+const syncMailbox = walletMailbox({ gid: id, role: 1, origins: [mailbox],
   call: async request => {
     sent.push(request);
     if (request.method === "GET") return request.tag
@@ -92,8 +100,74 @@ unlocked = false;
 const requests = sent.length;
 await assert.rejects(syncMailbox(auth, signal), /Unlock the wallet/);
 assert.equal(sent.length, requests, "a locked wallet makes no mailbox request");
-delete navigator.locks;
 console.log("private mailbox stale-write retry, replay and lock checks passed");
+
+unlocked = true;
+const routes = [{}, {}];
+const primaryResponse = Promise.withResolvers();
+const primaryPublication = Promise.withResolvers();
+let primaryReads = 0, backupReads = 0;
+let snapshots = 0;
+const dualSync = walletMailbox({ gid: id, role: 1, origins: [mailbox, backup],
+  call: async ({ mailbox: index, method, slot, body }) => {
+    const route = routes[index];
+    if (method === "GET") {
+      route.peer = slot;
+      if (index === 0) {
+        primaryReads++;
+        return primaryResponse.promise;
+      }
+      backupReads++;
+      return { status: 404, headers: {} };
+    }
+    if (method === "HEAD") return route.etag
+      ? { status: 200, headers: { etag: route.etag } } : { status: 404, headers: {} };
+    assert.equal(method, "PUT");
+    route.own = slot;
+    route.etag = tagOf(body);
+    if (index === 0) primaryPublication.resolve();
+    return { status: 204, headers: { etag: route.etag } };
+  },
+  prepare: async (_gid, _auth, known) => known === "current" ? null
+    : { stamp: "current", packet: "local update " + ++snapshots },
+  accept: async () => assert.fail("empty mailboxes do not provide remote updates"),
+});
+await dualSync(auth, signal);
+assert.ok(routes[1].etag);
+assert.equal(routes[0].etag, undefined);
+await dualSync(auth, signal);
+assert.equal(backupReads, 2, "the backup polls again while the primary is still waiting");
+assert.equal(primaryReads, 1, "the stalled primary has only one request in flight");
+primaryResponse.resolve({ status: 503, headers: {} });
+await primaryPublication.promise;
+assert.ok(routes[0].etag, "an unreadable peer slot does not stop publishing");
+assert.notEqual(routes[0].etag, routes[1].etag);
+assert.equal(new Set(routes.flatMap(route => [route.own, route.peer])).size, 4);
+
+const enteredImport = Promise.withResolvers();
+const finishImport = Promise.withResolvers();
+const stop = new AbortController();
+const cancellableSync = walletMailbox({ gid: id, role: 1, origins: [mailbox],
+  call: async ({ method }) => {
+    assert.equal(method, "GET", "cancellation prevents further requests");
+    return { status: 200, headers: { etag: otherTag }, body: new TextEncoder().encode("encrypted peer update") };
+  },
+  prepare: async () => assert.fail("cancellation prevents preparation"),
+  accept: async (_gid, _packet, routeAuth) => {
+    enteredImport.resolve();
+    await finishImport.promise;
+    assert.equal(routeAuth.active(), false, "the in-progress import sees the abort");
+  },
+});
+const cancelling = cancellableSync(auth, stop.signal);
+await enteredImport.promise;
+stop.abort();
+finishImport.resolve();
+await assert.rejects(cancelling, { name: "AbortError" });
+navigator.locks.request = (_name, _options, callback) => callback(null);
+assert.equal(await dualSync(auth, signal), false, "skipped routes are not a successful network poll");
+delete navigator.locks;
+console.log("independent mailbox failover, cancellation, route capabilities and publication passed");
 
 const {solanaSubmissions} = await import("../private-solana-submit.js");
 const {base58} = await import("../sol/docs.js");

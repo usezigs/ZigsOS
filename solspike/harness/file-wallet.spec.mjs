@@ -8,7 +8,7 @@ import { createCeremonyWallet } from "./ceremony-browser.mjs";
 
 const root = new URL("../../web/", import.meta.url);
 const sw = await readFile(new URL("openglass-dist/file-setup-sw.js", root), "utf8");
-const mailbox = process.argv.includes("--mailbox");
+const mailbox = process.argv.includes("--mailbox") || process.argv.includes("--mailbox-failover");
 const fixture = (process.argv.includes("--operate") || process.argv.includes("--sol-fork") || mailbox)
   ? await (await import("./private-session-fixture.mjs")).privateFixture(sw) : null;
 const files = new Set(JSON.parse(sw.match(/const entries = (\[.*\]);/)[1]).map(e => "/" + e[1]));

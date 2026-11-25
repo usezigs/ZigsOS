@@ -17,7 +17,7 @@ export function filePanel(gid, el, unlocked) {
 function makePanel(gid, el, unlocked) {
   const live = !!globalThis.zigsPrivateSession;
   const connection = globalThis.zigsPrivateSession || globalThis.zigsFileSetup?.setupConnection;
-  let busy = false, abort, deliveryAbort, deliveryTimer, sync, mailbox, disposed = false;
+  let busy = false, abort, deliveryAbort, deliveryTimer, sync, mailboxes, disposed = false;
   const status = el("p", { class: "small muted", role: "status" });
   const deliveryStatus = el("p", { class: "small muted", role: "status", hidden: true });
   const info = el("p", { class: "small muted" });
@@ -106,35 +106,43 @@ function makePanel(gid, el, unlocked) {
       connection ? null : pin, el("div", { class: "row-actions" }, send, get, button("Cancel transfer", () => abort?.abort()))));
   async function deliver() {
     if (disposed) return;
+    let signal;
     try {
-      if (!connection.mailbox) { deliveryStatus.hidden = true; return; }
-      if (!connection.online() || document.hidden || !node.isConnected) return;
-      deliveryAbort = new AbortController();
-      const { lockedElsewhere } = await import("./app-keystore.js");
+      const routes = connection.mailboxes;
+      if (!connection.online() || document.hidden || !node.isConnected || !routes.length) {
+        deliveryAbort?.abort();
+        if (!routes.length) deliveryStatus.hidden = true;
+        return;
+      }
+      if (!deliveryAbort || deliveryAbort.signal.aborted) deliveryAbort = new AbortController();
+      signal = deliveryAbort.signal;
       const wallet = key();
-      const auth = { ...wallet, active: () => wallet.active() && !lockedElsewhere() };
-      if (!auth.verified || !auth.active()) return;
-      if (mailbox !== connection.mailbox) {
-        const route = connection.mailbox;
+      const { lockedElsewhere } = await import("./app-keystore.js");
+      const auth = { ...wallet, active: () => !disposed && !document.hidden && node.isConnected &&
+        connection.online() && connection.mailboxes === routes && wallet.active() && !lockedElsewhere() };
+      if (!auth.verified || !auth.active()) {
+        deliveryAbort.abort();
+        return;
+      }
+      if (mailboxes !== routes) {
         const { prepareWalletDelivery, importWalletPacket } = await import("./private-wallet-store.js");
-        mailbox = route;
+        mailboxes = routes;
         const call = (message, signal) => {
-          if (connection.mailbox !== route || !connection.online()) throw new Error("Approval delivery changed.");
+          if (connection.mailboxes !== routes || !connection.online()) throw new Error("Approval delivery changed.");
           return connection.call(message, signal);
         };
-        sync = walletMailbox({ gid, role: progress(gid).role, origin: route, call,
+        sync = walletMailbox({ gid, role: progress(gid).role, origins: routes, call,
           prepare: prepareWalletDelivery, accept: importWalletPacket });
       }
-      await sync(auth, deliveryAbort.signal);
+      if (!await sync(auth, signal) || signal.aborted || !auth.active()) return;
       deliveryStatus.textContent = "";
       deliveryStatus.hidden = true;
     } catch {
-      if (!deliveryAbort?.signal.aborted && connection.online()) {
+      if (!signal?.aborted && connection.online()) {
         deliveryStatus.hidden = false;
         deliveryStatus.textContent = "Approval delivery is paused. Updates are saved on this device.";
       }
     } finally {
-      deliveryAbort = null;
       if (!disposed) deliveryTimer = setTimeout(deliver, 3500);
     }
   }

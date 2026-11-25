@@ -1,14 +1,14 @@
 import { Log, TorClient, storage } from "tor-js/wasm-base64";
 import { validGateway } from "./tor-transport.js";
 import { privateNetworks, privateTarget, privateRequest } from "./private-wallet-wire.js";
-import { mailboxOrigin } from "./wallet-mailbox.js";
+import { mailboxOrigins } from "./wallet-mailbox.js";
 
 window.addEventListener("message", async function start(event) {
-  const {gateway, key = "", mailbox = null} = event.data || {}, port = event.ports[0];
+  const {gateway, key = "", mailboxes = []} = event.data || {}, port = event.ports[0];
   if (parent === window || globalThis.origin !== "null" || event.source !== parent ||
     event.origin !== new URL(document.baseURI).origin || !port || !validGateway(gateway) ||
     typeof key !== "string" || !/^[\w-]{0,160}$/.test(key) ||
-    (mailbox !== null && mailboxOrigin(mailbox) !== mailbox)) return;
+    !mailboxOrigins(mailboxes)) return;
   window.removeEventListener("message",start);
   const pending = new Map();
   let tor;
@@ -25,7 +25,7 @@ window.addEventListener("message", async function start(event) {
       if (data.cancel) { pending.get(data.cancel)?.abort(); return; }
       if (!Number.isSafeInteger(data.id) || pending.has(data.id) || pending.size >= 32) return;
       let target;
-      try { target = privateTarget(data.msg,key,payments,mailbox); }
+      try { target = privateTarget(data.msg,key,payments,mailboxes); }
       catch { port.postMessage({id:data.id,denied:true}); return; }
       const abort = new AbortController();
       pending.set(data.id,abort);
