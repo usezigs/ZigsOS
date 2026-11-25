@@ -105,7 +105,7 @@ TESTS=(device-backup wallet-upgrade private-wallet file-setup tor-transport
   mainnet-on mempool
   chain-fallback smoke
   contrast orientation overview portfolio setup-stage approvals recovery security-dashboard
-  payment-model error-feedback proposal-history cf/test/plans
+  payment-model error-feedback proposal-history cf/test/plans cf/test/sol-execution-runtime
   card-account card-onboarding card-pilot-client card-reloadable-topup cards-funding-fixture cards-order
   plain-worker
   sol-nonce-tabs nonce-locks no-storage sync-pause)
