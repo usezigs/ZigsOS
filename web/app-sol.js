@@ -782,7 +782,7 @@ async function signedStart(gid) {
   }
 }
 async function privateUnserved() {
-  privateServed();
+  if (privateServed()) return null;
   await within(privateAnswer);
   if (ui.privateServed === null) return PRIVATE_NOT_ASKED;
   return ui.privateServed ? null : UNSERVED;

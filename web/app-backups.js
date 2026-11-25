@@ -12,13 +12,14 @@ import { clearBadBanner, log, showBanner, state, ui } from "./app-state.js";
 import { isObj, J, S } from "./app-kit.js";
 import { engineOffThread, Z } from "./app-engine.js";
 import { curNet, validNet } from "./app-chain.js";
-import { acknowledgeUnprotectedSetup, canSkipPasskeyProtection, gkeys, lockedVault, mySeatSecrets, persist,
+import { acknowledgeUnprotectedSetup, canSkipPasskeyProtection, gkeys, lockedElsewhere, lockedVault, mySeatSecrets, persist,
   putKey, putSec, sec, secrets, setupProtectionReady } from "./app-keystore.js";
 import { fitState } from "./app-seats.js";
 import { isChatId } from "./app-links.js";
 import { downloads, openGroup } from "./app-groups.js";
 import { act, announce, copyBtn, dialogForm, el, noteFor, setNote } from "./app-dom.js";
 import { groupVersion, seatCheck } from "./app-dkg.js";
+import { netConfirmed } from "./app-filter.js";
 import {
   changePersonal, personal, personalDamaged, personalEnv, restoreAccount,
 } from "./app-account.js";
@@ -26,12 +27,14 @@ import { focusAfter, once, react, render } from "./app-loop.js";
 import { solBackupPayload, solReady, solRestore } from "./app-sol.js";
 import { DEVICE_BACKUP_KIND, SOL_BACKUP_KIND, deviceBackup, readDeviceBackup, solBackupPart, validSolBackup } from "./device-backup.js";
 import { heldApprovals } from "./app-payments.js";
-import { checkBackupPayload, checkSavedBackup, openSavedBackup } from "./backup-check.js";
+import { MAX_CHECK_BYTES, checkBackupPayload, checkSavedBackup, openSavedBackup } from "./backup-check.js";
 import { markBackupChecked, reportBackupSaved } from "./app-guided-setup.js";
 import { restoreBusinessAccess } from "./app-business-backup.js";
 import { BUSINESS_ACCESS_BACKUP_KIND } from "./business-store.js";
 import { errorFeedback } from "./error-feedback.js";
 import { validShape } from "./signed.js";
+import { checkFilePairing, exportFilePairing, fileRecoveryPaused, knownFileWallet,
+  progress as pairingProgress, restoreFilePairing } from "./file-setup-store.js";
 
 // Decrypted data belongs to the active review only. Render only its summary.
 const restoreReviews = new WeakMap();
@@ -46,7 +49,7 @@ const NOT_A_BACKUP = "This file is not a Zigs backup, or an older version of Zig
   + "The backup format changed on 16 October 2026, and older files no longer open. "
   + "Make a new backup in a browser that still holds the key share.";
 const NOT_ENCRYPTED = "This backup file is not encrypted. Make a new encrypted backup now.";
-const MAX_BACKUP_BYTES = 1000000;
+const MAX_BACKUP_BYTES = MAX_CHECK_BYTES;
 const ACCOUNT_PASS_NOTE = "This passphrase opens the backup of your personal account. Zigs cannot "
   + "recover it. Write it down and keep it apart from the file.";
 const ACCOUNT_FILE_NOTE = "The file holds the seed of the account and your contacts. Anyone who "
@@ -92,6 +95,9 @@ export function discardRestore() {
 // offers the download. Returns false when the person declined to save.
 export async function sealAndSave(pass, plain, filename) {
   const sealed = await engineOffThread("backupSeal", pass, plain);
+  if (new TextEncoder().encode(sealed).length > MAX_BACKUP_BYTES) {
+    throw new Error("This backup is too large to reopen with this version of Zigs. No file was saved.");
+  }
   if (await engineOffThread("backupOpen", pass, sealed) !== plain) {
     throw new Error("The backup did not open to the same data, so it was not saved. Try again.");
   }
@@ -122,10 +128,16 @@ export async function saveBackup(i, pass, { zcashOnly = false } = {}) {
 export async function deviceBackupText(i, { zcashOnly = false } = {}) {
   const gid = state.gid, zcash = J(backupText(i)), s = sec(gid, i)?.sol;
   const solana = !zcashOnly && s?.keyPackage && s.solSeed && s.groupKey ? await solBackupPayload(i) : undefined;
-  if (state.gid !== gid) throw new Error("The selected wallet changed. Open its recovery options again.");
+  const active = () => state.gid === gid && !lockedVault && !lockedElsewhere();
+  if (!active()) throw new Error("The selected wallet changed or locked. Open its recovery options again.");
+  const pairing = knownFileWallet(gid) ? await exportFilePairing(gid, i, {
+    key: gkeys[gid], secret: seat => sec(gid, seat), active, solana: !!solana,
+  }) : undefined;
+  if (pairing) await checkFilePairing(pairing, zcash, solana, Z);
+  if (!active()) throw new Error("The selected wallet changed or locked. Open its recovery options again.");
   // A controller load may have refreshed storage. Refuse a snapshot of a different local share.
   checkBackupPayload(zcash, J(backupText(i)));
-  return S(deviceBackup(zcash, solana));
+  return S(deviceBackup(zcash, solana, pairing));
 }
 
 // The backup of the personal account: the seed, the network, the birthday and the contacts. An
@@ -258,6 +270,8 @@ export function backupDialog() {
     + "something else. Write it down, then clear the clipboard.") : null,
   el("label", { class: "field" }, el("span", {}, "Confirm passphrase"), again, hint),
   el("div", { class: "callout" }, words.file),
+  !b.personal && !b.words && knownFileWallet(state.gid) && !fileRecoveryPaused(state.gid)
+    ? el("p", { class: "small muted" }, "For recovery after clearing browser storage, exchange the latest setup files on both devices before saving. Then use Check saved file to verify that the pairing history was included.") : null,
   el("div", { class: "dialog-actions" },
     el("button", {
       class: "btn", type: "button", disabled: b.busy, onclick: closeBackup,
@@ -326,12 +340,17 @@ function backupCheckDialog() {
     pass.value = ""; render();
     try {
       const expected = backupCheckExpected(b.gid, b.seat, b.chain);
-      let chains = [b.chain];
+      const pairedWallet = knownFileWallet(b.gid);
+      let chains = [b.chain], pairingChecked = false;
       if (b.chain === "device") {
         const payload = await openSavedBackup(chosen, p, (phrase, text) => engineOffThread("backupOpen", phrase, text));
         if (payload?.kind === DEVICE_BACKUP_KIND) {
           if (payload.solana && !expected.solana) backupCheckExpected(b.gid, b.seat, "sol");
           checkBackupPayload(payload, payload.solana ? expected : deviceBackup(expected.zcash));
+          if (payload.pairing) {
+            await checkFilePairing(payload.pairing, payload.zcash, payload.solana, Z);
+            pairingChecked = true;
+          }
           chains = payload.solana ? ["zec", "sol"] : ["zec"];
         } else {
           chains = payload?.kind === SOL_BACKUP_KIND ? ["sol"] : ["zec"];
@@ -341,10 +360,18 @@ function backupCheckDialog() {
       } else await checkSavedBackup(chosen, p, expected, (phrase, text) => engineOffThread("backupOpen", phrase, text));
       // A changed or closed wallet during decryption cannot acknowledge another local share.
       checkBackupPayload(expected, backupCheckExpected(b.gid, b.seat, b.chain));
-      for (const chain of chains) await markBackupChecked(b.gid, b.seat, chain);
+      if (!pairedWallet || pairingChecked) {
+        for (const chain of chains) await markBackupChecked(b.gid, b.seat, chain);
+      }
       if (ui.backup === b) ui.backup = null;
-      showBanner("ok", chains.map(chain => chain === "sol" ? "SOL" : "ZEC").join(" and ")
-        + " recovery file reopened and checked on this device. No key shares were changed.");
+      if (pairedWallet) {
+        showBanner(pairingChecked ? "ok" : "info", pairingChecked
+          ? "Recovery file checked. It includes the original signed pairing history."
+          : "The key share matches. For recovery after a browser wipe, exchange the latest setup files on both devices and save a new recovery file.");
+      } else {
+        showBanner("ok", chains.map(chain => chain === "sol" ? "SOL" : "ZEC").join(" and ")
+          + " recovery file reopened and checked on this device. No key shares were changed.");
+      }
     } catch (e) {
       if (ui.backup === b) {
         b.error = e?.message || "The recovery file could not be checked.";
@@ -501,11 +528,16 @@ function recoverySummary(b) {
       .filter(Boolean).join(" and ");
     const { threshold, of } = zcash || {};
     const rule = validShape(of, threshold) ? threshold + " of " + of + (threshold === 1 ? " approval" : " approvals") : null;
+    const paired = !!combined?.pairing;
+    const missingPairing = !!globalThis.zigsFileSetup && !paired && !knownFileWallet(source.group);
     return {
       rows: [["Wallet name in file", walletName || "Name not saved"], ["Signing access", "Device " + source.seat],
-        ["Included networks", chains], ...(rule ? [["Approval rule in file", rule]] : [])],
-      explanation: "This file restores one existing device’s signing access. Zigs checks it against the original wallet, and the wallet’s current approval rule still applies.",
-      next: combined?.solana ? "Zcash is checked first. If Solana needs another attempt, you can reopen this file." : null,
+        ["Wallet reference in file", source.group.slice(-10).toUpperCase()], ["Included networks", chains],
+        ...(rule ? [["Approval rule in file", rule]] : [])],
+      explanation: paired ? "Zigs checks the original signed pairing history and restores this device in offline view. Spending stays paused."
+        : "This file restores one existing device’s signing access. Zigs checks it against the original wallet, and the wallet’s current approval rule still applies.",
+      next: missingPairing ? MISSING_FILE_PAIRING
+        : combined?.solana ? "Zcash is checked first. If Solana needs another attempt, you can reopen this file." : null,
       differentWallet: !!state.gid && state.gid !== source.group,
     };
   }
@@ -585,6 +617,7 @@ const validKey = (b) => b.key === undefined || validRoom({ id: b.group, key: b.k
 const NO_FIT = "This backup does not fit this wallet. It was not used.";
 const RESTORE_PENDING = "A restore of this device is still being checked. Open the wallet and "
   + "wait, then try again.";
+const MISSING_FILE_PAIRING = "This file lacks the signed pairing history needed after a browser wipe. Choose a checked recovery file for this device. If the original browser still opens the wallet, exchange the latest setup files on both devices and save a new backup there.";
 
 export function checkShape(b) {
   if (!(wellFormed(b) && validSeatRef(b) && validKey(b))) throw new Error(NOT_A_BACKUP);
@@ -649,6 +682,35 @@ export async function applyBackup(b, encrypted) {
   if (other) return other(b, encrypted);
   checkBackup(b);
   const { group, seat, key } = b;
+  if (combined?.pairing) {
+    if (!globalThis.zigsFileSetup || globalThis.zigsPrivateSession) {
+      throw new Error("Open the offline wallet to restore this paired device.");
+    }
+    const active = () => !lockedVault && !lockedElsewhere();
+    const checked = await checkFilePairing(combined.pairing, b, combined.solana, Z);
+    if (!await signPairMatches(b.secret.signSk, b.secret.signPk)) throw new Error(NO_FIT);
+    if (mySeatSecrets(group).some(([i]) => i !== seat)) {
+      throw new Error("This browser already holds another device of this wallet. Restore into a separate browser profile.");
+    }
+    return restoreFilePairing(group, checked, {
+      active, holdsSeat: !!sec(group, seat)?.keyPackage,
+      stage: () => stageBackup(b, encrypted, combined),
+    });
+  }
+  if (knownFileWallet(group)) {
+    if (!globalThis.zigsFileSetup || pairingProgress(group).role !== seat || !sec(group, seat)?.keyPackage) {
+      throw new Error(MISSING_FILE_PAIRING);
+    }
+  } else if (globalThis.zigsFileSetup) throw new Error(MISSING_FILE_PAIRING);
+  return stageBackup(b, encrypted, combined);
+}
+
+async function stageBackup(b, encrypted, combined) {
+  checkBackup(b);
+  const { group, seat, key } = b;
+  if (combined?.pairing && mySeatSecrets(group).some(([i]) => i !== seat)) {
+    throw new Error("This browser already holds another device of this wallet. Restore into a separate browser profile.");
+  }
   const held = secrets[skey(group, seat)];
   const before = held && structuredClone(held);
   const addedKey = !!key && !gkeys[group];
@@ -730,12 +792,18 @@ export function settleRestore() {
 function settleOne(key, w) {
   if (w.phase === "solana") return false;
   if (w.gid !== state.gid || !state.seats[w.seat]) return false;
+  if (w.phase === "waitingForNetwork") {
+    if (seatCheck(w.seat) !== true || netConfirmed(w.gid) !== "mainnet") return false;
+    w.phase = "solana";
+    void finishDeviceRestore(key, w);
+    return true;
+  }
   const fit = fitState(w.seat, sec(w.gid, w.seat) || {});
   if (fit === null) return false;
   if (fit && w.solana) {
-    w.phase = "solana";
+    w.phase = fileRecoveryPaused(w.gid) ? "waitingForNetwork" : "solana";
     acceptRestore(w, state.seats[w.seat]);
-    void finishDeviceRestore(key, w);
+    if (w.phase === "solana") void finishDeviceRestore(key, w);
   } else {
     restoreWatch.delete(key);
     if (fit) acceptRestore(w, state.seats[w.seat]);

@@ -34,6 +34,7 @@ import { sendComposer } from "./compose.js";
 import { pageForProposal, proposalPage, proposalWatchIds } from "./proposal-history.js";
 import { poolSwapRow, privateSwapInfo, privateSwapReady, proposePoolSwap } from "./swap-source.js";
 import { poolSwapOf } from "./swap.js";
+import { fileRecoveryPaused } from "../file-setup-store.js";
 
 const J = JSON.parse;
 const LOG_MAX = 200;
@@ -232,6 +233,7 @@ export async function attach(host, { setupOnly = false } = {}) {
       react() {
         if (!c.gid || c.gid !== host.state.gid) return;
         refresh(c);
+        if (fileRecoveryPaused(c.gid)) return;
         reactCeremony(c);
         reactAborts(c);
       },

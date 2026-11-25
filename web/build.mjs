@@ -1,5 +1,6 @@
 import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
+import { torBodylessResponses } from "./build-tor-response.mjs";
 
 await build({
   absWorkingDir: fileURLToPath(new URL(".", import.meta.url)),
@@ -22,7 +23,7 @@ await build({
   entryPoints: ["tor-frame.js"], outfile: "openglass-dist/tor-check.js",
   bundle: true, minify: true, format: "iife", platform: "browser", target: "es2022",
   external: ["fs", "fs/promises", "os", "path", "stream", "net", "@kpstreams/quic-client"],
-  define: { "import.meta.url": '""' }, legalComments: "linked",
+  define: { "import.meta.url": '""' }, legalComments: "linked", plugins: [torBodylessResponses],
 });
 
 // One self-contained worker lets the protected document permit a single worker URL.

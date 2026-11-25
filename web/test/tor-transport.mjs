@@ -1,10 +1,35 @@
 import assert from "node:assert/strict";
+import { runInNewContext } from "node:vm";
+import { patchTorResponse } from "../build-tor-response.mjs";
 import { chainMethod, walletRpc } from "../tor-wallet-rpc.js";
 import { validGateway, verifyExit, verifyMainnetSetup, blockHeight, readZcash, readSolana, readBusiness } from "../tor-transport.js";
 import { authorizeSnapshot, snapshotRequest } from "../tor-business-read.js";
 import { newBusinessIdentity, signedBusinessRequest } from "../business-auth.js";
 import { PlansService, plansRoute } from "../../cf/src/plans.js";
 import { MemoryStorage } from "../../cf/test/plans-fixture.mjs";
+
+const responseGlue = `({
+  __wbg_new_with_opt_readable_stream_and_init_0123: function() {
+    return handleError(function(arg0, arg1) {
+      const ret = new Response(arg0, arg1);
+      return ret;
+    }, arguments);
+  }
+}).__wbg_new_with_opt_readable_stream_and_init_0123`;
+const sandbox = { Response, handleError: (run, args) => run(...args) };
+assert.throws(() => runInNewContext(responseGlue, sandbox)(new ReadableStream(), { status: 204 }), TypeError);
+const torResponse = runInNewContext(patchTorResponse(responseGlue), sandbox);
+for (const status of [204, 205, 304]) {
+  let cancelled = false;
+  const reply = torResponse(new ReadableStream({ cancel() { cancelled = true; } }),
+    { status, headers: { etag: '"synthetic-receipt"' } });
+  assert.equal(reply.status, status);
+  assert.equal(reply.headers.get("etag"), '"synthetic-receipt"');
+  assert.equal(reply.body, null);
+  assert.ok(cancelled);
+}
+assert.equal(await torResponse(new Response("synthetic packet").body, { status: 200 }).text(), "synthetic packet");
+assert.throws(() => patchTorResponse(""), /Unexpected tor-js Response binding/);
 
 const pin = "192.0.2.1:443:uEi" + "A".repeat(44);
 assert.ok(validGateway(pin));

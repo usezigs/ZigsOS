@@ -20,6 +20,7 @@ import { db, me, openGroup, sdb, user } from "./app-groups.js";
 import { ensureSignKey } from "./app-messages.js";
 import { once, react } from "./app-loop.js";
 import { relayWriteKey, relayNamespace } from "./relay-write-auth.js";
+import { fileRecoveryPaused } from "./file-setup-store.js";
 
 // Version 1 wallets: the creator picks nk and rivk. Version 2 wallets (ZIP 2005): the signers
 // agree on a secret sk together, and nk, qsk and rivk follow from it (PROTOCOL.md section 4).
@@ -43,7 +44,7 @@ export function reactSeat(i) {
   if (!canWriteAs(i)) return;
   if (s.aborted || (!s.keyPackage && remoteAborts().length)) return;
   const started = usesV2(seatMode(s)) ? stepV2(i, s) : stepV1(i, s);
-  if (!started) verifyStep(i, s);
+  if (!started) verifySeatAddress(i, s);
 }
 
 // The store can show another wallet version, another seat key, or data of the other ceremony
@@ -154,11 +155,15 @@ export async function round3V1(i) {
 // Verify the published wallet against my own DKG output.
 // The store's verify documents are claims anyone with the wallet key can write, so each seat
 // keeps its own result, tied to the exact wallet document, and checks again when it changes.
-function verifyStep(i, s) {
+export function verifySeatAddress(i, s) {
   const wk = walletKey();
   if (!s.keyPackage || !state.wallet || s.checkedWallet === wk || s.rejectedWallet === wk) return;
   once("verify:" + i, async () => {
     const gid = state.gid, { ok, error } = verifyOutcome(s);
+    if (fileRecoveryPaused(gid)) {
+      await putSec(gid, i, ok ? { checkedWallet: wk, rejectedWallet: null } : { rejectedWallet: wk });
+      return;
+    }
     // Sign first: this browser keeps its result only for a seat that can tell the others.
     const doc = await signedDoc(gid, "verify/" + i, i, { ok, error, at: Date.now() });
     await putSec(gid, i, ok ? { checkedWallet: wk, rejectedWallet: null } : { rejectedWallet: wk });

@@ -1,48 +1,65 @@
-// Substitute only Tor's remote endpoints. Keep the sandbox, browser wallet and signatures real.
+// Keep the browser wallet and signatures real. The opt-in drill uses Tor only for mailbox traffic.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { createInterface } from "node:readline/promises";
+import { fileURLToPath } from "node:url";
+import { mailboxOrigins } from "../../web/wallet-mailbox.js";
+import { validGateway } from "../../web/tor-transport.js";
+import { approvalMailboxStore, startTestApprovalMailbox, testMailboxAccessHeader,
+  validMailboxAccess } from "./test-approval-mailbox.mjs";
 import { WalletTestChain, waitForWallet } from "./tor-payment-fixture.mjs";
+import { torBodylessResponses } from "../../web/build-tor-response.mjs";
 const web = createRequire(new URL("../../web/package.json",import.meta.url));
 const fork = process.argv.includes("--sol-fork");
-const failover = process.argv.includes("--mailbox-failover");
+const deliveryCutover = process.argv.includes("--delivery-cutover");
+const outagePayment = process.argv.includes("--outage-payment");
+const failover = process.argv.includes("--mailbox-failover") || deliveryCutover || outagePayment;
 const mailboxMode = process.argv.includes("--mailbox") || failover;
 const mailboxOrigin = "https://approval-mailbox.example.invalid";
 const backupOrigin = "https://backup-mailbox.example.invalid";
 const frame = "/openglass-dist/file-setup-network.html";
 const packetTag = packet => '"' + createHash("sha256").update(packet).digest("hex") + '"';
 
-function mailboxFixture() {
-  const slots = new Map();
-  const checks = new Map();
-  let available = true;
-  function respond(url, body, { method, headers }) {
-    assert.equal(new URL(url).pathname, "/v1/packet");
-    const slot = headers.authorization;
-    assert.ok(/^Bearer [a-f0-9]{64}$/.test(slot), "missing mailbox capability");
-    if (!available) return new Response(null, { status: 503 });
-    const current = slots.get(slot);
-    const meta = current && { etag: current.tag };
-    if (method === "HEAD" || method === "GET") {
-      if (!current) return new Response(null, { status: 404 });
-      if (headers["if-none-match"] === current.tag) {
-        if (method === "GET") checks.set(current.tag, (checks.get(current.tag) || 0) + 1);
-        return new Response(null, { status: 304, headers: meta });
+export function liveMailboxOptions(env) {
+  const gateway = env.ZIGS_TOR_TEST_GATEWAY;
+  const origins = [env.ZIGS_TEST_MAILBOX_PRIMARY, env.ZIGS_TEST_MAILBOX_BACKUP];
+  const access = [env.ZIGS_TEST_MAILBOX_PRIMARY_ACCESS, env.ZIGS_TEST_MAILBOX_BACKUP_ACCESS];
+  if (!validGateway(gateway) || !mailboxOrigins(origins))
+    throw new Error("Provide a verified test gateway pin and two distinct test mailbox HTTPS origins.");
+  if (access.some(value => value !== undefined && !validMailboxAccess(value)))
+    throw new Error("The optional test mailbox access tokens must each contain 64 lowercase hex characters.");
+  if (access[0] && access[0] === access[1])
+    throw new Error("Use a different test access token for each mailbox.");
+  return { gateway, origins, access };
+}
+
+function mailboxObservations() {
+  const packets = new Map(), reads = new Map();
+  return {
+    observe(frame, method, status, etag, bytes) {
+      if (method === "PUT" && status === 204) {
+        const packet = new TextDecoder().decode(Uint8Array.from(bytes));
+        if (packet.length && packetTag(packet) === etag) packets.set(etag, packet);
       }
-      return new Response(method === "GET" ? current.packet : null, { headers: meta });
-    }
-    assert.equal(method, "PUT");
-    if (current ? headers["if-match"] !== current.tag : headers["if-none-match"] !== "*")
-      return new Response(null, { status: 412 });
-    const packet = new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(body));
-    const tag = packetTag(packet);
-    slots.set(slot, { packet, tag });
-    return new Response(null, { status: 204, headers: { etag: tag } });
-  }
-  return { respond, packets: () => Array.from(slots.values(), entry => entry.packet),
-    checked: packet => checks.get(packetTag(packet)) || 0,
-    setAvailable: value => { available = value; } };
+      if (method === "GET") {
+        const read = reads.get(frame) || { outage: false, otherReply: false, etags: new Set() };
+        if (status === 503) read.outage = true;
+        else read.otherReply = true;
+        if (status === 200) read.etags.add(etag);
+        reads.set(frame, read);
+      }
+    },
+    packets: () => [...packets.values()],
+    polled: frame => reads.has(frame),
+    receivedBy: frame => [...(reads.get(frame)?.etags || [])].map(tag => packets.get(tag)).filter(Boolean),
+    unavailable: frame => reads.get(frame)?.outage && !reads.get(frame).otherReply,
+  };
+}
+
+function mailboxFixture(operator = approvalMailboxStore()) {
+  return { ...mailboxObservations(), ...operator };
 }
 function carrier() {
   const waiters = new Map();
@@ -71,7 +88,11 @@ async function bindChain(page,chain,exchange,mailboxes) {
       assert.ok(source.url() === "about:srcdoc");
       let res;
       if (url === "https://check.torproject.org/api/ip") res = Response.json({IsTor:true});
-      else if (mailboxes.has(new URL(url).origin)) res = mailboxes.get(new URL(url).origin).respond(url,body,options);
+      else if (mailboxes.has(new URL(url).origin)) {
+        const mailbox = mailboxes.get(new URL(url).origin);
+        res = await mailbox.respond(new URL(url).pathname,body,options.method,options.headers);
+        mailbox.observe(source,options.method,res.status,res.headers.get("etag"),body);
+      }
       else if (new URL(url).origin === "https://ppng.io") res = await exchange(url,body);
       else if (new URL(url).origin === "https://mainnet.helius-rpc.com") {
         res = fork ? await (await import("./solana-fork.mjs")).route(url,body) : solRead(body);
@@ -82,31 +103,65 @@ async function bindChain(page,chain,exchange,mailboxes) {
         res = new Response(Uint8Array.of(0,0,0,0,6,34,4,109,97,105,110),
           {headers:{"content-type":"application/grpc-web+proto","grpc-status":"0"}});
       } else {
-        res = chain.response(url,Uint8Array.from(body),"main");
+        res = chain.response(url,Uint8Array.from(body),"main",source);
       }
       return {bytes:[...new Uint8Array(await res.arrayBuffer())],status:res.status,
         headers:Object.fromEntries(res.headers)};
     });
   }
 
-export async function privateFixture(sw) {
+async function bindLiveMailboxes(page, { origins, access }, mailboxes) {
+  await page.exposeBinding("liveMailboxRoute", ({ frame: source }, url) => {
+    assert.equal(source.url(), "about:srcdoc");
+    const target = new URL(url);
+    const route = target.pathname === "/v1/packet" && !target.search && !target.hash
+      ? origins.indexOf(target.origin) : -1;
+    return route < 0 ? null : { route, access: access[route] };
+  });
+  await page.exposeBinding("liveMailboxObserve", ({ frame: source }, route, method, status, etag, bytes) => {
+    assert.equal(source.url(), "about:srcdoc");
+    mailboxes.get(origins[route]).observe(source, method, status, etag, bytes);
+  });
+}
+
+export async function privateFixture(sw, live) {
   const result = await web("esbuild").build({
     entryPoints:["web/private-wallet-frame.js"],bundle:true,write:false,format:"iife",
+    platform:"browser",target:"es2022",define:{"import.meta.url":'""'},
+    logLevel:live ? "silent" : "warning",
+    external:["fs","fs/promises","os","path","stream","net","@kpstreams/quic-client"],
     plugins:[{name:"local",setup(b) {
-      b.onResolve({filter:/^tor-js\/wasm-base64$/},() => ({path:"client",namespace:"fixture"}));
-      b.onLoad({filter:/.*/,namespace:"fixture"},() => ({contents:`
-        export class Log{}; export const storage={MemoryStorage:class{}};
-        export class TorClient {close(){} async fetch(url,opts) {
+      b.onResolve({filter:/^tor-js\/wasm-base64$/,namespace:"file"},() => ({path:"client",namespace:"fixture"}));
+      b.onLoad({filter:/.*/,namespace:"fixture"},() => ({resolveDir:fileURLToPath(new URL("../../web/",import.meta.url)),contents:`
+        ${live ? 'import { TorClient as LiveClient, Log, storage } from "tor-js/wasm-base64"; export { Log, storage };'
+          : 'export class Log{}; export const storage={MemoryStorage:class{}};'}
+        export class TorClient {
+          constructor(options) { ${live ? 'this.client = new LiveClient(options);' : ''} }
+          close(){ this.client?.close(); }
+          async fetch(url,opts) {
           const body = opts.body instanceof Uint8Array ? [...opts.body] : opts.body;
+          if (this.client) {
+            if (url === "https://check.torproject.org/api/ip") return this.client.fetch(url,opts);
+            const target = await window.liveMailboxRoute(url);
+            if (target) {
+              const headers = Object.fromEntries(new Headers(opts.headers));
+              if (target.access) headers["${testMailboxAccessHeader}"] = target.access;
+              const reply = await this.client.fetch(url,{...opts,headers});
+              await window.liveMailboxObserve(target.route,opts.method,reply.redirected ? 400 : reply.status,
+                reply.headers.get("etag"),
+                opts.method === "PUT" && reply.status === 204 && !reply.redirected ? body : []);
+              return reply;
+            }
+          }
           const headers = Object.fromEntries(new Headers(opts.headers));
           const r = await window.privateEndpoint(url,body,{method:opts.method || "GET",headers});
           if (r.base64) return new Response(Uint8Array.from(atob(r.base64),c=>c.charCodeAt(0)),
             {status:r.status});
           return new Response(r.bytes.length ? new Uint8Array(r.bytes) : null,{status:r.status,headers:r.headers});
         }}`}));
-    }}],
+    }},torBodylessResponses],
   });
-  const mock = result.outputFiles[0].text;
+  const mock = result.outputFiles[0].text.replace(/<\/script/gi,"<\\/script");
   const template = await readFile(new URL("../../web" + frame,import.meta.url),"utf8");
   const hash = bytes => createHash("sha256").update(bytes).digest("base64");
   const code = template.replace(/'sha256-[^']+'/,"'sha256-"+hash(mock)+"'")
@@ -120,39 +175,63 @@ export async function privateFixture(sw) {
   assert.ok(manifest !== sw);
   const chain = new WalletTestChain();
   chain.tip = 3428147;
-  const pin = "192.0.2.1:443:uEi" + "A".repeat(44);
-  const connect = async (p, { savedMailbox = false } = {}) => {
-    const gateway = p.getByLabel("Verified Tor gateway pin",{exact:true}).last();
+  const pin = live?.gateway || "192.0.2.1:443:uEi" + "A".repeat(44);
+  const origins = live?.origins || (failover ? [mailboxOrigin,backupOrigin] : [mailboxOrigin]);
+  const connect = async (p, { savedMailbox = false, routes = origins } = {}) => {
+    await p.bringToFront();
+    const dialog = p.locator(".connection-picker[open]").filter({ has: p.locator("#private-session-title") });
+    const connectButton = dialog.getByRole("button",{name:"Connect through Tor",exact:true});
+    const gateway = dialog.getByLabel("Verified Tor gateway pin",{exact:true});
     await gateway.fill("incomplete");
-    await p.getByRole("button",{name:"Connect through Tor",exact:true}).click();
+    await connectButton.press("Enter");
     assert.equal(await gateway.getAttribute("aria-invalid"), "true");
     assert.ok(await gateway.evaluate(field => document.activeElement === field));
     await gateway.fill(pin);
-    await p.getByLabel("Solana provider key (optional)").fill("disposable-test");
-    if (mailboxMode) {
-      const address = p.getByLabel("Approval mailbox address (optional)", { exact: true });
-      if (!await address.isVisible()) await p.getByText("Independent approval delivery", { exact: true }).click();
-      if (savedMailbox) assert.equal(await address.inputValue(), mailboxOrigin);
-      else await address.fill(mailboxOrigin);
-      if (failover) {
-        const backup = p.getByLabel("Backup approval mailbox address (optional)", { exact: true });
-        if (savedMailbox) assert.equal(await backup.inputValue(), backupOrigin);
-        else await backup.fill(backupOrigin);
+    await dialog.getByLabel("Solana provider key (optional)").fill("disposable-test");
+    if (mailboxMode || live) {
+      const address = dialog.getByLabel("Approval mailbox address (optional)", { exact: true });
+      if (!await address.isVisible()) await dialog.getByText("Independent approval delivery", { exact: true }).click();
+      const backup = dialog.getByLabel("Backup approval mailbox address (optional)", { exact: true });
+      if (savedMailbox) {
+        assert.equal(await address.inputValue(), routes[0] || "", "the primary preference was restored");
+        assert.equal(await backup.inputValue(), routes[1] || "", "the backup preference was restored");
+      } else {
+        await address.fill(routes[0] || "");
+        await backup.fill(routes[1] || "");
       }
     }
-    await p.getByRole("button",{name:"Connect through Tor",exact:true}).click();
-    await p.waitForFunction(() => window.zigsPrivateSession?.online());
+    await connectButton.press("Enter");
+    await p.waitForFunction(() => window.zigsPrivateSession?.online(), null, {timeout:live ? 115_000 : 25_000});
   };
-  return {sw:manifest,frame,code,entry,page,run:devices => run(devices,chain,connect)};
+  return {sw:manifest,frame,code,entry,page,run: async devices => {
+    const operators = [];
+    try {
+      if (failover && !live) {
+        operators.push(await startTestApprovalMailbox());
+        operators.push(await startTestApprovalMailbox());
+        console.log("Primary and backup are listening on separate loopback HTTP endpoints.");
+      }
+      await run(devices,chain,connect,live,operators);
+    } finally {
+      await Promise.all(operators.map(operator => operator.close()));
+    }
+  }};
 }
-async function run(devices,chain,connect) {
-    const [a,b] = devices, exchange = carrier(), mailbox = mailboxFixture();
-    const backup = failover ? mailboxFixture() : null;
+async function run(devices,chain,connect,live,operators) {
+    const [a,b] = devices, exchange = carrier();
+    const mailbox = live ? mailboxObservations() : mailboxFixture(operators[0]);
+    const backup = live ? mailboxObservations() : failover ? mailboxFixture(operators[1]) : null;
+    const useMailbox = mailboxMode || live;
+    const origins = live?.origins || [mailboxOrigin, backupOrigin];
     const mailboxes = new Map();
-    if (mailboxMode) mailboxes.set(mailboxOrigin, mailbox);
-    if (backup) mailboxes.set(backupOrigin, backup);
+    let relaySockets = 0;
+    if (useMailbox) mailboxes.set(origins[0], mailbox);
+    if (backup) mailboxes.set(origins[1], backup);
     for (const p of devices) {
-      await p.context().setOffline(false); await bindChain(p,chain,exchange,mailboxes);
+      if (deliveryCutover || outagePayment) p.on("websocket", () => relaySockets++);
+      await p.context().setOffline(false);
+      await bindChain(p,chain,exchange,live ? new Map() : mailboxes);
+      if (live) await bindLiveMailboxes(p,live,mailboxes);
       await p.getByText("Open wallet through Tor",{exact:true}).click();
       await connect(p);
     }
@@ -194,7 +273,7 @@ async function run(devices,chain,connect) {
       });
     }
     console.log("Private Solana workers verified wallet identities and queried RPC.");
-    if (!mailboxMode) {
+    if (!useMailbox) {
       const openCarrier = p => p.getByText("Use a public carrier over Tor",{exact:true}).click();
       await Promise.all(devices.map(openCarrier));
       await Promise.all([a.getByRole("button",{name:"Send over Tor",exact:true}).click(),
@@ -206,8 +285,8 @@ async function run(devices,chain,connect) {
     }
     for (const p of devices) await waitForWallet(p,async () =>
       !!(await import("/app-taddress.js")).groupTaddress().keys);
-    if (mailboxMode) {
-      if (backup) {
+    if (useMailbox) {
+      if (backup && !live) {
         const deadline = Date.now() + 20_000;
         while (mailbox.packets().length !== 2 && Date.now() < deadline)
           await new Promise(resolve => setTimeout(resolve, 200));
@@ -228,7 +307,7 @@ async function run(devices,chain,connect) {
       if (btn) btn.click();
       return !!btn;
     },name);
-    if (mailboxMode) {
+    if (useMailbox) {
       const goingOffline = async p => {
         await p.context().setOffline(true);
         await p.waitForFunction(() => !window.zigsPrivateSession.online());
@@ -238,23 +317,45 @@ async function run(devices,chain,connect) {
         if (reload) await p.reload();
         await connect(p, { savedMailbox: reload });
       };
-      for (const route of mailboxes.values()) route.setAvailable(false);
+      if (!live) for (const route of mailboxes.values()) route.setAvailable(false);
       await action(a,"Approve as device 1");
-      await a.locator(".file-exchange [role=status]").getByText(/Approval delivery is paused/).waitFor();
-      assert.equal(await a.evaluate(() => window.zigsPrivateSession.online()), true);
-      for (const route of mailboxes.values()) route.setAvailable(true);
-      const copies = await Promise.all(Array.from(mailboxes.values(), route => waitForQueuedApproval(a, route, 1)));
+      if (!live) {
+        await a.locator(".file-exchange [role=status]").getByText(/Approval delivery is paused/).waitFor();
+        assert.equal(await a.evaluate(() => window.zigsPrivateSession.online()), true);
+        for (const route of mailboxes.values()) route.setAvailable(true);
+      }
+      const timeout = live ? 180_000 : 25_000;
+      const copies = await Promise.all(Array.from(mailboxes.values(), route => waitForQueuedApproval(a, route, 1, timeout)));
       let stale;
       if (backup) {
-        assert.notEqual(copies[0], copies[1], "each operator receives a separately encrypted update");
-        stale = await findApprovalPacket(a, mailbox, 2, false);
-        assert.ok(stale, "the primary has the phone's earlier packet without its approval");
-        mailbox.setAvailable(false);
+        assert.ok(copies[0] !== copies[1], "each operator receives a separately encrypted update");
+        if (!live) {
+          stale = await findApprovalPacket(a, mailbox, 2, false);
+          assert.ok(stale, "the primary has the phone's earlier packet without its approval");
+          mailbox.setAvailable(false);
+        }
       }
       await goingOffline(a);
-      await comingOnline(b);
+      if (live) {
+        const operator = createInterface({ input:process.stdin, output:process.stdout, terminal:false });
+        try {
+          await operator.question("Both operators saved the desktop approval. Set the primary test endpoint to return 503, then press Enter when the phone should come online.\n");
+        } finally { operator.close(); }
+      }
+      await comingOnline(b, Boolean(live));
+      let phoneFrame;
+      if (backup) {
+        phoneFrame = privateFrame(b);
+        await waitForOutage(mailbox, phoneFrame);
+        await waitForQueuedApproval(b, {packets:() => backup.receivedBy(phoneFrame)}, 1, timeout);
+        await waitForWallet(b, async () => {
+          const { state } = await import("/app-state.js");
+          const { operationDocs } = await import("/private-wallet-store.js");
+          return (await operationDocs(state.gid)).some(row => row.path.endsWith("/sweep/1"));
+        }, undefined, {timeout});
+      }
       await action(b,"Approve as device 2");
-      await waitForQueuedApproval(b, backup || mailbox, 2);
+      await waitForQueuedApproval(b, backup || mailbox, 2, timeout);
       await goingOffline(b);
       await comingOnline(a, true);
       const verifyReady = () => waitForWallet(a, async () => {
@@ -264,6 +365,36 @@ async function run(devices,chain,connect) {
       });
       await verifyReady();
       if (backup) {
+        const desktopFrame = privateFrame(a);
+        await waitForOutage(mailbox, desktopFrame);
+        await waitForQueuedApproval(a, {packets:() => backup.receivedBy(desktopFrame)}, 2, timeout);
+        assert.ok(mailbox.unavailable(phoneFrame) && mailbox.unavailable(desktopFrame),
+          "both reopened browsers observed only 503 replies from the primary");
+        console.log("Both browsers observed the primary outage and retrieved each other's acknowledged approval from the backup.");
+        if (live) {
+          const savedApprovals = () => a.evaluate(async () => {
+            const { state } = await import("/app-state.js");
+            const { operationDocs } = await import("/private-wallet-store.js");
+            return JSON.stringify((await operationDocs(state.gid)).filter(row => /\/sweep\/[12]$/.test(row.path)));
+          });
+          const before = await savedApprovals();
+          assert.equal(JSON.parse(before).length, 2);
+          const operator = createInterface({ input:process.stdin, output:process.stdout, terminal:false });
+          try {
+            await operator.question("Both approvals are ready. Restore the primary test endpoint, then press Enter.\n");
+          } finally { operator.close(); }
+          const stalePackets = { packets: () => mailbox.receivedBy(desktopFrame) };
+          const deadline = Date.now() + timeout;
+          while (!await findApprovalPacket(a, stalePackets, 2, false) && Date.now() < deadline)
+            await new Promise(resolve => setTimeout(resolve, 250));
+          assert.ok(await findApprovalPacket(a, stalePackets, 2, false),
+            "the desktop received the older phone packet from the restored primary");
+          assert.ok(await savedApprovals() === before, "stale primary data preserved both approvals");
+          await verifyReady();
+          console.log("Restored primary delivered its older snapshot without rolling back either approval.");
+        }
+      }
+      if (backup && !live) {
         const savedApprovals = () => a.evaluate(async () => {
           const { state } = await import("/app-state.js");
           const { operationDocs } = await import("/private-wallet-store.js");
@@ -283,8 +414,17 @@ async function run(devices,chain,connect) {
         await verifyReady();
         console.log("Backup mailbox finished staggered approvals during primary outage; older primary state left readiness intact.");
       }
+      if (deliveryCutover) {
+        await verifyDeliveryCutover(a, connect, origins, mailboxes, verifyReady);
+        assert.equal(relaySockets, 0, "Changing delivery routes must not open a hosted relay");
+      }
       assert.equal(chain.sends, 0);
-      console.log("Desktop and phone took turns online and completed both approvals through the independent mailbox fixture.");
+      console.log("Desktop and phone took turns online and completed both approvals without submitting.");
+      if (outagePayment) {
+        mailbox.setAvailable(false);
+        await verifyOutagePayment(a, b, chain, connect, { action, comingOnline, goingOffline });
+        assert.equal(relaySockets, 0, "Approval delivery and submission must not use the hosted relay");
+      }
       return;
     }
     await action(a,"Approve as device 1");
@@ -308,8 +448,151 @@ async function run(devices,chain,connect) {
     console.log("Two verified approvals, real shielded proof and lost-reply recovery passed.");
   }
 
-async function waitForQueuedApproval(page, mailbox, seat) {
-  const deadline = Date.now() + 25_000;
+async function verifyOutagePayment(sender, peer, chain, connect, { action, comingOnline, goingOffline }) {
+  const verifiedMove = page => page.evaluate(async () => {
+    const [{ Z }, { sdb }, { state }, { netName }, { sec }, { localSeats }, { groupTaddress }] = await Promise.all([
+      import("/app-engine.js"), import("/app-groups.js"), import("/app-state.js"),
+      import("/app-chain.js"), import("/app-keystore.js"), import("/app-seats.js"), import("/app-taddress.js"),
+    ]);
+    const proposal = await sdb.doc("groups/" + state.gid + "/sweep/proposal").get();
+    const [seat] = localSeats(), { keys } = groupTaddress();
+    const group = JSON.stringify({ t:state.g.t, keys, key_package:JSON.stringify(sec(state.gid,seat).keyPackage) });
+    return JSON.parse(Z.sweepCheck(proposal.data().pczt, group, state.wallet.orchard_fvk, netName(state.g)));
+  });
+  const hasSentRecord = page => page.evaluate(async () => {
+    const [{ state }, { operationDocs }] = await Promise.all([
+      import("/app-state.js"), import("/private-wallet-store.js"),
+    ]);
+    return (await operationDocs(state.gid)).some(row => row.path.endsWith("/sweep/sent"));
+  });
+  const approved = await verifiedMove(sender);
+  chain.expectSweepReceipt(approved.txid);
+  await action(sender, "Send the move");
+  await sender.getByRole("button", { name:"Connect through Tor", exact:true }).waitFor({timeout:180_000});
+  assert.equal(chain.sends, 1);
+  assert.equal(await hasSentRecord(sender), false);
+  console.log("The disposable chain accepted the approved Zcash transaction and dropped its reply.");
+
+  await connect(sender, { savedMailbox:true });
+  await action(sender, "Send the move");
+  await sender.getByText(/Submission is still unconfirmed/).waitFor({timeout:180_000});
+  assert.ok(chain.withheldReads > 0);
+  assert.equal(await hasSentRecord(sender), false);
+  assert.equal(chain.sends, 1, "A reconnect without chain evidence must not broadcast a second time");
+  console.log("The submitting device lost its reply. Lookup stayed unconfirmed, with no sent record or second broadcast.");
+
+  await goingOffline(sender);
+  await comingOnline(peer, true);
+  await waitForWallet(peer, async () => {
+    const { keys } = (await import("/app-taddress.js")).groupTaddress();
+    if (!keys) return false;
+    return (await import("/app-sweep.js")).sweepPart(keys, null, null)?.textContent
+      .includes("2 of 2 devices approved");
+  });
+  const peerApproval = await verifiedMove(peer);
+  assert.ok(peerApproval.txid === approved.txid && peerApproval.digest === approved.digest &&
+    peerApproval.value === approved.value && peerApproval.fee === approved.fee,
+    "The second device independently decoded the exact approved move");
+  const received = () => peer.evaluate(async txid => {
+    const { curChain } = await import("/app-chain.js");
+    return curChain()?.received?.find(row => row.txid === txid) ?? null;
+  }, peerApproval.txid);
+  assert.equal(await received(), null, "A peer approval alone cannot create a receipt");
+  assert.equal(await hasSentRecord(peer), false);
+
+  const height = chain.mineSweep();
+  await waitForWallet(peer, async txid => {
+    const { curChain, runSync } = await import("/app-chain.js");
+    const wallet = curChain();
+    if (!wallet) return false;
+    if (wallet.received?.some(row => row.txid === txid && row.confirmed)) return true;
+    if (!wallet.syncing) await runSync(wallet);
+    return false;
+  }, peerApproval.txid);
+  const receipt = await received();
+  assert.ok(receipt && receipt.confirmed && receipt.height === height && receipt.value === peerApproval.value,
+    "The peer's normal block scan must independently verify the exact amount, transaction and height");
+  const rawVerified = await peer.evaluate(async txid => {
+    const [{ Z }, { curChain }] = await Promise.all([import("/app-engine.js"), import("/app-chain.js")]);
+    const { cw, url } = curChain();
+    const hash = txid.match(/../g).reverse().join("");
+    const raw = await Z.fetchTransaction(url, hash);
+    cw.attachTransaction(txid, raw);
+    return true;
+  }, peerApproval.txid);
+  assert.ok(rawVerified && chain.receiptReaders.has(privateFrame(peer)));
+  assert.equal(await hasSentRecord(peer), false, "The second device verified the receipt from the chain alone");
+  const menu = peer.locator("#wallet-menu");
+  if (await menu.isVisible()) await menu.click();
+  await peer.locator('[data-sidebar-nav="activity"]').click();
+  const receiptRow = peer.locator('.activity-ledger [data-key$=":' + peerApproval.txid + '"]');
+  await receiptRow.getByText("Received ZEC", { exact:true }).waitFor();
+  await receiptRow.getByText("Confirmed", { exact:true }).waitFor();
+  const block = await peer.evaluate(n => n.toLocaleString(), height);
+  assert.ok((await receiptRow.innerText()).includes("block\u00a0" + block));
+  assert.equal(chain.sends, 1);
+  console.log("Device 2 independently verified the mined transaction, amount and block using its own chain connection.");
+}
+
+async function verifyDeliveryCutover(page, connect, origins, mailboxes, verifyReady) {
+  const records = () => page.evaluate(async () => {
+    const { state } = await import("/app-state.js");
+    const { operationDocs } = await import("/private-wallet-store.js");
+    const { progress } = await import("/file-setup-store.js");
+    const sweep = (await operationDocs(state.gid)).filter(row => /\/sweep\/(?:proposal|[12])$/.test(row.path));
+    return { id:state.gid, threshold:state.g.t, devices:state.g.n, role:progress(state.gid).role, sweep };
+  });
+  const lease = (holder) => page.evaluate(async owner => {
+    const { state } = await import("/app-state.js");
+    const { sdb } = await import("/app-groups.js");
+    const reply = await sdb.doc("groups/" + state.gid + "/solgate/1").acquire({ holder:owner, ttlMs:60_000 });
+    return reply.acquired;
+  }, holder);
+  const claim = () => page.evaluate(async () => {
+    const { state } = await import("/app-state.js");
+    const { gkeys } = await import("/app-keystore.js");
+    return globalThis.zigsTorWallet.claimBroadcast(state.gid, gkeys[state.gid], "a1".repeat(32));
+  });
+  const before = await records();
+  assert.ok(before.sweep.length === 3 && before.threshold === 2 && before.devices === 2 && before.role === 1);
+  assert.ok(await lease("fixture-original-holder"));
+  assert.ok(await claim());
+  for (const routes of [[origins[1]], origins]) {
+    const previousFrame = privateFrame(page);
+    await page.getByRole("button", { name:"Disconnect Tor", exact:true }).click();
+    assert.ok(previousFrame.isDetached(), "The previous private transport must be torn down");
+    await connect(page, { routes });
+    assert.deepEqual(await page.evaluate(() => globalThis.zigsPrivateSession.mailboxes), routes);
+    const currentFrame = privateFrame(page);
+    const deadline = Date.now() + 14_000;
+    while (!routes.every(origin => mailboxes.get(origin).polled(currentFrame)) && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 200));
+    }
+    for (const [origin, mailbox] of mailboxes) assert.equal(mailbox.polled(currentFrame), routes.includes(origin));
+    await verifyReady();
+    assert.ok(JSON.stringify(await records()) === JSON.stringify(before),
+      "A route change must preserve the wallet, signer rule, exact proposal and both approvals");
+    assert.equal(await lease("fixture-competing-holder"), false, "The original operational lease is still active");
+    assert.equal(await claim(), false, "A route change cannot clear a one-time broadcast claim");
+  }
+  console.log("Backup-only cutover and rollback preserved the pending proposal, both approvals, the operational lease and the submission claim.");
+}
+
+function privateFrame(page) {
+  const frame = page.frames().find(frame => frame.url() === "about:srcdoc");
+  assert.ok(frame, "the wallet reopened its Tor frame");
+  return frame;
+}
+
+async function waitForOutage(mailbox, frame) {
+  const deadline = Date.now() + 90_000;
+  while (!mailbox.unavailable(frame) && Date.now() < deadline)
+    await new Promise(resolve => setTimeout(resolve, 250));
+  assert.ok(mailbox.unavailable(frame), "the reopened browser did not observe a primary 503 response");
+}
+
+async function waitForQueuedApproval(page, mailbox, seat, timeout) {
+  const deadline = Date.now() + timeout;
   do {
     const found = await findApprovalPacket(page, mailbox, seat, true);
     if (found) return found;

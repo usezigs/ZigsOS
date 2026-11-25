@@ -3,6 +3,7 @@ import { copyFile, mkdir, readFile, readdir, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
+import { torBodylessResponses } from "./build-tor-response.mjs";
 
 const root = fileURLToPath(new URL(".", import.meta.url)), dist = "openglass-dist";
 const write = (name, data) => writeFile(join(root, dist, name), data);
@@ -18,12 +19,12 @@ await write("file-pipe.html", '<!doctype html><html><head><meta charset="utf-8">
 await build({ absWorkingDir:root, entryPoints:["file-setup-frame.js"], outfile:dist+"/file-pipe.js",
   bundle:true,minify:true,format:"iife",platform:"browser",target:"es2022",
   external:["fs","fs/promises","os","path","stream","net","@kpstreams/quic-client"],
-  define:{"import.meta.url":'""'},legalComments:"linked" });
+  define:{"import.meta.url":'""'},legalComments:"linked",plugins:[torBodylessResponses] });
 
 await build({ absWorkingDir:root, entryPoints:["private-wallet-frame.js"],
   outfile:dist+"/private-wallet-frame.js",bundle:true,minify:true,format:"iife",platform:"browser",
   target:"es2022",external:["fs","fs/promises","os","path","stream","net","@kpstreams/quic-client"],
-  define:{"import.meta.url":'""'},legalComments:"linked" });
+  define:{"import.meta.url":'""'},legalComments:"linked",plugins:[torBodylessResponses] });
 // The cached frame is a self-contained document inside the file wallet's scope. An opaque
 // iframe cannot rely on a service worker for subresources, so give it no script URL to load.
 const script = (await readFile(join(root,dist,"private-wallet-frame.js"),"utf8"))

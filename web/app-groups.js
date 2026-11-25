@@ -25,6 +25,7 @@ import { closeReceive, dropReview } from "./app-send.js";
 import { watchGuidedReports } from "./app-guided-setup.js";
 import { watchTaddress } from "./app-taddress.js";
 import { relayWriteKey, signedRelayCommand } from "./relay-write-auth.js";
+import { fileRecoveryPaused } from "./file-setup-store.js";
 
 export let db = null, sdb = null, user = null, downloads = null, me = null, canWrite = null, dbReady = false;
 export function setDb(v) { sdb = v; db = v; }
@@ -125,7 +126,9 @@ export async function boot() {
   if (canWrite === false) showBanner("bad", "This page is read-only here. You cannot take part.");
   if (!storageOk) showBanner("bad", "This browser does not let the page save your key share. Keep this tab open, and use Back up.");
   // The server keeps each wallet apart, so this browser opens the wallets it has keys for.
-  for (const id of [...Object.keys(gkeys), ...Object.keys(chats.list)]) db.join?.(id);
+  for (const id of [...Object.keys(gkeys), ...Object.keys(chats.list)]) {
+    if (globalThis.zigsFileSetup || !fileRecoveryPaused(id)) db.join?.(id);
+  }
   sdb.collection("groups").onSnapshot((snap) => {
     dbReady = true;
     state.groups = snap.docs.filter((d) => gkeys[d.id]).map((d) => cleanGroup(d.id, d.data()))

@@ -1,12 +1,13 @@
 import { Z } from "./app-engine.js";
 import { mainnetSetup } from "./tor-setup-policy.js";
+import { fileRecoveryPaused, progress as fileSetupProgress } from "./file-setup-store.js";
 // The wallet page: its sections (overview, activity, messages, signers, settings, Solana).
 import { fmtInt, seatBackedUp, usesV2 } from "./util.js";
 import { IGNORED_NOTE } from "./signed.js";
 import { inbox, log, ready, showBanner, showError, state, ui } from "./app-state.js";
 import { fmtZec, short, when } from "./app-kit.js";
 import { groupLedgerDates } from "./activity-dates.js";
-import { gkeys, lockedVault, mySeatSecrets, sec } from "./app-keystore.js";
+import { gkeys, lockedVault, mySeatSecrets, passkeyProtected, sec } from "./app-keystore.js";
 import { keysDiffer, localSeats, seatIds, seatMine, seatStage, STAGE_LABEL } from "./app-seats.js";
 import { inviteLink, senderNote } from "./app-links.js";
 import {
@@ -33,7 +34,7 @@ import { BUCKETS, bucketOf, emptyState, solLine } from "./approvals-model.js";
 import { teamConversation } from "./app-thread.js";
 import { messagingWorkspace } from "./app-messaging-workspace.js";
 import { openBackup, openBackupCheck, restore, restoreProgressNote, staleRestoreNote } from "./app-backups.js";
-import { browserSettings, loadingView } from "./app-shell.js";
+import { browserSettings, loadingView, protectThisDevice } from "./app-shell.js";
 import { focusAfter, react, render } from "./app-loop.js";
 import { firstReceiveDestination, openFirstReceive, openSendPage, sendWorkspace } from "./app-send.js";
 import { deviceRosterKnown, deviceRosterReadNotice, guidedSetupView, setupView } from "./app-setup.js";
@@ -76,6 +77,7 @@ export function groupView({ showHeader = true } = {}) {
     "data-key": entryTarget ? "wallet-entry-title" : null,
     class: "btn ghost sm", type: "button", onclick: () => openGroup(null),
   }, icon("back"), "Wallets");
+  if (globalThis.zigsFileSetup && fileRecoveryPaused(state.gid)) return recoveredFileWallet(back(true));
   const files = globalThis.zigsFileSetup?.panel(state.gid, el, () => {
     if (lockedVault || !gkeys[state.gid] || !Z) throw new Error("Unlock the wallet to exchange files.");
     const gid = state.gid, key = gkeys[gid];
@@ -118,6 +120,32 @@ export function groupView({ showHeader = true } = {}) {
     restoreProgressNote(), staleRestoreNote(), signedNotes(), networkNote()];
   if (!ready && destination) return unfinishedDestination(head, ui.tab);
   return ready ? walletView(head, why) : el("div", { class: "page" }, head, setupView());
+}
+
+function recoveredFileWallet(back) {
+  const verified = !!state.wallet?.address && myVerified();
+  const seat = fileSetupProgress(state.gid)?.role;
+  const secret = sec(state.gid, seat);
+  const solanaVerified = !!secret?.sol?.keyPackage && !!sol?.ctl?.docs?.soldone?.[seat]?.pda
+    && sol.ctl.gid === state.gid;
+  const rejected = seatCheck(seat) === false;
+  return el("div", { class: "page wallet-page" }, back, restoreProgressNote(),
+    el("section", { class: "card card-pad", "aria-labelledby": "file-recovery-wallet",
+      "data-file-recovery": verified ? "verified" : "checking" },
+    el("h1", { id: "file-recovery-wallet", tabindex: "-1" }, verified ? state.g.name || "Recovered wallet" : "Verify your wallet"),
+    el("p", { class: "callout " + (rejected ? "bad" : "warn"), role: "status" },
+      verified ? "Wallet verified · Spending paused"
+        : rejected ? "This device could not be verified. Reopen the original recovery file."
+          : "Checking the original wallet and device."),
+    verified ? el("dl", { class: "kv restore-review-details" },
+      el("dt", {}, "Wallet reference"), el("dd", {}, state.gid.slice(-10).toUpperCase()),
+      el("dt", {}, "Recovered device"), el("dd", {}, "Device " + seat),
+      el("dt", {}, "Approval rule"), el("dd", {}, state.g.t + " of " + state.g.n + " approvals"),
+      el("dt", {}, "Verified access"), el("dd", {}, "Zcash Mainnet" + (solanaVerified ? " and Solana Mainnet" : ""))) : null,
+    verified ? el("p", { class: "small muted" },
+      "Current balances, approvals and payment outcomes are unavailable in this offline view. Check payment status on an enrolled device before taking any further action.") : null,
+    verified && !passkeyProtected() ? el("div", { class: "row-actions" },
+      el("button", { type: "button", class: "btn", onclick: act(protectThisDevice) }, "Protect this browser with a passkey")) : null));
 }
 
 const openWalletSection = (id) => () => {

@@ -7,10 +7,43 @@ import { browserName, launchTestBrowser } from "./browser-test.mjs";
 import { createCeremonyWallet } from "./ceremony-browser.mjs";
 
 const root = new URL("../../web/", import.meta.url);
+const liveMailbox = process.argv.includes("--mailbox-live");
+const outageAccess = process.argv.includes("--outage-access");
+const deliveryCutover = process.argv.includes("--delivery-cutover");
+const outagePayment = process.argv.includes("--outage-payment");
+const mailbox = liveMailbox || deliveryCutover || outagePayment ||
+  process.argv.includes("--mailbox") || process.argv.includes("--mailbox-failover");
+const privateMode = process.argv.includes("--operate") || process.argv.includes("--sol-fork") || mailbox;
+if (outageAccess && (privateMode || process.argv.includes("--live-read"))) {
+  throw new Error("Run the outage access check by itself.");
+}
+if (outagePayment && (deliveryCutover ||
+  ["--operate","--sol-fork","--live-read","--mailbox","--mailbox-failover","--mailbox-live"]
+    .some(mode => process.argv.includes(mode)))) {
+  throw new Error("Run the disposable outage payment check by itself.");
+}
+const harness = privateMode ? await import("./private-session-fixture.mjs") : null;
+let live;
+if (liveMailbox) {
+  try {
+    if (deliveryCutover || ["--operate","--sol-fork","--live-read","--mailbox","--mailbox-failover"].some(mode => process.argv.includes(mode)))
+      throw new Error("Run the live mailbox drill by itself.");
+    live = harness.liveMailboxOptions(process.env);
+    if (!process.stdin.isTTY) throw new Error("Run the live mailbox drill in an interactive terminal.");
+  } catch (error) {
+    console.error(error.message);
+    process.exit(1);
+  }
+}
 const sw = await readFile(new URL("openglass-dist/file-setup-sw.js", root), "utf8");
-const mailbox = process.argv.includes("--mailbox") || process.argv.includes("--mailbox-failover");
-const fixture = (process.argv.includes("--operate") || process.argv.includes("--sol-fork") || mailbox)
-  ? await (await import("./private-session-fixture.mjs")).privateFixture(sw) : null;
+let fixture;
+try {
+  fixture = harness ? await harness.privateFixture(sw, live) : null;
+} catch (error) {
+  if (!live) throw error;
+  console.error("Could not build the live mailbox browser fixture. Build the wallet and check its locked dependencies.");
+  process.exit(1);
+}
 const files = new Set(JSON.parse(sw.match(/const entries = (\[.*\]);/)[1]).map(e => "/" + e[1]));
 files.add("/openglass-dist/file-setup-sw.js");
 const types = { ".js": "text/javascript", ".wasm": "application/wasm", ".html": "text/html",
@@ -25,30 +58,46 @@ const server = createServer(async (req,res) => {
   res.setHeader("content-type", types[extname(pathname)] || "application/octet-stream");
   res.end(replacement.get(pathname) ?? await readFile(new URL("." + pathname, root)));
 });
-await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
-const origin = "http://127.0.0.1:" + server.address().port;
+let port = 0;
+async function startServer() {
+  await new Promise((resolve, reject) => {
+    server.once("error",reject);
+    server.listen(port,"127.0.0.1",() => {
+      server.off("error",reject);
+      port = server.address().port;
+      resolve();
+    });
+  });
+}
+await startServer();
+const origin = "http://" + (outageAccess ? "localhost" : "127.0.0.1") + ":" + port;
 const entry = origin + "/openglass-dist/file-setup.html";
-const browser = await launchTestBrowser();
+const profiles = outageAccess
+  ? await (await import("./file-wallet-outage-fixture.mjs")).outageProfiles(entry, {
+    startHost:startServer, stopHost:stopServer, requestCount:() => requests,
+  }) : null;
+const browser = profiles ? null : await launchTestBrowser();
 const other = process.env.ZIGS_FILE_SECOND_BROWSER;
-const second = other && other !== browserName ? await launchTestBrowser(other) : browser;
+const second = !profiles && other && other !== browserName ? await launchTestBrowser(other) : browser;
 async function stopServer() {
   if (!server.listening) return;
   server.closeAllConnections();
   await new Promise(resolve=>server.close(resolve));
 }
 const devices = [];
-console.log("Wallet engine profiles:",browserName,other || browserName);
+console.log("Wallet engine profiles:",profiles ? "persistent Chromium, desktop and phone viewport" : browserName + " " + (other || browserName));
 let stage = "load";
 try {
   for (let i = 0; i < 2; i++) {
     const mobile = !mailbox || i === 1;
-    const ctx = await [browser,second][i].newContext({
+    const ctx = profiles ? await profiles.open(i) : await [browser,second][i].newContext({
       isMobile:mobile, hasTouch:mobile, acceptDownloads:true,
       viewport:mobile ? {width:390,height:844} : {width:1440,height:900}, reducedMotion:"reduce" });
-    const page = await ctx.newPage();
+    const page = ctx.pages()[0] ?? await ctx.newPage();
     page.setDefaultTimeout(14000);
     await page.goto(entry);
     await page.getByRole("button", { name:"Create wallet", exact:true }).waitFor();
+    if (liveMailbox || profiles) await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     await ctx.setOffline(true);
     devices.push(page);
   }
@@ -65,6 +114,8 @@ try {
     await b.getByRole("button",{ name:"Join a wallet",exact:true }).click();
     await b.locator("#join-link").fill("Open this private setup invitation " + invitation);
     await b.locator("#join-link").press("Enter");
+  } else if (liveMailbox || profiles) {
+    await b.goto(invitation);
   } else {
     await b.goto("about:blank"); await b.goto(invitation);
   }
@@ -138,6 +189,13 @@ try {
   await input.setInputFiles(first); await status(b).getByText(/already imported/).waitFor();
   stage = "offline request count";
   assert.equal(requests,count,"Unexpected host traffic during offline wallet creation");
+  if (profiles) {
+    const [left,right] = await Promise.all(devices.map(progress));
+    if (right.local > left.received) await deliver(b,a);
+    if (left.local > right.received) await deliver(a,b);
+    stage = "cold reopen and storage-loss recovery";
+    if (!await profiles.verify(devices)) process.exitCode = 1;
+  }
   if (fixture) {
     stage = "private wallet";
     await fixture.run(devices);
@@ -163,8 +221,14 @@ try {
   console.log("Mobile profiles formed matching Zcash and private Solana wallets offline.");
 } catch (err) {
   // Errors from browser navigation can contain private invitation fragments. Report stages only.
-  console.error("Failed at",stage,String(err.name),String(err.message).split("\n")[0]
-    .replace(/(?:https?:|file:|[a-f0-9]{20})\S*/gi,"[redacted]").slice(0,95));
+  if (live) console.error("Live mailbox drill failed at", stage);
+  else {
+    console.error("Failed at",stage,String(err.name),String(err.message).split("\n")[0]
+      .replace(/(?:https?:|file:|[a-f0-9]{20})\S*/gi,"[redacted]").slice(0,95));
+    const location = /\b(private-session-fixture|tor-payment-fixture|file-wallet\.spec)\.mjs:(\d+)/
+      .exec(String(err.stack));
+    if (location) console.error("Fixture location:", location[1] + ".mjs:" + location[2]);
+  }
   for (const p of devices) console.error(await p.evaluate(async () => ({
     offlineReady:!!navigator.serviceWorker?.controller,
     preparing:!!document.getElementById("file-start"),
@@ -177,6 +241,7 @@ try {
   process.exitCode=1;
 } finally {
   if (second !== browser) await second.close();
-  await browser.close();
+  await browser?.close();
+  await profiles?.close();
   await stopServer();
 }

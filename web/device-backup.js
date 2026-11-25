@@ -7,6 +7,8 @@ export const SOL_BACKUP_KIND = "zigs-sol-backup";
 export const SOL_LABELS = ["devnet", "mainnet-plain", "mainnet-private"];
 const object = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const hex = (v) => typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
+const signedHistory = (v) => Array.isArray(v) && v.length === 2
+  && typeof v[0] === "string" && typeof v[1] === "string";
 
 /** The Solana fields shared by the file exporter and the read-only backup check. */
 export function solBackupPart(s, gid, seat) {
@@ -28,7 +30,9 @@ export function validSolBackup(b) {
 
 /** Validate every child before staging any share. Chain-specific wallet checks still follow. */
 export function readDeviceBackup(b) {
-  if (!object(b) || b.kind !== DEVICE_BACKUP_KIND || b.version !== 1
+  if (!object(b) || b.kind !== DEVICE_BACKUP_KIND
+    || !(b.version === 1 && b.pairing === undefined || b.version === 2 && object(b.pairing)
+      && signedHistory(b.pairing.local) && signedHistory(b.pairing.peer))
     || typeof b.group !== "string" || !Number.isInteger(b.seat) || b.seat < 1 || b.seat > 7
     || !object(b.zcash) || b.zcash.kind !== "zigs-key-share"
     || !object(b.zcash.secret) || !shareShape(b.zcash.secret.keyPackage)
@@ -40,7 +44,7 @@ export function readDeviceBackup(b) {
   return b;
 }
 
-export function deviceBackup(zcash, solana) {
-  return readDeviceBackup({ kind: DEVICE_BACKUP_KIND, version: 1, group: zcash.group,
-    seat: zcash.seat, zcash, ...(solana ? { solana } : {}) });
+export function deviceBackup(zcash, solana, pairing) {
+  return readDeviceBackup({ kind: DEVICE_BACKUP_KIND, version: pairing ? 2 : 1, group: zcash.group,
+    seat: zcash.seat, zcash, ...(solana ? { solana } : {}), ...(pairing ? { pairing } : {}) });
 }

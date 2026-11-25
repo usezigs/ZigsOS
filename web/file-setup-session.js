@@ -1,6 +1,6 @@
 import { TorGroupSocket } from "./tor-group-socket.js";
 import { filePanel } from "./file-setup-panel.js";
-import { creatorPin, peerSigningKey, enroll, groupRequest, knownFileWallet } from "./file-setup-store.js";
+import { creatorPin, fileRecoveryPaused, peerSigningKey, enroll, groupRequest, knownFileWallet } from "./file-setup-store.js";
 import { installWalletFetch } from "./tor-wallet-rpc.js";
 
 export async function startFileSetup() {
@@ -22,10 +22,15 @@ export async function startFileSetup() {
     event.stopImmediatePropagation();
     location.reload();
   }, true);
-  const mode = new URLSearchParams(location.search).get("session");
+  const url = new URL(location.href);
+  const gid = url.hash.slice(1);
+  if (fileRecoveryPaused(gid)) {
+    url.searchParams.delete("session");
+    history.replaceState(null, "", url);
+  }
+  const mode = url.searchParams.get("session");
   const live = mode === "tor";
   let setupConnection;
-  const gid = location.hash.slice(1);
   let operations;
   if (live) {
     if (!knownFileWallet(gid) || !peerSigningKey(gid)) throw new Error("Open the paired wallet first.");

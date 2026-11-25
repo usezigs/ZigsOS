@@ -29,10 +29,63 @@ function takeVar(input, cursor) {
 }
 const services = { main: "https://zcash-mainnet.chainsafe.dev",
   test: "https://zcash-testnet.chainsafe.dev" };
+
+// ZIP 229, https://zips.z.cash/zip-0229. This fixture expects the wallet's
+// one-input test sweep with two Ironwood actions and no other outputs or pools.
+function compactSweepActions(raw) {
+  const tx = Buffer.from(raw);
+  assert.equal(tx.readUInt32LE(0), 0x80000006);
+  let offset = 20;
+  const compactSize = () => {
+    const prefix = tx.readUInt8(offset++);
+    if (prefix < 253) return prefix;
+    assert.equal(prefix, 253);
+    const value = tx.readUInt16LE(offset);
+    offset += 2;
+    return value;
+  };
+  assert.equal(compactSize(), 1);
+  offset += 36; // Previous transaction hash and output index.
+  const scriptBytes = compactSize();
+  offset += scriptBytes + 4; // Script and input sequence.
+  for (const component of ["transparent outputs","Sapling spends","Sapling outputs","Orchard actions"]) {
+    assert.equal(compactSize(), 0, component);
+  }
+  const count = compactSize();
+  assert.equal(count, 2);
+  const actions = [];
+  for (let i = 0; i < count; i++) {
+    const action = tx.subarray(offset, offset + 820);
+    assert.equal(action.length, 820);
+    actions.push([
+      ...bytes(1, action.subarray(32,64)), ...bytes(2, action.subarray(96,128)),
+      ...bytes(3, action.subarray(128,160)), ...bytes(4, action.subarray(160,212)),
+    ]);
+    offset += action.length;
+  }
+  offset += 41; // Flags, value balance, anchor.
+  const proofBytes = compactSize();
+  assert.equal(offset + proofBytes + 64 * (count + 1), tx.length);
+  return actions;
+}
+
 export class WalletTestChain {
   tip = 4500000;
   sends = 0;
-  response(url, body, network = "test") {
+  receiptReaders = new Set();
+  withheldReads = 0;
+  expectSweepReceipt(txid) {
+    assert.match(txid, /^[a-f0-9]{64}$/);
+    assert.equal(this.sends, 0);
+    this.sweepHash = Buffer.from(txid, "hex").reverse();
+  }
+  mineSweep() {
+    assert.ok(this.sweepHash && this.raw && this.sends === 1 && !this.minedSweep);
+    this.minedSweep = { height: this.tip + 1, actions: compactSweepActions(this.raw) };
+    this.tip += 3; // One mined block and the next two, for normal wallet confirmation depth.
+    return this.minedSweep.height;
+  }
+  response(url, body, network = "test", reader) {
     assert.equal(new URL(url).origin, services[network]);
     const payload = body.slice(5);
     if (url.endsWith("/GetLatestBlock")) return grpc([uint(1, this.tip)]);
@@ -48,8 +101,12 @@ export class WalletTestChain {
       assert.ok(end - start < 10);
       return grpc(Array.from({ length: end - start + 1 }, (_, i) => {
         const h = start + i;
+        const mined = this.minedSweep, actions = mined?.actions || [];
+        const transaction = h === mined?.height
+          ? bytes(7, [...bytes(2,this.sweepHash), ...actions.flatMap(action => bytes(9,action))]) : [];
         return [...uint(2,h), ...bytes(3,hash(h)), ...bytes(4,hash(h-1)),
-          ...uint(5,1792000000), ...bytes(8,[...uint(1,0), ...uint(2,0), ...uint(3,0)])];
+          ...uint(5,1792000000), ...transaction,
+          ...bytes(8,[...uint(1,0), ...uint(2,0), ...uint(3,mined && h >= mined.height ? actions.length : 0)])];
       }));
     }
     if (url.endsWith("/SendTransaction")) {
@@ -58,6 +115,13 @@ export class WalletTestChain {
       this.raw = payload.slice(pos.pos,pos.pos+length);
       assert.ok(this.raw.length > 1000);
       throw new Error("Fixture accepted transaction then lost response");
+    }
+    if (url.endsWith("/GetTransaction") && this.sweepHash) {
+      assert.deepEqual(Buffer.from(payload), Buffer.from(bytes(3,this.sweepHash)),
+        "The wallet must look up the exact approved transaction");
+      if (!this.minedSweep) { this.withheldReads++; return grpc([]); }
+      this.receiptReaders.add(reader);
+      return grpc([[...bytes(1,this.raw), ...uint(2,this.minedSweep.height)]]);
     }
     if (url.endsWith("/GetTransaction") && this.raw) return grpc([bytes(1,this.raw)]);
     return grpc([]);

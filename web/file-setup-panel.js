@@ -1,4 +1,4 @@
-import { exportPacket, importPacket, knownFileWallet, maxPacket, progress } from "./file-setup-store.js";
+import { exportPacket, fileRecoveryPaused, importPacket, knownFileWallet, maxPacket, progress } from "./file-setup-store.js";
 import { pipePath, transferViaTor } from "./file-setup-pipe.js";
 import { validGateway } from "./tor-transport.js";
 import { sculptedIcon } from "./icon-objects.js";
@@ -6,7 +6,7 @@ import { walletMailbox } from "./wallet-mailbox.js";
 
 let current;
 export function filePanel(gid, el, unlocked) {
-  if (!gid || !knownFileWallet(gid)) return null;
+  if (!gid || !knownFileWallet(gid) || fileRecoveryPaused(gid)) return null;
   if (current?.gid !== gid) {
     current?.dispose();
     current = makePanel(gid, el, unlocked);

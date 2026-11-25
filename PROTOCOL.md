@@ -646,7 +646,7 @@ flowchart TD
     `0123456789abcdefghjkmnpqrstvwxyz`. The app shows them as 6 groups of 5, with `-` between the
     groups. The app asks the person to type or paste the passphrase again before it makes the
     file. Zigs cannot recover a lost passphrase.
-  - Browser device envelope. New browser exports seal `kind: "zigs-device-backup"`,
+  - Browser device envelope. Standard browser exports seal `kind: "zigs-device-backup"`,
     `version: 1`, `group`, `seat`, `zcash` and optional `solana` in the same cipher envelope.
     Each child is the existing chain payload and must match the envelope’s wallet and seat.
     The Solana child is `zigs-sol-backup`; signing nonces, proof snapshots and cached fee keys
@@ -659,6 +659,15 @@ flowchart TD
     incomplete-recovery flag survives reload; reopening the original file retries Solana.
     A verified Zcash share is retained if Solana fails. No generic completion is shown until
     both finish. Read-only file checks acknowledge only the included, verified chains.
+  - Paired browser recovery. A device envelope with `version: 2` adds `pairing` for completed
+    file-setup wallets. It carries signed cumulative setup records from both devices.
+    Each history uses the existing wallet, network and seat signature domain. The app
+    checks the original safety number, signed wallet address and published packages against
+    the restored device before staging the share. The encryption envelope and one-device
+    scope stay the same.
+    The recovered profile can open the verified wallet offline. Its setup journal stays
+    read-only and cannot start a live wallet session. The file excludes pending approvals,
+    current payment status and submission leases.
   - Legacy sealed text. The JSON of the plain backup: `kind` (`zigs-key-share`), `group`,
     `groupName`, `seat`, `threshold`, `of`, `key` (the wallet secret), `wallet` and `secret` (the
     seat secret). It never holds nonces. For a version 2 or 3 wallet the seat secret holds `vaultSk`,

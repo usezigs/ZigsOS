@@ -51,7 +51,7 @@ export function startPrivateEntry(gateway, diagnostic) {
     // Ordinary invitation fragments belong to their original service. Never forward them
     // to another origin or reinterpret an unpaired public wallet as a private wallet.
     const hash = location.hash;
-    const { knownFileWallet, readyFileWallet, solePairedWallet } = await import("./file-setup-store.js");
+    const { fileRecoveryPaused, knownFileWallet, readyFileWallet, solePairedWallet } = await import("./file-setup-store.js");
     const gid = hash ? hash.slice(1) : solePairedWallet();
     const paired = readyFileWallet(gid);
     if (hash && !paired && !/^#[a-f0-9]{20}\.[A-Za-z0-9_-]{43}!file1\.[a-f0-9]{64}$/.test(hash)
@@ -66,8 +66,12 @@ export function startPrivateEntry(gateway, diagnostic) {
     if (validGateway(gateway)) {
       try { sessionStorage.setItem("zigs-entry-gateway",JSON.stringify([Date.now(),gateway])); } catch {}
     }
-    const target = "/openglass-dist/file-setup.html?session=" + (paired ? "tor" : "setup");
-    location.assign(target + (paired ? "#" + gid : hash));
+    const target = "/openglass-dist/file-setup.html";
+    if (fileRecoveryPaused(gid)) {
+      location.assign(target + "#" + gid);
+      return;
+    }
+    location.assign(target + "?session=" + (paired ? "tor#" + gid : "setup" + hash));
   }
   function privateRoute() {
     screen("Read-only Tor check", "Check a Tor exit, the Zcash testnet height and a public Solana devnet balance. The gateway and this site can see your network address.",

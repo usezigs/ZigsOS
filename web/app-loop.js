@@ -1,10 +1,11 @@
 import { mainnetSetup } from "./tor-setup-policy.js";
+import { fileRecoveryPaused } from "./file-setup-store.js";
 // Reactor, render loop, focus, layers and page listeners.
 import { icon } from "./app-icons.js";
 import { busy, clearBadBanner, log, showBanner, state, ui } from "./app-state.js";
 import { errorFeedback } from "./error-feedback.js";
 import { Z } from "./app-engine.js";
-import { chats, lockedVault } from "./app-keystore.js";
+import { chats, lockedVault, sec } from "./app-keystore.js";
 import { curSession, keysDiffer, localSeats } from "./app-seats.js";
 import { ensureChain, netName } from "./app-chain.js";
 import { sessionParts, signedHold } from "./app-filter.js";
@@ -18,7 +19,7 @@ import { presentWalletReveal } from "./app-wallet-art.js";
 import { announceApprovalProgress } from "./approval-visualization.js";
 import { markRead, syncRooms, unreadIn } from "./app-messages.js";
 import {
-  canCreateWallet, createWallet, groupVersion, myVerified, reactConfirm, reactSeat, reactStops,
+  canCreateWallet, createWallet, groupVersion, myVerified, reactConfirm, reactSeat, reactStops, verifySeatAddress,
 } from "./app-dkg.js";
 import { noteSessions, reactSession, toWatch } from "./app-payments.js";
 import { acct, personal } from "./app-account.js";
@@ -96,6 +97,13 @@ const chainReady = () => state.wallet && state.wallet.birthday && myVerified() &
 
 function reactNow() {
   if (!canReact() || signedHold()) return;
+  if (fileRecoveryPaused(state.gid)) {
+    if (!mainnetSetup()) return;
+    learnNetwork();
+    for (const i of localSeats()) verifySeatAddress(i, sec(state.gid, i));
+    solReact();
+    return;
+  }
   learnNetwork();
   reactStops();
   reactConfirm();

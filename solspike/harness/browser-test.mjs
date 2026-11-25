@@ -8,11 +8,19 @@ const engines = createRequire(new URL("../../web/package.json", import.meta.url)
 export const browserName = process.env.ZIGS_BROWSER || "chromium";
 if (!["chromium", "webkit"].includes(browserName)) throw new Error("Unknown ZIGS_BROWSER");
 
+const chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const chromiumExecutable = () => process.env.CHROME_EXECUTABLE ||
+  (!process.env.CI && existsSync(chrome) ? chrome : undefined);
+
 export function launchTestBrowser(engine = browserName) {
-  const chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
   const executablePath = engine === "webkit" ? process.env.WEBKIT_EXECUTABLE
-    : process.env.CHROME_EXECUTABLE || (!process.env.CI && existsSync(chrome) ? chrome : undefined);
+    : chromiumExecutable();
   return engines[engine].launch({ headless: true, executablePath });
+}
+
+export function launchPersistentChromium(profile, options) {
+  return engines.chromium.launchPersistentContext(profile,
+    { ...options, headless: true, executablePath: chromiumExecutable() });
 }
 
 export function browserOutput(name, override) {
