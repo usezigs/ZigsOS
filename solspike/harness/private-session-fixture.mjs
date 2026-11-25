@@ -95,7 +95,7 @@ async function bindChain(page,chain,exchange,mailboxes) {
       }
       else if (new URL(url).origin === "https://ppng.io") res = await exchange(url,body);
       else if (new URL(url).origin === "https://mainnet.helius-rpc.com") {
-        res = fork ? await (await import("./solana-fork.mjs")).route(url,body) : solRead(body);
+        res = fork ? await (await import("./solana-fork.mjs")).route(url,body,source) : solRead(body);
       } else if (fork && new URL(url).hostname === "d3gbdb0egjwcw9.cloudfront.net") {
         res = await (await import("./solana-fork.mjs")).keyChunk(url,options.headers.range);
         return {base64:Buffer.from(await res.arrayBuffer()).toString("base64"),status:res.status};
@@ -228,7 +228,7 @@ async function run(devices,chain,connect,live,operators) {
     if (useMailbox) mailboxes.set(origins[0], mailbox);
     if (backup) mailboxes.set(origins[1], backup);
     for (const p of devices) {
-      if (deliveryCutover || outagePayment) p.on("websocket", () => relaySockets++);
+      if (deliveryCutover || outagePayment || fork) p.on("websocket", () => relaySockets++);
       await p.context().setOffline(false);
       await bindChain(p,chain,exchange,live ? new Map() : mailboxes);
       if (live) await bindLiveMailboxes(p,live,mailboxes);
@@ -255,6 +255,7 @@ async function run(devices,chain,connect,live,operators) {
     });
     if (fork) {
       await (await import("./solana-fork.mjs")).exercise(devices,sendFile,connect);
+      assert.equal(relaySockets, 0, "The Solana drill may not open a hosted relay WebSocket");
       return;
     }
     for (const p of devices) await waitForWallet(p, async () => {

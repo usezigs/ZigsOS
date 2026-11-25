@@ -1,4 +1,5 @@
 """Run the two-browser Solana payment test against a disposable, loopback-only validator."""
+import argparse
 import contextlib
 import hashlib
 import io
@@ -62,6 +63,9 @@ def service(args, cwd, port, method, params=None):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--outage", action="store_true", help="check a lost execution reply and peer receipt")
+    args = parser.parse_args()
     for port in [19799, 19800, 19784]:
         with socket.socket() as check:
             check.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -80,8 +84,10 @@ def main():
         with service(validator, cwd, 19799, "getGenesisHash"), \
                 service(indexer, cwd, 19784, "getEncryptedUtxosByTags",
                         {"tags": ["11111111111111111111111111111111"], "limit": 1}):
-            subprocess.run(["node", "solspike/harness/file-wallet.spec.mjs", "--sol-fork"],
-                           cwd=ROOT, check=True)
+            browser = ["node", "solspike/harness/file-wallet.spec.mjs", "--sol-fork"]
+            if args.outage:
+                browser.append("--solana-outage")
+            subprocess.run(browser, cwd=ROOT, check=True)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-// Two isolated mobile browser stores. The host serves static application assets only.
+// Two isolated browser stores. The host serves static application assets only.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -7,13 +7,22 @@ import { browserName, launchTestBrowser } from "./browser-test.mjs";
 import { createCeremonyWallet } from "./ceremony-browser.mjs";
 
 const root = new URL("../../web/", import.meta.url);
+const serveOnly = process.argv.includes("--serve-only");
 const liveMailbox = process.argv.includes("--mailbox-live");
 const outageAccess = process.argv.includes("--outage-access");
 const deliveryCutover = process.argv.includes("--delivery-cutover");
 const outagePayment = process.argv.includes("--outage-payment");
+const solanaOutage = process.argv.includes("--solana-outage");
 const mailbox = liveMailbox || deliveryCutover || outagePayment ||
   process.argv.includes("--mailbox") || process.argv.includes("--mailbox-failover");
 const privateMode = process.argv.includes("--operate") || process.argv.includes("--sol-fork") || mailbox;
+if (solanaOutage && (!process.argv.includes("--sol-fork") || mailbox ||
+  process.argv.includes("--operate") || process.argv.includes("--live-read"))) {
+  throw new Error("The Solana outage check requires only the isolated validator mode.");
+}
+if (serveOnly && (outageAccess || privateMode || process.argv.includes("--live-read"))) {
+  throw new Error("Run the physical-device preview by itself.");
+}
 if (outageAccess && (privateMode || process.argv.includes("--live-read"))) {
   throw new Error("Run the outage access check by itself.");
 }
@@ -58,7 +67,10 @@ const server = createServer(async (req,res) => {
   res.setHeader("content-type", types[extname(pathname)] || "application/octet-stream");
   res.end(replacement.get(pathname) ?? await readFile(new URL("." + pathname, root)));
 });
-let port = 0;
+let port = serveOnly ? Number(process.env.ZIGS_PHONE_TEST_PORT || "8794") : 0;
+if (!Number.isInteger(port) || port < 0 || port > 65535 || serveOnly && !port) {
+  throw new Error("Choose a fixed valid port for physical-device testing.");
+}
 async function startServer() {
   await new Promise((resolve, reject) => {
     server.once("error",reject);
@@ -70,8 +82,17 @@ async function startServer() {
   });
 }
 await startServer();
-const origin = "http://" + (outageAccess ? "localhost" : "127.0.0.1") + ":" + port;
+const origin = "http://" + (outageAccess || serveOnly ? "localhost" : "127.0.0.1") + ":" + port;
 const entry = origin + "/openglass-dist/file-setup.html";
+if (serveOnly) {
+  console.log("Disposable file wallet ready at " + entry);
+  await new Promise(resolve => {
+    process.once("SIGINT", resolve);
+    process.once("SIGTERM", resolve);
+  });
+  await stopServer();
+  process.exit(0);
+}
 const profiles = outageAccess
   ? await (await import("./file-wallet-outage-fixture.mjs")).outageProfiles(entry, {
     startHost:startServer, stopHost:stopServer, requestCount:() => requests,
@@ -89,7 +110,7 @@ console.log("Wallet engine profiles:",profiles ? "persistent Chromium, desktop a
 let stage = "load";
 try {
   for (let i = 0; i < 2; i++) {
-    const mobile = !mailbox || i === 1;
+    const mobile = (!mailbox && !solanaOutage) || i === 1;
     const ctx = profiles ? await profiles.open(i) : await [browser,second][i].newContext({
       isMobile:mobile, hasTouch:mobile, acceptDownloads:true,
       viewport:mobile ? {width:390,height:844} : {width:1440,height:900}, reducedMotion:"reduce" });
@@ -218,7 +239,7 @@ try {
     assert.ok(verified);
     console.log("Live Zcash mainnet height verified in the reopened, cached wallet.");
   }
-  console.log("Mobile profiles formed matching Zcash and private Solana wallets offline.");
+  console.log("Isolated browser profiles formed matching Zcash and private Solana wallets offline.");
 } catch (err) {
   // Errors from browser navigation can contain private invitation fragments. Report stages only.
   if (live) console.error("Live mailbox drill failed at", stage);
