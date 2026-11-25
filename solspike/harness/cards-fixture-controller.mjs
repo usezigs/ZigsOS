@@ -30,9 +30,10 @@ const STARTING_USDC = new Map([
 ]);
 const FUNDING_JOURNEYS = new Set([
   'account-setup', 'funding-journey', 'funding-journey-interrupted', 'funding-journey-zec', 'funding-journey-no-source',
+  'local-pilot', 'local-pilot-interrupted',
 ]);
 const ACCOUNT_ENTRY = new Map([
-  ['account-setup', 'setup'], ['account-recovery', 'recovery'], ['passkey-unavailable', 'passkey-unavailable'],
+  ['account-setup', 'setup'], ['local-pilot', 'setup'], ['local-pilot-interrupted', 'setup'], ['account-recovery', 'recovery'], ['passkey-unavailable', 'passkey-unavailable'],
 ]);
 const ELIGIBILITY_STATES = new Set(['required', 'eligible', 'ineligible']);
 
@@ -183,8 +184,9 @@ export function createCardsFixture({ storage, serialize, scenario = 'ready', now
   const storageKey = `zigs-cards-fixture:2:${scenario}`;
   const fundingJourney = FUNDING_JOURNEYS.has(scenario);
   const zecOnly = scenario === 'funding-journey-zec';
-  const noShieldedSource = scenario === 'funding-journey-no-source';
-  const interruptedPayment = scenario === 'interrupted-after-payment' || scenario === 'funding-journey-interrupted';
+  const publicOnly = scenario === 'local-pilot' || scenario === 'local-pilot-interrupted';
+  const noShieldedSource = publicOnly || scenario === 'funding-journey-no-source';
+  const interruptedPayment = scenario === 'interrupted-after-payment' || scenario === 'funding-journey-interrupted' || scenario === 'local-pilot-interrupted';
   const listeners = new Set();
   let orders = [], nextId = 1, error = '', blocked = false, fundingNeed = null, fundingPlan = null;
   const entryState = ACCOUNT_ENTRY.get(scenario);
@@ -198,7 +200,12 @@ export function createCardsFixture({ storage, serialize, scenario = 'ready', now
       if (!Array.isArray(saved.orders) || !Number.isSafeInteger(saved.nextId) || saved.nextId < 1) {
         throw new Error('Invalid preview receipt.');
       }
-      const restored = saved.orders.map((value) => restore(value, fundingJourney));
+      const restored = saved.orders.map((value) => {
+        if (publicOnly && (value?.fundingSource || value?.fundingQuoteId || value?.minimumOutUsdcAtomic !== '0')) {
+          throw new Error('The local pilot only accepts simulated public USDC.');
+        }
+        return restore(value, fundingJourney);
+      });
       if (new Set(restored.map(({ id }) => id)).size !== restored.length
         || restored.some(({ id }) => !/^example-[1-9]\d*$/.test(id) || Number(id.slice(8)) >= saved.nextId)
         || restored.filter(({ state }) => !CLOSED.has(state)).length > 1) {
@@ -380,7 +387,7 @@ export function createCardsFixture({ storage, serialize, scenario = 'ready', now
     }
     const selected = options.length ? {} : { selected: 'receive-usdc' };
     options.push({ id: 'receive-usdc', available: true, fallback: true });
-    fundingPlan = { faceCents, paymentUsdcAtomic, ...balance, tokenAccount: TOKEN_ACCOUNT, options, ...selected };
+    fundingPlan = { faceCents, paymentUsdcAtomic, ...balance, tokenAccount: publicOnly ? null : TOKEN_ACCOUNT, options, ...selected };
     emit();
     return snapshot().fundingPlan;
   }

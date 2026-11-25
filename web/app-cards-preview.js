@@ -156,18 +156,18 @@ function specimen(card) {
       "Example card. It has no payment capability."));
 }
 
-function paymentTerms(order, availableUsdcAtomic) {
+function paymentTerms(order, availableUsdcAtomic, simulatedPilot) {
   const expiry = time(order.challenge?.validUntil);
   return terms(
     term("Card value", money(order.faceCents)),
-    term("Payment to Laso", units(order.paymentUsdcAtomic, 6, "USDC"), false, true),
+    term(simulatedPilot ? "Payment to mock issuer" : "Payment to Laso", units(order.paymentUsdcAtomic, 6, "USDC"), false, true),
     term("Card provider fee", units(order.providerFeeUsdcAtomic, 6, "USDC")),
     availableUsdcAtomic != null && term("Available in card wallet", units(availableUsdcAtomic, 6, "USDC")),
-    term("Settlement network", "Solana Mainnet · example"),
+    term("Settlement network", simulatedPilot ? "Solana · simulated" : "Solana Mainnet · example"),
     term("Approval", "One card account approval"),
-    order.payer && term("Card account address", order.payer, true),
-    order.challenge?.payee && term("Payee", order.challenge.payee, true),
-    order.challenge?.feePayer && term("Network fee payer", order.challenge.feePayer, true),
+    !simulatedPilot && order.payer && term("Card account address", order.payer, true),
+    !simulatedPilot && order.challenge?.payee && term("Payee", order.challenge.payee, true),
+    !simulatedPilot && order.challenge?.feePayer && term("Network fee payer", order.challenge.feePayer, true),
     expiry && term("Review expires", expiry));
 }
 
@@ -233,7 +233,35 @@ function fundingSteps(asset) {
         p("Card account approval after USDC is confirmed on Solana Mainnet."))));
 }
 
-export function mountCardsPreview(root, controller) {
+let localPilot;
+let localPilotView;
+
+// Only the explicitly started loopback workbench installs a simulated controller.
+export function installLocalCardsPilot(controller) {
+  if (location.protocol !== "http:" || location.hostname !== "127.0.0.1"
+    || location.pathname !== "/__cards_pilot__") return false;
+  localPilot = controller;
+  return true;
+}
+
+export function localCardsPilotView() {
+  if (!localPilot) return null;
+  if (!localPilotView) {
+    const id = "panel-feature-personal-cards";
+    const element = el("div", { id, "data-key": id, tabindex: "-1" });
+    localPilotView = { element, dispose: mountCardsPreview(element, localPilot, { simulatedPilot: true }) };
+  }
+  return localPilotView.element;
+}
+
+export function disposeInactiveCardsPilot(view) {
+  if (localPilotView && view !== localPilotView.element) {
+    localPilotView.dispose();
+    localPilotView = null;
+  }
+}
+
+export function mountCardsPreview(root, controller, { simulatedPilot = false } = {}) {
   const heading = el("h1", { id: "cards-preview-title" }, "Cards");
   const work = el("div", { class: "cards-preview-work" });
   const context = el("aside", { class: "cards-preview-context", "aria-label": "Example card and funding context" });
@@ -243,7 +271,8 @@ export function mountCardsPreview(root, controller) {
   const page = el("section", { class: "page cards-preview", "aria-labelledby": heading.id },
     el("header", { class: "cards-preview-header" },
       el("div", { class: "cards-preview-heading-line" }, heading, example()),
-      p("Try creating a virtual prepaid card with an example wallet. No money moves.")),
+      p(simulatedPilot ? "Local Cards pilot. Funding, payments and issuance are simulated. Do not send funds."
+        : "Try creating a virtual prepaid card with an example wallet. No money moves.")),
     el("div", { class: "cards-preview-layout" },
       el("div", { class: "cards-preview-document" }, work, errorLine, receive, notice), context));
   root.replaceChildren(page);
@@ -400,7 +429,8 @@ export function mountCardsPreview(root, controller) {
     }, "Your answer could not be saved. Try again.");
     return [title("Check card eligibility"),
       p("This example represents a prepaid card for eligible U.S. merchants. You load it once, and unused balance expires six months after issuance."),
-      p("Where will you use it? Laso sets the rules for live cards."),
+      p(simulatedPilot ? "Choose where you would use this example card."
+        : "Where will you use it? Laso sets the rules for live cards."),
       actions(button("Use outside the U.S.", "eligibility-outside", () => submit(false, "eligibility-outside")),
         button("Use in the U.S.", "eligibility-us", () => submit(true, "eligibility-us"), { primary: true }))];
   }
@@ -424,7 +454,8 @@ export function mountCardsPreview(root, controller) {
 
   function setupAccount() {
     return [title("Set up your card account"),
-      p("Approve payments from your personal Solana card account. Shielded SOL withdrawals use your wallet’s approval rules."),
+      p(simulatedPilot ? "Use a dedicated example account funded with simulated public Solana USDC."
+        : "Approve payments from your personal Solana card account. Shielded SOL withdrawals use your wallet’s approval rules."),
       p("The example simulates passkey setup. You’ll check your backup before funding."),
       actions(button("Restore card account", "restore-account", () => {
         restoringAccount = true;
@@ -535,7 +566,7 @@ export function mountCardsPreview(root, controller) {
       term("Card payment", units(plan.paymentUsdcAtomic, 6, "USDC")),
       term("Available in example card account", units(plan.availableUsdcAtomic, 6, "USDC")),
       term("Still needed", units(plan.shortfallUsdcAtomic, 6, "USDC"), false, true));
-    const recheck = () => button("Check USDC balance", "recheck-funding", async () => {
+    const recheck = () => button(simulatedPilot ? "Simulate USDC deposit" : "Check USDC balance", "recheck-funding", async () => {
       await perform("recheck-funding", () => controller.recheckFunding(),
         "Could not check the card account balance. Try again.");
       if (!errorLine.textContent && controller.snapshot().fundingPlan?.selected === "receive-usdc") {
@@ -547,8 +578,9 @@ export function mountCardsPreview(root, controller) {
       plan.tokenAccount && terms(term("Example public USDC token account", plan.tokenAccount, true)),
     ];
     if (receiveOnly) return [title("Receive Solana USDC"),
-      p("None of your available funding sources covers the shortfall. Receive USDC on Solana to continue."),
-      summary, ...receiveInstructions, actions(edit, recheck())];
+      p(simulatedPilot ? "Simulate a deposit of public Solana USDC to cover the shortfall. Do not send real funds."
+        : "None of your available funding sources covers the shortfall. Receive USDC on Solana to continue."),
+      summary, ...(simulatedPilot ? [] : receiveInstructions), actions(edit, recheck())];
     if (!options.length) return [title("No funding sources available"), summary, actions(edit)];
     const next = button("Continue", "choose-funding", null,
       { kind: "submit", primary: true, unavailable: !canContinue() });
@@ -622,8 +654,9 @@ export function mountCardsPreview(root, controller) {
       p(order.fundingRef || order.receivedUsdcAtomic || order.minimumOutUsdcAtomic !== "0"
         ? "The USDC has arrived. Use your card account to approve the separate card payment."
         : "The card account has enough USDC. Review the payment, then approve it with your card account."),
-      paymentTerms(order, availableUsdcAtomic),
-      p("The USDC payment is public on Solana. Laso receives the card account address and handles your card activity.",
+      paymentTerms(order, availableUsdcAtomic, simulatedPilot),
+      p(simulatedPilot ? "This example uses public Solana USDC and a mock issuer. Your approval only advances the simulated order."
+        : "The USDC payment is public on Solana. Laso receives the card account address and handles your card activity.",
         "cards-preview-disclosure"),
       expired && p("The payment quote expired. Refresh it and review the terms again."),
       actions(order.minimumOutUsdcAtomic !== undefined && editAmount(order), expired ? button("Refresh payment quote", "status", () => {
@@ -647,7 +680,8 @@ export function mountCardsPreview(root, controller) {
       : order.state === "dispatching" ? "Submission in progress" : null;
     const issuerStatus = order.creditRef ? "Credit recorded by Laso"
       : order.state === "issuing" && order.settlementRef ? "Preparing card" : null;
-    return [title(label), p(description),
+    return [title(label), p(simulatedPilot && order.state === "issuing"
+      ? "The simulated payment was confirmed. The mock issuer is preparing the example card." : description),
       checkingAutomatically && p("This screen checks for updates while it’s visible."),
       terms(term("Card value", money(order.faceCents)),
       term("Card payment", units(order.paymentUsdcAtomic, 6, "USDC")),
@@ -662,7 +696,7 @@ export function mountCardsPreview(root, controller) {
         button(order.state === "funded" && order.fundingSource ? "Review card payment" : "Check status", "status", () => {
         void perform("status", () => controller.checkStatus(order.id), "Status unavailable. Keep this order and check again.");
         }, { primary: !checkingAutomatically }))] : []),
-      (order.state === "uncertain" || order.state === "credit") && helpLink("Laso help center", LASO_HELP_CENTER, "order-help")];
+      !simulatedPilot && (order.state === "uncertain" || order.state === "credit") && helpLink("Laso help center", LASO_HELP_CENTER, "order-help")];
   }
 
   function cardDetails(card) {
@@ -695,7 +729,7 @@ export function mountCardsPreview(root, controller) {
         ...(shown ? [button("Copy card number", "copy-number", () => void copy("number", card.id)),
           button("Copy security code", "copy-cvv", () => void copy("cvv", card.id))] : [])),
       p("Card details are for the example only."),
-      helpLink("Help with a declined payment", LASO_DECLINE_HELP, "decline-help"));
+      !simulatedPilot && helpLink("Help with a declined payment", LASO_DECLINE_HELP, "decline-help"));
   }
 
   function mobileWallets(card) {
@@ -746,7 +780,7 @@ export function mountCardsPreview(root, controller) {
         choice.setAttribute("aria-pressed", String(item.id === card.id));
         return choice;
       })) : null;
-    return [title("Your cards"), switcher, cardDetails(card), mobileWallets(card),
+    return [title("Your cards"), switcher, cardDetails(card), !simulatedPilot && mobileWallets(card),
       actions(button("Create card", "create", create)),
       ...(orders.length ? [el("section", { class: "cards-preview-recent", "aria-label": "Recent card orders" },
         el("h3", {}, "Recent orders"),
@@ -828,11 +862,11 @@ export function mountCardsPreview(root, controller) {
       previousKey = key;
     }
     const specimenCard = stage === "home" ? card : null;
-    const contextAddress = stage === "review" ? null : address;
+    const contextAddress = simulatedPilot || stage === "review" ? null : address;
     const specimenKey = JSON.stringify([specimenCard?.id, contextAddress]);
     if (previousSpecimen !== specimenKey) {
       context.replaceChildren(specimen(specimenCard),
-        terms(term("Network", "Solana"), term("Card provider", "Laso · simulated"),
+        terms(term("Network", "Solana"), term("Card provider", simulatedPilot ? "Mock issuer" : "Laso · simulated"),
           contextAddress && term("Linked example card account", contextAddress, true)));
       previousSpecimen = specimenKey;
     }

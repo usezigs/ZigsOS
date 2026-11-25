@@ -11,6 +11,7 @@ import { currentBusinessSnapshot, currentPlanWalletId, effectiveWalletPlan, load
 import { invalidateBusinessWorkspace } from "./app-business-workspace.js";
 import { openPlanUpgrade } from "./app-plan-upgrade.js";
 import { integratedWorkspaceView } from "./app-integrated-workspace.js";
+import { localCardsPilotView } from "./app-cards-preview.js";
 
 export const isBusinessTab = (tab) => tab === "business-overview" || BUSINESS_TOOLS.some(([key]) => key === tab);
 export function businessTabPermission(tab, snapshot = currentBusinessSnapshot()) {
@@ -83,7 +84,7 @@ function featureEntry(tab) {
 
 export function planFeatureView() {
   if (ui.tab === "feature-personal-cards") {
-    return el("section", { class: "page", id: "panel-feature-personal-cards",
+    return localCardsPilotView() ?? el("section", { class: "page", id: "panel-feature-personal-cards",
       "data-key": "panel-feature-personal-cards", tabindex: "-1", "aria-labelledby": "personal-cards-title" },
       el("header", { class: "business-page-title" }, sculptedIcon("cards"),
         el("div", {}, el("h1", { id: "personal-cards-title" }, "Cards"),

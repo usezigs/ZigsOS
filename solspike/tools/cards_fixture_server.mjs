@@ -4,9 +4,12 @@ import { readFileSync } from "node:fs";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
+const pilot = process.argv.includes("--pilot");
+const pagePath = pilot ? "/__cards_pilot__" : "/__cards_fixture__";
+const entryPath = pilot ? "/__cards_pilot_entry__.mjs" : "/__cards_harness__.mjs";
 const web = fileURLToPath(new URL("../../web", import.meta.url));
 const harness = new Map([
-  ["/__cards_harness__.mjs", new URL("../harness/cards-fixture.mjs", import.meta.url)],
+  [entryPath, new URL(pilot ? "../harness/cards-pilot-entry.mjs" : "../harness/cards-fixture.mjs", import.meta.url)],
   ["/__cards_controller__.mjs", new URL("../harness/cards-fixture-controller.mjs", import.meta.url)],
 ]);
 const html = readFileSync(resolve(web, "index.html"), "utf8")
@@ -33,14 +36,21 @@ const server = createServer((request, response) => {
   }
   try {
     const path = new URL(request.url, "http://localhost").pathname;
-    if (path === "/__cards_fixture__") {
+    if (path === pagePath) {
       response.writeHead(200, { "Content-Type": "text/html" }).end(html);
     } else if (path === "/openglass-dist/app.js") {
       const bundle = readFileSync(resolve(web, "openglass-dist/app.js"), "utf8");
       const entry = "/network-privacy-demo-entry.js";
       if (!bundle.includes(entry)) throw new Error("Build the wallet shell before opening the Cards fixture.");
       response.writeHead(200, { "Content-Type": "text/javascript" })
-        .end(bundle.replaceAll(entry, "/__cards_harness__.mjs"));
+        .end(bundle.replaceAll(entry, entryPath));
+    } else if (pilot && path === "/app-groups.js") {
+      // Establish the empty synthetic wallet shell without opening the wallet database.
+      const source = readFileSync(resolve(web, "app-groups.js"), "utf8");
+      const pending = "dbReady = false;";
+      if (source.split(pending).length !== 2) throw new Error("The local Cards shell needs a readiness fixture.");
+      response.writeHead(200, { "Content-Type": "text/javascript" })
+        .end(source.replace(pending, "dbReady = true;"));
     } else if (harness.has(path)) {
       const module = readFileSync(harness.get(path));
       response.writeHead(200, { "Content-Type": "text/javascript" }).end(module);
@@ -57,5 +67,5 @@ const server = createServer((request, response) => {
 });
 
 server.listen(Number(process.env.ZIGS_CARDS_PORT || 18877), "127.0.0.1", () => {
-  console.log("Cards preview: http://127.0.0.1:" + server.address().port + "/__cards_fixture__");
+  console.log("Cards preview: http://127.0.0.1:" + server.address().port + pagePath);
 });

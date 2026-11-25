@@ -58,6 +58,7 @@ import { planState, plansFeatureEnabled } from "./app-plan-state.js";
 import { clearSharedWalletTools, isSharedWalletTab, keepRequestReviewScoped, sharedWalletToolsView } from "./app-shared-wallet-tools.js";
 import { businessInvitationView } from "./app-business-invite.js";
 import { clearIntegratedWorkspace, integratedFeatureDescriptor } from "./app-integrated-workspace.js";
+import { disposeInactiveCardsPilot } from "./app-cards-preview.js";
 import { recoveryFilesWorkspace } from "./app-recovery-files.js";
 import { preserveDeviceLossScenario } from "./app-security-dashboard.js";
 import { connectedSitesView, clearSiteAccess, siteRequestNotice } from "./app-connected-sites.js";
@@ -493,6 +494,7 @@ export function draw() {
     discardRestore(); closeSetupQr(); closeNetworkPrivacy(); closeHowZigsWorks();
   }
   const view = pageView(), top = lockedVault ? [] : layers();
+  disposeInactiveCardsPilot(view);
   if (top[1]?.dataset?.paymentView === "record" && app.querySelector('.drawer[data-payment-view="approve"]')) {
     form.scroll = 0;
   }
