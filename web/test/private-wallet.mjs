@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { privateTarget } from "../private-wallet-wire.js";
 import { operationalOwner } from "../private-wallet-store.js";
+import { mailboxOrigin, walletMailbox } from "../wallet-mailbox.js";
 
 const body = object => new TextEncoder().encode(JSON.stringify(object));
 const rpc = method => ({jsonrpc:"2.0",id:1,method});
@@ -24,6 +26,74 @@ assert.equal(operationalOwner(id,root + "sweep/2"),2);
 assert.equal(operationalOwner(id,root + "sweep/3"),0);
 assert.equal(operationalOwner(id,"groups/" + "b".repeat(20) + "/sweep/sent"),0);
 console.log("private wallet route constraints and journal ownership passed");
+
+const mailbox = "https://outbox.example.invalid";
+const getPacket = { kind: "mailbox", method: "GET", slot: "a".repeat(64), body: new Uint8Array() };
+const tag = '"' + "b".repeat(64) + '"';
+const putPacket = { ...getPacket, method: "PUT", tag, body: body("synthetic ciphertext") };
+assert.equal(mailboxOrigin(mailbox + "/"), mailbox);
+for (const invalid of ["http://outbox.example.invalid", "https://user@outbox.example.invalid",
+  mailbox + "/path", mailbox + "?secret=x", mailbox + "#x", mailbox + ":444"]) {
+  assert.equal(mailboxOrigin(invalid), null);
+  assert.throws(() => privateTarget(getPacket, "", false, invalid));
+}
+assert.throws(() => privateTarget(getPacket, ""));
+assert.throws(() => privateTarget({ ...getPacket, slot: "../../wallet" }, "", false, mailbox));
+assert.throws(() => privateTarget({ ...putPacket, tag: undefined }, "", false, mailbox));
+assert.throws(() => privateTarget({ ...putPacket, tag: '"other"' }, "", false, mailbox));
+const destination = privateTarget({ ...getPacket, url: "https://another.example.invalid",
+  tag }, "", false, mailbox);
+assert.equal(destination.url, mailbox + "/v1/packet");
+assert.equal(destination.options.headers.authorization, "Bearer " + getPacket.slot);
+assert.equal(destination.options.headers["if-none-match"], tag);
+assert.equal(privateTarget(putPacket, "", false, mailbox).options.headers["if-match"], tag);
+assert.equal(privateTarget({ ...putPacket, tag: "*" }, "", false, mailbox).options.headers["if-none-match"], "*");
+console.log("private mailbox origin, slot and conditional request constraints passed");
+
+Object.defineProperty(navigator, "locks", { configurable: true, value: {
+  request: (_name, _options, callback) => callback({}),
+} });
+const tagOf = packet => '"' + createHash("sha256").update(packet).digest("hex") + '"';
+const otherTag = tagOf("encrypted peer update");
+const savedTag = tagOf("encrypted local update");
+const sent = [];
+const accepted = [];
+let writes = 0;
+let wrongPeerTag = false;
+const syncMailbox = walletMailbox({ gid: id, role: 1, origin: mailbox,
+  call: async request => {
+    sent.push(request);
+    if (request.method === "GET") return request.tag
+      ? { status: 304, headers: { etag: wrongPeerTag ? tag : otherTag }, body: new Uint8Array() }
+      : { status: 200, headers: { etag: otherTag }, body: new TextEncoder().encode("encrypted peer update") };
+    if (request.method === "HEAD") return writes === 0
+      ? { status: 404, headers: {} } : { status: 200, headers: { etag: writes === 1 ? tag : savedTag } };
+    assert.equal(request.method, "PUT");
+    return ++writes === 1 ? { status: 412, headers: {} } : { status: 204, headers: { etag: savedTag } };
+  },
+  prepare: async (_gid, _auth, known) => known === "current" ? null
+    : { stamp: "current", packet: "encrypted local update" },
+  accept: async (_gid, packet) => accepted.push(packet),
+});
+let unlocked = true;
+const auth = { key: "synthetic-wallet-key", active: () => unlocked };
+const signal = new AbortController().signal;
+await syncMailbox(auth, signal);
+await syncMailbox(auth, signal);
+await syncMailbox(auth, signal);
+assert.deepEqual(accepted, ["encrypted peer update"], "an unchanged update is imported once");
+assert.deepEqual(sent.filter(r => r.method === "PUT").map(r => r.tag), ["*", tag],
+  "a conflict retries with the mailbox's new version and a saved update is left intact");
+assert.notEqual(sent[0].slot, sent[1].slot, "the two directions use different mailbox capabilities");
+wrongPeerTag = true;
+await assert.rejects(syncMailbox(auth, signal), /Approval delivery is unavailable/);
+assert.equal(accepted.length, 1, "an inconsistent ETag does not import an update");
+unlocked = false;
+const requests = sent.length;
+await assert.rejects(syncMailbox(auth, signal), /Unlock the wallet/);
+assert.equal(sent.length, requests, "a locked wallet makes no mailbox request");
+delete navigator.locks;
+console.log("private mailbox stale-write retry, replay and lock checks passed");
 
 const {solanaSubmissions} = await import("../private-solana-submit.js");
 const {base58} = await import("../sol/docs.js");

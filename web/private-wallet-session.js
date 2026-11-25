@@ -1,6 +1,7 @@
 import { connectionJourney } from "./connection-journey.js";
 import { validGateway } from "./tor-transport.js";
 import { installWalletFetch } from "./tor-wallet-rpc.js";
+import { mailboxOrigin } from "./wallet-mailbox.js";
 
 export async function connectPrivateWallet(gid) {
   const dlg = document.createElement("dialog");
@@ -16,6 +17,15 @@ export async function connectPrivateWallet(gid) {
   };
   note.id = "private-session-scope"; dlg.setAttribute("aria-describedby", note.id);
   const pin = input("Verified Tor gateway pin","text"), key = input("Solana provider key (optional)","password");
+  const mailbox = input("Approval mailbox address (optional)","url");
+  const mailboxSetting = "zf-approval-mailbox-v1:" + gid;
+  if (gid) {
+    try { mailbox.field.value = mailboxOrigin(localStorage.getItem(mailboxSetting)) || ""; }
+    catch { /* The current connection can still use a manually entered mailbox. */ }
+  }
+  const delivery = element("details","");
+  delivery.append(element("summary","Independent approval delivery"), mailbox.label,
+    element("p","The operator stores encrypted updates and can see their size and timing."));
   if (gid) note.textContent += " Solana requests can be linked to the provider key.";
   const journey = connectionJourney(); journey.show(0);
   const status = element("p",""), button = element("button","Connect through Tor");
@@ -27,9 +37,10 @@ export async function connectPrivateWallet(gid) {
   dlg.oncancel = e => e.preventDefault();
   const actions = element("div",""); actions.className = "dialog-actions";
   actions.append(button,exit);
-  dlg.append(title,journey.element,note,pin.label,...(gid ? [key.label] : []),status,actions);
+  dlg.append(title,journey.element,note,pin.label,...(gid ? [key.label,delivery] : []),status,actions);
   const connectForm = editing => {
     pin.label.hidden = !editing; key.label.hidden = !editing;
+    delivery.hidden = !editing;
     button.hidden = !editing;
   };
   let suppliedPin = "";
@@ -41,7 +52,7 @@ export async function connectPrivateWallet(gid) {
       suppliedPin = pin.field.value = preset;
   } catch {}
   document.body.append(dlg); dlg.showModal();
-  let iframe, port, timer, online = false, next = 0, started, solana = false, payments = false;
+  let iframe, port, timer, online = false, next = 0, started, solana = false, payments = false, mailboxRoute = null;
   const ready = new Promise(ok => {started = ok;});
   const waiting = new Map();
   function stop(reason) {
@@ -75,14 +86,22 @@ export async function connectPrivateWallet(gid) {
   const open = async () => {
     if (iframe) return;
     const gateway = pin.field.value.trim(), secret = key.field.value.trim();
-    for (const field of [pin.field, key.field]) {
+    const enteredMailbox = gid && mailbox.field.value.trim();
+    const selectedMailbox = enteredMailbox ? mailboxOrigin(enteredMailbox) : null;
+    for (const field of [pin.field, key.field, mailbox.field]) {
       field.removeAttribute("aria-invalid");
       field.removeAttribute("aria-describedby");
     }
-    const invalid = !validGateway(gateway) ? pin.field : !/^[\w-]{0,160}$/.test(secret) ? key.field : null;
+    let invalid, problem;
+    if (!validGateway(gateway)) {
+      invalid = pin.field; problem = "Enter the full gateway pin supplied by its operator.";
+    } else if (!/^[\w-]{0,160}$/.test(secret)) {
+      invalid = key.field; problem = "Check the Solana provider key for spaces or extra characters.";
+    } else if (enteredMailbox && !selectedMailbox) {
+      invalid = mailbox.field; problem = "Enter the mailbox HTTPS origin without a path or credentials.";
+    }
     if (invalid) {
-      status.textContent = invalid === pin.field ? "Enter the full gateway pin supplied by its operator."
-        : "Check the Solana provider key for spaces or extra characters.";
+      status.textContent = problem;
       invalid.setAttribute("aria-invalid", "true");
       invalid.setAttribute("aria-describedby", status.id);
       invalid.focus();
@@ -111,6 +130,13 @@ export async function connectPrivateWallet(gid) {
       }
       if (data?.ready && !online) {
         clearTimeout(timer); online = true; solana = Boolean(secret); payments = solana && data.payments === true; key.field.value = "";
+        mailboxRoute = selectedMailbox;
+        if (gid) {
+          try {
+            if (selectedMailbox) localStorage.setItem(mailboxSetting, selectedMailbox);
+            else localStorage.removeItem(mailboxSetting);
+          } catch { /* Keep the current connection usable if preferences cannot be saved. */ }
+        }
         journey.show(3);
         const enter = () => { dlg.close(); dlg.remove(); started?.(); started = null; };
         if (!gid && started) {
@@ -125,7 +151,7 @@ export async function connectPrivateWallet(gid) {
       if (online) waiting.get(data?.id)?.finish(data.reply);
     };
     frame.onload = () => {
-      if (iframe === frame) frame.contentWindow.postMessage({gateway,key:secret},"*",[channel.port2]);
+      if (iframe === frame) frame.contentWindow.postMessage({gateway,key:secret,mailbox:selectedMailbox},"*",[channel.port2]);
     };
     try {
       if (navigator.serviceWorker.controller?.scriptURL !== location.origin + "/openglass-dist/file-setup-sw.js")
@@ -175,6 +201,7 @@ export async function connectPrivateWallet(gid) {
   const walletCall = (msg,signal) => payments && msg.kind === "provider" && msg.path === "/"
     ? submissions.submit(msg,signal) : call(msg,signal);
   return Object.freeze({gid,solana,get payments() { return payments; },call:walletCall,
+    get mailbox() { return mailboxRoute; },
     reviewSolana:retry => submissions.review(AbortSignal.timeout(60000),retry),
     online:() => online,disconnect:() => stop("Wallet disconnected.")});
 }

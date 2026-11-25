@@ -2,6 +2,7 @@ import { exportPacket, importPacket, knownFileWallet, maxPacket, progress } from
 import { pipePath, transferViaTor } from "./file-setup-pipe.js";
 import { validGateway } from "./tor-transport.js";
 import { sculptedIcon } from "./icon-objects.js";
+import { walletMailbox } from "./wallet-mailbox.js";
 
 let current;
 export function filePanel(gid, el, unlocked) {
@@ -16,8 +17,9 @@ export function filePanel(gid, el, unlocked) {
 function makePanel(gid, el, unlocked) {
   const live = !!globalThis.zigsPrivateSession;
   const connection = globalThis.zigsPrivateSession || globalThis.zigsFileSetup?.setupConnection;
-  let busy = false, abort;
+  let busy = false, abort, deliveryAbort, deliveryTimer, sync, mailbox, disposed = false;
   const status = el("p", { class: "small muted", role: "status" });
+  const deliveryStatus = el("p", { class: "small muted", role: "status", hidden: true });
   const info = el("p", { class: "small muted" });
   const button = (text, action) => el("button", { class: "btn sm", type: "button",
     onclick: action }, text);
@@ -59,7 +61,7 @@ function makePanel(gid, el, unlocked) {
   }));
   const pin = el("input", { type: "text", class: "input", autocomplete: "off", spellcheck: "false",
     placeholder: "Verified gateway pin", "aria-label": "Verified Tor gateway pin" });
-  const stop = () => abort?.abort();
+  const stop = () => { abort?.abort(); deliveryAbort?.abort(); };
   const leave = () => { if (document.hidden || !node.isConnected) stop(); };
   window.addEventListener("pagehide", stop);
   document.addEventListener("visibilitychange", leave);
@@ -86,7 +88,7 @@ function makePanel(gid, el, unlocked) {
   const get = button("Receive over Tor", () => via("receive"));
   const node = el("section", { class: "card card-pad file-exchange", "aria-label": "Setup exchange" },
     el("h2", {}, sculptedIcon("phone"), live ? "Exchange wallet approvals" : "Exchange setup progress"), info,
-    el("div", { class: "row-actions" }, save, load), input, status,
+    el("div", { class: "row-actions" }, save, load), input, status, live ? deliveryStatus : null,
     live && globalThis.zigsPrivateSession.solana && progress(gid).role === 1 ? el("details", {},
       el("summary", {}, "Review a Solana submission"),
       el("p", {class:"small muted"}, "Check the original signature after an interrupted payment."),
@@ -101,7 +103,42 @@ function makePanel(gid, el, unlocked) {
       }),
     el("details", {}, el("summary", {}, "Use a public carrier over Tor"),
       el("p", { class: "small muted" }, "Both phones must be online. Each gateway sees its phone’s IP address. The carrier ppng.io can link repeated transfers and see their size and timing. Keep the private invitation separate."),
-      connection ? null : pin, el("div", { class: "row-actions" }, send, get, button("Cancel transfer", stop))));
+      connection ? null : pin, el("div", { class: "row-actions" }, send, get, button("Cancel transfer", () => abort?.abort()))));
+  async function deliver() {
+    if (disposed) return;
+    try {
+      if (!connection.mailbox) { deliveryStatus.hidden = true; return; }
+      if (!connection.online() || document.hidden || !node.isConnected) return;
+      deliveryAbort = new AbortController();
+      const { lockedElsewhere } = await import("./app-keystore.js");
+      const wallet = key();
+      const auth = { ...wallet, active: () => wallet.active() && !lockedElsewhere() };
+      if (!auth.verified || !auth.active()) return;
+      if (mailbox !== connection.mailbox) {
+        const route = connection.mailbox;
+        const { prepareWalletDelivery, importWalletPacket } = await import("./private-wallet-store.js");
+        mailbox = route;
+        const call = (message, signal) => {
+          if (connection.mailbox !== route || !connection.online()) throw new Error("Approval delivery changed.");
+          return connection.call(message, signal);
+        };
+        sync = walletMailbox({ gid, role: progress(gid).role, origin: route, call,
+          prepare: prepareWalletDelivery, accept: importWalletPacket });
+      }
+      await sync(auth, deliveryAbort.signal);
+      deliveryStatus.textContent = "";
+      deliveryStatus.hidden = true;
+    } catch {
+      if (!deliveryAbort?.signal.aborted && connection.online()) {
+        deliveryStatus.hidden = false;
+        deliveryStatus.textContent = "Approval delivery is paused. Updates are saved on this device.";
+      }
+    } finally {
+      deliveryAbort = null;
+      if (!disposed) deliveryTimer = setTimeout(deliver, 3500);
+    }
+  }
+  if (live) deliveryTimer = setTimeout(deliver, 3500);
   function update() {
     const p = progress(gid);
     info.textContent = live ? "Device 1 proposes and submits payments. Both devices exchange wallet updates to review and approve. Each device syncs through its own Tor connection." : p.local ? "Device " + p.role + " · " + p.local + " local updates, " +
@@ -111,6 +148,8 @@ function makePanel(gid, el, unlocked) {
     save.disabled = send.disabled = busy || !p.local;
   }
   function dispose() {
+    disposed = true;
+    clearTimeout(deliveryTimer);
     stop();
     window.removeEventListener("pagehide", stop);
     document.removeEventListener("visibilitychange", leave);

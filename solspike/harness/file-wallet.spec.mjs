@@ -8,7 +8,8 @@ import { createCeremonyWallet } from "./ceremony-browser.mjs";
 
 const root = new URL("../../web/", import.meta.url);
 const sw = await readFile(new URL("openglass-dist/file-setup-sw.js", root), "utf8");
-const fixture = (process.argv.includes("--operate") || process.argv.includes("--sol-fork"))
+const mailbox = process.argv.includes("--mailbox");
+const fixture = (process.argv.includes("--operate") || process.argv.includes("--sol-fork") || mailbox)
   ? await (await import("./private-session-fixture.mjs")).privateFixture(sw) : null;
 const files = new Set(JSON.parse(sw.match(/const entries = (\[.*\]);/)[1]).map(e => "/" + e[1]));
 files.add("/openglass-dist/file-setup-sw.js");
@@ -40,9 +41,10 @@ console.log("Wallet engine profiles:",browserName,other || browserName);
 let stage = "load";
 try {
   for (let i = 0; i < 2; i++) {
+    const mobile = !mailbox || i === 1;
     const ctx = await [browser,second][i].newContext({
-      isMobile:true, hasTouch:true, acceptDownloads:true,
-      viewport:{width:390,height:844}, reducedMotion:"reduce" });
+      isMobile:mobile, hasTouch:mobile, acceptDownloads:true,
+      viewport:mobile ? {width:390,height:844} : {width:1440,height:900}, reducedMotion:"reduce" });
     const page = await ctx.newPage();
     page.setDefaultTimeout(14000);
     await page.goto(entry);

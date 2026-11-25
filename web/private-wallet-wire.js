@@ -3,6 +3,7 @@ import { verifyExit, verifyZcashMainnet } from "./tor-transport.js";
 import { CLUSTERS } from "./sol/clusters.js";
 import { privateSolanaTarget } from "./private-solana-rpc.js";
 import { chainMethod } from "./tor-wallet-rpc.js";
+import { MAILBOX_PACKET_LIMIT, mailboxOrigin, mailboxTag } from "./wallet-mailbox.js";
 
 const zcash = "https://zcash-mainnet.chainsafe.dev/cash.z.wallet.sdk.rpc.CompactTxStreamer/";
 const solana = "https://" + CLUSTERS.mainnet.host;
@@ -70,14 +71,33 @@ async function readLimited(res, limit) {
   return bytes;
 }
 
-export function privateTarget(msg, key, payments = false) {
-  if (!msg || !(msg.body instanceof Uint8Array) || msg.body.length > (msg.kind === "peer" ? 24_000_000 : maxBody)) throw new Error("Invalid request");
+export function privateTarget(msg, key, payments = false, mailbox = null) {
+  if (!msg || !(msg.body instanceof Uint8Array) ||
+    msg.body.length > (["peer", "mailbox"].includes(msg.kind) ? MAILBOX_PACKET_LIMIT : maxBody)) throw new Error("Invalid request");
   const post = { body:msg.body, method:"POST" };
   if (msg.kind === "peer" && /^[0-9a-f]{64}$/.test(msg.path)) {
     const url = "https://ppng.io/" + msg.path;
     if (msg.method === "GET" && !msg.body.length) return {url,options:{},limit:24_000_000};
     if (msg.method === "POST" && msg.body.length)
       return {url,options:{...post,headers:{"content-type":"application/octet-stream"}},limit:8192};
+  }
+  if (msg.kind === "mailbox" && mailbox && mailbox === mailboxOrigin(mailbox) &&
+    typeof msg.slot === "string" && /^[0-9a-f]{64}$/.test(msg.slot)) {
+    const url = mailbox + "/v1/packet";
+    const headers = { authorization: "Bearer " + msg.slot };
+    const { method } = msg;
+    const options = { method, headers, anonOptions: { isolationKey: "wallet-mailbox" } };
+    if (!msg.body.length && method === "GET" && (msg.tag === undefined || mailboxTag(msg.tag))) {
+      if (msg.tag) headers["if-none-match"] = msg.tag;
+      return { url, options, limit: MAILBOX_PACKET_LIMIT, etag: true };
+    }
+    if (!msg.body.length && method === "HEAD" && msg.tag === undefined)
+      return { url, options, limit: 0, etag: true };
+    if (msg.body.length && method === "PUT" && (msg.tag === "*" || mailboxTag(msg.tag))) {
+      headers[msg.tag === "*" ? "if-none-match" : "if-match"] = msg.tag;
+      headers["content-type"] = "application/octet-stream";
+      return { url, options: { ...options, body: msg.body }, limit: 0, etag: true };
+    }
   }
   if (msg.kind === "chain" && typeof msg.method === "string") {
     const url = zcash + msg.method;
@@ -89,11 +109,14 @@ export function privateTarget(msg, key, payments = false) {
   throw new Error("Unsupported private wallet request");
 }
 
-export async function privateRequest(client, {url,options,limit}, signal) {
+export async function privateRequest(client, {url,options,limit,etag}, signal) {
   const res = await client.fetch(url,{...options,signal,redirect:"error"});
+  if (etag && (res.redirected || (res.status >= 300 && res.status < 400 && res.status !== 304)))
+    throw new Error("Approval delivery redirected.");
   const headers = {};
   for (const name of ["content-type","grpc-status"]) {
     if (res.headers.has(name)) headers[name] = res.headers.get(name);
   }
+  if (etag && mailboxTag(res.headers.get("etag"))) headers.etag = res.headers.get("etag");
   return {status:res.status,body:await readLimited(res,limit),headers};
 }

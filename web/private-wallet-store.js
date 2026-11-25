@@ -88,9 +88,11 @@ export function operationRequest(gid,cmd) {
   });
 }
 
-export function exportWalletPacket(gid,auth) {
+export function prepareWalletDelivery(gid, auth, previous) {
   return localLock(gid,async () => {
     const {role} = progress(gid), own = await cursor(gid,role), peer = await cursor(gid,3-role);
+    const stamp = JSON.stringify([own.seq, own.hash, own.ack, peer.seq, peer.hash]);
+    if (stamp === previous) return null;
     const start = own.ack;
     const anchor = start ? (await get("entries",[gid,role,start])).hash : noHash;
     const rows = [];
@@ -103,8 +105,11 @@ export function exportWalletPacket(gid,auth) {
     const ctx = domain(gid,role), payload = JSON.stringify([start,anchor,rows,peer.seq,peer.hash]);
     const sig = await signMsg(auth.secret(role).signSk,ctx + "\n" + payload);
     if (!auth.active()) fail("Unlock the wallet to exchange approvals.");
-    return auth.Z.secretSeal(auth.key,ctx,JSON.stringify([payload,sig]));
+    return { stamp, packet: auth.Z.secretSeal(auth.key,ctx,JSON.stringify([payload,sig])) };
   });
+}
+export async function exportWalletPacket(gid, auth) {
+  return (await prepareWalletDelivery(gid, auth)).packet;
 }
 export function importWalletPacket(gid,packet,auth) {
   return localLock(gid,async () => {
