@@ -705,6 +705,7 @@ const CHARS_PER_MIN = 8_000_000; // per client key
 const WRITES_PER_MIN_ALL = 3_000;
 const MAX_SOCKETS = 200;
 const MAX_SOCKETS_PER_IP = 20;
+const LEGACY_SOL_SESSION_LEASE = /^groups\/[0-9a-f]{20}\/solsessions\/[^/]+$/;
 
 const fail = (code, message) => Object.assign(new Error(message), { code });
 
@@ -797,13 +798,18 @@ export class Store extends DurableObject {
           this.sql.exec("INSERT INTO tor_broadcast (token) VALUES (?)", command.token);
           return { claimed: true };
         }
+        const executionRelay = command.op === "acquire" && hostedExecution &&
+          !torWalletEnabled(this.env) && this.solExecution.protects(gid);
+        // Older clients require this lease for direct execution. Keep the fence in place
+        // even with dispatch paused and commit the wallet's protection marker on denial.
+        if (executionRelay && LEGACY_SOL_SESSION_LEASE.test(command.path)) {
+          return { result: { acquired: false }, executionRelay: 1 };
+        }
         const result = this.apply(command, gid, false);
         const doc = command.op === "acquire" ? null : {
           path: command.path, data: JSON.parse(this.sql.exec("SELECT data FROM docs WHERE path = ?", command.path).one().data),
           revision: command.revision + 1,
         };
-        const executionRelay = command.op === "acquire" && hostedExecution &&
-          !torWalletEnabled(this.env) && this.solExecution.protects(gid);
         return { result, doc, ...(executionRelay ? { executionRelay: 1 } : {}) };
       });
     } catch (error) {

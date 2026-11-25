@@ -23,6 +23,7 @@ import {
 } from "./nonces.js";
 import { BLOCKHASH_MS, REREAD_MS, deviceSeen, inputsOf, showable, stampSeen } from "./approve.js";
 import { PAYMENT_EXPIRED, maybeExecute, pastExpiry } from "./execute.js";
+import { solSessionCoordinationPath } from "./execution-relay-protocol.js";
 import { solOf, stopOf } from "./secrets.js";
 import { ensureWorker, stillOpen } from "./session.js";
 import { BEFORE_FEE, SESSIONS, beforeFee, isPayment, writePart } from "./sessions.js";
@@ -49,8 +50,13 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 // One holder for this tab: the server lets the same holder take its lease again. A lease that
 // another tab holds makes a step wait a moment, so the reactor does not ask again at once.
 const HOLDER = crypto.randomUUID();
-const leased = async (ref, ttlMs) => (await ref.acquire({ holder: HOLDER, ttlMs })).acquired;
-const sessionRef = (c, ss) => c.host.sdb.doc(c.base + "/" + SESSIONS + "/" + ss.id);
+const sessionPath = (c, ss) => c.base + "/" + SESSIONS + "/" + ss.id;
+async function leaseSession(c, path, ttlMs) {
+  const db = c.host.sdb;
+  const protectedWallet = await db.solExecutionMode?.(c.gid);
+  const ref = db.doc(protectedWallet ? solSessionCoordinationPath(path) : path);
+  return (await ref.acquire({ holder: HOLDER, ttlMs })).acquired;
+}
 const errorText = (e) => String(e?.message ?? e).slice(0, 300);
 
 // A failed wallet read waits 3 s, then twice as long each time up to 60 s, so a refused or rate
@@ -108,9 +114,9 @@ async function packageStands(c, ss, doc) {
 }
 
 async function publishPackage(c, ss, { seat, ids, digest }) {
-  const ref = sessionRef(c, ss);
-  if (!(await leased(ref, 10000))) return sleep(1000);
-  const cur = await ref.get();
+  const path = sessionPath(c, ss);
+  if (!(await leaseSession(c, path, 10000))) return sleep(1000);
+  const cur = await c.host.sdb.doc(path).get();
   if (cur.exists && (await packageStands(c, ss, cur.data()))) return sleep(500);
   const commits = c.commits[ss.id];
   const map = Object.fromEntries(ids.map((i) => [i, commits[i].commitments]));
@@ -298,8 +304,7 @@ async function sendSigned(c, ss, seat) {
 async function attemptSend(c, ss, seat) {
   const worker = await ensureWorker(c),
     txId = base58(ss.feeSig ?? ss.signature);
-  const ref = sessionRef(c, ss);
-  if (!(await leased(ref, 60000))) return sleep(RETRY_MS);
+  if (!(await leaseSession(c, sessionPath(c, ss), 60000))) return sleep(RETRY_MS);
   let result = await worker.call("status", { signature: txId });
   if (result.status === "pending") result = await waitFor(worker, txId);
   if (result.status === "none") result = await land(c, ss, worker, txId);

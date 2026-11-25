@@ -18,7 +18,7 @@ import { feeOf, feeProblem, poorFeeText, readyFee } from "./fee.js";
 import { privateApprover, signingBlock, writerSeats } from "./gate.js";
 import { executionContext, readExecution, recordExecution,
   releaseFinalizedFailure, sameExecution } from "./execution-journal.js";
-import { executionRelayFields, executionRelayPath } from "./execution-relay-protocol.js";
+import { executionRelayFields, executionRelayPath, solSessionCoordinationPath } from "./execution-relay-protocol.js";
 import { poolNote } from "./localprove.js";
 import {
   bytesOf,
@@ -290,7 +290,7 @@ async function showRelayOutcome(c, ss, ctx, reply, isCurrent) {
   if (entry) c.sending[ss.id] = { ...entry, sharedApproval: entry.fingerprint !== ctx.fingerprint };
   if (entry?.fingerprint === ctx.fingerprint && seen.txId === entry.txId &&
     CONFIRMED.has(seen.status) && typeof seen.slot === "string" && /^[1-9][0-9]*$/.test(seen.slot)) {
-    const ref = c.host.sdb.doc(c.base + "/" + SESSIONS + "/" + ss.id);
+    const ref = c.host.sdb.doc(solSessionCoordinationPath(c.base + "/" + SESSIONS + "/" + ss.id));
     if (await leased(ref) && isCurrent()) {
       const writers = writerSeats(c);
       const seat = writers.includes(entry.seat) ? entry.seat : writers[0];
@@ -310,7 +310,7 @@ async function showRelayOutcome(c, ss, ctx, reply, isCurrent) {
 async function attempt(c, worker, ss, seat, ctx, relayExpected) {
   const { opened } = c;
   const ref = c.host.sdb.doc(c.base + "/" + SESSIONS + "/" + ss.id);
-  if (!(await leased(ref))) return sleep(3000);
+  if (relayExpected === undefined && !(await leased(ref))) return sleep(3000);
   if (!stillOpen(c, opened)) return;
   const observation = await observeProposal(c, worker, ss, opened);
   if (observation === "uncertain") return sleep(LOOK_AGAIN_MS);
@@ -335,10 +335,8 @@ async function submitExecution(c, worker, ss, { seat, ref, ctx, relayExpected })
 
   if (relayExpected !== undefined) {
     await checkPoolSwap(c, ss);
-    const deadline = await freshLease(ref);
-    if (deadline === null) return sleep(3000);
     const inScope = () => executionScope(c, ss, opened, worker, ctx);
-    const maySubmit = () => performance.now() < deadline && inScope() && canDispatch(c, ss, seat, opened);
+    const maySubmit = () => inScope() && canDispatch(c, ss, seat, opened);
     const why = poolSwapProblem(ss);
     if (why) throw new Error(why);
     showOnCard(c, "execUncertain", ss, true);

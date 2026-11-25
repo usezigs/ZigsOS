@@ -1,5 +1,6 @@
 // Synthetic W06 payment through the real wallet signer, hosted WebSocket and workerd SQLite.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,10 +12,10 @@ import { CLUSTERS } from "../../web/sol/clusters.js";
 import { base58 } from "../../web/sol/docs.js";
 import { bodyOf } from "../../web/sol/execute.js";
 import { executionContext } from "../../web/sol/execution-journal.js";
-import { executionRelayFields, executionRelayPath } from "../../web/sol/execution-relay-protocol.js";
+import { executionRelayFields, executionRelayPath, solSessionCoordinationPath } from "../../web/sol/execution-relay-protocol.js";
 import { feeOf } from "../../web/sol/fee.js";
 import { bytesOf, intentHex, pinsHex, snapshotHex, wireBase64 } from "../../web/sol/intent.js";
-import { relayWriteKey, signedRelayCommand } from "../../web/relay-write-auth.js";
+import { relayNamespace, relayWriteKey, signedRelayCommand } from "../../web/relay-write-auth.js";
 import { answersOf } from "../../web/test/sol-chain.mjs";
 import { G, transactOf } from "../../web/test/sol-fixture.mjs";
 import { count, cur, installTestGroup, proposedPay } from "../../web/test/sol-pay-rig.mjs";
@@ -29,13 +30,29 @@ const origin = "https://wallet.example.invalid";
 let mf, first, second, submitCaptured, handleClient, releaseClient;
 await installTestGroup();
 const id = cur.id = await proposedPay();
+const sessionPath = `groups/${gid}/solsessions/${id}`;
+const coordinationPath = solSessionCoordinationPath(sessionPath);
 const relayReady = new Promise((resolve) => { releaseClient = resolve; });
 const before = count("send");
-c.host.sdb.solExecutionMode = async () => { await relayReady; return true; };
-c.host.sdb.solExecution = (...args) => handleClient(...args);
+c.host.sdb.solExecutionMode = async () => true;
+c.host.sdb.solExecution = async (...args) => { await relayReady; return handleClient(...args); };
+const store = c.host.sdb;
+const document = store.doc.bind(store);
+const coordinated = [];
+let hostedCoordination;
+store.doc = (path) => {
+  const ref = document(path);
+  if (path === sessionPath) return { ...ref, acquire: async () => ({ acquired: false }) };
+  if (path !== coordinationPath) return ref;
+  return { ...ref, async acquire(lease) {
+    coordinated.push(lease.ttlMs);
+    return hostedCoordination ? hostedCoordination(lease) : ref.acquire(lease);
+  } };
+};
 await approve(c, ssOf(id), 1);
 await approve(c, ssOf(id), 2);
 await waitStatus(id, "signed");
+assert.ok(coordinated.includes(10_000), "the updated signing package uses the coordination lease");
 const { scope, fingerprint } = await executionContext(c, ssOf(id));
 const enrollment = {
   cluster: scope.cluster,
@@ -93,11 +110,11 @@ const rpc = async (req) => {
   return Response.json({ jsonrpc: "2.0", id: rpcId, result });
 };
 
-async function start(flag) {
+async function start(flag, pilot = enrollment) {
   const options = convertV4MiniflareOptions({
     script: readFileSync(bundle, "utf8"), modules: true, compatibilityDate: "2026-09-15",
     bindings: { DEV_NO_AUTH: "1", ...(flag === undefined ? {} : { SOL_EXECUTION_RELAY: flag }),
-      SOL_EXECUTION_ENROLLMENTS: JSON.stringify({ [gid]: enrollment }) },
+      ...(pilot ? { SOL_EXECUTION_ENROLLMENTS: JSON.stringify({ [gid]: pilot }) } : {}) },
     durableObjects: { STORE: { className: "Store", useSQLite: true } },
     serviceBindings: { SOL_EXECUTION_RPC: rpc },
     resourcePersistencePath: join(directory, "state"), log: new Log(LogLevel.NONE),
@@ -141,11 +158,28 @@ async function connect() {
   return {
     close: () => ws.close(),
     raw,
-    walletCommand: async (command) => raw(await signedRelayCommand(writeKey, gid, {
-      ...command, path: "groups/" + gid,
+    walletCommand: async ({ path = "groups/" + gid, ...command }) => raw(await signedRelayCommand(writeKey, gid, {
+      ...command, path,
     })),
     async execution(command) { return this.walletCommand({ ...command, op: "sol-execution" }); },
   };
+}
+
+async function forwardBrowserSocket(page, observe = () => {}) {
+  await page.routeWebSocket((url) => url.pathname === "/ws", async (route) => {
+    const walletId = new URL(route.url()).searchParams.get("g");
+    const response = await mf.dispatchFetch(origin + "/ws?g=" + walletId, { headers: { upgrade: "websocket" } });
+    const ws = response.webSocket;
+    if (response.status !== 101 || !ws) {
+      await route.close({ code: 1011, reason: "synthetic relay unavailable" });
+      return;
+    }
+    route.onMessage((message) => ws.send(message));
+    route.onClose(() => ws.close());
+    ws.addEventListener("close", () => void route.close({ code: 1001 }).catch(() => {}));
+    ws.addEventListener("message", ({ data }) => { observe(JSON.parse(data)); route.send(data); });
+    ws.accept();
+  });
 }
 
 async function verifyBrowserRecovery(txId) {
@@ -169,19 +203,7 @@ async function verifyBrowserRecovery(txId) {
           return file ? route.fulfill({ contentType: file[0], body: file[1] }) : route.abort();
         });
         const page = await context.newPage();
-        await page.routeWebSocket((url) => url.pathname === "/ws", async (route) => {
-          const response = await mf.dispatchFetch(origin + "/ws?g=" + gid,
-            { headers: { upgrade: "websocket" } });
-          const ws = response.webSocket;
-          if (response.status !== 101 || !ws) {
-            await route.close({ code: 1011, reason: "synthetic relay unavailable" });
-            return;
-          }
-          route.onMessage((message) => ws.send(message));
-          route.onClose(() => ws.close());
-          ws.addEventListener("message", ({ data }) => route.send(data));
-          ws.accept();
-        });
+        await forwardBrowserSocket(page);
         await page.goto(address + "/fixture");
         await page.addScriptTag({ url: address + "/shim.js" });
         await page.evaluate(async ({ gid, writeKey }) => {
@@ -202,6 +224,114 @@ async function verifyBrowserRecovery(txId) {
     }
     console.log("sol-execution-runtime: two Chromium profiles recovered the same receipt");
   } finally { await browser.close(); }
+}
+
+// These are the unmodified assets served by the pre-W06 release, including its real
+// execution reactor, relay shim and historical wallet WASM. No external RPC is reachable.
+const LEGACY_BUILD = "b01c1985e6aef5bfdb96032fb13786b2f9bf1d4e";
+async function verifyLegacyCutover() {
+  await start("0", null);
+  const address = (await mf.ready).origin;
+  const { launchTestBrowser } = await import("../../solspike/harness/browser-test.mjs");
+  const browser = await launchTestBrowser("chromium");
+  const otherKey = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex");
+  const otherId = await relayNamespace(otherKey);
+  const files = new Map();
+  const root = fileURLToPath(new URL("../../", import.meta.url));
+  try {
+    const open = async (options) => {
+      const context = await browser.newContext({ ...options, serviceWorkers: "block" });
+      await context.route("**/*", (route) => {
+        const { origin, pathname } = new URL(route.request().url());
+        if (origin !== address) return route.abort();
+        if (pathname === "/fixture") {
+          return route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Legacy client fixture</title>" });
+        }
+        if (!/^\/[a-zA-Z0-9_/-]+\.(?:js|wasm)$/.test(pathname)) return route.abort();
+        if (!files.has(pathname)) {
+          files.set(pathname, execFileSync("git", ["show", `${LEGACY_BUILD}:web${pathname}`],
+            { cwd: root, maxBuffer: 8 * 1024 * 1024 }));
+        }
+        const contentType = pathname.endsWith(".wasm") ? "application/wasm" : "text/javascript";
+        return route.fulfill({ contentType, body: files.get(pathname) });
+      });
+      const page = await context.newPage();
+      const leases = [];
+      let protectedSocket = false;
+      await forwardBrowserSocket(page, (reply) => {
+        if (reply.type === "init" && reply.executionRelay === 1) protectedSocket = true;
+        if (typeof reply.result?.acquired === "boolean") leases.push(reply.result.acquired);
+      });
+      await page.goto(address + "/fixture");
+      await page.addScriptTag({ url: address + "/shim.js" });
+      await page.evaluate(async ({ gid, writeKey, otherId, otherKey }) => {
+        const { signedRelayCommand } = await import("/relay-write-auth.js");
+        const db = await window.zigs.use("db");
+        const keys = { [gid]: writeKey, [otherId]: otherKey };
+        db.setWriteKeyResolver(async (id) => keys[id], signedRelayCommand);
+        await db.doc(`groups/${gid}`).get();
+        await import("/sol/execute.js");
+      }, { gid, writeKey, otherId, otherKey });
+      return { page, leases, protectedSocket: () => protectedSocket };
+    };
+
+    const desktop = await open({ viewport: { width: 1440, height: 900 } });
+    const expires = Math.floor(Date.now() / 1000) + 120;
+    const signedPayment = { ...ssOf(id), expiry: String(ssOf(id).expiry) };
+    assert.ok(Number(signedPayment.expiry) >= expires, "fixture payment remains active during cutover");
+    const queuedLease = await signedRelayCommand(writeKey, gid, {
+      op: "acquire", path: sessionPath, holder: "queued-legacy-client", ttlMs: 60_000,
+    });
+    assert.equal(desktop.protectedSocket(), false);
+    await mf.dispose();
+    await start("1");
+    await waitFor("the open old tab reconnects to a protected relay", desktop.protectedSocket, 15_000);
+    first = await connect();
+    assert.deepEqual((await first.raw(queuedLease)).result, { acquired: false });
+    first.close(); first = null;
+
+    const phone = await open({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    for (const tab of [desktop, phone]) {
+      const calls = await tab.page.evaluate(async ({ gid, session, docs, sol, wallet }) => {
+        const { maybeExecute } = await import("/sol/execute.js");
+        const W = await import("/sol/wasm/sol_wasm.js");
+        W.initSync({ module: await (await fetch("/sol/wasm/sol_wasm_bg.wasm")).arrayBuffer() });
+        const db = await window.zigs.use("db");
+        const rpcUrl = "https://rpc.example.invalid";
+        const rpcCalls = [];
+        const control = { W, gid, base: `groups/${gid}`, docs, wallet, rpcUrl, inited: rpcUrl,
+          sessions: [session], sending: {}, execWait: {}, execErrors: {}, tries: {},
+          host: { sdb: db, state: { gid }, seatIds: () => [1, 2, 3], localSeats: () => [1],
+            sec: () => ({ sol }), canWriteAs: () => true, render: () => {},
+            solExecutionStore: { load: () => null } },
+          worker: { async call(method) {
+            rpcCalls.push(method);
+            if (method !== "balance") throw new Error("Legacy execution advanced beyond the lease fence");
+            return { lamports: "50000000" };
+          } },
+        };
+        await new Promise((resolve, reject) => {
+          maybeExecute(control, session, { launch: (_control, _key, step) => step().then(resolve, reject) });
+        });
+        return rpcCalls;
+      }, { gid, session: signedPayment, docs: { soldone: c.docs.soldone, solfee: c.docs.solfee },
+        sol: t.sec(gid, 1).sol, wallet: c.wallet });
+      assert.deepEqual(calls, ["balance"]);
+      assert.deepEqual(tab.leases, [false], "the historical executor is refused its payment lease");
+    }
+    const unaffected = await phone.page.evaluate(async ({ gid, otherId, id }) => {
+      const db = await window.zigs.use("db");
+      const lease = (path) => db.doc(path).acquire({ holder: "synthetic-control", ttlMs: 60_000 });
+      return Promise.all([lease(`groups/${otherId}/solsessions/${id}`), lease(`groups/${gid}/solgate/1`)]);
+    }, { gid, otherId, id });
+    assert.deepEqual(unaffected, [{ acquired: true }, { acquired: true }]);
+    assert.equal(sends.length, 0);
+    console.log("sol-execution-runtime: historical desktop and mobile clients held at cutover; unrelated leases available");
+  } finally {
+    await browser.close();
+    await mf?.dispose();
+    mf = null;
+  }
 }
 
 async function proof(action, seat, extra = {}) {
@@ -235,12 +365,16 @@ try {
   await build({ entryPoints: [fileURLToPath(new URL("../src/index.js", import.meta.url))],
     outfile: bundle, bundle: true, format: "esm", platform: "browser", target: "es2024",
     external: ["cloudflare:workers"], logLevel: "silent" });
+  if (process.argv.includes("--browser")) await verifyLegacyCutover();
   await start();
   first = await connect();
   assert.equal((await first.walletCommand({ op: "set", revision: 0, data: {} })).ok, true);
   const disabled = await first.execution(await proof("read", 1));
   assert.equal(disabled.ok, true);
   assert.equal(disabled.result.eligible, false);
+  const lease = { op: "acquire", holder: "synthetic-session", ttlMs: 60_000 };
+  assert.deepEqual((await first.walletCommand({ ...lease, path: sessionPath })).result, { acquired: false });
+  assert.deepEqual((await first.walletCommand({ ...lease, path: coordinationPath })).result, { acquired: true });
   assert.equal((await first.execution(await candidate(1, 0))).ok, false);
   assert.equal(sends.length, 0);
   first.close(); first = null;
@@ -249,11 +383,14 @@ try {
   await start("1");
   first = await connect();
   second = await connect();
+  assert.deepEqual((await second.walletCommand({ ...lease, path: sessionPath })).result, { acquired: false });
   handleClient = async (walletId, command) => {
     assert.equal(walletId, gid);
     if (command.action === "submit") {
       submitCaptured = command;
       // Let the test deliver this alongside the independent seat's request.
+      // Keep the browser's next poll read-only while the fixture restarts the relay.
+      handleClient = async () => ({ entry: null, eligible: false, seen: { status: "unknown" } });
       return { entry: null, eligible: true, seen: { status: "unknown" } };
     }
     const reply = await first.execution(command);
@@ -297,8 +434,28 @@ try {
   archived = { slot: 11, transaction: { signatures: [original] }, meta: { err: failure } };
   assert.equal((await second.execution(await proof("read", 2))).result.seen.status, "unknown");
   assert.equal(sends.length, 1, "contradictory history does not release the attempt");
+
+  second.close(); second = null;
+  await mf.dispose();
+  await start("0");
+  second = await connect();
+  const paused = (await second.execution(await proof("read", 2))).result;
+  assert.equal(paused.entry.txId, original);
+  assert.equal(paused.seen.status, "unknown");
+  assert.equal(paused.eligible, false);
+  assert.equal((await second.execution(await candidate(3, 1))).ok, false,
+    "dispatch stays off while the original is unresolved");
+  assert.deepEqual((await second.walletCommand({ ...lease, path: sessionPath })).result, { acquired: false });
   archived.slot = 10;
-  assert.equal((await second.execution(await proof("read", 2))).result.seen.failureCommitment, "finalized");
+  const reconciled = (await second.execution(await proof("read", 2))).result;
+  assert.equal(reconciled.entry.txId, original);
+  assert.equal(reconciled.seen.failureCommitment, "finalized");
+  assert.equal(sends.length, 1);
+
+  second.close(); second = null;
+  await mf.dispose();
+  await start("1");
+  second = await connect();
   loseAck = false;
   const replacement = await candidate(3, 1);
   const submitted = (await second.execution(replacement)).result;
@@ -307,14 +464,20 @@ try {
   assert.equal(submitted.seen.status, "unknown");
   assert.deepEqual(sends, [original, replacement.txId]);
   confirmation = { slot: 12, confirmationStatus: "finalized", err: null };
+  hostedCoordination = async (options) => {
+    const reply = await second.walletCommand({ ...options, op: "acquire", path: coordinationPath });
+    assert.equal(reply.ok, true, `receipt coordination lease: ${reply.code ?? "unavailable"}`);
+    return reply.result;
+  };
   handleClient = async (walletId, command) => {
     assert.equal(walletId, gid);
     assert.equal(command.action, "read", "an already recorded payment only reconciles");
     const reply = await second.execution(command);
-    assert.equal(reply.ok, true);
+    assert.equal(reply.ok, true, `receipt recovery read: ${reply.code ?? "unavailable"}`);
     return reply.result;
   };
   await waitStatus(id, "sent", 45000);
+  assert.ok(coordinated.includes(60_000), "the updated receipt uses the protected coordination lease");
   assert.equal(ssOf(id).txId, replacement.txId);
   assert.equal(count("send"), before, "only the relay used the synthetic submit service");
 
@@ -330,6 +493,13 @@ try {
   assert.equal(section.ok, false, "inactive release sends nothing");
   assert.equal(sends.length, 2);
   if (process.argv.includes("--browser")) await verifyBrowserRecovery(replacement.txId);
+  second.close(); second = null;
+  await mf.dispose();
+  await start("0", null);
+  second = await connect();
+  assert.deepEqual((await second.walletCommand({ ...lease, path: sessionPath })).result, { acquired: false },
+    "removing enrollment keeps an already protected wallet fenced");
+  assert.equal((await second.execution(await proof("read", 2))).ok, false);
   console.log("sol-execution-runtime: passed hosted authorization, concurrency, restart, status, replacement and rollback");
 } finally {
   first?.close();
