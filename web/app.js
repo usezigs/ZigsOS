@@ -55,6 +55,7 @@ import "./business-auth.js";
 import "./tor-business-read.js";
 import "./tor-transport.js";
 import "./tor-setup-policy.js";
+import "./file-setup-store.js";
 import "./business-client.js";
 import "./business-store.js";
 
