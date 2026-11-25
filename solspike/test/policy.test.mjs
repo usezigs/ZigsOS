@@ -47,13 +47,10 @@ function policyOf(source) {
 }
 
 class Rewriter {
-  static attributes = new Map();
-  on(selector, listener) {
-    if (selector === "html") this.listener = listener;
+  on() {
     return this;
   }
   transform(res) {
-    this.listener?.element({ setAttribute: (name, value) => Rewriter.attributes.set(name, value) });
     return res;
   }
 }
@@ -281,44 +278,6 @@ async function configGuarded(worker) {
   step("config.json needs SOL=1 and the password");
 }
 
-async function cardsHandoffGuarded(worker) {
-  const staging = "https://staging.zigs.app";
-  const marker = "data-cards-laso-handoff";
-  const preview = { APP_PASSWORD: "example-preview-password", ASSETS: assets };
-  const pilot = { ...preview, CARDS_LASO_HANDOFF: "1" };
-  const authenticated = { authorization: "Basic " + btoa("example:example-preview-password") };
-  async function visit(url, env, headers = authenticated) {
-    Rewriter.attributes.clear();
-    return worker.fetch(new Request(url, { headers }), env);
-  }
-
-  const enabled = await visit(staging + "/", pilot);
-  assert.equal(enabled.status, 200);
-  assert.equal(enabled.headers.get("cache-control"), "no-store");
-  assert.equal(enabled.headers.get("referrer-policy"), "no-referrer");
-  assert.equal(Rewriter.attributes.get(marker), "us-pilot");
-  const cookie = enabled.headers.get("set-cookie").split(";")[0];
-  assert.equal((await visit(staging + "/index.html", pilot, { cookie })).status, 200);
-  assert.equal(Rewriter.attributes.get(marker), "us-pilot");
-
-  for (const [url, env] of [
-    [staging + "/?cardsLasoHandoff=us-pilot", preview],
-    [staging + "/", { ...pilot, CARDS_LASO_HANDOFF: "true" }],
-    [staging + "/", { ...pilot, DEV_NO_AUTH: "1" }],
-    ["https://app.zigs.app/", pilot],
-    ["http://staging.zigs.app/", pilot],
-  ]) {
-    assert.equal((await visit(url, env)).status, 200);
-    assert.equal(Rewriter.attributes.has(marker), false, url);
-  }
-
-  assert.equal((await visit(staging + "/", pilot, {})).status, 401);
-  assert.equal(Rewriter.attributes.has(marker), false);
-  assert.equal((await visit(staging + "/", { ...pilot, APP_PASSWORD: "" })).status, 401);
-  assert.equal(Rewriter.attributes.has(marker), false);
-  step("the Laso handoff marker requires the exact opt-in on password-protected HTTPS staging");
-}
-
 const worker = await loadWorker();
 samePolicy();
 await workerHeaders(worker);
@@ -327,5 +286,4 @@ await flagOff(worker);
 await gate(worker);
 await configRoute(worker);
 await configGuarded(worker);
-await cardsHandoffGuarded(worker);
 console.log("policy tests passed");

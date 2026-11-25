@@ -84,27 +84,15 @@ function featureEntry(tab) {
 
 export function planFeatureView() {
   if (ui.tab === "feature-personal-cards") {
-    const handoff = location.origin === "https://staging.zigs.app"
-      && document.documentElement.dataset.cardsLasoHandoff === "us-pilot";
-    const preview = handoff ? null : localCardsPilotView();
-    return preview ?? el("section", { class: "page", id: "panel-feature-personal-cards",
+    return localCardsPilotView() ?? el("section", { class: "page", id: "panel-feature-personal-cards",
       "data-key": "panel-feature-personal-cards", tabindex: "-1", "aria-labelledby": "personal-cards-title" },
       el("header", { class: "business-page-title" }, sculptedIcon("cards"),
         el("div", {}, el("h1", { id: "personal-cards-title" }, "Cards"),
           el("p", { class: "small muted" }, "Consumer cards"))),
-      handoff ? el("div", { class: "card card-pad" },
-        el("h2", {}, "U.S. prepaid card pilot"),
-        el("p", {}, "For invited participants physically in the United States. Laso handles eligibility, funding and card issuance."),
-        el("p", { id: "cards-laso-destination", class: "small muted" },
-          "Opens laso.finance in a new tab. Any payment takes place there."),
-        el("div", { class: "cards-preview-actions" },
-          el("a", { class: "btn primary", href: "https://laso.finance/", target: "_blank",
-            rel: "noopener noreferrer", referrerpolicy: "no-referrer", "aria-describedby": "cards-laso-destination" },
-            "Continue to Laso", sidebarIcon("external"))))
-        : el("div", { class: "card card-pad", role: "note" },
-          el("h2", {}, "Cards are not available yet"),
-          el("p", {}, "The prepaid card experience is in development. Card account setup, "
-            + "funding and card issuance are not available in this wallet.")));
+      el("div", { class: "card card-pad", role: "note" },
+        el("h2", {}, "Cards are not available yet"),
+        el("p", {}, "The prepaid card experience is in development. Card account setup, "
+          + "funding and card issuance are not available in this wallet.")));
   }
   return features.has(ui.tab) ? integratedWorkspaceView(ui.tab) : null;
 }

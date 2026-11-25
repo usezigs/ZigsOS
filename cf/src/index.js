@@ -666,12 +666,6 @@ async function route(req, env, ctx) {
         if (planSwapConfigured(env)) e.setAttribute("data-plan-swaps", "1");
         if (env.NEAR_LIVE === "1") e.setAttribute("data-near-live", "1");
         if (env.PLANS_ENABLED === "1") e.setAttribute("data-wallet-plans", "1");
-        // The public app stays off even if the link-only pilot flag is set there.
-        // The existing preview password gate has already admitted this request.
-        if (url.origin === "https://staging.zigs.app" && env.CARDS_LASO_HANDOFF === "1"
-          && env.APP_PASSWORD && env.DEV_NO_AUTH !== "1") {
-          e.setAttribute("data-cards-laso-handoff", "us-pilot");
-        }
       } })
       .transform(page);
     const out = new Response(res.body, res);
