@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "node dev-preview.mjs",
     "dev:preview": "node dev-preview.mjs",
+    "test:w06": "node test/sol-execution-runtime.mjs --browser",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],

@@ -70,6 +70,7 @@ const failure = { InstructionError: [1, "InvalidArgument"] };
 let confirmation = null;
 let archived = null;
 let loseAck = true;
+let heldAcknowledgment;
 const rpc = async (req) => {
   const { method, params, id: rpcId } = await req.json();
   rpcMethods.push(method);
@@ -94,6 +95,7 @@ const rpc = async (req) => {
     case "sendTransaction":
       result = base58(Buffer.from(params[0], "base64").subarray(-64).toString("hex"));
       sends.push(result);
+      if (heldAcknowledgment) await heldAcknowledgment.promise;
       if (loseAck) return new Response(null, { status: 502 });
       break;
     case "getSignatureStatuses":
@@ -103,6 +105,8 @@ const rpc = async (req) => {
       break;
     case "getTransaction":
       assert.equal(params[1].commitment, "finalized");
+      assert.equal(params[1].maxSupportedTransactionVersion, 1);
+      assert.ok(sends.includes(params[0]), "archived reads use an original recorded signature");
       result = archived;
       break;
     default: throw new Error("Unexpected mock RPC method");
@@ -456,13 +460,38 @@ try {
   await mf.dispose();
   await start("1");
   second = await connect();
+  first = await connect();
   loseAck = false;
   const replacement = await candidate(3, 1);
-  const submitted = (await second.execution(replacement)).result;
-  assert.equal(submitted.entry.revision, 2);
-  assert.equal(submitted.entry.state, "submitted");
-  assert.equal(submitted.seen.status, "unknown");
+  heldAcknowledgment = Promise.withResolvers();
+  const inFlight = Promise.allSettled([first.execution(replacement)]);
+  await waitFor("the provider holds the replacement acknowledgment", () => sends.length === 2);
+  const dispatching = (await second.execution(await proof("read", 2))).result;
+  assert.equal(dispatching.entry.txId, replacement.txId);
+  assert.equal(dispatching.entry.revision, 2);
+  assert.equal(dispatching.entry.state, "dispatching");
+  assert.equal(dispatching.seen.status, "unknown");
   assert.deepEqual(sends, [original, replacement.txId]);
+
+  // Begin shutdown while the provider still holds the response to the recorded dispatch.
+  first.close(); first = null;
+  second.close(); second = null;
+  const stopping = mf.dispose();
+  heldAcknowledgment.resolve();
+  heldAcknowledgment = null;
+  await stopping;
+  await start("0");
+  second = await connect();
+  const stillPending = (await second.execution(await proof("read", 2))).result;
+  assert.equal(stillPending.entry.txId, replacement.txId);
+  assert.equal(stillPending.seen.status, "unknown");
+  assert.equal(stillPending.eligible, false);
+  assert.equal((await second.execution(await candidate(3, 2))).ok, false);
+  assert.deepEqual((await second.walletCommand({ ...lease, path: sessionPath })).result, { acquired: false });
+  assert.equal(sends.length, 2, "pausing an in-flight dispatch does not send again");
+  await inFlight;
+  console.log("sol-execution-runtime: in-flight pause preserved the recorded payment and held both send routes");
+
   confirmation = { slot: 12, confirmationStatus: "finalized", err: null };
   hostedCoordination = async (options) => {
     const reply = await second.walletCommand({ ...options, op: "acquire", path: coordinationPath });
@@ -481,18 +510,24 @@ try {
   assert.equal(ssOf(id).txId, replacement.txId);
   assert.equal(count("send"), before, "only the relay used the synthetic submit service");
 
-  second.close(); second = null;
-  await mf.dispose();
-  await start("0");
-  second = await connect();
   const held = await second.execution(await proof("read", 2));
   assert.equal(held.result.entry.txId, replacement.txId);
   assert.equal(held.result.seen.status, "finalized");
   assert.equal(held.result.eligible, false, "rollback preserves read-only reconciliation");
-  const section = await second.execution(await candidate(3, 2));
-  assert.equal(section.ok, false, "inactive release sends nothing");
   assert.equal(sends.length, 2);
   if (process.argv.includes("--browser")) await verifyBrowserRecovery(replacement.txId);
+
+  second.close(); second = null;
+  await mf.dispose();
+  const { 1: removed, ...remainingSeats } = enrollment.seats;
+  await start("0", { ...enrollment, seats: remainingSeats });
+  second = await connect();
+  assert.equal((await second.execution(await proof("read", 1))).ok, false, "a removed seat cannot recover the receipt");
+  const retained = (await second.execution(await proof("read", 2))).result;
+  assert.equal(retained.entry.txId, replacement.txId);
+  assert.equal(retained.seen.status, "finalized");
+  console.log("sol-execution-runtime: seat revocation retained recovery for the enrolled device");
+
   second.close(); second = null;
   await mf.dispose();
   await start("0", null);
@@ -502,6 +537,7 @@ try {
   assert.equal((await second.execution(await proof("read", 2))).ok, false);
   console.log("sol-execution-runtime: passed hosted authorization, concurrency, restart, status, replacement and rollback");
 } finally {
+  heldAcknowledgment?.resolve();
   first?.close();
   second?.close();
   await mf?.dispose();
