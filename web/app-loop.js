@@ -16,6 +16,7 @@ import { el } from "./app-dom.js";
 import { preserveContextLessons, syncContextLessons } from "./app-context-education.js";
 import { presentMotion } from "./app-motion.js";
 import { presentWalletMarble } from "./wallet-marble.js";
+import { presentWalletReveal } from "./app-wallet-art.js";
 import { presentWalletOpening } from "./app-wallet-opening.js";
 import { announceApprovalProgress } from "./approval-visualization.js";
 import { markRead, syncRooms, unreadIn } from "./app-messages.js";
@@ -597,6 +598,7 @@ export function draw() {
   presentMotion({ view, layer: top[1], identity: { wallet: state.gid, panel: ui.tab,
     session: state.sid, chat: state.cid, contact: state.contact,
     surface: view.id || view.className } });
+  presentWalletReveal(document);
   presentPortfolio(document);
   showWalletOpening();
   restoreBalancePrivacyPageScroll(top[1]);

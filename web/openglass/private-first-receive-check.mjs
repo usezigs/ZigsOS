@@ -53,11 +53,64 @@ async function openFirst() {
   await settleOverview(page);
 }
 
+// Ordinary confidential Receive must not expose stale or cross-network destinations.
+async function checkNormalReceiveSafety(width, height, theme) {
+  await seed(width, height, theme);
+  await page.evaluate(async () => {
+    const { state, ui } = await import("/app-state.js");
+    state.wallet.network = "mainnet";
+    globalThis.refuseCopy = false;
+    ui.receive = true;
+    (await import("/app-loop.js")).draw();
+  });
+  await normal.waitFor();
+  await settleOverview(page);
+  const zec = normal.locator('[data-receive-address="zec"]');
+  const sol = normal.locator('[data-receive-address="sol"]');
+  assert.equal(await zec.innerText(), "u1" + "q".repeat(180));
+  assert.equal(await sol.innerText(), privateAddress);
+  await normal.getByRole("button", { name: "Copy ZEC address", exact: true }).press("Enter");
+  assert.equal(await page.evaluate(() => globalThis.copied), "u1" + "q".repeat(180));
+  await normal.getByRole("button", { name: "Copy SOL address", exact: true }).press("Enter");
+  assert.equal(await page.evaluate(() => globalThis.copied), privateAddress);
+  await normal.getByRole("button", { name: "Show SOL QR code", exact: true }).press("Enter");
+  assert.equal(await normal.getByRole("button", { name: "Hide SOL QR code", exact: true }).getAttribute("aria-expanded"), "true");
+  for (const [condition, forbidden] of [["wrong-zcash-network", "zec"], ["wrong-zcash-prefix", "zec"],
+    ["wrong-solana-cluster", "sol"], ["network-moved", "both"], ["wallet-moved", "both"],
+    ["unreadable", "both"]]) {
+    await page.evaluate(async ({ condition, privateAddress }) => {
+      const { state } = await import("/app-state.js");
+      const { sol } = await import("/app-sol.js");
+      state.g.unreadable = condition === "unreadable";
+      state.g.networkMoved = condition === "network-moved";
+      state.g.movedTo = condition === "wallet-moved" ? "cd".repeat(10) : null;
+      state.wallet.network = condition === "wrong-zcash-network" ? "testnet" : "mainnet";
+      state.wallet.address = condition === "wrong-zcash-prefix" ? "utest1" + "q".repeat(180) : "u1" + "q".repeat(180);
+      sol.receiveInfo = () => condition === "wrong-solana-cluster"
+        ? { address: privateAddress, network: "Solana Devnet", cluster: "devnet" }
+        : { address: privateAddress, network: "Solana Mainnet", cluster: "mainnet" };
+      (await import("/app-loop.js")).draw();
+    }, { condition, privateAddress });
+    await settleOverview(page);
+    if (forbidden !== "sol") {
+      assert.equal(await zec.count(), 0, condition + ": no Zcash destination");
+      assert.equal(await normal.getByRole("button", { name: "Copy ZEC address", exact: true }).count(), 0);
+      assert.equal(await normal.locator("#receive-code-zec svg").count(), 0);
+    }
+    if (forbidden !== "zec") {
+      assert.equal(await sol.count(), 0, condition + ": no confidential SOL destination");
+      assert.equal(await normal.getByRole("button", { name: "Copy SOL address", exact: true }).count(), 0);
+      assert.equal(await normal.locator("#receive-code-sol svg").count(), 0);
+    }
+  }
+}
+
 const capture = (name) => page.screenshot({ path: resolve(output, name), animations: "disabled",
   mask: [page.locator(".qr,.safety,.secret-link,.receive-address-preview,.receive-full-address,.receive-manual-copy textarea")] });
 
 try {
   for (const [width, height, theme] of [[1440, 900, "dark"], [390, 844, "light"], [320, 570, "light"]]) {
+    await checkNormalReceiveSafety(width, height, theme);
     await seed(width, height, theme);
     await openFirst();
     const sol = first.locator('[aria-labelledby="receive-sol-title"]');
@@ -211,7 +264,8 @@ try {
       ui.receive = true;
       (await import("/app-loop.js")).draw();
     });
-    await normal.getByRole("heading", { name: "Confidential SOL address", exact: true }).waitFor();
+    await normal.getByRole("heading", { name: "Public SOL and USDC", exact: true }).waitFor();
+    assert.equal(await normal.getByRole("heading", { name: "Confidential SOL address", exact: true }).count(), 0);
     assert.equal(await normal.getByRole("heading", { name: "Choose an asset", exact: true }).count(), 0);
     assert.equal(await normal.locator('[data-receive-address="sol"]').count(), 0);
   }

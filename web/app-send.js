@@ -157,11 +157,13 @@ const publicReceiveOn = () => !globalThis.zigsPrivateSession && !globalThis.zigs
 
 function shieldedReceiveDestination(asset, first = false) {
   const moved = !!state.g?.movedTo;
-  const available = !moved && (!first || firstReceiveScopeValid());
+  // Confidential receipt must stay scoped to the verified wallet and network.
+  const verified = first || !publicReceiveOn();
+  const available = !moved && (!verified || firstReceiveScopeValid());
   if (asset === "zec") {
     const network = netName(state.g), destination = curNet();
     const address = state.wallet?.address;
-    const matches = !first || (!state.wallet?.network || state.wallet.network === network)
+    const matches = !verified || (!state.wallet?.network || state.wallet.network === network)
       && typeof address === "string" && address.startsWith(destination.prefix);
     return { network: "Zcash " + destination.label,
       address: available && matches && !addrHidden() ? address : null };
@@ -170,7 +172,7 @@ function shieldedReceiveDestination(asset, first = false) {
   const mainnet = netName(state.g) === "mainnet";
   const expectedCluster = mainnet ? "mainnet" : "devnet";
   const expectedNetwork = mainnet ? "Solana Mainnet" : "Solana Devnet";
-  const matches = !first || info?.network === expectedNetwork && (!info.cluster || info.cluster === expectedCluster);
+  const matches = !verified || info?.network === expectedNetwork && (!info.cluster || info.cluster === expectedCluster);
   return { network: (first ? expectedNetwork : info?.network) || "Solana",
     address: available && matches ? info?.address : null };
 }
@@ -353,7 +355,13 @@ function receiveAssetHeading(asset, label, network, titleKey = null, cue = null)
 function receiveAsset(asset, label, { network, address }, unavailable, first = null) {
   const shown = !!address && ui.receiveQr === asset;
   const toggleKey = "receive-qr-" + asset, scope = receiveScope();
+  const guarded = !!first || !publicReceiveOn();
   const toggle = () => {
+    if (guarded) {
+      const current = shieldedReceiveDestination(asset, !!first);
+      if (lockedVault || !ui.receive || receiveScope() !== scope || (!first && publicReceiveOn())
+        || current.address !== address || current.network !== network) return;
+    }
     ui.receiveQr = shown ? null : asset;
     receiveQrTarget = { scope, asset };
     focusAfter(toggleKey, true); render();
@@ -389,10 +397,12 @@ export function focusReceiveCopy(layer, asset) {
 
 function receiveCopyControls(asset, network, address, first) {
   const gid = state.gid, generation = receiveGeneration;
+  const guarded = !!first || !publicReceiveOn();
   const key = ["receive-copy", asset, gid, generation, network, address].join(":");
   const ticker = asset.toUpperCase();
   const active = () => {
-    if (lockedVault || !ui.receive || state.gid !== gid || receiveGeneration !== generation) return false;
+    if (lockedVault || !ui.receive || state.gid !== gid || receiveGeneration !== generation
+      || (guarded && !first && publicReceiveOn())) return false;
     const destination = shieldedReceiveDestination(asset, !!first);
     return destination.address === address && destination.network === network;
   };
@@ -405,7 +415,7 @@ function receiveCopyControls(asset, network, address, first) {
     current.open = true;
     field.focus();
     field.select();
-  }, icon, first ? button => button.isConnected && active() ? active : null : null);
+  }, icon, guarded ? button => button.isConnected && active() ? active : null : null);
   const label = "Full " + ticker + " address";
   const manual = el("details", { class: "receive-manual-copy", "data-receive-copy": asset,
     "data-disclosure-key": key },

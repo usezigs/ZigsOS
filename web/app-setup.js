@@ -13,7 +13,7 @@ import {
   act, avatar, copyBtn, el, guard, nameField, netBadge, qrBox,
   seatLabel, secretQr,
 } from "./app-dom.js";
-import { addrHidden, netName } from "./app-chain.js";
+import { netName } from "./app-chain.js";
 import {
   abortedText, confirmedBy, confirmSeats, confirmSeatsOf, groupVersion, holdsAllSeats,
   rejectedSeats, remoteAborts, safetyNo, SAVE_FAILED, saveFailed, stopSetup, takeSeat,
@@ -21,7 +21,7 @@ import {
 } from "./app-dkg.js";
 import { focusAfter, once, react, render } from "./app-loop.js";
 import { activityLog } from "./app-wallet.js";
-import { firstReceiveDestination, openFirstReceive } from "./app-send.js";
+import { firstReceiveDestination } from "./app-send.js";
 import { deviceProtection, offOf } from "./app-shell.js";
 import { acceptPrivate, newWallet, plainOn, privateDisclosure, privatePlanned, SOL_DISCLOSURE, sol,
   solError, solLoad, solLoading, solOn, solPlanned, solServed, solSetup,
@@ -223,10 +223,9 @@ export function guidedSetupView(notices = []) {
       : f.complete ? "Your wallet is ready."
         : f.index === 1 && rosterKnown ? f.seated + " of " + f.n + " devices joined."
           : f.index === 3 ? "The devices are preparing your wallet." : "";
-  // Keep the dedicated reveal for established setup modes; standard v3 setup
-  // continues to its completion screen without requiring another step.
-  const separateReveal = mainnetSetup() || !!globalThis.zigsFileSetup || groupVersion() < 3;
-  const reveal = separateReveal && f.complete && f.review === null && !noSlot
+  // Present the verified wallet identity in every setup mode, without replacing
+  // an outstanding local safety comparison or a blocked setup state.
+  const reveal = f.complete && f.review === null && !noSlot && !localCheckNeeded && !f.blocked
     ? walletReveal(state.g, () => { focusAfter("setup-completion-title", true); render(); }) : null;
   const exit = () => {
     try { pauseGuided(); } catch (e) { showBanner("bad", e.message); }
@@ -577,7 +576,7 @@ function compactBackupRow(b, check = false) {
 }
 
 function finishSetupPresentation(zcashOnly = false) {
-  completeGuided(state.gid, { zcashOnly, firstDeposit: !globalThis.zigsFileSetup && !plainOn() });
+  completeGuided(state.gid, { zcashOnly });
   ui.tab = "overview";
 }
 
@@ -642,50 +641,15 @@ function checkedZcashDestination(f) {
   return destination.address ? { ...destination, gid: state.gid } : null;
 }
 
-function setupReceiveAddress(destination) {
-  const { address, network, gid } = destination;
-  const current = () => {
-    const fresh = checkedZcashDestination(guidedState());
-    return fresh?.gid === gid && fresh.address === address && fresh.network === network;
-  };
-  const value = el("code", { class: "setup-destination-value", tabindex: "0" }, address);
-  const selectAddress = () => {
-    if (!current() || !value.isConnected) return;
-    const range = document.createRange();
-    range.selectNodeContents(value);
-    const selection = document.getSelection();
-    selection?.removeAllRanges();
-    selection?.addRange(range);
-    value.focus();
-  };
-  return el("div", { class: "setup-destination" },
-    el("div", { class: "setup-destination-heading" },
-      el("div", {}, el("h3", {}, "Shielded Zcash address"), el("p", { class: "small muted" }, network)),
-      copyBtn(address, "Copy ZEC address", "btn sm", selectAddress, icon,
-        (button) => button.isConnected && current() ? () => current() : null)),
-    value);
-}
-
-/** These actions use the existing Receive, Overview and Security destinations. */
+/** These actions use the existing Overview and Security destinations. */
 function setupNextSteps(f) {
   if (mainnetSetup() || globalThis.zigsFileSetup) return null;
-  const destination = checkedZcashDestination(f);
-  const solDestination = firstReceiveDestination("sol");
-  const privateSol = f.protocolReady && f.localSeats.length && deviceRosterKnown() && !addrHidden()
-    && solDestination.address ? solDestination : null;
-  const receiving = !!(privateSol || destination), gid = state.gid;
-  const open = (section) => guideAct(() => {
-    if (state.gid !== gid) return;
-    const fresh = guidedState();
-    if (!fresh.protocolReady || section === "receive" && !(checkedZcashDestination(fresh)
-      || privateSol && privateSol.address === firstReceiveDestination("sol").address && state.gid === gid
-        && !state.g.movedTo && !state.g.networkMoved && !addrHidden()
-        && fresh.localSeats.length && deviceRosterKnown())) return;
+  const gid = state.gid;
+  const openSecurity = guideAct(() => {
+    if (state.gid !== gid || !guidedState().protocolReady) return;
     finishSetupPresentation();
-    if (section === "receive") {
-      if (plainOn()) { ui.receiveQr = null; ui.receive = true; }
-      else openFirstReceive();
-    } else { ui.tab = section; focusAfter("panel-" + section, true); }
+    ui.tab = "recovery";
+    focusAfter("panel-recovery", true);
   });
   const rule = state.g.t === f.n ? "Every device must approve each payment. Losing access to one blocks payments until access is restored."
     : "Any " + state.g.t + " of " + f.n + " devices can approve. Payments can continue with that many available.";
@@ -697,26 +661,10 @@ function setupNextSteps(f) {
         "This browser holds enough signing shares to approve payments by itself.") : null,
       el("p", { class: "small muted setup-replacement-note" },
         "Changing signing devices later creates a replacement wallet. Moving Zcash needs approvals from the wallet that holds it. SOL and USDC require separate review.")),
-    el("section", { class: "setup-funding-handoff", "aria-labelledby": "setup-funding-title" },
-      el("h3", { id: "setup-funding-title" }, "First deposit"),
-      privateSol ? el("div", { class: "setup-destination" },
-        el("div", { class: "setup-receive-assets", id: "setup-receive-network" },
-          el("h3", {}, "Private SOL · " + privateSol.network),
-          destination ? el("h3", {}, "Shielded ZEC · " + destination.network) : null),
-        el("p", { class: "small muted" }, destination
-          ? "Choose either asset for your first deposit."
-          : "Choose where you’re sending from to get the right receiving instructions."))
-        : destination ? setupReceiveAddress(destination)
-        : el("p", { class: "small muted", id: "setup-receive-unavailable" }, state.g.movedTo
-          ? "This wallet has been replaced. Use the replacement wallet’s checked Zcash address."
-          : "Receiving is available after this device verifies the wallet’s current address."),
-      el("div", { class: "row-actions" },
-        el("button", { class: "btn primary", type: "button", disabled: !receiving,
-          "aria-describedby": !receiving ? "setup-receive-unavailable" : privateSol ? "setup-receive-network" : null,
-          "data-key": "setup-add-assets", onclick: open("receive") }, icon("receive"), "Receive"),
-        el("button", { class: "btn", type: "button", disabled: !f.protocolReady,
-          "data-key": "setup-security", onclick: open("recovery") }, icon("security"), "Security & access"),
-        overviewAfterSetup(f, receiving))));
+    el("div", { class: "row-actions" },
+      overviewAfterSetup(f),
+      el("button", { class: "btn", type: "button", disabled: !f.protocolReady,
+        "data-key": "setup-security", onclick: openSecurity }, icon("security"), "Security & access")));
 }
 
 function reportIssueCard(f) {

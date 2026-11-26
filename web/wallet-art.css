@@ -35,7 +35,51 @@
 .wallet-reveal>.label { color:var(--muted); }
 .wallet-reveal-scene { position:relative; display:grid; place-items:center;
   width:min(480px,100%); height:180px; min-width:0; isolation:isolate; }
-.wallet-reveal-scene>.wallet-leather-mark { width:min(100%,208px); }
+.wallet-reveal-wallet { position:relative; z-index:1; display:grid; place-items:center;
+  width:min(100%,208px); aspect-ratio:1; }
+.wallet-reveal-wallet>.wallet-leather-mark { width:100%; }
+/* This is an artwork preview, not a wallet operation; the controls remain usable throughout. */
+.wallet-reveal-code {
+  display:none; position:absolute; z-index:2; width:min(100%,270px); min-width:0;
+  padding:12px 16px; border:1px solid var(--line-2); border-radius:12px; text-align:start;
+  background:linear-gradient(140deg,var(--raised),var(--panel));
+  box-shadow:inset 0 1px 0 var(--glass-rim),0 10px 24px -16px var(--ink);
+  color:var(--text); pointer-events:none;
+}
+.wallet-reveal-code-title {
+  display:block; margin-block-end:8px; padding-block-end:6px; border-bottom:1px solid var(--line);
+  color:var(--muted); font:500 .75rem/1.4 var(--sans);
+}
+.wallet-reveal-code code { display:block; overflow:hidden; font:500 .75rem/1.7 var(--mono); }
+.wallet-code-line { display:block; width:max-content; max-width:100%; white-space:nowrap; }
+.wallet-code-line:nth-child(2) { --wallet-code-start:850ms; }
+.wallet-code-line:nth-child(3) { --wallet-code-start:1540ms; }
+.wallet-code-line:nth-child(4) { --wallet-code-start:2230ms; }
+.wallet-reveal-playing .wallet-reveal-code {
+  display:block; animation:wallet-code-arrive var(--wallet-reveal-duration) var(--ease) both;
+  animation-delay:var(--wallet-reveal-offset,0ms);
+}
+.wallet-reveal-playing .wallet-code-line {
+  animation:wallet-code-type 690ms steps(22,end) both;
+  animation-delay:calc(var(--wallet-reveal-offset,0ms) + var(--wallet-code-start,160ms));
+}
+.wallet-reveal-playing .wallet-reveal-wallet {
+  animation:wallet-leather-form var(--wallet-reveal-duration) var(--ease) both;
+  animation-delay:var(--wallet-reveal-offset,0ms);
+}
+@keyframes wallet-code-type {
+  from { clip-path:inset(0 100% 0 0); }
+  to { clip-path:inset(0); }
+}
+@keyframes wallet-code-arrive {
+  0% { opacity:0; transform:translateY(-7px) scale(.97); }
+  7%, 49% { opacity:1; transform:none; }
+  66%, 100% { opacity:0; transform:translateY(10px) scale(.28); visibility:hidden; }
+}
+@keyframes wallet-leather-form {
+  0%, 52% { opacity:0; transform:translateY(13px) rotate(-9deg) scale(.51); }
+  76%, 100% { opacity:1; transform:none; }
+}
 .wallet-reveal-copy { display:grid; gap:8px; min-width:0; }
 .wallet-reveal h2 { font:600 clamp(26px,3.5vw,36px)/1.1 var(--sans); letter-spacing:-.045em; }
 .wallet-reveal-name { font-size:18px; overflow-wrap:anywhere; }
@@ -54,7 +98,7 @@
   .wallet-topbar .wallet-name-block { min-width:0; }
   .wallet-reveal { padding:20px 16px; gap:10px; }
   .wallet-reveal-scene { height:190px; }
-  .wallet-reveal-scene>.wallet-leather-mark { width:min(100%,184px); }
+  .wallet-reveal-wallet { width:min(100%,184px); }
   .overview-wallet-summary { gap:12px; align-items:start; }
   .overview-wallet-summary>.wallet-art { width:48px; height:48px; }
   .wallet-reveal-name { font-size:16px; }
@@ -72,4 +116,8 @@
 }
 @media(forced-colors:active) {
   .wallet-reveal { background:Canvas; border-color:CanvasText; box-shadow:none; }
+}
+@media(prefers-reduced-motion:reduce),(forced-colors:active),(update:slow) {
+  .wallet-reveal-playing .wallet-reveal-code { display:none; }
+  .wallet-reveal-playing .wallet-reveal-wallet { animation:none; }
 }

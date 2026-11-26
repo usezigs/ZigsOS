@@ -143,9 +143,18 @@ async function reveal() {
   const surface = page.locator('.wallet-reveal');
   const art = surface.locator('.wallet-leather-mark');
   const action = surface.getByRole('button', { name: 'Continue to backup options', exact: true });
+  const scene = surface.locator('.wallet-reveal-scene');
+  const code = scene.locator('.wallet-reveal-code');
   check(await action.isEnabled(), 'the backup action is immediately available');
+  await code.waitFor({ state: 'visible' });
+  check(await code.getAttribute('aria-hidden') === 'true', 'illustrative code is excluded from assistive technology');
+  check(await code.locator('.wallet-code-line').count() === 4, 'the reveal displays four illustrative code lines');
+  check(await code.evaluate(async node => {
+    const { state } = await import('/app-state.js');
+    return !node.textContent.includes(state.wallet.address) && !node.textContent.includes('synthetic');
+  }), 'the code scene contains no wallet address or synthetic secret');
   check(await art.getAttribute('aria-hidden') === 'true', 'wallet identity artwork is decorative');
-  await art.locator('canvas').waitFor();
+  await art.locator('canvas').waitFor({ state: 'attached' });
   check(await art.locator('canvas').evaluate(canvas =>
     canvas.getContext('2d').getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data[3] > 0),
     'the reveal paints the leather wallet');
@@ -156,9 +165,12 @@ async function reveal() {
   await action.focus();
   await page.evaluate(async () => (await import('/app-loop.js')).draw());
   check(await action.evaluate(node => document.activeElement === node), 'ordinary redraws retain keyboard focus on Continue');
+  check(await surface.evaluate(node => node.classList.contains('wallet-reveal-playing')),
+    'ordinary redraws preserve the in-progress presentation');
   check(await action.evaluate(node => node.getBoundingClientRect().bottom <= innerHeight),
     'the backup action fits on the initial desktop screen');
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  check(await code.isHidden() && await art.isVisible(), 'reduced motion settles immediately on the wallet without showing code');
   check(await art.evaluate(node => node.getAnimations({ subtree: true }).length === 0),
     'the leather wallet remains visible as a still with reduced motion');
   const rarity = surface.locator('.wallet-identity-rarity');
@@ -175,6 +187,31 @@ async function reveal() {
   await action.press('Enter');
   await page.getByRole('heading', { name: 'Backup options opened', exact: true }).waitFor();
   check(await surface.count() === 0, 'the keyboard action leaves the identity reveal for backup options');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.evaluate(async () => {
+    const { state } = await import('/app-state.js');
+    const { setSecrets } = await import('/app-keystore.js');
+    const { el } = await import('/app-dom.js');
+    const { draw } = await import('/app-loop.js');
+    const { walletReveal } = await import('/app-wallet-art.js');
+    const { FLOW_FIXTURES } = await import('/dev/metal-orbs/flow-fixtures.js');
+    const wallet = { ...FLOW_FIXTURES.everyday.zcash, birthday: 4500000 };
+    const g = { id: 'ef'.repeat(10), name: 'Everyday wallet', n: 2, t: 2, version: 1, network: 'testnet' };
+    Object.assign(state, { g, gid: g.id, groups: [g], wallet, seats: { 1: { uid: 'synthetic', name: 'Device 1' } } });
+    setSecrets({ [g.id + ':1']: { uid: 'synthetic', keyPackage: 'synthetic', checkedWallet: JSON.stringify(wallet) } });
+    globalThis.__messagingView = () => el('div', { class: 'page guided-setup wallet-reveal-page' }, walletReveal(g, () => {}));
+    draw();
+  });
+  await page.locator('.wallet-reveal-code').waitFor({ state: 'visible' });
+  await page.waitForTimeout(1500);
+  check(await page.locator('.wallet-reveal-code').evaluate(node => Number(getComputedStyle(node).opacity) > 0.9),
+    'the code scene is fully visible before the wallet reveal');
+  await capture('wallet-reveal-code');
+  await page.waitForTimeout(4800);
+  check(await page.locator('.wallet-reveal-code').isHidden()
+    && await page.locator('.wallet-reveal-wallet .wallet-leather-still').isVisible(),
+  'the code scene finishes on the zebra wallet when motion is enabled');
+  await capture('wallet-reveal-settled');
   await page.emulateMedia({ reducedMotion: 'reduce' });
 }
 async function swap() {

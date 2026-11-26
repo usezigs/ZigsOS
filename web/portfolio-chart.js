@@ -12,10 +12,6 @@ import { bindPortfolioInteraction } from "./portfolio-interaction.js";
 /** @typedef {import('./portfolio-types').PortfolioRange} Range */
 const HEIGHT = 96;
 
-function isFirstDeposit(props, content, hasHistory, verifiedZero) {
-  return verifiedZero && !hasHistory && !props.failed && !content.loading;
-}
-
 class PortfolioChart {
   /** @param {Props} props */
   constructor(props) {
@@ -193,7 +189,7 @@ class PortfolioChart {
     const hasHistory = props.observations.length >= 2;
     const verifiedZero = !props.current.missing.length && props.current.value === 0;
     this.paintHistory(count);
-    this.paintFunding(count, content, hasHistory, verifiedZero);
+    this.paintFunding(content, hasHistory);
     this.paintInteraction(count, hasHistory);
     this.paintEmpty(count, content);
     this.paintNotes(content, verifiedZero);
@@ -213,18 +209,13 @@ class PortfolioChart {
         + ". Gaps indicate periods without comparable data."
       : "Recorded balances only. Gaps indicate periods without comparable data.";
   }
-  paintFunding(count, content, hasHistory, verifiedZero) {
+  paintFunding(content, hasHistory) {
     const { dom, props } = this;
     dom.root.dataset.loading = String(content.loading);
     dom.root.dataset.failed = String(props.failed);
-    const firstDeposit = isFirstDeposit(props, content, hasHistory, verifiedZero);
-    dom.root.dataset.funding = firstDeposit ? "first-deposit" : "";
     const awaitingBlock = props.pendingZec && !hasHistory;
-    dom.fundingNote.hidden = !firstDeposit && !awaitingBlock;
-    dom.fundingNote.textContent = awaitingBlock ?
-      "An incoming Zcash payment is waiting for a block."
-      : count ? "First balance recorded. History builds as balances update."
-        : "History starts once this browser records a complete balance.";
+    dom.fundingNote.hidden = !awaitingBlock;
+    dom.fundingNote.textContent = awaitingBlock ? "An incoming Zcash payment is waiting for a block." : "";
   }
   paintInteraction(count, hasHistory) {
     const { dom, props } = this;

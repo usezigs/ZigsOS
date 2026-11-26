@@ -36,7 +36,7 @@ import { messagingWorkspace } from "./app-messaging-workspace.js";
 import { openBackup, openBackupCheck, restore, restoreProgressNote, staleRestoreNote } from "./app-backups.js";
 import { browserSettings, loadingView, protectThisDevice } from "./app-shell.js";
 import { focusAfter, react, render } from "./app-loop.js";
-import { firstReceiveDestination, openFirstReceive, openSendPage, sendPracticeOffer, sendWorkspace } from "./app-send.js";
+import { openSendPage, sendPracticeOffer, sendWorkspace } from "./app-send.js";
 import { deviceRosterKnown, deviceRosterReadNotice, guidedSetupView, setupView, solSetupCard, solUnfinished } from "./app-setup.js";
 import { generalSettings, settingsDisclosure, settingsGroup, settingsLabel, settingsRow } from "./app-settings-ui.js";
 import { labsSettings, networkPrivacySettings } from "./app-network-privacy.js";
@@ -44,7 +44,7 @@ import { helpView } from "./app-help.js";
 import {
   sol, solActivity, solBackup, solBalance, solError, solFile, solLoad, solLoading, solMode,
   solActivityWaits, solActivityFailed, solLoadingCount, solOlderCount, solOn, solPending, solPendingRows,
-  solSetup, solDepositObservation, syncPrivateReceiveBalance,
+  solSetup,
   solNotAdded, solObserveOverview, solPartError, solPartSetup, solSync, solTab, solTabOn, solUsdcUnits,
   plainAdded, plainLoading, plainNotAdded, plainOn, plainProposalRead, plainRead, plainSetup, plainShown, plainSol,
   plainTab, solDetails,
@@ -56,7 +56,7 @@ import {
 import { icon, sculptedIcon } from "./app-icons.js";
 import { heliusSwapCredit } from "./app-swap-branding.js";
 import { localDevicesWarning } from "./app-local-devices.js";
-import { beginGuided, dismissFirstDeposit, guidedEnabled, guidedRecord, guidedState, resumeGuided } from "./app-guided-setup.js";
+import { beginGuided, guidedEnabled, guidedState, resumeGuided } from "./app-guided-setup.js";
 import { descriptionOf, setWalletDescription } from "./wallet-description.js";
 import { securityExplanation } from "./app-tutorial.js";
 import {
@@ -70,8 +70,6 @@ import { walletSwitcher } from "./app-wallet-switcher.js";
 import { walletHeadingMarble } from "./app-wallet-marble.js";
 import { portfolioOverview } from "./app-portfolio.js";
 import { formatUsdcUnits } from "./shielded-assets.js";
-import { firstDepositState } from "./first-deposit-model.js";
-import { formatAtomic } from "./business-operations-model.js";
 import { balancePrivacyTrigger } from "./app-balance-privacy.js";
 
 export function groupView({ showHeader = true } = {}) {
@@ -312,11 +310,10 @@ function groupHead(g, ready, why, persistent = false) {
     focusAfter("wallet-entry-title", true);
     openGroup(gid);
   };
-  const firstDeposit = overview && !!firstDepositRecord();
   const solana = overview && solWallet() && solPartSetup()?.status === "ready"
     && (!globalThis.zigsPrivateSession || globalThis.zigsPrivateSession.solana) ? solNetwork() : null;
   const network = netOf(g).label;
-  const networkLabel = !solana ? (firstDeposit ? network + " wallet" : "Zcash " + network)
+  const networkLabel = !solana ? "Zcash " + network
     : network === "Mainnet" && solana === SOLANA_MAINNET ? "Zcash & Solana Mainnet"
     : "Zcash " + network + " · " + solana;
   return el("header", { class: "page-head wallet-topbar"
@@ -369,7 +366,7 @@ function overviewTab() {
       el("summary", {}, solSetup()?.status === "stopped" ? "Solana setup stopped" : "Finish Solana setup"),
       solSetupCard()) : null,
     el("div", { class: "overview-layout premium-overview-grid", "data-overview-priority": reviews ? "approvals" : null },
-      firstDepositOverview(c) ?? balanceOverview(c),
+      balanceOverview(c),
       reviews ? approvals : null,
       overviewAssets(c),
       el("aside", { class: "overview-rail", "aria-label": "Wallet configuration and activity" },
@@ -434,188 +431,6 @@ function dashboardConfiguration() {
         ] : el("span", { class: "dashboard-configuration-empty" }, "None in this browser")))));
 }
 
-function firstDepositRecord() {
-  if (plainOn() || state.g.movedTo || state.g.networkMoved || mainnetSetup()
-    || globalThis.zigsPrivateSession?.payments === false || globalThis.zigsFileSetup
-    || !myVerified() || addrHidden() || !deviceRosterKnown()) return null;
-  const record = guidedRecord();
-  return record?.completed && record.firstDeposit ? record : null;
-}
-
-function firstDepositOverview(c) {
-  const record = firstDepositRecord();
-  if (!record) return null;
-  const { gid, g } = state;
-  const f = guidedState(), balance = zecBal(c), zecStatus = zecBalanceStatus(c);
-  const mempool = mempoolNow(c);
-  const zec = { available: balance?.spendable || 0, pending: c?.bal?.pending || 0,
-    mempool: mempool.reduce((total, receipt) => total + receipt.value, 0), stale: !!zecStatus };
-  const solDestination = firstReceiveDestination("sol");
-  const privateAddress = solDestination.address ? solDestination : null;
-  const zecDestination = firstReceiveDestination("zec");
-  const sol = solDepositObservation();
-  const showSol = f.solWanted || !!privateAddress || !!sol;
-  const status = firstDepositState({ sol: privateAddress ? sol : null, zec, checking: c?.syncing || sol?.busy });
-  const local = f.backups.filter((b) => b.local);
-  const files = local.filter((b) => b.zecChecked && (!b.solRequired || b.solChecked)).length;
-  const saved = local.some((b) => b.zecSaved || b.solSaved);
-  const ready = !!privateAddress || !!zecDestination.address;
-  const canRefreshSol = !!privateAddress && sol?.refreshable;
-  const canRefreshZec = !!c;
-  const stillHere = () => state.gid === gid && !lockedVault && ui.tab === "overview";
-  const receive = () => { if (stillHere()) openFirstReceive(); };
-  const refresh = act(async () => {
-    if (!stillHere()) return;
-    const reads = [];
-    if (canRefreshSol && !sol?.busy) reads.push(syncPrivateReceiveBalance(gid));
-    if (canRefreshZec && !c.syncing) reads.push(runSync(c));
-    await Promise.all(reads);
-  });
-  const finish = () => {
-    if (!stillHere()) return;
-    try { dismissFirstDeposit(gid); }
-    catch (error) { showError(error); }
-    focusAfter("overview-receive", true); render();
-  };
-  const assets = {
-    sol: { id: "sol", label: "Private SOL", network: privateAddress?.network || solNetwork(), amount: sol?.balance },
-    zec: { id: "zec", label: "Shielded ZEC", network: zecDestination.network, amount: fmtZec(zec.available) },
-  };
-  const observed = status.phase === "balance"
-    ? status.balanceAssets.map(id => assets[id]).filter(asset => asset.amount) : [];
-  const chooseAsset = status.phase === "start" && privateAddress && zecDestination.address;
-  const primaryAsset = observed[0] ?? (status.phase === "incoming"
-    ? status.waitingForSol ? assets.sol : assets.zec
-    : status.phase === "action" || privateAddress ? assets.sol : assets.zec);
-  const heading = status.phase === "incoming" ? "Deposit in progress"
-    : observed.length === 1 ? observed[0].amount + (observed[0].id === "zec" ? " available" : " in your wallet")
-      : status.phase === "balance" ? "Funds in your wallet"
-        : status.phase === "action" ? "Check your deposit"
-          : status.phase === "checking" ? "Check your latest balance" : "Add money to your wallet";
-  const description = status.phase === "incoming"
-    ? "Track the deposit’s progress and see the latest wallet balances."
-    : status.phase === "balance" ? "Wallet balances from the last sync."
-      : status.phase === "action" ? "The last Add SOL attempt failed on Solana. Review Activity before trying again."
-        : status.phase === "checking" ? "Refresh to see the latest wallet balance."
-        : chooseAsset ? "Choose an asset to see how to make your first deposit."
-          : privateAddress ? "Choose where your SOL is today to get the right receiving instructions."
-          : !ready ? "Receiving opens after this browser checks a wallet address."
-            : showSol ? "Receive shielded Zcash now. Private SOL needs its own verified address."
-              : "Share your verified shielded Zcash receiving address to get started.";
-  const announcement = status.phase === "start" ? "" : status.phase !== "incoming" ? heading
-    : status.waitingForSol ? "Add SOL. " + status.solAttempt + "."
-      : zec.mempool > 0 ? "Zcash deposit seen before a block." : "Pending Zcash balance. Waiting for confirmations.";
-  return el("section", { class: "overview-hero first-deposit-home", "data-first-deposit-state": status.phase,
-    "data-onboarding-status": announcement,
-    "aria-labelledby": "first-deposit-title" },
-    el("div", { class: "first-deposit-intro" },
-      el("div", { class: "first-deposit-summary" },
-        el("h2", { id: "first-deposit-title" }, heading),
-        observed.length > 1 ? el("ul", { class: "first-deposit-confirmed", id: "first-deposit-action-context", "data-first-deposit-observed": "" },
-          observed.map(asset => el("li", {}, firstDepositContext(asset, netName(g) === "testnet"),
-            el("strong", {}, asset.amount))))
-          : chooseAsset ? el("div", { class: "first-deposit-receive-context", id: "first-deposit-action-context" },
-            firstDepositContext(assets.sol, netName(g) === "testnet"),
-            firstDepositContext(assets.zec, netName(g) === "testnet"))
-          : firstDepositContext(primaryAsset, netName(g) === "testnet", "first-deposit-action-context"),
-        el("p", { class: "muted" }, description)),
-      el("div", { class: "row-actions first-deposit-actions" },
-        status.phase === "start" ? el("button", { class: "btn primary", type: "button", disabled: !ready,
-          "aria-describedby": "first-deposit-action-context", "data-key": "overview-receive",
-          onclick: receive }, icon("receive"), "Receive your first deposit")
-          : (status.phase === "incoming" || status.phase === "checking") && (canRefreshSol || canRefreshZec)
-            ? el("button", { class: "btn primary", type: "button", disabled: status.refreshing,
-              "data-key": "first-deposit-refresh", onclick: refresh },
-              status.refreshing ? "Checking balances…" : "Check balances")
-            : el("button", { class: "btn primary", type: "button", onclick: openWalletSection("activity") }, "View activity"),
-        status.phase === "start" && (canRefreshSol || canRefreshZec)
-          ? el("button", { class: "btn ghost", type: "button", disabled: status.refreshing,
-            "data-key": "first-deposit-refresh", onclick: refresh },
-            status.refreshing ? "Checking balances…" : "Check balances")
-          : status.phase !== "start" && status.phase !== "checking" && ready ? el("button", { class: "btn ghost", type: "button",
-            "data-key": "overview-receive", onclick: receive }, "Receive") : null),
-      el("div", { class: "first-deposit-rule" },
-        el("strong", {}, g.t === g.n ? (g.n === 2 ? "Both devices" : "All " + g.n + " devices") + " must approve payments"
-          : "Any " + g.t + " of " + g.n + " devices can approve"),
-        el("p", { class: "small muted" }, !local.length ? "Recovery files are managed on the signing devices."
-          : files === local.length ? "Recovery files for this browser checked."
-            : files ? files + " of " + local.length + " local recovery files checked."
-              : saved ? "Recovery files for this browser still need a check."
-                : "Set up recovery files for this browser."),
-        f.localSeats.length >= g.t ? el("p", { class: "small" },
-          "This browser holds enough signing shares to approve by itself.") : null,
-        el("div", { class: "row-actions" },
-          el("button", { class: "btn ghost sm", type: "button", onclick: openWalletSection("recovery") }, "Security & access"),
-          record.ownership === "shared" ? el("button", { class: "btn ghost sm", type: "button",
-            onclick: openWalletSection("approvals") }, "Review approvals") : null))),
-    el("div", { class: "first-deposit-balances" },
-      el("h3", {}, "Wallet balances"),
-      showSol ? firstDepositBalance("sol", "Private SOL", privateAddress?.network || solNetwork(),
-        privateAddress && sol?.balance ? sol.balance : "—", !privateAddress ? "Private SOL address not ready"
-          : sol?.stale || !sol?.observed ? sol?.balance ? "Last known balance" : "Waiting for a wallet sync"
-            : "Balance at last sync",
-        status.solAttempt ? solDepositDetails(gid, sol, status, privateAddress.network) : null) : null,
-      firstDepositBalance("zec", "Shielded ZEC", zecDestination.network,
-        balance ? fmtZec(zec.available) : "—", zecStatus || "Available balance",
-        zec.pending > 0 ? el("p", { class: "small muted" },
-          zecStatus ? "Last known pending balance · " : "Pending balance · ", fmtZec(zec.pending)) : null,
-        mempool.length > 1 ? el("p", { class: "small muted" }, "Seen before a block · ", fmtZec(zec.mempool)) : null,
-        zecDepositDetails(gid, c, mempool, zecDestination.network, zecStatus)),
-      el("button", { class: "btn ghost sm first-deposit-dismiss", type: "button",
-        "data-key": "first-deposit-dismiss", onclick: finish },
-        status.phase === "balance" ? "Done" : "Hide first deposit steps")),
-    fundCard(c));
-}
-
-function solDepositDetails(gid, sol, status, network) {
-  const { amount, txId, slot, at } = sol.attemptDetail ?? {};
-  const waiting = status.waitingForSol && ["confirmed", "finalized"].includes(sol.attempt);
-  const signature = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(txId ?? "") ? txId : null;
-  return firstDepositDetails({ gid, network, reference: signature, attribute: "data-first-deposit-attempt",
-    summary: "Last Add SOL · " + status.solAttempt + (waiting ? " · Waiting for wallet balance" : ""),
-    fields: [
-      ["Amount", /^[1-9]\d{0,19}$/.test(amount ?? "") ? formatAtomic(amount, "SOL") + " SOL" : null],
-      ["Recorded", when(at)],
-      ["Slot", /^[1-9]\d{0,19}$/.test(slot ?? "") ? BigInt(slot).toLocaleString() : null],
-    ] });
-}
-
-function zecDepositDetails(gid, chain, mempool, network, balanceStatus) {
-  if (mempool.length > 1) return null;
-  const seen = mempool[0];
-  const receipt = seen ?? (chain?.received ?? []).reduce((latest, entry) =>
-    entry.value > 0 && Number.isSafeInteger(entry.height) && (!latest || entry.height > latest.height) ? entry : latest, null);
-  if (!receipt) return null;
-  const reference = /^[0-9a-f]{64}$/i.test(receipt.txid ?? "") ? receipt.txid : null;
-  const status = seen ? "Seen before a block" : receipt.confirmed ? "Confirmed on Zcash" : "Waiting for confirmations";
-  return firstDepositDetails({ gid, network, reference, attribute: "data-first-deposit-zec-receipt",
-    summary: (seen || !balanceStatus ? status : status + " at last sync") + " · " + fmtZec(receipt.value),
-    fields: [["Block", seen ? null : receipt.height.toLocaleString()]] });
-}
-
-function firstDepositDetails({ gid, network, reference, summary, fields, attribute }) {
-  return el("details", { class: "first-deposit-details", [attribute]: "",
-    "data-disclosure-key": [attribute, gid, network, reference].join(":") },
-    el("summary", { class: "small" }, summary),
-    el("dl", { class: "small" },
-      [["Network", network], ...fields, ["Transaction ID", reference]].filter(([, value]) => value).flatMap(([label, value]) =>
-        [el("dt", { class: "muted" }, label), el("dd", {}, label === "Transaction ID"
-          ? el("code", { class: "first-deposit-reference" }, value) : value)])));
-}
-
-function firstDepositContext(asset, testnet, id = null) {
-  return el("p", { class: "first-deposit-context small muted", id, "data-first-deposit-context": "" },
-    icon(asset.id), el("span", {}, asset.label + " · " + asset.network + (testnet ? " · Test assets" : "")));
-}
-
-function firstDepositBalance(asset, name, network, value, status, ...notes) {
-  return el("div", { class: "first-deposit-balance", "data-first-deposit-asset": asset },
-    el("div", { class: "first-deposit-asset" }, icon(asset),
-      el("div", {}, el("strong", {}, name), el("p", { class: "small muted" }, network))),
-    el("div", { class: "first-deposit-value" }, el("strong", {}, value), el("p", { class: "small muted" }, status)),
-    notes);
-}
-
 function balanceOverview(c = curChain()) {
   const portfolio = isMainnet() && !globalThis.zigsPrivateSession;
   const b = zecBal(c);
@@ -635,6 +450,10 @@ function balanceOverview(c = curChain()) {
           el("h2", { id: "total-balance-title", class: "label" }, "ZEC balance")),
         testnetTotal()),
       el("div", { class: "overview-vault-engraving", "aria-hidden": "true" })),
+    portfolio ? null : el("div", { class: "portfolio-chart-plot", role: "img", "aria-disabled": "true",
+      "aria-label": "Balance history is unavailable for this wallet" },
+      el("div", { class: "portfolio-chart-empty" },
+        el("p", { class: "portfolio-empty-title" }, "Balance history unavailable"))),
     el("div", { class: "overview-actions" },
       funded ? [send, receive] : [receive, send],
       globalThis.zigsPrivateSession ? null : el("button", { "data-glass": "button", class: "btn", type: "button", "data-key": "overview-swap",

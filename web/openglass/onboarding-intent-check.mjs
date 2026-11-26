@@ -294,9 +294,9 @@ async function journey(ownership, count, width, height, theme, plans) {
     await inspect(page, "review-" + label);
     const details = review.locator(".setup-review-information");
     assert.ok(await details.evaluate(node => !node.open));
-    await details.locator("summary").click();
-    assert.ok(await details.getByText("Example device", { exact: true }).isVisible());
-    await details.locator("summary").click();
+    await details.locator('[data-key="review-setup-details"]').click();
+    assert.ok(await details.locator(":scope > dl.kv").getByText("Example device", { exact: true }).isVisible());
+    await details.locator('[data-key="review-setup-details"]').click();
     if (width === 390) {
       await page.setViewportSize({ width: 320, height: 568 });
       await inspect(page, "review-small-" + label);
@@ -350,59 +350,51 @@ async function completion() {
         draw();
       }, { moved, missing, files, wrongNetwork, privateSol });
       const reveal = button(page, "Continue to backup options");
-      if (privateSol) {
-        await page.getByRole("heading", { name: "Meet your new wallet", exact: true }).waitFor();
-        assert.ok(await reveal.isEnabled(), "the modern reveal never delays the backup action");
-        await actionInViewport(reveal);
+      if (missing || wrongNetwork) {
+        assert.equal(await reveal.count(), 0, "unverified destinations cannot enter the identity reveal");
+      } else if (privateSol || await reveal.isVisible()) {
+        if (privateSol) await reveal.waitFor();
+        assert.ok(await reveal.isEnabled(), "the optional reveal does not delay backup options");
         const preview = page.locator(".wallet-reveal");
+        await preview.getByRole("heading", { name: "Meet your new wallet", exact: true }).waitFor();
         const artwork = preview.locator(".wallet-leather-mark");
         assert.equal(await artwork.getAttribute("aria-hidden"), "true");
         await artwork.locator(".wallet-leather-still").waitFor();
         assert.ok(!await artwork.evaluate(node => node.getAnimations({ subtree: true }).length),
           "the leather wallet is still with reduced motion");
-        await inspect(page, "modern-wallet-reveal-mobile");
+        if (privateSol) await inspect(page, "wallet-reveal-mobile");
         await reveal.press("Enter");
         await page.waitForFunction(() => document.activeElement?.dataset.key === "setup-completion-title");
         assert.equal(await preview.count(), 0, "continuing leaves the reveal and focuses backup options");
         await page.evaluate(async () => (await import("/app-loop.js")).draw());
-        assert.equal(await preview.count(), 0, "continuing takes effect across same-document redraws");
-      } else if (missing || wrongNetwork) {
-        assert.equal(await reveal.count(), 0, "unverified destinations cannot enter the identity reveal");
-      } else if (await reveal.isVisible()) await reveal.click();
+        assert.equal(await preview.count(), 0, "continuing remains effective across redraws");
+      }
       await settleOverview(page);
     }
     await formed({ files: true });
-    assert.equal(await page.locator('[data-key="setup-add-assets"]').count(), 0);
-    assert.equal(await page.locator(".setup-destination-value").count(), 0);
+    assert.equal(await page.locator('[data-key="setup-add-assets"]').count(), 0,
+      "completion does not introduce a separate first-deposit handoff");
     for (const values of [{ moved: true }, { missing: true }, { wrongNetwork: true }]) {
       await formed(values);
-      assert.ok(await page.locator('[data-key="setup-add-assets"]').isDisabled());
-      assert.equal(await page.locator(".setup-destination-value").count(), 0);
+      assert.equal(await page.locator(".setup-destination-value").count(), 0,
+        "completion does not expose an unverified destination");
+      assert.equal(await page.locator('[data-key="setup-add-assets"]').count(), 0);
     }
     await formed();
-    const value = page.locator(".setup-destination-value");
-    assert.equal(await value.innerText(), "utest1" + "q".repeat(180));
     await page.getByText("Which devices can approve?", { exact: true }).click();
-    assert.equal(await page.locator(".setup-approval-pairs li").count(), 3);
-    await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: {
-      writeText: async () => { throw new Error("Synthetic clipboard denial"); },
-    } }));
-    await button(page, "Copy ZEC address").click();
-    await page.waitForFunction(() => document.activeElement?.classList.contains("setup-destination-value"));
-    assert.equal(await page.evaluate(() => document.getSelection().toString()), await value.innerText());
+    assert.equal(await page.locator(".setup-approval-pairs li").count(), 3,
+      "completion retains the actual device approval combinations");
+    assert.ok(await page.getByRole("heading", { name: "Backup & recovery", exact: true }).isVisible(),
+      "completion retains recovery guidance");
     await inspect(page, "completion-mobile");
-    await page.locator('[data-key="setup-add-assets"]').click();
-    await page.getByRole("dialog").waitFor();
-    assert.ok(await page.evaluate(async () => (await import("/app-state.js")).ui.receive));
-    await page.keyboard.press("Escape");
     await formed({ privateSol: true });
-    const assets = page.locator("#setup-receive-network");
-    assert.deepEqual(await assets.getByRole("heading").allTextContents(),
-      ["Private SOL · Solana Devnet", "Shielded ZEC · Zcash Testnet"]);
-    assert.equal(await value.count(), 0);
+    assert.equal(await page.locator('[data-key="setup-add-assets"]').count(), 0);
+    assert.equal(await page.locator(".setup-destination-value").count(), 0);
     await inspect(page, "completion-both-assets-mobile");
-    await page.locator('[data-key="setup-add-assets"]').click();
-    await page.getByRole("dialog", { name: "Receive your first deposit" }).waitFor();
+    await button(page, "Open Overview").click();
+    await page.locator("#panel-overview").waitFor();
+    await page.locator('[data-key="overview-receive"]').click();
+    await page.getByRole("dialog", { name: "Receive", exact: true }).waitFor();
     await page.keyboard.press("Escape");
     await formed();
     await page.locator('[data-key="setup-security"]').click();

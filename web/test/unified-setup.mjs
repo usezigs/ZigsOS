@@ -723,7 +723,8 @@ function addressBeforeSync() {
   t.balCache[gid] = saved;
 }
 async function receiveTexts() {
-  const real = globalThis.document, { g } = t.state, chain = t.chain, { tab } = t.ui;
+  const real = globalThis.document, { g, wallet } = t.state, chain = t.chain, { tab } = t.ui;
+  const originalSecrets = t.secrets;
   const navigatorBefore = Object.getOwnPropertyDescriptor(globalThis, "navigator");
   const qrBefore = t.ui.receiveQr;
   const rec = { createElement: () => new Rec(), createElementNS: () => new Rec(),
@@ -779,6 +780,12 @@ async function receiveTexts() {
       t.secrets = secretsWere;
     }
     t.state.g = { ...g, network: "mainnet" };
+    // Exercise mainnet with a checked mainnet destination, rather than reusing the
+    // testnet wallet while only changing the group's network label.
+    t.state.wallet = { ...wallet, network: "mainnet", address: "u1" + "q".repeat(180) };
+    t.secrets = Object.fromEntries(Object.entries(originalSecrets).map(([key, secret]) =>
+      [key, key.startsWith(t.state.gid + ":") && secret.checkedWallet === JSON.stringify(wallet)
+        ? { ...secret, checkedWallet: JSON.stringify(t.state.wallet) } : secret]));
     addressBeforeSync();
     t.setChain({ gid: t.state.gid, cw: {}, bal: { spendable: 1000000, pending: 0,
       height: 4500100 }, sent: new Set(), received: [] });
@@ -797,6 +804,8 @@ async function receiveTexts() {
     Object.defineProperty(globalThis, "navigator", navigatorBefore);
     t.ui.receiveQr = qrBefore;
     t.state.g = g;
+    t.state.wallet = wallet;
+    t.secrets = originalSecrets;
     t.setChain(chain);
   }
   t.ui.tab = "activity";
@@ -1495,7 +1504,7 @@ assert.equal(solPlanned(null), false);
     answer(new Response("Service unavailable", { status: 503 }));
     await waitFor("the resumed service refusal", () => ui.solServed === false);
     assert.ok(pageText().includes(waiting), "a refusal shows saved Zcash and waiting Solana");
-    // The Zcash part is checked and Solana waits. The wallet opens on its first deposit.
+    // The Zcash part is checked and Solana waits. The wallet opens on Overview.
     const dataKey = (key) => findNode(pageTree(), (n) => n.attrs?.["data-key"] === key);
     assert.ok(dataKey("guided-zcash-only"), "Prepare offers Continue with Zcash");
     assert.equal(byText(pageTree(), "Open Overview"), null, "and the guide itself stays shut");
@@ -1504,7 +1513,7 @@ assert.equal(solPlanned(null), false);
     assert.equal(t.sec(resumed, 1).solAuto, undefined, "ending it starts no Solana step");
     assert.equal(byText(pageTree(), "Finish later"), null,
       "Continue with Zcash opens no funding demo");
-    assert.equal(dataKey("overview-send"), null, "First deposit keeps Receive as the main action");
+    assert.ok(dataKey("overview-send"), "Overview retains the direct Send action");
     assert.ok(dataKey("overview-receive"), "Overview offers the direct Receive action");
     assert.equal(findAll(pageTree(), (n) => n.className === "overview-action-picker").length, 0);
     const send = findNode(sideTree(), (n) => n.attrs?.["data-key"] === "tab-send");
