@@ -25,6 +25,59 @@ async function network(value) {
   await settleOverview(page);
 }
 
+function rgba(color) {
+  const channels = /^rgba?\(([^)]+)\)$/.exec(color);
+  assert.ok(channels, `Expected a computed sRGB color, got ${color}`);
+  const [r, g, b, alpha = 1] = channels[1].split(',').map(Number);
+  return [r, g, b, alpha];
+}
+
+function overOpaque([r, g, b, alpha], ground) {
+  return [r, g, b].map((channel, i) => channel * alpha + ground[i] * (1 - alpha));
+}
+
+function luminance(rgb) {
+  return rgb.reduce((total, channel, i) => {
+    const s = channel / 255;
+    const linear = s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    return total + linear * [0.2126, 0.7152, 0.0722][i];
+  }, 0);
+}
+
+async function assertReviewGround(reviewDialog, end, description) {
+  const styles = await reviewDialog.locator('.swap-agree > span').evaluate((text, end) => {
+    const dialog = text.closest('dialog');
+    dialog.scrollTop = end === 'top' ? 0 : dialog.scrollHeight;
+    const sheet = document.createElement('span');
+    sheet.style.color = 'var(--sheet)';
+    dialog.append(sheet);
+    const expected = getComputedStyle(sheet).color;
+    sheet.remove();
+    const layers = [];
+    for (let node = text; node !== dialog; node = node.parentElement) {
+      layers.unshift(getComputedStyle(node).backgroundColor);
+    }
+    const material = dialog.querySelector(':scope > .openglass-backdrop-slot');
+    return { expected, layers, root: getComputedStyle(dialog).backgroundColor,
+      foreground: getComputedStyle(text).color, scrollTop: dialog.scrollTop,
+      maxScroll: dialog.scrollHeight - dialog.clientHeight,
+      materialVisible: material && getComputedStyle(material).display !== 'none' };
+  }, end);
+  const state = `${description} at scroll ${end}`;
+  assert.ok(styles.maxScroll > 0, `${state}: review must overflow to exercise scrolling`);
+  assert.ok(Math.abs(styles.scrollTop - (end === 'top' ? 0 : styles.maxScroll)) <= 1,
+    `${state}: reached the requested scroll end`);
+  const root = rgba(styles.root);
+  assert.equal(root[3], 1, `${state}: review root has an opaque background`);
+  assert.equal(styles.root, styles.expected, `${state}: review root uses the theme sheet token`);
+  assert.ok(!styles.materialVisible, `${state}: OpenGlass material does not cover the ground`);
+  const ground = styles.layers.reduce((below, color) => overOpaque(rgba(color), below), root.slice(0, 3));
+  const levels = [luminance(ground), luminance(overOpaque(rgba(styles.foreground), ground))];
+  const contrast = (Math.max(...levels) + 0.05) / (Math.min(...levels) + 0.05);
+  assert.ok(contrast >= 4.5, `${state}: consent contrast is ${contrast.toFixed(2)}:1 (minimum 4.5:1)`);
+  console.log(`${state}: consent contrast ${contrast.toFixed(2)}:1`);
+}
+
 try {
   await overviewFixture(context, page, { messaging: true });
   await context.route('**/portfolio/prices', route => route.fulfill({ json: {
@@ -107,11 +160,12 @@ try {
   });
   const route = name => page.getByRole('radio', { name, exact: true });
   const review = button('Review swap');
+  const nearReview = page.getByRole('dialog', { name: 'Review swap', exact: true });
   const slippage = page.locator('.swap-settings summary');
   const settings = page.locator('.swap-settings-panel');
   assert.equal(await page.getByRole('radio').count(), 2);
   assert.ok(await route('NEAR Intents').isChecked());
-  for (const [width, height] of [[1440, 900], [1366, 768], [1280, 720], [390, 844], [320, 844]]) {
+  for (const [width, height] of [[1440, 900], [1366, 768], [1280, 720], [390, 844], [320, 844], [320, 568]]) {
     for (const theme of ['dark', 'light']) {
       await page.setViewportSize({ width, height });
       await page.evaluate(t => document.documentElement.dataset.theme = t, theme);
@@ -129,14 +183,21 @@ try {
       await review.click();
       assert.equal(await page.locator('#swap-refund').count(), 0);
       assert.ok(await button('Get deposit address').isDisabled(), 'deposit needs explicit consent');
-      await page.screenshot({ path: resolve(output, `swap-review-${width}-${theme}.png`) });
+      const checkGround = (width === 390 && height === 844) || (width === 320 && height === 568);
+      if (checkGround) await assertReviewGround(nearReview, 'top', `${width}x${height} ${theme}`);
+      const size = height === 568 ? `${width}x${height}` : width;
+      await page.screenshot({ path: resolve(output, `swap-review-${size}-${theme}.png`) });
+      if (checkGround) {
+        await assertReviewGround(nearReview, 'bottom', `${width}x${height} ${theme}`);
+        await page.screenshot({ path: resolve(output, `swap-review-${size}-${theme}-bottom.png`) });
+      }
       await page.keyboard.press('Escape');
       await route('Confidential NEAR Intents').check();
       assert.ok(await page.getByText('Pending final approval from NEAR', { exact: true }).isVisible());
       assert.ok(await page.locator('.swap-composer').evaluate(node => node.inert));
       await page.locator('.swap-privacy-stop').nth(2).click();
       assert.ok(await page.getByRole('heading', { name: 'Confidential routing is pending' }).isVisible());
-      await page.screenshot({ path: resolve(output, `swap-confidential-${width}-${theme}.png`), fullPage: true });
+      await page.screenshot({ path: resolve(output, `swap-confidential-${size}-${theme}.png`), fullPage: true });
       await route('NEAR Intents').check();
     }
   }
