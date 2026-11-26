@@ -215,7 +215,8 @@ class PortfolioChart {
     dom.root.dataset.failed = String(props.failed);
     const awaitingBlock = props.pendingZec && !hasHistory;
     dom.fundingNote.hidden = !awaitingBlock;
-    dom.fundingNote.textContent = awaitingBlock ? "An incoming Zcash payment is waiting for a block." : "";
+    dom.fundingNote.textContent = awaitingBlock
+      ? "An incoming Zcash payment is waiting for a block." : "";
   }
   paintInteraction(count, hasHistory) {
     const { dom, props } = this;
