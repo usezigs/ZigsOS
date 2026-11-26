@@ -42,3 +42,10 @@ separate from the Zigs logo, application icon and favicon.
 
 Both assets are served locally. Provider branding does not establish that a swap is private
 end to end; the public deposit boundary remains visible in the tutorial and review.
+
+## Wallet identity artwork
+
+`brand/rail-zebra.png` is a metadata-free 144px derivative of the original Zigs fingerprint.
+The 320×56 grayscale tile at `wallet-identity/pebbled-leather.png` uses the leather grain
+from the Ironwood wallet concept. The renderer combines both local assets with seeded
+stripe paths. The still and the opening animation use the same composition.

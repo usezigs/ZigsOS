@@ -3,8 +3,9 @@ import { ready, state } from "./app-state.js";
 import { myVerified } from "./app-dkg.js";
 import { mySeatSecrets } from "./app-keystore.js";
 import { el } from "./app-dom.js";
+import { icon } from "./app-icons.js";
 import { walletArtEntry } from "./wallet-art.js";
-import { walletMarble } from "./wallet-marble.js";
+import { describeWalletLeather, loadWalletLeatherMaterials, renderWalletLeather } from "./wallet-leather-art.js";
 
 export function walletArtFacts(g = state.g) {
   if (!g || g.unreadable || g.networkMoved) return null;
@@ -15,85 +16,103 @@ export function walletArtFacts(g = state.g) {
   return verified ? { address: w.address, network: w.network, verified: true } : null;
 }
 
-export const walletMark = (g = state.g, size = 48) => walletMarble(walletArtFacts(g), { size });
+// One identity shares its painted stills across ordinary redraws. The current
+// wallet artwork cache bounds these entries without retaining detached UI nodes.
+const leatherEntries = new WeakMap();
 
-const REVEAL_DURATION = 6000;
-const STATIC_REVEAL = "(prefers-reduced-motion: reduce), (forced-colors: active), (update: slow)";
-const artworkScript = [
-  "const marble = studio.shape();",
-  "marble.polish('satin');",
-  "studio.light(marble);",
-  "studio.render(marble);",
-];
+function leatherEntry(entry, doc) {
+  let cached = leatherEntries.get(entry);
+  if (cached) return cached;
+  cached = { artwork: null, stills: new Map() };
+  cached.ready = entry.ready.then(async () => {
+    if (!entry.descriptor) return;
+    const leather = describeWalletLeather(entry.descriptor);
+    if (!leather) return;
+    const materials = await loadWalletLeatherMaterials(doc).catch(() => undefined);
+    cached.artwork = { leather, materials };
+  }).catch(() => { /* Keep the neutral wallet glyph if artwork cannot load. */ });
+  leatherEntries.set(entry, cached);
+  return cached;
+}
 
-// Document-local presentation memory only: no wallet fields, tutorial cursor or persisted flag.
-const reveals = new Map();
+function leatherStill(doc, cached, pixels) {
+  if (!cached.stills.has(pixels)) {
+    const still = doc.createElement("canvas");
+    still.width = still.height = pixels;
+    const { leather, materials } = cached.artwork;
+    cached.stills.set(pixels, renderWalletLeather(still, leather, { materials }) ? still : null);
+  }
+  return cached.stills.get(pixels);
+}
+
+function paintMark(mark, cached, size) {
+  const doc = mark.ownerDocument;
+  try {
+    const still = cached.artwork && leatherStill(doc, cached, size > 96 ? 448 : 192);
+    if (still) {
+      const canvas = doc.createElement("canvas");
+      canvas.className = "wallet-leather-still";
+      canvas.width = canvas.height = Math.ceil(size * Math.min(doc.defaultView?.devicePixelRatio || 1, 2));
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.drawImage(still, 0, 0, canvas.width, canvas.height);
+        mark.replaceChildren(canvas);
+        mark._walletLeather = cached.artwork;
+        mark.dataset.artState = "ready";
+        return;
+      }
+    }
+  } catch { /* This optional picture cannot interrupt native wallet controls. */ }
+  mark.dataset.artState = "unavailable";
+}
+
+function leatherMark(entry, size) {
+  const mark = el("span", { class: "wallet-leather-mark", "aria-hidden": "true",
+    style: "--wallet-leather-size:" + size + "px",
+    "data-art-state": entry ? "loading" : "unavailable" }, icon("wallet"));
+  mark._walletIdentityKey = entry;
+  if (entry) {
+    const cached = leatherEntry(entry, mark.ownerDocument);
+    if (cached.artwork) paintMark(mark, cached, size);
+    else void cached.ready.then(() => paintMark(mark, cached, size));
+  }
+  return mark;
+}
+
+export function walletMark(g = state.g, size = 48) {
+  return leatherMark(walletArtEntry(walletArtFacts(g)), size);
+}
+
+// Document-local presentation memory only: no wallet fields or persisted flag.
+const dismissedReveals = new Set();
+
 export function walletReveal(g, onContinue) {
   const facts = walletArtFacts(g);
   if (!facts) return null;
   const key = JSON.stringify([facts.network, facts.address]);
-  let visit = reveals.get(key);
-  if (visit?.dismissed) return null;
-  if (!visit) { visit = { started: performance.now(), dismissed: false, settled: false }; reveals.set(key, visit); }
+  if (dismissedReveals.has(key)) return null;
   const entry = walletArtEntry(facts);
-  const dismiss = () => { visit.dismissed = true; onContinue(); };
-  const scene = el("div", { class: "wallet-reveal-scene" },
-    el("span", { class: "wallet-reveal-studio", "aria-hidden": "true" }),
-    el("div", { class: "wallet-reveal-code", "aria-hidden": "true" },
-      el("span", { class: "wallet-reveal-code-title" }, "Artwork preview"),
-      el("code", {}, artworkScript.map(line => el("span", { class: "wallet-code-line" }, line)))),
-    el("div", { class: "wallet-reveal-orb" }, walletMarble(facts, { size: 192 })),
-    el("span", { class: "wallet-reveal-halo", "aria-hidden": "true" }));
+  const dismiss = () => { dismissedReveals.add(key); onContinue(); };
+  const rarity = el("p", { class: "wallet-identity-rarity" });
+  const scene = el("div", { class: "wallet-reveal-scene" }, leatherMark(entry, 208));
   const reveal = el("section", { class: "wallet-reveal surface-quiet", "aria-labelledby": "wallet-reveal-title",
     "data-key": "wallet-reveal", tabindex: "-1" },
     scene,
     el("div", { class: "wallet-reveal-copy" }, el("h2", { id: "wallet-reveal-title" }, "Meet your new wallet"),
-      el("p", { class: "wallet-reveal-name" }, g.name),
-      el("p", { class: "small muted" }, "The same visual identity on every device")),
-    el("p", { class: "wallet-identity-rarity", "data-identity-rarity": "loading" }),
-    el("p", { class: "small muted wallet-reveal-traits" }, "Your wallet’s visual identity"),
+      el("p", { class: "wallet-reveal-name" }, g.name), rarity),
     el("div", { class: "wallet-reveal-actions" },
       el("button", { class: "btn primary", type: "button", "data-key": "wallet-reveal-continue", onclick: dismiss },
         "Continue to backup options")),
-    el("details", { class: "wallet-art-explanation" }, el("summary", {}, "How your marble is made"),
-      el("p", { class: "small muted" }, "Your verified public Zcash address and network choose the shape and metal finish using SHA-256. Renaming this wallet or adding Solana keeps its image. This visual aid never replaces the full code or address checks."),
-      el("p", { class: "small muted" }, "Your address also selects one of four artwork tiers: Common Identity, Uncommon Identity, Rare Identity or Epic Identity. The same tier appears on every device."),
-      el("p", { class: "small muted" }, "Approximately one in twenty generated identities has an orange Ember inlay. Artwork is rendered locally; simpler graphics are used when 3D rendering is unavailable.")));
-  reveal._walletRevealVisit = visit;
+    el("details", { class: "wallet-art-explanation" }, el("summary", {}, "How your wallet art is made"),
+      el("p", { class: "small muted" }, "Your verified public Zcash address and network set the stripe pattern and artwork tier. Both stay the same across devices and renames."),
+      el("p", { class: "small muted" }, "Use the full safety number or address when verifying your wallet.")));
   const describe = () => {
-    const traits = entry.descriptor?.traits;
-    const rarity = reveal.querySelector(".wallet-identity-rarity");
-    rarity.textContent = traits?.rarity || "";
-    rarity.dataset.identityRarity = traits?.rarity.split(" ")[0].toLowerCase() || "unavailable";
-    reveal.querySelector(".wallet-reveal-traits").textContent = traits
-      ? traits.sculpture + " · " + traits.metal + (traits.rare ? " · Ember inlay" : "")
-      : "Artwork unavailable · your wallet and backup options are ready";
+    const tier = entry?.descriptor?.traits.rarity;
+    if (!tier) return;
+    const label = tier === "Epic Identity" ? "Elite" : tier.split(" ")[0];
+    rarity.textContent = label + " artwork";
+    rarity.dataset.identityRarity = label.toLowerCase();
   };
-  // Cached artwork may already be ready before this node is mounted.
-  if (entry.descriptor) describe(); else entry.ready.then(describe);
+  if (entry?.descriptor) describe(); else void entry?.ready.then(describe);
   return reveal;
 }
-
-/** Resumes one decorative timeline across the app's ordinary DOM redraws. */
-export function presentWalletReveal(doc) {
-  if (!revealDocuments.has(doc)) {
-    revealDocuments.add(doc);
-    const settle = () => {
-      const current = doc.querySelector(".wallet-reveal");
-      if (current?._walletRevealVisit) current._walletRevealVisit.settled = true;
-      current?.classList.remove("wallet-reveal-playing");
-    };
-    doc.addEventListener("visibilitychange", () => { if (doc.hidden) settle(); });
-    globalThis.matchMedia?.(STATIC_REVEAL)
-      .addEventListener?.("change", (event) => { if (event.matches) settle(); });
-  }
-  const node = doc.querySelector(".wallet-reveal"), visit = node?._walletRevealVisit;
-  if (!visit) return;
-  const staticReveal = globalThis.matchMedia?.(STATIC_REVEAL).matches;
-  if (doc.hidden || staticReveal) visit.settled = true;
-  const elapsed = performance.now() - visit.started;
-  node.style.setProperty("--wallet-reveal-duration", REVEAL_DURATION + "ms");
-  node.style.setProperty("--wallet-reveal-offset", -Math.min(elapsed, REVEAL_DURATION) + "ms");
-  node.classList.toggle("wallet-reveal-playing", !visit.settled && elapsed < REVEAL_DURATION);
-}
-const revealDocuments = new WeakSet();

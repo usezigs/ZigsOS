@@ -15,7 +15,7 @@ import {
 import { el } from "./app-dom.js";
 import { presentMotion } from "./app-motion.js";
 import { presentWalletMarble } from "./wallet-marble.js";
-import { presentWalletReveal } from "./app-wallet-art.js";
+import { presentWalletOpening } from "./app-wallet-opening.js";
 import { announceApprovalProgress } from "./approval-visualization.js";
 import { markRead, syncRooms, unreadIn } from "./app-messages.js";
 import {
@@ -429,8 +429,8 @@ function selectedWalletHeader(app, view) {
   const next = walletHeader(g);
   if (previous?.dataset.walletContext === g.id && previous.dataset.walletOptions === next.dataset.walletOptions
     && walletHeaderText(previous) === walletHeaderText(next)
-    && previous.querySelector(".wallet-marble")?._walletMarbleEntry
-      === next.querySelector(".wallet-marble")?._walletMarbleEntry) return previous;
+    && previous.querySelector(".wallet-leather-mark")?._walletIdentityKey
+      === next.querySelector(".wallet-leather-mark")?._walletIdentityKey) return previous;
   return next;
 }
 
@@ -502,12 +502,18 @@ export function draw() {
   if (siteNotice) view.prepend(siteNotice);
   document.title = pageTitle(view, pending);
   const header = selectedWalletHeader(app, view);
+  const showWalletOpening = () => presentWalletOpening(document, {
+    wallet: state.gid, panel: ui.tab,
+    mark: view.querySelector("#panel-overview") && header?.querySelector(".wallet-leather-mark"),
+    blocked: !!lockedVault || !!top.length || view.classList.contains("guided-setup"),
+  });
   const keepOverview = !globalThis.zigsPrivateSession && !top.length && keepPortfolioView(view);
   if (keepOverview || typingMessage(app, [view, ...top])) {
     placeWalletHeader(app, header);
     globalThis.zigsGlass?.flush();
     settleSide();
     presentWalletMarble(document);
+    showWalletOpening();
     return;
   }
   const sameLossScenario = preserveDeviceLossScenario(app, view);
@@ -550,7 +556,7 @@ export function draw() {
   presentMotion({ view, layer: top[1], identity: { wallet: state.gid, panel: ui.tab,
     session: state.sid, chat: state.cid, contact: state.contact,
     surface: view.id || view.className } });
-  presentWalletReveal(document);
+  showWalletOpening();
   presentPortfolio(document);
 }
 

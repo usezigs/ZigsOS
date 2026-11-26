@@ -57,9 +57,9 @@ export function walletSwitcher(wallets, current, pick, { compact = false } = {})
       ? wallet.t + " of " + wallet.n + " approvals" : "Approval rule unavailable";
     return el("button", { class: "wallet-picker-row", type: "button", role: "menuitemradio",
       "aria-checked": String(selected), tabindex: "-1", autofocus: selected, "data-name": wallet.name,
-      "data-key": "wallet-option-" + wallet.id, onclick: () => {
+      "data-key": "wallet-option-" + wallet.id, onclick: (event) => {
         close();
-        if (!selected) pick(wallet.id);
+        if (!selected) pick(wallet.id, event);
       } }, walletMark(wallet, 32), el("span", { class: "wallet-picker-copy" },
     el("span", { class: "wallet-picker-title" }, wallet.name),
     plansFeatureEnabled() ? el("span", { class: "wallet-plan-type" }, effectiveWalletPlan(wallet).label) : null,

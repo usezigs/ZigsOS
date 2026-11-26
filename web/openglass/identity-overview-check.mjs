@@ -141,55 +141,36 @@ async function reveal() {
     draw();
   });
   const surface = page.locator('.wallet-reveal');
-  const code = surface.locator('.wallet-reveal-code');
+  const art = surface.locator('.wallet-leather-mark');
   const action = surface.getByRole('button', { name: 'Continue to backup options', exact: true });
-  await page.locator('.wallet-reveal-playing').waitFor();
-  check(await action.isEnabled(), 'the backup action is already available while the reveal plays');
-  check(await code.getAttribute('aria-hidden') === 'true', 'the animated code is decorative');
-  check(await code.locator('.wallet-code-line').count() > 1, 'the reveal presents multiple lines of illustrative code');
-  check(await code.evaluate(async node => {
+  check(await action.isEnabled(), 'the backup action is immediately available');
+  check(await art.getAttribute('aria-hidden') === 'true', 'wallet identity artwork is decorative');
+  await art.locator('canvas').waitFor();
+  check(await art.locator('canvas').evaluate(canvas =>
+    canvas.getContext('2d').getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data[3] > 0),
+    'the reveal paints the leather wallet');
+  check(await surface.evaluate(async node => {
     const { state } = await import('/app-state.js');
     return !node.textContent.includes(state.wallet.address);
-  }), 'the illustrative code never shows the verified wallet address');
-  const motion = await surface.evaluate(node => [...new Set(node.getAnimations({ subtree: true })
-    .map(animation => animation.animationName).filter(Boolean))]);
-  check(['wallet-code-arrive', 'wallet-code-type', 'wallet-marble-form'].every(name => motion.includes(name)),
-    'the visible reveal runs the code arrival, typing and marble formation animations');
-  check(await surface.locator('.wallet-reveal-orb').evaluate(node => node.getAnimations().some(animation =>
-    animation.animationName === 'wallet-marble-form' && animation.effect.getTiming().duration === 6000)),
-  'marble formation retains the six-second timeline');
-  const offset = () => surface.evaluate(node => parseFloat(node.style.getPropertyValue('--wallet-reveal-offset')));
-  const started = await offset();
+  }), 'the identity view keeps the wallet address out of its visible artwork details');
   await action.focus();
   await page.evaluate(async () => (await import('/app-loop.js')).draw());
-  check(await offset() < started, 'ordinary redraws advance the original timeline instead of starting again');
   check(await action.evaluate(node => document.activeElement === node), 'ordinary redraws retain keyboard focus on Continue');
-  const top = await action.evaluate(node => node.getBoundingClientRect().bottom);
-  check(top <= 900, 'the backup action fits on the initial desktop screen');
-  await capture('wallet-reveal-code');
-  await page.waitForFunction(() => document.querySelector('.wallet-code-line:last-child')
-    ?.getAnimations().some(animation => animation.animationName === 'wallet-code-type'
-      && animation.playState === 'finished'));
-  await capture('wallet-reveal-code-complete');
-  await page.waitForFunction(() => {
-    const scene = document.querySelector('.wallet-reveal-scene');
-    return scene && getComputedStyle(scene.querySelector('.wallet-reveal-code')).opacity === '0'
-      && getComputedStyle(scene.querySelector('.wallet-reveal-orb')).opacity === '1';
-  });
-  await capture('wallet-reveal-marble-formed');
-
+  check(await action.evaluate(node => node.getBoundingClientRect().bottom <= innerHeight),
+    'the backup action fits on the initial desktop screen');
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.locator('.wallet-reveal-playing').waitFor({ state: 'detached' });
-  check(await code.evaluate(node => node.getAnimations({ subtree: true }).length === 0),
-    'switching to reduced motion settles the active illustration immediately');
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.evaluate(async () => (await import('/app-loop.js')).draw());
-  check(await page.locator('.wallet-reveal-playing').count() === 0, 'the settled reveal never replays on that visit');
-  await page.locator('.wallet-identity-rarity').filter({ hasText: /Identity/ }).waitFor();
-  check(await surface.evaluate(n => getComputedStyle(n).backgroundColor === 'rgba(0, 0, 0, 0)'
-    && getComputedStyle(n).boxShadow === 'none'), 'wallet reveal has no enclosing material box');
-  check(/^(Common|Uncommon|Rare|Epic) Identity$/.test(await page.locator('.wallet-identity-rarity').innerText()),
-    'wallet reveal displays its deterministic identity tier');
+  check(await art.evaluate(node => node.getAnimations({ subtree: true }).length === 0),
+    'the leather wallet remains visible as a still with reduced motion');
+  const rarity = surface.locator('.wallet-identity-rarity');
+  await rarity.filter({ hasText: /artwork/ }).waitFor();
+  check(await rarity.evaluate(async label => {
+    const { describeWalletIdentity } = await import('/dev/metal-orbs/wallet-identity.js');
+    const { FLOW_FIXTURES } = await import('/dev/metal-orbs/flow-fixtures.js');
+    const { traits } = await describeWalletIdentity(FLOW_FIXTURES.ember);
+    return label.textContent === traits.rarity.replace('Epic Identity', 'Elite artwork').replace('Identity', 'artwork');
+  }), 'the leather artwork preserves the pre-existing rarity assignment');
+  check(await surface.evaluate(node => getComputedStyle(node).backgroundColor === 'rgba(0, 0, 0, 0)'
+    && getComputedStyle(node).boxShadow === 'none'), 'wallet reveal has no enclosing material box');
   await capture('wallet-reveal');
   await action.press('Enter');
   await page.getByRole('heading', { name: 'Backup options opened', exact: true }).waitFor();
@@ -263,6 +244,11 @@ async function overview() {
     (await import('/app-loop.js')).draw();
   });
   await page.locator('.portfolio-chart').waitFor(); await settle();
+  const walletMark = page.locator('.wallet-context-header .wallet-identity > .wallet-leather-mark');
+  await walletMark.locator('.wallet-leather-still').waitFor();
+  check(await walletMark.getAttribute('aria-hidden') === 'true'
+    && await walletMark.getAttribute('data-art-state') === 'ready',
+    'the verified Overview displays the still wallet as decorative artwork');
   check(await page.locator('.portfolio-chart-value').innerText() === '$0.00'
     && await page.locator('.portfolio-change-label').isHidden()
     && await page.locator('.portfolio-chart-plot').isVisible()

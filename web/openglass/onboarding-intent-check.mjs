@@ -333,12 +333,12 @@ async function completion() {
         assert.ok(await reveal.isEnabled(), "the modern reveal never delays the backup action");
         await actionInViewport(reveal);
         const preview = page.locator(".wallet-reveal");
-        assert.equal(await preview.locator(".wallet-reveal-code").getAttribute("aria-hidden"), "true");
-        assert.ok(!(await preview.evaluate(node => node.classList.contains("wallet-reveal-playing"))),
-          "reduced motion opens the modern reveal already settled");
-        assert.ok(!await preview.locator(".wallet-reveal-code").evaluate(node =>
-          node.getAnimations({ subtree: true }).length), "the illustrative code remains still with reduced motion");
-        await inspect(page, "modern-marble-reveal-mobile");
+        const artwork = preview.locator(".wallet-leather-mark");
+        assert.equal(await artwork.getAttribute("aria-hidden"), "true");
+        await artwork.locator(".wallet-leather-still").waitFor();
+        assert.ok(!await artwork.evaluate(node => node.getAnimations({ subtree: true }).length),
+          "the leather wallet is still with reduced motion");
+        await inspect(page, "modern-wallet-reveal-mobile");
         await reveal.press("Enter");
         await page.waitForFunction(() => document.activeElement?.dataset.key === "setup-completion-title");
         assert.equal(await preview.count(), 0, "continuing leaves the reveal and focuses backup options");

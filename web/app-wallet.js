@@ -65,6 +65,7 @@ import {
 import { securityDashboard } from "./app-security-dashboard.js";
 import { SharedControlVisual } from "./approval-visualization.js";
 import { walletMark } from "./app-wallet-art.js";
+import { requestWalletOpening } from "./app-wallet-opening.js";
 import { walletSwitcher } from "./app-wallet-switcher.js";
 import { walletHeadingMarble } from "./app-wallet-marble.js";
 import { portfolioOverview } from "./app-portfolio.js";
@@ -298,12 +299,12 @@ function groupHead(g, ready, why, persistent = false) {
   const rosterStatus = state.seatReadIssue?.status;
   const destinations = state.groups.filter((wallet) => !wallet.unreadable);
   if (!destinations.some((wallet) => wallet.id === g.id)) destinations.unshift(g);
-  const select = (gid) => {
+  const select = (gid, event) => {
     if (lockedVault || (state.gid && g.id !== state.gid)
       || !state.groups.some((wallet) => wallet.id === gid && !wallet.unreadable)) return;
     if (guidedEnabled(gid)) {
       try { resumeGuided(gid); } catch (error) { showBanner("bad", error.message); }
-    }
+    } else if (event?.currentTarget) requestWalletOpening(event, gid);
     ui.tab = "overview";
     focusAfter("wallet-entry-title", true);
     openGroup(gid);

@@ -1,0 +1,25 @@
+.wallet-opening-stage,
+.wallet-opening-frame,
+.wallet-opening-frame > canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.wallet-opening-stage {
+  contain: paint;
+  perspective: 160px;
+}
+
+.wallet-opening-front {
+  transform-origin: 50% 72%;
+}
+
+@media (prefers-reduced-motion: reduce), (forced-colors: active), (update: slow) {
+  .wallet-opening-stage {
+    display: none;
+  }
+}

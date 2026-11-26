@@ -50,6 +50,7 @@ import { swapJournal } from "./app-swap-store.js";
 import { zecSwapSource } from "./app-swap-zec.js";
 import { generalSettings, settingsDisclosure, settingsGroup, settingsRow } from "./app-settings-ui.js";
 import { walletMark } from "./app-wallet-art.js";
+import { requestWalletOpening } from "./app-wallet-opening.js";
 import { sidebarIcon } from "./sidebar-icons.js";
 import { labsSettings, networkPrivacySettings } from "./app-network-privacy.js";
 import { openHowZigsWorks } from "./app-how-zigs-works.js";
@@ -265,10 +266,10 @@ function sideItem(g) {
     class: "side-item wallet-context" + (here ? " active" : ""), type: "button",
     // With its sections in the list, the section is the page and the wallet the current item.
     "aria-current": here ? (walletShown() ? "true" : "page") : null, "data-key": "wallet-" + g.id,
-    onclick: () => {
+    onclick: (event) => {
       if (guidedEnabled(g.id)) {
         try { resumeGuided(g.id); } catch (e) { showBanner("bad", e.message); }
-      }
+      } else if (!here && event?.currentTarget) requestWalletOpening(event, g.id);
       ui.tab = "overview";
       if (ui.menu && phone()) focusAfter("wallet-entry-title", true, { scroll: true });
       // The open wallet keeps its chain: openGroup would start a second one beside its sync.
@@ -677,9 +678,14 @@ function walletRow(g, tab = "overview") {
     class: "row-item" + (tab === "overview" ? " wallet-vault-card" : ""),
     type: "button", "data-key": "wallet-row-" + g.id,
     "aria-current": g.id === state.gid ? "true" : null,
-    onclick: () => {
+    onclick: (event) => {
       if (guidedEnabled(g.id)) {
         try { resumeGuided(g.id); } catch (e) { showBanner("bad", e.message); }
+      } else if (tab === "overview" && g.id !== state.gid && event?.currentTarget) {
+        requestWalletOpening(event, g.id);
+        const source = event.currentTarget;
+        if (!event.detail && source === document.activeElement)
+          focusAfter("wallet-entry-title", true, { from: source.dataset.key, tab, fallback: "panel-overview" });
       }
       openGroup(g.id); ui.tab = tab; render();
     },
