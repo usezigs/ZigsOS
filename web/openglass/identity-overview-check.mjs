@@ -256,6 +256,12 @@ async function overview() {
     && await page.getByRole('slider', { name: 'Explore portfolio history' }).count() === 0,
   'a verified zero shows its first recorded observation without needing market quotes');
   const warning = page.getByRole('button', { name: 'Wallet device warning', exact: true });
+  await page.locator('.wallet-context-header .wallet-leather-still').waitFor();
+  check(await page.locator('.wallet-context-header .wallet-leather-still').evaluate(canvas =>
+    canvas.getContext('2d').getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data[3] > 0),
+    'verified Overview uses the static leather art');
+  check(await page.locator('#panel-overview .wallet-identity-rarity,.wallet-context-header .wallet-identity-rarity').count() === 0,
+    'routine wallet UI is free of rarity labels');
   check(await warning.isVisible(), 'the mainnet share warning remains available beside the wallet name');
   check(await page.locator('.wallet-device-warning-popover').isHidden(), 'the warning does not occupy an overview row');
   await warning.click();

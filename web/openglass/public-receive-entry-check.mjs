@@ -120,7 +120,7 @@ async function checkCopyRefusal(width) {
   const address = await destination.locator('[data-sol="address"]').textContent();
   const field = destination.getByRole("textbox", { name: "Solana Mainnet address", exact: true });
   const selected = () => field.evaluate(node => [node === document.activeElement, node.selectionStart, node.selectionEnd]);
-  await page.evaluate(() => { publicReceiveFixture.mode = "reject"; });
+  await page.evaluate(() => { globalThis.publicReceiveFixture.mode = "reject"; });
   await copy.focus();
   await page.keyboard.press("Enter");
   await destination.getByRole("button", { name: "Select and copy the Solana address", exact: true }).waitFor();
@@ -136,46 +136,46 @@ async function checkCopyRefusal(width) {
   await capture(`copy-denied-${width}`, copyOutput);
   if (copyBaseline) return;
 
-  await page.evaluate(() => { publicReceiveFixture.mode = "pending"; publicReceiveFixture.draw(); });
+  await page.evaluate(() => { globalThis.publicReceiveFixture.mode = "pending"; globalThis.publicReceiveFixture.draw(); });
   await copy.focus();
   await page.keyboard.press("Enter");
-  await page.waitForFunction(() => publicReceiveFixture.pending.length === 1);
-  await page.evaluate(() => { publicReceiveFixture.draw(); publicReceiveFixture.finishCopy(0); });
+  await page.waitForFunction(() => globalThis.publicReceiveFixture.pending.length === 1);
+  await page.evaluate(() => { globalThis.publicReceiveFixture.draw(); globalThis.publicReceiveFixture.finishCopy(0); });
   assert.deepEqual(await selected(), [true, 0, address.length], "selection targets the current node after a background redraw");
   await destination.getByRole("button", { name: "Select and copy the Solana address", exact: true }).waitFor();
   assert.equal(await destination.locator('[data-sol="copy-address-status"]').textContent(),
     "Copy failed. Select the text and copy it.");
-  await page.evaluate(() => publicReceiveFixture.draw());
+  await page.evaluate(() => globalThis.publicReceiveFixture.draw());
 
   const sendTools = page.locator(".sol-payment-tools > summary");
   await copy.focus();
   await page.keyboard.press("Enter");
-  await page.waitForFunction(() => publicReceiveFixture.pending.length === 1);
+  await page.waitForFunction(() => globalThis.publicReceiveFixture.pending.length === 1);
   await sendTools.focus();
-  await page.evaluate(() => publicReceiveFixture.finishCopy(0));
+  await page.evaluate(() => globalThis.publicReceiveFixture.finishCopy(0));
   assert.equal(await sendTools.evaluate(node => node === document.activeElement), true,
     "a delayed clipboard refusal preserves focus after the user moves on");
-  await page.evaluate(() => publicReceiveFixture.draw());
+  await page.evaluate(() => globalThis.publicReceiveFixture.draw());
 
   await copy.focus();
   await page.keyboard.press("Enter");
-  await page.waitForFunction(() => publicReceiveFixture.pending.length === 1);
+  await page.waitForFunction(() => globalThis.publicReceiveFixture.pending.length === 1);
   await page.keyboard.press("Enter");
-  await page.waitForFunction(() => publicReceiveFixture.pending.length === 2);
-  await page.evaluate(() => publicReceiveFixture.finishCopy(1, true));
+  await page.waitForFunction(() => globalThis.publicReceiveFixture.pending.length === 2);
+  await page.evaluate(() => globalThis.publicReceiveFixture.finishCopy(1, true));
   const copied = destination.getByRole("button", { name: "Copied", exact: true });
   await copied.waitFor();
-  await page.evaluate(() => publicReceiveFixture.finishCopy(0));
+  await page.evaluate(() => globalThis.publicReceiveFixture.finishCopy(0));
   assert.equal(await copied.evaluate(node => node === document.activeElement), true,
     "an older refusal cannot supersede a newer successful copy");
-  await page.evaluate(() => publicReceiveFixture.draw());
+  await page.evaluate(() => globalThis.publicReceiveFixture.draw());
 
   await copy.focus();
   await page.keyboard.press("Enter");
-  await page.waitForFunction(() => publicReceiveFixture.pending.length === 1);
-  await page.evaluate(() => { publicReceiveFixture.replaceAddress(); publicReceiveFixture.finishCopy(0); });
+  await page.waitForFunction(() => globalThis.publicReceiveFixture.pending.length === 1);
+  await page.evaluate(() => { globalThis.publicReceiveFixture.replaceAddress(); globalThis.publicReceiveFixture.finishCopy(0); });
   assert.equal((await selected())[0], false, "a refusal cannot select a destination that no longer matches the checked address");
-  await page.evaluate(() => publicReceiveFixture.draw());
+  await page.evaluate(() => globalThis.publicReceiveFixture.draw());
   assert.notEqual(await field.inputValue(), address);
 }
 
@@ -191,11 +191,11 @@ async function walletChange(width) {
     globalThis.secondReceiveWallet = { ...second, name: "Demo reserve", network: "mainnet" };
     location.hash = "#" + second.id;
   });
-  await page.waitForFunction(async () => (await import("/app-state.js")).state.gid === secondReceiveWallet.id);
+  await page.waitForFunction(async () => (await import("/app-state.js")).state.gid === globalThis.secondReceiveWallet.id);
   await page.evaluate(async () => {
     const { state } = await import("/app-state.js");
     const { signPins } = await import("/app-filter.js");
-    state.g = secondReceiveWallet;
+    state.g = globalThis.secondReceiveWallet;
     state.wallet = { birthday: 4500000, address: "u1" + "x".repeat(180) };
     signPins["version:" + state.gid] = "3";
     signPins["confirmednet:" + state.gid] = "mainnet";
@@ -233,11 +233,11 @@ try {
     }
 
     await openReceive();
-    assert.equal(await handoff.count(), 0, "Overview Receive has no public entry point");
+    assert.equal(await handoff.count(), 1, "Eligible wallets offer a separate public receive page");
     assert.equal(await modal.locator("[data-receive-address=sol]").count(), 0);
     assert.equal(await modal.getByText("Demo treasury", { exact: true }).isVisible(), true);
-    await modal.getByText("No verified confidential SOL address is available for this wallet.",
-      { exact: true }).waitFor();
+    assert.match(await modal.getByRole("region", { name: "Public SOL and USDC" }).innerText(),
+      /Solana Mainnet.*receiving address and amount are public on chain/s);
     assert.equal(await modal.evaluate(node => node.scrollWidth <= node.clientWidth + 1), true);
     await capture(`entry-${width}`);
     await page.keyboard.press("Escape");
@@ -249,13 +249,15 @@ try {
     await walletChange(width);
 
     await seed();
-    await openDedicatedReceive();
+    await openReceive();
+    await handoff.press("Enter");
+    await destination.waitFor();
     assert.equal(await modal.count(), 0);
     assert.equal(await destination.getByText("Solana Mainnet", { exact: true }).isVisible(), true);
     assert.match(await destination.innerText(), /Only SOL and USDC.*Public on chain/s);
     const address = await destination.locator('[data-sol="address"]').textContent();
     await destination.getByRole("button", { name: "Copy the Solana address", exact: true }).click();
-    assert.equal(await page.evaluate(() => copiedAddress), address);
+    assert.equal(await page.evaluate(() => globalThis.copiedAddress), address);
     await checkCopyRefusal(width);
   }
   if (!baseline && !copyBaseline && !stoppedBaseline) {
@@ -265,5 +267,5 @@ try {
     assert.equal(await handoff.count(), 0, "confidential destinations stay in the shared sheet");
   }
   assert.deepEqual(errors, []);
-  console.log("Verified confidential Overview Receive and the separate legacy address page.");
+  console.log("Verified confidential Receive and the separate public Solana Receive handoff.");
 } finally { await browser.close(); }

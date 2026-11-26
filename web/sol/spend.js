@@ -78,7 +78,7 @@ function localPairs(c, sid) {
 
 // The intents that spend: a payment, a withdrawal and the move of the beta funds. The others
 // (the nonce account, the retired intents of the beta) have no pair that this page reads.
-const SPENDS = new Set(["approve", "withdraw", "transfer"]);
+const SPENDS = new Set(["approve", "withdraw", "withdrawUsdc", "transfer"]);
 
 /**
  * The pairs of the other spend sessions on the group server, ended ones too: a failed proposal can

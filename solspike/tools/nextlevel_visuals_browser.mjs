@@ -74,8 +74,10 @@ async function portfolio() {
         { asset: "sol", amount: 0, at }, { asset: "usdc", amount: 0, at }], { zec: { usd, at } },
            at).observation);
     }
-    localStorage.setItem("zf-portfolio-mainnet-confidential-" + state.gid, Z.secretSeal(gkeys[state.gid],
-      "portfolio-v1\nmainnet-confidential\n" + state.gid, JSON.stringify({ version: 1, observations })));
+    localStorage.setItem("zf-portfolio-mainnet-confidential-" + state.gid,
+      Z.secretSeal(gkeys[state.gid],
+      "portfolio-v1\nmainnet-confidential\n" + state.gid, JSON.stringify({ version: 1,
+        observations })));
     (await import("/app-chain.js")).setChain({ gid: state.gid, balAt: now, birthday: 4528000, cw:
        { free() {} },
       bal: { spendable: 10_000_000_000, pending: 0, max_send: 10_000_000_000,
@@ -122,10 +124,8 @@ async function approvals() {
       controller.present({ view: host, identity: { wallet: "synthetic", panel: "approval",
          session: "sample" } });
     };
-    draw(1);
-    const historical = host.querySelectorAll("[data-motion-library]").length;
-    draw(2);
-    const effects = host.querySelectorAll("[data-motion-library=motion]");
+    draw(1); const historical = host.querySelectorAll("[data-motion-library]").length;
+    draw(2); const effects = host.querySelectorAll("[data-motion-library=motion]");
     const animated = effects.length, correct = effects.length > 0 &&
        effects[0].closest(".signer-node").textContent.includes("Laptop");
     const active =
@@ -147,16 +147,19 @@ async function approvals() {
     const quorum = host.querySelector(".approval-quorum");
     const checkmark = quorum.querySelector(".wallet-milestone");
     const ringBox = quorum.getBoundingClientRect(), checkBox = checkmark.getBoundingClientRect();
-    const centeredCheck = checkBox.width <= 22 && checkBox.height <= 22
+    const checkCentered = () => checkBox.width <= 22 && checkBox.height <= 22
       && Math.abs(checkBox.left + checkBox.width / 2 - ringBox.left - ringBox.width / 2) < 1
       && Math.abs(checkBox.top + checkBox.height / 2 - ringBox.top - ringBox.height / 2) < 1
       && getComputedStyle(checkmark).transform === "none";
+    const centeredCheck = checkCentered();
     draw(2);
     const repeated = host.querySelectorAll("[data-motion-library]").length;
     draw(null, { participants: undefined });
-    const unknown = host.querySelector(".approval-count strong").textContent === "Count unavailable"
+    const unknownCount = () => host.querySelector(".approval-count strong").textContent ===
+      "Count unavailable"
       && !host.querySelector(".approval-quorum .wallet-milestone")
       && host.querySelector(".approval-quorum-value").getAttribute("visibility") === "hidden";
+    const unknown = unknownCount();
     draw(1, { confirmed: 2 });
     const mismatch = host.querySelectorAll(".signer-node").length;
     controller.destroy();
@@ -173,13 +176,15 @@ async function approvals() {
          panel: "approvals" } });
     };
     globalThis.__visualApproval.draw(1);
-    return { historical, animated, correct, active, moves, repeated, ring, centeredCheck, unknown, mismatch };
+    return { historical, animated, correct, active, moves, repeated, ring, centeredCheck, unknown,
+      mismatch };
   });
   check(result.historical === 0 && result.animated === 1 && result.correct && result.active &&
      result.moves,
     "real Motion animates only the newly recorded device approval: " + JSON.stringify(result));
   check(result.repeated === 0, "ordinary redraw never replays an approval");
-  check(result.ring === "100 100" && result.centeredCheck && result.unknown && result.mismatch === 0,
+  check(result.ring === "100 100" && result.centeredCheck && result.unknown && result.mismatch ===
+    0,
     "quorum uses known counts and preserves unknown/inconsistent record fallbacks");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.evaluate(() => globalThis.__visualApproval.draw(2));
@@ -192,7 +197,8 @@ async function approvals() {
     return checkmark.getBoundingClientRect().width > 0
       && !panel.querySelector("[data-motion-library]")
       && panel.querySelector(".approval-count strong").textContent === "2 of 2";
-  }), "forced colors preserves the centered check and exact approval count without a drawing effect");
+  }), "forced colors preserves the centered check and exact approval count without a drawing " +
+    "effect");
   await page.emulateMedia({ forcedColors: "none" });
   await page.evaluate(() => { globalThis.__visualApproval.controller.destroy();
      delete globalThis.__visualApproval; });
@@ -231,7 +237,8 @@ async function reveal() {
   await page.waitForFunction(() => !!document.querySelector(
     ".wallet-reveal-traits")?.textContent.includes("Ember"));
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.waitForFunction(() => !document.querySelector(".wallet-reveal").classList.contains("wallet-reveal-playing"));
+  await page.waitForFunction(() => !document.querySelector(".wallet-reveal").classList.contains(
+    "wallet-reveal-playing"));
   check(await page.locator(".wallet-reveal").evaluate((node) => !node.classList.contains(
     "wallet-reveal-playing")),
     "live reduced-motion changes settle the reveal");

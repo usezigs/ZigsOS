@@ -83,7 +83,7 @@ try {
     assert.ok(await restore.isEnabled());
     await capture(page, "initial", width);
 
-    await page.evaluate(() => recoveryRosterFixture.fail());
+    await page.evaluate(() => globalThis.recoveryRosterFixture.fail());
     if (baseline) assert.ok(await empty.isVisible());
     else {
       await retry.waitFor();
@@ -94,24 +94,24 @@ try {
     await capture(page, "failed-first-read", width);
 
     if (!baseline) {
-      await page.evaluate(() => recoveryRosterFixture.link(false));
+      await page.evaluate(() => globalThis.recoveryRosterFixture.link(false));
       await retry.press("Enter");
-      await page.waitForFunction(() => recoveryRosterFixture.reads() === 2);
+      await page.waitForFunction(() => globalThis.recoveryRosterFixture.reads() === 2);
       assert.equal(await empty.count(), 0);
       await screen.getByText("Waiting for this wallet to reconnect…", { exact: true }).waitFor();
       await capture(page, "awaiting-reconnection", width);
-      await page.evaluate(() => recoveryRosterFixture.link(true));
+      await page.evaluate(() => globalThis.recoveryRosterFixture.link(true));
       await screen.getByText("Reading device records again…", { exact: true }).waitFor();
       assert.equal(await retry.getAttribute("aria-disabled"), "true");
       await capture(page, "retrying", width);
     }
-    await page.evaluate(() => recoveryRosterFixture.receive());
+    await page.evaluate(() => globalThis.recoveryRosterFixture.receive());
     await device.waitFor();
     assert.equal(await retry.count(), 0);
     if (!baseline) assert.ok(await screen.evaluate(node => node === document.activeElement));
     await capture(page, "checked-local-device", width);
 
-    await page.evaluate(() => recoveryRosterFixture.fail());
+    await page.evaluate(() => globalThis.recoveryRosterFixture.fail());
     if (!baseline) {
       await retry.waitFor();
       assert.ok(await device.isVisible(), "A failed refresh keeps the locally known device visible");
@@ -119,9 +119,9 @@ try {
       assert.equal(await empty.count(), 0);
       await capture(page, "failed-retained-device", width);
       await retry.press("Enter");
-      await page.waitForFunction(() => recoveryRosterFixture.reads() === 3);
+      await page.waitForFunction(() => globalThis.recoveryRosterFixture.reads() === 3);
     }
-    await page.evaluate(() => recoveryRosterFixture.receive(true));
+    await page.evaluate(() => globalThis.recoveryRosterFixture.receive(true));
     await empty.waitFor();
     assert.equal(await device.count(), 0);
     if (!baseline) assert.ok(await guidance.isVisible());

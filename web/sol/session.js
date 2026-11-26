@@ -164,7 +164,8 @@ const syncCluster = c => c.wallet?.cluster ?? "devnet";
 const notesOf = ({ balance, utxos }, cluster) => ({
   lamports: balance,
   usdcUnits: shieldedUsdcUnits(utxos, cluster),
-  notes: (utxos ?? []).map(({ hash, amount }) => ({ hash, amount })),
+  notes: (utxos ?? []).map(({ hash, amount, mint }) => ({ hash, amount,
+    ...(mint === undefined || mint === "11111111111111111111111111111111" ? {} : { mint }) })),
 });
 
 /**

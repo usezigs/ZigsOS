@@ -12,8 +12,9 @@ import { addSol } from "./addsol.js";
 import { approve } from "./approve.js";
 import { backupWords, restoreSolana } from "./backup.js";
 import { addSolana, reactCeremony } from "./ceremony.js";
-import { COLLECTIONS, filterSol } from "./docs.js";
+import { base58, COLLECTIONS, filterSol } from "./docs.js";
 import { tryAgain } from "./execute.js";
+import { publishedFee } from "./fee.js";
 import { privateApprover, readySeat, signingBlock } from "./gate.js";
 import { reactProve, turnOnLocal } from "./localprove.js";
 import { propose, resumeCreate } from "./propose.js";
@@ -35,6 +36,8 @@ import { pageForProposal, proposalPage, proposalWatchIds } from "./proposal-hist
 import { poolSwapRow, privateSwapInfo, privateSwapReady, proposePoolSwap } from "./swap-source.js";
 import { poolSwapOf } from "./swap.js";
 import { fileRecoveryPaused } from "../file-setup-store.js";
+
+import { usdcStagingManifest, verifyUsdcStagingProgram } from "./usdc-deployment.js";
 
 const J = JSON.parse;
 const LOG_MAX = 200;
@@ -86,6 +89,9 @@ const blank = () => ({
   rentDone: null,
   proveChecked: false,
   genesis: null,
+  usdcWithdrawalReady: false,
+  usdcVerification: null,
+  usdcCheckAfter: 0,
   wallet: null,
   compose: null,
   createPending: false,
@@ -213,12 +219,19 @@ function openGroup(c, gid, base) {
 }
 
 /** Loads the wasm and returns the controller of the Solana part. */
-export async function attach(host, { setupOnly = false } = {}) {
+export async function attach(host, { setupOnly = false, stagingUsdcProgram } = {}) {
+  const candidate = usdcStagingManifest(stagingUsdcProgram);
   const devnetUrl = setupOnly || globalThis.zigsPrivateSession ? null : await fetchRpcUrl("devnet");
   const W = await import("./wasm/sol_wasm.js");
   await W.default();
   const c = { host, W, setupOnly, devnetUrl, rpcUrl: devnetUrl, worker: null,
     inited: null, ...blank() };
+  // The candidate must remain closed even when a manifest is supplied. Do not
+  // initialize a worker or make RPC calls while checking this disabled feature.
+  c.verifyUsdcWithdrawal = async () => {
+    c.usdcWithdrawalReady = false;
+    return verifyUsdcStagingProgram(null, candidate);
+  };
   c.refresh = () => refresh(c);
   // A hidden tab runs no sync, and the page only redraws when the tab shows again: a pass of the
   // reactor runs the retry or the first sync that came due meanwhile.
@@ -247,7 +260,8 @@ export async function attach(host, { setupOnly = false } = {}) {
     },
     add: () => addSolana(c),
     sync: () => syncNow(c),
-    backup: (seat) => host.backupDevice ? host.backupDevice(seat) : host.askBackup(backupWords(c, seat)),
+    backup: (seat) => host.backupDevice ? host.backupDevice(seat) : host.askBackup(backupWords(c,
+      seat)),
     restoreFile: (file) => host.restore(file),
     refresh: () => refreshChain(c),
     propose: (kind, args) => propose(c, kind, args),
@@ -274,30 +288,58 @@ export async function attach(host, { setupOnly = false } = {}) {
       return c.added;
     },
   };
+  return fullController(c, host, actions);
+}
+
+
+function fundingInfoBlocked(c, host) {
+  return !c.gid || c.gid !== host.state.gid || !c.rpcUrl
+    || globalThis.zigsPrivateSession && !globalThis.zigsPrivateSession.payments
+    || privateApprover(c) || signingBlock(c);
+}
+
+function sameReceiveAttempt(c, host, opened, added) {
+  return c.opened === opened && c.gid === host.state.gid && c.added === added;
+}
+
+async function updateAddedStatus(c, host, opened, added) {
+  try {
+    const worker = await ensureWorker(c);
+    if (!sameReceiveAttempt(c, host, opened, added)) return;
+    const { status, slot } = await worker.call("status", { signature: added.txId });
+    if (sameReceiveAttempt(c, host, opened, added)
+      && ["pending", "confirmed", "finalized", "failed"].includes(status)) {
+      c.added = { ...added, status, slot };
+      host.render();
+    }
+  } catch {
+    // The balance check succeeded. Keep the last known transaction status.
+  }
+}
+
+function fullController(c, host, actions) {
   return {
     ctl: c, // the state of the controller, for the tests
     receiveInfo: () => shieldedReceiveInfo(c),
     canAddSol: () => !!c.gid && c.gid === host.state.gid && !!c.rpcUrl
       && !(globalThis.zigsPrivateSession && !globalThis.zigsPrivateSession.payments)
       && !privateApprover(c) && !signingBlock(c) && readySeat(c) !== undefined,
+
+    addSolFundingInfo() {
+      if (fundingInfoBlocked(c, host)) return null;
+      const seat = readySeat(c);
+      if (seat === undefined) return null;
+      const key = publishedFee(c, seat), destination = shieldedReceiveInfo(c);
+      return key && destination ? { seat, address: base58(key),
+        network: destination.network, cluster: destination.cluster } : null;
+    },
     async syncReceiveBalance() {
       if (c.gid !== host.state.gid || !c.rpcUrl || c.sync.busy) return;
       const { opened, added } = c;
       await syncNow(c);
-      if (c.opened !== opened || c.gid !== host.state.gid || c.added !== added
+      if (!sameReceiveAttempt(c, host, opened, added)
         || !["unknown", "pending"].includes(added?.status)) return;
-      try {
-        const worker = await ensureWorker(c);
-        if (c.opened !== opened || c.gid !== host.state.gid || c.added !== added) return;
-        const { status, slot } = await worker.call("status", { signature: added.txId });
-        if (c.opened === opened && c.gid === host.state.gid && c.added === added
-          && ["pending", "confirmed", "finalized", "failed"].includes(status)) {
-          c.added = { ...added, status, slot };
-          host.render();
-        }
-      } catch {
-        // The balance check succeeded. Keep the last known transaction status.
-      }
+      await updateAddedStatus(c, host, opened, added);
     },
     sendComposer: () => {
       c.viewed = true;
@@ -307,6 +349,12 @@ export async function attach(host, { setupOnly = false } = {}) {
     swapInfo: () => privateSwapInfo(c),
     businessPaymentReady: (amount, network) => privateSwapReady(c, amount, network),
     swapReady: (amount) => privateSwapReady(c, amount),
+    verifyUsdcWithdrawal: () => c.verifyUsdcWithdrawal(),
+    async proposeCardUsdcWithdrawal({ payer, tokenAccount, amountUsdcAtomic }) {
+      if (!await c.verifyUsdcWithdrawal()) throw new Error(
+        "Shielded USDC withdrawals are unavailable for this wallet.");
+      return propose(c, "withdrawUsdc", { recipient: payer, tokenAccount, amountUsdcAtomic });
+    },
     proposeSwap: (swap) => proposePoolSwap(c, swap),
     proposeBusinessPayment: (business, recipient, amount) =>
       propose(c, "pay", { recipient, amount }, business),

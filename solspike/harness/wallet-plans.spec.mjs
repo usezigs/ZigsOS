@@ -13,7 +13,8 @@ import { walletPlansReviewEvidence } from "./wallet-plans-review-evidence.mjs";
 import { businessWorkflows, protectFixture, sharedWorkflows } from "./wallet-plan-workflows.mjs";
 import { checkPlanWindow } from "./wallet-plan-windows.mjs";
 
-const output = resolve(".impeccable/review/wallet-plans"); mkdirSync(output, { recursive: true });
+const output = resolve(process.env.ZIGS_WALLET_PLANS_OUTPUT || ".impeccable/review/wallet-plans");
+mkdirSync(output, { recursive: true });
 const stores = new Map(), errors = [], requests = [];
 const getStore = (scope) => {
   if (!stores.has(scope)) stores.set(scope, new MemoryStorage());
@@ -71,7 +72,11 @@ try {
   await context.route("**/api/**", plansApi);
   await protectFixture(page);
   await sharedWorkflows(page, capture);
-  await page.getByText("Upgrade to Business wallet", { exact: true }).click();
+  const businessNavigation = page.locator('details[aria-label="Business"]');
+  if (!await businessNavigation.evaluate(node => node.open)) await businessNavigation.locator(
+    'summary').click();
+  await businessNavigation.getByRole("button", { name: "Upgrade to Business wallet",
+    exact: true }).click();
   await page.getByRole("heading", { name: "Upgrade Everyday wallet" }).waitFor();
   await settleOverview(page);
   await checkPlanWindow(page, "upgrade-terms", output);
@@ -99,31 +104,61 @@ try {
   assert.equal(operationRequests(), beforeFeatures);
   await page.locator("#tab-feature-payroll").click();
   await page.getByRole("heading", { name: "Payroll", exact: true }).waitFor();
-  await page.getByText("This is a Business wallet feature.", { exact: true }).waitFor();
+  await page.locator(".ws-live-notice").getByText("Business preview", { exact: true }).waitFor();
+  assert.match(await page.locator(".ws-live-notice").innerText(), /illustrative/i);
   await page.getByRole("button", { name: "Upgrade to Business", exact: true }).click();
   await page.getByRole("heading", { name: "Upgrade Everyday wallet" }).waitFor();
   await page.getByRole("button", { name: "Back to wallet", exact: true }).click();
-  await page.waitForFunction(() => document.activeElement?.dataset.key === "feature-upgrade");
+  await page.waitForFunction(() => document.activeElement?.dataset.key === "integrated-upgrade");
   const enterprise = page.getByRole("group", { name: "Enterprise", exact: true });
-  assert.equal(await enterprise.getByRole("button").count(), 6);
+  if (await enterprise.getAttribute("open") === null) await enterprise.locator("summary").click();
+  assert.equal(await enterprise.getByRole("button").count(), ENTERPRISE_TOOLS.length + 1);
   const beforeEnterprise = operationRequests();
   for (const [label] of ENTERPRISE_TOOLS) {
-    await enterprise.getByRole("button", { name: label + " Enterprise", exact: true }).click();
+    const tabId = `#tab-feature-${label.toLowerCase().replaceAll(" ", "-")}`;
+    const destination = enterprise.locator(tabId);
+    assert.ok(await destination.isVisible(), `${label} is available as a gated preview`);
+    await destination.click();
     await page.getByRole("heading", { name: label, exact: true }).waitFor();
-    await page.getByText("This is an Enterprise wallet feature.", { exact: true }).waitFor();
-    const contact = page.getByRole("link", { name: "Contact sales" });
+    assert.match(await page.locator(".ws-live-notice").innerText(), /illustrative/i);
+    const availability = page.getByRole("button", { name: "Unavailable · Contact sales",
+      exact: true });
+    await availability.press("Enter");
+    const access = page.getByRole("dialog", { name: "Enterprise access", exact: true });
+    const contact = access.getByRole("link", { name: "Contact sales" });
     assert.equal(decodeURIComponent(await contact.getAttribute("href")),
-      "mailto:contact@zigs.app?subject=Zigs Enterprise enquiry — " + label);
+      "mailto:contact@zigs.app?subject=Zigs Enterprise access");
+    await page.keyboard.press("Escape");
+    await access.waitFor({ state: "detached" });
+    assert.ok(await availability.evaluate(node => node === document.activeElement));
   }
   assert.equal(operationRequests(), beforeEnterprise);
-  await page.locator("#tab-overview").click();
+  const overview = page.locator("#tab-overview");
+  if (!await overview.isVisible()) await overview.locator("xpath=ancestor::details[1]").locator(
+    "summary").click();
+  await overview.click();
   await page.evaluate(async () => {
-    const { state, ui } = await import("/app-state.js"); state.g = null; state.gid = null;
-    ui.create = true; ui.createStep = 0;
-    ui.createDraft = { name: "Example wallet", n: 3, t: 2, label: "Device" };
+    const { state } = await import("/app-state.js"); state.g = null; state.gid = null;
+    state.groups = [];
+    (await import("/app-engine.js")).setZ({});
+    (await import("/app-groups.js")).setDb({});
     (await import("/app-loop.js")).draw();
   });
-  await page.getByRole("radio", { name: /Individual wallet/ }).check();
+  await page.getByRole("button", { name: "Create wallet", exact: true }).click();
+  await page.getByRole("dialog", { name: "Who is this wallet for?" })
+    .getByRole("button", { name: "My Team", exact: true }).click();
+  const plan = page.getByRole("dialog", { name: "Choose your wallet plan" });
+  const individualPlan = plan.getByRole("radio", { name: /Individual wallet/ });
+  const businessPlan = plan.getByRole("radio", { name: /Business wallet/ });
+  await individualPlan.check();
+  await individualPlan.press("ArrowDown");
+  await settleOverview(page);
+  assert.ok(await businessPlan.isChecked() && await businessPlan.evaluate(node => node ===
+    document.activeElement));
+  await page.keyboard.press("ArrowUp");
+  await settleOverview(page);
+  assert.ok(await individualPlan.isChecked() && await individualPlan.evaluate(node => node ===
+    document.activeElement));
   await checkPlanWindow(page, "wallet-type", output);
   for (const theme of ["light", "dark"]) for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 1080 });
@@ -133,8 +168,8 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1),
       false, "setup has no horizontal overflow");
   }
-  await page.getByRole("radio", { name: /Business wallet/ }).check();
-  assert.equal(await page.getByRole("radio", { name: /Business wallet/ }).isChecked(), true);
+  await businessPlan.check();
+  assert.ok(await businessPlan.isChecked());
   await page.evaluate(async () => {
     const { ui } = await import("/app-state.js"); ui.create = false;
     const bridge = await import("/app-plan-state.js");
@@ -195,7 +230,12 @@ try {
   await page.getByRole("button", { name: "Refresh and review current terms",
     exact: true }).waitFor();
   await page.getByRole("button", { name: "Refresh and review current terms", exact: true }).click();
-  await page.getByRole("button", { name: "Queue for wallet review", exact: true }).click();
+  await page.getByRole("button", { name: "Queue for wallet review", exact: true }).press("Enter");
+  const queued = page.getByRole("heading", { name: "Queued for wallet review", exact: true });
+  await queued.waitFor();
+  assert.ok(await queued.evaluate(node => node === document.activeElement));
+  assert.equal(await page.getByRole("button", { name: "Review in signing wallet",
+    exact: true }).count(), 3);
   await page.getByRole("button", { name: "Check verified settlement", exact: true }).click();
   await page.getByText("synthetic-settlement-2", { exact: true }).waitFor();
   for (const [theme, width] of [["dark", 1440], ["dark", 390], ["light", 320]]) {
@@ -217,16 +257,29 @@ try {
     const ctx = { id: "test-wallet", live: true, network: "mainnet", preferredFrom: "sol",
       feePlan: { label: "Individual wallet", kind: "individual", revision: 1 } };
     const view = createSwap(ctx, new MockSwapProvider());
-    await view.model.update({ amount: "1" });
-    const individual = view.element.textContent.includes("0.005 SOL") &&
-      view.element.textContent.includes("0.995 SOL");
-    view.setContext({ ...ctx, feePlan: { label: "Business wallet", kind: "business",
-      revision: 2 } });
-    const stale = !view.model.value.quote;
-    await view.model.update({ amount: "1" });
-    const business = view.element.textContent.includes("0.001 SOL") &&
-      view.element.textContent.includes("0.999 SOL");
-    return { individual, business, stale };
+    document.body.append(view.element);
+    const checkDetails = async (plan, expectedFee, expectedNet) => {
+      await view.model.update({ amount: "1" });
+      view.element.querySelector('[data-key="swap-details"]').click();
+      const dialog = document.querySelector("dialog.swap-modal[open]");
+      const rows = [...dialog.querySelectorAll(".swap-detail-row")];
+      return rows.some(row => row.querySelector("dt").textContent.startsWith(
+        `${plan} swap fee estimate`)
+        && row.querySelector("dd").textContent === expectedFee)
+        && rows.some(row => row.querySelector("dt").textContent === "Input after estimated Zigs fee"
+          && row.querySelector("dd").textContent === expectedNet);
+    };
+    try {
+      const individual = await checkDetails("Individual wallet", "0.005 SOL", "0.995 SOL");
+      view.setContext({ ...ctx, feePlan: { label: "Business wallet", kind: "business",
+        revision: 2 } });
+      const stale = !view.model.value.quote && !document.querySelector("dialog.swap-modal[open]");
+      const business = await checkDetails("Business wallet", "0.001 SOL", "0.999 SOL");
+      return { individual, business, stale };
+    } finally {
+      document.querySelector("dialog.swap-modal[open] .swap-close")?.click();
+      view.element.remove();
+    }
   });
   assert.deepEqual(feeReview, { individual: true, business: true, stale: true });
   await businessWorkflows(page, browser, plansApi, capture);

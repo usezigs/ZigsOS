@@ -6,6 +6,16 @@ import { MockSwapProvider, SwapModel, SWAP_ASSETS, SWAP_QUOTE_TTL_MS,
 import { readFileSync } from 'node:fs';
 import { NearIntentsSwapProvider, NearQuoteError } from '../near-intents-swap-provider.js';
 import { loadRig, sleep, storage } from './sol-rig.mjs';
+import { swapProposalNotice } from '../swap-proposal-presentation.js';
+
+const stopped = { outcome: 'not-started', error: 'Check the active wallet and quote.' };
+assert.match(swapProposalNotice({ ...stopped, attempted: true }).message, /proposal wasn’t started/,
+  'an explicit pre-call stop can be shown even when retry remains guarded');
+assert.match(swapProposalNotice({ attempted: true, error: 'A withdrawal may already exist.' }).message,
+  /outcome unknown.*Check Approvals/, 'a saved error does not prove no payment was proposed');
+assert.match(swapProposalNotice({ recovering: true, busy: true }).message,
+  /may exist.*Check Approvals/, 'interrupted recovery advises checking the current proposal');
+assert.equal(swapProposalNotice({ id: 'synthetic-proposal' }), null);
 
 const unverifiedFixtureProvider = (fetchFn) => new NearIntentsSwapProvider(fetchFn, async () => true);
 const [zec, sol, usdcSol] = SWAP_ASSETS;
@@ -1203,8 +1213,8 @@ try {
   assert.match(text(deposit), /Open the wallet that pays this swap to see its send\./);
   press(deposit, 'Hide details');
   swap.model.closeSwap();
-  // A refused proposal says why and can be tried again. Another wallet, and the last 30 minutes,
-  // propose nothing.
+  // An ambiguous proposal result requires checking the existing record. Another wallet, and
+  // the last 30 minutes, propose nothing.
   let tries = 0;
   pay = async () => {
     tries += 1;
@@ -1219,7 +1229,7 @@ try {
   assert.equal(named(deposit, 'Propose the payment').disabled, true, 'no send of another wallet');
   swap.setContext(context);
   press(deposit, 'Propose the payment'); await settle();
-  assert.match(text(deposit), /Not proposed: A send of this wallet already pays this deposit/);
+  assert.match(text(deposit), /Payment proposal outcome unknown\. Check Approvals and this swap/);
   assert.equal(named(deposit, 'Propose the payment').disabled, true, 'an interrupted proposal is not blindly repeated');
   await clock.tick(PAY_BY - 30 * 60_000 + 1 - clock.now());
   press(deposit, 'Propose the payment'); await settle();

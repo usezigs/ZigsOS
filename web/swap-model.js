@@ -14,26 +14,39 @@ import { readSwapRecovery } from "./swap-recovery.js";
  */
 import { readSwapRecord, swapRecordOf } from './swap-records.js';
 import { NEAR_CONFIDENTIAL_UNAVAILABLE, NEAR_ROUTING_UNAVAILABLE,
-  nearExecutionMode } from './near-swap-policy.js';
+  nearExecutionMode, nearUsdcDepositPending } from './near-swap-policy.js';
 
 /** Older receipts stay trackable, but cannot authorize a new deposit. */
 const permittedReceipt = (live) => nearExecutionMode(live.swap.confidentiality)
   && (live.routeChoice ? live.routeChoice === live.swap.confidentiality
     : live.swap.confidentiality === 'basic');
+function usdcRouteUnconfirmed(live, tracking) {
+  if (!verifiedRecovery(live, live.status)) return true;
+  return !tracking && (live.status.swap.fundingEnabled !== true ||
+    !nearUsdcDepositPending(live.status));
+}
+function unsupportedReceiptMessage(tracking) {
+  if (tracking) return 'This receipt uses an older or unsupported route. Keep the quote ID and ' +
+    'track the existing deposit.';
+  return 'This receipt uses an older or unsupported route. Tracking is available. Do not send '
+    + 'more funds; review a new swap and choose its routing mode.';
+}
+function unavailableRouteMessage(tracking, mode) {
+  return tracking
+    ? 'The route could not be confirmed. Keep the quote ID and check the provider’s report ' +
+      'before taking another action.'
+    : mode === 'public' ? NEAR_ROUTING_UNAVAILABLE : NEAR_CONFIDENTIAL_UNAVAILABLE;
+}
+function routeStatusUnconfirmed(live, mode, tracking) {
+  if (live.statusError) return true;
+  if (swapDestination(live) === 'usdc' && usdcRouteUnconfirmed(live, tracking)) return true;
+  return !!live.status && live.status.swap?.confidentiality !== mode;
+}
 export function swapPrivacyProblem(live, { tracking = false } = {}) {
   const mode = live.swap.confidentiality;
-  if (!permittedReceipt(live)) {
-    if (tracking) return 'This receipt uses an older or unsupported route. Keep the quote ID and track the existing deposit.';
-    return 'This receipt uses an older or unsupported route. Tracking is available. Do not send '
-      + 'more funds; review a new swap and choose its routing mode.';
-  }
-  const unavailable = tracking
-    ? 'The route could not be confirmed. Keep the quote ID and check the provider’s report before taking another action.'
-    : mode === 'public' ? NEAR_ROUTING_UNAVAILABLE : NEAR_CONFIDENTIAL_UNAVAILABLE;
-  if (live.statusError) return unavailable;
-  if (live.status && live.status.swap?.confidentiality !== mode) {
-    return unavailable;
-  }
+  if (!permittedReceipt(live)) return unsupportedReceiptMessage(tracking);
+  const unavailable = unavailableRouteMessage(tracking, mode);
+  if (routeStatusUnconfirmed(live, mode, tracking)) return unavailable;
   return '';
 }
 
@@ -66,17 +79,43 @@ export const swapExecutablePair = (from, to) => {
   const [zec, sol] = SWAP_ASSETS;
   return (from === sol.id && to === zec.id) || (from === zec.id && to === sol.id);
 };
-const canOpenSwap = (s) => !s.live && s.phase === 'REVIEW_OPEN'
-  && nearExecutionMode(s.execution) && swapExecutablePair(s.from, s.to);
-// The ask of a live swap. Only a swap from SOL that the plain Solana wallet pays carries `group`,
-// so the asks of the other routes stay as they were.
+export const swapDestination = (live) => live.swap?.to === 'usdc' ? 'usdc'
+  : live.from === 'sol' ? 'zec' : 'sol';
+const isUsdcPair = (s) => s.from === SWAP_ASSETS[1].id && s.to === SWAP_ASSETS[2].id;
+function validUsdcFunding(where, journal) {
+  return where.allowUsdc === true && where.group === true && where.funding === 'private'
+    && !where.planQuote && typeof journal?.save === 'function';
+}
+function validUsdcDestination(where) {
+  return typeof where.walletId === 'string' && where.walletId.length > 0
+    && swapSolAddress(where.recipient) && swapSolAddress(where.refundTo)
+    && where.recipient !== where.refundTo;
+}
+function canOpenSwap(s, where, journal) {
+  if (s.live || s.phase !== 'REVIEW_OPEN' || !s.quote || !nearExecutionMode(s.execution)) {
+    return false;
+  }
+  if (!isUsdcPair(s)) return swapExecutablePair(s.from, s.to);
+  return s.execution === 'public' && validUsdcFunding(where,
+    journal) && validUsdcDestination(where);
+}
+// The asks for the existing SOL↔ZEC routes retain their wire shape.
 function swapAsk(s, from, where) {
   const ask = { from, amountAtomic: s.quote.amountIn, slippageBps: s.slippageBps,
     recipient: where.recipient, refundTo: where.refundTo, confidentiality: s.execution };
+  if (isUsdcPair(s)) ask.to = 'usdc';
   if (where.planQuote) Object.assign(ask, { planQuote: where.planQuote,
     expectedFeeBps: where.expectedFeeBps });
   return from === 'sol' && where.group === true ? { ...ask, group: true } : ask;
 }
+function swapReplyProblem(swap, ask) {
+  if (swap.confidentiality !== ask.confidentiality) {
+    return 'The provider returned a different routing mode. No payment was proposed.';
+  }
+  if (swap.to !== ask.to) return 'The provider returned a different payout asset.';
+  return '';
+}
+
 // The state of an open live swap. A swap that the group pays is read less often.
 function liveOf(swap, from, group, wallet) {
   const base = group ? SWAP_GROUP_STATUS_MS : SWAP_STATUS_MS;
@@ -85,14 +124,23 @@ function liveOf(swap, from, group, wallet) {
 }
 
 function verifiedRecovery(live, status) {
-  const got = status.swap ?? {}, expected = live.swap;
-  return [got.from === live.from, got.to === (live.from === 'sol' ? 'zec' : 'sol'),
+  const got = status?.swap ?? {}, expected = live.swap;
+  const to = swapDestination(live);
+  return [got.from === live.from, got.to === to,
     ['recipient', 'refundTo', 'amountIn', 'amountOut'].every((k) => got[k] === expected[k]),
+    to !== 'usdc' || (got.minAmountOut === expected.minAmountOut
+      && got.confidentiality === 'public'),
     Date.parse(got.deadline) === Date.parse(expected.deadline),
     !live.group || got.plain === true].every(Boolean);
 }
 function applySwapStatus(live, status, now) {
   if (live.restored) live.verified = verifiedRecovery(live, status);
+  if (swapDestination(live) === 'usdc' && !verifiedRecovery(live, status)) {
+    // The receipt's pair and payout floor remain authoritative after the open quote.
+    // Don't show an unmatched response as progress or permit it to stop polling.
+    live.status = null;
+    throw new Error('The USDC swap terms could not be confirmed.');
+  }
   const statusError = live.restored && !live.verified
     ? 'NEAR Intents has not confirmed the saved route. Payment details remain hidden.' : '';
   Object.assign(live, { status, statusError, wait: live.base, checkedAt: now });
@@ -276,7 +324,8 @@ export class SwapModel {
   reverse() { return this.update({ from: this.value.to, to: this.value.from }); }
   stale(message = CLEARED_QUOTE) {
     this.drop();
-    Object.assign(this.value, { quote: null, estimateValidUntil: null, phase: 'QUOTE_STALE', error: message });
+    Object.assign(this.value, { quote: null, estimateValidUntil: null, phase: 'QUOTE_STALE',
+      error: message });
     this.emit();
   }
   review() {
@@ -292,11 +341,11 @@ export class SwapModel {
   // The live swap: one active receipt at a time, optionally saved by the encrypted journal.
   // It lives apart from the quote: the expiry of
   // the quote, typing and stale() keep it. Only closeSwap() ends it. `where` holds the payout
-  // address (recipient), the name of the wallet and the refund address. `group` says
-  // that the plain Solana wallet pays a swap from SOL (docs/sol-to-zec-group.md).
-  async openSwap(where) {
+  // address (recipient), the name of the wallet and the refund address. `group` marks
+  // a SOL deposit which needs wallet approvals rather than a separate outside payment.
+  async openSwap(where = {}) {
     const s = this.value;
-    if (!canOpenSwap(s)) return false;
+    if (!canOpenSwap(s, where, this.journal)) return false;
     const from = swapAsset(s.from).key;
     const asking = { asking: true };
     s.live = asking; s.swapError = ''; this.emit();
@@ -304,21 +353,22 @@ export class SwapModel {
     const swap = await this.provider.openSwap(ask).catch((error) => error);
     if (s.live !== asking) return false;
     if (swap instanceof Error) return this.swapFailed(this.failure(swap));
-    if (swap.confidentiality !== ask.confidentiality) {
-      return this.swapFailed('The provider returned a different routing mode. '
-        + 'No payment was proposed.');
-    }
+    const problem = swapReplyProblem(swap, ask);
+    if (problem) return this.swapFailed(problem);
     s.live = fundedLive(swap, from, where, this.clock.now(), this.journal);
     s.live.routeChoice = ask.confidentiality;
     await this.keepSwap(s.live);
     if (s.live?.swap !== swap) return false;
+    this.startLiveDeadline(s, swap);
+    this.emit();
+    void this.readSwap(s.live);
+    return true;
+  }
+  startLiveDeadline(s, swap) {
     // The page must hide the address at the deadline, also when no read falls on it.
     const left = Math.max(0, Date.parse(swap.deadline) - this.clock.now());
     s.live.end = this.clock.set(() => this.emit(), left);
     if (s.phase === 'REVIEW_OPEN') s.phase = 'QUOTE_READY';
-    this.emit();
-    void this.readSwap(s.live);
-    return true;
   }
   // Resume tracking only. A fresh provider response must verify the saved route before
   // the page exposes a deposit address or enables any existing payment action.
@@ -332,7 +382,7 @@ export class SwapModel {
     else if (record.proposalPending) live.proposal = { busy: true, recovering: true };
     this.value.live = live;
     const from = SWAP_ASSETS.find((a) => a.key === record.from);
-    const to = SWAP_ASSETS.find((a) => a.key === (record.from === 'sol' ? 'zec' : 'sol'));
+    const to = SWAP_ASSETS.find((a) => a.key === swapDestination(live));
     Object.assign(this.value, { from: from.id, to: to.id,
       amount: swapDecimal(record.swap.amountIn, from) });
     const left = Math.max(0, Date.parse(record.swap.deadline) - this.clock.now());
@@ -350,15 +400,24 @@ export class SwapModel {
   async readSwap(live) {
     this.clock.clear(live.timer);
     live.timer = null;
+    const read = (live.read ?? 0) + 1;
+    live.read = read;
+    const current = () => this.value.live === live && live.read === read;
     try {
       const status = await this.provider.swapStatus(live.swap.depositAddress);
-      if (this.value.live !== live) return;
+      if (!current()) return;
       applySwapStatus(live, status, this.clock.now());
     } catch {
-      if (this.value.live !== live) return;
+      if (!current()) return;
       Object.assign(live, { statusError: STATUS_DOWN,
         wait: Math.min(live.wait * 2, SWAP_STATUS_MAX_MS) });
     }
+    this.scheduleSwapRead(live);
+    await this.keepSwap(live);
+    if (!current()) return;
+    this.emit();
+  }
+  scheduleSwapRead(live) {
     if (SWAP_FINAL.includes(live.status?.status)) {
       this.clock.clear(live.end);
     } else {
@@ -366,9 +425,6 @@ export class SwapModel {
       live.timer = this.clock.set(() => { void this.readSwap(live); },
         late ? SWAP_STATUS_MAX_MS : live.wait);
     }
-    await this.keepSwap(live);
-    if (this.value.live !== live) return;
-    this.emit();
   }
   async keepSwap(live) {
     if (!this.journal || !live?.swap || live.restored) return true;
@@ -390,6 +446,15 @@ export class SwapModel {
     if (this.value.live) return false;
     const live = liveOf(record.swap, record.from, record.group, record.wallet);
     Object.assign(live, record, { saved: true, hidden: false });
+    if (swapDestination(live) === 'usdc') {
+      this.drop();
+      live.status = null;
+      const from = SWAP_ASSETS.find((a) => a.key === live.from);
+      const to = SWAP_ASSETS.find((a) => a.key === 'usdc');
+      Object.assign(this.value, { from: from.id, to: to.id, quote: null, phase: 'IDLE',
+        estimateValidUntil: null, error: '',
+        amount: swapDecimal(live.swap.amountIn, from) });
+    }
     this.value.live = live;
     live.end = this.clock.set(() => this.emit(), Math.max(0,
        Date.parse(live.swap.deadline) - this.clock.now()));

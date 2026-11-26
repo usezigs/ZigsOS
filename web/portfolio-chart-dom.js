@@ -15,8 +15,7 @@ export function chartSvg(tag, attributes = {}) {
 /** Build once: the pointer loop only writes the value, date and SVG attributes.
  * @param {readonly string[]} ranges */
 export function portfolioChartDom(ranges) {
-  const id = "portfolio-" + ++chartIds;
-  const root = chartNode("section", "portfolio-chart");
+  const id = "portfolio-" + ++chartIds, root = chartNode("section", "portfolio-chart");
   root.setAttribute("aria-label", "Portfolio value history");
   const heading = chartNode("div", "portfolio-chart-heading");
   const title = chartNode("h2", "portfolio-chart-title", "Total portfolio value");
@@ -54,7 +53,8 @@ export function portfolioChartDom(ranges) {
   svg.append(defs, area, line, dots, end, crosshair, halo, marker);
   const empty = chartNode("div", "portfolio-chart-empty");
   const emptyTitle = chartNode("p", "portfolio-empty-title", "No observations in this range");
-  const emptyText = chartNode("p", "portfolio-empty-text", "Choose a longer range to explore your recorded balances.");
+  const emptyText = chartNode("p", "portfolio-empty-text",
+    "Choose a longer range to explore your recorded balances.");
   const retry = /** @type {HTMLButtonElement} */ (
     chartNode("button", "portfolio-retry", "Try again"));
   retry.type = "button";
@@ -97,6 +97,8 @@ export function portfolioChartDom(ranges) {
   const storage = chartNode("p", "portfolio-chart-storage");
   const fundingNote = chartNode("p", "portfolio-funding-note",
     "History starts in this browser with your first complete balance observation.");
+  const transferNote = chartNode("p", "portfolio-transfer-note");
+  transferNote.hidden = true;
   const spoken = chartNode("span", "sr-only");
   spoken.setAttribute("role", "status"); spoken.setAttribute("aria-live", "polite");
   details.append(coverageDetails, explanation, attribution);
@@ -104,10 +106,11 @@ export function portfolioChartDom(ranges) {
   const summaryContent = chartNode("div", "portfolio-chart-summary");
   const engraving = chartNode("div", "overview-vault-engraving");
   engraving.setAttribute("aria-hidden", "true");
-  summaryContent.append(heading, value, status, fundingNote);
+  summaryContent.append(heading, value, status, transferNote, fundingNote);
   face.append(summaryContent, engraving);
   root.append(face, plot, gaps, controls, storage, details, help, spoken);
   return { root, value, changeValue, changeLabel, date, plot, svg, line, area, marker, halo,
     crosshair, end, dots, empty, emptyTitle, emptyText, retry, firstDate, lastDate,
-    gaps, controls, indicator, buttons, coverageDetails, fundingNote, storage, spoken, title, attribution };
+    gaps, controls, indicator, buttons, coverageDetails, fundingNote, transferNote, storage, spoken,
+      title, attribution };
 }

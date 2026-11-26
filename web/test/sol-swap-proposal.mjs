@@ -20,14 +20,32 @@ const deadline = new Date(Date.now() + 6 * 3600_000).toISOString();
 const mode = process.argv.includes('--public') ? 'public' : 'basic';
 const cutoff = Math.floor((Date.parse(deadline) - 30 * 60_000) / 1000);
 const deposit = base58(G.withdraw.withdraw.recipient), reads = [];
-let simulationsBeforeApproval = Infinity, rejectChangedQuote = true;
+let changedDuringSave = false, rechecks = 0;
+const expireLease = process.argv.includes('--lease-expires-during-recheck');
+const changeProvider = process.argv.includes('--change-during-journal');
+let simulationsBeforeApproval = Infinity, rejectChangedQuote = !expireLease && !changeProvider;
+const realNow = Date.now;
 c.host.swapCheck = async (ask) => {
   reads.push(ask);
+  if (changedDuringSave && expireLease) {
+    rechecks++;
+    Date.now = () => realNow() + 61000;
+    return { lines: ['Synthetic checked swap'] };
+  }
   if (rejectChangedQuote && count("simulate") > simulationsBeforeApproval) {
     return { why: "The synthetic swap quote changed before dispatch." };
   }
-  return { lines: ['Synthetic checked swap'] };
+  return changedDuringSave ? { why: 'Synthetic provider state changed after saving' }
+    : { lines: ['Synthetic checked swap'] };
 };
+const originalJournalWrite = c.host.putSubmissionJournalHeld;
+if (changeProvider || expireLease) {
+  c.host.putSubmissionJournalHeld = async (...args) => {
+    const saved = await originalJournalWrite(...args);
+    if (saved) changedDuringSave = true;
+    return saved;
+  };
+}
 chain.utxos = [utxoOf(G.withdraw)];
 chain.prepared = (args) => {
   assert.equal(args.recipient, G.withdraw.withdraw.recipient);
@@ -51,6 +69,23 @@ simulationsBeforeApproval = count("simulate");
 const sendsBeforeApproval = count("send");
 await approve(c, ssOf(id), 1);
 await approve(c, ssOf(id), 2);
+if (expireLease) {
+  await waitFor('expired lease during provider recheck', () => rechecks > 0, 60000);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(count('send'), sendsBeforeApproval, 'an expired lease stops dispatch');
+  assert.ok(c.host.submissionJournal(c.gid)[ssOf(id).digest], 'the saved claim remains pending');
+  Date.now = realNow;
+  console.log('ok  expired lease during provider recheck stops dispatch');
+  process.exit(0);
+}
+if (changeProvider) {
+  await waitFor('changed provider after journal save',
+    () => /state changed after saving/.test(c.execErrors[id] ?? ''), 60000);
+  assert.equal(count('send'), sendsBeforeApproval, 'no dispatch after provider state changes');
+  assert.ok(c.host.submissionJournal(c.gid)[ssOf(id).digest], 'the saved claim remains pending');
+  console.log('ok  provider changes during journal persistence stop dispatch');
+  process.exit(0);
+}
 await waitFor("the changed quote blocks dispatch", () => /quote changed/.test(c.execErrors[id]));
 assert.equal(count("send"), sendsBeforeApproval);
 assert.equal(readExecution(await executionContext(c, ssOf(id))), null);

@@ -20,6 +20,7 @@ async function saveFile(p) {
   const download = p.waitForEvent("download");
   await role(p, "Encrypt and save file").click();
   const file = await download;
+  await role(p, "Done for now").click();
   await p.getByRole("dialog").waitFor({ state: "hidden" });
   return file.path();
 }

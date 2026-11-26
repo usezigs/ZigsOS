@@ -10,6 +10,8 @@
 // (ZOLANA.md 7.2), the group key for the move of the beta funds. A payment is approved once and
 // proved again when it is executed: `rebuildProofInputs` makes the same proof inputs from the plan
 // and the data of the first proof, for any payer, so the commitment stays the one approved.
+import { usdcMintHexForCluster } from "./prepare.js";
+import { usdcMintForCluster } from "../solana-asset-mints.js";
 
 const largestFirst = (a, b) => {
   if (a.utxo.amount === b.utxo.amount) return 0;
@@ -211,13 +213,13 @@ const hexOf = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0"
 const bytesOf = (hex) => Uint8Array.from(hex.match(/../g) ?? [], (h) => parseInt(h, 16));
 
 /** One output slot of the plan as the prover takes it: the payee, the change or a dummy. */
-function proofOutput(sdk, slot, owners, tag) {
+function proofOutput(sdk, slot, owners, tag, asset) {
   const base = { amount: BigInt(slot.amount), blinding: bytesOf(slot.blinding) };
   if (slot.role === "dummy") {
     return sdk.createProofOutput({ ...base, asset: sdk.SOL_MINT, ownerTag: bytesOf(tag) });
   }
   const ownerAddress = slot.role === "payee" ? owners.payee : owners.change;
-  return sdk.createProofOutput({ ...base, asset: sdk.SOL_MINT, ownerAddress });
+  return sdk.createProofOutput({ ...base, asset, ownerAddress });
 }
 
 /**
@@ -229,26 +231,61 @@ const legsOf = (withdraw) =>
     ? [{ kind: "sol", isDeposit: false, amount: withdraw.amount, userSolAccount: withdraw.to }]
     : [];
 
-/**
- * The proof inputs of an approved payment, for a new proof with `payer`: the inputs by id from the
- * synced wallet, the outputs of the plan (payee, change to the identity, dummies), the root seed
- * of the plan, and the external data of the first proof (`first`: parseTransact of its data) with
- * the leg of a withdrawal (`withdraw`: { to, amount }, null for a private payment). The payer is
- * not in the commitment, so any seat can execute. The caller compares the commitment.
- */
-export function rebuildProofInputs(sdk, client, identity, wallet, request) {
-  const { recipient, withdraw, payer, plan, inputIds, first } = request;
-  checkPayer(identity, payer);
+const withdrawalCluster = (usdc) => usdc.cluster ?? "mainnet";
+
+function rebuildUsdcLeg(client, identity, entries, plan, usdc) {
+  const { amount, settlement } = usdc;
+  const cluster = withdrawalCluster(usdc);
+  const expectedMint = usdcMintForCluster(cluster);
+  const expectedHex = usdcMintHexForCluster(cluster);
+  const { mint, tokenAccount, splInterfaceBump } = settlement;
+  const owner = identity.address.signingPublicKey;
+  if (mint !== expectedMint || amount <= 0n || plan.outputs.length !== 2
+    || entries.some(({ utxo, outputContext }) => !utxo.owner.equals(owner) || utxo.asset !==
+      expectedMint
+      || outputContext.tree !== client.tree || utxo.amount <= 0n)
+    || plan.outputs.some((slot) => slot.role === "dummy"
+      ? slot.mint !== "0".repeat(64) || slot.amount !== "0"
+      : slot.role !== "change" || slot.mint !== expectedHex || BigInt(slot.amount) <= 0n)) {
+    throw new Error("The approved USDC note or change is different.");
+  }
+  const change = plan.outputs.reduce((sum, slot) => sum + BigInt(slot.amount), 0n);
+  if (sumOf(entries) !== amount +
+    change) throw new Error("The approved USDC withdrawal does not balance.");
+  return [{ kind: "spl", isDeposit: false, amount, mint, tokenAccount, splInterfaceBump }];
+}
+
+function checkFirstProof(first, inputIds, plan) {
   if (first.inputs !== inputIds.length || first.outputs !== plan.outputs.length) {
     throw new Error("the first proof does not have the inputs and outputs of the plan");
   }
   if (first.published.some((o) => o.tag === null || o.data === null)) {
     throw new Error("an output of the first proof has no inline owner tag or no data");
   }
-  const inputs = entriesOf(wallet, inputIds).map((e) => proofInput(sdk, e, identity.address));
+}
+
+/**
+ * The proof inputs of an approved payment, for a new proof with `payer`: the inputs by id from the
+ * synced wallet, the outputs of the plan (payee, change to the identity, dummies), the root seed
+ * of the plan, and the external data of the first proof (`first`: parseTransact of its data) with
+ * the public leg (`withdraw` for SOL or `usdc` for a caller-verified SPL settlement). The payer is
+ * not in the commitment, so any seat can execute. The caller compares the commitment.
+ */
+export function rebuildProofInputs(sdk, client, identity, wallet, request) {
+  const { recipient, withdraw, usdc, payer, plan, inputIds, first } = request;
+  checkPayer(identity, payer);
+  checkFirstProof(first, inputIds, plan);
+  const entries = entriesOf(wallet, inputIds);
+  if (usdc && (withdraw || recipient || new Set(inputIds).size !== inputIds.length)) {
+    throw new Error("The USDC proposal has unexpected spend terms.");
+  }
+  const interfaceTransfers = usdc ? rebuildUsdcLeg(client, identity, entries, plan, usdc) :
+    legsOf(withdraw);
+  const inputs = entries.map((e) => proofInput(sdk, e, identity.address));
   const owners = { payee: recipient, change: identity.address };
   const tagOf = (i) => first.published[i].tag;
-  const outputs = plan.outputs.map((slot, i) => proofOutput(sdk, slot, owners, tagOf(i)));
+  const asset = usdc ? usdcMintForCluster(usdc.cluster ?? "mainnet") : sdk.SOL_MINT;
+  const outputs = plan.outputs.map((slot, i) => proofOutput(sdk, slot, owners, tagOf(i), asset));
   const published = first.published.map((o) => ({
     utxoHash: bytesOf(o.utxoHash),
     ownerTag: { kind: "inline", value: bytesOf(o.tag) },
@@ -261,7 +298,7 @@ export function rebuildProofInputs(sdk, client, identity, wallet, request) {
     outputs: published,
     resolvedOwnerTags: published.map((o) => o.ownerTag.value),
     messages: [],
-    interfaceTransfers: legsOf(withdraw),
+    interfaceTransfers,
   });
   return new sdk.SppProofInputs({
     payer,

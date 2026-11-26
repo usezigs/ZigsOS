@@ -16,20 +16,21 @@ export const HELP = [
     + "remain to meet the approval rule, they can move the Zcash funds to a new wallet. A Solana "
     + "part does not move this way. With fewer devices, first restore devices from their backup "
     + "files. Zigs cannot go around the approval rule. The Security section has more."],
-  ["Where is my backup file?",
-    "A backup file holds the key share of one device. Your browser saves it as a download, "
-    + "usually in its download folder. Zigs does not know where. The file is locked with a "
-    + "passphrase that you choose. Zigs cannot recover that passphrase. A device with a Solana "
-    + ("part has two files, each protected by its chosen passphrase. Keep " +
-      "each file and its passphrase apart, and make ")
-    + ("sure that you can find both. The Security section shows saved-file " +
-      "progress, not a guarantee that the files remain accessible.")],
+  ["Where is my recovery file?",
+    "Look in your browser’s Downloads list. A device recovery file holds " +
+    "one device’s signing " +
+      "access. "
+    + "One file can include Zcash and Solana if both were ready when you saved it. "
+    + "Older separate files still work. For separate files, restore Zcash first, then Solana. "
+    + "Keep each encrypted file and its passphrase apart. Security shows recorded saves and " +
+      "checks. "
+    + "Verify you can still open each file before you rely on it."],
   ["Does my passkey replace a recovery file?",
-    ("No. A passkey unlocks this browser’s protected data; it does not " +
-      "replace a recovery file for each device and chain. Keep those files " +
-      "and their passphrases accessible. If the passkey or browser data is " +
-      "lost, use the recovery files. Keep restored wallets open until Zigs " +
-      "checks that each share fits.")],
+    "A passkey unlocks protected data in this browser. Keep recovery files and their passphrases "
+    + "available for every device and chain you need to restore. If you lose the passkey or " +
+      "browser data, "
+    + "use the saved files. Keep the restored wallet open until Zigs checks that each restored " +
+      "share belongs to it."],
   ["Do other devices need to stay open?",
     ("All devices must join during wallet setup. Later, payments need " +
       "enough approvals for the wallet’s rule. The selected devices must " +
@@ -44,12 +45,14 @@ export const HELP = [
       "again. A new proposal is a separate payment. Check Activity before " +
       "making one when the previous outcome is unknown.")],
   ["How do I recover a swap after closing this page?",
-    ("Reopen Swap in the same wallet and browser to resume saved tracking." +
-      " Done keeps an encrypted record in Swap history when browser storage" +
-      " works. Copy its recovery record before clearing browser data. " +
-      "Provider reports are not independent chain verification. Check " +
-      "source, payout, and refund transactions before paying again. A " +
-      "failed swap can still need a refund check.")],
+    "Open Swap in the same wallet and browser. If the receipt saved, select Resume tracking " +
+      "under Saved swaps. "
+    + "Older saved records can offer Check current status. Hide tracking closes the view while " +
+      "the swap can still run. "
+    + "Copy the recovery record before clearing browser data. Confirm a reported payout in the " +
+      "destination wallet. "
+    + "Check the source, payout, and refund transactions before paying again. A failed swap " +
+      "can still need a refund check."],
   ["How do I replace devices?",
     ("Keep enough working devices to meet the current approval rule, or " +
       "restore their recovery files first. For Zcash, check the new wallet," +

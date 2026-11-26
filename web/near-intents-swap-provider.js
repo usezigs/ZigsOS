@@ -1,8 +1,9 @@
 // NEAR Intents through the Zigs Worker (cf/src/near.js). /near/quote gives dry quotes of mainnet
 // prices: no funds move. /near/swap opens a live swap from SOL to ZEC with a deposit address,
-// /near/swap-sol-group one that the plain Solana wallet pays, /near/swap-zec one from ZEC to SOL,
-// and /near/status gives the state. The page never calls NEAR Intents itself.
-import { SWAP_ASSETS } from './swap-model.js';
+// /near/swap-sol-group one that the wallet pays, /near/swap-zec one from ZEC to SOL,
+// /near/swap-sol-usdc one paid from private SOL, and /near/status gives the state.
+// The page never calls NEAR Intents itself.
+import { SWAP_ASSETS, swapSolAddress } from './swap-model.js';
 import { authenticateNearSwap } from './near-quote-signature.js';
 import { NEAR_REQUIRED_CONFIDENTIALITY, NEAR_CONFIDENTIAL_UNAVAILABLE,
   NEAR_ROUTING_UNAVAILABLE, nearConfidentiality, nearExecutionMode } from './near-swap-policy.js';
@@ -17,6 +18,7 @@ const T_ADDRESS = /^t[13][1-9A-HJ-NP-Za-km-z]{33}$/;
 const LIVE_ROUTES = Object.freeze({
   sol: { path: '/near/swap', deposit: SOL_ADDRESS },
   solGroup: { path: '/near/swap-sol-group', deposit: SOL_ADDRESS },
+  solUsdc: { path: '/near/swap-sol-usdc', deposit: SOL_ADDRESS },
   zec: { path: '/near/swap-zec', deposit: T_ADDRESS },
 });
 const MESSAGES = Object.freeze({
@@ -78,16 +80,31 @@ function swapOf(body, ask, route) {
 const hashes = (list) => (Array.isArray(list) ? list.filter((h) => typeof h === 'string') : []);
 // The swap that the deposit address belongs to (nearStatusSwap of cf/src/near.js): its text
 // fields only.
-const SWAP_FIELDS = ['from', 'to', 'recipient', 'refundTo', 'amountIn', 'amountOut', 'deadline'];
+const SWAP_FIELDS = ['from', 'to', 'recipient', 'refundTo', 'amountIn', 'amountOut', 'deadline',
+  'minAmountOut'];
 // `plain`: the quote request has the form that the Worker sends (cf/src/near.js nearPlainAsk).
 const swapFieldsOf = (swap) => Object.freeze({ ...Object.fromEntries(SWAP_FIELDS
   .filter((k) => typeof swap?.[k] === 'string').map((k) => [k, swap[k]])),
   confidentiality: nearConfidentiality(swap?.confidentiality),
-  plain: swap?.plain === true });
+  plain: swap?.plain === true,
+  ...(swap?.to === 'usdc' ? { fundingEnabled: swap.fundingEnabled === true } : {}) });
+
+function usdcPayout(quote) {
+  return quote && [quote.amountIn, quote.amountOut, quote.minAmountOut].every((amount) =>
+    typeof amount === 'string' && INTEGER.test(amount) && BigInt(amount) > 0n)
+    && BigInt(quote.minAmountOut) <= BigInt(quote.amountOut);
+}
+
+function usdcAddresses(swap, depositAddress) {
+  return [swap.recipient, swap.refundTo, depositAddress].every(swapSolAddress)
+    && new Set([swap.recipient, swap.refundTo, depositAddress]).size === 3;
+}
 // The state of a swap of an answer of the Worker, or null when the answer is not a state.
 function statusOf(body) {
   if (!STATES.has(body?.status)) return null;
-  const amounts = Object.fromEntries(['amountOut', 'refundedAmount']
+  const fields = ['amountOut', 'refundedAmount'];
+  if (body.swap?.to === 'usdc') fields.push('depositedAmount');
+  const amounts = Object.fromEntries(fields
     .filter((k) => INTEGER.test(body[k] ?? '')).map((k) => [k, body[k]]));
   return Object.freeze({ status: body.status, originTxs: hashes(body.originTxs),
     destinationTxs: hashes(body.destinationTxs), refundReason: optionalText(body.refundReason),
@@ -112,6 +129,21 @@ function swapRefusal(res, body) {
   }
   const error = refusal(res, body);
   return error.code === 'no-route' ? new NearQuoteError('no-route', '', SWAP_REFUSED) : error;
+}
+
+function validUsdcDestinations(recipient, refundTo) {
+  return swapSolAddress(recipient) && swapSolAddress(refundTo) && recipient !== refundTo;
+}
+
+function invalidUsdcRequest({ to, from, group, planQuote, confidentiality, recipient, refundTo }) {
+  return to !== undefined && (to !== 'usdc' || from !== 'sol' || group !== true || planQuote
+    || confidentiality !== 'public' || !validUsdcDestinations(recipient, refundTo));
+}
+
+function unverifiedUsdcStatus(status, body, depositAddress) {
+  return status && status.swap.to === 'usdc' && (status.swap.from !== 'sol'
+    || body.swap?.confidentiality !== 'public' || !status.swap.plain
+    || !usdcPayout(status.swap) || !usdcAddresses(status.swap, depositAddress));
 }
 
 export class NearIntentsSwapProvider {
@@ -143,19 +175,23 @@ export class NearIntentsSwapProvider {
     throw res.status === 200 ? new NearQuoteError('unavailable') : refusal(res, body);
   }
   /**
-   * A live swap from `from` ('sol' to ZEC, or 'zec' to SOL): the quote with its deposit address,
-   * deadline and addresses. `group` asks for a swap from SOL that the plain Solana wallet pays.
+   * A live swap quote with its deposit address, deadline and addresses. The optional
+   * `to: 'usdc'` selects the explicit public route paid by the private Solana wallet.
    */
-  async openSwap({ from = 'sol', group, amountAtomic, slippageBps, recipient, refundTo,
+  async openSwap({ from = 'sol', to, group, amountAtomic, slippageBps, recipient, refundTo,
     planQuote, expectedFeeBps,
     confidentiality = NEAR_REQUIRED_CONFIDENTIALITY }) {
-    const direction = group ? from + 'Group' : from;
+    const usdc = to === 'usdc';
+    if (invalidUsdcRequest({ to, from, group, planQuote, confidentiality, recipient, refundTo })) {
+      throw new NearQuoteError('no-route');
+    }
+    const direction = usdc ? 'solUsdc' : group ? from + 'Group' : from;
     const route = LIVE_ROUTES[direction];
     if (!route) throw new NearQuoteError('no-route');
     const ask = { amount: amountAtomic, recipient, refundTo, slippageBps, confidentiality };
     if (planQuote) return commercialSwap(this, { direction,
       planQuote, expectedFeeBps, ask, route, from });
-    return directSwap(this, ask, route, from);
+    return directSwap(this, ask, route, from, to);
   }
   /** The state of a live swap. A swap that NEAR Intents does not list yet is 'unknown'. */
   async swapStatus(depositAddress) {
@@ -163,10 +199,17 @@ export class NearIntentsSwapProvider {
       + encodeURIComponent(depositAddress));
     if (res.status === 404 && body?.error === 'unknown') return statusOf({ status: 'unknown' });
     const status = res.status === 200 ? statusOf(body) : null;
-    if (status && await this.authenticate(body, { ...status.swap, depositAddress,
-      ...assetPair(status.swap.from, status.swap.to) })) return status;
+    if (unverifiedUsdcStatus(status, body, depositAddress)) {
+      throw new NearQuoteError('unverified');
+    }
+    if (await authenticatedStatus(this, status, body, depositAddress)) return status;
     throw new NearQuoteError(res.status === 429 ? 'busy' : 'unavailable');
   }
+}
+
+async function authenticatedStatus(provider, status, body, depositAddress) {
+  return status && await provider.authenticate(body, { ...status.swap, depositAddress,
+    ...assetPair(status.swap.from, status.swap.to) });
 }
 
 function assetPair(from, to) {
@@ -174,11 +217,17 @@ function assetPair(from, to) {
   return { originAsset: id(from), destinationAsset: id(to) };
 }
 
-async function directSwap(provider, ask, route, from) {
-    const { res, body } = await provider.call(route.path, ask);
-    const swap = res.status === 200 ? swapOf(body, ask, route) : null;
-    if (swap) return verifiedOpen(provider, body, swap, { from, ...ask });
-    throw res.status === 200 ? new NearQuoteError('unavailable') : swapRefusal(res, body);
+async function directSwap(provider, ask, route, from, to) {
+  const { res, body } = await provider.call(route.path, ask);
+  const swap = res.status === 200 ? swapOf(body, ask, route) : null;
+  if (swap) {
+    if (to === 'usdc' && (!usdcPayout(swap) || !usdcAddresses(swap, swap.depositAddress))) {
+      throw new NearQuoteError('unverified');
+    }
+    await verifiedOpen(provider, body, swap, { from, to, ...ask });
+    return to === 'usdc' ? Object.freeze({ ...swap, to }) : swap;
+  }
+  throw res.status === 200 ? new NearQuoteError('unavailable') : swapRefusal(res, body);
 }
 
 function confirmedRate(body, expected) {
@@ -201,12 +250,13 @@ async function commercialSwap(provider, terms) {
   return swap;
 }
 
-async function verifiedOpen(provider, body, swap, { from, slippageBps, confidentiality }) {
+async function verifiedOpen(provider, body, swap, { from, to = from === 'sol' ? 'zec' : 'sol',
+  slippageBps, confidentiality }) {
   if (!nearExecutionMode(confidentiality) || body.confidentiality !== confidentiality) {
     throw new NearQuoteError(confidentiality === 'public'
       ? 'routing-unavailable' : 'confidential-unavailable');
   }
-  const expected = { ...swap, slippageBps, ...assetPair(from, from === 'sol' ? 'zec' : 'sol') };
+  const expected = { ...swap, slippageBps, ...assetPair(from, to) };
   if (!await provider.authenticate(body, expected)) throw new NearQuoteError('unverified');
   return swap;
 }

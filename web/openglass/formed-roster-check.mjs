@@ -76,7 +76,7 @@ try {
     page.on("pageerror", error => errors.push(error.name));
     await mount(context, page, theme);
     const call = async (name, ...args) => {
-      await page.evaluate(({ name, args }) => formedRosterFixture[name](...args), { name, args });
+      await page.evaluate(({ name, args }) => globalThis.formedRosterFixture[name](...args), { name, args });
       await settleOverview(page);
     };
     const devices = page.locator("#panel-members"), security = page.locator("#panel-recovery");
@@ -158,7 +158,7 @@ try {
       await retryIn(security).press("Enter");
       await settleOverview(page);
       await restore.evaluate(node => {
-        formedRosterFixture.read();
+        globalThis.formedRosterFixture.read();
         node.focus();
       });
       await settleOverview(page);

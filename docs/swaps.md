@@ -9,12 +9,22 @@ handles the cross-chain route. Zigs' threshold signatures and Zcash proofs remai
 | Route | Availability |
 | --- | --- |
 | NEAR Intents | Public routing for SOL → ZEC and ZEC → SOL. Requires a mainnet wallet and enabled live routes. |
+| Private SOL → public USDC | Public NEAR Intents routing from an eligible private Solana mainnet wallet to a specified Solana USDC recipient. Requires explicit server enablement and NEAR partner access. |
 | Confidential NEAR Intents | The privacy diagrams are available. Starting a swap is disabled pending final approval from NEAR. |
 
-Choose ZEC, SOL or USDC on Solana in either asset picker. Pairs involving USDC can get a
-price estimate. They cannot create a deposit or begin funding because the live wallet
-integration only supports SOL and ZEC. The wallet requires consent to public routing before
-requesting a deposit address. Existing confidential receipts remain available for tracking.
+Choose ZEC, SOL or USDC on Solana in either asset picker. Other USDC pairs are estimate-only.
+For the enabled private SOL-to-USDC route, enter the SOL amount and a recipient that can
+receive USDC on Solana Mainnet. Review the estimate and consent to sharing the recipient
+and refund addresses with NEAR Intents. **Get live quote** requests terms without moving
+funds. The resulting review shows the exact SOL deposit, separate USDC recipient, minimum
+USDC payout, and cutoff. Proposing a withdrawal pays the proposing device's network fee
+and reserves refundable rent. The existing wallet threshold authorizes the withdrawal.
+The withdrawal and payout are public and can be linked. Provider payout status still
+requires confirmation in the receiving wallet.
+
+When the live route is unavailable, a private mainnet wallet can still review an estimate
+with an optional recipient that stays in the open review. Existing confidential receipts
+remain available for tracking.
 
 ## Review before execution
 
@@ -47,12 +57,16 @@ encrypted receipt storage with a synthetic provider and wallet. No funds are mov
 | Receipts and recovery | [swap-records.js](../web/swap-records.js), [swap-recovery.js](../web/swap-recovery.js) |
 
 Live routes require `NEAR_LIVE=1` and the relevant wallet/service configuration.
-The checked-in settings do not establish what a hosted deployment enables.
+The SOL-to-USDC endpoint additionally requires `NEAR_SOL_USDC_LIVE=1`, the server secret
+`NEAR_API_KEY`, the existing `WALLET_PLANS` durable binding for pinning quote terms, and
+`PLANS_ENABLED` other than `1`. Keep the route off in production until the provider confirms
+it for the integration and an authorized funded test passes. The checked-in settings do
+not establish what a hosted deployment enables.
 
 ## Verification status
 
 Offline tests exercise quote parsing, response authentication, route policy, state transitions,
-and recovery. Funded end-to-end settlement, shielded ZEC delivery, and completed refunds have
+and recovery. Funded end-to-end settlement, USDC recipient delivery, shielded ZEC delivery, and completed refunds have
 not been established by those checks. Review [SECURITY.md](../SECURITY.md) before live use.
 
 Run the focused commands in the [development guide](development.md#verification).

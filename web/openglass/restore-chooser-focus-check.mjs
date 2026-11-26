@@ -114,7 +114,7 @@ try {
     await show("settings", theme);
     await verify(page.getByRole("button", { name: "Choose recovery file", exact: true }),
       "restore-account-settings", "settings", width, { escape: true });
-    await page.getByText("On-chain messaging account", { exact: true }).click();
+    await page.locator("summary").getByText(baseline ? "On-chain messaging account" : "Zcash messaging account", { exact: true }).click();
     await verify(page.getByRole("button", { name: "Recover access", exact: true }),
       "restore-account-settings", "settings-account", width);
 
@@ -139,7 +139,8 @@ try {
     }
 
     await show("overview", theme, { welcome: true });
-    await verify(page.getByRole("button", { name: "Recover access", exact: true }), "restore", "welcome", width);
+    await verify(page.getByRole("button", { name: baseline ? "Recover access" : "Restore from a file", exact: true }),
+      "restore", "welcome", width);
   }
   assert.deepEqual(errors, []);
   console.log(baseline ? "Reproduced focus loss after canceling Restore on desktop and mobile."

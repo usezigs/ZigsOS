@@ -166,7 +166,8 @@ const SAME_RULE = /Zcash \+ Solana · same approval rule/;
   assert.equal(notes(tree).includes("Solana ·"), false, "a ready part has no scope note");
   assert.equal(review(tree).length, 0);
   for (const id of [1, 2, 3]) {
-    assert.equal(status(tree, id), "No save or check recorded", "device " + id + " has no file yet");
+    assert.equal(status(tree, id), "No save or check recorded", "device " + id +
+      " has no file yet");
     assert.ok(key(tree, `security-backup-${id}-sol`), "device " + id + " can back up");
     assert.equal(key(tree, `security-check-${id}-sol`).attrs.disabled, undefined,
       "and can check a saved file once it saved one");
@@ -200,13 +201,15 @@ const SAME_RULE = /Zcash \+ Solana · same approval rule/;
   noPool();
 }
 await t.putSec(gid, 1, { sol: { ...t.sec(gid, 1).sol, backupSaved: true } });
-assert.equal(status(security(), 1), "Save recorded · file unchecked", "a saved file is not a checked file");
+assert.equal(status(security(), 1), "Save recorded · file unchecked",
+  "a saved file is not a checked file");
 assert.match(diagnostics(), /^Solana backup files not saved: 2$/m);
 await markBackupChecked(gid, 1, "sol");
 {
   const tree = security();
   assert.equal(status(tree, 1), "Checked in this browser", "the result of the check shows");
-  assert.equal(status(tree, 2), "No save or check recorded", "and only for the device that checked");
+  assert.equal(status(tree, 2), "No save or check recorded",
+    "and only for the device that checked");
   assert.match(text(one(tree, (n) => n.className === "security-overview")), /1 of 6 checked/);
 }
 const part = t.sec(gid, 3).sol;

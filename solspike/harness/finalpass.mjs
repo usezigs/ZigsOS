@@ -175,7 +175,8 @@ export async function finishGuidedWallet(pages, qa) {
   const download = await pending, file = await download.path();
   await first.getByRole("dialog").waitFor({ state: "detached" });
   await first.getByText("Optional: check saved files", { exact: true }).first().click();
-  await first.getByRole("button", { name: "Check device recovery file", exact: true }).first().click();
+  await first.getByRole("button", { name: "Check device recovery file",
+    exact: true }).first().click();
   await capture(first, "backup-file-check");
   await first.locator("#bc-file").setInputFiles(file);
   await first.locator("#bc-pass").fill("wrong synthetic passphrase");
@@ -221,11 +222,12 @@ async function importFlow(first, file, patchEngine) {
     await page.getByRole("dialog").waitFor();
     await capture(page, "import-passphrase");
     await page.locator("#rs-pass").fill("wrong synthetic passphrase");
-    await page.getByRole("button", { name: "Open backup", exact: true }).click();
-    await page.locator("#banner.bad:not([hidden])").waitFor();
+    await page.getByRole("button", { name: "Review file", exact: true }).click();
+    await page.locator("#restore-error").waitFor();
     await capture(page, "import-wrong-passphrase");
     await page.locator("#rs-pass").fill("synthetic local backup verification 4728");
-    await page.getByRole("button", { name: "Open backup", exact: true }).click();
+    await page.getByRole("button", { name: "Review file", exact: true }).click();
+    await page.getByRole("button", { name: "Restore access", exact: true }).click();
     await page.getByRole("dialog").waitFor({ state: "detached" });
     await page.waitForFunction(async () => (await import("/app-dkg.js")).myVerified());
     await capture(page, "import-verified", "actual recovery of isolated unfunded test signer");

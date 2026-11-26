@@ -69,14 +69,41 @@ try {
   await page.evaluate(async () => {
     const { createSwap } = await import('/app-swap.js');
     const { MockSwapProvider } = await import('/swap-model.js');
+    const { base58 } = await import('/sol/docs.js');
+    const { draw } = await import('/app-loop.js');
+    const attempts = { payments: 0, quotes: 0 };
+    const provider = new MockSwapProvider();
+    provider.openSwap = async () => { attempts.quotes++; throw new Error('Unexpected live quote request'); };
+    const journal = { load: async () => [], save: async record => [record], claimWithdrawal: async () => true };
     const source = { id: 'synthetic', name: 'Everyday wallet', network: 'mainnet', live: true,
-      preferredFrom: 'sol', threshold: '2 of 3 devices', payout: { address: 'u1' + 'q'.repeat(105) },
+      preferredFrom: 'sol', threshold: '2 of 3 devices', payout: { address: 'u1' + 'q'.repeat(105) }, journal,
       solGroup: { mode: 'private', refundTo: '7DYCAhqwQSKqqL1h8V1XmY1BTcMWxrASQYKNMy87jeg3',
-        balanceAtomic: '1000000000', ready: () => null } };
-    const swap = createSwap(source, new MockSwapProvider());
+        balanceAtomic: '1000000000', ready: () => null,
+        pay: async () => { attempts.payments++; throw new Error('Synthetic ambiguous payment response'); } } };
+    const swap = createSwap(source, provider);
+    globalThis.swapFlowFixture = {
+      attempts,
+      receiving: base58('11'.repeat(32)),
+      refund: source.solGroup.refundTo,
+      enableUsdc: () => swap.setContext({ ...source, usdcLive: true }),
+      trackPrivateSol: (legacy = false) => {
+        const trackerSource = legacy ? { ...source, journal: undefined } : source;
+        const tracker = legacy ? createSwap(trackerSource, provider) : swap;
+        const now = Date.now();
+        tracker.model.value.live = { from: 'sol', group: true, funding: 'private', routeChoice: 'public',
+          wallet: source.name, walletId: source.id, saved: true, createdAt: now,
+          swap: { confidentiality: 'public', amountIn: '100000000', amountOut: '1500000', minAmountOut: '1400000',
+            depositAddress: base58('22'.repeat(32)), refundTo: source.solGroup.refundTo,
+            recipient: source.payout.address, deadline: new Date(now + 3600000).toISOString(),
+            correlationId: 'synthetic-proposal-outcome' },
+          status: { status: 'PENDING_DEPOSIT', swap: { confidentiality: 'public' }, originTxs: [], destinationTxs: [] } };
+        tracker.setContext(trackerSource);
+        if (legacy) { globalThis.__messagingView = () => tracker.element; draw(); }
+      },
+    };
     globalThis.__messagingView = () => swap.element;
     (await import('/app-state.js')).ui.tab = 'swap';
-    (await import('/app-loop.js')).draw();
+    draw();
   });
   const route = name => page.getByRole('radio', { name, exact: true });
   const review = button('Review swap');
@@ -115,8 +142,85 @@ try {
   }
   await button('Choose asset to receive').click();
   await button('USDC on Solana').click();
-  assert.ok(await page.getByText('USDC swaps are currently available for estimates only.').isVisible());
-  assert.ok(await review.isDisabled());
+  assert.ok(await page.getByText('SOL to USDC is available for estimates only.').isVisible());
+  const estimate = button('Review estimate');
+  const reviewSizes = [[1440, 900], [390, 844], [320, 568]];
+  for (const [width, height] of reviewSizes) for (const theme of ['dark', 'light']) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+    await page.locator('#swap-amount').fill('1');
+    await estimate.click();
+    const estimateReview = page.getByRole('dialog', { name: 'Review estimate', exact: true });
+    const minimum = estimateReview.locator('.swap-detail-row').filter({ hasText: 'Estimated minimum' });
+    assert.match(await minimum.locator('dd').innerText(), /^\d+(?:\.\d+)? USDC$/);
+    assert.ok(await estimateReview.getByText('Public withdrawal and payout', { exact: true }).isVisible());
+    assert.equal(await estimateReview.locator('input, textarea, [data-key="swap-open"]').count(), 0,
+      'an estimate has no recipient collection, consent or execution action');
+    assert.deepEqual(await page.evaluate(() => globalThis.swapFlowFixture.attempts), { payments: 0, quotes: 0 });
+    await page.screenshot({ path: resolve(output, `usdc-estimate-only-${width}-${theme}.png`) });
+    await page.keyboard.press('Escape');
+    assert.ok(await estimate.evaluate(node => node === document.activeElement), 'Escape returns to the estimate trigger');
+  }
+
+  await page.evaluate(() => globalThis.swapFlowFixture.enableUsdc());
+  await page.locator('#swap-amount').fill('1');
+  await review.click();
+  const liveReview = page.getByRole('dialog', { name: 'Review swap', exact: true });
+  const recipient = liveReview.getByRole('textbox', { name: 'USDC recipient on Solana Mainnet' });
+  const consent = liveReview.getByRole('checkbox');
+  const liveQuote = liveReview.getByRole('button', { name: 'Get live quote', exact: true });
+  assert.ok(await liveQuote.isDisabled(), 'live execution review still requires the recipient and consent');
+  const addresses = await page.evaluate(() => ({ recipient: globalThis.swapFlowFixture.receiving, refund: globalThis.swapFlowFixture.refund }));
+  await recipient.fill(addresses.refund);
+  await consent.check();
+  assert.ok(await liveQuote.isDisabled(), 'the refund address is not the receiving address');
+  await recipient.fill(addresses.recipient);
+  assert.equal(await consent.isChecked(), false, 'editing the destination resets consent');
+  await consent.check();
+  assert.ok(await liveQuote.isEnabled(), 'a valid distinct address and new consent enable the existing action');
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await page.evaluate(() => globalThis.swapFlowFixture.attempts), { payments: 0, quotes: 0 });
+
+  const deposit = page.locator('#swap-deposit');
+  const propose = deposit.getByRole('button', { name: 'Propose private SOL withdrawal', exact: true });
+  const unknown = deposit.getByText('Payment proposal outcome unknown. Check Approvals and this swap before making another payment.', { exact: true });
+  let payments = 0;
+  for (const [width, height] of reviewSizes) for (const theme of ['dark', 'light']) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(theme => {
+      document.documentElement.dataset.theme = theme;
+      globalThis.swapFlowFixture.trackPrivateSol();
+    }, theme);
+    await propose.click();
+    await unknown.waitFor();
+    assert.equal(await unknown.getAttribute('role'), 'status');
+    assert.ok(await propose.isDisabled(), 'an uncertain proposal cannot be repeated from this screen');
+    assert.ok(await deposit.getByText('Deposit address for reference', { exact: true }).isVisible());
+    assert.match(await deposit.locator('[aria-current="step"]').innerText(), /Check wallet proposal/);
+    assert.match(await deposit.locator('.swap-deposit-status').innerText(), /provider is still waiting for a deposit/);
+    assert.equal(await deposit.getByText('Synthetic ambiguous payment response', { exact: false }).count(), 0);
+    payments++;
+    assert.deepEqual(await page.evaluate(() => globalThis.swapFlowFixture.attempts), { payments, quotes: 0 });
+    await unknown.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: resolve(output, `proposal-outcome-unknown-${width}-${theme}.png`) });
+  }
+  await deposit.getByRole('button', { name: 'Hide tracking', exact: true }).click();
+  await deposit.waitFor({ state: 'hidden' });
+  const saved = page.getByRole('region', { name: 'Saved swaps' });
+  assert.ok(await saved.getByText(/Payment proposal outcome unknown/).isVisible());
+  assert.ok(await saved.getByText(/Provider was waiting for a deposit/).isVisible());
+  assert.ok(await saved.getByRole('button', { name: /^Resume SOL to ZEC swap/ }).isEnabled());
+
+  await page.evaluate(() => globalThis.swapFlowFixture.trackPrivateSol(true));
+  await propose.click();
+  await unknown.waitFor();
+  await deposit.getByRole('button', { name: 'Hide details', exact: true }).click();
+  assert.ok(await unknown.isVisible(), 'collapsing tracking preserves the uncertain proposal notice');
+  assert.ok(await deposit.getByText('The provider is still waiting for a deposit.', { exact: true }).isVisible());
+  assert.equal(await propose.count(), 0);
+  await deposit.getByRole('button', { name: 'View swap details', exact: true }).click();
+  assert.ok(await unknown.isVisible() && await propose.isDisabled());
+  assert.deepEqual(await page.evaluate(() => globalThis.swapFlowFixture.attempts), { payments: payments + 1, quotes: 0 });
   assert.deepEqual(errors, []);
-  console.log(`${browserName}: payment layouts, NEAR Intents review, confidential privacy and USDC selection passed.`);
+  console.log(`${browserName}: payment layouts, NEAR Intents review, estimate/live separation and proposal uncertainty passed.`);
 } finally { await browser.close(); }

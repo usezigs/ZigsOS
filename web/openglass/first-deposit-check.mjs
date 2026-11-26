@@ -7,7 +7,10 @@ import { OVERVIEW_ORIGIN, overviewFixture, settleOverview } from "../../solspike
 
 process.chdir(fileURLToPath(new URL("../../", import.meta.url)));
 const output = browserOutput("first-deposit"), browser = await launchTestBrowser();
-const home = page => page.locator(".overview-hero[data-first-deposit-state]");
+const home = page => page.locator(".first-deposit-home");
+const feeAddress = "7".repeat(44);
+const solReference = "a".repeat(87);
+const zecReference = "b".repeat(64);
 const errors = [];
 
 async function setup(context, page, theme) {
@@ -20,7 +23,7 @@ async function setup(context, page, theme) {
     return route.fulfill({ json: { source: "coingecko",
       prices: { zec: { usd: 245, at }, sol: { usd: 125, at }, usdc: { usd: 1, at } } } });
   });
-  await page.evaluate(async theme => {
+  await page.evaluate(async ({ theme, feeAddress }) => {
     const { state, ui } = await import("/app-state.js");
     const { emptyGuidedRecord } = await import("/guided-setup-model.js");
     const { setSecrets } = await import("/app-keystore.js");
@@ -31,7 +34,8 @@ async function setup(context, page, theme) {
     const { sol } = await import("/app-sol.js");
     const { draw } = await import("/app-loop.js");
     const { curChain } = await import("/app-chain.js");
-    (await import("/app-engine.js")).setZ({ normalizeAddress: address => address });
+    (await import("/app-engine.js")).setZ({ normalizeAddress: address => address,
+      blockSpanSeconds: (_network, from, to) => (to - from) * 75 });
     (await import("/app-groups.js")).setDb({});
     const gid = state.gid, record = "zf-guided-setup:" + gid;
     const verified = { ...emptyGuidedRecord(), completed: true, firstDeposit: true, ownership: "shared" };
@@ -47,28 +51,33 @@ async function setup(context, page, theme) {
       lamports: "0", usdcUnits: "0", at: Date.now(), observed: true } });
     curChain().balAt = Date.now();
     Object.assign(ctl.host, { state, qrBox, receiveAddress, solanaAction: () => ui.solanaAction?.action });
-    Object.assign(sol, { ctl, receiveInfo: () => shieldedReceiveInfo(ctl), view: () => solView(ctl, act, {}) });
+    Object.assign(sol, { ctl, receiveInfo: () => shieldedReceiveInfo(ctl), view: () => solView(ctl, act, {}),
+      addSolFundingInfo: () => ({ seat: 1, address: feeAddress, network: "Solana Mainnet", cluster: "mainnet" }) });
     document.documentElement.dataset.theme = theme;
-    globalThis.fundingFixture = { state, ui, sol, ctl, receiveInfo: sol.receiveInfo, signPins, draw, curChain, record, verified };
+    globalThis.fundingFixture = { state, ui, sol, ctl, receiveInfo: sol.receiveInfo,
+      feeInfo: sol.addSolFundingInfo, signPins, draw, curChain, record, verified };
     localStorage.setItem(record, JSON.stringify(verified));
     draw();
-  }, theme);
+  }, { theme, feeAddress });
 }
 
 async function capture(page, name) {
   await settleOverview(page);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), name + " fits");
   await page.screenshot({ path: resolve(output, name + ".png"), animations: "disabled",
-    mask: [page.locator(".qr,.safety,.secret-link")] });
+    mask: [page.locator(".qr,.safety,.secret-link,.receive-address-preview,.receive-full-address,.receive-manual-copy textarea,.first-deposit-reference")] });
 }
 async function change(page, changes) {
-  await page.evaluate(changes => {
+  await page.evaluate(({ changes, zecReference }) => {
     const f = globalThis.fundingFixture;
     Object.assign(f.ctl.sync, changes.sync);
     Object.assign(f.curChain().bal, changes.zec);
     if ("attempt" in changes) f.ctl.added = changes.attempt;
     if ("privateAddress" in changes) f.sol.receiveInfo = changes.privateAddress ? f.receiveInfo : () => null;
     if ("solanaCluster" in changes) f.sol.receiveInfo = () => ({ ...f.receiveInfo(), cluster: changes.solanaCluster });
+    if ("feeAccount" in changes) f.sol.addSolFundingInfo = changes.feeAccount ? f.feeInfo : () => null;
+    if ("feeCluster" in changes) f.sol.addSolFundingInfo = () => ({ ...f.feeInfo(), cluster: changes.feeCluster });
+    if ("feeSeat" in changes) f.sol.addSolFundingInfo = () => ({ ...f.feeInfo(), seat: changes.feeSeat, address: "9".repeat(44) });
     if ("moved" in changes) f.state.g.movedTo = changes.moved ? "cd".repeat(10) : null;
     if ("publicSol" in changes) {
       f.signPins["solmode:" + f.state.gid] = changes.publicSol ? "mainnet-plain" : "mainnet-private";
@@ -77,7 +86,9 @@ async function change(page, changes) {
       f.ctl.docs.solstart[1].cluster = changes.publicSol ? "mainnet-plain" : "mainnet-private";
     }
     if ("mempool" in changes) f.curChain().mempool = changes.mempool
-      ? { at: Date.now(), list: [{ txid: "synthetic-unconfirmed", value: 1700 }] } : null;
+      ? { at: Date.now(), list: [{ txid: zecReference, value: 1700 }] } : null;
+    if ("receipt" in changes) f.curChain().received = changes.receipt
+      ? [{ txid: zecReference, value: 1700, height: 1234, confirmed: changes.receipt === "confirmed" }] : [];
     if ("readonly" in changes) globalThis.zigsPrivateSession = changes.readonly ? { payments: false } : undefined;
     if ("file" in changes) globalThis.zigsFileSetup = changes.file ? { panel: () => null } : undefined;
     if ("record" in changes) {
@@ -86,7 +97,7 @@ async function change(page, changes) {
       else localStorage.removeItem(f.record);
     }
     f.draw();
-  }, changes);
+  }, { changes, zecReference });
   await settleOverview(page);
 }
 
@@ -142,9 +153,7 @@ async function receivePath(page, width) {
     .map(id => document.getElementById(id)?.textContent ?? "").join(" "));
   assert.match(networkContext, /Private SOL · Solana Mainnet/);
   assert.match(networkContext, /Shielded ZEC · Zcash Mainnet/);
-  assert.equal(await entry.innerText(), "Receive your first deposit");
-  assert.ok(await home(page).locator("[data-first-deposit-context]").isVisible(),
-    "the checked network context is visible at the first-receive action");
+  assert.equal(await page.locator(".dashboard-network").innerText(), "Zcash & Solana Mainnet");
   await entry.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Receive your first deposit" });
   await dialog.waitFor();
@@ -161,6 +170,8 @@ async function receivePath(page, width) {
   await zecOption.press("Enter");
   const zec = dialog.locator('[aria-labelledby="receive-zec-title"]');
   await zec.getByText("Zcash Mainnet", { exact: true }).waitFor();
+  assert.match(await zec.innerText(), /transparent address exposes that source address and amount/);
+  assert.match(await zec.innerText(), /Send only ZEC on Zcash Mainnet/);
   assert.equal(await dialog.locator('[data-receive-address="sol"]').count(), 0);
   await capture(page, "first-zec-" + width);
   await zec.getByRole("button", { name: "Copy ZEC address", exact: true }).press("Enter");
@@ -195,76 +206,128 @@ async function receivePath(page, width) {
   assert.equal(await sol.getByRole("button", { name: "Hide SOL QR code" }).getAttribute("aria-expanded"), "true");
   assert.equal(await dialog.locator('[data-key="public-solana-receive"]').count(), 0);
   await capture(page, "first-receive-" + width);
+  await sol.getByRole("button", { name: "Back to funding options" }).press("Enter");
+  const regular = sol.getByRole("button", { name: "From a regular Solana wallet" });
+  await change(page, { feeCluster: "devnet" });
+  assert.equal(await regular.count(), 0, "a fee address for the other cluster is never offered");
+  await change(page, { feeAccount: true });
+  await regular.press("Enter");
+  await sol.getByRole("heading", { name: "Public SOL fee account" }).waitFor();
+  assert.match(await sol.innerText(), /source address and amount are visible on Solana/);
+  assert.match(await sol.innerText(), /Send only SOL on Solana Mainnet/);
+  const publicCopy = sol.getByRole("button", { name: "Copy fee address" });
+  await publicCopy.press("Enter");
+  assert.equal(await page.evaluate(() => globalThis.copiedFundingAddress), feeAddress);
+  assert.equal(await sol.locator('[data-receive-address="sol"]').innerText(), feeAddress);
+  await sol.getByRole("button", { name: "Show SOL QR code" }).press("Enter");
+  assert.equal(await sol.getByRole("button", { name: "Hide SOL QR code" }).getAttribute("aria-expanded"), "true");
+  const feeQr = sol.getByRole("img", { name: "Solana Mainnet public SOL fee account QR code" });
+  const encodedFeeAddress = await feeQr.evaluate(async (qr, address) => {
+    const { qrSvg } = await import("/qr.js");
+    const expected = new DOMParser().parseFromString(qrSvg(address, qr.getAttribute("aria-label")), "image/svg+xml");
+    return qr.querySelector("path").getAttribute("d") === expected.querySelector("path").getAttribute("d");
+  }, feeAddress);
+  assert.ok(encodedFeeAddress, "the QR encodes the same fee account as copy");
+  await capture(page, "regular-sol-fee-account-" + width);
+  await change(page, { feeAccount: false });
+  assert.equal(await publicCopy.count(), 0, "withdrawn fee account clears copy");
+  assert.equal(await sol.getByRole("button", { name: "Open Add SOL" }).count(), 0);
+  assert.equal(await sol.getByRole("img", { name: /fee account QR code/ }).count(), 0);
+  await change(page, { feeSeat: 2 });
+  assert.equal(await publicCopy.count(), 0, "a different paying device requires a fresh funding choice");
+  await change(page, { feeAccount: true });
+  await sol.getByRole("button", { name: "Open Add SOL" }).press("Enter");
+  await dialog.waitFor({ state: "detached" });
+  await page.locator("#panel-solana").waitFor();
+  assert.equal(await page.evaluate(() => globalThis.fundingFixture.ui.solanaAction?.action), "send");
+  await page.evaluate(() => { globalThis.fundingFixture.ui.tab = "overview"; globalThis.fundingFixture.draw(); });
+  await entry.press("Enter");
+  await dialog.waitFor({ state: "visible" });
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "detached" });
   await page.waitForFunction(() => document.activeElement?.dataset.key === "overview-receive");
 }
 
 async function statusChanges(page, width) {
-  const panel = home(page);
+  const panel = home(page), asset = panel.locator('[data-first-deposit-asset="sol"]');
   const phase = () => panel.getAttribute("data-first-deposit-state");
-  const heading = panel.locator("#first-deposit-title");
+  const heading = panel.getByRole("heading", { level: 2 });
   const attempt = panel.locator("[data-first-deposit-attempt]");
-  const depositTone = () => panel.locator(".first-deposit-status").getAttribute("data-deposit-tone");
   assert.equal(await phase(), "start");
+  const live = page.locator("#onboarding-announcement");
+  await live.evaluate(node => { globalThis.fundingStatusNode = node; });
   for (const [status, expected, label] of [
-    ["unknown", "incoming", /original transfer may still be processed/], ["confirmed", "incoming", /Waiting for wallet balance/],
-    ["failed", "action", /Failed on Solana/i],
+    ["unknown", "incoming", /Confirmation pending/], ["confirmed", "incoming", /Waiting for wallet balance/],
+    ["failed", "action", /Failed on Solana/],
   ]) {
-    await change(page, { attempt: { at: Date.now(), status, amount: "45000000", seat: 1 } });
+    await change(page, { attempt: { at: Date.now(), status, amount: "45000000", seat: 1, txId: solReference, slot: "1200" } });
     assert.equal(await phase(), expected);
-    assert.equal(await depositTone(), status === "unknown" ? "uncertain" : status === "failed" ? "failed" : "neutral");
+    const announce = await live.evaluate(node => ({ text: node.textContent, sameNode: node === globalThis.fundingStatusNode }));
+    assert.ok(announce.sameNode, "deposit announcements keep the same live region across redraws");
+    assert.match(announce.text, {
+      unknown: /Confirmation pending/, confirmed: /Confirmed on Solana/, failed: /Check your deposit/,
+    }[status]);
     assert.match(await attempt.innerText(), label);
+    assert.match(await asset.innerText(), /0 SOL/);
     assert.doesNotMatch(await heading.innerText(), /0\.045 SOL|available/i);
-    if (status === "unknown") {
-      assert.equal(await heading.innerText(), "Solana deposit status unknown");
-      assert.ok(await panel.getByText(/Hold off on sending another transfer/).isVisible());
-      await capture(page, "deposit-unknown-" + width);
+    if (status === "confirmed") {
+      await change(page, { sync: { at: 1, lamports: "10000000", balance: "0.01 SOL" } });
+      assert.equal(await phase(), "incoming", "a previous balance does not complete the new deposit");
+      assert.match(await asset.innerText(), /0\.01 SOL\s+Balance at last sync/);
+      await attempt.locator("summary").press("Enter");
+      assert.match(await attempt.innerText(), /0\.045 SOL/);
+      assert.match(await attempt.innerText(), /Solana Mainnet/);
+      assert.match(await attempt.innerText(), /Slot\s+[\d,.\s]*1[,.\s]?200/);
+      assert.equal(await attempt.locator(".first-deposit-reference").innerText(), solReference);
+      await capture(page, "pending-balance-" + width);
+      await change(page, { sync: { at: Date.now() + 100, lamports: "45000000", balance: "0.045 SOL" } });
+      assert.equal(await phase(), "balance");
+      await change(page, { sync: { lamports: "0", balance: "0 SOL" } });
     }
-    if (status === "confirmed") await capture(page, "pending-balance-" + width);
   }
-  await page.evaluate(async () => { (await import("/app-state.js")).ui.chainFilter = "zec"; });
   await panel.getByRole("button", { name: "View activity", exact: true }).click();
   await page.locator("#panel-activity").waitFor();
-  assert.equal(await page.evaluate(async () => (await import("/app-state.js")).ui.chainFilter), "sol");
   if (!await page.locator("#tab-overview").isVisible()) await page.getByRole("button", { name: "Menu", exact: true }).click();
   await page.locator("#tab-overview").click();
   await change(page, { attempt: null, sync: { lamports: "45000000", balance: "0.045 SOL" } });
-  assert.equal(await phase(), "available");
-  assert.equal(await depositTone(), "available");
-  assert.equal(await heading.innerText(), "0.045 SOL available");
-  const mark = panel.locator(".first-deposit-mark");
-  assert.equal(await mark.locator('[data-icon="check"]').count(), 1);
-  assert.equal(await mark.evaluate(node => node.getAnimations({ subtree: true }).length), 0,
-    "the settled available mark shows immediately with reduced motion");
-  await panel.locator(".portfolio-chart").waitFor();
+  assert.equal(await phase(), "balance");
+  assert.equal(await heading.innerText(), "0.045 SOL in your wallet");
   const headingRect = await heading.boundingBox();
   assert.ok(headingRect && headingRect.y >= 0 && headingRect.y + headingRect.height <= page.viewportSize().height,
     "the available amount is visible before scrolling");
   await capture(page, "available-" + width);
   await change(page, { zec: { spendable: 1700 } });
-  assert.equal(await heading.innerText(), "0.045 SOL and 0.000017 ZEC available");
+  assert.equal(await heading.innerText(), "Funds in your wallet");
+  const amounts = panel.locator("[data-first-deposit-observed]");
+  const summary = (await amounts.allTextContents()).join(" ");
+  assert.match(summary, /0\.045 SOL/);
+  assert.match(summary, /0\.000017 ZEC/);
   await change(page, { zec: { spendable: 0 } });
   await change(page, { sync: { text: "failed: synthetic sync interruption" } });
   assert.equal(await phase(), "checking");
-  assert.equal(await depositTone(), "neutral");
   assert.equal(await heading.innerText(), "Check your latest balance");
-  assert.ok(await panel.getByText(/The last balance may be out of date/).isVisible());
   assert.ok(await panel.getByRole("button", { name: "Check balances", exact: true }).isEnabled());
-  assert.equal(await panel.getByRole("button", { name: "Receive your first deposit", exact: true }).count(), 0);
+  assert.equal(await panel.getByRole("button", { name: /Receive/i }).count(), 0);
+  assert.match(await asset.innerText(), /Last known balance/);
   assert.doesNotMatch(await heading.innerText(), /0\.045 SOL|available/i);
   await capture(page, "last-known-" + width);
-  await change(page, { sync: { text: "synced", lamports: "0", balance: "0 SOL" }, mempool: true });
+  await change(page, { sync: { text: "synced", lamports: "0", balance: "0 SOL" }, zec: { height: 1, tip: 2 }, mempool: true });
   assert.equal(await phase(), "incoming");
-  assert.match(await panel.innerText(), /Seen before a block/);
-  await change(page, { mempool: false, zec: { pending: 1700 } });
+  const receipt = panel.locator("[data-first-deposit-zec-receipt]");
+  assert.match(await receipt.innerText(), /Seen before a block · 0\.000017 ZEC/);
+  await receipt.locator("summary").press("Enter");
+  assert.equal(await receipt.locator(".first-deposit-reference").innerText(), zecReference);
+  await capture(page, "detected-zec-" + width);
+  await change(page, { receipt: "confirming", zec: { height: 2, pending: 1700 } });
   assert.equal(await phase(), "incoming");
-  assert.match(await panel.innerText(), /Waiting for confirmations/);
-  await change(page, { zec: { pending: 0, spendable: 1700 } });
-  assert.equal(await phase(), "available");
+  assert.match(await receipt.innerText(), /Waiting for confirmations/);
+  assert.doesNotMatch(await receipt.innerText(), /Seen before a block/);
+  await change(page, { receipt: "confirmed", zec: { pending: 0, spendable: 1700 } });
+  assert.equal(await phase(), "balance");
+  assert.match(await receipt.innerText(), /Confirmed on Zcash/);
   assert.equal(await heading.innerText(), "0.000017 ZEC available");
   await capture(page, "available-zec-" + width);
-  await change(page, { zec: { spendable: 0 } });
+  await change(page, { zec: { spendable: 0 }, receipt: false, mempool: false });
 }
 async function modeEdges(page) {
   await change(page, { solanaCluster: "devnet" });
@@ -285,18 +348,23 @@ async function modeEdges(page) {
   }
   await change(page, { publicSol: false });
   await home(page).waitFor();
-  await change(page, { zec: { spendable: 1700 } });
+  await home(page).getByRole("button", { name: "Security & access" }).click();
+  await page.locator("#panel-recovery").waitFor();
+  await page.evaluate(() => { globalThis.fundingFixture.ui.tab = "overview"; globalThis.fundingFixture.draw(); });
+  await home(page).getByRole("button", { name: "Review approvals" }).click();
+  await page.locator("#panel-approvals").waitFor();
+  await page.evaluate(() => { globalThis.fundingFixture.ui.tab = "overview"; globalThis.fundingFixture.draw(); });
   await page.locator('[data-key="first-deposit-dismiss"]').press("Enter");
   await home(page).waitFor({ state: "detached" });
   await page.waitForFunction(() => document.activeElement?.dataset.key === "overview-receive");
-  const dismissed = await page.evaluate(() => JSON.parse(localStorage.getItem(fundingFixture.record)));
+  const dismissed = await page.evaluate(() => JSON.parse(localStorage.getItem(globalThis.fundingFixture.record)));
   assert.equal(dismissed.completed, true);
-  await page.evaluate(() => fundingFixture.draw());
+  await page.evaluate(() => globalThis.fundingFixture.draw());
   assert.equal(await home(page).count(), 0, "dismissal survives redraw");
 }
 
 try {
-  for (const [width,height,theme] of [[390,844,"light"], [1440,900,"dark"]]) {
+  for (const [width,height,theme] of [[1440,900,"dark"], [390,844,"light"], [320,640,"light"]]) {
     const context = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce", colorScheme: theme });
     try {
       const page = await context.newPage();
@@ -304,23 +372,6 @@ try {
       page.on("pageerror", error => errors.push(error.name));
       await setup(context,page,theme);
       await home(page).waitFor();
-      await home(page).locator(".portfolio-chart").waitFor();
-      await home(page).locator(".portfolio-funding-note").waitFor({ state: "visible" });
-      assert.equal(await home(page).locator(".portfolio-chart-value").innerText(), "$0.00");
-      assert.ok(await home(page).locator(".portfolio-chart-plot").isVisible());
-      assert.equal(await home(page).locator(".portfolio-chart-unit").count(), 0);
-      assert.equal(await home(page).getByRole("button", { name: "About this chart" }).count(), 0);
-      const zec = page.locator('[aria-labelledby="asset-zec"]');
-      assert.equal(await zec.getByText("Shielded in Ironwood", { exact: true }).count(), 1);
-      assert.equal(await zec.locator('[data-icon="ironwood"][aria-hidden="true"]').count(), 1);
-      assert.equal(await home(page).getByRole("slider", { name: "Explore portfolio history" }).count(), 0);
-      assert.equal(await page.getByText("Your wallet is open", { exact: true }).count(), 0);
-      assert.equal(await page.getByRole("heading", { name: "Wallet balances", exact: true }).count(), 0);
-      for (const id of ["sol", "usdc"]) {
-        const asset = page.locator('[aria-labelledby="asset-' + id + '"]');
-        assert.equal(await asset.locator("#asset-" + id).innerText(), "Private " + id.toUpperCase());
-        assert.equal(await asset.locator(".asset-helius-credit").innerText(), "Powered by Helius Rings");
-      }
       await capture(page,"dashboard-" + width);
       await statusChanges(page,width);
       await receivePath(page,width);

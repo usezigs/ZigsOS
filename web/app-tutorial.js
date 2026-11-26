@@ -232,6 +232,11 @@ export function thresholdExplanation(n = 3, t = 2) {
 
 /** All labels describe a proposed arrangement, never detected hardware or real approvals. */
 export function setupArrangement(n, t, kind = "rule", labels = {}) {
+  if (!validShape(n, t)) {
+    return el("figure", { class: "setup-arrangement", "data-preview": kind,
+      "data-rule": "invalid" }, el("p", { class: "small muted" },
+      "Enter a supported arrangement to preview its devices."));
+  }
   const diagram = distributedSecurity({ n, t, preview: true, illustrate: kind === "rule",
     explain: kind !== "rule", compact: labels.compact === true,
     walletName: labels.name || (labels.ownership === "personal" ? "My wallet" : "Your shared wallet"),

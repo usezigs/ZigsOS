@@ -68,7 +68,8 @@ try {
     for (const asset of ["zec", "sol"]) {
       const row = sheet().locator(".receive-asset").nth(asset === "zec" ? 0 : 1);
       const value = await row.locator("[data-receive-address]").textContent();
-      await row.getByRole("button", { name: `Copy ${asset.toUpperCase()} address`, exact: true }).click();
+      await row.getByRole("button", { name: `Copy ${asset.toUpperCase()} address`,
+        exact: true }).click();
       check(await page.evaluate(value => globalThis.__copied === value, value),
         "Exact " + asset + " copy");
       await row.getByRole("button", { name: `Show ${asset.toUpperCase()} QR code`,

@@ -7,7 +7,20 @@ const ZERO_KEY = "0".repeat(64);
 // The asset field of SOL in the prover body: the hash of the 32 zero bytes of its mint (the SDK
 // hashBytes of the mint address, as in the UTXO commitment). It is not the asset id 1.
 const SOL_ASSET = 0x2098f5fb9e239eab3ceac3f27b81e481dc3124d55ffed523a839ee8446b64864n;
+// Mainnet canonical USDC, and hash_bytes_32(mint) from the pinned SPR hasher.
+export const USDC_MINT_HEX = "c6fa7af3bedbad3a3d65f36aabc97431b1bbe4c2d2f6e0e47ca60203452f5d61";
+const USDC_ASSET = 0x05f55d0eacd0bb2fa177d7ba035e0116c70950b51f4ef62a9ef00c8029e45b26n;
+export const DEVNET_USDC_MINT_HEX =
+  "3b442cb3912157f13a933d0134282d032b5ffecd01a2dbf1b7790608df002ea7";
+const DEVNET_USDC_ASSET =
+  0x0914b59db5ec5ab652697a1c370aa01c251d3e32a2b1211fd5398cef6e5b5fban;
+export function usdcMintHexForCluster(cluster) {
+  if (cluster === "mainnet") return USDC_MINT_HEX;
+  if (cluster === "devnet") return DEVNET_USDC_MINT_HEX;
+  throw new Error("The USDC network is unsupported.");
+}
 const TAG_TRANSACT = 16;
+const SPL_WITHDRAWAL = 3;
 /**
  * The SOL interface of the pool ring1G (`["sol_interface", 0]` of the pool program, the SDK
  * `SOL_INTERFACE`, `sol_interface` of wasm-sol/src/pins.rs): the first settlement account of a
@@ -60,12 +73,13 @@ function readOutput(c) {
   return { utxoHash, tag, data };
 }
 
-function skipTransfers(c) {
-  for (let n = c.u8(); n > 0; n--) {
+function readTransfers(c) {
+  return Array.from({ length: c.u8() }, () => {
     const kind = c.u8();
-    c.u64();
-    if (kind >= 2) c.u8();
-  }
+    if (kind > SPL_WITHDRAWAL) throw new Error("the transaction has an unknown settlement leg");
+    const amount = c.u64();
+    return { kind, amount, splInterfaceBump: kind >= 2 ? c.u8() : undefined };
+  });
 }
 
 function skipMessages(c) {
@@ -86,7 +100,7 @@ export function parseTransact(data) {
   const expiry = c.u64();
   const txViewingPk = hex(c.take(33));
   const salt = Uint8Array.from(c.take(16));
-  skipTransfers(c);
+  const transfers = readTransfers(c);
   for (let i = 0; i < 2; i++) if (c.u8() === 1) c.take(32);
   const outputs = c.u8();
   const published = Array.from({ length: outputs }, () => readOutput(c));
@@ -109,6 +123,7 @@ export function parseTransact(data) {
     firstNullifier,
     txViewingPk,
     published,
+    transfers,
     privateTxHash,
     prefixLength,
   };
@@ -125,6 +140,30 @@ const sha256 = async (bytes) => new Uint8Array(await crypto.subtle.digest("SHA-2
 export async function commitmentOf(data, recipient) {
   const { prefixLength } = parseTransact(data);
   const settled = recipient === null ? "" : SOL_INTERFACE + recipient;
+  return hashCommitment(data, prefixLength, settled);
+}
+
+/** The pool hashes `[mint, recipient token account]` for the single SPL exit. */
+function checkUsdcMint(mintHex) {
+  if (![USDC_MINT_HEX, DEVNET_USDC_MINT_HEX].includes(mintHex)) {
+    throw new Error("The proof has different USDC settlement terms.");
+  }
+}
+
+export async function usdcCommitmentOf(data, { tokenAccountHex, amount, splInterfaceBump,
+  mintHex = USDC_MINT_HEX }) {
+  checkUsdcMint(mintHex);
+  const { prefixLength, transfers } = parseTransact(data);
+  const [leg] = transfers;
+  if (!/^[0-9a-f]{64}$/.test(tokenAccountHex) || amount <= 0n || transfers.length !== 1
+    || leg.kind !== SPL_WITHDRAWAL || leg.amount !== amount || leg.splInterfaceBump !==
+      splInterfaceBump) {
+    throw new Error("The proof has different USDC settlement terms.");
+  }
+  return hashCommitment(data, prefixLength, mintHex + tokenAccountHex);
+}
+
+async function hashCommitment(data, prefixLength, settled) {
   const preimageOfExternal = new Uint8Array(prefixLength + settled.length / 2);
   preimageOfExternal.set(data.subarray(0, prefixLength));
   preimageOfExternal.set(bytes(settled), prefixLength);
@@ -172,7 +211,7 @@ const need = (obj, name) => {
 
 const isDummy = (slot) => BigInt(need(slot, "isDummy")) !== 0n;
 
-function slotUtxo(slot) {
+function slotUtxo(slot, mint, assetField) {
   const utxo = need(slot, "utxo");
   const amount = BigInt(need(utxo, "amount"));
   const blinding = field32(need(utxo, "blinding"));
@@ -180,10 +219,11 @@ function slotUtxo(slot) {
     if (amount !== 0n) throw new Error("a dummy slot has an amount");
     return { mint: ZERO_KEY, amount: "0", blinding };
   }
-  if (BigInt(need(utxo, "asset")) !== SOL_ASSET) {
-    throw new Error("only SOL is supported: an asset field is not that of SOL");
+  if (BigInt(need(utxo, "asset")) !== assetField) {
+    throw new Error(mint === ZERO_KEY ? "only SOL is supported: an asset field is not that of SOL"
+      : "The USDC proof has a different asset.");
   }
-  return { mint: ZERO_KEY, amount: amount.toString(), blinding };
+  return { mint, amount: amount.toString(), blinding };
 }
 
 /**
@@ -191,7 +231,12 @@ function slotUtxo(slot) {
  * inputs (the spent UTXOs, in the order of the instruction) and every output slot with its role.
  * An output with the owner of the first input is change. A zero output is a dummy.
  */
-export function planFromProve(body) {
+export function planFromProve(body, mint = ZERO_KEY) {
+  const fields = { [ZERO_KEY]: SOL_ASSET, [USDC_MINT_HEX]: USDC_ASSET,
+    [DEVNET_USDC_MINT_HEX]: DEVNET_USDC_ASSET };
+  if (!Object.hasOwn(fields, mint)) throw new Error("The proof asset is unsupported.");
+  const assetField = fields[mint];
+  const slotValue = (slot) => slotUtxo(slot, mint, assetField);
   const slots = need(body, "inputs").filter((slot) => !isDummy(slot));
   if (slots.length === 0) throw new Error("the prover body spends no input");
   const owner = need(slots[0], "ownerPkHash");
@@ -201,7 +246,7 @@ export function planFromProve(body) {
   };
   return {
     blindingSeed: field32(need(body, "blindingSeed")),
-    inputs: slots.map(slotUtxo),
-    outputs: need(body, "outputs").map((slot) => ({ role: role(slot), ...slotUtxo(slot) })),
+    inputs: slots.map(slotValue),
+    outputs: need(body, "outputs").map((slot) => ({ role: role(slot), ...slotValue(slot) })),
   };
 }

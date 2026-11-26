@@ -26,7 +26,8 @@ import {
 } from "./sends.js";
 import { limited, reactSessions } from "./sign.js";
 import { plainDetailsView, plainSetup, plainView, readTexts } from "./view.js";
-import { prepareWebsiteTransfer, reviewWebsiteTransfer, proposeWebsiteTransfer } from "./website.js";
+import { prepareWebsiteTransfer, reviewWebsiteTransfer,
+  proposeWebsiteTransfer } from "./website.js";
 
 const LOG_MAX = 200;
 // Helius allows few calls: one read job at a time, and one read of a wallet in 30 s, also after a
@@ -347,6 +348,29 @@ const SAYS = {
   approve: ["Checking the proposal…", "Approval sent."],
 };
 const REFUSED = "The checker refused this.";
+function preserveUnacknowledgedProposal(c, typed, current) {
+  if (!current()) return false;
+  c.form.asset = typed.asset;
+  c.form.error = null;
+  c.form.resumedDraft = null;
+  c.form.uncertainDraft = typed;
+  c.host.announce(PROPOSAL_UNCERTAIN);
+  return false;
+}
+
+function proposalErrorAnnouncement(error, text) {
+  return `${error?.review?.kind === "refused" ? REFUSED : text} ${NOTHING_PROPOSED}`;
+}
+
+function proposalFailure(c, typed, current, unacknowledged, error) {
+  if (unacknowledged) return preserveUnacknowledgedProposal(c, typed, current);
+  const text = String(error?.message ?? error);
+  if (current()) c.form.error = { text, review: error?.review };
+  // No live node of the form says it. The words of a refusal are short: its rules are long.
+  c.host.announce(proposalErrorAnnouncement(error, text));
+  throw error;
+}
+
 const sessionActions = (c) => {
   const ensure = () => ensureWorker(c);
   const once = (name, step) => c.host.once("sol:" + name, async () => {
@@ -364,20 +388,7 @@ const sessionActions = (c) => {
       c.form.resumedDraft = null;
       c.host.paymentProposed?.(id);
     } catch (e) {
-      if (unacknowledged) {
-        if (!current()) return false;
-        c.form.asset = typed.asset;
-        c.form.error = null;
-        c.form.resumedDraft = null;
-        c.form.uncertainDraft = typed;
-        c.host.announce(PROPOSAL_UNCERTAIN);
-        return false;
-      }
-      const text = String(e?.message ?? e);
-      if (current()) c.form.error = { text, review: e?.review };
-      // No live node of the form says it. The words of a refusal are short: its rules are long.
-      c.host.announce(`${e?.review?.kind === "refused" ? REFUSED : text} ${NOTHING_PROPOSED}`);
-      throw e;
+      return proposalFailure(c, typed, current, unacknowledged, e);
     }
   };
   return {
@@ -467,9 +478,12 @@ export async function attach(host) {
     add: () => addSolana(c),
     ...sessions,
     ...swapActions(c),
-    prepareWebsiteTransfer: (origin, typed) => prepareWebsiteTransfer(c, () => ensureWorker(c), origin, typed),
-    reviewWebsiteTransfer: (origin, tx) => reviewWebsiteTransfer(c, () => ensureWorker(c), origin, tx),
-    proposeWebsiteTransfer: (origin, tx, rows) => proposeWebsiteTransfer(c, () => ensureWorker(c), origin, tx, rows),
+    prepareWebsiteTransfer: (origin, typed) => prepareWebsiteTransfer(c, () => ensureWorker(c),
+      origin, typed),
+    reviewWebsiteTransfer: (origin, tx) => reviewWebsiteTransfer(c, () => ensureWorker(c), origin,
+      tx),
+    proposeWebsiteTransfer: (origin, tx, rows) => proposeWebsiteTransfer(c, () => ensureWorker(c),
+      origin, tx, rows),
     observe,
     view: (act, actions) => plainView(c, act,
       { ...actions, add: () => addSolana(c), ...directActions(c), ...shown }),
@@ -478,7 +492,8 @@ export async function attach(host) {
     pick: shown.pick,
     pending: () => fresh(c, (it) => pendingList(it).length, 0),
     pendingRows: () => fresh(c, pendingRows, []),
-    activity: () => fresh(c, it => plainSetup(it).status === "ready" ? publicActivityRows(it) : null, null),
+    activity: () => fresh(c, it => plainSetup(it).status === "ready" ? publicActivityRows(it) :
+      null, null),
     activityWaits: () => c.sessWait > 0,
     activityFailed: () => c.sessionsFailed,
     setup: () => setupOf(c),

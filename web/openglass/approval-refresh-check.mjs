@@ -78,9 +78,9 @@ try {
     const counts = panel.locator(".approval-section-count");
     const timestamp = panel.locator(".sync time");
     const mount = (known, other = false) => page.evaluate(([known, other]) =>
-      approvalRefreshFixture.mount(known, other), [known, other]);
-    const complete = error => page.evaluate(error => approvalRefreshFixture.complete(error), error);
-    const calls = () => page.evaluate(() => approvalRefreshFixture.calls());
+      globalThis.approvalRefreshFixture.mount(known, other), [known, other]);
+    const complete = error => page.evaluate(error => globalThis.approvalRefreshFixture.complete(error), error);
+    const calls = () => page.evaluate(() => globalThis.approvalRefreshFixture.calls());
     const focus = control => control.evaluate(node => node === document.activeElement);
     const capture = async label => {
       const noOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
@@ -91,7 +91,7 @@ try {
     };
     const attempt = async expected => {
       await retry.press("Enter");
-      await page.waitForFunction(count => approvalRefreshFixture.calls() === count, expected);
+      await page.waitForFunction(count => globalThis.approvalRefreshFixture.calls() === count, expected);
       await settleOverview(page);
       assert.equal(await retry.getAttribute("aria-disabled"), "true");
       assert.equal(await focus(retry), true, "a busy refresh keeps keyboard focus");

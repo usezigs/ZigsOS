@@ -9,6 +9,7 @@
 .intent-entry-body { display: grid; gap: 1.25rem; }
 .intent-entry-body > p { margin: 0; line-height: 1.6; }
 .intent-entry-body .field { margin: 0; }
+.intent-entry-body .input { min-block-size: var(--control-height); }
 .intent-entry-choices, .intent-rules { display: grid; gap: .5rem; }
 .intent-entry-choice, .intent-rule {
   display: flex; align-items: center; width: 100%; min-width: 0;
@@ -460,3 +461,21 @@
   .intent-protection-visual path { stroke:CanvasText; }
   .intent-protection-visual[data-protection-visual="verified"] .intent-protection-check { stroke:LinkText; }
 }
+
+/* Availability switches appear only within the optional practice example. */
+section.intent-approval-example { display:grid; gap:8px; min-width:0; }
+section.intent-approval-example > :is(h4,p) { margin:0; }
+section.intent-approval-example > ul {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));
+  gap:8px; list-style:none; margin:0; padding:0;
+}
+.intent-example-device {
+  display:flex; align-items:center; gap:8px; width:100%; min-height:48px; padding:8px 10px;
+  border:1px solid var(--control-line); border-radius:var(--r-control);
+  background:var(--raised); color:var(--text); text-align:start; font:var(--font-notice); cursor:pointer;
+}
+.intent-example-device[aria-pressed="false"] { background:var(--panel); border-style:dashed; }
+.intent-example-device:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+.intent-example-device > .symbol { width:16px; height:16px; flex:none; }
+.intent-example-device > span { display:grid; min-width:0; overflow-wrap:anywhere; }
+.intent-approval-result { font:var(--font-notice); }

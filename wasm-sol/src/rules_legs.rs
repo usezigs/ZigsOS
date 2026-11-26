@@ -83,7 +83,25 @@ impl Spend<'_> {
                     add(net, SOL, -i128::from(amount));
                     self.summary.withdrawn = self.summary.withdrawn.saturating_add(amount);
                 }
-                Leg::Spl { .. } => self.fail(Rule::LegAsset, "an SPL leg does not name its mint"),
+                Leg::Spl {
+                    withdrawal: true,
+                    amount,
+                    ..
+                } => {
+                    if let Some(pay) = self.intent.usdc_withdrawal() {
+                        add(net, pay.mint, -i128::from(amount));
+                        self.summary.withdrawn_token = Some(Amount {
+                            mint: pay.mint,
+                            amount,
+                        });
+                    } else {
+                        self.fail(
+                            Rule::LegAsset,
+                            "an SPL leg requires a canonical USDC withdrawal",
+                        );
+                    }
+                }
+                Leg::Spl { .. } => self.fail(Rule::LegAsset, "SPL deposits are not supported"),
             }
         }
     }
@@ -91,6 +109,17 @@ impl Spend<'_> {
     /// Per asset: inputs plus deposit legs minus outputs minus withdrawal legs is 0.
     pub fn balance_rules(&mut self) {
         let mut net = Net::new();
+        if let Some(pay) = self.intent.usdc_withdrawal() {
+            let has_foreign_input = self.snap.inputs.iter().any(|input| input.mint != pay.mint);
+            let has_foreign_output = self
+                .plan
+                .outputs
+                .iter()
+                .any(|output| output.role != Role::Dummy && output.mint != pay.mint);
+            if has_foreign_input || has_foreign_output {
+                self.fail(Rule::LegAsset, "the USDC withdrawal contains another asset");
+            }
+        }
         for input in &self.snap.inputs {
             add(&mut net, input.mint, i128::from(input.amount));
         }

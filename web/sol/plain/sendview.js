@@ -68,7 +68,9 @@ function input(c, key, attrs) {
 
 function uncertainProposal(c, draft, focusKey) {
   const { el } = c.host;
-  const current = (ev) => ev.currentTarget.isConnected && c.form.uncertainDraft === draft && c.gid === c.host.state.gid;
+  const current = (ev) => ev.currentTarget.isConnected && c.form.uncertainDraft === draft && c
+    .gid ===
+    c.host.state.gid;
   const check = (tab) => (ev) => {
     if (current(ev)) c.host.checkPublicSendOutcome?.(c, tab);
   };
@@ -88,12 +90,20 @@ function uncertainProposal(c, draft, focusKey) {
       { name: "recipient", label: "Draft recipient", value: draft.recipient },
     ], "send-outcome-draft"),
     el("div", { class: "row-actions" },
-      el("button", { class: "btn primary", type: "button", "data-key": "sol-outcome-approvals", onclick: check("approvals") },
+      el("button", { class: "btn primary", type: "button", "data-key": "sol-outcome-approvals",
+        onclick: check("approvals") },
         "Open Approvals"),
-      el("button", { class: "btn", type: "button", "data-key": "sol-outcome-activity", onclick: check("activity") },
+      el("button", { class: "btn", type: "button", "data-key": "sol-outcome-activity",
+        onclick: check("activity") },
         "Open Activity"),
-      el("button", { class: "btn ghost", type: "button", "data-key": "sol-outcome-resume", onclick: resume },
+      el("button", { class: "btn ghost", type: "button", "data-key": "sol-outcome-resume",
+        onclick: resume },
         "Return to draft")));
+}
+
+function sameSendContext(c, opened, gid) {
+  return c.opened === opened && c.gid === gid && c.host.state.gid === gid
+    && !c.form.error && !c.form.uncertainDraft;
 }
 
 /** The form of a send: the asset, the Solana address of the recipient, the amount and Propose. */
@@ -102,7 +112,8 @@ export function sendForm(c, act, actions) {
   const asset = c.form.asset;
   const { opened, gid } = c;
   const focusKey = `sol-send-propose:${gid}:${opened}`;
-  const section = (...children) => el("div", { class: "payment-inline-form", style: GRID, role: "group",
+  const section = (...children) => el("div", { class: "payment-inline-form", style: GRID,
+    role: "group",
     "aria-labelledby": "sol-send-title", "aria-describedby": "sol-send-public",
     "data-sol": "send-form", "data-key": SEND_KEY, tabindex: "-1" },
   el("h4", { id: "sol-send-title" }, "Send"),
@@ -112,7 +123,8 @@ export function sendForm(c, act, actions) {
   const to = input(c, TO_KEY, { value: c.form.resumedDraft?.recipient ?? "",
     ...flagged(c, "recipient", "sol-plain-to-error") });
   // The focus goes to the amount for an error of the asset too, so the amount names that note.
-  const amount = input(c, AMOUNT_KEY, { inputmode: "decimal", value: c.form.resumedDraft?.amount ?? "",
+  const amount = input(c, AMOUNT_KEY, { inputmode: "decimal",
+    value: c.form.resumedDraft?.amount ?? "",
     ...flagged(c, "asset", "sol-plain-asset-error"),
     ...flagged(c, "amount", "sol-plain-amount-error") });
   const propose = async () => {
@@ -125,7 +137,7 @@ export function sendForm(c, act, actions) {
       return;
     }
     await actions.propose(typed);
-    if (c.opened !== opened || c.gid !== gid || c.host.state.gid !== gid || c.form.error || c.form.uncertainDraft) return;
+    if (!sameSendContext(c, opened, gid)) return;
     // A redraw during the wait replaced these nodes, so the fields are found again by id.
     for (const id of [TO_KEY, AMOUNT_KEY]) {
       const field = document.getElementById(id);
@@ -166,45 +178,58 @@ function swapPart(c, lines) {
     ...lines.map((line) => el("p", { class: "small" }, line)));
 }
 
+function shownReview(c, actions, look, contextId, close) {
+  const { el } = c.host;
+  const checked = Object.fromEntries(look.result.rows.map(r => [r.name, r.value]));
+  const asset = checked.symbol === "SOL" ? "sol" : "usdc";
+  return [paymentImpactView(el, { amount: checked.units, fee: checked.fee, rent: checked.rent,
+    symbol: checked.symbol, decimals: asset === "sol" ? 9 : 6, feeDecimals: 9, feeSymbol: "SOL",
+    feeFromWallet: false, balance: c.balances[asset],
+    observedAt: c.balances.error ? null : c.balances.at,
+    swapDeposit: !!look.result.swap?.length }),
+    swapPart(c, look.result.swap), rowList(c, look.result.rows, "look-rows"),
+    el("p", { class: "small", "data-sol": "look-signs" }, approves(look.seat)),
+    look.note ? el("p", { class: "callout bad", "data-sol": "look-note" }, look.note) : null,
+    el("div", { class: "row-actions" }, el("button", { class: "btn primary", type: "button",
+      "data-sol": "approve", "aria-label": `Approve as device ${look.seat}`,
+      "aria-describedby": contextId,
+      onclick: () => actions.approve(look.id, look.seat) }, "Approve"), close)];
+}
+
 function lookBody(c, actions, look, contextId) {
   const { el } = c.host;
   const close = el("button", { class: "btn", type: "button", "data-sol": "look-close",
-    "data-key": `sol-look-close-${look.id}-${look.seat}`, onclick: () => actions.close() }, "Close");
-  if (look.step === "reading") return [el("div", { class: "row-actions", style: "align-items:center" },
-    el("p", { class: "small", "data-sol": "look-busy", id: LOOK_STATUS, role: "status" }, BUSY.reading), close)];
-  if (look.step === "shown") {
-    const checked = Object.fromEntries(look.result.rows.map(r => [r.name, r.value]));
-    const asset = checked.symbol === "SOL" ? "sol" : "usdc";
-    return [paymentImpactView(el, { amount: checked.units, fee: checked.fee, rent: checked.rent,
-      symbol: checked.symbol, decimals: asset === "sol" ? 9 : 6, feeDecimals: 9, feeSymbol: "SOL",
-      feeFromWallet: false, balance: c.balances[asset], observedAt: c.balances.error ? null : c.balances.at,
-      swapDeposit: !!look.result.swap?.length }),
-      swapPart(c, look.result.swap), rowList(c, look.result.rows, "look-rows"),
-      el("p", { class: "small", "data-sol": "look-signs" }, approves(look.seat)),
-      look.note ? el("p", { class: "callout bad", "data-sol": "look-note" }, look.note) : null,
-      el("div", { class: "row-actions" }, el("button", { class: "btn primary", type: "button",
-        "data-sol": "approve", "aria-label": `Approve as device ${look.seat}`,
-        "aria-describedby": contextId,
-        onclick: () => actions.approve(look.id, look.seat) }, "Approve"), close)];
-  }
+    "data-key": `sol-look-close-${look.id}-${look.seat}`, onclick: () => actions.close() },
+      "Close");
+  if (look.step === "reading") return [el("div", { class: "row-actions",
+    style: "align-items:center" },
+    el("p", { class: "small", "data-sol": "look-busy", id: LOOK_STATUS, role: "status" },
+      BUSY.reading), close)];
+  if (look.step === "shown") return shownReview(c, actions, look, contextId, close);
   const refused = look.review?.kind === "refused";
   return [...(refused ? refusalPart(c, look.review, "look")
     : [el("p", { class: "callout bad", "data-sol": "look-error" }, look.text)]),
   el("div", { class: "row-actions" }, close)];
 }
 
-function lookScreen(c, actions, look) {
-  const { el, state } = c.host;
+function reviewContext(c) {
+  const { state } = c.host;
   const publicMainnet = c.wallet?.mode === "plain" && c.wallet.label === "mainnet-plain";
   const walletName = state?.gid === c.gid ? state.g?.name : null;
-  const contextId = publicMainnet ? LOOK_CONTEXT : null;
+  return { contextId: publicMainnet ? LOOK_CONTEXT : null, walletName };
+}
+
+function lookScreen(c, actions, look) {
+  const { el } = c.host;
+  const { contextId, walletName } = reviewContext(c);
   return el("div", { class: "payment-inline-form", style: GRID, role: "group",
     "aria-labelledby": "sol-look-title",
     "data-sol": "look-" + look.step, onkeydown: (ev) => ev.key === "Escape" && actions.close() },
   el("h4", { id: "sol-look-title", tabindex: "-1", "data-key": LOOK_TITLE,
     "aria-describedby": look.step === "reading" ? LOOK_STATUS : null }, "Review"),
   contextId ? el("p", { class: "small muted", id: contextId },
-    el("strong", {}, walletName || "Selected wallet"), " · Solana Mainnet. If sent, the recipient and amount are public on Solana.") : null,
+    el("strong", {}, walletName || "Selected wallet"),
+      " · Solana Mainnet. If sent, the recipient and amount are public on Solana.") : null,
   ...lookBody(c, actions, look, contextId));
 }
 
@@ -226,6 +251,23 @@ function reviewButtons(c, actions, row) {
   });
 }
 
+function rowStateDetails(c, row) {
+  const { el } = c.host;
+  return [
+    row.approvalCount !== null && row.approvalCount !== undefined
+      ? el("p", { class: "small", "data-sol": "approvals-" + row.id },
+        `${Math.min(row.approvalCount,
+          c.host.state.g.t)} of ${c.host.state.g.t} approvals received.`) : null,
+    row.state === "signing" ? el("p", { class: "small muted" },
+      "Keep the signing devices open while they finish signing.") : null,
+    row.state === "signed" ? el("p", { class: "small muted" },
+      "Signing is complete. Waiting for submission to Solana.") : null,
+    row.error ? el("p", { class: "small", "data-sol": "error-" + row.id }, row.error) : null,
+    row.state === "unconfirmed" ? el("p", { class: "small", "data-sol": "unsure-" + row.id },
+      UNSURE) : null,
+  ];
+}
+
 function rowView(c, actions, row) {
   const { el } = c.host;
   const look = lookFor(c, row);
@@ -236,27 +278,15 @@ function rowView(c, actions, row) {
       el("strong", { "data-key": "solana-proposal-" + row.id, tabindex: "-1" }, row.title),
       el("span", { class: "badge " + row.tone, "data-sol": "state-" + row.id }, row.word)),
     el("p", { class: "small muted" }, "Solana Mainnet · Proposed by device " + row.by),
-    row.approvalCount !== null && row.approvalCount !== undefined
-      ? el("p", { class: "small", "data-sol": "approvals-" + row.id },
-        `${Math.min(row.approvalCount, c.host.state.g.t)} of ${c.host.state.g.t} approvals received.`) : null,
-    row.state === "signing" ? el("p", { class: "small muted" }, "Keep the signing devices open while they finish signing.") : null,
-    row.state === "signed" ? el("p", { class: "small muted" }, "Signing is complete. Waiting for submission to Solana.") : null,
-    row.state === "sent" ? el("p", { class: "small muted" }, "Confirmed on Solana.") : null,
-    row.error ? el("p", { class: "small", "data-sol": "error-" + row.id }, row.error) : null,
-    row.state === "unconfirmed" ? el("p", { class: "small", "data-sol": "unsure-" + row.id },
-      UNSURE) : null,
+    ...rowStateDetails(c, row),
     link || !look && row.seats.length ? el("div", { class: "row-actions" },
       ...(look ? [] : reviewButtons(c, actions, row)), link) : null,
     look ? lookScreen(c, actions, look) : null);
 }
 
-/** The sends: the open ones first, the ended ones in a closed details element. */
-export function sendList(c, actions) {
-  const { el } = c.host;
-  const rows = rowsOf(c);
-  const read = proposalReadState({ failed: c.sessionsFailed, loaded: c.loaded?.[SESSIONS], checking: c.sessWait > 0 });
+function sendReadNotes(rows) {
   const incomplete = rows.length ? " The list may be incomplete." : "";
-  const notes = {
+  return {
     reading: "Reading public Solana sends…" + incomplete,
     checking: "Checking public Solana sends…" + incomplete,
     failed: "Public Solana sends could not be read. "
@@ -264,6 +294,15 @@ export function sendList(c, actions) {
       + "Check again after reconnecting before proposing another payment.",
     ready: rows.length ? null : "No checked public Solana sends.",
   };
+}
+
+/** The sends: the open ones first, the ended ones in a closed details element. */
+export function sendList(c, actions) {
+  const { el } = c.host;
+  const rows = rowsOf(c);
+  const read = proposalReadState({ failed: c.sessionsFailed, loaded: c.loaded?.[SESSIONS],
+    checking: c.sessWait > 0 });
+  const notes = sendReadNotes(rows);
   const open = rows.filter((row) => !row.ended);
   const ended = rows.filter((row) => row.ended);
   const finishedKey = "solana-finished:" + c.gid;
@@ -275,7 +314,8 @@ export function sendList(c, actions) {
       role: "status", "data-sol": "send-list-read" }, notes[read]) : null,
     open.some(row => ["mine", "collecting"].includes(row.state)) ? el("p", { class: "small muted" },
       c.host.state.g.t === 1 ? "Review the request in Approvals on any one signing device."
-        : "On another signing device, open this wallet and choose Approvals to review the request.") : null,
+        : "On another signing device, open this wallet and choose Approvals to review the " +
+          "request.") : null,
     open.length ? list(open) : null,
     ended.length ? el("details", { "data-disclosure-key": finishedKey },
       el("summary", { "data-key": finishedKey }, `Finished (${ended.length})`),

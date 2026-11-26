@@ -188,8 +188,10 @@ const hashes = [1, 2, 3].map((i) => sha(solOf(gid, i).solSeed));
     const eligible = t.state.g;
     t.state.g = { ...eligible, network: "mainnet" };
     const off = draw();
-    assert.equal(button(receiveDialog(), "Show SOL QR code").attrs.disabled, "",
+    const unavailableReceive = receiveDialog();
+    assert.equal(button(unavailableReceive, "Show SOL QR code"), undefined,
       "an unavailable shielded SOL destination has no QR action");
+    assert.match(text(unavailableReceive), /Shielded SOL address unavailable/);
     const solOff = one(asset(off, "sol"), (n) => n.className === "asset-balance-block");
     assert.match(text(solOff), /Unavailable/,
       "an ineligible confidential asset shows no balance");

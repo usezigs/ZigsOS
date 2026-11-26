@@ -3,10 +3,11 @@ import { el } from "./app-dom.js";
 import { state } from "./app-state.js";
 import { Z } from "./app-engine.js";
 import { gkeys } from "./app-keystore.js";
-import { balanceNow, curChain, netName } from "./app-chain.js";
-import { solOn, solPortfolioHolding } from "./app-sol.js";
+import { balanceNow, curChain, mempoolTotal, netName } from "./app-chain.js";
+import { plainNotAdded, plainRead, plainShown, solMode, solNotAdded,
+  solOn, solPortfolioHolding } from "./app-sol.js";
 import { render } from "./app-loop.js";
-import { appendObservation, PORTFOLIO_RANGES, valuePortfolio } from "./portfolio-model.js";
+import { appendObservation, PORTFOLIO_RANGES, solanaPortfolioHoldings, valuePortfolio } from "./portfolio-model.js";
 import { createPortfolioPrices } from "./portfolio-prices.js";
 import { createPortfolioStore } from "./portfolio-store.js";
 import { createPortfolioChart } from "./portfolio-chart.js";
@@ -39,9 +40,9 @@ function liveHoldings() {
   const zecKnown = b && !c.error && !c.syncing && c.bal.height >= c.bal.tip;
   const result = [{ asset: "zec", amount: zecKnown ? (b.spendable + b.pending) / 1e8 : null,
     at: zecKnown ? c.balAt ?? null : null }];
-  for (const asset of ["sol", "usdc"]) {
-    result.push(solOn() ? solPortfolioHolding(asset) : { asset, amount: null, at: null });
-  }
+  result.push(...solanaPortfolioHoldings({ mode: solMode(), plainVisible: plainShown(),
+    plainAbsent: plainNotAdded(), publicRead: plainRead(), privateOn: solOn(),
+    privateAbsent: solNotAdded(), privateHolding: solPortfolioHolding }));
   return result;
 }
 
@@ -53,11 +54,11 @@ function memoryHistory() {
     clearMemory() { observations = []; },
   };
 }
-function historyStore(gid, secret) {
+function historyStore(gid, secret, scope) {
   if (!Z || !secret) return memoryHistory();
-  const context = "portfolio-v1\nmainnet-confidential\n" + gid;
+  const context = "portfolio-v1\nmainnet-" + scope + "\n" + gid;
   try {
-    return createPortfolioStore({ storage: localStorage, key: "zf-portfolio-mainnet-confidential-" + gid,
+    return createPortfolioStore({ storage: localStorage, key: "zf-portfolio-mainnet-" + scope + "-" + gid,
       seal: (text) => Z.secretSeal(secret, context, text),
       open: (box) => Z.secretOpen(secret, context, box) });
   } catch { return memoryHistory(); }
@@ -67,7 +68,8 @@ function historyStore(gid, secret) {
 export function portfolioOverview() {
   if (netName(state.g) !== "mainnet") return null;
   const slot = el("div", { class: "portfolio-slot" });
-  slots.set(slot, { gid: state.gid, secret: gkeys[state.gid] });
+  slots.set(slot, { gid: state.gid, secret: gkeys[state.gid],
+    scope: solMode() === "plain" ? "public" : "confidential" });
   if (globalThis.document?.visibilityState !== "hidden") void prices.ask();
   return slot;
 }
@@ -80,7 +82,9 @@ function refreshPortfolio() {
   // Do not record a timestamp during a hidden/background redraw.
   if (document.visibilityState !== "hidden") active.store.record(current.observation);
   const history = active.store.read();
-  const props = { ...history, current,
+  const props = { ...history, current, assets: holdings.map(({ asset }) => asset),
+    viewOnlyUsdc: !plainShown() && holdings.some(({ asset }) => asset === "usdc"),
+    pendingZec: mempoolTotal(curChain()) > 0,
     now, range: selectedRange(), storageNote: history.note,
     loading: read.loading, failed: read.failed, priceError: read.error, priceSource: read.source, retryAfterMs: read.retryAfterMs,
     onRange: selectRange, onRetry: () => { void prices.ask(); refreshPortfolio(); },
@@ -97,7 +101,7 @@ function refreshPortfolio() {
 export function keepPortfolioView(view) {
   const slot = view.querySelector(".portfolio-slot"), config = slot && slots.get(slot);
   if (!config || !active?.chart?.element.isConnected || !active.chart.interacting()) return false;
-  if (active.gid !== config.gid || active.secret !== config.secret) return false;
+  if (active.gid !== config.gid || active.secret !== config.secret || active.scope !== config.scope) return false;
   active.deferred = true; refreshPortfolio();
   return true;
 }
@@ -106,13 +110,13 @@ export function keepPortfolioView(view) {
  * chart listeners, observers, animation frames and decrypted observations of the old wallet. */
 export function presentPortfolio(root) {
   const slot = root.querySelector(".portfolio-slot"), config = slot && slots.get(slot);
-  if (!config || !active || active.gid !== config.gid || active.secret !== config.secret) {
+  if (!config || !active || active.gid !== config.gid || active.secret !== config.secret || active.scope !== config.scope) {
     active?.chart?.destroy(); active?.store.clearMemory(); active = null;
   }
   const overview = root.querySelector(".overview-page");
   if (overview) presentOverviewDetails(overview);
   if (!config) return;
-  if (!active) active = { ...config, store: historyStore(config.gid, config.secret), chart: null };
+  if (!active) active = { ...config, store: historyStore(config.gid, config.secret, config.scope), chart: null };
   refreshPortfolio();
   slot.replaceChildren(active.chart.element);
   active.chart.mount();

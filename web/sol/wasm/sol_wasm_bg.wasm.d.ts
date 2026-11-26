@@ -32,6 +32,7 @@ export const sol_program_label: (a: number) => void;
 export const sol_roles: (a: number, b: number, c: number, d: number, e: number) => void;
 export const sol_share_fits: (a: number, b: number) => number;
 export const sol_sign_share: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
+export const sol_usdc_withdrawal_version: () => number;
 export const sol_wallet_label: (a: number, b: number, c: number, d: number, e: number) => void;
 export const sol_wallet_program_label: (a: number, b: number, c: number, d: number, e: number) => void;
 export const __wbindgen_export: (a: number) => void;

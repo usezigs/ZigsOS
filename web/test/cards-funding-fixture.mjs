@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createCardsFixture } from '../../solspike/harness/cards-fixture-controller.mjs';
+import { deriveProgramAddress } from '../sol/pda.js';
+import { deriveUsdcWithdrawalAccounts } from '../sol/usdc-withdraw-proof.js';
+
 // Canonical Solana USDC account for the synthetic payer used in this fixture.
 const examplePayer = '8DYCAhqwQSKqqL1h8V1XmY1BTcMWxrASQYKNMy87jeg3';
 const exampleTokenAccount = '5YfoL5RbuE2rLrYuwxYpz5ssT34rajLj9xdAXW3gC24S';
@@ -72,6 +75,8 @@ for (const source of [{ id: 'shielded-usdc', asset: 'USDC', amount: '15000000', 
     assert.equal(review.state, 'review');
     assert.equal(review.minimumOutUsdcAtomic, '15000000');
     assert.equal(review.sourceLamports, source.asset === 'SOL' ? source.amount : '0');
+    const { tokenAccount } = await deriveUsdcWithdrawalAccounts(deriveProgramAddress, review.payer);
+    assert.equal(tokenAccount, exampleTokenAccount);
     assert.equal(review.payer, examplePayer);
     assert.equal(plan.tokenAccount, exampleTokenAccount);
     assert.deepEqual(review.fundingSource, { id: source.id, asset: source.asset, amountAtomic: source.amount,

@@ -71,6 +71,14 @@
 #wallet-menu .sidebar-glyph-body,#wallet-menu .sidebar-glyph-detail { transition:opacity 120ms var(--ease); }
 .side.menu-open #wallet-menu :is(.sidebar-glyph-body,.sidebar-glyph-detail) { opacity:0; }
 .side.menu-open #wallet-menu .sidebar-glyph-open { opacity:1; transform:none; }
+@media(min-width:761px) {
+  /* Keep all groups and wallet controls in the same scroll region between logo and status. */
+  .zigs-openglass .side[data-ogui-glass] { overflow:visible; }
+  .zigs-openglass .side #side-nav {
+    flex:1 1 0; min-height:0; overflow-y:auto;
+    scrollbar-gutter:stable; scroll-padding-block:var(--space-3);
+  }
+}
 @media(max-width:1100px) and (min-width:761px) {
   .zigs-openglass .shell { --sidebar-width:216px; }
   .zigs-openglass #side-nav .side-item:is([data-sidebar-nav],.plan-locked) { gap:8px; padding-inline:8px; }

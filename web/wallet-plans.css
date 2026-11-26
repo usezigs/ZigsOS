@@ -22,6 +22,32 @@
 .business-create-row > .field { flex: 1; min-width: 0; }
 .plan-invoice-review { padding: 16px 0; border-block: 1px solid var(--line); }
 .plan-invoice-review .hex { overflow-wrap: anywhere; }
+.plan-invoice-review > p, .plan-invoice-heading > p { margin: 0; }
+.plan-invoice-heading {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.plan-window .plan-invoice-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--sheet);
+}
+.plan-invoice-heading h4 { font-size: clamp(1.375rem, 4vw, 1.875rem); font-variant-numeric: tabular-nums; }
+.plan-invoice-heading .badge { margin-top: 4px; }
+.plan-invoice-heading [data-payment-status="confirmed"] { color: var(--ok); }
+.plan-invoice-review details summary { min-height: 44px; align-content: center; cursor: pointer; }
+.plan-invoice-review .field > .hint { font-weight: 400; }
+.plan-window-body:has(.plan-invoice-review) { scroll-padding-top: 8rem; }
+.setup-review-wallet-name { margin: 0; font-size: clamp(1.125rem, 2.1vw, 1.5rem); overflow-wrap: anywhere; }
+.setup-review-charge { min-width: 0; padding: 12px 0; border-block: 1px solid var(--line); }
+.setup-review-charge p { margin: 0 0 4px; }
+.setup-review-charge strong { font-size: 1rem; font-variant-numeric: tabular-nums; }
+.setup-review-device-details { border-block: 1px solid var(--line); min-width: 0; }
+.setup-review-device-details summary { min-height: 44px; align-content: center; cursor: pointer; }
 .wallet-plan-type { display: block; font-size: 12px; line-height: 18px; color: var(--muted); font-weight: 400; }
 #side-nav .plan-locked { cursor: default; color: var(--muted); opacity: 1; }
 #side-nav .plan-locked:hover { color: var(--muted); background: transparent; }
@@ -74,6 +100,9 @@
 .business-record .hex,.business-record dd { overflow-wrap: anywhere; }
 .business-record .badge { justify-self: start; }
 .business-record .btn,.business-content > .btn,.business-section > .btn { justify-self: start; width: fit-content; max-width: 100%; white-space: normal; min-height: 44px; }
+.business-batch-form { grid-template-columns: minmax(0,1fr); }
+.business-batch-form .row-actions > .field { min-width: 0; max-width: 100%; }
+.business-batch-form input[type="file"] { width: 100%; min-width: 0; }
 .business-batch-editor { display: grid; gap: 24px; }
 .business-batch-row { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; padding: 16px 0; border: 0; border-block: 1px solid var(--line); min-width: 0; }
 .business-batch-row legend { font-weight: 600; padding-right: 12px; }
@@ -90,7 +119,6 @@
 .business-content input,.business-content textarea { caret-color: var(--focus); }
 @media(max-width:600px) {
   .business-create-row { align-items: stretch; flex-direction: column; }
-  .wallet-plan-counter-line { align-items: flex-start; }
   .business-form-grid,.business-batch-row,.business-checks { grid-template-columns: minmax(0,1fr); }
   .business-record { align-items: flex-start; gap: 12px; }
   .business-context-line { align-items: stretch; }
@@ -100,6 +128,7 @@
 @media(forced-colors:active) {
   .wallet-plan-choice { border-color: ButtonText; }
   .wallet-plan-choice.selected { border-color: Highlight; }
+  .wallet-plan-choice:has(input:focus-visible) { outline-color: Highlight; }
   #side-nav .plan-locked,#side-nav .plan-locked:hover,.plan-tier { color: GrayText; }
 }
 

@@ -19,7 +19,7 @@ import * as Z from "../../web/pkg/zigs_engine.js";
 
 const WASM = new URL("../../web/pkg/zigs_engine_bg.wasm", import.meta.url);
 
-const SUBMIT = () => document.querySelector("form[role=dialog] button[type=submit]").click();
+const SUBMIT = () => document.querySelector(".dialog-form button[type=submit]").click();
 
 /**
  * Makes one backup file: `open()` taps the control that opens the dialog. The app makes the
@@ -41,6 +41,9 @@ export async function makeBackup(page, open) {
   const files = async () => (await run(page, () => window.__zsDownloads.length)) > 0;
   await waitFor(files, 120000, () => "the backup file");
   const [file] = await takeDownloads(page);
+  await waitFor(() => run(page, () => !document.querySelector("#bk-pass")), 20000,
+    () => "the completed save");
+  await run(page, () => document.querySelector('[data-key="backup-save-done"]')?.click());
   return { name: file.name, text: file.text, pass };
 }
 
@@ -82,7 +85,7 @@ function give(page, id, name, text) {
   return run(page, put, id, name, text);
 }
 
-/** Opens `file` through the file input `input` and types `file.pass` in the restore dialog. */
+/** Reviews `file` through the page, then confirms it if it opened. */
 export async function openWithPass(page, input, file) {
   await waitFor(
     () => run(page, (id) => !!document.getElementById(id), input),
@@ -92,6 +95,14 @@ export async function openWithPass(page, input, file) {
   await give(page, input, file.name, file.text);
   await setInput(page, "#rs-pass", file.pass, 20000);
   await run(page, SUBMIT);
+  await waitFor(() => run(page, () => {
+    if (document.querySelector(".restore-flow #restore-error")) return true;
+    const confirm = document.querySelector(
+      '.restore-flow[data-restore-stage="review"] .dialog-actions .primary');
+    if (!confirm || confirm.disabled) return false;
+    confirm.click();
+    return true;
+  }), 60000, () => "a recovery review or refusal");
 }
 
 // What the page itself writes when it starts on an empty context: an identity, a balance cache and
@@ -133,7 +144,8 @@ export async function assertBlank(page) {
   );
 }
 
-const matches = (page) => async () => /It matches the wallet|Both match the wallet/.test(await banner(page));
+const matches = (page) => async () => /It matches the wallet|Both match the wallet/.test(
+  await banner(page));
 
 /**
  * Restores the Zcash seat from its file on a blank page, then waits until the seat fits the

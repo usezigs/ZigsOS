@@ -263,19 +263,19 @@ assert.equal(c.viewed, true);
 assert.equal(chain.commands.filter((m) => m.cmd === "sync").length, initialSyncs);
 step("Overview syncs automatically with existing gates and no prover selftest activation");
 
-// ── The page keeps the hash and the amount of each synced note, not its blinding (S4) ──
+// ── The page keeps a synced note’s hash, amount, and asset (S4) ──
 {
   const kept = chain.utxos;
   const note = { hash: "ab".repeat(32), mint: "SOL", amount: "1500", blinding: "cd".repeat(32) };
   chain.utxos = [{ ...note, tree: "T", leaf: "4" }];
   await syncSolana(c);
-  const notes = [{ hash: note.hash, amount: "1500" }];
+  const notes = [{ hash: note.hash, amount: "1500", mint: "SOL" }];
   assert.deepEqual(c.sync.notes, notes, "the sync keeps no blinding in the page state");
   assert.equal(c.sync.lamports, "0", "and the private lamports of the sync");
   chain.utxos = kept;
   await syncSolana(c);
 }
-step("the page keeps the hash and the amount of each synced note");
+step("the page keeps the hash, amount, and asset of each synced note");
 
 // ── Create the nonce account: the screen, two approvals, a landed transaction ──
 const created = await proposed("createNonce");

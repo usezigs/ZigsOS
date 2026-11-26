@@ -136,7 +136,7 @@ async function checkoutJourney(kind, viewport) {
     await walletName.fill("Example wallet");
     await page.waitForFunction(async () => (await import("/app-state.js")).ui.createDraft?.name === "Example wallet");
     if (business || included) {
-      assert.ok(await button(reviewDialog, "Create wallet").isDisabled());
+      assert.ok(await button(reviewDialog, "Start wallet setup").isDisabled());
       await plan.getByRole("textbox", { name: "New business name" }).fill("Example business");
       await button(plan, "Create business profile").click();
       await plan.getByRole("combobox", { name: "Business" }).waitFor();
@@ -159,20 +159,20 @@ async function checkoutJourney(kind, viewport) {
       await plan.getByText("Free during the launch offer").waitFor();
       assert.equal(await review.getByRole("textbox", { name: "Wallet name" }).inputValue(), "Example wallet");
       assert.equal(await review.getByText("Payment approvals", { exact: true }).locator("..").innerText(), approvalSummary);
-      assert.equal(await button(reviewDialog, "Create wallet").isEnabled(), true);
+      assert.equal(await button(reviewDialog, "Start wallet setup").isEnabled(), true);
       assert.equal(calls.filter(call => call === "billing.invoice").length, 0);
       assert.deepEqual(errors, []);
       return;
     }
     if (included) {
       assert.match(await plan.innerText(), /Included in your plan/);
-      assert.ok(await button(reviewDialog, "Create wallet").isEnabled());
+      assert.ok(await button(reviewDialog, "Start wallet setup").isEnabled());
       assert.equal(await button(reviewDialog, "Continue to payment").count(), 0);
       assert.equal(calls[0], "business.create");
       assert.ok(calls.length >= 2);
       assert.ok(calls.slice(1).every(call => call === "business.snapshot"));
       assert.deepEqual(errors, []);
-      await inspect(page, button(reviewDialog, "Create wallet"), "business-included-review");
+      await inspect(page, button(reviewDialog, "Start wallet setup"), "business-included-review");
       return;
     }
 
@@ -261,7 +261,7 @@ async function checkoutJourney(kind, viewport) {
     await inspect(page, button(checkout, "Continue to wallet review"), kind + "-checkout-confirmed");
     await button(checkout, "Continue to wallet review").press("Enter");
     await review.waitFor();
-    assert.ok(await button(reviewDialog, "Create wallet").isEnabled());
+    assert.ok(await button(reviewDialog, "Start wallet setup").isEnabled());
     assert.match(await plan.innerText(), business ? /Included in your plan/ : /Payment confirmed/);
     assert.equal(await continueToPayment.count(), 0);
     assert.equal(await review.getByRole("textbox", { name: "Wallet name" }).inputValue(), "Example wallet");

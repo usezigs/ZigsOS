@@ -131,10 +131,8 @@ const surfaces = [
   ".browser-status > summary", ".side.menu-open #side-nav",
 ].join(", ");
 
-function addMaterial(node, control = false) {
-  if (node.matches("[data-ogui-glass], .ogui-card, .ogui-button")) return;
-  if (node.querySelector(":scope > .openglass-backdrop-slot")) return;
-  if (window.getComputedStyle(node).position === "static") node.classList.add("openglass-positioned");
+function addMaterial({ node, control, needsPosition }) {
+  if (needsPosition) node.classList.add("openglass-positioned");
   node.classList.add("openglass-sheet");
   // Native top-layer dialogs (Swap) live under body, outside the React theme element.
   if (!node.closest(".zigs-openglass, .openglass-overlay")) node.classList.add("openglass-overlay");
@@ -148,28 +146,43 @@ function addMaterial(node, control = false) {
 }
 
 export function collectPortals() {
-  for (const surface of document.querySelectorAll(surfaces)) addMaterial(surface);
   // These controls are held by imperative wallet code (for example go.disabled or pass.value).
   // Their actual DOM nodes and native events remain stable across theme and material updates.
-  // These controls already sit inside a shared material. Avoid layering a glass portal on each row.
+  // Rows within shared material already retain their native controls and do not need another portal.
   const controls = ["button:not(.wallet-picker-trigger,.wallet-picker-row,.wallet-picker-close,.utility-popover-close,.side-item[data-sidebar-nav],.wallet-context)",
     "summary.btn", ".swap-settings > summary", "a.btn", "a.swap-secondary"];
-  for (const control of document.querySelectorAll(controls.join(", "))) {
-    if (control.closest(".portfolio-chart-ranges")) continue;
-    addMaterial(control, true);
+  const candidates = new Map([...document.querySelectorAll(surfaces)].map((node) => [node, false]));
+  for (const node of document.querySelectorAll(controls.join(", "))) {
+    if (!node.closest(".portfolio-chart-ranges") && !candidates.has(node)) candidates.set(node, true);
   }
+
+  // Resolve all positions before adding classes and slots. Reading each position after
+  // the preceding insert forces repeated style recalculation during a full wallet redraw.
+  const materials = [];
+  for (const [node, control] of candidates) {
+    // Home wallet buttons already have their own leather material layer.
+    if (node.matches("[data-ogui-glass], .ogui-card, .ogui-button, .wallet-vault-card") ||
+        node.querySelector(":scope > .openglass-backdrop-slot")) continue;
+    materials.push({ node, control, needsPosition: window.getComputedStyle(node).position === "static" });
+  }
+  for (const material of materials) addMaterial(material);
+
   return [...document.querySelectorAll("[data-openglass-slot]")]
     .map((slot) => entries.get(slot)).filter(Boolean)
     .map((entry) => ({ id: entry.id, portal: createPortal(<Island entry={entry} />, entry.slot, entry.id) }));
 }
 
 export function syncOverlayThemes() {
+  const overlays = document.querySelectorAll(".openglass-overlay");
+  if (!overlays.length) return;
   const source = document.querySelector(".zigs-openglass");
   if (!source) return;
   const theme = window.getComputedStyle(source.querySelector(".shell") || source);
-  for (const overlay of document.querySelectorAll(".openglass-overlay")) {
+  const properties = [];
+  for (const property of theme) if (property.startsWith("--ogui-"))
+    properties.push([property, theme.getPropertyValue(property)]);
+  for (const overlay of overlays) {
     overlay.dataset.oguiAppearance = source.dataset.oguiAppearance;
-    for (const property of theme) if (property.startsWith("--ogui-"))
-      overlay.style.setProperty(property, theme.getPropertyValue(property));
+    for (const [property, value] of properties) overlay.style.setProperty(property, value);
   }
 }

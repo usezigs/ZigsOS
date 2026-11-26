@@ -1,5 +1,5 @@
 //! The four instructions of the spec, with the limits of `lib.rs`.
-
+#[cfg(feature = "spl-usdc-candidate")] #[path = "spl_withdrawal.rs"] pub mod usdc;
 use pinocchio::{
     cpi::{invoke_signed_with_bounds, Seed, Signer},
     error::ProgramError,

@@ -78,6 +78,7 @@ export const SCHEMA = {
   sync: {},
   syncOld: {},
   account: { account: base58 },
+  stagingProgramAccount: { account: base58 },
   recipientAccount: { account: base58 },
   rent: { space: decimal },
   history: { account: base58 },
@@ -94,6 +95,10 @@ export const SCHEMA = {
     payer: base58,
     avoid: avoidList,
   },
+  prepareUsdc: {
+    recipient: hexOf(32), mint: hexOf(32), tokenAccount: base58,
+    amount: decimal, expiry: decimal, payer: base58, avoid: avoidList,
+  },
   reprove: {
     recipient: addressHex,
     withdraw: decimal,
@@ -102,6 +107,10 @@ export const SCHEMA = {
     inputIds: idList,
     transact: hexText,
     commitment: hexOf(32),
+  },
+  reproveUsdc: {
+    recipient: hexOf(32), mint: hexOf(32), withdraw: decimal, payer: base58,
+    plan: hexText, inputIds: idList, transact: hexText, commitment: hexOf(32),
   },
   inspect: { tx: base64 },
   balance: { account: base58 },

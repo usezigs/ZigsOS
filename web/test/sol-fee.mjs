@@ -532,10 +532,15 @@ step("a proposal from before the fee keys is read as it was and is never sent ag
     await waitFor("the forged documents", () => seats.every((i) => feeMismatch(c, i)));
   };
   assert.equal(readySeat(c), 1, "the control: seat 1 is the first ready seat");
+  assert.deepEqual(t.sol.addSolFundingInfo(), {
+    seat: 1, address: feeAddress(1), network: "Solana Devnet", cluster: "devnet",
+  }, "first Receive exposes only the paying device's public account and network");
   assert.match(textOf(mark("propose-seat")[0]), /^Device 1 of this browser proposes and pays/);
   // Seat 1 has a document with another key. Seat 2 pays, and the screen says so.
   await forge([1]);
   assert.equal(readySeat(c), 2, "the first ready seat is seat 2");
+  assert.equal(t.sol.addSolFundingInfo()?.address, feeAddress(2),
+    "Receive follows the verified paying seat");
   assert.match(textOf(mark("propose-seat")[0]), /^Device 2 of this browser proposes and pays/);
   assert.match(textOf(mark("add-sol-seat")[0]), /^Device 2 of this browser adds this SOL/);
   chain.nonce = null;
@@ -559,6 +564,8 @@ step("a proposal from before the fee keys is read as it was and is never sent ag
   // No seat is ready: the error is the one of the first seat, and nothing is written.
   await forge([3]);
   assert.equal(readySeat(c), undefined);
+  assert.equal(t.sol.addSolFundingInfo(), null,
+    "no verified paying seat means no public funding destination");
   assert.equal(mark("propose-seat").length + mark("add-sol-seat").length, 0, "no seat to show");
   const before = sessions();
   await assert.rejects(() => propose(c, "createNonce"), ANOTHER);

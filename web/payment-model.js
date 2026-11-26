@@ -5,8 +5,10 @@
 export const DRAFT_MS = 24 * 60 * 60 * 1000;
 /** A reviewed transaction older than this is built again before it is proposed. */
 export const REVIEW_MS = 5 * 60 * 1000;
-export const PROPOSAL_UNCERTAIN = "The wallet could not confirm whether the proposal reached the group. "
-  + "Check Approvals for the request and Activity for a payment record. A missing entry does not confirm failure. "
+export const PROPOSAL_UNCERTAIN =
+  "The wallet could not confirm whether the proposal reached the group. "
+  + "Check Approvals for the request and Activity for a payment record. A missing entry does " +
+    "not confirm failure. "
   + "Wait until you know the outcome before requesting approvals again.";
 const MAX_ROWS = 20;
 
@@ -106,7 +108,8 @@ const HEADLINES = [
   ["approved", "Approval threshold reached",
     "Enough devices approved. Another approval is not needed. "
     + "The device that proposed it builds the signing package while this wallet is open there."],
-  ["mine", "Your approval is needed", "Check the recipient, amount, network and fee before approving."],
+  ["mine", "Your approval is needed",
+    "Check the recipient, amount, network and fee before approving."],
 ];
 /** The facts of the headline, first rule first. */
 export const headlineFacts = HEADLINES.map(([fact]) => fact);
@@ -149,18 +152,32 @@ const CHECK_NEXT = "Check Activity and the transaction before creating another p
 const signingReminder = (pending) => pending.length
   ? "Waiting for " + pending.join(", ") + " to sign. Keep Zigs open on those devices."
   : "Keep the selected signing devices and the proposing device open until signing finishes.";
-function approvalReminder({ remaining, received, required, deviceCount, waitingDevice, localApproval }, here) {
-  const count = Number.isInteger(received) && Number.isInteger(required)
+function singleApprovalReminder(count, here, deviceCount) {
+  const where = here ? "here" : deviceCount === 1 ? "on the signing device" :
+    "on any one signing device";
+  return count + "Review this request in Approvals " + where + ".";
+}
+
+function approvalCountText(received, required) {
+  return Number.isInteger(received) && Number.isInteger(required)
     ? received + " of " + required + " approvals received. " : "";
+}
+
+const LOCAL_APPROVAL_REMINDERS = new Map([
+  ["saved", "Your approval was saved in this browser. Wait for the wallet records to update."],
+  ["unavailable", "This browser cannot approve right now. Check its signing access in Security."],
+]);
+
+function approvalReminder({ remaining, received, required, deviceCount, waitingDevice,
+  localApproval }, here) {
+  const count = approvalCountText(received, required);
   if (remaining === 0) return count;
   if (remaining === 1 && here) return count + "Your approval would meet the threshold.";
-  if (localApproval === "saved") return count + "Your approval was saved in this browser. Wait for the wallet records to update.";
-  if (localApproval === "unavailable") return count + "This browser cannot approve right now. Check its signing access in Security.";
-  if (waitingDevice) return count + "When " + waitingDevice + " is available, open this wallet there and choose Approvals.";
-  if (required === 1) {
-    const where = here ? "here" : deviceCount === 1 ? "on the signing device" : "on any one signing device";
-    return count + "Review this request in Approvals " + where + ".";
-  }
+  const localReminder = LOCAL_APPROVAL_REMINDERS.get(localApproval);
+  if (localReminder) return count + localReminder;
+  if (waitingDevice) return count + "When " + waitingDevice +
+    " is available, open this wallet there and choose Approvals.";
+  if (required === 1) return singleApprovalReminder(count, here, deviceCount);
   return count + (here ? "Review this request here. " : "")
     + "On another signing device, open this wallet and choose Approvals to review the request.";
 }
@@ -169,18 +186,22 @@ const nextFacts = (facts = {}) => ({ checking: facts.checking ?? false,
   remaining: facts.remaining ?? null, received: facts.received, required: facts.required,
   deviceCount: facts.deviceCount, finishAction: facts.finishAction,
   waitingDevice: facts.waitingDevice, localApproval: facts.localApproval });
+function completedSigningStep(stage, finishAction) {
+  if (stage === "signed" && finishAction ===
+    "proof") return "Choose Build proof. Building a proof does not send the payment.";
+  return "Open this payment in Approvals on a signing device to check the next available action.";
+}
+
 export function paymentNextStep(stage, facts) {
   const context = nextFacts(facts);
   const { checking, proposer, pendingSigners, finishAction } = context;
   if (checking) return "Checking payment data. Wait for the device checks before taking another "
     + "step.";
-  if (stage === "approved") return "Keep " + proposer
-    + " open to prepare signing. No further approvals are needed.";
+  if (stage === "approved") return "Keep this wallet open on " + proposer + " to prepare signing.";
   if (stage === "signing") return signingReminder(pendingSigners);
-  if (stage === "mine" || stage === "waiting") {
+  if (["mine", "waiting"].includes(stage)) {
     return approvalReminder(context, stage === "mine");
   }
-  if (stage === "signed" && finishAction === "proof") return "Choose Build proof. Building a proof does not send the payment.";
-  if (stage === "signed" || stage === "proved") return "Open this payment in Approvals on a signing device to check the next available action.";
+  if (["signed", "proved"].includes(stage)) return completedSigningStep(stage, finishAction);
   return PAYMENT_NEXT.get(stage) ?? (CHECK_PAYMENT.has(stage) ? CHECK_NEXT : "");
 }

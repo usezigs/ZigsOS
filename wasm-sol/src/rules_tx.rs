@@ -17,10 +17,15 @@ use crate::transact::{OwnerTag, Transact};
 use crate::v1::Ix;
 
 impl Run<'_> {
-    fn spend(&self) -> Option<&Spend> {
+    fn spend(&self) -> Option<Spend> {
         match self.intent {
-            Intent::Transfer { spend, .. } | Intent::Withdrawal { spend, .. } => Some(spend),
-            _ => None,
+            Intent::Transfer { spend, .. } | Intent::Withdrawal { spend, .. } => Some(*spend),
+            _ => self.intent.usdc_withdrawal().map(|pay| Spend {
+                nonce: [0; 32],
+                expiry: pay.expiry,
+                inputs: pay.inputs,
+                outputs: pay.outputs,
+            }),
         }
     }
 
@@ -87,8 +92,10 @@ impl Run<'_> {
                 format!("{} loose messages", tx.messages.len()),
             );
         }
-        if tx.legs != expected_legs(self.intent) {
-            self.fail(Rule::LegMismatch, format!("legs {:?}", tx.legs));
+        match expected_legs(self.intent, self.pins) {
+            Ok(expected) if tx.legs == expected => {}
+            Ok(_) => self.fail(Rule::LegMismatch, format!("legs {:?}", tx.legs)),
+            Err(why) => self.fail(Rule::LegMismatch, why),
         }
         self.count_rules(tx);
         self.circuit_rules(tx);
@@ -125,7 +132,7 @@ impl Run<'_> {
     }
 
     fn count_rules(&mut self, tx: &Transact) {
-        let Some(spend) = self.spend().copied() else {
+        let Some(spend) = self.spend() else {
             return;
         };
         if tx.inputs.len() != usize::from(spend.inputs) {

@@ -27,11 +27,14 @@ try {
       await page.goto(origin + "/__cards_fixture__?scenario=" + scenario + "&theme=" + theme
         + (automatic ? "" : "&progress=manual"));
       await page.getByRole("heading", { name: "Cards", exact: true }).waitFor();
-      assert.deepEqual(await page.locator('#side-nav [aria-current="page"]').allTextContents(), ["Cards"]);
+      assert.deepEqual(await page.locator('#side-nav [aria-current="page"]').allTextContents(),
+        ["Cards"]);
       const button = (text) => page.getByRole("button", { name: text, exact: true });
       const heading = (text) => page.getByRole("heading", { name: text, exact: true });
-      const stage = (name) => page.locator(".cards-preview[data-card-stage='" + name + "']").waitFor();
-      const term = (name) => page.getByText(name, { exact: true }).locator("xpath=following-sibling::dd[1]");
+      const stage = (name) => page.locator(".cards-preview[data-card-stage='" + name +
+        "']").waitFor();
+      const term = (name) => page.getByText(name,
+        { exact: true }).locator("xpath=following-sibling::dd[1]");
       const reviewDetails = async () => {
         const summary = page.locator("summary").filter({ hasText: "Transaction details" });
         const details = summary.locator("xpath=..");
@@ -41,9 +44,11 @@ try {
         return summary;
       };
       const capture = async (name) => {
-        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth +
+          1));
         await page.evaluate(() => window.scrollTo(0, 0));
-        await page.screenshot({ path: resolve(output, name + "-" + viewport.width + "-" + theme + ".png"),
+        await page.screenshot({ path: resolve(output,
+          name + "-" + viewport.width + "-" + theme + ".png"),
           fullPage: true });
       };
       const fund = async () => {
@@ -69,7 +74,8 @@ try {
 
   for (const viewport of [{ width: 1440, height: 900 }, { width: 320, height: 568 }]) {
     for (const theme of ["light", "dark"]) {
-      await check("ready", viewport, theme, async ({ page, button, heading, stage, capture, fund }) => {
+      await check("ready", viewport, theme, async ({ page, button, heading, stage, capture,
+        fund }) => {
         await heading("No cards yet").waitFor();
         await capture("empty");
         await fund();
@@ -78,7 +84,8 @@ try {
         await heading("Issuing your card").waitFor();
         await page.reload();
         await heading("Issuing your card").waitFor();
-        assert.equal(await button("Approve card payment").count(), 0, "reload cannot offer a second charge");
+        assert.equal(await button("Approve card payment").count(), 0,
+          "reload cannot offer a second charge");
         await button("Check status").click();
         await heading("Your cards").waitFor();
         await capture("card-masked");
@@ -93,7 +100,8 @@ try {
           Object.values(sessionStorage).every((value) => !value.includes("4242 4242"))));
         await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide")));
         await button("Reveal details").waitFor();
-        assert.equal(await button("Copy card number").count(), 0, "page exit clears revealed details");
+        assert.equal(await button("Copy card number").count(), 0,
+          "page exit clears revealed details");
         const wallet = button("Add to Google Wallet");
         const guide = heading("Set up Google Wallet");
         assert.ok(await page.getByText("Apple Pay", { exact: true }).isVisible());
@@ -104,15 +112,19 @@ try {
         await guide.waitFor();
         assert.equal(await wallet.getAttribute("aria-expanded"), "true");
         assert.ok(await guide.evaluate((node) => node === document.activeElement));
-        assert.equal(await button("Copy card number").count(), 0, "opening setup keeps card details masked");
-        assert.equal(await page.getByText("Example card number copied.", { exact: true }).count(), 0);
+        assert.equal(await button("Copy card number").count(), 0,
+          "opening setup keeps card details masked");
+        assert.equal(await page.getByText("Example card number copied.", { exact: true }).count(),
+          0);
         const help = page.getByRole("link", { name: "Google Wallet help (opens in a new tab)" });
-        assert.equal(await help.getAttribute("href"), "https://support.google.com/wallet/answer/12058983?co=genie.platform%3Dandroid&hl=en");
+        assert.equal(await help.getAttribute("href"),
+          "https://support.google.com/wallet/answer/12058983?co=genie.platform%3Dandroid&hl=en");
         assert.equal(await help.getAttribute("rel"), "noopener noreferrer");
         assert.equal(await help.getAttribute("target"), "_blank");
         await capture("google-wallet-setup");
         await button("Go to card details").click();
-        assert.ok(await button("Simulate verification").evaluate((node) => node === document.activeElement));
+        assert.ok(await button("Simulate verification").evaluate((node) => node ===
+          document.activeElement));
         await button("Simulate verification").click();
         assert.ok(await button("Copy card number").isVisible());
         await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide")));
@@ -123,10 +135,12 @@ try {
         await button("Close setup").click();
         assert.equal(await wallet.getAttribute("aria-expanded"), "false");
         assert.ok(await wallet.evaluate((node) => node === document.activeElement));
-        assert.equal(await button("Copy card number").count(), 0, "closing setup masks details again");
+        assert.equal(await button("Copy card number").count(), 0,
+          "closing setup masks details again");
         await stage("home");
       });
-      await check("usdc-ready", viewport, theme, async ({ page, button, heading, term, reviewDetails, capture }) => {
+      await check("usdc-ready", viewport, theme, async ({ page, button, heading, term,
+        reviewDetails, capture }) => {
         await button("Create card").click();
         assert.equal(await term("Available in card wallet").innerText(), "60 USDC");
         assert.ok(await button("$50").evaluate((control) => control === document.activeElement));
@@ -134,7 +148,8 @@ try {
         await heading("Review card payment").waitFor();
         assert.equal(await term("Payment to Laso").innerText(), "50 USDC");
         assert.equal(await button("Approve funding").count(), 0);
-        assert.ok(await heading("Review card payment").evaluate((node) => node === document.activeElement));
+        assert.ok(await heading("Review card payment").evaluate((node) => node ===
+          document.activeElement));
         await capture("existing-usdc");
         await page.reload();
         await button("Change card value").click();
@@ -161,7 +176,8 @@ try {
         await details.press("Space");
         assert.equal(await term("Card account address").isVisible(), false);
       });
-      await check("partial-usdc", viewport, theme, async ({ page, button, heading, term, capture }) => {
+      await check("partial-usdc", viewport, theme, async ({ page, button, heading, term,
+        capture }) => {
         await button("Create card").click();
         await button("$50").click();
         await heading("Review funding").waitFor();
@@ -177,7 +193,8 @@ try {
         assert.equal(await term("Available in card wallet").innerText(), "50.05 USDC");
         assert.equal(await term("Payment to Laso").innerText(), "50 USDC");
       });
-      await check("funding-journey-interrupted", viewport, theme, async ({ page, button, heading, term, reviewDetails, capture }) => {
+      await check("funding-journey-interrupted", viewport, theme, async ({ page, button, heading,
+        term, reviewDetails, capture }) => {
         await button("Create card").click();
         await button("$50").press("Enter");
         await heading("Choose how to fund your card").waitFor();
@@ -186,7 +203,8 @@ try {
         assert.equal(await term("Still needed").innerText(), "40 USDC");
         const shieldedUsdc = page.getByRole("radio", { name: "Use shielded USDC", exact: true });
         assert.ok(await shieldedUsdc.isChecked());
-        assert.equal(await page.getByRole("radio", { name: "Use shielded ZEC", exact: true }).count(), 0);
+        assert.equal(await page.getByRole("radio", { name: "Use shielded ZEC",
+          exact: true }).count(), 0);
         assert.equal(await button("Approve card payment").count(), 0);
         await capture("funding-choices");
         await page.getByRole("radio", { name: "Receive Solana USDC", exact: true }).check();
@@ -233,7 +251,8 @@ try {
         assert.equal(await term("Card status").innerText(), "Ready");
         assert.equal(await page.evaluate(() => window.cardsFixture.snapshot().orders.length), 1);
       });
-      await check("funding-journey-zec", viewport, theme, async ({ page, button, heading, term, reviewDetails, capture }) => {
+      await check("funding-journey-zec", viewport, theme, async ({ page, button, heading, term,
+        reviewDetails, capture }) => {
         await button("Create card").click();
         await button("$50").press("Enter");
         await heading("Choose how to fund your card").waitFor();
@@ -241,7 +260,8 @@ try {
         const zec = page.getByRole("radio", { name: "Use shielded ZEC", exact: true });
         assert.ok(await zec.isChecked());
         assert.ok(await page.getByText("1 ZEC available", { exact: true }).isVisible());
-        assert.equal(await page.getByRole("radio", { name: /^Use shielded (SOL|USDC)$/ }).count(), 0);
+        assert.equal(await page.getByRole("radio", { name: /^Use shielded (SOL|USDC)$/ }).count(),
+          0);
         await capture("zec-funding-choice");
         await button("Continue").press("Enter");
         await heading("Review funding").waitFor();
@@ -280,12 +300,14 @@ try {
         await heading("Your cards").waitFor();
         assert.equal(await term("Card status").innerText(), "Ready");
       });
-      await check("funding-journey-no-source", viewport, theme, async ({ page, button, heading, term, capture }) => {
+      await check("funding-journey-no-source", viewport, theme, async ({ page, button, heading,
+        term, capture }) => {
         await button("Create card").click();
         await heading("Choose a prepaid card").waitFor();
         assert.equal(await page.getByRole("textbox").count(), 0);
         const labels = ["$50", "$100", "$250", "$500", "$1,000"];
-        assert.deepEqual(await page.getByRole("button", { name: /^\$\d/ }).allTextContents(), labels);
+        assert.deepEqual(await page.getByRole("button", { name: /^\$\d/ }).allTextContents(),
+          labels);
         await capture("card-values");
         for (const label of labels.slice(1)) {
           await button(label).click();
@@ -305,7 +327,8 @@ try {
         await button("Check USDC balance").click();
         await heading("Review card payment").waitFor();
       });
-      await check("account-setup", viewport, theme, async ({ page, button, heading, term, capture }) => {
+      await check("account-setup", viewport, theme, async ({ page, button, heading, term,
+        capture }) => {
         await heading("Check card eligibility").waitFor();
         assert.equal(await button("Create card account").count(), 0);
         await capture("card-eligibility");
@@ -321,7 +344,8 @@ try {
         await capture("account-setup");
         await button("Create card account").click();
         await heading("Verify your backup").waitFor();
-        assert.ok(await heading("Verify your backup").evaluate((node) => node === document.activeElement));
+        assert.ok(await heading("Verify your backup").evaluate((node) => node ===
+          document.activeElement));
         await capture("account-backup");
         await page.reload();
         assert.equal(await button("Create card").count(), 0);
@@ -338,7 +362,8 @@ try {
       });
     }
   }
-  await check("account-recovery", { width: 320, height: 568 }, "dark", async ({ page, button, heading, term }) => {
+  await check("account-recovery", { width: 320, height: 568 }, "dark", async ({ page, button,
+    heading, term }) => {
     await button("Use in the U.S.").click();
     await heading("Restore your card account").waitFor();
     assert.equal(await button("Create card").count(), 0);
@@ -354,25 +379,31 @@ try {
       const { openCardAccountStore } = await import("/card-account-store.js");
       const first = openCardAccountStore(), second = openCardAccountStore();
       const sample = { kind: "example-kind", payer: "example-wallet", backupChecked: false,
-        vault: { v: 1, cred: "example-credential", salt: "example-salt", iv: "example-iv", box: "example-sealed" } };
-      const creates = await Promise.allSettled([first.add("example-owner", sample), second.add("example-owner", sample)]);
+        vault: { v: 1, cred: "example-credential", salt: "example-salt", iv: "example-iv",
+          box: "example-sealed" } };
+      const creates = await Promise.allSettled([first.add("example-owner", sample),
+        second.add("example-owner", sample)]);
       const next = { ...sample, backupChecked: true };
       await first.replace("example-owner", sample, next);
-      const stale = await second.replace("example-owner", sample, sample).then(() => false, () => true);
-      return { creates: creates.map(({ status }) => status).sort(), stale, stored: await second.get("example-owner") };
+      const stale = await second.replace("example-owner", sample, sample).then(() => false,
+        () => true);
+      return { creates: creates.map(({ status }) => status).sort(), stale,
+        stored: await second.get("example-owner") };
     });
     assert.deepEqual(store.creates, ["fulfilled", "rejected"]);
     assert.equal(store.stale, true);
     assert.equal(store.stored.backupChecked, true);
   });
-  await check("passkey-unavailable", { width: 320, height: 568 }, "light", async ({ button, heading }) => {
+  await check("passkey-unavailable", { width: 320, height: 568 }, "light", async ({ button,
+    heading }) => {
     await button("Use in the U.S.").click();
     await heading("Passkey unavailable").waitFor();
     assert.equal(await button("Create card account").count(), 0);
     assert.equal(await button("Create card").count(), 0);
   });
   for (const scenario of ["usdc-ready", "partial-usdc", "interrupted-after-payment"]) {
-    await check(scenario, { width: 390, height: 844 }, "dark", async ({ page, button, heading, term, capture }) => {
+    await check(scenario, { width: 390, height: 844 }, "dark", async ({ page, button, heading, term,
+      capture }) => {
       await button("Create card").click();
       await button("$50").click();
       if (scenario !== "usdc-ready") {
@@ -392,7 +423,8 @@ try {
       assert.equal(await term("Card status").innerText(), "Ready");
       assert.ok(await term("Balance checked").isVisible());
       assert.ok(await term("Balance expires").isVisible());
-      assert.ok(await page.getByRole("link", { name: "Help with a declined payment (opens in a new tab)" }).isVisible());
+      assert.ok(await page.getByRole("link",
+        { name: "Help with a declined payment (opens in a new tab)" }).isVisible());
       const receipts = await page.evaluate(() => window.cardsFixture.snapshot().orders);
       assert.equal(receipts.length, 1);
       assert.ok(receipts[0].dispatchId);
@@ -400,7 +432,8 @@ try {
       await capture("auto-" + scenario);
     }, { automatic: true });
   }
-  await check("interrupted-after-payment", { width: 390, height: 844 }, "light", async ({ page, button, heading, fund }) => {
+  await check("interrupted-after-payment", { width: 390, height: 844 }, "light", async ({ page,
+    fund }) => {
     await fund();
     const receiptUrl = page.url();
     const peers = page.context();
@@ -412,14 +445,16 @@ try {
       return flow.approvePayment(flow.snapshot().activeOrder.id).then(() => true, () => false);
     });
     assert.deepEqual((await Promise.all([attempt(page), attempt(other)])).sort(), [false, true]);
-    const dispatch = await page.evaluate(() => window.cardsFixture.snapshot().activeOrder.dispatchId);
+    const dispatch = await page.evaluate(() => window.cardsFixture.snapshot().activeOrder
+      .dispatchId);
     assert.ok(dispatch);
     await page.close();
     await other.close();
     const reopened = await peers.newPage();
     await reopened.goto(receiptUrl);
     await reopened.getByRole("heading", { name: "Payment outcome unknown", exact: true }).waitFor();
-    assert.equal(await reopened.getByRole("button", { name: "Approve card payment", exact: true }).count(), 0);
+    assert.equal(await reopened.getByRole("button", { name: "Approve card payment",
+      exact: true }).count(), 0);
     const checkStatus = reopened.getByRole("button", { name: "Check status", exact: true });
     await checkStatus.click();
     await reopened.getByRole("heading", { name: "Issuing your card", exact: true }).waitFor();
@@ -430,7 +465,8 @@ try {
     assert.equal(order.state, "ready");
   });
   for (const scenario of ["pending", "uncertain", "credit"]) {
-    await check(scenario, { width: 390, height: 844 }, "light", async ({ page, button, heading, stage, fund }) => {
+    await check(scenario, { width: 390, height: 844 }, "light", async ({ page, button, heading,
+      stage, fund }) => {
       await fund();
       await button("Approve card payment").click();
       await stage(scenario === "pending" ? "issuing" : "uncertain");
@@ -443,7 +479,8 @@ try {
       assert.equal(await button("Create card").count(), 0);
     });
   }
-  await check("insufficient", { width: 320, height: 568 }, "dark", async ({ page, button, heading, term, stage }) => {
+  await check("insufficient", { width: 320, height: 568 }, "dark", async ({ page, button, heading,
+    term, stage }) => {
     await button("Create card").click();
     await button("$50").click();
     await page.locator("#cards-preview-error").waitFor();
@@ -455,7 +492,8 @@ try {
     await button("$100").click();
     assert.equal(await term("Additional USDC needed").innerText(), "100 USDC");
   });
-  await check("balance-unavailable", { width: 320, height: 568 }, "light", async ({ page, button, heading, term, stage }) => {
+  await check("balance-unavailable", { width: 320, height: 568 }, "light", async ({ page, button,
+    heading, term, stage }) => {
     await button("Create card").click();
     await button("$50").click();
     await page.locator("#cards-preview-error").waitFor();

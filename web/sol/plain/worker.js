@@ -313,6 +313,8 @@ async function send({ tx }) {
   return { signature };
 }
 
+// An RPC error must have a recognized Solana TransactionError shape before it
+// can release a pending submission for retry. Unknown variants fail closed.
 /** One look at a signature: none, pending (seen, not confirmed), confirmed, finalized, failed. */
 function statusView(seen) {
   const result = readSignatureStatus(seen);

@@ -1,6 +1,8 @@
 import { validShape } from "./signed.js";
-import { approvalBeforeBrowserProtection, intentRules } from "./onboarding-intent.js";
+import { approvalBeforeBrowserProtection, approvalParticipantLabel, intentRules } from "./onboarding-intent.js";
 import { ownershipMark, protectionVisual } from "./onboarding-visuals.js";
+import { setupApprovalPreview } from "./app-setup-approval-preview.js";
+import { contextualLesson } from "./app-context-education.js";
 import { mainnetSetup } from "./tor-setup-policy.js";
 // Side navigation, lock screen, wallet list and create dialog.
 import {
@@ -15,10 +17,10 @@ import {
   setupProtectionReady, storageOk, unlockVault, vault,
 } from "./app-keystore.js";
 import { joinWalletLink, openChat } from "./app-links.js";
-import { balOf, netOf } from "./app-chain.js";
+import { balOf, MAINNET_ON, netOf } from "./app-chain.js";
 import { canWrite, closeSession, db, dbReady, openGroup, toApprove } from "./app-groups.js";
 import {
-  act, countBadge, dialogForm, el, guard, money, nameField, newBadge,
+  act, countBadge, dialogForm, el, guard, money, nameField, networkPick, newBadge,
   ruleText, unreadable, unreadChip,
 } from "./app-dom.js";
 import { contactName, contactOf, joinChat, joinLinks, unreadIn } from "./app-messages.js";
@@ -49,7 +51,7 @@ import { shieldedSwapReceipt, solSwapSource, swapPayout } from "./app-swap-sol.j
 import { swapJournal } from "./app-swap-store.js";
 import { zecSwapSource } from "./app-swap-zec.js";
 import { generalSettings, settingsDisclosure, settingsGroup, settingsRow } from "./app-settings-ui.js";
-import { walletMark } from "./app-wallet-art.js";
+import { walletMark, walletTileArt } from "./app-wallet-art.js";
 import { requestWalletOpening } from "./app-wallet-opening.js";
 import { sidebarIcon } from "./sidebar-icons.js";
 import { labsSettings, networkPrivacySettings } from "./app-network-privacy.js";
@@ -82,6 +84,7 @@ export function renderSide() {
   const nav = document.getElementById("side-nav");
   const privateSession = globalThis.zigsPrivateSession, setupOnly = mainnetSetup();
   const previousRoute = nav.dataset.sectionScope;
+  const previousScroll = nav.scrollTop;
   const previousGroups = new Map([...nav.querySelectorAll(".live-nav-group")].map(group => [
     group.getAttribute("aria-label"), { open: group.open, scroll: group.querySelector(".side-section-items").scrollTop },
   ]));
@@ -138,6 +141,7 @@ export function renderSide() {
         const previous = previousGroups.get(group.getAttribute("aria-label"));
         if (previous) group.querySelector(".side-section-items").scrollTop = previous.scroll;
       }
+      if (!phone()) nav.scrollTop = previousScroll;
       return;
     }
     if (phone()) return;
@@ -317,7 +321,7 @@ export function lockView() {
   };
   const text = lockedVault.damaged
     ? "The locked keys in this browser are damaged and cannot be opened."
-    : "The key shares in this browser are encrypted with your passkey. "
+    : "Use your passkey to unlock the protected wallet data already on this browser. "
       + "Your passkey provider may ask for a fingerprint, face, PIN or security key.";
   return el("div", { "data-glass": "card", class: "card empty lock-card" }, sculptedIcon("lock"),
     el("h1", {}, "Zigs is locked"), el("p", { class: "small" }, text),
@@ -326,6 +330,8 @@ export function lockView() {
       : el("button", {
         class: "btn primary", type: "button", disabled: !engineSettled, onclick: act(unlockVault),
       }, icon("key"), "Unlock"),
+    ui.forget ? null : el("p", { class: "small muted" },
+      "A recovery file and its passphrase restore an enrolled device’s access. Review the locked data before clearing this browser to restore."),
     ui.forget ? forgetBox()
       : el("button", { class: "btn ghost sm", type: "button", "data-key": "lost-passkey",
         style: "scroll-margin-block-start:6rem", onclick: ask }, "Lost the passkey?"));
@@ -341,23 +347,31 @@ function lockButton() {
       title: "Encrypted with your passkey. Reload to lock the page." }, "Lock now");
   }
   const can = protectionAvailable();
-  return el("button", { class: "btn", type: "button", disabled: !can, onclick: protectThisDevice,
+  const retry = protectionError === PASSKEY_CANCELLED && protectionRetryKey === SETTINGS_PROTECT_KEY;
+  return el("button", { class: "btn", type: "button", disabled: !can,
+    "data-key": SETTINGS_PROTECT_KEY, onclick: () => protectThisDevice(SETTINGS_PROTECT_KEY),
     title: can ? "Encrypt the key shares, personal account and saved recipients in this browser with a passkey"
-      : "This browser cannot enable passkey protection" }, "Enable passkey protection");
+      : "This browser cannot enable passkey protection" },
+  retry ? RETRY_PASSKEY : "Enable passkey protection");
 }
 
-let protectionPending = false, protectionError = "", skipProtectionAsk = null;
+const SETTINGS_PROTECT_KEY = "settings-protect-browser";
+const RETRY_PASSKEY = "Retry passkey setup";
+const PASSKEY_CANCELLED = "Passkey setup was cancelled or timed out. This browser still has no passkey protection. Choose "
+  + RETRY_PASSKEY + ".";
+let protectionPending = false, protectionError = "", protectionRetryKey = null, skipProtectionAsk = null;
 const protectionAvailable = () => storageOk && !!window.PublicKeyCredential
   && !!navigator.credentials;
 const protectionAttrs = (context, value) => ({ class: "device-protection",
   "data-motion-watch": "passkey:" + context, "data-motion-value": value });
 const protectionMark = () => el("span", { class: "protection-status-mark",
   "data-motion-mark": "", "aria-hidden": "true" }, icon("lock"));
-export async function protectThisDevice() {
+export async function protectThisDevice(retryFocus = null) {
   if (protectionPending) return false;
   if (passkeyProtected()) return true;
   if (vault) return false;
   skipProtectionAsk = null;
+  clearBadBanner(PASSKEY_CANCELLED);
   protectionPending = true; protectionError = ""; render();
   try {
     await lockWithPasskey();
@@ -372,12 +386,15 @@ export async function protectThisDevice() {
   }
   catch (e) {
     protectionError = e.name === "NotAllowedError"
-      ? "Passkey setup was cancelled or timed out. This browser is not passkey-protected. Try again, or choose Skip for now to review unprotected storage."
+      ? PASSKEY_CANCELLED
       : e.name === "SecurityError"
         ? "This site address cannot create a passkey. Open Zigs directly at its secure site address, or use localhost for a local preview. Wallet data stays at the browser address where it was saved."
       : "Passkey protection was not enabled: " + (e.message || "this browser or authenticator could not complete it.")
         + " Passkey protection has not been confirmed. Try again or close setup. Keep any existing wallet tabs open.";
-    showBanner("bad", protectionError);
+    const cancelled = protectionError === PASSKEY_CANCELLED;
+    protectionRetryKey = cancelled ? retryFocus : null;
+    if (cancelled && retryFocus) focusAfter(retryFocus, true, { revealField: true, revealOpener: true });
+    if (!cancelled || !retryFocus || retryFocus === SETTINGS_PROTECT_KEY) showBanner("bad", protectionError);
     return false;
   } finally { protectionPending = false; render(); }
 }
@@ -387,7 +404,7 @@ const unprotectedWarning = (business = false) => "Without a passkey, someone wit
 
 function cancelSkipProtection(context) {
   skipProtectionAsk = null;
-  focusAfter("skip-device-" + context, true); render();
+  focusAfter("skip-device-" + context, true, { revealField: true, revealOpener: true }); render();
 }
 function skipProtectionConfirmation(context, onReady, allowed) {
   const title = "skip-protection-title-" + context, description = "skip-protection-warning-" + context;
@@ -446,23 +463,24 @@ export function deviceProtection(context = "setup", onReady = null) {
       : "Unlocking this browser is separate from approving a payment."));
   const supported = protectionAvailable(), skippable = canSkipPasskeyProtection();
   if (skipProtectionAsk === context) return skipProtectionConfirmation(context, onReady, skippable);
-  const skipped = setupProtectionReady();
+  const skipped = setupProtectionReady(), cancelled = protectionError === PASSKEY_CANCELLED;
+  const protectKey = "protect-device-" + context;
   return el("div", protectionAttrs(context, skipped ? "unprotected" : protectionError ? "error" : "idle"),
     skipped ? el("p", { class: "small warn", role: "status" }, icon("unshield"),
       "Passkey protection skipped in this tab. ", unprotectedWarning(context.startsWith("business-")
         || context === "create-first" && ui.walletPlanKind === "business")) : null,
     el("div", { class: "row-actions" },
       el("button", { class: "btn primary", type: "button", disabled: !supported,
-        "data-key": "protect-device-" + context,
+        "data-key": protectKey,
         "data-first-focus": context === "create-first" && supported,
-        onclick: async () => { if (await protectThisDevice()) onReady?.(); } },
-      protectionMark(), preparingDevice ? "Protect this device" : "Protect this browser"),
+        onclick: async () => { if (await protectThisDevice(protectKey)) onReady?.(); } },
+      protectionMark(), cancelled ? RETRY_PASSKEY : preparingDevice ? "Protect this device" : "Protect this browser"),
       !skipped && skippable ? el("button", { class: "btn ghost", type: "button",
         "data-key": "skip-device-" + context,
         onclick: () => {
           skipProtectionAsk = context;
           clearBadBanner(protectionError); protectionError = "";
-          focusAfter("skip-back-" + context, true); render();
+          focusAfter("skip-back-" + context, true, { revealField: true, revealOpener: true }); render();
         } }, "Skip for now") : null),
     !skipped && (!supported || context !== "create-first" || !outcomeFirst()) ? el("p", { class: "small muted" }, supported
       ? "Recommended. A passkey locks this device’s key. It does not count as another device."
@@ -507,7 +525,7 @@ export function lobby() {
   const restoreBtn = (cls) => el("button", {
     class: cls, type: "button", onclick: () => restoreInput.click(),
     "aria-describedby": "welcome-restore-guidance",
-  }, icon("restore"), "Recover access");
+  }, icon("restore"), "Restore from a file");
   const listed = state.groups.length > 0;
   const joins = joinLinks.size ? [el("div", { class: "callout", role: "status" },
     el("span", {}, "A chat invitation is waiting in Messages."),
@@ -578,7 +596,7 @@ export function approvalsWorkspace() {
     state.groups.length ? el("section", { class: "card" }, el("div", { class: "list" },
       state.groups.map((g) => guard(walletRow, g, "approvals"))))
       : el("section", { class: "card card-pad empty" }, el("h2", {}, "No wallets yet"),
-        el("p", { class: "small muted" }, "Set up or join a wallet from Overview. Its payment requests will appear in Approvals.")));
+        el("p", { class: "small muted" }, "Set up or join a wallet from Overview to review its payment proposals here.")));
 }
 
 export function recoveryWorkspace() {
@@ -607,6 +625,7 @@ export function swapWorkspace() {
     ? (direction, ask) => planServiceClient().command(feePlan.businessId || "campaign",
       { type: "swap.quote", walletId, direction, ask, revision: feePlan.revision || PLAN_REVISION }) : null;
   const context = { id: walletId, name: state.g?.name, live: nearLive(), payout: swapPayout(),
+    usdcLive: document.documentElement.dataset.nearSolUsdc === "1",
     feePlan, planQuote,
     recovery: createSwapRecovery(Z, gkeys[state.gid], state.gid),
     network: state.g?.network || 'testnet', preferredFrom: 'sol', journal: swapJournal,
@@ -630,14 +649,14 @@ export function browserSettings() {
     onclick: () => { ui.tab = "recovery"; focusAfter("panel-recovery", true); render(); } },
   el("span", { class: "preference-label" }, el("span", { class: "preference-title" }, "Security"),
     el("span", { class: "preference-description" }, "Manage devices, approvals and wallet backups.")),
-  el("span", { class: "preference-chevron", "aria-hidden": "true" }, icon("chevronRight")));
+  el("span", { class: "preference-chevron", "aria-hidden": "true" }, icon("forward")));
   const accountNote = personalPending ? "Loading the saved messaging account…" : personalError
     ? "Account needs attention. Review its saved data and recovery options." : personal
       ? (personal.backedUp ? "Account set up · separate funds and backup for message fees."
         : "Save an account backup · separate from your shared wallets.")
       : "Optional · separate funds, access and backup for message fees.";
-  const account = settingsDisclosure("On-chain messaging account", accountNote,
-    guard(personalCard, () => restoreInput.click()));
+  const account = settingsDisclosure("Zcash messaging account", accountNote,
+    guard(personalCard, () => restoreInput.click(), walletShown() ? "h4" : "h3"));
   account.addEventListener("toggle", () => { if (!account.open) resetPersonalPick(); });
   return [settingsGroup("Security & Device", security,
     settingsRow(passkeyProtected() ? "Lock this browser" : "Browser protection",
@@ -648,7 +667,7 @@ export function browserSettings() {
       el("button", { class: "btn sm", type: "button", "aria-describedby": "settings-restore-guidance",
         onclick: () => restoreInput.click() }, "Choose recovery file")),
     restoreInput),
-  settingsGroup("Messaging account", account)];
+  settingsGroup("Messaging", account)];
 }
 
 export function settingsWorkspace() {
@@ -674,6 +693,16 @@ function walletRow(g, tab = "overview") {
   const status = g.movedTo ? el("span", { class: "badge plain" }, moveWord(g))
     : guidedEnabled(g.id) || ready[g.id] === false ? el("span", { class: "badge info" }, "Setup unfinished")
     : bal ? money(bal.total) : el("span", { class: "small faint" }, "Open to sync");
+  const identity = el("span", { class: "ri-main" }, el("span", { class: "ri-title" }, g.name),
+    el("span", { class: "ri-sub" },
+      el("span", { class: "vault-network" }, "Zcash " + netOf(g).label),
+      el("span", { class: tab === "overview" ? "sr-only" : "" }, " · "),
+      el("span", { class: "vault-rule" }, "Any " + g.t + " of " + g.n + " devices"),
+      seats || tab === "overview" ? null : el("span", { class: "vault-view-only" }, " · view only")));
+  const details = el("span", { class: "ri-end" }, status,
+    !seats && tab === "overview" ? el("span", { class: "small faint vault-view-only" }, "· view only") : null,
+    tab === "overview" && g.id === state.gid ? el("span", { class: "badge plain" }, "Selected") : null,
+    n ? el("span", { class: "badge warn" }, n + " to approve") : null, unread);
   return el("button", {
     class: "row-item" + (tab === "overview" ? " wallet-vault-card" : ""),
     type: "button", "data-key": "wallet-row-" + g.id,
@@ -690,22 +719,13 @@ function walletRow(g, tab = "overview") {
       openGroup(g.id); ui.tab = tab; render();
     },
   },
-  tab === "overview" ? el("span", { class: "vault-card-top", "aria-hidden": "true" }, walletMark(g, 64))
+  tab === "overview" ? el("span", { class: "vault-card-top", "aria-hidden": "true" }, walletTileArt(g))
     : walletMark(g),
-  el("span", { class: "ri-main" }, el("span", { class: "ri-title" }, g.name),
-    el("span", { class: "ri-sub" },
-      el("span", { class: "vault-network" }, "Zcash " + netOf(g).label),
-      el("span", { class: tab === "overview" ? "sr-only" : "" }, " · "),
-      el("span", { class: "vault-rule" }, "Any " + g.t + " of " + g.n + " devices"),
-      seats || tab === "overview" ? null : el("span", { class: "vault-view-only" }, " · view only"))),
-  el("span", { class: "ri-end" }, status,
-    !seats && tab === "overview" ? el("span", { class: "small faint vault-view-only" }, "· view only") : null,
-    tab === "overview" && g.id === state.gid ? el("span", { class: "badge plain" }, "Selected") : null,
-    n ? el("span", { class: "badge warn" }, n + " to approve") : null, unread),
+  tab === "overview" ? el("span", { class: "vault-card-copy" }, identity, details) : [identity, details],
   tab === "overview" ? el("span", { class: "vault-card-entry" },
-    el("span", { class: "vault-entry-label" }, guidedEnabled(g.id) ? "Continue setup" : "Open wallet"),
-    el("span", { "aria-hidden": "true" }, icon("external"))) : null,
-  el("span", { class: "chev" }, icon("chevronRight")));
+    el("span", { class: "vault-entry-label sr-only" }, guidedEnabled(g.id) ? "Continue setup" : "Open wallet"),
+    el("span", { "aria-hidden": "true" }, icon("forward"))) : null,
+  el("span", { class: "chev" }, icon("forward")));
 }
 
 function welcome(off, restoreLink) {
@@ -714,7 +734,7 @@ function welcome(off, restoreLink) {
     type: "button", "aria-haspopup": "dialog", onclick: openHowZigsWorks }, "How Zigs works");
   const create = el("button", {
     class: "btn" + (wallets ? "" : " primary") + " lg", type: "button",
-    "data-button-featured": !wallets, ...off.attrs,
+    "data-button-featured": !wallets, "data-key": "welcome-create", ...off.attrs,
     onclick: () => { openCreate(); render(); },
   }, wallets ? "Create another" : "Create wallet",
   icon("forward"));
@@ -724,9 +744,6 @@ function welcome(off, restoreLink) {
   }, icon("people"), "Join a wallet");
   const walletList = wallets ? el("section", { class: "welcome-collection", id: "welcome-wallets",
     "aria-label": "Saved wallets" },
-    el("div", { class: "welcome-collection-heading" }, el("h2", {}, "Your wallets"),
-      el("span", { class: "small muted" }, (wallets === 1 ? "1 wallet" : wallets + " wallets")
-        + " in this browser")),
     el("div", { class: "list welcome-wallet-list" },
       state.groups.map((g) => guard(walletRow, g)))) : null;
   const actions = el("div", { class: "welcome-actions welcome-start-actions" }, create, off.note,
@@ -748,13 +765,13 @@ function welcome(off, restoreLink) {
         el("img", { class: "home-hero-art", src: "/assets/brand/hero-zebra-rest.webp?v=rest-1", alt: "",
           width: "1254", height: "1254", decoding: "async", draggable: "false" })),
       el("div", { class: "welcome-intro" },
-        el("h1", { id: "welcome-title" }, wallets ? "Shared wallets" : "Your money.",
-          el("span", { class: "welcome-title-accent" }, wallets ? "Your rules" : "Your rules.")),
+        el("h1", { id: "welcome-title" }, wallets ? "Your wallets" : "Your money.",
+          wallets ? null : el("span", { class: "welcome-title-accent" }, "Your rules.")),
         el("p", { class: "muted welcome-summary" }, globalThis.zigsFileSetup
           ? "Set up a shared Zcash and Solana mainnet wallet on two phones. Exchange encrypted setup files and compare the safety number on both screens." : mainnetSetup()
           ? "Create or join a shared Zcash and Solana mainnet wallet. Each device connects through Tor and keeps its own key shares." : wallets
-          ? "Pick a wallet to see its assets, review payments, and coordinate with your devices."
-          : "A wallet for private SOL and shielded Zcash. Choose who can approve payments."),
+          ? (wallets === 1 ? "1 wallet" : wallets + " wallets") + " saved in this browser"
+          : "Approve payments with your own devices or share approval with people you trust. Use shielded Zcash and private SOL where supported."),
         wallets ? null : entryPaths)),
     wallets ? el("div", { class: "home-wallet-launcher" + (wallets === 1 ? " home-launcher-single" : "") },
       walletList,
@@ -770,6 +787,7 @@ function welcome(off, restoreLink) {
 // id, so a redraw keeps its text (saveFormState).
 function joinWallet(heading = "h3") {
   const bad = ui.joinBad, off = offOf({ db: !!db }, "why-join-wallet");
+  const fileSetup = !!globalThis.zigsFileSetup;
   const input = el("input", {
     class: "input", id: "join-link", "data-key": "join-link", type: "text", inputmode: "url",
     autocomplete: "off", autocapitalize: "off", spellcheck: "false",
@@ -785,12 +803,12 @@ function joinWallet(heading = "h3") {
     focusAfter("join-link", true);
     render();
   };
-  return el("section", { class: "join" }, el(heading, {}, "Join a shared wallet"),
+  return el("section", { class: "join" }, el(heading, {}, fileSetup ? "Join a shared wallet" : "Join a wallet"),
     el("p", { class: "small muted", id: "join-help" },
       "Paste the private invitation to review the wallet and its approval rule. You can then join an open device slot or recover your existing access."),
     el("form", { class: "join-row", onsubmit: submit },
       el("label", { class: "field" }, el("span", {}, "Invite link"), input),
-      el("button", { class: "btn", type: "submit", ...off.attrs }, "Open wallet"),
+      el("button", { class: "btn", type: "submit", ...off.attrs }, fileSetup ? "Open wallet" : "Review invitation"),
       bad ? el("p", { class: "small bad", id: "join-error", role: "alert" }, bad) : null,
       off.note));
 }
@@ -799,7 +817,8 @@ function joinWallet(heading = "h3") {
 function toggleJoin() {
   ui.joinOpen = !ui.joinOpen;
   ui.joinBad = "";
-  focusAfter(ui.joinOpen ? "join-link" : "welcome-join", true);
+  focusAfter(ui.joinOpen ? "join-link" : "welcome-join", true,
+    ui.joinOpen ? { revealSection: ".join" } : { revealOpener: true });
   render();
 }
 
@@ -900,12 +919,22 @@ const lostText = (m) => (m === 1 ? "1 device" : m + " devices")
   + " can be lost or offline, and the wallet still pays.";
 const BAD_RULE = "Choose 1 to 7 devices and between 1 approval and the number of devices.";
 const ACK_FIRST = "Confirm that one lost device stops all payments, or use the recommended 2 of 3.";
+const ackNeeded = () => ui.createDraft?.ownership && !ui.createDraft.custom
+  ? "Confirm that losing one device stops payments until signing access is restored." : ACK_FIRST;
 const fieldValue = (id) => document.getElementById(id)?.value ?? "";
 // The numbers of a rule that a wallet can have: 2.5 devices is no rule.
 const ruleOk = (n, t) => validShape(n, t) && (!globalThis.zigsFileSetup || (n === 2 && t === 2));
 
 function checkRule(n, t) {
   if (!ruleOk(n, t)) throw new Error(globalThis.zigsFileSetup ? "File setup needs two devices and two approvals." : BAD_RULE);
+}
+
+function ruleMessage(n, t) {
+  if (ruleOk(n, t)) return ruleText(t, n);
+  if (ruleOk(n, n) && Number.isInteger(t) && t > n) {
+    return "Only " + n + " devices can approve. Choose " + n + " or fewer approvals, or add devices.";
+  }
+  return BAD_RULE;
 }
 
 // The line of the rule, the line of t = n and its box. `update` redraws them from the fields.
@@ -920,7 +949,7 @@ function ruleLines(n0, t0, preview = () => {}, note = marginText) {
     if (event?.target?.id === "g-n" && validShape(n, 1) && Number(approval.value) > n) approval.value = String(n);
     const t = Number(fieldValue("g-t"));
     const ok = ruleOk(n, t);
-    rule.textContent = ok ? ruleText(t, n) : BAD_RULE;
+    rule.textContent = ruleMessage(n, t);
     rule.classList.toggle("bad", !ok);
     margin.textContent = ok ? note(t, n) : "";
     margin.hidden = !margin.textContent;
@@ -1018,7 +1047,7 @@ function moveSubmit(from) {
 const STEPS = ["Protect this browser", "Set the approval threshold", "Set up this device",
   "Review your wallet"];
 const STEP_ICONS = ["key", "devices", "laptop", "wallet"];
-const NEXT = ["Continue to approval rule", "Use this arrangement", "Continue", "Create wallet"];
+const NEXT = ["Continue to approval rule", "Use this arrangement", "Continue", "Start wallet setup"];
 function takeRule() {
   const draft = ui.createDraft || {};
   const { n, t } = draft.ownership && !draft.custom ? draft
@@ -1058,7 +1087,11 @@ function nextStep(ev) {
   try {
     if (!(s === 1 && ruleFirst)) requireSetupProtection();
     TAKE[s]();
-  } catch (e) { ui.createError = e.shown ? null : e.message; render(); return; }
+  } catch (e) {
+    ui.createError = e.shown ? null : e.message;
+    if (ui.createError && ui.createDraft?.ownership) focusAfter("create-error", true, { revealField: true });
+    render(); return;
+  }
   goStep(ruleFirst && s < 2 ? (s === 1 ? 0 : 3) : s + 1);
 }
 // The seat takes its label from what this browser keeps: the label that the review showed, also
@@ -1284,6 +1317,18 @@ function peopleScreen() {
 }
 const personalApproval = draft => draft?.ownership === "personal" && approvalBeforeBrowserProtection(draft);
 const customRuleKey = "rule-custom";
+const setupLessonDrafts = new WeakMap();
+let setupLessonSequence = 0;
+
+function setupRuleLesson(draft) {
+  if (!setupLessonDrafts.has(draft)) setupLessonDrafts.set(draft, ++setupLessonSequence);
+  return contextualLesson("approval", {
+    placement: "setup-rule",
+    scope: [setupLessonDrafts.get(draft), draft.ownership, draft.n, draft.t, ui.net, !!globalThis.zigsFileSetup].join(":"),
+    label: "See how approvals work",
+    extra: ruleOk(draft.n, draft.t) ? () => setupApprovalPreview(draft, "Try your selected rule") : null,
+  });
+}
 
 function personalRuleNote(t, n) {
   if (t === 1) return singleApprovalWarning(n);
@@ -1329,9 +1374,11 @@ function ruleStep(lines) {
   };
   if (d.custom && !personal) return step(1, el("div", { class: "intent-policy intent-policy-custom" },
     advancedRule(lines),
+    ui.createStep === 1 && outcomeFirst() ? setupRuleLesson(d) : null,
     el("button", { class: "btn ghost intent-policy-alternate", type: "button",
       onclick: choose(d.n === 2 ? 2 : 3, 2, false) }, "Return to preset rules")));
   return step(1, el("div", { class: "intent-policy" + (personal ? " intent-policy-unified" : "") },
+    ui.createStep === 1 && outcomeFirst() ? setupRuleLesson(d) : null,
     el("fieldset", { class: "intent-rules" },
       el("legend", { class: "sr-only" }, stepTitle(1)),
       options.map(({ n, t, title, detail }) => approvalChoice("rule-" + n + "-" + t, title,
@@ -1362,6 +1409,9 @@ const namesStep = () => step(2,
   el("div", { class: "setup-device-layout setup-labels-layout" },
     el("div", { class: "setup-device-fields" },
   ...(ui.createDraft?.ownership === "shared" ? [nameField("my-name", "", ui.createDraft.label)] : names(null)),
+  !ui.siteWalletOrigin ? el("div", { class: "setup-network-choice" }, networkPick(), !MAINNET_ON
+    ? el("div", { class: "net-opt setup-network-unavailable", "aria-disabled": "true" },
+      el("strong", {}, "Mainnet"), el("span", { class: "small muted" }, "Unavailable in this release")) : null) : null,
   el("p", { class: "small muted" }, (ui.siteWalletOrigin ? "Solana " : "Zcash ") + curNetLabel()
     + (ui.net === "mainnet" ? " · Transactions use real funds and network fees." : " · Uses test funds.")))));
 function reviewStep() {
@@ -1395,6 +1445,13 @@ function reviewStep() {
         d.ownership ? row("Signing access", d.ownership === "shared" ? "Shared with other people" : "My own devices") : null,
         row("This device’s label", d.label || "Device 1"),
         d.description ? row("Private description", d.description) : null),
+      Number.isInteger(d.n) && d.n >= 1 && d.n <= 7
+        ? el("details", { class: "setup-review-device-details", "aria-label": "Proposed participating devices" },
+          el("summary", { "data-key": "review-device-details" }, "Devices at setup"),
+          el("div", { class: "setup-review-device-list" }, Array.from({ length: d.n }, (_, i) =>
+            el("div", {}, sculptedIcon(d.ownership === "shared" ? "addressBook" : "devices"),
+              el("span", {}, approvalParticipantLabel(d.ownership, i)),
+              i === 0 && d.label ? el("small", { class: "muted" }, d.label) : null)))) : null,
       ...(ui.siteWalletOrigin ? [el("p", { class: "small muted" }, "This separate public Solana account for " + ui.siteWalletOrigin
           + " has fresh shared keys and separate recovery files. All devices must finish setup before connecting.")]
         : ui.net === "mainnet" ? (privateDisclosure() || []).map(line => el("p", { class: "small muted" }, line)) : []),

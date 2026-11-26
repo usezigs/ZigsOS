@@ -49,9 +49,6 @@ pub const NOW: u64 = 1_800_000_000;
 pub const DAY: u64 = 86_400;
 /// The `private_tx_hash` of [`sample_transact`]. No other field holds these bytes.
 pub const PRIVATE_TX_HASH: [u8; 32] = [0x5a; 32];
-const STUB: &str = "target/deploy/stub_pool.so";
-const REAL_POOL: &str = "target/deploy/shielded_pool_program.so";
-pub const MAINNET_ELF: &str = "target/deploy/mainnet/zigs_min_multisig.so";
 pub const OUTPUT_TREE: Pubkey = Pubkey::new_from_array([0x70; 32]);
 
 /// The pool's SOL interface PDA, `["sol_interface", 0]`: the first account of each SOL withdrawal's
@@ -431,6 +428,26 @@ pub fn program_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".."))
 }
 
+/// Candidate builds can run in a separate fixture directory without replacing the pinned ELFs.
+pub fn svm_deploy_file(file: &str) -> PathBuf {
+    std::env::var_os("ZIGS_SVM_DEPLOY_DIR")
+        .map(PathBuf::from)
+        .map(|dir| dir.join(file))
+        .unwrap_or_else(|| {
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("target/deploy")
+                .join(file)
+        })
+}
+
+pub fn devnet_elf() -> PathBuf {
+    if std::env::var_os("ZIGS_SVM_DEPLOY_DIR").is_some() {
+        svm_deploy_file("zigs_min_multisig.so")
+    } else {
+        program_dir().join("target/deploy/zigs_min_multisig.so")
+    }
+}
+
 fn build_output(path: PathBuf) -> PathBuf {
     assert!(
         path.exists(),
@@ -500,14 +517,13 @@ pub struct Rig {
 impl Rig {
     /// The Devnet build of the program, with the stub pool at the pool id.
     pub fn new() -> Self {
-        let program = program_dir().join("target/deploy/zigs_min_multisig.so");
-        Self::with_program(program, DEVNET)
+        Self::with_program(devnet_elf(), DEVNET)
     }
 
     /// The mainnet build of the program (`build.sh test`) at the mainnet program id, with the stub
     /// at the pool id.
     pub fn mainnet() -> Self {
-        let program = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(MAINNET_ELF);
+        let program = svm_deploy_file("mainnet/zigs_min_multisig.so");
         Self::with_program(program, MAINNET)
     }
 
@@ -515,11 +531,8 @@ impl Rig {
         let mut svm = LiteSVM::new();
         svm.add_program_from_file(deploy.program, build_output(program))
             .expect("load the program");
-        svm.add_program_from_file(
-            POOL_ID,
-            build_output(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(STUB)),
-        )
-        .expect("load the stub pool");
+        svm.add_program_from_file(POOL_ID, build_output(svm_deploy_file("stub_pool.so")))
+            .expect("load the stub pool");
         let payer = Keypair::new();
         svm.airdrop(&payer.pubkey(), 100_000_000_000)
             .expect("fund the payer");
@@ -548,7 +561,7 @@ impl Rig {
     }
 
     fn real_pool(mut self) -> Self {
-        let pool = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(REAL_POOL);
+        let pool = svm_deploy_file("shielded_pool_program.so");
         self.svm
             .add_program_from_file(POOL_ID, build_output(pool))
             .expect("load the real pool");
@@ -559,10 +572,7 @@ impl Rig {
     pub fn deploy_any_program(&mut self) -> Pubkey {
         let id = Pubkey::new_unique();
         self.svm
-            .add_program_from_file(
-                id,
-                build_output(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(STUB)),
-            )
+            .add_program_from_file(id, build_output(svm_deploy_file("stub_pool.so")))
             .expect("load the stub");
         id
     }

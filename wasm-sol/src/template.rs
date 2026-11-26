@@ -20,14 +20,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::consts::{
     Key, ED25519_PROGRAM, INSTRUCTIONS_SYSVAR, MS_CANCEL, MS_CREATE, NONCE_SEED, NONCE_SPACE,
     RECENT_BLOCKHASHES, RENT_SYSVAR, SYSTEM_PROGRAM, SYS_ADVANCE_NONCE, SYS_CREATE_WITH_SEED,
-    SYS_INIT_NONCE,
+    SYS_INIT_NONCE, TOKEN_PROGRAM,
 };
 use crate::fixed::{AssetKind, Deposit, Entry};
 use crate::intent::{Intent, Program};
 use crate::pins::Pins;
 use crate::program::{
     approval_digest, approval_ix_data, cancellation_address, commitment, proposal_address,
-    settlements, Body,
+    settlements, Body, UsdcSettlement,
 };
 use crate::transact::{Leg, Transact};
 use crate::v1::{Config, Ix, Message};
@@ -130,8 +130,8 @@ pub enum Data {
     Fields(Vec<u8>),
     /// The `transact` data from the Worker: the `transact` rules check it.
     Variable,
-    /// The `execute` data: tag 1, then the `transact` data after its tag.
-    Execute,
+    /// The versioned `execute` tag, then the `transact` data after its tag.
+    Execute(u8),
 }
 
 /// One instruction of the template.
@@ -202,7 +202,9 @@ fn program_limits(program: &Program) -> (u32, u32, u32) {
         Program::Propose { .. } | Program::Approve { .. } => {
             (CU_CAP_PROPOSE, CU_FLOOR_PROPOSE, LOADED_MIN_PROPOSE)
         }
-        Program::Execute { .. } => (CU_CAP_EXECUTE, CU_FLOOR_EXECUTE, LOADED_MIN_EXECUTE),
+        Program::Execute { .. } | Program::ExecuteUsdc { .. } => {
+            (CU_CAP_EXECUTE, CU_FLOOR_EXECUTE, LOADED_MIN_EXECUTE)
+        }
         Program::Cancel { .. } => (
             CU_CAP_CANCEL_PROPOSAL,
             CU_FLOOR_CANCEL_PROPOSAL,
@@ -386,22 +388,94 @@ fn cancel_proposal(pins: &Pins, commitment: Key, expiry: u64) -> Result<Expected
 /// The Ed25519 approval and `execute`. The body and its digest follow from the commitment of the
 /// `transact` data, so a signature of the group fits only the payment that it approved. A
 /// withdrawal adds its settlement accounts after the owner PDA, as the pool reads them.
-fn execute(program: &Program, pins: &Pins, tx: &Transact) -> Result<Vec<ExpectedIx>, String> {
-    let Program::Execute {
+pub(crate) struct Execution<'a> {
+    pub expiry: u64,
+    pub rent_recipient: Key,
+    pub signature: &'a [u8; 64],
+    pub proposal: Key,
+    pub digest: Key,
+    accounts: Vec<Acct>,
+}
+
+pub(crate) fn execution<'a>(
+    program: &'a Program,
+    pins: &Pins,
+    tx: &Transact,
+) -> Result<Execution<'a>, String> {
+    let (expiry, rent_recipient, signature, settled, accounts) = match program {
+        Program::Execute {
+            expiry,
+            rent_recipient,
+            signature,
+            recipient,
+            ..
+        } => {
+            let settled = settlements(&pins.sol_interface, *recipient);
+            let accounts = settled
+                .iter()
+                .flat_map(|(interface, to)| [acct(*interface, false, true), acct(*to, false, true)])
+                .collect();
+            (*expiry, *rent_recipient, signature, settled, accounts)
+        }
+        Program::ExecuteUsdc {
+            expiry,
+            rent_recipient,
+            signature,
+            recipient,
+            mint,
+            ..
+        } => {
+            let spl = UsdcSettlement::new(pins, recipient, mint)?;
+            if !spl.matches(tx)
+                || tx.expiry != *expiry
+                || tx.tree_contexts.len() != 1
+                || tx.inputs.iter().any(|input| input.tree_index != 0)
+                || tx.inputs.len() > crate::program::MAX_EXECUTE_INPUTS - 5
+            {
+                return Err(
+                    "the USDC execute has another leg, expiry, tree, or too many accounts".into(),
+                );
+            }
+            let accounts = vec![
+                acct(spl.authority, false, false),
+                acct(spl.mint, false, false),
+                acct(spl.vault, false, true),
+                acct(spl.recipient, false, true),
+                acct(TOKEN_PROGRAM, false, false),
+            ];
+            (
+                *expiry,
+                *rent_recipient,
+                signature,
+                vec![spl.commitment_keys()],
+                accounts,
+            )
+        }
+        _ => return Err("not an execute".into()),
+    };
+    let commitment = commitment(&tx.private_tx_hash, tx, &settled)?;
+    let body = body_of(pins, commitment, expiry, rent_recipient).write()?;
+    let (proposal, _) = proposal_address(pins.deployment, &pins.multisig, &commitment, &body)?;
+    let digest = approval_digest(pins.deployment, &proposal, &body);
+    Ok(Execution {
         expiry,
         rent_recipient,
         signature,
-        recipient,
+        proposal,
+        digest,
+        accounts,
+    })
+}
+
+fn execute(program: &Program, pins: &Pins, tx: &Transact) -> Result<Vec<ExpectedIx>, String> {
+    let Execution {
+        rent_recipient,
+        signature,
+        proposal,
+        digest,
+        accounts: settled,
         ..
-    } = program
-    else {
-        return Err("not an execute".to_string());
-    };
-    let settled = settlements(&pins.sol_interface, *recipient);
-    let commitment = commitment(&tx.private_tx_hash, tx, &settled)?;
-    let body = body_of(pins, commitment, *expiry, *rent_recipient).write()?;
-    let (proposal, _) = proposal_address(pins.deployment, &pins.multisig, &commitment, &body)?;
-    let digest = approval_digest(pins.deployment, &proposal, &body);
+    } = execution(program, pins, tx)?;
     let approval = approval_ix_data(&pins.multisig, signature, &digest);
     let mut accounts = vec![
         acct(pins.payer, true, true),
@@ -412,18 +486,17 @@ fn execute(program: &Program, pins: &Pins, tx: &Transact) -> Result<Vec<Expected
             false,
             false,
         ),
-        acct(*rent_recipient, false, true),
+        acct(rent_recipient, false, true),
         acct(INSTRUCTIONS_SYSVAR, false, false),
     ];
     accounts.extend(transact_head(pins, tx)?);
     // The owner PDA is the last owner signer and signs only inside the program (`invoke_signed`).
     accounts.push(acct(pins.group, false, false));
-    for (sol_interface, to) in settled {
-        accounts.extend([acct(sol_interface, false, true), acct(to, false, true)]);
-    }
+    accounts.extend(settled);
+    let tag = program.execute_tag().ok_or("not an execute")?;
     Ok(vec![
         ix(ED25519_PROGRAM, Vec::new(), Data::Exact(approval)),
-        ix(pins.program, accounts, Data::Execute),
+        ix(pins.program, accounts, Data::Execute(tag)),
     ])
 }
 
@@ -437,7 +510,7 @@ fn program_ixs(
         Program::Propose {
             pay, commitment, ..
         } => Ok(vec![propose(pins, *commitment, pay.expiry)?]),
-        Program::Execute { .. } => execute(
+        Program::Execute { .. } | Program::ExecuteUsdc { .. } => execute(
             program,
             pins,
             tx.ok_or("an execute needs its transact data")?,
@@ -451,19 +524,34 @@ fn program_ixs(
 
 /// The data of `execute` for `transact` data: tag 1, then the bytes after the tag 16.
 pub fn execute_data(tx: &Transact) -> Result<Vec<u8>, String> {
+    versioned_execute_data(tx, crate::consts::MS_EXECUTE)
+}
+
+fn versioned_execute_data(tx: &Transact, execute_tag: u8) -> Result<Vec<u8>, String> {
     let mut data = tx.write()?;
     if let Some(tag) = data.first_mut() {
-        *tag = crate::consts::MS_EXECUTE;
+        *tag = execute_tag;
     }
     Ok(data)
 }
 
 /// The legs that the intent requires.
-pub fn expected_legs(intent: &Intent) -> Vec<Leg> {
-    match intent {
+pub fn expected_legs(intent: &Intent, pins: &Pins) -> Result<Vec<Leg>, String> {
+    if let Some(pay) = intent.usdc_withdrawal() {
+        let crate::intent::Payee::PublicUsdc(owner) = pay.payee else {
+            return Err("not a USDC withdrawal".into());
+        };
+        if pay.amount == 0 {
+            return Err("the USDC withdrawal amount is zero".into());
+        }
+        return Ok(vec![
+            UsdcSettlement::new(pins, &owner, &pay.mint)?.leg(pay.amount)
+        ]);
+    }
+    Ok(match intent {
         Intent::Withdrawal { amount, .. } => vec![Leg::SolWithdrawal(*amount)],
         _ => Vec::new(),
-    }
+    })
 }
 
 /// The instruction list and limits of an intent. `tx` is required for Transfer and Withdrawal:
@@ -543,8 +631,8 @@ pub fn build(
             .collect::<Result<_, _>>()?;
         let data = match (&e.data, &tx_data) {
             (Data::Exact(data) | Data::Fields(data), _)
-            | (Data::Variable | Data::Execute, Some(data)) => data.clone(),
-            (Data::Variable | Data::Execute, None) => {
+            | (Data::Variable | Data::Execute(_), Some(data)) => data.clone(),
+            (Data::Variable | Data::Execute(_), None) => {
                 return Err("compile: transact data missing".to_string())
             }
         };
@@ -581,8 +669,8 @@ pub fn compile(intent: &Intent, pins: &Pins, tx: Option<&Transact>) -> Result<Me
     }
     let exp = expected(intent, pins, tx)?;
     let config = template_config(&exp.limits);
-    let tx_data = match intent {
-        Intent::Program(Program::Execute { .. }) => tx.map(execute_data).transpose()?,
+    let tx_data = match intent.execute().and_then(Program::execute_tag) {
+        Some(tag) => tx.map(|tx| versioned_execute_data(tx, tag)).transpose()?,
         _ => tx.map(Transact::write).transpose()?,
     };
     build(&exp, &pins.payer, intent.lifetime(), config, tx_data)

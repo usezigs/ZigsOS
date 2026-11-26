@@ -13,6 +13,7 @@ import {
   closeSession, db, dbReady, learnNetwork, openGroup, toApprove, watched, watchOnly,
 } from "./app-groups.js";
 import { el } from "./app-dom.js";
+import { preserveContextLessons, syncContextLessons } from "./app-context-education.js";
 import { presentMotion } from "./app-motion.js";
 import { presentWalletMarble } from "./wallet-marble.js";
 import { presentWalletOpening } from "./app-wallet-opening.js";
@@ -43,7 +44,7 @@ import { publishTaddressKeys } from "./app-taddress.js";
 import { groupView, walletHeader, walletShown } from "./app-wallet.js";
 import { closeSetupQr, setupQrDialog } from "./app-setup.js";
 import {
-  closeReceive, endSend, focusReceiveCopy, keepBatchDiscardScoped, preserveReceiveScroll,
+  closeReceive, endSend, focusReceiveCopy, keepBatchDiscardScoped, pendingZecApprovalHandoff, preserveReceiveScroll,
   receiveDialog, sendDialog, sendWorkspace,
 } from "./app-send.js";
 import { closeNetworkPrivacy, hasNetworkPrivacy, networkPrivacyPanel } from "./app-network-privacy.js";
@@ -62,6 +63,10 @@ import { disposeInactiveCardsPilot } from "./app-cards-preview.js";
 import { recoveryFilesWorkspace } from "./app-recovery-files.js";
 import { preserveDeviceLossScenario } from "./app-security-dashboard.js";
 import { connectedSitesView, clearSiteAccess, siteRequestNotice } from "./app-connected-sites.js";
+import {
+  balancePrivacyDialog, closeBalancePrivacyExample, hasBalancePrivacyExample,
+  restoreBalancePrivacyPageScroll, syncBalancePrivacyExample,
+} from "./app-balance-privacy.js";
 
 // Each browser advances the steps it can do for its own seats. Steps that
 // need a human decision (approving a spend) wait for a click.
@@ -199,8 +204,15 @@ function revealProposalTitle(title, panel) {
   return opened;
 }
 
-function scrollBelowWalletHeader(target) {
+function scrollBelowWalletHeader(target, onlyIfOutside = false) {
   const header = document.querySelector(".wallet-context-header");
+  if (onlyIfOutside) {
+    const viewport = window.visualViewport;
+    const { top, bottom } = target.getBoundingClientRect();
+    const visibleTop = Math.max(viewport?.offsetTop ?? 0, header?.getBoundingClientRect().bottom ?? 0);
+    const visibleBottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
+    if (top >= visibleTop && bottom <= visibleBottom) return;
+  }
   if (header) target.style.scrollMarginBlockStart = Math.max(80, header.offsetHeight + 24) + "px";
   target.scrollIntoView({ block: "start", behavior: "instant" });
 }
@@ -307,14 +319,17 @@ function takeFocus(snap) {
 // in the drawer. A dialog keeps it where the page put it: its first field would scroll the dialog
 // and open a phone keyboard.
 export function restoreFocus(root, snap, layer) {
-  const { key, scroll, fallback, revealField } = takeFocus(snap) || {};
+  const { key, scroll, fallback, revealField, revealOpener, revealSection } = takeFocus(snap) || {};
   const solanaTitle = key?.startsWith(SOLANA_PROPOSAL_KEY);
   const solanaPanel = solanaTitle && controlByKey(root, "panel-solana");
   const sameSolanaView = snap?.solanaScope && solanaReviewViews.get(solanaPanel)?.scope === snap.solanaScope;
   const current = key && (!solanaTitle || sameSolanaView) && controlByKey(root, key);
   const n = current || (!layer && fallback && controlByKey(root, fallback));
   if (!n) {
-    if (inDrawer(snap, layer)) focusLayer(layer);
+    // A native disabled button can lose focus before the redraw snapshots the drawer.
+    const zecApproval = state.gid && state.sid && layer?.matches(".drawer.approval-review")
+      && key?.startsWith(`zec-payment-approve:${state.gid}:${state.sid}:`);
+    if (zecApproval || inDrawer(snap, layer)) focusLayer(layer);
     else if (layer?.classList.contains("receive-unified") && key?.startsWith("receive-copy:")) {
       focusReceiveCopy(layer, key.split(":", 2)[1]);
     }
@@ -326,7 +341,9 @@ export function restoreFocus(root, snap, layer) {
     && revealProposalTitle(n, n.closest("#panel-solana"));
   n.focus({ preventScroll: true });
   if (revealField && layer) showField(n);
-  if (moved || scroll && !layer) scrollBelowWalletHeader(n.closest?.("[data-focus-scroll-anchor]") || n);
+  if (!layer && revealSection) n.closest(revealSection)?.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+  else if (moved || scroll && !layer) scrollBelowWalletHeader(n.closest?.("[data-focus-scroll-anchor]") || n);
+  else if (!layer && revealOpener) scrollBelowWalletHeader(n, true);
   if (!layer && !scroll && current && snap?.key === key && snap.recordInView) {
     const edge = recordFocusEdge(n);
     if (edge === "above" || edge === "below") n.scrollIntoView({
@@ -522,6 +539,16 @@ export function draw() {
   const sameLossScenario = preserveDeviceLossScenario(app, view);
   preserveSolanaReview(app, view);
   const restoreReceiveScroll = preserveReceiveScroll(app, top[1]);
+  const setupLayer = top[1]?.matches(".intent-guided-plan") ? top[1] : null;
+  const previousSetup = setupLayer && app.querySelector(":scope > .intent-guided-plan");
+  const sameSetupStep = previousSetup && previousSetup.dataset.setupStep === setupLayer.dataset.setupStep;
+  const setupSheetScroll = sameSetupStep ? previousSetup.scrollTop : 0;
+  const setupStepScroll = sameSetupStep ? previousSetup.querySelector(".guide-step")?.scrollTop ?? 0 : 0;
+  const guideReader = top[1]?.matches(".home-how-dialog") ? top[1].querySelector(".home-how-content") : null;
+  const guideScroll = guideReader?.isConnected ? guideReader.scrollTop : null;
+  const privacyReader = top[1]?.matches("[data-balance-privacy-dialog]") ? top[1] : null;
+  const privacyScroll = privacyReader?.isConnected ? privacyReader.scrollTop : null;
+  const revealLessonFocus = preserveContextLessons(app, view, top[1]);
   // Swap keeps its input nodes across wallet-status redraws (and phone keyboards).
   const previousView = app.firstElementChild?.classList.contains("wallet-context-header")
     ? app.firstElementChild.nextElementSibling : app.firstElementChild;
@@ -548,7 +575,17 @@ export function draw() {
   const ss = curSession();
   if (ss && ss.status === "proving") tickTimer = setTimeout(render, 1000);
   restoreFormState(app, form);
+  syncContextLessons(app, top[1]);
+  syncBalancePrivacyExample(top[1]);
   restoreReceiveScroll?.();
+  if (sameSetupStep) {
+    setupLayer.scrollTop = setupSheetScroll;
+    const step = setupLayer.querySelector(".guide-step");
+    if (step) step.scrollTop = setupStepScroll;
+  }
+  // Reattaching the cached reader resets native scroll even though its contents are unchanged.
+  if (guideScroll !== null) guideReader.scrollTop = guideScroll;
+  if (privacyScroll !== null) privacyReader.scrollTop = privacyScroll;
   const solanaProposal = ui.solanaProposal;
   ui.solanaProposal = null;
   if (entered) focusLayer(top[1]);
@@ -556,11 +593,13 @@ export function draw() {
     const focus = !sameLossScenario && snap?.key.startsWith("security-loss-") ? null : snap;
     restoreFocus(shell, focus, top[1]);
   }
+  revealLessonFocus?.();
   presentMotion({ view, layer: top[1], identity: { wallet: state.gid, panel: ui.tab,
     session: state.sid, chat: state.cid, contact: state.contact,
     surface: view.id || view.className } });
   presentPortfolio(document);
   showWalletOpening();
+  restoreBalancePrivacyPageScroll(top[1]);
 }
 
 // Rebuilding a focused text box closes a phone's keyboard. While a message box or a field of the
@@ -717,7 +756,7 @@ function trackLayer(top) {
   }
   if (key && receipt && state.sid === receipt.id && layer.classList.contains("drawer")) opener = receiptKey;
   if (!key && openLayer && opener) {
-    if (!wantFocus?.force) wantFocus = { key: opener, force: true,
+    if (!wantFocus?.force) wantFocus = { key: opener, force: true, revealOpener: openLayer === "restore-title",
       ...(opener === handoffKey ? { fallback: "approval-handoff", scroll: true } : {}),
       ...(opener === receiptKey ? { fallback: "panel-activity", scroll: true } : {}) };
     opener = "";
@@ -771,12 +810,15 @@ const DIALOGS = [
   [() => ui.contactAdd && !!personal, () => ui.contactAdd = false, () => contactDialog()],
   [(open) => ui.move && open, endCreate, () => createDialog(state.g)],
   [hasNetworkPrivacy, closeNetworkPrivacy, networkPrivacyPanel],
+  [hasBalancePrivacyExample, closeBalancePrivacyExample, balancePrivacyDialog],
   [hasHowZigsWorks, closeHowZigsWorks, howZigsWorksDialog],
 ];
 
 function buildLayers() {
+  const handoff = pendingZecApprovalHandoff();
   const ss = state.gid && state.wallet ? curSession() : null;
   if (ss) return [scrim(closeSession), sessionLayer(ss)];
+  if (handoff) return [scrim(closeSession), handoff];
   const open = state.gid && state.wallet;
   const dialog = DIALOGS.find(([shown]) => shown(open));
   return dialog ? [scrim(dialog[1]), dialog[2]()] : [];

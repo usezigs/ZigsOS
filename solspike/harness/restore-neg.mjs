@@ -57,11 +57,14 @@ async function startPage(page) {
   await waitForText(page, READY, 30000);
 }
 
-/** Opens `file` with `pass` through the input `input`; returns the banner that refuses it. */
+/** Opens `file` with `pass` and returns the restore refusal shown in the active view. */
 async function refusal(page, input, file, pass = file.pass) {
   await B.openWithPass(page, input, { ...file, pass });
-  await waitFor(async () => (await banner(page)) !== "", 60000, () => "a banner");
-  return redact(await banner(page));
+  const error = async () => await run(page,
+    () => document.querySelector("#restore-error")?.textContent)
+    || await banner(page);
+  await waitFor(async () => !!await error(), 60000, () => "a restore refusal");
+  return redact(await error());
 }
 
 /** Phase 2: the refusals on a blank page. */
@@ -105,10 +108,9 @@ const unsettle = (id, back) => {
 async function unsettledRefusal(page, gid, file) {
   await run(page, unsettle, gid, false);
   await startPage(page); // such a seat has no Solana tab: the file goes in from the wallet list
-  await B.openWithPass(page, "restore", file);
   const want = /Device 1 must show Address checked before its Solana part can be restored/;
-  await waitFor(async () => want.test(await banner(page)), 60000, () => "the settle refusal");
-  seen.unsettled = redact(await banner(page));
+  seen.unsettled = await refusal(page, "restore", file);
+  assert.match(seen.unsettled, want, "the settle refusal");
   assert.deepEqual(await solKeys(page, gid, 1), [], "a seat that did not settle stores nothing");
   await run(page, unsettle, gid, true);
 }

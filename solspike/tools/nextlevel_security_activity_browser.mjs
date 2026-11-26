@@ -75,7 +75,8 @@ async function deviceLossCheck() {
   const first = scenario.getByRole("checkbox", { name: "Device 1 · Phone", exact: true });
   const second = scenario.getByRole("checkbox", { name: "Device 2 · Phone", exact: true });
   check(await scenario.innerText().then(text => text.includes("assumes that every joined device")
-    && text.includes("Confirm access to those devices")), "Loss estimate explains its roster assumption");
+    && text.includes("Confirm access to those devices")),
+      "Loss estimate explains its roster assumption");
   check(await result.innerText().then(text => text.includes("could meet the approval rule")
     && text.includes("3 joined devices remain") && text.includes("requires 2 approvals")
     && !text.includes("null")),
@@ -83,27 +84,33 @@ async function deviceLossCheck() {
   await result.getByRole("button", { name: "Review restore steps" }).click();
   const restore = page.locator("#security-restore");
   check(await restore.evaluate(details => details.open
-    && details.querySelector("summary") === document.activeElement), "Review opens and focuses the existing restore steps");
+    && details.querySelector("summary") === document.activeElement),
+      "Review opens and focuses the existing restore steps");
   await restore.locator(":scope > summary").press("Enter");
   await first.focus();
   await first.press("Space");
   check(await result.innerText().then(text => text.includes("could meet the approval rule")
-    && text.includes("2 joined devices remain")), "One unavailable device leaves a hypothetical threshold");
+    && text.includes("2 joined devices remain")),
+      "One unavailable device leaves a hypothetical threshold");
   await second.focus();
   await second.press("Space");
   check(await result.innerText().then(text => text.includes("Too few devices")
     && text.includes("1 joined device remains") && text.includes("requires 2 approvals")),
     "Two distinct devices with the same label can be marked independently");
   await result.getByRole("button", { name: "Review restore steps" }).press("Enter");
-  check(await restore.evaluate(details => details.open && details.querySelector("summary") === document.activeElement)
+  check(await restore.evaluate(details => details.open && details.querySelector("summary") ===
+    document.activeElement)
     && await page.evaluate(() => globalThis.__securityCalls.length === 0),
     "A device-loss shortfall opens the restore guidance before opening the file chooser");
   const chooseFile = restore.getByRole("button", { name: "Choose recovery file" });
-  check(await chooseFile.evaluate(button => document.getElementById(button.getAttribute("aria-describedby"))
-    ?.textContent.includes("A supported unencrypted file can start restoring as soon as you select it.")),
+  check(await chooseFile.evaluate(button => document.getElementById(button.getAttribute(
+    "aria-describedby"))
+    ?.textContent.includes(
+      "A supported unencrypted file can start restoring as soon as you select it.")),
     "The chooser action describes when restoration can start");
   await chooseFile.press("Enter");
-  check(await page.evaluate(() => JSON.stringify(globalThis.__securityCalls) === JSON.stringify([["restore"]])),
+  check(await page.evaluate(() => JSON.stringify(globalThis.__securityCalls) ===
+    JSON.stringify([["restore"]])),
     "The explicit file choice preserves the existing restore action");
   await second.press("Space");
   check(await result.innerText().then(text => text.includes("2 joined devices remain")),
@@ -136,9 +143,12 @@ async function deviceLossRedraw() {
   await choose("Device 1 · Phone");
   const second = await choose("Device 2 · Laptop");
   await navigate("security");
-  check(await scenario.evaluate(node => node.open && node.querySelectorAll("input:checked").length === 2)
+  check(await scenario.evaluate(node => node.open &&
+    node.querySelectorAll("input:checked").length ===
+    2)
     && await second.evaluate(node => document.activeElement === node)
-    && await scenario.getByRole("status").innerText().then(text => text.includes("Too few devices")),
+    && await scenario.getByRole("status").innerText().then(text => text.includes(
+      "Too few devices")),
     "A same-wallet Security redraw preserves open state, both selections, the result and focus");
   await navigate("different-rule");
   check(await reset(), "A different approval rule discards the loss scenario");
@@ -237,24 +247,32 @@ async function setup(kind = "connect", seated = 1, from = null) {
     state.g.name = "Studio wallet"; state.g.version = basic ? 1 : 2; state.g.network = "testnet";
     signPins["version:" + state.gid] = String(state.g.version);
     signPins["confirmednet:" + state.gid] = "testnet";
-    state.seats = Object.fromEntries([1, 2, 3].slice(0, kind === "connect" ? seated :
-       3).map((id) => [id,
-      { uid: "display-device-" + id, name: ["Phone", "Laptop", "Reserve device"][id - 1],
-        boxPk: "non-signing-display-key-" + id }]));
-    state.confirm = prepared ? Object.fromEntries([1, 2, 3].map((id) => [id, { number: no }])) : {};
-    state.done = kind === "backup" ? Object.fromEntries([1, 2, 3].map((id) => [id,
-      { publicKeyPackage: JSON.stringify({ display: "non-signing-public-package" }), groupKey:
-         "non-signing-group" }])) : {};
-    state.dkg1 = {}; state.dkg2 = {}; state.abort = {}; state.verify = kind === "backup" ? { 2: {
-       ok: true }, 3: { ok: true } } : {};
-    state.wallet = kind === "backup" ? { address: FLOW_FIXTURES.everyday.zcash.address,
-      network: "testnet", birthday: 4528000 } : null;
-    const held = { uid: "display-device-1", boxSk: "non-signing-display-key", boxPk:
-       "non-signing-display-key-1",
-      confirmed: prepared ? no : null };
-    if (kind === "backup") Object.assign(held, { keyPackage: "non-signing-display-key",
-      publicKeyPackage: JSON.stringify({ display: "non-signing-public-package" }), groupKey:
-         "non-signing-group", checkedWallet: JSON.stringify(state.wallet) });
+    const populateDisplayState = () => {
+      state.seats = Object.fromEntries([1, 2, 3].slice(0, kind === "connect" ? seated :
+         3).map((id) => [id,
+        { uid: "display-device-" + id, name: ["Phone", "Laptop", "Reserve device"][id - 1],
+          boxPk: "non-signing-display-key-" + id }]));
+      state.confirm = prepared ? Object.fromEntries([1, 2, 3].map((id) => [id,
+        { number: no }])) : {};
+      state.done = kind === "backup" ? Object.fromEntries([1, 2, 3].map((id) => [id,
+        { publicKeyPackage: JSON.stringify({ display: "non-signing-public-package" }), groupKey:
+           "non-signing-group" }])) : {};
+      state.dkg1 = {}; state.dkg2 = {}; state.abort = {}; state.verify = kind === "backup" ? { 2: {
+         ok: true }, 3: { ok: true } } : {};
+      state.wallet = kind === "backup" ? { address: FLOW_FIXTURES.everyday.zcash.address,
+        network: "testnet", birthday: 4528000 } : null;
+    };
+    populateDisplayState();
+    const displaySecrets = () => {
+      const held = { uid: "display-device-1", boxSk: "non-signing-display-key", boxPk:
+         "non-signing-display-key-1",
+        confirmed: prepared ? no : null };
+      if (kind === "backup") Object.assign(held, { keyPackage: "non-signing-display-key",
+        publicKeyPackage: JSON.stringify({ display: "non-signing-public-package" }), groupKey:
+           "non-signing-group", checkedWallet: JSON.stringify(state.wallet) });
+      return held;
+    };
+    const held = displaySecrets();
     setSecrets({ [state.gid + ":1"]: held });
     (await import("/app-groups.js")).setMe("display-device-1");
     gkeys[state.gid] = btoa("x".repeat(32)).replace(/=+$/, "");
@@ -308,7 +326,8 @@ async function passkeyRecoveryFocusChecks() {
   }, damaged);
   const opener = page.getByRole("button", { name: "Lost the passkey?", exact: true });
   const confirmation = page.getByRole("region", { name: "Delete locked Zigs data?", exact: true });
-  const heading = confirmation.getByRole("heading", { name: "Delete locked Zigs data?", exact: true });
+  const heading = confirmation.getByRole("heading", { name: "Delete locked Zigs data?",
+    exact: true });
   const keep = confirmation.getByRole("button", { name: "Keep locked data", exact: true });
   const focused = locator => locator.evaluate(node => node === document.activeElement);
   for (const width of [1440, 390]) {
@@ -318,10 +337,12 @@ async function passkeyRecoveryFocusChecks() {
       await opener.press("Enter");
       await heading.waitFor();
       const scenario = `${width}px ${damaged ? "damaged" : "locked"} vault`;
-      check(await focused(heading) && await heading.evaluate(node => node.getBoundingClientRect().top > 4),
+      check(await focused(heading) &&
+        await heading.evaluate(node => node.getBoundingClientRect().top > 4),
         `${scenario}: entering passkey recovery focuses the visible confirmation heading`);
       await page.keyboard.press("Tab");
-      check(await focused(keep), `${scenario}: the first action from the heading keeps locked data`);
+      check(await focused(keep),
+        `${scenario}: the first action from the heading keeps locked data`);
       await page.keyboard.press("Enter");
       await opener.waitFor();
       check(await focused(opener) && await confirmation.count() === 0,
@@ -389,6 +410,42 @@ async function activityChecks() {
        "Date labels preserve unknown timestamps and separate mempool observations");
 }
 
+async function checkRecoveredProposalRows({ toolbar, ledger, records, setRead, choose, failure }) {
+  await choose("All activity"); await setRead("settled");
+  check(await records.count() === 5 && await toolbar.innerText() === "5 records"
+    && !(await ledger.innerText()).includes(failure),
+      "Completing the proposal read clears the warning and keeps existing records");
+  await setRead("failed");
+  await page.evaluate(async () => {
+    const { ui } = await import("/app-state.js");
+    ui.tab = "overview";
+    (await import("/app-loop.js")).draw();
+  });
+  const latest = page.locator(".recent-transactions");
+  check(await latest.locator(".row-item").count() === 1 &&
+    (await latest.innerText()).includes(failure),
+    "Overview keeps its latest known record and identifies the same failed proposal read");
+}
+
+async function checkRetainedProposalRows({ toolbar, ledger, records, setRead, choose }) {
+  await activity(); await setRead("failed");
+  const failure = "Zcash payment proposals could not be read";
+  check(await records.count() === 5 && (await toolbar.innerText()).includes("history incomplete")
+    && (await ledger.innerText()).includes(failure),
+      "Combined Activity keeps the retained rows and discloses the failed proposal read");
+  await choose("Zcash");
+  check(await records.count() === 3
+    && await ledger.locator('[data-key="pay-display-payment"]').count() === 1
+    && (await ledger.innerText()).includes("1.23456789") &&
+      (await ledger.innerText()).includes(failure),
+    "Zcash-only Activity retains the previously read proposal, exact receipt and read warning");
+  await choose("Solana");
+  check(await records.count() === 2 && await toolbar.innerText() === "2 records · Solana"
+    && !(await ledger.innerText()).includes(failure),
+      "The Solana filter ignores a separate Zcash proposal failure");
+  await checkRecoveredProposalRows({ toolbar, ledger, records, setRead, choose, failure });
+}
+
 async function activityProposalReadChecks() {
   const toolbar = page.locator(".activity-record-count");
   const ledger = page.locator(".activity-ledger");
@@ -406,11 +463,13 @@ async function activityProposalReadChecks() {
     const filter = page.getByRole("button", { name, exact: true });
     await filter.press("Enter");
     await page.waitForFunction((label) => [...document.querySelectorAll(".activity-filter-chip")]
-      .some(button => button.textContent === label && button.getAttribute("aria-pressed") === "true"), name);
+      .some(button => button.textContent === label && button.getAttribute("aria-pressed") ===
+        "true"), name);
   };
   await activity("empty");
   for (const [mode, heading] of [["loading", "Reading Zcash payment proposals"],
-    ["checking", "Checking Zcash payment proposals"], ["failed", "Zcash payment proposals could not be read"]]) {
+    ["checking", "Checking Zcash payment proposals"], ["failed",
+      "Zcash payment proposals could not be read"]]) {
     await setRead(mode);
     check(await ledger.getByRole("heading", { name: heading, exact: true }).isVisible()
       && await toolbar.innerText() === "History not fully read",
@@ -418,33 +477,35 @@ async function activityProposalReadChecks() {
   }
   await setRead("settled");
   check(await ledger.getByRole("heading", { name: "Your activity starts here" }).isVisible()
-    && await toolbar.innerText() === "0 records", "Settled empty proposal history restores the normal empty state");
+    && await toolbar.innerText() === "0 records",
+      "Settled empty proposal history restores the normal empty state");
 
-  await activity(); await setRead("failed");
-  const failure = "Zcash payment proposals could not be read";
-  check(await records.count() === 5 && (await toolbar.innerText()).includes("history incomplete")
-    && (await ledger.innerText()).includes(failure), "Combined Activity keeps the retained rows and discloses the failed proposal read");
-  await choose("Zcash");
-  check(await records.count() === 3
-    && await ledger.locator('[data-key="pay-display-payment"]').count() === 1
-    && (await ledger.innerText()).includes("1.23456789") && (await ledger.innerText()).includes(failure),
-    "Zcash-only Activity retains the previously read proposal, exact receipt and read warning");
-  await choose("Solana");
-  check(await records.count() === 2 && await toolbar.innerText() === "2 records · Solana"
-    && !(await ledger.innerText()).includes(failure), "The Solana filter ignores a separate Zcash proposal failure");
-  await choose("All activity"); await setRead("settled");
-  check(await records.count() === 5 && await toolbar.innerText() === "5 records"
-    && !(await ledger.innerText()).includes(failure), "Completing the proposal read clears the warning and keeps existing records");
-  await setRead("failed");
-  await page.evaluate(async () => {
-    const { ui } = await import("/app-state.js");
-    ui.tab = "overview";
-    (await import("/app-loop.js")).draw();
-  });
-  const latest = page.locator(".recent-transactions");
-  check(await latest.locator(".row-item").count() === 1 && (await latest.innerText()).includes(failure),
-    "Overview keeps its latest known record and identifies the same failed proposal read");
+  await checkRetainedProposalRows({ toolbar, ledger, records, setRead, choose });
   await activity("empty");
+}
+
+async function checkRetainedReceiptRows({ toolbar, ledger, refreshing, setRead, choose, recent }) {
+  await activity();
+  await setRead("refreshing");
+  check(await ledger.locator(".row-item").count() === 5 &&
+    (await ledger.innerText()).includes(refreshing)
+    && (await toolbar.innerText()).includes("history incomplete"),
+    "Combined Activity keeps known rows and qualifies their count during a Zcash refresh");
+  await choose("Solana");
+  check(await ledger.locator(".row-item").count() === 2 && await toolbar.innerText() ===
+    "2 records · Solana"
+    && !(await ledger.innerText()).includes(refreshing),
+      "Solana-only history ignores a separate active refresh");
+  await choose("Zcash");
+  await setRead("failed");
+  check(await ledger.locator(".row-item").count() === 3 &&
+    (await ledger.innerText()).includes("The sync failed")
+    && !(await ledger.innerText()).includes(refreshing),
+      "A failed refresh keeps the Zcash rows and replaces its progress message");
+  await setRead("refreshing", "overview");
+  check(await recent.locator(".row-item").count() === 1 &&
+    (await recent.innerText()).includes(refreshing),
+    "Overview preserves the latest row while showing the refresh status");
 }
 
 async function activityReceiptReadChecks() {
@@ -470,36 +531,67 @@ async function activityReceiptReadChecks() {
   await activity("empty");
   await setRead("first");
   check(await ledger.getByRole("heading", { name: "Reading the chain", exact: true }).isVisible()
-    && await toolbar.innerText() === "History not fully read", "The first active Zcash sync has its own Activity state");
+    && await toolbar.innerText() === "History not fully read",
+      "The first active Zcash sync has its own Activity state");
 
   await activity("empty");
   await setRead("refreshing");
   check(await ledger.getByRole("heading", { name: refreshing, exact: true }).isVisible()
-    && await toolbar.innerText() === "History not fully read", "A cached empty Activity list identifies a refresh in progress");
+    && await toolbar.innerText() === "History not fully read",
+      "A cached empty Activity list identifies a refresh in progress");
   await setRead("refreshing", "overview");
   const recent = page.locator(".recent-transactions");
-  check((await recent.innerText()).includes(refreshing) && !(await recent.innerText()).includes("No recent transactions"),
+  check((await recent.innerText()).includes(refreshing) &&
+    !(await recent.innerText()).includes("No recent transactions"),
     "Overview waits for the Zcash refresh before claiming an empty history");
   await setRead("settled");
-  check(await ledger.getByRole("heading", { name: "Your activity starts here", exact: true }).isVisible()
-    && await toolbar.innerText() === "0 records", "A finished refresh restores the checked empty state");
+  check(await ledger.getByRole("heading", { name: "Your activity starts here",
+    exact: true }).isVisible()
+    && await toolbar.innerText() === "0 records",
+      "A finished refresh restores the checked empty state");
 
-  await activity();
-  await setRead("refreshing");
-  check(await ledger.locator(".row-item").count() === 5 && (await ledger.innerText()).includes(refreshing)
-    && (await toolbar.innerText()).includes("history incomplete"),
-    "Combined Activity keeps known rows and qualifies their count during a Zcash refresh");
-  await choose("Solana");
-  check(await ledger.locator(".row-item").count() === 2 && await toolbar.innerText() === "2 records · Solana"
-    && !(await ledger.innerText()).includes(refreshing), "Solana-only history ignores a separate active refresh");
-  await choose("Zcash");
-  await setRead("failed");
-  check(await ledger.locator(".row-item").count() === 3 && (await ledger.innerText()).includes("The sync failed")
-    && !(await ledger.innerText()).includes(refreshing), "A failed refresh keeps the Zcash rows and replaces its progress message");
-  await setRead("refreshing", "overview");
-  check(await recent.locator(".row-item").count() === 1 && (await recent.innerText()).includes(refreshing),
-    "Overview preserves the latest row while showing the refresh status");
+  await checkRetainedReceiptRows({ toolbar, ledger, refreshing, setRead, choose, recent });
   await activity("empty");
+}
+
+async function checkReceiptScroll(width, scrollBefore) {
+  if (width === 320) check(await page.evaluate((before) => scrollY > before, scrollBefore),
+    "A focused receipt pushed below the 320px viewport is revealed by the redraw");
+  if (width === 1440) check(await page.evaluate((before) => scrollY === before, scrollBefore),
+    "A receipt that stays in the desktop viewport leaves scroll alone");
+}
+
+async function checkReceiptFocusMatrix({ txids, link, focused, visible, update }) {
+  for (const [width, height] of [[1440, 900], [390, 844], [320, 780]]) {
+    await page.setViewportSize({ width, height });
+    await activity("empty");
+    await update("initial");
+    if (width === 320) await update("near-fold");
+    await page.keyboard.press("Tab");
+    await link(txids.original).focus();
+    if (width === 320) {
+      await link(txids.original).evaluate((node) => scrollBy({
+        top: node.getBoundingClientRect().top - innerHeight + 40, behavior: "instant",
+      }));
+      await settleOverview(page);
+    }
+    check(await visible(link(txids.original)), `The original receipt starts in view at ${width}px`);
+    const scrollBefore = await page.evaluate(() => scrollY);
+    await update("arrived");
+    check(await focused(link(txids.original)) && await visible(link(txids.original)),
+      "A newer same-looking Zcash receipt keeps the selected transaction focused " +
+      `and visible at ${width}px`);
+    await checkReceiptScroll(width, scrollBefore);
+    await link(txids.pending).focus();
+    await update("mined");
+    check(await focused(link(txids.pending)) &&
+      (await link(txids.pending).innerText()).includes("Confirming"),
+      `A mempool receipt keeps focus when its transaction enters a block at ${width}px`);
+    await update("removed");
+    check(await link(txids.pending).count() === 0 &&
+      !await page.evaluate(() => document.activeElement.matches(".activity-ledger a")),
+      `A disappeared receipt never transfers focus to another transaction at ${width}px`);
+  }
 }
 
 async function activityReceiptFocusChecks() {
@@ -507,8 +599,10 @@ async function activityReceiptFocusChecks() {
   const link = (txid) => page.locator('.activity-ledger a[href$="' + txid + '"]');
   const focused = (locator) => locator.evaluate((node) => node === document.activeElement);
   const visible = (locator) => locator.evaluate((node) => {
-    const box = node.getBoundingClientRect(), header = document.querySelector(".wallet-context-header");
-    return Math.min(box.bottom, innerHeight) - Math.max(box.top, header.getBoundingClientRect().bottom) >= 32;
+    const box = node.getBoundingClientRect(),
+      header = document.querySelector(".wallet-context-header");
+    return Math.min(box.bottom, innerHeight) - Math.max(box.top,
+      header.getBoundingClientRect().bottom) >= 32;
   });
   const update = async (step) => {
     const result = await page.evaluate(async ({ step, txids }) => {
@@ -517,22 +611,26 @@ async function activityReceiptFocusChecks() {
       const { curChain, setChain } = await import("/app-chain.js");
       const { draw } = await import("/app-loop.js");
       const c = curChain();
-      const receipt = (txid, height, confirmed = true) => ({ txid, height, confirmed, value: 10000000,
+      const receipt = (txid, height, confirmed = true) => ({ txid, height, confirmed,
+        value: 10000000,
         memos: [{ status: "text", text: "Fixture receipt" }] });
-      if (step === "initial") {
-        c.received = [receipt(txids.original, 4999998)];
-        c.mempool = { list: [{ txid: txids.pending, value: 10000000 }], at: Date.now() };
-        ui.chainFilter = "zec";
-      }
-      if (step === "near-fold") c.received.unshift(receipt("ee".repeat(32), 4999999));
-      if (step === "arrived") c.received.unshift(receipt(txids.newer, 4999999));
-      if (step === "mined") c.received.unshift(receipt(txids.pending, 5000000, false));
-      if (step === "removed") {
-        c.received = c.received.filter((row) => row.txid !== txids.pending);
-        c.mempool = null;
-      }
-      if (step === "older") c.received.push(...Array.from({ length: 7 }, (_, i) =>
-        receipt(("e" + i).repeat(32), 4999980 - i)));
+      const updateReceipts = () => {
+        if (step === "initial") {
+          c.received = [receipt(txids.original, 4999998)];
+          c.mempool = { list: [{ txid: txids.pending, value: 10000000 }], at: Date.now() };
+          ui.chainFilter = "zec";
+        }
+        if (step === "near-fold") c.received.unshift(receipt("ee".repeat(32), 4999999));
+        if (step === "arrived") c.received.unshift(receipt(txids.newer, 4999999));
+        if (step === "mined") c.received.unshift(receipt(txids.pending, 5000000, false));
+        if (step === "removed") {
+          c.received = c.received.filter((row) => row.txid !== txids.pending);
+          c.mempool = null;
+        }
+        if (step === "older") c.received.push(...Array.from({ length: 7 }, (_, i) =>
+          receipt(("e" + i).repeat(32), 4999980 - i)));
+      };
+      updateReceipts();
       if (step === "redraw") {
         const activeKey = document.activeElement.dataset.key;
         const scrollIntoView = Element.prototype.scrollIntoView;
@@ -555,7 +653,8 @@ async function activityReceiptFocusChecks() {
         setChain({ ...c, gid: next.id });
         draw();
         const shared = document.querySelector('.activity-ledger a[href$="' + txids.original + '"]');
-        return { receiptVisible: !!shared, focusOnAnyReceipt: !!document.activeElement.closest(".activity-ledger a") };
+        return { receiptVisible: !!shared,
+          focusOnAnyReceipt: !!document.activeElement.closest(".activity-ledger a") };
       } finally {
         state.g = g; state.gid = gid;
         if (version === undefined) delete signPins[versionKey]; else signPins[versionKey] = version;
@@ -566,47 +665,20 @@ async function activityReceiptFocusChecks() {
     await settleOverview(page);
     return result;
   };
-  for (const [width, height] of [[1440, 900], [390, 844], [320, 780]]) {
-    await page.setViewportSize({ width, height });
-    await activity("empty");
-    await update("initial");
-    if (width === 320) await update("near-fold");
-    await page.keyboard.press("Tab");
-    await link(txids.original).focus();
-    if (width === 320) {
-      await link(txids.original).evaluate((node) => scrollBy({
-        top: node.getBoundingClientRect().top - innerHeight + 40, behavior: "instant",
-      }));
-      await settleOverview(page);
-    }
-    check(await visible(link(txids.original)), `The original receipt starts in view at ${width}px`);
-    const scrollBefore = await page.evaluate(() => scrollY);
-    await update("arrived");
-    check(await focused(link(txids.original)) && await visible(link(txids.original)),
-      `A newer same-looking Zcash receipt keeps the selected transaction focused and visible at ${width}px`);
-    if (width === 320) check(await page.evaluate((before) => scrollY > before, scrollBefore),
-      "A focused receipt pushed below the 320px viewport is revealed by the redraw");
-    if (width === 1440) check(await page.evaluate((before) => scrollY === before, scrollBefore),
-      "A receipt that stays in the desktop viewport leaves scroll alone");
-    await link(txids.pending).focus();
-    await update("mined");
-    check(await focused(link(txids.pending)) && (await link(txids.pending).innerText()).includes("Confirming"),
-      `A mempool receipt keeps focus when its transaction enters a block at ${width}px`);
-    await update("removed");
-    check(await link(txids.pending).count() === 0 && !await page.evaluate(() => document.activeElement.matches(".activity-ledger a")),
-      `A disappeared receipt never transfers focus to another transaction at ${width}px`);
-  }
+  await checkReceiptFocusMatrix({ txids, link, focused, visible, update });
   await update("older");
   await link(txids.original).focus();
   const viewed = link("e5".repeat(32));
   await viewed.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
   await settleOverview(page);
   check(!await visible(link(txids.original)) && await visible(viewed),
-    "Deliberate mobile scrolling shows another receipt while leaving the focused receipt out of view");
+    "Deliberate mobile scrolling shows another receipt while leaving the focused receipt out " +
+      "of view");
   const receiptScrolls = await update("redraw");
   check(receiptScrolls === 0 && await focused(link(txids.original))
     && !await visible(link(txids.original)) && await visible(viewed),
-    "A redraw leaves the deliberately viewed receipt visible without requesting a scroll to the focused receipt");
+    "A redraw leaves the deliberately viewed receipt visible without requesting a scroll to " +
+      "the focused receipt");
   await link(txids.original).focus();
   const anotherWallet = await update("switch");
   check(anotherWallet.receiptVisible && !anotherWallet.focusOnAnyReceipt,
@@ -623,7 +695,9 @@ async function setupChecks() {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.evaluate(async () => (await import("/app-loop.js")).draw());
   await setup("connect", 2);
-  check(await page.locator('[data-device-seat="2"] .setup-device-mark .wallet-milestone-trace[data-motion-library="motion"]').count() === 1,
+  check(await page.locator(
+    '[data-device-seat="2"] .setup-device-mark ' +
+      '.wallet-milestone-trace[data-motion-library="motion"]').count() === 1,
     "A newly joined device gets a short actual Motion acknowledgement on its check");
   await setup("verify");
   check(await page.locator('.setup-device-mark [data-motion-library="motion"]').count() === 0,
@@ -708,7 +782,8 @@ try {
     check(await page.locator(".security-file-preview").count() === 6,
        "Each device exposes its existing per-chain recovery status");
     check(await page.locator(".security-metrics").innerText().then((text) =>
-      text.includes("1 of 2 checked") && text.includes("1 save or restore recorded · file unchecked")
+      text.includes("1 of 2 checked") &&
+        text.includes("1 save or restore recorded · file unchecked")
       && text.includes("2 of 4 files reported checked") && !text.includes("saved in this browser")),
     "The overview separates local checks, unchecked save records and other device reports");
     check(await page.locator("#security-signer-1 summary").innerText().then((text) =>

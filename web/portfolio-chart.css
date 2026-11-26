@@ -58,7 +58,7 @@
 .portfolio-range-indicator { position:absolute; z-index:0; top:2px; bottom:2px; left:2px;
   width:calc((100% - 4px)/6); background:var(--raised); border-radius:6px;
   box-shadow:none; pointer-events:none; }
-.portfolio-chart-storage { margin:6px 0 0; color:var(--muted);
+.portfolio-chart-storage,.portfolio-transfer-note { margin:6px 0 0; color:var(--muted);
   font:400 11px/16px var(--sans); overflow-wrap:anywhere; }
 .portfolio-chart-storage { color:var(--bad); }
 .portfolio-chart-method {
@@ -83,6 +83,7 @@
   padding:4px 12px 14px; pointer-events:none; }
 .portfolio-chart-empty[hidden],.portfolio-retry[hidden],.portfolio-chart-storage[hidden],
 .portfolio-chart-plot[hidden],.portfolio-chart-ranges[hidden] { display:none; }
+.portfolio-transfer-note[hidden] { display:none; }
 .portfolio-empty-title { font:500 12px/18px var(--sans); color:var(--text); margin:0; }
 .portfolio-empty-text { max-width:40ch; font:400 11px/16px var(--sans); margin:0; }
 .portfolio-chart[data-history=single] .portfolio-chart-endpoints { justify-content:center; }
@@ -112,8 +113,8 @@
   .portfolio-chart .portfolio-chart-value { font-size:30px; height:34px; margin-top:0; }
   .portfolio-chart-change { min-height:32px; gap:0; line-height:16px;
     flex-direction:column; flex-wrap:nowrap; align-items:flex-start; }
-  .portfolio-change-value,.portfolio-change-label { min-height:16px; white-space:nowrap;
-    max-width:100%; overflow-x:auto; scrollbar-width:none; }
+  .portfolio-change-value,.portfolio-change-label { min-height:16px; max-width:100%;
+    overflow-wrap:anywhere; }
   .portfolio-chart-plot { height:76px; }
   .portfolio-chart-ranges { margin-top:4px; }
 }

@@ -1,6 +1,7 @@
 import { validShape } from "./signed.js";
 // Presentation only. These short-lived observations never authorize or advance wallet work.
 import { presentPaymentExperience } from "./payment-experience.js";
+import { createInterfaceMotionScope } from "./interface-motion.js";
 const BRAND_KEY = "zigs-ui-brand-arrived-v1";
 const PASSKEY_ARRIVAL_MS = 1800;
 const CLASSES = ["motion-content-enter", "motion-dialog-enter", "motion-complete-enter",
@@ -79,12 +80,6 @@ function browserStorage() {
   try { return globalThis.sessionStorage; } catch { return null; }
 }
 
-function browserMedia() {
-  try { return globalThis.matchMedia?.(
-    "(prefers-reduced-motion: reduce),(update:slow),(forced-colors:active)"); }
-  catch { return null; }
-}
-
 /** Illustrative combinations only. This helper never reads payment or signer state. */
 export function approvalExamples(n, t) {
   if (!validShape(n, t))
@@ -157,7 +152,8 @@ function animateEducation(node, animations) {
     if (!frames.length) continue;
     const animation = mark.animate(frames, {
       duration: approval ? (frames.length - 1) * 1000 : kind === cueType ? 720 : 1800,
-      easing: approval ? "linear" : kind === cueType ? "cubic-bezier(.16,1,.3,1)" : "ease-out", iterations: 1,
+      easing: approval ? "linear" : kind === cueType ? "cubic-bezier(.16,1,.3,1)" : "ease-out",
+        iterations: 1,
     });
     active.add(animation);
     animations.add(animation);
@@ -276,10 +272,16 @@ function animateRecordedEffect(node, animations) {
   } catch { /* The static recorded state remains readable. */ }
 }
 
+function motionScope(document, visibility) {
+  return typeof document.defaultView?.matchMedia === "function"
+    ? createInterfaceMotionScope(document, { onChange: visibility }) : null;
+}
+
 /** Isolated galleries can supply their own document, media query and UI-only memory storage. */
 export function createMotionController({ document, storage = null, media = null,
   now = () => globalThis.performance.now() }) {
-  const active = new Set(), scopes = new Map(), animations = new Set(), educationEffects = new WeakMap();
+  const active = new Set(), scopes = new Map(), animations = new Set(),
+    educationEffects = new WeakMap();
   let brandSeen = storageFlag(storage), plateNow = null, tilt = null;
   const stop = (settleArrival = true) => {
     if (settleArrival) for (const scope of scopes.values()) scope.arrivalStarted = null;
@@ -289,18 +291,19 @@ export function createMotionController({ document, storage = null, media = null,
     animations.clear();
     tilt?.reset();
   };
-  const allowed = () => !document.hidden && media?.matches !== true;
+  const policy = motionScope(document, visibility);
+  const allowed = () => (policy?.allowed() ?? !document.hidden) && media?.matches !== true;
   const add = (node, name) => {
     if (!allowed() || !safeNode(node, document)) return;
     node.classList.add(name); active.add(node);
     if (name === "motion-complete-enter") animateRecordedEffect(node, animations);
   };
-  const visibility = () => {
+  function visibility() {
     document.documentElement?.classList.toggle("motion-document-hidden", !!document.hidden);
     if (!allowed()) stop();
-  };
+  }
   const preference = () => { if (!allowed()) stop(); };
-  document.addEventListener("visibilitychange", visibility);
+  if (!policy) document.addEventListener("visibilitychange", visibility);
   media?.addEventListener?.("change", preference);
   visibility();
   const education = (node) => {
@@ -351,7 +354,8 @@ export function createMotionController({ document, storage = null, media = null,
   const destroy = () => {
     stop(); scopes.clear();
     tilt?.destroy();
-    document.removeEventListener("visibilitychange", visibility);
+    policy?.destroy();
+    if (!policy) document.removeEventListener("visibilitychange", visibility);
     media?.removeEventListener?.("change", preference);
     document.documentElement?.classList.remove("motion-document-hidden");
   };
@@ -408,7 +412,7 @@ export function presentMotion(parts) {
     feedbackObserver ??= observeFeedbackSize(globalThis.document);
     walletPicker ??= observeWalletPicker(globalThis.document);
     controller ??= createMotionController({ document: globalThis.document,
-      storage: browserStorage(), media: browserMedia() });
+      storage: browserStorage() });
     controller.present(parts);
     walletPicker?.measure();
     presentPaymentExperience(parts);

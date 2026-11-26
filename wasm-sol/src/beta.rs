@@ -20,16 +20,15 @@
 
 use crate::approve::{approve, Approved, Device};
 use crate::check::{parse_transact_data, Refusal};
-use crate::consts::MS_EXECUTE;
 use crate::intent::{Intent, Program};
 use crate::pay::{approve_pay, Payment, Read, Recipient, Seen};
 use crate::pins::Pins;
 use crate::plan::{Proposal, Role};
-use crate::program::{approval_digest, commitment, proposal_address, settlements, Deployment};
+use crate::program::Deployment;
 use crate::roles::pda_address;
 use crate::rule::{Rule, Violation};
 use crate::sign::verify_strict;
-use crate::template::body_of;
+use crate::template::execution;
 use crate::v1;
 
 /// The key that would sign the message.
@@ -49,7 +48,10 @@ fn retired(intent: &Intent, signer: Signer, row: &Deployment) -> Option<String> 
         Intent::CreateNonce { .. } | Intent::Transfer { .. } => None,
         Intent::Shield { .. }
         | Intent::Program(
-            Program::Propose { .. } | Program::Execute { .. } | Program::Cancel { .. },
+            Program::Propose { .. }
+            | Program::Execute { .. }
+            | Program::ExecuteUsdc { .. }
+            | Program::Cancel { .. },
         ) => (signer == Signer::Group).then(|| format!("only a fee key signs the intent {name}")),
         _ => Some(format!("nothing signs the intent {name}")),
     }
@@ -97,13 +99,13 @@ fn cap_violations(intent: &Intent, row: &Deployment) -> Vec<Violation> {
 }
 
 /// The `transact` data inside the `execute` of a message, if the message has one that parses.
-fn execute_transact(bytes: &[u8], pins: &Pins) -> Option<crate::transact::Transact> {
+fn execute_transact(bytes: &[u8], pins: &Pins, tag: u8) -> Option<crate::transact::Transact> {
     let msg = v1::parse(bytes).ok()?;
     let ix = msg
         .ixs
         .iter()
         .find(|ix| msg.program_key(ix) == Some(&pins.program))?;
-    let rest = ix.data.strip_prefix(&[MS_EXECUTE])?;
+    let rest = ix.data.strip_prefix(&[tag])?;
     parse_transact_data(&[&[crate::consts::TAG_TRANSACT][..], rest].concat()).ok()
 }
 
@@ -111,37 +113,30 @@ fn execute_transact(bytes: &[u8], pins: &Pins) -> Option<crate::transact::Transa
 /// the fresh `transact` data gives, and the pool expiry is the expiry of that body. So the fee
 /// key pays only for the payment that the group approved, and never after it expired.
 fn execute_violations(bytes: &[u8], intent: &Intent, device: &Device) -> Vec<Violation> {
-    let Intent::Program(Program::Execute {
-        expiry,
-        rent_recipient,
-        signature,
-        recipient,
-        ..
-    }) = intent
-    else {
+    let Some(program) = intent.execute() else {
         return Vec::new();
     };
     let pins = device.pins;
     let fail = |why: &str| vec![Violation::new(Rule::ExecuteApproval, why)];
-    let Some(tx) = execute_transact(bytes, pins) else {
+    let Some(tx) = program
+        .execute_tag()
+        .and_then(|tag| execute_transact(bytes, pins, tag))
+    else {
         return fail("the execute data does not parse");
     };
+    let approved = match execution(program, pins, &tx) {
+        Ok(approved) => approved,
+        Err(why) => return fail(&why),
+    };
     let mut out = Vec::new();
-    if tx.expiry != *expiry || device.now >= *expiry {
+    if tx.expiry != approved.expiry || device.now >= approved.expiry {
         out.push(Violation::new(
             Rule::ExpiryNotIntent,
             "the payment expired or has another expiry",
         ));
     }
-    let settled = settlements(&pins.sol_interface, *recipient);
-    let digest = commitment(&tx.private_tx_hash, &tx, &settled).and_then(|commitment| {
-        let body = body_of(pins, commitment, *expiry, *rent_recipient).write()?;
-        let (proposal, _) = proposal_address(pins.deployment, &pins.multisig, &commitment, &body)?;
-        Ok(approval_digest(pins.deployment, &proposal, &body))
-    });
-    match digest.map(|digest| verify_strict(&pins.multisig, &digest, signature)) {
-        Ok(Ok(())) => {}
-        Ok(Err(why)) | Err(why) => out.extend(fail(&why)),
+    if let Err(why) = verify_strict(&pins.multisig, &approved.digest, approved.signature) {
+        out.extend(fail(&why));
     }
     out
 }

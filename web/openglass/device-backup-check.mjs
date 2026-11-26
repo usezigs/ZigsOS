@@ -51,21 +51,29 @@ try {
       await mount(page, theme);
       const recovery = page.locator("#panel-recovery-files");
       await recovery.getByRole("heading", { name: "Recovery", exact: true }).waitFor();
-      assert.equal(await recovery.getByRole("button", { name: "Save recovery file for Example laptop, device 2", exact: true }).count(), 1);
-      assert.equal(await recovery.getByRole("button", { name: "Check recovery file for Example laptop, device 2", exact: true }).count(), 1);
+      const saveFile = recovery.getByRole("button", { name: "Save recovery file for Example laptop, device 2", exact: true });
+      const checkFile = recovery.getByRole("button", { name: "Check recovery file for Example laptop, device 2", exact: true });
+      assert.equal(await saveFile.count(), 1);
+      assert.equal(await checkFile.count(), 1);
       assert.equal(await recovery.getByText("Zcash + Solana · one encrypted file", { exact: true }).isVisible(), true);
       assert.equal(await recovery.evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
       await capture(page, "recovery", width, theme);
 
-      await recovery.getByRole("button", { name: "Save recovery file for Example laptop, device 2", exact: true }).click();
+      await saveFile.press("Enter");
       const dialog = page.getByRole("dialog", { name: "Back up device 2", exact: true });
       await dialog.waitFor();
+      await page.waitForFunction(() => document.activeElement?.id === "backup-title");
       const include = dialog.getByRole("checkbox", { name: /^Include Solana in this file/ });
       assert.equal(await include.count(), 1);
       assert.equal(await include.isChecked(), true);
       assert.match(await dialog.locator("#backup-wallet-scope").innerText(), /Zcash Testnet · Solana Devnet$/);
       assert.match(await dialog.innerText(), /Includes Zcash and Solana.*one encrypted file with one passphrase/);
       assert.equal(await dialog.getByLabel("Passphrase", { exact: true }).inputValue(), "");
+      assert.ok(await dialog.getByText("Use at least 16 characters, including 8 different characters.", { exact: true }).isVisible());
+      await dialog.getByRole("button", { name: "Show passphrase", exact: true }).click();
+      assert.equal(await dialog.locator("#bk-pass").getAttribute("type"), "text");
+      assert.equal(await dialog.locator("#bk-again").getAttribute("type"), "password");
+      await dialog.getByRole("button", { name: "Hide passphrase", exact: true }).click();
       assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
       await capture(page, "combined-save", width, theme);
       if (width < 760) {
@@ -86,7 +94,7 @@ try {
       await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
       await dialog.waitFor({ state: "detached" });
 
-      await recovery.getByRole("button", { name: "Check recovery file for Example laptop, device 2", exact: true }).click();
+      await checkFile.click();
       const check = page.getByRole("dialog", { name: "Check device recovery file", exact: true });
       await check.waitFor();
       assert.equal(await check.getByText("No file selected", { exact: true }).isVisible(), true);

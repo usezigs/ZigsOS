@@ -15,6 +15,7 @@ function readSwapData(w) {
     || !Number.isFinite(Date.parse(w.deadline))) return null;
   const keys = ["depositAddress", "recipient", "refundTo", ...amounts, "deadline"];
   const swap = Object.fromEntries(keys.map((k) => [k, w[k]]));
+  if (w.to === "usdc") swap.to = w.to;
   swap.confidentiality = nearConfidentiality(w.confidentiality);
   for (const k of ["correlationId", "signature", "timeWhenInactive"]) {
     if (shortText(w[k], 2048)) swap[k] = w[k];
@@ -59,16 +60,31 @@ function readSavedProposal(value) {
 
 function validRecord(value) {
   if (!value || typeof value !== "object") return false;
-  return [value.version === 1, shortText(value.walletId, 160), !!value.walletId,
+  return [shortText(value.walletId, 160), !!value.walletId,
     ["sol", "zec"].includes(value.from), ["private", "plain", "outside"].includes(value.funding),
-    Number.isFinite(value.createdAt)].every(Boolean);
+    Number.isFinite(value.createdAt), validDestination(value)].every(Boolean);
+}
+
+function distinctSwapAddresses(swap) {
+  return new Set([swap.recipient, swap.refundTo, swap.depositAddress]).size === 3;
+}
+
+function privateGroupSource(from, funding, group) {
+  return from === "sol" && funding === "private" && group === true;
+}
+
+function validDestination({ version, from, funding, group, swap }) {
+  if (swap?.to === undefined) return version === 1;
+  // Earlier clients infer ZEC from SOL input. They must refuse rather than relabel this receipt.
+  return version === 2 && swap.to === "usdc" && privateGroupSource(from, funding, group)
+    && swap.confidentiality === "public" && distinctSwapAddresses(swap);
 }
 
 export function readSwapRecord(value) {
   if (!validRecord(value)) return null;
   const swap = readSwapData(value.swap);
   if (!swap) return null;
-  return { version: 1, walletId: value.walletId,
+  return { version: value.version, walletId: value.walletId,
     routeChoice: ['public', 'basic'].includes(value.routeChoice) ? value.routeChoice : undefined,
     wallet: shortText(value.wallet, 200) ? value.wallet : "Wallet",
     from: value.from, funding: value.funding, group: value.group === true, swap,
@@ -77,7 +93,8 @@ export function readSwapRecord(value) {
 }
 
 export function swapRecordOf(live) {
-  return readSwapRecord({ version: 1, walletId: live.walletId, wallet: live.wallet,
+  return readSwapRecord({ version: live.swap?.to === "usdc" ? 2 : 1,
+    walletId: live.walletId, wallet: live.wallet,
     routeChoice: live.routeChoice,
     from: live.from, group: live.group, funding: live.funding, swap: live.swap,
     status: live.status, proposal: live.proposal, createdAt: live.createdAt, hidden: live.hidden });

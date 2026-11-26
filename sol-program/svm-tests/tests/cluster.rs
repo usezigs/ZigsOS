@@ -3,14 +3,14 @@
 //! mainnet program accepts only approvals over the mainnet genesis hash, and it calls only the
 //! pool.
 
-use std::{fs, path::PathBuf};
+use std::fs;
 
 use sha2::{Digest, Sha256};
 use solana_pubkey::Pubkey;
 use zigs_min_multisig_svm_tests::{
-    approval_ix, cancellation_under, code, digest_with, execute_ix, owner_address, owner_under,
-    program_dir, refused_with, sample_transact, serialize, Rig, DEVNET_GENESIS, DOMAIN,
-    MAINNET_ELF, MAINNET_GENESIS, MAINNET_PROGRAM_ID, POOL_ID, PROGRAM_ID,
+    approval_ix, cancellation_under, code, devnet_elf, digest_with, execute_ix, owner_address,
+    owner_under, refused_with, sample_transact, serialize, svm_deploy_file, Rig, DEVNET_GENESIS,
+    DOMAIN, MAINNET_GENESIS, MAINNET_PROGRAM_ID, POOL_ID, PROGRAM_ID,
 };
 
 /// The forwarded position of the pool account, in the account list of `execute`.
@@ -25,8 +25,8 @@ fn holds(elf: &[u8], key: &Pubkey) -> bool {
 
 #[test]
 fn each_elf_holds_the_pool_and_the_genesis_hash_of_its_cluster_only() {
-    let devnet = fs::read(program_dir().join("target/deploy/zigs_min_multisig.so")).expect("ELF");
-    let mainnet = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(MAINNET_ELF);
+    let devnet = fs::read(devnet_elf()).expect("ELF");
+    let mainnet = svm_deploy_file("mainnet/zigs_min_multisig.so");
     let mainnet = fs::read(mainnet).expect("mainnet ELF; run `sh sol-program/build.sh test`");
     for (elf, own, other) in [
         (&devnet, DEVNET_GENESIS, MAINNET_GENESIS),

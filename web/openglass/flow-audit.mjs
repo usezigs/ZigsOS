@@ -167,8 +167,10 @@ async function inspect(scene, width, theme) {
   if (value.nativeDialogs.some((dialog) => !dialog.scoped || dialog.theme && dialog.theme !== theme)) issues.push("overlayTheme");
   const record = { scene, width, theme, ...value, issues };
   records.push(record);
-  if (issues.length || process.env.ZIGS_CAPTURE_MATRIX === "1"
-    && ((width === 1440 && theme === "dark") || (width === 390 && theme === "light"))) {
+  const capture = process.env.ZIGS_CAPTURE_MATRIX;
+  const paired = capture === "paired" && (width === 1440 || width === 390);
+  const sampler = capture === "1" && ((width === 1440 && theme === "dark") || (width === 390 && theme === "light"));
+  if (issues.length || paired || sampler) {
     await page.evaluate(() => { globalThis.__auditCapturing = true; });
     try {
       await page.screenshot({ path: resolve(output, `${scene}-${theme}-${width}.png`), fullPage: true,
@@ -288,7 +290,7 @@ try {
   const advancedConnect = {
     "advanced-connect": { n: 5, t: 3, joined: [1, 2, 3], heading: "Connect the remaining devices" },
     "unanimous-connect": { n: 3, t: 3, joined: [1, 2], heading: "Connect the remaining device" },
-    "reserve-connect": { n: 3, t: 2, joined: [1, 2], heading: "Connect your reserve device" },
+    "reserve-connect": { n: 3, t: 2, joined: [1, 2], ownership: "personal", heading: "Connect your reserve device" },
   };
   for (const mode of ["connect", ...Object.keys(advancedConnect), "join", "verify", "mismatch", "prepare", "stopped", "backup", "complete"])
     await matrix("setup-" + mode, async () => {
@@ -297,11 +299,11 @@ try {
         const { state, g, seats, secret, no, wallet } = globalThis.__glassAudit;
         const { setSecrets } = await import("/app-keystore.js");
         const record = (await import("/guided-setup-model.js")).emptyGuidedRecord();
-        if (mode === "reserve-connect") record.ownership = "personal";
         state.wallet = null; state.seats = ["connect", "join"].includes(mode) ? { 1: seats[1] } : seats;
         if (advanced) {
           g.n = advanced.n; g.t = advanced.t;
           state.seats = Object.fromEntries(advanced.joined.map(i => [i, seats[i]]));
+          if (advanced.ownership) record.ownership = advanced.ownership;
         }
         const held = { ...secret }; delete held.checkedWallet; delete held.keyPackage;
         held.confirmed = ["verify", "mismatch"].includes(mode) ? null : no;

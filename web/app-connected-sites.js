@@ -1,5 +1,6 @@
 import { state, ui, openCreate } from "./app-state.js";
 import { el, act, announce } from "./app-dom.js";
+import { icon } from "./app-icons.js";
 import { focusAfter, render } from "./app-loop.js";
 import { lockedVault, gkeys } from "./app-keystore.js";
 import { netName } from "./app-chain.js";
@@ -15,6 +16,7 @@ let connector = false, request = null, listed = null, binding = null, listedFor 
 let outcome = null;
 let listErrorFor = null;
 let generation = 0;
+let accessEntry = null;
 const ACCESS_TITLE = "site-access-title";
 const ACCESS_RETRY = "site-access-retry";
 const REVIEW_SCOPE = "site-review-payer-status";
@@ -135,6 +137,7 @@ export function installSiteConnector() {
         ...siteRequest(message.method, message.params), phase: "choose", rows: null };
       outcome = null;
       if (lockedVault) { finish(null, "Unlock Zigs and connect again."); return; }
+      if (ui.tab !== "connected-sites") accessEntry = null;
       ui.tab = "connected-sites"; error = "";
       focusAfter("site-request-title", true); render();
       void process(request);
@@ -145,7 +148,7 @@ export function installSiteConnector() {
 }
 export function clearSiteAccess() {
   generation++; request = null; listed = null; binding = null; listedFor = null; reading = false;
-  outcome = null; listErrorFor = null;
+  outcome = null; listErrorFor = null; accessEntry = null;
   if (connector) post({ type: "locked" });
 }
 async function readList(retry = false) {
@@ -168,17 +171,30 @@ export async function bindCreatedSiteWallet(gid, origin) { await sitesVault.bind
 export function siteRequestNotice() {
   // The selected wallet can change while another screen is showing.
   selectedOutcome();
-  if (!request || lockedVault || ui.tab === "connected-sites") return null;
+  if (ui.tab === "connected-sites") return null;
+  accessEntry = null;
+  if (!request || lockedVault) return null;
   request.publishFocus = null;
   return el("section", { class: "callout", "aria-label": "Pending website request" },
     el("p", {}, "A request from " + request.origin + " is waiting. Choosing a wallet does not approve it."),
-    connectedSitesSetting());
+    connectedSitesSetting("pending-website-request"));
 }
-export function connectedSitesSetting() {
+export function connectedSitesSetting(key) {
   if (!supported()) return null;
-  return el("button", { class: "btn sm", type: "button", onclick: () => {
-    ui.tab = "connected-sites"; focusAfter(request ? "site-request-title" : "connected-sites-title", true); render();
+  return el("button", { class: "btn sm", type: "button", "data-key": key, onclick: () => {
+    accessEntry = { tab: ui.tab, key };
+    ui.tab = "connected-sites";
+    focusAfter(request ? REQUEST_TITLE : "connected-sites-title", true, { fallback: "connected-sites-title" });
+    render();
   } }, "Connected sites");
+}
+function returnToSiteEntry() {
+  if (ui.tab !== "connected-sites" || !accessEntry) return;
+  const { tab, key } = accessEntry;
+  accessEntry = null;
+  ui.tab = tab;
+  focusAfter(key, true, { scroll: true, fallback: "panel-" + (tab === "chats" ? "messages" : tab) });
+  render();
 }
 async function connect(current) {
   const gid = state.gid, chosen = account();
@@ -325,13 +341,19 @@ function requestView(current) {
     current.phase === "blocked" && !uncertain ? el("p", { class: "callout bad", role: "alert" }, current.reason) : null,
     current.proposalId ? el("p", { class: "small" }, "Proposal reference: ", el("code", {}, current.proposalId)) : null,
     el("p", { class: "small muted" }, "Only wallet-prepared v1 transfers are supported. Token spending permissions, ownership changes, arbitrary messages, and unknown program instructions are refused."),
+    review && !reviewScope && !connectRequest ? el("p", { class: "small muted", id: "website-publish-consequence" },
+      "This asks the wallet’s devices to approve a public Solana payment. The recipient and amount will be public on chain if the transfer executes.") : null,
+    uncertain ? el("p", { class: "small muted", id: "website-close-consequence" },
+      "Closing sends a rejection to the website. Any proposal already created stays in the payer wallet.") : null,
     el("div", { class: "dialog-actions" },
-      el("button", { class: "btn", type: "button", disabled: current.phase === "proposing", onclick: () => finish(null,
+      el("button", { class: "btn", type: "button", disabled: current.phase === "proposing",
+        "aria-describedby": uncertain ? "website-close-consequence" : null, onclick: () => finish(null,
         current.proposalId ? "Website request dismissed. The payment proposal remains active in Zigs." : "The request was rejected.", current) },
-      current.proposalId ? "Dismiss website request" : "Reject"),
+      uncertain ? "Close website request" : current.proposalId ? "Dismiss website request" : "Reject"),
       connectRequest ? el("button", { class: "btn primary", type: "button", disabled: !chosen || reading || binding && binding !== current.origin,
         onclick: action(() => connect(current)) }, "Connect selected wallet") : review && !reviewScope
-        ? el("button", { class: "btn primary", type: "button", "data-key": REQUEST_PUBLISH, onclick: event => {
+        ? el("button", { class: "btn primary", type: "button", "data-key": REQUEST_PUBLISH,
+          "aria-describedby": "website-publish-consequence", onclick: event => {
           current.publishFocus = document.activeElement === event.currentTarget ? event.currentTarget : null;
           return action(() => propose(current))(event).finally(() => {
             if (current.phase === "review") current.publishFocus = null;
@@ -389,6 +411,8 @@ export function connectedSitesView() {
   }
   return el("section", { class: "page connected-sites", id: "panel-connected-sites",
     "data-key": "panel-connected-sites" },
+    accessEntry ? el("button", { class: "btn ghost connected-sites-back", type: "button", onclick: returnToSiteEntry },
+      icon("back"), accessEntry.tab === "settings" ? "Back to settings" : "Back to previous view") : null,
     el("h1", { tabindex: "-1", "data-key": "connected-sites-title" }, "Connected sites"),
     error ? el("p", { class: "callout bad", role: "alert" }, error) : null,
     request ? requestView(request) : null,

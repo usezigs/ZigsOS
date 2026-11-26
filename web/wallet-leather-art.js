@@ -345,3 +345,143 @@ export function renderWalletLeather(canvas, art, { layer = "full", materials = {
   ctx.restore();
   return true;
 }
+
+export const WALLET_LEATHER_TILE = Object.freeze({
+  width: 640,
+  height: 288,
+  card: Object.freeze({ x: 35, y: 25, width: 573, height: 214 }),
+});
+
+function tileGrain(ctx, texture, opacity) {
+  if (!texture) return;
+  const pattern = ctx.createPattern(texture, "repeat");
+  if (!pattern) return;
+  const grainScale = .68;
+  ctx.save();
+  ctx.globalCompositeOperation = "soft-light";
+  ctx.globalAlpha = opacity;
+  ctx.fillStyle = pattern;
+  ctx.scale(grainScale, grainScale);
+  ctx.fillRect(0, 0,
+    WALLET_LEATHER_TILE.width / grainScale, WALLET_LEATHER_TILE.height / grainScale);
+  ctx.restore();
+}
+
+function tileBack(ctx, Path, materials) {
+  const rim = box(Path, 3, 4, 634, 280, 28);
+  fill(ctx, rim, gradient(ctx, [45, 4], [69, 282], [
+    [0, "#514d47"], [.025, "#73706b"], [.049, "#282625"],
+    [.22, "#1b1a1a"], [.91, "#111112"], [1, "#08090a"],
+  ]));
+  line(ctx, rim, "#0f0e0f", 2);
+  const mouth = box(Path, 13, 13, 614, 257, 22);
+  fill(ctx, mouth, gradient(ctx, [20, 13], [51, 269], [
+    [0, "#0b0b0c"], [.11, "#222022"], [.45, "#1b1918"], [1, "#0a0a0a"],
+  ]));
+  ctx.save();
+  ctx.clip(mouth);
+  tileGrain(ctx, materials.texture, .8);
+  ctx.restore();
+  line(ctx, new Path("M17 38 Q17 15 43 15 H600 Q621 15 625 34"),
+    "rgba(234,221,205,.24)", 1.2);
+}
+
+function tileCard(ctx, Path) {
+  const { x, y, width, height } = WALLET_LEATHER_TILE.card;
+  const metal = box(Path, x, y, width, height, 15);
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,.62)";
+  ctx.shadowBlur = 10;
+  ctx.shadowOffsetY = 4;
+  fill(ctx, metal, "#1e2021");
+  ctx.restore();
+  fill(ctx, metal, gradient(ctx, [45, y], [64, y + 48], [
+    [0, "#dedbd1"], [.045, "#8a8985"], [.23, "#b6b4ac"],
+    [.52, "#6c6c6c"], [.66, "#515351"], [1, "#242628"],
+  ]));
+  ctx.save();
+  ctx.clip(metal);
+  for (let row = 3; row < 46; row += 2) {
+    ctx.fillStyle = row % 4 === 1 ? "rgba(255,249,235,.085)" : "rgba(8,8,9,.17)";
+    ctx.fillRect(x, y + row, width, .6);
+  }
+  ctx.restore();
+  line(ctx, new Path("M37 43 Q39 26 52 26 H592 Q602 26 606 37"),
+    "rgba(245,237,224,.36)", .85);
+  // Keep the brushed edge quiet behind very tall text layouts.
+  fill(ctx, metal, gradient(ctx, [x, 0], [x + width, 0], [
+    [0, "rgba(11,10,9,.76)"], [.62, "rgba(11,10,9,.67)"], [.82, "rgba(11,10,9,0)"],
+  ]));
+}
+
+function tileBands(ctx, Path, art, facing) {
+  const { dark, light } = art.palette;
+  const base = art.ivory ? light : dark;
+  const stripe = art.ivory ? dark : light;
+  fill(ctx, facing, base);
+  ctx.save();
+  // The same wallet-specific bands sweep from the bottom edge up the wide face.
+  ctx.transform(2.1, -.63, 0, 1.42, 34, 74);
+  art.pattern.widths.forEach((_, index) => {
+    const shape = band(Path, art, index);
+    fill(ctx, shape, art.accentBands.includes(index) ? art.accent : stripe);
+    if (art.pattern.fork !== index) return;
+    ctx.save();
+    ctx.clip(shape);
+    fill(ctx, band(Path, art, index, true), base);
+    ctx.restore();
+  });
+  ctx.restore();
+  // Reserve a quiet leather field for the DOM engraving, including ivory wallets.
+  fill(ctx, facing, gradient(ctx, [255, 61], [449, 178], [
+    [0, "#232120"], [.44, "#1c1b1b"], [.62, "rgba(23,22,22,.97)"],
+    [.77, "rgba(23,22,22,.58)"], [1, "rgba(23,22,22,0)"],
+  ]));
+}
+
+function tileStitching(ctx, Path) {
+  const stitchedEdge = new Path("M21 66 Q29 61 47 61 L594 48 Q619 47 620 68 V252 Q620 267 601 269 H38 Q19 269 19 250 V76");
+  line(ctx, stitchedEdge, "rgba(12,11,11,.76)", 3.5);
+  ctx.save();
+  ctx.setLineDash([2.4, 2.1]);
+  line(ctx, stitchedEdge, "rgba(221,196,162,.50)", .95);
+  ctx.restore();
+  line(ctx, new Path("M13 64 Q21 53 46 53 L596 40 Q615 40 626 46"),
+    "rgba(245,226,201,.26)", 1.4);
+}
+
+function tileFront(ctx, Path, art, materials) {
+  const facing = new Path("M11 63 Q20 51 45 52 L596 39 Q623 38 630 51 L634 249 Q634 280 603 280 H37 Q6 280 6 252 V76 Q6 67 11 63Z");
+  ctx.save();
+  ctx.clip(facing);
+  tileBands(ctx, Path, art, facing);
+  tileGrain(ctx, materials.texture, .9);
+  fill(ctx, facing, gradient(ctx, [38, 50], [49, 279], [
+    [0, "rgba(252,233,209,.15)"], [.15, "rgba(242,222,205,.055)"],
+    [.51, "rgba(0,0,0,0)"], [.94, "rgba(0,0,0,.11)"], [1, "rgba(0,0,0,.44)"],
+  ]));
+  ctx.restore();
+  line(ctx, facing, "#121113", 2.4);
+  tileStitching(ctx, Path);
+  ctx.save();
+  ctx.translate(503, 156);
+  ctx.scale(1.28, 1.18);
+  ctx.translate(-223, -174);
+  stitchedMark(ctx, Path, materials);
+  ctx.restore();
+}
+
+/** Wide Home art and the matching opening layers. The engraving stays in the DOM. */
+export function renderWalletLeatherTile(canvas, art, { layer = "full", materials = {} } = {}) {
+  const Path = canvas.ownerDocument.defaultView.Path2D;
+  const ctx = canvas.getContext("2d");
+  if (!art || !Path || !ctx || !canvas.width || !canvas.height) return false;
+  ctx.save();
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.scale(canvas.width / WALLET_LEATHER_TILE.width, canvas.height / WALLET_LEATHER_TILE.height);
+  if (layer === "full" || layer === "back") tileBack(ctx, Path, materials);
+  if (layer === "full" || layer === "card") tileCard(ctx, Path);
+  if (layer === "full" || layer === "front") tileFront(ctx, Path, art, materials);
+  ctx.restore();
+  return true;
+}

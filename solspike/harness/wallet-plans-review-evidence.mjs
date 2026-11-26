@@ -118,6 +118,8 @@ export async function walletPlansReviewEvidence({ page, context, stores, output,
     state.gid = state.g.id; ui.tab = "overview";
     (await import("/app-plan-upgrade.js")).openPlanUpgrade();
   });
+  await page.getByRole("dialog", { name: "Upgrade Example Individual wallet",
+    exact: true }).waitFor();
   for (const [theme, width] of [["dark", 1440], ["dark", 390], ["light", 320]]) {
     await size(theme, width); const ranges = await scrollPanel(page, ".wallet-plan-dialog", true);
     assert.ok(ranges.every((range) => Math.abs(range.top - range.max) < 2));
@@ -154,8 +156,10 @@ async function checkForms({ page, context, size, shot, output }) {
   await page.evaluate(async () => {
     const { state, ui } = await import("/app-state.js");
     Object.assign(state, { g: null, gid: null });
-    Object.assign(ui, { create: true, createStep: 0, walletPlanKind: "business", createDraft: {
-      name: "Example Business wallet", n: 3, t: 2, label: "Device", description: "" } });
+    Object.assign(ui, { create: true, createStep: 0, walletPlanKind: "business", intentEntry: null,
+      peopleChosen: false, planTypeChosen: false, createDraft: {
+        ownership: "shared", name: "Example Business wallet", n: 3, t: 2, label: "Device",
+          description: "" } });
     (await import("/app-loop.js")).draw();
   });
   for (const theme of ["light", "dark"]) for (const width of [1440, 390, 320]) {
@@ -165,17 +169,20 @@ async function checkForms({ page, context, size, shot, output }) {
       exact: true }).isEnabled(), true);
     await shot(`setup-bottom-${theme}-${width}`, { viewport: true });
   }
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await page.getByRole("button", { name: "Continue to approval rule", exact: true }).press("Enter");
-  await page.getByRole("button", { name: "Back", exact: true }).focus();
-  await page.getByRole("button", { name: "Back", exact: true }).press("Enter");
-  await page.getByRole("button", { name: "Wallet type", exact: true }).click();
-  assert.equal(await page.getByRole("radio", { name: /Business wallet/ }).isChecked(), true);
-  for (const name of ["Continue", "Continue to approval rule", "Use this arrangement"]) {
-    await page.getByRole("button", { name, exact: true }).press("Enter");
-  }
-  await page.locator("#g-name").fill("Example Business wallet");
-  await page.getByRole("button", { name: "Continue", exact: true }).press("Enter");
+  const setup = name => page.getByRole("dialog", { name, exact: true });
+  const plan = setup("Choose your wallet plan");
+  const people = setup("Who will share control?");
+  await plan.getByRole("button", { name: "Continue", exact: true }).press("Enter");
+  await people.getByRole("button", { name: "Back", exact: true }).press("Enter");
+  assert.equal(await plan.getByRole("radio", { name: /Business wallet/ }).isChecked(), true);
+  await plan.getByRole("button", { name: "Continue", exact: true }).press("Enter");
+  await people.getByRole("button", { name: "Choose approval rule", exact: true }).press("Enter");
+  await page.getByRole("heading", { name: "How many people must approve?", exact: true }).waitFor();
+  await page.locator('[data-key="rule-3-2"]').press("Space");
+  await page.getByRole("button", { name: "Use this arrangement", exact: true }).press("Enter");
+  await page.getByRole("heading", { name: "Get your devices ready", exact: true }).waitFor();
+  await page.locator("#my-name").fill("Example device");
+  await page.getByRole("button", { name: "Continue to review", exact: true }).press("Enter");
   await page.waitForFunction(() => document.activeElement?.id === "create-step-3");
   const review = page.locator(".intent-review");
   await review.getByText("Included in your plan", { exact: true }).waitFor();

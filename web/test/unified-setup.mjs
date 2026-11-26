@@ -33,7 +33,7 @@ const { loadingCount, olderCount, pendingCount, pendingRows } = await import("..
 const { SHOWN } = await import("../sol/payview.js");
 const { chatsWorkspace, createDialog, endCreate, lobby, marginText, renderSide }
   = await import("../app-shell.js");
-const { endSend, receiveDialog } = await import("../app-send.js");
+const { closeReceive, endSend, receiveDialog } = await import("../app-send.js");
 const { offReason } = await import("../util.js");
 const { quickCode } = await import("../setup-model.js");
 const { intentHex } = await import("../sol/intent.js");
@@ -53,10 +53,10 @@ class Rec extends Node {
   constructor(tag) {
     super();
     Object.assign(this, { tag, kids: [], style: {}, attrs: {}, on: {}, dataset: {} });
-    this.classList = { add: (...names) => {
-      this.className = [...new Set([...(this.className || "").split(" "), ...names])]
-        .filter(Boolean).join(" ");
-    } };
+    this.classList.toggle = (name, force = !this.classList.contains(name)) => {
+      this.classList[force ? "add" : "remove"](name);
+      return force;
+    };
   }
   setAttribute(k, v) {
     this.attrs[k] = v;
@@ -88,12 +88,15 @@ class Rec extends Node {
   }
 }
 const textOf = (node) => node.text ?? node.kids.map(textOf).join("");
-function pageTree() {
+function pageTree(render = () => t.groupView()) {
   const real = globalThis.document;
-  globalThis.document = { createElement: (tag) => new Rec(tag), createElementNS: () => new Rec(),
-    createTextNode: (text) => ({ text }), documentElement: { dataset: {} } };
+  const defaultView = { navigator: globalThis.navigator, matchMedia, AbortController,
+    addEventListener() {} };
+  const record = (tag) => Object.assign(new Rec(tag), { ownerDocument: globalThis.document });
+  globalThis.document = { createElement: record, createElementNS: (_, tag) => record(tag),
+    createTextNode: (text) => ({ text }), documentElement: { dataset: {} }, defaultView };
   try {
-    return t.groupView();
+    return render();
   } finally {
     globalThis.document = real;
   }
@@ -225,7 +228,8 @@ function overviewWiring(ctl) {
     assert.match(pageText(), /1\.25\s*SOL.*at the last sync\./, "the SOL row shows the balance");
     assert.doesNotMatch(pageText(), /Devices & recovery|Signers in /,
       "device management is not duplicated on Overview");
-    assert.match(pageText(), /2 payments need your approval/, "the approval shortcut shows its count");
+    assert.match(pageText(), /2 payments need your approval/,
+      "the approval shortcut shows its count");
     byText(pageTree(), "Review approvals").on.click();
     assert.equal(t.ui.tab, "approvals", "Review opens the dedicated Approvals inbox");
     assert.deepEqual(t.wantFocus, { key: "panel-approvals", force: true },
@@ -270,11 +274,13 @@ function inboxWiring() {
     t.setChain({ ...chain, syncing: true });
     assert.match(pageText(), /Syncing Zcash\. .*Needs your approval/,
       "active syncing is distinct from waiting");
-    t.setChain({ ...chain, cw: {}, bal: { spendable: 0, pending: 0 }, error: "Synthetic sync error" });
+    t.setChain({ ...chain, cw: {}, bal: { spendable: 0, pending: 0 },
+      error: "Synthetic sync error" });
     const refreshFailed = pageTree();
     assert.match(textOf(refreshFailed), /Zcash sync failed\. .*Needs your approval/,
       "a failed refresh stays visible alongside the retained proposals");
-    const retained = findNode(refreshFailed, (n) => n.attrs?.["aria-label"] === "Needs your approval");
+    const retained = findNode(refreshFailed,
+      (n) => n.attrs?.["aria-label"] === "Needs your approval");
     assert.equal(textOf(findNode(retained, (n) => n.className === "approval-section-count")), "2",
       "the warning does not change the known review count");
     Object.assign(t.state, { sessions: [], sessionsFailed: true });
@@ -403,9 +409,9 @@ function headingBlocks() {
 }
 function destinationHeading(panel, id, label) {
   if (id === "send") {
-    assert.equal(textOf(panel.kids[0]),
-      "SendChoose an asset, enter the payment, and check the recipient.",
-      "Send starts with its unified payment heading and guidance");
+    assert.ok(byText(panel.kids[0], "Send"), "Send starts with its payment heading");
+    assert.ok(byText(panel.kids[0], "Try a practice payment"),
+      "the optional practice payment is available alongside Send");
   } else if (id === "settings") {
     assert.equal(panel.kids[0].className, "preferences-heading");
     assert.equal(textOf(panel.kids[0]), "SettingsManage your wallet and preferences.");
@@ -513,7 +519,7 @@ async function settingsSection() {
       return { page: pageText(), cards: heads };
     });
     for (const part of ["General", "Privacy & Network", "Current wallet",
-      "Security & Device", "Messaging account", "Advanced", "Help & Support"]) {
+      "Security & Device", "Advanced", "Help & Support"]) {
       assert.ok(cards.includes(part), "Settings has the card " + part);
     }
     assert.ok(!page.includes("This app on this device"), "the card is the browser, not a device");
@@ -729,7 +735,7 @@ async function receiveTexts() {
     assert.ok(byText(box, "Zcash Testnet"), "the badge names the network of the wallet");
     assert.match(textOf(box), /Zcash shielded address/);
     assert.match(textOf(box), /Confidential SOL address/);
-    assert.match(textOf(box), /Use the matching network/);
+    assert.match(textOf(box), /Confidential SOL addressSolana Devnet/);
     const destinations = findAll(box, n => n.attrs?.["data-receive-address"]);
     assert.equal(destinations.length, 2, "both verified shielded destinations are shown");
     assert.equal(textOf(destinations.find(n => n.attrs["data-receive-address"] === "zec")),
@@ -779,8 +785,8 @@ async function receiveTexts() {
     const main = receiveDialog();
     assert.ok(byText(main, "Zcash Mainnet"), "a mainnet wallet reads Mainnet");
     assert.doesNotMatch(textOf(main), /testnet|faucet/i, "and claims no testnet");
-    assert.match(textOf(main), /Use the matching network/);
-    assert.match(textOf(main), /confidential SOL address requires a compatible wallet/);
+    assert.match(textOf(main), /Zcash shielded addressZcash Mainnet/);
+    assert.match(textOf(main), /compatible wallet|Use a wallet that supports shielded SOL/);
     // At the cap of a mainnet wallet the dialog shows the cap note and no address.
     t.setChain({ gid: t.state.gid, cw: {}, bal: { spendable: 60000000, pending: 0,
       height: 4500100 }, sent: new Set(), received: [] });
@@ -1001,7 +1007,8 @@ function activityList(ctl) {
     assert.match(all, /Move legacy funds.*Failed on chain/, "a transaction that failed on chain");
     assert.match(all, /Received SOLSolana Devnet · slot\u00a04\D?500\D?123Added by .*\+0\.02SOL/,
       "a received Solana row says what arrived and on which chain");
-    assert.match(all, /Office rentZcash Testnet · Proposed by /, "a Zcash row names its chain");
+    assert.match(all, /Office rentTo .*?Zcash Testnet · Proposed by /,
+      "a Zcash row names its chain");
     assert.doesNotMatch(all, /SOL that other people send to the wallet does not show here/);
     assert.equal(select().kids.length, 3, "the select offers All, Zcash and Solana");
     assert.equal(picked(), "All activity");
@@ -1035,17 +1042,17 @@ function activityList(ctl) {
 // The full history lives in Activity; Overview previews the latest activity beside approvals.
 function activityOverview(ctl, at, solRows) {
   t.ui.tab = "overview";
-  assert.doesNotMatch(pageText(), /Public SOL withdrawal/,
-    "Overview excludes the public withdrawal from its transaction preview");
   const latest = () => findNode(pageTree(), n => n.attrs?.["aria-label"] === "Latest transaction");
-  assert.match(textOf(latest()), /Office rent/, "Overview still previews Zcash transactions");
+  assert.match(textOf(latest()), /Public SOL withdrawal/,
+    "Overview previews the most recent Solana transaction");
   const privatePayment = proposal("private", {
     createdAt: at(35), status: "sent", outcome: "confirmed",
     intent: intentHex("approve", { expiry: 9999999999n, inputs: 1, outputs: 1,
       payee: "ab".repeat(99), amount: 3_000_000n }),
   });
   ctl.sessions = [privatePayment, ...solRows];
-  assert.match(textOf(latest()), /Private SOL payment/, "Overview previews a confidential SOL payment");
+  assert.match(textOf(latest()), /Private SOL payment/,
+    "Overview previews a confidential SOL payment");
   assert.equal(byText(latest(), "Private SOL payment").tag, "strong", "the preview is read-only");
   ctl.sessions = solRows;
   t.ui.tab = "activity";
@@ -1057,7 +1064,7 @@ function activityOverview(ctl, at, solRows) {
     "the removed Solana notice does not return in Activity");
   const { chain } = t, { sessions } = t.state, { sessions: solSessions, added } = ctl;
   t.setChain({ ...chain, error: "The server did not answer." });
-  assert.match(pageText(), /Office rent.*The sync failed\. This list can be incomplete/,
+  assert.match(pageText(), /The sync failed(?:\. )?This list can be incomplete.*Office rent/,
     "Activity still discloses incomplete Zcash history");
   t.setChain(null); t.state.sessions = []; ctl.sessions = []; ctl.added = null;
   const none = pageText();
@@ -1126,7 +1133,7 @@ function activityStates(ctl, kept) {
   assert.equal(select(), null, "no select without a Solana part");
   assert.ok(sorted(order(main, [TITLES[1], TITLES[3]])),
     "a mainnet wallet shows its Zcash rows, whatever the choice");
-  assert.match(main, /Office rentZcash Mainnet · Proposed by /, "and name their network");
+  assert.match(main, /Office rentTo .*?Zcash Mainnet · Proposed by /, "and name their network");
   assert.doesNotMatch(main, /Public SOL withdrawal|does not show here/);
   state.sessions = [];
   t.setChain({ ...t.chain, received: [] });
@@ -1199,10 +1206,10 @@ function activityHistory(ctl, state, draw) {
   assert.doesNotMatch(solana, /Reading the chain|The sync failed/, "the Solana choice");
   state.sessions = [{ id: "zb", pczt: "PA", status: "collecting", amount: 5000000,
     createdAt: Date.now(), payees: [{ to: "utest1x", amount: 5000000 }], note: "Late rent" }];
-  assert.match(draw("all"), /Late rent.*The sync failed\. This list can be incomplete/,
+  assert.match(draw("all"), /The sync failed\. This list can be incomplete.*Late rent/,
     "rows next to a failed sync: the list can lack received payments");
   t.setChain(null);
-  assert.match(draw("all"), /Late rent.*Not synced yet\. Sync starts after this device checks/,
+  assert.match(draw("all"), /Not synced yet\. Sync starts after this device checks.*Late rent/,
     "rows before the sync starts: the note says when it starts");
   state.sessions = [];
   const none = draw("all");
@@ -1219,7 +1226,8 @@ function activityHistory(ctl, state, draw) {
   ctl.loaded = { ...loaded, solsessions: false };
   for (const pick of ["sol", "all"]) {
     const unread = draw(pick);
-    assert.match(unread, /Reading Solana activity.*Solana proposals appear after their records have been checked/,
+    assert.match(unread,
+      /Reading Solana activity.*Solana proposals appear after their records have been checked/,
       "an unread Solana list says that it reads: " + pick);
     assert.doesNotMatch(unread, /Your activity starts here/,
       "an unread Solana list does not say that nothing is there: " + pick);
@@ -1325,7 +1333,8 @@ function sideMenu() {
   }
   const tab = t.ui.tab;
   t.ui.tab = "recovery";
-  assert.match(pageText(), /Zcash key share(?:Save recorded · file unchecked|No save or check recorded)/,
+  assert.match(pageText(),
+    /Zcash key share(?:Save recorded · file unchecked|No save or check recorded)/,
     "the Recovery section shows the file state of each device of this browser");
   assert.match(pageText(), /Backups and file checks are optional/);
   assert.match(pageText(),
@@ -1343,7 +1352,8 @@ function sideMenu() {
   t.ui.tab = tab;
   assert.ok(!labelled(pageTree(), "Switch wallet"), "one wallet: its name, no switcher");
   t.state.groups = [t.state.g, { id: "other", name: "Other" }];
-  assert.ok(!labelled(pageTree(), "Switch wallet"), "two wallets: switching stays in the sidebar");
+  assert.ok(labelled(pageTree(), "Switch wallet"),
+    "two wallets: the header offers a wallet switcher");
   assert.ok(byText(pageTree(), "Return home"), "the header retains a direct home action");
 }
 async function approvalCount(ctl) {
@@ -1485,7 +1495,7 @@ assert.equal(solPlanned(null), false);
     answer(new Response("Service unavailable", { status: 503 }));
     await waitFor("the resumed service refusal", () => ui.solServed === false);
     assert.ok(pageText().includes(waiting), "a refusal shows saved Zcash and waiting Solana");
-    // The Zcash part is checked and Solana waits: Overview, with Send and Receive, is reachable.
+    // The Zcash part is checked and Solana waits. The wallet opens on its first deposit.
     const dataKey = (key) => findNode(pageTree(), (n) => n.attrs?.["data-key"] === key);
     assert.ok(dataKey("guided-zcash-only"), "Prepare offers Continue with Zcash");
     assert.equal(byText(pageTree(), "Open Overview"), null, "and the guide itself stays shut");
@@ -1494,18 +1504,24 @@ assert.equal(solPlanned(null), false);
     assert.equal(t.sec(resumed, 1).solAuto, undefined, "ending it starts no Solana step");
     assert.equal(byText(pageTree(), "Finish later"), null,
       "Continue with Zcash opens no funding demo");
-    assert.ok(dataKey("overview-send"), "Overview shows a direct Send action");
-    assert.ok(dataKey("overview-receive"), "Overview shows a direct Receive action");
+    assert.equal(dataKey("overview-send"), null, "First deposit keeps Receive as the main action");
+    assert.ok(dataKey("overview-receive"), "Overview offers the direct Receive action");
     assert.equal(findAll(pageTree(), (n) => n.className === "overview-action-picker").length, 0);
-    await dataKey("overview-send").on.click({ preventDefault() {} });
+    const send = findNode(sideTree(), (n) => n.attrs?.["data-key"] === "tab-send");
+    assert.ok(send, "Send stays available in navigation");
+    await send.on.click({ preventDefault() {} });
     assert.equal(ui.tab, "send", "Send opens the unified page");
-    assert.match(pageText(), /Wait for the first sync to finish/,
-      "Zcash sending retains the first-sync requirement inside its composer");
+    assert.match(pageText(),
+      /Wait for the first sync to finish|Zcash sync failed\. Check your connection\./,
+      "The composer explains why it cannot use this wallet’s unsynced Zcash balance");
+    const review = byText(pageTree(), "Review payment");
+    assert.ok(Object.hasOwn(review.attrs, "disabled"),
+      "an unsynced wallet cannot review a payment");
     endSend(); ui.tab = "overview";
     ui.receive = false;
     await dataKey("overview-receive").on.click({ preventDefault() {} });
     assert.equal(ui.receive, true, "Receive for Zcash opens");
-    ui.receive = false;
+    closeReceive();
     assert.match(pageText(), /Private SOLSolana Devnet/, "Overview shows the private asset row");
     assert.equal(t.solLoading, null, "the probe does not load or start the Solana controller");
     assert.equal(t.sec(resumed, 1).solAuto, undefined, "tutorial intent is not local consent");
@@ -1640,6 +1656,7 @@ assert.match(pageText(), /Private setup invitation2 devices to join/, "two open 
     value: { clipboard: { writeText: async () => { throw new Error("denied"); } } } });
   try {
     const button = copyBtn(inviteLink(gid), "Copy link");
+    button.isConnected = true;
     button.closest = (q) => (q === "section" ? section : null);
     await button.on.click({ currentTarget: button });
     assert.deepEqual(opened, ["open"], "a failed copy opens the link to select");
@@ -1691,7 +1708,8 @@ assert.match(SOL_DISCLOSURE, /Every device sees the whole Solana history/);
     assert.match(join, /Join as device 2/);
     assert.ok(join.includes(SOL_DISCLOSURE), "the join card says what Solana makes public");
     assert.match(join,
-      /Use a regular browser\. Chat-app browsers and private windows may delete your signing share\./,
+      new RegExp(String.raw`Use a regular browser\. Chat-app browsers and private windows ` +
+        String.raw`may delete your signing share\.`),
       "where to open the link");
   } finally {
     t.secrets[gid + ":1"] = kept;
@@ -1737,7 +1755,7 @@ assert.match(t.banner.text, NOT_SERVED, "the banner says why");
 // to wait for a Solana part that did not load.
 assert.doesNotMatch(pageText(), BOTH_OPEN, "no wait for a Solana part that did not load");
 assert.match(pageText(),
-  /Solana setup is waiting for service availability\. Your Zcash progress is saved\./);
+  /Solana setup is waiting for service availability\. You can keep connecting your devices\./);
 assert.doesNotMatch(pageText(), /Solana did not load: Solana is not/);
 const { solRetry, whyNotLoaded, loadFail } = await import("../app-sol.js");
 solRetry();
@@ -1947,8 +1965,8 @@ async function walkSteps(fields, times, fresh = true) {
   const { busy } = await import("../app-state.js");
   const buttons = [
     ["Create wallet", "why-create", () => lobby()],
-    ["Create wallet", "why-create-submit", () => atStep(3, () => createDialog())],
-    ["Open wallet", "why-join-wallet", () => { ui.joinOpen = true; return lobby(); }],
+    ["Start wallet setup", "why-create-submit", () => atStep(3, () => createDialog())],
+    ["Review invitation", "why-join-wallet", () => { ui.joinOpen = true; return lobby(); }],
     ["New chat", "why-new-chat", () => chatsWorkspace()],
     ["Join chat", "why-chat-join-cc", () => chatsWorkspace()],
   ];
@@ -2099,8 +2117,10 @@ async function walkSteps(fields, times, fresh = true) {
   delete t.secrets[gidW + ":1"];
   const other = pageText();
   t.secrets[gidW + ":1"] = seat1;
-  assert.doesNotMatch(other, /Finish Solana setup|Open Solana/,
-    "Overview offers no legacy setup shortcut to device 2");
+  assert.match(other, /Finish Solana setup.*Device 1 starts it after the Zcash address check\./s,
+    "Overview tells the other devices who can start Solana setup");
+  assert.equal(data.has(`groups/${gidW}/solstart/1`), false,
+    "The progress note cannot start Solana setup on another device");
   await t.putSec(gidW, 1, { checkedWallet: wallet, rejectedWallet: null });
   t.refilter();
   const done = (i) => data.has(`groups/${gidW}/soldone/${i}`);
@@ -2121,7 +2141,7 @@ async function walkSteps(fields, times, fresh = true) {
   rig.hook.before = (_p, v) => v;
 }
 
-// ── Solana setup status stays on its own page after Zcash formation ──
+// ── Overview shows progress while the Solana page owns its setup actions ──
 {
   const gidH = await rig.wallet({ name: "Hinted" });
   data.set(groupPath(gidH), { ...data.get(groupPath(gidH)), solana: true });
@@ -2129,7 +2149,9 @@ async function walkSteps(fields, times, fresh = true) {
   await waitFor("the hint", () => t.state.g.solana === true);
   await t.solLoad();
   // Seat 1 has no choice in its own secret (a hint that someone else wrote): it starts by hand.
-  assert.doesNotMatch(pageText(), /Finish Solana setup|Open Solana/);
+  assert.match(pageText(),
+    /Finish Solana setup.*Tap Add Solana in the Solana section to start it\./s,
+    "Overview points to the existing manual start");
   ui.tab = "solana";
   assert.ok(byText(pageTree(), "Add Solana"), "device 1 can start from the separate Solana page");
   ui.tab = "overview";
@@ -2166,7 +2188,9 @@ async function walkSteps(fields, times, fresh = true) {
   await t.putSec(gidH, 1, { sol: { ...kept, aborted } });
   const NEXT = /The Zcash part of this wallet still works\. To use Solana, create a new wallet\./;
   assert.match(pageText(), /ZEC balance.*Shielded ZEC/s);
-  assert.doesNotMatch(pageText(), /Open Solana|Create a new wallet/);
+  assert.match(pageText(), /Solana setup stopped/);
+  assert.doesNotMatch(pageText(), /Finish Solana setup|Add Solana/,
+    "a stopped part offers no restart");
   assert.ok(walletReady(), "the Zcash part is still ready");
   assert.ok(solOn(), "this wallet has a Solana part");
   assert.match(dialogText(t.state.g),
@@ -2218,7 +2242,9 @@ async function walkSteps(fields, times, fresh = true) {
   data.set(`groups/${gidX}/solabort/2`, stop);
   rig.notify();
   await waitFor("the stop", () => solSetup()?.status === "stopped");
-  assert.doesNotMatch(pageText(), /Open Solana|Finish Solana setup/);
+  assert.match(pageText(), /Solana setup stopped/);
+  assert.doesNotMatch(pageText(), /Finish Solana setup|Add Solana/,
+    "a stopped part offers no restart");
   assert.ok(walletReady(), "the Zcash part is still ready");
   ui.tab = "solana";
   assert.match(pageText(), /Solana.*stopped/i, "the separate Solana page shows the stop");
@@ -2259,7 +2285,9 @@ async function walkSteps(fields, times, fresh = true) {
   await waitFor("Security backup controls", () => solButtons().length === 3);
   assert.match(pageText(), /Zcash \+ Solana · same approval rule/,
     "a ready Devnet part gives Security the rule of both chains");
-  assert.match(pageText(), /New device files include Zcash and Solana together.*For older separate files, restore Zcash first, then Solana/);
+  assert.match(pageText(),
+    new RegExp("New device files include Zcash and Solana together.*" +
+      "For older separate files, restore Zcash first, then Solana"));
   assert.match(pageText(), /Keep the devices that still work/, "the Security text says device");
   assert.doesNotMatch(pageText(), /Keep the signers|restore signers/);
   assert.match(pageText(), /Device · 1/, "a device with no name reads Device");
@@ -2310,7 +2338,7 @@ async function walkSteps(fields, times, fresh = true) {
       sol: true, solExpected: true, solPrivate: true },
     "each Next keeps the values of its step");
   let held = 0;
-  const click = (detail) => byText(dialogTree(), "Create wallet").on.click({ detail,
+  const click = (detail) => byText(dialogTree(), "Start wallet setup").on.click({ detail,
     preventDefault: () => held++ });
   click(1);
   assert.equal(held, 1, "a tap soon after the step change does not submit");
@@ -2466,14 +2494,18 @@ async function walkSteps(fields, times, fresh = true) {
   assert.match(shown(2),
     /Set up this device.*This device's label.*Wallet name.*Zcash Mainnet.*BackContinue$/s);
   ui.createDraft = { n: 4, t: 3, name: "Team", label: "Example phone", sol: true };
-  assert.match(shown(3), /Review your wallet.*Wallet nameTeam.*This device’s labelExample phone/s);
-  assert.doesNotMatch(shown(3), /1 device can be lost or offline/, "the review does not repeat the rule explanation");
-  assert.match(shown(3), /Payment approvals3 of 4 devices.*NetworksZcash MainnetPrivate Solana Mainnet/s);
+  assert.match(shown(3), new RegExp("Review your wallet.*Wallet nameTeam.*" +
+    "This device’s labelExample phone", "s"));
+  assert.doesNotMatch(shown(3), /1 device can be lost or offline/,
+    "the review does not repeat the rule explanation");
+  assert.match(shown(3),
+    /Payment approvals3 of 4 devices.*NetworksZcash MainnetPrivate Solana Mainnet/s);
   ui.createDraft = { n: 3, t: 3, name: "", label: "", sol: false };
   assert.match(shown(3), /Wallet nameTreasury.*This device’s labelDevice 1/s);
   assert.match(shown(3), /Losing one device stops payments until you restore access/,
     "the warning of a rule without margin remains visible in review");
-  assert.match(shown(3), /Payment approvals3 of 3 devices.*NetworksZcash MainnetPrivate Solana Mainnet/s);
+  assert.match(shown(3),
+    /Payment approvals3 of 3 devices.*NetworksZcash MainnetPrivate Solana Mainnet/s);
   ui.createDraft = null;
   const titles = ["Protect this browser", "Set the approval threshold", "Set up this device",
     "Review your wallet"];
@@ -2594,7 +2626,8 @@ assert.match(marginText(3, 3), /Each payment needs every device/);
     "the reset: the 2 of 3 line");
   assert.equal(ack.hidden, true, "and hides the box");
   assert.equal(fields.focused, true, "the focus goes to the heading of the step");
-  withFields({ ...fields, "g-t": { value: "2.5" } }, () => dialog.on.input({ target: { id: "g-t" } }));
+  withFields({ ...fields, "g-t": { value: "2.5" } },
+    () => dialog.on.input({ target: { id: "g-t" } }));
   assert.match(byId(dialog, "rule-text").textContent, /^Choose 1 to 7 devices/,
     "2.5 devices is no rule");
 }
@@ -2626,7 +2659,7 @@ assert.match(marginText(3, 3), /Each payment needs every device/);
     ui.tab = tab;
   }
   const tree = dialogTree(), field = byId(tree, "my-name");
-  assert.equal(field.attrs.placeholder, "For example: Ana's phone", "a short hint");
+  assert.equal(field.attrs.placeholder, "For example: Work laptop", "a short hint");
   assert.match(textOf(findNode(tree, (n) => (n.kids ?? []).includes(field))),
     /^This device's label/, "the label of the field");
 }
@@ -2749,9 +2782,10 @@ await plainSetupBrowser();
     return t.canCreateWallet();
   };
   try {
-    assert.match(seen(), new RegExp("Check that your devices match.*" + no + ".*The first "
-      + "digits, \\d{5} \\d{3}, help you find the number\\. They are not enough: compare all 30 "
-      + "digits\\.", "s"), "the full number, and the quick code as an aid");
+    assert.match(seen(),
+      /Check that your devices match.*Compare all 30 digits on every participating device/s,
+      "the instruction requires checking the full number on every device");
+    assert.match(seen(), new RegExp(no), "the page displays the whole safety number");
     assert.equal(button("Codes match").attrs.disabled, "", "no tick: It matches is off");
     assert.equal(button("Codes match").attrs["aria-describedby"], "why-match-full");
     assert.equal(textOf(byId(view(), "why-match-full")),
@@ -2893,16 +2927,7 @@ assert.equal(quickCode(null), null);
 // storage. A good link keeps its wallet secret: that is the join. The pasted text stays out of
 // the storage.
 {
-  const lobbyTree = (view = lobby) => {
-    const real = globalThis.document;
-    globalThis.document = { createElement: (tag) => new Rec(tag), createElementNS: () => new Rec(),
-      createTextNode: (text) => ({ text }), documentElement: { dataset: {} } };
-    try {
-      return view();
-    } finally {
-      globalThis.document = real;
-    }
-  };
+  const lobbyTree = (view = lobby) => pageTree(view);
   const formOf = (tree) => findNode(tree, (n) => !!n.on?.submit && !!byId(n, "join-link"));
   const { PASTE_BAD, PASTE_CONTACT, PASTE_EMPTY, PASTE_GLUED, PASTE_MANY, PASTE_OTHER,
     PASTE_PATH } = await import("../chat.js");
@@ -2942,7 +2967,7 @@ assert.equal(quickCode(null), null);
     // The welcome card offers three choices. The form waits until the person picks to join.
     ui.joinOpen = false;
     const closed = lobbyTree(), choice = byText(closed, "Join a wallet");
-    for (const label of ["Create wallet", "Join a wallet", "Recover access"]) {
+    for (const label of ["Create wallet", "Join a wallet", "Restore from a file"]) {
       assert.ok(byText(closed, label), "the welcome card offers " + label);
     }
     assert.equal(byId(closed, "join-link"), null, "the form waits for the choice");
@@ -2977,7 +3002,8 @@ assert.equal(quickCode(null), null);
     assert.equal(field.attrs.autocomplete, "off", "the join field is not remembered");
     assert.equal(field.attrs["aria-invalid"], undefined, "the field starts valid");
     assert.equal(field.attrs["aria-describedby"], "join-help", "the field starts with its hint");
-    assert.match(textOf(byId(first, "join-help")), /private invitation to review the wallet and its approval rule/);
+    assert.match(textOf(byId(first, "join-help")),
+      /private invitation to review the wallet and its approval rule/);
     assert.equal(byId(first, "join-error"), null, "no error before a paste");
 
     // An empty or bad paste shows its error next to the field, and opens nothing.
@@ -3096,7 +3122,8 @@ assert.equal(quickCode(null), null);
     assert.equal(headings.length, 1,
       "the empty lobby has one primary heading rather than competing Wallets and welcome titles");
     assert.match(textOf(headings[0]), /Your money\.Your rules\./);
-    assert.match(textOf(card), /private SOL and shielded Zcash.*Choose who can approve payments/);
+    assert.match(textOf(card),
+      /Approve payments with your own devices.*shielded Zcash and private SOL where supported/);
     assert.doesNotMatch(textOf(card), /Beta ·|Not audited|New wallets use test networks only/i,
       "the welcome card omits the recurring release badge and footer warning");
     assert.equal(findNode(card, (n) => n.className === "welcome-facts"), null,
@@ -3138,7 +3165,7 @@ assert.equal(quickCode(null), null);
       "the full guide stays out of the landing page until opened");
     const intro = findNode(card, (n) => n.className === "welcome-intro");
     assert.match(textOf(intro),
-      /Create walletJoin a wallet.*Recover access/s,
+      /Create wallet.*Join a wallet.*Restore from a file/s,
       "all existing entry actions precede the decorative brand object");
     assert.doesNotMatch(textOf(intro), /New wallets use test networks only|Zigs is not audited/,
       "entry actions remain free of repeated environment boilerplate");
@@ -3159,15 +3186,16 @@ assert.equal(quickCode(null), null);
     const savedWallets = byId(list, "welcome-wallets");
     assert.equal(savedWallets.tag, "section", "saved wallets are directly discoverable");
     assert.equal(savedWallets.attrs["aria-label"], "Saved wallets");
-    assert.equal(textOf(savedWallets.kids[0]), "Your wallets1 wallet in this browser");
-    assert.match(textOf(findNode(list, (n) => n.tag === "h1")), /Shared wallets.*Your rules/);
+    assert.equal(textOf(findNode(list, (n) => n.className?.includes("welcome-summary"))),
+      "1 wallet saved in this browser");
+    assert.equal(textOf(findNode(list, (n) => n.tag === "h1")), "Your wallets");
     assert.match(textOf(savedWallets), /W.*Zcash Testnet.*Any 2 of 3 devices.*Open wallet/s,
       "one wallet exposes its actual name, network, rule and existing opening action");
     assert.ok(findNode(list, (n) => n.className === "welcome-brand"),
       "returning users retain the supplied zebra in the main hero");
     assert.equal(findAll(savedWallets, (n) =>
       n.attrs?.["data-key"] === "wallet-row-" + gid).length, 1,
-    "the dropdown reuses the actual saved-wallet row exactly once");
+    "the launcher shows the actual saved-wallet row exactly once");
     const createAnother = byText(list, "Create another");
     assert.ok(createAnother, "secondary creation stays available with saved wallets");
     const entryButtons = findAll(list, (n) => n.tag === "button");

@@ -3,7 +3,7 @@
 const PREFIX = "zf-swap-recovery:";
 const required = ["amountIn", "amountOut", "minAmountOut", "depositAddress", "recipient",
   "refundTo", "deadline"];
-const optional = ["correlationId", "signature"];
+const optional = ["correlationId", "signature", "to"];
 const STATUSES = new Set(["KNOWN_DEPOSIT_TX", "PENDING_DEPOSIT", "INCOMPLETE_DEPOSIT",
   "PROCESSING", "SUCCESS", "REFUNDED", "FAILED", "unknown", "other"]);
 const string = (v, max = 2048) => typeof v === "string" && v.length > 0 && v.length <= max;
@@ -25,7 +25,8 @@ function progressOf(live) {
 
 export function swapRecoveryRecord(live) {
   if (!live?.swap) return null;
-  const record = { version: 1, from: live.from, group: live.group === true,
+  const record = { version: live.swap.to === "usdc" ? 2 : 1, from: live.from, group: live.group ===
+    true,
     wallet: live.wallet || "Wallet", swap: Object.fromEntries([...required, ...optional]
       .filter((k) => live.swap[k] !== undefined).map((k) => [k, live.swap[k]])),
     ...proposalFields(live) };
@@ -39,18 +40,28 @@ const knownKeys = (v, fields) => Object.keys(v).every((k) => fields.includes(k))
 const optionalText = (v) => v === undefined || typeof v === "string" && v.length <= 4096;
 const proposalId = (v) => v === undefined || typeof v === "string" && /^[\w-]{1,128}$/.test(v);
 
+function validRouteVersion(record) {
+  return record.swap?.to === undefined ? record.version === 1
+    : record.version === 2 && record.swap.to === "usdc" && record.group;
+}
 function validRoute(record) {
   const allowed = ["version", "from", "group", "wallet", "swap", "proposalId",
     "proposalPending", "progress"];
-  return object(record) && record.version === 1 && knownKeys(record, allowed)
+  return object(record) && knownKeys(record, allowed)
     && ["sol", "zec"].includes(record.from)
     && typeof record.group === "boolean" && (!record.group || record.from === "sol")
-    && string(record.wallet, 160);
+    && validRouteVersion(record) && string(record.wallet, 160);
+}
+function distinctUsdcAddresses(swap) {
+  return swap.to !== "usdc" || new Set([swap.recipient, swap.refundTo, swap.depositAddress])
+    .size ===
+    3;
 }
 function validSwap(swap) {
   return object(swap) && knownKeys(swap, [...required, ...optional])
     && required.every((k) => string(swap[k]))
     && ["amountIn", "amountOut", "minAmountOut"].every((k) => integer(swap[k]))
+    && distinctUsdcAddresses(swap)
     && BigInt(swap.minAmountOut) <= BigInt(swap.amountOut)
     && Number.isFinite(Date.parse(swap.deadline))
     && optional.every((k) => optionalText(swap[k]));
@@ -81,8 +92,8 @@ export function swapRecoveryText(live) {
 function routeLines(r) {
   const w = r.swap;
   return [
-    "Wallet: " + r.wallet, "Route: " + r.from.toUpperCase() + " to " + (r.from === "sol" ?
-      "ZEC" : "SOL"),
+    "Wallet: " + r.wallet, "Route: " + r.from.toUpperCase() + " to "
+      + (w.to === "usdc" ? "USDC" : r.from === "sol" ? "ZEC" : "SOL"),
     "Quote ID: " + (w.correlationId || "not supplied"), "Deposit deadline (UTC): " + w.deadline,
     "Amount in (base units): " + w.amountIn, "Quoted amount out (base units): " + w.amountOut,
     "Minimum quoted out (base units): " + w.minAmountOut,

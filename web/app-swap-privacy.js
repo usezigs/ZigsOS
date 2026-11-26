@@ -181,7 +181,7 @@ export function createSwapPrivacyExplainer() {
     steps = [sourceStage(route), depositStage(route), providerStage(route),
       destinationStage(route)];
     film.route(route);
-    caption.textContent = route.execution === 'basic'
+    caption.textContent = route.estimateOnly ? 'Illustrative route · estimates only' : route.execution === 'basic'
       ? 'Planned route · swapping is unavailable'
       : 'How visibility changes along the route';
     boundary.textContent = route.to === 'zec'

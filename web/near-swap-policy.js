@@ -3,6 +3,9 @@
 // a fallback for missing confidential access.
 export const NEAR_REQUIRED_CONFIDENTIALITY = 'basic';
 export const nearExecutionMode = (value) => ['public', 'basic'].includes(value);
+export const nearUsdcDepositPending = (status) => status?.status === 'PENDING_DEPOSIT'
+  && !status.originTxs?.length
+  && (status.depositedAmount === undefined || /^0+$/.test(status.depositedAmount));
 export const nearRouteLabel = (mode) => mode === 'public'
   ? 'NEAR Intents · public route' : mode === 'basic'
     ? 'Confidential NEAR Intents · Basic' : 'Unsupported route';

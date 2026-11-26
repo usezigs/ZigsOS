@@ -15,16 +15,17 @@
 use sha2::{Digest, Sha256};
 
 use crate::approve::{pin_violations, Device};
+use crate::assets::AssetTable;
 use crate::bytes::Reader;
 use crate::check::{parse_transact_data, Facts, Refusal, Run};
 use crate::consts::{Key, SYSTEM_PROGRAM};
 use crate::hashes::{owner_hash, Utxo, TREE_ID};
-use crate::intent::{Intent, Pay, Payee, Spend};
+use crate::intent::{Intent, Pay, Payee, Program, Spend};
 use crate::pins::Pins;
 use crate::plan::{Plan, Role};
 use crate::program::{
     approval_digest, commitment, max_execute_inputs, private_tx_hash, proposal_address,
-    settlements, Body, KIND_PROPOSAL,
+    settlements, Body, UsdcSettlement, KIND_PROPOSAL, MAX_EXECUTE_INPUTS,
 };
 use crate::rule::{Rule, Violation};
 use crate::spend::{spend_violations, Group, SpendInput, Summary};
@@ -228,6 +229,7 @@ fn as_spend(pay: &Pay) -> Intent {
             recipient: *recipient,
             amount: pay.amount,
         },
+        Payee::PublicUsdc(_) => Intent::Program(Program::Approve { pay: pay.clone() }),
     }
 }
 
@@ -277,7 +279,13 @@ fn recompute(pins: &Pins, plan: &Plan, tx: &Transact, device: &Device) -> Result
 }
 
 /// The `transact` and spend rules of section 5 on the data of the first proof.
-fn spend_rules(input: (&Pay, &Plan), tx: &Transact, data: &[u8], device: &Device) -> Checked {
+fn spend_rules(
+    input: (&Pay, &Plan),
+    tx: &Transact,
+    data: &[u8],
+    device: &Device,
+    assets: &AssetTable,
+) -> Checked {
     let (pay, plan) = input;
     let pins = device.pins;
     let (intent, msg) = (as_spend(pay), as_message(pins, data));
@@ -301,7 +309,7 @@ fn spend_rules(input: (&Pay, &Plan), tx: &Transact, data: &[u8], device: &Device
         plan,
         snapshot: device.snapshot,
         group: &Group::of(pins),
-        assets: &pins.assets,
+        assets,
     });
     let mut out = run.out;
     out.extend(found);
@@ -399,7 +407,10 @@ fn recipient_violations(pins: &Pins, to: (Key, u64), banned: &[Key], read: Read)
 
 /// One `execute` carries at most 18 inputs, two fewer per withdrawal leg.
 fn input_violation(inputs: usize, legs: usize) -> Option<Violation> {
-    let cap = max_execute_inputs(legs);
+    input_cap_violation(inputs, max_execute_inputs(legs))
+}
+
+fn input_cap_violation(inputs: usize, cap: usize) -> Option<Violation> {
     let why = format!("{inputs} inputs, and one execute carries {cap}");
     (inputs > cap).then(|| Violation::new(Rule::ExecuteInputs, why))
 }
@@ -498,16 +509,61 @@ pub fn approve_pay(
         .map_err(|why| refuse(vec![Violation::new(Rule::PlanInvalid, why)]))?;
     let mut out = pin_violations(pins, owner, &device.snapshot.group_keys());
     let tx = parse_transact_data(data).map_err(|v| refuse(vec![v]))?;
-    let mut run = spend_rules((pay, plan), &tx, data, device);
+    let spl = match &pay.payee {
+        Payee::PublicUsdc(owner) => Some(
+            UsdcSettlement::new(pins, owner, &pay.mint)
+                .map_err(|why| refuse(vec![Violation::new(Rule::LegAsset, why)]))?,
+        ),
+        _ => None,
+    };
+    // The active ring's compact USDC ids were read from the canonical asset registry PDAs.
+    // Keep this table scoped to this intent. Legacy approvals keep their original pinned table.
+    let usdc_assets = spl
+        .as_ref()
+        .map(|spl| {
+            let id = if pins.deployment.is_devnet() { 59 } else { 3 };
+            AssetTable::new([(spl.mint, id)])
+        })
+        .transpose()
+        .map_err(plain)?;
+    let mut run = spend_rules(
+        (pay, plan),
+        &tx,
+        data,
+        device,
+        usdc_assets.as_ref().unwrap_or(&pins.assets),
+    );
     out.extend(run.out);
-    let settled = settlements(&pins.sol_interface, pay.recipient());
-    out.extend(input_violation(tx.inputs.len(), settled.len()));
-    if let Some(to) = pay.recipient() {
+    let settled = if let Some(spl) = spl {
         let banned = banned_recipients(pins, &tx).map_err(plain)?;
-        out.extend(recipient_violations(pins, (to, pay.amount), &banned, read));
-        // The screen shows the recipient that the commitment binds, from the intent.
-        run.summary.recipient = Some(to);
-    }
+        if matches!(&pay.payee, Payee::PublicUsdc(owner) if banned.contains(owner))
+            || banned.contains(&spl.recipient)
+            || spl.recipient == spl.vault
+        {
+            out.push(Violation::new(
+                Rule::WithdrawalRecipient,
+                "the card wallet or its ATA is reserved",
+            ));
+        }
+        if matches!(read, Read::Device(Some(_))) {
+            out.push(Violation::new(
+                Rule::RecipientAccount,
+                "a USDC withdrawal does not use a SOL recipient record",
+            ));
+        }
+        out.extend(input_cap_violation(tx.inputs.len(), MAX_EXECUTE_INPUTS - 5));
+        run.summary.recipient = Some(spl.recipient);
+        vec![spl.commitment_keys()]
+    } else {
+        let settled = settlements(&pins.sol_interface, pay.recipient());
+        out.extend(input_violation(tx.inputs.len(), settled.len()));
+        if let Some(to) = pay.recipient() {
+            let banned = banned_recipients(pins, &tx).map_err(plain)?;
+            out.extend(recipient_violations(pins, (to, pay.amount), &banned, read));
+            run.summary.recipient = Some(to);
+        }
+        settled
+    };
     let private = recompute(pins, plan, &tx, device)
         .map_err(|why| refuse(vec![Violation::new(Rule::PlanInvalid, why)]))?;
     if private != tx.private_tx_hash {

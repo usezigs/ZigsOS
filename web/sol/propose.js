@@ -13,6 +13,8 @@
 // missing) is the one nonce payment left: the message is compiled from the fixed template with the
 // nonce, signed by the fee key, run once without the group signature, and then proposed.
 import { pruneAdded } from "./addsol.js";
+import { usdcMintForCluster } from "../solana-asset-mints.js";
+import { usdcPoolCluster } from "./wallet.js";
 import { agreement } from "./ceremony.js";
 import { base58, keyOfBase58 } from "./docs.js";
 import { poorText } from "./execute.js";
@@ -32,6 +34,7 @@ import {
   planHex,
   readVerdict,
   snapshotHex,
+  supportsUsdcWithdrawal,
   wireBase64,
 } from "./intent.js";
 import {
@@ -175,6 +178,26 @@ function typedWithdrawal(c, args) {
   return { payee, amount };
 }
 
+function validUsdcWithdrawal(recipient, tokenAccount, args) {
+  return !!recipient && !!tokenAccount && recipient !== tokenAccount && onCurve(recipient)
+    && typeof args.amountUsdcAtomic === "string"
+    && /^[1-9][0-9]{0,19}$/.test(args.amountUsdcAtomic);
+}
+
+function typedUsdcWithdrawal(c, args) {
+  const recipient = keyOfBase58(args.recipient), tokenAccount = keyOfBase58(args.tokenAccount);
+  if (!supportsUsdcWithdrawal(c)) {
+    throw new Error("Shielded USDC withdrawals are unavailable for this wallet.");
+  }
+  const mint = keyOfBase58(usdcMintForCluster(usdcPoolCluster(c)));
+  if (!validUsdcWithdrawal(recipient, tokenAccount, args)) {
+    throw new Error("Review the card wallet’s exact USDC amount and receiving account.");
+  }
+  const amount = BigInt(args.amountUsdcAtomic);
+  if (amount > 0xffff_ffff_ffff_ffffn) throw new Error("The shielded USDC amount is too large.");
+  return { payee: recipient, amount, mint, tokenAccount: args.tokenAccount };
+}
+
 /** Read-only validation for the unified composer; proposal creation repeats these same checks. */
 export function checkSendPayment(c, args) {
   const address = String(args.recipient ?? "").trim();
@@ -188,21 +211,25 @@ export function checkSendPayment(c, args) {
 const PAYMENTS = {
   pay: { session: "approve", create: "propose", typed: typedPayment },
   withdraw: { session: "withdraw", create: "proposeWithdraw", typed: typedWithdrawal },
+  withdrawUsdc: { session: "withdrawUsdc", create: "proposeWithdrawUsdc",
+    typed: typedUsdcWithdrawal },
 };
 
 /** The Worker proves the spend; the fields of the proposal part that every kind of spend has. */
-async function proved(c, worker, kind, { payee, amount, swap }, fee) {
+async function proved(c, worker, kind, { payee, amount, swap, mint, tokenAccount }, fee) {
   const ordinaryExpiry = Math.floor(Date.now() / 1000) + EXPIRY_SECS;
   const cutoff = swap === undefined ? ordinaryExpiry : Math.floor(poolSwapOf({
      swap }).cutoff / 1000);
   const expiry = BigInt(Math.min(ordinaryExpiry, cutoff));
-  const request = { kind, recipient: payee, amount: String(amount), expiry: String(expiry) };
+  const request = { recipient: payee, amount: String(amount), expiry: String(expiry) };
   request.payer = base58(fee.key);
   request.avoid = openInputs(c.sessions); // a payment over them could never execute
-  const prepared = await worker.call("prepare", request);
+  const prepared = kind === "withdrawUsdc"
+    ? await worker.call("prepareUsdc", { ...request, mint, tokenAccount })
+    : await worker.call("prepare", { ...request, kind });
   // The proof spends notes that the Worker synced, so they show the Add SOL of this tab. A move of
   // the beta funds spends notes of the group key, which show none.
-  if (kind !== "migrate") {
+  if (kind !== "migrate" && kind !== "withdrawUsdc") {
     pruneAdded(c, prepared.inputs.map(({ id, amount }) => ({ hash: id, amount })));
   }
   const counts = { inputs: prepared.inputs.length, outputs: prepared.outputs.length };
@@ -212,7 +239,7 @@ async function proved(c, worker, kind, { payee, amount, swap }, fee) {
     salt: prepared.salt,
     expiry: prepared.expiry,
   };
-  return { prepared, fields, terms: { expiry, ...counts, payee, amount } };
+  return { prepared, fields, terms: { expiry, ...counts, payee, amount, mint } };
 }
 
 /** The status of a sent transaction once it landed or failed, or at the end of its blockhash. */

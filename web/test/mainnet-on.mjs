@@ -235,14 +235,15 @@ assert.equal(wallet.network, "mainnet");
   try {
     t.ui.tab = "overview";
     const head = textOf(drawn(() => walletHeader(wallet)));
-    assert.doesNotMatch(head, /Mainnet|beta|not audited/i);
+    assert.match(head, /Zcash Mainnet/, "the wallet header identifies the selected network");
+    assert.doesNotMatch(head, /beta|not audited/i, "the network label is not a release-warning gate");
     t.ui.tab = "settings";
     assert.match(textOf(drawn(() => walletHeader(wallet))), /Mainnet/,
       "the network badge remains in Settings");
   } finally {
     t.ui.tab = previousTab;
   }
-  console.log("ok  the Mainnet badge appears in Settings and stays out of the Overview header");
+  console.log("ok  the Mainnet header identifies the network without a release-warning gate");
 
   // Verified addresses remain available before sync and at balances above the former trial limit.
   const address = t.state.wallet.address;

@@ -25,6 +25,7 @@ import {
   proposalHex,
   readVerdict,
   snapshotHex,
+  supportsUsdcWithdrawal,
 } from "./intent.js";
 import { approvalOnce, approvedBodies } from "./nonces.js";
 import { holdsShare, solOf } from "./secrets.js";
@@ -48,6 +49,7 @@ const READING = "Zigs is reading your wallet to check this payment. Try again in
 const PDA_KINDS = new Set([
   "approve",
   "withdraw",
+  "withdrawUsdc",
   "propose",
   "execute",
   "shield",
@@ -124,7 +126,7 @@ export function feeSignature(c, ss, seat, spend) {
 }
 
 const kindOf = (ss) => decodeIntent(ss?.intent)?.kind;
-const isSpend = (ss) => ["transfer", "approve", "withdraw"].includes(kindOf(ss));
+const isSpend = (ss) => ["transfer", "approve", "withdraw", "withdrawUsdc"].includes(kindOf(ss));
 const readable = (ss) =>
   HEXTEXT.test(String(ss?.intent)) &&
   (isPayment(ss)
@@ -132,7 +134,7 @@ const readable = (ss) =>
     : HEXTEXT.test(String(ss?.message))) &&
   (!isSpend(ss) || HEXTEXT.test(String(ss.plan)));
 // Add SOL (the intent `shield`) is no session: one member signs it alone and sends it at once.
-const SESSION_KINDS = new Set(["createNonce", "transfer", "approve", "withdraw"]);
+const SESSION_KINDS = new Set(["createNonce", "transfer", "approve", "withdraw", "withdrawUsdc"]);
 const NOT_SHOWN = "This proposal is not one that this app can show.";
 const proposalProblem = (ss) => poolSwapProblem(ss) || (showable(ss) ? null : NOT_SHOWN);
 /** True for a session that this app shows and signs: a payment or the move of the beta funds. */
@@ -156,12 +158,7 @@ const accountLate = (seen) =>
 const waits = (ss, spend, seen) =>
   (isSpend(ss) && !spend) || (isPayment(ss) && (!seen || accountLate(seen)));
 
-/** The intent of `ss` and no reason, or the reason why seat `seat` cannot review it yet. */
-function reviewBlock(c, ss, seat, { spend, seen, block = signingBlock(c) }) {
-  if (block) return { why: block, waiting: isWait(block) };
-  const why = proposalProblem(ss);
-  if (why) return { why };
-  const intent = decodeIntent(ss.intent);
+function seatReviewProblem(c, ss, seat) {
   if (!holdsShare(solOf(c.host, c.gid, seat))) {
     return { why: "Device " + seat + " holds no Solana key share." };
   }
@@ -169,8 +166,31 @@ function reviewBlock(c, ss, seat, { spend, seen, block = signingBlock(c) }) {
     const why = "Device " + ss.by + " has not published its fee address, so the payer is unknown.";
     return { why };
   }
+  return null;
+}
+
+function reviewReadiness(c, ss, intent, { spend, seen }) {
   // The pins need the genesis hash that the Worker read.
   return waits(ss, spend, seen) || !c.genesis ? { why: READING, waiting: true } : { intent };
+}
+
+/** The intent of `ss` and no reason, or the reason why seat `seat` cannot review it yet. */
+function reviewBlock(c, ss, seat, { spend, seen, block = signingBlock(c) }) {
+  if (block) return { why: block, waiting: isWait(block) };
+  const why = proposalProblem(ss);
+  if (why) return { why };
+  const intent = decodeIntent(ss.intent);
+  if (intent.kind === "withdrawUsdc" && !supportsUsdcWithdrawal(c)) {
+    return { why: "Shielded USDC withdrawals are unavailable for this wallet." };
+  }
+  const seatProblem = seatReviewProblem(c, ss, seat);
+  if (seatProblem) return seatProblem;
+  return reviewReadiness(c, ss, intent, { spend, seen });
+}
+
+function usdcVerdictMatches(said, intent) {
+  return KEY.test(said.recipient ?? "") && said.withdrawnToken?.mint === intent.mint
+    && said.withdrawnToken.amount === intent.amount;
 }
 
 /**
@@ -185,6 +205,9 @@ function paymentReview(c, ss, seat, { spend, seen, intent }) {
   const verdict = c.W.check_payment(wasm.intent, wasm.pins, wasm.snapshot, chain, now);
   if (!verdict.startsWith("accepted")) return { ok: false, why: refusalText(c.W, verdict) };
   const said = readVerdict(verdict);
+  if (intent.kind === "withdrawUsdc" && !usdcVerdictMatches(said, intent)) {
+    return { ok: false, why: REFUSED + "The checker did not confirm the exact USDC withdrawal." };
+  }
   if (said.proposal !== ss.account || said.body !== ss.body) {
     const why = "The proposal names another account or body than the payment gives.";
     return { ok: false, why: REFUSED + why };
@@ -316,11 +339,22 @@ async function readSeen(c, ss) {
   if (c.seen[ss.id].account === null) setTimeout(() => c.host.refilter(), REREAD_MS + 100);
 }
 
+async function requireUsdcApproval(c) {
+  if (!supportsUsdcWithdrawal(c) || !await c.verifyUsdcWithdrawal?.()) {
+    throw new Error("Shielded USDC withdrawals are unavailable for this wallet.");
+  }
+}
+
+function requireMatchingApproval(entry, review) {
+  if (entry.digest !== review.digest) throw new Error("The saved approval is for other bytes.");
+}
+
 /**
  * Seat `seat` approves the proposal `ss`. A retry after a crash between the save and the publish
  * publishes the saved commitment again: the nonces are never made twice for one session.
  */
 export async function approve(c, ss, seat) {
+  if (kindOf(ss) === "withdrawUsdc") await requireUsdcApproval(c);
   const why = (await settledBlock(c)) ?? approveBlock(c, ss, seat);
   if (why) throw new Error(why);
   await ensureWorker(c);
@@ -332,7 +366,7 @@ export async function approve(c, ss, seat) {
   await checkNonce(c, review);
   const make = () => makeEntry(c, ss, seat, review);
   const entry = await approvalOnce(c, seat, ss.id, review.digest, make);
-  if (entry.digest !== review.digest) throw new Error("The saved approval is for other bytes.");
+  requireMatchingApproval(entry, review);
   const rel = SESSIONS + "/" + ss.id + "/commits/" + seat;
   const fields = { commitments: entry.commitments, digest: entry.digest, at: Date.now() };
   const doc = await c.host.signedDoc(c.gid, rel, seat, fields);

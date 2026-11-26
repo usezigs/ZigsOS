@@ -79,7 +79,7 @@ try {
     }
 
     await show("overview", theme, true);
-    await proveEntry(page.getByRole("button", { name: "Recover access", exact: true }),
+    await proveEntry(page.getByRole("button", { name: baseline ? "Recover access" : "Restore from a file", exact: true }),
       baseline ? null : "welcome-restore-guidance", "welcome", width, "restore");
   }
   assert.deepEqual(errors, []);

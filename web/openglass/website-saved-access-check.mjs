@@ -83,18 +83,18 @@ try {
     assert.equal(await beginControlledRead(page), 1);
     await loading.waitFor();
     await capture("loading");
-    await page.evaluate(() => savedAccessCheck.finish("failure"));
+    await page.evaluate(() => globalThis.savedAccessCheck.finish("failure"));
     await failure.waitFor();
     assert.equal(await saved.count(), 0, "no stale Disconnect control from an unread list");
     if (baseline) {
       await empty.waitFor();
       assert.equal(await retry.count(), 0);
       await capture("failed-says-empty");
-      await page.evaluate(() => { savedAccessCheck.restoreRead(); savedAccessCheck.visit("activity"); savedAccessCheck.visit("connected-sites"); });
+      await page.evaluate(() => { globalThis.savedAccessCheck.restoreRead(); globalThis.savedAccessCheck.visit("activity"); globalThis.savedAccessCheck.visit("connected-sites"); });
       await failure.waitFor();
       await empty.waitFor();
-      assert.equal(await page.evaluate(() => savedAccessCheck.tries), 1);
-      assert.equal(await page.evaluate(() => savedAccessCheck.readCount()), 1);
+      assert.equal(await page.evaluate(() => globalThis.savedAccessCheck.tries), 1);
+      assert.equal(await page.evaluate(() => globalThis.savedAccessCheck.readCount()), 1);
       await capture("revisit-still-says-empty");
     } else {
       assert.equal(await empty.count(), 0, "unavailable permissions never appear empty");
@@ -105,32 +105,32 @@ try {
       assert.equal(await retry.getAttribute("aria-disabled"), "true");
       assert.equal(await retry.evaluate(node => node === document.activeElement), true);
       await page.keyboard.press("Enter");
-      assert.equal(await page.evaluate(() => savedAccessCheck.tries), 2, "repeat activation does not add a read");
+      assert.equal(await page.evaluate(() => globalThis.savedAccessCheck.tries), 2, "repeat activation does not add a read");
       await capture("retry-loading");
-      await page.evaluate(() => savedAccessCheck.finish("success"));
+      await page.evaluate(() => globalThis.savedAccessCheck.finish("success"));
       await saved.waitFor();
       assert.equal(await heading.evaluate(node => node === document.activeElement), true);
       assert.equal(await failure.count(), 0);
-      assert.equal(await page.evaluate(() => savedAccessCheck.readCount()), 1);
+      assert.equal(await page.evaluate(() => globalThis.savedAccessCheck.readCount()), 1);
       await capture("retry-restored");
 
-      await page.evaluate(() => savedAccessCheck.restoreRead());
+      await page.evaluate(() => globalThis.savedAccessCheck.restoreRead());
       if (width === 390) {
         assert.equal(await beginControlledRead(page), 1);
         await loading.waitFor();
-        await page.evaluate(() => savedAccessCheck.select(true));
+        await page.evaluate(() => globalThis.savedAccessCheck.select(true));
         await page.getByText("Saved permissions are unavailable for this wallet in this browser.", { exact: true }).waitFor();
-        await page.evaluate(() => savedAccessCheck.finish("failure"));
+        await page.evaluate(() => globalThis.savedAccessCheck.finish("failure"));
         await settleOverview(page);
         assert.equal(await failure.count(), 0, "a delayed failure belongs to the original wallet");
         assert.equal(await saved.count(), 0);
         assert.equal(await empty.count(), 0);
-        await page.evaluate(() => { savedAccessCheck.restoreRead(); savedAccessCheck.select(false); });
+        await page.evaluate(() => { globalThis.savedAccessCheck.restoreRead(); globalThis.savedAccessCheck.select(false); });
         await saved.waitFor();
       }
       await saved.click();
       await empty.waitFor();
-      assert.equal(await page.evaluate(() => savedAccessCheck.readCount()), 0, "an actual checked empty result follows revocation");
+      assert.equal(await page.evaluate(() => globalThis.savedAccessCheck.readCount()), 0, "an actual checked empty result follows revocation");
       await capture("checked-empty");
     }
     assert.deepEqual(errors, []);

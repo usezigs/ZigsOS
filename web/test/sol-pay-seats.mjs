@@ -130,7 +130,10 @@ step("an unfunded tab leaves a missing proposal account unverified");
   await waitFor("the send of seat 3", () => c.sending[id] !== undefined, 60000);
   assert.equal(c.sending[id].seat, 3, "the funded seat executes");
   assert.equal(ssOf(id).status, "signed", "the execute did not land yet");
-  assert.equal(marked("exec-wait-" + id).length, 0, "the funded seat clears the line");
+  assert.equal(marked("exec-wait-" + id).length, 0, "the funding hint no longer applies");
+  const [pending] = marked("exec-uncertain-" + id);
+  assert.match(textOf(pending), /checking the original submission.*only after finalized failure/,
+    "the submitted transaction remains visibly pending");
   assert.equal(c.execErrors[id], undefined, "and no red text shows");
   chain.sendMode = null;
   chain.release();
@@ -139,7 +142,7 @@ step("an unfunded tab leaves a missing proposal account unverified");
   assert.ok(verifies(feeOf(c, 3).key, bytesOf(landed.message), bytesOf(landed.sigs[0])));
   fund(FUNDED);
 }
-step("a browser with no funded seat says why on the card; a funded seat clears it and executes");
+step("a funded seat replaces the funding guidance with pending submission feedback");
 
 // ── A create that fails writes no session; a create that lands late is waited for ──
 {

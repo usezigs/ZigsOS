@@ -90,7 +90,7 @@ try {
     page.on("pageerror", error => errors.push(error.name));
     await mount(context, page, theme);
     const call = async (name, ...args) => {
-      const result = await page.evaluate(({ name, args }) => rosterRetryFixture[name](...args), { name, args });
+      const result = await page.evaluate(({ name, args }) => globalThis.rosterRetryFixture[name](...args), { name, args });
       await settleOverview(page);
       return result;
     };
@@ -98,6 +98,7 @@ try {
     const unavailable = page.getByRole("alert").filter({ hasText: /could not read this wallet’s device records/i });
     const numbered = page.getByRole("button", { name: /^(Join as|Play) device / });
     const join = seat => page.getByRole("button", { name: "Join as device " + seat, exact: true });
+    const reviewInvitation = page.getByRole("button", { name: "Continue to device setup", exact: true });
     const heading = page.locator('[data-key="wallet-entry-title"]');
 
     for (const [index, surface] of ["guided", "basic"].entries()) {
@@ -155,7 +156,9 @@ try {
       assert.equal(await retry.count(), 0);
       assert.ok(await isFocused(heading), "Completion returns focus to that setup's heading");
       if (surface === "guided") {
-        await page.getByRole("button", { name: "Continue to device setup", exact: true }).click();
+        assert.ok(await reviewInvitation.isVisible());
+        assert.equal(await numbered.count(), 0, "Restored roster opens the invitation preview first");
+        await reviewInvitation.press("Enter");
         await join(2).waitFor();
       }
       assert.ok(await join(2).isVisible());
@@ -177,7 +180,7 @@ try {
         name: surface === "guided" ? "Save and exit" : "Return home", exact: true,
       });
       await exit.evaluate(node => {
-        rosterRetryFixture.read([1, 2]);
+        globalThis.rosterRetryFixture.read([1, 2]);
         node.focus();
       });
       await settleOverview(page);
@@ -203,12 +206,13 @@ try {
       assert.ok(await unavailable.isVisible());
       await retry.focus();
       await call("read", [1]);
+      assert.ok(await reviewInvitation.isVisible(), "A reconnect snapshot of the same listener restores the invitation preview");
       assert.equal(await retry.count(), 0);
       assert.deepEqual((await call("facts")).watchers, next.watchers, "Automatic recovery does not replace its listener");
       assert.ok(await isFocused(heading), "Automatic recovery also restores the still-focused Retry");
-      await page.getByRole("button", { name: "Continue to device setup", exact: true }).click();
+      await reviewInvitation.press("Enter");
       await join(2).waitFor();
-      assert.ok(await join(2).isVisible(), "A reconnect snapshot of the same listener also clears the error");
+      assert.ok(await join(2).isVisible());
     }
     assert.deepEqual(errors, []);
     await context.close();

@@ -15,7 +15,8 @@ import {
 import { copyBtn, el } from "./app-dom.js";
 import { HELP, diagnosticsText } from "./help-model.js";
 import { securityExplanation } from "./app-tutorial.js";
-import { settingsDisclosure, settingsGroup } from "./app-settings-ui.js";
+import { settingsDisclosure, settingsGroup, settingsRow } from "./app-settings-ui.js";
+import { openZigsLesson } from "./app-how-zigs-works.js";
 
 const DIAGNOSTICS_NOTE = "These lines are a fixed list of facts about this app in this browser. "
   + "They hold no key, no secret, no invite link, no address, no name, no amount and no message. "
@@ -78,6 +79,9 @@ export const diagnostics = () =>
 
 export function helpView(setupRow = null) {
   return settingsGroup("Help & Support", setupRow,
+    settingsRow("Zcash payment privacy", "Compare what others can see with a shielded or transparent recipient.",
+      el("button", { class: "btn sm", type: "button", "aria-haspopup": "dialog", "data-key": "help-zcash-lesson",
+        onclick: () => openZigsLesson("privacy") }, "Try the privacy example")),
     settingsDisclosure("Guides & frequently asked questions", "Payments, backups, privacy and troubleshooting. Available offline.",
       securityExplanation("help"),
       el("div", { class: "preferences-faq" }, HELP.map(([question, answer]) =>

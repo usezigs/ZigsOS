@@ -3,13 +3,12 @@
 // sends only a pair, an amount and a slippage. The addresses are fixed samples, never an address
 // of a user. No header of the user goes upstream. Nothing is cached (the terms of NEAR Intents
 // forbid a standalone proxy and a cache of their data over 24 hours).
-// POST /near/swap, POST /near/swap-sol-group, POST /near/swap-zec and GET /near/status: a live swap
-// from SOL to ZEC paid from a wallet outside Zigs, one paid by the plain Solana wallet of the
-// group, one from ZEC to SOL, and the state of a swap. They answer 404 unless the var NEAR_LIVE is
-// "1" (cf/wrangler.jsonc: staging only).
+// The live swap routes and GET /near/status require NEAR_LIVE="1". The SOL-to-USDC route
+// accepts public routing only and requires an explicit switch, a partner key, durable quote
+// binding, and plans disabled.
 // NEAR_API_KEY is needed for Basic confidential execution. Standard execution explicitly asks
 // for public routing and can work without it, as can public sample-address price estimates.
-import { nearQuoteEnvelope } from "../../web/near-quote-signature.js";
+import { nearQuoteEnvelope, verifyNearQuote } from "../../web/near-quote-signature.js";
 import { NEAR_REQUIRED_CONFIDENTIALITY, nearConfidentiality,
   nearExecutionMode } from "../../web/near-swap-policy.js";
 import { feeBasisPoints, termsFingerprint, PlanError } from "../../web/wallet-plan-model.js";
@@ -51,6 +50,10 @@ const NEAR_KEYS = "amount,from,slippageBps,to";
 const NEAR_SWAP_KEYS = "amount,recipient,refundTo,slippageBps";
 const NEAR_AMOUNT = /^[1-9][0-9]{0,29}$/;
 const NEAR_INTEGER = /^(?:0|[1-9][0-9]{0,39})$/;
+const SOL_POSITIVE_U64 = /^[1-9]\d{0,19}$/;
+const SOL_U64_MAX = (1n << 64n) - 1n;
+const solPositiveU64 = (amount) => typeof amount === "string" && SOL_POSITIVE_U64.test(amount)
+  && BigInt(amount) <= SOL_U64_MAX;
 const NEAR_DECIMAL = /^[0-9]+(?:\.[0-9]+)?$/;
 const NEAR_SLIPPAGE = [50, 100, 200];
 // A mainnet unified address of Zcash (bech32m, lower case). NEAR Intents checks the checksum.
@@ -81,6 +84,15 @@ function nearSolAddress(text) {
   return zeros + (value ? Math.ceil(value.toString(16).length / 2) : 0) === 32;
 }
 
+// A valid address format does not prove control of the address. Exclude program/mint ids used
+// by this integration, including the sample address reserved for dry quotes.
+const NEAR_SOL_NON_WALLETS = new Set([
+  NEAR_SAMPLES.sol, "11111111111111111111111111111111",
+  "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+  "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+]);
+const nearSolWalletAddress = (text) => nearSolAddress(text) && !NEAR_SOL_NON_WALLETS.has(text);
+
 // True when `text` has the form of a transparent mainnet address of Zcash: Base58Check of 26 bytes
 // with the version of t1 (P2PKH) or t3 (P2SH). The checksum is not checked here: NEAR Intents
 // and the engine of the page check it.
@@ -102,6 +114,9 @@ const NEAR_LIVE_ROUTES = {
     minLeft: NEAR_SWAP_MIN_LEFT_MS },
   fromSolGroup: { origin: "sol", destination: "zec", recipient: (a) => NEAR_UA.test(a),
     refund: nearSolAddress, deposit: nearSolAddress, deadline: NEAR_ZEC_DEADLINE_MS,
+    minLeft: NEAR_ZEC_MIN_LEFT_MS },
+  fromSolUsdc: { origin: "sol", destination: "usdc", recipient: nearSolWalletAddress,
+    refund: nearSolWalletAddress, deposit: nearSolWalletAddress, deadline: NEAR_ZEC_DEADLINE_MS,
     minLeft: NEAR_ZEC_MIN_LEFT_MS },
   fromZec: { origin: "zec", destination: "sol", recipient: nearSolAddress,
     refund: nearZecTransparent, deposit: nearZecTransparent, deadline: NEAR_ZEC_DEADLINE_MS,
@@ -130,6 +145,13 @@ function nearAsk(bytes) {
   return sound.every(Boolean) ? ask : null;
 }
 
+function nearSwapModeAllowed(ask, route) {
+  return route === NEAR_LIVE_ROUTES.fromSolUsdc
+    ? ask.confidentiality === "public" && ask.recipient !== ask.refundTo &&
+      solPositiveU64(ask.amount)
+    : nearExecutionMode(ask.confidentiality);
+}
+
 // The ask of a live swap on `route`: the amount of the origin asset, the slippage, the address
 // that gets the payout and the address that gets a refund. Null when a field is missing, extra or
 // not sound.
@@ -143,7 +165,7 @@ function nearSwapAsk(bytes, route) {
   const sound = [typeof amount === "string" && NEAR_AMOUNT.test(amount),
     NEAR_SLIPPAGE.includes(slippageBps),
     typeof recipient === "string" && route.recipient(recipient), route.refund(refundTo),
-    nearExecutionMode(ask.confidentiality)];
+    nearSwapModeAllowed(ask, route)];
   return sound.every(Boolean) ? ask : null;
 }
 
@@ -228,7 +250,9 @@ function nearSwapSound(json, sent, now, route) {
     BigInt(quote.minAmountOut) <= BigInt(quote.amountOut),
     nearNone(quote) && nearNone(echo),
     route.deposit(quote.depositAddress),
-    left >= route.minLeft];
+    left >= route.minLeft,
+    route !== NEAR_LIVE_ROUTES.fromSolUsdc
+      || echo.slippageTolerance === sent.slippageTolerance && nearUsdcTerms(echo, quote)];
   return sound.every(Boolean);
 }
 
@@ -331,9 +355,28 @@ async function nearLiveReply(env, request, now, route) {
   if (nearConfidentialRefused(up, request)) {
     return nearConfidentialUnavailable(request.confidentiality);
   }
-  return nearReply(up,
-    (json) => nearSwapSound(json, request, now, route),
-    (json) => nearSwapAnswer(json, request, now));
+  if (!up) return nearUnavailable();
+  if (up.status !== 200 && up.status !== 201) return nearRefusal(up);
+  if (!nearSwapSound(up.json, request, now, route)) return nearUnavailable();
+  const quote = nearSwapAnswer(up.json, request, now);
+  if (route === NEAR_LIVE_ROUTES.fromSolUsdc) {
+    const failure = await bindUsdcQuote(env, quote);
+    if (failure) return failure;
+  }
+  return nearJson(quote);
+}
+
+async function bindUsdcQuote(env, quote) {
+  if (!await verifyNearQuote(quote.signedQuote)) return nearUnavailable();
+  try {
+    const hash = await termsFingerprint(quote.signedQuote);
+    if (!await swapRecord(env, quote.depositAddress).bindSolUsdcQuote(hash)) {
+      return nearJson({ error: "quote-conflict" }, 409);
+    }
+  } catch {
+    return nearUnavailable();
+  }
+  return null;
 }
 
 export function planSwapConfigured(env) {
@@ -415,6 +458,16 @@ export const nearSwap = (req, env, ctx) => nearLiveSwap(req, env, ctx, NEAR_LIVE
 export const nearSwapSolGroup = (req, env, ctx) =>
   nearLiveSwap(req, env, ctx, NEAR_LIVE_ROUTES.fromSolGroup);
 
+export function nearSolUsdcConfigured(env) {
+  return env.NEAR_LIVE === "1" && env.NEAR_SOL_USDC_LIVE === "1" && env.PLANS_ENABLED !== "1"
+    && !!env.WALLET_PLANS
+    && typeof env.NEAR_API_KEY === "string" && !!env.NEAR_API_KEY.trim();
+}
+
+/** Give a private SOL wallet a public deposit and USDC payout quote. */
+export const nearSwapSolUsdc = (req, env, ctx) => nearSolUsdcConfigured(env)
+  ? nearLiveSwap(req, env, ctx, NEAR_LIVE_ROUTES.fromSolUsdc) : nearOff();
+
 /**
  * The /near/swap-zec route: a live quote from ZEC to SOL. The refund address is a transparent
  * address, and the deposit address is a transparent address that a group payment pays.
@@ -463,25 +516,58 @@ function nearPlainAsk(ask, quote, pinned) {
     nearNone(ask) && nearNone(quote)].every(Boolean);
 }
 
-function nearStatusSwap(response, bound) {
+function nearUsdcAddresses(ask, quote) {
+  const route = NEAR_LIVE_ROUTES.fromSolUsdc;
+  return ask.confidentiality === "public" && route.recipient(ask.recipient)
+    && route.refund(ask.refundTo) && route.deposit(quote.depositAddress)
+    && new Set([ask.recipient, ask.refundTo, quote.depositAddress]).size === 3;
+}
+
+function nearUsdcAmounts(ask, quote) {
+  return solPositiveU64(ask.amount) && quote.amountIn === ask.amount
+    && solPositiveU64(quote.amountOut) && solPositiveU64(quote.minAmountOut)
+    && BigInt(quote.minAmountOut) <= BigInt(quote.amountOut);
+}
+
+function nearUsdcTerms(ask, quote) {
+  const payBy = nearPayBy(quote, ask);
+  return nearUsdcAddresses(ask, quote) && nearUsdcAmounts(ask, quote)
+    && Number.isFinite(payBy)
+    && (quote.timeWhenInactive == null || nearTime(quote.timeWhenInactive) >= payBy)
+    && nearPlainAsk(ask, quote);
+}
+
+const isUsdcQuote = (ask) => ask?.originAsset === NEAR_ASSETS.get("sol").id
+  && ask.destinationAsset === NEAR_ASSETS.get("usdc").id;
+
+function statusUsdcFields(quote, enabled) {
+  return { fundingEnabled: enabled,
+    minAmountOut: typeof quote.minAmountOut === "string" && NEAR_INTEGER.test(quote.minAmountOut)
+      ? quote.minAmountOut : undefined };
+}
+const statusAmount = (value) => NEAR_INTEGER.test(value) ? value : undefined;
+
+function nearStatusSwap(response, bound, usdcFundingEnabled) {
   const { quote, quoteRequest: ask } = response;
   if (!ask || typeof ask !== "object") return undefined;
   const address = (v) => (typeof v === "string" && NEAR_ADDRESS.test(v) ? v : undefined);
   const payBy = nearPayBy(quote, ask);
+  const from = nearKeyOf(ask.originAsset), to = nearKeyOf(ask.destinationAsset);
+  const usdc = from === "sol" && to === "usdc";
   return {
-    from: nearKeyOf(ask.originAsset), to: nearKeyOf(ask.destinationAsset),
+    from, to,
     confidentiality: nearConfidentiality(ask.confidentiality) ?? undefined,
     recipient: address(ask.recipient), refundTo: address(ask.refundTo),
-    amountIn: NEAR_INTEGER.test(quote.amountIn) ? quote.amountIn : undefined,
-    amountOut: NEAR_INTEGER.test(quote.amountOut) ? quote.amountOut : undefined,
+    amountIn: statusAmount(quote.amountIn), amountOut: statusAmount(quote.amountOut),
+    ...(usdc ? statusUsdcFields(quote, usdcFundingEnabled) : {}),
     deadline: Number.isNaN(payBy) ? undefined : new Date(payBy).toISOString(),
-    plain: nearPlainAsk(ask, quote, bound),
+    plain: usdc ? nearUsdcTerms(ask, quote) : nearPlainAsk(ask, quote, bound),
   };
 }
 
 // Only these fields of a state go to the page. A state that is not known is "other": "unknown"
 // is for a swap that NEAR Intents does not list (404).
-function nearStatusAnswer(json, bound) {
+function nearStatusAnswer(json, bound, usdcFundingEnabled) {
   const details = json.swapDetails ?? {};
   const out = {
     signedQuote: nearQuoteEnvelope(json.quoteResponse),
@@ -490,7 +576,7 @@ function nearStatusAnswer(json, bound) {
     originTxs: nearHashes(details.originChainTxHashes),
     destinationTxs: nearHashes(details.destinationChainTxHashes),
     refundReason: NEAR_REASON.test(details.refundReason) ? details.refundReason : undefined,
-    swap: nearStatusSwap(json.quoteResponse, bound),
+    swap: nearStatusSwap(json.quoteResponse, bound, usdcFundingEnabled),
   };
   for (const k of NEAR_STATUS_AMOUNTS) {
     if (typeof details[k] === "string" && NEAR_INTEGER.test(details[k])) out[k] = details[k];
@@ -505,15 +591,29 @@ async function pinnedSwapTerms(env, address, response) {
   const pinned = await swapRecord(env, address).swapQuoteHash();
   if (!pinned) return null;
   const envelope = nearQuoteEnvelope(response);
-  return !!envelope && pinned === await termsFingerprint(envelope);
+  const usdc = pinned.route === "sol-usdc";
+  return { usdc, matches: !!envelope && (usdc ? pinned.hash : pinned) ===
+    await termsFingerprint(envelope) };
+}
+
+async function checkedStatusAnswer(json, address, env) {
+  const response = json.quoteResponse;
+  const usdc = isUsdcQuote(response.quoteRequest);
+  const pinned = await pinnedSwapTerms(env, address, response);
+  // Reject unbound SOL-to-USDC quotes and any change of pair or terms for an existing USDC pin.
+  if (usdc ? !pinned?.usdc || !pinned.matches : pinned?.usdc) return nearUnavailable();
+  return nearJson(nearStatusAnswer(json, pinned?.matches ?? null, nearSolUsdcConfigured(env)));
 }
 
 async function nearStatusReply(up, address, env) {
   if (up?.status === 404) return nearJson({ error: "unknown" }, 404);
   const sound = up?.status === 200 && nearStatusSound(up.json, address);
   if (!sound) return nearUnavailable();
-  const bound = await pinnedSwapTerms(env, address, up.json.quoteResponse);
-  return nearJson(nearStatusAnswer(up.json, bound));
+  try {
+    return await checkedStatusAnswer(up.json, address, env);
+  } catch {
+    return nearUnavailable();
+  }
 }
 
 /** The /near/status route: the state of a live swap, by its deposit address. */

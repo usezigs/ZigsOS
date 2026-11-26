@@ -3,7 +3,7 @@ import { deviceWords, finite, fmtInt } from "./util.js";
 import { busy, log, showBanner, state, ui } from "./app-state.js";
 import { about, elapsed, fmtZec, J, short, when, zecText } from "./app-kit.js";
 import { lockedVault, sec } from "./app-keystore.js";
-import { localSeats, seatIds, signersOf } from "./app-seats.js";
+import { allSeated, localSeats, seatIds, signersOf } from "./app-seats.js";
 import { curChain, curNet, explorerText, inFlight, netName } from "./app-chain.js";
 import { Z } from "./app-engine.js";
 import { canWriteAs, mayAct } from "./app-filter.js";
@@ -12,7 +12,10 @@ import {
   money, named, payTitle, proposer, unreadable,
 } from "./app-dom.js";
 import { seatCheck } from "./app-dkg.js";
+import { closeSession, dbReady } from "./app-groups.js";
 import { deviceRosterKnown } from "./app-setup.js";
+import { guidedEnabled } from "./app-guided-setup.js";
+import { mainnetSetup } from "./tor-setup-policy.js";
 import {
   approvalKept, approve, broadcastTx, cancelPayment, ended, expired, expiryAt, expiryOf, finalizeTx,
   heldApprovals, holdEnd, inspectOf, landed, releaseHold,
@@ -28,12 +31,14 @@ import { outcomePanel } from "./outcome-seal.js";
 import { privacyNotice } from "./privacy-language.js";
 import { icon } from "./app-icons.js";
 import { localDevicesWarning } from "./app-local-devices.js";
-import { solStays } from "./app-wallet.js";
+import { solStays, walletShown } from "./app-wallet.js";
 import { swapDeadline, swapReview } from "./app-swap-zec.js";
 import { zecApprovalMotionValue } from "./app-motion.js";
 import { ApprovalVisualization, milestoneMark } from "./approval-visualization.js";
 import { walletAvatarFor } from "./app-wallet-identity.js";
+import { paymentJourney } from "./payment-experience.js";
 import { paymentImpactView } from "./payment-impact.js";
+import { contextualLesson } from "./app-context-education.js";
 
 // The expiry of an open payment, or why an expired one ends here. The engine counts from the
 // last sync, so the time since that sync comes off. A height from saved state gives no time.
@@ -188,7 +193,7 @@ const bigButton = (label, onclick, extra = {}, symbol = null) =>
 function approveButtons(ss, myPending) {
   const several = localSeats().length > 1;
   return myPending.map((i) => bigButton(several ? "Approve as device " + i : "Approve payment",
-    act(() => approve(ss, i)), {}, "approvals"));
+    act(() => approve(ss, i)), { "data-key": `zec-payment-approve:${state.gid}:${ss.id}:${i}` }, "approvals"));
 }
 
 const needsProof = (ss) => ss.signed && !ss.final
@@ -376,9 +381,10 @@ function sessionDrawer(ss) {
     context),
       closeBtn()),
     el("div", { class: "drawer-body" },
+      record ? paymentJourney(el, paymentView) : null,
       localDevicesWarning(),
       el("div", { class: "review-warnings", "data-review": "warnings" },
-        ...notes(ss, refused, rc)),
+        ...notes(ss, refused, rc, record ? null : guard(expiryLine, ss))),
       record ? null : [outcome, syncNotice, ui.tab === "approvals" ? activityReceiptLink(ss) : null],
       el("section", { class: "transaction-receipt", "aria-label": "Transaction record" },
       record ? el("div", { class: "receipt-outcome" }, outcome, syncNotice,
@@ -398,6 +404,10 @@ function sessionDrawer(ss) {
       read ? guard(breakdown, read, ss) : null,
       paymentPrivacy(privacy)),
       guard(approvalReminder, ss),
+      !record && read && canApprove(ss, rc)
+        ? contextualLesson("approval", { placement: "approve-zec", scope: `${state.gid}:${ss.id}:${read.txid}`,
+          label: "What happens after I approve?" }) : null,
+      record ? null : paymentJourney(el, paymentView),
       guard(timeline, ss, refused, rc, approvals, record),
       guard(discussion, ss),
       !record && ss.final ? guard(txDetails, ss) : null,
@@ -473,10 +483,10 @@ function paymentPrivacy(privacy) {
 }
 
 // Preserve every existing warning and condition, ahead of the financial decision.
-const notes = (ss, refused, rc) => [
+const notes = (ss, refused, rc, expiry) => [
   refused ? el("div", { class: "callout bad" }, "Your browser refuses this payment: " + refused)
     : null,
-  guard(expiryLine, ss),
+  expiry,
   ...recipientWarnings(ss, rc),
   lostApproval(ss),
   holdCard(ss),
@@ -665,13 +675,35 @@ function presentedStage(ss, rejected, rc, approvals) {
   return selected;
 }
 
+function activityForPayment(ss) {
+  const { gid, sid } = state, tab = ui.tab, network = netName(state.g);
+  const current = () => !lockedVault && dbReady && ui.tab === tab && tab !== "activity"
+    && tab !== "approvals" && gid && state.gid === gid && state.sid === sid && sid === ss.id
+    && netName(state.g) === network && !state.cid && state.contact == null && !mainnetSetup()
+    && walletShown() && !guidedEnabled() && state.sessions.some(record => record.id === sid);
+  if (!current()) return null;
+  return el("button", { class: "btn ghost sm approval-activity-link", type: "button",
+    "data-key": "zec-payment-open-activity", onclick: () => {
+      if (!current()) return;
+      closeSession();
+      ui.tab = "activity";
+      if (ui.chainFilter === "sol") ui.chainFilter = "zec";
+      focusAfter("pay-" + sid, true, { fallback: "panel-activity", scroll: true });
+      render();
+    } }, "View in Activity");
+}
+
 function headline(ss, rejected, rc, approvals, checkedReceipt = null) {
   const selected = presentedStage(ss, rejected, rc, approvals);
   const device = (id) => "device " + id + (state.seats[id]?.name ? " (" + state.seats[id].name + ")" : "");
   const remaining = approvals.count === null ? null : Math.max(0, state.g.t - approvals.count);
-  const waitingSeats = remaining === 1 && state.g.t === state.g.n && deviceRosterKnown()
+  const waitingSeats = selected.stage === "waiting" && rc.match === true && remaining === 1
+    && ss.status === "collecting" && state.sid === ss.id && state.sessionsLoaded
+    && !state.sessionsFailed && !state.pending && !ss.checking && state.g.t === state.g.n
+    && deviceRosterKnown() && allSeated()
     ? seatIds().filter(id => !Object.hasOwn(state.commits, id)) : [];
-  const waitingSeat = waitingSeats.length === 1 && state.seats[waitingSeats[0]] ? waitingSeats[0] : null;
+  const waitingSeat = waitingSeats.length === 1 && state.seats[waitingSeats[0]]
+    && seatCheck(waitingSeats[0]) === true ? waitingSeats[0] : null;
   const waitingHere = waitingSeat != null && localSeats().includes(waitingSeat);
   const guidance = paymentNextStep(selected.stage, {
     checking: state.pending || ss.checking,
@@ -689,7 +721,12 @@ function headline(ss, rejected, rc, approvals, checkedReceipt = null) {
   const current = checkedReceipt && !ss.checking && !state.pending && !state.sessionsFailed
     && !chain?.error && syncedHere();
   const confirmation = checkedReceipt === null ? null : current ? selected.stage === "landed" ? "on" : "off" : "unknown";
-  return outcomePanel({ ...selected, next: guidance }, confirmation);
+  const panel = outcomePanel({ ...selected, next: guidance }, confirmation);
+  if (panel.dataset?.outcomeKind === "attention" || ["sent", "sentUnsynced"].includes(selected.stage)) {
+    const activity = activityForPayment(ss);
+    if (activity) panel.append(activity);
+  }
+  return panel;
 }
 // The facts that end, stop or block a payment. `stopped`: before a sync, or once signing started
 // here, the page cannot tell that no device sent it.

@@ -1,7 +1,8 @@
 import { CARD_SOLANA_CHAIN } from './card-laso-signin.js';
 import { isAddress } from './sol/plain/guard.js';
+import { MAINNET_USDC_MINT as CARD_USDC_MINT } from './solana-asset-mints.js';
 
-export const CARD_USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+export { CARD_USDC_MINT };
 export const PREPAID_CARD_PRODUCT = 'usa_prepaid_card';
 export const RELOADABLE_TOP_UP_PRODUCT = 'reloadable_card_top_up';
 const productTerms = new Map([

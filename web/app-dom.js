@@ -241,7 +241,7 @@ export const unreadChip = (u) => u ? el("span", { class: "side-unread", role: "i
 export function nameField(id, to = "", initial = undefined) {
   let saved = ""; try { saved = localStorage.getItem("zf-name") || ""; } catch {}
   const save = (ev) => { try { localStorage.setItem("zf-name", ev.target.value.trim()); } catch {} };
-  const hint = to ? "Any nickname · shown to " + to : "For example: Ana's phone";
+  const hint = to ? "Any nickname · shown to " + to : "For example: Work laptop";
   if (globalThis.zigsGlass) return globalThis.zigsGlass.field({
     id, value: initial ?? saved, maxlength: "40", autocomplete: "nickname",
     placeholder: hint, oninput: save,

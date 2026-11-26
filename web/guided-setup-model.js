@@ -8,7 +8,8 @@ const only = (v, keys) => object(v) && Object.keys(v).every((k) => keys.includes
 const seat = (v) => /^[1-7]$/.test(v);
 export const actualSafety = (v) => typeof v === "string"
   && /^\d{5}(?: \d{5}){5}$/.test(v);
-const recordKeys = ["v", "review", "paused", "completed", "safety", "checked", "solExpected", "ownership", "firstDeposit", "devicePlan"];
+const recordKeys = ["v", "review", "paused", "completed", "safety", "checked", "solExpected",
+  "ownership", "firstDeposit", "devicePlan"];
 const validReview = (v) => v === null || Number.isInteger(v) && v >= 0 && v < 5;
 const validHash = (v) => v === null || typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
 const validCount = (v) => Number.isInteger(v) && v >= 1 && v <= 7;
@@ -16,11 +17,14 @@ const count = (v, n) => Number.isInteger(v) && v > 0 ? Math.min(n, v) : 0;
 function recordHeader(v) {
   return only(v, recordKeys) && v.v === 1 && own(v, "review") && validReview(v.review);
 }
+function optionalRecordFlags(v) {
+  return (!own(v, "ownership") || ["personal", "shared"].includes(v.ownership))
+    && (!own(v, "firstDeposit") || typeof v.firstDeposit === "boolean");
+}
 function recordFlags(v) {
   return typeof v.paused === "boolean" && typeof v.completed === "boolean"
     && typeof v.solExpected === "boolean" && (v.safety === null || actualSafety(v.safety))
-    && (!own(v, "ownership") || ["personal", "shared"].includes(v.ownership))
-    && (!own(v, "firstDeposit") || typeof v.firstDeposit === "boolean");
+    && optionalRecordFlags(v);
 }
 function checkedFlags([id, flags]) {
   return seat(id) && only(flags, ["zec", "sol", "zecFor", "solFor"])

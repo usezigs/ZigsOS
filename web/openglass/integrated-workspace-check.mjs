@@ -93,9 +93,11 @@ try {
   await settleOverview(page);
   check(await visibleInGroup(recoveryNav), "A redraw preserves the scroll position of the current navigation group");
   check(await page.getByRole("heading", { name: "Recovery", exact: true }).isVisible(), "Recovery is a direct wallet destination");
-  check(await page.getByRole("heading", { name: "Device shares in this browser" }).isVisible()
-    && await page.getByText(/One file includes both chains when their shares are ready here/).isVisible(),
-    "The recovery list identifies its device and chain scope");
+  const recovery = page.locator("#panel-recovery-files");
+  check(await recovery.getByRole("heading", { name: "Device shares in this browser", exact: true }).isVisible()
+    && await recovery.getByText(/one file includes both chains when their shares are ready here/i).isVisible()
+    && await recovery.getByText(/save a new file after adding Solana/i).first().isVisible(),
+    "The recovery list distinguishes local shares and the conditions for both chains in one file");
   const restoreDevice = page.getByRole("button", { name: "Restore from a file", exact: true });
   check(await restoreDevice.getAttribute("aria-describedby") === "restore-file-scope restore-file-guidance"
     && await page.locator("#restore-file-guidance").innerText().then(text => text.includes("ask for their passphrase")

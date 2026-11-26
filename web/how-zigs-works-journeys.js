@@ -3,9 +3,16 @@ import { flows } from "./how-zigs-works-journey-content.js";
 import { guideDiagram } from "./how-zigs-works-diagrams.js";
 import { icon } from "./how-zigs-works-icons.js";
 import { interfaceIcon } from "./sidebar-icons.js";
+import { createLesson } from "./how-zigs-works-lessons.js";
 
 const numbers = index => String(index + 1).padStart(2, "0");
 const diagrams = { create: "dkg", verify: "verify", approve: "payment", recover: "recovery" };
+const lessonTargets = {
+  privacy: { flow: "zcash-zolana", step: "shield" },
+  deposit: { flow: "zcash-zolana", step: "deposit" },
+  approval: { flow: "setup", step: "approve" },
+  recovery: { flow: "setup", step: "recover" },
+};
 
 export function reliefIcon(index, prefix) {
   const node = document.createElement("span");
@@ -16,7 +23,8 @@ export function reliefIcon(index, prefix) {
 }
 
 export function journeyView(el, openChapter) {
-  let selected = 0;
+  let selected = 0, visible = false, activeLesson = null;
+  const lessons = new Map();
   const root = el("section", { class: "hw-journeys", id: "hw-journeys", "aria-label": "Explore the journeys" });
   const position = el("span", { class: "hw-position", "aria-live": "polite" });
   const panel = el("section", { class: "hw-journey-panel", id: "hw-journey-panel", tabindex: "-1" });
@@ -28,14 +36,21 @@ export function journeyView(el, openChapter) {
     onchange: event => choose(Number(event.target.value)) },
     flows.map((flow, i) => el("option", { value: String(i) }, flow.label + (flow.status ? " · " + flow.status : ""))));
 
-  function choose(index, focus = false) {
+  function setLesson(lesson) {
+    if (activeLesson !== lesson) activeLesson?.setActive(false);
+    activeLesson = lesson;
+    lesson?.setActive(visible);
+  }
+
+  function choose(index, focus = false, stepId) {
+    setLesson(null);
     selected = (index + flows.length) % flows.length;
     picker.value = String(selected);
     tabs.forEach((tab, i) => tab.setAttribute("aria-pressed", String(i === selected)));
     const flow = flows[selected];
     position.textContent = numbers(selected) + " / " + numbers(flows.length - 1);
     panel.setAttribute("aria-label", flow.label + " journey");
-    const progress = stepPositions.get(flow.id) || 0;
+    const progress = stepId ? flow.steps.findIndex(step => step.id === stepId) : stepPositions.get(flow.id) || 0;
     const artHost = el("div", { class: "hw-journey-art-host" });
     const stageLabel = el("span", { class: "hw-position", "aria-live": "polite" });
     const caption = el("p", { class: "hw-journey-caption" });
@@ -50,20 +65,36 @@ export function journeyView(el, openChapter) {
       'data-interface-control': '', onclick: () => pick(current - 1) }, interfaceIcon('back'), "Previous step");
     const next = el("button", { type: "button", class: "hw-page-button hw-next", "data-key": "hw-step-next",
       'data-interface-control': '', onclick: () => pick(current + 1) }, "Next step", interfaceIcon('forward'));
+    const story = el("div", { class: "hw-journey-story" }, copy,
+      el("div", { class: "hw-step-pagination" }, previous, next));
+    const stage = el("div", { class: "hw-journey-stage" }, illustration, story);
     let current = progress;
     function pick(index, focusStep = false) {
       current = Math.max(0, Math.min(index, steps.length - 1));
       stepPositions.set(flow.id, current);
       const step = steps[current];
       stageButtons.forEach((button, i) => button.setAttribute("aria-pressed", String(i === current)));
-      stageLabel.textContent = "Step " + numbers(current) + " / " + numbers(steps.length - 1);
-      caption.textContent = step.caption;
-      const art = diagrams[step.art];
-      artHost.replaceChildren(guideDiagram(art || step.art, { flow: !art, phase: step.id, prefix: "journey-" + flow.id + "-" + step.id }));
-      copy.replaceChildren(el("p", { class: "hw-eyebrow" }, "Step " + numbers(current) + " / " + numbers(steps.length - 1)),
-        el("h4", {}, step.title), el("p", { class: "hw-step-description" }, step.copy),
-        el("button", { type: "button", class: "hw-read-more", "data-key": "hw-step-reference", 'data-interface-control': '',
-          onclick: () => openChapter(step.docs) }, step.link, interfaceIcon('forward')));
+      const kind = Object.keys(lessonTargets).find(name =>
+        lessonTargets[name].flow === flow.id && lessonTargets[name].step === step.id);
+      const link = el("button", { type: "button", class: "hw-read-more", "data-key": "hw-step-reference", 'data-interface-control': '',
+        onclick: () => openChapter(step.docs) }, step.link, interfaceIcon('forward'));
+      stage.classList.toggle("hw-journey-stage-lesson", !!kind);
+      if (kind) {
+        if (!lessons.has(kind)) lessons.set(kind, createLesson(el, kind));
+        const lesson = lessons.get(kind);
+        copy.replaceChildren(link);
+        stage.replaceChildren(lesson.element, story);
+        setLesson(lesson);
+      } else {
+        setLesson(null);
+        stageLabel.textContent = "Step " + numbers(current) + " / " + numbers(steps.length - 1);
+        caption.textContent = step.caption;
+        const art = diagrams[step.art];
+        artHost.replaceChildren(guideDiagram(art || step.art, { flow: !art, phase: step.id, prefix: "journey-" + flow.id + "-" + step.id }));
+        copy.replaceChildren(el("p", { class: "hw-eyebrow" }, "Step " + numbers(current) + " / " + numbers(steps.length - 1)),
+          el("h4", {}, step.title), el("p", { class: "hw-step-description" }, step.copy), link);
+        if (stage.firstChild !== illustration) stage.replaceChildren(illustration, story);
+      }
       previous.disabled = current === 0;
       next.disabled = current === steps.length - 1;
       if (focusStep) stageButtons[current].focus({ preventScroll: true });
@@ -83,8 +114,7 @@ export function journeyView(el, openChapter) {
       el("div", {}, el("p", { class: "hw-eyebrow" }, numbers(selected) + " / " + flow.label), el("h3", {}, flow.title)),
       el("div", {}, flow.status ? el("span", { class: "hw-preview-label" }, flow.status) : null,
         el("p", {}, flow.description))), stages,
-      el("div", { class: "hw-journey-stage" }, illustration,
-        el("div", { class: "hw-journey-story" }, copy, el("div", { class: "hw-step-pagination" }, previous, next))),
+      stage,
       el("p", { class: "hw-journey-disclaimer" }, "Illustration only · No wallet access or actions"));
     pick(progress);
     if (focus) tabs[selected].focus({ preventScroll: true });
@@ -113,5 +143,20 @@ export function journeyView(el, openChapter) {
       onclick: () => openChapter("shared-control") }, "Complete guide", interfaceIcon('forward'))),
     el("div", { class: "hw-journey-workspace" }, navigation, panel));
   choose(0);
-  return root;
+  return {
+    element: root,
+    openLesson(kind) {
+      const target = lessonTargets[kind];
+      choose(flows.findIndex(flow => flow.id === target.flow), false, target.step);
+      return activeLesson.heading;
+    },
+    setActive(on) {
+      visible = on;
+      activeLesson?.setActive(on);
+    },
+    destroy() {
+      for (const lesson of lessons.values()) lesson.destroy();
+      lessons.clear();
+    },
+  };
 }

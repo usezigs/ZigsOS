@@ -11,9 +11,10 @@ export function intentRules(ownership, people, fileSetup = false) {
     if (!Number.isInteger(n) || n < 2 || n > 7) return [];
     const options = Array.from({ length: n - 1 }, (_, index) => {
       const t = index + 2;
-      return { n, t, title: t === n ? "Everyone" : "Any " + t + " people",
-        detail: t === n ? "If one person loses access, payments must wait until their signer is restored."
-          : "Payments can continue with any " + t + " of the " + n + " signing devices." };
+      return { n, t, title: t === n ? "Everyone must approve" : "Any " + t + " people can approve",
+        detail: t === n ? "Payments pause as soon as one person’s device is unavailable."
+          : n - t === 1 ? "Payments can continue if one person’s device is unavailable."
+            : "Payments can continue if up to " + (n - t) + " people’s devices are unavailable." };
     });
     if (!fileSetup) options.push({ n, t: 1, title: "Any one person",
       detail: "Anyone with a signing device, or its recovery file and passphrase, can spend all wallet funds alone." });
@@ -28,4 +29,9 @@ export function intentRules(ownership, people, fileSetup = false) {
     { n: 3, t: 2, title: "Any two of three devices",
       detail: "Keep one as a backup. Any two can approve if one device is unavailable." },
   ];
+}
+
+export function approvalParticipantLabel(ownership, index) {
+  if (ownership === "shared") return index === 0 ? "You" : "Person " + (index + 1);
+  return index === 0 ? "This device" : "Device " + (index + 1);
 }

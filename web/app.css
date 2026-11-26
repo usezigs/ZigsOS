@@ -1425,12 +1425,15 @@ summary { min-height:48px; align-content:center; cursor:pointer; }
   .side.menu-open #side-nav:focus-within { animation:none; }
 }
 @keyframes motion-mark-in { from { opacity:.8; } to { opacity:1; } }
+@keyframes zec-block-mark-in { from { opacity:.86; transform:scale(.88); }
+  to { opacity:1; transform:scale(1); } }
 @keyframes motion-brand-pass { from { background-position:180% 0; }
   to { background-position:-80% 0; } }
 @keyframes motion-brand-settle { from { translate:0 4px; } to { translate:0 0; } }
 .motion-content-enter { animation:motion-content-in var(--motion-content) var(--entrance) both; }
 .motion-dialog-enter { animation:motion-content-in var(--motion-dialog) var(--entrance) both; }
 .motion-complete-enter { animation:motion-mark-in var(--motion-completion) var(--ease) both; }
+.step[data-motion-watch="landed:zec"] > .tick.motion-complete-enter { animation-name:zec-block-mark-in; }
 .motion-feedback-enter { animation:motion-mark-in var(--motion-dialog) var(--ease) both; }
 .motion-brand-sweep::after { animation:motion-brand-pass var(--motion-highlight) var(--ease) both; }
 .motion-brand-arrive {

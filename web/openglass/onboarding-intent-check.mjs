@@ -23,6 +23,27 @@ async function actionInViewport(action) {
     return rect.top >= 0 && rect.bottom <= innerHeight && rect.left >= 0 && rect.right <= innerWidth;
   }), "the primary action fits without scrolling");
 }
+async function inspectReviewContrast(page) {
+  const contrast = await page.locator(".setup-review-summary :is(dt, dd)").evaluateAll(nodes => {
+    const luminance = color => {
+      const rgb = color.match(/\d+/g).slice(0, 3).map(value => Number(value) / 255);
+      const linear = rgb.map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4);
+      return linear[0] * .2126 + linear[1] * .7152 + linear[2] * .0722;
+    };
+    return nodes.map(node => {
+      let surface = node;
+      while (surface && !getComputedStyle(surface).backgroundColor.startsWith("rgb(")) {
+        surface = surface.parentElement;
+      }
+      if (!surface) return 0;
+      const text = luminance(getComputedStyle(node).color);
+      const fill = luminance(getComputedStyle(surface).backgroundColor);
+      return (Math.max(text, fill) + .05) / (Math.min(text, fill) + .05);
+    });
+  });
+  assert.ok(contrast.length && contrast.every(value => value >= 4.5),
+    "review text and metadata meet 4.5:1 in the rendered theme");
+}
 async function advance(page, label) {
   // Cross the UI's deliberate protection against two taps falling on different steps.
   await page.waitForTimeout(430);
@@ -202,7 +223,7 @@ async function journey(ownership, count, width, height, theme, plans) {
       await page.setViewportSize({ width: 320, height: 568 });
       await page.evaluate(() => {
         const sheet = [...document.styleSheets].find(sheet => sheet.href?.includes("setup-refinement.css"));
-        sheet.insertRule(".intent-policy label strong,.intent-policy .muted { font-size: 200% !important }", sheet.cssRules.length);
+        sheet.insertRule(".intent-policy label strong,.intent-policy .muted, .intent-approval-example :is(h4, p, strong, .small) { font-size: 200% !important }", sheet.cssRules.length);
       });
       await inspect(page, "enlarged-policy-" + label);
       await page.setViewportSize({ width, height });
@@ -243,7 +264,7 @@ async function journey(ownership, count, width, height, theme, plans) {
     await button(page, "Continue without protection").press("Enter");
     const review = page.locator(".intent-review");
     await review.waitFor();
-    const createWallet = page.getByRole("dialog").getByRole("button", { name: "Create wallet", exact: true });
+    const createWallet = page.getByRole("dialog").getByRole("button", { name: "Start wallet setup", exact: true });
     assert.equal(await page.getByRole("heading", { name: "Review your plan", exact: true }).count(), 0);
     const summary = review.locator(".setup-review-summary");
     assert.match(await summary.innerText(), new RegExp("2 of " + count));
@@ -258,6 +279,7 @@ async function journey(ownership, count, width, height, theme, plans) {
     assert.match(await summary.innerText(), /mainnet/i);
     assert.match(await summary.innerText(), /private Solana/i);
     assert.match(await summary.innerText(), /Skipped/i);
+    await inspectReviewContrast(page);
     assert.equal(await review.locator(".security-node").count(), 0, "review does not repeat the approval illustration");
     await actionInViewport(createWallet);
     if (plans) {

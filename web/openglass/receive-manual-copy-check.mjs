@@ -79,24 +79,24 @@ try {
 
     await redraw();
     await expectSelection("ZEC", "utest1" + "q".repeat(180));
-    await page.evaluate(() => { copyFixture.mode = "defer"; });
+    await page.evaluate(() => { globalThis.copyFixture.mode = "defer"; });
     await copy("SOL").click();
-    await page.waitForFunction(() => typeof copyFixture.refuse === "function");
+    await page.waitForFunction(() => typeof globalThis.copyFixture.refuse === "function");
     await redraw();
-    await page.evaluate(() => copyFixture.refuse());
+    await page.evaluate(() => globalThis.copyFixture.refuse());
     await expectSelection("SOL", "01".repeat(99));
     await capture("sol-copy-denied", width);
 
     await copy("SOL").click();
-    await page.waitForFunction(() => typeof copyFixture.refuse === "function");
+    await page.waitForFunction(() => typeof globalThis.copyFixture.refuse === "function");
     await page.keyboard.press("Escape");
     await modal.waitFor({ state: "detached" });
     await openReceive();
-    await page.evaluate(() => copyFixture.refuse());
+    await page.evaluate(() => globalThis.copyFixture.refuse());
     await settleOverview(page);
     assert.equal(await field("SOL").count(), 0, "closing Receive invalidates its pending manual fallback");
 
-    await page.evaluate(() => { copyFixture.mode = "fail"; });
+    await page.evaluate(() => { globalThis.copyFixture.mode = "fail"; });
     await copy("ZEC").click();
     await expectSelection("ZEC", "utest1" + "q".repeat(180));
     await page.evaluate(async () => {
@@ -115,17 +115,17 @@ try {
     assert.equal(await zecCopy.evaluate(node => node === document.activeElement), true,
       "closing manual copy returns focus to Copy");
 
-    await page.evaluate(() => { copyFixture.mode = "defer"; });
+    await page.evaluate(() => { globalThis.copyFixture.mode = "defer"; });
     await copy("ZEC").click();
-    await page.waitForFunction(() => typeof copyFixture.refuse === "function");
+    await page.waitForFunction(() => typeof globalThis.copyFixture.refuse === "function");
     await page.evaluate(async () => {
       (await import("/app-state.js")).state.wallet.address = "utest1" + "s".repeat(180);
-      copyFixture.refuse();
+      globalThis.copyFixture.refuse();
     });
     await modal.getByRole("button", { name: "Select and copy", exact: true }).waitFor();
     assert.equal(await field("ZEC").count(), 0, "a delayed refusal must check the latest destination before redraw");
 
-    await page.evaluate(() => { copyFixture.mode = "fail"; });
+    await page.evaluate(() => { globalThis.copyFixture.mode = "fail"; });
     await copy("SOL").click();
     await expectSelection("SOL", "01".repeat(99));
     await page.evaluate(async () => {

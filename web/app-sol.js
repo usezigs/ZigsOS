@@ -6,7 +6,8 @@ import { banner, clearBadBanner, log, openCreate, showBanner, state, ui } from "
 import { exclusive, oldest, readLocal, said, saveMerged } from "./app-kit.js";
 import { pin } from "./chat.js";
 import { Z } from "./app-engine.js";
-import { lockedVault, mySeatSecrets, putSec, putSecHeld, sec, takeStored } from "./app-keystore.js";
+import { lockedVault, memoryOnly, mySeatSecrets, putSec, putSecHeld, putSubmissionJournalHeld, sec,
+  submissionJournal, takeStored } from "./app-keystore.js";
 import { solCreateStore } from "./app-sol-create-store.js";
 import { solExecutionStore } from "./app-sol-execution-store.js";
 import { localSeats, seatIds } from "./app-seats.js";
@@ -92,7 +93,8 @@ export function solanaReviewMode(gid = state.gid) {
   if (!mainnetOn(gid)) return null;
   const mode = baseMode(gid);
   if (mode === "plain") return ui.plainServed === true ? mode : "plain-unserved";
-  const served = globalThis.zigsTorWallet ? globalThis.zigsTorWallet.network === "mainnet" : ui.privateServed;
+  const served = globalThis.zigsTorWallet ? globalThis.zigsTorWallet.network === "mainnet" :
+    ui.privateServed;
   return mode === "private" && !served ? "unserved" : mode;
 }
 
@@ -259,7 +261,8 @@ export async function solBackupPayload(i) {
   const { backupWords, backupText } = await import("./sol/backup.js");
   const controller = plainShown() ? plainSol : sol;
   if (!controller || controller.ctl.gid !== gid || state.gid !== gid || !solReady()) {
-    throw new Error("Wait for this device’s Solana preparation before saving a combined recovery file.");
+    throw new Error("Wait for this device’s Solana preparation before saving a combined " +
+      "recovery file.");
   }
   backupWords(controller.ctl, i); // Check that the wallet and its fee address are ready for backup.
   return JSON.parse(backupText(controller.ctl.host, gid, i));
@@ -291,17 +294,20 @@ export const solHost = () => ({
   paymentProposed: (id) => {
     if (!["send", "solana"].includes(ui.tab)) return;
     ui.tab = "solana";
-    const target = { gid: state.gid, plain: plainShown(), id, awaitingEchoUntil: Date.now() + 10000 };
+    const target = { gid: state.gid, plain: plainShown(), id, awaitingEchoUntil: Date.now() +
+      10000 };
     ui.solanaProposal = target;
     setTimeout(() => { if (ui.solanaProposal === target) render(); }, 10000);
     showBanner("ok", state.g.t === 1
       ? "Payment proposed. Review it in Approvals on any one signing device."
-      : "Payment proposed. To review it on another signing device, open this wallet and choose Approvals.");
+      : "Payment proposed. To review it on another signing device, open this wallet and choose " +
+        "Approvals.");
     focusAfter("panel-solana", true);
     render();
   },
   checkPublicSendOutcome: (controller, tab) => {
-    if (lockedVault || ui.menu || ui.tab !== "solana" || !plainHere() || plainSol.ctl !== controller) return;
+    if (lockedVault || ui.menu || ui.tab !== "solana" || !plainHere() || plainSol.ctl !==
+      controller) return;
     if (tab === "activity" && ui.chainFilter === "zec") ui.chainFilter = "sol";
     ui.tab = tab;
     focusAfter("panel-" + tab, true);
@@ -315,7 +321,9 @@ export const solHost = () => ({
   },
   signedDoc,
   recipientSelect,
-  exclusive, takeStored, solCreateStore, solExecutionStore, partNow,
+  exclusive, takeStored, solCreateStore, solExecutionStore, partNow, memoryOnly, submissionJournal,
+    putSubmissionJournalHeld,
+  crossTabLockAvailable: () => typeof globalThis.navigator?.locks?.request === "function",
   canWriteAs, localSeats, seatIds, checkIn, safetyNo, seatCheck, confirmedNo, openGroup, restore,
   groupVersion, sealAndSave, network: () => netName(state.g), netConfirmed, mode: "pool", solMode,
   backupDevice: (seat) => openBackup(seat),
@@ -440,13 +448,30 @@ export const solReceiveInfo = () => solOpenHere()
 export const canOpenPrivateAddSol = () => solOpenHere()
   && fromSol("Add SOL availability", () => sol.canAddSol?.() === true, false);
 
+/** Read the verified public fee account used by the current Add SOL form. */
+export const privateAddSolFundingInfo = () => solOpenHere()
+  ? fromSol("Add SOL fee address", () => sol.addSolFundingInfo?.() ?? null, null) : null;
+
+function depositAttemptDetail(added) {
+  return added ? { amount: String(added.amount ?? ""), txId: added.txId,
+    slot: added.slot, at: added.at } : null;
+}
+
+function depositSyncSnapshot(sync) {
+  return { balance: sync.balance ?? null, lamports: sync.lamports ?? null,
+    observedAt: sync.at ?? null,
+    observed: sync.observed === true, busy: !!sync.busy,
+    stale: !!sync.busy || sync.text?.startsWith("failed") === true };
+}
+
 export function solDepositObservation() {
   if (!solOpenHere()) return null;
   return fromSol("first deposit", (c) => {
     const sync = c.sync ?? {};
-    return { balance: sync.balance ?? null, lamports: sync.lamports ?? null,
-      observed: sync.observed === true, busy: !!sync.busy, stale: !!sync.busy || sync.text?.startsWith("failed") === true,
-      attempt: c.added?.status ?? null,
+    const added = c.added;
+    return { ...depositSyncSnapshot(sync), attempt: added?.status ?? null,
+      attemptAt: added?.at ?? null,
+      attemptDetail: depositAttemptDetail(added),
       refreshable: !!c.rpcUrl && typeof sol.syncReceiveBalance === "function" };
   }, null);
 }
@@ -473,7 +498,8 @@ function publicSendEntry() {
 
   const ready = plainSetup()?.status === "ready";
   return el("div", { class: "send-inline send-unavailable" },
-    el("p", { class: "muted" }, "Public transfers on Solana Mainnet show the recipient and amount on chain."),
+    el("p", { class: "muted" },
+      "Public transfers on Solana Mainnet show the recipient and amount on chain."),
     ready ? null : el("p", { class: "small muted", role: "status" },
       "Open Solana to check whether this wallet is ready to send."),
     el("div", { class: "row-actions" }, el("button", { class: "btn primary", type: "button",
@@ -485,19 +511,24 @@ function publicSendEntry() {
       } }, ready ? "Open Solana Send" : "Open Solana")));
 }
 
+function solComposerUnavailableText() {
+  return solError ? "Solana could not load. Check its connection in Settings."
+    : !solOn() ? "This wallet has no available shielded SOL account."
+    : "Loading this wallet’s Solana account…";
+}
+
 export function solSendComposer() {
   if (plainOn()) return publicSendEntry();
   if (solOpenHere() && sol.sendComposer) return sol.sendComposer();
   if (solOn() && !sol && !solError) solLoad();
-  const text = solError ? "Solana could not load. Check its connection in Settings."
-    : !solOn() ? "This wallet has no available shielded SOL account."
-    : "Loading this wallet’s Solana account…";
+  const text = solComposerUnavailableText();
   return el("div", { class: "send-inline send-unavailable", role: "status" },
     el("p", { class: "muted" }, text));
 }
 /** Overview starts the existing balance sync without opening Solana payment/prover tools. */
 export function solObserveOverview() {
   if (globalThis.document?.visibilityState === "hidden") return;
+  if (plainHere()) plainSol.observe(state.gid);
   if (!solOpenHere()) return;
   sol.observe(state.gid);
 }

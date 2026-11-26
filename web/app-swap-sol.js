@@ -1,5 +1,5 @@
-// SOL-to-ZEC funding from the wallet's plain account or its private pool. A private withdrawal
-// refunds to the proposing device's recoverable public fee address, with explicit consent.
+// Funding a SOL swap from the plain account or private pool. A private withdrawal refunds to
+// the proposing device's recoverable public fee address, with explicit consent.
 // Each approving device binds the authenticated provider quote to its checked deposit, amount,
 // wallet recipient and refund destination. Execution status still depends on the provider.
 import { NearIntentsSwapProvider } from "./near-intents-swap-provider.js";
@@ -8,14 +8,14 @@ import { plainSol, sol, solLoad, solMode } from "./app-sol.js";
 import { state } from "./app-state.js";
 import { plainSolAddress } from "./app-swap-zec.js";
 import { SWAP_ASSETS, swapDecimal } from "./swap-model.js";
-import { nearExecutionMode, nearRouteLabel } from "./near-swap-policy.js";
+import { nearExecutionMode, nearRouteLabel, nearUsdcDepositPending } from "./near-swap-policy.js";
 
 const NO_SOL = "The Solana address of this wallet shows after its Solana key setup ends. Open the "
   + "Solana tab of the wallet.";
 const OTHER_WALLET = "This swap refunds to another wallet. Open the wallet that pays it.";
 const NOT_OPEN = "This browser shows another wallet now. Open the wallet of this send and try "
   + "again.";
-const [ZEC, SOL] = ["zec", "sol"].map((key) => SWAP_ASSETS.find((a) => a.key === key));
+const [ZEC, SOL, USDC] = ["zec", "sol", "usdc"].map((key) => SWAP_ASSETS.find((a) => a.key === key));
 
 /**
  * The ZEC address that a live swap pays to: the one of the open mainnet wallet, under the rules of
@@ -104,23 +104,31 @@ const utc = (iso) => iso.slice(0, 10) + " " + iso.slice(11, 19) + " UTC";
 // The first difference between the swap that NEAR Intents lists and the send `ask`, or null.
 function mismatch(status, ask, own) {
   const s = status.swap ?? {};
+  const usdc = ask.to === "usdc";
   const out = /^\d{1,40}$/.test(s.amountOut ?? "") ? BigInt(s.amountOut) : null;
   const wrong = [
     [!nearExecutionMode(s.confidentiality)
       || s.confidentiality !== (ask.confidentiality ?? 'basic'),
       "The requested routing mode could not be confirmed."],
-    [status.status !== "PENDING_DEPOSIT",
+    [usdc ? !nearUsdcDepositPending(status) : status.status !== "PENDING_DEPOSIT",
       "NEAR Intents does not wait for a deposit at this address."],
-    [s.from !== "sol" || s.to !== "zec", "This address is not for a swap from SOL to ZEC."],
+    [s.from !== "sol" || s.to !== (usdc ? "usdc" : "zec"),
+      "This address is not for a swap from SOL to " + (usdc ? "USDC." : "ZEC.")],
     [s.plain !== true, "The swap has another form than the one that Zigs asks for: an app fee, "
       + "another slippage or another type of address."],
-    [s.recipient !== own.address, "The swap pays another ZEC address than the one of this wallet."],
+    [usdc && s.fundingEnabled !== true, "SOL to USDC funding is disabled on this server."],
+    [s.recipient !== (usdc ? ask.recipient : own.address), usdc
+      ? "The swap pays a different USDC recipient than the proposal."
+      : "The swap pays another ZEC address than the one of this wallet."],
     [s.refundTo !== ask.refundTo,
       "The swap refunds to another Solana address than the one of this wallet."],
     [s.amountIn !== ask.lamports, "The swap takes another amount than this send."],
     [Date.parse(s.deadline) !== Date.parse(ask.deadline),
       "The deadline of the swap is not the one of the proposal."],
-    [out === null || out <= 0n, "The swap has no valid ZEC payout amount."],
+    [usdc ? s.amountOut !== ask.amountOut || s.minAmountOut !== ask.minAmountOut
+      : out === null || out <= 0n, usdc
+      ? "The quoted USDC payout or minimum differs from the proposal."
+      : "The swap has no valid ZEC payout amount."],
   ].find(([bad]) => bad);
   return wrong ? wrong[1] : null;
 }
@@ -136,12 +144,29 @@ function mismatch(status, ask, own) {
  */
 export async function checkSolSwap(ask, provider = new NearIntentsSwapProvider(),
   own = { ...swapPayout(), refundTo: plainSolAddress() }) {
-  if (!own.address) return { why: own.reason + " This browser did not approve." };
+  const usdc = ask.to === "usdc";
+  if (usdc) {
+    const { poolUsdcAddress, poolUsdcAmounts } = await import("./sol/swap.js");
+    const addresses = [ask.deposit, ask.recipient, ask.refundTo];
+    if (ask.mode !== "private" || ask.confidentiality !== "public"
+      || !addresses.every(poolUsdcAddress) || new Set(addresses).size !== addresses.length
+      || !poolUsdcAmounts(ask.amountOut, ask.minAmountOut)) {
+      return { why: "The private SOL to USDC proposal has invalid payout terms." };
+    }
+  } else if (!own.address) return { why: own.reason + " This browser did not approve." };
   if (ask.refundTo !== own.refundTo) return { why: NOT_OPEN };
   const status = await provider.swapStatus(ask.deposit).catch(() => null);
   if (!status) return { why: "NEAR Intents did not give the state of the swap. Try again." };
   const why = mismatch(status, ask, own);
   if (why) return { why: why + " This browser did not approve." };
+  if (usdc) return { lines: [
+    "This public withdrawal pays " + swapDecimal(ask.lamports, SOL) + " SOL to the NEAR Intents deposit address " + ask.deposit + ".",
+    "Quoted payout: " + swapDecimal(ask.amountOut, USDC) + " USDC. Minimum payout: "
+      + swapDecimal(ask.minAmountOut, USDC) + " USDC. Solana recipient: " + ask.recipient + ".",
+    "A SOL refund goes to " + ask.refundTo + ", the proposing device's public fee address.",
+    "Pay before " + utc(new Date(Date.parse(ask.deadline)).toISOString()) + ". No device approves or sends in the last 30 minutes.",
+    "The SOL withdrawal and USDC payout are public. NEAR Intents can link both sides.",
+  ] };
   return { lines: [
     (ask.mode === "private" ? "This public withdrawal from private SOL pays " : "This send pays ") + "the deposit address " + ask.deposit + " of a swap from SOL to ZEC through "
       + "NEAR Intents.",

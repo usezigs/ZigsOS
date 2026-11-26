@@ -8,12 +8,12 @@ const chapters = [
 ];
 
 export function paymentStory(el, openChapter) {
-  let selected = 0;
+  let selected = 0, explicitScrollTop = null;
   const root = el("section", { class: "hw-payment-story", id: "hw-payment-story", "data-step": "0",
     "aria-label": "A Zcash payment, illustrated" });
-  const media = (query) => globalThis.matchMedia?.(query) || { matches: false, addEventListener() {} };
-  const mobile = media("(max-width:800px)");
-  const reduced = media("(prefers-reduced-motion:reduce)");
+  const doc = root.ownerDocument, win = doc.defaultView;
+  const narrow = win.matchMedia("(max-width:800px)");
+  const compact = win.matchMedia("(max-width:800px), (max-height:680px)");
   const readout = el("p", { class: "hw-story-caption" }, chapters[0].caption);
   const announcement = el("span", { class: "sr-only", role: "status", "aria-live": "polite" });
   const buttons = [], articles = [];
@@ -34,11 +34,12 @@ export function paymentStory(el, openChapter) {
         el("span", {}, "Block confirmation follows submission"))), readout);
   const narrative = el("div", { class: "hw-story-narrative" });
   function pick(index, explicit = false) {
-    selected = Math.max(0, Math.min(chapters.length - 1, index));
+    if (selected !== index && !explicit) announcement.textContent = "";
+    selected = index;
     root.setAttribute("data-step", String(selected));
     buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(i === selected)));
     articles.forEach((article, i) => {
-      article.hidden = mobile.matches && i !== selected;
+      article.hidden = compact.matches && i !== selected;
       article.setAttribute("data-current", String(i === selected));
     });
     readout.textContent = chapters[selected].caption;
@@ -46,11 +47,28 @@ export function paymentStory(el, openChapter) {
   }
   function navigate(index) {
     pick(index, true);
-    if (mobile.matches) return;
-    const scroller = root.closest(".home-how-content"), target = articles[selected];
-    if (scroller) scroller.scrollTo({ top: scroller.scrollTop + target.getBoundingClientRect().top
-      - scroller.getBoundingClientRect().top - Math.max(24, (scroller.clientHeight - target.offsetHeight) / 2),
-    behavior: reduced.matches ? "auto" : "smooth" });
+    const scroller = root.closest(".home-how-content");
+    if (!scroller) return;
+    const toolbar = scroller.querySelector(".hw-toolbar");
+    const target = articles[index];
+    const viewport = scroller.getBoundingClientRect();
+    if (compact.matches) {
+      const controlTop = controls.getBoundingClientRect().top;
+      const safeTop = viewport.top + (toolbar?.offsetHeight ?? 0) + 8;
+      if (controlTop < safeTop || target.getBoundingClientRect().bottom > viewport.bottom - 8)
+        scroller.scrollTo({ top: scroller.scrollTop + controlTop - safeTop, behavior: "instant" });
+    } else {
+      const targetTop = target.getBoundingClientRect().top - viewport.top
+        - Math.max(24, (scroller.clientHeight - target.offsetHeight) / 2);
+      // At the end of the story the sticky stage moves with its column. Stop short of
+      // letting its controls and focus ring slide underneath the sticky guide toolbar.
+      const stageLimit = layout.getBoundingClientRect().bottom - viewport.top - stage.offsetHeight
+        - (toolbar?.offsetHeight ?? 0) - 8;
+      scroller.scrollTo({ top: scroller.scrollTop + Math.min(targetTop, stageLimit), behavior: "instant" });
+    }
+    // Native scrolling is synchronous here. Read the real, possibly clamped position,
+    // so a delayed observer or reattachment at the same position cannot undo this pick.
+    explicitScrollTop = scroller.scrollTop;
   }
   chapters.forEach((chapter, index) => {
     const button = el("button", { class: "hw-story-choice", type: "button", "aria-pressed": String(index === 0),
@@ -67,27 +85,46 @@ export function paymentStory(el, openChapter) {
     el("h4", {}, chapter.title), el("p", {}, chapter.copy));
     articles.push(article); narrative.append(article);
   });
+  const stage = el("div", { class: "hw-story-stage" }, controls, figure);
+  const layout = el("div", { class: "hw-story-layout" }, stage, narrative);
   root.append(el("header", { class: "hw-story-heading" },
     el("p", { class: "hw-eyebrow" }, "One payment. Shared control."),
     el("h3", {}, "Separate shares.", el("span", {}, "A shared decision.")),
     el("p", {}, "Follow an illustrated Zcash payment from its proposal to the network.")),
-  el("div", { class: "hw-story-layout" }, el("div", { class: "hw-story-stage" }, controls, figure), narrative),
+  layout,
   el("footer", { class: "hw-story-foot" },
     el("p", {}, "Illustration only. This walkthrough never reads your wallet, collects approvals or sends a payment."),
-    el("button", { class: "hw-reference-link", type: "button", 'data-interface-control': '', onclick: () => openChapter("payments") }, "Read the complete payment guide", interfaceIcon('forward'))),
+    el("button", { class: "hw-reference-link primary", type: "button", 'data-interface-control': '', onclick: () => openChapter("payments") }, "Read the complete payment guide", interfaceIcon('forward'))),
   announcement);
-  // Native scrolling changes the illustration without pinning or changing reading focus.
+  // Later scroll movement returns the illustration to the visible chapter without changing focus.
   const ratios = new Map();
-  const observer = typeof globalThis.IntersectionObserver === "function" ? new globalThis.IntersectionObserver((entries) => {
-    if (mobile.matches || !root.isConnected || root.closest("[hidden]")) return;
+  const observer = typeof win.IntersectionObserver === "function" ? new win.IntersectionObserver((entries) => {
     entries.forEach((entry) => ratios.set(entry.target, entry.isIntersecting ? entry.intersectionRatio : 0));
+    if (compact.matches || doc.hidden || !root.isConnected || root.closest("[hidden],[data-visible=false]")) return;
+    const scroller = root.closest(".home-how-content");
+    if (!scroller || scroller.scrollTop === explicitScrollTop) return;
+    explicitScrollTop = null;
     const visible = articles.map((article, index) => ({ index, ratio: ratios.get(article) || 0 }))
       .sort((a, b) => b.ratio - a.ratio);
-    if (visible[0]?.ratio > .35) pick(visible[0].index);
+    if (visible[0]?.ratio > .35 && visible[0].index !== selected) pick(visible[0].index);
   }, { threshold: [0, .25, .5, .75, 1] }) : null;
-  articles.forEach((article) => observer?.observe(article));
-  mobile.addEventListener("change", () => pick(selected));
-  globalThis.window?.addEventListener("pagehide", (event) => { if (!event.persisted) observer?.disconnect(); });
-  pick(0);
+  const events = new win.AbortController(), options = { signal: events.signal };
+  const watch = () => articles.forEach((article) => observer?.observe(article));
+  function refreshLayout() {
+    const parent = narrow.matches ? stage : layout;
+    if (narrative.parentElement !== parent) parent.insertBefore(narrative, narrow.matches ? figure : null);
+    pick(selected);
+  }
+  watch();
+  narrow.addEventListener("change", refreshLayout, options);
+  compact.addEventListener("change", refreshLayout, options);
+  win.addEventListener("pagehide", event => {
+    observer?.disconnect();
+    observer?.takeRecords();
+    ratios.clear();
+    if (!event.persisted) events.abort();
+  }, options);
+  win.addEventListener("pageshow", watch, options);
+  refreshLayout();
   return root;
 }

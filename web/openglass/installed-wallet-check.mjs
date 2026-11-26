@@ -18,7 +18,7 @@ export async function verifyInstalledWallet(context, options, siteOrigin, regist
   await wallet.clock.install();
   await overviewFixture(context, wallet, { messaging: true, walletOriginOnly: true });
   await seedConnectedWallet(wallet);
-  await wallet.waitForFunction(() => connectedWalletFixture.ready === true);
+  await wallet.waitForFunction(() => globalThis.connectedWalletFixture.ready === true);
   await site.goto(siteOrigin);
   await site.evaluate(registerProvider);
   await site.waitForFunction(() => globalThis.fixtureProvider?.name === "Zigs");
@@ -47,10 +47,10 @@ export async function verifyInstalledWallet(context, options, siteOrigin, regist
       } catch (error) { globalThis.siteResult = { error: error.message }; }
     };
   });
-  const begin = type => site.evaluate(value => { void requestWallet(value); }, type);
+  const begin = type => site.evaluate(value => { void globalThis.requestWallet(value); }, type);
   const result = async () => {
-    await site.waitForFunction(() => siteResult !== null);
-    return site.evaluate(() => siteResult);
+    await site.waitForFunction(() => globalThis.siteResult !== null);
+    return site.evaluate(() => globalThis.siteResult);
   };
   const capture = async name => {
     for (const [width, height] of [[1440, 1000], [390, 844]]) {
@@ -63,7 +63,7 @@ export async function verifyInstalledWallet(context, options, siteOrigin, regist
   await begin("connect");
   const connect = wallet.getByRole("button", { name: "Connect selected wallet", exact: true });
   await connect.waitFor();
-  assert.deepEqual(await site.evaluate(() => fixtureProvider.accounts), []);
+  assert.deepEqual(await site.evaluate(() => globalThis.fixtureProvider.accounts), []);
   await capture("wallet-connection-review");
   await connect.click();
   const connected = await result();
@@ -86,14 +86,14 @@ export async function verifyInstalledWallet(context, options, siteOrigin, regist
     await begin("payment");
     await proposal.waitFor();
     assert.equal(await wallet.getByRole("region", { name: "Expected balance changes" }).isVisible(), true);
-    assert.equal(await site.evaluate(() => siteResult), null);
+    assert.equal(await site.evaluate(() => globalThis.siteResult), null);
     if (index === 0) await capture("wallet-payment-review");
     await proposal.click();
     await pending.waitFor();
     assert.equal(await wrongWarning.count(), 0, "a checked proposal does not report that preparation failed");
     const id = `synthetic-site-proposal-${index + 1}`;
     const trace = await wallet.evaluate(() => {
-      const { prepared, proposed } = connectedWalletFixture;
+      const { prepared, proposed } = globalThis.connectedWalletFixture;
       return { preparation: prepared.at(-1), count: proposed.length, proposal: proposed.at(-1) };
     });
     assert.deepEqual(trace.preparation, { origin: siteOrigin,
@@ -102,7 +102,7 @@ export async function verifyInstalledWallet(context, options, siteOrigin, regist
     assert.equal(trace.proposal.origin, siteOrigin);
     assert.equal(trace.proposal.transaction, wire, "the connector carries the wallet-prepared bytes unchanged");
     if (index === 0) {
-      const approvals = () => wallet.evaluate(() => connectedWalletFixture.approvals);
+      const approvals = () => wallet.evaluate(() => globalThis.connectedWalletFixture.approvals);
       assert.deepEqual(await approvals(), [], "website preparation and proposal publication record no device approval");
       assert.equal(await wallet.getByRole("button", { name: /^Approve as device/ }).count(), 0);
       await capture("wallet-payment-pending");
@@ -128,7 +128,7 @@ export async function verifyInstalledWallet(context, options, siteOrigin, regist
         await approve.waitFor({ state: "detached" });
         assert.deepEqual(await approvals(), [1, 3].slice(0, approvalIndex + 1).map(seat => ({ id, seat })));
         assert.equal(await row.locator(`[data-key="sol-review-${id}-${seat}"]`).count(), 0);
-        assert.equal(await site.evaluate(() => siteResult), null, "a device approval does not settle the website request");
+        assert.equal(await site.evaluate(() => globalThis.siteResult), null, "a device approval does not settle the website request");
       }
       await wallet.getByRole("region", { name: "Pending website request" }).getByRole("button", { name: "Connected sites" }).click();
       const next = wallet.locator('[data-key="site-request-next"]');
@@ -141,14 +141,14 @@ export async function verifyInstalledWallet(context, options, siteOrigin, regist
       ];
       for (const { status, uncertain, label } of stages) {
         await wallet.evaluate(({ id, status, uncertain }) => {
-          connectedWalletFixture.setOutcome(id, status, { uncertain });
+          globalThis.connectedWalletFixture.setOutcome(id, status, { uncertain });
         }, { id, status, uncertain });
         await wallet.clock.fastForward(1600);
         await request.getByRole("status").filter({ hasText: label }).waitFor();
         await wallet.locator('#app + [aria-live="polite"]').filter({ hasText: label }).waitFor();
         assert.equal(await next.evaluate(node => node === document.activeElement), true);
         assert.equal(await pending.count(), 0, "approval messaging gives way to submission status");
-        assert.equal(await site.evaluate(() => siteResult), null, "the website remains pending until a terminal row");
+        assert.equal(await site.evaluate(() => globalThis.siteResult), null, "the website remains pending until a terminal row");
         await capture("wallet-payment-" + (uncertain ? "unconfirmed" : status));
       }
       await wallet.getByRole("button", { name: "Open Activity", exact: true }).click();
@@ -158,7 +158,7 @@ export async function verifyInstalledWallet(context, options, siteOrigin, regist
     }
     await wallet.evaluate(({ id, terminal }) => {
       const status = terminal === "failed" ? "failed" : "sent";
-      connectedWalletFixture.setOutcome(id, status, { outcome: terminal === "chain" ? "failed" : undefined });
+      globalThis.connectedWalletFixture.setOutcome(id, status, { outcome: terminal === "chain" ? "failed" : undefined });
     }, { id, terminal });
     await wallet.clock.fastForward(1600);
     assert.deepEqual(await result(), terminal === "failed"
@@ -167,11 +167,11 @@ export async function verifyInstalledWallet(context, options, siteOrigin, regist
     await wallet.getByText("No website request is waiting.", { exact: true }).waitFor();
   }
   const reason = "Prepare this transfer in Zigs first. Unprepared, expired, or previously proposed transactions are refused.";
-  await wallet.evaluate(reason => { connectedWalletFixture.reviewFailure = reason; }, reason);
+  await wallet.evaluate(reason => { globalThis.connectedWalletFixture.reviewFailure = reason; }, reason);
   await begin("payment");
   await wallet.getByRole("alert").filter({ hasText: reason }).waitFor();
   assert.equal(await proposal.count(), 0, "a refused review offers no proposal action");
-  assert.equal(await wallet.evaluate(() => connectedWalletFixture.proposed.length), 3);
+  assert.equal(await wallet.evaluate(() => globalThis.connectedWalletFixture.proposed.length), 3);
   await capture("wallet-payment-refused");
   await wallet.getByRole("button", { name: "Reject", exact: true }).click();
   assert.deepEqual(await result(), { error: "The request was rejected." });
@@ -192,7 +192,7 @@ export async function verifyInstalledWallet(context, options, siteOrigin, regist
   await wallet.getByRole("button", { name: "Reject", exact: true }).click();
   assert.deepEqual(await result(), { error: "The request was rejected." });
   await disconnect.click();
-  await site.waitForFunction(() => fixtureProvider.accounts.length === 0);
+  await site.waitForFunction(() => globalThis.fixtureProvider.accounts.length === 0);
   await wallet.getByText("No saved connections for this wallet.", { exact: true }).waitFor();
   assert.deepEqual(errors, []);
   console.log("Installed wallet integration verified: encrypted grant, exact preparation bytes, two explicit modeled device approvals, pending and terminal responses, and revocation.");

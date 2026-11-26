@@ -1,6 +1,6 @@
 import { interfaceIcon } from "./sidebar-icons.js";
 import { el } from "./app-dom.js";
-import { render } from "./app-loop.js";
+import { focusAfter, render } from "./app-loop.js";
 import { chapters, GUIDE_SOURCE } from "./how-zigs-works-content.js";
 import { guideDiagram } from "./how-zigs-works-diagrams.js";
 import { journeyView, reliefIcon } from "./how-zigs-works-journeys.js";
@@ -11,11 +11,44 @@ import { paymentStory } from "./how-zigs-works-story.js";
 // animation through unrelated app redraws. This module never reads or changes wallet state.
 let guide;
 
-let open = false, dialog;
+let open = false, dialog, entryHeading, enterLesson, syncLessonVisibility;
 export function hasHowZigsWorks() { return open; }
-export function closeHowZigsWorks() { open = false; guide?.setAttribute("data-visible", "false"); }
+function setGuideVisible(visible) {
+  open = visible;
+  guide?.setAttribute("data-visible", String(visible));
+  syncLessonVisibility?.();
+}
+function initialFocus(heading = null) {
+  entryHeading?.removeAttribute("data-first-focus");
+  entryHeading = heading;
+  dialog?.querySelector('[data-key="home-how-close"]').toggleAttribute("data-first-focus", !heading);
+  heading?.setAttribute("data-first-focus", "");
+}
+export function closeHowZigsWorks() {
+  setGuideVisible(false);
+  initialFocus();
+}
+function showGuide() {
+  if (!open) dialog?.classList.add("home-how-enter");
+  setGuideVisible(true);
+  render();
+}
 export function openHowZigsWorks() {
-  open = true; guide?.setAttribute("data-visible", "true"); dialog?.classList.add("home-how-enter"); render();
+  initialFocus();
+  showGuide();
+}
+export function openZigsLesson(kind) {
+  if (kind !== "privacy" && kind !== "recovery") return;
+  howZigsWorksDialog();
+  const heading = enterLesson(kind);
+  if (open) focusAfter(heading.dataset.key, true);
+  else {
+    // App-loop's new-dialog path focuses data-first-focus and remembers the launcher.
+    focusAfter(null);
+    initialFocus(heading);
+  }
+  heading.setAttribute("data-reveal-lesson", "");
+  showGuide();
 }
 
 // Reuse the app's modal focus, dismissal and background-scroll behavior.
@@ -44,7 +77,7 @@ export function howZigsWorks(el) {
   const tabs = [];
   const panel = el("div", { class: "hw-panel", id: "hw-chapter", role: "tabpanel", tabindex: "0" });
   const position = el("span", { class: "hw-position", "aria-live": "polite", "aria-atomic": "true" });
-  const experience = el("div", { class: "hw-experience", "data-view": "walkthrough", "data-visible": "true", "data-paused": "false" });
+  const experience = el("div", { class: "hw-experience", "data-view": "walkthrough", "data-visible": String(open), "data-paused": "false" });
   const root = el("section", { class: "hw-guide", id: "hw-reference", hidden: true, "aria-label": "How Zigs works: complete guide" });
   const nav = el("div", { class: "hw-tabs", role: "tablist", "aria-orientation": "vertical", "aria-label": "Guide chapters" });
   const chapterName = el("span", { class: "hw-menu-current" });
@@ -152,22 +185,33 @@ export function howZigsWorks(el) {
   };
   const journeys = journeyView(el, openChapter);
   const story = paymentStory(el, openChapter);
-  journeys.hidden = true;
+  journeys.element.hidden = true;
   let currentMode = "walkthrough", storyScroll = 0;
   const modeButtons = [];
   const modes = el("div", { class: "hw-view-choices", role: "group", "aria-label": "Guide view" });
   function switchView(mode) {
     experience.dataset.view = mode;
     const scroller = experience.closest(".home-how-content");
-    if (currentMode === "walkthrough") storyScroll = scroller?.scrollTop || 0;
+    if (currentMode === "walkthrough" && scroller?.isConnected) storyScroll = scroller.scrollTop;
     story.hidden = mode !== "walkthrough";
     root.hidden = mode !== "reference";
-    journeys.hidden = mode !== "journeys";
+    journeys.element.hidden = mode !== "journeys";
     modeButtons.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.view === mode)));
     currentMode = mode;
+    syncLessonVisibility();
     if (mode === "walkthrough" && scroller) scroller.scrollTop = storyScroll;
     else scrollReader();
   }
+  syncLessonVisibility = () => {
+    if (!open && currentMode === "walkthrough" && experience.isConnected)
+      storyScroll = experience.closest(".home-how-content").scrollTop;
+    journeys.setActive(open && currentMode === "journeys");
+  };
+  enterLesson = (kind) => {
+    const heading = journeys.openLesson(kind);
+    switchView("journeys");
+    return heading;
+  };
   for (const [mode, label] of [["walkthrough", "A payment walkthrough"], ["journeys", "Explore the journeys"], ["reference", "Complete guide"]]) {
     const compact = { walkthrough: "Walkthrough", journeys: "Journeys", reference: "Guide" };
     const button = el("button", { type: "button", "data-view": mode, "data-key": "hw-view-" + mode,
@@ -185,9 +229,10 @@ export function howZigsWorks(el) {
     } }, "Pause illustrations");
   experience.append(el("div", { class: "hw-toolbar" }, modes,
     el("div", { class: "hw-toolbar-motion" }, pause,
-      el("span", { class: "hw-reduced-label" }, "Animation off · reduced motion"))), story, journeys, root);
+      el("span", { class: "hw-reduced-label" }, "Animation off · reduced motion"))), story, journeys.element, root);
   guide = experience;
   choose(0, { focus: false });
   guideMotion(experience);
+  window.addEventListener("pagehide", event => { if (!event.persisted) journeys.destroy(); });
   return experience;
 }

@@ -7,17 +7,18 @@ import { when } from "./app-kit.js";
 import { focusAfter, render } from "./app-loop.js";
 import { gkeys, mySeatSecrets } from "./app-keystore.js";
 import { closeSession, openGroup, openSession } from "./app-groups.js";
-import { BUSINESS_TOOLS, WALLET_PERMISSIONS, requireWalletPermission, subscriptionActive } from "./wallet-plan-model.js";
+import { BUSINESS_TOOLS, WALLET_PERMISSIONS, planPrice, requireWalletPermission, subscriptionActive } from "./wallet-plan-model.js";
 import { ACCOUNTING_FIELDS, PAYOUT_CSV_HEADER, displayToAtomic, formatAtomic, parsePayoutCsv,
   payoutVisibility, validOperationDestination, validatePayoutRows } from "./business-operations-model.js";
 import { businessTabPermission, businessToolGlyphs, openBusinessTab } from "./app-plan-navigation.js";
 import { currentBusinessSnapshot, currentPlanWalletId, ensureBusinessProfile, loadKnownBusinesses,
   planRandomId, planServiceClient, planState, refreshBusiness, rememberBusiness } from "./app-plan-state.js";
-import { sol, solLoad, solMode } from "./app-sol.js";
+import { sol, solLoad, solMode, solanaReviewMode } from "./app-sol.js";
 import { openSend } from "./app-send.js";
 import { reopenIntentProposal } from "./app-payments.js";
 import { planInvoiceReview } from "./app-plans-setup.js";
 import { openBusinessAccessBackup } from "./app-business-backup.js";
+import { solProposalCosts } from "./sol-proposal-costs.js";
 
 const collections = { "business-recipients": "recipients", payouts: "batches", payroll: "batches", expenses: "expenses", accounting: "batches" };
 const signingWalletRoutes = new Set(["zec-shielded", "zec-transparent", "sol-private"]);
@@ -47,13 +48,26 @@ const note = (copy) => el("p", { class: "small muted" }, copy);
 const heading = (title, copy, attrs = {}) => el("header", { class: "business-section-head" },
   el("h2", attrs, title), copy ? note(copy) : null);
 const empty = (copy) => el("p", { class: "business-empty" }, copy);
-const status = (value, tone = "plain") => el("span", { class: "badge " + tone }, value.replaceAll("-", " "));
-const businessLedgerRecord = (label, totals, state, ...actions) =>
+const status = (value, label = value.replaceAll("-", " "), tone = "plain") => el("span", { class: "badge " + tone }, label);
+function batchStatusLabel(batch) {
+  if (batch.status === "partial") return "Some payments settled";
+  if (batch.status !== "approval-pending") return batch.status.replaceAll("-", " ");
+  const rows = batch.rows || batch.items;
+  return rows?.length && rows.every((row) => row.status === "awaiting-wallet-proposal")
+    ? "Queued for wallet review" : "Wallet follow-up needed";
+}
+function payoutRowStatusLabel(row) {
+  if (row.status === "awaiting-wallet-proposal") return "Wallet review needed";
+  if (row.status === "approval-pending") return row.privateClaim && row.proposalId
+    ? "Proposal reference reserved" : "Check wallet approval status";
+  return row.status.replaceAll("-", " ");
+}
+const businessLedgerRecord = (label, batch, ...actions) =>
   el("div", { class: "business-record business-ledger-record" },
     el("div", { class: "business-ledger-copy" }, el("strong", {}, label),
       el("p", { class: "small muted business-ledger-amounts" },
-        Object.entries(totals).map(([asset, amount]) => formatAtomic(amount, asset) + " " + asset).join(" · "))),
-    status(state), el("div", { class: "business-ledger-actions" }, ...actions));
+        Object.entries(batch.totals).map(([asset, amount]) => formatAtomic(amount, asset) + " " + asset).join(" · "))),
+    status(batch.status, batchStatusLabel(batch)), el("div", { class: "business-ledger-actions" }, ...actions));
 function field(w, key, label, opts = {}) {
   const { type = "text", options, ...attrs } = opts;
   const change = (event) => { w.form[key] = type === "checkbox" ? event.target.checked : event.target.value; w.preview = null; };
@@ -64,7 +78,7 @@ function field(w, key, label, opts = {}) {
       ...(type !== "textarea" ? { type } : {}), value: w.form[key] || "", oninput: change, ...attrs }, type === "textarea" ? w.form[key] || "" : null);
   return el("label", { class: "field" }, el("span", { id: fieldId + "-label" }, label), input);
 }
-function action(w, run, refresh = true, onSuccess) {
+function action(w, run, refresh = true, { onSuccess, focusError = (key) => focusAfter(key, true) } = {}) {
   return async (event) => {
     event?.preventDefault(); if (w.loading) return;
     w.error = ""; w.loading = true; render();
@@ -76,7 +90,7 @@ function action(w, run, refresh = true, onSuccess) {
     catch (error) {
       w.error = error.message || "This operation did not finish. Check its status before retrying.";
       const first = Object.entries(w.rowErrors || {})[0];
-      focusAfter(first ? `payout-row-${first[0]}-${first[1].fields[0] || "address"}` : "business-command-error", true);
+      focusError(first ? `payout-row-${first[0]}-${first[1].fields[0] || "address"}` : "business-command-error");
     }
     finally { w.loading = false; render(); }
   };
@@ -141,7 +155,9 @@ export function businessWorkspaceView() {
     !subscriptionActive(snapshot.business.subscription) ? el("p", { class: "callout", role: "status" }, "Pro has lapsed. Business automation is paused; custody, recovery, history, and ordinary transfers remain available.") : null,
     w.error ? el("p", { class: "callout bad", role: "alert", tabindex: "-1", "data-key": "business-command-error",
       onfocus: (event) => event.target.scrollIntoView({ block: "center" }) }, w.error) : null,
-    w.loading ? el("p", { role: "status" }, w.data ? "Saving and checking current permissions…" : "Checking current permissions and records…") : null,
+    w.loading ? el("p", { role: "status", tabindex: w.queueing ? "-1" : null, "data-key": w.queueing },
+      w.queueing ? "Queueing payments for wallet review…" : w.data
+        ? "Saving and checking current permissions…" : "Checking current permissions and records…") : null,
     body);
 }
 function taskView(w, sections) {
@@ -173,11 +189,11 @@ function teamView(w, snapshot) {
     const result = await call({ type: "member.invite", operationId: w.form.inviteOperation,
       label: w.form.label, role: w.form.role, wallets });
     w.invitation = location.origin + location.pathname + `#business-invite/${snapshot.business.id}/${result.invitation.id}/${result.token}`;
-  }, true, () => {
+  }, true, { onSuccess: () => {
     if (w.invitation && ui.tab === "team" && workspace() === w && w.task === "invite") {
       focusAfter("business-invitation-ready", true, { scroll: true });
     }
-  });
+  } });
   const editor = () => [
     el("header", { class: "business-section-head" }, el("h2", { tabindex: "-1", "data-key": "business-member-editor",
       onfocus: (event) => event.target.scrollIntoView({ block: "start" }) }, w.form.memberId ? "Review duties for " + w.form.label : "Invite a team member"),
@@ -247,13 +263,15 @@ function walletDuties(w, wallet) {
 }
 function billingControls(w, snapshot) {
   if (snapshot.member.role !== "admin") return null;
-  return el("section", { class: "business-section" }, heading("Pro billing", "1 SOL per business per month. Each renewal needs an explicitly authorized private payment."),
-    note(snapshot.business.walletCount + " of 10 wallet places used. Unlimited members."),
-    button("Review monthly Pro payment", action(w, async () => {
+  const invoice = planState.invoice?.scope === snapshot.business.id ? planState.invoice : null;
+  const price = planPrice("business");
+  return el("section", { class: "business-section" }, heading("Pro billing", price.display + " per business per month. Each renewal needs an explicitly authorized private payment."),
+    note(snapshot.business.walletCount + " of " + price.walletLimit + " wallet places used. Unlimited members."),
+    !invoice || invoice.status === "paid" ? button("Review monthly Pro payment", action(w, async () => {
       const result = await call({ type: "billing.invoice" }); planState.invoice = { ...result.invoice, scope: snapshot.business.id };
-    }, false), { disabled: !snapshot.billingReady }),
+    }, false), { disabled: !snapshot.billingReady }) : null,
     !snapshot.billingReady ? note("Private mainnet billing is not configured. No payment is requested.") : null,
-    planState.invoice?.scope === snapshot.business.id ? planInvoiceReview() : null, snapshot.business.subscription?.cancelAtPeriodEnd ? el("p", { role: "status" }, "Renewal cancelled. Pro continues through the paid period.")
+    invoice ? planInvoiceReview() : null, snapshot.business.subscription?.cancelAtPeriodEnd ? el("p", { role: "status" }, "Renewal cancelled. Pro continues through the paid period.")
       : subscriptionActive(snapshot.business.subscription) ? button("Cancel renewal at period end", action(w, async () => { await call({ type: "billing.cancel" }); await refreshBusiness(snapshot.business.id); })) : null,
     note("Cancellation preserves your wallet, pending approvals, recovery, history, and ordinary transfers."));
 }
@@ -308,7 +326,7 @@ function treasuryView(w) {
         el("dd", {}, balance?.status === "current" ? formatAtomic(balance.amountAtomic, asset)
           : status(balance?.status || "unavailable"))))),
       wallet.pending.length ? wallet.pending.map((batch) => businessLedgerRecord(
-        batch.kind === "payroll" ? "Pending pay run" : "Pending payout", batch.totals, batch.status,
+        batch.kind === "payroll" ? "Pending pay run" : "Pending payout", batch,
         button(batch.kind === "payroll" ? "Open pay run" : "Open payout details", () => {
           if (state.gid !== wallet.id) openGroup(gkeys[wallet.id] ? wallet.id : null);
           planState.businessWalletId = wallet.id;
@@ -400,7 +418,7 @@ function payoutsView(w) {
     batchDetail(w, w.selected));
   return taskView(w, [{ id: "list", label: payroll ? "Pay runs" : "Batches", body: () => [
     heading(payroll ? "Pay runs" : "Payout batches", null, { tabindex: "-1", "data-key": "business-payout-list" }),
-    records.length ? records.map((batch) => businessLedgerRecord(batch.label, batch.totals, batch.status,
+    records.length ? records.map((batch) => businessLedgerRecord(batch.label, batch,
       button("Open details", () => {
         w.selected = batch;
         focusAfter("business-payout-detail-title", true, { scroll: true });
@@ -409,7 +427,11 @@ function payoutsView(w) {
       prepareAllowed && batch.status === "template" ? button("Reuse batch", () => {
         w.task = "prepare"; w.form = { label: batch.label + " · copy", rows: batch.rows.map((row) => ({ ...row, amount: formatAtomic(row.amountAtomic, row.asset) })) }; render();
       }) : null)) : empty(payroll ? "No pay runs for this wallet." : "No payout batches for this wallet."),
-    ] }, prepareAllowed && { id: "prepare", label: payroll ? "Prepare pay run" : "Prepare batch", body: () => el("section", { class: "business-section" }, heading(payroll ? "Prepare private payroll" : "Prepare a batch", "Correct individual rows before saving. Review totals, visibility, and current controls before requesting signatures."),
+    ] }, prepareAllowed && {
+      id: "prepare", label: payroll ? "Prepare pay run" : "Prepare batch",
+      body: () => el("section", { class: "business-section business-batch-form" },
+      heading(payroll ? "Prepare private payroll" : "Prepare a batch",
+        "Correct individual rows before saving. Review totals, visibility, and current controls before requesting signatures."),
       field(w, "label", payroll ? "Pay run name" : "Batch name", { maxlength: 80 }),
       el("div", { class: "row-actions" }, button("Download CSV template", () => downloadText(PAYOUT_CSV_HEADER + "\r\n", "payout-template.csv")),
         el("label", { class: "field" }, el("span", {}, "Import CSV (up to 100 recipients)"), el("input", { type: "file", accept: ".csv,text/csv", onchange: async (event) => {
@@ -444,20 +466,56 @@ function saveBatchAction(w, kind) {
     updateWorkspaceBatch(w, result.batch); w.form = {}; w.rowErrors = null;
   });
 }
-function updateWorkspaceBatch(w, batch) {
-  w.selected = batch;
+function updateWorkspaceBatch(w, batch, select = true) {
+  if (select) w.selected = batch;
   if (!w.data?.records) return;
   const index = w.data.records.findIndex((record) => record.id === batch.id);
   if (index < 0) w.data.records.push(batch); else w.data.records[index] = batch;
+}
+const queueResultKey = (batch) => "business-queue-result-" + batch.walletId + "-" + batch.id;
+function queueBatch(w, batch) {
+  const submitKey = "business-queue-" + batch.walletId + "-" + batch.id;
+  return button("Queue for wallet review", (event) => {
+    if (w.loading) return;
+    const tab = ui.tab, gid = state.gid, businessId = currentBusinessSnapshot()?.business.id;
+    const keyboard = event.detail === 0 && document.activeElement === event.currentTarget;
+    const pending = submitKey + "-pending";
+    const focusResult = (key) => {
+      const from = document.activeElement?.dataset.key;
+      if (keyboard && (from === submitKey || from === pending) && ui.tab === tab && state.gid === gid
+        && currentPlanWalletId() === batch.walletId && currentBusinessSnapshot()?.business.id === businessId
+        && workspaces.get(w.key) === w && w.selected?.id === batch.id) {
+        focusAfter(key, true, { from, tab, scroll: true });
+      }
+    };
+    w.queueing = pending;
+    if (keyboard) focusAfter(pending, true, { from: submitKey, tab, scroll: true });
+    return action(w, async () => {
+      try {
+        batch.clientSubmissionId ||= planRandomId();
+        const { batch: result } = await call({ type: "batch.submit", id: batch.id,
+          submissionId: batch.clientSubmissionId, fingerprint: batch.review.fingerprint });
+        updateWorkspaceBatch(w, result, w.selected?.id === batch.id);
+        focusResult(queueResultKey(batch));
+      } finally { w.queueing = null; }
+    }, false, { focusError: focusResult })(event);
+  }, { class: "btn primary", "data-key": submitKey });
 }
 function batchDetail(w, batch) {
   const review = batch.review;
   const prepareAllowed = can(batch.kind === "payroll" ? "payroll.prepare" : "payouts.prepare");
   const preparing = ["draft", "reviewed"].includes(batch.status);
+  const awaitingWallet = batch.rows.some((row) => row.status === "awaiting-wallet-proposal");
+  const reserved = batch.rows.some((row) => row.status === "approval-pending");
   return el("section", { class: "business-section business-payout-detail" },
     heading(batch.label, preparing ? "Each payment still needs the wallet's required signatures. A Business role cannot sign by itself." : null,
       { tabindex: "-1", "data-key": "business-payout-detail-title" }),
-    status(batch.status),
+    ["approval-pending", "partial", "settled"].includes(batch.status)
+      ? el("div", { class: "business-queue-handoff" },
+        el("h3", { tabindex: "-1", "data-key": queueResultKey(batch) }, batchStatusLabel(batch)),
+        awaitingWallet ? note("Open each queued payment in the signing wallet to review its proposal.") : null,
+        reserved ? note("Check the signing wallet for its proposal and verify settlement before retrying.") : null)
+      : status(batch.status),
     el("dl", { class: "business-balance-list" }, Object.entries(batch.totals).map(([asset, amount]) =>
       el("div", {}, el("dt", {}, asset + " total"), el("dd", {}, formatAtomic(amount, asset))))),
     el("section", { class: "business-review-recipients", "aria-label": "Payout recipients" },
@@ -471,7 +529,7 @@ function batchDetail(w, batch) {
         el("h4", {}, row.label || "Recipient " + row.id),
         el("div", { class: "business-payout-summary" },
           el("strong", {}, formatAtomic(row.amountAtomic, row.asset) + " " + row.asset),
-          status(failed ? "Failure confirmed" : settled ? "Settled" : row.status, failed ? "bad" : settled ? "ok" : "plain")),
+          status(row.status, failed ? "Failure confirmed" : settled ? "Settled" : payoutRowStatusLabel(row), failed ? "bad" : settled ? "ok" : "plain")),
         el("dl", { class: "business-payout-facts" },
           el("dt", {}, "Route"), el("dd", {}, route),
           el("dt", {}, "Destination"), el("dd", { class: "hex" }, row.address),
@@ -483,13 +541,16 @@ function batchDetail(w, batch) {
             el("dd", { class: "hex" }, row.reversalOf)] : null),
         row.status === "awaiting-wallet-proposal" ? signingWalletRoutes.has(row.route) ? el("div", {},
           note("An authorized signer can review this payment in the signing wallet and prepare its proposal."),
-          button("Review in signing wallet", action(w, () => openBusinessPayment(batch, row), false),
+          button("Review in signing wallet", action(w, () => openBusinessPayment(w, batch, row), false),
             { disabled: !prepareAllowed && !can("proposals.review") }))
           : note("This route is awaiting a supported signing adapter. The payment remains pending.") : null,
         row.route === "sol-private" && w.privateReview === row.intentId && row.status === "awaiting-wallet-proposal"
-          ? el("div", {}, note("Creating this private proposal spends a network fee from this device. The payout still needs wallet approvals."),
+          ? el("div", { class: "business-private-proposal" }, privateReviewCosts(w, batch, row),
+            note("The payout still needs wallet approvals."),
             button("Create private SOL proposal", action(w, () => createPrivatePayment(w, batch, row), false)),
-            button("Cancel", () => { w.privateReview = null; render(); })) : null,
+            button("Cancel", () => { w.privateReview = null; w.privateReviewCosts = null; render(); })) : null,
+        row.privateClaim && row.status === "approval-pending"
+          ? note("Look for the proposal in the signing wallet and check verified settlement before retrying.") : null,
         row.proposalId ? button(row.route === "sol-private" ? "Open Solana"
           : ["settled", "reversed", "failed-final"].includes(row.status) ? "Open wallet payment" : "Open pending approvals", () => {
           if (state.gid !== batch.walletId) { openGroup(batch.walletId); return; }
@@ -502,20 +563,10 @@ function batchDetail(w, batch) {
     prepareAllowed && preparing ? button("Refresh and review current terms", action(w, async () => {
       updateWorkspaceBatch(w, (await call({ type: "batch.review", id: batch.id })).batch);
     }, false)) : null,
-    prepareAllowed && batch.status === "reviewed" && review ? el("section", {
-      class: "business-review-step", "aria-labelledby": "business-payout-next-title",
-    }, el("h3", { id: "business-payout-next-title" }, "Next step"),
-      note("Queue the batch, then open each supported payment in its signing wallet. The required signers can review a prepared proposal in that wallet’s Approvals."),
-      note("Reviews expire five minutes after creation. Recipient, policy, plan, or amount changes require another review."),
-      button("Queue for wallet review", action(w, async () => {
-        batch.clientSubmissionId ||= planRandomId(); updateWorkspaceBatch(w, (await call({ type: "batch.submit", id: batch.id,
-          submissionId: batch.clientSubmissionId, fingerprint: review.fingerprint })).batch);
-      }, false, () => {
-        if ((ui.tab === "payouts" || ui.tab === "payroll") && workspace() === w
-          && w.selected?.id === batch.id && w.selected.status === "approval-pending") {
-          focusAfter("business-payout-recipients", true, { scroll: true });
-        }
-      }), { class: "btn primary" })) : null,
+    prepareAllowed && batch.status === "reviewed" && review ? el("div", { class: "business-queue-next" },
+      note("Queueing marks this batch ready for review. A device with a signing share for the source wallet takes the next step."),
+      note("This review expires in five minutes. Recipient, policy, plan, or amount changes require another review."),
+      queueBatch(w, batch)) : null,
     ["approval-pending", "partial", "settled"].includes(batch.status) ? button("Check verified settlement", action(w, async () => {
       updateWorkspaceBatch(w, (await call({ type: "batch.reconcile", id: batch.id })).batch);
     }, false)) : null,
@@ -530,8 +581,16 @@ function batchDetail(w, batch) {
     }) : null,
     );
 }
-async function openBusinessPayment(batch, row) {
+async function openBusinessPayment(w, batch, row) {
+  const privateSol = row.route === "sol-private";
+  const tab = ui.tab, gid = state.gid, businessId = currentBusinessSnapshot()?.business.id, cluster = planNetwork();
+  const selectedBusiness = planState.selectedBusiness;
+  const stillHere = () => ui.tab === tab && state.gid === gid && planNetwork() === cluster
+    && planState.selectedBusiness === selectedBusiness
+    && currentBusinessSnapshot()?.business.id === businessId && currentPlanWalletId() === batch.walletId
+    && workspaces.get(w.key) === w && w.selected === batch;
   await call({ type: "wallet.permission", capability: can("proposals.review") ? "proposals.review" : batch.kind === "payroll" ? "payroll.prepare" : "payouts.prepare" });
+  if (privateSol && !stillHere()) return;
   if (!gkeys[batch.walletId] || !mySeatSecrets(batch.walletId).some(([, secret]) => secret.keyPackage)) {
     throw new Error("To review this payout, open the source wallet in a browser that holds one of its signing shares.");
   }
@@ -539,11 +598,18 @@ async function openBusinessPayment(batch, row) {
   // A stable intent is carried to the native proposal adapter, preventing duplicate proposals.
   if (state.gid !== batch.walletId) { openGroup(batch.walletId); throw new Error("The signing wallet is opening. Wait for its sync, then reopen this payout review."); }
   const authorized = await call({ type: "batch.authorizeItem", id: batch.id, itemId: row.id, intentId: row.intentId });
-  if (row.route === "sol-private") {
-    privatePayoutWallet(batch, row);
+  if (privateSol) {
+    if (!stillHere()) return;
+    const wallet = privatePayoutWallet(batch, row);
     if (authorized.row.amountAtomic !== row.amountAtomic || authorized.row.address !== row.address ||
         authorized.row.route !== row.route) throw new Error("The payout terms changed. Reopen the current batch.");
-    workspace().privateReview = row.intentId; render(); return;
+    const controller = wallet.ctl, opened = controller.opened;
+    const fees = await import("./sol/intent.js").catch(() => null);
+    if (!stillHere() || sol !== wallet || wallet.ctl !== controller || controller.opened !== opened
+      || controller.gid !== batch.walletId || controller.wallet?.cluster !== cluster || solanaReviewMode() !== "private") return;
+    w.privateReviewCosts = fees ? { intentId: row.intentId, opened, cluster,
+      baseFee: fees.BASE_FEE, executionFee: fees.EXECUTE_FEE } : null;
+    w.privateReview = row.intentId; render(); return;
   }
   if (await reopenIntentProposal(batch.walletId, authorized.proposalId, [{ to: row.address, amount: Number(row.amountAtomic) }])) return;
   closeSession(); const businessPayment = { businessId: currentBusinessSnapshot().business.id,
@@ -554,6 +620,16 @@ async function openBusinessPayment(batch, row) {
   openSend({ sendFor: batch.walletId, businessPayment }); render();
 }
 const planNetwork = () => document.documentElement.dataset.planNetwork === "devnet" ? "devnet" : "mainnet";
+function privateReviewCosts(w, batch, row) {
+  const costs = w.privateReviewCosts, controller = sol?.ctl;
+  if (!costs || !controller || costs.intentId !== row.intentId || controller.opened !== costs.opened
+    || state.gid !== batch.walletId || controller.gid !== batch.walletId || solanaReviewMode() !== "private"
+    || planNetwork() !== costs.cluster || controller.wallet?.cluster !== costs.cluster) {
+    return note("Proposal costs are unavailable for this review. Reopen the payout review to check the active wallet.");
+  }
+  return solProposalCosts(el, { chain: controller.chain, baseFee: costs.baseFee, executionFee: costs.executionFee });
+}
+
 function privatePayoutWallet(batch, row) {
   if (state.gid !== batch.walletId || solMode() !== "private" || row.asset !== "SOL" ||
       !validOperationDestination(row.asset, row.route, row.address, planNetwork())) throw new Error("Open the original private SOL wallet on the payout network.");
@@ -654,7 +730,7 @@ function accountingView(w, snapshot) {
       }, false), { disabled: !w.preview.rowCount })) : null,
     ] }, can("accounting.write") && { id: "annotations", label: "Categories and references", body: () => el("section", { class: "business-section" }, heading("Categories and references", "Annotations have an edit history and do not change chain settlement facts."),
       ...batches.flatMap((batch) => batch.rows.map((row) => el("div", { class: "business-record" },
-        el("div", {}, el("strong", {}, batch.label + " / " + row.id), note(formatAtomic(row.amountAtomic, row.asset) + " " + row.asset)), status(row.status),
+        el("div", {}, el("strong", {}, batch.label + " / " + row.id), note(formatAtomic(row.amountAtomic, row.asset) + " " + row.asset)), status(row.status, payoutRowStatusLabel(row)),
         button("Annotate item", () => {
           const previous = w.data.annotations.find((annotation) => annotation.batchId === batch.id && annotation.itemId === row.id);
           Object.assign(w.form, { annotateBatch: batch.id, annotateItem: row.id, annotationRevision: previous?.revision || 0,

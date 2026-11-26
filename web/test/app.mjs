@@ -1692,6 +1692,30 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     assert.equal(all(blocked, (x) => x.attrs?.id === reasonId
       && /Wait for the first sync/.test(textOf(x))).length, 1,
     "the Review button points at the reason that it is off");
+    const displayedBalance = (form) => textOf(all(form,
+      (x) => x.attrs?.["data-send-balance-status"] === "")[0]);
+    assert.match(displayedBalance(blocked), /Unavailable/);
+    assert.equal(named(blocked, "button", "Max").attrs.disabled, "");
+    t.setChain({ ...chainOf(null), error: "Synthetic balance sync failure" });
+    const failedSync = t.sendDialog({ inline: true });
+    assert.match(displayedBalance(failedSync), /Unavailable/);
+    assert.match(textOf(failedSync), /Zcash sync failed/);
+    assert.equal(named(failedSync, "button", "Retry sync").attrs.type, "button");
+    assert.equal(named(failedSync, "button", "Review payment").attrs.disabled, "");
+    t.setChain({ ...chainOf(null), syncing: true });
+    assert.match(displayedBalance(t.sendDialog({ inline: true })), /Checking balance/);
+    t.setChain(chainOf({ spendable: 0, pending: 0 }));
+    const checkedZero = t.sendDialog();
+    assert.match(displayedBalance(checkedZero), /0\.00/);
+    assert.equal(named(checkedZero, "button", "Max").attrs.disabled, undefined);
+    assert.match(textOf(checkedZero), /This wallet has no funds yet/);
+    t.setChain({ ...chainOf({ spendable: 0, pending: 0 }), error: "Synthetic refresh failure" });
+    const lastKnownZero = t.sendDialog({ inline: true });
+    assert.match(displayedBalance(lastKnownZero), /Last known available.*0\.00/i);
+    assert.match(textOf(lastKnownZero), /The last known balance does not cover the network fee/);
+    t.setChain({ ...chainOf({ spendable: 1e8, pending: 0 }), error: "Synthetic refresh failure" });
+    assert.match(displayedBalance(t.sendDialog()), /Last known available.*1\.00/i);
+    t.setChain(chainOf(null));
     const sessions = () => [...data.keys()].filter((k) => k.includes("/sessions/")).join();
     const stored = sessions();
     globalThis.document = { ...recorder, activeElement: { dataset: {} },
@@ -3049,9 +3073,12 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
           assert.ok(now.length <= 1, "at most one step waits now");
           const step = (title) => all(layer, (x) => /^step /.test(x.className ?? "")
             && textOf(x).includes(title))[0];
+          const [network] = all(all(layer, (x) => x.className === "drawer-head")[0],
+            (x) => x.className === "badge plain");
           return { head: textOf(all(layer, (x) => x.className === "pay-status")[0]), now, step,
             text: textOf(layer), buttons: all(layer, (x) => x.tag === "button").map(textOf),
-            foot: all(layer, (x) => x.className === "drawer-foot").length };
+            foot: all(layer, (x) => x.className === "drawer-foot").length,
+            network: network ? textOf(network) : null };
         };
         const nonces = (seat, patch) => seedSec(t.state.gid, seat,
           { nonces: { ...t.sec(t.state.gid, seat).nonces, ...patch } });
@@ -3440,8 +3467,10 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
         t.state.commits = { [me]: {}, [other]: {} };
         t.state.commitsLoaded = true;
         const full = look(open("hd5", "PA"));
-        assert.match(full.head, /^Approval threshold reachedEnough devices approved\. Another /,
+        assert.match(full.head, /^Approval threshold reachedEnough devices approved\./,
           "headline: t approvals are in");
+        assert.match(full.head, /Another approval is not needed\./,
+          "a reader knows another approval is unnecessary");
         assert.deepEqual(full.buttons.filter((b) => b.startsWith("Approve")), [],
           "no Approve button after t approvals");
         assert.equal(full.step("Approvals").className, "step done");
@@ -3451,11 +3480,12 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
         const unreadRefresh = look(open("hd5", "PA"));
         assert.match(unreadRefresh.head, /^Approval count unavailable/);
         assert.match(textOf(unreadRefresh.step("Approvals")), /Last checked: 2 approval records/);
+        assert.equal(unreadRefresh.network, "Zcash Testnet",
+          "the network remains visible when the approval count cannot be read");
         assert.deepEqual(unreadRefresh.buttons, full.buttons,
           "unavailable records change the presentation without changing actions");
         t.state.commitsLoaded = true;
-        assert.equal(textOf(t.statusChip({ ...okA, id: "hdk", signed: "" }, true)), "Signing",
-          "the Approved status chip is only for a payment that collects approvals");
+        assert.equal(textOf(t.statusChip({ ...okA, id: "hdk", signed: "" }, true)), "Signing");
         assert.ok(look({ ...okA, id: "hdk", signed: "" }).head.startsWith("Signing"),
           "a package with t approvals reads Signing");
         put(open("hd5", "PA", Date.now()));

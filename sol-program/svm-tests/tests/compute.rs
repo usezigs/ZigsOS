@@ -25,7 +25,13 @@ fn a_create_for_a_group_with_a_costly_owner_pda_fits_under_the_floor() {
     body.group = GROUP;
     let all = tries(owner_bump) + tries(body.proposal_and_bump().1);
     let units = rig.create(&body).expect("create").compute_units_consumed;
-    assert_eq!(units, 2_062 + 1_500 * all, "1,500 units for each bump try");
+    // The candidate dispatcher inspects the additional instruction tag first.
+    let fixed = if cfg!(feature = "spl-usdc-candidate") {
+        2_066
+    } else {
+        2_062
+    };
+    assert_eq!(units, fixed + 1_500 * all, "1,500 units for each bump try");
     assert!(
         units > OLD_CAP,
         "{units} units: the old cap refused this create"

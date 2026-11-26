@@ -26,7 +26,9 @@ FAST="wallet-upgrade private-wallet file-setup tor-transport optional-passkey de
   sol-plain-sessions sol-plain-ui
   smoke help contrast orientation overview portfolio setup-stage approvals recovery security-dashboard
   payment-model error-feedback proposal-history
-  card-account card-onboarding card-pilot-client card-reloadable-topup cards-funding-fixture cards-order
+  card-account card-onboarding card-pilot-client card-reloadable-topup cards-funding-fixture cards-order card-funding-quote
+  sol-submission-journal sol-submit-lease-delay sol-submit-reload sol-submit-seat-removal sol-submit-switch
+  sol-usdc-gate sol-usdc-swap
   plain-worker
   cf/test/card-staging-preflight cf/test/gate cf/test/plans cf/test/business-operations cf/test/relay-write-auth cf/test/sol-execution-runtime
   sol-nonce-tabs nonce-locks no-storage sync-pause
@@ -38,13 +40,14 @@ SLOW="device-backup app sol-fee sol-sessions sol-limits sol-ceremony sol-app sol
   sol-plain-sign sol-swap-proposal sol-proposal-recovery sol-execution-recovery"
 HELPERS="sol-view-rig sol-receive-fixture passkey-fixture sol-rig sol-setup sol-chain sol-vector
   sol-fixture sol-pay-rig page closure"
-# A new test file goes into FAST or SLOW here, and into TESTS of solspike/baseline.sh. A name is
-# a file of web/test; an entry with a slash is a path from the root (cf/test/gate).
-all=" $(echo $FAST $SLOW $HELPERS) "
+BROWSER="sol-journal-browser"
+# Enroll Node tests in FAST or SLOW and in TESTS of baseline.sh. Browser tests
+# run in the browser workflow with installed engines. Slash paths are repo-relative.
+all=" $(echo $FAST $SLOW $HELPERS $BROWSER) "
 for f in web/test/*.mjs; do
   case "$all" in
     *" $(basename "$f" .mjs) "*) ;;
-    *) echo "test-fast: $f is in no list of this script (FAST, SLOW or HELPERS)" >&2; exit 2 ;;
+    *) echo "test-fast: $f is in no list of this script (FAST, SLOW, HELPERS or BROWSER)" >&2; exit 2 ;;
   esac
 done
 # Three tests run at once, the slowest first (the start of FAST): the tests share no port and no

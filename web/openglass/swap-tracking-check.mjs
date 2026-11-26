@@ -29,10 +29,10 @@ async function mount(from, theme) {
     state.g.network = "mainnet";
     signPins["confirmednet:" + state.gid] = "mainnet";
     globalThis.tracking = { payCalls: 0 };
-    const pay = () => { tracking.payCalls++; };
+    const pay = () => { globalThis.tracking.payCalls++; };
     const source = { id: state.gid, name: state.g.name, network: "mainnet", live: true,
       preferredFrom: from, threshold: "2 of 3 devices", payout: { address: zec },
-      receipt: () => tracking.receipt,
+      receipt: () => globalThis.tracking.receipt,
       solGroup: { mode: "plain", refundTo: sol, balanceAtomic: "1100000000", ready: () => null, pay },
       zec: { recipient: sol, refundTo: "t1" + "a".repeat(33), pay } };
     const provider = new MockSwapProvider();
@@ -46,9 +46,9 @@ async function mount(from, theme) {
         refundTo: from === "sol" ? sol : source.zec.refundTo, recipient: from === "sol" ? zec : sol,
         deadline: new Date(now + 3600000).toISOString(), correlationId: "synthetic-receipt" },
       status: { status: "PENDING_DEPOSIT", swap: { confidentiality: "public" }, originTxs: [], destinationTxs: [] } };
-    tracking.update = (status, { receipt, expired, differentRoute } = {}) => {
+    globalThis.tracking.update = (status, { receipt, expired, differentRoute } = {}) => {
       const live = view.model.value.live;
-      tracking.receipt = receipt;
+      globalThis.tracking.receipt = receipt;
       live.status = { status, swap: status === "unknown" ? {} : { confidentiality: differentRoute ? "basic" : "public" },
         originTxs: [], destinationTxs: [],
         ...(status === "REFUNDED" ? { refundedAmount: "97500000", refundReason: "DEADLINE_EXCEEDED" } : {}) };
@@ -64,7 +64,7 @@ async function mount(from, theme) {
   await page.locator("#swap-deposit:not([hidden])").waitFor();
 }
 
-const update = (status, options) => page.evaluate(({ status, options }) => tracking.update(status, options), { status, options });
+const update = (status, options) => page.evaluate(({ status, options }) => globalThis.tracking.update(status, options), { status, options });
 const deposit = page.locator("#swap-deposit");
 const progress = deposit.getByRole("list", { name: "Swap progress" });
 const statusText = () => deposit.locator(".swap-deposit-status").innerText();
@@ -115,6 +115,9 @@ try {
         if (status === "FAILED") assert.match(await statusText(), /reports that the swap failed.*quote ID/);
         if (status === "REFUNDED") {
           assert.match(await statusText(), new RegExp(`reports a ${from.toUpperCase()} refund`));
+          const amount = deposit.getByText("Provider-reported refund amount", { exact: true })
+            .locator("xpath=following-sibling::dd");
+          assert.equal(await amount.innerText(), from === "sol" ? "0.0975 SOL" : "0.975 ZEC");
           if (from === "zec") assert.match(await statusText(), /refund address and any transaction reference on Zcash/);
         }
         if (status === "other") assert.match(await statusText(), /state that Zigs does not know.*Do not send another deposit/);
@@ -140,7 +143,7 @@ try {
         const warning = await deposit.getByRole("alert").innerText();
         assert.match(warning, /Keep the quote ID and check the provider’s report/);
         assert.doesNotMatch(warning, /refresh the quote/i);
-        assert.equal(await page.evaluate(() => tracking.payCalls), 0);
+        assert.equal(await page.evaluate(() => globalThis.tracking.payCalls), 0);
       }
     }
   }

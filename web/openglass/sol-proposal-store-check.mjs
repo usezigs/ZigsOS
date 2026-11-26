@@ -26,30 +26,30 @@ try {
   await init(one);
   await init(two);
   await one.evaluate(() => {
-    const f = proposalFixture;
+    const f = globalThis.proposalFixture;
     f.first = f.store.run(f.scope, async () => {
       f.store.reserve(f.scope, { marker: "synthetic-reviewed-terms" });
       await new Promise((resolve) => { f.release = resolve; });
     });
   });
-  await one.waitForFunction(() => !!proposalFixture.release);
+  await one.waitForFunction(() => !!globalThis.proposalFixture.release);
   await two.evaluate(() => {
-    const f = proposalFixture;
+    const f = globalThis.proposalFixture;
     f.second = f.store.run(f.scope, () => {
       f.entered = true;
       return f.store.load(f.scope);
     });
   });
-  assert.equal(await two.evaluate(() => proposalFixture.entered === true), false);
-  await one.evaluate(async () => { proposalFixture.release(); await proposalFixture.first; });
-  assert.deepEqual(await two.evaluate(() => proposalFixture.second),
+  assert.equal(await two.evaluate(() => globalThis.proposalFixture.entered === true), false);
+  await one.evaluate(async () => { globalThis.proposalFixture.release(); await globalThis.proposalFixture.first; });
+  assert.deepEqual(await two.evaluate(() => globalThis.proposalFixture.second),
     { marker: "synthetic-reviewed-terms" });
 
   // A new page at the same origin represents a browser reload with the wallet reopened.
   const reopened = await context.newPage();
   await init(reopened);
   const retained = await reopened.evaluate(() => {
-    const { scope, store } = proposalFixture;
+    const { scope, store } = globalThis.proposalFixture;
     const box = localStorage.getItem("zf-sol-create:" + scope.gid + ":" + scope.cluster);
     return { record: store.load(scope), separated: store.load({ ...scope, cluster: "mainnet" }),
       sealed: !box.includes("synthetic-reviewed-terms") };

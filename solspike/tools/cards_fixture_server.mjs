@@ -9,14 +9,17 @@ const pagePath = pilot ? "/__cards_pilot__" : "/__cards_fixture__";
 const entryPath = pilot ? "/__cards_pilot_entry__.mjs" : "/__cards_harness__.mjs";
 const web = fileURLToPath(new URL("../../web", import.meta.url));
 const harness = new Map([
-  [entryPath, new URL(pilot ? "../harness/cards-pilot-entry.mjs" : "../harness/cards-fixture.mjs", import.meta.url)],
-  ["/__cards_controller__.mjs", new URL("../harness/cards-fixture-controller.mjs", import.meta.url)],
+  [entryPath, new URL(pilot ? "../harness/cards-pilot-entry.mjs" : "../harness/cards-fixture.mjs",
+    import.meta.url)],
+  ["/__cards_controller__.mjs", new URL("../harness/cards-fixture-controller.mjs",
+    import.meta.url)],
 ]);
 const html = readFileSync(resolve(web, "index.html"), "utf8")
   .replace("<title>Zigs</title>", "<title>Cards preview · Zigs</title>")
   .replace(/<link rel="(?:modulepreload|preload)" href="\/pkg[^>]*>/g, "")
   .replace('<script type="module" src="/homepage-motion.js"></script>', "")
-  .replace('<div id="openglass-root">', '<link rel="stylesheet" href="/cards-preview.css"><div id="openglass-root">');
+  .replace('<div id="openglass-root">',
+    '<link rel="stylesheet" href="/cards-preview.css"><div id="openglass-root">');
 const mime = new Map(Object.entries({
   ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css",
   ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon",
@@ -24,7 +27,33 @@ const mime = new Map(Object.entries({
 }));
 const cache = "no-store";
 const security = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-  + "img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
+  + "img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri " +
+    "'none'; frame-ancestors 'none'";
+
+function serveBundle(response) {
+  const bundle = readFileSync(resolve(web, "openglass-dist/app.js"), "utf8");
+  const entry = "/network-privacy-demo-entry.js";
+  if (!bundle.includes(entry)) throw new Error(
+    "Build the wallet shell before opening the Cards fixture.");
+  response.writeHead(200, { "Content-Type": "text/javascript" }).end(bundle.replaceAll(entry,
+    entryPath));
+}
+
+function serveReadyGroups(response) {
+  const source = readFileSync(resolve(web, "app-groups.js"), "utf8");
+  const pending = "dbReady = false;";
+  if (source.split(pending).length !==
+    2) throw new Error("The local Cards shell needs a readiness fixture.");
+  response.writeHead(200, { "Content-Type": "text/javascript" }).end(source.replace(pending,
+    "dbReady = true;"));
+}
+
+function serveStatic(response, path) {
+  const file = resolve(web, "." + decodeURIComponent(path));
+  const type = mime.get(extname(file));
+  if (!file.startsWith(web + sep) || !type) throw new Error("Unsupported preview asset.");
+  response.writeHead(200, { "Content-Type": type }).end(readFileSync(file));
+}
 
 const server = createServer((request, response) => {
   response.setHeader("Cache-Control", cache);
@@ -39,27 +68,15 @@ const server = createServer((request, response) => {
     if (path === pagePath) {
       response.writeHead(200, { "Content-Type": "text/html" }).end(html);
     } else if (path === "/openglass-dist/app.js") {
-      const bundle = readFileSync(resolve(web, "openglass-dist/app.js"), "utf8");
-      const entry = "/network-privacy-demo-entry.js";
-      if (!bundle.includes(entry)) throw new Error("Build the wallet shell before opening the Cards fixture.");
-      response.writeHead(200, { "Content-Type": "text/javascript" })
-        .end(bundle.replaceAll(entry, entryPath));
+      serveBundle(response);
     } else if (pilot && path === "/app-groups.js") {
       // Establish the empty synthetic wallet shell without opening the wallet database.
-      const source = readFileSync(resolve(web, "app-groups.js"), "utf8");
-      const pending = "dbReady = false;";
-      if (source.split(pending).length !== 2) throw new Error("The local Cards shell needs a readiness fixture.");
-      response.writeHead(200, { "Content-Type": "text/javascript" })
-        .end(source.replace(pending, "dbReady = true;"));
+      serveReadyGroups(response);
     } else if (harness.has(path)) {
       const module = readFileSync(harness.get(path));
       response.writeHead(200, { "Content-Type": "text/javascript" }).end(module);
     } else {
-      const file = resolve(web, "." + decodeURIComponent(path));
-      const type = mime.get(extname(file));
-      if (!file.startsWith(web + sep) || !type) throw new Error("Unsupported preview asset.");
-      const asset = readFileSync(file);
-      response.writeHead(200, { "Content-Type": type }).end(asset);
+      serveStatic(response, path);
     }
   } catch {
     response.writeHead(404).end("Not found");

@@ -219,17 +219,16 @@ try {
   await page.locator('textarea[id^="chat-text-"]').fill(draft);
   await settleOverview(page);
   const sidebar = await page.evaluate(async () => {
-    const selector = "#nav-group-wallet + .side-section-items";
-    const before = document.querySelector(selector), field = document.activeElement;
-    before.scrollTop = before.scrollHeight;
-    const scroll = before.scrollTop;
+    const nav = document.getElementById("side-nav"), field = document.activeElement;
+    const group = nav.querySelector("#nav-group-wallet");
+    nav.scrollTop = nav.scrollHeight;
+    const scroll = nav.scrollTop;
     (await import("/app-loop.js")).draw();
-    const after = document.querySelector(selector);
-    return { scroll, restored: after.scrollTop, replaced: after !== before,
+    return { scroll, restored: nav.scrollTop, replaced: nav.querySelector("#nav-group-wallet") !== group,
       editing: field === document.activeElement && field.isConnected, value: field.value };
   });
   check(sidebar.scroll > 0 && sidebar.replaced && sidebar.restored === sidebar.scroll,
-    "Short desktop sidebar preserves scroll during a live redraw while a message draft has focus");
+    `Short desktop sidebar preserves scroll while a draft has focus (${sidebar.scroll} to ${sidebar.restored})`);
   check(sidebar.editing && sidebar.value === draft, "The same message draft remains focused after the redraw");
   assert.deepEqual(errors, [], "No runtime errors during audited interactions");
   console.log(`OpenGlass interactions: ${checks.length} checks passed`);

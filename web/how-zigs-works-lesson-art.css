@@ -1,0 +1,211 @@
+/* The studio and objects are a contained decorative scene. The reader owns all text and controls. */
+.hw-lesson-art {
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  block-size: 100%;
+  min-inline-size: 0;
+  overflow: hidden;
+  container-type: inline-size;
+  background: #191a1b radial-gradient(ellipse at 28% 22%, #3b3d3f, #1e1f21 58%, #161719 92%);
+  color: #dedee0;
+  pointer-events: none;
+  user-select: none;
+}
+
+.hw-lesson-art * { box-sizing: border-box; }
+.hw-lesson-art .hw-lesson-art-rig {
+  position: relative;
+  inline-size: min(76%, 410px);
+  aspect-ratio: 2.3;
+  margin-block: clamp(30px, 12cqi, 54px);
+}
+
+.hw-lesson-art .hw-lesson-art-base {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6%;
+  padding: 7%;
+  border: 1px solid #888b8e;
+  border-radius: 14px;
+  background: linear-gradient(147deg, #62656a, #45474c 18%, #2a2d30 70%);
+  box-shadow: 0 5px #505357, 0 9px #292b30, 4px 22px 24px #060609b0;
+}
+
+.hw-lesson-art:is([data-art="recovery"], [data-art="approval"]) .hw-lesson-art-base {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.hw-lesson-art :is(.hw-lesson-art-bay, .hw-lesson-art-seat) {
+  position: relative;
+  display: grid;
+  border: 1px solid #8c8e92;
+  border-radius: 8px;
+  box-shadow: inset 2px 3px 6px #0d0e12;
+  background: #202226;
+}
+
+.hw-lesson-art .hw-lesson-art-bay {
+  align-content: start;
+  gap: 8%;
+  padding: 10%;
+}
+
+.hw-lesson-art .hw-lesson-art-bay span {
+  font: 650 clamp(5px, 2cqi, 10px)/1.2 var(--sans, sans-serif);
+  white-space: nowrap;
+  text-transform: uppercase;
+}
+
+.hw-lesson-art .hw-lesson-art-bay i {
+  block-size: clamp(2px, 1cqi, 4px);
+  margin-block-start: 7%;
+  border-radius: 1px;
+  background: var(--engraved-tone, #909297);
+}
+
+.hw-lesson-art .hw-lesson-art-bay i:last-child { inline-size: 55%; }
+.hw-lesson-art .hw-lesson-art-bay:nth-child(2) { --engraved-tone: #75787d; }
+
+.hw-lesson-art .hw-lesson-art-metal {
+  border: 1px solid #b4b4b5;
+  border-block-start-color: #f2f0ed;
+  background: linear-gradient(138deg, #f0eeea, #bfbfbd 24%, #96999c 53%, #d1d0cd 83%, #a9a9a9);
+  color: #101113;
+  box-shadow: inset 0 0 0 2px #ffffff26, 0 4px #777a7e, 0 6px #42454a, 2px 10px 14px #060609a0;
+}
+
+.hw-lesson-art .hw-lesson-art-cover {
+  position: absolute;
+  inset: 15% 52% 14% 7%;
+  display: grid;
+  align-content: space-between;
+  padding: 8% 5% 6%;
+  border-radius: 7px;
+  transform-origin: center top;
+  transition: none;
+}
+
+.hw-lesson-art .hw-lesson-art-cover span {
+  inline-size: 42%;
+  block-size: 2px;
+  border-block-end: 1px solid #eeeae7;
+  background: #4d5358;
+}
+
+.hw-lesson-art .hw-lesson-art-cover div {
+  inline-size: 80%;
+  block-size: clamp(5px, 2cqi, 12px);
+  transform: skewX(-20deg);
+  background: repeating-linear-gradient(90deg, #41454a 0 21%, transparent 21% 25%);
+}
+
+.hw-lesson-art .hw-lesson-art-cover b {
+  font: 700 clamp(7px, 2.3cqi, 12px)/1.2 var(--sans, sans-serif);
+}
+
+.hw-lesson-art .hw-lesson-art-fixed-cover { inset-inline: 52% 7%; }
+
+.hw-lesson-art[data-pose="1"] .hw-lesson-art-cover:not(.hw-lesson-art-fixed-cover) {
+  transform: translate(-12%, -69%) scale(.75);
+}
+.hw-lesson-art[data-art="deposit"][data-pose="1"] .hw-lesson-art-cover:not(.hw-lesson-art-fixed-cover) b {
+  visibility: hidden;
+}
+
+.hw-lesson-art .hw-lesson-art-seat {
+  place-items: center;
+  font: 700 clamp(9px, 3cqi, 16px)/1 var(--sans, sans-serif);
+}
+
+.hw-lesson-art .hw-lesson-art-copy {
+  position: absolute;
+  inset: 7%;
+  display: grid;
+  align-content: space-between;
+  padding: 12%;
+  border-radius: 6px;
+  font: 700 clamp(10px, 3.4cqi, 18px)/1 var(--sans, sans-serif);
+  transition: none;
+}
+
+.hw-lesson-art .hw-lesson-art-copy i {
+  inline-size: 65%;
+  block-size: clamp(5px, 2.8cqi, 13px);
+  background: #4d5358;
+  clip-path: polygon(0 20%, 74% 0, 100% 77%, 14% 100%);
+}
+
+.hw-lesson-art .hw-lesson-art-seat-b .hw-lesson-art-copy { opacity: 0; }
+.hw-lesson-art[data-pose="2"] .hw-lesson-art-seat-b .hw-lesson-art-copy { opacity: 1; }
+
+.hw-lesson-art :is(.hw-lesson-art-approval-b, .hw-lesson-art-approval-c) .hw-lesson-art-copy { opacity: 0; }
+.hw-lesson-art[data-pose="1"] .hw-lesson-art-approval-b .hw-lesson-art-copy,
+.hw-lesson-art[data-pose="2"] .hw-lesson-art-approval-c .hw-lesson-art-copy { opacity: 1; }
+.hw-lesson-art[data-pose="2"] .hw-lesson-art-approval-b {
+  border-style: dashed;
+  background: repeating-linear-gradient(135deg, #282b2f 0 2px, #202226 2px 7px);
+}
+
+.hw-lesson-art .hw-lesson-art-duplicate {
+  inset: 18% 68% 22% 9%;
+  padding: 3%;
+  opacity: 0;
+}
+
+.hw-lesson-art[data-pose="1"] .hw-lesson-art-duplicate {
+  opacity: 1;
+  transform: translate(-24%, 38%) rotate(-9deg);
+}
+
+@supports (transform-style: preserve-3d) and (perspective: 800px) {
+  @media (forced-colors: none) {
+    .hw-lesson-art { perspective: 800px; }
+    .hw-lesson-art .hw-lesson-art-rig { transform: rotateX(49deg) rotateZ(-17deg); }
+    .hw-lesson-art :is(.hw-lesson-art-rig, .hw-lesson-art-base, .hw-lesson-art-seat) {
+      transform-style: preserve-3d;
+    }
+    .hw-lesson-art .hw-lesson-art-cover { transform: translateZ(10px); }
+    .hw-lesson-art[data-pose="1"] .hw-lesson-art-cover:not(.hw-lesson-art-fixed-cover) {
+      transform: translateZ(10px) rotateX(76deg);
+    }
+    .hw-lesson-art .hw-lesson-art-copy { transform: translateZ(9px); }
+    .hw-lesson-art .hw-lesson-art-seat-b .hw-lesson-art-copy { transform: translateZ(0); }
+    .hw-lesson-art[data-pose="2"] .hw-lesson-art-seat-b .hw-lesson-art-copy { transform: translateZ(9px); }
+    .hw-lesson-art[data-pose="1"] .hw-lesson-art-duplicate {
+      transform: translate3d(-24%, 59%, 21px) rotateZ(-9deg);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) and (update: fast) {
+  .hw-lesson-art[data-animate] .hw-lesson-art-cover:not(.hw-lesson-art-fixed-cover) {
+    transition: transform var(--motion-content, 240ms) var(--ease, cubic-bezier(.2,.8,.2,1));
+  }
+  .hw-lesson-art[data-animate] :is(.hw-lesson-art-seat-b .hw-lesson-art-copy, .hw-lesson-art-duplicate) {
+    transition: transform var(--motion-content, 240ms) var(--ease, cubic-bezier(.2,.8,.2,1)),
+      opacity var(--motion-content, 240ms) var(--ease, cubic-bezier(.2,.8,.2,1));
+  }
+  .hw-lesson-art[data-animate] :is(.hw-lesson-art-approval-b, .hw-lesson-art-approval-c) .hw-lesson-art-copy {
+    transition: opacity var(--motion-content, 240ms) var(--ease, cubic-bezier(.2,.8,.2,1));
+  }
+}
+
+@media (forced-colors: active) {
+  .hw-lesson-art { background: Canvas; color: CanvasText; }
+  .hw-lesson-art :is(.hw-lesson-art-base, .hw-lesson-art-bay, .hw-lesson-art-seat) {
+    border-color: CanvasText;
+    background: Canvas;
+    box-shadow: none;
+  }
+  .hw-lesson-art .hw-lesson-art-metal {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+    background: CanvasText;
+    color: Canvas;
+    box-shadow: -2px 2px Canvas, -3px 3px CanvasText;
+  }
+  .hw-lesson-art .hw-lesson-art-bay i { background: CanvasText; }
+}

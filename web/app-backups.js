@@ -2,7 +2,8 @@
 import { icon, sculptedIcon } from "./app-icons.js";
 import {
   backupName, boxPairMatches, heldRefusal, keysOf, lateFields, makePassphrase, passIssue,
-  passLength, restoredSecret, settledFields, shareShape, skey, staleRestore, takenKeys, undoPlan,
+  passLength, PASS_DISTINCT, PASS_MIN, restoredSecret, settledFields, shareShape, skey,
+  staleRestore, takenKeys, undoPlan,
 } from "./util.js";
 import { signPairMatches, validId, validRoom } from "./chat.js";
 import {
@@ -38,6 +39,9 @@ import { checkFilePairing, exportFilePairing, fileRecoveryPaused, knownFileWalle
 
 // Decrypted data belongs to the active review only. Render only its summary.
 const restoreReviews = new WeakMap();
+import { contextualLesson } from "./app-context-education.js";
+const backupLessonFlows = new WeakMap();
+let backupLessonSequence = 0;
 
 // A backup file is the key share, sealed with a passphrase (PROTOCOL.md section 9). The engine
 // does the Argon2id and the cipher. The passphrase lives only in the dialog's input and in the
@@ -55,8 +59,7 @@ const ACCOUNT_PASS_NOTE = "This passphrase opens the backup of your personal acc
 const ACCOUNT_FILE_NOTE = "The file holds the seed of the account and your contacts. Anyone who "
   + "has the file and the passphrase can spend the account and read the contacts. It holds no "
   + "messages.";
-const PASS_NOTE = "This passphrase opens your key share. Zigs cannot recover it. Write it down and "
-  + "keep it apart from the file.";
+const PASS_NOTE = "Recovery needs both the file and its passphrase. Keep them in separate places. Zigs cannot recover the passphrase.";
 
 // Nonces stay out: a restored copy must never sign with a nonce this browser may also use. The
 // marks of the payments (ZEC-13) stay out too: a restore does not take them back. So does the
@@ -95,7 +98,7 @@ export function discardRestore() {
 // offers the download. Returns false when the person declined to save.
 export async function sealAndSave(pass, plain, filename) {
   const sealed = await engineOffThread("backupSeal", pass, plain);
-  if (new TextEncoder().encode(sealed).length > MAX_BACKUP_BYTES) {
+  if (new globalThis.TextEncoder().encode(sealed).length > MAX_BACKUP_BYTES) {
     throw new Error("This backup is too large to reopen with this version of Zigs. No file was saved.");
   }
   if (await engineOffThread("backupOpen", pass, sealed) !== plain) {
@@ -110,7 +113,7 @@ export async function sealAndSave(pass, plain, filename) {
   return true;
 }
 
-export async function saveBackup(i, pass, { zcashOnly = false } = {}) {
+export async function saveBackup(i, pass, { zcashOnly = false, onSaved } = {}) {
   // The wallet that is open can change while the engine works (the Back button).
   const gid = state.gid, wallet = state.g.name;
   const plain = await deviceBackupText(i, { zcashOnly }), payload = J(plain);
@@ -122,6 +125,7 @@ export async function saveBackup(i, pass, { zcashOnly = false } = {}) {
     const { solHost } = await import("./app-sol.js");
     await putSol(solHost(), gid, i, { backupSaved: true });
   }
+  onSaved?.({ zcash: payload.zcash.wallet?.network, solana: payload.solana?.cluster });
   return true;
 }
 
@@ -162,7 +166,8 @@ export function openAccountBackup() {
 
 // The words of the backup dialog and the call that saves, for a seat and for the account.
 const seatBackup = (i, zcashOnly = false) => ({
-  title: "Back up device " + i, pass: PASS_NOTE, save: (pass) => saveBackup(i, pass, { zcashOnly }),
+  title: "Back up device " + i, pass: PASS_NOTE,
+  save: (pass, onSaved) => saveBackup(i, pass, { zcashOnly, onSaved }),
   file: !zcashOnly && hasSolBackup(i)
     ? "Includes Zcash and Solana for this device in one encrypted file with one passphrase. Anyone with both can sign as this device on both chains and spend its Solana fee balance."
     : zcashOnly ? "Includes Zcash for this device. Solana is excluded from this file. Save a combined file to back up both chains. Anyone with the file and passphrase can sign as this device on Zcash."
@@ -183,6 +188,11 @@ function solanaBackupNetwork(cluster) {
   if (cluster === "devnet") return "Solana Devnet";
   return ["mainnet", "mainnet-plain", "mainnet-private"].includes(cluster) ? "Solana Mainnet" : "Solana";
 }
+const zcashFileNetwork = network => recoveryNetwork(network) ? "Zcash " + recoveryNetwork(network) : "Zcash";
+function recoveryDeviceLabel(seat) {
+  const name = state.seats[seat]?.name;
+  return "Device " + seat + (name ? " · " + name : "");
+}
 function walletBackupScope(gid, network) {
   if (!gid || state.gid !== gid || state.g?.id !== gid) return null;
   return el("p", { id: BACKUP_SCOPE, class: "small muted" }, state.g.name || "Selected wallet", " · ", network);
@@ -197,16 +207,72 @@ export function passNote(pass, again) {
   return [issue, wrong ? "hint bad" : "hint "];
 }
 
+function passphraseField(id, input, dialog) {
+  const label = () => dialog.showPass ? "Hide passphrase" : "Show passphrase";
+  return el("div", { class: "field recovery-passphrase-field" },
+    el("label", { for: id }, "Passphrase"),
+    el("button", { class: "btn ghost sm", type: "button", "data-key": id + "-visibility",
+      "aria-controls": id, disabled: dialog.busy, onclick: ev => {
+        dialog.showPass = !dialog.showPass;
+        input.type = dialog.showPass ? "text" : "password";
+        const content = ev.currentTarget.querySelector(".openglass-native") || ev.currentTarget;
+        content.textContent = label();
+      } }, label()), input);
+}
+
+function backupProgress(active) {
+  const stages = ["Create", "Save", "Verify"];
+  const index = stages.indexOf(active);
+  return el("ol", { class: "backup-progress", "aria-label": "Recovery file progress" },
+    stages.map((stage, i) => el("li", { class: i <= index ? "reached" : "",
+      "aria-current": i === index ? "step" : null }, stage)));
+}
+
+function backupReceipt(b, receipt, verified = false) {
+  const waitingForSolana = receipt.includesSolana && !solReady();
+  const canCheck = !verified && state.gid === b.gid && localSeatReady(b.seat) && !waitingForSolana;
+  const titleId = verified ? "backup-verified-title" : "backup-saved-title";
+  return dialogForm({ class: "dialog recovery-sheet", role: "dialog", "aria-modal": "true",
+    "aria-labelledby": titleId },
+  el("div", { class: "card-head" },
+    el("h2", { id: titleId, tabindex: "-1", "data-key": titleId, "data-first-focus": "" },
+      verified ? "Recovery file verified" : "Recovery file saved"),
+    el("button", { class: "icon-btn", type: "button", "aria-label": "Close", onclick: closeBackup }, icon("close"))),
+  backupProgress(verified ? "Verify" : "Save"),
+  el("dl", { class: "kv recovery-receipt" },
+    el("dt", {}, "Wallet"), el("dd", {}, receipt.wallet),
+    el("dt", {}, "Restores access for"), el("dd", {}, receipt.device),
+    el("dt", {}, "Networks"), el("dd", {}, receipt.networks),
+    verified ? el("dt", {}, "Checked in this browser") : null,
+    verified ? el("dd", {}, receipt.date) : null),
+  el("p", { class: "small muted", role: "status" }, verified
+    ? "The saved file opened and matched this device’s wallet access. Keep the file and its passphrase in separate places."
+    : canCheck ? "This file is saved and still unchecked. Reopen the saved copy with its passphrase to make sure it matches this device."
+      : waitingForSolana ? "This file is saved and still unchecked. Verify it in Recovery after this device finishes its Solana address checks."
+        : "This file is saved and still unchecked. Return to this wallet on the device that saved it to verify the file."),
+  el("div", { class: "dialog-actions" },
+    el("button", { class: canCheck ? "btn" : "btn primary", type: "button",
+      "data-key": verified ? "backup-verified-done" : "backup-save-done", onclick: closeBackup },
+      verified ? "Done" : "Done for now"),
+    canCheck ? el("button", { class: "btn primary", type: "button",
+      onclick: () => openBackupCheck(b.seat, "device", { showReceipt: true }) }, "Verify saved file") : null));
+}
+
 export function backupDialog() {
   if (ui.backup.check) return backupCheckDialog();
   const b = ui.backup, words = b.words ?? (b.personal ? ACCOUNT_BACKUP : seatBackup(b.seat, b.zcashOnly));
+  if (b.saved) return backupReceipt(b, b.saved);
+  const deviceBackupFlow = !b.personal && !b.words;
+  const localShare = deviceBackupFlow && b.gid && b.gid === state.gid ? sec(b.gid, b.seat) : null;
+  const teachRecovery = localShare?.keyPackage && !lockedVault && !b.busy && !!Z;
+  if (teachRecovery && !backupLessonFlows.has(b)) backupLessonFlows.set(b, ++backupLessonSequence);
   const scope = words.scope ? walletBackupScope(words.scope.gid, solanaBackupNetwork(words.scope.cluster))
     : b.personal ? null : walletBackupScope(b.gid ?? state.gid, zcashBackupNetwork()
       + (!b.zcashOnly && hasSolBackup(b.seat, b.gid ?? state.gid)
         ? " · " + solanaBackupNetwork(sec(b.gid ?? state.gid, b.seat).sol.cluster) : ""));
   const pass = el("input", {
-    class: "input mono", id: "bk-pass", type: b.made ? "text" : "password", autocomplete: "off",
-    spellcheck: "false", autocapitalize: "off", disabled: b.busy, "aria-describedby": "bk-hint",
+    class: "input mono", id: "bk-pass", type: b.showPass ? "text" : "password", autocomplete: "off",
+    spellcheck: "false", autocapitalize: "off", disabled: b.busy, "aria-describedby": "bk-rules bk-hint",
   });
   const again = el("input", {
     class: "input mono", id: "bk-again", type: "password", autocomplete: "off",
@@ -218,7 +284,7 @@ export function backupDialog() {
   noteFor(hint, again);
   const update = () => {
     const [text, cls] = passNote(pass.value, again.value);
-    setNote(hint, text, cls);
+    setNote(hint, pass.value || again.value ? text : "", cls);
     go.disabled = !!passIssue(pass.value, again.value) || b.busy || !Z;
   };
   // The new values are set on the inputs, because a redraw keeps what the inputs hold.
@@ -226,6 +292,7 @@ export function backupDialog() {
     pass.value = makePassphrase(crypto.getRandomValues(new Uint8Array(30)));
     again.value = "";
     b.made = true;
+    b.showPass = true;
     render();
   };
   const submit = act(async () => {
@@ -233,12 +300,19 @@ export function backupDialog() {
     if (passIssue(p, again.value)) return;
     const gid = state.gid, seats = mySeatSecrets(gid).map(([i]) => i);
     if (b.gid && b.gid !== gid) throw new Error("The selected wallet changed. Open its recovery options again.");
-    b.busy = true; render();
+    const wallet = state.g?.name, device = deviceBackupFlow ? recoveryDeviceLabel(b.seat) : null;
+    b.busy = true; b.showPass = false; render();
     try {
-      if (!(await words.save(p))) return;
+      let coverage;
+      if (!(await words.save(p, (saved) => { coverage = saved; }))) return;
       if (!b.personal) for (const i of seats) reportBackupSaved(gid, i);
-      if (ui.backup === b) ui.backup = null;
-      showBanner("ok", "Backup saved. Keep the passphrase apart from the file.");
+      if (ui.backup === b && deviceBackupFlow && coverage && state.gid === gid) {
+        b.saved = { wallet, device, includesSolana: !!coverage.solana, networks: [zcashFileNetwork(coverage.zcash),
+          coverage.solana && solanaBackupNetwork(coverage.solana)].filter(Boolean).join(" · ") };
+      } else {
+        if (ui.backup === b) ui.backup = null;
+        showBanner("ok", "Backup saved. Keep the passphrase apart from the file.");
+      }
     } finally { b.busy = false; }
   });
   const form = dialogForm({
@@ -252,21 +326,30 @@ export function backupDialog() {
     el("button", {
       class: "icon-btn", type: "button", "aria-label": "Close", onclick: closeBackup,
     }, icon("close"))),
+  deviceBackupFlow ? backupProgress(b.busy ? "Save" : "Create") : null,
   scope,
+  deviceBackupFlow ? el("p", { class: "small muted" }, recoveryDeviceLabel(b.seat)) : null,
   !b.personal && !b.words && hasSolBackup(b.seat) ? el("label", { class: "field" },
     el("span", {}, el("input", { type: "checkbox", checked: !b.zcashOnly, disabled: b.busy,
       onchange: (ev) => { b.zcashOnly = !ev.target.checked; render(); } }), " Include Solana in this file"),
-    !solReady() ? el("span", { class: "hint" }, "Solana is not ready here. You can save Zcash alone now and make a new combined file when Solana is ready.") : null) : null,
+    !solReady() ? el("span", { class: "hint" }, "Solana’s address checks are pending. You can save Zcash alone now and verify a combined file when those checks finish.") : null) : null,
   el("p", { class: "small" }, words.pass),
-  el("p", { class: "small muted" }, "Recovery needs both the encrypted file and its passphrase. "
-    + "The passphrase is not a seed phrase. " + (b.personal ? ""
-      : "A copy of this file is the same signing device, not an extra approval.")),
-  el("label", { class: "field" }, el("span", {}, "Passphrase"), pass),
+  deviceBackupFlow ? el("p", { class: "small muted" },
+    "Recovery restores the original signing device. The wallet’s approval rule still applies.") : null,
+  teachRecovery ? contextualLesson("recovery", {
+    placement: "device-backup",
+    scope: [backupLessonFlows.get(b), b.seat, zcashBackupNetwork(),
+      !b.zcashOnly && hasSolBackup(b.seat) ? localShare.sol.cluster : "zcash-only"].join(":"),
+    label: "See what this file restores",
+  }) : null,
+  el("p", { class: "small muted", id: "bk-rules" },
+    "Use at least " + PASS_MIN + " characters, including " + PASS_DISTINCT + " different characters."),
+  passphraseField("bk-pass", pass, b),
   el("div", { class: "row-actions" },
     el("button", { class: "btn sm", type: "button", disabled: b.busy, onclick: make },
       "Make a passphrase for me"),
-    b.made ? copyBtn(() => pass.value, "Copy passphrase") : null),
-  b.made ? el("p", { class: "small" }, "Copy keeps the passphrase on the clipboard until you copy "
+    b.made && !b.busy ? copyBtn(() => pass.value, "Copy passphrase") : null),
+  b.made && !b.busy ? el("p", { class: "small" }, "Copy keeps the passphrase on the clipboard until you copy "
     + "something else. Write it down, then clear the clipboard.") : null,
   el("label", { class: "field" }, el("span", {}, "Confirm passphrase"), again, hint),
   el("div", { class: "callout" }, words.file),
@@ -300,10 +383,10 @@ export function backupCheckExpected(gid, seat, chain) {
 const localSeatReady = (seat) => mySeatSecrets(state.gid).some(([i]) => i === seat)
   && seatCheck(seat) === true;
 
-export function openBackupCheck(seat, chain = "zec") {
+export function openBackupCheck(seat, chain = "zec", { showReceipt = false } = {}) {
   try {
     const expected = backupCheckExpected(state.gid, seat, chain);
-    ui.backup = { check: true, gid: state.gid, seat, chain, busy: false, file: null, error: "",
+    ui.backup = { check: true, gid: state.gid, seat, chain, busy: false, file: null, error: "", showReceipt,
       cluster: chain === "sol" ? expected.cluster : null };
     render();
   } catch (e) { showBanner("bad", e.message); }
@@ -311,10 +394,11 @@ export function openBackupCheck(seat, chain = "zec") {
 
 function backupCheckDialog() {
   const b = ui.backup;
+  if (b.verified) return backupReceipt(b, b.verified, true);
   const scope = walletBackupScope(b.gid, b.chain === "sol" ? solanaBackupNetwork(b.cluster)
     : zcashBackupNetwork() + (b.chain === "device" && sec(b.gid, b.seat)?.sol?.keyPackage
       ? " · " + solanaBackupNetwork(sec(b.gid, b.seat).sol.cluster) : ""));
-  const pass = el("input", { class: "input mono", id: "bc-pass", type: "password",
+  const pass = el("input", { class: "input mono", id: "bc-pass", type: b.showPass ? "text" : "password",
     autocomplete: "off", autocapitalize: "off", spellcheck: "false", disabled: b.busy,
     "data-key": "bc-pass", "aria-describedby": b.error ? "bc-help bc-error" : "bc-help" });
   const file = el("input", { class: "input", id: "bc-file", type: "file",
@@ -337,6 +421,7 @@ function backupCheckDialog() {
     if (b.busy || ui.backup !== b) return;
     b.busy = true; b.error = "";
     const p = pass.value, chosen = b.file;
+    b.showPass = false;
     pass.value = ""; render();
     try {
       const expected = backupCheckExpected(b.gid, b.seat, b.chain);
@@ -363,12 +448,20 @@ function backupCheckDialog() {
       if (!pairedWallet || pairingChecked) {
         for (const chain of chains) await markBackupChecked(b.gid, b.seat, chain);
       }
-      if (ui.backup === b) ui.backup = null;
       if (pairedWallet) {
+        if (ui.backup === b) ui.backup = null;
         showBanner(pairingChecked ? "ok" : "info", pairingChecked
           ? "Recovery file checked. It includes the original signed pairing history."
           : "The key share matches. For recovery after a browser wipe, exchange the latest setup files on both devices and save a new recovery file.");
+      } else if (ui.backup === b && b.showReceipt && state.gid === b.gid) {
+        b.verified = { wallet: state.g.name, device: recoveryDeviceLabel(b.seat),
+          networks: chains.map(chain => chain === "sol"
+            ? solanaBackupNetwork((expected.solana ?? expected).cluster)
+            : zcashFileNetwork((expected.zcash ?? expected).wallet?.network)).join(" · "),
+          date: new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date()) };
+        b.file = null;
       } else {
+        if (ui.backup === b) ui.backup = null;
         showBanner("ok", chains.map(chain => chain === "sol" ? "SOL" : "ZEC").join(" and ")
           + " recovery file reopened and checked on this device. No key shares were changed.");
       }
@@ -387,11 +480,12 @@ function backupCheckDialog() {
     b.chain === "device" ? "Check device recovery file" : "Check saved " + (b.chain === "sol" ? "SOL" : "ZEC") + " file"),
   el("button", { class: "icon-btn", type: "button", "aria-label": "Close", disabled: b.busy,
     onclick: closeBackup }, icon("close"))),
+  b.showReceipt ? backupProgress("Verify") : null,
   scope,
   el("p", { class: "small", id: "bc-help" }, "Choose the encrypted file you saved for device "
     + b.seat + " of this wallet, then enter its separate passphrase. This check opens it without restoring or changing any key shares. File contents, filenames and passphrases are never sent to the other devices."),
   picker,
-  el("label", { class: "field" }, el("span", {}, "Passphrase"), pass),
+  passphraseField("bc-pass", pass, b),
   b.error ? el("p", { class: "callout bad", role: "alert", id: "bc-error", "data-key": "bc-error", tabindex: "-1" }, b.error) : null,
   el("div", { class: "dialog-actions" },
     el("button", { class: "btn", type: "button", disabled: b.busy, onclick: closeBackup }, "Cancel"),
@@ -405,7 +499,7 @@ export function restoreDialog() {
   const businessWarning = (!review || review.payload.kind === BUSINESS_ACCESS_BACKUP_KIND)
     && canSkipPasskeyProtection();
   const pass = el("input", {
-    class: "input mono", id: "rs-pass", type: "password", autocomplete: "off",
+    class: "input mono", id: "rs-pass", type: r.showPass ? "text" : "password", autocomplete: "off",
     spellcheck: "false", autocapitalize: "off", disabled: r.busy, "data-key": "rs-pass",
     "aria-describedby": ["restore-file-help", businessWarning && "restore-business-warning",
       r.error && "restore-error"].filter(Boolean).join(" "),
@@ -414,14 +508,17 @@ export function restoreDialog() {
     ev.preventDefault();
     if (review || restoreReviews.has(r) || r.busy || ui.restore !== r || lockedVault) return;
     const phrase = pass.value;
+    let opened = false;
     try {
       if (!phrase) throw new Error("Enter the passphrase of this backup.");
       r.busy = true;
       r.error = "";
+      r.showPass = false;
       pass.value = "";
       render();
       const plain = await engineOffThread("backupOpen", phrase, r.text);
       if (ui.restore !== r || lockedVault) return;
+      opened = true;
       const payload = parseBackup(plain);
       restoreReviews.set(r, { payload, summary: recoverySummary(payload) });
       focusAfter("restore-title", true);
@@ -430,7 +527,7 @@ export function restoreDialog() {
       if (detail) log(detail);
       if (ui.restore === r) {
         r.error = message;
-        focusAfter("rs-pass", true);
+        focusAfter(opened ? "restore-change-file" : "rs-pass", true, { revealField: true });
       }
     } finally {
       r.busy = false;
@@ -488,8 +585,8 @@ export function restoreDialog() {
       "data-key": "restore-change-file", onclick: () => file.click() }, "Choose another file")),
   review ? restoreReviewBody(review.summary) : [
     el("p", { class: "small ux-flow-summary", id: "restore-file-help" },
-      "Unlock the file to check what it contains before you restore. Use the passphrase saved with this file."),
-    el("label", { class: "field" }, el("span", {}, "Passphrase"), pass),
+      "Enter the recovery file’s passphrase to review which wallet and device it covers before restoring access."),
+    passphraseField("rs-pass", pass, r),
   ],
   businessWarning ? el("p", { class: "small muted", id: "restore-business-warning" },
     "If this file restores Business access, continuing saves that access on this browser without passkey protection.") : null,

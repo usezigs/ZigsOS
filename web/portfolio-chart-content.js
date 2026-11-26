@@ -31,25 +31,50 @@ function changeContent(props, geometry, point, value) {
 /** @param {Observation|undefined} point @param {Props} props @param {Observation|undefined} last */
 const currentValue = (props) => props.current.missing.length ? null : props.current.value;
 
+/** @param {Observation|undefined} point @param {Observation|null|undefined} recorded
+ * @param {number|null} current */
+function headerLabels(point, recorded, current) {
+  const recordedAt = recorded ? portfolioDate.format(recorded.at) : "";
+  const date = point ? portfolioDate.format(point.at) : recordedAt ? "Last recorded · " +
+    recordedAt : "Current balance";
+  const currentTitle = current === null ? "Portfolio value unavailable" : "Total portfolio value";
+  const title = point ? "Recorded portfolio value" : recorded ? "Last recorded portfolio value" :
+    currentTitle;
+  return { recordedAt, date, title };
+}
+
+/** @param {Observation|undefined} point @param {number|null} current
+ * @param {Observation|null|undefined} recorded */
+const headerValue = (point, current,
+  recorded) => point?.value ?? current ?? recorded?.value ?? null;
+
 /** @param {Props} props @param {Geometry} geometry @param {number} selected */
 export function portfolioHeaderContent(props, geometry, selected) {
   const point = geometry.vertices[selected]?.point, last = geometry.vertices.at(-1)?.point;
   const current = currentValue(props);
   const recorded = !point && current === null ? last : null;
-  const recordedAt = recorded ? portfolioDate.format(recorded.at) : "";
-  const date = point ? portfolioDate.format(point.at) : recordedAt ? "Last recorded · " + recordedAt : "Current balance";
-  const currentTitle = current === null ? "Portfolio value unavailable" : "Total portfolio value";
-  const title = point ? "Recorded portfolio value" : recorded ? "Last recorded portfolio value" : currentTitle;
-  const value = point?.value ?? current ?? recorded?.value ?? null;
-  return { value, date, title, recordedAt, ...changeContent(props, geometry, point, value) };
+  const value = headerValue(point, current, recorded);
+  return { value, ...headerLabels(point, recorded, current), ...changeContent(props, geometry,
+    point, value) };
+}
+
+/** @param {Props} props */
+function portfolioAssetDetails(props) {
+  const missing = props.current.missing;
+  const assets = props.assets ?? props.current.observation?.holdings.map(({ asset }) => asset);
+  const scope = assets?.length
+    ? `${assets.length - missing.length} of ${assets.length} assets valued` : "";
+  const detail = missing.length
+    ? "Missing a current balance or price for " + missing.map((id) => id.toUpperCase()).join(", ")
+    : assets?.map((id) => id.toUpperCase()).join(", ");
+  return [scope, detail].filter(Boolean).join(" · ");
 }
 
 /** @param {Props} props @param {number} count */
 export function portfolioStateContent(props, count) {
-  const missing = props.current.missing.map((id) => id.toUpperCase()).join(", ");
   return {
     emptyRange: count === 0 && props.observations.length >= 2,
-    details: missing ? "Missing a current balance or price for " + missing : "",
+    details: portfolioAssetDetails(props),
     loading: props.loading && count === 0 && currentValue(props) === null,
   };
 }

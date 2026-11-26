@@ -66,7 +66,8 @@ assert.equal(title({ rejected: true, mine: true }), "Payment needs attention",
 assert.equal(title({ landed: true, ended: true, error: true }), "Transaction in a block",
   "a block wins");
 assert.equal(title({ mine: "yes" }), "Waiting for approvals", "only true counts");
-assert.match(stageHeadline({ mine: true }).detail, /recipient, amount, network and fee before approving/);
+assert.match(stageHeadline({ mine: true }).detail,
+  /recipient, amount, network and fee before approving/);
 assert.equal(title({ held: true, error: true }), "Stopped, but it may still go on chain",
   "an approval here still holds Send");
 assert.equal(title({ check: true, error: true }), "Check the payment");
@@ -107,7 +108,9 @@ assert.match(detail({ sentUnsynced: true, resend: true, sent: true }),
 assert.equal(title({ sentUnsynced: true }), "Transaction submitted");
 assert.match(detail({ sendHere: true, proved: true }), /This browser sends it only when the /);
 assert.doesNotMatch(detail({ proved: true }), /browser/, "no send of this browser without a seat");
-assert.match(detail({ approved: true, mine: true }), /^Enough devices approved\. Another /);
+assert.equal(detail({ approved: true, mine: true }),
+  "Enough devices approved. Another approval is not needed. "
+  + "The device that proposed it builds the signing package while this wallet is open there.");
 assert.equal(RESEND_MS, 10 * 60 * 1000);
 assert.match(detail({ resend: true }), / after 10 minutes\. /, "the minutes come from RESEND_MS");
 // Every row and the default, from the rows themselves, so that a new row cannot escape.
@@ -128,28 +131,33 @@ assert.equal(all.filter((h) => /signer|seat|passkey|USD|Swap|USDC/i.test(h.title
 assert.equal(new Set(all.map((h) => h.detail)).size, all.length, "each fact has its own detail");
 console.log("ok  the headline of a payment");
 assert.match(paymentNextStep("approved", { proposer: "device 2 (Tablet)" }),
-  /Keep device 2 \(Tablet\) open/);
+  /Keep this wallet open on device 2 \(Tablet\) to prepare signing/);
 assert.match(paymentNextStep("signing", { pendingSigners: ["device 1", "device 3"] }),
   /device 1, device 3 to sign/);
 assert.doesNotMatch(paymentNextStep("signing"), /combined|finished/,
   "missing participant facts do not imply progress");
 assert.match(paymentNextStep("waiting", { remaining: 1, received: 1, required: 2 }),
   /1 of 2 approvals received.*another signing device.*choose Approvals/);
-assert.match(paymentNextStep("waiting", { remaining: 1, received: 1, required: 2, waitingDevice: "device 2 (Phone)" }),
+assert.match(paymentNextStep("waiting", { remaining: 1, received: 1, required: 2,
+  waitingDevice: "device 2 (Phone)" }),
   /1 of 2 approvals received.*When device 2 \(Phone\) is available.*choose Approvals/);
-assert.doesNotMatch(paymentNextStep("mine", { remaining: 1, received: 1, required: 2, waitingDevice: "device 2 (Phone)" }),
+assert.doesNotMatch(paymentNextStep("mine", { remaining: 1, received: 1, required: 2,
+  waitingDevice: "device 2 (Phone)" }),
   /another signing device|When device 2/);
 assert.match(paymentNextStep("mine", { remaining: 1, received: 1, required: 2 }),
   /Your approval would meet the threshold/);
-assert.match(paymentNextStep("waiting", { remaining: 1, received: 1, required: 2, localApproval: "saved" }),
+assert.match(paymentNextStep("waiting", { remaining: 1, received: 1, required: 2,
+  localApproval: "saved" }),
   /saved in this browser.*wallet records to update/);
-assert.match(paymentNextStep("waiting", { remaining: 1, received: 1, required: 2, localApproval: "unavailable" }),
+assert.match(paymentNextStep("waiting", { remaining: 1, received: 1, required: 2,
+  localApproval: "unavailable" }),
   /Check its signing access in Security/);
 assert.doesNotMatch(paymentNextStep("waiting", { remaining: null }), /approvals received/);
 assert.match(paymentNextStep("signed", { finishAction: "proof" }), /Build proof.*does not send/);
 for (const stage of ["signed", "proved"]) {
   assert.match(paymentNextStep(stage, { finishAction: null }), /Approvals on a signing device/);
-  assert.doesNotMatch(paymentNextStep(stage, { finishAction: null }), /Build proof|Send to network/);
+  assert.doesNotMatch(paymentNextStep(stage, { finishAction: null }),
+    /Build proof|Send to network/);
 }
 assert.match(paymentNextStep("resend"), /same transaction.*separate payment/);
 for (const stage of ["held", "sendFailed", "error", "late", "sentUnsynced"])

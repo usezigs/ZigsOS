@@ -76,10 +76,10 @@ async function mount(context, seat, mode, store) {
     });
     const documentAt = path => ({
       id: path.split("/").at(-1),
-      set: data => handoffWrite(path, data),
+      set: data => globalThis.handoffWrite(path, data),
       acquire: async () => ({ acquired: true }),
       get: async () => {
-        const record = await handoffRead();
+        const record = await globalThis.handoffRead();
         return { exists: !!record, data: () => record };
       },
     });
@@ -165,7 +165,7 @@ async function handoff(mode) {
     const sender = await mount(desktop, 1, mode, store);
     const signer = await mount(mobile, 2, mode, store);
     const publish = (page, phase = "", session = store.session, commits = store.commits) =>
-      page.evaluate(data => showHandoff(data), { session, commits, phase });
+      page.evaluate(data => globalThis.showHandoff(data), { session, commits, phase });
     if (mode === "business") {
       await sender.getByRole("button", { name: "Open details", exact: true }).click();
       await sender.getByRole("button", { name: "Review in signing wallet", exact: true }).click();
@@ -234,7 +234,7 @@ async function handoff(mode) {
     await signer.getByText("Approval recorded for this device.", { exact: true }).waitFor();
     assert.deepEqual(Object.keys(store.commits), ["1", "2"]);
     await publish(sender);
-    assert.match(await stage(sender).innerText(), /Approval threshold reached.*Keep device 1 \(Laptop\) open/s);
+    assert.match(await stage(sender).innerText(), /Approval threshold reached.*Keep this wallet open on device 1 \(Laptop\)/s);
     assert.equal(await approval(sender).count(), 0);
     const signing = { ...store.session, status: "signing", package: "synthetic-package", signers: [1, 2] };
     await publish(sender, "signing", signing);

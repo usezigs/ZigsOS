@@ -12,7 +12,8 @@ const { beginGuided, markBackupChecked } = await import("../../web/app-guided-se
 const { walletArtFacts } = await import("../../web/app-wallet-art.js");
 const { walletArtEntry } = await import("../../web/wallet-art.js");
 const { closeBackup } = await import("../../web/app-backups.js");
-const web = resolve("web"), output = resolve(process.env.ZIGS_BROWSER_OUTPUT || "docs/ux-redesign/visuals/compact-completion");
+const web = resolve("web"), output = resolve(process.env.ZIGS_BROWSER_OUTPUT ||
+  "docs/ux-redesign/visuals/compact-completion");
 mkdirSync(output, { recursive: true });
 const checks = [], facts = [];
 const check = (pass, label) => { checks.push({ pass: !!pass, label }); assert.ok(pass, label); };
@@ -69,7 +70,8 @@ await forEachCase([1, 2, 3], async (seat) => {
   check(t.ui.backup?.seat === seat,
     "one Save opens the combined recovery dialog for device " + seat);
   closeBackup();
-  find(rows[1], (node) => node.tag === "button" && text(node) === "Check device recovery file").on.click();
+  find(rows[1], (node) => node.tag === "button" && text(node) ===
+    "Check device recovery file").on.click();
   check(t.ui.backup?.check === true && t.ui.backup.seat === seat && t.ui.backup.chain === "device",
     "one Check opens both-chain verification for device " + seat);
   closeBackup();
@@ -139,7 +141,8 @@ try {
         check(!value.overflow && value.operable && value.final, scene +
           " accessible compact actions " + width + " " + theme);
         if (width >= 1366) check(value.right <= value.left + 1 && value.visible,
-          scene + " all three device backups and continuation fit within left-panel height " + width +
+          scene + " all three device backups and continuation fit within left-panel height " +
+            width +
             " " + theme);
         if (width < 900) await page.locator(".setup-completion-actions").scrollIntoViewIfNeeded();
         await page.screenshot({ path: resolve(output, scene + "-" + width + "-" + theme +

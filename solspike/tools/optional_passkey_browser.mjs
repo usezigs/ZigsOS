@@ -77,6 +77,7 @@ try {
   await protectionMatrix(first, qa, "protect-step");
   await protectionPreferences(first, qa, "protect-step");
   if (qa.after) {
+    await unsupportedChoice();
     await confirmationChecks(first, qa);
     const invite = await createUnprotected(first, qa);
     for (let seat = 2; seat <= 3; seat++) {
@@ -86,7 +87,6 @@ try {
     await finishUnprotected(pages, qa);
     await replacementAndReload(first, qa);
     await laterProtection(first, qa);
-    await unsupportedChoice();
   }
 } catch (error) {
   errors.push(error.name + ": " + error.message.split("\n")[0]

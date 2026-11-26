@@ -156,3 +156,8 @@
   }
   .ent-timeline li[aria-current="step"]::before { outline:1px solid Highlight; }
 }
+
+.ent-payout-hop { display:flex; align-items:center; gap:16px; }
+@media(max-width:600px) {
+  .ent-payout-hop { gap:8px; }
+}

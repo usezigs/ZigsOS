@@ -404,6 +404,7 @@ async function savedBackupCheck(p) {
   const pending = p.waitForEvent("download");
   await button(p, phase === "before" ? "Encrypt and save" : "Encrypt and save file").click();
   const file = await pending, path = await file.path();
+  if (phase === "after") await button(p, "Done for now").click();
   await p.locator(".dialog").waitFor({ state: "hidden" });
   check(await p.locator(".setup-completion-actions").innerText().then((t) => t.includes(
     "Saved, not checked")),

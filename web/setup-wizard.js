@@ -5,7 +5,7 @@ import { icon } from "./interface-icons.js";
 export function setupHeader(el, wallet, solWanted, onExit) {
   return el("header", { class: "guided-header" },
     el("div", {}, el("h1", { "data-key": "wallet-entry-title", tabindex: "-1" }, wallet.name),
-      el("p", { class: "small muted guided-wallet-context" }, "Zcash " + (wallet.network || "testnet")
+      el("p", { class: "small muted guided-wallet-context" }, "Setup networks: Zcash " + (wallet.network || "testnet")
         + (solWanted ? wallet.network === "mainnet" ? " · Solana Mainnet" : " · Solana Devnet" : "") + " · Any " + wallet.t + " of " + wallet.n + " devices")),
     el("button", { class: "btn ghost", type: "button", onclick: onExit }, "Save and exit"));
 }
@@ -21,12 +21,13 @@ export function setupProgress(el, index, review, onReview, stages = SETUP_STAGES
   onReview && i <= index ? el("button", { type: "button", class: "guided-stage-button",
     "data-key": "guided-stage-" + i, onclick: () => onReview(i) }, mark(i), el("span", { class: "setup-stage-label" }, name))
     : el("span", { class: "guided-stage-label" }, mark(i), el("span", { class: "setup-stage-label" }, name))));
-  return el("nav", { class: "guided-progress", "aria-label": "Wallet setup progress",
+  return el("nav", { class: "guided-progress", "aria-label": "Device setup progress",
     "data-setup-navigation": "guided", "data-active-step": String(shown),
     style: "--setup-step-count:" + stages.length + ";--setup-active:" + shown },
-    reviewing ? null : el("p", { class: "guided-mobile-stage", role: "status" },
-      "Step " + (shown + 1) + " of " + stages.length + ": " + stages[shown] + "."
-        + (shown === 1 ? " Every device joins with the invite link." : "")),
+    reviewing ? null : el("p", { class: "guided-stage-summary" }, el("strong", {}, "Device setup"),
+      el("span", { class: "guided-mobile-stage" },
+        "Step " + (shown + 1) + " of " + stages.length + ": " + stages[shown] + "."
+          + (shown === 1 ? " Every device joins with the invite link." : ""))),
     el("span", { class: "setup-progress-active", "aria-hidden": "true" }),
     el("ol", {}, items),
     reviewing ? el("p", { class: "guided-stage-review", role: "status" },

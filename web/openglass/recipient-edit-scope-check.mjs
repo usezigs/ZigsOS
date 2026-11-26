@@ -68,14 +68,14 @@ try {
     await address.fill(draftAddress);
     await save.press("Enter");
     await form.getByRole("button", { name: "Saving…", exact: true }).waitFor();
-    await page.waitForFunction(() => recipientEditFixture.pending.length === 1);
+    await page.waitForFunction(() => globalThis.recipientEditFixture.pending.length === 1);
     if (!baseline) assert.equal(await form.getByRole("button", { name: "Saving…", exact: true })
       .evaluate(node => node === document.activeElement), true);
 
     await newDraft();
     await name.fill("Second draft");
     await address.fill("utest1" + "p".repeat(180));
-    await page.evaluate(() => recipientEditFixture.release());
+    await page.evaluate(() => globalThis.recipientEditFixture.release());
     const card = book.locator(".recipient-card").filter({ hasText: "First recipient" });
     await card.waitFor();
     if (baseline) assert.equal(await form.count(), 0, "baseline loses the new editor when the earlier save finishes");
@@ -102,11 +102,11 @@ try {
       await name.fill("Earlier failing draft");
       await address.fill(draftAddress);
       await save.press("Enter");
-      await page.waitForFunction(() => recipientEditFixture.pending.length === 1);
+      await page.waitForFunction(() => globalThis.recipientEditFixture.pending.length === 1);
       await newDraft();
       await name.fill("Current draft");
       await address.fill("utest1" + "r".repeat(180));
-      await page.evaluate(() => recipientEditFixture.release(false));
+      await page.evaluate(() => globalThis.recipientEditFixture.release(false));
       await book.getByRole("alert").getByText("An earlier recipient save failed.", { exact: true }).waitFor();
       assert.equal(await page.locator("#banner").isVisible(), false);
       assert.equal(await name.inputValue(), "Current draft");
@@ -118,8 +118,8 @@ try {
       await address.fill(draftAddress);
       await save.press("Enter");
       await form.getByRole("button", { name: "Saving…", exact: true }).waitFor();
-      await page.waitForFunction(() => recipientEditFixture.pending.length === 1);
-      await page.evaluate(() => recipientEditFixture.release(false));
+      await page.waitForFunction(() => globalThis.recipientEditFixture.pending.length === 1);
+      await page.evaluate(() => globalThis.recipientEditFixture.release(false));
       await form.getByRole("alert").waitFor();
       assert.equal(await form.getByRole("alert").innerText(), "Synthetic address book save failure.");
       assert.equal(await address.inputValue(), draftAddress);
@@ -132,14 +132,14 @@ try {
       const removing = card.getByRole("button", { name: "Removing…", exact: true });
       await removing.waitFor();
       await page.keyboard.press("Enter");
-      assert.equal(await page.evaluate(() => recipientEditFixture.pending.length), 1);
-      await page.evaluate(() => recipientEditFixture.release(false));
+      assert.equal(await page.evaluate(() => globalThis.recipientEditFixture.pending.length), 1);
+      await page.evaluate(() => globalThis.recipientEditFixture.release(false));
       await card.getByRole("alert").getByText("Synthetic address book save failure.", { exact: true }).waitFor();
       assert.equal(await card.getByRole("button", { name: "Remove recipient", exact: true })
         .evaluate(node => node === document.activeElement), true);
       await page.keyboard.press("Enter");
-      await page.waitForFunction(() => recipientEditFixture.pending.length === 1);
-      await page.evaluate(() => recipientEditFixture.release());
+      await page.waitForFunction(() => globalThis.recipientEditFixture.pending.length === 1);
+      await page.evaluate(() => globalThis.recipientEditFixture.release());
       await card.waitFor({ state: "detached" });
       assert.equal(await book.getByRole("searchbox").evaluate(node => node === document.activeElement), true);
     }

@@ -1,4 +1,27 @@
 // Top-layer utilities stay anchored while the financial content behind them holds still.
+function viewportBounds(win, viewport) {
+  if (viewport == null) return { left: 0, top: 0, width: win.innerWidth, height: win.innerHeight };
+  return { left: viewport.offsetLeft ?? 0, top: viewport.offsetTop ?? 0,
+    width: viewport.width ?? win.innerWidth, height: viewport.height ?? win.innerHeight };
+}
+
+function placeOverviewPanel(panel, box, win, { viewport, align, maxHeight, gap }) {
+  const margin = 12;
+  const { left: viewportLeft, top: viewportTop, width, height } = viewportBounds(win, viewport);
+  const panelWidth = Math.min(340, width - 2 * margin);
+  const right = viewportLeft + width - margin, bottom = viewportTop + height - margin;
+  const above = box.top - viewportTop - margin - gap, below = bottom - box.bottom - gap;
+  const flip = below < Math.min(panel.scrollHeight || 260, maxHeight) && above > below;
+  const left = Math.max(viewportLeft + margin,
+    Math.min(align === "start" ? box.left : box.right - panelWidth, right - panelWidth));
+  panel.style.width = panelWidth + "px";
+  panel.style.maxHeight = Math.max(0, Math.min(maxHeight, flip ? above : below)) + "px";
+  panel.style.left = left + "px";
+  panel.style.top = flip ? "auto" : box.bottom + gap + "px";
+  panel.style.bottom = flip ? win.innerHeight - box.top + gap + "px" : "auto";
+  panel.dataset.placement = flip ? "above" : "below";
+}
+
 /** @param {HTMLElement} trigger @param {HTMLElement} panel */
 export function positionOverviewPopover(trigger, panel, {
   align = "end", maxHeight = 340, gap = 8, close = true,
@@ -41,23 +64,7 @@ export function positionOverviewPopover(trigger, panel, {
   const place = () => {
     if (!trigger.isConnected || !panel.isConnected) { stop(); return; }
     const box = trigger.getBoundingClientRect();
-    const margin = 12;
-    const viewportLeft = viewport?.offsetLeft ?? 0;
-    const viewportTop = viewport?.offsetTop ?? 0;
-    const width = viewport?.width ?? win.innerWidth;
-    const height = viewport?.height ?? win.innerHeight;
-    const panelWidth = Math.min(340, width - 2 * margin);
-    const right = viewportLeft + width - margin, bottom = viewportTop + height - margin;
-    const above = box.top - viewportTop - margin - gap, below = bottom - box.bottom - gap;
-    const flip = below < Math.min(panel.scrollHeight || 260, maxHeight) && above > below;
-    const left = Math.max(viewportLeft + margin,
-      Math.min(align === "start" ? box.left : box.right - panelWidth, right - panelWidth));
-    panel.style.width = panelWidth + "px";
-    panel.style.maxHeight = Math.max(0, Math.min(maxHeight, flip ? above : below)) + "px";
-    panel.style.left = left + "px";
-    panel.style.top = flip ? "auto" : box.bottom + gap + "px";
-    panel.style.bottom = flip ? win.innerHeight - box.top + gap + "px" : "auto";
-    panel.dataset.placement = flip ? "above" : "below";
+    placeOverviewPanel(panel, box, win, { viewport, align, maxHeight, gap });
   };
   const followScroll = (event) => {
     if (!event.composedPath().includes(panel)) place();
@@ -98,6 +105,7 @@ export function presentUtilityDetails(details, panel) {
 export function presentOverviewDetails(root) {
   for (const details of root.querySelectorAll(".asset-note, .overview-action-picker, "
     + ".overview-page:has(.overview-portfolio) .workflow-details")) {
-    presentUtilityDetails(details, details.querySelector(".asset-note-body, .shared-control, .asset-choices"));
+    presentUtilityDetails(details,
+      details.querySelector(".asset-note-body, .shared-control, .asset-choices"));
   }
 }

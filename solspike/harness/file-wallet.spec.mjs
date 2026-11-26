@@ -15,7 +15,8 @@ const outagePayment = process.argv.includes("--outage-payment");
 const solanaOutage = process.argv.includes("--solana-outage");
 const mailbox = liveMailbox || deliveryCutover || outagePayment ||
   process.argv.includes("--mailbox") || process.argv.includes("--mailbox-failover");
-const privateMode = process.argv.includes("--operate") || process.argv.includes("--sol-fork") || mailbox;
+const privateMode = process.argv.includes("--operate") || process.argv.includes("--sol-fork") ||
+  mailbox;
 if (solanaOutage && (!process.argv.includes("--sol-fork") || mailbox ||
   process.argv.includes("--operate") || process.argv.includes("--live-read"))) {
   throw new Error("The Solana outage check requires only the isolated validator mode.");
@@ -35,10 +36,13 @@ const harness = privateMode ? await import("./private-session-fixture.mjs") : nu
 let live;
 if (liveMailbox) {
   try {
-    if (deliveryCutover || ["--operate","--sol-fork","--live-read","--mailbox","--mailbox-failover"].some(mode => process.argv.includes(mode)))
+    if (deliveryCutover ||
+      ["--operate","--sol-fork","--live-read","--mailbox","--mailbox-failover"].some(
+        mode => process.argv.includes(mode)))
       throw new Error("Run the live mailbox drill by itself.");
     live = harness.liveMailboxOptions(process.env);
-    if (!process.stdin.isTTY) throw new Error("Run the live mailbox drill in an interactive terminal.");
+    if (!process.stdin.isTTY) throw new Error(
+      "Run the live mailbox drill in an interactive terminal.");
   } catch (error) {
     console.error(error.message);
     process.exit(1);
@@ -50,7 +54,8 @@ try {
   fixture = harness ? await harness.privateFixture(sw, live) : null;
 } catch (error) {
   if (!live) throw error;
-  console.error("Could not build the live mailbox browser fixture. Build the wallet and check its locked dependencies.");
+  console.error("Could not build the live mailbox browser fixture. Build the wallet and check " +
+    "its locked dependencies.");
   process.exit(1);
 }
 const files = new Set(JSON.parse(sw.match(/const entries = (\[.*\]);/)[1]).map(e => "/" + e[1]));
@@ -99,14 +104,16 @@ const profiles = outageAccess
   }) : null;
 const browser = profiles ? null : await launchTestBrowser();
 const other = process.env.ZIGS_FILE_SECOND_BROWSER;
-const second = !profiles && other && other !== browserName ? await launchTestBrowser(other) : browser;
+const second = !profiles && other && other !== browserName ? await launchTestBrowser(other) :
+  browser;
 async function stopServer() {
   if (!server.listening) return;
   server.closeAllConnections();
   await new Promise(resolve=>server.close(resolve));
 }
 const devices = [];
-console.log("Wallet engine profiles:",profiles ? "persistent Chromium, desktop and phone viewport" : browserName + " " + (other || browserName));
+console.log("Wallet engine profiles:",profiles ? "persistent Chromium, desktop and phone viewport" :
+  browserName + " " + (other || browserName));
 let stage = "load";
 try {
   for (let i = 0; i < 2; i++) {
@@ -118,7 +125,8 @@ try {
     page.setDefaultTimeout(14000);
     await page.goto(entry);
     await page.getByRole("button", { name:"Create wallet", exact:true }).waitFor();
-    if (liveMailbox || profiles) await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+    if (liveMailbox || profiles) await page.waitForFunction(() => !!navigator.serviceWorker
+      .controller);
     await ctx.setOffline(true);
     devices.push(page);
   }
@@ -239,7 +247,8 @@ try {
     assert.ok(verified);
     console.log("Live Zcash mainnet height verified in the reopened, cached wallet.");
   }
-  console.log("Isolated browser profiles formed matching Zcash and private Solana wallets offline.");
+  console.log("Isolated browser profiles formed matching Zcash and private Solana wallets " +
+    "offline.");
 } catch (err) {
   // Errors from browser navigation can contain private invitation fragments. Report stages only.
   if (live) console.error("Live mailbox drill failed at", stage);

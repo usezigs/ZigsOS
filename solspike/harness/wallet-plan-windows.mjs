@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 
-export async function checkPlanWindow(page, name, output) {
+export async function checkPlanWindow(page, name, output, { scrollableBody = false } = {}) {
   const original = page.viewportSize();
   // A 320px window with a classic scrollbar can leave only 305px for the sheet.
   const sizes = [[320,568], [390,844], [768,1024], [1280,720], [1440,900]];
@@ -25,7 +25,7 @@ export async function checkPlanWindow(page, name, output) {
     await page.screenshot({ path: resolve(output, name + "-" + width + "x" + height + ".png"),
       animations: "disabled" });
     const limits = [ -m.x, -m.y, m.right - width, m.bottom - height, m.width - width,
-      m.actions - height, m.contentScroll, m.formScroll ];
+      m.actions - height, scrollableBody ? 0 : m.contentScroll, m.formScroll ];
     assert.ok(Math.max(...limits) <= 1,
       name + " " + width + "x" + height + " " + JSON.stringify(m));
   }
@@ -44,15 +44,17 @@ export async function checkInvoiceWindow(page, output) {
     const { ui } = await import("/app-state.js");
     const walletId = "a0".repeat(10);
     ui.walletPlanKind = "individual"; ui.planCheckout = true;
-    planState.resume = { kind: "individual", walletId, setup: { ...ui.createDraft, network: ui.net } };
+    planState.resume = { kind: "individual", walletId, setup: { ...ui.createDraft,
+      network: ui.net } };
     planState.invoice = { scope: "campaign", walletId, network: "devnet", status: "pending",
       id: "0".repeat(32), kind: "individual", amountLamports: "100000000",
-      receiver: "synthetic-private-destination" };
+      receiver: "synthetic-private-destination", expiresAt: Date.now() + 60_000 };
     (await import("/app-loop.js")).draw();
   });
   await checkPlanWindow(page, "private-invoice", output);
   const checkout = page.getByRole("dialog", { name: "Plan checkout" });
-  assert.equal(await checkout.getByRole("button", { name: "Create wallet", exact: true }).count(), 0);
+  assert.equal(await checkout.getByRole("button", { name: "Create wallet", exact: true }).count(),
+    0);
   assert.ok(await checkout.getByText("Awaiting confirmation", { exact: true }).isVisible());
   await page.getByText("Private payment destination", { exact: true }).click();
   await page.getByText("synthetic-private-destination", { exact: true }).waitFor();

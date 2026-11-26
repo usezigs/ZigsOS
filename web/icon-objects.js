@@ -117,21 +117,24 @@ const VAULT_EMBLEMS = Object.freeze({
   },
   activity: {
     back: "M7 4 17.2 2.8q1.7-.2 2 1.4l2.2 13.5-2.2 2-2.7-1.1-2.6 1.9Z",
-    face: "M5.3 5.7 15.5 4.3q1.8-.2 2 1.5l1.6 13.5-2.5-1.1-2.2 2.2-2.8-1.1-2.1 2.3-2.8-1.1-2.1 1.6L3.7 7.5q-.1-1.6 1.6-1.8Z",
+    face: "M5.3 5.7 15.5 4.3q1.8-.2 2 1.5l1.6 13.5-2.5-1.1-2.2 2.2-2.8-1.1-2.1 2.3-2.8-1.1-2.1 " +
+      "1.6L3.7 7.5q-.1-1.6 1.6-1.8Z",
     mark: "M7.4 10.3l6.8-1.05m-6.5 4.4 1.2-.2m2.6-.4 3.2-.5m-6.7 4.5 1.2-.2m2.6-.4 3.2-.5",
     rim: "M5.9 6.6 15.5 5.25",
     engraving: "M5.65 10.5l.6 7.1",
   },
   security: {
     back: "M13.2 1.9q4.1 2.4 8.3 2.3l-.6 7.5q-.4 5.2-6.3 9.1l-2.1-.4Z",
-    face: "M11.2 3.3C9.1 5 6.5 6 3.7 6.4l.4 6c.3 4.2 3.4 7.4 7.6 9.5 4.2-2.1 7.1-5.5 7.4-9.6l.4-7.2c-2.8.1-5.5-.5-8.3-1.8Z",
+    face: "M11.2 3.3C9.1 5 6.5 6 3.7 6.4l.4 6c.3 4.2 3.4 7.4 7.6 9.5 4.2-2.1 7.1-5.5 " +
+      "7.4-9.6l.4-7.2c-2.8.1-5.5-.5-8.3-1.8Z",
     mark: "M11.6 9.4a1.85 1.85 0 1 1 0 3.7 1.85 1.85 0 0 1 0-3.7Zm0 3.9v3.1",
     rim: "M5 7.1q3.4-.8 6.3-2.7Q14 5.5 18.4 6",
     engraving: "M6.3 10.2l.2 2.6q.3 2.3 2.3 4.4",
   },
   restore: {
     back: "M8.7 4.8 16.4 2.7l4.1 3.2.6 9.4-5.2 3.3Z",
-    face: "M4.2 8.1 9 7.3l2.2 1.7 7.2-1.2q1.5-.3 1.5 1.3v8.7q0 1.4-1.5 1.8L5 22.2q-1.8.4-1.8-1.4V9.6q0-1.2 1-1.5Z",
+    face: "M4.2 8.1 9 7.3l2.2 1.7 7.2-1.2q1.5-.3 1.5 1.3v8.7q0 1.4-1.5 1.8L5 " +
+      "22.2q-1.8.4-1.8-1.4V9.6q0-1.2 1-1.5Z",
     mark: "M7.2 12.2v4l8-1.5m-3.4-2.15 3.4 2.15-3.4 3.3",
     rim: "M4.6 9l4.2-.7 2.2 1.7 7.4-1.3",
     engraving: "M12.5 5.5l4.25-.9",
@@ -177,14 +180,19 @@ function objectPart(part, id, index) {
   return group;
 }
 
+function emblemClass(variant) {
+  return "symbol" + (variant === "object" ? " symbol-sculpted icon-object"
+    : variant === "sidebar" ? " sidebar-symbol"
+    : variant === "interface" ? " interface-symbol" : "");
+}
+
 /** Use one mark at control and illustration sizes, with an engraved finish on the larger object. */
 export function vaultEmblem(name, variant = "control") {
   if (!Object.hasOwn(VAULT_EMBLEMS, name)) return null;
   const art = VAULT_EMBLEMS[name];
   const object = variant === "object";
   const span = document.createElement("span");
-  span.className = "symbol" + (object ? " symbol-sculpted icon-object"
-    : variant === "sidebar" ? " sidebar-symbol" : variant === "interface" ? " interface-symbol" : "");
+  span.className = emblemClass(variant);
   span.setAttribute("aria-hidden", "true");
   span.setAttribute("data-icon", name);
   span.setAttribute("data-vault-emblem", "");

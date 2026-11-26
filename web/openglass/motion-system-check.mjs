@@ -108,27 +108,31 @@ try {
   check(lifecycle.destroyed, "Repeated destruction removes listeners and prevents late playback");
   const sharedPolicy = await page.evaluate(async () => {
     const { createInterfaceMotionScope } = await import("/interface-motion.js");
-    const original = window.matchMedia;
+    // The wallet document already has a long-lived owner. A fresh about:blank document
+    // exercises registration and the final unsubscribe independently of that owner.
+    const frame = document.createElement("iframe");
+    document.body.append(frame);
+    const owner = frame.contentWindow, isolated = owner.document, original = owner.matchMedia;
     let added = 0, removed = 0;
-    window.matchMedia = function (query) {
-      const media = original.call(window, query);
+    owner.matchMedia = function (query) {
+      const media = original.call(owner, query);
       const add = media.addEventListener.bind(media), remove = media.removeEventListener.bind(media);
       media.addEventListener = (...args) => { added++; return add(...args); };
       media.removeEventListener = (...args) => { removed++; return remove(...args); };
       return media;
     };
     try {
-      const a = createInterfaceMotionScope(document), b = createInterfaceMotionScope(document);
+      const a = createInterfaceMotionScope(isolated), b = createInterfaceMotionScope(isolated);
       const shared = added === 5;
       a.destroy();
       const retained = removed === 0 && b.allowed();
       b.destroy();
       const released = removed === 5;
-      const c = createInterfaceMotionScope(document);
+      const c = createInterfaceMotionScope(isolated);
       const recreated = added === 10 && c.allowed();
       c.destroy();
       return { shared, retained, released, recreated, allReleased: removed === 10 };
-    } finally { window.matchMedia = original; }
+    } finally { frame.remove(); }
   });
   check(Object.values(sharedPolicy).every(Boolean),
     "Shared preference listeners survive one owner, release at zero owners, and recreate cleanly");

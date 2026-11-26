@@ -15,42 +15,74 @@ const rpc = async (method,params) => {
   return answer.result;
 };
 let sent = 0, dropNext = false, execution;
-export async function route(url,body,frame) {
+async function recordSubmission(response, params, frame) {
+  const { result: signature } = await response.clone().json();
+  assert.ok(signature);
+  sent++;
+  if (dropNext) {
+    if (dropNext === "execution") {
+      execution = { signature, wire:params[0], frame, hidden:true, withheld:0, readers:new Set() };
+    }
+    dropNext = false;
+    throw new Error("Dropped accepted submission reply");
+  }
+}
+
+async function maskedSignatureStatuses(response, params) {
+  const body = await response.json();
+  assert.ok(body.result && Array.isArray(body.result.value));
+  body.result.value = body.result.value.map((entry,i) =>
+    params[0][i] === execution.signature ? null : entry);
+  execution.withheld++;
+  return Response.json(body);
+}
+
+async function executionTransaction(response, request, frame) {
+  if (execution.hidden) return Response.json({jsonrpc:"2.0",id:request.id,result:null});
+  if ((await response.clone().json()).result) execution.readers.add(frame);
+  return response;
+}
+
+async function maskedSignatureHistory(response) {
+  const body = await response.json();
+  if (Array.isArray(body.result)) {
+    body.result = body.result.filter(item => item.signature !== execution.signature);
+  }
+  return Response.json(body);
+}
+
+function mustMaskStatus(method, params) {
+  return execution && method === "getSignatureStatuses"
+    && params[0].includes(execution.signature) && execution.hidden;
+}
+
+function isExecutionTransaction(method, params) {
+  return execution && method === "getTransaction" && params[0] === execution.signature;
+}
+
+function fixtureDestination(url) {
   const path = new URL(url).pathname;
-  const dest = path === "/" ? validator : photon + "/" + path.split("/").at(-1);
+  return path === "/" ? validator : photon + "/" + path.split("/").at(-1);
+}
+
+export async function route(url,body,frame) {
+  const dest = fixtureDestination(url);
   const raw = typeof body === "string" ? body : Buffer.from(body).toString();
   const request = JSON.parse(raw), { method, params } = request;
   const response = await fetch(dest,options(raw));
-  if (method === "sendTransaction") {
-    const { result: signature } = await response.clone().json();
-    assert.ok(signature);
-    sent++;
-    if (dropNext) {
-      if (dropNext === "execution") {
-        execution = { signature, wire:params[0], frame, hidden:true, withheld:0, readers:new Set() };
-      }
-      dropNext = false;
-      throw new Error("Dropped accepted submission reply");
-    }
+  if (method === "sendTransaction") await recordSubmission(response, params, frame);
+  if (mustMaskStatus(method, params)) {
+    return maskedSignatureStatuses(response, params);
   }
-  if (execution && method === "getSignatureStatuses" && params[0].includes(execution.signature) && execution.hidden) {
-    const body = await response.json();
-    assert.ok(body.result && Array.isArray(body.result.value));
-    body.result.value = body.result.value.map((entry,i) => params[0][i] === execution.signature ? null : entry);
-    execution.withheld++;
-    return Response.json(body);
-  }
-  if (execution && method === "getTransaction" && params[0] === execution.signature) {
-    if (execution.hidden) return Response.json({jsonrpc:"2.0",id:request.id,result:null});
-    if ((await response.clone().json()).result) execution.readers.add(frame);
+  if (isExecutionTransaction(method, params)) {
+    return executionTransaction(response, request, frame);
   }
   if (execution?.hidden && method === "getSignaturesForAddress") {
-    const body = await response.json();
-    if (Array.isArray(body.result)) body.result = body.result.filter(item => item.signature !== execution.signature);
-    return Response.json(body);
+    return maskedSignatureHistory(response);
   }
   return response;
 }
+
 export function keyChunk(url,range) {
   assert.ok(url.startsWith(keys));
   assert.match(url.slice(keys.length),/^transfer_confidential_[1-68]_2\.zopro$/);
@@ -104,7 +136,8 @@ export async function exercise(devices,sendFile,connect) {
   await sendFile(a,b);
   const recipient = await b.evaluate(startRecipient);
   if (outage) {
-    const paymentState = await payment(devices,sendFile,"pay","solana-mainnet:" + recipient.shielded,{ loseReply:true });
+    const paymentState = await payment(devices,sendFile,"pay","solana-mainnet:" +
+      recipient.shielded,{ loseReply:true });
     await verifyExecutionOutage(devices,sendFile,connect,paymentState,recipient.shielded);
     return;
   }
@@ -149,13 +182,21 @@ async function payment(devices,sendFile,kind,recipient,{ loseReply = false } = {
   }
   const before = sent;
   if (loseReply) dropNext = "execution";
+  return waitForPayment(a, b, sendFile, { id, before, loseReply });
+}
+
+async function relayPayment(a, b, sendFile, loseReply) {
+  try {
+    await sendFile(b,a);
+    if (!execution) await sendFile(a,b);
+  } catch (error) {
+    if (!loseReply || !execution) throw error;
+  }
+}
+
+async function waitForPayment(a, b, sendFile, { id, before, loseReply }) {
   for (let i=0;i<50;i++) {
-    try {
-      await sendFile(b,a);
-      if (!execution) await sendFile(a,b);
-    } catch (error) {
-      if (!loseReply || !execution) throw error;
-    }
+    await relayPayment(a, b, sendFile, loseReply);
     if (loseReply && execution) return { id, before };
     const status = await a.evaluate(async sid => (await import("/app-sol.js")).sol.ctl.sessions
       .find(s=>s.id === sid)?.status,id);
@@ -172,8 +213,10 @@ async function payment(devices,sendFile,kind,recipient,{ loseReply = false } = {
 async function verifyExecutionOutage([sender,peer],sendFile,connect,{ id, before },recipient) {
   assert.equal(sent, before + 1, "Exactly one execution send can reach the validator");
   assert.equal(execution.frame.page(), sender, "Only device 1 submitted the payment");
-  await sender.getByRole("button",{name:"Connect through Tor",exact:true}).waitFor({timeout:35_000});
-  console.log("The disposable Solana validator accepted the approved execution and dropped its reply.");
+  await sender.getByRole("button",{name:"Connect through Tor",exact:true}).waitFor(
+    {timeout:35_000});
+  console.log("The disposable Solana validator accepted the approved execution and dropped its " +
+    "reply.");
 
   await sender.reload();
   await connect(sender);
@@ -181,17 +224,20 @@ async function verifyExecutionOutage([sender,peer],sendFile,connect,{ id, before
   await waitForWallet(sender, async ({id,signature}) => {
     const { sol } = await import("/app-sol.js");
     const c = sol?.ctl, ss = c?.sessions.find(s => s.id === id);
-    if (!ss || ss.status !== "signed" || !c.execUncertain[id] || c.sending[id]?.txId !== signature) return false;
+    if (!ss || ss.status !== "signed" || !c.execUncertain[id] || c.sending[id]?.txId !==
+      signature) return false;
     return (await import("/sol/execute.js")).outcomeUncertain(c,ss);
   }, request, {timeout:90_000});
   const review = sender.getByText("Review a Solana submission",{exact:true});
   await review.click();
   await sender.getByRole("button",{name:"Check confirmation",exact:true}).click();
-  await sender.locator(".file-exchange [role=status]").getByText("The original transaction is awaiting confirmation.",
+  await sender.locator(".file-exchange [role=status]").getByText(
+    "The original transaction is awaiting confirmation.",
     {exact:true}).waitFor();
   assert.ok(execution.withheld > 0);
   assert.equal(sent,before + 1,"Reconnect and status polling may not send again");
-  console.log("After reload and a read-only confirmation check, the original payment remained unverified with no second send.");
+  console.log("After reload and a read-only confirmation check, the original payment remained " +
+    "unverified with no second send.");
 
   // Device 2 receives the threshold approval while the sender has no chain outcome to share.
   await sendFile(sender,peer);
@@ -214,47 +260,63 @@ async function verifyExecutionOutage([sender,peer],sendFile,connect,{ id, before
     "The independently fetched receipt must bind to the original signature, bytes and slot");
   assert.ok([...execution.readers].some(frame => frame.page() === peer),
     "Device 2 must use its own session to read the transaction");
-  await waitForWallet(peer,async () => (await window.testRecipient.call("sync")).balance === "1000000",
+  await waitForWallet(peer,async () => (await window.testRecipient.call("sync")).balance ===
+    "1000000",
     undefined,{timeout:90_000});
   assert.equal(sent,before + 1);
-  console.log("Device 2 found the exact execution through its own chain history and decrypted the approved private amount.");
+  console.log("Device 2 found the exact execution through its own chain history and decrypted " +
+    "the approved private amount.");
 }
 
 async function verifyPeerExecution({id,recipient}) {
   const [{ sol }, { ensureWorker }, { agreement }, { publishedFee }, { base58 }, { rolesOf }, {
     bytesOf, bytesOfBase64, decodeIntent, describeMessage, hexOf, intentHex, pinsHex, snapshotHex,
   }, { bodyOf }] = await Promise.all([
-    import("/app-sol.js"), import("/sol/session.js"), import("/sol/ceremony.js"), import("/sol/fee.js"),
-    import("/sol/docs.js"), import("/sol/approve.js"), import("/sol/intent.js"), import("/sol/execute.js"),
+    import("/app-sol.js"), import("/sol/session.js"), import("/sol/ceremony.js"),
+      import("/sol/fee.js"),
+    import("/sol/docs.js"), import("/sol/approve.js"), import("/sol/intent.js"),
+      import("/sol/execute.js"),
   ]);
   const c = sol.ctl, ss = c.sessions.find(value => value.id === id);
-  if (ss?.status !== "signed" || ss.txId) throw new Error("The peer must start with the approval alone.");
+  if (ss?.status !== "signed" ||
+    ss.txId) throw new Error("The peer must start with the approval alone.");
   const approved = decodeIntent(ss.intent);
-  if (approved?.kind !== "approve" || approved.payee !== recipient || approved.amount !== 1_000_000n ||
-      c.W.sol_approval_digest("mainnet-private",ss.account,ss.body) !== ss.digest) {
+  const approvedMatches = () => approved?.kind === "approve" && approved.payee === recipient
+    && approved.amount === 1_000_000n
+    && c.W.sol_approval_digest("mainnet-private",ss.account,ss.body) === ss.digest;
+  if (!approvedMatches()) {
     throw new Error("The peer's approval does not match the disposable private payment.");
   }
   const payer = publishedFee(c,1), worker = await ensureWorker(c), body = bodyOf(ss.body);
   const pins = bytesOf(pinsHex(agreement(c).done,payer,c.genesis));
   const snapshot = bytesOf(snapshotHex(rolesOf(c,2,"execute")));
   const history = await worker.call("history",{account:base58(ss.account)});
-  for (const candidate of history) {
-    if (candidate.failed) continue;
-    const { signature } = candidate;
-    const result = await worker.call("transaction",{signature});
-    if (!result.found || result.failed) continue;
+  const validWire = (result, signature) => {
     const wire = bytesOfBase64(result.tx);
-    if (wire[0] !== 0x81 || wire[1] !== 1 || wire.length < 104) continue;
+    if (wire[0] !== 0x81 || wire[1] !== 1 || wire.length < 104) return false;
     const message = wire.subarray(0,-64), feeSignature = hexOf(wire.subarray(-64));
-    if (base58(feeSignature) !== signature || !c.W.sol_fee_verify(payer,message,feeSignature)) continue;
+    if (base58(feeSignature) !== signature ||
+      !c.W.sol_fee_verify(payer,message,feeSignature)) return false;
     const intent = bytesOf(intentHex("execute",{expiry:body.expiry,rentRecipient:body.rentRecipient,
       signature:ss.signature,blockhash:describeMessage(message).lifetime}));
-    const verified = c.W.check_message(message,intent,pins,snapshot,BigInt(Math.floor(Date.now()/1000)));
-    if (verified.split("\n",1)[0] !== "accepted") continue;
+    const verified = c.W.check_message(message,intent,pins,snapshot,BigInt(Math.floor(Date.now(
+      )/1000)));
+    return verified.split("\n",1)[0] === "accepted";
+  };
+  const inspect = async candidate => {
+    if (candidate.failed) return null;
+    const { signature } = candidate;
+    const result = await worker.call("transaction",{signature});
+    if (!result.found || result.failed || !validWire(result, signature)) return null;
     const seen = await worker.call("status",{signature,searchTransactionHistory:true});
     if (["confirmed","finalized"].includes(seen.status)) {
       return {signature,wire:result.tx,slot:seen.slot,historySlot:candidate.slot};
     }
+    return null;
+  };
+  for (const candidate of history) {
+    const receipt = await inspect(candidate);
+    if (receipt) return receipt;
   }
   return null;
 }

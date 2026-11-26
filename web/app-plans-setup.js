@@ -17,7 +17,9 @@ export function freeWalletCounter() {
   warmPlanCampaign();
   const value = promotionStatus(planState.campaign);
   return el("section", { class: "wallet-plan-counter", "data-key": "free-wallet-counter", "aria-label": "Free Individual wallet availability" },
-    el("div", { class: "wallet-plan-counter-line" }, el("p", {}, value.available ? value.text : "Free wallet availability"),
+    el("div", { class: "wallet-plan-counter-line" }, el("p", { class: "small muted" }, planState.campaignError || (value.available
+      ? `${value.remaining.toLocaleString("en-US")} free spots left after reservations`
+      : value.text)),
       el("button", { class: "btn ghost sm", type: "button", disabled: planState.campaignLoading,
         "aria-label": "Refresh free wallet availability", onclick: () => refreshPlanCampaign(true) }, sidebarIcon("refresh"))),
     value.available ? el("progress", { max: 10000, value: value.claimed,
@@ -66,11 +68,11 @@ export function walletTypeChoices() {
 export function businessSetupSelector({ review = false } = {}) {
   if (!plansFeatureEnabled() || ui.walletPlanKind !== "business") return null;
   const snapshots = Object.values(planState.snapshots), selected = planState.snapshots[planState.selectedBusiness];
-  if (!review && selected && planState.invoice?.scope === selected.business.id) return el("section", { class: "business-setup-selection" },
+  if (!review && planCheckoutInvoice()) return el("section", { class: "business-setup-selection" },
     planInvoiceReview(), el("button", { type: "button", class: "btn", onclick: () => { planState.invoice = null; render(); } }, "Back to subscription"));
   return el("section", { class: "business-setup-selection", "aria-label": "Business and subscription" },
     snapshots.length ? el("label", { class: "field" }, el("span", {}, "Business"),
-      el("select", { class: "input", value: planState.selectedBusiness, onchange: (event) => {
+      el("select", { class: "input", value: planState.selectedBusiness, disabled: planState.working, onchange: (event) => {
         planState.selectedBusiness = event.target.value; planState.invoice = null; render();
       } }, el("option", { value: "" }, "Choose a business"), snapshots.map((s) => el("option", {
         value: s.business.id, selected: s.business.id === planState.selectedBusiness,
@@ -115,7 +117,10 @@ export function planCheckoutInvoice() {
   const invoice = planState.invoice;
   if (!invoice || !plansFeatureEnabled()) return null;
   if (ui.walletPlanKind === "business") {
-    return invoice.kind === "pro" && invoice.scope === planState.selectedBusiness ? invoice : null;
+    const selected = planState.snapshots[planState.selectedBusiness];
+    return invoice.kind === "pro" && selected && invoice.scope === selected.business.id
+      && selected.member.role === "admin" && selected.business.walletCount < BUSINESS_WALLET_LIMIT
+      && (invoice.status === "paid" || !subscriptionActive(selected.business.subscription)) ? invoice : null;
   }
   const draft = planState.resume;
   return invoice.kind === "individual" && invoice.scope === "campaign" && invoice.walletId === draft?.walletId
@@ -211,19 +216,30 @@ export async function requestBusinessCheckout({ replaceExpired = false } = {}) {
 }
 
 async function checkPlanPayment(invoice) {
-  if (invoice.checking || planState.invoice !== invoice) return;
+  if (invoice.checking || invoice.status === "paid" || planState.invoice !== invoice) return;
+  const receiptHint = invoice.receiptHint?.trim() || "";
+  if (!receiptHint || receiptHint.length > 2048) {
+    invoice.error = "Paste the private receipt reference from the wallet you paid with.";
+    render(); return;
+  }
   invoice.checking = true; invoice.error = ""; render();
   let current = invoice;
   try {
     const result = await planServiceClient().command(invoice.scope, { type: "billing.confirm",
-      invoiceId: invoice.id, receiptHint: invoice.receiptHint || "" });
+      invoiceId: invoice.id, receiptHint });
     if (planState.invoice !== invoice) return;
+    if (result.invoice?.id !== invoice.id) throw new Error("Invoice mismatch");
     current = { ...result.invoice, scope: invoice.scope, walletId: invoice.walletId,
-      receiptHint: result.invoice.status === "paid" ? "" : invoice.receiptHint };
+      receiptHint: result.invoice.status === "paid" ? "" : receiptHint,
+      ...(result.invoice.status === "paid" ? {} : { checkResult: result.pending ? "pending" : "unknown" }) };
     planState.invoice = current;
     if (current.scope !== "campaign" && current.status === "paid") await refreshBusiness(current.scope);
   } catch (error) {
-    if (planState.invoice === current) current.error = error.message || "Could not check this payment. Try again.";
+    if (planState.invoice === current) {
+      current.checkResult = ["payment_not_verified", "payment_reused", "invalid_receipt"].includes(error?.code)
+        ? "unverified" : "unknown";
+      current.error = error?.message || "Could not check this payment. Try again.";
+    }
   } finally { invoice.checking = false; render(); }
 }
 
@@ -252,6 +268,17 @@ function refreshSubscriptionAction(invoice) {
     invoice.checking ? "Refreshing subscription…" : "Refresh subscription status");
 }
 
+function invoicePresentation(invoice, expired) {
+  if (invoice.status === "paid") return ["confirmed", "Payment confirmed", "This payment was verified for the original invoice."];
+  if (invoice.checking) return ["checking", "Checking payment", "Keep this invoice open while Zigs checks the receipt."];
+  if (invoice.status === "cancelled") return ["cancelled", "Invoice cancelled", "Check the original receipt if you already sent a payment."];
+  if (expired) return ["expired", "Payment window expired", "If you already paid, check the original receipt before sending anything else."];
+  if (invoice.checkResult === "pending") return ["pending", "Awaiting confirmation", "Check the same payment again before sending anything else."];
+  if (invoice.checkResult === "unverified") return ["unverified", "Receipt didn’t verify", "Check the original receipt and invoice details before sending anything else."];
+  if (invoice.checkResult === "unknown" || invoice.status !== "pending") return ["unknown", "Payment status unknown", "Keep this invoice and check the same receipt again before sending anything else."];
+  return ["awaiting", "Awaiting payment", "If you’ve already paid, check the original receipt before sending anything else."];
+}
+
 export function planInvoiceReview(invoice = planState.invoice, { checkout = false } = {}) {
   if (!invoice) return null;
   const paid = invoice.status === "paid", business = invoice.kind === "pro";
@@ -260,16 +287,17 @@ export function planInvoiceReview(invoice = planState.invoice, { checkout = fals
   const amount = exactAmount(invoice.amountLamports, 9, "SOL");
   const payBy = Number.isSafeInteger(invoice.expiresAt) ? new Date(invoice.expiresAt) : null;
   const expired = planInvoiceExpired(invoice);
+  const [paymentState, statusLabel, instruction] = invoicePresentation(invoice, expired);
   if (!paid && !expired && payBy) watchInvoiceExpiry(invoice.expiresAt);
   return el("section", { class: "plan-invoice-review", "aria-label": "Private payment invoice" },
     el("div", { class: "plan-payment-header" },
       el("div", {}, el("p", { class: "plan-payment-amount" }, amount),
         el("p", { class: "small muted" }, business ? "Monthly per business" : "One time per wallet")),
       el("p", { class: "plan-payment-status" + (paid ? " is-confirmed" : ""), role: "status" },
-        icon(paid ? "check" : "activity"), paid ? "Payment confirmed" : "Awaiting confirmation")),
+        icon(paid ? "check" : "activity"), statusLabel)),
     el("p", { class: "small muted plan-payment-network" }, "Private SOL payment · " + scope),
-    expired ? el("p", { class: "small muted" }, "This payment window has closed. If you already paid, check your receipt below.")
-      : !paid && invoice.receiver ? el("details", { class: "plan-disclosure plan-destination-details", "data-link": "",
+    el("p", { class: "small muted" }, instruction),
+    paymentState === "awaiting" && invoice.receiver ? el("details", { class: "plan-disclosure plan-destination-details", "data-link": "",
         ontoggle: ({ currentTarget }) => {
           if (currentTarget.open) presentEducation(currentTarget.querySelector("[data-education]"));
         } },

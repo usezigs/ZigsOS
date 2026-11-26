@@ -6,9 +6,10 @@ import { toggleNotify } from "./app-messages.js";
 import { render } from "./app-loop.js";
 import { themeChoice } from "./app-theme.js";
 import { connectedSitesSetting } from "./app-connected-sites.js";
+import { walletShown } from "./app-wallet.js";
 
 export const settingsGroup = (title, ...rows) => el("section", { class: "preferences-group",
-  "aria-label": title }, el("h3", {}, title), el("div", { class: "preferences-surface" }, ...rows));
+  "aria-label": title }, el(walletShown() ? "h3" : "h2", {}, title), el("div", { class: "preferences-surface" }, ...rows));
 
 export const settingsLabel = (title, description) => el("span", { class: "preference-label" },
   el("span", { class: "preference-title" }, title),
@@ -62,7 +63,7 @@ export function messageNotificationControl(key) {
 }
 
 export function generalSettings(...extra) {
-  const sites = connectedSitesSetting();
+  const sites = connectedSitesSetting("settings-website-access");
   return settingsGroup("General",
     settingsRow("Appearance", "Choose how Zigs looks on this browser.", themeChoice(), "theme"),
     settingsRow("Notifications", "Receive relay chat alerts while Zigs is open in this browser.",
