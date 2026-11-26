@@ -49,7 +49,7 @@ import { shieldedSwapReceipt, solSwapSource, swapPayout } from "./app-swap-sol.j
 import { swapJournal } from "./app-swap-store.js";
 import { zecSwapSource } from "./app-swap-zec.js";
 import { generalSettings, settingsDisclosure, settingsGroup, settingsRow } from "./app-settings-ui.js";
-import { walletMark } from "./app-wallet-art.js";
+import { walletMark, walletTileArt } from "./app-wallet-art.js";
 import { requestWalletOpening } from "./app-wallet-opening.js";
 import { sidebarIcon } from "./sidebar-icons.js";
 import { labsSettings, networkPrivacySettings } from "./app-network-privacy.js";
@@ -674,6 +674,16 @@ function walletRow(g, tab = "overview") {
   const status = g.movedTo ? el("span", { class: "badge plain" }, moveWord(g))
     : guidedEnabled(g.id) || ready[g.id] === false ? el("span", { class: "badge info" }, "Setup unfinished")
     : bal ? money(bal.total) : el("span", { class: "small faint" }, "Open to sync");
+  const identity = el("span", { class: "ri-main" }, el("span", { class: "ri-title" }, g.name),
+    el("span", { class: "ri-sub" },
+      el("span", { class: "vault-network" }, "Zcash " + netOf(g).label),
+      el("span", { class: tab === "overview" ? "sr-only" : "" }, " · "),
+      el("span", { class: "vault-rule" }, "Any " + g.t + " of " + g.n + " devices"),
+      seats || tab === "overview" ? null : el("span", { class: "vault-view-only" }, " · view only")));
+  const details = el("span", { class: "ri-end" }, status,
+    !seats && tab === "overview" ? el("span", { class: "small faint vault-view-only" }, "· view only") : null,
+    tab === "overview" && g.id === state.gid ? el("span", { class: "badge plain" }, "Selected") : null,
+    n ? el("span", { class: "badge warn" }, n + " to approve") : null, unread);
   return el("button", {
     class: "row-item" + (tab === "overview" ? " wallet-vault-card" : ""),
     type: "button", "data-key": "wallet-row-" + g.id,
@@ -690,21 +700,12 @@ function walletRow(g, tab = "overview") {
       openGroup(g.id); ui.tab = tab; render();
     },
   },
-  tab === "overview" ? el("span", { class: "vault-card-top", "aria-hidden": "true" }, walletMark(g, 64))
+  tab === "overview" ? el("span", { class: "vault-card-top", "aria-hidden": "true" }, walletTileArt(g))
     : walletMark(g),
-  el("span", { class: "ri-main" }, el("span", { class: "ri-title" }, g.name),
-    el("span", { class: "ri-sub" },
-      el("span", { class: "vault-network" }, "Zcash " + netOf(g).label),
-      el("span", { class: tab === "overview" ? "sr-only" : "" }, " · "),
-      el("span", { class: "vault-rule" }, "Any " + g.t + " of " + g.n + " devices"),
-      seats || tab === "overview" ? null : el("span", { class: "vault-view-only" }, " · view only"))),
-  el("span", { class: "ri-end" }, status,
-    !seats && tab === "overview" ? el("span", { class: "small faint vault-view-only" }, "· view only") : null,
-    tab === "overview" && g.id === state.gid ? el("span", { class: "badge plain" }, "Selected") : null,
-    n ? el("span", { class: "badge warn" }, n + " to approve") : null, unread),
+  tab === "overview" ? el("span", { class: "vault-card-copy" }, identity, details) : [identity, details],
   tab === "overview" ? el("span", { class: "vault-card-entry" },
-    el("span", { class: "vault-entry-label" }, guidedEnabled(g.id) ? "Continue setup" : "Open wallet"),
-    el("span", { "aria-hidden": "true" }, icon("external"))) : null,
+    el("span", { class: "vault-entry-label sr-only" }, guidedEnabled(g.id) ? "Continue setup" : "Open wallet"),
+    el("span", { "aria-hidden": "true" }, icon("forward"))) : null,
   el("span", { class: "chev" }, icon("chevronRight")));
 }
 

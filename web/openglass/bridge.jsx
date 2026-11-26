@@ -132,7 +132,8 @@ const surfaces = [
 ].join(", ");
 
 function addMaterial(node, control = false) {
-  if (node.matches("[data-ogui-glass], .ogui-card, .ogui-button")) return;
+  // Home wallet buttons already have their own leather material layer.
+  if (node.matches("[data-ogui-glass], .ogui-card, .ogui-button, .wallet-vault-card")) return;
   if (node.querySelector(":scope > .openglass-backdrop-slot")) return;
   if (window.getComputedStyle(node).position === "static") node.classList.add("openglass-positioned");
   node.classList.add("openglass-sheet");

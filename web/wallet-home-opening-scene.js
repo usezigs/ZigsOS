@@ -1,3 +1,5 @@
+import { WALLET_LEATHER_TILE } from "./wallet-leather-art.js";
+
 // The card face is an illustration of Overview. It contains no wallet records.
 export function walletHomePreview(doc) {
   const sheet = doc.createElement("div");
@@ -54,11 +56,15 @@ export function playWalletHomeScene({ doc, source, backdrop, frame, preview, cur
   const win = doc.defaultView;
   const width = doc.documentElement.clientWidth, height = win.innerHeight;
   if (width < 260 || height < 300 || (win.visualViewport?.scale ?? 1) > 1.01) return null;
-  const size = Math.min(width * .78, height * .68, 540);
-  const hero = box((width - size) / 2, height * .55 - size / 2, size, size);
+  const size = Math.min(width * .86, height * 1.15, Math.max(540, source.width * 1.08));
+  const scale = size / WALLET_LEATHER_TILE.width;
+  const heroHeight = WALLET_LEATHER_TILE.height * scale;
+  const hero = box((width - size) / 2, height * .55 - heroHeight / 2, size, heroHeight);
   const view = box(0, 0, width, height);
-  const card = box(hero.x + size * 51 / 320, hero.y + size * 84 / 320, size * 226 / 320, size * 133 / 320);
-  const raised = { ...card, y: card.y - size * .35 };
+  const insert = WALLET_LEATHER_TILE.card;
+  const card = box(hero.x + insert.x * scale, hero.y + insert.y * scale, insert.width * scale, insert.height * scale);
+  const rise = Math.min(size * .35, height * .30);
+  const raised = { ...card, y: card.y - rise };
   const start = mapBox(source, hero);
   const smooth = "ease-in-out";
   const exit = curve || "ease-out";
@@ -150,7 +156,7 @@ export function playWalletHomeScene({ doc, source, backdrop, frame, preview, cur
     ]);
     play(sheet, [
       { transform: mapBox(card, view), opacity: 0 },
-      { transform: mapBox({ ...card, y: card.y - size * .18 }, view), opacity: 0, offset: beat(361), easing: smooth },
+      { transform: mapBox({ ...card, y: card.y - rise * .5 }, view), opacity: 0, offset: beat(361), easing: smooth },
       { transform: mapBox(raised, view), opacity: 1, borderRadius: "var(--wallet-opening-corner)", offset: CARD_RAISED, easing: smooth },
       { transform: "none", opacity: 1, borderRadius: "0px", offset: LANDING },
       { transform: "none", opacity: 1, borderRadius: "0px" },

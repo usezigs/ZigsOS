@@ -5,7 +5,9 @@ import { mySeatSecrets } from "./app-keystore.js";
 import { el } from "./app-dom.js";
 import { icon } from "./app-icons.js";
 import { walletArtEntry } from "./wallet-art.js";
-import { describeWalletLeather, loadWalletLeatherMaterials, renderWalletLeather } from "./wallet-leather-art.js";
+import {
+  describeWalletLeather, loadWalletLeatherMaterials, renderWalletLeather, renderWalletLeatherTile, WALLET_LEATHER_TILE,
+} from "./wallet-leather-art.js";
 
 export function walletArtFacts(g = state.g) {
   if (!g || g.unreadable || g.networkMoved) return null;
@@ -19,6 +21,8 @@ export function walletArtFacts(g = state.g) {
 // One identity shares its painted stills across ordinary redraws. The current
 // wallet artwork cache bounds these entries without retaining detached UI nodes.
 const leatherEntries = new WeakMap();
+const tileStills = new Map();
+const TILE_CACHE_LIMIT = 12;
 
 function leatherEntry(entry, doc) {
   let cached = leatherEntries.get(entry);
@@ -45,14 +49,29 @@ function leatherStill(doc, cached, pixels) {
   return cached.stills.get(pixels);
 }
 
-function paintMark(mark, cached, size) {
+function leatherTileStill(doc, artwork) {
+  if (tileStills.has(artwork)) return tileStills.get(artwork);
+  const still = doc.createElement("canvas");
+  still.width = WALLET_LEATHER_TILE.width;
+  still.height = WALLET_LEATHER_TILE.height;
+  const { leather, materials } = artwork;
+  if (!renderWalletLeatherTile(still, leather, { materials })) return null;
+  if (tileStills.size >= TILE_CACHE_LIMIT) tileStills.delete(tileStills.keys().next().value);
+  tileStills.set(artwork, still);
+  return still;
+}
+
+function paintMark(mark, cached, size, tile) {
   const doc = mark.ownerDocument;
   try {
-    const still = cached.artwork && leatherStill(doc, cached, size > 96 ? 448 : 192);
+    const still = cached.artwork && (tile ? leatherTileStill(doc, cached.artwork)
+      : leatherStill(doc, cached, size > 96 ? 448 : 192));
     if (still) {
       const canvas = doc.createElement("canvas");
       canvas.className = "wallet-leather-still";
-      canvas.width = canvas.height = Math.ceil(size * Math.min(doc.defaultView?.devicePixelRatio || 1, 2));
+      const square = Math.ceil(size * Math.min(doc.defaultView?.devicePixelRatio || 1, 2));
+      canvas.width = tile ? still.width : square;
+      canvas.height = tile ? still.height : square;
       const ctx = canvas.getContext("2d");
       if (ctx) {
         ctx.drawImage(still, 0, 0, canvas.width, canvas.height);
@@ -66,21 +85,25 @@ function paintMark(mark, cached, size) {
   mark.dataset.artState = "unavailable";
 }
 
-function leatherMark(entry, size) {
-  const mark = el("span", { class: "wallet-leather-mark", "aria-hidden": "true",
+function leatherMark(entry, size, tile = false) {
+  const mark = el("span", { class: "wallet-leather-mark" + (tile ? " wallet-leather-tile-mark" : ""), "aria-hidden": "true",
     style: "--wallet-leather-size:" + size + "px",
     "data-art-state": entry ? "loading" : "unavailable" }, icon("wallet"));
   mark._walletIdentityKey = entry;
   if (entry) {
     const cached = leatherEntry(entry, mark.ownerDocument);
-    if (cached.artwork) paintMark(mark, cached, size);
-    else void cached.ready.then(() => paintMark(mark, cached, size));
+    if (cached.artwork) paintMark(mark, cached, size, tile);
+    else void cached.ready.then(() => paintMark(mark, cached, size, tile));
   }
   return mark;
 }
 
 export function walletMark(g = state.g, size = 48) {
   return leatherMark(walletArtEntry(walletArtFacts(g)), size);
+}
+
+export function walletTileArt(g) {
+  return leatherMark(walletArtEntry(walletArtFacts(g)), 64, true);
 }
 
 // Document-local presentation memory only: no wallet fields or persisted flag.

@@ -1,6 +1,6 @@
 // Decorative openings for verified wallets. Home opens the workspace, while routine switches use the identity slot.
 import { createInterfaceMotionScope } from "./interface-motion.js";
-import { renderWalletLeather } from "./wallet-leather-art.js";
+import { renderWalletLeather, renderWalletLeatherTile, WALLET_LEATHER_TILE } from "./wallet-leather-art.js";
 import { playWalletHomeScene, walletHomePreview } from "./wallet-home-opening-scene.js";
 
 const MARK = ".wallet-leather-mark";
@@ -8,13 +8,14 @@ const REQUEST_MS = 650;
 const HOME_REQUEST_MS = 420;
 const controllers = new WeakMap();
 
-function paintFrame(doc, art, pixels) {
+function paintFrame(doc, art, { width, height, render }) {
   const frame = doc.createElement("span");
   frame.className = "wallet-opening-frame";
   for (const layer of ["back", "card", "front"]) {
     const canvas = doc.createElement("canvas");
-    canvas.width = canvas.height = pixels;
-    if (!renderWalletLeather(canvas, art.leather, { layer, materials: art.materials })) return null;
+    canvas.width = width;
+    canvas.height = height;
+    if (!render(canvas, art.leather, { layer, materials: art.materials })) return null;
     canvas.className = "wallet-opening-" + layer;
     frame.append(canvas);
   }
@@ -23,7 +24,7 @@ function paintFrame(doc, art, pixels) {
 
 function openingLayers(mark, art) {
   const doc = mark.ownerDocument;
-  const frame = paintFrame(doc, art, 192);
+  const frame = paintFrame(doc, art, { width: 192, height: 192, render: renderWalletLeather });
   if (!frame) return null;
   const stage = doc.createElement("span");
   stage.className = "wallet-opening-stage";
@@ -124,16 +125,27 @@ function homeBackdrop(row) {
   [...home.querySelectorAll(outlines)].forEach((item, index) => {
     copies[index].style.height = `${item.getBoundingClientRect().height}px`;
   });
-  const index = [...home.querySelectorAll(".wallet-vault-card")].indexOf(row);
-  const moving = still.querySelectorAll(".wallet-vault-card")[index]?.querySelector(MARK);
-  if (moving) moving.style.visibility = "hidden";
+  const tiles = still.querySelectorAll(".wallet-vault-card");
+  [...home.querySelectorAll(".wallet-vault-card")].forEach((tile, index) => {
+    const copy = tiles[index];
+    if (!copy) return;
+    if (tile === row) {
+      copy.style.visibility = "hidden";
+      return;
+    }
+    const label = tile.querySelector(".vault-card-copy");
+    const copyLabel = copy.querySelector(".vault-card-copy");
+    if (label && copyLabel) copyLabel.style.minHeight = `${label.getBoundingClientRect().height}px`;
+    const canvas = tile.querySelector(".wallet-leather-still");
+    if (canvas) copy.querySelector("canvas")?.getContext("2d")?.drawImage(canvas, 0, 0);
+  });
   backdrop.append(cover, box);
   return backdrop;
 }
 
 function playExpansion(request, overview, art, motion, settle) {
   const doc = overview.ownerDocument;
-  const frame = paintFrame(doc, art, 448);
+  const frame = paintFrame(doc, art, { ...WALLET_LEATHER_TILE, render: renderWalletLeatherTile });
   const { duration, ease } = motion.options("completion");
   if (!frame || !duration) return null;
   return playWalletHomeScene({
