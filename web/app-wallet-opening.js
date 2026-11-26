@@ -1,25 +1,33 @@
-// One decorative opening for a verified wallet selected in this document.
+// Decorative openings for verified wallets. Home opens the workspace, while routine switches use the identity slot.
 import { createInterfaceMotionScope } from "./interface-motion.js";
 import { renderWalletLeather } from "./wallet-leather-art.js";
+import { playWalletHomeScene, walletHomePreview } from "./wallet-home-opening-scene.js";
 
 const MARK = ".wallet-leather-mark";
 const REQUEST_MS = 650;
+const HOME_REQUEST_MS = 420;
 const controllers = new WeakMap();
 
-function openingLayers(mark, art) {
-  const doc = mark.ownerDocument;
-  const stage = doc.createElement("span");
-  stage.className = "wallet-opening-stage";
-  stage.setAttribute("aria-hidden", "true");
+function paintFrame(doc, art, pixels) {
   const frame = doc.createElement("span");
   frame.className = "wallet-opening-frame";
   for (const layer of ["back", "card", "front"]) {
     const canvas = doc.createElement("canvas");
-    canvas.width = canvas.height = 192;
+    canvas.width = canvas.height = pixels;
     if (!renderWalletLeather(canvas, art.leather, { layer, materials: art.materials })) return null;
     canvas.className = "wallet-opening-" + layer;
     frame.append(canvas);
   }
+  return frame;
+}
+
+function openingLayers(mark, art) {
+  const doc = mark.ownerDocument;
+  const frame = paintFrame(doc, art, 192);
+  if (!frame) return null;
+  const stage = doc.createElement("span");
+  stage.className = "wallet-opening-stage";
+  stage.setAttribute("aria-hidden", "true");
   stage.append(frame);
   return stage;
 }
@@ -74,6 +82,67 @@ function playOpening(mark, art, motion, settle) {
   };
 }
 
+function backdropFragment(node) {
+  const { left, top, width, height } = node.getBoundingClientRect();
+  const box = node.ownerDocument.createElement("div");
+  box.className = "wallet-home-opening-home";
+  Object.assign(box.style, {
+    left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px`,
+  });
+  const still = node.cloneNode(true);
+  // Keep the copy outside all renderer hooks and omit wallet facts and any form.
+  for (const item of still.querySelectorAll("form, input, select, textarea, dialog, [popover], .ri-end, .vault-rule, .side-meta, .side-tail, [role=alert]")) item.remove();
+  for (const item of [still, ...still.querySelectorAll("*")]) {
+    for (const { name } of [...item.attributes]) {
+      if (name === "id" || name.startsWith("data-") || name.startsWith("on")) item.removeAttribute(name);
+    }
+  }
+  box.append(still);
+  return { box, still };
+}
+
+function homeBackdrop(row) {
+  const home = row.closest(".welcome");
+  const workspace = home?.closest(".main");
+  if (!workspace || home.querySelector("form, [role=alert]")) return null;
+  const doc = home.ownerDocument;
+  const backdrop = doc.createElement("div");
+  backdrop.className = "wallet-home-opening-lobby";
+  if (home.closest(".zigs-openglass")) backdrop.classList.add("zigs-openglass");
+  // The existing rail stays visible through the backdrop. Cover only the workspace
+  // beneath the departing Home surface, which is already mounted at its final size.
+  const cover = doc.createElement("div");
+  cover.className = "wallet-home-opening-lobby-cover";
+  const { left, top } = workspace.getBoundingClientRect();
+  cover.style.left = `${Math.max(0, left)}px`;
+  cover.style.top = `${Math.max(0, top)}px`;
+  const { box, still } = backdropFragment(home);
+  box.classList.add("lobby-home");
+  still.querySelector(".home-scene-live")?.classList.remove("home-scene-live");
+  const outlines = ".home-hero, .wallet-vault-card";
+  const copies = still.querySelectorAll(outlines);
+  [...home.querySelectorAll(outlines)].forEach((item, index) => {
+    copies[index].style.height = `${item.getBoundingClientRect().height}px`;
+  });
+  const index = [...home.querySelectorAll(".wallet-vault-card")].indexOf(row);
+  const moving = still.querySelectorAll(".wallet-vault-card")[index]?.querySelector(MARK);
+  if (moving) moving.style.visibility = "hidden";
+  backdrop.append(cover, box);
+  return backdrop;
+}
+
+function playExpansion(request, overview, art, motion, settle) {
+  const doc = overview.ownerDocument;
+  const frame = paintFrame(doc, art, 448);
+  const { duration, ease } = motion.options("completion");
+  if (!frame || !duration) return null;
+  return playWalletHomeScene({
+    doc, source: request.source, backdrop: request.backdrop, frame,
+    preview: walletHomePreview(doc), curve: Array.isArray(ease) ? `cubic-bezier(${ease.join(",")})` : ease,
+    settle,
+  });
+}
+
 function controller(doc) {
   let pending = null, active = null;
   const shown = new WeakSet();
@@ -84,21 +153,35 @@ function controller(doc) {
   };
   const reset = () => { pending = null; stop(); };
   const motion = createInterfaceMotionScope(doc, { onChange: () => { if (!motion.allowed()) reset(); } });
-  motion.on(doc, "pointerdown", reset, true);
+  motion.on(doc, "pointerdown", event => {
+    if (!active?.intercepts?.(event.target)) reset();
+  }, true);
   motion.on(doc, "keydown", reset, true);
   motion.on(doc, "scroll", stop, true);
   motion.on(doc.defaultView, "resize", reset);
+  const viewport = doc.defaultView.visualViewport;
+  if (viewport) motion.on(viewport, "resize", reset);
   return {
-    request(event, wallet) {
+    request(event, wallet, expand) {
       reset();
       const mark = event.currentTarget?.querySelector(MARK);
       const key = mark?._walletIdentityKey;
-      if (!event.detail || !key || shown.has(key) || !motion.allowed()) return;
-      pending = { wallet, key, until: performance.now() + REQUEST_MS };
+      if (!event.detail || !key || (!expand && shown.has(key)) || !motion.allowed()) return;
+      const source = expand && mark.getBoundingClientRect();
+      if (expand && (!mark._walletLeather || !source.width || !source.height
+        || source.right <= 0 || source.bottom <= 0
+        || source.left >= doc.defaultView.innerWidth || source.top >= doc.defaultView.innerHeight)) return;
+      const backdrop = expand && homeBackdrop(event.currentTarget);
+      if (expand && !backdrop) return;
+      pending = { wallet, key, source, backdrop, until: performance.now() + (expand ? HOME_REQUEST_MS : REQUEST_MS) };
     },
-    present({ wallet, panel, mark, blocked }) {
-      if (active && (blocked || active.wallet !== wallet || panel !== "overview"
-        || active.mark !== mark)) stop();
+    present({ wallet, panel, mark, blocked, overview }) {
+      const attention = overview?.querySelector("[role=alert], .notice.bad");
+      if (active) {
+        const sameArtwork = active.request.source ? mark?._walletIdentityKey === active.request.key : active.mark === mark;
+        if (blocked || active.wallet !== wallet || panel !== "overview" || !sameArtwork
+          || (active.request.source && (!overview?.isConnected || attention))) stop();
+      }
       if (!pending) return;
       if (blocked || pending.wallet !== wallet || panel !== "overview"
         || performance.now() > pending.until || !motion.allowed()) { pending = null; return; }
@@ -107,19 +190,21 @@ function controller(doc) {
       pending = null;
       if (mark._walletIdentityKey !== request.key || !mark._walletLeather) return;
       const finish = () => { if (active?.request === request) stop(); };
-      const cleanup = playOpening(mark, mark._walletLeather, motion, finish);
-      if (!cleanup) return;
-      shown.add(request.key);
-      active = { request, wallet, mark, cleanup };
+      if (request.source && (!overview?.isConnected || attention)) return;
+      const effect = request.source ? playExpansion(request, overview, mark._walletLeather, motion, finish)
+        : { cleanup: playOpening(mark, mark._walletLeather, motion, finish) };
+      if (!effect?.cleanup) return;
+      if (!request.source) shown.add(request.key);
+      active = { request, wallet, mark, ...effect };
     },
   };
 }
 
-export function requestWalletOpening(event, wallet) {
+export function requestWalletOpening(event, wallet, { expand = false } = {}) {
   const doc = event.currentTarget.ownerDocument;
   try {
     if (!controllers.has(doc)) controllers.set(doc, controller(doc));
-    controllers.get(doc).request(event, wallet);
+    controllers.get(doc).request(event, wallet, expand);
   } catch { /* The native wallet selection is independent of the illustration. */ }
 }
 

@@ -502,11 +502,14 @@ export function draw() {
   if (siteNotice) view.prepend(siteNotice);
   document.title = pageTitle(view, pending);
   const header = selectedWalletHeader(app, view);
-  const showWalletOpening = () => presentWalletOpening(document, {
-    wallet: state.gid, panel: ui.tab,
-    mark: view.querySelector("#panel-overview") && header?.querySelector(".wallet-leather-mark"),
-    blocked: !!lockedVault || !!top.length || view.classList.contains("guided-setup"),
-  });
+  const showWalletOpening = () => {
+    const overview = app.querySelector("#panel-overview");
+    presentWalletOpening(document, {
+      wallet: state.gid, panel: ui.tab, overview,
+      mark: overview && header?.querySelector(".wallet-leather-mark"),
+      blocked: !!lockedVault || !!top.length || view.classList.contains("guided-setup"),
+    });
+  };
   const keepOverview = !globalThis.zigsPrivateSession && !top.length && keepPortfolioView(view);
   if (keepOverview || typingMessage(app, [view, ...top])) {
     placeWalletHeader(app, header);
@@ -556,8 +559,8 @@ export function draw() {
   presentMotion({ view, layer: top[1], identity: { wallet: state.gid, panel: ui.tab,
     session: state.sid, chat: state.cid, contact: state.contact,
     surface: view.id || view.className } });
-  showWalletOpening();
   presentPortfolio(document);
+  showWalletOpening();
 }
 
 // Rebuilding a focused text box closes a phone's keyboard. While a message box or a field of the

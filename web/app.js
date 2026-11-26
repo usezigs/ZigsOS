@@ -108,6 +108,7 @@ import "./app-wallet-identity.js";
 import "./app-shared-control.js";
 import "./app-wallet-art.js";
 import "./app-wallet-opening.js";
+import "./wallet-home-opening-scene.js";
 import "./app-wallet-marble.js";
 import "./interface-icons.js";
 import "./app-icons.js";

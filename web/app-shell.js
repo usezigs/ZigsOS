@@ -682,7 +682,7 @@ function walletRow(g, tab = "overview") {
       if (guidedEnabled(g.id)) {
         try { resumeGuided(g.id); } catch (e) { showBanner("bad", e.message); }
       } else if (tab === "overview" && g.id !== state.gid && event?.currentTarget) {
-        requestWalletOpening(event, g.id);
+        requestWalletOpening(event, g.id, { expand: true });
         const source = event.currentTarget;
         if (!event.detail && source === document.activeElement)
           focusAfter("wallet-entry-title", true, { from: source.dataset.key, tab, fallback: "panel-overview" });
