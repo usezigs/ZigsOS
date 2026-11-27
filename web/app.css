@@ -824,7 +824,6 @@ body:has(.dialog), body:has(.drawer) { overflow: hidden; }
   font-size: 13px; color: var(--muted); overflow-wrap: anywhere;
 }
 .stage-bar li.done { border-color: var(--ok); }
-.stage-bar li.done::before { content: "✓ "; color: var(--ok); }
 .stage-bar li.stopped { border-color: var(--bad); color: var(--bad); }
 .stage-bar li[aria-current="step"] {
   border-color: var(--accent); color: var(--text); font-weight: 600;
@@ -3156,4 +3155,45 @@ summary { min-height:var(--control-height); align-content:center; }
     transform:translate(-50%,-50%); border-radius:var(--r-sheet);
     max-height:calc(var(--visual-height,100dvh) - 32px);
   }
+}
+
+/* Step track: one dot for each stage on a line. The line is filled up to the stage that the
+   page reports as reached or current, never further. The state comes from the classes and
+   aria-current that each list already carries. */
+:is(.stage-bar ol,ol.backup-progress,ol.status-timeline)>li {
+  --track-dot:12px; --track-fill:var(--text);
+  position:relative; padding-block-start:24px; border-block-start:0; }
+:is(.stage-bar ol,ol.backup-progress,ol.status-timeline)>li::before {
+  content:""; position:absolute; z-index:1; inset-block-start:2px; inset-inline-start:0;
+  inline-size:var(--track-dot); block-size:var(--track-dot); box-sizing:border-box;
+  border:2px solid var(--line-2,var(--line)); border-radius:50%; background:var(--surface,var(--bg)); }
+:is(.stage-bar ol,ol.backup-progress,ol.status-timeline)>li:not(:last-child)::after {
+  content:""; position:absolute; inset-block-start:7px; inset-inline:var(--track-dot) -8px;
+  block-size:2px; background:var(--line); }
+.stage-bar ol>li::after { inset-inline-end:-6px; }
+.stage-bar ol>li.done::before,ol.backup-progress>li.reached::before,
+ol.status-timeline>li[data-reached]::before,
+:is(.stage-bar ol,ol.backup-progress,ol.status-timeline)>li[aria-current=step]::before {
+  border-color:var(--track-fill); background:var(--track-fill); }
+:is(.stage-bar ol,ol.backup-progress,ol.status-timeline)>li[aria-current=step]::before {
+  transform:scale(1.34); box-shadow:0 0 0 4px color-mix(in srgb,var(--track-fill) 18%,transparent); }
+.stage-bar ol>li.stopped { --track-fill:var(--bad); }
+.stage-bar ol>li:has(+li:is(.done,[aria-current=step]))::after,
+ol.backup-progress>li:has(+li.reached)::after,
+ol.status-timeline>li:has(+li[data-reached])::after { background:var(--text); }
+@keyframes step-track-now {
+  from { box-shadow:0 0 0 0 color-mix(in srgb,var(--track-fill) 40%,transparent); }
+  to { box-shadow:0 0 0 7px transparent; }
+}
+@media (prefers-reduced-motion:no-preference) and (not (update:slow)) and (not (forced-colors:active)) {
+  :is(.stage-bar ol,ol.backup-progress,ol.status-timeline)>li[aria-current=step]:not(.stopped)::before {
+    animation:step-track-now 1600ms ease-out 2; }
+}
+@media (forced-colors:active) {
+  :is(.stage-bar ol,ol.backup-progress,ol.status-timeline)>li::before { border-color:CanvasText; background:Canvas; }
+  :is(.stage-bar ol,ol.backup-progress,ol.status-timeline)>li::after { background:GrayText; }
+  .stage-bar ol>li.done::before,ol.backup-progress>li.reached::before,
+  ol.status-timeline>li[data-reached]::before,
+  :is(.stage-bar ol,ol.backup-progress,ol.status-timeline)>li[aria-current=step]::before {
+    border-color:Highlight; background:Highlight; box-shadow:none; }
 }
