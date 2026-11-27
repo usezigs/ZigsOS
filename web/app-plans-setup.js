@@ -10,7 +10,7 @@ import { BUSINESS_WALLET_LIMIT, INDIVIDUAL_PRICE_LAMPORTS, PlanError, planPrice 
   promotionStatus, subscriptionActive } from "./wallet-plan-model.js";
 import { exactAmount } from "./payment-impact.js";
 import { createBusinessProfile, loadKnownBusinesses, planServiceClient, planState,
-  plansFeatureEnabled, refreshBusiness, refreshPlanCampaign, savedIndividualPrice, warmPlanCampaign } from "./app-plan-state.js";
+  plansFeatureEnabled, refreshBusiness, refreshWalletPro, refreshPlanCampaign, savedIndividualPrice, warmPlanCampaign } from "./app-plan-state.js";
 
 export function freeWalletCounter() {
   if (!plansFeatureEnabled()) return null;
@@ -236,6 +236,7 @@ async function checkPlanPayment(invoice) {
       ...(result.invoice.status === "paid" ? {} : { checkResult: result.pending ? "pending" : "unknown" }) };
     planState.invoice = current;
     if (current.scope !== "campaign" && current.status === "paid") await refreshBusiness(current.scope);
+    if (current.kind === "wallet-pro" && current.status === "paid") await refreshWalletPro(current.walletId);
   } catch (error) {
     if (planState.invoice === current) {
       current.checkResult = ["payment_not_verified", "payment_reused", "invalid_receipt"].includes(error?.code)
@@ -294,7 +295,8 @@ export function planInvoiceReview(invoice = planState.invoice, { checkout = fals
   return el("section", { class: "plan-invoice-review", "aria-label": "Private payment invoice" },
     el("div", { class: "plan-payment-header" },
       el("div", {}, el("p", { class: "plan-payment-amount" }, amount),
-        el("p", { class: "small muted" }, business ? "Monthly per business" : "One time per wallet")),
+        el("p", { class: "small muted" }, business ? "Monthly per business"
+          : invoice.kind === "wallet-pro" ? "One month of Pro for this wallet" : "One time per wallet")),
       el("p", { class: "plan-payment-status" + (paid ? " is-confirmed" : ""), role: "status" },
         icon(paid ? "check" : "activity"), statusLabel)),
     el("p", { class: "small muted plan-payment-network" }, "Private SOL payment · " + scope),

@@ -4,12 +4,15 @@ import { state, ui } from "./app-state.js";
 import { el } from "./app-dom.js";
 import { sculptedIcon } from "./icon-objects.js";
 import { focusAfter, render } from "./app-loop.js";
-import { effectiveWalletPlan, plansFeatureEnabled } from "./app-plan-state.js";
+import { effectiveWalletPlan, planServiceClient, planState, plansFeatureEnabled, refreshWalletPro,
+  warmWalletPro } from "./app-plan-state.js";
+import { planInvoiceReview } from "./app-plans-setup.js";
 import { ENTERPRISE_FEATURES, ESSENTIALS, PRO_FEATURES, PRO_INTERVAL, PRO_LAPSE, PRO_PRICE_DISPLAY,
-  planAllows, planTier, proAccess, proStatusText, tierLabel } from "./plan-tier-model.js";
+  PRO_PRICE_LAMPORTS, planAllows, planTier, proAccess, proStatusText, tierLabel } from "./plan-tier-model.js";
 
 export const PLANS_TAB = "feature-plans";
-const currentPlan = () => effectiveWalletPlan(state.g);
+const planOf = (wallet) => { warmWalletPro(wallet?.id); return effectiveWalletPlan(wallet); };
+const currentPlan = () => planOf(state.g);
 export const currentTier = () => planTier(currentPlan());
 export const proToolAllowed = (key) => planAllows(currentPlan(), key,
   { plansEnabled: plansFeatureEnabled() });
@@ -18,7 +21,7 @@ export const proToolAllowed = (key) => planAllows(currentPlan(), key,
 export const deviceProToolAllowed = (key) => {
   const options = { plansEnabled: plansFeatureEnabled() };
   return planAllows(currentPlan(), key, options)
-    || state.groups.some((wallet) => planAllows(effectiveWalletPlan(wallet), key, options));
+    || state.groups.some((wallet) => planAllows(planOf(wallet), key, options));
 };
 export function openPlans() {
   ui.tab = PLANS_TAB; focusAfter("panel-" + PLANS_TAB, true); render();
@@ -50,9 +53,59 @@ function lapseTerms() {
     el("h3", {}, "Pauses until you renew"), list(PRO_LAPSE.paused));
 }
 
+const proInvoice = () => planState.invoice?.kind === "wallet-pro" && planState.invoice.walletId === state.g?.id
+  ? planState.invoice : null;
+// Asks the plan service for one month's invoice. Nothing is paid here: the person pays from
+// a wallet of their choice and Pro starts only when the service verifies that payment.
+async function startProCheckout() {
+  const walletId = state.g?.id;
+  if (!walletId || planState.working) return;
+  planState.working = true; planState.proError = ""; render();
+  try {
+    const status = await refreshWalletPro(walletId);
+    const result = await planServiceClient().command("campaign", { type: "pro.invoice", walletId,
+      expectedPriceLamports: PRO_PRICE_LAMPORTS, expectedRevision: status.pro?.revision || 0 });
+    planState.invoice = { ...result.invoice, scope: "campaign", walletId, receiptHint: "" };
+    focusAfter("pro-checkout", true);
+  } catch (error) {
+    planState.proError = error?.message || "Pro could not be started. Nothing was charged.";
+  } finally { planState.working = false; render(); }
+}
+async function stopPro() {
+  const walletId = state.g?.id;
+  if (!walletId || planState.working) return;
+  planState.working = true; planState.proError = ""; render();
+  try {
+    await planServiceClient().command("campaign", { type: "pro.cancel", walletId });
+    await refreshWalletPro(walletId);
+  } catch (error) { planState.proError = error?.message || "Pro could not be changed."; }
+  finally { planState.working = false; render(); }
+}
+function proActions(access, tier) {
+  const invoice = proInvoice(), ready = planState.proBilling?.ready === true;
+  if (invoice) return [el("div", { id: "pro-checkout", "data-key": "pro-checkout", tabindex: "-1" },
+    planInvoiceReview(invoice)),
+  invoice.status === "paid" ? null : el("button", { class: "btn ghost sm", type: "button",
+    onclick: () => { planState.invoice = null; render(); } }, "Close invoice")];
+  const buy = tier === "individual" || access.state === "ending";
+  const label = tier === "individual" && access.state !== "expired" ? "Upgrade to Pro"
+    : access.renews || access.state === "expired" ? "Renew Pro" : "Keep Pro";
+  return [
+    buy ? el("button", { class: "btn primary", type: "button", disabled: !ready || planState.working,
+      "aria-describedby": ready ? "pro-checkout-terms" : "pro-checkout-why", "data-key": "pro-upgrade",
+      onclick: startProCheckout }, planState.working ? "Preparing invoice…" : label) : null,
+    buy && !ready ? el("p", { id: "pro-checkout-why", class: "small muted" },
+      "Pro cannot be purchased yet. Nothing is charged and nothing changes in this wallet.") : null,
+    buy && ready ? el("p", { id: "pro-checkout-terms", class: "small muted" }, "One private SOL payment of "
+      + PRO_PRICE_DISPLAY + " adds one month. Nothing is charged automatically.") : null,
+    tier === "pro" && access.renews ? el("button", { class: "btn ghost sm", type: "button",
+      disabled: planState.working, "data-key": "pro-stop", onclick: stopPro }, "Stop Pro at period end") : null,
+    planState.proError ? el("p", { class: "callout bad", role: "alert" }, planState.proError) : null,
+  ];
+}
+
 function proCard(plan, tier) {
   const access = proAccess(plan), status = proStatusText(plan);
-  const sellable = tier === "individual";
   return planCard({ tier: "pro", title: "Pro", current: tier === "pro",
     promise: "More powerful tools for managing your money.",
     price: PRO_PRICE_DISPLAY + " per wallet / " + PRO_INTERVAL,
@@ -62,11 +115,7 @@ function proCard(plan, tier) {
       el("p", { class: "small muted" }, "Everything in Individual, plus:"),
       featureList(PRO_FEATURES),
       lapseTerms(),
-      sellable ? el("button", { class: "btn primary", type: "button", disabled: true,
-        "aria-describedby": "pro-checkout-why", "data-key": "pro-upgrade" },
-      access.state === "expired" ? "Renew Pro" : "Upgrade to Pro") : null,
-      sellable ? el("p", { id: "pro-checkout-why", class: "small muted" },
-        "Pro cannot be purchased yet. Nothing is charged and nothing changes in this wallet.") : null,
+      ...proActions(access, tier),
     ] });
 }
 

@@ -10,13 +10,13 @@ import { newBusinessIdentity } from "./business-auth.js";
 import { BusinessClient } from "./business-client.js";
 import { beginCreationDraft, browserBusinessVault, creationIdentity, hasBrowserBusinessProfile, loadBusinessProfile, readCreationDraft,
   updateBusinessProfile, writeCreationDraft } from "./business-store.js";
-import { PlanError, planPrice as commercialPrice, promotionStatus, walletPlan as normalizedPlan } from "./wallet-plan-model.js";
+import { PLAN_REVISION, PlanError, planPrice as commercialPrice, promotionStatus, walletPlan as normalizedPlan } from "./wallet-plan-model.js";
 import { clearBusinessWorkspace } from "./app-business-workspace.js";
 import { approvalBeforeBrowserProtection } from "./onboarding-intent.js";
 
 export const planState = { campaign: null, campaignError: "", campaignLoading: false, campaignAt: 0,
   profile: null, profileLoading: false, profileChecked: false, snapshots: {}, walletPlans: {}, selectedBusiness: "",
-  businessWalletId: "", upgrade: null, error: "", invoice: null, working: false, resume: null };
+  businessWalletId: "", upgrade: null, error: "", invoice: null, working: false, resume: null, proBilling: null, proError: "" };
 export const plansFeatureEnabled = () => document.documentElement?.dataset?.walletPlans === "1";
 export const planRandomId = (bytes = 16) => Array.from(crypto.getRandomValues(new Uint8Array(bytes)),
   (n) => n.toString(16).padStart(2, "0")).join("");
@@ -122,6 +122,24 @@ export async function loadKnownBusinesses() {
 }
 export function warmBusinessProfile() {
   if (plansFeatureEnabled() && businessProfileAvailable() && !planState.profileChecked && !planState.profileLoading) void loadKnownBusinesses();
+}
+// Pro status comes from the plan service. Until it answers, the wallet is treated as Individual.
+const PRO_STATUS_TTL_MS = 60_000, proChecked = {};
+export async function refreshWalletPro(walletId) {
+  const result = await planServiceClient().command("campaign", { type: "pro.status", walletId });
+  const current = planState.walletPlans[walletId];
+  if (current?.kind === "business") return result;
+  const plan = { ...(current || { kind: "individual", revision: PLAN_REVISION }) };
+  if (result.pro) plan.pro = { status: result.pro.status, periodEnd: result.pro.periodEnd, revision: result.pro.revision };
+  else delete plan.pro;
+  planState.walletPlans[walletId] = plan; planState.proBilling = { ready: result.billingReady === true,
+    priceLamports: result.priceLamports };
+  render(); return result;
+}
+export function warmWalletPro(walletId) {
+  if (!plansFeatureEnabled() || !walletId || lockedVault || Date.now() - (proChecked[walletId] || 0) < PRO_STATUS_TTL_MS) return;
+  proChecked[walletId] = Date.now();
+  void refreshWalletPro(walletId).catch(() => {});
 }
 export function savedIndividualPrice(draft) {
   const claim = draft?.claim;

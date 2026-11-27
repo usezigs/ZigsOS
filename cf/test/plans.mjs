@@ -59,6 +59,64 @@ existenceUnknown = false; exists.add(delayed.walletId);
 assert.equal((await expiry.campaign()).claimed, 1, "a disconnected completed creation is reconciled once");
 assert.equal((await expiry.run({ ...delayed, type: "creation.status" }, owner)).claim.plan.kind, "individual");
 
+// Pro on an Individual wallet: prepaid monthly periods, no automatic charge, custody untouched.
+{
+  const DAY = 86_400_000, PRICE = "200000000", start = now;
+  const storage = new MemoryStorage(), wallet = walletId(40), other = walletId(41);
+  const known = new Set([wallet, other]);
+  const pro = new PlansLedger(storage, env, { ...options, walletExists: async (value) => known.has(value) });
+  const ask = (extra = {}, actor = owner) => pro.run({ type: "pro.invoice", walletId: wallet,
+    expectedPriceLamports: PRICE, expectedRevision: 0, ...extra }, actor);
+  assert.equal((await pro.run({ type: "pro.status", walletId: wallet }, stranger)).pro, null);
+  await assert.rejects(() => pro.run({ type: "pro.status", walletId: walletId(42) }, owner), (e) => e.code === "access_denied");
+  await assert.rejects(() => ask({ expectedPriceLamports: "1" }), (e) => e.code === "price_changed");
+  await assert.rejects(() => new PlansLedger(storage, {}, { ...options, walletExists: async () => true })
+    .run({ type: "pro.invoice", walletId: wallet, expectedPriceLamports: PRICE, expectedRevision: 0 }, owner),
+  (e) => e.code === "billing_unavailable");
+  await storage.put("assignment:" + other, { walletId: other, businessId: id() });
+  await assert.rejects(() => pro.run({ type: "pro.status", walletId: other }, owner), (e) => e.code === "plan_changed");
+
+  receiptStatus = "pending";
+  const first = await ask();
+  assert.equal(first.invoice.kind, "wallet-pro"); assert.equal(first.invoice.amountLamports, PRICE);
+  assert.equal(first.invoice.binding.walletId, wallet); assert.equal(first.automaticDebits, false);
+  assert.equal((await ask()).invoice.id, first.invoice.id, "the same device resumes its open invoice");
+  await assert.rejects(() => ask({}, bookkeeper), (e) => e.code === "invoice_pending");
+  const confirm = (invoiceId, actor = owner) => pro.run({ type: "billing.confirm", invoiceId, receiptHint: "receipt" }, actor);
+  await assert.rejects(() => confirm(first.invoice.id, stranger), (e) => e.code === "access_denied");
+  assert.equal((await confirm(first.invoice.id)).pending, true);
+  assert.equal((await pro.run({ type: "pro.status", walletId: wallet }, owner)).pro, null, "an unpaid invoice grants nothing");
+
+  receiptStatus = "verified";
+  await confirm(first.invoice.id); await confirm(first.invoice.id);
+  let status = await pro.run({ type: "pro.status", walletId: wallet }, stranger);
+  assert.deepEqual([status.pro.status, status.pro.periodStart, status.pro.revision], ["active", start, 1]);
+  const firstEnd = status.pro.periodEnd;
+  assert.ok(firstEnd > start + 27 * DAY && firstEnd <= start + 31 * DAY, "one calendar month");
+  assert.ok(!JSON.stringify(status).includes(owner), "status does not name the paying device");
+  await assert.rejects(() => ask(), (e) => e.code === "period_changed");
+
+  // Renewing early extends from the current end; it does not shorten or restart the period.
+  now += 10 * DAY;
+  const renewal = await ask({ expectedRevision: 1 }); await confirm(renewal.invoice.id);
+  status = await pro.run({ type: "pro.status", walletId: wallet }, owner);
+  assert.ok(status.pro.periodEnd > firstEnd + 27 * DAY && status.pro.periodStart === start && status.pro.revision === 2);
+
+  await assert.rejects(() => pro.run({ type: "pro.cancel", walletId: wallet }, stranger), (e) => e.code === "access_denied");
+  const stopped = await pro.run({ type: "pro.cancel", walletId: wallet }, owner);
+  assert.deepEqual([stopped.pro.status, stopped.pro.periodEnd, stopped.custodyPreserved], ["cancelled", status.pro.periodEnd, true]);
+
+  // After the period the record stays readable; a later payment starts a new period from payment.
+  now = status.pro.periodEnd + 5 * DAY;
+  await assert.rejects(() => pro.run({ type: "pro.cancel", walletId: wallet }, owner), (e) => e.code === "pro_inactive");
+  const lapsed = await pro.run({ type: "pro.status", walletId: wallet }, owner);
+  assert.ok(lapsed.pro.periodEnd < lapsed.serverTime, "the service reports its own clock for expiry");
+  const back = await ask({ expectedRevision: 2 }, bookkeeper); await confirm(back.invoice.id, bookkeeper);
+  status = await pro.run({ type: "pro.status", walletId: wallet }, owner);
+  assert.deepEqual([status.pro.status, status.pro.periodStart, status.pro.revision], ["active", now, 3]);
+  receiptStatus = "pending"; now = start;
+}
+
 const businessId = id(), businessStorage = new MemoryStorage(), assignments = new MemoryStorage();
 let quorum = false;
 const business = new PlansLedger(businessStorage, env, { ...options, scope: businessId,

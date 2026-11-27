@@ -3,6 +3,7 @@ import {
   PRO_PRICE_LAMPORTS, PlanError, ROLE_PERMISSIONS, WALLET_PERMISSIONS, nextMonthlyBoundary,
   requireBusinessMember, requireWalletPermission, subscriptionActive, termsFingerprint,
 } from "../../web/wallet-plan-model.js";
+import { PRO_PRICE_LAMPORTS as WALLET_PRO_PRICE_LAMPORTS } from "../../web/plan-tier-model.js";
 import { billingNetwork, privateBillingReady, preparePrivateInvoice, verifyPrivateInvoice } from "./private-billing.js";
 import { planSwapQuote } from "./near.js";
 import { BusinessOperations } from "./business-operations.js";
@@ -97,6 +98,9 @@ export class PlansLedger {
     if (command.type === "creation.reserve") return this.reserveCreation(command, actor);
     if (command.type === "creation.confirm") return this.confirmCreation(command, actor);
     if (command.type === "billing.confirm") return this.confirmInvoice(command, actor);
+    if (command.type === "pro.status") return this.proStatus(command);
+    if (command.type === "pro.invoice") return this.createWalletProInvoice(command, actor);
+    if (command.type === "pro.cancel") return this.cancelWalletPro(command, actor);
     if (command.type === "creation.release") {
       return this.storage.transaction(async (tx) => {
         const key = "creation:" + command.walletId, claim = await tx.get(key);
@@ -113,6 +117,64 @@ export class PlansLedger {
       });
     }
     throw new PlanError("unsupported_operation", "This plan operation is unavailable.", 404);
+  }
+  // Pro is a prepaid monthly record on an Individual wallet. It only says which optional
+  // tools the wallet's devices offer; it is never consulted for signing or custody.
+  // The wallet ID is the capability to read the record and to pay for a period.
+  async proWallet(tx, walletId) {
+    check(WALLET.test(walletId || ""), "invalid_wallet", "Choose a wallet.");
+    check(!await tx.get("assignment:" + walletId), "plan_changed", "This wallet belongs to an organization.", 409);
+    const claim = await tx.get("creation:" + walletId);
+    check(claim ? claim.status === "confirmed" : await this.walletExists(walletId) === true,
+      "access_denied", "The wallet is unavailable.", 403);
+    return await tx.get("pro:" + walletId) || null;
+  }
+  publicPro(record) {
+    const pro = record?.periodEnd ? { status: record.status, periodStart: record.periodStart,
+      periodEnd: record.periodEnd, revision: record.revision } : null;
+    return { pro, priceLamports: WALLET_PRO_PRICE_LAMPORTS, serverTime: this.now(),
+      billingReady: privateBillingReady(this.env), automaticDebits: false };
+  }
+  async proStatus(c) {
+    return this.publicPro(await this.proWallet(this.storage, c.walletId));
+  }
+  async createWalletProInvoice(c, actor) {
+    check(privateBillingReady(this.env), "billing_unavailable", "Private billing is not configured. No payment was requested.", 503);
+    check(c.expectedPriceLamports === WALLET_PRO_PRICE_LAMPORTS, "price_changed", "The Pro price changed. Review it again.", 409);
+    return this.storage.transaction(async (tx) => {
+      const record = await this.proWallet(tx, c.walletId) || { revision: 0 };
+      check(c.expectedRevision === record.revision, "period_changed", "Pro changed for this wallet. Review it again.", 409);
+      const open = record.pendingInvoiceId ? await tx.get("invoice:" + record.pendingInvoiceId) : null;
+      // One open invoice per wallet, so two devices cannot both pay for the same period.
+      if (open?.status === "pending" && open.expiresAt > this.now()) {
+        check(open.actor === actor, "invoice_pending", "Another device is paying for Pro. Try again in 30 minutes.", 409);
+        return { invoice: publicInvoice(open), ...this.publicPro(record) };
+      }
+      const invoice = await this.invoice("wallet-pro", actor, WALLET_PRO_PRICE_LAMPORTS, { walletId: c.walletId,
+        purpose: "wallet-pro-month", proRevision: record.revision, periodStart: "on-confirmed-payment" });
+      record.pendingInvoiceId = invoice.id;
+      await tx.put("invoice:" + invoice.id, invoice); await tx.put("pro:" + c.walletId, record);
+      return { invoice: publicInvoice(invoice), ...this.publicPro(record) };
+    });
+  }
+  // Stops renewal reminders. The paid period is kept and nothing is refunded.
+  async cancelWalletPro(c, actor) {
+    return this.storage.transaction(async (tx) => {
+      const record = await this.proWallet(tx, c.walletId);
+      check(record?.periodEnd > this.now(), "pro_inactive", "Pro is not active for this wallet.", 409);
+      check(record.actor === actor, "access_denied", "Only the device that paid for Pro can stop it.", 403);
+      record.status = "cancelled"; await tx.put("pro:" + c.walletId, record);
+      return { ...this.publicPro(record), custodyPreserved: true };
+    });
+  }
+  async applyWalletProPayment(tx, invoice, paidAt) {
+    const key = "pro:" + invoice.binding.walletId, old = await tx.get(key) || { revision: 0 };
+    // Every verified payment adds one period, even if another was confirmed first.
+    const contiguous = old.periodEnd > paidAt, start = contiguous ? old.periodEnd : paidAt;
+    const anchorDay = contiguous ? old.anchorDay : new Date(start).getUTCDate();
+    await tx.put(key, { status: "active", periodStart: contiguous ? old.periodStart : start,
+      periodEnd: nextMonthlyBoundary(start, anchorDay), anchorDay, invoiceId: invoice.id,
+      actor: invoice.actor, revision: old.revision + 1 });
   }
   async reserveCreation(c, actor) {
     check(WALLET.test(c.walletId || "") && ID.test(c.creationId || ""), "invalid_creation", "The wallet creation reference is invalid.");
@@ -202,6 +264,8 @@ export class PlansLedger {
         const claim = await tx.get("creation:" + invoice.binding.walletId);
         check(claim?.invoiceId === invoice.id, "creation_conflict", "The creation needs reconciliation.", 409);
         claim.status = "payment-confirmed"; await tx.put("creation:" + claim.walletId, claim);
+      } else if (invoice.kind === "wallet-pro") {
+        await this.applyWalletProPayment(tx, invoice, verified.paidAt);
       } else {
         const business = await tx.get("business");
         const old = business.subscription;
