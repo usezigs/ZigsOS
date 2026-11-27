@@ -51,7 +51,9 @@ try {
   await name.fill("Example wallet");
   check(await name.inputValue() === "Example wallet", "Create review accepts the wallet name");
   await review.locator("summary").filter({ hasText: "Setup details" }).press("Enter");
-  check(await review.getByText("Everyday phone", { exact: true }).isVisible(),
+  const deviceLabel = review.locator("dl.kv > dt").filter({ hasText: /^This device[’']s label$/ })
+    .locator("xpath=following-sibling::dd[1]");
+  check(await deviceLabel.isVisible() && await deviceLabel.textContent() === "Everyday phone",
     "Create review retains the labelled device value");
   await keyboardDialog();
   await page.keyboard.press("Escape");
