@@ -58,6 +58,10 @@
 .portfolio-range-indicator { position:absolute; z-index:0; top:2px; bottom:2px; left:2px;
   width:calc((100% - 4px)/6); background:var(--raised); border-radius:6px;
   box-shadow:none; pointer-events:none; }
+/* The pill slides to the chosen range. The chart and its values change at once. */
+@media(prefers-reduced-motion:no-preference) {
+  .portfolio-range-indicator { transition:transform 220ms cubic-bezier(.2,.8,.2,1); }
+}
 .portfolio-chart-storage,.portfolio-transfer-note { margin:6px 0 0; color:var(--muted);
   font:400 11px/16px var(--sans); overflow-wrap:anywhere; }
 .portfolio-chart-storage { color:var(--bad); }

@@ -7,6 +7,9 @@ const selectedSelector = '[aria-selected="true"],[aria-current]:not([aria-curren
 export function installIndicator(root, animate) {
   const doc = root.ownerDocument ?? root, win = doc.defaultView;
   const groups = new Map();
+  // A group that the page builds again on each draw gives its attribute a name. The last place
+  // of its marker is kept under that name, so the new marker can slide from there.
+  const named = new Map();
   const scope = createInterfaceMotionScope(root);
   const resize = new win.ResizeObserver(() => sync());
 
@@ -48,8 +51,14 @@ export function installIndicator(root, animate) {
     const transform = x === null ? "" : `translateX(${x}px)`;
     marker.style.transform = transform;
     const changed = usable && previous.x !== null && x !== null && previous.selected !== selected;
+    const name = group.getAttribute("data-motion-selection"), last = name ? named.get(name) : null;
+    const rebuilt = !usable && last && x !== null && last.x !== x;
     const effect = changed && from !== "none"
-      ? scope.play(animate, marker, { transform: [from, transform] }, "selection") : null;
+      ? scope.play(animate, marker, { transform: [from, transform] }, "selection")
+      : rebuilt ? scope.play(animate, marker, { transform: [`translateX(${last.x}px)`, transform],
+        inlineSize: [`${last.width}px`, `${width}px`] }, "selection") : null;
+    if (name && x !== null) named.set(name, { x, width });
+    else if (name) named.delete(name);
     groups.set(group, { marker, selected, x, effect });
   }
 
