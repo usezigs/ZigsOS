@@ -43,6 +43,13 @@
 .state-sk-setting { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .state-sk-setting .sk-value { justify-self:end; }
 .state-loading-approval .state-sk-row { min-block-size:40px; }
+.state-loading-messages { padding-inline:0; }
+.state-sk-message { display:grid; grid-template-columns:28px minmax(0,1fr); align-items:start; gap:var(--space-3); }
+.state-sk-message .sk-circle { inline-size:28px; block-size:28px; }
+.state-sk-message .sk-bubble { inline-size:min(100%,260px); block-size:56px; border-radius:18px; }
+.state-sk-message.out { grid-template-columns:minmax(0,1fr) 28px; }
+.state-sk-message.out .sk-circle { order:2; }
+.state-sk-message.out .sk-bubble { justify-self:end; inline-size:min(100%,180px); }
 .state-error {
   display:grid; grid-template-columns:auto minmax(0,1fr); gap:var(--space-3);
   color:var(--text); border:1px solid var(--line); border-radius:var(--r-md);
