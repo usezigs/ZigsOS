@@ -69,8 +69,7 @@ export function walletSwitcher(wallets, current, pick, { compact = false } = {})
     selected ? el("span", { class: "wallet-picker-selected" },
       el("span", { "aria-hidden": "true" }, "✓ "), "Current") : null);
   }));
-  const panel = el("div", { id: panelID, class: "wallet-picker-panel utility-popover",
-    "data-floating-popover": "start", "data-floating-max-height": "420" },
+  const panel = el("div", { id: panelID, class: "wallet-picker-panel utility-popover" },
     el("div", { class: "wallet-picker-label" }, el("strong", {}, "Your wallets"), dismiss), menu);
   positionOverviewPopover(trigger, panel, { align: "start", maxHeight: 420, gap: 8, close: false });
   panel.addEventListener("keydown", (event) => {

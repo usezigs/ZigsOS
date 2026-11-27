@@ -28,6 +28,8 @@ async function place(trigger, panel) {
   const win = panel.ownerDocument.defaultView;
   const width = win.visualViewport?.width ?? win.innerWidth;
   panel.style.width = Math.min(340, width - 2 * margin) + "px";
+  // Measuring at full height clamps a scrolled menu; put its scroll back once it is sized.
+  const scrolled = panel.scrollTop;
   panel.style.maxHeight = maxHeight + "px";
   const { x, y, placement } = await computePosition(trigger, panel, {
     strategy: "fixed", placement: start ? "bottom-start" : "bottom-end",
@@ -37,6 +39,7 @@ async function place(trigger, panel) {
       } })],
   });
   const above = placement.startsWith("top"), anchor = trigger.getBoundingClientRect();
+  if (panel.scrollTop !== scrolled) panel.scrollTop = scrolled;
   panel.style.left = x + "px";
   panel.style.top = y + "px";
   panel.style.bottom = "auto";
@@ -49,8 +52,10 @@ export function installPopover(root, animate) {
   const open = new Map();
   const timing = { duration: DURATION, ease: springEase() };
   const scope = createInterfaceMotionScope(root, { onChange: () => { if (!scope.allowed()) settle(); } });
-  const triggerOf = panel => panel.id
-    ? doc.querySelector(`[popovertarget="${win.CSS.escape(panel.id)}"]`) : null;
+  // A button names its panel; a native disclosure holds its panel beside its summary.
+  const triggerOf = panel => (panel.id
+    ? doc.querySelector(`[popovertarget="${win.CSS.escape(panel.id)}"]`) : null)
+    ?? panel.closest("details")?.querySelector(":scope > summary") ?? null;
   const chevronOf = trigger => trigger.querySelector("[data-floating-chevron]");
 
   function finish(entry) {

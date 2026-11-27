@@ -29,6 +29,9 @@ export function positionOverviewPopover(trigger, panel, {
   const win = panel.ownerDocument.defaultView;
   panel.setAttribute("popover", "auto");
   panel.classList.add("utility-popover");
+  // Opts the panel into the bundled Floating UI owner; without the bundle these are inert.
+  Object.assign(panel.dataset, { floatingPopover: align, floatingMaxHeight: String(maxHeight),
+    floatingGap: String(gap) });
   if (close) {
     const doc = panel.ownerDocument;
     const actions = doc.createElement("div");
