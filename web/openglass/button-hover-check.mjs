@@ -57,7 +57,8 @@ try {
       ariaHidden: node.querySelector(".button-hover-light").getAttribute("aria-hidden") };
   });
   check(start.x < 23 && after.x > 77, "Highlight tracks both sides of the button");
-  check(Math.hypot(after.box.x - before.x, after.box.y - before.y) < .01, "Hover keeps the button at its original position");
+  const lean = Math.hypot(after.box.x - before.x, after.box.y - before.y);
+  check(lean > .5 && lean <= 5, `The featured button leans toward the pointer by a few pixels (${lean.toFixed(2)}px)`);
   check(Math.abs(after.box.width - before.width) < .01 && Math.abs(after.box.height - before.height) < .01,
     `Hover preserves button dimensions (${before.width}×${before.height} to ${after.box.width}×${after.box.height})`);
   check(start.color === after.color && start.font === after.font && start.fill === after.fill && start.text === after.text,
@@ -107,13 +108,15 @@ try {
     document.getElementById("app").append(native); globalThis.zigsGlass.flush();
   });
   const native = page.locator("#native-hover-check");
-  await hover(native); await ticks(16);
+  await hover(native); await ticks(90); // the lean has come to rest before the press is measured
   check(await native.locator(":scope > .button-hover-light").count() === 1, "Marked native controls use the same hook");
   const nativeBefore = await native.boundingBox();
   await page.mouse.down();
   await ticks(8);
   check(await native.evaluate(node => node.matches(":active")), "Pointer holds the native control in its pressed state");
-  assert.deepEqual(await native.boundingBox(), nativeBefore, "Press keeps native control geometry fixed");
+  const nativePressed = await native.boundingBox();
+  check(["x", "y", "width", "height"].every(key => Math.abs(nativePressed[key] - nativeBefore[key]) < .05),
+    "Press keeps native control geometry fixed");
   await page.mouse.up();
   check(await page.evaluate(() => globalThis.__hoverClicks === 1), "Native click handler still runs exactly once");
   await native.focus(); await page.keyboard.press("Enter");
