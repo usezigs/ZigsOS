@@ -177,7 +177,7 @@ export function planReviewState() {
       && (individual.promotionEligible || planState.campaign?.billingReady === true) };
 }
 
-function planInvoiceExpired(invoice) {
+export function planInvoiceExpired(invoice) {
   return invoice?.status !== "paid" && Number.isSafeInteger(invoice?.expiresAt) && Date.now() >= invoice.expiresAt;
 }
 

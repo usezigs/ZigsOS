@@ -6,7 +6,7 @@ import { sculptedIcon } from "./icon-objects.js";
 import { focusAfter, render } from "./app-loop.js";
 import { effectiveWalletPlan, planServiceClient, planState, plansFeatureEnabled, refreshWalletPro,
   warmWalletPro } from "./app-plan-state.js";
-import { planInvoiceReview } from "./app-plans-setup.js";
+import { planInvoiceExpired, planInvoiceReview } from "./app-plans-setup.js";
 import { ENTERPRISE_FEATURES, ESSENTIALS, PRO_FEATURES, PRO_INTERVAL, PRO_LAPSE, PRO_PRICE_DISPLAY,
   PRO_PRICE_LAMPORTS, planAllows, planTier, proAccess, proStatusText, tierLabel } from "./plan-tier-model.js";
 
@@ -57,14 +57,14 @@ const proInvoice = () => planState.invoice?.kind === "wallet-pro" && planState.i
   ? planState.invoice : null;
 // Asks the plan service for one month's invoice. Nothing is paid here: the person pays from
 // a wallet of their choice and Pro starts only when the service verifies that payment.
-async function startProCheckout() {
+async function startProCheckout({ replaceExpired = false } = {}) {
   const walletId = state.g?.id;
   if (!walletId || planState.working) return;
   planState.working = true; planState.proError = ""; render();
   try {
     const status = await refreshWalletPro(walletId);
     const result = await planServiceClient().command("campaign", { type: "pro.invoice", walletId,
-      expectedPriceLamports: PRO_PRICE_LAMPORTS, expectedRevision: status.pro?.revision || 0 });
+      expectedPriceLamports: PRO_PRICE_LAMPORTS, expectedRevision: status.pro?.revision || 0, replaceExpired });
     planState.invoice = { ...result.invoice, scope: "campaign", walletId, receiptHint: "" };
     focusAfter("pro-checkout", true);
   } catch (error) {
@@ -85,8 +85,11 @@ function proActions(access, tier) {
   const invoice = proInvoice(), ready = planState.proBilling?.ready === true;
   if (invoice) return [el("div", { id: "pro-checkout", "data-key": "pro-checkout", tabindex: "-1" },
     planInvoiceReview(invoice)),
-  invoice.status === "paid" ? null : el("button", { class: "btn ghost sm", type: "button",
-    onclick: () => { planState.invoice = null; render(); } }, "Close invoice")];
+  invoice.status !== "paid" && planInvoiceExpired(invoice) ? el("button", { class: "btn", type: "button",
+    disabled: planState.working, "data-key": "pro-new-invoice",
+    onclick: () => startProCheckout({ replaceExpired: true }) }, "Request a new invoice") : null,
+  el("button", { class: "btn ghost sm", type: "button", "data-key": "pro-close-invoice",
+    onclick: () => { planState.invoice = null; render(); } }, invoice.status === "paid" ? "Done" : "Close invoice")];
   const buy = tier === "individual" || access.state === "ending";
   const label = tier === "individual" && access.state !== "expired" ? "Upgrade to Pro"
     : access.renews || access.state === "expired" ? "Renew Pro" : "Keep Pro";

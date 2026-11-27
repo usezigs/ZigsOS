@@ -114,7 +114,17 @@ assert.equal((await expiry.run({ ...delayed, type: "creation.status" }, owner)).
   const back = await ask({ expectedRevision: 2 }, bookkeeper); await confirm(back.invoice.id, bookkeeper);
   status = await pro.run({ type: "pro.status", walletId: wallet }, owner);
   assert.deepEqual([status.pro.status, status.pro.periodStart, status.pro.revision], ["active", now, 3]);
-  receiptStatus = "pending"; now = start;
+  // A payer who returns after the window gets the same invoice back to check their receipt,
+  // and only an explicit request replaces it.
+  receiptStatus = "pending";
+  const late = await ask({ expectedRevision: 3 }, bookkeeper);
+  now += 31 * 60_000;
+  assert.equal((await ask({ expectedRevision: 3 }, bookkeeper)).invoice.id, late.invoice.id);
+  const fresh = await ask({ expectedRevision: 3 }, owner);
+  assert.notEqual(fresh.invoice.id, late.invoice.id, "another device is not blocked by an expired invoice");
+  now += 31 * 60_000;
+  assert.notEqual((await ask({ expectedRevision: 3, replaceExpired: true }, owner)).invoice.id, fresh.invoice.id);
+  now = start;
 }
 
 const businessId = id(), businessStorage = new MemoryStorage(), assignments = new MemoryStorage();

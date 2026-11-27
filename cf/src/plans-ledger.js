@@ -146,8 +146,11 @@ export class PlansLedger {
       check(c.expectedRevision === record.revision, "period_changed", "Pro changed for this wallet. Review it again.", 409);
       const open = record.pendingInvoiceId ? await tx.get("invoice:" + record.pendingInvoiceId) : null;
       // One open invoice per wallet, so two devices cannot both pay for the same period.
-      if (open?.status === "pending" && open.expiresAt > this.now()) {
-        check(open.actor === actor, "invoice_pending", "Another device is paying for Pro. Try again in 30 minutes.", 409);
+      const live = open?.status === "pending" && open.expiresAt > this.now();
+      check(!live || open.actor === actor, "invoice_pending", "Another device is paying for Pro. Try again in 30 minutes.", 409);
+      // An expired unpaid invoice is handed back to its payer once more, so a payment made
+      // in time can still be confirmed with its receipt before a new invoice replaces it.
+      if (live || (open?.status === "pending" && open.actor === actor && c.replaceExpired !== true)) {
         return { invoice: publicInvoice(open), ...this.publicPro(record) };
       }
       const invoice = await this.invoice("wallet-pro", actor, WALLET_PRO_PRICE_LAMPORTS, { walletId: c.walletId,
