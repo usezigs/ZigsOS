@@ -12,8 +12,12 @@ const unb64u = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/
 const random = (n) => crypto.getRandomValues(new Uint8Array(n));
 const aadV2 = (cred, salt) => new TextEncoder().encode(`zigs vault v2:${cred}:${salt}`);
 
-function legacyAesKey(prf) {
-  return crypto.subtle.importKey("raw", prf, "AES-GCM", false, ["encrypt", "decrypt"]);
+const legacyKeys = new WeakSet();
+
+async function legacyAesKey(prf) {
+  const key = await crypto.subtle.importKey("raw", prf, "AES-GCM", false, ["encrypt", "decrypt"]);
+  legacyKeys.add(key);
+  return key;
 }
 
 /** Derives a domain-separated AES-256-GCM key from 32 WebAuthn PRF output bytes via HKDF. */
@@ -28,9 +32,10 @@ export async function aesKey(prf) {
 /** Encrypts `data` (any JSON value) for the vault record `{cred, salt}` with bound AAD. */
 export async function seal(key, rec, data) {
   const iv = random(12), plain = new TextEncoder().encode(JSON.stringify(data));
-  const additionalData = aadV2(rec.cred, rec.salt);
+  const legacy = legacyKeys.has(key);
+  const additionalData = legacy ? AAD_V1 : aadV2(rec.cred, rec.salt);
   const box = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData }, key, plain);
-  return { v: 2, cred: rec.cred, salt: rec.salt, iv: b64u(iv), box: b64u(box) };
+  return { v: legacy ? 1 : 2, cred: rec.cred, salt: rec.salt, iv: b64u(iv), box: b64u(box) };
 }
 
 /** Decrypts a sealed v1 or v2 vault record. Throws if the key is wrong or metadata changed. */

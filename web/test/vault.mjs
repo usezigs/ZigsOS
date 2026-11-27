@@ -1,6 +1,6 @@
 // Checks the sealed record of the passkey lock. Run: node web/test/vault.mjs
 import assert from "node:assert/strict";
-import { aesKey, seal, open, parseVault } from "../vault.js";
+import { aesKey, seal, open, parseVault, unlockKey } from "../vault.js";
 
 const rec = { cred: "Y3JlZA", salt: "c2FsdA" };
 const key = await aesKey(crypto.getRandomValues(new Uint8Array(32)));
@@ -51,6 +51,25 @@ const legacyRec = {
 };
 assert.deepEqual(parseVault(JSON.stringify(legacyRec)), legacyRec);
 assert.deepEqual(await open(legacyKey, legacyRec), data);
+
+// Unlocking a legacy v1 vault and re-sealing keeps v1 format so reload unlockKey still opens it.
+const oldNav = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+Object.defineProperty(globalThis, "navigator", {
+  configurable: true,
+  value: { credentials: { get: async () => ({
+    getClientExtensionResults: () => ({ prf: { results: { first: rawPrf } } }),
+  }) } },
+});
+try {
+  const unlockedLegacy = await unlockKey(legacyRec);
+  const resealed = await seal(unlockedLegacy, legacyRec, { ...data, updated: true });
+  assert.equal(resealed.v, 1, "re-sealing with a legacy v1 key preserves v1 version");
+  const reloadedKey = await unlockKey(resealed);
+  assert.deepEqual(await open(reloadedKey, resealed), { ...data, updated: true });
+} finally {
+  if (oldNav) Object.defineProperty(globalThis, "navigator", oldNav);
+  else delete globalThis.navigator;
+}
 
 const junk = [null, "", "{}", "[]", "not json",
   JSON.stringify({ ...sealed, v: 3 }), JSON.stringify({ ...sealed, box: "" })];
