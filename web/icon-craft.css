@@ -177,10 +177,12 @@
 .passkey-illustration[data-protection-art="pending"] .passkey-art::before { inset:0; }
 
 /* The mark of a sidebar item settles into place once when the item becomes the current one: it
-   starts slightly small and turned, and ends at rest. The label does not move. The phone tab bar
+   starts slightly small and turned, and ends at rest. The label does not move. The sidebar
+   is drawn again on each update, so the page marks the draw that follows a change of section and
+   only that draw moves the mark. The phone tab bar
    is left out: it is drawn again on each update and already moves a marker to the current tab. */
 @media (prefers-reduced-motion:no-preference) and (forced-colors:none) and (update:fast) {
-  :root:not(.motion-document-hidden) .side-item[aria-current="page"]:not(.wallet-context) .symbol svg {
+  [data-section-changed] .side-item[aria-current="page"]:not(.wallet-context) .symbol svg {
     animation:zigs-nav-mark 320ms var(--ease) both;
   }
 }

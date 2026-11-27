@@ -101,6 +101,9 @@ export function renderSide() {
   nav.dataset.sectionScope = (privateSession ? "private:" : setupOnly ? "setup:" : "wallet:")
     + (privateSession ? ui.tab : selected);
   const sameSection = previousRoute === nav.dataset.sectionScope;
+  // Presentation only: the mark of the current item moves once after the section changed, and
+  // not when a background redraw draws the same section again.
+  nav.toggleAttribute("data-section-changed", !sameSection);
   nav.replaceChildren(
     el("span", { class: "sidebar-active-marker", "aria-hidden": "true", hidden: true }),
     ...(privateSession ? sectionNav([
