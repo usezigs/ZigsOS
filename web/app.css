@@ -3210,3 +3210,36 @@ ol.status-timeline>li:has(+li[data-reached])::after { background:var(--text); }
   :is(.stage-bar ol,ol.backup-progress,ol.status-timeline)>li[aria-current=step]::before {
     border-color:Highlight; background:Highlight; box-shadow:none; }
 }
+
+/* Ring dots: eight dots on a circle; the brightest and largest one moves round in eight steps.
+   Drawn only beside a wait that the page reports, and it carries no result. */
+.ring-dots {
+  --ring-size:1.25em;
+  display:inline-block; flex:none; inline-size:var(--ring-size); block-size:var(--ring-size);
+  vertical-align:-.25em; margin-inline-end:.5em; border-radius:50%; color:var(--text);
+  background:conic-gradient(from 22.5deg,color-mix(in srgb,currentColor 18%,transparent),currentColor);
+  -webkit-mask:
+    radial-gradient(circle at 50% 9%,#000 0 9%,transparent 10%),
+    radial-gradient(circle at 79% 21%,#000 0 6%,transparent 7%),
+    radial-gradient(circle at 91% 50%,#000 0 6%,transparent 7%),
+    radial-gradient(circle at 79% 79%,#000 0 6.5%,transparent 7.5%),
+    radial-gradient(circle at 50% 91%,#000 0 7%,transparent 8%),
+    radial-gradient(circle at 21% 79%,#000 0 7.5%,transparent 8.5%),
+    radial-gradient(circle at 9% 50%,#000 0 8%,transparent 9%),
+    radial-gradient(circle at 21% 21%,#000 0 8.5%,transparent 9.5%);
+  mask:
+    radial-gradient(circle at 50% 9%,#000 0 9%,transparent 10%),
+    radial-gradient(circle at 79% 21%,#000 0 6%,transparent 7%),
+    radial-gradient(circle at 91% 50%,#000 0 6%,transparent 7%),
+    radial-gradient(circle at 79% 79%,#000 0 6.5%,transparent 7.5%),
+    radial-gradient(circle at 50% 91%,#000 0 7%,transparent 8%),
+    radial-gradient(circle at 21% 79%,#000 0 7.5%,transparent 8.5%),
+    radial-gradient(circle at 9% 50%,#000 0 8%,transparent 9%),
+    radial-gradient(circle at 21% 21%,#000 0 8.5%,transparent 9.5%);
+}
+.launch-card .ring-dots { --ring-size:32px; margin:0; }
+@keyframes ring-dots-turn { to { transform:rotate(1turn); } }
+@media (prefers-reduced-motion:no-preference) and (not (update:slow)) {
+  .ring-dots { animation:ring-dots-turn 960ms steps(8,end) infinite; }
+}
+@media (forced-colors:active) { .ring-dots { background:CanvasText; } }

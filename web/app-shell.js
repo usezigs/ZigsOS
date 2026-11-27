@@ -584,7 +584,7 @@ export function deviceProtection(context = "setup", onReady = null) {
 
 export function loadingView({ walletEntry = false } = {}) {
   return el("div", { "data-glass": "card", class: "card empty launch-card" }, sculptedIcon("wallet"),
-    el("span", { class: "dot busy" }),
+    el("span", { class: "ring-dots", "aria-hidden": "true" }),
     el("h1", walletEntry ? { "data-key": "wallet-entry-title", tabindex: "-1" } : {},
       Z ? "Connecting to the group server" : "Loading the crypto engine"),
     el("p", { class: "small" }, "Your wallets appear in a moment."));

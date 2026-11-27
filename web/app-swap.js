@@ -920,7 +920,8 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     if (live.collapsed) {
       shown = null;
       const uncertainty = proposalUncertainty(live.proposal, live.status?.status);
-      deposit.replaceChildren(el('h2', { id: 'swap-deposit-title' }, 'Swap in progress'),
+      deposit.replaceChildren(el('h2', { id: 'swap-deposit-title' },
+        uncertainty ? null : el('span', { class: 'ring-dots', 'aria-hidden': 'true' }), 'Swap in progress'),
         ...(uncertainty ? [text('swap-error', uncertainty)] : []),
         text('swap-caption', swapState(live, !!uncertainty)),
         button('View swap details', 'swap-secondary', () => { live.collapsed = false; update(); }));
