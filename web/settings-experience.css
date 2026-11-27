@@ -120,3 +120,19 @@
   .preferences-surface>*+* { border-color:CanvasText; }
   .preference-action { color:LinkText; }
 }
+
+/* The Theme row mark: a sun in the light appearance, a crescent in the dark one. */
+.theme-mark-disc,.theme-mark-cut,.theme-mark-rays { transform-box:view-box; transform-origin:12px 12px; }
+.theme-mark-cut { transform:translate(10px,-10px); }
+:root[data-theme="dark"] .theme-mark-disc { transform:scale(1.7); }
+:root[data-theme="dark"] .theme-mark-cut { transform:none; }
+:root[data-theme="dark"] .theme-mark-rays { transform:rotate(-60deg) scale(.4); opacity:0; }
+@media(prefers-color-scheme:dark) {
+  :root:not([data-theme]) .theme-mark-disc { transform:scale(1.7); }
+  :root:not([data-theme]) .theme-mark-cut { transform:none; }
+  :root:not([data-theme]) .theme-mark-rays { transform:rotate(-60deg) scale(.4); opacity:0; }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .theme-mark-disc,.theme-mark-cut,.theme-mark-rays {
+    transition:transform 420ms cubic-bezier(.34,1.3,.64,1),opacity 200ms var(--ease); }
+}

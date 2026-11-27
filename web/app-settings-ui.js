@@ -4,7 +4,7 @@ import { el } from "./app-dom.js";
 import { state, ui } from "./app-state.js";
 import { toggleNotify } from "./app-messages.js";
 import { render } from "./app-loop.js";
-import { themeChoice } from "./app-theme.js";
+import { themeChoice, themeMark } from "./app-theme.js";
 import { connectedSitesSetting } from "./app-connected-sites.js";
 import { walletShown } from "./app-wallet.js";
 import { effectiveWalletPlan, plansFeatureEnabled } from "./app-plan-state.js";
@@ -19,7 +19,7 @@ export const settingsLabel = (title, description) => el("span", { class: "prefer
   description ? el("span", { class: "preference-description" }, description) : null);
 
 export const settingsRow = (title, description, control, symbol = null) => el("div", { class: "preference-row" },
-  symbol ? el("span", { class: "preference-symbol", "aria-hidden": "true" }, icon(symbol)) : null,
+  symbol ? el("span", { class: "preference-symbol", "aria-hidden": "true" }, typeof symbol === "string" ? icon(symbol) : symbol) : null,
   settingsLabel(title, description), el("div", { class: "preference-control" }, control));
 
 export const settingsDisclosure = (title, description, ...content) => el("details", {
@@ -67,7 +67,7 @@ export function messageNotificationControl(key) {
 
 export function generalSettings() {
   return settingsGroup("Appearance",
-    settingsRow("Theme", "Choose how Zigs looks on this browser.", themeChoice(), "theme"));
+    settingsRow("Theme", "Choose how Zigs looks on this browser.", themeChoice(), themeMark()));
 }
 
 export function browserPreferenceRows() {

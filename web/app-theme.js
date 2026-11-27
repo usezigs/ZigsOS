@@ -26,3 +26,28 @@ export function themeChoice() {
     el("select", { class: "input", "aria-label": "Appearance", onchange: change },
       CHOICES.map(([value, label]) => el("option", { value, selected: now === value }, label))));
 }
+
+const SVG = "http://www.w3.org/2000/svg";
+const shape = (name, attrs) => {
+  const node = document.createElementNS(SVG, name);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+  return node;
+};
+
+/** A sun in the light appearance and a crescent in the dark one. settings-experience.css turns
+ *  one into the other from the root attribute and the device setting; nothing here keeps state. */
+export function themeMark() {
+  const svg = shape("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
+    "stroke-width": "1.5", "stroke-linecap": "round", focusable: "false" });
+  const mask = shape("mask", { id: "theme-mark-mask" });
+  mask.append(shape("rect", { width: "24", height: "24", fill: "#fff", stroke: "none" }),
+    shape("circle", { class: "theme-mark-cut", cx: "17", cy: "7", r: "7", fill: "#000",
+      stroke: "none" }));
+  const rays = shape("g", { class: "theme-mark-rays" });
+  for (let turn = 0; turn < 360; turn += 45) {
+    rays.append(shape("path", { d: "M12 2.5v2", transform: `rotate(${turn} 12 12)` }));
+  }
+  svg.append(mask, shape("circle", { class: "theme-mark-disc", cx: "12", cy: "12", r: "4.5",
+    fill: "currentColor", stroke: "none", mask: "url(#theme-mark-mask)" }), rays);
+  return el("span", { class: "symbol theme-mark", "aria-hidden": "true" }, svg);
+}
