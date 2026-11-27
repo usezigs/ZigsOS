@@ -2,38 +2,51 @@
 // so it guards the key shares instead: the WebAuthn PRF extension gives a 32-byte secret on each
 // Face ID or Touch ID check, and that secret is the AES-GCM key for the stored secrets.
 
-const AAD = new TextEncoder().encode("zigs vault v1");
+const AAD_V1 = new TextEncoder().encode("zigs vault v1");
+const HKDF_SALT = new TextEncoder().encode("zigs-vault-hkdf-v2");
+const HKDF_INFO = new TextEncoder().encode("zigs vault v2");
 const b64u = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes)))
   .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const unb64u = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")),
   (c) => c.charCodeAt(0));
 const random = (n) => crypto.getRandomValues(new Uint8Array(n));
+const aadV2 = (cred, salt) => new TextEncoder().encode(`zigs vault v2:${cred}:${salt}`);
 
-/** Returns the AES-GCM key for 32 PRF output bytes. */
-export function aesKey(prf) {
+function legacyAesKey(prf) {
   return crypto.subtle.importKey("raw", prf, "AES-GCM", false, ["encrypt", "decrypt"]);
 }
 
-/** Encrypts `data` (any JSON value) for the vault record `{cred, salt}`. */
-export async function seal(key, rec, data) {
-  const iv = random(12), plain = new TextEncoder().encode(JSON.stringify(data));
-  const box = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: AAD }, key, plain);
-  return { v: 1, cred: rec.cred, salt: rec.salt, iv: b64u(iv), box: b64u(box) };
+/** Derives a domain-separated AES-256-GCM key from 32 WebAuthn PRF output bytes via HKDF. */
+export async function aesKey(prf) {
+  const base = await crypto.subtle.importKey("raw", prf, "HKDF", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    { name: "HKDF", hash: "SHA-256", salt: HKDF_SALT, info: HKDF_INFO },
+    base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"],
+  );
 }
 
-/** Decrypts a sealed vault record. Throws if the key is wrong or the record was changed. */
+/** Encrypts `data` (any JSON value) for the vault record `{cred, salt}` with bound AAD. */
+export async function seal(key, rec, data) {
+  const iv = random(12), plain = new TextEncoder().encode(JSON.stringify(data));
+  const additionalData = aadV2(rec.cred, rec.salt);
+  const box = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData }, key, plain);
+  return { v: 2, cred: rec.cred, salt: rec.salt, iv: b64u(iv), box: b64u(box) };
+}
+
+/** Decrypts a sealed v1 or v2 vault record. Throws if the key is wrong or metadata changed. */
 export async function open(key, rec) {
-  const alg = { name: "AES-GCM", iv: unb64u(rec.iv), additionalData: AAD };
+  const additionalData = rec.v === 1 ? AAD_V1 : aadV2(rec.cred, rec.salt);
+  const alg = { name: "AES-GCM", iv: unb64u(rec.iv), additionalData };
   const plain = await crypto.subtle.decrypt(alg, key, unb64u(rec.box));
   return JSON.parse(new TextDecoder().decode(plain));
 }
 
-/** Reads a stored vault record, or null if the text is not one. */
+/** Reads a stored vault record (v1 or v2), or null if the text is not one. */
 export function parseVault(text) {
   try {
     const r = JSON.parse(text);
     const fields = r ? [r.cred, r.salt, r.iv, r.box] : [];
-    const ok = r && r.v === 1 && fields.every((x) => typeof x === "string" && x);
+    const ok = r && (r.v === 1 || r.v === 2) && fields.every((x) => typeof x === "string" && x);
     return ok ? r : null;
   } catch { return null; }
 }
@@ -79,5 +92,6 @@ export async function createPasskey() {
 
 /** Asks for the passkey of a stored vault record and returns its AES key. */
 export async function unlockKey(rec) {
-  return aesKey(await prfFrom(rec.cred, rec.salt));
+  const prf = await prfFrom(rec.cred, rec.salt);
+  return rec.v === 1 ? legacyAesKey(prf) : aesKey(prf);
 }

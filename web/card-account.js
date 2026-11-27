@@ -49,7 +49,8 @@ export function createLocalCardAccounts({ store, backupCrypto, audience, payment
     if (!ownerValid(ownerId)) throw new Error('Sign in to your Cards account.');
     const record = await store.get(ownerId);
     if (record && (record.kind !== KIND || !isAddress(record.payer) || typeof record.backupChecked !== 'boolean'
-      || record.vault?.v !== 1 || !['cred', 'salt', 'iv', 'box'].every((key) => typeof record.vault[key] === 'string'))) {
+      || ![1, 2].includes(record.vault?.v)
+      || !['cred', 'salt', 'iv', 'box'].every((key) => typeof record.vault[key] === 'string'))) {
       throw badAccount();
     }
     return record;
