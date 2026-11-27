@@ -52,6 +52,8 @@ export function stateSkeleton(shape, status) {
     balance: () => [sk("balance"), sk("value")],
     approval: () => [sk("label"), ...rows],
     settings: () => rows.map(() => el("div", { class: "state-sk-setting" }, sk("label"), sk("value"))),
+    messages: () => ["in", "out", "in"].map((side) => el("div", { class: "state-sk-message " + side },
+      sk("circle"), sk("bubble"))),
   };
   return el("section", { class: "state-loading state-loading-" + shape, "aria-busy": "true" },
     el("span", { class: "sr-only", role: "status" }, status), body[shape]?.() ?? rows);

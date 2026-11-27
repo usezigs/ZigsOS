@@ -1,6 +1,6 @@
 import { sculptedIcon } from "./app-icons.js";
 import { clearBadBanner, ready, showError, state, ui } from "./app-state.js";
-import { act, announce, copyBtn, el, emptyPanel, errorPanel, normalized, qrBox } from "./app-dom.js";
+import { act, announce, copyBtn, el, emptyPanel, errorPanel, normalized, qrBox, stateSkeleton } from "./app-dom.js";
 import { focusAfter, render } from "./app-loop.js";
 import { Z } from "./app-engine.js";
 import { curChain, netName, netOf, readsMemos } from "./app-chain.js";
@@ -145,7 +145,7 @@ function savedRequestsView(id) {
   return el("section", { class: "business-content", "aria-labelledby": "saved-requests-title" },
     el("h2", { id: "saved-requests-title" }, "Saved requests"),
     read?.failed ? errorPanel({ title: "Saved requests could not be loaded", action: retry }) : retry,
-    read?.loading ? el("p", { class: "small", role: "status" }, "Loading saved requests…") : null,
+    read?.loading ? stateSkeleton("activity", "Loading saved requests…") : null,
     empty ? emptyPanel({ art: "wallet", title: "No payment requests",
       help: "Ask someone to pay you with a link or QR code.",
       action: el("button", { class: "btn", type: "button",
