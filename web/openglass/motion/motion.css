@@ -344,7 +344,7 @@
 @media (pointer: coarse) {
   .recipient-card[data-recipient] { position: relative; }
   /* Descendants too: a scroll container inside the row would otherwise claim the sideways pan. */
-  .recipient-card[data-recipient], .recipient-card[data-recipient] * { touch-action: pan-y; }
+  .recipient-card[data-recipient], .recipient-card[data-recipient] * { touch-action: pan-y pinch-zoom; }
   :has(> .recipient-card[data-swipe]) { overflow-x: clip; }
 }
 .swipe-action {

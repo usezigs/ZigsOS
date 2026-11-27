@@ -101,7 +101,7 @@ export function installSwipe(root) {
     }
   };
   // Once a sideways pull is recognised, the browser must not also treat it as a scroll.
-  const touch = (event) => { if (drag?.moved && event.cancelable) event.preventDefault(); };
+  const touch = (event) => { if (drag?.moved && event.touches.length === 1 && event.cancelable) event.preventDefault(); };
   const key = (event) => { if (event.key === "Escape" && opened) shut(); };
   const scroll = () => { if (opened && !drag) shut(); };
   const listeners = [[doc, "pointerdown", down, true], [doc, "pointermove", move, true],
