@@ -206,30 +206,87 @@ export function dmChoices() {
 // The wallet that the request pays: a choice in a chat, the open wallet in a room. The form holds
 // the id of the wallet, never a position in the list, because the list can change while the person
 // types. A single wallet has a hidden field, so submitRequest checks it in the same way.
-function requestTarget(choices, kind, field) {
+const MISSING_WALLET_MSG = "The selected wallet is no longer available. Choose a wallet.";
+let requestFormSeq = 0;
+let selectedTarget = null;
+
+export function openRequestForm(kind) {
+  ui.request = kind || null;
+  ui.requestInstance = kind ? ++requestFormSeq : 0;
+  selectedTarget = null;
+}
+
+export function closeRequestForm() {
+  ui.request = null;
+  ui.requestInstance = 0;
+  selectedTarget = null;
+}
+
+function requestTarget(choices, kind, field, droppedPrevious, onPick) {
   const label = (c) => c.name + " (" + NETWORKS[c.net].label + ")";
-  if (choices.length > 1) {
+  if (choices.length > 1 || (choices.length === 1 && droppedPrevious)) {
     const options = choices.map((c) => el("option", { value: c.id }, label(c)));
-    const select = el("select", { class: "input", id: "req-to-" + kind, name: "to" }, options);
-    return field("Pay to", select, "");
+    const hint = el("span", { class: droppedPrevious ? "hint bad" : "hint" },
+      droppedPrevious ? MISSING_WALLET_MSG : "");
+    const select = el("select", {
+      class: "input", id: "req-to-" + kind, name: "to", oninput: onPick, onchange: onPick,
+      ...(droppedPrevious ? { "aria-invalid": "true" } : {}),
+    }, options);
+    if (droppedPrevious) { select.selectedIndex = -1; select.value = ""; }
+    return {
+      node: el("label", { class: "field" }, el("span", {}, "Pay to"), select, hint),
+      select, hint,
+    };
   }
-  if (!choices.length) return el("p", { class: "small muted" });
-  return [el("p", { class: "small muted" }, "Pays to " + label(choices[0])),
-    el("input", { type: "hidden", name: "to", value: choices[0].id })];
+  if (!choices.length) return { node: el("p", { class: "small muted" }), select: null, hint: null };
+  return {
+    node: [el("p", { class: "small muted" }, "Pays to " + label(choices[0])),
+      el("input", { type: "hidden", name: "to", value: choices[0].id })],
+    select: null, hint: null,
+  };
 }
 
 export function requestForm(o) {
   const choices = o.request.choices(), why = o.request.why(), sending = busy.has(o.key);
+  const instance = ui.requestInstance || 0;
+  const choiceIds = new Set(choices.map((c) => c.id));
+  const droppedPrevious = !!selectedTarget && selectedTarget.kind === o.kind
+    && selectedTarget.instance === instance && !choiceIds.has(selectedTarget.id);
   const field = (label, input, hint) => el("label", { class: "field" }, el("span", {}, label),
     input, el("span", { class: "hint" }, hint));
   const text = (id, extra) => el("input", {
     class: "input", id: id + o.kind, type: "text", autocomplete: "off", ...extra,
   });
-  const to = requestTarget(choices, o.kind, field);
+  let target = null, submitBtn = null;
+  const baseDisabled = !Z || !!why || !choices.length || sending;
+  const syncTarget = () => {
+    if (!target?.select || !submitBtn) return;
+    const picked = target.select.value;
+    const valid = choiceIds.has(picked);
+    if (valid) selectedTarget = { kind: o.kind, instance, id: picked };
+    const missing = !valid;
+    submitBtn.disabled = baseDisabled || missing;
+    if (target.hint) {
+      target.hint.textContent = missing ? MISSING_WALLET_MSG : "";
+      target.hint.className = missing ? "hint bad" : "hint";
+    }
+    target.select.setAttribute?.("aria-invalid", String(missing));
+  };
+  target = requestTarget(choices, o.kind, field, droppedPrevious, syncTarget);
+  submitBtn = el("button", {
+    class: "btn primary", type: "submit", disabled: baseDisabled || droppedPrevious,
+  }, sending ? "Sending…" : "Send request");
+  if (droppedPrevious && target.hint) {
+    target.hint.textContent = MISSING_WALLET_MSG;
+    target.hint.className = "hint bad";
+    target.select?.setAttribute?.("aria-invalid", "true");
+  }
   return el("form", {
-    class: "composer req-form", onsubmit: act((ev) => submitRequest(ev.target, o)),
+    class: "composer req-form",
+    "data-request-instance": String(instance),
+    onsubmit: act((ev) => submitRequest(ev.target, o)),
   },
-  el("h3", {}, "Request a payment"), why ? el("p", { class: "hint bad" }, why) : null, to,
+  el("h3", {}, "Request a payment"), why ? el("p", { class: "hint bad" }, why) : null, target.node,
   el("p", { class: "small muted" }, "This sends a request, not a payment. The payer reviews "
     + "the details before deciding to pay."),
   field("Amount in ZEC (optional)", text("req-amt-", {
@@ -239,11 +296,10 @@ export function requestForm(o) {
   field("Memo (optional)", text("req-memo-", { name: "memo", "aria-label": "Memo" }),
     "The payer can send this memo with the payment."),
   el("div", { class: "composer-row" }, seatPicker(o, "req-as-" + o.kind),
-    el("button", { class: "btn", type: "button", onclick: () => { ui.request = null; render(); } },
-      "Cancel"),
     el("button", {
-      class: "btn primary", type: "submit", disabled: !Z || !!why || !choices.length || sending,
-    }, sending ? "Sending…" : "Send request")),
+      class: "btn", type: "button", onclick: () => { closeRequestForm(); render(); },
+    }, "Cancel"),
+    submitBtn),
   el("p", { class: "small faint" }, o.request.fine));
 }
 
@@ -257,6 +313,10 @@ function chosenWallet(form, o) {
 
 export async function submitRequest(form, o) {
   if (busy.has(o.key)) return;
+  const originKind = o.kind ?? ui.request;
+  const rawInst = form?.dataset?.requestInstance ?? form?.getAttribute?.("data-request-instance");
+  const originInstance = rawInst !== undefined && rawInst !== null
+    ? Number(rawInst) : (ui.requestInstance || 0);
   const choice = chosenWallet(form, o);
   const made = requestPayees(choice.address, form.elements.amt.value, form.elements.memo.value);
   if (made.error) throw new Error(made.error);
@@ -265,6 +325,8 @@ export async function submitRequest(form, o) {
   busy.add(o.key); render();
   try {
     await o.send(r.text, form.elements.as ? Number(form.elements.as.value) : o.seats[0]);
-    ui.request = null;
+    if (ui.request === originKind && (ui.requestInstance || 0) === originInstance) {
+      closeRequestForm();
+    }
   } finally { busy.delete(o.key); }
 }

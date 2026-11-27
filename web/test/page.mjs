@@ -67,6 +67,7 @@ export const NAMES = [
   "startAccount", "startUp",
   "state", "statusChip",
   "sectionNav", "skipToPage", "submitMessage", "submitRequest", "syncAgain",
+  "openRequestForm", "closeRequestForm", "requestForm",
   "takeDeviceAccount", "takeFromTab", "takeSeat",
   "takeStored",
   "toApprove", "toWatch",

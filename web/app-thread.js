@@ -19,7 +19,9 @@ import {
   messageHistoryState, NO_SIGNING, rooms, roomWarn, sendDm, sendMessage, sendSeats, signing, trust,
   unreadIn,
 } from "./app-messages.js";
-import { chatRequest, requestCard, requestForm, requestOf, roomRequest } from "./app-payreq.js";
+import {
+  chatRequest, closeRequestForm, openRequestForm, requestCard, requestForm, requestOf, roomRequest,
+} from "./app-payreq.js";
 import { chatsWorkspace } from "./app-shell.js";
 import { clearMessageDraft, focusAfter, render } from "./app-loop.js";
 import { ON_CHAIN } from "./app-wallet.js";
@@ -262,7 +264,7 @@ function requestToggle(o) {
   const open = asking(o);
   const button = el("button", {
     class: "btn", type: "button", disabled: !!o.why, "aria-expanded": String(open),
-    onclick: () => { ui.request = open ? null : o.kind; render(); },
+    onclick: () => { if (open) closeRequestForm(); else openRequestForm(o.kind); render(); },
   }, "Request a payment");
   return el("details", { class: "messages-actions", "data-disclosure-key": "actions:" + o.kind },
     el("summary", { "aria-label": "Conversation actions", title: "Conversation actions" }, icon("plus")), button);
