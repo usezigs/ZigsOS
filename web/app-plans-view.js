@@ -167,7 +167,15 @@ export function plansView() {
         : "Open a wallet to see its plan."))),
   el("p", { class: "plans-boundary" }, "A plan adds tools. It never approves a payment: every "
     + "payment still needs this wallet's approval rule."),
-  el("div", { class: "plan-cards" }, individualCard(tier), proCard(plan, tier), enterpriseCard(tier)));
+  planRow(el("div", { class: "plan-cards" }, individualCard(tier), proCard(plan, tier),
+    enterpriseCard(tier))));
+}
+
+// On a phone the plans are swiped sideways. A redraw keeps the plan the reader was on.
+function planRow(row) {
+  const left = document.querySelector(".plan-cards")?.scrollLeft;
+  if (left) requestAnimationFrame(() => { if (row.isConnected) row.scrollLeft = left; });
+  return row;
 }
 
 // Shown in place of the control that would start new Pro work. History and funds stay reachable.
