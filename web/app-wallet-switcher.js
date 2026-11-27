@@ -4,7 +4,7 @@ import { el, netBadge, ruleText } from "./app-dom.js";
 import { positionOverviewPopover } from "./overview-popover.js";
 import { walletMark } from "./app-wallet-art.js";
 import { effectiveWalletPlan, plansFeatureEnabled } from "./app-plan-state.js";
-import { installWalletReorder, moveWalletRow } from "./wallet-reorder.js";
+import { installWalletReorder, moveWalletRow } from "./app-wallet-reorder.js";
 
 const options = (picker) => [...picker.querySelectorAll('[role="menuitemradio"]')];
 
