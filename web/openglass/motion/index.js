@@ -1,6 +1,7 @@
 import { animate as animateMini } from "motion/mini";
 import { installConfirmation } from "./confirm.js";
 import { installIndicator } from "./indicator.js";
+import { installList } from "./list.js";
 import { installPress } from "./press.js";
 import { installScreen } from "./screen.js";
 import { installSheet } from "./sheet.js";
@@ -11,7 +12,8 @@ export function installMotion(root, animate = animateMini) {
   const sheet = installSheet(root);
   const confirmation = installConfirmation(root);
   const indicator = installIndicator(root, animate);
-  const owners = [press, screen, sheet, confirmation, indicator];
+  const list = installList(root);
+  const owners = [press, screen, sheet, confirmation, indicator, list];
   const doc = root.ownerDocument ?? root;
   let destroyed = false;
   const observer = new doc.defaultView.MutationObserver(sync);
