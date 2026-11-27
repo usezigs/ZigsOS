@@ -413,6 +413,21 @@
   #panel-overview .portfolio-chart { --portfolio-balance-base:40px; }
   #panel-overview .asset-rows>.asset-row { padding-block:8px; }
 }
+@media (min-width:900px) and (max-height:768px) {
+  .zigs-openglass .main #app>.wallet-topbar.dashboard-wallet-header { padding-block:4px; }
+  #panel-overview .premium-overview-grid { row-gap:8px; }
+  #panel-overview .premium-overview-grid .overview-hero { padding-block:10px; gap:8px; }
+  #panel-overview .portfolio-chart-plot { height:44px; }
+  #panel-overview .asset-rows>.asset-row { padding-block:6px; }
+  #panel-overview .asset-row-main { min-height:48px; }
+}
+@media (min-width:900px) and (max-height:720px) {
+  #panel-overview .premium-overview-grid { row-gap:6px; }
+  #panel-overview .premium-overview-grid .overview-hero { padding-block:10px; gap:6px; }
+  #panel-overview .portfolio-chart-plot { height:38px; }
+  #panel-overview .asset-rows>.asset-row { padding-block:4px; }
+  #panel-overview .asset-row-main { min-height:44px; }
+}
 @media (max-width:760px) {
   .zigs-openglass .main #app>.wallet-topbar.dashboard-wallet-header {
     padding:4px 0 8px;

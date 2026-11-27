@@ -2336,6 +2336,9 @@ h1,h2,h3 { letter-spacing:-.025em; }
 .setup-network-unavailable>strong { font-size:14px; }
 .setup-network-choice:has(#g-net-mainnet) { grid-template-columns:1fr; }
 .setup-network-choice:has(#g-net-mainnet) .net-pick>.two { grid-template-columns:1fr 1fr; }
+@media(max-width:480px) {
+  .setup-network-choice:has(#g-net-mainnet) .net-pick>.two { grid-template-columns:minmax(0,1fr); }
+}
 .setup-plan-progress { display:grid; gap:8px; min-width:0; padding:0 0 12px;
   border-bottom:1px solid var(--line); }
 .setup-plan-progress>p { color:var(--muted); font-size:13px; line-height:20px; }
