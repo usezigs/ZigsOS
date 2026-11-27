@@ -42,6 +42,43 @@ async function fits(label, selector, vertical = true) {
   }
   if (vertical) check(result.vertical, label + ': fits viewport ' + JSON.stringify(result));
 }
+const reviewConsequences = [
+  'Changing signers creates a replacement wallet. Moving Zcash requires approval under this rule.',
+  'Each recovery file restores one device’s share and needs its own passphrase. You can save and check files later.',
+];
+async function reviewDisclosureLayouts(lines) {
+  const dialog = page.getByRole('dialog', { name: 'Set up your wallet', exact: true });
+  const callout = dialog.locator('.intent-review-overview .callout').filter({ hasText: lines.at(-1) });
+  const action = dialog.getByRole('button', { name: 'Start wallet setup', exact: true });
+  const details = dialog.locator('.setup-review-information');
+  const summary = details.locator(':scope > summary');
+  const deviceLabel = details.getByText('This device’s label', { exact: true });
+  await callout.waitFor();
+  assert.deepEqual(await callout.locator('p').allTextContents(), lines);
+  for (const [width, height] of [[1440, 900], [390, 844], [320, 568]]) for (const theme of ['dark', 'light']) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(t => { document.documentElement.dataset.theme = t; }, theme); await settle();
+    const label = 'private review ' + width + 'x' + height + ' ' + theme;
+    check(await callout.isVisible() && !await details.evaluate(node => node.open),
+      label + ': private disclosure is visible while details are collapsed');
+    for (const text of [...lines, ...reviewConsequences]) {
+      const paragraph = dialog.getByText(text, { exact: true });
+      check(await paragraph.isVisible() && await paragraph.evaluate(node => {
+        const submit = node.closest('.dialog-form').querySelector('[data-key="create-continue"]');
+        return Boolean(node.compareDocumentPosition(submit) & Node.DOCUMENT_POSITION_FOLLOWING);
+      }), label + ': review text is visible before the setup action: ' + text);
+    }
+    await fits(label + ' dialog', '.dialog.guided-plan', false);
+    await action.click({ trial: true });
+    await fits(label + ' reachable action', '[data-key="create-continue"]');
+    check(await summary.innerText() === 'Setup details' && !await deviceLabel.isVisible(),
+      label + ': setup details keep the device label collapsed');
+    await summary.press('Enter');
+    check(await deviceLabel.isVisible(), label + ': setup details expand with the device label');
+    await fits(label + ' expanded dialog', '.dialog.guided-plan', false);
+    await summary.press('Enter');
+  }
+}
 async function plan() {
   await page.evaluate(async () => {
     (await import('/app-engine.js')).setZ({ normalizeAddress: a => a });
@@ -112,22 +149,8 @@ async function plan() {
   await page.getByRole('button', { name: 'Use this arrangement', exact: true }).press('Enter');
   await page.getByRole('button', { name: 'Skip for now', exact: true }).click();
   await page.getByRole('button', { name: 'Continue without protection', exact: true }).click();
-  for (const step of [0, 1, 2, 3]) {
-    await page.evaluate(async step => {
-      const { ui } = await import('/app-state.js');
-      ui.createStep = step; ui.createDraft = { n: 7, t: 2, name: 'Everyday wallet', label: 'My laptop' };
-      (await import('/app-loop.js')).draw();
-    }, step);
-    for (const width of [1440, 390, 320]) for (const theme of ['dark', 'light']) {
-      await page.setViewportSize({ width, height: width < 900 ? 844 : 900 });
-      await page.evaluate(t => { document.documentElement.dataset.theme = t; }, theme); await settle();
-      const label = 'plan ' + step + ' ' + width + ' ' + theme;
-      await fits(label, '.guide-step:not([hidden])', width >= 900 && step !== 1);
-      if (width >= 900 && step === 1) await fits(label + ' actions', '.guide-step:not([hidden]) .setup-plan-actions');
-      if (width === 390 && theme === 'light') await capture('plan-' + step + '-mobile');
-    }
-  }
   await page.setViewportSize({ width: 1440, height: 900 });
+  const lines = await page.evaluate(async () => (await import('/sol/net.js')).MAINNET_DISCLOSURE);
   for (const network of ['testnet', 'mainnet']) {
     await page.evaluate(async network => {
       const { ui } = await import('/app-state.js');
@@ -145,6 +168,37 @@ async function plan() {
     check(await page.locator('.setup-review-information').evaluate(node => !node.open),
       network + ': supporting setup details are collapsed initially');
     await capture('review-' + network);
+    if (network === 'mainnet') await reviewDisclosureLayouts(lines);
+    else check(await page.getByText(lines.at(-1), { exact: true }).count() === 0,
+      'testnet: private Mainnet disclosure is absent');
+  }
+  await page.evaluate(async () => {
+    (await import('/app-state.js')).ui.siteWalletOrigin = 'https://example.invalid';
+    (await import('/app-loop.js')).draw();
+  });
+  const publicReview = page.locator('.intent-review-overview');
+  await publicReview.getByText('Public Solana Mainnet', { exact: true }).waitFor();
+  check(await publicReview.locator('.callout').count() === 1
+    && await page.getByText(lines.at(-1), { exact: true }).count() === 0,
+  'website wallet: only the public Solana callout is shown');
+  await page.evaluate(async () => {
+    (await import('/app-state.js')).ui.siteWalletOrigin = null;
+    (await import('/app-loop.js')).draw();
+  });
+  for (const step of [0, 1, 2, 3]) {
+    await page.evaluate(async step => {
+      const { ui } = await import('/app-state.js');
+      ui.createStep = step; ui.createDraft = { n: 7, t: 2, name: 'Everyday wallet', label: 'My laptop' };
+      (await import('/app-loop.js')).draw();
+    }, step);
+    for (const width of [1440, 390, 320]) for (const theme of ['dark', 'light']) {
+      await page.setViewportSize({ width, height: width < 900 ? 844 : 900 });
+      await page.evaluate(t => { document.documentElement.dataset.theme = t; }, theme); await settle();
+      const label = 'plan ' + step + ' ' + width + ' ' + theme;
+      await fits(label, '.guide-step:not([hidden])', width >= 900 && step !== 1);
+      if (width >= 900 && step === 1) await fits(label + ' actions', '.guide-step:not([hidden]) .setup-plan-actions');
+      if (width === 390 && theme === 'light') await capture('plan-' + step + '-mobile');
+    }
   }
   await page.keyboard.press('Escape');
 }

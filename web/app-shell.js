@@ -1424,6 +1424,7 @@ function reviewStep() {
     ? "Losing one device stops payments until you restore access." : null;
   const nameLocked = individualPlanNameLocked();
   const plan = plansFeatureEnabled() ? walletPlanReview() : null;
+  const disclosure = !ui.siteWalletOrigin && ui.net === "mainnet" ? privateDisclosure() : null;
   const fact = (label, value) => el("div", {}, row(label, value));
   return step(3, el("div", { class: "intent-review" },
     el("div", { class: "intent-review-overview" },
@@ -1437,7 +1438,9 @@ function reviewStep() {
         fact("Networks", reviewNetworks())),
       oneApproval || stopOnLoss ? el("p", { class: "callout warn small intent-review-warning" }, oneApproval || stopOnLoss) : null,
       ui.siteWalletOrigin ? el("p", { class: "callout" },
-        "This website account uses public Solana. Its balance and transfers are visible onchain.") : null),
+        "This website account uses public Solana. Its balance and transfers are visible onchain.")
+        : disclosure?.length ? el("div", { class: "callout warn" },
+          disclosure.map(line => el("p", { class: "small" }, line))) : null),
     plan ? el("div", { class: "intent-review-plan" }, plan) : null,
     el("details", { class: "setup-threshold-info setup-review-information intent-review-details" },
       el("summary", { "data-key": "review-setup-details" }, icon("info"), el("span", {}, "Setup details"), icon("chevronDown")),
@@ -1452,14 +1455,14 @@ function reviewStep() {
             el("div", {}, sculptedIcon(d.ownership === "shared" ? "addressBook" : "devices"),
               el("span", {}, approvalParticipantLabel(d.ownership, i)),
               i === 0 && d.label ? el("small", { class: "muted" }, d.label) : null)))) : null,
-      ...(ui.siteWalletOrigin ? [el("p", { class: "small muted" }, "This separate public Solana account for " + ui.siteWalletOrigin
-          + " has fresh shared keys and separate recovery files. All devices must finish setup before connecting.")]
-        : ui.net === "mainnet" ? (privateDisclosure() || []).map(line => el("p", { class: "small muted" }, line)) : []),
+      ui.siteWalletOrigin ? el("p", { class: "small muted" }, "This separate public Solana account for " + ui.siteWalletOrigin
+        + " has fresh shared keys and separate recovery files. All devices must finish setup before connecting.") : null,
       el("p", { class: "small muted" }, d.n === 1 ? "This device must verify the wallet before it can receive."
         : "All " + d.n + " devices must join and verify the wallet before it can receive."),
-      el("p", { class: "small muted" }, "Wallet verification needs no fee funding or on-chain deployment. Later deposits and payments show their own costs."),
-      el("p", { class: "small muted" }, "Changing signers creates a replacement wallet. Moving Zcash requires approval under this rule."),
-      el("p", { class: "small muted" }, "Each recovery file restores one device’s share and needs its own passphrase. You can save and check files later."))));
+      el("p", { class: "small muted" }, "Wallet verification needs no fee funding or on-chain deployment. Later deposits and payments show their own costs."))),
+    el("div", { class: "small muted" },
+      el("p", {}, "Changing signers creates a replacement wallet. Moving Zcash requires approval under this rule."),
+      el("p", {}, "Each recovery file restores one device’s share and needs its own passphrase. You can save and check files later.")));
 }
 const curNetLabel = () => (ui.net === "mainnet" ? "Mainnet" : "Testnet");
 const protectionLabel = () => passkeyProtected() ? "Passkey protected"
