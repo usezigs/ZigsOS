@@ -949,12 +949,15 @@ function loopTarget(layer, stops, at, back) {
   if (back) return stops[before > 0 ? before - 1 : last];
   return stops[before <= last ? before : 0];
 }
+// Focus is on an option only while a select draws its own open list. The browser then owns
+// Tab and Escape: both close that list first.
+const inOpenSelectList = (ev) => ev.target?.localName === "option";
 /** Tab goes round in the open dialog or drawer: from its last control to its first, and Shift+Tab
  * from its first to its last. From a control of the layer that is no stop, Tab goes to the next
  * stop and Shift+Tab to the stop before. Focus on the layer itself or outside it goes in. */
 export function layerTab(ev) {
   const layer = document.querySelector(".dialog, .drawer");
-  if (ev.key !== "Tab" || !layer) return;
+  if (ev.key !== "Tab" || !layer || inOpenSelectList(ev)) return;
   const stops = loopStops(layer), at = stops.indexOf(document.activeElement);
   if (!stops.length) {
     ev.preventDefault();
@@ -970,7 +973,7 @@ export function layerTab(ev) {
 document.addEventListener("keydown", layerTab);
 document.addEventListener("keydown", (ev) => {
   if (ev.key !== "Escape" || ev.defaultPrevented || ev.isComposing || ev.repeat
-    || document.querySelector("dialog[open], :popover-open")) return;
+    || inOpenSelectList(ev) || document.querySelector("dialog[open], :popover-open")) return;
   const dismiss = layerDismiss.get(document.querySelector("#app > .scrim"));
   if (!dismiss) return;
   ev.preventDefault();
