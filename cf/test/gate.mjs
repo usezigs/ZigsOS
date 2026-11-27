@@ -253,6 +253,28 @@ let session = null;
     assert.doesNotMatch(await res.text(), /test-value/, `${what} gave a value`);
 
   assert.equal(PLAIN_WORKER_POLICY, PLAIN_POLICY, "the page and the server agree on one text");
+  // Main page response carries defense-in-depth framing, COOP, and HTTPS upgrade headers (SEC-12).
+  {
+    const prevRW = globalThis.HTMLRewriter;
+    globalThis.HTMLRewriter = class {
+      on() { return this; }
+      transform(res) { return res; }
+    };
+    try {
+      const pageRes = await ask("/", {
+        DEV_NO_AUTH: "1",
+        ASSETS: { fetch: async () => new Response("<html></html>", { status: 200 }) },
+      });
+      assert.equal(pageRes.status, 200);
+      const csp = pageRes.headers.get("content-security-policy") || "";
+      assert.ok(csp.includes("object-src 'none'"), "CSP includes object-src 'none'");
+      assert.ok(csp.includes("upgrade-insecure-requests"), "HTTPS CSP upgrades insecure requests");
+      assert.equal(pageRes.headers.get("x-frame-options"), "DENY");
+      assert.equal(pageRes.headers.get("cross-origin-opener-policy"), "same-origin");
+    } finally {
+      globalThis.HTMLRewriter = prevRW;
+    }
+  }
   const wrangler = JSON.parse(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8")
     .replace(/^\s*\/\/.*$/gm, ""));
   assert.equal(wrangler.vars.SOL_MAINNET, "0", "mainnet is off at the top level");

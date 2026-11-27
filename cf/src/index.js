@@ -27,9 +27,11 @@ function policy(url) {
     "font-src 'self'",
     "img-src 'self' data: blob:",
     `connect-src 'self' ${ws} ${CHAIN_SERVERS}`,
+    "object-src 'none'",
     "base-uri 'none'",
     "form-action 'none'",
     "frame-ancestors 'none'",
+    ...(url.protocol === "https:" ? ["upgrade-insecure-requests"] : []),
   ].join("; ");
 }
 
@@ -681,6 +683,8 @@ async function route(req, env, ctx) {
     // web/_headers covers the assets served without this Worker; the page needs them here.
     out.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
     out.headers.set("Referrer-Policy", "no-referrer");
+    out.headers.set("X-Frame-Options", "DENY");
+    out.headers.set("Cross-Origin-Opener-Policy", "same-origin");
     out.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), interest-cohort=()");
     return out;
   }
