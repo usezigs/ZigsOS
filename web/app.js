@@ -115,6 +115,8 @@ import "./app-chain.js";
 import "./app-filter.js";
 import "./app-groups.js";
 import "./app-dom.js";
+import "./wallet-order.js";
+import "./wallet-reorder.js";
 import "./app-wallet-switcher.js";
 import "./app-wallet-identity.js";
 import "./app-shared-control.js";
