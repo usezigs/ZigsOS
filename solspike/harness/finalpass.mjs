@@ -125,7 +125,7 @@ export async function entry(page) {
     });
   await nav(page, "overview");
   await attempt(page, "optional-skip-warning", async () => {
-    await page.getByRole("button", { name: "Create wallet", exact: true }).click();
+    await page.getByRole("button", { name: "Create a wallet", exact: true }).click();
     await page.getByRole("button", { name: "Skip for now", exact: true }).click();
     await capture(page, "skip-warning");
     await page.getByRole("button", { name: "Go back", exact: true })
@@ -584,7 +584,7 @@ async function webkitEntry(browser) {
     === "http://localhost:8872" ? r.continue() : r.abort());
   await attempt(page, "webkit-entry-setup", async () => {
     await page.goto("http://localhost:8872");
-    await page.getByRole("button", { name: "Create wallet", exact: true }).click();
+    await page.getByRole("button", { name: "Create a wallet", exact: true }).click();
     await capture(page, "webkit-protection", "WebKit real local entry; no wallet creation");
     await page.getByRole("button", { name: "Skip for now", exact: true }).click();
     await capture(page, "webkit-skip-warning", "WebKit real local opt-out warning");

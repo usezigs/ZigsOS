@@ -76,7 +76,7 @@ try {
   assert.ok(await page.locator(".card.openglass-sheet").count() >= 2, "shared cards keep native layouts with Glass materials");
   assert.ok(await page.locator(".ogui-button").count() >= 8, "navigation uses Button");
   assert.equal(await page.locator(".ogui-stat").count(), 1, "balance uses Stat");
-  assert.equal(await page.locator("#total-balance-title").textContent(), "ZEC balance");
+  assert.equal(await page.locator("#total-balance-title").textContent(), "Total balance");
 
   async function layout(name, theme, width) {
     await page.setViewportSize({ width, height: width < 761 ? 844 : 1000 });
@@ -321,10 +321,10 @@ try {
   assert.equal(await bootPage.locator(".welcome-new .home-hero > .openglass-backdrop-slot").count(), 0,
     "Signed-out Welcome uses its own opaque surface");
   // The decorative layer must not stop the actual welcome entry controls working.
-  await bootPage.getByRole("button", { name: "Join a wallet", exact: true }).click();
+  await bootPage.getByRole("button", { name: "Join with an invite", exact: true }).click();
   await bootPage.getByRole("textbox", { name: "Invite link", exact: true }).fill("Synthetic invitation draft");
   assert.equal(await bootPage.getByRole("textbox", { name: "Invite link", exact: true }).inputValue(), "Synthetic invitation draft");
-  await bootPage.getByRole("button", { name: "Join a wallet", exact: true }).click();
+  await bootPage.getByRole("button", { name: "Join with an invite", exact: true }).click();
   await bootPage.setViewportSize({ width: 1440, height: 1000 });
   await bootPage.emulateMedia({ reducedMotion: "no-preference" });
   const portrait = bootPage.locator(".welcome-new .welcome-brand");
@@ -344,7 +344,7 @@ try {
   assert.equal(await portrait.evaluate(node => globalThis.getComputedStyle(node).display), "none",
     "Forced colors suppresses the decorative portrait");
   await bootPage.emulateMedia({ forcedColors: "none", reducedMotion: "reduce" });
-  await bootPage.getByRole("button", { name: "Create wallet", exact: true }).click();
+  await bootPage.getByRole("button", { name: "Create a wallet", exact: true }).click();
   await bootPage.getByRole("dialog").waitFor();
   await bootPage.keyboard.press("Escape");
   await bootPage.getByRole("dialog").waitFor({ state: "detached" });

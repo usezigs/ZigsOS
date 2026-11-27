@@ -161,7 +161,8 @@ const hashes = [1, 2, 3].map((i) => sha(solOf(gid, i).solSeed));
     assert.match(text(usdc), /Private USDC/);
     assert.match(text(usdc), /Not synced yet/,
       "missing shielded USDC data is not displayed as a zero balance");
-    assert.match(text(usdc), /View only · transfers unavailable/);
+    assert.match(text(usdc), /View only/, "the tag stays truthful");
+    assert.match(text(usdc), /Sending isn’t available yet/, "and says what is missing");
     for (const action of ["Shield", "Unshield"]) {
       assert.equal(button(asset(tree, "zec"), action), undefined,
         "unsupported ZEC actions are omitted");

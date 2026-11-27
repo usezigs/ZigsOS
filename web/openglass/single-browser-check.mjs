@@ -76,7 +76,7 @@ async function formWallet(network, n, protectedBrowser, threshold = 2) {
   const { context, page } = await fresh();
   const label = `${network} ${threshold}-of-${n}`;
   try {
-    await button(page, "Create wallet").click();
+    await button(page, "Create a wallet").click();
     await button(page, "Just Me").click();
     const arrangement = page.locator(`[data-key="rule-${n}-${threshold}"]`);
     await arrangement.check();

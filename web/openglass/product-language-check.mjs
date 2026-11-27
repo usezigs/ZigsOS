@@ -119,7 +119,7 @@ async function filledInvitation(page, suffix) {
     (await import("/app-loop.js")).draw();
   });
   await page.getByRole("heading", { name: "Every device slot is taken" }).waitFor();
-  const restore = button(page, "Restore from a file");
+  const restore = button(page, "Restore from a recovery file");
   assert.equal(await restore.getAttribute("aria-describedby"), "setup-existing-device-recovery");
   assert.match(await page.locator("#setup-existing-device-recovery").innerText(), /Encrypted files .*passphrase.*unencrypted .*as soon as you select it/s);
   await capture(page, "full-invitation-" + suffix);
@@ -143,7 +143,7 @@ async function checkPasskey(page, business, suffix) {
     planState.campaignAt = Date.now();
     (await import("/app-loop.js")).draw();
   });
-  await button(page, "Create wallet").press("Enter");
+  await button(page, "Create a wallet").press("Enter");
   await button(page, "Just me").press("Enter");
   await button(page, "This device and two others").press("Enter");
   // The native submit handler ignores an intentional rapid double activation between steps.

@@ -144,7 +144,7 @@ try {
     (await import("/app-groups.js")).setDb({});
     (await import("/app-loop.js")).draw();
   });
-  await page.getByRole("button", { name: "Create wallet", exact: true }).click();
+  await page.getByRole("button", { name: "Create a wallet", exact: true }).click();
   await page.getByRole("dialog", { name: "Who is this wallet for?" })
     .getByRole("button", { name: "My Team", exact: true }).click();
   const plan = page.getByRole("dialog", { name: "Choose your wallet plan" });

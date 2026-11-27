@@ -189,7 +189,7 @@ try {
 
   // Existing glass controls have ambient transforms, so use a real pointer hit
   // instead of Playwright's requirement that their geometry stop animating.
-  const join=await page.getByRole("button",{name:"Join a wallet",exact:true}).boundingBox();
+  const join=await page.getByRole("button",{name:"Join with an invite",exact:true}).boundingBox();
   await page.mouse.click(join.x+join.width/2,join.y+join.height/2);
   await page.screenshot({path:resolve(output,"join.png")});
   await page.waitForSelector(".join");

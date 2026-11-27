@@ -55,7 +55,7 @@ export async function layout(page, qa, label) {
 async function entryFacts(page) {
   return page.locator(".welcome").evaluate((n) => {
     const create = [...n.querySelectorAll("button")]
-      .find((b) => b.textContent === "Create wallet").getBoundingClientRect();
+      .find((b) => b.textContent === "Create a wallet").getBoundingClientRect();
     const plate = n.querySelector(".welcome-brand-plate");
     const notice = n.querySelector(".welcome-network-note");
     const actions = n.querySelector(".welcome-actions").getBoundingClientRect();
@@ -172,7 +172,7 @@ export async function welcomePreferences(page, qa) {
 
 async function joinAndTheme(page, qa) {
   await page.setViewportSize({ width: 390, height: 844 });
-  await role(page, "Join a wallet").press("Enter");
+  await role(page, "Join with an invite").press("Enter");
   const input = page.locator("#join-link"); await input.waitFor();
   qa.check(await input.evaluate((n) => n === document.activeElement),
     "keyboard Join focuses input");
@@ -184,13 +184,13 @@ async function joinAndTheme(page, qa) {
     qa.check(await input.evaluate((n) => n === document.activeElement),
       "live " + theme.name + " preserves Join focus");
   }
-  await role(page, "Join a wallet").press("Enter");
+  await role(page, "Join with an invite").press("Enter");
   await input.waitFor({ state: "detached" });
   qa.check(await input.count() === 0, "keyboard Join toggles the existing form closed");
 }
 
 async function entryKeyboard(page, qa) {
-  const start = role(page, "Create wallet"); await start.press("Enter");
+  const start = role(page, "Create a wallet"); await start.press("Enter");
   const dialog = page.getByRole("dialog"); await dialog.waitFor();
   const next = qa.entry ? "Continue to approval rule" : "Set up my wallet";
   qa.check(await role(page, next).isDisabled(),

@@ -61,7 +61,7 @@ export async function fixedBirthday(page) {
 }
 
 export async function protectCeremonyPage(page) {
-  await ceremonyButton(page, "Create wallet").click();
+  await ceremonyButton(page, "Create a wallet").click();
   await ceremonyButton(page, "Just Me").click();
   await ceremonyNext(page, "Use this arrangement");
   await protectPreparedBrowser(page);
@@ -118,7 +118,7 @@ async function nameCeremonyWallet(page, { shared, protectionFirst, protectedBrow
 
 async function openCeremonyArrangement(page, shared) {
   const ownership = shared ? "My Team" : "Just Me";
-  await ceremonyButton(page, "Create wallet").click();
+  await ceremonyButton(page, "Create a wallet").click();
   await ceremonyButton(page, ownership).click();
   const protection = preparationProtection(page);
   const arrangement = ceremonyButton(page,

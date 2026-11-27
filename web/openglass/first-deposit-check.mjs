@@ -130,7 +130,7 @@ async function checkUnsupportedHistory(page, mode) {
   assert.ok(await overview.getByRole("img", { name: "Balance history is unavailable for this wallet" }).isVisible(),
     mode + ": honest unavailable-history state is visible");
   assert.equal(await overview.locator(".portfolio-chart-line").count(), 0, mode + ": no invented chart line");
-  assert.match(await overview.innerText(), /ZEC balance/);
+  assert.match(await overview.innerText(), /Total balance/);
 }
 
 async function exerciseReceive(page) {

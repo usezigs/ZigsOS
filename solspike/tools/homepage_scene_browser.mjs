@@ -223,7 +223,7 @@ async function lifecycle() {
     check(await page.locator(".home-hero-lighting").count() === 0
       && await page.locator(".home-motion-toggle").count() === 0,
     "context loss restores a usable still");
-    check(await page.getByRole("button", { name: "Create wallet", exact: true }).isEnabled(),
+    check(await page.getByRole("button", { name: "Create a wallet", exact: true }).isEnabled(),
       "renderer failure never disables wallet entry");
   } finally { await context.close(); }
 }
@@ -243,7 +243,7 @@ async function unavailable() {
       "unavailable WebGL creates no canvas");
     check(await page.locator(".home-motion-toggle").count() === 0,
       "unavailable motion exposes no dead control");
-    check(await page.getByRole("button", { name: "Create wallet", exact: true }).isEnabled(),
+    check(await page.getByRole("button", { name: "Create a wallet", exact: true }).isEnabled(),
       "unavailable WebGL preserves existing actions");
     const file = resolve(output, "webgl-unavailable.png"); await page.screenshot({ path: file });
     stripMetadata(file);

@@ -285,7 +285,7 @@ assert.equal(wallet.network, "mainnet");
     t.setChain({ gid, bal: { spendable: 900_000, pending: 100_000, height: 1 },
       received: [], sent: new Set(), cw: null });
     const testnet = draw("overview");
-    const nativeBalance = findNode(testnet, (n) => n.className === "portfolio-value");
+    const nativeBalance = findNode(testnet, (n) => n.className === "portfolio-value fig");
     assert.equal(textOf(nativeBalance), "0.01 ZEC", "testnet shows its native balance");
     assert.equal(findNode(testnet, (n) => n.className === "portfolio-slot"), null);
     assert.deepEqual(requests, [], "testnet funds have no USD price request");

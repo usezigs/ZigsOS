@@ -71,7 +71,7 @@ try {
     const empty = baseline ? screen.getByText(/has no local Zcash signing devices/)
       : screen.getByText("This browser has no local signing devices for this wallet.", { exact: true });
     const guidance = screen.getByText(/To save or check a file, open this wallet/);
-    const restore = screen.getByRole("button", { name: "Restore from a file", exact: true });
+    const restore = screen.getByRole("button", { name: "Restore from a recovery file", exact: true });
     const retry = screen.getByRole("button", { name: "Retry reading devices", exact: true });
     const device = screen.getByText("Example saved device · 1", { exact: true });
     if (baseline) await empty.waitFor();

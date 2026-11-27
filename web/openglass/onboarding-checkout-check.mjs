@@ -115,7 +115,7 @@ async function checkoutJourney(kind, viewport) {
       (await import("/app-loop.js")).draw();
     });
     await initialize();
-    await button(page, "Create wallet").press("Enter");
+    await button(page, "Create a wallet").press("Enter");
     await button(page, "Just Me").press("Enter");
     const picker = dialog(page, "Choose your wallet plan");
     await picker.getByRole("radio", { name: business || included ? /Business wallet/ : /Individual wallet/ }).check();

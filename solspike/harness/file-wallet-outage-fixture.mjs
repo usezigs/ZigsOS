@@ -286,7 +286,7 @@ async function verifyStorageLoss({ index, lost, identity, recoveryFile, oldFile,
     const recovered = await open(index);
     const page = recovered.pages()[0] ?? await recovered.newPage();
     await page.goto(entry);
-    await button(page,"Create wallet").waitFor();
+    await button(page,"Create a wallet").waitFor();
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     await stopHost();
     await recovered.setOffline(true);

@@ -1,4 +1,7 @@
 import React, { useLayoutEffect, useRef } from "react";
+import { createIcon } from "./icons/dom.js";
+import { emblem } from "./assets-3d/index.js";
+import { renderFallback } from "./assets-3d/fallback.js";
 import { createPortal } from "react-dom";
 import { Badge, Button, Card, Glass, IconButton, Select, Stat, TextField } from "open-glass-ui";
 import { EdgeShine } from "./material-motion.jsx";
@@ -104,6 +107,9 @@ export function installBridge(schedule) {
     field: (attrs, label, hint) => mount("field", attrs, [], { label, hint }),
     select: (attrs, label, items) => mount("select", attrs, [], { label, items }),
     stat: (attrs, options) => mount("stat", attrs, [], options),
+    icon: createIcon,
+    emblem,
+    emblemStill: renderFallback,
     flush: schedule,
   };
   globalThis.zigsGlass = api;

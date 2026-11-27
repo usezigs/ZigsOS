@@ -82,7 +82,7 @@ async function recoveryReachable(p, qa) {
   const file = await choosing;
   qa.check(!file.isMultiple(), "recovery file chooser remains reachable without a passkey");
   await file.setFiles([]);
-  await role(p, "Create wallet").click();
+  await role(p, "Create a wallet").click();
   await p.getByRole("heading", { name: "Protect this browser", exact: true }).waitFor();
 }
 
@@ -194,7 +194,7 @@ export async function invalidRpAddress(browser, origin, qa) {
     await installAuthenticator(p);
     await p.goto(target.href);
     await p.waitForFunction(async () => !!(await import("/app-engine.js")).Z);
-    await role(p, "Create wallet").click();
+    await role(p, "Create a wallet").click();
     await p.getByRole("heading", { name: "Protect this browser", exact: true }).waitFor();
     const before = await localProtection(p);
     await role(p, "Protect this browser").click();

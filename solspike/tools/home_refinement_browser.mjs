@@ -117,11 +117,11 @@ try {
     check(await page.locator(".welcome-details").evaluate((n) => n.open),
       "open disclosure survives ordinary redraw");
     await page.locator(".welcome-details>summary").press("Enter");
-    await page.getByRole("button", { name: "Join a wallet", exact: true }).press("Enter");
+    await page.getByRole("button", { name: "Join with an invite", exact: true }).press("Enter");
     await page.locator("#join-link").waitFor();
     check(await page.locator("#join-link").isVisible(), "Join opens existing private invite field");
-    await page.getByRole("button", { name: "Join a wallet", exact: true }).click();
-    await page.getByRole("button", { name: "Create wallet", exact: true }).press("Enter");
+    await page.getByRole("button", { name: "Join with an invite", exact: true }).click();
+    await page.getByRole("button", { name: "Create a wallet", exact: true }).press("Enter");
     await page.locator(".guided-plan").waitFor();
     check(await page.locator(".guided-plan").isVisible(), "Create opens existing setup flow");
     await page.keyboard.press("Escape");

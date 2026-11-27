@@ -48,19 +48,26 @@ try {
     check((await overview.innerText()).includes("Not synced yet") && await loading.count() === 0,
       `${width}px: an idle first read is visibly unsynced without a loading placeholder`);
     await nativeBalance({ syncing: true });
-    check((await overview.innerText()).includes("Syncing…") && await loading.isVisible(),
+    check((await overview.innerText()).includes("Updating balance…") && await loading.isVisible(),
       `${width}px: actual first sync shows loading in the summary and asset row`);
     await nativeBalance({ failed: true });
-    check((await overview.innerText()).includes("Sync failed") && (await shielded.innerText()).includes("Sync failed")
+    check((await overview.innerText()).includes("The balance could not be updated.")
+      && await overview.getByRole("button", { name: "Try again", exact: true }).isVisible()
+      && (await shielded.innerText()).includes("Sync failed")
       && await shielded.getByText("Unavailable", { exact: true }).first().isVisible() && await loading.count() === 0,
       `${width}px: a failed first read has no amount or loading placeholder`);
     for (const status of ["Syncing", "Sync failed"]) {
       await nativeBalance({ spendable: 500000000, syncing: status === "Syncing", failed: status === "Sync failed" });
-      const label = status + " · last known balance";
-      for (const region of [overview, shielded]) {
+      const failing = status === "Sync failed";
+      const labels = failing ? [/Last (updated|known balance)/, "Sync failed · last known balance"]
+        : ["Updating · last known balance", "Updating · last known balance"];
+      for (const [i, region] of [overview, shielded].entries()) {
         const content = await region.innerText();
-        check(content.includes(label) && content.includes("5.00"), `${width}px: ${status} qualifies the retained 5.00 ZEC amount`);
+        check(content.match(labels[i]) && content.includes("5.00"),
+          `${width}px: ${status} qualifies the retained 5.00 ZEC amount`);
       }
+      check(!failing || await overview.getByRole("button", { name: "Try again", exact: true }).isVisible(),
+        `${width}px: ${status} offers the existing refresh beside the last known balance`);
       check(await page.evaluate(() => [document.documentElement, ...document.querySelectorAll(".overview-hero, .asset-card")]
         .every(node => node.scrollWidth <= node.clientWidth + 1)), `${width}px: retained amount and status fit without horizontal scroll`);
     }

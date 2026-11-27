@@ -122,6 +122,7 @@ import "./app-wallet-opening.js";
 import "./wallet-home-opening-scene.js";
 import "./app-wallet-marble.js";
 import "./interface-icons.js";
+import "./zigs-brand.js";
 import "./app-icons.js";
 import "./icon-objects.js";
 import "./app-theme.js";

@@ -105,7 +105,7 @@ try {
     await page.setViewportSize({ width, height });
     await overviewFixture(context, page, { messaging: true });
     await show("recovery-files", theme);
-    const recovery = page.getByRole("button", { name: "Restore from a file", exact: true });
+    const recovery = page.getByRole("button", { name: "Restore from a recovery file", exact: true });
     await verifyNoSelection(recovery);
     await verify(recovery, "restore-recovery-page", "recovery", width, {
       moveFocus: page.getByRole("button", { name: "View recovery status in Security", exact: true }),
@@ -139,7 +139,7 @@ try {
     }
 
     await show("overview", theme, { welcome: true });
-    await verify(page.getByRole("button", { name: baseline ? "Recover access" : "Restore from a file", exact: true }),
+    await verify(page.getByRole("button", { name: baseline ? "Recover access" : "Restore from a recovery file", exact: true }),
       "restore", "welcome", width);
   }
   assert.deepEqual(errors, []);

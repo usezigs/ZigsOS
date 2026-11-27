@@ -38,7 +38,7 @@ export function samePackages(list) {
 const OFF_REASONS = [
   (s) => !s.Z && (s.settled ? "The crypto engine did not load. Reload the page."
     : "Zigs is still loading its crypto engine."),
-  (s) => s.db === false && "Zigs is not connected to the group server yet.",
+  (s) => s.db === false && "Can’t reach Zigs right now.",
   (s) => s.canWrite === false && "This page is read-only here.",
   (s) => s.pending && "Zigs is still checking this wallet's data. Try again in a moment.",
   (s) => s.joining && "Zigs is joining the chat. Wait a moment.",

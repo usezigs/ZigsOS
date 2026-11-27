@@ -298,7 +298,7 @@ async function firstProtection(p, name) {
 }
 async function createWalletWizard(name) {
   const a = pages[0];
-  const start = a.getByRole("button", { name: "Create wallet", exact: true });
+  const start = a.getByRole("button", { name: "Create a wallet", exact: true });
   if (await start.isVisible()) await start.click();
   else {
     if (await a.getByRole("button", { name: "Menu", exact: true }).isVisible())
@@ -361,7 +361,7 @@ async function createWalletWizard(name) {
     await capture(a, "04-tutorial-review");
   }
   await a.waitForTimeout(420); // Respect main’s 400ms accidental double-tap guard.
-  await a.getByRole("dialog").getByRole("button", { name: "Create wallet", exact: true }).click();
+  await a.getByRole("dialog").getByRole("button", { name: "Create a wallet", exact: true }).click();
   await a.getByRole("heading", {
     name: setupLabels.connect, exact: true,
   }).waitFor();

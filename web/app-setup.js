@@ -3,7 +3,9 @@ import { mainnetSetup } from "./tor-setup-policy.js";
 import { numberClash, usesV2 } from "./util.js";
 import { showBanner, state, ui } from "./app-state.js";
 import { linkView } from "./app-engine.js";
-import { mySeatSecrets, requireSetupProtection, sec, setupProtectionReady } from "./app-keystore.js";
+import { mySeatSecrets, passkeyProtected, protectionUnverified, requireSetupProtection, sec,
+  setupProtectionReady } from "./app-keystore.js";
+import { emblemStill } from "./zigs-brand.js";
 import {
   allDone, allSeated, isCreator, keysDiffer, localSeats, seatIds, seatMine, seatStage, STAGE_LABEL,
 } from "./app-seats.js";
@@ -26,8 +28,8 @@ import { deviceProtection, offOf } from "./app-shell.js";
 import { acceptPrivate, newWallet, plainOn, privateDisclosure, privatePlanned, SOL_DISCLOSURE, sol,
   solError, solLoad, solLoading, solOn, solPlanned, solServed, solSetup,
 } from "./app-sol.js";
-import { quickCode, SETUP_STAGES, setupStage } from "./setup-model.js";
-import { setupHeader } from "./setup-wizard.js";
+import { quickCode, setupStage } from "./setup-model.js";
+import { RAIL_ORDER, railStage, SETUP_RAIL, setupHeader } from "./setup-wizard.js";
 import { securityExplanation, tutorialDiagram, tutorialProgress } from "./app-tutorial.js";
 import { beginGuided, completeGuided, guidedState, pauseGuided,
   retryGuidedReports, reviewGuided } from "./app-guided-setup.js";
@@ -251,13 +253,15 @@ export function guidedSetupView(notices = []) {
     "data-enrollment-phase": f.complete ? "complete" : phase },
     ...notices,
     setupHeader(el, state.g, f.solWanted, exit),
-    tutorialProgress(f.index, f.review, review),
+    tutorialProgress(f.index, f.review, review, undefined,
+      { unprotected: f.index >= 1 && setupProtectionReady() && !passkeyProtected()
+        && !protectionUnverified() }),
     f.index >= 1 && f.index <= 3 && !f.blocked ? guidedConnectionNotice() : null,
     deviceRosterReadNotice(),
     f.storageIssue ? el("div", { class: "callout bad", role: "alert" }, f.storageIssue) : null,
     f.blocked ? el("div", { class: "callout bad", role: "alert", tabindex: "-1",
       "data-key": "stop-setup" },
-      "Setup stopped at " + f.stage + ". " + f.blocked,
+      "Setup stopped at " + railStage(f.index).name + ". " + f.blocked,
       el("p", { class: "small" }, "Stop here. Do not send funds or continue with mismatched devices. "
       + "After checking the cause with all devices, create a new wallet if the safety number or address differs."),
       newWalletButton()) : null,
@@ -588,6 +592,24 @@ function overviewAfterSetup(f, receiving = false) {
     onclick: guideAct(finishSetupPresentation) }, "Open Overview");
 }
 
+// Backup first. Saved and checked are separate facts of the existing backup model.
+function completionActions(f, local) {
+  const need = (b) => !b.zecSaved || (b.solRequired && !b.solSaved);
+  const next = local.find(need);
+  const checked = local.length && local.every((b) => b.zecChecked && (!b.solRequired || b.solChecked));
+  const open = guideAct(finishSetupPresentation);
+  if (next) return el("div", { class: "setup-completion-primary" },
+    el("button", { class: "btn primary lg", type: "button", "data-key": "completion-save",
+      "data-primary-action": "", onclick: () => openBackup(next.seat) }, "Save recovery file"),
+    el("button", { class: "btn ghost", type: "button", "data-key": "completion-later",
+      disabled: !f.protocolReady, onclick: open }, "Do this later"));
+  return el("div", { class: "setup-completion-primary" },
+    el("button", { class: "btn primary lg", type: "button", "data-key": "completion-open",
+      "data-primary-action": "", disabled: !f.protocolReady, onclick: open }, "Open wallet"),
+    local.length ? el("p", { class: "setup-completion-saved", role: "status" }, icon("check"),
+      "Recovery file saved" + (checked ? " and checked" : "")) : null);
+}
+
 function guidedReady(f) {
   const local = f.backups.filter((b) => b.local);
   const formationOnly = mainnetSetup() || !!globalThis.zigsFileSetup;
@@ -600,12 +622,14 @@ function guidedReady(f) {
         : "Save a recovery file for each signing share kept on this browser.";
   return el("section", { class: "guided-card setup-completion", "data-device-count": String(f.n) },
     el("header", { class: "setup-completion-heading" },
+      formationOnly ? null : emblemStill("monolith", "completion"),
       el("h2", { class: "outcome-heading", "data-key": "setup-completion-title", tabindex: "-1" }, outcomeSeal("setup"),
         el("span", {}, formationOnly ? "Your wallet is prepared"
           : checkedZcashDestination(f) ? "Your wallet is ready" : "Wallet checks complete")),
       el("p", { class: "muted" }, f.localSeats.length === 1 && f.localSeats[0] > 1
         ? "This device is ready. All " + f.n + " signing devices have completed the wallet checks."
         : "All " + f.n + " signing devices have completed the wallet checks.")),
+    formationOnly ? null : completionActions(f, local),
     finishing,
     el("div", { class: "setup-two-columns" },
       el("div", { class: "setup-confirmed-arrangement" }, setupDeviceStatus(f, "complete"), approvalPairs(f)),
@@ -706,14 +730,14 @@ function stageBar(known) {
   const c = setupCounts();
   const { index, blocked } = setupStage({ seated: known ? c.seated : 0, n: c.n, verify: c.v2,
     confirmed: c.conf, blocked: blockText(c) });
+  const { at, name } = railStage(index);
   return el("nav", { class: "stage-bar", "aria-label": "Setup stages" },
-    el("ol", {}, SETUP_STAGES.map((name, i) => el("li", {
-      class: i < index ? "done" : i === index && blocked ? "stopped" : null,
-      "aria-current": i === index ? "step" : null }, name))),
+    el("ol", {}, RAIL_ORDER.map((id, i) => el("li", {
+      class: i < at ? "done" : i === at && blocked ? "stopped" : null,
+      "aria-current": i === at ? "step" : null }, SETUP_RAIL[id][0]))),
     el("p", { class: "small " + (blocked ? "bad" : "muted"), role: "status" }, blocked
-      ? "Setup stopped at " + SETUP_STAGES[index] + ". " + blocked
-      : "Step " + (index + 1) + " of " + SETUP_STAGES.length + ": " + SETUP_STAGES[index]
-        + ". " + STAGE_NOTE[index]));
+      ? "Setup stopped at " + name + ". " + blocked
+      : "Step " + (at + 1) + " of 5: " + name + ". " + STAGE_NOTE[index]));
 }
 const STAGE_NOTE = ["", "Every device joins with the invite link.",
   "Compare the safety number on every device, then confirm it.",
@@ -756,7 +780,7 @@ function safetyCard(compact = false) {
   const clashNotice = clash.length ? el("div", { class: "callout bad", role: "alert" }, "Device " + clash.join(", ")
     + " confirmed another number. Someone else may have joined. Do not continue. Create a new wallet.") : null;
   return el("section", { class: "card card-pad hero-card setup-verification-document" },
-    el("div", { class: "card-head" }, el("h2", {}, "Check that your devices match"),
+    el("div", { class: "card-head" }, el("h2", {}, "Check that both devices show the same code"),
       el("span", { class: "badge " + (yes === n ? "ok" : "plain") }, yes + " of " + n + " confirmed")),
     compact ? null : securityExplanation("verify"),
     el("div", { class: "setup-safety-instruction" },
@@ -969,14 +993,14 @@ function inviteCard(openCount, guided = false, personalSeat = null) {
       .catch(() => {}),
   }, "Share") : null;
   const canShowPhone = personalSeat != null && !mainnetSetup() && !globalThis.zigsFileSetup;
-  const qr = guided ? el("button", { "data-glass": "button", class: canShowPhone ? "btn primary" : "btn",
+  const qr = guided ? el("button", { "data-glass": "button", class: "btn",
     type: "button", "data-key": "setup-show-qr",
     onclick: () => openSetupQr(canShowPhone ? { ...scope, seat: personalSeat } : scope) },
     canShowPhone ? null : icon("phone"), "Show QR code")
     : secretQr(link, "wallet", true);
   return el("section", { class: "card card-pad hero-card" + (guided ? " guided-invitation" : "") },
     el("div", { class: "card-head" },
-      el("h2", {}, guided ? "Private setup invitation" : openCount === 1 ? "Add the other device" : "Add the other devices"),
+      el("h2", {}, guided ? "Send this link to your other device" : openCount === 1 ? "Add the other device" : "Add the other devices"),
       el("span", { class: "badge plain" },
         openCount + (shared ? openCount === 1 ? " participant to join" : " participants to join"
           : openCount === 1 ? " device to join" : " devices to join"))),
@@ -989,7 +1013,7 @@ function inviteCard(openCount, guided = false, personalSeat = null) {
     canShowPhone ? el("div", { class: "setup-handoff-methods" },
       setupHandoffMethod("phone", "Connect a phone", "Scan with the phone you’re adding.", qr),
       setupHandoffMethod("laptop", "Connect a computer", "Open the private link on the computer you’re adding.",
-        copy(link, "Copy link", "btn", "link"))) : el("div", { class: "row-actions setup-invite-actions" },
+        copy(link, "Copy link", "btn primary", "link"))) : el("div", { class: "row-actions setup-invite-actions" },
           copy(link, "Copy link", "btn primary", "link"),
           copy(message, "Copy invite message", "btn", "message"), guided ? qr : null),
     guided ? invitationGuidance() : null,

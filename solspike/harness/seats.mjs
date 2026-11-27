@@ -52,11 +52,11 @@ async function chooseSolana(page, on) {
   }, on);
 }
 
-// The submit button of the review step reads "Create wallet" too, like the button of the welcome
+// The submit button of the review step reads "Create a wallet" too, like the button of the welcome
 // card under the dialog: the run takes the one in the dialog form, when it is enabled.
 const submitCreate = () => {
   const btn = document.querySelector("form[role=dialog] button[type=submit]");
-  if (!btn || btn.disabled || btn.textContent.trim() !== "Create wallet") return false;
+  if (!btn || btn.disabled || btn.textContent.trim() !== "Create a wallet") return false;
   btn.click();
   return true;
 };
@@ -71,7 +71,7 @@ const inviteOf = async () => {
  * invite link. `solana`: the Solana box of the review step.
  */
 export async function makeWallet(page, name, { solana = false } = {}) {
-  await clickText(page, "Create wallet");
+  await clickText(page, "Create a wallet");
   await atStep(page, 0);
   await skipProtection(page);
   await atStep(page, 1);

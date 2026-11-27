@@ -20,7 +20,7 @@ async function noWallet(page, label) {
 }
 
 async function protectionErrors() {
-  let page = await fresh(true); await button(page, "Create wallet").click();
+  let page = await fresh(true); await button(page, "Create a wallet").click();
   await button(page, "Just Me").click();
   await button(page, "Use this arrangement").press("Enter");
   check(await button(page, "Protect this device").isDisabled(), "unsupported API is unavailable");
@@ -33,7 +33,7 @@ async function protectionErrors() {
     ctap2Version: "ctap2_1", transport: "internal", hasResidentKey: true,
     hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: false,
     hasPrf: true } });
-  await button(page, "Create wallet").click();
+  await button(page, "Create a wallet").click();
   await button(page, "Just Me").click();
   await button(page, "Use this arrangement").press("Enter");
   await page.evaluate(() => {

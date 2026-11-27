@@ -159,7 +159,7 @@ async function journey(ownership, count, width, height, theme, plans) {
     }, { theme, plans });
     const label = ownership + "-" + count + "-" + width + "-" + theme + (business ? "-business" : "");
     if (count === 2) await inspect(page, "welcome-" + label);
-    await button(page, "Create wallet").press("Enter");
+    await button(page, "Create a wallet").press("Enter");
     await page.getByRole("heading", { name: "Who is this wallet for?" }).waitFor();
     await inspect(page, "ownership-" + label);
     await button(page, ownership === "personal" ? "Just Me" : "My Team").press("Enter");

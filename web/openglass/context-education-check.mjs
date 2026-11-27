@@ -172,7 +172,7 @@ try {
       (await import("/app-groups.js")).setDb({});
       (await import("/app-loop.js")).draw();
     });
-    await button(page, "Create wallet").press("Enter");
+    await button(page, "Create a wallet").press("Enter");
     await button(page, "Just me").press("Enter");
     await button(page, "This device and two others").press("Enter");
     await openExample(page, "setup-rule", "One unavailable", "setup-" + suffix);

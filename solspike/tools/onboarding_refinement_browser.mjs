@@ -138,7 +138,7 @@ async function credentialArtChecks(p) {
   check(await art.evaluate((n) => n.getAnimations({ subtree: true }).length === 0),
     "ordinary redraw introduces no credential animation");
   await p.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
-  await button(p, "Create wallet").click();
+  await button(p, "Create a wallet").click();
   check(await art.evaluate((n) => n.getAnimations({ subtree: true }).length === 0),
     "reopening creation keeps credential artwork still");
   await p.emulateMedia({ reducedMotion: "reduce" });
@@ -316,7 +316,7 @@ async function createProtection(p) {
         a.effect.getTiming().iterations !== Infinity)),
     "navigation keeps the canonical zebra and has no looping decorative animation");
   }
-  await button(p, "Create wallet").click();
+  await button(p, "Create a wallet").click();
   if (phase === "after") await credentialArtChecks(p);
   await matrix(p, "01-protection");
   if (phase === "after") {

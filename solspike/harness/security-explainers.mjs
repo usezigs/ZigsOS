@@ -126,7 +126,7 @@ async function next(page, title) {
 }
 
 export async function securityPlan(page, qa) {
-  await installAuthenticator(page); await role(page, "Create wallet").press("Enter");
+  await installAuthenticator(page); await role(page, "Create a wallet").press("Enter");
   await planStep(page, qa, 0);
   qa.check(await role(page, "Continue to approval rule").isDisabled(),
     "new-signer continuation requires confirmed passkey protection");
@@ -146,6 +146,6 @@ export async function securityPlan(page, qa) {
   "Back retains wallet name and browser-private description");
   await page.keyboard.press("Escape");
   await page.getByRole("dialog").waitFor({ state: "detached" });
-  qa.check(await role(page, "Create wallet").evaluate((n) => n === document.activeElement),
+  qa.check(await role(page, "Create a wallet").evaluate((n) => n === document.activeElement),
     "closing plan returns keyboard focus to entry");
 }

@@ -58,7 +58,7 @@ async function oneCase(width, theme) {
     check(width <= 940 ? intro.y + intro.height <= art.y + 1 : intro.x + intro.width <= art.x + 1,
       label + ": dedicated portrait area does not overlap the controls");
     if (width === 320) {
-      for (const name of ["Create wallet", "Join a wallet", "Restore from a file"]) {
+      for (const name of ["Create a wallet", "Join with an invite", "Restore from a recovery file"]) {
         const rect = await page.getByRole("button", { name, exact: true }).boundingBox();
         check(rect.height >= 48 && rect.y >= 0 && rect.y + rect.height <= 568,
           label + ": " + name + " fits the first short viewport");
@@ -75,7 +75,7 @@ async function oneCase(width, theme) {
 
 async function joinEntry(page, theme) {
   await page.setViewportSize({ width: 320, height: 568 });
-  await page.getByRole("button", { name: "Join a wallet", exact: true }).press("Enter");
+  await page.getByRole("button", { name: "Join with an invite", exact: true }).press("Enter");
   await page.getByRole("heading", { name: "Join a wallet", exact: true }).waitFor();
   const link = page.getByRole("textbox", { name: "Invite link", exact: true });
   const guidance = await page.locator("#join-help").innerText();
@@ -99,11 +99,11 @@ async function preferenceStates(page, theme) {
   await page.waitForFunction((value) => document.querySelector(".zigs-openglass")
     ?.dataset.oguiAppearance === value, theme);
   check((await welcomeContrast(page)).every((r) => r.pass), theme + ": system appearance is readable");
-  await page.getByRole("button", { name: "Create wallet", exact: true }).hover();
+  await page.getByRole("button", { name: "Create a wallet", exact: true }).hover();
   check((await welcomeContrast(page)).every((r) => r.pass), theme + ": hover keeps readable ink");
-  await page.getByRole("button", { name: "Create wallet", exact: true }).focus();
+  await page.getByRole("button", { name: "Create a wallet", exact: true }).focus();
   await page.keyboard.press(browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab");
-  check(await page.getByRole("button", { name: "Join a wallet", exact: true })
+  check(await page.getByRole("button", { name: "Join with an invite", exact: true })
     .evaluate(node => node === document.activeElement), theme + ": Tab reaches Join a wallet");
   check(await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle !== "none"),
     theme + ": keyboard focus is visible");
@@ -131,7 +131,7 @@ async function capabilityCopy(page) {
     }, file);
     check((await page.locator(".welcome-summary").textContent()).includes(expected),
       "320 light: " + expected + " capability copy remains visible");
-    const recover = await page.getByRole("button", { name: "Restore from a file", exact: true }).boundingBox();
+    const recover = await page.getByRole("button", { name: "Restore from a recovery file", exact: true }).boundingBox();
     check(recover.y + recover.height <= 568, "320 light: longer capability copy gives Recovery room");
   }
   await page.evaluate(async () => {

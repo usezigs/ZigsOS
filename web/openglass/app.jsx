@@ -8,6 +8,8 @@ import "./theme.css";
 import { collectPortals, installBridge, syncOverlayThemes } from "./bridge.jsx";
 import { installSidebarMotion } from "./sidebar-motion.js";
 import { installSetupMotion } from "./setup-motion.js";
+import { installMotion } from "./motion/index.js";
+import { ZigsIcon } from "./icons/Icon.jsx";
 import { ribbonPaths } from "../ribbon-icons.js";
 import { useButtonHover } from "./use-button-hover.js";
 
@@ -53,6 +55,8 @@ function AppShell() {
         <div id="offline" role="status" />
         <div id="app" className="page" tabIndex={-1} />
       </main>
+      <nav id="tab-bar" className="tab-bar" aria-label="Primary" data-motion-tab-bar=""
+        data-motion-selection="" />
     </div>
     <div id="banner" hidden role="status"><span id="banner-text" />
       <IconButton className="icon-btn" id="banner-close" type="button" aria-label="Close">
@@ -65,9 +69,10 @@ function AppShell() {
 const root = createRoot(document.getElementById("openglass-root"));
 const syncSidebarMotion = installSidebarMotion(document.getElementById("openglass-root"), animate);
 const syncSetupMotion = installSetupMotion(document.getElementById("openglass-root"), animate);
+const motion = installMotion(document.getElementById("openglass-root"), animate);
 // One explicit lifecycle for presentation owners; native wallet state remains independent.
 window.addEventListener("pagehide", (event) => {
-  for (const owner of [syncSidebarMotion, syncSetupMotion])
+  for (const owner of [syncSidebarMotion, syncSetupMotion, motion])
     if (event.persisted) owner.settle?.();
     else owner.destroy?.();
 });
@@ -80,7 +85,7 @@ function refresh() {
     const appearance = document.documentElement.dataset.theme || "system";
     const signature = appearance + ":" + window.matchMedia("(prefers-color-scheme: dark)").matches
       + ":" + portals.map((entry) => entry.id).join(",");
-    if (signature === last) { syncOverlayThemes(); syncSidebarMotion(); syncSetupMotion(); return; }
+    if (signature === last) { syncOverlayThemes(); syncSidebarMotion(); syncSetupMotion(); motion.sync(); return; }
     last = signature;
     flushSync(() => root.render(
       <GlassSystemProvider renderer="auto" theme={{ appearance: "system" }}>
@@ -93,6 +98,7 @@ function refresh() {
     syncOverlayThemes();
     syncSidebarMotion();
     syncSetupMotion();
+    motion.sync();
   } finally { drawing = false; }
 }
 function schedule() {
@@ -104,6 +110,7 @@ const bridge = installBridge(schedule);
 bridge.flush = refresh;
 // Motion is bundled locally. Native presenters retain ownership of their DOM and focus.
 bridge.animate = animate;
+bridge.motion = motion;
 refresh();
 // The provider resolves system appearance after hydration. Native top-layer dialogs must
 // follow that resolved palette as well as the document's explicit appearance preference.

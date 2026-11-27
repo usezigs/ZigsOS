@@ -70,7 +70,7 @@ export async function protectionPreferences(page, qa, scene) {
 }
 
 export async function openPreparation(page, qa) {
-  await button(page, "Create wallet").click();
+  await button(page, "Create a wallet").click();
   if (!qa.after) return;
   await button(page, "Just Me").click();
   await page.locator('[data-key="rule-3-2"]').check();

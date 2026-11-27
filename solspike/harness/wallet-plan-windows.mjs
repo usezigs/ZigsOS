@@ -53,7 +53,7 @@ export async function checkInvoiceWindow(page, output) {
   });
   await checkPlanWindow(page, "private-invoice", output);
   const checkout = page.getByRole("dialog", { name: "Plan checkout" });
-  assert.equal(await checkout.getByRole("button", { name: "Create wallet", exact: true }).count(),
+  assert.equal(await checkout.getByRole("button", { name: "Create a wallet", exact: true }).count(),
     0);
   assert.ok(await checkout.getByText("Awaiting confirmation", { exact: true }).isVisible());
   await page.getByText("Private payment destination", { exact: true }).click();

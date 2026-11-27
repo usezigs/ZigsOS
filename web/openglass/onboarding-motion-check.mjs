@@ -69,7 +69,7 @@ async function journey({ width, height, theme, reducedMotion, forcedColors, redu
       }
     };
 
-    await button(page, "Create wallet").press("Enter");
+    await button(page, "Create a wallet").press("Enter");
     await button(page, "My Team").press("Enter");
     await page.locator("#people-count").selectOption("3");
     await button(page, "Choose approval rule").press("Enter");

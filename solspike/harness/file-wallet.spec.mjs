@@ -124,7 +124,7 @@ try {
     const page = ctx.pages()[0] ?? await ctx.newPage();
     page.setDefaultTimeout(14000);
     await page.goto(entry);
-    await page.getByRole("button", { name:"Create wallet", exact:true }).waitFor();
+    await page.getByRole("button", { name:"Create a wallet", exact:true }).waitFor();
     if (liveMailbox || profiles) await page.waitForFunction(() => !!navigator.serviceWorker
       .controller);
     await ctx.setOffline(true);
@@ -140,7 +140,7 @@ try {
   assert.ok(/#[a-f0-9]{20}\.[A-Za-z0-9_-]{43}!file1\.[a-f0-9]{64}$/.test(invitation));
   stage = "open invitation";
   if (process.argv.includes("--paste")) {
-    await b.getByRole("button",{ name:"Join a wallet",exact:true }).click();
+    await b.getByRole("button",{ name:"Join with an invite",exact:true }).click();
     await b.locator("#join-link").fill("Open this private setup invitation " + invitation);
     await b.locator("#join-link").press("Enter");
   } else if (liveMailbox || profiles) {

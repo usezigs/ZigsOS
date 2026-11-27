@@ -43,6 +43,8 @@ import { beginGuided, guidedEnabled, resumeGuided } from "./app-guided-setup.js"
 import { setWalletDescription } from "./wallet-description.js";
 import { focusAfter, once, render } from "./app-loop.js";
 import { currentSection, moveWord, solStays, walletShown } from "./app-wallet.js";
+import { emblemHost, zi } from "./zigs-brand.js";
+import { RAIL_ORDER, setupRail } from "./setup-wizard.js";
 import { icon, sculptedIcon } from "./app-icons.js";
 import { endSend } from "./app-send.js";
 import { createSwap } from "./app-swap.js";
@@ -76,6 +78,7 @@ export function offOf(more, id) {
     note: why ? el("span", { class: "off-why", id }, why) : null,
   };
 }
+const UNREACHABLE = "Can’t reach Zigs right now.";
 const PASSKEY_REQUIRED = "Protect this browser with a passkey, or choose Skip for now and confirm "
   + "unprotected storage if it is available, before creating or joining a signing device.";
 
@@ -89,18 +92,7 @@ export function renderSide() {
     group.getAttribute("aria-label"), { open: group.open, scroll: group.querySelector(".side-section-items").scrollTop },
   ]));
   const pending = state.groups.reduce((n, g) => n + toApprove(g.id).length + solPending(g.id), 0);
-  const sections = [
-    ["overview", "Overview"],
-    ["approvals", "Approvals", countBadge(pending, "known requests to approve", "attn")],
-    ["activity", "Activity"],
-    ["feature-personal-cards", "Cards"],
-    ["send", "Send"], ["swap", "Swap"],
-    ["manual-batch", "Manual batch"], ["requests", "Requests"], ["recipients", "Address book"],
-    ["chats", "Messages", newBadge(state.groups.reduce((n, g) => n + unreadIn(g.id), 0)
-      + Object.keys(chats.list).reduce((n, cid) => n + unreadIn(cid), 0))],
-    ["recovery", "Security"], ["recovery-files", "Recovery"],
-    ["settings", "Settings"],
-  ];
+  const sections = walletDestinations(pending);
   const selected = ui.tab === "connected-sites" ? "settings" : isBusinessTab(ui.tab) ? ui.tab : ["recipients", "swap", "settings", "chats", "approvals", "recovery"].includes(ui.tab) ? ui.tab
     : state.cid || state.contact != null || ui.tab === "messages" ? "chats"
     : ui.tab === "members" ? "recovery"
@@ -114,7 +106,8 @@ export function renderSide() {
       ["overview","Overview"],["send","Send"],["approvals","Approvals"],["activity","Activity"],
       ...(privateSession.solana ? [["solana","Private Solana"]] : []),
       ["recovery","Security"],
-    ],ui.tab) : setupOnly ? [] : [sectionGroup("wallet", "Wallet", sections.map(([key]) => key), sections, selected), ...businessNavigation()]),
+    ],ui.tab) : setupOnly ? [] : [...walletRail(sections, selected),
+      ...(anyWallet() ? businessNavigation() : [])]),
     el("div", { class: "side-head" }, el("span", { class: "label" }, "Wallets"),
       globalThis.zigsPrivateSession ? null : el("button", { class: "icon-btn", type: "button", title: "New wallet", "aria-label": "New wallet", onclick: () => { ui.tab = "overview"; newWallet(); } }, sidebarIcon("plus"))),
     ...testWalletEntry("sidebar"),
@@ -134,6 +127,7 @@ export function renderSide() {
   document.querySelector(".side").classList.toggle("menu-open", !!ui.menu);
   document.getElementById("wallet-menu").setAttribute("aria-expanded", ui.menu ? "true" : "false");
   lockPage(!!ui.menu && phone());
+  renderTabBar(pending, selected, !privateSession && !setupOnly);
   return () => {
     // OpenGlass mounts the wallet route buttons after the sidebar markup is prepared.
     if (sameSection) {
@@ -153,11 +147,86 @@ export function renderSide() {
     else if (button.top < bounds.top) items.scrollTop += button.top - bounds.top;
   };
 }
+// Approvals names its count in words; the badge itself stays decorative next to that name.
+const approvalsEntry = (pending) => ["approvals", "Approvals",
+  countBadge(pending, "known requests to approve", "attn"),
+  pending ? "Approvals, " + pending + " waiting for you" : null];
+function walletDestinations(pending) {
+  return [
+    ["overview", "Home"], approvalsEntry(pending), ["activity", "Activity"],
+    ["feature-personal-cards", "Cards"],
+    ["send", "Send"], ["swap", "Swap"],
+    ["manual-batch", "Manual batch"], ["requests", "Requests"], ["recipients", "Address book"],
+    ["chats", "Messages", newBadge(state.groups.reduce((n, g) => n + unreadIn(g.id), 0)
+      + Object.keys(chats.list).reduce((n, cid) => n + unreadIn(cid), 0))],
+    ["recovery", "Security"], ["recovery-files", "Recovery"],
+    ["settings", "Settings"],
+  ];
+}
+const PAYMENT_TABS = ["send", "requests", "manual-batch", "recipients", "swap"];
+const SECURITY_TABS = ["recovery", "recovery-files"];
+const howItem = () => el("button", { "data-glass": "button", class: "side-item", type: "button",
+  id: "side-how", "data-key": "side-how", "data-sidebar-nav": "how", "aria-haspopup": "dialog",
+  onclick: openHowZigsWorks }, sidebarIcon("security"),
+el("span", { class: "side-name" }, "How Zigs works"), el("span", { class: "side-tail" }));
+// The grouped rail. Before this browser has a wallet it offers no wallet destination: the
+// routes stay, their entries wait for a wallet.
+// Wallet destinations exist once a wallet is listed or open.
+const anyWallet = () => state.groups.length > 0 || !!state.gid;
+function walletRail(sections, selected) {
+  const pick = (ids) => sectionNav(ids.map((id) => sections.find(([key]) => key === id)), selected);
+  if (!anyWallet()) return [howItem(), ...pick(["settings"])];
+  const more = ["chats", ...(plansFeatureEnabled() ? ["feature-personal-cards"] : [])];
+  return [
+    ...pick(["overview"]),
+    sectionGroup("payments", "Payments", PAYMENT_TABS, sections, selected),
+    ...pick(["approvals", "activity", "recovery"]),
+    SECURITY_TABS.includes(selected) ? el("div", { class: "side-sub", role: "group",
+      "aria-label": "Security sections" }, ...pick(["recovery-files"])) : null,
+    ...pick(["settings"]),
+    sectionGroup("more", "More", more, sections, selected),
+  ].filter(Boolean);
+}
+// Sub-items stay reachable for a pick from any page; the reader may close a group.
 const sectionGroup = (id, title, ids, sections, selected) => el("details", {
-  class: "side-section live-nav-group", "aria-label": title, open: ids.includes(selected),
+  class: "side-section live-nav-group", "aria-label": title, open: true, "data-nav-group": id,
+  "data-group-current": ids.includes(selected) ? "" : null,
 }, el("summary", { class: "side-section-label", id: "nav-group-" + id }, title),
 el("div", { class: "side-section-items" },
-  ...sectionNav(sections.filter(([key]) => ids.includes(key)), selected)));
+  ...sectionNav(ids.map((key) => sections.find(([entry]) => entry === key)), selected)));
+
+// Phones get five fixed destinations. More opens the existing menu sheet, so its focus
+// handling, Escape and outside tap stay with the one owner they already have.
+const TAB_BAR = [["overview", "Home", "home", "home"], ["send", "Payments", "send", "send"],
+  ["approvals", "Approvals", "approve", "approvals"], ["activity", "Activity", "activity", "activity"]];
+const tabBarCurrent = (selected) => selected === "overview" || selected === "solana" ? "overview"
+  : ["send", "requests", "manual-batch"].includes(selected) ? "send"
+  : ["approvals", "activity"].includes(selected) ? selected : "more";
+function tabBarItem([id, label, glyph, legacy], current, pending) {
+  const count = id === "approvals" && pending;
+  return el("button", { class: "tab-item", type: "button", id: "tabbar-" + id, "data-key": "tabbar-" + id,
+    "data-tab-bar-nav": id, "aria-current": id === current && !ui.menu ? "page" : null,
+    "aria-label": count ? "Approvals, " + pending + " waiting for you" : null,
+    onclick: () => openTab(id, undefined) },
+  zi(glyph, legacy), el("span", { class: "tab-label" }, label),
+  count ? el("span", { class: "tab-badge", "aria-hidden": "true" }, String(pending)) : null);
+}
+function renderTabBar(pending, selected, allowed) {
+  const bar = document.getElementById("tab-bar");
+  const shown = !!bar && allowed && !lockedVault && anyWallet();
+  document.documentElement.toggleAttribute?.("data-tab-bar", shown);
+  if (!bar) return;
+  if (!shown) { bar.replaceChildren(); return; }
+  const current = tabBarCurrent(selected);
+  bar.replaceChildren(
+    el("span", { class: "tab-marker", "data-motion-marker": "", "aria-hidden": "true" }),
+    ...TAB_BAR.map((entry) => tabBarItem(entry, current, pending)),
+    el("button", { class: "tab-item", type: "button", id: "tabbar-more", "data-key": "tabbar-more",
+      "data-tab-bar-nav": "more", "aria-current": current === "more" || ui.menu ? "page" : null,
+      "aria-haspopup": "true", "aria-expanded": ui.menu ? "true" : "false", "aria-controls": "side-nav",
+      onclick: (ev) => { ev.stopPropagation(); ui.menu = !ui.menu; render(); } },
+    zi("more", "menu"), el("span", { class: "tab-label" }, "More")));
+}
 // The open Menu of a phone keeps the page, the skip link and the logo out of reach.
 function lockPage(on) {
   for (const s of [".main", ".skip-link", ".logo"]) document.querySelector(s).inert = on;
@@ -171,21 +240,22 @@ const SECTION_ICONS = {
   settings: "settings", solana: "sol", recipients: "addressBook", swap: "swap", chats: "chat",
 };
 
+function openTab(id, selected) {
+  const checkingProposal = ui.sendReview?.outcomeUncertain && (id === "approvals" || id === "activity");
+  if (ui.sendPage && id !== "send" && !checkingProposal) endSend();
+  if (selected !== undefined && (state.cid || state.contact != null)) openGroup(null);
+  ui.menu = false;
+  ui.tab = id; focusAfter("panel-" + (id === "chats" ? "messages" : id), true); render();
+}
 /** The side list of the wallet sections ([id, label, count] each); a pick focuses the section. */
 export function sectionNav(sections, selected) {
   const [now] = selected === undefined ? currentSection(sections) : [selected];
-  const item = ([id, label, count]) => el("button", {
+  const item = ([id, label, count, name]) => el("button", {
     "data-glass": "button",
     class: "side-item" + (id === now ? " active" : ""), type: "button", id: "tab-" + id,
-    "data-sidebar-nav": id,
+    "data-sidebar-nav": id, "aria-label": name || null,
     "data-key": "tab-" + id, "aria-current": id === now ? "page" : null,
-    onclick: () => {
-      const checkingProposal = ui.sendReview?.outcomeUncertain && (id === "approvals" || id === "activity");
-      if (ui.sendPage && id !== "send" && !checkingProposal) endSend();
-      if (selected !== undefined && (state.cid || state.contact != null)) openGroup(null);
-      const destination = id;
-      ui.tab = destination; focusAfter("panel-" + (id === "chats" ? "messages" : destination), true); render();
-    },
+    onclick: () => openTab(id, selected),
   }, sidebarIcon(SECTION_ICONS[id]), el("span", { class: "side-name" }, label),
   el("span", { class: "side-tail" }, count));
   return sections.map(item);
@@ -195,9 +265,12 @@ export function sectionNav(sections, selected) {
 // tap while it is open. Escape or a tap outside the list closes it.
 const PHONE = "(max-width: 760px)";
 const phone = () => matchMedia(PHONE).matches;
+const menuOpener = () => (document.documentElement?.hasAttribute?.("data-tab-bar")
+  && matchMedia("(max-width: 600px)").matches && document.getElementById("tabbar-more"))
+  || document.getElementById("wallet-menu");
 function closeMenu(refocus) {
   ui.menu = false;
-  if (refocus) focusAfter("menu", true);
+  if (refocus) focusAfter(menuOpener()?.dataset?.key || "menu", true);
   render();
 }
 /** Escape closes the open Menu and gives the focus back to Menu; Tab stays in the Menu. */
@@ -212,7 +285,7 @@ export function menuKey(ev) {
 }
 // Tab on the last item of the open Menu goes to Menu, and Shift+Tab on Menu to the last item.
 function tabRound(ev) {
-  const menu = document.getElementById("wallet-menu");
+  const menu = menuOpener();
   const items = document.getElementById("side-nav")
     .querySelectorAll("button:not(:disabled), a[href]");
   const last = items[items.length - 1];
@@ -230,7 +303,8 @@ const phoneQuery = matchMedia(PHONE);
 phoneQuery.onchange = menuWidth;
 /** A click outside the side list closes the open Menu. */
 export function menuOutside(ev) {
-  if (ui.menu && !ev.target.closest?.(".side")) closeMenu(false);
+  const inside = ev.target.closest?.(".side") || ev.target.closest?.("#tabbar-more");
+  if (ui.menu && !inside) closeMenu(false);
 }
 /** The skip link moves the focus to the page. It changes no fragment: that names a wallet. */
 export function skipToPage(ev) {
@@ -525,7 +599,7 @@ export function lobby() {
   const restoreBtn = (cls) => el("button", {
     class: cls, type: "button", onclick: () => restoreInput.click(),
     "aria-describedby": "welcome-restore-guidance",
-  }, icon("restore"), "Restore from a file");
+  }, icon("restore"), "Restore from a recovery file");
   const listed = state.groups.length > 0;
   const joins = joinLinks.size ? [el("div", { class: "callout", role: "status" },
     el("span", {}, "A chat invitation is waiting in Messages."),
@@ -728,25 +802,45 @@ function walletRow(g, tab = "overview") {
   el("span", { class: "chev" }, icon("forward")));
 }
 
+// The first action of the welcome page tells the real engine state: a busy ring while the
+// engine loads, and the way out when the group server cannot be reached.
+function welcomeCreate(off, wallets) {
+  const loading = !Z && !engineSettled;
+  const attrs = loading ? { "aria-busy": "true", "aria-disabled": "true" } : off.attrs;
+  return el("button", {
+    class: "btn" + (wallets ? "" : " primary") + " lg", type: "button",
+    "data-button-featured": !wallets, "data-key": "welcome-create", ...attrs,
+    "data-primary-action": wallets ? null : "",
+    onclick: () => { if (loading) return; openCreate(); render(); },
+  }, loading ? [el("span", { "data-motion-busy-ring": "", "aria-hidden": "true" }), "Getting ready…"]
+    : [wallets ? "Create another" : "Create a wallet", icon("forward")]);
+}
+function welcomeBlocked(off) {
+  if (!off.note || (!Z && !engineSettled)) return null;
+  if (Z && !db) return el("p", { class: "welcome-unreachable", id: "why-create", role: "status" },
+    zi("warning", "security"), el("span", {}, UNREACHABLE),
+    el("button", { class: "btn sm", type: "button", "data-key": "welcome-retry",
+      onclick: () => location.reload() }, "Try again"));
+  return off.note;
+}
+const welcomeArt = (wallets) => (wallets ? null : emblemHost("welcome", "monolith", "welcome"))
+  || el("img", { class: "home-hero-art", src: "/assets/brand/hero-zebra-rest.webp?v=rest-1", alt: "",
+    width: "1254", height: "1254", decoding: "async", draggable: "false" });
+
 function welcome(off, restoreLink) {
   const wallets = state.groups.length;
   const learn = el("button", { "data-glass": "button", class: "btn ghost home-learn", id: "home-how", "data-key": "home-how",
     type: "button", "aria-haspopup": "dialog", onclick: openHowZigsWorks }, "How Zigs works");
-  const create = el("button", {
-    class: "btn" + (wallets ? "" : " primary") + " lg", type: "button",
-    "data-button-featured": !wallets, "data-key": "welcome-create", ...off.attrs,
-    onclick: () => { openCreate(); render(); },
-  }, wallets ? "Create another" : "Create wallet",
-  icon("forward"));
+  const create = welcomeCreate(off, wallets);
   const join = el("button", {
     class: "btn lg", type: "button", "data-key": "welcome-join", "aria-expanded": ui.joinOpen ? "true" : "false",
     onclick: toggleJoin,
-  }, icon("people"), "Join a wallet");
+  }, icon("people"), "Join with an invite");
   const walletList = wallets ? el("section", { class: "welcome-collection", id: "welcome-wallets",
     "aria-label": "Saved wallets" },
     el("div", { class: "list welcome-wallet-list" },
       state.groups.map((g) => guard(walletRow, g)))) : null;
-  const actions = el("div", { class: "welcome-actions welcome-start-actions" }, create, off.note,
+  const actions = el("div", { class: "welcome-actions welcome-start-actions" }, create, welcomeBlocked(off),
     el("div", { class: "welcome-existing-access" }, join, restoreLink));
   const entryPaths = el("div", { class: "welcome-entry-paths" }, actions,
     ui.joinOpen ? joinWallet() : null,
@@ -761,17 +855,15 @@ function welcome(off, restoreLink) {
     // The masthead holds the connection status that network-privacy-popup.js puts in it.
     el("header", { class: "home-masthead" }),
     el("div", { class: "welcome-main home-hero", "data-home-hero": "" },
-      el("div", { class: "welcome-brand", "aria-hidden": "true" },
-        el("img", { class: "home-hero-art", src: "/assets/brand/hero-zebra-rest.webp?v=rest-1", alt: "",
-          width: "1254", height: "1254", decoding: "async", draggable: "false" })),
+      el("div", { class: "welcome-brand", "aria-hidden": "true" }, welcomeArt(wallets)),
       el("div", { class: "welcome-intro" },
-        el("h1", { id: "welcome-title" }, wallets ? "Your wallets" : "Your money.",
-          wallets ? null : el("span", { class: "welcome-title-accent" }, "Your rules.")),
+        el("h1", { id: "welcome-title" }, wallets ? "Your wallets"
+          : "Money that needs more than one device to move."),
         el("p", { class: "muted welcome-summary" }, globalThis.zigsFileSetup
           ? "Set up a shared Zcash and Solana mainnet wallet on two phones. Exchange encrypted setup files and compare the safety number on both screens." : mainnetSetup()
           ? "Create or join a shared Zcash and Solana mainnet wallet. Each device connects through Tor and keeps its own key shares." : wallets
           ? (wallets === 1 ? "1 wallet" : wallets + " wallets") + " saved in this browser"
-          : "Approve payments with your own devices or share approval with people you trust. Use shielded Zcash and private SOL where supported."),
+          : "You choose how many of your devices must approve each payment. No single device can spend alone."),
         wallets ? null : entryPaths)),
     wallets ? el("div", { class: "home-wallet-launcher" + (wallets === 1 ? " home-launcher-single" : "") },
       walletList,
@@ -1044,7 +1136,7 @@ function moveSubmit(from) {
 // The steps of a new wallet: what it is, its rule, its names, the review. Enter submits the form
 // at every step. Each Next keeps the values of its step in `ui.createDraft`; the review shows
 // them, and the last submit creates the wallet from them.
-const STEPS = ["Protect this browser", "Set the approval threshold", "Set up this device",
+const STEPS = ["Protect this browser", "How many devices must approve?", "Name this device",
   "Review your wallet"];
 const STEP_ICONS = ["key", "devices", "laptop", "wallet"];
 const NEXT = ["Continue to approval rule", "Use this arrangement", "Continue", "Start wallet setup"];
@@ -1176,6 +1268,8 @@ function introStep() {
     ui.createError = null; focusAfter("create-continue", true); render();
   });
   return step(0,
+    confirmingSkip ? null : el("p", { class: "setup-step-helper" },
+      "A passphrase locks this wallet’s piece of the key on this browser."),
     preparing ? el("div", { class: "intent-prepare-grid" },
       setupPreparation(ui.createDraft),
       el("section", { class: "intent-browser-protection", "aria-labelledby": "intent-passkey-title" },
@@ -1221,7 +1315,7 @@ const advancedRule = (lines) => el("div", {},
       el("details", { class: "setup-threshold-info" },
         el("summary", {}, icon("info"), el("span", {}, "How approvals work"), icon("chevronDown")),
         el("div", { class: "threshold-info-body" },
-          el("p", {}, "Each device keeps its own signing share. The approval rule determines how many devices it takes to spend."),
+          el("p", {}, "Each device holds its own piece of the key, also called a signing share. The approval rule, or threshold, determines how many devices it takes to spend."),
           el("p", {}, "All chosen devices must join and stay open for initial setup. After setup, the required number can approve a payment."),
           el("p", {}, "The illustration shows proposed devices and example groups, not connected devices or real approvals."),
           el("details", { class: "setup-threshold-details" }, el("summary", {}, "Technical details"),
@@ -1250,20 +1344,16 @@ function chooseOwnership(ownership) {
   ui.intentEntry = null;
   goStep(plansFeatureEnabled() && !ui.planTypeChosen ? 0 : firstCreateStep());
 }
-function intentProgress(active) {
+// The plan dialog covers the first two stages of the shared rail, in the order this flow runs
+// them. Naming and review belong to whichever of the two comes second.
+function planRail(active, cls) {
   const ruleFirst = outcomeFirst();
-  const stages = [ruleFirst ? "Prepare" : "Protection", "Approvals", "Details", "Review"];
-  const order = ruleFirst ? [1, 0, 3] : [0, 1, 2, 3];
-  const position = order.indexOf(active);
-  return el("nav", { class: "intent-progress surface-chrome",
-    "aria-label": "Wallet setup plan. Step " + (position + 1) + " of " + order.length,
-    "data-setup-navigation": "plan", "data-active-step": String(position), "data-stage-count": String(order.length) },
-    el("span", { class: "setup-progress-active", "aria-hidden": "true" }),
-    el("p", { class: "sr-only", role: "status" }, "Step " + (position + 1) + " of " + order.length + ": " + stages[active]),
-    el("ol", {}, order.map((index, i) => el("li", {
-      class: i <= position ? "reached" : "", "aria-current": index === active ? "step" : null,
-    }, stages[index]))));
+  const order = ruleFirst ? RAIL_ORDER : ["protect", "rule", "devices", "match", "recovery"];
+  const first = ruleFirst ? 1 : 0, at = active === first ? 0 : 1;
+  return setupRail(el, { order, at, scope: "plan", cls, label: "Wallet setup progress",
+    unprotected: !ruleFirst && at > 0 && !passkeyProtected() && !protectionUnverified() });
 }
+const intentProgress = (active) => planRail(active, "intent-progress surface-chrome");
 function ownershipScreen() {
   const option = (key, title, detail) => el("button", { class: "intent-entry-choice",
     type: "button", "data-first-focus": key === "personal", "data-key": "ownership-" + key,
@@ -1355,9 +1445,17 @@ function approvalChoice(key, title, detail, checked, choose, threshold) {
       detail ? el("span", { class: "muted" }, detail) : null));
 }
 
+// The helper and the picture follow the chosen values; neither is a connected device.
+function ruleHelp(d) {
+  const n = d.n ?? 3, t = d.t ?? 2, ok = ruleOk(n, t);
+  return el("div", { class: "rule-help" },
+    ok ? emblemHost("setup-quorum", "quorum", "rule", { devices: n, required: t }) : null,
+    el("p", { class: "rule-help-text", id: "rule-help-text" },
+      "2 of 3 means any two of your three devices approve each payment."));
+}
 function ruleStep(lines) {
   const d = ui.createDraft || {};
-  if (!d.ownership) return step(1, advancedRule(lines));
+  if (!d.ownership) return step(1, ruleHelp(d), advancedRule(lines));
   const shared = d.ownership === "shared", personal = personalApproval(d);
   const options = intentRules(d.ownership, d.n, !!globalThis.zigsFileSetup)
     .filter(option => personal || shared || option.n > 1);
@@ -1372,12 +1470,12 @@ function ruleStep(lines) {
     focusAfter(custom ? personal ? customRuleKey : "create-step-1" : "rule-" + n + "-" + t, true);
     render();
   };
-  if (d.custom && !personal) return step(1, el("div", { class: "intent-policy intent-policy-custom" },
+  if (d.custom && !personal) return step(1, ruleHelp(d), el("div", { class: "intent-policy intent-policy-custom" },
     advancedRule(lines),
     ui.createStep === 1 && outcomeFirst() ? setupRuleLesson(d) : null,
     el("button", { class: "btn ghost intent-policy-alternate", type: "button",
       onclick: choose(d.n === 2 ? 2 : 3, 2, false) }, "Return to preset rules")));
-  return step(1, el("div", { class: "intent-policy" + (personal ? " intent-policy-unified" : "") },
+  return step(1, ruleHelp(d), el("div", { class: "intent-policy" + (personal ? " intent-policy-unified" : "") },
     ui.createStep === 1 && outcomeFirst() ? setupRuleLesson(d) : null,
     el("fieldset", { class: "intent-rules" },
       el("legend", { class: "sr-only" }, stepTitle(1)),
@@ -1425,17 +1523,27 @@ function reviewStep() {
   const nameLocked = individualPlanNameLocked();
   const plan = plansFeatureEnabled() ? walletPlanReview() : null;
   const disclosure = !ui.siteWalletOrigin && ui.net === "mainnet" ? privateDisclosure() : null;
-  const fact = (label, value) => el("div", {}, row(label, value));
+  const choose = !setupProtectionReady();
+  const fact = (label, value, owner, attention = false) => el("li", {},
+    el(owner == null ? "div" : "button", { class: "review-row" + (attention ? " attention" : ""),
+      ...(owner == null ? {} : { type: "button", "data-key": "review-row-" + owner.key,
+        "data-review-step": String(owner.step), onclick: () => reviewJump(owner) }) },
+    attention ? el("span", { class: "review-row-mark", "aria-hidden": "true" }) : null,
+    el("span", { class: "review-row-label" }, label),
+    attention ? null : el("span", { class: "review-row-value" }, value),
+    owner == null ? null : icon("chevronRight")));
   return step(3, el("div", { class: "intent-review" },
     el("div", { class: "intent-review-overview" },
       outcomeFirst() ? el("label", { class: "field intent-review-name" }, "Wallet name",
         el("input", { class: "input", id: "g-name", maxlength: "40", value: d.name ?? "", readonly: nameLocked,
           placeholder: draftName({ ...d, name: "" }), autocomplete: "off" })) : null,
-      el("dl", { class: "setup-review-summary intent-review-facts", "aria-label": "Wallet setup summary" },
-        outcomeFirst() ? null : fact("Wallet name", draftName(d)),
-        fact("Payment approvals", d.t + " of " + d.n + (d.n === 1 ? " device" : " devices")),
-        fact("Browser protection", protectionLabel()),
-        fact("Networks", reviewNetworks())),
+      el("ul", { class: "setup-review-summary intent-review-facts", "aria-label": "Wallet setup summary" },
+        outcomeFirst() ? null : fact("Wallet name", draftName(d), { key: "name", step: 2 }),
+        fact("Payment approvals", d.t + " of " + d.n + (d.n === 1 ? " device" : " devices"),
+          { key: "rule", step: 1 }),
+        choose ? fact("Choose how to protect this browser", "", { key: "protection", step: 0 }, true)
+          : fact("Browser protection", protectionLabel(), { key: "protection", step: 0 }),
+        fact("Networks", reviewNetworks(), outcomeFirst() ? null : { key: "networks", step: 2 })),
       oneApproval || stopOnLoss ? el("p", { class: "callout warn small intent-review-warning" }, oneApproval || stopOnLoss) : null,
       ui.siteWalletOrigin ? el("p", { class: "callout" },
         "This website account uses public Solana. Its balance and transfers are visible onchain.")
@@ -1465,6 +1573,14 @@ function reviewStep() {
       el("p", {}, "Each recovery file restores one device’s share and needs its own passphrase. You can save and check files later.")));
 }
 const curNetLabel = () => (ui.net === "mainnet" ? "Mainnet" : "Testnet");
+// A review row returns to the step that owns its value. Protection lands on its first control.
+function reviewJump({ key, step: to }) {
+  goStep(to);
+  if (key !== "protection") return;
+  const focus = () => document.querySelector(".dialog :is(.intent-browser-protection,"
+    + ".setup-protection-layout) :is(button,input,select):not([disabled])")?.focus();
+  requestAnimationFrame(() => requestAnimationFrame(focus));
+}
 const protectionLabel = () => passkeyProtected() ? "Passkey protected"
   : protectionUnverified() ? "Passkey copy not fully checked"
   : setupProtectionReady() ? "Skipped · no passkey encryption" : "Protection choice needed";
@@ -1497,8 +1613,10 @@ function stepActions() {
   }
   const off = offOf({ db: !!db, newSigner: true }, "why-create-submit");
   const canContinue = choosingRule || entryReady;
+  const reason = last && !entryReady ? el("p", { class: "setup-continue-reason", role: "status",
+    id: "why-protect-first" }, "Choose how to protect this browser to continue") : null;
   return el("div", { class: "dialog-actions setup-plan-actions" },
-    back,
+    reason, back,
     el("button", { class: "btn primary", type: "submit", "data-key": "create-continue",
       "data-first-focus": s === 0 && entryReady,
       onclick: firstClick,
@@ -1601,19 +1719,7 @@ function newDialog() {
         d.label = ev.target.value;
       }
     }, onsubmit: submit },
-    confirmingSkip ? null : ui.createDraft?.ownership ? intentProgress(at) : el("nav", { class: "setup-plan-progress", "aria-label": "Wallet setup plan",
-      "data-setup-navigation": "plan", "data-active-step": String(at),
-      style: "--setup-step-count:4;--setup-active:" + at },
-      el("p", { class: "sr-only", role: "status" }, "Step " + (at + 1) + " of " + STEPS.length
-        + ": " + stepTitle(at)),
-      el("span", { class: "setup-progress-active", "aria-hidden": "true" }),
-      el("ol", {}, STEPS.map((label, i) => el("li", {
-        class: i < at ? "done" : i === at ? "current" : "",
-        "aria-current": i === at ? "step" : null,
-      }, el("span", { class: "setup-stage-mark", "aria-hidden": "true" }, sculptedIcon(STEP_ICONS[i]),
-        el("span", { class: "setup-stage-number" }, i < at ? icon("check") : String(i + 1))),
-      el("span", { class: "setup-stage-label" }, i === 0 && at > 0
-        && !passkeyProtected() && !protectionUnverified() ? "Protection skipped" : label))))),
+    confirmingSkip ? null : ui.createDraft?.ownership ? intentProgress(at) : planRail(at, "setup-plan-progress"),
     ui.createDraft?.ownership ? [introStep, () => ruleStep(lines), namesStep, reviewStep][at]()
       : [introStep(), ruleStep(lines), namesStep(), reviewStep()]);
   return form;
