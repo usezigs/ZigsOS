@@ -389,6 +389,18 @@ export function forgetBox() {
         "Delete locked data")));
 }
 
+// True only while this tab waits for the passkey provider to answer an Unlock press.
+let unlockWaiting = false;
+const UNLOCK_WAIT = "Waiting for your passkey. Answer the prompt from your device.";
+// The status region is put on the page empty and filled after, so a screen reader announces it.
+let unlockSaid = false;
+async function unlockWithMark() {
+  unlockWaiting = true; unlockSaid = false; render();
+  const said = document.getElementById("unlock-wait");
+  if (said) said.textContent = UNLOCK_WAIT;
+  unlockSaid = true;
+  try { await unlockVault(); } finally { unlockWaiting = false; }
+}
 export function lockView() {
   const ask = () => {
     ui.forget = true;
@@ -399,13 +411,17 @@ export function lockView() {
     ? "The locked keys in this browser are damaged and cannot be opened."
     : "Use your passkey to unlock the protected wallet data already on this browser. "
       + "Your passkey provider may ask for a fingerprint, face, PIN or security key.";
-  return el("div", { "data-glass": "card", class: "card empty lock-card" }, sculptedIcon("lock"),
+  return el("div", { "data-glass": "card", class: "card empty lock-card",
+    "data-passkey-wait": unlockWaiting ? "" : null }, sculptedIcon("lock"),
     el("h1", {}, "Zigs is locked"), el("p", { class: "small" }, text),
     lockedVault.damaged ? null : securityExplanation("passkey"),
     lockedVault.damaged ? null
       : el("button", {
-        class: "btn primary", type: "button", disabled: !engineSettled, onclick: act(unlockVault),
+        class: "btn primary", type: "button", disabled: !engineSettled || unlockWaiting,
+        onclick: act(unlockWithMark),
       }, icon("key"), "Unlock"),
+    unlockWaiting ? el("p", { class: "small muted", id: "unlock-wait", role: "status" },
+      unlockSaid ? UNLOCK_WAIT : "") : null,
     ui.forget ? null : el("p", { class: "small muted" },
       "A recovery file and its passphrase restore an enrolled device’s access. Review the locked data before clearing this browser to restore."),
     ui.forget ? forgetBox()
