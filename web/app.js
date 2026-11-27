@@ -184,7 +184,7 @@ import "./app-swap-privacy.js";
 import "./app-swap-branding.js";
 import "./app-swap-privacy-art.js";
 import "./app-swap-privacy-motion.js";
-import "./status-pill.js";
+import "./app-status-pill.js";
 import "./app-drawer.js";
 import "./app-loop.js";
 import "./app-setup.js";

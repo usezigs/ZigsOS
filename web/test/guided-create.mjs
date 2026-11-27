@@ -118,8 +118,8 @@ storage.delete("zf-vault");
 ks.setVault(null);
 // The lock of Settings needs no Web Locks, as on main.
 delete navigator.locks;
-const lock = withDocument(browserSettings).map((g) => button(g, "Enable passkey protection"))
-  .find(Boolean);
+const lock = [withDocument(browserSettings)].flat()
+  .map((g) => button(g, "Enable passkey protection")).find(Boolean);
 assert.ok(lock && !isOff(lock), "Lock with a passkey is on without Web Locks");
 Object.defineProperty(globalThis, "navigator", { configurable: true, value: fakePasskey() });
 await lockWithPasskey();

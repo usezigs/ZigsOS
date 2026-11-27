@@ -5,7 +5,7 @@ import { icon as nativeIcon } from "./app-icons.js";
 
 // The OpenGlass icon set draws these marks; without the bridge the nearest native symbol stands in.
 const NATIVE = { send: "send", check: "check", close: "close" };
-const icon = (name) => globalThis.zigsGlass?.icon?.(name, { size: 16 })
+const pillIcon = (name) => globalThis.zigsGlass?.icon?.(name, { size: 16 })
   ?? nativeIcon(NATIVE[name] || "info");
 
 /** state -> [word, icon, tone, meaning shown under the pill]. The words are the product's own. */
@@ -31,7 +31,7 @@ export function statusPill(state, { word, mine = false } = {}) {
   const [label, mark, tone] = STATUS_STATES[state];
   return el("span", { class: "status-pill", "data-status": state, "data-status-tone": tone,
     "data-status-mine": mine && state === "pending" ? "" : null },
-  el("span", { class: "status-pill-icon", "aria-hidden": "true" }, icon(mark)),
+  el("span", { class: "status-pill-icon", "aria-hidden": "true" }, pillIcon(mark)),
   el("span", { class: "status-pill-word" }, word || label));
 }
 
@@ -53,6 +53,6 @@ export function statusTimeline(label, stops) {
     stops.map((stop, index) => el("li", { class: "status-timeline-stop",
       "data-reached": stop.reached ? "" : null, "aria-current": index === current ? "step" : null },
     el("span", { class: "status-timeline-mark", "aria-hidden": "true" },
-      stop.reached ? icon("check") : null),
+      stop.reached ? pillIcon("check") : null),
     el("span", { class: "status-timeline-label" }, stop.label))));
 }

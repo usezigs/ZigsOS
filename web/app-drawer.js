@@ -27,7 +27,7 @@ import { discussion } from "./app-thread.js";
 import { nameOf, zecName } from "./zns.js";
 import { focusAfter, render } from "./app-loop.js";
 import { RESEND_MS, stageHeadline, stageStatus, paymentNextStep } from "./payment-model.js";
-import { statusPill } from "./status-pill.js";
+import { statusPill } from "./app-status-pill.js";
 import { outcomePanel } from "./outcome-seal.js";
 import { privacyNotice } from "./privacy-language.js";
 import { icon } from "./app-icons.js";

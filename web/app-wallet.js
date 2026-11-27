@@ -478,7 +478,7 @@ function balanceOverview(c = curChain()) {
         testnetTotal(c))),
     emblemHost("overview:" + state.gid, "monolith", "overview"),
     el("div", { class: "overview-actions" },
-      send, receive,
+      funded ? [send, receive] : [receive, send],
       globalThis.zigsPrivateSession ? null : el("button", { "data-glass": "button", class: "btn",
         type: "button", "data-key": "overview-swap", "data-motion-press": "", title: "Open Swap",
         onclick: openWalletSection("swap") }, zi("swap"), "Swap")),
