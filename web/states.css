@@ -75,3 +75,15 @@
 .state-banner-body pre { white-space:pre-wrap; overflow-wrap:anywhere; font:var(--font-mono); }
 @media (prefers-reduced-motion:reduce) { .sk::after { animation:none; } }
 @media (forced-colors:active) { .state-art,.sk,.state-error { border:1px solid CanvasText; } }
+
+/* The picture of an empty state rises and settles twice, then rests. The text does not move. */
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) and (update:fast) {
+  :root:not(.motion-document-hidden) .state-art>:is(.symbol,svg,img),
+  :root:not(.motion-document-hidden) .state-art>.openglass-slot>* {
+    animation:zigs-state-float 1400ms ease-in-out 240ms 4 alternate both;
+  }
+}
+@keyframes zigs-state-float {
+  from { translate:0 0; }
+  to { translate:0 -4px; }
+}
