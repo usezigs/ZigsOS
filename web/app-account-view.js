@@ -27,7 +27,7 @@ import { chatsWorkspace } from "./app-shell.js";
 import { clearMessageDraft, focusAfter, messagingAccountScope, render } from "./app-loop.js";
 import { notInBlockLine, syncLine } from "./app-wallet.js";
 import { messagingCostReview } from "./messaging-cost-review.js";
-import { proNotice, proToolAllowed } from "./app-plans-view.js";
+import { deviceProToolAllowed as proToolAllowed, proNotice } from "./app-plans-view.js";
 
 const ACCOUNT_TITLE = "Zcash messaging account";
 const ACCOUNT_PRIVACY = "Account keys stay in this browser and any account recovery file you save. "
@@ -81,8 +81,11 @@ export function zcashAccountSetup(pickRestore) {
       el("li", {}, el("h3", {}, "Choose a contact"),
         el("p", { class: "small muted" }, "Add their shielded address, then share the separate "
           + "reply address Zigs makes for them. An address does not verify a person’s identity."),
-        el("button", { class: "btn primary", type: "button", disabled: !c || !c.bal,
-          onclick: openContactDialog }, "Add contact"))),
+        el("button", { class: "btn primary", type: "button",
+          disabled: !c || !c.bal || !proToolAllowed("messages.onchain"),
+          onclick: openContactDialog }, "Add contact"),
+        proToolAllowed("messages.onchain") ? null : el("p", { class: "small muted" },
+          "Adding on-chain contacts is part of Pro."))),
     el("details", { class: "messages-account-details",
       "data-disclosure-key": messagingAccountScope() + ":account-details" }, el("summary", {}, "Account details"),
       c ? syncLine(c) : el("p", { class: "small faint" }, NOT_READY),
@@ -265,6 +268,7 @@ export function contactsCard() {
 }
 
 export function openContactDialog() {
+  if (!proToolAllowed("messages.onchain")) return;
   ui.contactAdd = true;
   render();
 }

@@ -7,7 +7,7 @@ import { chats } from "./app-keystore.js";
 import { canWrite, db, openGroup } from "./app-groups.js";
 import { openChat } from "./app-links.js";
 import { chat, contactName, contactOf, joinLinks, messageHistoryState, messageRelayLinkChanged, unreadIn } from "./app-messages.js";
-import { openContact, personal } from "./app-account.js";
+import { openContact, personal, personalError } from "./app-account.js";
 import { contactView, openContactDialog, otherMessages, zcashAccountSetup } from "./app-account-view.js";
 import { chatView } from "./app-thread.js";
 import { act, el, emptyPanel, guard, newBadge } from "./app-dom.js";
@@ -16,7 +16,7 @@ import { messagingLearnButton } from "./app-messaging-education.js";
 import { focusAfter, render, wantFocus } from "./app-loop.js";
 import { restore } from "./app-backups.js";
 import { chatJoinCard } from "./app-shell.js";
-import { proNotice, proToolAllowed } from "./app-plans-view.js";
+import { deviceProToolAllowed as proToolAllowed, proNotice } from "./app-plans-view.js";
 
 let transport = "relay", search = "", linkSnapshot = null;
 // Connection information comes from the existing relay capability, never from a new queue.
@@ -159,7 +159,8 @@ function inbox() {
 }
 
 function emptyConversation(newChatWhy) {
-  if (transport === "zcash" && !personal && !onChainOpen()) return el("section", {
+  // An unreadable saved account keeps its own recovery card on every plan.
+  if (transport === "zcash" && !personal && !personalError && !onChainOpen()) return el("section", {
     class: "messages-thread messages-setup-thread", "aria-label": "On-chain messages",
   }, onChainIntro());
   if (transport === "zcash" && (!personal || !personal.contacts.length)) return el("section", {

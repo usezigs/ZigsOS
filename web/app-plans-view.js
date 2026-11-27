@@ -13,6 +13,13 @@ const currentPlan = () => effectiveWalletPlan(state.g);
 export const currentTier = () => planTier(currentPlan());
 export const proToolAllowed = (key) => planAllows(currentPlan(), key,
   { plansEnabled: plansFeatureEnabled() });
+// The messaging account belongs to this browser, not to one wallet, and opening a
+// contact leaves the wallet. Its Pro tools follow any wallet held here.
+export const deviceProToolAllowed = (key) => {
+  const options = { plansEnabled: plansFeatureEnabled() };
+  return planAllows(currentPlan(), key, options)
+    || state.groups.some((wallet) => planAllows(effectiveWalletPlan(wallet), key, options));
+};
 export function openPlans() {
   ui.tab = PLANS_TAB; focusAfter("panel-" + PLANS_TAB, true); render();
 }
@@ -97,7 +104,8 @@ export function plansView() {
 // Shown in place of the control that would start new Pro work. History and funds stay reachable.
 export function proNotice(key, { kept } = {}) {
   const item = PRO_FEATURES.find((entry) => entry.key === key);
-  const expired = proAccess(currentPlan()).state === "expired";
+  const expired = [state.g, ...state.groups].some((wallet) => wallet
+    && proAccess(effectiveWalletPlan(wallet)).state === "expired");
   return el("div", { class: "pro-notice", role: "note", "data-pro-notice": key },
     el("p", {}, el("strong", {}, item.label + " is part of Pro. "),
       expired ? "Pro has ended for this wallet. " : "", kept || ""),

@@ -95,6 +95,28 @@ try {
   await setPlan({ kind: "individual", pro: { status: "paid", periodEnd: now + DAY } }, "manual-batch");
   check(await batch.getByRole("button", { name: "Prepare manual batch" }).count() === 0, "An unclear Pro record grants nothing");
 
+  // The messaging account follows any wallet in this browser, even with no wallet open.
+  check(await page.evaluate(async (periodEnd) => {
+    const { state } = await import("/app-state.js");
+    const { planState } = await import("/app-plan-state.js");
+    const { deviceProToolAllowed } = await import("/app-plans-view.js");
+    const other = state.groups.find((wallet) => wallet.id !== state.g.id);
+    delete planState.walletPlans[state.g.id];
+    const before = deviceProToolAllowed("messages.onchain");
+    planState.walletPlans[other.id] = { kind: "individual", pro: { status: "active", periodEnd } };
+    const after = deviceProToolAllowed("messages.onchain");
+    delete planState.walletPlans[other.id];
+    return before === false && after === true;
+  }, now + 20 * DAY), "On-chain messages follow a Pro wallet held in this browser");
+
+  await setPlan(null, "send");
+  const many = page.locator('[data-key="send-batch-yes"]');
+  if (await many.count()) {
+    check(await many.isDisabled(), "Regular Send does not offer several recipients without Pro");
+    await setPlan({ kind: "individual", pro: { status: "active", periodEnd: now + 20 * DAY } }, "send");
+    check(await many.isEnabled(), "Regular Send offers several recipients with Pro");
+  }
+
   await setPlan(null, "chats");
   await page.locator("#messages-tab-zcash").click();
   const messages = page.locator("#panel-messages");

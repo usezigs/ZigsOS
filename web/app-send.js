@@ -1040,6 +1040,7 @@ function sendChoices() {
   };
   const selectBatch = (next) => (ev) => {
     if (!ev.currentTarget.isConnected || ui.menu || !currentZecBatch(gid, run) || next === inBatch()) return;
+    if (next && !proToolAllowed("batch.create")) return;
     if (!next && ui.pay?.slice(1).some(r => r.to || r.amt || r.memo)) {
       batchDiscard = { gid, run, rows: [...ui.pay] };
       carryBatchFocus(ev, "send-batch-keep"); render(); return;
@@ -1068,10 +1069,13 @@ function sendChoices() {
       el("legend", {}, "Recipients"),
       el("div", { class: "send-choice-buttons" },
         choice("One recipient", !batch, selectBatch(false), { "data-key": "send-batch-no" }),
-        choice("Multiple recipients", batch, selectBatch(true), { disabled: asset === "sol", "data-key": "send-batch-yes",
-          "aria-describedby": asset === "sol" ? "sol-batch-limit" : null })),
+        choice("Multiple recipients", batch, selectBatch(true), {
+          disabled: asset === "sol" || !batch && !proToolAllowed("batch.create"), "data-key": "send-batch-yes",
+          "aria-describedby": asset === "sol" || !proToolAllowed("batch.create") ? "sol-batch-limit" : null })),
       asset === "sol" ? el("p", { class: "small muted", id: "sol-batch-limit" },
-        "SOL supports one recipient per payment.") : null),
+        "SOL supports one recipient per payment.")
+        : proToolAllowed("batch.create") ? null : el("p", { class: "small muted", id: "sol-batch-limit" },
+          "Paying several recipients at once is part of Pro.")),
     pending && currentBatchDiscard(pending) ? el("div", { class: "send-discard-batch", role: "alert" },
       el("p", {}, "Keep only the first recipient? The other payments will be removed."),
       el("div", { class: "row-actions" },
