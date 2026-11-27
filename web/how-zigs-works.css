@@ -533,3 +533,18 @@
   .practice-payment-connector { background: CanvasText; }
   .practice-payment-connector::before { border-color: CanvasText; }
 }
+
+/* Presentation only: a thin line under the heading shows how far the guide is read. It follows the
+   scroll position, so it has no duration and never runs on its own. A guide that fits on the
+   screen, or a browser without scroll timelines, shows no line. */
+@supports (animation-timeline:scroll()) and (timeline-scope:--a) {
+  @media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+    .dialog.home-how-dialog{timeline-scope:--how-read}
+    .home-how-content{scroll-timeline:--how-read block}
+    .home-how-heading{position:relative}
+    .home-how-heading::after{content:"";position:absolute;inset:auto 0 -1px;height:2px;background:var(--accent);
+      transform-origin:left;transform:scaleX(0);animation:home-how-read linear both;animation-timeline:--how-read}
+    [dir=rtl] .home-how-heading::after{transform-origin:right}
+  }
+}
+@keyframes home-how-read{from{transform:scaleX(0)}to{transform:scaleX(1)}}
