@@ -219,8 +219,11 @@ export function messagingWorkspace(teamContent = null) {
         "aria-describedby": newChatWhy ? "why-new-chat" : null,
         onclick: newConversation }, icon("plus"), "New chat"))),
   newChatWhy ? el("p", { id: "why-new-chat", class: "small muted", role: "status" }, newChatWhy) : null,
-  el("div", { class: "messages-tabs", role: "tablist", "aria-label": "Message transport" },
-    tab("relay", "Chat"), tab("zcash", "On-chain messages")),
+  el("div", { class: "messages-tabs", role: "tablist", "aria-label": "Message transport",
+    "data-key": "messages-tabs", "data-motion-selection": "messages-tabs" },
+  el("span", { class: "messages-tabs-pill", "data-key": "messages-tabs-pill", "data-motion-marker": "",
+    "aria-hidden": "true", hidden: true }),
+  tab("relay", "Chat"), tab("zcash", "On-chain messages")),
   ...joins.map((cid) => guard(chatJoinCard, cid)),
   el("div", { class: "messages-layout"
     + (transport === "zcash" && !personal ? " messages-onboarding" : ""),
