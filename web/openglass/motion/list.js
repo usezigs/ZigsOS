@@ -46,7 +46,7 @@ export function installList(root) {
 
   function sync() {
     const list = doc.querySelector(LIST);
-    if (!list?.checkVisibility()) { known = null; return; }
+    if (!list || list.checkVisibility?.() === false) { known = null; return; }
     const origin = list.getBoundingClientRect().top, next = new Map();
     const first = !known?.size, moving = scope.allowed();
     [...list.querySelectorAll(ROW)].forEach((row, index) => {
@@ -62,5 +62,9 @@ export function installList(root) {
     known = next;
   }
 
+  // A row that receives focus is shown in full at once; its outline never waits for motion.
+  scope.on(doc, "focusin", (event) => {
+    for (const [row, effect] of running) if (row.contains(event.target)) effect.cancel();
+  }, true);
   return { sync, settle, destroy() { settle(); scope.destroy(); } };
 }
