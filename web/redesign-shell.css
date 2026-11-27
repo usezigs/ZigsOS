@@ -20,7 +20,7 @@
 .tab-bar { display:none; }
 @media(max-width:600px) {
   :root[data-tab-bar] { --tab-bar-height:calc(56px + env(safe-area-inset-bottom,0px)); }
-  :root[data-tab-bar] .tab-bar { position:fixed; left:0; right:0; bottom:0; z-index:36;
+  :root[data-tab-bar] .tab-bar { position:fixed; left:0; right:0; bottom:0; z-index:var(--z-bar);
     display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); height:var(--tab-bar-height);
     padding-bottom:env(safe-area-inset-bottom,0px); background:var(--panel);
     border-top:1px solid var(--line); box-shadow:var(--elev-2); }
@@ -62,7 +62,7 @@
   :root[data-tab-bar] .side.menu-open>.side-foot { display:block; position:fixed; left:20px;
     right:20px; bottom:calc(var(--tab-bar-height) + 16px); z-index:1; max-width:none; }
   :root[data-tab-bar] .side.menu-open #side-nav { padding-bottom:56px; }
-  body:has(.side.menu-open)::after { z-index:34; }
+  body:has(.side.menu-open)::after { z-index:var(--z-menu-scrim); }
 }
 @media(max-width:600px) and (prefers-reduced-transparency:no-preference) {
   @supports (backdrop-filter:blur(1px)) {
