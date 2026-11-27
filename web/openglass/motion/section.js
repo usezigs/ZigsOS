@@ -1,12 +1,14 @@
 // Presentation only: when the wallet shows a different section, the section arrives as one
 // unit. Its text is final from the first frame. A section that shows the balance or a review,
-// or that already holds focus in one of its controls, does not move. Limits follow
+// or that holds focus in one of its controls, does not move. Limits follow
 // "Expressive allowance" in MOTION_GUIDELINES.md.
 import { createInterfaceMotionScope } from "../../interface-motion.js";
 
 const SECTION = "#app .wallet-page > .panel[id]";
-const STATIC = ".overview-hero,.balance,.portfolio-value,.portfolio-chart-value,.sol-review,"
-  + ".review-warnings,.transaction-receipt,[data-motion-static]";
+// Any balance, and any amount that is not part of a list row, keeps its section still.
+const STATIC = ".overview-hero,[class*=balance],[data-send-balance-status],.send-ledger,"
+  + ".portfolio-value,.portfolio-chart-value,.money:not(.row-item *),.amount:not(.row-item *),"
+  + ".sol-review,.review-warnings,.transaction-receipt,[data-motion-static]";
 const DURATION = 200, OFFSET = 6;
 
 export function installSection(root) {
