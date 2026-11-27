@@ -59,10 +59,46 @@ function decoded(text, size) {
   return out;
 }
 
+export const NEAR_QUOTE_MAX_AGE_MS = 10 * 60_000;
+export const NEAR_QUOTE_MAX_SKEW_MS = 60_000;
+const POSITIVE_INT = /^[1-9]\d*$/;
+
+function quoteTimestampValid(timestamp, { now, maxSkewMs, maxAgeMs }) {
+  if (typeof timestamp !== 'string') return false;
+  const ts = Date.parse(timestamp);
+  if (!Number.isFinite(ts) || !Number.isFinite(now)) return false;
+  return ts <= now + maxSkewMs && (maxAgeMs === undefined || now - ts <= maxAgeMs);
+}
+
+function validQuoteAmounts(quote) {
+  return [quote.amountIn, quote.amountOut, quote.minAmountOut]
+    .every((v) => typeof v === 'string' && POSITIVE_INT.test(v))
+    && BigInt(quote.minAmountOut) <= BigInt(quote.amountOut);
+}
+
+function amountsMatch(quote, expected) {
+  const amounts = ['amountIn', 'amountOut', 'minAmountOut'];
+  return validQuoteAmounts(quote) && amounts.every((k) => {
+    const val = expected[k];
+    return val === undefined ? !expected.requireAmounts : quote[k] === val;
+  });
+}
+
+function deadlineMatches(envelope, expected) {
+  const ts = Date.parse(envelope.timestamp);
+  const dl = Date.parse(envelope.quote.deadline || envelope.quoteRequest.deadline);
+  const now = expected.now ?? Date.now();
+  return [Number.isFinite(ts), Number.isFinite(dl), dl > ts,
+    dl === Date.parse(expected.deadline), !expected.requireFresh || dl > now].every(Boolean);
+}
+
 /** The optional public key is only a test seam. Production pins the provider's manager key. */
-export async function verifyNearQuote(envelope, publicKey = MANAGER_KEY) {
+export async function verifyNearQuote(envelope, publicKey = MANAGER_KEY, options = {}) {
   try {
-    if (!nearQuoteEnvelope(envelope) || typeof envelope.timestamp !== 'string') return false;
+    const time = { now: Date.now(), maxSkewMs: NEAR_QUOTE_MAX_SKEW_MS, ...options };
+    if (!nearQuoteEnvelope(envelope) || !quoteTimestampValid(envelope.timestamp, time)) {
+      return false;
+    }
     const hash = await crypto.subtle.digest('SHA-256',
        new TextEncoder().encode(nearSignedPayload(envelope)));
     const key = await crypto.subtle.importKey('raw', decoded(publicKey, 32), 'Ed25519',
@@ -85,20 +121,23 @@ function supportedForm(envelope) {
 }
 
 /** Bind the authenticated payload to the exact, simplified fields consumed by the page. */
-export async function authenticateNearSwap(body, expected) {
+export async function authenticateNearSwap(body, expected, options = {}) {
   const envelope = body.signedQuote;
-  if (!await verifyNearQuote(envelope) || !supportedForm(envelope)) return false;
+  const verifyOpts = expected?.requireFresh
+    ? { maxAgeMs: NEAR_QUOTE_MAX_AGE_MS, ...options } : options;
+  if (!await verifyNearQuote(envelope, MANAGER_KEY, verifyOpts) || !supportedForm(envelope)) {
+    return false;
+  }
   return signedSwapMatches(envelope, expected);
 }
 
 export function signedSwapMatches(envelope, expected) {
   const r = envelope.quoteRequest, q = envelope.quote;
   const keys = ['recipient', 'refundTo'];
-  const amounts = ['amountIn', 'amountOut', 'minAmountOut'];
   return [keys.every((k) => r[k] === expected[k]),
-    amounts.every((k) => expected[k] === undefined || q[k] === expected[k]),
+    amountsMatch(q, expected),
     r.amount === expected.amountIn, q.depositAddress === expected.depositAddress,
-    Date.parse(q.deadline || r.deadline) === Date.parse(expected.deadline),
+    deadlineMatches(envelope, expected),
     r.originAsset === expected.originAsset, r.destinationAsset === expected.destinationAsset,
     // Consistency check only: confidentiality is NOT in the provider's signed payload.
     // This assertion relies on the authenticated provider connection through the Zigs proxy.

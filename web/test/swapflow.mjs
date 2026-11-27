@@ -2,8 +2,8 @@
 // and real wallet-key encryption through the existing page rig.
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
-import { nearBase58, nearSignedPayload, signedSwapMatches,
-   verifyNearQuote } from '../near-quote-signature.js';
+import { NEAR_QUOTE_MAX_AGE_MS, NEAR_QUOTE_MAX_SKEW_MS, nearBase58, nearSignedPayload,
+   signedSwapMatches, verifyNearQuote } from '../near-quote-signature.js';
 import { NearIntentsSwapProvider } from '../near-intents-swap-provider.js';
 import { MockSwapProvider, SWAP_ASSETS, SwapModel, swapDestination,
    swapPrivacyProblem } from '../swap-model.js';
@@ -46,6 +46,35 @@ const expected = { ...envelope.quote, confidentiality: 'basic', recipient, refun
   destinationAsset: zec.id, slippageBps: 50 };
 assert.equal(signedSwapMatches(envelope, expected), true);
 assert.equal(signedSwapMatches(envelope, { ...expected, amountOut: '999999' }), false);
+// SEC-04: reject stale/future/invalid quote timestamps, inverted deadlines, and missing amounts.
+const signEnvelope = (env) => {
+  const d = createHash('sha256').update(nearSignedPayload(env)).digest();
+  env.signature = 'ed25519:' + nearBase58(sign(null, Buffer.from(nearBase58(d)), pair.privateKey));
+  return env;
+};
+const stale = signEnvelope({ ...structuredClone(envelope),
+  timestamp: new Date(now - NEAR_QUOTE_MAX_AGE_MS - 1_000).toISOString() });
+assert.equal(await verifyNearQuote(stale, key, { now, maxAgeMs: NEAR_QUOTE_MAX_AGE_MS }), false,
+  'stale quotes beyond maxAgeMs are rejected');
+assert.equal(await verifyNearQuote(stale, key, { now }), true,
+  'historical quotes remain verifiable for status checks without maxAgeMs');
+const future = signEnvelope({ ...structuredClone(envelope),
+  timestamp: new Date(now + NEAR_QUOTE_MAX_SKEW_MS + 1_000).toISOString() });
+assert.equal(await verifyNearQuote(future, key, { now }), false,
+  'future-dated quotes beyond maxSkewMs are rejected');
+const badTs = signEnvelope({ ...structuredClone(envelope), timestamp: 'not-a-date' });
+assert.equal(await verifyNearQuote(badTs, key, { now }), false,
+  'unparseable quote timestamps are rejected');
+const invertedMin = structuredClone(envelope);
+invertedMin.quote.minAmountOut = String(BigInt(invertedMin.quote.amountOut) + 1n);
+assert.equal(signedSwapMatches(invertedMin, expected), false,
+  'minAmountOut exceeding amountOut is rejected');
+assert.equal(signedSwapMatches(envelope, { ...expected, amountOut: undefined,
+  requireAmounts: true }), false,
+  'missing simplified amountOut cannot bypass requireAmounts');
+const expired = { ...expected, requireFresh: true, now: Date.parse(deadline) + 1 };
+assert.equal(signedSwapMatches(envelope, expired), false,
+  'already-expired deadline is rejected when requireFresh is set');
 const publicMode = structuredClone(envelope);
 publicMode.quoteRequest.confidentiality = 'public';
 assert.equal(await verifyNearQuote(publicMode, key), true,
