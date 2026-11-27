@@ -31,6 +31,8 @@ async function place(target, tip) {
   tip.dataset.placement = placement.startsWith("top") ? "above" : "below";
 }
 
+const nameOf = target => (target.getAttribute("aria-label") ?? target.textContent).trim();
+
 function createTip(doc) {
   const tip = doc.createElement("div");
   tip.className = "zigs-tooltip";
@@ -50,12 +52,20 @@ export function installTooltip(root) {
     if (title === null) return;
     target.dataset.tooltipTitle = title;
     target.removeAttribute("title");
+    // A title beside a name is the control's description; keep it for assistive technology.
+    if (target.matches("[aria-description], [aria-describedby]") || title === nameOf(target)) return;
+    target.setAttribute("aria-description", title);
+    target.dataset.tooltipDescribed = "";
   }
 
   function restoreTitle(target) {
     const title = target.dataset.tooltipTitle;
     if (title === undefined) return;
     delete target.dataset.tooltipTitle;
+    if ("tooltipDescribed" in target.dataset) {
+      delete target.dataset.tooltipDescribed;
+      target.removeAttribute("aria-description");
+    }
     if (!target.hasAttribute("title")) target.setAttribute("title", title);
   }
 
@@ -98,7 +108,10 @@ export function installTooltip(root) {
   const listeners = [
     ["pointerover", (event) => {
       const target = targetOf(event);
-      if (target && event.pointerType === "mouse" && hover.matches) request(target, false);
+      if (!target || event.pointerType !== "mouse" || !hover.matches) return;
+      // Already shown from the keyboard: stop the browser adding its own label on hover.
+      if (target === current) holdTitle(target);
+      else request(target, false);
     }],
     ["pointerout", (event) => {
       // The shown control may no longer match the selector while its title is held aside.
