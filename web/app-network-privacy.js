@@ -14,8 +14,8 @@ const mainnet = () => globalThis.zigsTorWallet?.network === "mainnet";
 const openPanel = () => { panelOpen = true; render(); };
 const openDemo = () => { closeNetworkPrivacy(); render(); openPrivacyPopup(); };
 
-export function networkPrivacySettings(...extra) {
-  return settingsGroup("Privacy & Network",
+export function networkPrivacyRows() {
+  return [
     walletTor() ? null : settingsRow("Tor wallet",
       "Open a separate wallet session through Tor on this device.",
       el("a", { class: "btn sm", href: "/?connection=tor" }, "Open Tor wallet")),
@@ -23,7 +23,7 @@ export function networkPrivacySettings(...extra) {
       globalThis.zigsPrivateSession ? "Wallet requests use this device’s verified Tor connection." : globalThis.zigsFileSetup ? "Setup files carry progress between your devices." : mainnet() ? "Zcash and Solana mainnet setup uses this device’s Tor connection." : walletTor() ? "Zcash testnet wallet requests use this device’s embedded Tor connection." : "Wallet services may see your IP address on this connection.",
       el("button", { type: "button", class: "btn ghost sm", "data-key": "network-privacy-settings",
         "aria-haspopup": "dialog", onclick: openPanel }, "Privacy & Network")),
-    ...extra);
+  ];
 }
 
 export function networkPrivacyPanel() {

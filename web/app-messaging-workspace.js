@@ -10,8 +10,8 @@ import { chat, contactName, contactOf, joinLinks, messageHistoryState, messageRe
 import { openContact, personal } from "./app-account.js";
 import { contactView, openContactDialog, otherMessages, zcashAccountSetup } from "./app-account-view.js";
 import { chatView } from "./app-thread.js";
-import { act, el, guard, newBadge } from "./app-dom.js";
-import { icon, sculptedIcon } from "./app-icons.js";
+import { act, el, emptyPanel, guard, newBadge } from "./app-dom.js";
+import { icon } from "./app-icons.js";
 import { messagingLearnButton } from "./app-messaging-education.js";
 import { focusAfter, render, wantFocus } from "./app-loop.js";
 import { restore } from "./app-backups.js";
@@ -78,6 +78,7 @@ function conversationRow({ id, title, sub, selected, unread = 0, open, avatarTex
 function relayRows() {
   const teams = state.groups.filter((g) => matches(g.name));
   const direct = Object.keys(chats.list).filter((cid) => matches(contactName(cid)));
+  if (search && !teams.length && !direct.length) return messageFilterEmpty();
   return [
     el("h2", { class: "messages-section-label" }, "Wallet conversations"),
     teams.length ? teams.map((g) => conversationRow({ id: "messages-team-" + g.id,
@@ -98,6 +99,7 @@ function zcashRows() {
   if (!personal) return el("p", { class: "small muted messages-inbox-note" },
     "Create your messaging account to add Zcash contacts.");
   const contacts = personal.contacts.filter((c) => matches(c.name) || matches(c.address));
+  if (search && !contacts.length) return messageFilterEmpty();
   return [el("h2", { class: "messages-section-label" }, "On-chain contacts"),
     contacts.length ? contacts.map((c) => conversationRow({ id: "messages-zcash-" + c.index,
       title: c.name, sub: "Shielded memos · " + personal.network,
@@ -123,6 +125,15 @@ function newConversation() {
   else { ui.newChat = true; render(); }
 }
 
+function messageFilterEmpty() {
+  return emptyPanel({ art: "chat", title: 'No results for "' + search + '"',
+    help: "Check the spelling or clear the filter.",
+    action: el("button", { class: "btn", type: "button", onclick: () => {
+      search = ""; focusAfter("messages-search", true); render();
+    } }, "Clear filter"),
+  });
+}
+
 function inbox() {
   return el("aside", { class: "messages-inbox", "aria-label": "Conversations" },
     el("label", { class: "messages-search" }, icon("search"),
@@ -136,19 +147,17 @@ function emptyConversation(newChatWhy) {
   if (transport === "zcash" && (!personal || !personal.contacts.length)) return el("section", {
     class: "messages-thread messages-setup-thread", "aria-label": "Set up Zcash messages",
   }, guard(zcashAccountSetup, pickRestore));
-  return el("section", { class: "messages-thread messages-empty", "aria-label": "Choose a conversation" },
-    el("div", { class: "messages-empty-art", "aria-hidden": "true" }, sculptedIcon("chat")),
-    el("h2", {}, "Choose a conversation"),
-    el("p", {}, transport === "relay"
-      ? "Open a wallet conversation or a direct chat. Text messages use the encrypted relay and have no blockchain fee."
-      : "Choose a contact to send shielded memos. Your separate messaging account pays the network fee."),
-    el("div", { class: "messages-empty-actions" },
-      el("button", { class: "btn primary", type: "button", onclick: newConversation,
+  const hasConversations = transport === "relay"
+    ? state.groups.length || Object.keys(chats.list).length : personal?.contacts.length;
+  return el("section", { class: "messages-thread", "aria-label": "Choose a conversation" },
+    emptyPanel({ art: "chat", title: hasConversations ? "Choose a conversation" : "No messages",
+      help: hasConversations ? "Open a conversation to see its messages."
+        : "Messages about payments between your devices and contacts appear here.",
+      action: el("button", { class: "btn primary", type: "button", onclick: newConversation,
         disabled: transport === "relay" && (!Z || !db || canWrite === false),
         "aria-describedby": newChatWhy ? "why-new-chat" : null },
       transport === "relay" ? "New direct chat" : "Add Zcash contact"),
-      messagingLearnButton()),
-    el("p", { class: "small faint" }, "Messages and payment approvals stay separate."));
+    }));
 }
 
 // teamContent is supplied by groupView after its existing safety/version checks.

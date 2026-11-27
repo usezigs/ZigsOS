@@ -1,5 +1,5 @@
 // The device's payment-recipient book. General chat contacts have their own workspace.
-import { el, copyBtn } from "./app-dom.js";
+import { el, copyBtn, emptyPanel } from "./app-dom.js";
 import { ui } from "./app-state.js";
 import { Z } from "./app-engine.js";
 import {
@@ -8,7 +8,6 @@ import {
 import { checkedRecipient, matchingRecipients } from "./recipients.js";
 import { focusAfter, render } from "./app-loop.js";
 import { securityExplanation } from "./app-tutorial.js";
-import { sculptedIcon } from "./app-icons.js";
 import { short } from "./app-kit.js";
 
 const destinations = [
@@ -36,7 +35,15 @@ const beginEdit = (entry = null) => {
 export function recipientsView() {
   const why = recipientsBlocked();
   const list = el("div", { class: "recipient-list", "aria-live": "polite" });
-  const fillList = () => list.replaceChildren(...recipientRows(query, why));
+  const add = () => el("button", { class: "btn primary", type: "button", disabled: !!why || !Z,
+    onclick: () => beginEdit() }, "Add recipient");
+  const headerAction = add();
+  const fillList = () => {
+    headerAction.hidden = !why && !recipients.length && !editor;
+    list.replaceChildren(...recipientRows(query, why, { add: !editor && !headerAction.hidden
+      ? null : !editor ? add() : null, clear }));
+  };
+  const clear = () => { query = search.value = ""; fillList(); search.focus(); };
   const search = el("input", {
     class: "input recipient-search", id: "recipient-search", "data-key": "recipient-search", type: "search",
     placeholder: "Search by name, address or network", "aria-label": "Search payment recipients",
@@ -53,9 +60,7 @@ export function recipientsView() {
       el("details", { class: "workflow-details" }, el("summary", {}, "About saved recipients"),
         securityExplanation("recipients"))),
     el("section", { class: "card surface-financial" },
-      el("div", { class: "card-head" }, el("h2", {}, "Payment recipients"),
-        el("button", { class: "btn primary", type: "button", disabled: !!why || !Z,
-          onclick: () => beginEdit() }, "Add recipient")),
+      el("div", { class: "card-head" }, el("h2", {}, "Payment recipients"), headerAction),
       el("details", { class: "workflow-details" }, el("summary", {}, "Storage and privacy"),
       el("p", { class: "small faint" }, vault
         ? "Protected by this browser's existing passkey lock. Not shared with wallet participants or included in recovery files."
@@ -66,14 +71,16 @@ export function recipientsView() {
       editor && !why ? editorForm() : null, search, list));
 }
 
-function recipientRows(search, why) {
+function recipientRows(search, why, { add, clear }) {
   if (why) return [];
   const found = matchingRecipients(recipients, {}, search);
-  if (!found.length) return [el("div", { class: "empty" },
-    el("span", { class: "recipient-empty-art", "aria-hidden": "true" }, sculptedIcon("addressBook")),
-    el("h3", {}, search ? "No matching recipients" : "Your recipients, in one place"),
-    el("p", { class: "small muted" }, search ? "Try a different name, address or network."
-      : "Add a payment address to find it easily from Send in any of your wallets."))];
+  if (!found.length) return [emptyPanel({
+    art: "addressBook", title: search ? 'No results for "' + search + '"' : "No saved recipients",
+    help: search ? "Check the spelling or clear the filter."
+      : "Save an address once and pick it by name next time.",
+    action: search ? el("button", { class: "btn", type: "button", onclick: clear }, "Clear filter")
+      : add,
+  })];
   return found.map((entry) => el("article", { class: "recipient-card surface-quiet", "data-recipient": entry.id },
     el("div", { class: "card-head" }, el("h3", {}, entry.name), el("span", { class: "badge plain" }, kindText(entry))),
     el("div", { class: "addr-full" }, entry.address),

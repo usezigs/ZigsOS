@@ -7,6 +7,31 @@ export const S = (o) => JSON.stringify(o);
 export const said = (e) => (e && e.message) || String(e);
 export const isStr = (x) => typeof x === "string";
 
+export function loadingWindow(redraw) {
+  let job = null;
+  return (key, pending) => {
+    if (job?.key !== key) {
+      clearTimeout(job?.timer);
+      job = null;
+    }
+    if (!job && pending) {
+      job = { key, shown: 0, timer: setTimeout(() => {
+        job.shown = performance.now();
+        redraw();
+      }, 150) };
+    }
+    if (pending) return !!job?.shown;
+    clearTimeout(job?.timer);
+    const remaining = job?.shown ? 300 - (performance.now() - job.shown) : 0;
+    if (remaining > 0) {
+      job.timer = setTimeout(redraw, remaining);
+      return true;
+    }
+    job = null;
+    return false;
+  };
+}
+
 export const randomHex32 = () => {
   const b = new Uint8Array(32); crypto.getRandomValues(b);
   return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");

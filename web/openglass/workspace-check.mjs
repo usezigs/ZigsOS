@@ -4,11 +4,13 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { browserOutput, launchTestBrowser } from "../../solspike/harness/browser-test.mjs";
 import { workspacePages } from "../workspace-pages.js";
+import { assertViewport } from "./states-viewport.mjs";
 
 const base = process.env.WORKSPACE_URL || "http://127.0.0.1:8787";
 const browser = await launchTestBrowser(), output = browserOutput("workspace"), errors = [], requests = [], checks = [];
 const check = (condition, label) => { assert.ok(condition, label); checks.push(label); };
-const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce", acceptDownloads: true });
+const context = await browser.newContext({ viewport: { width: 1440, height: 900 },
+  reducedMotion: "reduce", acceptDownloads: true, hasTouch: true });
 const page = await context.newPage(); page.setDefaultTimeout(6000);
 page.on("pageerror", error => errors.push(error.message));
 page.on("request", request => requests.push([request.method(), new URL(request.url()).pathname]));
@@ -18,19 +20,23 @@ const nav = async id => { await page.evaluate(id => { location.hash = id; }, id)
 try {
   await open("overview");
   await page.evaluate(() => localStorage.setItem("example-wallet-storage-sentinel", "unchanged"));
-  for (const theme of ["dark", "light"]) for (const width of [1440, 390, 320]) {
-    await page.setViewportSize({ width, height: width === 1440 ? 900 : 844 });
+  for (const theme of ["dark", "light"]) for (const width of [1440, 1280, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: { 1440: 900, 1280: 720, 768: 1024, 390: 844, 320: 568 }[width] });
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
     for (const descriptor of workspacePages) {
       await nav(descriptor.id);
       check(await page.locator("#workspace-content").innerText().then(text => text.length > 100), `${descriptor.id}: populated ${width}px ${theme}`);
       check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${descriptor.id}: no page overflow ${width}px ${theme}`);
-      if (["overview", "send", "team", "bank-payouts"].includes(descriptor.id)) {
+      await assertViewport(page, `${descriptor.id}: ${width}px ${theme}`);
+      if (["overview", "send", "team", "bank-payouts"].includes(descriptor.id)
+        && [1440, 390, 320].includes(width)) {
         await page.screenshot({ path: resolve(output, `${descriptor.id}-${theme}-${width}.png`), fullPage: true });
       }
       if (descriptor.rows) {
         await page.locator(`[data-workspace-records="${descriptor.id}"]`).getByRole("button", { name: /^Review / }).first().click();
         check(await page.locator("#workspace-detail h2").count() === 1, `${descriptor.id}: record details open`);
+        await assertViewport(page, `${descriptor.id}: record details at ${width}px ${theme}`);
+        await page.locator("#workspace-detail").getByRole("button", { name: "Close", exact: true }).click();
       }
     }
   }
@@ -86,7 +92,9 @@ try {
   await page.getByRole("button", { name: "Done", exact: true }).click();
   check(await page.getByRole("cell", { name: "Example reviewer", exact: true }).count() === 1, "Member invitation stays local");
   await page.getByRole("searchbox").fill("no matching record");
-  check(await page.getByText("No records match.", { exact: false }).isVisible(), "Search has useful empty state");
+  check(await page.getByRole("heading", { name: 'No results for "no matching record"' }).isVisible(), "Search has useful empty state");
+  await page.getByRole("button", { name: "Clear filter", exact: true }).click();
+  check(await page.getByRole("searchbox").inputValue() === "", "Clear filter restores all records");
   await page.getByRole("searchbox").fill("Example reviewer");
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export CSV", exact: true }).click();

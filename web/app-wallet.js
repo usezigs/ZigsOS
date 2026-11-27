@@ -5,7 +5,7 @@ import { fileRecoveryPaused, progress as fileSetupProgress } from "./file-setup-
 import { fmtInt, seatBackedUp, usesV2 } from "./util.js";
 import { IGNORED_NOTE } from "./signed.js";
 import { inbox, log, ready, showBanner, showError, state, ui } from "./app-state.js";
-import { fmtZec, short, when } from "./app-kit.js";
+import { fmtZec, loadingWindow, short, when } from "./app-kit.js";
 import { groupLedgerDates } from "./activity-dates.js";
 import { gkeys, lockedVault, mySeatSecrets, passkeyProtected, sec } from "./app-keystore.js";
 import { keysDiffer, localSeats, seatIds, seatMine, seatStage, STAGE_LABEL } from "./app-seats.js";
@@ -20,7 +20,8 @@ import {
   approvalsDone, needsMyApproval, openGroup, openSession, toApprove,
 } from "./app-groups.js";
 import {
-  act, addrGroups, avatar, copyBtn, countBadge, el, groupName, guard, leavesOf, memoTexts, money,
+  act, addrGroups, avatar, copyBtn, countBadge, el, emptyPanel, errorPanel, groupName, guard,
+  leavesOf, memoTexts, money, stateSkeleton,
   named, netBadge, payTitle, proposer, ruleText, seatLabel, seatTitle, secretQr, statusChip, unreadable,
 } from "./app-dom.js";
 import { signing, unreadIn } from "./app-messages.js";
@@ -34,12 +35,12 @@ import { BUCKETS, bucketOf, emptyState, solLine } from "./approvals-model.js";
 import { teamConversation } from "./app-thread.js";
 import { messagingWorkspace } from "./app-messaging-workspace.js";
 import { openBackup, openBackupCheck, restore, restoreProgressNote, staleRestoreNote } from "./app-backups.js";
-import { browserSettings, loadingView, protectThisDevice } from "./app-shell.js";
+import { browserSettings, loadingView, protectThisDevice, walletSecuritySetting } from "./app-shell.js";
 import { focusAfter, react, render } from "./app-loop.js";
 import { openSendPage, sendPracticeOffer, sendWorkspace } from "./app-send.js";
 import { deviceRosterKnown, deviceRosterReadNotice, guidedSetupView, setupView, solSetupCard, solUnfinished } from "./app-setup.js";
-import { generalSettings, settingsDisclosure, settingsGroup, settingsLabel, settingsRow } from "./app-settings-ui.js";
-import { labsSettings, networkPrivacySettings } from "./app-network-privacy.js";
+import { generalSettings, planSettings, settingsDisclosure, settingsGroup, settingsLabel, settingsRow } from "./app-settings-ui.js";
+import { labsSettings } from "./app-network-privacy.js";
 import { helpView } from "./app-help.js";
 import {
   sol, solActivity, solBackup, solBalance, solError, solFile, solLoad, solLoading, solMode,
@@ -485,20 +486,21 @@ function balanceOverview(c = curChain()) {
 }
 const balanceRetry = (c) => el("button", { class: "btn sm", type: "button", "data-key": "balance-retry",
   onclick: act(() => runSync(c)) }, "Try again");
-// An unread balance is never a number: a first read shows a still bar, a failed one says so.
+const balanceLoading = loadingWindow(render);
+
 function unknownTotal(c) {
   if (c?.error) return [el("p", { class: "portfolio-value fig", "data-valuation-state": "unknown" },
     "Unavailable"), el("p", { class: "portfolio-network-note", role: "status" },
     "The balance could not be updated. ", balanceRetry(c))];
-  if (c?.syncing) return [el("span", { class: "balance-skeleton", "data-motion-skeleton": "",
-    "data-valuation-state": "unknown", "aria-hidden": "true" }),
-  el("p", { class: "portfolio-network-note", role: "status" }, "Updating balance…")];
   return [el("p", { class: "portfolio-value fig", "data-valuation-state": "unknown" }, "—"),
     el("p", { class: "portfolio-network-note" }, "Shielded ZEC · Zcash " + curNet().label
       + " · Not synced yet")];
 }
 function testnetTotal(c = curChain()) {
   const balance = zecBal(c), total = zecTotal(balance);
+  if (balanceLoading(state.gid, total === null && !!c?.syncing && !c.error)) {
+    return stateSkeleton("balance", "Updating balance…");
+  }
   if (total === null) return unknownTotal(c);
   const status = zecBalanceStatus(c), at = when(c.balAt);
   const split = balance?.pending
@@ -1025,15 +1027,6 @@ function activity(includeSolana = true) {
   return [...sent, ...got, ...onSol, ...waiting].sort((a, b) => b.t - a.t);
 }
 
-// The empty text of each choice: "none" is a wallet with no Solana part.
-const DEVICES = "payments that the devices of this wallet propose";
-const EMPTY = {
-  none: "Money you receive and " + DEVICES + " show up here.",
-  all: "ZEC you receive and " + DEVICES + " show up here.",
-  zec: "ZEC you receive and Zcash " + DEVICES + " show up here.",
-  sol: "Solana " + DEVICES + " show up here.",
-};
-
 // Zcash receipts can remain from the previous sync while a refresh is still running.
 function historyState() {
   const c = curChain();
@@ -1057,6 +1050,9 @@ const PROPOSAL_HISTORY = {
   checking: ["Checking Zcash payment proposals", "Some records are still being verified."],
   failed: ["Zcash payment proposals could not be read", "Previously read records can still appear. Reload the page to try again."],
 };
+const activityLoading = loadingWindow(render);
+const overviewHistoryLoading = loadingWindow(render);
+const approvalsLoading = loadingWindow(render);
 // Received ZEC syncs from the chain, while proposals arrive through the wallet's record read.
 function zcashHistoryLimits(pick) {
   if (pick === "sol") return {};
@@ -1083,15 +1079,13 @@ function emptyText(pick) {
   if (solModuleUnread(pick)) return [solPartError() ? "Solana history unavailable" : "Loading Solana activity", solModuleNote()];
   if (pick !== "zec" && solActivityFailed()) return SOL_READ_FAILED;
   if (solReading(pick)) return SOL_READING;
-  return ["No activity yet", EMPTY[pick === "all" && !solPart() ? "none" : pick]];
+  return null;
 }
 // `line` is the rule above the rows: the card of the Activity section has no head to separate.
 function activityRows(list, pick = "all", line = "border-top:1px solid var(--line)", flying = null) {
   if (!list.length) {
-    const limit = emptyText(pick), [head, text] = limit;
-    return el("div", { class: "empty workflow-empty", style: line },
-      el("span", { class: "empty-illustration", "aria-hidden": "true" }, sculptedIcon("activity")), el("h3", {}, head),
-      el("p", { class: "small" }, text), historyRetry(limit));
+    const status = activityEmpty(pick, false, overviewHistoryLoading);
+    return el("div", { style: line }, status);
   }
   // One list of sent payments for the whole draw: a row does not walk all sessions again.
   const active = flying || new Set(inFlight());
@@ -1534,17 +1528,20 @@ function inboxNote(rows, canRefresh = false) {
   const why = inboxReadState(), sync = INBOX_SYNC[why];
   const detail = why === "syncFailed" && !canRefresh
     ? sync[1] + " On Overview, open Balance details (+) in Shielded ZEC, then choose Refresh." : sync?.[1] || INBOX_EMPTY[why];
-  if (why === "failed") return el("div", { class: "callout bad", role: "alert" }, INBOX_EMPTY[why]);
+  if (ui.tab === "approvals" && approvalsLoading(state.gid, why === "loading")) {
+    return stateSkeleton("approval", PROPOSAL_HISTORY.loading[0]);
+  }
+  if (why === "failed") return errorPanel({ title: "Payments could not be read",
+    help: "This list may be incomplete.", action: retryPage() });
   if (rows && !sync && why !== "loading") return null;
-  if (rows) return el("p", { class: "small muted", role: "status" },
+  if (rows || why === "loading") return el("p", { class: "small muted", role: "status" },
     sync ? [el("strong", {}, sync[0]), ". ", detail] : detail);
-  const empty = why === "empty" || why === "zec";
-  return el("section", { class: "approval-empty", role: "status" },
-    el("span", { class: "approval-empty-mark", "aria-hidden": "true" }, sculptedIcon("approvals")),
-    el("div", {}, el("h3", {}, empty ? (why === "zec" ? "No Zcash approvals waiting" : "No approvals waiting")
-      : sync?.[0] || (why === "loading" ? "Checking payments" : "Some records could not be verified")),
-    el("p", {}, empty ? "Payment requests and transactions in progress will appear here." : detail),
-    empty ? el("p", { class: "approval-empty-detail" }, INBOX_EMPTY[why]) : null));
+  if (why === "empty" || why === "zec") return emptyPanel({
+    art: "approvals", title: "Nothing waiting for you",
+    help: "Payments that need this device's approval will appear here.",
+  });
+  return el("div", { class: "callout", role: "status" }, sync?.[0] || "Some records could not be verified",
+    el("p", {}, detail));
 }
 
 function activityTab() {
@@ -1554,6 +1551,7 @@ function activityTab() {
     || (pick !== "zec" && solActivityFailed());
   const count = list.length + (list.length === 1 ? " record" : " records");
   const summary = incomplete ? list.length ? count + " shown · history incomplete" : "History not fully read" : count;
+  const loading = activityLoading(state.gid + ":" + pick, proposals === PROPOSAL_HISTORY.loading);
   return el("section", { class: "activity-workspace", "aria-label": "Recorded wallet activity" },
     el("div", { class: "activity-toolbar" },
       solPart() ? chainSelect(pick) : el("span", { class: "activity-network small muted" }, "Zcash activity"),
@@ -1561,9 +1559,9 @@ function activityTab() {
         summary + (pick === "all" ? "" : " · " + (pick === "sol" ? "Solana" : "Zcash")))),
     activityLimit(pick),
     el("div", { class: "activity-ledger" },
-      list.length ? historyNote(proposals) : null,
+      list.length ? loading ? stateSkeleton("activity", "Loading activity…") : historyNote(proposals) : null,
       list.length || proposals ? historyNote(receipts) : null,
-      list.length ? datedActivityRows(list, pick) : activityEmpty(pick, all.length > 0)),
+      list.length ? datedActivityRows(list, pick) : activityEmpty(pick, all.length > 0, () => loading)),
     el("div", { class: "row-actions activity-resume", "aria-label": "Continue wallet operations" },
       el("button", { class: "btn sm", type: "button", onclick: openWalletSection("approvals") }, "Continue payment approvals"),
       plainAdded() ? el("button", { class: "btn sm", type: "button", onclick: openSolana }, "View public Solana sends") : null,
@@ -1585,18 +1583,32 @@ function datedActivityRows(list, pick) {
     activityRows(group.rows, pick, "", flying)));
 }
 
-function activityEmpty(pick, filtered) {
-  const limit = emptyText(pick), [head, text] = limit;
-  const complete = head === "No activity yet";
-  return el("div", { class: "activity-empty" + (complete ? "" : " activity-unavailable"), role: "status" },
-    el("span", { class: "activity-empty-art", "aria-hidden": "true" }, sculptedIcon("activity")),
-    el("h3", {}, complete ? filtered ? "No matching activity" : "Your activity starts here" : head),
-    el("p", { class: "small muted" }, complete && filtered
-      ? "No recorded activity matches this network. Choose All activity to see the other records." : text),
-    complete && filtered ? el("button", { class: "btn ghost sm", type: "button",
-      "data-key": "activity-reset", onclick: () => {
-        focusAfter("activity-filter-all", true); chooseChain("all");
-      } }, "Show all activity") : null, historyRetry(limit));
+const retryPage = () => el("button", { class: "btn sm", type: "button",
+  onclick: () => location.reload() }, "Try again");
+
+function activityEmpty(pick, filtered, loading) {
+  const limit = emptyText(pick);
+  if (loading(state.gid, limit === PROPOSAL_HISTORY.loading)) {
+    return stateSkeleton("activity", "Loading activity…");
+  }
+  if (limit) {
+    const [title, help] = limit;
+    if ([HISTORY.failed, PROPOSAL_HISTORY.failed, SOL_READ_FAILED].includes(limit)) {
+      return errorPanel({ title, help, action: historyRetry(limit) || retryPage() });
+    }
+    return el("div", { class: "callout", role: "status" }, title, el("p", {}, help));
+  }
+  if (filtered) return emptyPanel({ art: "activity",
+    title: 'No results for "' + (pick === "sol" ? "Solana" : "Zcash") + '"',
+    help: "Check the spelling or clear the filter.",
+    action: el("button", { class: "btn sm", type: "button", "data-key": "activity-reset",
+      onclick: () => { focusAfter("activity-filter-all", true); chooseChain("all"); } }, "Clear filter"),
+  });
+  return emptyPanel({ art: "activity", title: "No payments yet",
+    help: "Payments you send and receive will appear here.",
+    action: el("button", { class: "btn sm", type: "button", "data-key": "activity-receive",
+      onclick: () => { ui.receiveQr = null; ui.receive = true; render(); } }, "Receive"),
+  });
 }
 
 function activityLimit(pick) {
@@ -1791,11 +1803,14 @@ function settingsTab() {
   const host = chain?.url ? new URL(chain.url).host : new URL(curNet().servers[0]).host;
   return el("div", { class: "page settings-page preferences-page" },
     generalSettings(),
-    networkPrivacySettings(memoSwitch(host),
+    browserSettings(memoSwitch(host),
       settingsDisclosure("Data providers and privacy", "What services and wallet members can see.", privacyText(host))),
-    settingsGroup("Current wallet", descriptionEditor(),
-      settingsDisclosure("Wallet details", "Address, network and wallet configuration.", walletFacts()), solAccountSettings()),
-    browserSettings(),
+    settingsGroup("Wallet", settingsRow("Name", null,
+      el("span", { class: "preference-value", title: groupName(state.gid) }, groupName(state.gid))),
+      descriptionEditor(),
+      settingsDisclosure("Wallet details", "Address, network and wallet configuration.", walletFacts()),
+      walletSecuritySetting(), solAccountSettings()),
+    planSettings(),
     helpView(settingsRow("Replay setup guide", "Review wallet setup and optional recovery-file checks.",
       el("button", { class: "btn sm", type: "button", onclick: act(() => {
         beginGuided(state.gid, { replay: true }); ui.tab = "overview"; render();

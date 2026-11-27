@@ -38,6 +38,16 @@
 .workspace-surface .ent-environment { max-width:100%; white-space:normal; }
 .workspace-surface .ent-facts :is(dt,dd) { min-width:0; overflow-wrap:anywhere; }
 .workspace-surface .ent-account-title .ws-badge { font-size:.8125rem; line-height:1.5385; }
+.workspace-surface :is(.ent-card-bottom :is(span,small),.ent-currency-row>span) {
+  font-size:max(.6875rem,11px);
+}
+.workspace-surface :is(.ent-tabs,.ent-account-main) .ws-btn { font-size:.8125rem; }
+.workspace-surface :is(.ent-payout-route,.ent-payout-hop>span,.ent-payout-hop small) {
+  font-size:.8125rem;
+}
+.workspace-surface :is(.ent-event-source,.ent-event-target) :is(strong,small,span) {
+  font-size:max(.6875rem,11px);
+}
 .workspace-surface .ent-wizard-form>.ws-actions .ws-btn.primary { min-height:48px; font-size:.875rem; }
 .ent-card-example {
   color:inherit;

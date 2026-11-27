@@ -138,7 +138,7 @@ export function createEnterpriseWorkspace(api) {
       h("p", { class: "ws-help" }, "Non-spendable example card credentials. Full card credentials would require secure issuer verification."),
       rows([["Cardholder", card.holder], ["Card number", "DEMO •••• •••• " + card.end], ["Expiry", "11 / 29"], ["Security code", "DEMO"], ["Card type", card.type], ["Status", row.at(-1)]]),
       h("div", { class: "ws-actions" }, button("Edit spending controls", () => { cardTab = "Spending controls"; render(); }),
-        button("Close details", () => document.querySelector("#workspace-detail")?.remove()))));
+        button("Close details", closeDetail))));
   }
   function walletPass() {
     if (["Ordered", "Dispatched", "Delivered"].includes(selectedCard.at(-1))) { announce("Activate this example physical card before previewing wallet provisioning."); return; }

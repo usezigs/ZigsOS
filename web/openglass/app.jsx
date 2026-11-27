@@ -52,16 +52,30 @@ function AppShell() {
         </div>
       </Glass>
       <main className="main">
-        <div id="offline" role="status" />
+        <div id="offline" hidden className="state-connection">
+          <p id="connection-status" role="status" />
+          <button id="connection-retry" className="btn" type="button">Try again</button>
+          <IconButton className="icon-btn" id="connection-close" type="button" aria-label="Dismiss connection notice">
+            <ShellGlyph name="close" />
+          </IconButton>
+        </div>
+        <div id="banner" hidden role="status">
+          <div className="state-banner-body">
+            <span id="banner-text" />
+            <details id="banner-details" hidden><summary>Details</summary>
+              <pre id="banner-detail" />
+              <button id="banner-copy" type="button" className="btn">Copy details</button>
+            </details>
+            <p id="banner-recovery" hidden />
+          </div>
+          <IconButton className="icon-btn" id="banner-close" type="button" aria-label="Close">
+            <ShellGlyph name="close" />
+          </IconButton>
+        </div>
         <div id="app" className="page" tabIndex={-1} />
       </main>
       <nav id="tab-bar" className="tab-bar" aria-label="Primary" data-motion-tab-bar=""
         data-motion-selection="" />
-    </div>
-    <div id="banner" hidden role="status"><span id="banner-text" />
-      <IconButton className="icon-btn" id="banner-close" type="button" aria-label="Close">
-        <ShellGlyph name="close" />
-      </IconButton>
     </div>
   </>;
 }

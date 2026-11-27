@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { errorFeedback } from "../error-feedback.js";
+import { errorFeedback, errorPresentation } from "../error-feedback.js";
 
 const secret = "https://rpc.invalid/private-key?token=secret";
 for (const error of [Object.assign(Error(secret), { status: 429 }),
@@ -18,12 +18,19 @@ assert.match(errorFeedback(Object.assign(Error(secret), { refused: true })).mess
 assert.match(errorFeedback(new TypeError("Failed to fetch")).message,
   /check the transaction status/i);
 for (const message of ["This signature does not match the approved transaction.",
-  "The payment no longer pays the checked wallet.",
-    "Network-looking but unknown validation error."]) {
+  "The payment no longer pays the checked wallet."]) {
   assert.deepEqual(errorFeedback(Error(message)), { message, detail: "" },
     "domain refusals stay intact");
+  assert.deepEqual(errorPresentation(Error(message)), { title: message, detail: "", action: null },
+    "domain refusals remain visible in inline feedback");
+}
+for (const raw of ["Network-looking but unknown validation error.",
+  "Cannot read properties of undefined"]) {
+  assert.deepEqual(errorPresentation(new TypeError(raw)),
+    { title: "Something went wrong", detail: raw, action: null },
+    "an unknown error keeps technical detail without implying a safe retry");
 }
 assert.equal(errorFeedback(new TypeError("Cannot read properties of undefined")).detail, "",
-  "a programming error is not classified as a network failure");
+  "the diagnostic-only recovery client does not log raw unknown errors");
 console.log("error-feedback: known failures, uncertain submissions, "
   + "credential exclusion and validation preservation ok");

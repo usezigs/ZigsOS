@@ -3011,3 +3011,96 @@ summary { min-height:var(--control-height); align-content:center; }
   .input[aria-invalid="true"]:focus { outline-color:Highlight; }
   .input:disabled,.wallet-select:disabled { color:GrayText; -webkit-text-fill-color:GrayText; }
 }
+
+/* Keep inline failures in the document and transient feedback at the viewport edge. */
+.main #banner { border-radius:var(--r-md); box-shadow:var(--elev-2); }
+.main #banner.bad {
+  position:relative; inset:auto; width:100%; max-width:var(--content-width);
+  max-height:none; margin:0 auto var(--section-gap); transform:none;
+}
+.main #banner.bad #banner-text { color:var(--text); }
+.main #banner:not(.bad) { z-index:65; }
+@media(min-width:601px) {
+  .main #banner:not(.bad):not([hidden]) {
+    inset:var(--space-6) var(--space-6) auto auto; width:min(400px,calc(100% - 48px));
+    transform:none;
+  }
+}
+@media(max-width:600px) {
+  :root[data-tab-bar] .main #banner:not(.bad):not([hidden]) {
+    bottom:calc(var(--tab-bar-height) + var(--space-3));
+  }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .main #banner:not(.bad) {
+    opacity:1; translate:0;
+    transition:opacity var(--motion-content) var(--ease),
+      translate var(--motion-content) var(--ease), display var(--motion-exit) allow-discrete;
+  }
+  .main #banner:not(.bad)[hidden] { opacity:0; translate:0 -10px; }
+  @starting-style {
+    .main #banner:not(.bad):not([hidden]) { opacity:0; translate:0 -10px; }
+  }
+  @media(max-width:600px) {
+    .main #banner:not(.bad)[hidden] { translate:0 10px; }
+    @starting-style {
+      .main #banner:not(.bad):not([hidden]) { translate:0 10px; }
+    }
+  }
+}
+
+.dialog,.drawer-body { overscroll-behavior:contain; }
+.dialog .card-head .icon-btn,.drawer-head .icon-btn { min-width:44px; min-height:44px; }
+.addr-full,:is(.dialog,.drawer) :is(.hex,.memo,.mono) { overflow-wrap:anywhere; word-break:normal; }
+.wallet-context-header h1[title] { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+@media(pointer:coarse) {
+  .zigs-openglass :is(input:not([type=checkbox],[type=radio]),select,textarea) {
+    font-size:max(16px,1rem);
+  }
+  .zigs-openglass :is(button,a,input,textarea,select,summary) {
+    touch-action:manipulation; -webkit-tap-highlight-color:transparent;
+  }
+  .zigs-openglass :is(.btn,.icon-btn,summary) { min-block-size:var(--tap-min); }
+}
+@media(max-width:600px) {
+  :root { --phase6-gutter:20px; --panel-pad:20px; }
+  .main:has(#app) { padding-inline:var(--phase6-gutter); }
+  .overview-page .overview-hero [data-emblem-place="overview"] { display:none; }
+  .overview-page .wallet-works>.zigs-emblem3d { width:120px; height:120px; }
+  .overview-page :is(.portfolio-value,.ogui-stat-value) { font-size:2.5rem; line-height:1.2; }
+  .overview-page .ogui-stat-value { overflow-wrap:anywhere; }
+  .main .dialog:is(.recovery-sheet,[aria-labelledby="send-title"],[aria-labelledby="review-title"],
+    [aria-labelledby="move-title"]),.main .drawer.approval-review {
+    position:fixed; inset:0 0 var(--keyboard-inset,0px); margin:0;
+    width:100%; max-width:none; height:100vh; height:var(--visual-height,100dvh);
+    max-height:var(--visual-height,100dvh); border-radius:0; transform:none;
+  }
+  .main .dialog:is(.recovery-sheet,[aria-labelledby="send-title"],[aria-labelledby="review-title"],
+    [aria-labelledby="move-title"]) {
+    padding-top:calc(var(--panel-pad) + env(safe-area-inset-top,0px));
+    padding-bottom:calc(var(--panel-pad) + env(safe-area-inset-bottom,0px));
+  }
+  .main :is(.dialog-actions,.drawer-foot):has(>.btn.primary) {
+    display:flex; flex-direction:column; align-items:stretch;
+  }
+  .main :is(.dialog-actions,.drawer-foot)>.btn.primary { order:-1; min-height:48px; }
+}
+@media(max-width:359px) { :root { --phase6-gutter:16px; --panel-pad:16px; } }
+@media(max-width:340px) {
+  .overview-page :is(.portfolio-value,.ogui-stat-value) { font-size:2rem; line-height:1.25; }
+}
+@media(max-width:600px) and (max-height:599px) {
+  .main .dialog .dialog-actions { position:static; }
+  .main .drawer.approval-review { display:block; overflow:auto; }
+  .main .drawer.approval-review .drawer-body { overflow:visible; }
+}
+@media(min-width:601px) and (max-width:1023px) {
+  .zigs-openglass .main :is(.payment-surface,.preferences-page,.activity-workspace) {
+    max-inline-size:720px; margin-inline:auto;
+  }
+  .main .dialog:not(.guided-plan) {
+    inset:50% auto auto 50%; bottom:auto; width:min(560px,calc(100% - 32px));
+    transform:translate(-50%,-50%); border-radius:var(--r-sheet);
+    max-height:calc(var(--visual-height,100dvh) - 32px);
+  }
+}

@@ -52,11 +52,11 @@ import { createSwapRecovery } from "./swap-recovery.js";
 import { shieldedSwapReceipt, solSwapSource, swapPayout } from "./app-swap-sol.js";
 import { swapJournal } from "./app-swap-store.js";
 import { zecSwapSource } from "./app-swap-zec.js";
-import { generalSettings, settingsDisclosure, settingsGroup, settingsRow } from "./app-settings-ui.js";
+import { browserPreferenceRows, generalSettings, planSettings, settingsDisclosure, settingsGroup, settingsRow } from "./app-settings-ui.js";
 import { walletMark, walletTileArt } from "./app-wallet-art.js";
 import { requestWalletOpening } from "./app-wallet-opening.js";
 import { sidebarIcon } from "./sidebar-icons.js";
-import { labsSettings, networkPrivacySettings } from "./app-network-privacy.js";
+import { labsSettings, networkPrivacyRows } from "./app-network-privacy.js";
 import { openHowZigsWorks } from "./app-how-zigs-works.js";
 import { PLAN_REVISION } from "./wallet-plan-model.js";
 import { ensureBusinessProfile, effectiveWalletPlan, finalizePlanCreation, plansFeatureEnabled, planServiceClient, planState, preparePlanCreation, refreshPlanCampaign, resumePlanCreation, warmBusinessProfile } from "./app-plan-state.js";
@@ -253,7 +253,7 @@ export function sectionNav(sections, selected) {
   const item = ([id, label, count, name]) => el("button", {
     "data-glass": "button",
     class: "side-item" + (id === now ? " active" : ""), type: "button", id: "tab-" + id,
-    "data-sidebar-nav": id, "aria-label": name || null,
+    "data-sidebar-nav": id, "aria-label": name || label, title: label,
     "data-key": "tab-" + id, "aria-current": id === now ? "page" : null,
     onclick: () => openTab(id, selected),
   }, sidebarIcon(SECTION_ICONS[id]), el("span", { class: "side-name" }, label),
@@ -713,17 +713,18 @@ export function swapWorkspace() {
   return swapView.element;
 }
 
+export const walletSecuritySetting = () => el("button", { class: "preference-row preference-link",
+  type: "button", onclick: () => { ui.tab = "recovery"; focusAfter("panel-recovery", true); render(); } },
+el("span", { class: "preference-label" }, el("span", { class: "preference-title" }, "Devices"),
+  el("span", { class: "preference-description" }, "Manage devices, approvals and backups in Security.")),
+el("span", { class: "preference-chevron", "aria-hidden": "true" }, icon("forward")));
+
 // The existing account, passkey and restore controls stay outside conversation screens.
-export function browserSettings() {
+export function browserSettings(...extra) {
   const restoreInput = el("input", {
     id: "restore-account-settings", type: "file", accept: ".zigsbackup,.json,application/json", hidden: true,
     onchange: (ev) => { const file = ev.target.files[0]; ev.target.value = ""; if (file) restore(file); },
   });
-  const security = el("button", { class: "preference-row preference-link", type: "button",
-    onclick: () => { ui.tab = "recovery"; focusAfter("panel-recovery", true); render(); } },
-  el("span", { class: "preference-label" }, el("span", { class: "preference-title" }, "Security"),
-    el("span", { class: "preference-description" }, "Manage devices, approvals and wallet backups.")),
-  el("span", { class: "preference-chevron", "aria-hidden": "true" }, icon("forward")));
   const accountNote = personalPending ? "Loading the saved messaging account…" : personalError
     ? "Account needs attention. Review its saved data and recovery options." : personal
       ? (personal.backedUp ? "Account set up · separate funds and backup for message fees."
@@ -732,16 +733,19 @@ export function browserSettings() {
   const account = settingsDisclosure("Zcash messaging account", accountNote,
     guard(personalCard, () => restoreInput.click(), walletShown() ? "h4" : "h3"));
   account.addEventListener("toggle", () => { if (!account.open) resetPersonalPick(); });
-  return [settingsGroup("Security & Device", security,
+  return settingsGroup("This browser",
     settingsRow(passkeyProtected() ? "Lock this browser" : "Browser protection",
       passkeyProtected() ? "Use your passkey to unlock again."
         : "Protect wallet data saved in this browser with a passkey.", lockButton()),
+    settingsDisclosure("Browser status", "Engine and connection details.",
+      el("p", {}, document.getElementById("engine-text")?.textContent || "Status unavailable.")),
+    ...browserPreferenceRows(),
+    ...networkPrivacyRows(), ...extra,
     settingsRow("Recover access", el("span", { id: "settings-restore-guidance" },
       "Restore the device share or account in a recovery file. " + RECOVERY_FILE_TIMING),
       el("button", { class: "btn sm", type: "button", "aria-describedby": "settings-restore-guidance",
         onclick: () => restoreInput.click() }, "Choose recovery file")),
-    restoreInput),
-  settingsGroup("Messaging", account)];
+    restoreInput, account);
 }
 
 export function settingsWorkspace() {
@@ -750,13 +754,13 @@ export function settingsWorkspace() {
       el("h1", { id: "settings-page-title" }, "Settings"),
       el("p", { class: "muted" }, "Manage your wallet and preferences.")),
     generalSettings(),
-    networkPrivacySettings(),
-    settingsGroup("Current wallet", settingsRow(state.g ? "Wallet details unavailable" : "No wallet selected",
+    browserSettings(),
+    settingsGroup("Wallet", settingsRow(state.g ? "Wallet details unavailable" : "No wallet selected",
       state.g ? "Return to this wallet to review its setup or access status."
         : "Open a wallet to see its description, address and approval requirements.",
       el("button", { class: "btn sm", type: "button", onclick: () => { ui.tab = "overview"; render(); } },
-        state.g ? "Return to wallet" : "Choose wallet"))),
-    browserSettings(), helpView(), labsSettings());
+        state.g ? "Return to wallet" : "Choose wallet")), walletSecuritySetting()),
+    planSettings(), helpView(), labsSettings());
 }
 
 function walletRow(g, tab = "overview") {

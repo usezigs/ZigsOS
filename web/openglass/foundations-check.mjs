@@ -4,11 +4,12 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { browserOutput, launchTestBrowser } from "../../solspike/harness/browser-test.mjs";
 import { overviewFixture, settleOverview } from "../../solspike/harness/overview-redesign-fixture.mjs";
+import { assertViewport } from "./states-viewport.mjs";
 
 process.chdir(fileURLToPath(new URL("../../", import.meta.url)));
 const output = browserOutput("foundations");
 const browser = await launchTestBrowser();
-const sizes = [[320, 568], [390, 844], [1024, 600], [1440, 900]];
+const sizes = [[320, 568], [390, 844], [768, 1024], [1024, 600], [1280, 720], [1440, 900]];
 
 function luminance(color) {
   assert.match(color, /^rgb\(/, "Contrast measurement needs an opaque computed color");
@@ -56,7 +57,8 @@ try {
         const buttons = [...node.querySelectorAll(".overview-actions button")].map(button => {
           const style = getComputedStyle(button), box = button.getBoundingClientRect();
           return { height: box.height, fontSize: parseFloat(style.fontSize),
-            focus: button.matches(":focus-visible"), outline: style.outlineColor,
+            primary: button.classList.contains("primary"), focus: button.matches(":focus-visible"),
+            outline: style.outlineColor,
             outlineWidth: parseFloat(style.outlineWidth), border: style.borderTopColor };
         });
         return { background: surface.backgroundColor, paint: surface.backgroundImage, buttons };
@@ -67,17 +69,20 @@ try {
       for (const button of visuals.buttons) {
         assert.ok(button.height >= 48 && button.fontSize >= 14, `${description}: full action size`);
       }
-      const [primary, ...secondary] = visuals.buttons;
+      const primary = visuals.buttons.find(button => button.primary);
+      const secondary = visuals.buttons.filter(button => !button.primary);
       assert.ok(primary.focus && primary.outlineWidth >= 2, `${description}: visible keyboard focus`);
       assert.ok(contrast(primary.outline, visuals.background) >= 3, `${description}: focus contrast`);
       for (const button of secondary)
         assert.ok(contrast(button.border, visuals.background) >= 3, `${description}: action boundary contrast`);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
         `${description}: no document overflow`);
+      await assertViewport(page, description + " overview");
       await capture(page, "overview-focus", width, theme);
 
       await receive.press("Enter");
       await page.getByRole("dialog", { name: /receive/i }).waitFor();
+      await assertViewport(page, description + " receive");
       await page.keyboard.press("Escape");
       await page.getByRole("dialog", { name: /receive/i }).waitFor({ state: "detached" });
       assert.equal(await receive.evaluate(node => node === document.activeElement), true,

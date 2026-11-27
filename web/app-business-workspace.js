@@ -2,8 +2,8 @@ import { devnetReaderAvailable, openBusinessReader } from "./tor-business-read.j
 import { validGateway } from "./tor-transport.js";
 import { icon, sculptedIcon } from "./app-icons.js";
 import { state, ui } from "./app-state.js";
-import { act, copyBtn, el } from "./app-dom.js";
-import { when } from "./app-kit.js";
+import { act, copyBtn, el, emptyPanel, errorPanel, stateSkeleton } from "./app-dom.js";
+import { loadingWindow, when } from "./app-kit.js";
 import { focusAfter, render } from "./app-loop.js";
 import { gkeys, mySeatSecrets } from "./app-keystore.js";
 import { closeSession, openGroup, openSession } from "./app-groups.js";
@@ -11,8 +11,9 @@ import { BUSINESS_TOOLS, WALLET_PERMISSIONS, planPrice, requireWalletPermission,
 import { ACCOUNTING_FIELDS, PAYOUT_CSV_HEADER, displayToAtomic, formatAtomic, parsePayoutCsv,
   payoutVisibility, validOperationDestination, validatePayoutRows } from "./business-operations-model.js";
 import { businessTabPermission, businessToolGlyphs, openBusinessTab } from "./app-plan-navigation.js";
-import { currentBusinessSnapshot, currentPlanWalletId, ensureBusinessProfile, loadKnownBusinesses,
-  planRandomId, planServiceClient, planState, refreshBusiness, rememberBusiness } from "./app-plan-state.js";
+import { currentBusinessSnapshot, currentPlanWalletId, effectiveWalletPlan, ensureBusinessProfile, loadKnownBusinesses,
+  planRandomId, planServiceClient, planState, plansFeatureEnabled, refreshBusiness, rememberBusiness } from "./app-plan-state.js";
+import { openPlanUpgrade } from "./app-plan-upgrade.js";
 import { sol, solLoad, solMode, solanaReviewMode } from "./app-sol.js";
 import { openSend } from "./app-send.js";
 import { reopenIntentProposal } from "./app-payments.js";
@@ -31,6 +32,7 @@ const descriptions = { "business-overview": "Your company wallets, current balan
   expenses: "Submit receipts, review claims, and reimburse through wallet approvals.",
   accounting: "Annotate records and export a reviewed, authorized scope.", support: "Choose the context you share with Zigs support." };
 const workspaces = new Map();
+const readLoading = loadingWindow(render);
 export function clearBusinessWorkspace() { workspaces.clear(); }
 function workspace() {
   const key = [planState.selectedBusiness, currentPlanWalletId(), ui.tab].join(":");
@@ -47,7 +49,8 @@ const button = (label, run, attrs = {}) => el("button", { class: "btn", type: "b
 const note = (copy) => el("p", { class: "small muted" }, copy);
 const heading = (title, copy, attrs = {}) => el("header", { class: "business-section-head" },
   el("h2", attrs, title), copy ? note(copy) : null);
-const empty = (copy) => el("p", { class: "business-empty" }, copy);
+const empty = (title, help = "Records for this wallet will appear here.") =>
+  emptyPanel({ art: artwork[ui.tab] || "wallet", title, help });
 const status = (value, label = value.replaceAll("-", " "), tone = "plain") => el("span", { class: "badge " + tone }, label);
 function batchStatusLabel(batch) {
   if (batch.status === "partial") return "Some payments settled";
@@ -65,7 +68,7 @@ function payoutRowStatusLabel(row) {
 const businessLedgerRecord = (label, batch, ...actions) =>
   el("div", { class: "business-record business-ledger-record" },
     el("div", { class: "business-ledger-copy" }, el("strong", {}, label),
-      el("p", { class: "small muted business-ledger-amounts" },
+      el("p", { class: "fig small muted business-ledger-amounts" },
         Object.entries(batch.totals).map(([asset, amount]) => formatAtomic(amount, asset) + " " + asset).join(" · "))),
     status(batch.status, batchStatusLabel(batch)), el("div", { class: "business-ledger-actions" }, ...actions));
 function field(w, key, label, opts = {}) {
@@ -134,6 +137,14 @@ function walletChoice(snapshot) {
 export function businessWorkspaceView() {
   const tab = ui.tab, descriptor = tab === "business-overview" ? [tab, "Business overview"] : BUSINESS_TOOLS.find(([id]) => id === tab), snapshot = currentBusinessSnapshot();
   const root = { class: "page business-workspace", id: "panel-" + tab, "data-key": "panel-" + tab, tabindex: "-1" };
+  if (descriptor && !snapshot && plansFeatureEnabled() && state.g
+    && effectiveWalletPlan(state.g).kind === "individual") {
+    return el("section", root, emptyPanel({ art: artwork[tab] || "wallet", title: "Available on Business",
+      help: "Business tools are available when this wallet is on the Business plan.",
+      action: button("Upgrade to Business wallet", () => openPlanUpgrade("business-empty-upgrade"),
+        { "data-key": "business-empty-upgrade" }),
+    }));
+  }
   if (!descriptor || !snapshot || !businessTabPermission(tab, snapshot)) return el("section", root,
     el("header", { class: "business-page-title" }, sculptedIcon("lock"), el("h1", {}, "Permission required")), note("Ask a business admin to review your duties and wallet assignments."),
     planState.error ? el("p", { class: "callout bad", role: "alert" }, planState.error) : null,
@@ -143,8 +154,10 @@ export function businessWorkspaceView() {
   if (!w.data && !w.loading && !w.error) void loadWorkspace(w);
   const content = { "business-overview": businessOverviewView, team: teamView, treasury: treasuryView, "business-recipients": recipientsBusinessView,
     payouts: payoutsView, payroll: payoutsView, expenses: expensesView, accounting: accountingView, support: supportView }[tab];
-  const body = w.loading && !w.data ? null : content(w, snapshot);
-  if (body && w.loading) body.inert = true;
+  const loading = readLoading(w.key, w.loading && !w.data);
+  const body = loading ? stateSkeleton("activity", "Checking current permissions and records…")
+    : w.loading && !w.data ? null : content(w, snapshot);
+  if (body && w.loading && !loading) body.inert = true;
   const ledgerTab = tab === "treasury" || tab === "payouts" || tab === "payroll";
   return el("section", root,
     el("header", { class: "page-head" }, el("div", { class: "business-page-title" },
@@ -153,9 +166,10 @@ export function businessWorkspaceView() {
       button("Refresh", action(w, async () => { w.data = null; }, true), { disabled: w.loading })),
     el("div", { class: "business-context-line" }, el("strong", {}, snapshot.business.label + " · Business wallet · Pro plan"), walletChoice(snapshot)),
     !subscriptionActive(snapshot.business.subscription) ? el("p", { class: "callout", role: "status" }, "Pro has lapsed. Business automation is paused; custody, recovery, history, and ordinary transfers remain available.") : null,
-    w.error ? el("p", { class: "callout bad", role: "alert", tabindex: "-1", "data-key": "business-command-error",
-      onfocus: (event) => event.target.scrollIntoView({ block: "center" }) }, w.error) : null,
-    w.loading ? el("p", { role: "status", tabindex: w.queueing ? "-1" : null, "data-key": w.queueing },
+    w.error ? el("div", { tabindex: "-1", "data-key": "business-command-error",
+      onfocus: (event) => event.target.scrollIntoView({ block: "center" }) },
+    errorPanel({ title: w.error, help: "Check the current state before repeating an operation." })) : null,
+    w.loading && !loading ? el("p", { role: "status", tabindex: w.queueing ? "-1" : null, "data-key": w.queueing },
       w.queueing ? "Queueing payments for wallet review…" : w.data
         ? "Saving and checking current permissions…" : "Checking current permissions and records…") : null,
     body);
@@ -216,6 +230,8 @@ function teamView(w, snapshot) {
       copyBtn(w.invitation, "Copy invitation link")) : null,
   ];
   const members = () => [heading("Members and invitations"),
+    w.data && !w.data.members?.length && !w.data.invitations?.length
+      ? empty("No team records", "Assigned seat labels and invitations will appear here.") : null,
     ...(w.data?.members || []).map((member) => el("div", { class: "business-record" },
       el("div", {}, el("strong", {}, member.label), note(member.role + " · " + Object.keys(member.wallets).length + " assigned wallets")), status(member.status),
       button("Review duties", () => {

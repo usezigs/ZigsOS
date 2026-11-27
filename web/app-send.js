@@ -1,5 +1,6 @@
 // Receive and send dialogs.
 import { icon } from "./app-icons.js";
+import { UserFacingError } from "./error-feedback.js";
 import { localDevicesWarning } from "./app-local-devices.js";
 import {
   MEMO_BYTES, memoBytes, memoError, parsePayeeList, toZat, zatText,
@@ -788,12 +789,12 @@ const whoOf = (rows, i) => (rows.length > 1 ? "Recipient " + (i + 1) + ": " : ""
 function freshHit(r, reg, tip) {
   const hit = resolveRecipient(r.to, "test", reg, tip), name = zecName(hit.name);
   if (r.shown?.typed !== r.to || !r.shown.seen) {
-    throw new Error(`Wait until the form shows the address of ${name}.`);
+    throw new UserFacingError(`Wait until the form shows the address of ${name}.`);
   }
   if (r.shown.address === hit.address) return hit;
   r.shown = shownOf(r.to, hit, tip);
   render();
-  throw new Error(`The name ${name} now gives another address. Check it, then propose again.`);
+  throw new UserFacingError(`The name ${name} now gives another address. Check it, then propose again.`);
 }
 
 // The name rows, looked up in the registry as of now: a Map of row to `{name, address, record}`.
@@ -802,13 +803,13 @@ async function resolveNames(rows) {
   const found = new Map();
   if (!rows.some((r) => nameIn(r.to) !== null)) return found;
   const bal = curChain()?.bal;
-  if (!bal) throw new Error("The wallet has not finished its first sync.");
+  if (!bal) throw new UserFacingError("The wallet has not finished its first sync.");
   const reg = await registry.get();
   let first = null;
   rows.forEach((r, i) => {
     if (nameIn(r.to) === null) return;
     try { found.set(r, freshHit(r, reg, bal.height)); }
-    catch (e) { first ??= new Error(whoOf(rows, i) + e.message, { cause: e }); }
+    catch (e) { first ??= new UserFacingError(whoOf(rows, i) + e.message, { cause: e }); }
   });
   if (first) throw first;
   return found;
@@ -844,10 +845,10 @@ function readPayees(rows, found) {
     const hit = found.get(r), to = hit ? hit.address : r.to.trim(), amount = toZat(r.amt);
     const who = whoOf(rows, i), memo = String(r.memo || "").trim();
     const refusal = addressRefusal(to, hit);
-    if (refusal) throw new Error(who + refusal);
-    if (!amount) throw new Error(who + AMOUNT_BAD);
-    if (memoError(memo)) throw new Error(who + memoError(memo));
-    if (memo && transparentOnNetwork(to)) throw new Error(who + TRANSPARENT_MEMO);
+    if (refusal) throw new UserFacingError(who + refusal);
+    if (!amount) throw new UserFacingError(who + AMOUNT_BAD);
+    if (memoError(memo)) throw new UserFacingError(who + memoError(memo));
+    if (memo && transparentOnNetwork(to)) throw new UserFacingError(who + TRANSPARENT_MEMO);
     return payeeOf(to, amount, memo, nameOfRow(r, hit));
   });
 }
@@ -1219,12 +1220,12 @@ function inDialog(fn, requestedFocusKey = "review-title") {
 // The form checks, looks up the names, builds the transaction and opens the review. "Propose
 // again" keeps its direct path: it spends the notes of the expired payment too.
 async function submitSend(rows, spendable, why, ev) {
-  if (why) throw new Error(why);
+  if (why) throw new UserFacingError(why);
   const run = sendRun, payees = readPayees(rows, await resolveNames(rows));
   const open = payees.filter((p) => transparentOnNetwork(p.to)).length;
   const need = payees.reduce((n, p) => n + p.amount, 0)
     + feeEstimate(payees.length, ui.priority, open);
-  if (need > spendable) throw new Error(fundsText(spendable, need));
+  if (need > spendable) throw new UserFacingError(fundsText(spendable, need));
   const note = String(new FormData(ev.target).get("note") || "").trim();
   if (!ui.after) return openReview(payees, note, run);
   await newSpend(payees, note, null, ui.priority, ui.after);

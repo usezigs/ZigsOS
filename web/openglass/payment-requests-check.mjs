@@ -123,6 +123,11 @@ async function capture(name, width, fullPage = true, directory = output) {
 }
 
 async function checkReviewScope(width) {
+  const menu = page.getByRole("button", { name: "Menu", exact: true });
+  const more = page.locator("#tabbar-more");
+  const hasTabBar = await more.isVisible();
+  const mobileMenu = hasTabBar ? more : menu;
+  const hasMobileMenu = await mobileMenu.isVisible();
   const request = page.getByRole("region", { name: "Received payment request" });
   const review = request.getByRole("button", { name: "Review request in Send", exact: true });
   const send = page.getByRole("dialog", { name: "Send ZEC", exact: true });
@@ -144,12 +149,12 @@ async function checkReviewScope(width) {
       assert.equal(await page.evaluate(() => globalThis.requestFixture.lookups.length), readsBefore + 1);
     }
     await capture(found ? "matching-proposal-reading" : "request-reading", width, true, reviewOutput);
-    if (width < 761) await page.getByRole("button", { name: "Menu", exact: true }).click();
-    await page.locator('[data-sidebar-nav="activity"]').click();
+    if (hasMobileMenu && !hasTabBar) await mobileMenu.click();
+    await page.locator(hasTabBar ? "#tabbar-activity" : '[data-sidebar-nav="activity"]').click();
     await activity.waitFor();
     // Returning to Requests may start a new review. It must not reopen the old one.
     if (found && !reviewBaseline) {
-      if (width < 761) await page.getByRole("button", { name: "Menu", exact: true }).click();
+      if (hasMobileMenu) await mobileMenu.click();
       await page.locator('[data-sidebar-nav="requests"]').click();
       await review.waitFor();
       assert.equal(await review.getAttribute("aria-disabled"), null);
@@ -170,12 +175,11 @@ async function checkReviewScope(width) {
   }
   if (reviewBaseline) return;
 
-  if (width < 761) {
+  if (hasMobileMenu) {
     await review.click();
     await page.waitForFunction(() => typeof globalThis.requestFixture.finishLookup === "function");
-    const menu = page.getByRole("button", { name: "Menu", exact: true });
-    await menu.click();
-    const walletNav = page.locator('[data-sidebar-nav="activity"]');
+    await mobileMenu.click();
+    const walletNav = page.locator(hasTabBar ? '[data-sidebar-nav="requests"]' : '[data-sidebar-nav="activity"]');
     await walletNav.waitFor();
     await page.evaluate(() => globalThis.requestFixture.finishReviewRead(false));
     await settleOverview(page);
@@ -202,7 +206,7 @@ async function checkReviewScope(width) {
 
   await review.click();
   await page.waitForFunction(() => typeof globalThis.requestFixture.finishLookup === "function");
-  if (width < 761) await page.getByRole("button", { name: "Menu", exact: true }).click();
+  if (hasMobileMenu) await mobileMenu.click();
   await page.locator(".side button.wallet-context").filter({ hasText: "Mainnet wallet" }).click();
   await page.evaluate(() => {
     globalThis.requestFixture.finishOpening();
@@ -332,7 +336,7 @@ try {
     await load.click(); await page.waitForFunction(() => globalThis.requestFixture.reads.length === 2);
     await page.evaluate(() => globalThis.requestFixture.reply("empty"));
     if (!baseline) {
-      await saved.getByText("No saved requests for this wallet.", { exact: true }).waitFor();
+      await saved.getByRole("heading", { name: "No payment requests", exact: true }).waitFor();
       await page.waitForFunction(() => globalThis.requestFixture.stopped === 2);
     }
     await capture("empty", width);
@@ -376,7 +380,7 @@ try {
       // Some stores call the first snapshot before returning the unsubscribe handle.
       await page.evaluate(() => { globalThis.requestFixture.cached = true; });
       await load.click(); await page.waitForFunction(() => globalThis.requestFixture.stopped === 5);
-      await saved.getByText("No saved requests for this wallet.", { exact: true }).waitFor();
+      await saved.getByRole("heading", { name: "No payment requests", exact: true }).waitFor();
       await page.evaluate(() => { globalThis.requestFixture.cached = false; });
       await load.click(); await page.waitForFunction(() => globalThis.requestFixture.reads.length === 6);
       await page.evaluate(async () => {

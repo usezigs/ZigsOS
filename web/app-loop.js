@@ -2,8 +2,8 @@ import { mainnetSetup } from "./tor-setup-policy.js";
 import { fileRecoveryPaused } from "./file-setup-store.js";
 // Reactor, render loop, focus, layers and page listeners.
 import { icon } from "./app-icons.js";
-import { busy, clearBadBanner, log, showBanner, state, ui } from "./app-state.js";
-import { errorFeedback } from "./error-feedback.js";
+import { busy, clearBadBanner, log, showBanner, showConnectionNotice, state, ui } from "./app-state.js";
+import { errorPresentation } from "./error-feedback.js";
 import { Z } from "./app-engine.js";
 import { chats, lockedVault, sec } from "./app-keystore.js";
 import { curSession, keysDiffer, localSeats } from "./app-seats.js";
@@ -84,9 +84,11 @@ export async function once(key, fn) {
     if (failedWith.has(key)) { clearBadBanner(failedWith.get(key)); failedWith.delete(key); }
   } catch (e) {
     wait = RETRY_MS;
-    const feedback = errorFeedback(e), text = feedback.message;
-    log("✗ " + key + ": " + (feedback.detail || text));
-    showBanner("bad", text); failedWith.set(key, text);
+    const feedback = errorPresentation(e, { securityRefusal: /^(pkg|share|agg):/.test(key) });
+    const text = feedback.title;
+    log("✗ " + key + ": " + (feedback.diagnostic || "Operation failed."));
+    const shown = showBanner("bad", text, feedback);
+    if (shown) failedWith.set(key, shown);
   }
   finally { busy.delete(key); render(); setTimeout(react, wait); }
 }
@@ -829,14 +831,9 @@ function buildLayers() {
 document.addEventListener("visibilitychange", render);
 window.addEventListener("focus", render);
 
-const OFFLINE = "No network connection. Network actions need a connection. "
-  + "The data on this page can be old.";
 /** The status line at the top of the page shows while the browser is offline. */
 export function showOffline() {
-  const box = document.getElementById("offline");
-  if (!box) return;
-  const offline = !globalThis.zigsFileSetup && globalThis.navigator?.onLine === false;
-  box.replaceChildren(...(offline ? [el("div", { class: "callout warn" }, OFFLINE)] : []));
+  showConnectionNotice(!globalThis.zigsFileSetup && globalThis.navigator?.onLine === false);
 }
 window.addEventListener("online", showOffline);
 window.addEventListener("offline", showOffline);

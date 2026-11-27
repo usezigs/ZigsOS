@@ -78,7 +78,7 @@ export const diagnostics = () =>
   diagnosticsText([...browserFacts(), ...stateFacts(), ...deviceFacts()]);
 
 export function helpView(setupRow = null) {
-  return settingsGroup("Help & Support", setupRow,
+  return settingsGroup("About", setupRow,
     settingsRow("Zcash payment privacy", "Compare what others can see with a shielded or transparent recipient.",
       el("button", { class: "btn sm", type: "button", "aria-haspopup": "dialog", "data-key": "help-zcash-lesson",
         onclick: () => openZigsLesson("privacy") }, "Try the privacy example")),

@@ -1,6 +1,6 @@
 import { sculptedIcon } from "./app-icons.js";
 import { clearBadBanner, ready, showError, state, ui } from "./app-state.js";
-import { act, announce, copyBtn, el, normalized, qrBox } from "./app-dom.js";
+import { act, announce, copyBtn, el, emptyPanel, errorPanel, normalized, qrBox } from "./app-dom.js";
 import { focusAfter, render } from "./app-loop.js";
 import { Z } from "./app-engine.js";
 import { curChain, netName, netOf, readsMemos } from "./app-chain.js";
@@ -123,7 +123,7 @@ export function sharedWalletToolsView() {
   });
   root.append(el("div", { class: "live-business-grid request-workspace-grid" }, el("section", { class: "business-content", "aria-labelledby": "create-request-title" },
     el("h2", { id: "create-request-title" }, "Create a shielded Zcash request"),
-    el("label", { class: "field" }, el("span", {}, "Amount in ZEC"), el("input", { class: "input", inputmode: "decimal", value: form.amount,
+    el("label", { class: "field" }, el("span", {}, "Amount in ZEC"), el("input", { id: "request-amount", class: "input", inputmode: "decimal", value: form.amount,
       oninput: (event) => { form.amount = event.target.value; if (form.audienceConfirmed) { form.audienceConfirmed = false; render(); } } })),
     routeVisibilityPanel("zec-shielded", "request", "request-composer"),
     el("p", { class: "small muted" }, "Anyone with the link or QR can read its ZEC amount, shielded receiving address, network, and request reference. Wallet members can read its record. Never include a secret or wallet invite link."),
@@ -137,13 +137,18 @@ function savedRequestsView(id) {
   const read = requestReads.get(id), rows = requests.get(id) || [];
   const memoReading = readsMemos(id);
   const label = read?.failed ? "Retry loading requests" : read || rows.length ? "Refresh saved requests" : "Load saved requests";
-  const status = read?.loading ? "Loading saved requests…" : read?.failed ? READ_FAILED
-    : read && !rows.length ? "No saved requests for this wallet." : "";
+  const retry = el("button", { class: "btn", type: "button", "data-key": "saved-requests-" + id,
+    "aria-disabled": read?.loading ? "true" : null, onclick: () => readRequests(id) }, label);
+  const empty = read && !read.loading && !read.failed && !rows.length;
   return el("section", { class: "business-content", "aria-labelledby": "saved-requests-title" },
     el("h2", { id: "saved-requests-title" }, "Saved requests"),
-    el("button", { class: "btn", type: "button", "data-key": "saved-requests-" + id,
-      "aria-disabled": read?.loading ? "true" : null, onclick: () => readRequests(id) }, label),
-    status ? el("p", { class: "small" }, status) : null,
+    read?.failed ? errorPanel({ title: "Saved requests could not be loaded", action: retry }) : retry,
+    read?.loading ? el("p", { class: "small", role: "status" }, "Loading saved requests…") : null,
+    empty ? emptyPanel({ art: "wallet", title: "No payment requests",
+      help: "Ask someone to pay you with a link or QR code.",
+      action: el("button", { class: "btn", type: "button",
+        onclick: () => document.getElementById("request-amount")?.focus() }, "Create request"),
+    }) : null,
     rows.length && !memoReading ? el("p", { class: "small muted" }, "Request matching needs the payment memo. Enable memo retrieval in Settings to check requests.") : null,
     ...rows.map((request) => savedRequestView(request, memoReading)));
 }

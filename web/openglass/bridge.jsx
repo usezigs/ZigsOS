@@ -2,6 +2,7 @@ import React, { useLayoutEffect, useRef } from "react";
 import { createIcon } from "./icons/dom.js";
 import { emblem } from "./assets-3d/index.js";
 import { renderFallback } from "./assets-3d/fallback.js";
+import { ZigsEmptyStateArt } from "./assets-3d/ZigsEmptyStateArt.jsx";
 import { createPortal } from "react-dom";
 import { Badge, Button, Card, Glass, IconButton, Select, Stat, TextField } from "open-glass-ui";
 import { EdgeShine } from "./material-motion.jsx";
@@ -44,6 +45,7 @@ function Island({ entry }) {
   const ref = useRef(null);
   useLayoutEffect(() => nativeAttributes(ref.current, attrs), [attrs]);
   const content = <NativeContent nodes={nodes} slot={slot} />;
+  if (kind === "empty-art") return <ZigsEmptyStateArt kind={options.art} />;
   const shine = <EdgeShine />;
   const heroFrame = /\bwelcome\b/.test(attrs.class);
   if (kind === "card") return <Card
@@ -110,6 +112,7 @@ export function installBridge(schedule) {
     icon: createIcon,
     emblem,
     emblemStill: renderFallback,
+    emptyArt: (art) => mount("empty-art", {}, [], { art }),
     flush: schedule,
   };
   globalThis.zigsGlass = api;

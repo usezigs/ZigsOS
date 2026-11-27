@@ -1,12 +1,15 @@
 // Shared Settings presentation. Preferences still use their existing owners and persistence.
 import { icon } from "./app-icons.js";
 import { el } from "./app-dom.js";
-import { ui } from "./app-state.js";
+import { state, ui } from "./app-state.js";
 import { toggleNotify } from "./app-messages.js";
 import { render } from "./app-loop.js";
 import { themeChoice } from "./app-theme.js";
 import { connectedSitesSetting } from "./app-connected-sites.js";
 import { walletShown } from "./app-wallet.js";
+import { effectiveWalletPlan, plansFeatureEnabled } from "./app-plan-state.js";
+import { openPlanUpgrade } from "./app-plan-upgrade.js";
+import { planPrice } from "./wallet-plan-model.js";
 
 export const settingsGroup = (title, ...rows) => el("section", { class: "preferences-group",
   "aria-label": title }, el(walletShown() ? "h3" : "h2", {}, title), el("div", { class: "preferences-surface" }, ...rows));
@@ -62,11 +65,39 @@ export function messageNotificationControl(key) {
       id: key + "-help", role: permissionHelp ? null : "alert" }, help) : null);
 }
 
-export function generalSettings(...extra) {
+export function generalSettings() {
+  return settingsGroup("Appearance",
+    settingsRow("Theme", "Choose how Zigs looks on this browser.", themeChoice(), "theme"));
+}
+
+export function browserPreferenceRows() {
   const sites = connectedSitesSetting("settings-website-access");
-  return settingsGroup("General",
-    settingsRow("Appearance", "Choose how Zigs looks on this browser.", themeChoice(), "theme"),
+  return [
     settingsRow("Notifications", "Receive relay chat alerts while Zigs is open in this browser.",
       messageNotificationControl("settings-notifications"), "bell"),
-    sites ? settingsRow("Website access", "Review connected websites, public accounts and payment-request permissions.", sites) : null, ...extra);
+    sites ? settingsRow("Website access",
+      "Review connected websites, public accounts and payment-request permissions.", sites) : null,
+  ];
+}
+
+export function planSettings() {
+  if (!state.g || !plansFeatureEnabled()) return null;
+  const current = effectiveWalletPlan(state.g).kind;
+  const column = (value, kind) => el("th", { scope: "col" }, value,
+    current === kind ? el("span", { class: "badge" }, "Current") : null);
+  return settingsGroup("Plan", el("table", { class: "preferences-plan" },
+    el("thead", {}, el("tr", {}, el("td"), column("Individual", "individual"),
+      column("Business", "business"))),
+    el("tbody", {},
+      el("tr", {}, el("th", { scope: "row" }, "Price"),
+        el("td", {}, planPrice("individual").afterOffer),
+        el("td", {}, planPrice("business").display + " monthly")),
+      el("tr", {}, el("th", { scope: "row" }, "Wallets"), el("td", {}, "1"),
+        el("td", {}, "Up to " + planPrice("business").walletLimit)),
+      el("tr", {}, el("th", { scope: "row" }, "Terms"),
+        el("td", {}, "The first 10,000 Individual wallets are free."),
+        el("td", {}, "Unlimited members")))),
+    current === "individual" ? settingsRow("Business tools", null,
+      el("button", { class: "btn", type: "button", "data-key": "settings-plan-upgrade",
+        onclick: () => openPlanUpgrade("settings-plan-upgrade") }, "Upgrade to Business wallet")) : null);
 }

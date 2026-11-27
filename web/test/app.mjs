@@ -6947,13 +6947,14 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
   // step stays.
   const fails = (text) => async () => { throw new Error(text); };
   await t.once("s11-a", fails("A failed."));
-  assert.equal(t.banner.text, "A failed.");
+  assert.equal(t.banner.text, "Something went wrong");
   await t.once("s11-a", async () => {});
   assert.equal(t.banner, null, "the success of the step hides its error");
   await t.once("s11-a", fails("A failed."));
   await t.once("s11-b", fails("B failed."));
+  const stepB = t.banner;
   await t.once("s11-a", async () => {});
-  assert.equal(t.banner.text, "B failed.", "the error of another step stays");
+  assert.equal(t.banner, stepB, "the error of another step stays despite sharing the same title");
   await t.once("s11-b", async () => {});
   assert.equal(t.banner, null);
   await t.once("s11-c", fails("C1."));
@@ -6961,14 +6962,16 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
   await t.once("s11-c", async () => {});
   assert.equal(t.banner, null, "the last text of the step counts");
   await t.once("s11-d", fails("D failed."));
+  const stepD = t.banner;
   await t.once("s11-e", async () => {});
-  assert.equal(t.banner.text, "D failed.", "a step that never failed hides nothing");
+  assert.equal(t.banner, stepD, "a step that never failed hides nothing");
   await t.once("s11-d", async () => {});
   await t.once("s11-f", fails("F."));
   await t.once("s11-f", async () => {});
   await t.once("s11-g", fails("F."));
+  const stepG = t.banner;
   await t.once("s11-f", async () => {});
-  assert.equal(t.banner.text, "F.", "a success forgets the step: it hides nothing later");
+  assert.equal(t.banner, stepG, "a success forgets the step: it hides nothing later");
   await t.once("s11-g", async () => {});
 
   // A browser that holds nothing takes the file. The seat counts as backed up only after it fits.
@@ -7076,7 +7079,8 @@ async function runAcctSync() {
     await t.act(async () => {})(ev);
     assert.deepEqual(t.banner, { kind: "ok", text: "saved" }, "a good banner stays");
     await t.act(async () => { throw new Error("no"); })(ev);
-    assert.deepEqual(t.banner, { kind: "bad", text: "no" }, "a failed action shows its error");
+    assert.deepEqual(t.banner, { kind: "bad", text: "Something went wrong" },
+      "a failed action shows generic copy for an unknown error");
 
     const sections = [["overview", "Overview"], ["activity", "Activity"], ["members", "Devices"]];
     const item = (id) => t.sectionNav(sections).find((n) => n.attrs.id === "tab-" + id);
@@ -7153,20 +7157,11 @@ async function runAcctSync() {
 {
   const realDocument = globalThis.document;
   const realNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
-  class Rec extends Node {
-    constructor(tag) {
-      super();
-      Object.assign(this, { tag, attrs: {}, kids: [] });
-    }
-    setAttribute(k, v) { this.attrs[k] = String(v); }
-    addEventListener() {}
-    append(...x) { this.kids.push(...x); }
-  }
-  const textOf = (n) => n.text ?? n.kids.map(textOf).join("");
-  const box = { kids: [], replaceChildren(...x) { this.kids = x; } };
+  const box = { hidden: true };
+  const status = { textContent: "" };
+  const noticeNodes = { offline: box, "connection-status": status };
   globalThis.document = {
-    getElementById: (id) => (id === "offline" ? box : null),
-    createElement: (tag) => new Rec(tag), createTextNode: (text) => ({ text }),
+    getElementById: (id) => noticeNodes[id] ?? null,
   };
   const browser = (value) => Object.defineProperty(globalThis, "navigator",
     { configurable: true, value });
@@ -7174,19 +7169,18 @@ async function runAcctSync() {
   try {
     browser({ onLine: false });
     fire("offline");
-    assert.match(box.kids.map(textOf).join(""),
-      /^No network connection\. Network actions need a connection\. .* can be old\.$/,
-      "offline, the line shows");
-    assert.equal(box.kids[0].className, "callout warn");
+    assert.equal(box.hidden, false, "offline, the line shows");
+    assert.equal(status.textContent, "Can't reach Zigs. Your funds are safe; some actions are paused.");
     browser({ onLine: true });
     fire("online");
-    assert.deepEqual(box.kids, [], "back online, the line goes away");
+    assert.equal(box.hidden, true, "back online, the line goes away");
+    assert.equal(status.textContent, "");
     browser({});
     t.showOffline();
-    assert.deepEqual(box.kids, [], "a browser that does not say its state is not offline");
+    assert.equal(box.hidden, true, "a browser that does not say its state is not offline");
     delete globalThis.navigator;
     t.showOffline();
-    assert.deepEqual(box.kids, [], "a page without navigator is not offline");
+    assert.equal(box.hidden, true, "a page without navigator is not offline");
   } finally {
     globalThis.document = realDocument;
     if (realNavigator) Object.defineProperty(globalThis, "navigator", realNavigator);
@@ -7488,24 +7482,15 @@ async function runAcctSync() {
 {
   const realDocument = globalThis.document;
   const realNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
-  class Rec extends Node {
-    constructor(tag) {
-      super();
-      Object.assign(this, { tag, attrs: {}, kids: [] });
-    }
-    setAttribute(k, v) { this.attrs[k] = String(v); }
-    addEventListener() {}
-    append(...x) { this.kids.push(...x); }
-  }
-  const box = { kids: [], replaceChildren(...x) { this.kids = x; } };
+  const box = { hidden: true };
+  const noticeNodes = { offline: box, "connection-status": { textContent: "" } };
   globalThis.document = {
-    addEventListener() {}, getElementById: (id) => (id === "offline" ? box : null),
-    createElement: (tag) => new Rec(tag), createTextNode: (text) => ({ text }),
+    addEventListener() {}, getElementById: (id) => noticeNodes[id] ?? null,
   };
   Object.defineProperty(globalThis, "navigator", { configurable: true, value: { onLine: false } });
   try {
     (await import(new URL("app-loop.js", web))).showOffline();
-    assert.equal(box.kids.length, 1, "a page that loads offline shows the line");
+    assert.equal(box.hidden, false, "a page that loads offline shows the line");
   } finally {
     globalThis.document = realDocument;
     if (realNavigator) Object.defineProperty(globalThis, "navigator", realNavigator);
