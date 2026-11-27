@@ -151,8 +151,8 @@ body:has(.swap-modal[open]) { overflow:hidden; }
 .swap-modal[data-swap-review] { width:min(660px, calc(100% - 32px)); }
 .swap-modal[data-swap-review] .swap-modal-content { gap:12px; }
 /* Financial terms need an opaque surface even when the native dialog scrolls. */
-.swap-modal[data-swap-usdc].openglass-sheet { background:var(--sheet) !important; }
-.swap-modal[data-swap-usdc] > .openglass-backdrop-slot { display:none; }
+.swap-modal:is([data-swap-review], [data-swap-usdc]).openglass-sheet { background:var(--sheet) !important; }
+.swap-modal:is([data-swap-review], [data-swap-usdc]) > .openglass-backdrop-slot { display:none; }
 .swap-live-actions { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.45fr); gap:8px; }
 .swap-review-pair { display:grid; grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr);
   align-items:center; gap:12px; padding:12px 14px; border-radius:12px; background:var(--sunk); }
