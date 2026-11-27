@@ -83,9 +83,17 @@ export function installPopover(root, animate) {
     const rows = [...panel.querySelectorAll('[role^="menuitem"]')];
     const chevron = chevronOf(trigger);
     entry.effects.push(animate(panel, { scale: [.94, 1] }, timing));
-    rows.forEach((row, index) => entry.effects.push(animate(row,
-      { opacity: [0, 1], translate: ["0 8px", "0 0"] },
-      { ...timing, delay: .02 + Math.min(index, 8) * .028, fill: "backwards" })));
+    const arrivals = new Map();
+    rows.forEach((row, index) => {
+      // A focused row shows its label and focus ring at once.
+      if (row === doc.activeElement) return;
+      const effect = animate(row, { opacity: [0, 1], translate: ["0 8px", "0 0"] },
+        { ...timing, delay: .02 + Math.min(index, 8) * .028, fill: "backwards" });
+      arrivals.set(row, effect); entry.effects.push(effect);
+    });
+    const reveal = (event) => arrivals.get(event.target)?.complete?.();
+    panel.addEventListener("focusin", reveal);
+    entry.effects.push({ complete: () => panel.removeEventListener("focusin", reveal) });
     if (chevron) entry.effects.push(animate(chevron, { rotate: "180deg" }, timing));
   }
 
