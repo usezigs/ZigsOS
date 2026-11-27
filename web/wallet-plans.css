@@ -459,5 +459,15 @@
 .messages-pro-intro { display:grid; gap:12px; align-content:start; justify-items:start; padding:20px;
   max-width:560px; }
 @media(max-width:1100px) { .plan-cards { grid-template-columns:minmax(0,1fr); } }
+/* On a phone the plans sit side by side and the reader swipes between them. Each plan stops in
+   place and the next one shows at the edge. The reader moves them; nothing moves by itself.
+   Touch only: a mouse with a vertical wheel could not reach the later plans, so a narrow
+   window with a mouse keeps the stacked column. */
+@media(max-width:600px) and (pointer:coarse) {
+  .plan-cards { grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:86%;
+    overflow-x:auto; scroll-snap-type:x mandatory; overscroll-behavior-x:contain;
+    scrollbar-width:none; }
+  .plan-card { scroll-snap-align:center; }
+}
 @media(forced-colors:active) { .plan-card,.plan-chip,.pro-notice { border-color:CanvasText; } }
 .wallet-plan-links { display:flex; flex-wrap:wrap; gap:0 var(--space-4); }
