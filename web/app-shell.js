@@ -739,7 +739,7 @@ export function browserSettings(...extra) {
       passkeyProtected() ? "Use your passkey to unlock again."
         : "Protect wallet data saved in this browser with a passkey.", lockButton()),
     settingsDisclosure("Browser status", "Engine and connection details.",
-      el("p", {}, document.getElementById("engine-text")?.textContent || "Status unavailable.")),
+      el("p", {}, document.getElementById?.("engine-text")?.textContent || "Status unavailable.")),
     ...browserPreferenceRows(),
     ...networkPrivacyRows(), ...extra,
     settingsRow("Recover access", el("span", { id: "settings-restore-guidance" },

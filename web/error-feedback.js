@@ -1,3 +1,5 @@
+// Classify only established failure types. Unknown domain validation stays intact rather than
+// inventing a cause or replacing a security refusal with a generic retry instruction.
 const FEEDBACK = {
   rate: {
     message: "The service is receiving too many requests. Wait a minute, then retry this step. "
@@ -13,15 +15,6 @@ const FEEDBACK = {
 const NETWORK_MESSAGE = "The network operation did not finish. Check your connection. "
   + "If you were sending, check the transaction status before submitting again.";
 const FETCH_FAILURE = /^(Failed to fetch|fetch failed|Load failed|Network request failed)$/i;
-const EXPECTED_WALLET_ERRORS = new Set([
-  "No confirmed funds to move yet.",
-  "The ZNS registry cannot be read. Try again.",
-]);
-const SECURITY_REFUSAL = [
-  /\b(signature|signing|signer|authoriz\w*|tamper\w*|key share|checked wallet|approval rule)\b/i,
-  /\b(refus\w*|cannot verify|can.t verify|does not match|doesn.t match|mismatch)\b/i,
-  /^This browser could not save the change of device \d+\.$/,
-];
 const errorFacts = (error) => ({
   message: typeof error?.message === "string" ? error.message : String(error),
   code: error?.code ?? error?.status, name: error?.name, refused: error?.refused,
@@ -60,13 +53,8 @@ export function errorFeedback(error) {
 
 export class UserFacingError extends Error {}
 
-export function errorPresentation(error, { securityRefusal = false } = {}) {
+export function errorPresentation(error) {
   const facts = errorFacts(error), known = classify(facts);
   if (known) return { ...known, title: known.message, action: null, diagnostic: known.detail };
-  if (securityRefusal || error instanceof UserFacingError
-    || EXPECTED_WALLET_ERRORS.has(facts.message)
-    || SECURITY_REFUSAL.some(pattern => pattern.test(facts.message))) {
-    return { title: facts.message, detail: "", action: null };
-  }
-  return { title: "Something went wrong", detail: facts.message, action: null };
+  return { title: facts.message, detail: "", action: null };
 }

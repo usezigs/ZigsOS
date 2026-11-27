@@ -27,8 +27,8 @@ for (const message of ["This signature does not match the approved transaction."
 for (const raw of ["Network-looking but unknown validation error.",
   "Cannot read properties of undefined"]) {
   assert.deepEqual(errorPresentation(new TypeError(raw)),
-    { title: "Something went wrong", detail: raw, action: null },
-    "an unknown error keeps technical detail without implying a safe retry");
+    { title: raw, detail: "", action: null },
+    "an unknown error keeps its own message without implying a safe retry");
 }
 assert.equal(errorFeedback(new TypeError("Cannot read properties of undefined")).detail, "",
   "the diagnostic-only recovery client does not log raw unknown errors");

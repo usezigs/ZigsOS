@@ -84,7 +84,7 @@ export async function once(key, fn) {
     if (failedWith.has(key)) { clearBadBanner(failedWith.get(key)); failedWith.delete(key); }
   } catch (e) {
     wait = RETRY_MS;
-    const feedback = errorPresentation(e, { securityRefusal: /^(pkg|share|agg):/.test(key) });
+    const feedback = errorPresentation(e);
     const text = feedback.title;
     log("✗ " + key + ": " + (feedback.diagnostic || "Operation failed."));
     const shown = showBanner("bad", text, feedback);
