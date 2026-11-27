@@ -339,3 +339,20 @@
 @media (forced-colors: active) {
   .zigs-tooltip { background: Canvas; border-color: CanvasText; color: CanvasText; }
 }
+
+/* Edge light: a ring on the border of a card near the pointer. Decorative; the card's content
+   is not touched. Drawn only where the ring can be cut down to the border. */
+@supports (mask-composite: exclude) {
+  [data-edge-light] { position: relative; }
+  [data-edge-light]::after {
+    content: ""; position: absolute; inset: -1px; z-index: 1; padding: 1.5px;
+    border-radius: inherit; pointer-events: none;
+    background: radial-gradient(240px circle at var(--edge-light-x) var(--edge-light-y),
+      color-mix(in srgb, var(--text) 80%, transparent), transparent 72%);
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  }
+}
+
+@media (forced-colors: active) {
+  [data-edge-light]::after { content: none; }
+}
