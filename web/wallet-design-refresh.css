@@ -37,6 +37,17 @@
   from { opacity:.55; transform:scale(.8); }
   to { opacity:1; transform:scale(1); }
 }
+/* The check is uncovered from its short stroke to its long one, as if drawn. */
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) and (update:fast) {
+  :root:not(.motion-document-hidden) [data-copy-state=copied] .copy-control-mark>[data-icon=check]>svg,
+  :root:not(.motion-document-hidden) .receive-copy[data-result=copied]>[data-icon=check]>svg {
+    animation:wallet-copy-draw 280ms var(--entrance) both;
+  }
+}
+@keyframes wallet-copy-draw {
+  from { clip-path:inset(0 100% 0 0); }
+  to { clip-path:inset(0 0 0 0); }
+}
 
 :is(.utility-popover,.swap-page .swap-settings-panel.utility-popover) {
   --utility-solid:var(--glass-fallback);
