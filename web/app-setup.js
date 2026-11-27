@@ -114,7 +114,8 @@ export function setupQrDialog() {
         onfocus: (ev) => ev.currentTarget.select(),
         onclick: (ev) => ev.currentTarget.select() }, text)) : null,
     linkAction,
-    copy ? null : el("p", { class: "small muted setup-qr-wait", role: "status" }, seat
+    copy ? null : el("p", { class: "small muted setup-qr-wait", role: "status" },
+      seat ? el("span", { class: "ring-dots", "aria-hidden": "true" }) : null, seat
       ? "Waiting for the next device to join. Keep this screen open."
       : "Keep this screen open. The setup roster updates after a device joins."));
 }
