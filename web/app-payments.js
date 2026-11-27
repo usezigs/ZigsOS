@@ -76,7 +76,9 @@ export const approvalKept = (s, sid) => !!(s?.nonces || {})[sid] || !!(s?.unsent
 // that change it at once would undo each other's change and could bring a burned nonce back.
 // Every other save of the record takes the same lock (persist, app-keystore.js). A step in here
 // holds the lock already, so it saves with putSecHeld, never with putSec.
-const withSecrets = (fn) => exclusive("secrets", async () => { await takeStored(); return fn(); });
+const withSecrets = (fn) => exclusive("secrets", async () => {
+  await takeStored(); return fn();
+}, { requireCrossTab: true });
 // A cancel of this tab that is not in the store yet: no approval or share of this tab goes out for
 // it. A payment that this browser knows as cancelled or failed is stopped too.
 const cancelling = new Set();

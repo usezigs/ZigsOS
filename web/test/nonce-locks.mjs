@@ -696,5 +696,30 @@ for (const mode of ["plain", "sealed"]) {
   assert.match(err, /hangs: control/, "the control: a holder that locks again does hang");
 }
 
+// SEC-03: signing nonce consumers fail closed when cross-tab Web Locks are unavailable.
+{
+  Object.defineProperty(globalThis, "navigator", { value: {}, configurable: true });
+  try {
+    const c = { gid: GID, host: solHost(GID) };
+    await assert.rejects(
+      approvalOnce(c, 1, "s-nolock", "d-nolock", async () => ({ digest: "d-nolock", nonces: "n" })),
+      /Web Locks API unavailable/,
+      "approvalOnce fails closed without cross-tab Web Locks",
+    );
+    await assert.rejects(
+      saveNonces(c, 1, "s-nolock", { digest: "d-nolock", nonces: "n" }),
+      /Web Locks API unavailable/,
+      "saveNonces fails closed without cross-tab Web Locks",
+    );
+    await assert.rejects(
+      t.exclusive("secrets", async () => "ok", { requireCrossTab: true }),
+      /Web Locks API unavailable/,
+      "exclusive({ requireCrossTab: true }) fails closed without Web Locks",
+    );
+  } finally {
+    Object.defineProperty(globalThis, "navigator", realNavigator);
+  }
+}
+
 console.log("nonce-locks: ok");
 process.exit(0);
