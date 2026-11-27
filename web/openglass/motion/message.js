@@ -40,11 +40,12 @@ export function installMessage(root) {
       if (log.checkVisibility?.() === false) continue;
       const items = [...log.querySelectorAll(ITEM)], before = known.get(log.dataset.key);
       next.set(log.dataset.key, { count: items.length, last: items.at(-1)?.textContent });
-      if (!before?.count || !scope.allowed()) continue;
+      if (!before || !scope.allowed()) continue;
       const added = items.length - before.count;
       // A history read can put an older message in the middle: only messages after the one
       // that was last before count as new.
-      if (added < 1 || added > MOST || items.at(-added - 1).textContent !== before.last) continue;
+      if (added < 1 || added > MOST) continue;
+      if (before.count && items.at(-added - 1).textContent !== before.last) continue;
       for (const item of items.slice(-added)) arrive(item);
     }
     known = next;
