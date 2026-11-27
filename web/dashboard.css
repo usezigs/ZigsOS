@@ -463,7 +463,6 @@
 }
 @media (max-width:600px) {
   #panel-overview .overview-vault-face { grid-template-columns:minmax(0,1fr); }
-  #panel-overview .overview-vault-engraving { display:none; }
   #panel-overview .overview-vault-face .openglass-balance-stat>strong {
     font-size:40px; line-height:48px;
   }

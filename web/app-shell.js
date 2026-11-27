@@ -828,9 +828,9 @@ function welcomeBlocked(off) {
       onclick: () => location.reload() }, "Try again"));
   return off.note;
 }
-const welcomeArt = (wallets) => (wallets ? null : emblemHost("welcome", "monolith", "welcome"))
-  || el("img", { class: "home-hero-art", src: "/assets/brand/hero-zebra-rest.webp?v=rest-1", alt: "",
-    width: "1254", height: "1254", decoding: "async", draggable: "false" });
+const welcomeArt = () => el("img", { class: "home-hero-art",
+  src: "/assets/brand/hero-zebra-rest.webp?v=rest-1", alt: "",
+  width: "1254", height: "1254", decoding: "async", draggable: "false" });
 
 function welcome(off, restoreLink) {
   const wallets = state.groups.length;
@@ -860,10 +860,10 @@ function welcome(off, restoreLink) {
     // The masthead holds the connection status that network-privacy-popup.js puts in it.
     el("header", { class: "home-masthead" }),
     el("div", { class: "welcome-main home-hero", "data-home-hero": "" },
-      el("div", { class: "welcome-brand", "aria-hidden": "true" }, welcomeArt(wallets)),
+      el("div", { class: "welcome-brand", "aria-hidden": "true" }, welcomeArt()),
       el("div", { class: "welcome-intro" },
-        el("h1", { id: "welcome-title" }, wallets ? "Your wallets"
-          : "Money that needs more than one device to move."),
+        el("h1", { id: "welcome-title" }, wallets ? "Your wallets" : "Your money.",
+          wallets ? null : el("span", { class: "welcome-title-accent" }, "Your rules.")),
         el("p", { class: "muted welcome-summary" }, globalThis.zigsFileSetup
           ? "Set up a shared Zcash and Solana mainnet wallet on two phones. Exchange encrypted setup files and compare the safety number on both screens." : mainnetSetup()
           ? "Create or join a shared Zcash and Solana mainnet wallet. Each device connects through Tor and keeps its own key shares." : wallets

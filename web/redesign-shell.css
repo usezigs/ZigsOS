@@ -1,45 +1,10 @@
 /* Shell, welcome and navigation of the redesign. Loaded last: it settles the earlier layers. */
 
 /* Welcome: emblem, one headline, one line, three actions. */
-.lobby-home .welcome.welcome-new .welcome-main { display:flex; flex-direction:column;
-  align-items:center; gap:24px; width:100%; max-width:560px; margin-inline:auto;
-  padding:32px 0 24px; text-align:center; }
-.lobby-home .welcome.welcome-new :is(.welcome-brand,.welcome-intro) { grid-area:auto; order:0;
-  width:100%; justify-self:auto; }
-.lobby-home .welcome.welcome-new .welcome-brand { display:grid; place-items:center; min-height:0; height:auto; aspect-ratio:auto;
-  padding:0; border:0; background:none; max-width:none; }
-.lobby-home .welcome.welcome-new .welcome-brand::before { display:none; }
-.lobby-home .welcome.welcome-new .welcome-brand .home-hero-art { width:240px; height:240px;
-  object-fit:contain; }
-.lobby-home .welcome.welcome-new .welcome-intro { display:flex; flex-direction:column;
-  align-items:center; gap:16px; min-width:0; }
-.lobby-home .welcome.welcome-new h1 { margin:0; max-width:14em; font:var(--font-balance);
-  letter-spacing:var(--tracking-display); text-wrap:balance; }
-.lobby-home .welcome.welcome-new .welcome-summary { margin:0; max-width:34em; font:var(--font-body);
-  color:var(--muted); text-wrap:pretty; }
-.lobby-home .welcome-new .welcome-entry-paths { display:flex; flex-direction:column;
-  align-items:center; gap:16px; width:100%; max-width:none; margin-top:8px; }
-.lobby-home .welcome-new .welcome-start-actions { display:flex; flex-direction:column;
-  align-items:center; gap:12px; width:100%; max-width:320px; }
-.welcome-new .welcome-start-actions>.btn { width:100%; min-height:48px; justify-content:center; }
-.lobby-home .welcome-new .welcome-existing-access { display:flex; flex-direction:column;
-  align-items:center; gap:8px; width:100%; }
-.welcome-new .welcome-existing-access>.btn.lg { width:100%; min-height:48px; justify-content:center; }
-.welcome-new .welcome-existing-access>.btn.ghost { min-height:44px; padding:0 8px; border:0;
-  background:none; box-shadow:none; color:var(--muted); font:var(--font-body);
-  text-decoration:underline; text-underline-offset:4px; }
-.welcome-new .welcome-existing-access>.btn.ghost:hover { color:var(--text); }
-.welcome-new .welcome-existing-access>.btn.ghost .symbol { display:none; }
-.welcome-new .welcome-entry-meta { margin-top:48px; }
 .welcome-unreachable { display:flex; flex-wrap:wrap; align-items:center; justify-content:center;
   gap:8px; margin:0; font:var(--font-body); color:var(--text); }
 .welcome-unreachable>.symbol { color:var(--warning); }
 .welcome [aria-busy="true"] { cursor:progress; }
-@media(max-width:600px) {
-  .lobby-home .welcome.welcome-new .welcome-main { gap:16px; padding:16px 0; }
-  .lobby-home .welcome.welcome-new .welcome-brand .home-hero-art { width:160px; height:160px; }
-  .lobby-home .welcome.welcome-new h1 { font:var(--font-page); }
-}
 
 /* Rail: six entries; a group's items sit under its label. */
 .zigs-openglass #side-nav .side-section.live-nav-group { display:grid; gap:2px; }
@@ -174,7 +139,6 @@
   .overview-page .wallet-assets-heading { align-items:center; gap:8px; }
   .overview-page .asset-row.card-pad { padding:8px 10px; }
   .overview-page .asset-row .asset-title { align-items:center; }
-  .overview-page .asset-row :is(.asset-privacy-caption,.balance-privacy-line) { display:none; }
   .overview-page .asset-row .asset-row-main { min-height:56px; align-items:center; }
 }
 @media(min-width:601px) {
