@@ -7626,5 +7626,79 @@ assert.deepEqual([t.watched.size, unwatched], [0, 1],
   }
 }
 
+// Estimated ZEC Activity date stability (FN-07): received ZEC timestamps anchor on c.balAt
+// rather than Date.now(), so advancing wall-clock time between syncs does not drift a Yesterday
+// receipt into Today on redraw.
+{
+  const realNow = Date.now;
+  const realDocument = globalThis.document;
+  const realTab = t.ui.tab;
+  const realGid = t.state.gid;
+  const realG = t.state.g;
+  const realWallet = t.state.wallet;
+  const realSessions = t.state.sessions;
+  const realChain = t.chain;
+  const gid = "a".repeat(20);
+  const tip = 3000000;
+  // Synced at 00:05 local time; receipt is 40 blocks (~50 min) before tip -> 23:15 Yesterday.
+  const syncAt = new Date(2026, 9, 16, 0, 5, 0).getTime();
+  const laterNow = new Date(2026, 9, 16, 2, 0, 0).getTime();
+  class Rec extends Node {
+    constructor(tag) { super(); Object.assign(this, { tag, attrs: {}, kids: [], style: {} }); }
+    setAttribute(k, v) { this.attrs[k] = String(v); }
+    addEventListener() {}
+    append(...x) { this.kids.push(...x); }
+  }
+  const daysOf = (root) => {
+    const out = [];
+    const visit = (n) => {
+      if (!n || typeof n !== "object") return;
+      if (Array.isArray(n)) { for (const k of n) visit(k); return; }
+      if (n.tag === "h3" && n.attrs?.id?.startsWith("activity-day-")) {
+        out.push((n.kids || []).map((k) => (typeof k === "string" ? k : k?.text || "")).join(""));
+      }
+      for (const k of n.kids || []) visit(k);
+    };
+    visit(root);
+    return out;
+  };
+  globalThis.document = {
+    addEventListener() {}, querySelector: () => null, getElementById: () => null,
+    createElement: (tag) => new Rec(tag), createElementNS: (_ns, tag) => new Rec(tag),
+    createTextNode: (text) => ({ text }), documentElement: { dataset: {} },
+  };
+  try {
+    t.state.gid = gid;
+    t.state.g = { id: gid, name: "Vault", t: 2, n: 3, network: "testnet" };
+    t.state.wallet = { groupKey: "k", address: "utest1x", birthday: tip - 100 };
+    t.state.sessions = [];
+    t.ui.tab = "activity";
+    t.setChain({
+      gid,
+      bal: { height: tip, spendable: 100000000, pending: 0 },
+      balAt: syncAt,
+      received: [{ txid: "b".repeat(64), height: tip - 40, value: 100000000 }],
+      sent: new Set(),
+      cw: null,
+    });
+    Date.now = () => syncAt;
+    assert.deepEqual(daysOf(t.groupView()), ["Yesterday"],
+      "received ZEC before midnight groups under Yesterday");
+
+    Date.now = () => laterNow;
+    assert.deepEqual(daysOf(t.groupView()), ["Yesterday"],
+      "advancing clock between syncs keeps Yesterday group");
+  } finally {
+    Date.now = realNow;
+    globalThis.document = realDocument;
+    t.ui.tab = realTab;
+    t.state.gid = realGid;
+    t.state.g = realG;
+    t.state.wallet = realWallet;
+    t.state.sessions = realSessions;
+    t.setChain(realChain);
+  }
+}
+
 console.log("app ok");
 process.exit(0);
