@@ -30,9 +30,11 @@ function wallets() {
 
 // Every typed word must begin a word of the label; earlier matches rank first.
 function score(label, query) {
-  const named = parts(label);
+  const named = parts(label), terms = parts(query), typed = query.trim().toLowerCase();
+  // A query of symbols only has no words, so it must appear in the label as typed.
+  if (!terms.length && typed) return label.toLowerCase().includes(typed) ? 0 : -1;
   let total = 0;
-  for (const term of parts(query)) {
+  for (const term of terms) {
     const at = named.findIndex(part => part.startsWith(term));
     if (at < 0) return -1;
     total += at;
