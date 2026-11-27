@@ -1,0 +1,153 @@
+// Command menu: Ctrl/Cmd+K lists the places and wallets the page already offers and
+// activates the chosen control. It holds no wallet state and performs no action of its
+// own: each command is a click on the existing control, so that control's own rules apply.
+const doc = document;
+let dialog = null, input = null, list = null, commands = [], shown = [], active = 0;
+
+const usable = node => !node.disabled && node.getAttribute("aria-disabled") !== "true";
+const words = node => node.replace(/\s+/g, " ").trim();
+
+function places() {
+  return [...doc.querySelectorAll("#side-nav [data-sidebar-nav]")]
+    .filter(node => usable(node) && node.checkVisibility())
+    .map(node => ({ label: words(node.querySelector(".side-name")?.textContent
+      ?? node.getAttribute("aria-label") ?? ""), group: "Go to",
+    current: node.getAttribute("aria-current") === "page", node }));
+}
+
+function wallets() {
+  return [...doc.querySelectorAll('#wallet-switch-menu [role="menuitemradio"]')]
+    .filter(usable)
+    .map(node => ({ label: words(node.dataset.name ?? ""),
+      group: "Switch wallet", current: node.getAttribute("aria-checked") === "true", node }));
+}
+
+// Every typed word must begin a word of the label; earlier matches rank first.
+function score(label, query) {
+  const parts = label.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  let total = 0;
+  for (const term of query.toLowerCase().split(/\s+/).filter(Boolean)) {
+    const at = parts.findIndex(part => part.startsWith(term));
+    if (at < 0) return -1;
+    total += at;
+  }
+  return total;
+}
+
+function option(command, index) {
+  const row = doc.createElement("li");
+  row.id = "command-menu-option-" + index;
+  row.className = "command-menu-option";
+  row.setAttribute("role", "option");
+  row.setAttribute("aria-selected", index === active ? "true" : "false");
+  const group = doc.createElement("span");
+  group.className = "command-menu-group";
+  group.textContent = command.group;
+  const label = doc.createElement("span");
+  label.className = "command-menu-label";
+  label.textContent = command.label;
+  row.append(group, label);
+  if (command.current) {
+    const mark = doc.createElement("span");
+    mark.className = "command-menu-current";
+    mark.textContent = "Current";
+    row.append(mark);
+  }
+  row.addEventListener("click", () => run(index));
+  row.addEventListener("pointermove", () => select(index));
+  return row;
+}
+
+function draw() {
+  const query = input.value.trim();
+  shown = commands.map(command => ({ command, rank: score(command.label, query) }))
+    .filter(entry => entry.rank >= 0).sort((a, b) => a.rank - b.rank)
+    .map(entry => entry.command);
+  active = 0;
+  list.replaceChildren(...shown.map(option));
+  list.hidden = shown.length === 0;
+  dialog.querySelector(".command-menu-empty").hidden = shown.length > 0;
+  mark();
+}
+
+function mark() {
+  [...list.children].forEach((row, index) =>
+    row.setAttribute("aria-selected", index === active ? "true" : "false"));
+  const row = list.children[active];
+  if (row) input.setAttribute("aria-activedescendant", row.id);
+  else input.removeAttribute("aria-activedescendant");
+  row?.scrollIntoView({ block: "nearest" });
+}
+
+function select(index) {
+  if (index === active || !shown[index]) return;
+  active = index;
+  mark();
+}
+
+function run(index) {
+  const command = shown[index];
+  if (!command) return;
+  dialog.close();
+  if (command.node.isConnected && usable(command.node)) command.node.click();
+}
+
+function key(event) {
+  const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+  if (step && shown.length) {
+    event.preventDefault();
+    select((active + step + shown.length) % shown.length);
+  } else if (event.key === "Enter") {
+    event.preventDefault();
+    run(active);
+  }
+}
+
+function build() {
+  dialog = doc.createElement("dialog");
+  dialog.className = "command-menu";
+  dialog.setAttribute("aria-label", "Go to a section or wallet");
+  input = doc.createElement("input");
+  Object.assign(input, { type: "text", className: "command-menu-input", autocomplete: "off",
+    spellcheck: false, placeholder: "Go to a section or wallet" });
+  input.setAttribute("role", "combobox");
+  input.setAttribute("aria-expanded", "true");
+  input.setAttribute("aria-controls", "command-menu-list");
+  input.setAttribute("aria-autocomplete", "list");
+  input.setAttribute("aria-label", "Search sections and wallets");
+  list = doc.createElement("ul");
+  list.id = "command-menu-list";
+  list.className = "command-menu-list";
+  list.setAttribute("role", "listbox");
+  list.setAttribute("aria-label", "Results");
+  const empty = doc.createElement("p");
+  empty.className = "command-menu-empty";
+  empty.setAttribute("role", "status");
+  empty.textContent = "Nothing matches.";
+  dialog.append(input, list, empty);
+  input.addEventListener("input", draw);
+  input.addEventListener("keydown", key);
+  // A press on the backdrop lands on the dialog itself.
+  dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
+  dialog.addEventListener("close", () => dialog.remove());
+}
+
+function open() {
+  commands = [...places(), ...wallets()].filter(command => command.label);
+  if (!commands.length) return false;
+  if (!dialog) build();
+  input.value = "";
+  doc.body.append(dialog);
+  dialog.showModal();
+  draw();
+  return true;
+}
+
+doc.addEventListener("keydown", (event) => {
+  if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey)
+    || event.altKey || event.shiftKey) return;
+  if (dialog?.open) { event.preventDefault(); dialog.close(); return; }
+  // Another open dialog, such as a payment review, keeps the keyboard.
+  if (doc.querySelector("dialog[open], [aria-modal=true]")) return;
+  if (open()) event.preventDefault();
+});
