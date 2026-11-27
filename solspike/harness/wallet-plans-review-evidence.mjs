@@ -165,17 +165,17 @@ async function checkForms({ page, context, size, shot, output }) {
   for (const theme of ["light", "dark"]) for (const width of [1440, 390, 320]) {
     await size(theme, width); const ranges = await scrollPanel(page, ".setup-plan-window", false);
     assert.ok(ranges.every((range) => Math.abs(range.top - range.max) < 2));
-    assert.equal(await page.getByRole("button", { name: "Continue",
+    assert.equal(await page.getByRole("button", { name: "Use this plan",
       exact: true }).isEnabled(), true);
     await shot(`setup-bottom-${theme}-${width}`, { viewport: true });
   }
   const setup = name => page.getByRole("dialog", { name, exact: true });
   const plan = setup("Choose your wallet plan");
   const people = setup("Who will share control?");
-  await plan.getByRole("button", { name: "Continue", exact: true }).press("Enter");
+  await plan.getByRole("button", { name: "Use this plan", exact: true }).press("Enter");
   await people.getByRole("button", { name: "Back", exact: true }).press("Enter");
   assert.equal(await plan.getByRole("radio", { name: /Business wallet/ }).isChecked(), true);
-  await plan.getByRole("button", { name: "Continue", exact: true }).press("Enter");
+  await plan.getByRole("button", { name: "Use this plan", exact: true }).press("Enter");
   await people.getByRole("button", { name: "Choose approval rule", exact: true }).press("Enter");
   await page.getByRole("heading", { name: "How many people must approve?", exact: true }).waitFor();
   await page.locator('[data-key="rule-3-2"]').press("Space");

@@ -79,7 +79,7 @@ export async function makeWallet(page, name, { solana = false } = {}) {
   await atStep(page, 2);
   await run(page, async () => { (await import("/app-state.js")).ui.net = "testnet"; });
   await setInput(page, "#g-name", name);
-  await clickText(page, "Continue", { exact: true });
+  await clickText(page, "Review wallet", { exact: true });
   await atStep(page, 3);
   await chooseSolana(page, solana);
   await waitFor(() => run(page, submitCreate), 20000, () => "the Create wallet button");

@@ -1164,7 +1164,7 @@ function moveSubmit(from) {
 const STEPS = ["Protect this browser", "How many devices must approve?", "Name this device",
   "Review your wallet"];
 const STEP_ICONS = ["key", "devices", "laptop", "wallet"];
-const NEXT = ["Continue to approval rule", "Use this arrangement", "Continue", "Start wallet setup"];
+const NEXT = ["Continue to approval rule", "Use this arrangement", "Review wallet", "Start wallet setup"];
 function takeRule() {
   const draft = ui.createDraft || {};
   const { n, t } = draft.ownership && !draft.custom ? draft
@@ -1674,7 +1674,7 @@ function setupPlanScreen() {
     el("div", { class: "dialog-actions" },
       el("button", { type: "button", class: "btn", onclick: ui.siteWalletOrigin ? closeCreate : backToOwnership },
         ui.siteWalletOrigin ? "Cancel" : "Back"),
-      el("button", { type: "submit", class: "btn primary", onclick: firstClick }, "Continue")));
+      el("button", { type: "submit", class: "btn primary", onclick: firstClick }, "Use this plan")));
 }
 
 function setupPlanCheckout(invoice) {

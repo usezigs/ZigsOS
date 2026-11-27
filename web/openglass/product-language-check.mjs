@@ -152,7 +152,7 @@ async function checkPasskey(page, business, suffix) {
   const plan = page.getByRole("dialog", { name: "Choose your wallet plan" });
   await plan.getByRole("radio", { name: business ? /Business wallet/ : /Individual wallet/ }).check();
   await page.waitForTimeout(430);
-  await button(plan, "Continue").press("Enter");
+  await button(plan, "Use this plan").press("Enter");
   const protect = button(page, "Protect this browser");
   await protect.waitFor();
   await protect.press("Enter");

@@ -136,7 +136,7 @@ export async function securityPlan(page, qa) {
   await page.locator("#g-name").fill("Everyday wallet");
   await page.locator("#my-name").fill("Everyday phone");
   await page.locator("#g-description").fill("Synthetic browser-only note");
-  await next(page, "Continue"); await planStep(page, qa, 3);
+  await next(page, "Review wallet"); await planStep(page, qa, 3);
   qa.check(await page.locator(".guide-step:not([hidden]) dd")
     .filter({ hasText: "Synthetic browser-only note" }).isVisible(),
     "security education retains entered review values");

@@ -186,7 +186,7 @@ async function journey(ownership, count, width, height, theme, plans) {
         await businessPlan.press("ArrowUp");
         await individualPlan.and(page.locator(":focus:checked")).waitFor();
       }
-      await advance(page, "Continue");
+      await advance(page, "Use this plan");
     }
     assert.equal(await button(page, "Protect this device").count(), 0,
       "the approval choice precedes device protection");
