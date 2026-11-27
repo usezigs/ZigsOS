@@ -471,6 +471,42 @@ a.row-item { text-decoration: none; }
   height: max(var(--control-height), calc(1em + 2 * var(--space-3)));
   min-height: var(--control-height);
 }
+/* Presentation only: where the browser can draw a select's list itself, the list takes the
+   wallet's own surface, type and focus ring. It is still the native select: the same options,
+   keyboard, form value and screen-reader role. Other browsers keep their system menu. */
+@supports (appearance:base-select) {
+  select.input:not([multiple]):not([size]) { appearance:base-select; align-items:center;
+    justify-content:space-between; gap:var(--space-2); cursor:pointer; }
+  select.input:not([multiple]):not([size])::picker(select) { appearance:base-select;
+    width:anchor-size(width); min-width:200px; max-width:calc(100vw - 16px);
+    margin:4px 0; padding:4px; border:1px solid var(--floating-rim); border-radius:14px;
+    background:var(--glass-fallback); color:var(--text); box-shadow:var(--shadow-floating);
+    opacity:0; translate:0 -4px; transition:opacity var(--motion-exit) var(--ease),
+      translate var(--motion-exit) var(--ease),display var(--motion-exit) allow-discrete,
+      overlay var(--motion-exit) allow-discrete; }
+  select.input:not([multiple]):not([size])::picker(select):popover-open { opacity:1;
+    translate:0 0; }
+  @starting-style {
+    select.input:not([multiple]):not([size])::picker(select):popover-open { opacity:0;
+      translate:0 -4px; }
+  }
+  select.input::picker-icon { color:var(--muted); transition:rotate var(--motion-exit) var(--ease); }
+  select.input:open::picker-icon { rotate:180deg; }
+  select.input option { min-height:44px; padding:10px 12px; gap:var(--space-2);
+    border-radius:10px; color:var(--text); font:var(--font-control); cursor:pointer;
+    white-space:normal; overflow-wrap:anywhere; }
+  select.input option:is(:hover,:focus-visible) { background:var(--raised); }
+  select.input option:focus-visible { outline:2px solid var(--focus); outline-offset:-2px; }
+  select.input option:checked { font-weight:600; }
+  select.input option:disabled { color:var(--muted); cursor:default; }
+  @media(prefers-reduced-motion:reduce) {
+    select.input::picker(select),select.input::picker-icon { transition:none; }
+  }
+  @media(forced-colors:active) {
+    select.input::picker(select) { border-color:CanvasText; background:Canvas; }
+    select.input option:is(:hover,:focus-visible) { background:Highlight; color:HighlightText; }
+  }
+}
 .input.mono { font-family: var(--mono); font-size: 16px; }
 .input:focus {
   outline: 2px solid var(--accent-text); outline-offset: 3px; border-color: var(--metal);
