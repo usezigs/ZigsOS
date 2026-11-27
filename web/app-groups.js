@@ -268,7 +268,7 @@ export function learnNetwork() {
   if (state.g.network !== before) dropChain();
 }
 
-export function openGroup(gid) {
+export function openGroup(gid, { preserveHash = false } = {}) {
   if (gid !== state.gid) {
     closeReceive();
     ui.approvalHandoff = null;
@@ -304,8 +304,8 @@ export function openGroup(gid) {
   Object.assign(raw, emptyRaw());
   resetSolStart();
   loggedIgnored.delete(gid);
-  if (!gid) { setHash("#"); render(); return; }
-  setHash("#" + gid);
+  if (!gid) { if (!preserveHash) setHash("#"); render(); return; }
+  if (!preserveHash) setHash("#" + gid);
   const base = "groups/" + gid;
   unsubGroup.push(sdb.doc(base).onSnapshot((d) => {
     groupDoc = d.exists ? d.data() : null;
