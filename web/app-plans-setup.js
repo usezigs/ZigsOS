@@ -10,7 +10,7 @@ import { BUSINESS_WALLET_LIMIT, INDIVIDUAL_PRICE_LAMPORTS, PlanError, planPrice 
   promotionStatus, subscriptionActive } from "./wallet-plan-model.js";
 import { exactAmount } from "./payment-impact.js";
 import { createBusinessProfile, loadKnownBusinesses, planServiceClient, planState,
-  plansFeatureEnabled, refreshBusiness, refreshWalletPro, refreshPlanCampaign, savedIndividualPrice, warmPlanCampaign } from "./app-plan-state.js";
+  plansFeatureEnabled, proServiceClient, refreshBusiness, refreshWalletPro, refreshPlanCampaign, savedIndividualPrice, warmPlanCampaign } from "./app-plan-state.js";
 
 export function freeWalletCounter() {
   if (!plansFeatureEnabled()) return null;
@@ -228,7 +228,8 @@ async function checkPlanPayment(invoice) {
   invoice.checking = true; invoice.error = ""; render();
   let current = invoice;
   try {
-    const result = await planServiceClient().command(invoice.scope, { type: "billing.confirm",
+    const client = invoice.kind === "wallet-pro" ? proServiceClient() : planServiceClient();
+    const result = await client.command(invoice.scope, { type: "billing.confirm",
       invoiceId: invoice.id, receiptHint });
     if (planState.invoice !== invoice) return;
     if (result.invoice?.id !== invoice.id) throw new Error("Invoice mismatch");

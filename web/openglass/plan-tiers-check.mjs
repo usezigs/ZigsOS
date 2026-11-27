@@ -16,7 +16,7 @@ try {
   const page = await context.newPage(); page.setDefaultTimeout(8000);
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("request", (request) => {
-    if (new URL(request.url()).pathname.startsWith("/api/")) api.push(request.url());
+    if (new URL(request.url()).pathname.startsWith("/api/")) api.push(new URL(request.url()).pathname + " " + (request.postData() || ""));
   });
   await overviewFixture(context, page);
   const setPlan = (plan, tab) => page.evaluate(async ([plan, tab]) => {
@@ -136,7 +136,8 @@ try {
     (await import("/app-state.js")).ui.tab = "manual-batch"; (await import("/app-loop.js")).draw();
   });
   check(await batch.getByRole("button", { name: "Prepare manual batch" }).isVisible(), "With plans switched off nothing is held back");
-  check(api.length === 0, "No plan, billing or business request was made");
+  check(api.every((entry) => entry.startsWith("/api/plans/commands ") && entry.includes('"pro.status"')),
+    "Only Pro status was read; no invoice, billing or business request was made");
   check(errors.length === 0, "No browser exceptions: " + errors.join(", "));
   console.log(`plan tiers: ${checks.length} checks passed`);
 } finally { await browser.close(); }

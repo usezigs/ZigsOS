@@ -32,12 +32,15 @@ function clearBusinessAccess() {
   planState.snapshots = {}; planState.error = "Business access needs to be checked again.";
   render();
 }
-export function planServiceClient() {
+// Pro on a wallet this browser already holds does not ask for the protection choice again:
+// passkeys are optional, and the choice made at setup is only remembered in its own tab.
+export const proServiceClient = () => planServiceClient({ existingWallet: true });
+export function planServiceClient({ existingWallet = false } = {}) {
   return new BusinessClient({ origin: location.origin, onDenied: clearBusinessAccess,
     identity: async (scope) => {
       if (lockedVault) throw new PlanError("identity_locked", "Unlock this browser before continuing.", 401);
       if (scope === "campaign") {
-        if (!setupProtectionReady()) throw new PlanError("protection_required", "Choose browser protection or Skip for now before reserving a wallet.", 401);
+        if (!existingWallet && !setupProtectionReady()) throw new PlanError("protection_required", "Choose browser protection or Skip for now before reserving a wallet.", 401);
         return creationIdentity();
       }
       return (await ensureBusinessProfile(false)).identity;
@@ -126,7 +129,7 @@ export function warmBusinessProfile() {
 // Pro status comes from the plan service. Until it answers, the wallet is treated as Individual.
 const PRO_STATUS_TTL_MS = 60_000, proChecked = {};
 export async function refreshWalletPro(walletId) {
-  const result = await planServiceClient().command("campaign", { type: "pro.status", walletId });
+  const result = await proServiceClient().command("campaign", { type: "pro.status", walletId });
   const current = planState.walletPlans[walletId];
   if (current?.kind === "business") return result;
   const plan = { ...(current || { kind: "individual", revision: PLAN_REVISION }) };

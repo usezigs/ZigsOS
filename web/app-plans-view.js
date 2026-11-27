@@ -4,7 +4,8 @@ import { state, ui } from "./app-state.js";
 import { el } from "./app-dom.js";
 import { sculptedIcon } from "./icon-objects.js";
 import { focusAfter, render } from "./app-loop.js";
-import { effectiveWalletPlan, planServiceClient, planState, plansFeatureEnabled, refreshWalletPro,
+import { passkeyProtected } from "./app-keystore.js";
+import { effectiveWalletPlan, planState, plansFeatureEnabled, proServiceClient, refreshWalletPro,
   warmWalletPro } from "./app-plan-state.js";
 import { planInvoiceExpired, planInvoiceReview } from "./app-plans-setup.js";
 import { ENTERPRISE_FEATURES, ESSENTIALS, PRO_FEATURES, PRO_INTERVAL, PRO_LAPSE, PRO_PRICE_DISPLAY,
@@ -63,7 +64,7 @@ async function startProCheckout({ replaceExpired = false } = {}) {
   planState.working = true; planState.proError = ""; render();
   try {
     const status = await refreshWalletPro(walletId);
-    const result = await planServiceClient().command("campaign", { type: "pro.invoice", walletId,
+    const result = await proServiceClient().command("campaign", { type: "pro.invoice", walletId,
       expectedPriceLamports: PRO_PRICE_LAMPORTS, expectedRevision: status.pro?.revision || 0, replaceExpired });
     // The service clock decides whether the window is over; this browser's clock may be behind.
     planState.invoice = { ...result.invoice, scope: "campaign", walletId, receiptHint: "",
@@ -78,7 +79,7 @@ async function stopPro() {
   if (!walletId || planState.working) return;
   planState.working = true; planState.proError = ""; render();
   try {
-    await planServiceClient().command("campaign", { type: "pro.cancel", walletId });
+    await proServiceClient().command("campaign", { type: "pro.cancel", walletId });
     await refreshWalletPro(walletId);
   } catch (error) { planState.proError = error?.message || "Pro could not be changed."; }
   finally { planState.working = false; render(); }
@@ -107,6 +108,9 @@ function proActions(access, tier) {
     tier === "pro" && access.renews ? el("button", { class: "btn ghost sm", type: "button",
       disabled: planState.working, "data-key": "pro-stop", onclick: stopPro }, "Stop Pro at period end") : null,
     planState.proError ? el("p", { class: "callout bad", role: "alert" }, planState.proError) : null,
+    passkeyProtected() ? null : el("p", { class: "small muted", "data-key": "pro-unprotected" },
+      "This browser is not protected by a passkey. Pro works without one, but anyone who can use "
+      + "this browser can open this wallet and its Pro tools."),
   ];
 }
 
