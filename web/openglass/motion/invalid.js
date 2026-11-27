@@ -17,7 +17,12 @@ export function installInvalid(root) {
   // Whether each field was marked wrong at the last look, by its key or id.
   let known = new Map();
   let typed = null, typedAt = 0;
-  const typing = (event) => { typed = event.target; typedAt = event.timeStamp; };
+  const keyOf = (field) => field.dataset?.key || field.id;
+  // Only a key press of the user counts: the page also sends an input event when it puts the
+  // text back into a redrawn field. The key is kept, not the node, because a redraw replaces it.
+  const typing = (event) => {
+    if (event.isTrusted) { typed = keyOf(event.target); typedAt = event.timeStamp; }
+  };
   root.addEventListener("input", typing, true);
 
   function settle() {
@@ -26,7 +31,7 @@ export function installInvalid(root) {
   }
 
   function refuse(field) {
-    if (field === typed && doc.defaultView.performance.now() - typedAt < TYPING) return;
+    if (keyOf(field) === typed && doc.defaultView.performance.now() - typedAt < TYPING) return;
     if (field.matches(NUMBER) || field.closest("[hidden],[inert],[data-motion-static]")) return;
     const effect = field.animate(STEPS.map((x) => ({ transform: `translateX(${x}px)` })),
       { duration: TIME, easing: "ease-out" });
@@ -38,7 +43,7 @@ export function installInvalid(root) {
   function sync() {
     const next = new Map();
     for (const field of doc.querySelectorAll(FIELD)) {
-      const key = field.dataset.key || field.id;
+      const key = keyOf(field);
       if (!key) continue;
       const wrong = field.getAttribute("aria-invalid") === "true";
       next.set(key, wrong);
