@@ -1,0 +1,260 @@
+:root {
+  --motion-confirm: var(--motion-completion);
+  --motion-sheet: var(--motion-dialog);
+  --motion-sheet-exit: 200ms;
+  --ease-exit: var(--exit);
+  --press-scale: .98;
+  --press-scale-row: .995;
+  --skeleton: var(--control-lo);
+  --skeleton-hi: var(--control-hover);
+  --skeleton-period: 1s;
+}
+
+:where(.btn, .icon-btn, .side-item, .tab-item, [data-press]) {
+  -webkit-tap-highlight-color: transparent;
+}
+
+[data-zigs-motion] :is(.btn, .icon-btn, .side-item, .tab-item, [data-press]) {
+  transition: background-color var(--motion-hover) var(--ease),
+    border-color var(--motion-hover) var(--ease);
+}
+
+[data-zigs-motion] :is([data-press="primary"], [data-press="row"], .btn > .btn-face) {
+  transition: transform var(--motion-release) var(--ease),
+    background-color var(--motion-hover) var(--ease), border-color var(--motion-hover) var(--ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :is(.btn, .icon-btn, .side-item, .tab-item, [data-press]):hover:not(:disabled, [aria-disabled=true]) {
+    border-color: var(--line-2);
+  }
+}
+
+:is(.btn, .icon-btn, .side-item, .tab-item, [data-press]):active:not(:disabled, [aria-disabled=true]) {
+  background-color: var(--control-hover);
+}
+
+[data-zigs-motion] [data-motion-pointer-press]:active:not(:disabled, [aria-disabled=true]) {
+  &:is([data-press="primary"]), &.btn > .btn-face {
+    transform: scale(var(--press-scale));
+    transition-duration: var(--motion-press), var(--motion-hover), var(--motion-hover);
+  }
+
+  &[data-press="row"]:not(:has(.money, .amount)) {
+    transform: scale(var(--press-scale-row));
+    transition-duration: var(--motion-press), var(--motion-hover), var(--motion-hover);
+  }
+}
+
+[data-zigs-motion] #app .page-view[data-nav] {
+  opacity: 1;
+  transform: none;
+  transition: opacity var(--motion-selection) var(--ease),
+    transform var(--motion-selection) var(--ease);
+}
+
+[data-zigs-motion] #app .page-view [data-motion-page-header][data-nav] {
+  opacity: 1;
+  transition: opacity var(--motion-selection) var(--ease);
+}
+
+@starting-style {
+  [data-zigs-motion] #app .page-view[data-nav] { opacity: 0; }
+  [data-zigs-motion] #app .page-view[data-nav="page"] { transform: translateY(6px); }
+  [data-zigs-motion] #app .page-view[data-nav="forward"] { transform: translateX(8px); }
+  [data-zigs-motion] #app .page-view[data-nav="back"] { transform: translateX(-8px); }
+  [data-zigs-motion] #app .page-view [data-motion-page-header][data-nav] { opacity: 0; }
+}
+
+[data-zigs-motion] [data-motion-overlay-ready]:not([data-motion-overlay="review"]) {
+  transform-origin: var(--motion-origin, center);
+  opacity: 0;
+  transition: opacity var(--motion-exit) var(--ease-exit),
+    display var(--motion-exit) allow-discrete, overlay var(--motion-exit) allow-discrete;
+  pointer-events: none;
+}
+
+[data-zigs-motion] [data-motion-overlay-ready][data-motion-overlay-open] {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+  transition: opacity var(--motion-dialog) var(--ease),
+    transform var(--motion-dialog) var(--ease);
+}
+
+[data-zigs-motion] :is(dialog, [popover]):not([open], :popover-open):has(> [data-motion-overlay-ready]) {
+  transition: display var(--motion-exit) allow-discrete, overlay var(--motion-exit) allow-discrete;
+}
+
+[data-motion-overlay]::backdrop {
+  opacity: 0;
+}
+
+[data-motion-overlay][open]::backdrop {
+  opacity: 1;
+}
+
+[data-zigs-motion] [data-motion-overlay]::backdrop {
+  transition: opacity var(--motion-dialog) var(--ease),
+    display var(--motion-dialog) allow-discrete, overlay var(--motion-dialog) allow-discrete;
+}
+
+[data-zigs-motion] [data-motion-overlay="review"][open] [data-motion-review-footer-ready] {
+  transition: opacity var(--motion-selection) var(--ease);
+}
+
+@starting-style {
+  [data-zigs-motion] [data-motion-overlay-ready][data-motion-overlay-open] {
+    opacity: 0;
+    transform: scale(.98);
+  }
+
+  [data-zigs-motion] [data-motion-overlay][open]::backdrop,
+  [data-zigs-motion] [data-motion-overlay="review"][open] [data-motion-review-footer-ready] {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 600px) {
+  [data-zigs-motion] dialog[data-motion-overlay="sheet"]:not([open]):has(> [data-motion-overlay-ready]) {
+    transition: display var(--motion-sheet-exit) allow-discrete,
+      overlay var(--motion-sheet-exit) allow-discrete;
+  }
+
+  [data-motion-overlay="sheet"][data-motion-overlay-ready] [data-motion-grab] { touch-action: none; }
+
+  [data-zigs-motion] [data-motion-overlay="sheet"][data-motion-overlay-ready] {
+    opacity: 1;
+    transform: translateY(100%);
+    transition: transform var(--motion-sheet-exit) var(--ease-exit),
+      display var(--motion-sheet-exit) allow-discrete, overlay var(--motion-sheet-exit) allow-discrete;
+  }
+
+  [data-zigs-motion] [data-motion-overlay="sheet"][data-motion-overlay-ready][data-motion-overlay-open] {
+    transform: translateY(0);
+    transition: transform var(--motion-sheet) var(--motion-sheet-ease, var(--ease));
+  }
+
+  [data-zigs-motion] [data-motion-overlay="sheet"][data-motion-dragging] {
+    transition: none;
+  }
+
+  @starting-style {
+    [data-zigs-motion] [data-motion-overlay="sheet"][data-motion-overlay-ready][data-motion-overlay-open] {
+      transform: translateY(100%);
+    }
+  }
+}
+
+[data-motion-copy-check],
+[data-motion-copied] [data-motion-copy-icon] { display: none; }
+[data-motion-copied] [data-motion-copy-check] { display: inline-flex; }
+[data-motion-copied]:not(:disabled) { background-color: var(--ok-soft); }
+[data-motion-approved] { color: var(--text); }
+
+[data-motion-tick] {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+
+[data-zigs-motion] [data-motion-draw] {
+  animation: zigs-draw var(--motion-confirm) var(--ease);
+}
+
+@keyframes zigs-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+[data-motion-selection] { position: relative; }
+
+[data-motion-marker] {
+  position: absolute;
+  inset-inline-start: auto;
+  left: 0;
+  inline-size: var(--zigs-marker-width, 0px);
+  pointer-events: none;
+}
+
+[data-motion-skeleton] {
+  position: relative;
+  overflow: hidden;
+  background: var(--skeleton);
+}
+
+[data-motion-skeleton]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(90deg, transparent, var(--skeleton-hi), transparent);
+}
+
+[data-zigs-motion] [data-motion-skeleton]::after {
+  animation: zigs-sweep var(--skeleton-period) linear 3;
+}
+
+@keyframes zigs-sweep {
+  from { transform: translateX(-100%); opacity: 1; }
+  to { transform: translateX(100%); opacity: 1; }
+}
+
+[data-motion-busy-ring] {
+  display: none;
+  inline-size: 16px;
+  block-size: 16px;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+}
+
+[aria-busy="true"] > [data-motion-busy-ring] { display: inline-block; }
+[data-zigs-motion] [aria-busy="true"] > [data-motion-busy-ring] {
+  animation: zigs-spin 800ms linear infinite;
+}
+
+@keyframes zigs-spin {
+  to { transform: rotate(1turn); }
+}
+
+[data-zigs-motion] [data-motion-list="milestone"] [data-motion-stagger-item][aria-hidden="true"] {
+  animation: zigs-mark-in var(--motion-selection) var(--ease) backwards;
+  animation-delay: calc(var(--zigs-stagger-index, 0) * var(--motion-press) / 4);
+}
+
+@keyframes zigs-mark-in {
+  from { opacity: 0; }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :is([data-motion-sheet], [data-motion-overlay="sheet"], [data-motion-tab-bar]) {
+    background: var(--panel);
+    border: 1px solid var(--line-2);
+    backdrop-filter: none;
+  }
+}
+
+@media (forced-colors: active) {
+  :is(.btn, .icon-btn, .side-item, .tab-item, [data-press]):active,
+  [data-motion-copied], [data-motion-approved] {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce), (update: slow), (forced-colors: active) {
+  [data-zigs-motion] :is(.btn, .icon-btn, .side-item, .tab-item, [data-press], .btn-face,
+    .page-view, [data-motion-page-header], [data-motion-overlay], [data-motion-review-footer-ready],
+    [data-motion-draw], [data-motion-busy-ring], [data-motion-stagger-item]),
+  [data-zigs-motion] [data-motion-overlay]::backdrop,
+  [data-zigs-motion] [data-motion-skeleton]::after {
+    transition: none !important;
+    animation: none !important;
+  }
+
+  [data-zigs-motion] [data-motion-pointer-press]:active,
+  [data-zigs-motion] [data-motion-pointer-press]:active > .btn-face {
+    transform: none !important;
+  }
+}
