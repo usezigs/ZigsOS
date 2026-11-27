@@ -196,7 +196,11 @@ const LWD_METHODS = new Set(["GetLatestBlock", "GetTreeState", "GetBlockRange", 
 // The engine asks for BATCH (1,000) blocks at a time (wasm/src/chain.rs); the margin of one more
 // batch keeps a later, larger BATCH working. web/test/lwd.mjs checks that the limit stays above.
 const LWD_MAX_BLOCKS = 2_000;
+const LWD_MAX_LATEST_BODY = 64; // bytes; empty ChainSpec frame is 5
+const LWD_MAX_TREE_STATE_BODY = 128; // bytes; BlockID height or 32-byte hash
 const LWD_MAX_RANGE_BODY = 256; // bytes; the frame of the engine has 19
+const LWD_MAX_TX_BODY = 128; // bytes; TxFilter 32-byte hash
+const LWD_MAX_SEND_BODY = 2_097_216; // bytes; 2 MiB Zcash max transaction + framing
 const LWD_MAX_MEMPOOL_BODY = 64; // bytes; the frame of the engine has 8 (no exclude list)
 const LWD_MAX_UTXOS_BODY = 64; // bytes; the frame of the engine has 44 (one t-address)
 const LWD_REQUEST = ["content-type", "x-grpc-web", "x-user-agent", "grpc-timeout"];
@@ -332,17 +336,24 @@ async function smallBody(req, max) {
   return out;
 }
 
-// The body to send upstream: a GetBlockRange body only when its range is small enough, and a
-// GetMempoolTx or GetAddressUtxos body only when it is small. Other bodies stream as they come. A
-// Response when the call is refused.
-const LWD_SMALL = new Map([["GetMempoolTx", LWD_MAX_MEMPOOL_BODY],
-  ["GetAddressUtxos", LWD_MAX_UTXOS_BODY]]);
+// The body to send upstream: every forwarded method has an explicit size bound, and
+// GetBlockRange also bounds the requested block span. A Response when the call is refused.
+const LWD_BODY_LIMITS = new Map([
+  ["GetLatestBlock", LWD_MAX_LATEST_BODY],
+  ["GetTreeState", LWD_MAX_TREE_STATE_BODY],
+  ["GetTransaction", LWD_MAX_TX_BODY],
+  ["SendTransaction", LWD_MAX_SEND_BODY],
+  ["GetMempoolTx", LWD_MAX_MEMPOOL_BODY],
+  ["GetAddressUtxos", LWD_MAX_UTXOS_BODY],
+]);
 async function lwdBody(req, method) {
-  if (LWD_SMALL.has(method)) {
-    const bytes = await smallBody(req, LWD_SMALL.get(method));
+  if (LWD_BODY_LIMITS.has(method)) {
+    const bytes = await smallBody(req, LWD_BODY_LIMITS.get(method));
     return bytes ?? new Response(`Send one ${method} request.\n`, { status: 400 });
   }
-  if (method !== "GetBlockRange") return req.body;
+  if (method !== "GetBlockRange") {
+    return new Response("Not found\n", { status: 404 });
+  }
   const bytes = await smallBody(req, LWD_MAX_RANGE_BODY);
   const span = bytes && rangeSpan(bytes);
   if (!span) return new Response("Send one GetBlockRange request.\n", { status: 400 });
