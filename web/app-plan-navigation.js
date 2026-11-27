@@ -35,7 +35,9 @@ export async function followBusinessRoute() {
   const match = /^#business\/([a-f0-9]{32})\/([a-f0-9]{20})\/([a-z-]+)$/.exec(location.hash);
   if (!match) return false;
   if (!plansFeatureEnabled() || !isBusinessTab(match[3])) return true;
-  if (state.gid !== match[2]) openGroup(gkeys[match[2]] ? match[2] : null);
+  if (state.gid !== match[2]) {
+    openGroup(gkeys[match[2]] ? match[2] : null, { preserveHash: true });
+  }
   planState.selectedBusiness = match[1]; planState.businessWalletId = match[2]; ui.tab = match[3];
   try {
     await loadKnownBusinesses(); await refreshBusiness(match[1]);

@@ -7483,5 +7483,74 @@ assert.deepEqual([t.watched.size, unwatched], [0, 1],
   assert.equal(shellReads, before + 4, "a cancelled press draws at once");
 }
 
+// Business route fragment preservation through wallet opening (FN-04): opening a #business/...
+// fragment from another wallet keeps the fragment in both no-local-key and keyed cases while
+// still running permission checks.
+{
+  const realReplace = history.replaceState;
+  const realFetch = globalThis.fetch;
+  const realDoc = globalThis.document;
+  const realHash = location.hash;
+  const realGid = t.state.gid;
+  const realTab = t.ui.tab;
+  const realKeys = { ...t.gkeys };
+  const replaced = [];
+  const bid = "a".repeat(32);
+  const otherWid = "1".repeat(20);
+  const noKeyWid = "2".repeat(20);
+  const keyedWid = "3".repeat(20);
+  try {
+    t.setLocked(true);
+    globalThis.fetch = async () => ({
+      ok: false, status: 403,
+      json: async () => ({ error: "denied" }),
+      text: async () => "",
+    });
+    globalThis.document = new Proxy(realDoc, {
+      get: (target, k) => (k === "documentElement"
+        ? { dataset: { walletPlans: "1" } } : target[k]),
+    });
+    history.replaceState = (_s, _t, url) => { replaced.push(url); location.hash = url; };
+
+    // 1. No-local-key case: opening #business/<bid>/<noKeyWid>/treasury from another wallet.
+    t.state.gid = otherWid;
+    t.planState.error = "";
+    const noKeyHash = `#business/${bid}/${noKeyWid}/treasury`;
+    location.hash = noKeyHash;
+    await t.followBusinessRoute();
+    assert.equal(location.hash, noKeyHash, "no-local-key Business route preserves hash");
+    assert.deepEqual(replaced, [], "openGroup does not overwrite Business hash when no key");
+    assert.equal(t.state.gid, null, "no-local-key transition leaves gid unset");
+    assert.equal(t.ui.tab, "treasury", "target business tab is selected");
+    assert.match(t.planState.error, /Permission required/i, "permission check still runs");
+
+    // 2. Keyed case: opening #business/<bid>/<keyedWid>/payouts from another wallet.
+    t.gkeys = { ...realKeys, [keyedWid]: "k".repeat(43) };
+    t.state.gid = otherWid;
+    t.planState.error = "";
+    const keyedHash = `#business/${bid}/${keyedWid}/payouts`;
+    location.hash = keyedHash;
+    await t.followBusinessRoute();
+    assert.equal(location.hash, keyedHash, "keyed Business route preserves hash");
+    assert.deepEqual(replaced, [], "openGroup does not overwrite Business hash when keyed");
+    assert.equal(t.state.gid, keyedWid, "keyed transition opens target wallet");
+    assert.equal(t.ui.tab, "payouts", "target business tab is selected on keyed transition");
+
+    // 3. Ordinary openGroup() without preserveHash still updates location.hash.
+    t.openGroup(otherWid);
+    assert.deepEqual(replaced, ["#" + otherWid], "ordinary openGroup still updates hash");
+  } finally {
+    t.setLocked(false);
+    history.replaceState = realReplace;
+    globalThis.fetch = realFetch;
+    globalThis.document = realDoc;
+    location.hash = realHash;
+    t.gkeys = realKeys;
+    t.state.gid = realGid;
+    t.ui.tab = realTab;
+    t.planState.error = "";
+  }
+}
+
 console.log("app ok");
 process.exit(0);
