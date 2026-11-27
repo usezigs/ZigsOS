@@ -43,7 +43,8 @@ export function walletSwitcher(wallets, current, pick, { compact = false } = {})
     el("span", { class: "wallet-picker-name", id: "wallet-switch-name" }, current.name,
       !compact && plansFeatureEnabled()
         ? el("span", { class: "wallet-plan-type" }, effectiveWalletPlan(current).label) : null),
-    el("span", { class: "wallet-picker-chevron", "aria-hidden": "true" }, icon("chevronDown")));
+    el("span", { class: "wallet-picker-chevron", "aria-hidden": "true",
+      "data-floating-chevron": "" }, icon("chevronDown")));
   const close = () => {
     panel.hidePopover();
     trigger.focus({ preventScroll: true });

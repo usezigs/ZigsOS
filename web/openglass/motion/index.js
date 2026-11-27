@@ -1,9 +1,12 @@
 import { animate as animateMini } from "motion/mini";
 import { installConfirmation } from "./confirm.js";
 import { installIndicator } from "./indicator.js";
+import { installPopover } from "./popover.js";
 import { installPress } from "./press.js";
+import { installRowMenu } from "./row-menu.js";
 import { installScreen } from "./screen.js";
 import { installSheet } from "./sheet.js";
+import { installTooltip } from "./tooltip.js";
 
 export function installMotion(root, animate = animateMini) {
   const press = installPress(root);
@@ -11,7 +14,10 @@ export function installMotion(root, animate = animateMini) {
   const sheet = installSheet(root);
   const confirmation = installConfirmation(root);
   const indicator = installIndicator(root, animate);
-  const owners = [press, screen, sheet, confirmation, indicator];
+  const popover = installPopover(root, animate);
+  const tooltip = installTooltip(root);
+  const rowMenu = installRowMenu(root);
+  const owners = [press, screen, sheet, confirmation, indicator, popover, tooltip, rowMenu];
   const doc = root.ownerDocument ?? root;
   let destroyed = false;
   const observer = new doc.defaultView.MutationObserver(sync);

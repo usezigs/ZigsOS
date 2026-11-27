@@ -1187,7 +1187,8 @@ function sentRow(ss, flying) {
   el("span", { class: "tx-ico out", "aria-hidden": "true" }, icon("send")),
   el("span", { class: "ri-main" }, el("span", { class: "ri-title" }, payTitle(ss)),
     recipients.length ? el("span", { class: "ri-recipient" }, recipients.length === 1
-      ? ["To ", el("span", { class: "ri-address-short" }, short(recipients[0].to, 6))]
+      ? ["To ", el("span", { class: "ri-address-short", "data-address-preview": recipients[0].to },
+        short(recipients[0].to, 6))]
       : recipients.length + " recipients") : null,
     el("span", { class: "ri-sub" }, "Zcash " + curNet().label + " · Proposed by " + proposer(ss)
       + " · " + when(ss.createdAt))),

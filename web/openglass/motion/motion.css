@@ -258,3 +258,84 @@
     transform: none !important;
   }
 }
+
+.zigs-tooltip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  max-width: min(240px, calc(100vw - 16px));
+  padding: 5px 9px;
+  border: 1px solid var(--floating-rim);
+  border-radius: 8px;
+  background: var(--glass-fallback);
+  box-shadow: var(--shadow-floating);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  opacity: 0;
+  translate: 0 3px;
+  transition: opacity var(--motion-hover) var(--ease), translate var(--motion-hover) var(--ease);
+}
+
+.zigs-tooltip.is-address { max-width: min(330px, calc(100vw - 16px)); padding: 8px 10px; }
+.zigs-tooltip-label { display: block; margin-bottom: 4px; color: var(--muted); font-size: 11px; }
+.zigs-tooltip-address {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 0.7ch;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-variant-ligatures: none;
+  font-weight: 400;
+  white-space: normal;
+}
+
+.zigs-tooltip[data-placement="below"] { translate: 0 -3px; }
+.zigs-tooltip.is-open { opacity: 1; translate: 0 0; }
+
+.row-menu {
+  position: fixed;
+  inset: auto;
+  display: grid;
+  min-width: 200px;
+  max-width: calc(100vw - 16px);
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--floating-rim);
+  border-radius: 10px;
+  background: var(--glass-fallback);
+  box-shadow: var(--shadow-floating);
+  color: var(--text);
+}
+
+.row-menu-item {
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  user-select: none;
+}
+
+.row-menu-item:is(:hover, :focus) { background: var(--control-hover, var(--raised)); }
+.row-menu-item:focus { outline: none; }
+.row-menu-item:focus-visible { outline: 2px solid var(--focus, currentColor); outline-offset: -2px; }
+.row-menu:focus { outline: none; }
+.row-menu-status { margin: 0; padding: 8px 10px; font-size: 14px; }
+
+@media (forced-colors: active) {
+  .row-menu { background: Canvas; border-color: CanvasText; color: CanvasText; }
+  .row-menu-item:is(:hover, :focus-visible) { background: Highlight; color: HighlightText; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zigs-tooltip { transition: none; translate: none; }
+}
+
+@media (forced-colors: active) {
+  .zigs-tooltip { background: Canvas; border-color: CanvasText; color: CanvasText; }
+}
