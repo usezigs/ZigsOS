@@ -6,28 +6,34 @@ let dialog = null, input = null, list = null, commands = [], shown = [], active 
 
 const usable = node => !node.disabled && node.getAttribute("aria-disabled") !== "true";
 const words = node => node.replace(/\s+/g, " ").trim();
+const parts = text => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+// The page may rebuild a control while the menu is open, so each command finds it again.
+const finder = (scope, attribute, value) => () =>
+  doc.querySelector(`${scope} [${attribute}="${globalThis.CSS.escape(value)}"]`);
 
 function places() {
   return [...doc.querySelectorAll("#side-nav [data-sidebar-nav]")]
     .filter(node => usable(node) && node.checkVisibility())
     .map(node => ({ label: words(node.querySelector(".side-name")?.textContent
       ?? node.getAttribute("aria-label") ?? ""), group: "Go to",
-    current: node.getAttribute("aria-current") === "page", node }));
+    current: node.getAttribute("aria-current") === "page",
+    find: finder("#side-nav", "data-sidebar-nav", node.dataset.sidebarNav) }));
 }
 
 function wallets() {
   return [...doc.querySelectorAll('#wallet-switch-menu [role="menuitemradio"]')]
     .filter(usable)
     .map(node => ({ label: words(node.dataset.name ?? ""),
-      group: "Switch wallet", current: node.getAttribute("aria-checked") === "true", node }));
+      group: "Switch wallet", current: node.getAttribute("aria-checked") === "true",
+      find: finder("#wallet-switch-menu", "data-key", node.dataset.key ?? "") }));
 }
 
 // Every typed word must begin a word of the label; earlier matches rank first.
 function score(label, query) {
-  const parts = label.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const named = parts(label);
   let total = 0;
-  for (const term of query.toLowerCase().split(/\s+/).filter(Boolean)) {
-    const at = parts.findIndex(part => part.startsWith(term));
+  for (const term of parts(query)) {
+    const at = named.findIndex(part => part.startsWith(term));
     if (at < 0) return -1;
     total += at;
   }
@@ -89,10 +95,13 @@ function run(index) {
   const command = shown[index];
   if (!command) return;
   dialog.close();
-  if (command.node.isConnected && usable(command.node)) command.node.click();
+  const node = command.find();
+  if (node && usable(node)) node.click();
 }
 
 function key(event) {
+  // Enter that confirms text from an input method is not a choice.
+  if (event.isComposing || event.keyCode === 229) return;
   const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
   if (step && shown.length) {
     event.preventDefault();
