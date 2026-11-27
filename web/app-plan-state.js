@@ -160,6 +160,10 @@ export async function preparePlanCreation(input) {
     businessId: kind === "business" ? planState.selectedBusiness : null,
     addPro: kind === "individual" && ui.addPro === true };
   const draft = await beginCreationDraft(candidate);
+  // An unfinished setup is reused; the Add Pro choice on screen is the one that counts.
+  if (draft.kind === "individual" && (draft.addPro === true) !== candidate.addPro) {
+    draft.addPro = candidate.addPro; await writeCreationDraft(draft);
+  }
   if (draft.walletId === walletId && !await putKey(walletId, room.key)) {
     throw new PlanError("creation_key_unsaved", "The wallet key could not be saved. No reservation was made.", 409);
   }
