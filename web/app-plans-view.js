@@ -65,7 +65,9 @@ async function startProCheckout({ replaceExpired = false } = {}) {
     const status = await refreshWalletPro(walletId);
     const result = await planServiceClient().command("campaign", { type: "pro.invoice", walletId,
       expectedPriceLamports: PRO_PRICE_LAMPORTS, expectedRevision: status.pro?.revision || 0, replaceExpired });
-    planState.invoice = { ...result.invoice, scope: "campaign", walletId, receiptHint: "" };
+    // The service clock decides whether the window is over; this browser's clock may be behind.
+    planState.invoice = { ...result.invoice, scope: "campaign", walletId, receiptHint: "",
+      expiredByService: result.serverTime >= result.invoice.expiresAt };
     focusAfter("pro-checkout", true);
   } catch (error) {
     planState.proError = error?.message || "Pro could not be started. Nothing was charged.";
@@ -85,7 +87,8 @@ function proActions(access, tier) {
   const invoice = proInvoice(), ready = planState.proBilling?.ready === true;
   if (invoice) return [el("div", { id: "pro-checkout", "data-key": "pro-checkout", tabindex: "-1" },
     planInvoiceReview(invoice)),
-  invoice.status !== "paid" && planInvoiceExpired(invoice) ? el("button", { class: "btn", type: "button",
+  // No replacement while a receipt for this invoice is still being confirmed.
+  planInvoiceExpired(invoice) && invoice.checkResult !== "pending" ? el("button", { class: "btn", type: "button",
     disabled: planState.working, "data-key": "pro-new-invoice",
     onclick: () => startProCheckout({ replaceExpired: true }) }, "Request a new invoice") : null,
   el("button", { class: "btn ghost sm", type: "button", "data-key": "pro-close-invoice",

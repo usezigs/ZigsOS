@@ -178,7 +178,8 @@ export function planReviewState() {
 }
 
 export function planInvoiceExpired(invoice) {
-  return invoice?.status !== "paid" && Number.isSafeInteger(invoice?.expiresAt) && Date.now() >= invoice.expiresAt;
+  return invoice?.status !== "paid" && Number.isSafeInteger(invoice?.expiresAt)
+    && (invoice.expiredByService === true || Date.now() >= invoice.expiresAt);
 }
 
 let invoiceExpiryTimer, invoiceExpiryDeadline;
