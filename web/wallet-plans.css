@@ -416,6 +416,20 @@
 .plan-card { display:grid; gap:10px; align-content:start; min-width:0; padding:20px;
   border:1px solid var(--line); border-radius:var(--radius,14px); background:var(--panel); }
 .plan-card.current { border-color:var(--text); }
+/* Decorative only: one soft light travels round the Pro card's edge. The card, its price and
+   its text do not move. Removed under reduced motion and forced colors. */
+@property --plan-edge-turn { syntax:"<angle>"; inherits:false; initial-value:0deg; }
+.plan-card[data-plan-tier=pro] { position:relative; }
+.plan-card[data-plan-tier=pro]::before { content:""; position:absolute; inset:-1px; padding:2px;
+  border-radius:inherit; pointer-events:none;
+  background:conic-gradient(from var(--plan-edge-turn),transparent 0 64%,var(--text) 86%,
+    transparent 100%);
+  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);
+  animation:plan-edge-turn 7s linear infinite; }
+@keyframes plan-edge-turn { to { --plan-edge-turn:360deg; } }
+@media(prefers-reduced-motion:reduce),(forced-colors:active) {
+  .plan-card[data-plan-tier=pro]::before { content:none; }
+}
 .plan-card-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .plan-card h2 { margin:0; font:600 18px/26px var(--sans); }
 .plan-card h3 { margin:8px 0 0; font:600 13px/20px var(--sans); }
