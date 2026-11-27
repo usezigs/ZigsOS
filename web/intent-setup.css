@@ -479,3 +479,42 @@ section.intent-approval-example > ul {
 .intent-example-device > .symbol { width:16px; height:16px; flex:none; }
 .intent-example-device > span { display:grid; min-width:0; overflow-wrap:anywhere; }
 .intent-approval-result { font:var(--font-notice); }
+/* Count stepper: one pill holds a round minus, the count and a round plus. The count itself never animates. */
+.rule-counter>.rule-counter-control:has(>.rule-adjust) {
+  border-radius:999px; background:color-mix(in srgb,var(--text) 7%,transparent);
+  box-shadow:0 0 0 4px color-mix(in srgb,var(--text) 7%,transparent);
+}
+.rule-counter>.rule-counter-control:has(>.rule-adjust)>.input.input {
+  border:0; border-radius:999px; background:transparent; box-shadow:none;
+}
+.rule-counter>.rule-counter-control>.rule-adjust.btn {
+  height:auto; min-height:0; aspect-ratio:1; align-self:center;
+  border-radius:999px; border-color:transparent; box-shadow:none;
+  background:color-mix(in srgb,var(--text) 12%,transparent); color:var(--text);
+}
+.rule-counter>.rule-counter-control>.rule-adjust.btn[id$="-more"]:not(:disabled) {
+  background:var(--text); color:var(--bg);
+}
+.rule-counter>.rule-counter-control>.rule-adjust.btn:disabled { opacity:.45; }
+/* An OpenGlass button draws its fill on an inner material, so the fill is set there as well. */
+.rule-counter>.rule-counter-control>.rule-adjust.btn .openglass-sheet-material[data-ogui-glass] {
+  background:color-mix(in srgb,var(--text) 12%,transparent) !important;
+}
+.rule-counter>.rule-counter-control>.rule-adjust.btn[id$="-more"]:not(:disabled) .openglass-sheet-material[data-ogui-glass] {
+  background:var(--text) !important;
+}
+@media (hover:hover) and (pointer:fine) {
+  .rule-counter>.rule-counter-control>.rule-adjust.btn:hover:not(:disabled) { filter:brightness(1.12); }
+}
+@media (prefers-reduced-motion:no-preference) and (not (update:slow)) {
+  .rule-counter>.rule-counter-control>.rule-adjust.btn {
+    transition:scale 140ms var(--ease),background-color 160ms var(--ease),opacity 160ms var(--ease);
+  }
+  .rule-counter>.rule-counter-control>.rule-adjust.btn:active:not(:disabled) { scale:.9; }
+}
+@media (forced-colors:active) {
+  .rule-counter>.rule-counter-control:has(>.rule-adjust) { background:Canvas; box-shadow:none; outline:1px solid CanvasText; }
+  .rule-counter>.rule-counter-control>.rule-adjust.btn { border-color:ButtonText; background:ButtonFace; color:ButtonText; }
+  .rule-counter>.rule-counter-control>.rule-adjust.btn:disabled { opacity:1; border-color:GrayText; color:GrayText; }
+  .rule-counter>.rule-counter-control>.rule-adjust.btn .openglass-sheet-material[data-ogui-glass] { background:ButtonFace !important; }
+}
