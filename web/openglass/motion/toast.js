@@ -2,7 +2,7 @@
 // distance or with a flick, leaves to that side. The pull then presses the notice's own Close
 // button, so the page hides it the usual way. An error notice stays in the page and is not moved.
 const NOTICE = "#banner:not(.bad):not([hidden])";
-const START = 8, FLICK = 0.4, LEAVE = 160;
+const START = 8, FLICK = 0.4, LEAVE = 160, REST = 80;
 let doc = null, drag = null, dragged = false;
 
 const still = () => doc.defaultView.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -19,6 +19,13 @@ function release(node) {
 }
 
 function down(event) {
+  // A second finger makes it a pinch: the notice returns and the browser zooms.
+  if (drag && !event.isPrimary && event.pointerType !== "mouse") {
+    const { node, moved } = drag;
+    drag = null;
+    if (moved) release(node);
+    return;
+  }
   if (event.pointerType === "mouse" || !event.isPrimary) return;
   const node = event.target.closest?.(NOTICE);
   if (!node || !node.closest(".main")) return;
@@ -45,7 +52,9 @@ function move(event) {
 
 function up(event) {
   if (!drag || event.pointerId !== drag.id) return;
-  const { node, moved, at, speed } = drag;
+  const { node, moved, at } = drag;
+  // A finger that rested before it lifted did not flick.
+  const speed = event.timeStamp - drag.lastT > REST ? 0 : drag.speed;
   drag = null;
   if (!moved) return;
   dragged = true;
