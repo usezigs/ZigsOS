@@ -3243,3 +3243,16 @@ ol.status-timeline>li:has(+li[data-reached])::after { background:var(--text); }
   .ring-dots { animation:ring-dots-turn 960ms steps(8,end) infinite; }
 }
 @media (forced-colors:active) { .ring-dots { background:CanvasText; } }
+
+/* A Settings section opens and closes with its height, where the browser can size the hidden
+   part. Only these: a section with payment terms or costs still opens at once. */
+@supports selector(::details-content) and (interpolate-size:allow-keywords) {
+  @media (prefers-reduced-motion:no-preference) and (not (update:slow)) {
+    .preference-disclosure { interpolate-size:allow-keywords; }
+    .preference-disclosure::details-content {
+      block-size:0; overflow:clip;
+      transition:block-size 220ms var(--ease),content-visibility 220ms allow-discrete;
+    }
+    .preference-disclosure[open]::details-content { block-size:auto; }
+  }
+}
