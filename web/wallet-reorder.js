@@ -48,13 +48,15 @@ export function moveWalletRow(event, menu) {
   return true;
 }
 
-// The neighbour whose middle the dragged row has passed, if any.
+// The neighbour whose middle an edge of the dragged row has passed, if any. A neighbour is
+// measured at its place in the list, not where its step-aside animation shows it. `row` has no
+// offset of its own while this runs.
 function passed(row, box) {
-  const middle = box.top + box.height / 2;
-  const before = row.previousElementSibling?.getBoundingClientRect();
-  if (before && middle < before.top + before.height / 2 + 1) return row.previousElementSibling;
-  const after = row.nextElementSibling?.getBoundingClientRect();
-  return after && middle > after.top + after.height / 2 - 1 ? row.nextElementSibling : null;
+  const top = box.top - row.getBoundingClientRect().top + row.offsetTop;
+  const middle = (each) => each.offsetTop + each.offsetHeight / 2;
+  const before = row.previousElementSibling, after = row.nextElementSibling;
+  if (before && top < middle(before)) return before;
+  return after && top + box.height > middle(after) ? after : null;
 }
 
 export function installWalletReorder(menu) {
@@ -67,8 +69,12 @@ export function installWalletReorder(menu) {
     const home = row.getBoundingClientRect();
     const bounds = menu.getBoundingClientRect();
     const top = Math.min(Math.max(event.clientY - drag.grip, bounds.top), bounds.bottom - home.height);
-    const other = passed(row, { top, height: home.height });
-    if (other) swap(menu, row, other);
+    // One pointer update can cross several rows; each one it has passed steps aside.
+    const box = { top, height: home.height };
+    for (let other = passed(row, box), left = rowsOf(menu).length; other && left > 0; left--) {
+      swap(menu, row, other);
+      other = passed(row, box);
+    }
     row.style.translate = `0 ${top - row.getBoundingClientRect().top}px`;
   }
 
@@ -106,6 +112,8 @@ export function installWalletReorder(menu) {
   });
   menu.addEventListener("pointermove", (event) => {
     if (drag?.id !== event.pointerId) return;
+    // The button was let go where this list could not see it.
+    if (!(event.buttons & 1)) { finish(false); return; }
     if (!drag.moving && Math.abs(event.clientY - drag.startY) < START_PX) return;
     if (!drag.moving) {
       drag.moving = true;
