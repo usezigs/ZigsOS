@@ -12,7 +12,7 @@ export function installMessage(root) {
   const scope = createInterfaceMotionScope(root, {
     onChange: () => { if (!scope.allowed()) settle(); },
   });
-  // Message count at the last look, by conversation log.
+  // Message count and the text of the last message at the last look, by conversation log.
   let known = new Map();
 
   function settle() {
@@ -38,11 +38,14 @@ export function installMessage(root) {
     const next = new Map();
     for (const log of doc.querySelectorAll(LOG)) {
       if (log.checkVisibility?.() === false) continue;
-      const items = log.querySelectorAll(ITEM), before = known.get(log.dataset.key);
-      next.set(log.dataset.key, items.length);
-      const added = items.length - before;
-      if (before === undefined || added < 1 || added > MOST || !scope.allowed()) continue;
-      for (const item of [...items].slice(-added)) arrive(item);
+      const items = [...log.querySelectorAll(ITEM)], before = known.get(log.dataset.key);
+      next.set(log.dataset.key, { count: items.length, last: items.at(-1)?.textContent });
+      if (!before?.count || !scope.allowed()) continue;
+      const added = items.length - before.count;
+      // A history read can put an older message in the middle: only messages after the one
+      // that was last before count as new.
+      if (added < 1 || added > MOST || items.at(-added - 1).textContent !== before.last) continue;
+      for (const item of items.slice(-added)) arrive(item);
     }
     known = next;
   }
