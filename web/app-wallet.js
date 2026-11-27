@@ -961,13 +961,14 @@ export function syncLine(c) {
 }
 
 // Zcash and Solana rows in one list, newest first. Received ZEC carries only a block height;
-// estimate a time so it sorts among proposals.
+// estimate a time counted back from the last sync so redraws do not drift dates forward.
 function activity(includeSolana = true) {
   const c = curChain(), tip = c && c.bal ? c.bal.height : 0;
+  const anchor = (c && c.balAt) || Date.now();
   const sent = state.sessions.map((ss) => ({ t: ss.createdAt || 0, ss }));
   const net = netName(state.g);
   const got = (c && c.received || [])
-    .map((r) => ({ t: Date.now() - spanMs(net, r.height, tip), r }));
+    .map((r) => ({ t: anchor - spanMs(net, r.height, tip), r }));
   const onSol = (includeSolana && solPart() ? solActivity() ?? [] : []).map((r) => ({ t: r.t, sol: r }));
   const waiting = mempoolNow(c).map((m) => ({ t: Date.now(), m }));
   return [...sent, ...got, ...onSol, ...waiting].sort((a, b) => b.t - a.t);
