@@ -160,10 +160,6 @@ export async function preparePlanCreation(input) {
     businessId: kind === "business" ? planState.selectedBusiness : null,
     addPro: kind === "individual" && ui.addPro === true };
   const draft = await beginCreationDraft(candidate);
-  // An unfinished setup is reused; the Add Pro choice on screen is the one that counts.
-  if (draft.kind === "individual" && (draft.addPro === true) !== candidate.addPro) {
-    draft.addPro = candidate.addPro; await writeCreationDraft(draft);
-  }
   if (draft.walletId === walletId && !await putKey(walletId, room.key)) {
     throw new PlanError("creation_key_unsaved", "The wallet key could not be saved. No reservation was made.", 409);
   }
@@ -177,6 +173,11 @@ export async function preparePlanCreation(input) {
     "An unfinished setup uses another wallet name or approval rule. Resume its saved details before continuing.", 409);
   if (draft.status === "created" && !gkeys[draft.walletId]) throw new PlanError("creation_key_missing",
     "This wallet was already created. Restore its saved share or use its existing devices; do not pay or create it again.", 409);
+  // The unfinished setup is this one. Only now does the Add Pro choice on screen replace
+  // the saved one; a setup refused above leaves the saved draft untouched.
+  if (kind === "individual" && (draft.addPro === true) !== candidate.addPro) {
+    draft.addPro = candidate.addPro; await writeCreationDraft(draft);
+  }
   if (kind === "individual") {
     const price = commercialPrice(kind, planState.campaign), savedPrice = savedIndividualPrice(draft);
     if (!price.confirmed && savedPrice == null) throw new PlanError("campaign_unavailable", "Refresh the free-wallet counter before confirming this wallet's price.", 503);
