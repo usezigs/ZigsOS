@@ -46,9 +46,15 @@ export function installHomepageDots(doc = document) {
   const win = doc.defaultView;
   if (!win?.MutationObserver || !win.IntersectionObserver || !win.ResizeObserver) return null;
   const still = STILL.map((query) => win.matchMedia(query)), off = win.matchMedia(OFF);
-  const canvas = doc.createElement("canvas");
-  canvas.className = "home-dot-screen"; canvas.setAttribute("aria-hidden", "true");
-  canvas.frames = 0;
+  const lost = (event) => { event.preventDefault(); failed = true; gl = null; queue(); };
+  function blank() {
+    const made = doc.createElement("canvas");
+    made.className = "home-dot-screen"; made.setAttribute("aria-hidden", "true");
+    made.frames = 0;
+    made.addEventListener("webglcontextlost", lost);
+    return made;
+  }
+  let canvas = blank();
   let gl = null, uniforms = null, failed = false, hero = null, seen = false;
   let frame = 0, last = 0, time = 0, ink = [1, 1, 1], inkAt = -Infinity, pending = 0;
 
@@ -122,33 +128,39 @@ export function installHomepageDots(doc = document) {
   });
   const sized = new win.ResizeObserver(() => { if (!frame) refresh(); });
 
+  // A canvas keeps its graphics context for as long as it lives, so a welcome page that has gone
+  // gives the context back, and the next welcome page starts on a new canvas.
+  function release() {
+    win.cancelAnimationFrame(frame); frame = 0;
+    canvas.removeEventListener("webglcontextlost", lost);
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    gl = null; uniforms = null;
+    canvas.remove();
+  }
+
   function discover() {
     pending = 0;
     const found = failed ? null : doc.querySelector(HERO);
     if (found === hero && (!hero || canvas.parentNode === hero)) return;
     visible.disconnect(); sized.disconnect();
     hero = found; seen = false;
-    if (!hero) { win.cancelAnimationFrame(frame); frame = 0; canvas.remove(); return; }
+    if (!hero) { release(); canvas = blank(); return; }
     hero.prepend(canvas);
     visible.observe(canvas); sized.observe(canvas);
   }
   const queue = () => { pending ||= win.requestAnimationFrame(discover); };
   const mutations = new win.MutationObserver(queue);
-  const lost = (event) => { event.preventDefault(); failed = true; gl = null; queue(); };
-  canvas.addEventListener("webglcontextlost", lost);
   for (const query of [...still, off]) query.addEventListener("change", refresh);
   doc.addEventListener("visibilitychange", refresh);
   mutations.observe(doc.body, { childList: true, subtree: true });
   discover();
 
-  return { canvas, destroy() {
+  return { get canvas() { return canvas; }, destroy() {
     mutations.disconnect(); visible.disconnect(); sized.disconnect();
-    win.cancelAnimationFrame(frame); win.cancelAnimationFrame(pending);
+    win.cancelAnimationFrame(pending);
     for (const query of [...still, off]) query.removeEventListener("change", refresh);
     doc.removeEventListener("visibilitychange", refresh);
-    canvas.removeEventListener("webglcontextlost", lost);
-    gl?.getExtension("WEBGL_lose_context")?.loseContext();
-    canvas.remove();
+    release();
   } };
 }
 
