@@ -256,6 +256,7 @@ let session = null;
   const wrangler = JSON.parse(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8")
     .replace(/^\s*\/\/.*$/gm, ""));
   assert.equal(wrangler.vars.SOL_MAINNET, "0", "mainnet is off at the top level");
+  assert.equal(wrangler.vars.DEV_NO_AUTH, "0", "base config keeps the access gate enabled");
   assert.equal(wrangler.env.staging.vars.SOL_MAINNET, "1", "and on in staging");
   assert.equal(wrangler.env.staging.vars.DEV_NO_AUTH, "0", "staging keeps its password");
   assert.equal(JSON.stringify(wrangler).includes("api-key"), false, "no key in the config");
