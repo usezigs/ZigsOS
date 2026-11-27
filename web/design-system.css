@@ -13,7 +13,13 @@
   --accent:#e2e1dd; --accent-text:#e2e1dd; --on-accent:#191919;
   --accent-hi:#f3f2ef; --accent-pressed:#c9c8c4; --accent-border:#e2e1dd;
   --accent-soft:rgba(224,223,219,.07); --accent-edge:rgba(224,223,219,.24);
+  /* Ember marks attention that needs the user: pending-approval count, active approval step,
+     not-backed-up mark or emblem inlay. Pair each mark with text. Never use for buttons,
+     links, focus, warnings, success, charts, gradients or hover. */
+  --ember:#e78b50; --ember-soft:rgba(231,139,80,.12); --ember-line:rgba(231,139,80,.4);
+  --on-ember:#171717;
   --focus:#e2e1dd;
+  --focus-ring:2px solid var(--focus); --focus-offset:3px;
   --primary:#f3f2ee; --primary-hover:#ffffff; --on-primary:#171717;
   --ok:#8bd5b5; --ok-soft:rgba(139,213,181,.1);
   --bad:#f5a1a9; --bad-soft:rgba(245,161,169,.1);
@@ -21,6 +27,8 @@
   --warning:#eac17d; --warning-soft:rgba(234,193,125,.1);
   --control-hi:#252525; --control-lo:#252525; --control-hover:#333738;
   --metal:#b5b4b1; --metal-light:#f4f3f0; --metal-mid:#828282; --metal-dark:#343434;
+  --silver-hi:var(--metal-light); --silver-mid:var(--metal); --silver-lo:var(--metal-mid);
+  --pending:var(--silver-mid); --pending-soft:var(--info-soft); --unverified:var(--warning);
   --brand-face-hi:#252525; --brand-face-lo:#252525;
   /* Balance surfaces and their controls follow the selected theme. */
   --portfolio-control:#292e30; --portfolio-control-hover:#353b3e;
@@ -45,6 +53,9 @@
     inset 0 1px 0 rgba(242,243,238,.04);
   --shadow-control:0 1px 2px rgba(0,0,0,.08);
   --shadow-pressed:none; --shadow-primary:none; --shadow-selected:none;
+  --elev-0:none; --elev-1:var(--shadow-card); --elev-2:var(--shadow-floating);
+  --elev-3:var(--shadow);
+  --z-nav:20; --z-sticky:30; --z-menu:40; --z-sheet:50; --z-toast:60;
   --button-sheen:rgba(255,255,255,0); --button-shade:rgba(0,0,0,0);
   --sans:"Manrope",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
   --mono:"Geist Mono",ui-monospace,"SF Mono",Menlo,monospace;
@@ -63,21 +74,36 @@
   --font-metric:500 1rem/1.5 var(--sans);
   --font-label:500 .8125rem/1.25rem var(--sans);
   --font-caption:400 .8125rem/1.25rem var(--sans);
+  --font-micro:500 .6875rem/1rem var(--sans);
+  --font-mono:400 .8125rem/1.25rem var(--mono);
+  --font-mono-lg:400 .9375rem/1.5rem var(--mono);
+  --font-input:400 1rem/1.5rem var(--sans);
+  --tracking-display:-.02em; --tracking-tight:-.01em; --tracking-caps:.04em;
   --tracking-number:0; --tracking-label:0;
   --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px;
   --space-5:20px; --space-6:24px; --space-8:32px; --space-10:40px;
   --space-12:48px; --space-16:64px; --space-20:80px;
   --r-sm:6px; --r-control:8px; --r-inset:8px; --r:16px; --r-hero:16px; --r-sheet:20px;
+  --r-md:12px; --r-pill:999px;
   --control-height:48px; --control-pad:12px 16px;
+  --press-scale:.98; --press-scale-row:.995; --press-tone:var(--accent-pressed);
+  --disabled-opacity:.48; --tap-min:44px;
   --panel-pad:24px; --panel-pad-compact:24px;
   --page-gap:24px; --section-gap:16px; --layout-gutter:32px;
   --row-pad:24px; --empty-pad:40px 24px; --hero-min-height:216px;
+  --empty-icon:48px; --empty-max:44ch;
+  --skeleton:var(--raised); --skeleton-hi:var(--control-hover);
+  --skeleton-radius:var(--r-sm); --skeleton-period:1400ms;
+  --icon-16:16px; --icon-20:20px; --icon-24:24px;
+  --icon-stroke:1.75; --icon-stroke-dense:1.5; --icon-plane:.4;
   --illustration-size:192px; --sidebar-width:248px; --content-width:1440px;
   --motion-press:80ms; --motion-hover:120ms; --motion-release:160ms;
   --motion-selection:160ms; --motion-dialog:220ms; --motion-content:240ms;
   --motion-exit:120ms; --motion-completion:240ms; --motion-highlight:240ms;
+  --motion-sheet:320ms; --motion-confirm:var(--motion-completion); --stagger:0ms;
   --fast:var(--motion-hover); --settle:var(--motion-dialog); --arrive:var(--motion-content);
   --ease:cubic-bezier(.2,.8,.2,1); --entrance:var(--ease); --exit:var(--ease); --spring:var(--ease);
+  --ease-exit:cubic-bezier(.4,0,1,1);
   --transition-surface:background-color var(--motion-hover) var(--ease),
     border-color var(--motion-hover) var(--ease),color var(--motion-hover) var(--ease);
   --transition-control:var(--transition-surface),transform var(--motion-press) var(--ease);
@@ -92,6 +118,8 @@
   --text:#202020; --muted:#565654; --quiet:#626260;
   --accent-text:#454543; --accent-border:#454543;
   --accent-soft:rgba(66,66,64,.07); --accent-edge:rgba(66,66,64,.24);
+  --ember:#a8501a; --ember-soft:rgba(168,80,26,.08); --ember-line:rgba(168,80,26,.36);
+  --on-ember:#ffffff;
   --focus:#454543;
   --primary:#202020; --primary-hover:#383838; --on-primary:#ffffff;
   --ok:#176549; --ok-soft:rgba(23,101,73,.08);
@@ -100,6 +128,7 @@
   --warning:#795012; --warning-soft:rgba(121,80,18,.08);
   --control-hi:#ffffff; --control-lo:#ffffff; --control-hover:#e7e8e1;
   --metal:#565654; --metal-light:#202020; --metal-mid:#777773; --metal-dark:#d4d7cf;
+  --silver-hi:var(--metal-light); --silver-mid:var(--metal); --silver-lo:var(--metal-mid);
   --brand-face-hi:#eeede8; --brand-face-lo:#eeede8;
   --chrome-hi:rgba(34,37,35,.03); --chrome-lo:rgba(34,37,35,0);
   --shielded:#176549; --unshielded:#505652; --shielding-unknown:#777773;
@@ -132,6 +161,8 @@
   --text:#202020; --muted:#565654; --quiet:#626260;
   --accent-text:#454543; --accent-border:#454543;
   --accent-soft:rgba(66,66,64,.07); --accent-edge:rgba(66,66,64,.24);
+  --ember:#a8501a; --ember-soft:rgba(168,80,26,.08); --ember-line:rgba(168,80,26,.36);
+  --on-ember:#ffffff;
   --focus:#454543;
   --primary:#202020; --primary-hover:#383838; --on-primary:#ffffff;
   --ok:#176549; --ok-soft:rgba(23,101,73,.08);
@@ -140,6 +171,7 @@
   --warning:#795012; --warning-soft:rgba(121,80,18,.08);
   --control-hi:#ffffff; --control-lo:#ffffff; --control-hover:#e7e8e1;
   --metal:#565654; --metal-light:#202020; --metal-mid:#777773; --metal-dark:#d4d7cf;
+  --silver-hi:var(--metal-light); --silver-mid:var(--metal); --silver-lo:var(--metal-mid);
   --brand-face-hi:#eeede8; --brand-face-lo:#eeede8;
   --chrome-hi:rgba(34,37,35,.03); --chrome-lo:rgba(34,37,35,0);
   --shielded:#176549; --unshielded:#505652; --shielding-unknown:#777773;
@@ -160,6 +192,37 @@
   --shadow-control:0 1px 2px rgba(32,43,37,.04);
   --shadow:0 24px 80px -24px rgba(19,22,20,.2);
   --shadow-floating:0 12px 32px -12px rgba(19,22,20,.18);
+  }
+}
+.fig,.money,.amount,.balance,.portfolio-value {
+  font-variant-numeric:tabular-nums lining-nums;
+  font-feature-settings:"tnum" 1,"lnum" 1;
+  letter-spacing:var(--tracking-number);
+  white-space:nowrap;
+}
+.ds-skeleton {
+  background:var(--skeleton);
+  border-radius:var(--skeleton-radius);
+}
+.ds-empty {
+  display:grid;
+  justify-items:center;
+  gap:var(--space-3);
+  padding:var(--empty-pad);
+  text-align:center;
+}
+.ds-empty-copy { max-inline-size:var(--empty-max); }
+.ds-empty-icon { inline-size:var(--empty-icon); block-size:var(--empty-icon); }
+@media(max-width:480px) {
+  :root { --font-micro:var(--font-meta); }
+}
+@media(pointer:coarse) {
+  .input.input { font:var(--font-input); }
+  .input.input.mono { font-family:var(--mono); }
+}
+@media(forced-colors:active) {
+  :root:root {
+    --ember:Highlight; --ember-soft:Canvas; --ember-line:Highlight; --on-ember:HighlightText;
   }
 }
 @keyframes material-in { from {opacity:.8;translate:0 4px} to {opacity:1;translate:0 0} }
