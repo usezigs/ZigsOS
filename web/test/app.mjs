@@ -1661,6 +1661,80 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     assert.equal(t.busy.has("k-req"), false);
     t.state.groups = [team, savings, treasury];
 
+    // FN-03: delayed submitRequest closes only its exact originating form instance.
+    let finishSend;
+    const delayedOpts = (kind, key) => ({
+      kind, key, seats: [3], request: t.chatRequest(),
+      send: () => new Promise((resolve) => { finishSend = resolve; }),
+    });
+    t.openRequestForm("dm-a");
+    const formA = { ...fields(gid, "1", ""), dataset: { requestInstance: String(t.ui.requestInstance) } };
+    const pSwitch = t.submitRequest(formA, delayedOpts("dm-a", "k-req-a"));
+    t.openRequestForm("dm-b");
+    finishSend();
+    await pSwitch;
+    assert.equal(t.ui.request, "dm-b", "delayed send does not close another conversation's form");
+    t.openRequestForm("dm-a");
+    const firstInst = t.ui.requestInstance;
+    const formReopen = { ...fields(gid, "1", ""), dataset: { requestInstance: String(firstInst) } };
+    const pReopen = t.submitRequest(formReopen, delayedOpts("dm-a", "k-req-reopen"));
+    t.closeRequestForm();
+    t.openRequestForm("dm-a");
+    const secondInst = t.ui.requestInstance;
+    assert.notEqual(secondInst, firstInst);
+    finishSend();
+    await pReopen;
+    assert.equal(t.ui.request, "dm-a", "delayed send does not close a reopened form in same chat");
+    assert.equal(t.ui.requestInstance, secondInst);
+    const formSame = { ...fields(gid, "1", ""), dataset: { requestInstance: String(secondInst) } };
+    const pSame = t.submitRequest(formSame, delayedOpts("dm-a", "k-req-same"));
+    finishSend();
+    await pSame;
+    assert.equal(t.ui.request, null, "matching open form instance closes on completion");
+
+    // FN-05: disappearing selected wallet disables submit with explanation, never substitutes.
+    t.openRequestForm("dm-sel");
+    const selOpts = () => ({ kind: "dm-sel", key: "k-req-sel", seats: [3], request: t.chatRequest() });
+    let rf = t.requestForm(selOpts());
+    let sel = all(rf, (x) => x.tag === "select" && x.attrs.name === "to")[0];
+    let sub = named(rf, "button", "Send request");
+    sel.value = W2;
+    sel.on.change();
+    assert.equal(sub.disabled, false, "valid selection enables submit");
+    t.state.groups = [team, treasury];
+    rf = t.requestForm(selOpts());
+    sel = all(rf, (x) => x.tag === "select" && x.attrs.name === "to")[0];
+    sub = named(rf, "button", "Send request");
+    assert.equal(sel.value, "", "removed wallet is not silently replaced");
+    assert.equal(sub.attrs.disabled, "", "submit is disabled when previous selection disappears");
+    assert.match(textOf(rf), /selected wallet is no longer available/i);
+    sel.value = gid;
+    sel.on.change();
+    assert.equal(sub.disabled, false, "explicitly picking an eligible wallet re-enables submit");
+    t.state.groups = [team, savings];
+    t.openRequestForm("dm-sel");
+    rf = t.requestForm(selOpts());
+    sel = all(rf, (x) => x.tag === "select" && x.attrs.name === "to")[0];
+    sel.value = W2;
+    sel.on.change();
+    t.state.groups = [team];
+    rf = t.requestForm(selOpts());
+    sel = all(rf, (x) => x.tag === "select" && x.attrs.name === "to")[0];
+    sub = named(rf, "button", "Send request");
+    assert.ok(sel, "shrinking from 2 wallets to 1 keeps an explicit select instead of substituting");
+    assert.equal(sub.attrs.disabled, "", "submit stays disabled until the remaining wallet is picked");
+    assert.match(textOf(rf), /selected wallet is no longer available/i);
+    t.state.groups = [team, treasury];
+    t.openRequestForm("dm-sel");
+    rf = t.requestForm(selOpts());
+    sel = all(rf, (x) => x.tag === "select" && x.attrs.name === "to")[0];
+    sub = named(rf, "button", "Send request");
+    sel.value = "";
+    sel.on.input();
+    assert.equal(sub.disabled, true, "invalid restored value disables submit");
+    t.closeRequestForm();
+    t.state.groups = [team, savings, treasury];
+
     // Enter in a field of the request form sends and closes the form. The focused field must not
     // keep the form on the page.
     const page = { contains: () => true, querySelectorAll: () => [] };
