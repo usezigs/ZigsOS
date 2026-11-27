@@ -69,6 +69,7 @@ import { SharedControlVisual } from "./approval-visualization.js";
 import { walletMark } from "./app-wallet-art.js";
 import { requestWalletOpening } from "./app-wallet-opening.js";
 import { walletSwitcher } from "./app-wallet-switcher.js";
+import { orderWallets } from "./wallet-order.js";
 import { walletHeadingMarble } from "./app-wallet-marble.js";
 import { portfolioOverview } from "./app-portfolio.js";
 import { formatUsdcUnits } from "./shielded-assets.js";
@@ -300,7 +301,7 @@ function groupHead(g, ready, why, persistent = false) {
   const rosterKnown = !compact && deviceRosterKnown();
   const seated = rosterKnown ? seatIds().filter((i) => state.seats[i]).length : null;
   const rosterStatus = state.seatReadIssue?.status;
-  const destinations = state.groups.filter((wallet) => !wallet.unreadable);
+  const destinations = orderWallets(state.groups.filter((wallet) => !wallet.unreadable));
   if (!destinations.some((wallet) => wallet.id === g.id)) destinations.unshift(g);
   const select = (gid, event) => {
     if (lockedVault || (state.gid && g.id !== state.gid)
