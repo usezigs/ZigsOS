@@ -209,7 +209,7 @@ function tabBarItem([id, label, glyph, legacy], current, pending) {
   return el("button", { class: "tab-item", type: "button", id: "tabbar-" + id, "data-key": "tabbar-" + id,
     "data-tab-bar-nav": id, "aria-current": id === current && !ui.menu ? "page" : null,
     "aria-label": count ? "Approvals, " + pending + " waiting for you" : null,
-    onclick: () => openTab(id, undefined) },
+    onclick: () => openTab(id, id) },
   zi(glyph, legacy), el("span", { class: "tab-label" }, label),
   count ? el("span", { class: "tab-badge", "aria-hidden": "true" }, String(pending)) : null);
 }
