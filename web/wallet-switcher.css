@@ -57,3 +57,9 @@
   .wallet-picker-row[aria-checked=true] { border-color:Highlight; }
   .wallet-picker-selected { color:CanvasText; }
 }
+/* A wallet row being dragged to a new place in the list. Mouse and pen only; touch scrolls. */
+.wallet-picker-hint { margin:4px 10px 2px; color:var(--muted); font:var(--font-caption); }
+@media(hover:none) { .wallet-picker-hint { display:none; } }
+.wallet-picker-row[data-dragging] { position:relative; z-index:1; cursor:grabbing;
+  background:var(--raised); border-color:var(--line-2); box-shadow:var(--shadow-floating);
+  transition:none; }

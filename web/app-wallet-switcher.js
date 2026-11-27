@@ -4,6 +4,7 @@ import { el, netBadge, ruleText } from "./app-dom.js";
 import { positionOverviewPopover } from "./overview-popover.js";
 import { walletMark } from "./app-wallet-art.js";
 import { effectiveWalletPlan, plansFeatureEnabled } from "./app-plan-state.js";
+import { installWalletReorder, moveWalletRow } from "./wallet-reorder.js";
 
 const options = (picker) => [...picker.querySelectorAll('[role="menuitemradio"]')];
 
@@ -58,7 +59,7 @@ export function walletSwitcher(wallets, current, pick, { compact = false } = {})
       ? wallet.t + " of " + wallet.n + " approvals" : "Approval rule unavailable";
     return el("button", { class: "wallet-picker-row", type: "button", role: "menuitemradio",
       "aria-checked": String(selected), tabindex: "-1", autofocus: selected, "data-name": wallet.name,
-      "data-key": "wallet-option-" + wallet.id, onclick: (event) => {
+      "data-key": "wallet-option-" + wallet.id, "data-wallet-id": wallet.id, onclick: (event) => {
         close();
         if (!selected) pick(wallet.id, event);
       } }, walletMark(wallet, 32), el("span", { class: "wallet-picker-copy" },
@@ -70,7 +71,9 @@ export function walletSwitcher(wallets, current, pick, { compact = false } = {})
       el("span", { "aria-hidden": "true" }, "✓ "), "Current") : null);
   }));
   const panel = el("div", { id: panelID, class: "wallet-picker-panel utility-popover" },
-    el("div", { class: "wallet-picker-label" }, el("strong", {}, "Your wallets"), dismiss), menu);
+    el("div", { class: "wallet-picker-label" }, el("strong", {}, "Your wallets"), dismiss), menu,
+    el("p", { class: "wallet-picker-hint" }, "Drag to reorder, or hold Alt and press ↑ or ↓."));
+  installWalletReorder(menu);
   positionOverviewPopover(trigger, panel, { align: "start", maxHeight: 420, gap: 8, close: false });
   panel.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
@@ -83,7 +86,7 @@ export function walletSwitcher(wallets, current, pick, { compact = false } = {})
       close();
       return;
     }
-    navigate(event, panel, trigger, typing);
+    if (!moveWalletRow(event, menu)) navigate(event, panel, trigger, typing);
   });
   trigger.addEventListener("keydown", (event) => {
     if (event.key === "ArrowDown" || event.key === "ArrowUp")
