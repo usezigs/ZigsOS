@@ -111,6 +111,14 @@ try {
     return before === false && after === true;
   }, now + 20 * DAY), "On-chain messages follow a Pro wallet held in this browser");
 
+  await setPlan(null, "settings");
+  const tor = page.getByRole("link", { name: "Open Tor wallet", exact: true });
+  check(await page.locator('[data-pro-notice="connection.tor"]').first().isVisible()
+    && await tor.count() === 0, "Individual sees the Pro notice in place of the Tor wallet link");
+  await page.screenshot({ path: resolve(output, "settings-tor-individual.png") });
+  await setPlan({ kind: "individual", pro: { status: "active", periodEnd: now + 20 * DAY } }, "settings");
+  check(await tor.first().isVisible() && await page.locator('[data-pro-notice="connection.tor"]').count() === 0,
+    "Pro wallets are offered the Tor wallet link");
   await setPlan(null, "send");
   const many = page.locator('[data-key="send-batch-yes"]');
   if (await many.count()) {

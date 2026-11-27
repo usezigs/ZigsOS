@@ -45,7 +45,7 @@ function addProChoice() {
       onchange: (ev) => { ui.addPro = ev.target.checked; render(); } }),
     icon("plus"),
     el("span", { class: "wallet-plan-choice-copy" }, el("strong", {}, "Add Pro"),
-      el("span", { class: "small muted" }, "On-chain messages and batch payments"),
+      el("span", { class: "small muted" }, "On-chain messages, batch payments and Tor connection"),
       el("span", { class: "wallet-plan-choice-price" },
         PRO_PRICE_DISPLAY + " per wallet / " + PRO_INTERVAL),
       el("span", { class: "small muted", id: "wallet-plan-add-pro-note" }, ready

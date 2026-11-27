@@ -17,6 +17,8 @@ export const PRO_FEATURES = Object.freeze([
     "Send text in shielded Zcash memos from a separate messaging account.", "available"),
   feature("batch.create", "Batch payments",
     "Pay up to eight shielded Zcash recipients in one approved payment.", "available"),
+  feature("connection.tor", "Tor connection",
+    "Open a separate wallet session through Tor on this device.", "available"),
   feature("activity.filters", "Advanced activity filters",
     "Filter history by asset, direction, counterparty and date.", "planned"),
   feature("activity.exports", "Advanced exports",
@@ -44,10 +46,12 @@ export const PRO_LAPSE = Object.freeze({
     "Your messaging account, its funds and its message history.",
     "Receiving on-chain messages and moving funds out of the messaging account.",
     "Batch payments already waiting for approval can still be approved and sent.",
+    "A Tor wallet session that is already set up, and the wallet in it.",
   ]),
   paused: Object.freeze([
     "Sending new on-chain messages.",
     "Preparing new batch payments.",
+    "Opening the Tor wallet from Settings.",
   ]),
 });
 const gated = new Set(PRO_FEATURES.filter((item) => item.status === "available").map((item) => item.key));
