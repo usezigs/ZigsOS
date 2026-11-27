@@ -48,7 +48,7 @@
   scroll-padding-block-end:60px;
   background:var(--utility-solid);
   border:1px solid var(--floating-rim);
-  border-radius:16px;
+  border-radius:var(--r-hero);
   box-shadow:var(--shadow-floating);
   color:var(--text);
   --utility-travel:-4px;

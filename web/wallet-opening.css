@@ -111,7 +111,7 @@
 .wallet-home-opening-preview-header {
   padding: 15px 24px 22px;
   border: 1px solid var(--scene-outline);
-  border-radius: 16px;
+  border-radius: var(--r-hero);
   font-size: clamp(17px, 2.3vw, 30px);
 }
 

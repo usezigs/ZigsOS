@@ -17,7 +17,7 @@
   transition:var(--transition-surface); }
 .wallet-picker-trigger:focus-visible { outline-offset:3px; }
 .wallet-picker-panel { position:fixed; inset:auto; overflow:auto; overscroll-behavior:contain;
-  padding:8px; margin:0; border:1px solid var(--floating-rim); border-radius:16px;
+  padding:8px; margin:0; border:1px solid var(--floating-rim); border-radius:var(--r-hero);
   background:var(--glass-fallback); color:var(--text); box-shadow:var(--shadow-floating); }
 .wallet-picker-menu { display:grid; gap:2px; }
 .wallet-picker-label { display:flex; align-items:center; justify-content:space-between;
@@ -67,7 +67,7 @@
 /* Command menu (Ctrl/Cmd+K): a plain list of the sections and wallets already on the page. */
 .command-menu { position:fixed; inset:12vh auto auto 50%; translate:-50% 0; margin:0; padding:0;
   width:min(520px,calc(100vw - 24px)); max-height:min(460px,76vh); overflow:hidden;
-  border:1px solid var(--floating-rim); border-radius:16px; background:var(--glass-fallback);
+  border:1px solid var(--floating-rim); border-radius:var(--r-hero); background:var(--glass-fallback);
   box-shadow:var(--shadow-floating); color:var(--text); }
 .command-menu[open] { display:flex; flex-direction:column; opacity:1; translate:-50% 0;
   transition:opacity var(--motion-dialog) var(--entrance),translate var(--motion-dialog) var(--entrance); }

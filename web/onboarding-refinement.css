@@ -161,7 +161,7 @@
   border:1px solid var(--line); border-radius:var(--r); }
 .setup-status-wallet { display:flex; gap:12px; align-items:center; min-width:0; }
 .setup-status-wallet>.symbol { width:40px; height:40px; flex:none; padding:8px;
-  border:1px solid var(--line); border-radius:12px; color:var(--metal); }
+  border:1px solid var(--line); border-radius:var(--r-md); color:var(--metal); }
 .setup-status-wallet>div { display:grid; gap:4px; min-width:0; }
 .setup-status-wallet h3 { overflow-wrap:anywhere; font-size:20px; }
 .setup-device-list { padding:0; margin:0; list-style:none; display:grid; gap:0; }
@@ -184,7 +184,7 @@
 .setup-invitation-guidance summary { min-height:48px; align-content:center; cursor:pointer;
   color:var(--muted); font-size:13px; }
 .setup-invitation-guidance[open] { display:grid; gap:8px; }
-.setup-status-column>.testing { padding:8px 12px; border:1px solid var(--line); border-radius:12px; }
+.setup-status-column>.testing { padding:8px 12px; border:1px solid var(--line); border-radius:var(--r-md); }
 .testing summary,.setup-recovery-details summary { min-height:48px; align-content:center; cursor:pointer; }
 .setup-qr-dialog { width:min(440px,calc(100vw - 32px)); gap:16px; padding:24px; }
 .setup-qr-dialog h2 { font-size:20px; }

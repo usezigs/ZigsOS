@@ -59,7 +59,7 @@
 
 .overview-page .asset-section { display:grid; gap:14px; container-type:inline-size; }
 .overview-page .section-heading h2,.premium-overview-grid .shared-control h2 { font:500 18px/26px var(--sans); letter-spacing:-.025em; }
-.asset-rows.assets-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:0; border:1px solid var(--line); background:var(--panel); border-radius:20px; align-items:start; box-shadow:inset 0 1px var(--edge-quiet); }
+.asset-rows.assets-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:0; border:1px solid var(--line); background:var(--panel); border-radius:var(--r-sheet); align-items:start; box-shadow:inset 0 1px var(--edge-quiet); }
 .asset-rows>.asset-row,.asset-rows>.asset-row+.asset-row { position:relative; display:block; padding:var(--row-pad); border:0; border-radius:0; background:transparent; box-shadow:none; }
 .asset-rows>.asset-row+.asset-row { border-top:1px solid var(--line); }
 .asset-rows>.asset-row:last-child { border-radius:0 0 20px 20px; }
@@ -90,7 +90,7 @@
 .asset-rows .asset-row .shielding-actions>.btn:disabled { background:transparent; border-color:var(--line); color:var(--muted); opacity:1; cursor:not-allowed; }
 .asset-rows .asset-row .shielding-actions .symbol { width:15px; height:15px; }
 .asset-rows .asset-row>.asset-note { border:0; margin:0; padding:0; }
-.asset-rows .asset-row>.asset-note>summary { position:absolute; top:22px; right:6px; width:48px; height:48px; min-height:48px; justify-content:center; padding:0; margin:0; border-radius:12px; }
+.asset-rows .asset-row>.asset-note>summary { position:absolute; top:22px; right:6px; width:48px; height:48px; min-height:48px; justify-content:center; padding:0; margin:0; border-radius:var(--r-md); }
 .asset-rows .asset-row .asset-details-label { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 .asset-rows .asset-row>.asset-note[open] { display:block; }
 .asset-rows .asset-row .asset-note-body { padding-top:18px; margin-top:18px; border-top:1px solid var(--line); }
@@ -115,7 +115,7 @@
 .overview-page .transaction-views>.btn[aria-pressed=true] { background:var(--raised); color:var(--text); box-shadow:inset 0 1px var(--edge),0 1px 4px #0001; }
 .transaction-empty { display:flex; align-items:flex-start; gap:14px; min-height:0; padding:var(--panel-pad); box-shadow:none; background:var(--panel); border-radius:18px; }
 .transaction-empty::before { display:none; }
-.transaction-empty-mark { display:grid; place-items:center; width:36px; height:36px; flex:none; border:1px solid var(--line-2); border-radius:12px; color:var(--metal); background:linear-gradient(135deg,var(--edge),transparent),var(--sunk); }
+.transaction-empty-mark { display:grid; place-items:center; width:36px; height:36px; flex:none; border:1px solid var(--line-2); border-radius:var(--r-md); color:var(--metal); background:linear-gradient(135deg,var(--edge),transparent),var(--sunk); }
 .transaction-empty-mark>.symbol { width:19px; height:19px; }
 .transaction-empty-label { padding:0; background:transparent; color:var(--text); font:500 14px/22px var(--sans); text-align:left; }
 .transaction-empty-detail { margin-top:5px; font:400 13px/20px var(--sans); color:var(--muted); max-width:32ch; }

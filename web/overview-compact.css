@@ -31,7 +31,7 @@
 .overview-page:has(.overview-portfolio) .asset-row .asset-row-status,
 .overview-page:has(.overview-portfolio) .asset-row .asset-incoming { font-size:10px; line-height:14px; }
 .overview-page:has(.overview-portfolio) .asset-row .asset-note>summary { position:absolute;
-  top:4px; right:0; justify-content:center; padding:0; margin:0; border-radius:12px;
+  top:4px; right:0; justify-content:center; padding:0; margin:0; border-radius:var(--r-md);
   min-height:44px; width:44px; height:44px; }
 .overview-page .asset-rows .asset-row .asset-note-body.overview-detail-popover {
   padding:18px; margin:0; border:1px solid var(--line); }

@@ -53,7 +53,7 @@
 .activity-history-help { border:0; background:transparent; color:var(--muted); font-size:13px; }
 .activity-history-help>summary { width:fit-content; min-height:48px; padding:10px 4px; }
 .activity-history-help .security-explainer { margin:8px 4px; }
-.activity-limitation { border:0; border-radius:12px; background:var(--sunk); min-width:0; }
+.activity-limitation { border:0; border-radius:var(--r-md); background:var(--sunk); min-width:0; }
 .activity-limitation>summary {
   display:flex; align-items:center; gap:10px; min-height:48px; padding:12px 16px;
   color:var(--muted); font-size:13px; line-height:1.5; list-style:none;

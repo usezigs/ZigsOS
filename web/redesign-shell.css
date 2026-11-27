@@ -38,7 +38,7 @@
   .tab-item[aria-current="page"] { color:var(--text); }
   .tab-item:focus-visible { outline:2px solid var(--focus); outline-offset:-4px; border-radius:10px; }
   .tab-badge { position:absolute; top:6px; left:calc(50% + 6px); min-width:16px; height:16px;
-    padding:0 4px; border-radius:8px; background:var(--ember); color:var(--on-ember);
+    padding:0 4px; border-radius:var(--r-control); background:var(--ember); color:var(--on-ember);
     font:var(--font-micro); line-height:16px; text-align:center; }
   .tab-marker { top:0; height:2px; background:var(--ember); border-radius:0 0 2px 2px; }
   :root[data-tab-bar] .btn.wallet-menu { display:none; }

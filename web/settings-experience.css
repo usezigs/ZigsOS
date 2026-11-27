@@ -10,7 +10,7 @@
 .preferences-group>:is(h2,h3) { margin:0; padding-inline:4px; color:var(--muted);
   font:var(--font-label); }
 .connected-sites>.connected-sites-back { justify-self:start; min-height:48px; }
-.preferences-surface { border:1px solid var(--line); border-radius:16px; background:var(--panel);
+.preferences-surface { border:1px solid var(--line); border-radius:var(--r-hero); background:var(--panel);
   box-shadow:inset 0 1px 0 var(--edge-quiet); overflow:clip; min-width:0; }
 .preferences-surface>*+* { border-top:1px solid var(--line); }
 .preferences-surface>[hidden] { display:none; }

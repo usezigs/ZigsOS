@@ -6,7 +6,7 @@
   min-width: 0;
   padding: 32px;
   border: 1px solid var(--sol-receive-line);
-  border-radius: 20px;
+  border-radius: var(--r-sheet);
   background: var(--panel);
 }
 .sol-receive-heading {
@@ -26,7 +26,7 @@
   max-width: 100%;
   margin-inline: auto;
   padding: 8px;
-  border-radius: 12px;
+  border-radius: var(--r-md);
   background: #fff;
 }
 .sol-receive-code .qr { width: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; }
@@ -90,7 +90,7 @@
   outline: 2px solid var(--focus); outline-offset: 4px;
 }
 @media (max-width: 600px) {
-  .sol-receive-card { gap: 20px; padding: 20px; border-radius: 16px; }
+  .sol-receive-card { gap: 20px; padding: 20px; border-radius: var(--r-hero); }
   .sol-receive-body { gap: 24px; }
   .sol-receive-destination { gap: 16px; }
   .sol-receive-address .row-actions { gap: 16px; align-items: start; }
