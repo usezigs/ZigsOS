@@ -339,3 +339,20 @@
 @media (forced-colors: active) {
   .zigs-tooltip { background: Canvas; border-color: CanvasText; color: CanvasText; }
 }
+
+/* Swipe actions: touch only. The row keeps its visible buttons; the swipe uncovers a shortcut. */
+@media (pointer: coarse) {
+  .recipient-card[data-recipient] { position: relative; }
+  /* Descendants too: a scroll container inside the row would otherwise claim the sideways pan. */
+  .recipient-card[data-recipient], .recipient-card[data-recipient] * { touch-action: pan-y; }
+  :has(> .recipient-card[data-swipe]) { overflow-x: clip; }
+}
+.swipe-action {
+  position: absolute; inset-block: 0; inset-inline-start: 100%; inline-size: 96px;
+  display: grid; place-items: center; cursor: pointer;
+  background: var(--bad-soft); color: var(--bad);
+  font: var(--font-control); -webkit-user-select: none; user-select: none;
+}
+@media (forced-colors: active) {
+  .swipe-action { background: Canvas; color: LinkText; border: 1px solid CanvasText; }
+}

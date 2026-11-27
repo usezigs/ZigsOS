@@ -8,6 +8,7 @@ import { installRowMenu } from "./row-menu.js";
 import { installScreen } from "./screen.js";
 import { installSection } from "./section.js";
 import { installSheet } from "./sheet.js";
+import { installSwipe } from "./swipe.js";
 import { installTooltip } from "./tooltip.js";
 
 export function installMotion(root, animate = animateMini) {
@@ -21,8 +22,9 @@ export function installMotion(root, animate = animateMini) {
   const rowMenu = installRowMenu(root);
   const list = installList(root);
   const section = installSection(root);
+  const swipe = installSwipe(root);
   const owners = [press, screen, sheet, confirmation, indicator, popover, tooltip, rowMenu, list,
-    section];
+    section, swipe];
   const doc = root.ownerDocument ?? root;
   let destroyed = false;
   const observer = new doc.defaultView.MutationObserver(sync);
