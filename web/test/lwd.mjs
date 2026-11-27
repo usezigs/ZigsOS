@@ -118,15 +118,20 @@ const frame = (msg, flag = 0) => {
 
 // ── The seven methods that the engine calls go upstream with their body ──
 {
-  // A body of 300 bytes that is no BlockRange: only GetBlockRange, GetMempoolTx and
-  // GetAddressUtxos get a check.
   const raw = frame(sub(1, Array(295).fill(7)));
   const methods = ["GetLatestBlock", "GetTreeState", "GetBlockRange", "GetTransaction",
     "SendTransaction", "GetMempoolTx", "GetAddressUtxos"];
-  const engine = { GetBlockRange: ENGINE_RANGE, GetMempoolTx: ENGINE_MEMPOOL,
-    GetAddressUtxos: ENGINE_UTXOS };
+  const engine = {
+    GetLatestBlock: frame([]),
+    GetTreeState: frame(blockId(3_000_000)),
+    GetBlockRange: ENGINE_RANGE,
+    GetTransaction: frame(sub(3, Array(32).fill(7))),
+    SendTransaction: raw,
+    GetMempoolTx: ENGINE_MEMPOOL,
+    GetAddressUtxos: ENGINE_UTXOS,
+  };
   for (const method of methods) {
-    const body = engine[method] ?? raw;
+    const body = engine[method];
     calls.length = 0;
     const res = await ask("/lwd" + SERVICE + method, { body });
     assert.equal(res.status, 200, method);
@@ -135,7 +140,7 @@ const frame = (msg, flag = 0) => {
     assert.deepEqual(sent, new Uint8Array(body), method + ": the body goes unchanged");
   }
   calls.length = 0;
-  step("the seven methods that the engine calls go upstream; three of them are bounded");
+  step("the seven methods that the engine calls go upstream; all seven are bounded");
 }
 
 // ── A GetMempoolTx call has a small body: the exclude list is empty, one pool type ──
@@ -368,7 +373,7 @@ step("a missing or empty LWD_KEY gives 503 and nothing goes upstream");
     "grpc-timeout": "8S",
     "x-zigs-lwd-key": KEY,
   });
-  assert.ok(init.body instanceof ReadableStream, "the request body streams");
+  assert.ok(init.body instanceof Uint8Array, "the bounded request body is buffered");
   assert.equal(await text(init.body), "request body");
   assert.equal(res.status, 200);
   assert.equal(await res.text(), "answer");
@@ -486,6 +491,30 @@ step("a missing or empty LWD_KEY gives 503 and nothing goes upstream");
   assert.deepEqual(tags, cases.map(([, key]) => key), "the socket count of a Store");
   calls.length = 0;
   step("one key at three places: an IPv4 address, the /64 of IPv6, the IPv4 of a mapped address");
+}
+
+// Every forwarded lightwalletd method enforces a method-specific request body limit (SEC-11).
+{
+  upstream = () => new Response("ok");
+  const limits = [
+    ["GetLatestBlock", 64],
+    ["GetTreeState", 128],
+    ["GetTransaction", 128],
+    ["SendTransaction", 2_097_216],
+  ];
+  for (const [method, max] of limits) {
+    calls.length = 0;
+    const okRes = await ask("/lwd" + SERVICE + method, { body: new Uint8Array(Math.min(max, 32)) });
+    assert.equal(okRes.status, 200, `${method} accepts body within limit`);
+    assert.equal(calls.length, 1, `${method} forwards body within limit`);
+
+    calls.length = 0;
+    const tooBig = await ask("/lwd" + SERVICE + method, { body: new Uint8Array(max + 1) });
+    assert.equal(tooBig.status, 400, `${method} rejects body over ${max} bytes`);
+    assert.equal(calls.length, 0, `${method} does not forward oversized body upstream`);
+    await keyless(tooBig, `${method} oversized refusal`);
+  }
+  step("method-specific body size limits enforced for all forwarded lightwalletd methods");
 }
 
 console.log("lwd tests passed");
