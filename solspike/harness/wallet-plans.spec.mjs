@@ -121,7 +121,7 @@ try {
     await destination.click();
     await page.getByRole("heading", { name: label, exact: true }).waitFor();
     assert.match(await page.locator(".ws-live-notice").innerText(), /illustrative/i);
-    const availability = page.getByRole("button", { name: "Unavailable · Contact sales",
+    const availability = page.getByRole("button", { name: "Contact sales",
       exact: true });
     await availability.press("Enter");
     const access = page.getByRole("dialog", { name: "Enterprise access", exact: true });

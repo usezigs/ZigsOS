@@ -10,7 +10,8 @@ export const PRO_RENEWAL_NOTICE_MS = 7 * 24 * 60 * 60 * 1000;
 export const PLAN_TIERS = Object.freeze(["individual", "pro", "enterprise"]);
 
 const feature = (key, label, description, status) => Object.freeze({ key, label, description, status });
-// status "available" means the tool exists in this wallet today; "planned" means it does not.
+// status "available" means the tool exists in this wallet today; "planned" means it does not;
+// "sales" means it is arranged with the sales team and not from a wallet.
 export const PRO_FEATURES = Object.freeze([
   feature("messages.onchain", "On-chain messages",
     "Send text in shielded Zcash memos from a separate messaging account.", "available"),
@@ -26,9 +27,9 @@ export const PRO_FEATURES = Object.freeze([
     "A card funded from this wallet.", "planned"),
 ]);
 export const ENTERPRISE_FEATURES = Object.freeze([
-  ...BUSINESS_TOOLS.map(([key, label]) => feature("org." + key, label, "", "planned")),
+  ...BUSINESS_TOOLS.map(([key, label]) => feature("org." + key, label, "", "sales")),
   ...ENTERPRISE_TOOLS.map(([label, description]) => feature(
-    "org." + label.toLowerCase().replaceAll(" ", "-"), label, description + ".", "planned")),
+    "org." + label.toLowerCase().replaceAll(" ", "-"), label, description + ".", "sales")),
 ]);
 // Never part of any paid plan. Losing Pro cannot affect these.
 export const ESSENTIALS = Object.freeze([

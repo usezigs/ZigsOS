@@ -73,7 +73,7 @@ export function walletTypeChoices() {
         el("span", { class: "small muted" }, business ? "Up to 10 wallets · unlimited members" : "Personal or shared use"),
         el("span", { class: "wallet-plan-choice-price" }, price)));
   };
-  // Pro is added to a wallet after it exists; Enterprise cannot be created.
+  // Enterprise is arranged with sales; it cannot be created here.
   const later = (title, text, link) => el("section", { class: "wallet-plan-enterprise",
     "aria-label": title }, icon("lock"), el("div", {}, el("h3", {}, title),
     el("p", { class: "small muted" }, text), link || null));
@@ -81,9 +81,11 @@ export function walletTypeChoices() {
     el("fieldset", { class: "wallet-plan-choices" }, el("legend", { class: "sr-only" }, "Wallet type"),
       option("individual"), selected === "business" ? option("business") : null),
     selected === "individual" ? addProChoice() : null,
-    later("Enterprise", "Enterprise accounts are unavailable.",
-      el("a", { href: "/workspace.html#enterprise", target: "_blank", rel: "noopener noreferrer" },
-        "Explore Enterprise example (opens in a new tab)")),
+    later("Enterprise", "For organizations. Set up with our sales team.",
+      el("span", { class: "wallet-plan-links" },
+        el("a", { href: "mailto:contact@zigs.app?subject=Zigs%20Enterprise%20access" }, "Contact sales"),
+        el("a", { href: "/workspace.html#enterprise", target: "_blank", rel: "noopener noreferrer" },
+          "Explore Enterprise example (opens in a new tab)"))),
     el("details", { class: "plan-disclosure plan-offer-details" }, el("summary", {}, "Individual launch offer"),
       el("p", { class: "small muted" }, "The first 10,000 Individual wallets are free. After that, each wallet costs 0.1 SOL once."),
       freeWalletCounter()));

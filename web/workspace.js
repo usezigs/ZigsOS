@@ -131,7 +131,7 @@ function render() {
   if (!host.integrated) document.title = `Zigs · ${selectedPage.label} · Example workspace`;
   nav.replaceChildren(...workspaceGroups.map(([label, pages]) => node("details", { class: "ws-nav-group", "aria-label": label,
     open: pages.some(page => page.id === selectedPage.id) ? "open" : null },
-    node("summary", {}, label, label === "Enterprise" ? node("small", { class: "ws-nav-access" }, "Unavailable") : label === "Business" && access.individual() ? node("small", { class: "ws-nav-access" }, "Upgrade") : null),
+    node("summary", {}, label, label === "Enterprise" ? node("small", { class: "ws-nav-access" }, "Contact sales") : label === "Business" && access.individual() ? node("small", { class: "ws-nav-access" }, "Upgrade") : null),
     pages.map(page => node("a", { href: "#" + page.id, "aria-label": page.label, title: page.label,
       "aria-current": page.id === selectedPage.id ? "page" : null }, interfaceIcon(page.icon),
     node("span", { class: "ws-nav-label" }, page.label))))));

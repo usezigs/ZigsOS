@@ -44,8 +44,10 @@ try {
     "The reason Pro cannot be bought is stated");
   check(await plans.locator('[data-plan-tier="enterprise"] button').count() === 0,
     "Enterprise has no action that changes anything");
-  check(await plans.getByText("Enterprise is not available.", { exact: false }).isVisible(),
-    "Enterprise is labeled unavailable");
+  check(await plans.getByText("Enterprise is set up with our sales team", { exact: false })
+    .isVisible(), "Enterprise is offered through sales");
+  check((await plans.getByRole("link", { name: "Contact sales", exact: true }).getAttribute("href"))
+    .startsWith("mailto:contact@zigs.app"), "Enterprise links to the sales contact");
   check(await plans.getByText("These never depend on a paid plan.").isVisible(), "Essentials are stated as unpaid");
 
   for (const theme of ["dark", "light"]) for (const [width, height] of [[1440, 1000], [390, 844], [320, 568]]) {

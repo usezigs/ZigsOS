@@ -144,11 +144,14 @@ const individualCard = (tier) => planCard({ tier: "individual", title: "Individu
 
 const enterpriseCard = (tier) => planCard({ tier: "enterprise", title: "Enterprise",
   current: tier === "enterprise", promise: "Manage wallets, teams and payments across your organization.",
-  price: "Preview only",
+  price: "Through our sales team",
   body: [
-    el("p", { class: "callout", role: "note" }, "Enterprise is not available. You can look through "
-      + "an example workspace; nothing in it is connected to a wallet, a bank or a card issuer."),
+    el("p", { class: "callout", role: "note" }, "Enterprise is set up with our sales team "
+      + "and cannot be started from this wallet. The example workspace shows how it works; "
+      + "nothing in it is connected to a wallet, a bank or a card issuer."),
     featureList(ENTERPRISE_FEATURES),
+    el("a", { class: "btn primary", href: "mailto:contact@zigs.app?subject=Zigs%20Enterprise%20access",
+      "data-key": "enterprise-contact-sales" }, "Contact sales"),
     el("a", { class: "btn", href: "/workspace.html#enterprise", target: "_blank",
       rel: "noopener noreferrer" }, "View the Enterprise example (opens in a new tab)"),
   ] });

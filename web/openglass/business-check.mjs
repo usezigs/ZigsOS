@@ -35,7 +35,7 @@ try {
   check(!await access.isVisible(), 'Escape dismisses availability popover');
   await page.waitForFunction(() => document.activeElement?.textContent === 'Issue a card');
   check(await issue.evaluate(element => element === document.activeElement), 'Availability popover restores keyboard focus');
-  await page.setViewportSize({ width: 390, height: 844 }); await primary('Unavailable · Contact sales');
+  await page.setViewportSize({ width: 390, height: 844 }); await primary('Contact sales');
   check(await access.evaluate(element => { const rect = element.getBoundingClientRect(); return rect.left >= 0 && rect.right <= innerWidth; }), 'Contact sales popover fits a phone');
   await shot('enterprise-unavailable-phone');
   await access.getByRole('button', { name: 'Explore example flow', exact: true }).click();

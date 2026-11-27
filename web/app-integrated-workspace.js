@@ -37,7 +37,7 @@ function liveCatalogAccess({ node: h, button, render: draw }) {
   const popover = h("section", { class: "workspace-surface ws-access-popover", popover: "auto",
     role: "dialog", "aria-labelledby": title.id },
     h("div", { class: "ws-access-heading" }, title, button("Close", () => popover.hidePopover(), false, { class: "ws-access-close", "aria-label": "Close availability notice" })),
-    h("p", { class: "ws-access-copy" }, "Banking and card integrations are unavailable. Contact sales, or explore the illustrated workflow without creating accounts, cards or payments."),
+    h("p", { class: "ws-access-copy" }, "Enterprise is set up with our sales team; banking and card integrations are not connected here. Contact sales, or explore the illustrated workflow without creating accounts, cards or payments."),
     h("div", { class: "ws-actions" }, sales, button("Explore example flow", () => {
       const run = pending; pending = null; exploring = true; popover.hidePopover();
       if (run) { decorate(hostRoot); run(); } else draw();
@@ -74,7 +74,7 @@ function liveCatalogAccess({ node: h, button, render: draw }) {
     page(next) { if (tier !== next) exploring = false; tier = next; },
     upgradeControl: () => button("Upgrade to Business", upgrade, true,
       { "data-key": "integrated-upgrade", "data-access-internal": "true", "aria-haspopup": "dialog" }),
-    control: () => button("Unavailable · Contact sales", event => open("", null, event.currentTarget), false,
+    control: () => button("Contact sales", event => open("", null, event.currentTarget), false,
       { class: "ws-btn ws-access-status", "data-access-internal": "true", "aria-haspopup": "dialog" }),
     captureSubmit(event) {
       if (exploring) return;
@@ -95,7 +95,7 @@ export function integratedWorkspaceView(tab = ui.tab) {
       notice: page => el("div", { class: "ws-live-notice", role: "note" },
         el("strong", {}, ["enterprise", "virtual-accounts", "bank-payouts", "company-cards",
           "payee-portal", "api-and-webhooks", "dedicated-support"].includes(page.id)
-          ? "Enterprise · Unavailable" : "Business preview"),
+          ? "Enterprise · Contact sales" : "Business preview"),
         el("span", {}, "Illustrative records only. These are not your wallet balances, accounts or transactions.")),
     });
   } else surface.show(descriptor.id);
