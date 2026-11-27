@@ -23,7 +23,7 @@ export class PortfolioChartMotion {
   /** Uncovers the finished line once. Inspection and reduced motion show it whole; a new shape
    * replaces the exact path under the same cover. */
   draw() {
-    if (this.drawn || !this.target.line) return;
+    if (this.drawn || !this.target.vertices.some((p, i) => i > 0 && !p.breakBefore)) return;
     this.drawn = true;
     const { dom } = this;
     if (reducedMotion() || document.hidden || typeof dom.line.animate !== "function") return;
