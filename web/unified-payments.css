@@ -157,9 +157,9 @@
   #panel-overview .asset-title h3 { font-size:14px; line-height:20px; }
   #panel-overview .asset-title>div>.asset-network { display:none; }
   #panel-overview .asset-position { gap:4px; padding:0; }
-  #panel-overview .asset-helius-credit .swap-powered { font-size:11px; line-height:16px; }
+  #panel-overview .asset-helius-credit .swap-powered { font-size:12px; line-height:16px; }
   #panel-overview .asset-balance-block { gap:2px; }
-  #panel-overview .asset-balance-block>.label { font-size:11px; line-height:16px; }
+  #panel-overview .asset-balance-block>.label { font-size:12px; line-height:16px; }
   #panel-overview .asset-balance-block>.money.xl { font-size:24px; line-height:28px; }
   #panel-overview .asset-balance.unknown { font-size:16px; line-height:24px; }
   #panel-overview .asset-row-status { font-size:12px; line-height:16px; }

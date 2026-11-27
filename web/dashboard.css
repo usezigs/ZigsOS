@@ -350,7 +350,7 @@
   font:400 12px/16px var(--sans);
 }
 #panel-overview .asset-row .asset-position { gap:5px; }
-#panel-overview .asset-helius-credit .swap-helius-credit { gap:5px; font-size:11px; line-height:16px; }
+#panel-overview .asset-helius-credit .swap-helius-credit { gap:5px; font-size:12px; line-height:16px; }
 #panel-overview .asset-helius-credit .swap-helius-credit>img { width:14px; height:14px; }
 #panel-overview .asset-helius-credit .swap-helius-prefix { display:inline; }
 #panel-overview .asset-title h3 { font-weight:650; }
