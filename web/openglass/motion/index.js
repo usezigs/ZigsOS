@@ -4,6 +4,7 @@ import { installIndicator } from "./indicator.js";
 import { installList } from "./list.js";
 import { installPress } from "./press.js";
 import { installScreen } from "./screen.js";
+import { installSection } from "./section.js";
 import { installSheet } from "./sheet.js";
 
 export function installMotion(root, animate = animateMini) {
@@ -13,7 +14,8 @@ export function installMotion(root, animate = animateMini) {
   const confirmation = installConfirmation(root);
   const indicator = installIndicator(root, animate);
   const list = installList(root);
-  const owners = [press, screen, sheet, confirmation, indicator, list];
+  const section = installSection(root);
+  const owners = [press, screen, sheet, confirmation, indicator, list, section];
   const doc = root.ownerDocument ?? root;
   let destroyed = false;
   const observer = new doc.defaultView.MutationObserver(sync);

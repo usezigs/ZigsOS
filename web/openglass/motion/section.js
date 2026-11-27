@@ -1,0 +1,46 @@
+// Presentation only: when the wallet shows a different section, the section arrives as one
+// unit. Its text is final from the first frame. A section that shows the balance or a review,
+// or that already holds focus in one of its controls, does not move. Limits follow
+// "Expressive allowance" in MOTION_GUIDELINES.md.
+import { createInterfaceMotionScope } from "../../interface-motion.js";
+
+const SECTION = "#app .wallet-page > .panel[id]";
+const STATIC = ".overview-hero,.balance,.portfolio-value,.portfolio-chart-value,.sol-review,"
+  + ".review-warnings,.transaction-receipt,[data-motion-static]";
+const DURATION = 200, OFFSET = 6;
+
+export function installSection(root) {
+  const doc = root.ownerDocument ?? root, win = doc.defaultView;
+  const scope = createInterfaceMotionScope(root, {
+    onChange: () => { if (!scope.allowed()) settle(); },
+  });
+  let shown = null, effect = null;
+
+  function settle() {
+    effect?.cancel();
+    effect = null;
+  }
+
+  function still(section) {
+    const focused = doc.activeElement;
+    return section.closest("[hidden],[inert],[data-motion-static]") || section.querySelector(STATIC)
+      || (focused !== section && section.contains(focused));
+  }
+
+  function sync() {
+    const section = doc.querySelector(SECTION), before = shown;
+    shown = section?.id ?? null;
+    if (!section || before === null || before === shown) return;
+    settle();
+    if (!scope.allowed() || still(section)) return;
+    const easing = win.getComputedStyle(section).getPropertyValue("--ease").trim() || "ease-out";
+    const started = section.animate([
+      { opacity: 0, transform: `translateY(${OFFSET}px)` }, { opacity: 1, transform: "none" },
+    ], { duration: DURATION, easing });
+    effect = started;
+    const done = () => { if (effect === started) effect = null; };
+    started.finished.then(done, done);
+  }
+
+  return { sync, settle, destroy() { settle(); scope.destroy(); } };
+}
