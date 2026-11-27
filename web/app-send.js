@@ -415,7 +415,9 @@ function receiveCopyControls(asset, network, address, first) {
     current.open = true;
     field.focus();
     field.select();
-  }, icon, guarded ? button => button.isConnected && active() ? active : null : null);
+  // A refusal still labels the pressed control; the scoped fallback above rechecks the address.
+  }, icon, guarded ? button => button.isConnected && active() ? copied => !copied || active() : null
+    : null);
   const label = "Full " + ticker + " address";
   const manual = el("details", { class: "receive-manual-copy", "data-receive-copy": asset,
     "data-disclosure-key": key },
