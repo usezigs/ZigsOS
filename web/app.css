@@ -3097,7 +3097,17 @@ summary { min-height:var(--control-height); align-content:center; }
       .main #banner:not(.bad):not([hidden]) { translate:0 10px; }
     }
   }
+  /* The notice arrives with one small overshoot and then rests. Its exit keeps the plain curve. */
+  @media(update:fast) {
+    .main #banner:not(.bad):not([hidden]) {
+      transition:opacity var(--motion-content) var(--ease),
+        translate 420ms linear(0,.42 12%,.84 26%,1.06 42%,1.08 52%,1.02 70%,.995 85%,1),
+        display var(--motion-exit) allow-discrete;
+    }
+  }
 }
+/* A sideways pull on the notice is the page's, an up or down pull still scrolls. */
+.main #banner:not(.bad) { touch-action:pan-y; }
 
 .dialog,.drawer-body { overscroll-behavior:contain; }
 .dialog .card-head .icon-btn,.drawer-head .icon-btn { min-width:44px; min-height:44px; }

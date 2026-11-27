@@ -11,6 +11,7 @@ import { installScreen } from "./screen.js";
 import { installSection } from "./section.js";
 import { installSheet } from "./sheet.js";
 import { installSwipe } from "./swipe.js";
+import { installToast } from "./toast.js";
 import { installTooltip } from "./tooltip.js";
 
 export function installMotion(root, animate = animateMini) {
@@ -26,9 +27,10 @@ export function installMotion(root, animate = animateMini) {
   const section = installSection(root);
   const edgeLight = installEdgeLight(root);
   const swipe = installSwipe(root);
+  const toast = installToast(root);
   const message = installMessage(root);
   const owners = [press, screen, sheet, confirmation, indicator, popover, tooltip, rowMenu, list,
-    section, edgeLight, swipe, message];
+    section, edgeLight, swipe, message, toast];
   const doc = root.ownerDocument ?? root;
   let destroyed = false;
   const observer = new doc.defaultView.MutationObserver(sync);
