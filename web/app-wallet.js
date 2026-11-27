@@ -1046,9 +1046,12 @@ const HISTORY = {
   waiting: ["Not synced yet", "Sync starts after this device checks the address."],
   syncing: ["Reading the chain", "Payments you received show after the first sync."],
   refreshing: ["Refreshing Zcash activity", "Zcash receipts may change when this refresh finishes."],
-  failed: ["The sync failed", "This list can be incomplete. Use Refresh in the ZEC card on the "
-    + "Overview."],
+  failed: ["Couldn’t update activity", "This list may be incomplete."],
 };
+// The same refresh as the ZEC card on the Overview; off while that sync runs.
+const historyRetry = (limit) => limit !== HISTORY.failed ? null : el("button", {
+  class: "btn sm activity-retry", type: "button", "data-key": "activity-retry",
+  disabled: !!curChain()?.syncing, onclick: act(() => runSync(curChain())) }, "Try again");
 const PROPOSAL_HISTORY = {
   loading: ["Reading Zcash payment proposals", "Proposals appear as their records load."],
   checking: ["Checking Zcash payment proposals", "Some records are still being verified."],
@@ -1061,7 +1064,11 @@ function zcashHistoryLimits(pick) {
     : !state.sessionsLoaded ? PROPOSAL_HISTORY.loading : state.pending ? PROPOSAL_HISTORY.checking : null;
   return { proposals, receipts: HISTORY[historyState()] };
 }
-const historyNote = (limit) => limit ? noteRow(limit.join(". ")) : null;
+const historyNote = (limit) => !limit ? null : limit !== HISTORY.failed ? noteRow(limit.join(". "))
+  : el("div", { class: "row-note activity-failed", role: "status" },
+    el("span", { class: "activity-failed-icon", "aria-hidden": "true" },
+      globalThis.zigsGlass?.icon?.("warning", { size: 16 }) ?? null),
+    el("p", {}, limit.join(". ")), historyRetry(limit));
 const SOL_READING = ["Reading Solana activity",
   "Solana proposals appear after their records have been checked."];
 const SOL_READ_FAILED = ["Solana history could not be read",
@@ -1081,10 +1088,10 @@ function emptyText(pick) {
 // `line` is the rule above the rows: the card of the Activity section has no head to separate.
 function activityRows(list, pick = "all", line = "border-top:1px solid var(--line)", flying = null) {
   if (!list.length) {
-    const [head, text] = emptyText(pick);
+    const limit = emptyText(pick), [head, text] = limit;
     return el("div", { class: "empty workflow-empty", style: line },
       el("span", { class: "empty-illustration", "aria-hidden": "true" }, sculptedIcon("activity")), el("h3", {}, head),
-      el("p", { class: "small" }, text));
+      el("p", { class: "small" }, text), historyRetry(limit));
   }
   // One list of sent payments for the whole draw: a row does not walk all sessions again.
   const active = flying || new Set(inFlight());
@@ -1579,7 +1586,7 @@ function datedActivityRows(list, pick) {
 }
 
 function activityEmpty(pick, filtered) {
-  const [head, text] = emptyText(pick);
+  const limit = emptyText(pick), [head, text] = limit;
   const complete = head === "No activity yet";
   return el("div", { class: "activity-empty" + (complete ? "" : " activity-unavailable"), role: "status" },
     el("span", { class: "activity-empty-art", "aria-hidden": "true" }, sculptedIcon("activity")),
@@ -1589,7 +1596,7 @@ function activityEmpty(pick, filtered) {
     complete && filtered ? el("button", { class: "btn ghost sm", type: "button",
       "data-key": "activity-reset", onclick: () => {
         focusAfter("activity-filter-all", true); chooseChain("all");
-      } }, "Show all activity") : null);
+      } }, "Show all activity") : null, historyRetry(limit));
 }
 
 function activityLimit(pick) {

@@ -72,8 +72,8 @@ export const ThresholdIndicator = ({ required, total }) => el("div", { class: "t
 export function SharedControlVisual({ required, total, participants = [], loaded = false }) {
   const joined = participants.filter((p) => p.joined).length;
   return el("section", { class: "shared-control", "aria-label": "Shared control configuration" },
-    el("div", { class: "shared-control-heading" }, el("span", { class: "label" }, "Distributed custody"),
-      el("h3", {}, "Shared control")),
+    el("div", { class: "shared-control-heading" }, el("span", { class: "label" }, "Shared between your devices"),
+      el("h3", {}, required + " of " + total + " devices approve each payment.")),
     ThresholdIndicator({ required, total }),
     total <= 7 && participants.length === total
       ? el("ol", { class: "shared-control-nodes", "aria-label": "Configured devices" },

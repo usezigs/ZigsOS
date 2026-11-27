@@ -116,6 +116,23 @@ export const headlineFacts = HEADLINES.map(([fact]) => fact);
 const WAITING = { stage: "waiting", title: "Waiting for approvals",
   detail: "You can close this page while the required signing devices review the request." };
 
+const STAGE_STATUS = {
+  landed: "confirmed", sent: "submitted", sentUnsynced: "submitted", resend: "submitted",
+  approved: "approved", signing: "signing", signed: "signing", proving: "signing",
+  proved: "signing", sendHere: "signing", mine: "pending", waiting: "pending",
+  rejected: "rejected", mismatch: "rejected", wrongMove: "rejected",
+  stopped: "failed", ended: "failed",
+};
+/**
+ * The shared status word of a headline stage. Display only. A stage whose outcome this browser
+ * cannot establish is Unverified, never a failure or a success.
+ * @param {string} stage a stage of stageHeadline.
+ * @returns {string} draft, pending, approved, signing, submitted, confirmed, rejected, failed
+ *   or unverified.
+ */
+export const stageStatus = (stage) => Object.hasOwn(STAGE_STATUS, stage)
+  ? STAGE_STATUS[stage] : "unverified";
+
 /**
  * The headline of a payment drawer, from facts that the drawer already reads.
  * @param {object} f true or false each: landed, ended (before signing), endedSigned (the engine

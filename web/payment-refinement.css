@@ -316,3 +316,79 @@
   .payment-flow :is(input.input,textarea.input),
   .receive-unified textarea.input { font-size:16px; }
 }
+
+/* One state language: icon and word, the same pill wherever a payment or swap names its state. */
+.status-pill {
+  display:inline-flex;
+  align-items:center;
+  gap:var(--space-1,4px);
+  min-height:24px;
+  padding:2px var(--space-2);
+  border:1px solid color-mix(in srgb,currentColor 28%,transparent);
+  border-radius:var(--r-sm);
+  background:color-mix(in srgb,currentColor 8%,transparent);
+  color:var(--muted);
+  font:var(--font-label);
+  white-space:nowrap;
+  position:relative;
+}
+.status-pill-icon { display:inline-flex; flex:none; }
+.status-pill-icon svg { inline-size:16px; block-size:16px; }
+.status-pill[data-status-tone=pending] { color:var(--pending); }
+.status-pill[data-status-tone=info] { color:var(--info); }
+.status-pill[data-status-tone=ok] { color:var(--ok); }
+.status-pill[data-status-tone=bad] { color:var(--bad); }
+.status-pill[data-status-tone=unverified] { color:var(--unverified); }
+.status-pill[data-status-mine]::after {
+  content:"";
+  inline-size:6px;
+  block-size:6px;
+  border-radius:50%;
+  background:var(--ember);
+}
+.status-line { display:grid; justify-items:start; gap:var(--space-2); }
+.status-line-meaning { margin:0; color:var(--muted); font:var(--font-notice); }
+.pay-status > .status-pill { grid-column:1 / -1; justify-self:start; order:-1; }
+
+/* Four stops; a stop fills only when its caller reports it. Still: no drawn progress. */
+.status-timeline {
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:var(--space-2);
+  margin:0;
+  padding:0;
+  list-style:none;
+}
+.status-timeline-stop {
+  display:grid;
+  gap:var(--space-2);
+  padding-block-start:var(--space-2);
+  border-block-start:2px solid var(--line);
+  color:var(--muted);
+  font:var(--font-label);
+  min-width:0;
+}
+.status-timeline-stop[data-reached] { border-color:var(--ok); color:var(--text); }
+.status-timeline-stop[aria-current=step] { border-color:var(--accent-text); }
+.status-timeline-mark { display:inline-flex; block-size:16px; color:var(--ok); }
+.status-timeline-mark svg { inline-size:16px; block-size:16px; }
+
+/* Cancelling is available but never the most prominent control while a payment waits. */
+.drawer-foot > .payment-cancel { color:var(--bad); }
+@media (forced-colors:active) {
+  .status-pill { border-color:CanvasText; background:Canvas; color:CanvasText; }
+  .status-pill[data-status-mine]::after { background:Highlight; }
+  .status-timeline-stop[data-reached] { border-color:Highlight; }
+}
+
+/* A failed activity read is one inline state with its own retry, never beside a loading one. */
+.activity-failed {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:var(--space-2) var(--space-3);
+  color:var(--text);
+}
+.activity-failed > p { flex:1 1 200px; margin:0; }
+.activity-failed-icon { display:inline-flex; flex:none; color:var(--warning); }
+.activity-retry { min-height:44px; }

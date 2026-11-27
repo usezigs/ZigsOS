@@ -26,7 +26,8 @@ import {
 import { discussion } from "./app-thread.js";
 import { nameOf, zecName } from "./zns.js";
 import { focusAfter, render } from "./app-loop.js";
-import { RESEND_MS, stageHeadline, paymentNextStep } from "./payment-model.js";
+import { RESEND_MS, stageHeadline, stageStatus, paymentNextStep } from "./payment-model.js";
+import { statusPill } from "./status-pill.js";
 import { outcomePanel } from "./outcome-seal.js";
 import { privacyNotice } from "./privacy-language.js";
 import { icon } from "./app-icons.js";
@@ -251,7 +252,7 @@ const canApprove = (ss, rc) => approvers(ss).length > 0 && rc.match === true
   && rc.intoNew !== false && !enoughApprovals();
 const enoughApprovals = () => Object.keys(state.commits).length >= state.g.t;
 
-const CANCEL_ASK = "Cancel this proposal for the wallet? Zigs asks its devices to stop. "
+const CANCEL_ASK = "Cancel this payment? Devices that already approved will be told. "
   + "Cancellation cannot revoke signed data already held elsewhere. Check Activity and any Send hold before proposing a replacement.";
 // Until the signatures are combined, any signer can withdraw a payment, for example one that lost
 // an approval. A signature share alone cannot move funds.
@@ -260,9 +261,9 @@ const noCancel = (ss) => ss.signed || signingLost(ss) || approvalChanged(ss) || 
   || landed(ss);
 export const cancelAction = (ss) => noCancel(ss) || !localSeats().length || !mayAct() ? [] : [
   el("button", {
-    class: "btn lg danger", type: "button",
+    class: "btn lg ghost payment-cancel", type: "button", "data-key": "payment-cancel",
     onclick: act(() => confirm(CANCEL_ASK) && cancelPayment(ss)),
-  }, "Cancel proposal"),
+  }, "Cancel payment"),
 ];
 
 // The devices that sign: those that the package names, else the first t approvals by device
@@ -722,6 +723,8 @@ function headline(ss, rejected, rc, approvals, checkedReceipt = null) {
     && !chain?.error && syncedHere();
   const confirmation = checkedReceipt === null ? null : current ? selected.stage === "landed" ? "on" : "off" : "unknown";
   const panel = outcomePanel({ ...selected, next: guidance }, confirmation);
+  panel.append(statusPill(stageStatus(selected.stage),
+    { mine: selected.stage === "mine", word: selected.stage === "ended" ? "Expired" : undefined }));
   if (panel.dataset?.outcomeKind === "attention" || ["sent", "sentUnsynced"].includes(selected.stage)) {
     const activity = activityForPayment(ss);
     if (activity) panel.append(activity);

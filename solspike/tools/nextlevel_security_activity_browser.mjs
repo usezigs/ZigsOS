@@ -499,7 +499,7 @@ async function checkRetainedReceiptRows({ toolbar, ledger, refreshing, setRead, 
   await choose("Zcash");
   await setRead("failed");
   check(await ledger.locator(".row-item").count() === 3 &&
-    (await ledger.innerText()).includes("The sync failed")
+    (await ledger.innerText()).includes("Couldn’t update activity")
     && !(await ledger.innerText()).includes(refreshing),
       "A failed refresh keeps the Zcash rows and replaces its progress message");
   await setRead("refreshing", "overview");

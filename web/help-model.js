@@ -38,7 +38,7 @@ export const HELP = [
       " Alerts depend on browser permissions and delivery; check Approvals " +
       "directly if an alert does not arrive.")],
   ["What is the difference between cancel, release hold, and resend?",
-    ("Cancel proposal asks the wallet’s devices to stop. It cannot revoke " +
+    ("Cancel payment asks the wallet’s devices to stop. It cannot revoke " +
       "signed data held elsewhere. Release hold removes this browser’s " +
       "protection against using the same funds again. It does not cancel a " +
       "transaction. Resend transaction submits the same signed transaction " +

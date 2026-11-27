@@ -596,3 +596,19 @@ body:has(.swap-modal[open]) { overflow:hidden; }
   .swap-execution-option:has(input:checked) { outline:2px solid Highlight; }
   .swap-execution-indicator .symbol { color:ButtonText; }
 }
+
+/* The public consequence is stated once, directly above the action. */
+.swap-public-line { margin:0 0 var(--space-3); color:var(--muted); font:var(--font-notice); }
+.swap-public-line[hidden] { display:none; }
+.swap-public-link {
+  min-height:44px;
+  padding:0;
+  border:0;
+  background:none;
+  color:var(--text);
+  font:inherit;
+  text-decoration:underline;
+  text-underline-offset:3px;
+  cursor:pointer;
+}
+.swap-public-link:focus-visible { outline:2px solid currentColor; outline-offset:2px; }

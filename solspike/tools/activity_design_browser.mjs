@@ -267,7 +267,8 @@ async function preferenceChecks() {
     (await import("/app-chain.js")).curChain().error = "Synthetic Zcash sync failure";
     globalThis.qaActivityDraw();
   });
-  check(await page.getByRole("heading", { name: "The sync failed", exact: true }).isVisible(),
+  check(await page.getByRole("heading", { name: "Couldn’t update activity", exact: true })
+    .isVisible(),
     "Zcash sync failure remains visible alongside Solana module failure");
 }
 

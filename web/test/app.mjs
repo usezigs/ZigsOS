@@ -2219,7 +2219,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     tipAt(4500000, new Set(), null);
     assert.match(textOf(t.expiryLine(proposal)), /^Expires at block 4,503,456\. Refresh Zcash in Approvals/,
       "a height from saved state gives no time estimate");
-    assert.deepEqual(labels(t.cancelAction(proposal)), ["Cancel proposal"]);
+    assert.deepEqual(labels(t.cancelAction(proposal)), ["Cancel payment"]);
     tipAt(4503453);
     assert.equal(textOf(t.statusChip(proposal)), "Expired");
     assert.match(textOf(t.expiryLine(proposal)), /expired at block 4,503,456/);
@@ -2922,7 +2922,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
       const live = { ...open("zv", "PC"), package: "PK", status: "signing" };
       put(live);
       t.noteSessions();
-      assert.deepEqual(labels(t.cancelAction(live)), ["Cancel proposal"]);
+      assert.deepEqual(labels(t.cancelAction(live)), ["Cancel payment"]);
       const liveReset = open("zv", "PC");
       put(liveReset);
       assert.deepEqual(t.cancelAction(liveReset), [], "no Cancel after a reset, without approval");
@@ -3488,7 +3488,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
           "a block marks the approvals done");
         assert.equal(landedPackage.step("Combined signature").className, "step done",
           "a block marks the signature done");
-        assert.deepEqual([landedPackage.now, landedPackage.buttons.includes("Cancel proposal")],
+        assert.deepEqual([landedPackage.now, landedPackage.buttons.includes("Cancel payment")],
           [[], false], "a landed payment offers no Cancel");
         assert.match(textOf(landedPackage.step("Combined signature")), /A synced block holds/);
         assert.deepEqual(look(open("hdl", "PA")).now, [],
@@ -3504,7 +3504,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
         "a send error on a document with no finished transaction is no failed send");
         // The cancel question, as the person reads it.
         const cancelOf = all(t.sessionLayer(open("hdc", "PA")),
-          (x) => x.tag === "button" && textOf(x).includes("Cancel proposal"))[0];
+          (x) => x.tag === "button" && textOf(x).includes("Cancel payment"))[0];
         let asked = null;
         const realConfirm = globalThis.confirm;
         globalThis.confirm = (text) => { asked = text; return false; };
@@ -3870,7 +3870,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
       assert.deepEqual(t.cancelAction(zal), [], "no Cancel");
       const honest = open("zho", "PC");
       put(honest);
-      assert.deepEqual(labels(t.cancelAction(honest)), ["Cancel proposal"],
+      assert.deepEqual(labels(t.cancelAction(honest)), ["Cancel payment"],
         "an open payment keeps its Cancel");
 
       // A browser without an approval holds a sent payment up to the latest expiry that an

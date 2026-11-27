@@ -1079,7 +1079,8 @@ function activityOverview(ctl, at, solRows) {
     "the removed Solana notice does not return in Activity");
   const { chain } = t, { sessions } = t.state, { sessions: solSessions, added } = ctl;
   t.setChain({ ...chain, error: "The server did not answer." });
-  assert.match(pageText(), /The sync failed(?:\. )?This list can be incomplete.*Office rent/,
+  assert.match(pageText(),
+    /Couldn’t update activity(?:\. )?This list may be incomplete.*Office rent/,
     "Activity still discloses incomplete Zcash history");
   t.setChain(null); t.state.sessions = []; ctl.sessions = []; ctl.added = null;
   const none = pageText();
@@ -1214,14 +1215,14 @@ function activityHistory(ctl, state, draw) {
     "a sync that did not finish says nothing is there");
   t.setChain({ ...ready, error: "The server did not answer." });
   const failed = draw("all");
-  assert.match(failed, /The sync failed.*This list can be incomplete\. Use Refresh/,
+  assert.match(failed, /Couldn’t update activity.*This list may be incomplete\..*Try again/,
     "a failed sync says that the list can be incomplete");
   assert.doesNotMatch(failed, /Your activity starts here/, "a failed sync says nothing is there");
   const solana = draw("sol");
-  assert.doesNotMatch(solana, /Reading the chain|The sync failed/, "the Solana choice");
+  assert.doesNotMatch(solana, /Reading the chain|Couldn’t update activity/, "the Solana choice");
   state.sessions = [{ id: "zb", pczt: "PA", status: "collecting", amount: 5000000,
     createdAt: Date.now(), payees: [{ to: "utest1x", amount: 5000000 }], note: "Late rent" }];
-  assert.match(draw("all"), /The sync failed\. This list can be incomplete.*Late rent/,
+  assert.match(draw("all"), /Couldn’t update activity\. This list may be incomplete.*Late rent/,
     "rows next to a failed sync: the list can lack received payments");
   t.setChain(null);
   assert.match(draw("all"), /Not synced yet\. Sync starts after this device checks.*Late rent/,
@@ -1235,7 +1236,7 @@ function activityHistory(ctl, state, draw) {
   t.setChain({ gid: state.gid, cw: null, bal: null, sent: null, received: [],
     error: "The server did not answer." });
   const first = draw("all");
-  assert.match(first, /The sync failed/, "a first sync that fails says that it failed");
+  assert.match(first, /Couldn’t update activity/, "a first sync that fails says that it failed");
   assert.doesNotMatch(first, /Reading the chain/, "a first sync that fails is no sync in progress");
   t.setChain(ready);
   ctl.loaded = { ...loaded, solsessions: false };

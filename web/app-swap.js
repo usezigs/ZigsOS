@@ -299,6 +299,16 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
       else drawLiveReview();
     }, { disabled: true, 'data-key': 'swap-review', 'data-button-featured': '', 'aria-haspopup': 'dialog' });
   const privacyExplainer = createSwapPrivacyExplainer();
+  // One plain sentence above the action; the explainer beside the composer holds the detail.
+  const publicLine = el('p', { class: 'swap-public-line', hidden: true },
+    el('span', {}, 'This swap is public once it leaves your wallet.'), ' ',
+    button('What stays private?', 'swap-public-link', () => {
+      const title = privacyExplainer.element.querySelector('#swap-privacy-title');
+      if (!title) return;
+      title.setAttribute('tabindex', '-1');
+      title.scrollIntoView({ block: 'nearest' });
+      title.focus({ preventScroll: true });
+    }, { 'data-key': 'swap-what-stays-private' }));
   const fundingNote = text('swap-caption swap-funding-note', '');
   const max = button('Max', 'swap-max', () => {
     const amount = source.solGroup?.balanceAtomic;
@@ -359,7 +369,7 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
           button(['Quote details', el('span', { 'aria-hidden': 'true' }, interfaceIcon('info'))], 'swap-details-open',
             (ev) => { openModal('Swap details', ev.currentTarget); drawDetails(); },
             { 'aria-haspopup': 'dialog', 'data-key': 'swap-details' }), settings),
-      el('div', { class: 'swap-composer-footer' }, review));
+      el('div', { class: 'swap-composer-footer' }, publicLine, review));
   root.append(el('header', { class: 'swap-heading' },
     el('div', { class: 'swap-titleline' }, el('h1', { id: 'swap-page-title' }, 'Swap')), nearCredit),
   el('div', { class: 'swap-panel', id: 'swap-panel-private' },
@@ -452,6 +462,7 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     const actionLabel = estimate ? 'Review estimate' : 'Review swap';
     if (reviewLabel.textContent !== actionLabel) reviewLabel.textContent = actionLabel;
     review.disabled = !ready || (!estimate && !liveRoute()) || recoveryBlocked || !!s.live;
+    publicLine.hidden = privateUsdcPair();
     quoteLine.textContent = s.quote ? '' : statusText(s);
     quoteLine.hidden = pending || !quoteLine.textContent;
     quoteDetails.replaceChildren(...quoteRows(quote, from, to, source.feePlan, true));

@@ -135,8 +135,15 @@ try {
     assert.equal(await heading.innerText(), blockEvidence, "The failed refresh does not erase the prior block outcome");
     assert.match(await blockStatus.innerText(), /A synced block holds the payment/);
     assert.equal(await dialog.getByText(transactionId, { exact: true }).count(), 1, "The transaction identifier stays on the receipt");
-    assert.ok(await page.locator(".activity-ledger .row-note").filter({ hasText: "The sync failed" }).evaluate(note =>
+    assert.ok(await page.locator(".activity-ledger .row-note").filter({ hasText: "Couldn’t update activity" }).evaluate(note =>
       !!(note.compareDocumentPosition(note.closest(".activity-ledger").querySelector(".activity-day")) & Node.DOCUMENT_POSITION_FOLLOWING)));
+    if (!baseline) {
+      const failedNote = page.locator(".activity-ledger .activity-failed");
+      assert.equal(await failedNote.getByRole("button", { name: "Try again", exact: true }).isEnabled(), true,
+        "A failed activity read offers its own retry");
+      assert.doesNotMatch(await page.locator(".activity-ledger").innerText(), /Refreshing Zcash activity/,
+        "A failed read never shows beside a loading one");
+    }
     await capture("failed", width);
 
     await page.evaluate(async () => { globalThis.receiptSyncFixture.start(); await globalThis.receiptSyncFixture.finish(false); });
