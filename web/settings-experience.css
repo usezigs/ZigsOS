@@ -132,7 +132,7 @@
   :root:not([data-theme]) .theme-mark-cut { transform:none; }
   :root:not([data-theme]) .theme-mark-rays { transform:rotate(-60deg) scale(.4); opacity:0; }
 }
-@media(prefers-reduced-motion:no-preference) {
+@media(prefers-reduced-motion:no-preference) and (forced-colors:none) and (not (update:slow)) {
   .theme-mark-disc,.theme-mark-cut,.theme-mark-rays {
     transition:transform 420ms cubic-bezier(.34,1.3,.64,1),opacity 200ms var(--ease); }
 }
