@@ -80,6 +80,8 @@ try {
       const { name, loaded, count = 0, pending, packaged } = scenario;
       await page.evaluate(scenario => globalThis.setApprovalFixture(scenario), scenario);
       await settleOverview(page);
+      // A loading placeholder may redraw once after its 150 ms delay and 300 ms minimum.
+      await page.waitForTimeout(500);
       assert.equal(await progress.isVisible(), true);
       const current = loaded && !pending;
       const cached = !current && !pending && count > 0;

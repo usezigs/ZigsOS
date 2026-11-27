@@ -98,7 +98,7 @@ try {
     }
     async function switchWallet(other) {
       const walletName = other ? "Travel wallet" : "Everyday wallet";
-      if (width < 761) await page.getByRole("button", { name: "Menu", exact: true }).click();
+      if (width < 761) await page.locator(":is(#wallet-menu,#tabbar-more):visible").click();
       await page.locator(".side button.wallet-context").filter({ hasText: walletName }).click();
       await page.evaluate(other => globalThis.websiteScopeCheck.finishWallet(other), other);
       const notice = page.getByRole("region", { name: "Pending website request" });

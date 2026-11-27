@@ -63,7 +63,7 @@ try {
     const join = seat => page.getByRole("button", { name: "Join as device " + seat, exact: true });
     const joinActions = page.getByRole("button", { name: /^Join as device / });
     const reviewInvitation = page.getByRole("button", { name: "Continue to device setup", exact: true });
-    const invite = page.getByRole("heading", { name: "Private setup invitation", exact: true });
+    const invite = page.getByRole("heading", { name: "Send this link to your other device", exact: true });
     const demo = page.getByText("Trying Zigs alone? Play the other devices in this browser", { exact: true });
     const demoDetails = page.locator("details.testing");
     const play = seat => demoDetails.getByRole("button", { name: "Play device " + seat, exact: true });

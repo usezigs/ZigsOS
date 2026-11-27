@@ -176,9 +176,9 @@ try {
       await capture(page, "stale-failure", surface, width);
       await retry.press("Enter");
       await settleOverview(page);
-      const exit = page.getByRole("button", {
-        name: surface === "guided" ? "Save and exit" : "Return home", exact: true,
-      });
+      const exit = surface === "guided"
+        ? page.getByRole("button", { name: "Save and exit", exact: true })
+        : page.locator(":is(#side-nav,#tab-bar) button:visible").first();
       await exit.evaluate(node => {
         globalThis.rosterRetryFixture.read([1, 2]);
         node.focus();

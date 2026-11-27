@@ -32,7 +32,7 @@ async function settings(theme, target = page) {
     document.documentElement.dataset.theme = theme;
     draw();
   }, theme);
-  await target.getByRole("region", { name: "General", exact: true }).waitFor();
+  await target.getByRole("region", { name: "This browser", exact: true }).waitFor();
 }
 
 try {
@@ -62,7 +62,7 @@ try {
       } });
     });
     await settings(theme);
-    const general = page.getByRole("region", { name: "General", exact: true });
+    const general = page.getByRole("region", { name: "This browser", exact: true });
     const enable = general.getByRole("button", { name: "Enable notifications", exact: true });
     await enable.focus(); await page.keyboard.press("Enter");
     await page.waitForFunction(() => globalThis.notificationFixture.requests === 1);
@@ -114,7 +114,7 @@ try {
     await enable.focus(); await page.keyboard.press("Enter");
     await page.waitForFunction(() => globalThis.notificationFixture.requests === 2);
     await general.getByText("Waiting for browser permission…", { exact: true }).waitFor();
-    const appearance = general.getByRole("combobox", { name: "Appearance", exact: true });
+    const appearance = page.getByRole("region", { name: "Appearance", exact: true }).getByRole("combobox");
     await appearance.focus();
     await page.evaluate(() => globalThis.notificationFixture.finish("default"));
     await general.getByRole("alert").getByText(/Notifications were not enabled/).waitFor();
@@ -142,11 +142,11 @@ try {
         } });
       });
       await settings("light", target);
-      await target.getByRole("region", { name: "General", exact: true }).getByText("Enabled", { exact: true }).waitFor();
+      await target.getByRole("region", { name: "This browser", exact: true }).getByText("Enabled", { exact: true }).waitFor();
     }
     const toggle = peer.getByRole("button", { name: "Turn off notifications in Zigs" });
     await toggle.focus(); await peer.keyboard.press("Enter");
-    await page.getByRole("region", { name: "General", exact: true }).getByText(/Disabled in Zigs/).waitFor();
+    await page.getByRole("region", { name: "This browser", exact: true }).getByText(/Disabled in Zigs/).waitFor();
     assert.equal(await page.evaluate(async () => (await import("/app-state.js")).ui.notify), false);
 
     await page.evaluate(() => {
@@ -165,7 +165,7 @@ try {
     await toggle.click();
     await page.waitForFunction(async () => !(await import("/app-state.js")).ui.notify);
     await page.evaluate(() => globalThis.finishEarlierPermission());
-    await page.getByRole("region", { name: "General", exact: true }).getByText(/Disabled in Zigs/).waitFor();
+    await page.getByRole("region", { name: "This browser", exact: true }).getByText(/Disabled in Zigs/).waitFor();
     assert.equal(await page.evaluate(() => localStorage.getItem("zf-notify")), "", "a late permission grant does not undo an opt-out");
     await peer.close();
   }

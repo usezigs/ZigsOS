@@ -162,8 +162,7 @@ try {
       getComputedStyle(node).borderTopWidth), "2px");
     await page.emulateMedia({ forcedColors: "none" });
     assert.deepEqual(await page.evaluate(() => globalThis.publicSendFixture), { proposed: 0 });
-    if (width < 761) await page.getByRole("button", { name: "Menu", exact: true }).click();
-    await page.locator("#tab-send").click();
+    await page.locator(width < 601 ? "#tabbar-send" : "#tab-send").click();
     await send.getByRole("button", { name: "ZEC", exact: true }).click();
     assert.equal(await send.locator('input[id^="s-amt-"]').first().inputValue(), "0.025");
   }

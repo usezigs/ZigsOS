@@ -57,7 +57,7 @@ try {
       baseline ? null : "settings-restore-guidance", "settings", width, "restore-account-settings");
 
     await show("recovery-files", theme);
-    await proveEntry(page.getByRole("button", { name: baseline ? "Restore a device" : "Restore from a recovery file", exact: true }),
+    await proveEntry(page.getByRole("button", { name: baseline ? "Restore a device" : "Restore from a file", exact: true }),
       "restore-file-guidance", "recovery", width, baseline ? null : "restore-recovery-page");
     if (!baseline) {
       assert.match(await page.locator("#restore-file-scope").innerText(), /original wallet and device.*Messaging and Business access backups/);

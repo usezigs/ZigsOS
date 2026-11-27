@@ -74,7 +74,7 @@ try {
       page.on("pageerror", error => errors.push(error.name));
       await overviewFixture(context, page, { messaging: true });
       await mount(page, theme);
-      const menu = page.getByRole("button", { name: "Menu", exact: true });
+      const menu = page.locator(":is(#wallet-menu,#tabbar-more):visible");
       const showMenu = async () => { if (await menu.isVisible()) await menu.click(); };
       const chooseWallet = async (index, name) => {
         await showMenu();
@@ -82,6 +82,8 @@ try {
         await page.evaluate(index => globalThis.batchDiscardFixture.hydrate(index), index);
       };
       const chooseSection = async tab => {
+        const bar = page.locator(`#tabbar-${tab}`);
+        if (await bar.isVisible()) return bar.click();
         await showMenu();
         await page.locator(`#tab-${tab}`).click();
       };

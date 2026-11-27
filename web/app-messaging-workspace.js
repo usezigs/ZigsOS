@@ -149,7 +149,8 @@ function emptyConversation(newChatWhy) {
   }, guard(zcashAccountSetup, pickRestore));
   const hasConversations = transport === "relay"
     ? state.groups.length || Object.keys(chats.list).length : personal?.contacts.length;
-  return el("section", { class: "messages-thread", "aria-label": "Choose a conversation" },
+  return el("section", { class: "messages-thread messages-empty",
+    "aria-label": "Choose a conversation" },
     emptyPanel({ art: "chat", title: hasConversations ? "Choose a conversation" : "No messages",
       help: hasConversations ? "Open a conversation to see its messages."
         : "Messages about payments between your devices and contacts appear here.",

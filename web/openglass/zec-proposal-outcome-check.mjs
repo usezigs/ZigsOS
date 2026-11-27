@@ -99,8 +99,10 @@ async function checkReviewDocument(review, columns, { inline = true } = {}) {
 }
 
 async function chooseSection(page, tab) {
-  const menu = page.getByRole("button", { name: "Menu", exact: true });
-  if (await menu.isVisible()) await menu.click();
+  const bar = page.locator(`#tabbar-${tab}`);
+  if (await bar.isVisible()) return bar.click();
+  const menu = page.locator(":is(#wallet-menu,#tabbar-more):visible");
+  if (await menu.count()) await menu.click();
   await page.locator(`#tab-${tab}`).click();
 }
 

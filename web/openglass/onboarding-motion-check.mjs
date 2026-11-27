@@ -77,7 +77,7 @@ async function journey({ width, height, theme, reducedMotion, forcedColors, redu
     const nav = page.locator(".intent-progress");
     const lens = nav.locator(":scope > .setup-progress-active");
     const example = page.locator(".intent-approval-example");
-    assert.equal(await nav.locator('[aria-current="step"]').innerText(), "Approvals");
+    assert.equal(await nav.locator('[aria-current="step"]').innerText(), "Approval rule");
     assert.equal(await lens.getAttribute("aria-hidden"), "true");
     assert.equal(await example.evaluate(node => node.open), false);
     assert.ok(!(await evidence()).some(event => event.kind === "example"), "the closed example never plays");
@@ -105,7 +105,7 @@ async function journey({ width, height, theme, reducedMotion, forcedColors, redu
 
     await button(page, "Use this arrangement").press("Enter");
     await page.getByRole("heading", { name: "Get your devices ready", exact: true }).waitFor();
-    assert.equal(await nav.locator('[aria-current="step"]').innerText(), "Prepare");
+    assert.equal(await nav.locator('[aria-current="step"]').innerText(), "Protect this browser");
     assert.equal(await nav.getAttribute("data-active-step"), "1");
     await firstFrame("lens", "1");
     if (preferences.transparent || preferences.forced) {
