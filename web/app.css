@@ -3106,8 +3106,9 @@ summary { min-height:var(--control-height); align-content:center; }
     }
   }
 }
-/* A sideways pull on the notice is the page's, an up or down pull still scrolls. */
-.main #banner:not(.bad) { touch-action:pan-y; }
+/* A sideways pull on the notice is the page's; an up or down pull still scrolls and two
+   fingers still zoom. */
+.main #banner:not(.bad),.main #banner:not(.bad) * { touch-action:pan-y pinch-zoom; }
 
 .dialog,.drawer-body { overscroll-behavior:contain; }
 .dialog .card-head .icon-btn,.drawer-head .icon-btn { min-width:44px; min-height:44px; }
