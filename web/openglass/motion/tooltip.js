@@ -18,7 +18,8 @@ function textOf(target) {
 function redundant(target, text) {
   const named = target.hasAttribute("aria-label") || target.textContent.trim() !== "";
   return !text || target.textContent.trim() === text || (target.hasAttribute("title") && !named)
-    || target.matches(":disabled, [aria-disabled=true], [aria-expanded=true]");
+    || target.matches(":disabled, [aria-disabled=true], [aria-expanded=true], "
+      + "details[open] > summary");
 }
 
 async function place(target, tip) {
@@ -69,12 +70,14 @@ export function installTooltip(root) {
     tip.remove();
   }
 
-  function show(target) {
+  function show(target, hovered) {
     const text = textOf(target);
     if (!target.isConnected || redundant(target, text)) return;
     tip ??= createTip(doc);
     tip.textContent = text;
-    holdTitle(target);
+    // Only a pointer makes the browser draw `title`. On keyboard focus it stays in place,
+    // because it may be the control's description for assistive technology.
+    if (hovered) holdTitle(target);
     current = target;
     doc.body.append(tip);
     tip.showPopover?.();
@@ -87,8 +90,8 @@ export function installTooltip(root) {
     if (target === current) return;
     hide();
     const warm = win.performance.now() - lastHidden < WARM_WINDOW;
-    if (immediate || warm) show(target);
-    else timer = win.setTimeout(() => show(target), SHOW_DELAY);
+    if (immediate || warm) show(target, !immediate);
+    else timer = win.setTimeout(() => show(target, true), SHOW_DELAY);
   }
 
   const targetOf = event => event.target.closest?.(selector) ?? null;
@@ -98,7 +101,8 @@ export function installTooltip(root) {
       if (target && event.pointerType === "mouse" && hover.matches) request(target, false);
     }],
     ["pointerout", (event) => {
-      const target = targetOf(event);
+      // The shown control may no longer match the selector while its title is held aside.
+      const target = current?.contains(event.target) ? current : targetOf(event);
       if (target && !target.contains(event.relatedTarget)) hide();
     }],
     ["focusin", (event) => {
@@ -109,6 +113,8 @@ export function installTooltip(root) {
     ["pointerdown", hide],
     ["keydown", (event) => { if (event.key === "Escape") hide(); }],
     ["scroll", hide],
+    // A disclosure opened from the keyboard; the label's own popover also fires this event.
+    ["toggle", (event) => { if (event.target === current?.parentElement) hide(); }],
   ];
   for (const [type, listener] of listeners) doc.addEventListener(type, listener, true);
 
