@@ -3,13 +3,13 @@
 import { computePosition, flip, offset, shift } from "@floating-ui/dom";
 
 const selector = ":is(button, a, summary, [role=button]):is([title], [aria-label]), "
-  + "[data-tooltip]";
+  + "[data-tooltip], [data-address-preview]";
 const SHOW_DELAY = 450, WARM_WINDOW = 400;
 
 function textOf(target) {
   // An accessible name alone becomes a label only when the control shows no words.
   const name = target.textContent.trim() === "" ? target.getAttribute("aria-label") : "";
-  return (target.dataset.tooltip || target.getAttribute("title")
+  return (target.dataset.addressPreview || target.dataset.tooltip || target.getAttribute("title")
     || target.dataset.tooltipTitle || name || "").trim();
 }
 
@@ -29,6 +29,24 @@ async function place(target, tip) {
   });
   Object.assign(tip.style, { left: x + "px", top: y + "px" });
   tip.dataset.placement = placement.startsWith("top") ? "above" : "below";
+}
+
+// A shortened address shows its full form, in groups of five that are easy to compare by eye.
+// Each group is its own element, so the text itself is the unchanged address.
+function fill(tip, target, text) {
+  const address = target.dataset.addressPreview === text;
+  tip.classList.toggle("is-address", address);
+  if (!address) { tip.textContent = text; return; }
+  const doc = tip.ownerDocument, label = doc.createElement("span"), value = doc.createElement("span");
+  label.className = "zigs-tooltip-label";
+  label.textContent = "Full address";
+  value.className = "zigs-tooltip-address";
+  for (const group of text.match(/.{1,5}/gu)) {
+    const part = doc.createElement("span");
+    part.textContent = group;
+    value.append(part);
+  }
+  tip.replaceChildren(label, value);
 }
 
 const nameOf = target => (target.getAttribute("aria-label") ?? target.textContent).trim();
@@ -84,7 +102,7 @@ export function installTooltip(root) {
     const text = textOf(target);
     if (!target.isConnected || redundant(target, text)) return;
     tip ??= createTip(doc);
-    tip.textContent = text;
+    fill(tip, target, text);
     // Only a pointer makes the browser draw `title`. On keyboard focus it stays in place,
     // because it may be the control's description for assistive technology.
     if (hovered) holdTitle(target);

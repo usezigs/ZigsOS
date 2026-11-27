@@ -280,6 +280,18 @@
   transition: opacity var(--motion-hover) var(--ease), translate var(--motion-hover) var(--ease);
 }
 
+.zigs-tooltip.is-address { max-width: min(330px, calc(100vw - 16px)); padding: 8px 10px; }
+.zigs-tooltip-label { display: block; margin-bottom: 4px; color: var(--muted); font-size: 11px; }
+.zigs-tooltip-address {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 0.7ch;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-variant-ligatures: none;
+  font-weight: 400;
+  white-space: normal;
+}
+
 .zigs-tooltip[data-placement="below"] { translate: 0 -3px; }
 .zigs-tooltip.is-open { opacity: 1; translate: 0 0; }
 
