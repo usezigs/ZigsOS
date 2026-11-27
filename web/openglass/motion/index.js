@@ -3,6 +3,7 @@ import { installConfirmation } from "./confirm.js";
 import { installEdgeLight } from "./edge-light.js";
 import { installIndicator } from "./indicator.js";
 import { installList } from "./list.js";
+import { installMessage } from "./message.js";
 import { installPopover } from "./popover.js";
 import { installPress } from "./press.js";
 import { installRowMenu } from "./row-menu.js";
@@ -25,8 +26,9 @@ export function installMotion(root, animate = animateMini) {
   const section = installSection(root);
   const edgeLight = installEdgeLight(root);
   const swipe = installSwipe(root);
+  const message = installMessage(root);
   const owners = [press, screen, sheet, confirmation, indicator, popover, tooltip, rowMenu, list,
-    section, edgeLight, swipe];
+    section, edgeLight, swipe, message];
   const doc = root.ownerDocument ?? root;
   let destroyed = false;
   const observer = new doc.defaultView.MutationObserver(sync);

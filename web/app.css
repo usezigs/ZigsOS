@@ -3157,3 +3157,16 @@ summary { min-height:var(--control-height); align-content:center; }
     max-height:calc(var(--visual-height,100dvh) - 32px);
   }
 }
+
+/* Conversation bubbles: a message from this device sits on the right, any other on the left. */
+.chat .chat-log>.msg { grid-template-columns:auto minmax(0,1fr); }
+.chat .chat-log>.msg>.msg-body { justify-self:start; max-width:min(100%,62ch);
+  border-radius:18px; border-end-start-radius:6px; }
+.chat .chat-log>.msg.outgoing { grid-template-columns:minmax(0,1fr) auto; }
+.chat .chat-log>.msg.outgoing>.av { order:2; }
+.chat .chat-log>.msg.outgoing>.msg-body { justify-self:end;
+  border-end-start-radius:18px; border-end-end-radius:6px;
+  background:color-mix(in srgb,var(--accent) 14%,var(--sunk)); }
+@media (forced-colors:active) {
+  .chat .chat-log>.msg>.msg-body { border:1px solid CanvasText; background:Canvas; }
+}
