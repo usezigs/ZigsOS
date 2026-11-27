@@ -43,7 +43,8 @@ export function walletSwitcher(wallets, current, pick, { compact = false } = {})
     el("span", { class: "wallet-picker-name", id: "wallet-switch-name" }, current.name,
       !compact && plansFeatureEnabled()
         ? el("span", { class: "wallet-plan-type" }, effectiveWalletPlan(current).label) : null),
-    el("span", { class: "wallet-picker-chevron", "aria-hidden": "true" }, icon("chevronDown")));
+    el("span", { class: "wallet-picker-chevron", "aria-hidden": "true",
+      "data-floating-chevron": "" }, icon("chevronDown")));
   const close = () => {
     panel.hidePopover();
     trigger.focus({ preventScroll: true });
@@ -68,7 +69,8 @@ export function walletSwitcher(wallets, current, pick, { compact = false } = {})
     selected ? el("span", { class: "wallet-picker-selected" },
       el("span", { "aria-hidden": "true" }, "✓ "), "Current") : null);
   }));
-  const panel = el("div", { id: panelID, class: "wallet-picker-panel utility-popover" },
+  const panel = el("div", { id: panelID, class: "wallet-picker-panel utility-popover",
+    "data-floating-popover": "start", "data-floating-max-height": "420" },
     el("div", { class: "wallet-picker-label" }, el("strong", {}, "Your wallets"), dismiss), menu);
   positionOverviewPopover(trigger, panel, { align: "start", maxHeight: 420, gap: 8, close: false });
   panel.addEventListener("keydown", (event) => {

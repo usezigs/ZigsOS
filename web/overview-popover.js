@@ -73,6 +73,8 @@ export function positionOverviewPopover(trigger, panel, {
     stop();
     if (event.newState !== "open") return;
     place();
+    // The bundled Floating UI owner, when present, keeps an opted-in popover anchored.
+    if (panel.dataset.floatingOwner) return;
     win.requestAnimationFrame(() => { if (panel.matches(":popover-open")) place(); });
     win.addEventListener("resize", place);
     win.addEventListener("scroll", followScroll, true);
