@@ -1,6 +1,7 @@
 import { icon } from "./app-icons.js";
 import { el, act, copyBtn } from "./app-dom.js";
 import { ui } from "./app-state.js";
+import { PRO_INTERVAL, PRO_PRICE_DISPLAY } from "./plan-tier-model.js";
 import { setupProtectionReady } from "./app-keystore.js";
 import { render } from "./app-loop.js";
 import { presentEducation } from "./app-motion.js";
@@ -33,6 +34,26 @@ function individualPriceLabel(price) {
   return price.promotionEligible ? "Free during the launch offer" : "0.1 SOL one-time";
 }
 
+// Pro is paid for after the wallet exists. This only remembers to open its invoice then;
+// leaving that invoice unpaid keeps an Individual wallet.
+function addProChoice() {
+  const ready = planState.campaign?.billingReady === true;
+  if (!ready && ui.addPro) ui.addPro = false;
+  return el("label", { class: "wallet-plan-choice wallet-plan-addon" + (ui.addPro ? " selected" : "") },
+    el("input", { type: "checkbox", checked: ui.addPro === true, disabled: !ready,
+      "data-key": "wallet-plan-add-pro", "aria-describedby": "wallet-plan-add-pro-note",
+      onchange: (ev) => { ui.addPro = ev.target.checked; render(); } }),
+    icon("plus"),
+    el("span", { class: "wallet-plan-choice-copy" }, el("strong", {}, "Add Pro"),
+      el("span", { class: "small muted" }, "On-chain messages and batch payments"),
+      el("span", { class: "wallet-plan-choice-price" },
+        PRO_PRICE_DISPLAY + " per wallet / " + PRO_INTERVAL),
+      el("span", { class: "small muted", id: "wallet-plan-add-pro-note" }, ready
+        ? "Optional. You pay after this wallet is created, and nothing is charged "
+          + "automatically. If you do not pay, the wallet stays Individual."
+        : "Pro cannot be bought here yet. You can add it later from Plans.")));
+}
+
 export function walletTypeChoices() {
   if (!plansFeatureEnabled()) return null;
   const selected = ui.walletPlanKind || "individual";
@@ -59,7 +80,7 @@ export function walletTypeChoices() {
   return el("section", { class: "wallet-plan-start" },
     el("fieldset", { class: "wallet-plan-choices" }, el("legend", { class: "sr-only" }, "Wallet type"),
       option("individual"), selected === "business" ? option("business") : null),
-    later("Pro", "Optional tools you can add to this wallet later. Not available to buy yet."),
+    selected === "individual" ? addProChoice() : null,
     later("Enterprise", "Enterprise accounts are unavailable.",
       el("a", { href: "/workspace.html#enterprise", target: "_blank", rel: "noopener noreferrer" },
         "Explore Enterprise example (opens in a new tab)")),
@@ -344,6 +365,9 @@ export function walletPlanReview() {
   return el("section", { class: "wallet-plan-review wallet-plan-review-compact", "aria-label": "Wallet plan" },
     el("div", { class: "wallet-plan-review-row" }, el("strong", {}, business ? "Business wallet" : "Individual wallet"),
       el("span", {}, amount)),
+    !business && ui.addPro ? el("div", { class: "wallet-plan-review-row", "data-key": "review-add-pro" },
+      el("strong", {}, "Pro"),
+      el("span", {}, PRO_PRICE_DISPLAY + " / " + PRO_INTERVAL + " · invoice after setup")) : null,
     invoice?.status === "paid" ? el("p", { class: "small plan-payment-status is-confirmed", role: "status" },
       icon("check"), "Payment confirmed") : null,
     business ? businessSetupSelector({ review: true }) : !price.confirmed && !invoice ? freeWalletCounter() : null,

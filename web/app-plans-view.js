@@ -58,8 +58,7 @@ const proInvoice = () => planState.invoice?.kind === "wallet-pro" && planState.i
   ? planState.invoice : null;
 // Asks the plan service for one month's invoice. Nothing is paid here: the person pays from
 // a wallet of their choice and Pro starts only when the service verifies that payment.
-async function startProCheckout({ replaceExpired = false } = {}) {
-  const walletId = state.g?.id;
+async function startProCheckout({ replaceExpired = false, walletId = state.g?.id } = {}) {
   if (!walletId || planState.working) return;
   planState.working = true; planState.proError = ""; render();
   try {
@@ -73,6 +72,14 @@ async function startProCheckout({ replaceExpired = false } = {}) {
   } catch (error) {
     planState.proError = error?.message || "Pro could not be started. Nothing was charged.";
   } finally { planState.working = false; render(); }
+}
+// Setup chose "Add Pro": show the invoice for the wallet that was just created.
+export async function openProAfterSetup(walletId) {
+  if (planState.proAfterSetup !== walletId) return;
+  planState.proAfterSetup = "";
+  if (state.gid !== walletId) return;
+  openPlans();
+  await startProCheckout({ walletId });
 }
 async function stopPro() {
   const walletId = state.g?.id;

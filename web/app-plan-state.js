@@ -16,7 +16,8 @@ import { approvalBeforeBrowserProtection } from "./onboarding-intent.js";
 
 export const planState = { campaign: null, campaignError: "", campaignLoading: false, campaignAt: 0,
   profile: null, profileLoading: false, profileChecked: false, snapshots: {}, walletPlans: {}, selectedBusiness: "",
-  businessWalletId: "", upgrade: null, error: "", invoice: null, working: false, resume: null, proBilling: null, proError: "" };
+  businessWalletId: "", upgrade: null, error: "", invoice: null, working: false, resume: null, proBilling: null, proError: "",
+  proAfterSetup: "" };
 export const plansFeatureEnabled = () => document.documentElement?.dataset?.walletPlans === "1";
 export const planRandomId = (bytes = 16) => Array.from(crypto.getRandomValues(new Uint8Array(bytes)),
   (n) => n.toString(16).padStart(2, "0")).join("");
@@ -156,7 +157,8 @@ export async function preparePlanCreation(input) {
   const room = newRoom(), walletId = await relayNamespace(await relayWriteKey(room.key));
   const candidate = { version: 1, walletId, creationId: planRandomId(), kind,
     status: "draft", createdAt: Date.now(), setup: { ...input, network: ui.net },
-    businessId: kind === "business" ? planState.selectedBusiness : null };
+    businessId: kind === "business" ? planState.selectedBusiness : null,
+    addPro: kind === "individual" && ui.addPro === true };
   const draft = await beginCreationDraft(candidate);
   if (draft.walletId === walletId && !await putKey(walletId, room.key)) {
     throw new PlanError("creation_key_unsaved", "The wallet key could not be saved. No reservation was made.", 409);
@@ -216,6 +218,8 @@ export async function finalizePlanCreation(walletId, context) {
     context.status = "complete"; await writeCreationDraft(context); planState.resume = null;
     if (context.kind === "business") await refreshBusiness(context.businessId);
     else await refreshPlanCampaign();
+    // Chosen at setup: the Pro invoice is opened for this wallet once it exists.
+    if (context.addPro === true) planState.proAfterSetup = walletId;
   } catch (e) {
     planState.resume = context;
     showBanner("bad", "Your wallet was created. Plan confirmation is pending; resume this setup instead of paying or creating again. " + e.message);
@@ -224,7 +228,7 @@ export async function finalizePlanCreation(walletId, context) {
 export async function resumePlanCreation() {
   const draft = await readCreationDraft();
   if (!draft || draft.status === "complete") return;
-  planState.resume = draft; ui.walletPlanKind = draft.kind; planState.selectedBusiness = draft.businessId || "";
+  planState.resume = draft; ui.walletPlanKind = draft.kind; ui.addPro = draft.addPro === true; planState.selectedBusiness = draft.businessId || "";
   ui.createDraft = { ...draft.setup }; ui.net = draft.setup.network; ui.create = true;
   ui.intentEntry = null; ui.peopleChosen = draft.setup.ownership === "shared"; ui.marginAck = false;
   ui.createStep = approvalBeforeBrowserProtection(ui.createDraft) ? 1 : 0;

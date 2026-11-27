@@ -61,6 +61,7 @@ import { openHowZigsWorks } from "./app-how-zigs-works.js";
 import { PLAN_REVISION } from "./wallet-plan-model.js";
 import { ensureBusinessProfile, effectiveWalletPlan, finalizePlanCreation, plansFeatureEnabled, planServiceClient, planState, preparePlanCreation, refreshPlanCampaign, resumePlanCreation, warmBusinessProfile } from "./app-plan-state.js";
 import { businessNavigation, isBusinessTab } from "./app-plan-navigation.js";
+import { openProAfterSetup } from "./app-plans-view.js";
 import { individualPlanNameLocked, planCheckoutInvoice, planInvoiceReview, planReviewState, requestBusinessCheckout,
   walletPlanReview, walletTypeChoices } from "./app-plans-setup.js";
 import { hasBrowserBusinessProfile } from "./business-store.js";
@@ -1124,6 +1125,7 @@ async function submitWallet({ name, n, t, description = "" }, from) {
     catch (e) { showBanner("bad", e.message); }
   }
   if (plan) await plan(gid);
+  await openProAfterSetup(gid);
 }
 const MOVED_ALREADY = "This wallet moved already. Open the wallet that it moved to.";
 // The first submit closes the dialog before it waits: a second submit of the same form is stale
