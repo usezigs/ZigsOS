@@ -3,7 +3,8 @@
 // only. Limits follow "Wallet implementation" in MOTION_GUIDELINES.md.
 import { createInterfaceMotionScope } from "../../interface-motion.js";
 
-export const EDGE_LIGHT_CARDS = ".dashboard-rail-body,.dashboard-configuration,"
+// The summary of approvals that wait for review is left out: it holds an approval record.
+export const EDGE_LIGHT_CARDS = ".dashboard-rail-body:not(.overview-inbox-summary),.dashboard-configuration,"
   + ".send-entry-card,.send-ledger,.plan-card,.wallet-vault-card,[data-edge-light-card]";
 const REACH = 140, REFRESH_MS = 500;
 
