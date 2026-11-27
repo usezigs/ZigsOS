@@ -12,12 +12,15 @@ const finder = (scope, attribute, value) => () =>
   doc.querySelector(`${scope} [${attribute}="${globalThis.CSS.escape(value)}"]`);
 
 function places() {
-  return [...doc.querySelectorAll("#side-nav [data-sidebar-nav]")]
-    .filter(node => usable(node) && node.checkVisibility())
-    .map(node => ({ label: words(node.querySelector(".side-name")?.textContent
+  const from = (scope, attribute, name) => [...doc.querySelectorAll(`${scope} [${attribute}]`)]
+    .filter(node => usable(node) && node.checkVisibility() && node.getAttribute(attribute) !== "more")
+    .map(node => ({ label: words(node.querySelector(name)?.textContent
       ?? node.getAttribute("aria-label") ?? ""), group: "Go to",
     current: node.getAttribute("aria-current") === "page",
-    find: finder("#side-nav", "data-sidebar-nav", node.dataset.sidebarNav) }));
+    find: finder(scope, attribute, node.getAttribute(attribute)) }));
+  const side = from("#side-nav", "data-sidebar-nav", ".side-name");
+  // A narrow screen hides the sidebar and shows the tab bar in its place.
+  return side.length ? side : from("#tab-bar", "data-tab-bar-nav", ".tab-label");
 }
 
 function wallets() {
