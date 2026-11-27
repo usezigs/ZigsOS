@@ -57,7 +57,7 @@ async function paymentFlow() {
   });
   check(await page.locator(
     "[data-payment-view=send] .payment-journey-step[aria-current=location]").innerText()
-    .then((text) => text.includes("Send")),
+    .then((text) => text.trim() === "Details"),
        "composer identifies its view without claiming transaction completion");
   await page.getByRole("textbox", { name: "Amount · ZEC", exact: true }).fill("0.25000000");
   await matrix("send", ".dialog.payment-surface");

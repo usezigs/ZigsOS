@@ -1,13 +1,13 @@
 // View continuity only. No payment, wallet, storage or network imports.
 const documents = new WeakMap();
-const views = [["send", "Send"], ["review", "Review"], ["approve", "Approve"], ["record", "Record"]];
+const views = [["send", "Details"], ["review", "Review"], ["approve", "Approve"], ["record", "Done"]];
 
 /** Navigation context, never a claim that a payment has completed these operations. */
 export function paymentJourney(el, current) {
   return el("ol", { class: "payment-journey", "aria-label": "Payment views, not transaction status" },
     views.map(([id, label], index) => el("li", { class: "payment-journey-step",
-      "aria-current": id === current ? "location" : null },
-      el("span", { class: "payment-journey-number", "aria-hidden": "true" }, String(index + 1).padStart(2, "0")),
+      "aria-current": id === current ? "location" : null,
+      "data-journey-past": index < views.findIndex(([view]) => view === current) ? "" : null },
       el("span", {}, label), id === current
         ? el("span", { class: "payment-journey-marker", "aria-hidden": "true" }) : null)));
 }

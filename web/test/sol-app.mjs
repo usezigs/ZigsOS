@@ -192,7 +192,8 @@ const hashes = [1, 2, 3].map((i) => sha(solOf(gid, i).solSeed));
     const unavailableReceive = receiveDialog();
     assert.equal(button(unavailableReceive, "Show SOL QR code"), undefined,
       "an unavailable shielded SOL destination has no QR action");
-    assert.match(text(unavailableReceive), /Shielded SOL address unavailable/);
+    assert.ok(button(unavailableReceive, "Set up Solana"),
+      "an unavailable shielded SOL destination offers the Solana setup route");
     const solOff = one(asset(off, "sol"), (n) => n.className === "asset-balance-block");
     assert.match(text(solOff), /Unavailable/,
       "an ineligible confidential asset shows no balance");

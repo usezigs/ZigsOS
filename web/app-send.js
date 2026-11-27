@@ -203,7 +203,7 @@ export function receiveDialog() {
     publicSol ? publicReceiveAsset(moved)
       : receiveAsset("sol", "Confidential SOL address", shieldedReceiveDestination("sol"),
         moved ? "Solana does not move with Zcash. Check this wallet’s Solana status."
-          : "Shielded SOL address unavailable. Check Solana setup."),
+          : openSolanaSetup),
   ]);
   receiveLayers.set(layer, receiveScope());
   return layer;
@@ -371,12 +371,10 @@ function receiveAsset(asset, label, { network, address }, unavailable, first = n
     receiveAssetHeading(asset, label, network, first?.titleKey, address ? first?.cue : null),
     first?.before,
     first && address ? el("p", { class: "small muted first-receive-guidance" }, first.guidance) : null,
-    address && !first ? el("p", { class: "small muted receive-compatibility" }, asset === "zec"
-      ? "ZEC only. Use an Orchard-compatible wallet."
-      : "SOL only. Use a wallet that supports shielded SOL.") : null,
+    address && !first ? receiveCompatibility(asset, scope) : null,
     address ? first ? receiveAddress(address, { class: "receive-full-address", "data-receive-address": asset })
       : el("code", { class: "receive-full-address", "data-receive-address": asset }, address)
-      : el("p", { class: "small muted receive-missing", role: "status" }, unavailable),
+      : receiveUnavailable(unavailable, scope),
     controls?.manual,
     controls ? el("div", { class: "receive-asset-actions", "data-receive-copy-actions": asset },
       controls.copy,
@@ -388,6 +386,35 @@ function receiveAsset(asset, label, { network, address }, unavailable, first = n
       shown ? el("span", { class: "small muted" }, network) : null,
       shown ? qrBox(address, network + " shielded receive address QR code", 208) : null) : null,
     address && !first ? receivePrivacy(asset, scope) : null);
+}
+
+function receiveCompatibility(asset, scope) {
+  const ticker = asset.toUpperCase();
+  return el("div", { class: "receive-compatibility" },
+    el("p", { class: "receive-only" }, "Only send " + ticker + " to this address."),
+    el("details", { class: "receive-wallets",
+      "data-disclosure-key": "receive-wallets-" + asset + ":" + scope },
+    el("summary", { "data-key": "receive-wallets-" + asset }, "Which wallets work?"),
+    el("p", { class: "small muted" }, asset === "zec" ? "Use an Orchard-compatible wallet."
+      : "Use a wallet that supports shielded SOL.")));
+}
+
+// A missing address names its next step: a string is a status, a function opens the setup route.
+function receiveUnavailable(unavailable, scope) {
+  if (typeof unavailable !== "function") {
+    return el("p", { class: "small muted receive-missing", role: "status" }, unavailable);
+  }
+  return el("div", { class: "receive-asset-actions receive-setup" },
+    el("button", { class: "btn", type: "button", "data-key": "receive-setup-solana",
+      onclick: () => { if (ui.receive && receiveScope() === scope) unavailable(); } },
+    icon("sol"), "Set up Solana"));
+}
+
+function openSolanaSetup() {
+  closeReceive();
+  ui.tab = "solana";
+  focusAfter("panel-solana", true);
+  render();
 }
 
 export function focusReceiveCopy(layer, asset) {
@@ -612,7 +639,7 @@ function amountField(r, n, rows, sumUp) {
   const hintId = "s-amt-hint-" + r.k, hint = el("span", { class: "hint", id: hintId });
   const amt = el("input", {
     class: "input", id: "s-amt-" + r.k, type: "text", inputmode: "decimal", placeholder: "0.00",
-    required: true, autocomplete: "off", "aria-label": AMOUNT_LABEL + n,
+    required: true, autocomplete: "off", enterkeyhint: "next", "aria-label": AMOUNT_LABEL + n,
     "aria-describedby": hintId, value: r.amt,
     oninput: (ev) => { r.amt = ev.target.value.trim(); amountHint(hint, r.amt); sumUp(); },
     onchange: (ev) => amountHint(hint, ev.target.value.trim(), true),
@@ -644,7 +671,8 @@ function payRow(r, i, rows, sumUp, simple = false) {
     style: "overflow-wrap:anywhere" });
   const to = el("input", {
     class: "input mono", id: "s-to-" + r.k, type: "text", placeholder: simple ? "Paste the recipient’s address" : toPlaceholder(),
-    required: true, autocomplete: "off", spellcheck: "false",
+    required: true, autocomplete: "off", spellcheck: "false", autocapitalize: "off",
+    autocorrect: "off", enterkeyhint: "next",
     "aria-label": (simple ? "Recipient" : toLabel()) + n, "aria-describedby": hintId, value: r.to,
     oninput: (ev) => {
       r.to = ev.target.value;
@@ -694,7 +722,7 @@ const MEMO_LABEL = "Recipient memo (optional)";
 function memoBox(r, n) {
   const hintId = "s-memo-hint-" + r.k, hint = el("span", { class: "hint", id: hintId });
   const memo = el("input", {
-    class: "input", id: "s-memo-" + r.k, type: "text", autocomplete: "off",
+    class: "input", id: "s-memo-" + r.k, type: "text", autocomplete: "off", enterkeyhint: "done",
     "aria-label": MEMO_LABEL + n, "aria-describedby": hintId, value: r.memo,
     oninput: (ev) => { r.memo = ev.target.value; memoHint(hint, r.memo); },
   });

@@ -90,8 +90,15 @@ try {
   check(await receive.locator("[data-receive-address]").count() === 2, "Receive shows both verified shielded addresses");
   const zecReceive = receive.getByRole("region", { name: "Zcash shielded address" });
   check(await zecReceive.getByText("Zcash Testnet", { exact: true }).isVisible()
-    && await zecReceive.getByText("ZEC only. Use an Orchard-compatible wallet.", { exact: true }).isVisible(),
-    "The ZEC destination shows compatible asset, network and wallet requirements");
+    && await zecReceive.getByText("Only send ZEC to this address.", { exact: true }).isVisible(),
+    "The ZEC destination shows its asset and network requirement");
+  const wallets = zecReceive.locator('[data-key="receive-wallets-zec"]');
+  const orchard = zecReceive.getByText("Use an Orchard-compatible wallet.", { exact: true });
+  check(await wallets.innerText() === "Which wallets work?" && !await orchard.isVisible(),
+    "The compatible wallet requirement starts inside its disclosure");
+  await wallets.press("Enter");
+  check(await orchard.isVisible(), "Which wallets work? names the Orchard requirement");
+  await wallets.press("Enter");
   const zecPrivacy = receive.locator('[data-key="receive-privacy-zec"]');
   const solPrivacy = receive.locator('[data-key="receive-privacy-sol"]');
   const zecExposure = receive.getByText(/Transparent senders expose their address and amount/);
@@ -153,6 +160,20 @@ try {
   check(await panel.locator(".pay-row").count() === 2 && await panel.locator('input[id^="s-amt-"]').nth(1).inputValue() === "0.5",
     "Switching assets retains the complete ZEC batch");
   await capture("send-desktop-dark");
+  for (const [width, height] of [[1440, 900], [320, 568]]) {
+    await page.setViewportSize({ width, height }); await settle();
+    const lastRow = panel.locator(".send-ledger dl>div").last();
+    await lastRow.scrollIntoViewIfNeeded();
+    check(await lastRow.evaluate(row => {
+      const box = row.getBoundingClientRect();
+      const top = document.elementFromPoint(box.left + box.width / 2, box.top + 1);
+      const bottom = document.elementFromPoint(box.left + box.width / 2, box.bottom - 1);
+      const footer = row.closest("#panel-send").querySelector(".dialog-actions").getBoundingClientRect();
+      const clear = footer.top >= box.bottom - 1 || footer.bottom <= box.top + 1;
+      return clear && box.top >= 0 && box.bottom <= innerHeight && row.contains(top) && row.contains(bottom);
+    }), `${width}x${height}: the Send summary's last row is fully visible above the actions`);
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 }); await settle();
   for (const theme of ["light", "dark"]) for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: width > 760 ? 1000 : 844 });
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
@@ -223,8 +244,9 @@ try {
   });
   check(await receive.getByRole("button", { name: "Show SOL QR code", exact: true }).count() === 0
     && await receive.locator('[data-receive-address="sol"]').count() === 0
-    && await receive.getByText("Shielded SOL address unavailable. Check Solana setup.", { exact: true }).isVisible(),
-  "Missing verified SOL destinations have guidance without a QR or substitute address");
+    && await receive.getByText("Shielded SOL address unavailable. Check Solana setup.", { exact: true }).count() === 0
+    && await receive.getByRole("button", { name: "Set up Solana", exact: true }).isVisible(),
+  "Missing verified SOL destinations offer Solana setup without a QR, substitute address or dead end");
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 }); await settle();
     check(await receive.evaluate(node => node.scrollWidth <= node.clientWidth + 1), `${width}px: full receive addresses wrap without clipping`);

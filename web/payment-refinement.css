@@ -256,3 +256,63 @@
     gap:var(--space-3);
   }
 }
+
+/* Payment disclosures share one chevron; the native details element keeps its behaviour. */
+:is(.payment-flow .workflow-details,.receive-wallets,.receive-privacy) > summary {
+  display:flex;
+  align-items:center;
+  gap:var(--space-2);
+  min-height:44px;
+  list-style:none;
+  cursor:pointer;
+  color:var(--muted);
+  font:var(--font-label);
+}
+:is(.payment-flow .workflow-details,.receive-wallets,.receive-privacy)
+  > summary::-webkit-details-marker { display:none; }
+:is(.payment-flow .workflow-details,.receive-wallets,.receive-privacy) > summary::after {
+  content:"";
+  flex:none;
+  inline-size:7px;
+  block-size:7px;
+  margin-inline-start:auto;
+  border:solid currentColor;
+  border-width:0 1.75px 1.75px 0;
+  transform:translateY(-2px) rotate(45deg);
+  transition:transform var(--dur-hover,120ms) var(--ease,cubic-bezier(.2,.8,.2,1));
+}
+:is(.payment-flow .workflow-details,.receive-wallets,.receive-privacy)[open]
+  > summary::after { transform:translateY(2px) rotate(-135deg); }
+:is(.payment-flow .workflow-details,.receive-wallets,.receive-privacy) > summary:focus-visible {
+  outline:2px solid var(--focus,currentColor);
+  outline-offset:2px;
+  border-radius:var(--r-sm);
+}
+
+/* Receive: one plain requirement, its detail on request, and a next step when unavailable. */
+.receive-compatibility { display:grid; gap:0; max-width:70ch; }
+.receive-only { margin:0; color:var(--text); font:var(--font-label); }
+.receive-wallets > p { margin:0; padding-block-end:var(--space-2); line-height:1.6; }
+.receive-setup > .btn { min-height:44px; }
+.receive-asset-code .qr {
+  padding:var(--space-3);
+  border-radius:var(--r-md);
+  background:#fff;
+}
+
+/* The stepper names views only: earlier views stay readable, the marker sits under the current. */
+.payment-journey-step[data-journey-past] { color:var(--text-2,var(--text)); }
+.payment-journey-marker {
+  transition:transform var(--dur-release,160ms) var(--ease,cubic-bezier(.2,.8,.2,1));
+}
+
+@media (prefers-reduced-motion:reduce) {
+  :is(.payment-flow .workflow-details,.receive-wallets,.receive-privacy) > summary::after,
+  .payment-journey-marker { transition:none; }
+}
+
+/* Coarse pointers keep 16px in payment fields so focusing one never zooms the page. */
+@media (pointer:coarse) {
+  .payment-flow :is(input.input,textarea.input),
+  .receive-unified textarea.input { font-size:16px; }
+}
