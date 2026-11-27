@@ -16,6 +16,7 @@ import { messagingLearnButton } from "./app-messaging-education.js";
 import { focusAfter, render, wantFocus } from "./app-loop.js";
 import { restore } from "./app-backups.js";
 import { chatJoinCard } from "./app-shell.js";
+import { proNotice, proToolAllowed } from "./app-plans-view.js";
 
 let transport = "relay", search = "", linkSnapshot = null;
 // Connection information comes from the existing relay capability, never from a new queue.
@@ -95,9 +96,21 @@ function relayRows() {
   ].flat();
 }
 
+// Without Pro a new messaging account is not offered; an existing one can still be restored.
+const onChainOpen = () => proToolAllowed("messages.onchain");
+function onChainIntro() {
+  return el("div", { class: "messages-pro-intro" },
+    proNotice("messages.onchain", { kept: "Chat stays available on every plan." }),
+    el("p", { class: "small muted" }, "On-chain messages are text in shielded Zcash memos, paid "
+      + "for by a separate messaging account. Messages are not approvals and cannot authorize "
+      + "a payment."),
+    el("button", { class: "btn ghost sm", type: "button", onclick: pickRestore },
+      "Restore an existing messaging account"));
+}
 function zcashRows() {
-  if (!personal) return el("p", { class: "small muted messages-inbox-note" },
-    "Create your messaging account to add Zcash contacts.");
+  if (!personal) return el("p", { class: "small muted messages-inbox-note" }, onChainOpen()
+    ? "Create your messaging account to add Zcash contacts."
+    : "On-chain messages are part of Pro.");
   const contacts = personal.contacts.filter((c) => matches(c.name) || matches(c.address));
   if (search && !contacts.length) return messageFilterEmpty();
   return [el("h2", { class: "messages-section-label" }, "On-chain contacts"),
@@ -121,7 +134,9 @@ function pickRestore() {
 }
 
 function newConversation() {
-  if (transport === "zcash") { if (personal) openContactDialog(); else pickTransport("zcash"); }
+  if (transport === "zcash") {
+    if (personal && onChainOpen()) openContactDialog(); else pickTransport("zcash");
+  }
   else { ui.newChat = true; render(); }
 }
 
@@ -144,6 +159,9 @@ function inbox() {
 }
 
 function emptyConversation(newChatWhy) {
+  if (transport === "zcash" && !personal && !onChainOpen()) return el("section", {
+    class: "messages-thread messages-setup-thread", "aria-label": "On-chain messages",
+  }, onChainIntro());
   if (transport === "zcash" && (!personal || !personal.contacts.length)) return el("section", {
     class: "messages-thread messages-setup-thread", "aria-label": "Set up Zcash messages",
   }, guard(zcashAccountSetup, pickRestore));
@@ -155,7 +173,7 @@ function emptyConversation(newChatWhy) {
       help: hasConversations ? "Open a conversation to see its messages."
         : "Messages about payments between your devices and contacts appear here.",
       action: el("button", { class: "btn primary", type: "button", onclick: newConversation,
-        disabled: transport === "relay" && (!Z || !db || canWrite === false),
+        disabled: transport === "relay" ? !Z || !db || canWrite === false : !onChainOpen(),
         "aria-describedby": newChatWhy ? "why-new-chat" : null },
       transport === "relay" ? "New direct chat" : "Add Zcash contact"),
     }));
@@ -173,7 +191,8 @@ export function messagingWorkspace(teamContent = null) {
   else if (state.cid || ui.tab === "messages") transport = "relay";
   const newChatWhy = transport === "relay"
     ? offReason({ Z, settled: engineSettled, db: !!db, canWrite })
-    : !personal ? "Create your messaging account to add a Zcash contact." : "";
+    : !onChainOpen() ? "Adding on-chain contacts is part of Pro."
+      : !personal ? "Create your messaging account to add a Zcash contact." : "";
   const selected = !!state.cid || state.contact != null || !!teamContent;
   const count = state.groups.reduce((n, g) => n + unreadIn(g.id), 0)
     + Object.keys(chats.list).reduce((n, cid) => n + unreadIn(cid), 0);
@@ -195,7 +214,7 @@ export function messagingWorkspace(teamContent = null) {
     el("div", { class: "messages-toolbar" }, messagingLearnButton(),
       el("button", { class: "btn primary", type: "button", "data-key": "messages-new",
         disabled: transport === "relay" && (!Z || !db || canWrite === false)
-          || transport === "zcash" && !personal,
+          || transport === "zcash" && (!personal || !onChainOpen()),
         "aria-describedby": newChatWhy ? "why-new-chat" : null,
         onclick: newConversation }, icon("plus"), "New chat"))),
   newChatWhy ? el("p", { id: "why-new-chat", class: "small muted", role: "status" }, newChatWhy) : null,

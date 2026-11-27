@@ -160,7 +160,7 @@ function walletDestinations(pending) {
     ["chats", "Messages", newBadge(state.groups.reduce((n, g) => n + unreadIn(g.id), 0)
       + Object.keys(chats.list).reduce((n, cid) => n + unreadIn(cid), 0))],
     ["recovery", "Security"], ["recovery-files", "Recovery"],
-    ["settings", "Settings"],
+    ["settings", "Settings"], ["feature-plans", "Plans"],
   ];
 }
 const PAYMENT_TABS = ["send", "requests", "manual-batch", "recipients", "swap"];
@@ -176,7 +176,7 @@ const anyWallet = () => state.groups.length > 0 || !!state.gid;
 function walletRail(sections, selected) {
   const pick = (ids) => sectionNav(ids.map((id) => sections.find(([key]) => key === id)), selected);
   if (!anyWallet()) return [howItem(), ...pick(["settings"])];
-  const more = ["chats", ...(plansFeatureEnabled() ? ["feature-personal-cards"] : [])];
+  const more = ["chats", ...(plansFeatureEnabled() ? ["feature-personal-cards", "feature-plans"] : [])];
   return [
     ...pick(["overview"]),
     // The first group keeps its long-standing "wallet" id: redraw checks and restore logic key on it.
@@ -236,7 +236,7 @@ function lockPage(on) {
 const SECTION_ICONS = {
   "manual-batch": "activity", requests: "wallet", "recovery-files": "restore",
   overview: "home", send: "send", approvals: "approvals", activity: "activity", messages: "chat",
-  "feature-personal-cards": "cards",
+  "feature-personal-cards": "cards", "feature-plans": "wallet",
   members: "devices", recovery: "security",
   settings: "settings", solana: "sol", recipients: "addressBook", swap: "swap", chats: "chat",
 };
@@ -852,7 +852,9 @@ function welcome(off, restoreLink) {
     el("div", { class: "welcome-entry-meta" },
       el("p", { id: "welcome-restore-guidance", class: "small muted welcome-restore-guidance" }, RECOVERY_FILE_TIMING),
       el("div", { class: "welcome-secondary-actions" }, learn,
-        el("button", { class: "btn ghost", type: "button", onclick: () => { ui.tab = "feature-business-overview"; focusAfter("panel-feature-business-overview", true); render(); } }, "Explore Business")),
+        plansFeatureEnabled() ? el("button", { class: "btn ghost", type: "button", onclick: () => {
+          ui.tab = "feature-plans"; focusAfter("panel-feature-plans", true); render();
+        } }, "See plans") : null),
       ...testWalletEntry("welcome")));
   return el("section", { class: "card card-pad welcome" + (wallets
     ? " welcome-returning" + (wallets === 1 ? " welcome-single" : " welcome-many") : " welcome-new"),

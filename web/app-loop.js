@@ -467,7 +467,7 @@ const PAGE_NAMES = { overview: "Overview", send: "Send", approvals: "Approvals",
   recipients: "Address book", swap: "Swap", messages: "Messages", members: "Devices",
   recovery: "Security", settings: "Settings", solana: "Solana", "recovery-files": "Recovery",
   "connected-sites": "Connected sites", "manual-batch": "Manual batch payments", requests: "Payment requests",
-  "business-invitation": "Business invitation", "feature-personal-cards": "Cards" };
+  "business-invitation": "Business invitation", "feature-personal-cards": "Cards", "feature-plans": "Plans" };
 export function pageTitle(view, pending) {
   const panel = view.matches(PANEL) ? view : view.querySelector(PANEL);
   const route = panel?.dataset.key.slice("panel-".length);

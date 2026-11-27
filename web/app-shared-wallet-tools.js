@@ -13,6 +13,7 @@ import { displayToAtomic, formatAtomic } from "./business-operations-model.js";
 import { decodePaymentRequest, encodePaymentRequest, paymentRequestStatus, requestProposalId } from "./payment-request-model.js";
 import { visibilityPreview } from "./visibility-model.js";
 import { planRandomId } from "./app-plan-state.js";
+import { proNotice, proToolAllowed } from "./app-plans-view.js";
 
 const requests = new Map(), forms = new Map(), requestReads = new Map();
 const READ_FAILED = "Saved requests could not be loaded. Try again.";
@@ -91,8 +92,9 @@ export function sharedWalletToolsView() {
     el("header", { class: "business-page-title" }, sculptedIcon(ui.tab === "manual-batch" ? "approvals" : "wallet"), el("h1", {}, title)));
   if (ui.tab === "manual-batch") {
     root.append(el("div", { class: "business-content" }, el("p", {}, "Add up to eight shielded Zcash recipients. Review the amounts and network fee, then request wallet approvals."),
-      el("button", { class: "btn primary", type: "button", disabled: !state.wallet,
-        onclick: () => { ui.pay = null; ui.note = ""; openSend({ manualBatch: true, sendFor: null }); render(); } }, "Prepare manual batch"),
+      proToolAllowed("batch.create") ? el("button", { class: "btn primary", type: "button", disabled: !state.wallet,
+        onclick: () => { ui.pay = null; ui.note = ""; openSend({ manualBatch: true, sendFor: null }); render(); } }, "Prepare manual batch")
+        : proNotice("batch.create", { kept: "Batches already waiting for approval can still be approved and sent." }),
       routeVisibilityPanel("zec-shielded", "payment", "manual-batch")));
     return root;
   }

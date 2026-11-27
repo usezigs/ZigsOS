@@ -27,6 +27,7 @@ import { chatsWorkspace } from "./app-shell.js";
 import { clearMessageDraft, focusAfter, messagingAccountScope, render } from "./app-loop.js";
 import { notInBlockLine, syncLine } from "./app-wallet.js";
 import { messagingCostReview } from "./messaging-cost-review.js";
+import { proNotice, proToolAllowed } from "./app-plans-view.js";
 
 const ACCOUNT_TITLE = "Zcash messaging account";
 const ACCOUNT_PRIVACY = "Account keys stay in this browser and any account recovery file you save. "
@@ -399,7 +400,8 @@ function contactMessages(contact, name, accountScope) {
   timeline.setAttribute("data-account-scope", accountScope);
   return el("section", { class: "chat messages-conversation-body" },
     timeline,
-    el("div", { class: "messages-composer" }, composer({
+    el("div", { class: "messages-composer" }, !proToolAllowed(ON_CHAIN) ? proNotice(ON_CHAIN, {
+      kept: "Your messaging account, its funds and this history stay available." }) : composer({
       kind: "oc-" + contact.index, why: messageWhy(), seats: [], to: "Message to " + name,
       accountScope,
       fine: ON_CHAIN_FINE, label: "Send on chain", key: "chat:personal:" + contact.index,
@@ -432,7 +434,12 @@ export function closeMessagingCostReview() {
   render();
 }
 
+const ON_CHAIN = "messages.onchain";
+const requireOnChainPlan = () => {
+  if (!proToolAllowed(ON_CHAIN)) throw new Error("Sending on-chain messages is part of Pro.");
+};
 function reviewOrSend(contact, text) {
+  requireOnChainPlan();
   const plan = messagePlan(text, splitParts);
   if (plan.error) throw new Error(plan.error);
   if (!reviewedCosts.needs(acct, contact, personal.network, plan)) return sendOnChain(contact, text);
@@ -446,6 +453,7 @@ function reviewOrSend(contact, text) {
 async function confirmMessagingCost() {
   const review = pendingCostReview;
   if (!review || !hasMessagingCostReview()) return;
+  requireOnChainPlan();
   const contact = personal.contacts.find((c) => c.index === review.contact.index);
   if (!contact || contact.address !== review.contact.address || state.contact !== contact.index) {
     closeMessagingCostReview();

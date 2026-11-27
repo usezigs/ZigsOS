@@ -17,7 +17,7 @@ FAST="wallet-upgrade private-wallet file-setup tor-transport optional-passkey de
   messaging-presentation messaging-cost-review messaging-account-view premium-motion homepage-motion
   outcome-seal passkey-setup wallet-description guided-setup first-deposit local-devices
   recipients swap swap-recovery swapflow near-confidential hackathon-swap
-  payees vault lwd zns near-quote wallet-plan-model business-client payment-request-model plan-creation native-plan-proposals
+  payees vault lwd zns near-quote wallet-plan-model plan-tier-model business-client payment-request-model plan-creation native-plan-proposals
   requests shim shim-status
   signed util account qr
   sol-docs sol-transfer sol-wasm mainnet-on mempool sol-plain-app sol-mode sol-private

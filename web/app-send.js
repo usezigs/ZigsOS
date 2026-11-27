@@ -48,6 +48,7 @@ import { swapDeadline } from "./app-swap-zec.js";
 import { contextLessonDismissed, contextualLesson, dismissContextLesson } from "./app-context-education.js";
 import { createPracticePayment } from "./practice-payment.js";
 import { closeSession } from "./app-groups.js";
+import { proToolAllowed } from "./app-plans-view.js";
 
 const MAX_PAYEES = 8;
 const TOO_MANY = "A payment can have at most " + MAX_PAYEES + " recipients.";
@@ -1009,6 +1010,7 @@ export function endSend() {
 }
 /** Opens Send with `fields`: a new run, so no review of an earlier Send comes back. */
 export function openSend(fields) {
+  if (fields?.manualBatch && !proToolAllowed("batch.create")) return;
   dropReview();
   Object.assign(ui, { sendPage: false, manualBatch: false, businessPayment: null, requestPayment: null, ...fields, send: true });
 }

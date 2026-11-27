@@ -12,6 +12,7 @@ import { invalidateBusinessWorkspace } from "./app-business-workspace.js";
 import { openPlanUpgrade } from "./app-plan-upgrade.js";
 import { integratedWorkspaceView } from "./app-integrated-workspace.js";
 import { cardsPilotView } from "./app-cards-preview.js";
+import { PLANS_TAB, plansView } from "./app-plans-view.js";
 
 export const isBusinessTab = (tab) => tab === "business-overview" || BUSINESS_TOOLS.some(([key]) => key === tab);
 export function businessTabPermission(tab, snapshot = currentBusinessSnapshot()) {
@@ -85,6 +86,7 @@ function featureEntry(tab) {
 }
 
 export function planFeatureView() {
+  if (ui.tab === PLANS_TAB) return plansView();
   if (ui.tab === "feature-personal-cards") {
     return cardsPilotView() ?? el("section", { class: "page", id: "panel-feature-personal-cards",
       "data-key": "panel-feature-personal-cards", tabindex: "-1", "aria-labelledby": "personal-cards-title" },
@@ -94,7 +96,9 @@ export function planFeatureView() {
       el("div", { class: "card card-pad", role: "note" },
         el("h2", {}, "Cards are not available yet"),
         el("p", {}, "The prepaid card experience is in development. Card account setup, "
-          + "funding and card issuance are not available in this wallet.")));
+          + "funding and card issuance are not available in this wallet."),
+        el("p", { class: "small muted" }, "Personal cards are planned for Pro and company cards "
+          + "for Enterprise. Neither plan includes a working card today.")));
   }
   return features.has(ui.tab) ? integratedWorkspaceView(ui.tab) : null;
 }
@@ -107,6 +111,7 @@ const group = (id, title, children) => el("details", {
 export function businessNavigation() {
   const snapshot = currentBusinessSnapshot();
   const business = plansFeatureEnabled() && effectiveWalletPlan(state.g || { id: planState.businessWalletId }).kind === "business";
+  if (!business) return [];
   const entries = [["business-overview", "Business overview"], ...BUSINESS_TOOLS].map(([tab, label]) => business
     ? businessTabPermission(tab, snapshot) ? el("button", { class: "side-item" + (ui.tab === tab ? " active" : ""),
       type: "button", id: "tab-" + tab, "data-sidebar-nav": tab, "aria-current": ui.tab === tab ? "page" : null,
