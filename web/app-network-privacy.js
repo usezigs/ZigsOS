@@ -26,6 +26,9 @@ export function networkPrivacyRows() {
   ];
 }
 
+export const networkPrivacySettings = (...extra) =>
+  settingsGroup("Privacy & Network", ...networkPrivacyRows(), ...extra);
+
 export function networkPrivacyPanel() {
   if (walletTor()) return el("section", { id: "network-privacy-panel", class: "dialog network-privacy-panel",
     role: "dialog", "aria-modal": "true", "aria-label": "Privacy & Network" },

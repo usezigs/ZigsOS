@@ -179,7 +179,8 @@ function walletRail(sections, selected) {
   const more = ["chats", ...(plansFeatureEnabled() ? ["feature-personal-cards"] : [])];
   return [
     ...pick(["overview"]),
-    sectionGroup("payments", "Payments", PAYMENT_TABS, sections, selected),
+    // The first group keeps its long-standing "wallet" id: redraw checks and restore logic key on it.
+    sectionGroup("wallet", "Payments", PAYMENT_TABS, sections, selected),
     ...pick(["approvals", "activity", "recovery"]),
     SECURITY_TABS.includes(selected) ? el("div", { class: "side-sub", role: "group",
       "aria-label": "Security sections" }, ...pick(["recovery-files"])) : null,

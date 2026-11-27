@@ -10,7 +10,7 @@ export const workspaceGroups = [
       ["Design studio", "ZEC", "Example shielded destination 01", "Verified"], ["Infrastructure", "SOL", "Example shielded destination 02", "Verified"], ["Research partner", "ZEC", "Example shielded destination 03", "Needs review"]]),
     page("approvals", "Approvals", "approvals", "Check the destination and amount before recording your decision.", null, [], ["Payment", "Amount", "Approvals", "Status"], [
       ["November design retainer", "4.20 ZEC", "1 of 2", "Needs review"], ["Infrastructure renewal", "2.50 SOL", "1 of 2", "Needs review"], ["Research grant", "1.25 ZEC", "2 of 2", "Approved"]]),
-    page("manual-batch", "Manual batch", "send", "Build a payment list and review every destination together."),
+    page("manual-batch", "Manual batch", "batch", "Build a payment list and review every destination together."),
     page("requests", "Requests", "receive", "Keep incoming payment requests and their settlement records together.", "Create request", ["Reference", "Amount", "Asset|ZEC|SOL", "Description"], ["Request", "Amount", "Due", "Status"], [
       ["REQ-104 · Research milestone", "3.50 ZEC", "Nov 28", "Open"], ["REQ-103 · Infrastructure credit", "1.25 SOL", "Nov 25", "Open"], ["REQ-102 · Design deposit", "2.00 ZEC", "Nov 19", "Settled"]]),
     page("activity", "Activity", "activity", "A complete record of payments, approvals, and wallet changes.", null, [], ["Activity", "Amount", "Date", "Status"], [

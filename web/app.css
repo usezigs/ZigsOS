@@ -3081,8 +3081,10 @@ summary { min-height:var(--control-height); align-content:center; }
     padding-bottom:calc(var(--panel-pad) + env(safe-area-inset-bottom,0px));
   }
   .main :is(.dialog-actions,.drawer-foot):has(>.btn.primary) {
-    display:flex; flex-direction:column; align-items:stretch;
+    display:flex; flex-direction:column; flex-wrap:nowrap; align-items:stretch;
   }
+  /* Stacked actions size to their content: a row basis would become a height here. */
+  .main :is(.dialog-actions,.drawer-foot):has(>.btn.primary)>* { flex:0 0 auto; }
   .main :is(.dialog-actions,.drawer-foot)>.btn.primary { order:-1; min-height:48px; }
 }
 @media(max-width:359px) { :root { --phase6-gutter:16px; --panel-pad:16px; } }

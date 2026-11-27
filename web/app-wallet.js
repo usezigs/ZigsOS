@@ -486,8 +486,8 @@ function balanceOverview(c = curChain()) {
 }
 const balanceRetry = (c) => el("button", { class: "btn sm", type: "button", "data-key": "balance-retry",
   onclick: act(() => runSync(c)) }, "Try again");
-const balanceLoading = loadingWindow(render);
-
+// A first sync is a wallet state, not a transient read: the summary shows it at once, in step
+// with the asset row, and leaves it the moment the sync ends or fails.
 function unknownTotal(c) {
   if (c?.error) return [el("p", { class: "portfolio-value fig", "data-valuation-state": "unknown" },
     "Unavailable"), el("p", { class: "portfolio-network-note", role: "status" },
@@ -498,7 +498,7 @@ function unknownTotal(c) {
 }
 function testnetTotal(c = curChain()) {
   const balance = zecBal(c), total = zecTotal(balance);
-  if (balanceLoading(state.gid, total === null && !!c?.syncing && !c.error)) {
+  if (total === null && c?.syncing && !c.error) {
     return stateSkeleton("balance", "Updating balance…");
   }
   if (total === null) return unknownTotal(c);

@@ -600,9 +600,10 @@ body:has(.swap-modal[open]) { overflow:hidden; }
 /* The public consequence is stated once, directly above the action. */
 .swap-public-line { margin:0 0 var(--space-3); color:var(--muted); font:var(--font-notice); }
 .swap-public-line[hidden] { display:none; }
+/* A link in the sentence: its padding widens the touch target and the margin returns the line. */
 .swap-public-link {
-  min-height:44px;
-  padding:0;
+  margin:-12px 0;
+  padding:12px 0;
   border:0;
   background:none;
   color:var(--text);
