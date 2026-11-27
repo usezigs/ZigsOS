@@ -1,5 +1,6 @@
 // Independent decorative scene: no wallet, signer, security or persistence imports.
 import { sceneSample } from "./homepage-scene.js";
+import "./homepage-dots.js";
 
 const documents = new WeakMap();
 const HERO = ".lobby-home [data-home-hero]";
