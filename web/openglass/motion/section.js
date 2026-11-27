@@ -44,5 +44,10 @@ export function installSection(root) {
     started.finished.then(done, done);
   }
 
+  // Focus that lands inside the section after it began to arrive ends the effect at once.
+  scope.on(doc, "focusin", (event) => {
+    const section = doc.querySelector(SECTION);
+    if (effect && event.target !== section && section?.contains(event.target)) settle();
+  }, true);
   return { sync, settle, destroy() { settle(); scope.destroy(); } };
 }
