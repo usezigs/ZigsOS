@@ -33,8 +33,8 @@
 .approval-section-count { color:var(--muted); font-size:.8125rem; font-variant-numeric:tabular-nums; }
 .approval-requests { display:grid; gap:14px; min-width:0; }
 .approval-request { display:grid; gap:10px; padding:24px; width:100%; min-width:0;
-  text-align:left; cursor:pointer; font:inherit; transition:border-color 180ms var(--ease),
-    background-color 180ms var(--ease),transform 180ms var(--ease),box-shadow 180ms var(--ease); }
+  text-align:left; cursor:pointer; font:inherit; transition:border-color var(--motion-selection) var(--ease),
+    background-color var(--motion-selection) var(--ease),transform var(--motion-selection) var(--ease),box-shadow var(--motion-selection) var(--ease); }
 .approval-request>* { min-width:0; overflow-wrap:anywhere; }
 .approval-request:hover { border-color:var(--line-2); background:var(--sunk); transform:translateY(-2px);
   box-shadow:inset 0 1px 0 var(--surface-rim),0 12px 24px -18px rgba(0,0,0,.45); }
@@ -84,7 +84,7 @@
   border-radius:11px; border:1px solid var(--metal-mid); color:var(--metal-light);
   background:linear-gradient(145deg,var(--brand-face-hi),var(--brand-face-lo));
   box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset -2px 0 3px rgba(0,0,0,.25),0 4px 8px -5px rgba(0,0,0,.5);
-  transition:border-color 260ms var(--ease),color 260ms var(--ease); }
+  transition:border-color var(--motion-content) var(--ease),color var(--motion-content) var(--ease); }
 .signer-hardware-face { display:grid; place-items:center; width:24px; height:30px;
   border:1px solid rgba(217,221,224,.18); border-radius:5px; font:500 .8125rem/1 var(--mono); }
 .signer-hardware::after { content:""; position:absolute; bottom:4px; width:8px; height:1px; background:currentColor; opacity:.5; }

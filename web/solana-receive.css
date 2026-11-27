@@ -57,7 +57,7 @@
   color: var(--bg);
   box-shadow: none;
   font-weight: 500;
-  transition: opacity 140ms ease, border-color 140ms ease;
+  transition: opacity var(--motion-hover) var(--ease), border-color var(--motion-hover) var(--ease);
 }
 .sol-receive-card .btn::before, .sol-receive-card .btn::after { display: none; }
 .sol-receive-card .btn:hover { opacity: .88; }

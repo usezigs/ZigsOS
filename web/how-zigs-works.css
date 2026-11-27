@@ -74,7 +74,7 @@
 .hw-step-copy h4{font:450 28px/1.2 var(--sans);letter-spacing:-.035em;margin:8px 0 12px}
 .hw-step-description{font:400 14px/22px var(--sans);max-width:48ch;color:var(--muted);text-wrap:pretty}
 .hw-read-more{display:inline-flex;align-items:center;gap:16px;min-height:40px;padding:8px 0;margin-top:8px;border:0;background:transparent;color:var(--text);font:400 13px/20px var(--sans);text-align:left;text-decoration:underline;text-decoration-color:var(--line-2);text-underline-offset:4px}
-.hw-read-more>span{display:inline-block;transition:transform 180ms var(--ease)}
+.hw-read-more>span{display:inline-block;transition:transform var(--motion-selection) var(--ease)}
 .hw-read-more:hover>span{transform:translate(2px,-2px)}
 .hw-step-pagination{display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding-top:12px}
 .hw-step-pagination .hw-page-button{min-height:40px;padding:8px 12px;font-size:13px}
