@@ -256,7 +256,8 @@ async function verifiedOpen(provider, body, swap, { from, to = from === 'sol' ? 
     throw new NearQuoteError(confidentiality === 'public'
       ? 'routing-unavailable' : 'confidential-unavailable');
   }
-  const expected = { ...swap, slippageBps, ...assetPair(from, to) };
+  const expected = { ...swap, slippageBps, ...assetPair(from, to),
+    requireFresh: true, requireAmounts: true };
   if (!await provider.authenticate(body, expected)) throw new NearQuoteError('unverified');
   return swap;
 }
