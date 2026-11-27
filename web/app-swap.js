@@ -225,9 +225,9 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
   let routeView = 'public';
   let pickerSide = null, searchText = '';
   let liveReview = null, shown = null, depositCopy = null, depositState = null, depositClose = null;
-  let depositProposalNotice;
+  let depositProposalNotice, depositNodes = null, depositZecOpenAction = null;
   let depositTerms = [], depositWarning, depositFootnote;
-  let records = [], historyWallet = null, historyError = '', historyLoading = false;
+  let records = [], historyWallet = null, historyError = '', historyLoading = false, historySeq = 0;
   // Connected wallet contexts always fund their own swaps. Legacy standalone receipts remain trackable.
   let solPayer = source.solGroup ? 'group' : 'outside';
   let recoveryError = '', savedRecovery = '', recoverySaved = false, recoveryScope = source.id;
@@ -237,8 +237,9 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
   if (source.preferredFrom === 'sol') Object.assign(model.value, { from: SOL_ID, to: ZEC_ID });
   const journal = source.journal;
   model.journal = journal ? { save: async (record) => {
+    const seq = historySeq;
     const next = await journal.save(record);
-    if (source.id === record.walletId) { records = next; drawHistory(); }
+    if (source.id === record.walletId && historySeq === seq) { records = next; drawHistory(); }
   } } : null;
   const privateUsdcPair = () => source.network === 'mainnet' && source.solGroup?.mode === 'private'
     && isSolUsdc(model.value.from, model.value.to);
@@ -490,19 +491,27 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     fundingNote.hidden = !why;
   }
   async function loadHistory() {
-    if (!journal || !source.id || historyWallet === source.id) return;
-    const gid = source.id;
+    if (!journal || !source.id) {
+      records = []; historyWallet = null; historyError = ''; historyLoading = false;
+      drawHistory();
+      return;
+    }
+    if (historyWallet === source.id) return;
+    const gid = source.id, seq = ++historySeq;
     historyWallet = gid; historyLoading = true; records = []; historyError = ''; drawHistory();
     try {
       const got = await journal.load(gid);
-      if (source.id !== gid) return;
+      if (source.id !== gid || historySeq !== seq) return;
       records = got;
       const active = got.find((r) => !r.hidden);
       if (active && !model.value.live) model.restoreSwap(active);
     } catch {
-      if (source.id === gid) historyError = 'Saved swaps could not be read. The stored copy was kept. Unlock the wallet and reopen Swap to retry.';
+      if (source.id === gid && historySeq === seq) {
+        historyError = 'Saved swaps could not be read. The stored copy was kept. '
+          + 'Unlock the wallet and reopen Swap to retry.';
+      }
     } finally {
-      if (source.id === gid) { historyLoading = false; drawHistory(); }
+      if (source.id === gid && historySeq === seq) { historyLoading = false; drawHistory(); }
     }
   }
   function drawHistory() {
@@ -951,35 +960,77 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
         : notice?.kind === 'record' ? 'swap-deposit-status' : 'swap-caption';
       depositProposalNotice.textContent = proposalMessage;
     }
-    depositState.replaceChildren(
-      ...(!attention && !expired ? [lifecycle(live, receipt, uncertainProposal)] : []),
-      ...(recoveryError || live.recoveryRemovalError ? [text('swap-error', recoveryError || live.recoveryRemovalError)] : []),
-      ...(zecProposal ? [text('swap-caption', 'Zcash transaction expiry: '
-        + (Number.isInteger(zecProposal.expiryHeight) ? 'block ' + zecProposal.expiryHeight : 'not known here')
-        + '. This is separate from the swap deposit cutoff.'),
-        button('Open deposit payment', 'swap-secondary', zecProposal.open)] : []),
-      el('p', { class: 'swap-deposit-status', role: 'status' }, 'Status: ' + statusText),
-      ...(attention && receiptWord ? [text('swap-caption', receiptWord)] : []),
-      ...(routeIssue ? [el('p', { class: 'swap-error', role: 'alert' }, routeIssue)] : []),
-      ...(live.storageError ? [el('p', { class: 'swap-error', role: 'alert' }, live.storageError), button('Retry saving receipt',
-        'swap-secondary', async () => { await model.keepSwap(live); update(); })] : []),
-      ...(expired ? [text('swap-error', words.expired)] : []),
-      ...(live.statusError && !SWAP_FINAL.includes(live.status?.status)
-        ? [text('swap-caption', live.statusError)] : []),
-      el('dl', { class: 'swap-review-details' },
-        ...(receipt ? [detail('Received in shielded wallet', swapDecimal(receipt.amount, swapAsset(ZEC_ID)) + ' ZEC')] : []),
-        ...(live.status?.amountOut ? [detail('Provider reports paid',
-          swapDecimal(live.status.amountOut, destination) + ' ' + destination.symbol)] : []),
-        ...(live.status?.refundedAmount ? [detail('Provider-reported refund amount', swapDecimal(live.status.refundedAmount,
-          swapAsset(live.from === 'sol' ? SOL_ID : ZEC_ID)) + (live.from === 'sol' ? ' SOL' : ' ZEC'))] : []),
-        ...(live.status?.refundReason ? [detail('Refund reason', live.status.refundReason.replaceAll('_', ' ').toLowerCase())] : []),
-        tx(words.txs[0], live.status?.originTxs), tx(words.txs[1], live.status?.destinationTxs)),
-      ...(attention
-        ? [el('a', { class: 'swap-secondary', href: 'https://docs.near-intents.org/resources/faqs', target: '_blank', rel: 'noopener noreferrer' },
-          'NEAR Intents help (opens external site)')] : []));
+    const setText = (node, value) => {
+      if (node.textContent !== value) node.textContent = value;
+      return node;
+    };
+    const nextState = [];
+    if (!attention && !expired) {
+      depositNodes.lifecycle.replaceChildren(...lifecycleSteps(live, receipt, uncertainProposal));
+      nextState.push(depositNodes.lifecycle);
+    }
+    if (recoveryError || live.recoveryRemovalError) {
+      nextState.push(setText(depositNodes.recoveryErr, recoveryError || live.recoveryRemovalError));
+    }
+    depositZecOpenAction = zecProposal ? zecProposal.open : null;
+    if (zecProposal) {
+      const exp = Number.isInteger(zecProposal.expiryHeight)
+        ? 'block ' + zecProposal.expiryHeight : 'not known here';
+      nextState.push(
+        setText(depositNodes.zecExpiry, 'Zcash transaction expiry: ' + exp
+          + '. This is separate from the swap deposit cutoff.'),
+        depositNodes.zecOpen);
+    }
+    nextState.push(setText(depositNodes.statusLine, 'Status: ' + statusText));
+    if (attention && receiptWord) {
+      nextState.push(setText(depositNodes.attentionReceipt, receiptWord));
+    }
+    if (routeIssue) nextState.push(setText(depositNodes.routeIssue, routeIssue));
+    if (live.storageError) {
+      nextState.push(setText(depositNodes.storageErr, live.storageError), depositNodes.retrySave);
+    }
+    if (expired) nextState.push(setText(depositNodes.expiredErr, words.expired));
+    if (live.statusError && !SWAP_FINAL.includes(live.status?.status)) {
+      nextState.push(setText(depositNodes.statusErr, live.statusError));
+    }
+    depositNodes.txDetails.replaceChildren(
+      ...(receipt ? [detail('Received in shielded wallet',
+        swapDecimal(receipt.amount, swapAsset(ZEC_ID)) + ' ZEC')] : []),
+      ...(live.status?.amountOut ? [detail('Provider reports paid',
+        swapDecimal(live.status.amountOut, destination) + ' ' + destination.symbol)] : []),
+      ...(live.status?.refundedAmount ? [detail('Provider-reported refund amount',
+        swapDecimal(live.status.refundedAmount,
+          swapAsset(live.from === 'sol' ? SOL_ID : ZEC_ID))
+          + (live.from === 'sol' ? ' SOL' : ' ZEC'))] : []),
+      ...(live.status?.refundReason ? [detail('Refund reason',
+        live.status.refundReason.replaceAll('_', ' ').toLowerCase())] : []),
+      ...tx(words.txs[0], live.status?.originTxs),
+      ...tx(words.txs[1], live.status?.destinationTxs));
+    nextState.push(depositNodes.txDetails);
+    if (attention) nextState.push(depositNodes.helpLink);
+    syncDepositState(depositState, nextState);
     drawHistory();
   }
-  function lifecycle(live, receipt, uncertainProposal) {
+  function syncDepositState(parent, next) {
+    const keep = new Set(next);
+    const active = document.activeElement;
+    const lostFocus = !!active && parent.contains?.(active) && !keep.has(active)
+      && !next.some((n) => n.contains?.(active));
+    if (typeof parent.insertBefore === 'function') {
+      for (const child of [...parent.children]) {
+        if (!keep.has(child)) child.remove();
+      }
+      let cursor = parent.firstChild;
+      for (const node of next) {
+        if (node === cursor) { cursor = cursor.nextSibling; continue; }
+        parent.insertBefore(node, cursor);
+      }
+    } else {
+      parent.replaceChildren(...next);
+    }
+    if (lostFocus) deposit.focus?.({ preventScroll: true });
+  }
+  function lifecycleSteps(live, receipt, uncertainProposal) {
     const state = live.status?.status;
     const confirmed = receipt?.confirmed && receipt.meetsMinimum;
     const step = receipt ? 4 : ({ SUCCESS: 3, PROCESSING: 2, KNOWN_DEPOSIT_TX: 1 })[state]
@@ -989,10 +1040,10 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
       walletPays ? 'Approvals and deposit confirmation' : 'Deposit confirmation', 'Provider processing',
       ...(swapDestination(live) === 'zec' ? ['Shielded ZEC detection', 'Wallet confirmation']
         : ['Verify public ' + swapDestination(live).toUpperCase() + ' in recipient wallet'])];
-    return el('ol', { class: 'swap-lifecycle', 'aria-label': 'Swap progress' }, labels.map((label, i) =>
+    return labels.map((label, i) =>
       el('li', { class: i < step || confirmed ? 'is-complete' : i === step ? 'is-current' : '',
         ...(i === step && !confirmed ? { 'aria-current': 'step' } : {}) },
-        el('span', { 'aria-hidden': 'true' }, i < step || confirmed ? '✓' : String(i + 1)), label)));
+        el('span', { 'aria-hidden': 'true' }, i < step || confirmed ? '✓' : String(i + 1)), label));
   }
   // From SOL, the person copies the address and pays from a wallet outside Zigs. From ZEC, the
   // button opens Send with the payment of the deposit, from the open wallet only when the swap pays
@@ -1083,6 +1134,26 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     depositCopy = depositAction(live);
     depositProposalNotice = el('p', { role: 'status', 'aria-atomic': 'true', hidden: true });
     depositState = el('div', { class: 'swap-deposit-state' });
+    depositNodes = {
+      lifecycle: el('ol', { class: 'swap-lifecycle', 'aria-label': 'Swap progress' }),
+      recoveryErr: text('swap-error', ''),
+      zecExpiry: text('swap-caption', ''),
+      zecOpen: button('Open deposit payment', 'swap-secondary', () => { depositZecOpenAction?.(); }),
+      statusLine: el('p', { class: 'swap-deposit-status', role: 'status' }),
+      attentionReceipt: text('swap-caption', ''),
+      routeIssue: el('p', { class: 'swap-error', role: 'alert' }),
+      storageErr: el('p', { class: 'swap-error', role: 'alert' }),
+      retrySave: button('Retry saving receipt', 'swap-secondary', async () => {
+        await model.keepSwap(live); update();
+      }),
+      expiredErr: text('swap-error', ''),
+      statusErr: text('swap-caption', ''),
+      txDetails: el('dl', { class: 'swap-review-details' }),
+      helpLink: el('a', {
+        class: 'swap-secondary', href: 'https://docs.near-intents.org/resources/faqs',
+        target: '_blank', rel: 'noopener noreferrer',
+      }, 'NEAR Intents help (opens external site)'),
+    };
     depositWarning = el('div', { class: 'swap-review-warning' }, text('', words.head, 'strong'),
       text('', usdc ? 'NEAR Intents can link the public SOL deposit and USDC payout. Any SOL refund is controlled by the proposing device.'
         : live.funding === 'private' ? privateRoute(w.confidentiality) + ' ' + PRIVATE_REFUND : words.warn));
@@ -1140,6 +1211,8 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
   return { element: root, model, setContext(next) {
     const changedWallet = recoveryScope !== next.id;
     if (changedWallet) {
+      historySeq++;
+      records = []; historyWallet = null; historyError = ''; historyLoading = false;
       model.clearLive(); savedRecovery = ''; recoverySaved = false; recoveryError = ''; recoveryBlocked = false;
     }
     if (where(source) !== where(next)) {
