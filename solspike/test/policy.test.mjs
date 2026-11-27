@@ -65,6 +65,7 @@ async function loadWorker() {
   const src = join(ROOT, "cf/src");
   for (const name of readdirSync(src)) copyFileSync(join(src, name), join(dir, name));
   for (const name of ["near-quote-signature.js", "near-swap-policy.js", "wallet-plan-model.js",
+    "plan-tier-model.js",
     "tor-setup-policy.js", "business-auth.js", "chat.js", "relay-write-auth.js",
     "business-operations-model.js", "visibility-model.js", "signed.js",
     "sol/clusters.js", "sol/docs.js", "sol/intent.js", "sol/execution-relay-protocol.js"]) {
