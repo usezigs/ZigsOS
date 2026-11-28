@@ -148,7 +148,7 @@
   .overview-page:has(.overview-portfolio) .shared-control { padding:8px 10px; gap:2px 6px; }
   .overview-page:has(.overview-portfolio) .shared-control-actions .btn { min-width:40px; }
   .main:has(.overview-portfolio) .app-foot { position:absolute;
-    top:calc(6px + env(safe-area-inset-top,0px)); left:108px; z-index:36;
+    top:calc(6px + env(safe-area-inset-top,0px)); left:108px; z-index:var(--z-bar);
     margin:0; font-size:11px; }
   .main:has(.overview-portfolio) .app-foot a { min-height:44px; }
 }
