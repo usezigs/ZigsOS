@@ -19,7 +19,7 @@ function events() {
   };
 }
 
-function hero({ loaded = true, broken = false } = {}) {
+function hero({ loaded = true, broken = false, welcomeDots = false } = {}) {
   const classes = new Set(), styles = new Map(), children = [];
   let decode, reject;
   const decoded = new Promise((resolve, fail) => { decode = resolve; reject = fail; });
@@ -28,13 +28,16 @@ function hero({ loaded = true, broken = false } = {}) {
   const host = { ...events(), append: (node) => children.push(node),
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 640, height: 640 }) };
   const node = { ...events(),
+    matches: selector => welcomeDots && selector.includes(".welcome-new"),
     style: { setProperty: (key, value) => styles.set(key, value),
       removeProperty: (key) => styles.delete(key) },
-    classList: { add: (name) => classes.add(name), remove: (name) => classes.delete(name) },
+    classList: { add: (name) => classes.add(name), remove: (name) => classes.delete(name),
+      toggle: (name, set) => set ? classes.add(name) : classes.delete(name) },
     querySelector: (selector) => ({ ".welcome-brand": host,
       ".home-hero-art": art })[selector] };
   return { node, host, art, children, decode, reject,
-    live: () => classes.has("home-scene-live") };
+    live: () => classes.has("home-scene-live"),
+    dotsEntering: () => classes.has("home-dots-arriving") };
 }
 
 function fixture({ current = hero(), hidden = false, reduced = false,
@@ -109,6 +112,34 @@ test("decoded, visible artwork initializes one renderer", async () => {
   assert.equal(f.created(), 1); assert.ok(item.live()); assert.equal(f.frames.size, 1);
   assert.deepEqual(f.scenes[0].size, [640, 2]);
   assert.equal(startHomepageMotion(f.doc), f.controller);
+  f.controller.destroy(); f.clean(item);
+});
+
+test("welcome dots settle once and cancel offscreen without replaying on redraw", async () => {
+  const item = hero({ welcomeDots: true }), f = fixture({ current: item });
+  f.visible();
+  assert.equal(item.dotsEntering(), false, "waits for visible, decoded artwork");
+  await ready(f, item);
+  assert.ok(item.dotsEntering());
+  assert.equal(f.created(), 1, "dots use the existing portrait renderer lifecycle");
+  f.visible(false);
+  assert.equal(item.dotsEntering(), false);
+  f.visible();
+  assert.equal(item.dotsEntering(), false, "returning onscreen does not replay the entrance");
+  const next = hero({ welcomeDots: true });
+  f.draw(next);
+  await ready(f, next);
+  assert.equal(next.dotsEntering(), false, "a replacement welcome does not replay the entrance");
+  f.controller.destroy(); f.clean(item, next);
+});
+
+test("welcome dots stay still after an initially restricted appearance", async () => {
+  const item = hero({ welcomeDots: true }), f = fixture({ current: item, reduced: true });
+  await ready(f, item);
+  assert.equal(item.dotsEntering(), false);
+  f.preference("reduced", false);
+  await flush();
+  assert.equal(item.dotsEntering(), false, "changing preference does not replay arrival");
   f.controller.destroy(); f.clean(item);
 });
 
