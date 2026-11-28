@@ -5,6 +5,7 @@ const documents = new WeakMap();
 const HERO = ".lobby-home [data-home-hero]";
 const DOTS_HERO = ".lobby-home .welcome-new [data-home-hero]";
 const DOTS_ARRIVAL = "home-dots-arriving";
+const DOTS_HOVER = "home-dots-hover";
 const loadScene = async () => (await import("./homepage-scene.js")).createHeroScene;
 
 function watchImage(image, done, failed) {
@@ -46,6 +47,11 @@ class HomepageMotion {
     this.current = null; this.elapsed = 0; this.last = 0; this.painted = 0;
     this.frame = 0; this.destroyed = false; this.suspended = false;
     this.dotsEntered = false;
+    this.dotFrame = 0; this.dotPoint = null; this.dotHost = null;
+    this.finePointer = this.win.matchMedia("(any-hover: hover) and (any-pointer: fine)");
+    this.dotHoverSupported = this.win.CSS?.supports("mask-composite", "intersect");
+    this.moveDots = (event) => this.trackDots(event);
+    this.endDotHover = () => this.resetDotHover();
     this.media = ["(prefers-reduced-motion: reduce)", "(update: slow)", "(forced-colors: active)"]
       .map((query) => this.win.matchMedia(query));
     this.mutations = new this.win.MutationObserver(() => this.discover());
@@ -65,6 +71,9 @@ class HomepageMotion {
     this.media.forEach((media) => media.addEventListener("change", this.preference));
     this.win.navigator?.connection?.addEventListener?.("change", this.preference);
     doc.addEventListener("visibilitychange", this.visibility);
+    doc.addEventListener("scroll", this.endDotHover, { capture: true, passive: true });
+    this.win.addEventListener("blur", this.endDotHover);
+    this.finePointer.addEventListener("change", this.endDotHover);
     this.win.addEventListener("pagehide", this.hide);
     this.win.addEventListener("pageshow", this.show);
     this.show();
@@ -90,6 +99,7 @@ class HomepageMotion {
     this.current = current;
     if (!current) return;
     if (retained) this.adopt(current, retained);
+    this.watchDotHover(hero);
     current.intersection.observe(current.host); current.resize.observe(current.host);
     current.cancelImage = watchImage(current.art, () => {
       if (this.current !== current) return;
@@ -121,7 +131,9 @@ class HomepageMotion {
   }
 
   resize(current) {
-    if (current !== this.current || !current.scene) return;
+    if (current !== this.current) return;
+    this.resetDotHover();
+    if (!current.scene) return;
     try {
       current.scene.resize(current.host.getBoundingClientRect().width, this.win.devicePixelRatio);
       if (current.visible && this.permitsMotion()) this.draw(current);
@@ -197,12 +209,65 @@ class HomepageMotion {
     hero.classList.toggle(DOTS_ARRIVAL, motion);
   }
 
+  watchDotHover(hero) {
+    if (!this.dotHoverSupported || !hero.matches(DOTS_HERO)) return;
+    hero.addEventListener("pointermove", this.moveDots, { passive: true });
+    hero.addEventListener("pointerleave", this.endDotHover);
+    hero.addEventListener("pointercancel", this.endDotHover);
+    hero.addEventListener("pointerdown", this.endDotHover);
+  }
+
+  permitsDotHover(current) {
+    return current?.ready && current.visible && this.finePointer.matches && this.permitsMotion();
+  }
+
+  trackDots(event) {
+    if (!this.permitsDotHover(this.current) || event.pointerType !== "mouse" || event.buttons
+      || event.target.closest?.(".welcome-intro")) {
+      this.resetDotHover();
+      return;
+    }
+    this.dotPoint = { x: event.clientX, y: event.clientY };
+    if (!this.dotFrame) this.dotFrame = this.win.requestAnimationFrame(() => this.paintDots());
+  }
+
+  paintDots() {
+    this.dotFrame = 0;
+    const current = this.current;
+    const point = this.dotPoint;
+    this.dotPoint = null;
+    if (!point || !this.permitsDotHover(current)) { this.resetDotHover(); return; }
+    const { left, top, width, height } = current.host.getBoundingClientRect();
+    const x = (point.x - left) / width, y = (point.y - top) / height;
+    if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) {
+      this.resetDotHover();
+      return;
+    }
+    const { host } = current;
+    host.style.setProperty("--home-dot-x", `${(x * 100).toFixed(2)}%`);
+    host.style.setProperty("--home-dot-y", `${(y * 100).toFixed(2)}%`);
+    host.classList.add(DOTS_HOVER);
+    this.dotHost = host;
+  }
+
+  resetDotHover() {
+    if (this.dotFrame) this.win.cancelAnimationFrame(this.dotFrame);
+    this.dotFrame = 0; this.dotPoint = null;
+    const host = this.dotHost;
+    if (!host) return;
+    this.dotHost = null;
+    host.classList.remove(DOTS_HOVER);
+    host.style.removeProperty("--home-dot-x");
+    host.style.removeProperty("--home-dot-y");
+  }
+
   refresh() {
     this.stop();
     const current = this.current;
     if (!current) return;
     const motion = this.permitsMotion();
     this.updateDots(current, motion);
+    if (!this.permitsDotHover(current)) this.resetDotHover();
     if (!motion) {
       if (this.staticPreference()) this.discard(current);
       return;
@@ -228,11 +293,16 @@ class HomepageMotion {
   }
 
   release() {
-    this.stop();
+    this.stop(); this.resetDotHover();
     const current = this.current;
     if (!current) return;
     this.current = null;
-    current.hero.classList.remove(DOTS_ARRIVAL);
+    const { hero } = current;
+    hero.classList.remove(DOTS_ARRIVAL);
+    hero.removeEventListener("pointermove", this.moveDots);
+    hero.removeEventListener("pointerleave", this.endDotHover);
+    hero.removeEventListener("pointercancel", this.endDotHover);
+    hero.removeEventListener("pointerdown", this.endDotHover);
     current.intersection.disconnect(); current.resize.disconnect(); current.cancelImage?.();
     this.discard(current);
   }
@@ -242,6 +312,9 @@ class HomepageMotion {
     this.media.forEach((media) => media.removeEventListener("change", this.preference));
     this.win.navigator?.connection?.removeEventListener?.("change", this.preference);
     this.doc.removeEventListener("visibilitychange", this.visibility);
+    this.doc.removeEventListener("scroll", this.endDotHover, true);
+    this.win.removeEventListener("blur", this.endDotHover);
+    this.finePointer.removeEventListener("change", this.endDotHover);
     this.win.removeEventListener("pagehide", this.hide);
     this.win.removeEventListener("pageshow", this.show);
   }
