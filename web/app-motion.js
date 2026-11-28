@@ -304,12 +304,13 @@ export function createMotionController({ document, storage = null, media = null,
   };
   const emptyArtwork = createEmptyArtworkController(document, allowed, add);
   function visibility() {
+    const enabled = allowed();
     document.documentElement?.classList.toggle("motion-document-hidden", !!document.hidden);
-    if (!allowed()) stop();
+    document.documentElement?.classList.toggle("motion-allowed", enabled);
+    if (!enabled) stop();
   }
-  const preference = () => { if (!allowed()) stop(); };
   if (!policy) document.addEventListener("visibilitychange", visibility);
-  media?.addEventListener?.("change", preference);
+  media?.addEventListener?.("change", visibility);
   visibility();
   const education = (node) => {
     if (!allowed() || !node.isConnected || educationHidden(node)) return;
@@ -366,8 +367,8 @@ export function createMotionController({ document, storage = null, media = null,
     tilt?.destroy();
     policy?.destroy();
     if (!policy) document.removeEventListener("visibilitychange", visibility);
-    media?.removeEventListener?.("change", preference);
-    document.documentElement?.classList.remove("motion-document-hidden");
+    media?.removeEventListener?.("change", visibility);
+    document.documentElement?.classList.remove("motion-document-hidden", "motion-allowed");
   };
   return { present, stop, destroy, education: liveEducation };
 }

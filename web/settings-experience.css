@@ -76,6 +76,19 @@
 .preferences-faq { display:grid; gap:24px; }
 .preferences-faq h4 { margin:0 0 8px; font-size:14px; }
 .preferences-faq p { margin:0; max-width:75ch; }
+.preferences-faq > [data-faq-answer]::details-content { transition-property:none; }
+@supports selector(::details-content) and (interpolate-size:allow-keywords) and (transition-behavior:allow-discrete) {
+  @media (prefers-reduced-motion:no-preference) and (forced-colors:none) and (update:fast) {
+    /* Native summary stays in place while a read-only answer opens or closes. */
+    :root.motion-allowed .preferences-faq > [data-faq-answer] { interpolate-size:allow-keywords; }
+    :root.motion-allowed .preferences-faq > [data-faq-answer]::details-content {
+      block-size:0; overflow:clip;
+      transition:block-size var(--motion-release) var(--ease),
+        content-visibility var(--motion-release) allow-discrete;
+    }
+    :root.motion-allowed .preferences-faq > [data-faq-answer][open]::details-content { block-size:auto; }
+  }
+}
 .preference-address>.preference-disclosure>summary { padding-top:0; min-height:48px; padding-bottom:12px; }
 .preference-address>.preference-disclosure>summary .preference-title { font-size:13px; font-weight:400; color:var(--muted); }
 .preference-address>.preference-disclosure>summary>.preference-chevron { font-size:18px; }
