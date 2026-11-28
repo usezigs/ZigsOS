@@ -10,6 +10,16 @@ function apply(theme) {
   const root = document.documentElement;
   if (theme === "dark" || theme === "light") root.dataset.theme = theme;
   else delete root.dataset.theme;
+  // The browser bar follows the choice: index.html holds the two colours of the device setting,
+  // and a chosen appearance puts its own page colour (--bg) before them.
+  document.head.querySelector("meta[name=theme-color][data-chosen]")?.remove();
+  if (root.dataset.theme) {
+    const bar = document.createElement("meta");
+    bar.name = "theme-color";
+    bar.content = theme === "light" ? "#f5f4f1" : "#0c0c0c";
+    bar.dataset.chosen = "";
+    document.head.prepend(bar);
+  }
 }
 
 /** The Appearance select: a change applies at once and stays in this browser. */
