@@ -624,7 +624,7 @@ function guidedReady(f) {
   return el("section", { class: "guided-card setup-completion", "data-device-count": String(f.n) },
     el("header", { class: "setup-completion-heading" },
       formationOnly ? null : el("span", { class: "setup-completion-glow", "data-motion-mark": "",
-        "aria-hidden": "true" }),
+        "aria-hidden": "true" }, Array.from({ length: 10 }, () => el("i", {}))),
       formationOnly ? null : emblemStill("monolith", "completion"),
       el("h2", { class: "outcome-heading", "data-key": "setup-completion-title", tabindex: "-1" }, outcomeSeal("setup"),
         el("span", {}, formationOnly ? "Your wallet is prepared"
