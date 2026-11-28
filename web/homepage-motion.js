@@ -1,9 +1,10 @@
 // Independent decorative scene: no wallet, signer, security or persistence imports.
 import { sceneSample } from "./homepage-scene.js";
-import "./homepage-dots.js";
 
 const documents = new WeakMap();
 const HERO = ".lobby-home [data-home-hero]";
+const DOTS_HERO = ".lobby-home .welcome-new [data-home-hero]";
+const DOTS_ARRIVAL = "home-dots-arriving";
 const loadScene = async () => (await import("./homepage-scene.js")).createHeroScene;
 
 function watchImage(image, done, failed) {
@@ -44,6 +45,7 @@ class HomepageMotion {
     this.doc = doc; this.win = doc.defaultView; this.loader = loader;
     this.current = null; this.elapsed = 0; this.last = 0; this.painted = 0;
     this.frame = 0; this.destroyed = false; this.suspended = false;
+    this.dotsEntered = false;
     this.media = ["(prefers-reduced-motion: reduce)", "(update: slow)", "(forced-colors: active)"]
       .map((query) => this.win.matchMedia(query));
     this.mutations = new this.win.MutationObserver(() => this.discover());
@@ -185,11 +187,23 @@ class HomepageMotion {
 
   ready(current) { return current.ready && current.visible && !current.failed; }
 
+  updateDots(current, motion) {
+    const { hero } = current;
+    if (!hero.matches?.(DOTS_HERO)) return;
+    const visible = this.ready(current) && !this.doc.hidden;
+    if (!visible || !motion) hero.classList.remove(DOTS_ARRIVAL);
+    if (!visible || this.dotsEntered) return;
+    this.dotsEntered = true;
+    hero.classList.toggle(DOTS_ARRIVAL, motion);
+  }
+
   refresh() {
     this.stop();
     const current = this.current;
     if (!current) return;
-    if (!this.permitsMotion()) {
+    const motion = this.permitsMotion();
+    this.updateDots(current, motion);
+    if (!motion) {
       if (this.staticPreference()) this.discard(current);
       return;
     }
@@ -209,6 +223,7 @@ class HomepageMotion {
 
   fail(current) {
     if (this.current !== current) return;
+    current.hero.classList.remove(DOTS_ARRIVAL);
     this.stop(); current.failed = true; this.discard(current);
   }
 
@@ -217,6 +232,7 @@ class HomepageMotion {
     const current = this.current;
     if (!current) return;
     this.current = null;
+    current.hero.classList.remove(DOTS_ARRIVAL);
     current.intersection.disconnect(); current.resize.disconnect(); current.cancelImage?.();
     this.discard(current);
   }

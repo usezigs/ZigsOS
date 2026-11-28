@@ -45,7 +45,6 @@ import "./sidebar-icons.js";
 import "./premium-motion.js";
 import "./radiant-dither.js";
 import "./homepage-scene.js";
-import "./homepage-dots.js";
 import "./homepage-motion.js";
 import "./approvals-model.js";
 import "./outcome-seal.js";

@@ -24,11 +24,6 @@
 .home-hero-art { display:block; width:100%; height:100%; object-fit:contain; max-width:none;
   opacity:1; border:0; background:none; transform:none; translate:none; transition:none; }
 .home-hero-lighting { display:none; }
-/* The dot screen fills the panel of the picture and lies under the picture. Its dots take the
-   text colour of the theme. */
-.home-dot-screen { position:absolute; inset:0; z-index:0; display:block; width:100%; height:100%;
-  color:var(--home-ink); pointer-events:none; }
-@media (forced-colors:active) { .home-dot-screen { display:none; } }
 .home-scene-live .home-hero-portrait { display:block; position:absolute; inset:0;
   width:100%; height:100%; object-fit:contain; pointer-events:none; }
 .home-scene-live .home-hero-art { opacity:0; }
@@ -122,6 +117,23 @@
   mask-image:none;
   background:radial-gradient(ellipse at 51% 36%,
     color-mix(in srgb,var(--metal) 29%,var(--raised)), var(--sunk) 76%);
+}
+/* Two offset dot sizes give the portrait panel a halftone texture. The artwork stays above it. */
+.lobby-home .welcome-new .welcome-brand::before {
+  content:""; position:absolute; inset:4%; display:block; pointer-events:none;
+  color:var(--home-ink); opacity:.24;
+  background:
+    radial-gradient(circle,currentColor 1.2px,transparent 1.45px) 0 0 / 14px 14px,
+    radial-gradient(circle,currentColor .65px,transparent .95px) 7px 7px / 14px 14px;
+  mask-image:radial-gradient(ellipse at 53% 51%,#000 18%,transparent 76%);
+}
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) and (update:fast) {
+  .lobby-home .welcome-new .home-dots-arriving .welcome-brand::before {
+    animation:home-dots-settle var(--motion-content) var(--entrance);
+  }
+}
+@keyframes home-dots-settle {
+  from { opacity:.13; transform:translateY(4px); }
 }
 .welcome-new .home-hero-art { position:absolute; inset:0; }
 .welcome-new :is(.home-hero-art,.home-hero-portrait) {
@@ -434,6 +446,7 @@
   .main:has(.lobby-empty),.lobby-home .welcome .welcome-main,.home-environment,
   .lobby-home .welcome-wallet-list .wallet-vault-card,.lobby-home .welcome-entry-paths>.join { background:Canvas; color:CanvasText; border-color:CanvasText; }
   .lobby-home .welcome .welcome-brand,.home-hero::after { display:none; }
+  .lobby-home .welcome-new .welcome-brand::before { display:none; }
   .lobby-home .welcome-wallet-list .wallet-vault-card {
     --vault-face:Canvas;
     --vault-ink:CanvasText;

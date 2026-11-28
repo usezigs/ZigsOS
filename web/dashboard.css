@@ -504,3 +504,13 @@
     justify-self:start;
   }
 }
+
+/* A long total keeps its number on one line: the size follows the width of the balance block.
+   8.5 and 10.5 are the widths, in em, of a 15-character and a 19-character figure. */
+#panel-overview .overview-vault-face .openglass-balance-stat[data-figure-length] { container-type:inline-size; }
+#panel-overview .overview-vault-face .openglass-balance-stat[data-figure-length]>strong {
+  font-size:clamp(22px,calc(100cqi / 8.5),40px); line-height:1.2; overflow-wrap:normal;
+}
+#panel-overview .overview-vault-face .openglass-balance-stat[data-figure-length="longest"]>strong {
+  font-size:clamp(20px,calc(100cqi / 10.5),40px);
+}
