@@ -77,6 +77,12 @@ function stateFacts() {
 export const diagnostics = () =>
   diagnosticsText([...browserFacts(), ...stateFacts(), ...deviceFacts()]);
 
+function faqAnswer(question, answer) {
+  const disclosure = settingsDisclosure(question, null, el("p", { class: "small" }, answer));
+  disclosure.setAttribute("data-faq-answer", "");
+  return disclosure;
+}
+
 export function helpView(setupRow = null) {
   return settingsGroup("About", setupRow,
     settingsRow("Zcash payment privacy", "Compare what others can see with a shielded or transparent recipient.",
@@ -84,8 +90,7 @@ export function helpView(setupRow = null) {
         onclick: () => openZigsLesson("privacy") }, "Try the privacy example")),
     settingsDisclosure("Guides & frequently asked questions", "Payments, backups, privacy and troubleshooting. Available offline.",
       securityExplanation("help"),
-      el("div", { class: "preferences-faq" }, HELP.map(([question, answer]) =>
-        settingsDisclosure(question, null, el("p", { class: "small" }, answer))))),
+      el("div", { class: "preferences-faq" }, HELP.map(([question, answer]) => faqAnswer(question, answer)))),
     settingsDisclosure("Diagnostics", "Inspect and copy a fixed set of app facts. Nothing is uploaded.",
       state.g ? [
         el("p", { class: "small muted" }, DIAGNOSTICS_NOTE),
