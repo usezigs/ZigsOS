@@ -223,9 +223,27 @@ ul.setup-review-summary>li+li { border-top:1px solid var(--line); }
   animation:setup-completion-glow var(--motion-content) var(--entrance) both; }
 @keyframes setup-completion-glow {
   0% { opacity:0; scale:.9; } 35% { opacity:1; scale:1; } 100% { opacity:0; scale:1.1; } }
+/* One layer of tiny metal points rides the same verified completion light. */
+.setup-completion-sparks { position:absolute; inset:10%; transform:scale(.74);
+  --setup-spark:radial-gradient(circle closest-side,var(--silver-mid) 58%,transparent);
+  background:
+    var(--setup-spark) 55% 6% / 3px 3px no-repeat,
+    var(--setup-spark) 77% 18% / 2px 2px no-repeat,
+    var(--setup-spark) 91% 43% / 3px 3px no-repeat,
+    var(--setup-spark) 84% 65% / 2px 2px no-repeat,
+    var(--setup-spark) 69% 84% / 3px 3px no-repeat,
+    var(--setup-spark) 44% 94% / 2px 2px no-repeat,
+    var(--setup-spark) 20% 82% / 3px 3px no-repeat,
+    var(--setup-spark) 13% 58% / 2px 2px no-repeat,
+    var(--setup-spark) 9% 32% / 3px 3px no-repeat,
+    var(--setup-spark) 32% 16% / 2px 2px no-repeat; }
+.setup-completion-glow.motion-complete-enter>.setup-completion-sparks {
+  animation:setup-completion-sparks var(--motion-content) var(--entrance); }
+@keyframes setup-completion-sparks { to { transform:scale(1); } }
 @media (prefers-reduced-motion:reduce),(forced-colors:active) {
   .setup-completion-glow { display:none; } }
-.motion-document-hidden .setup-completion-glow { animation:none; }
+.motion-document-hidden .setup-completion-glow,
+.motion-document-hidden .setup-completion-glow>.setup-completion-sparks { animation:none; }
 .setup-completion-primary { display:flex; flex-wrap:wrap; align-items:center; gap:12px;
   margin:16px 0; }
 .setup-completion-primary>.btn { min-height:48px; }

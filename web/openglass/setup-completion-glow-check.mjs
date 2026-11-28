@@ -5,6 +5,7 @@ import { browserName, browserOutput, launchTestBrowser } from "../../solspike/ha
 import { overviewFixture, settleOverview } from "../../solspike/harness/overview-redesign-fixture.mjs";
 
 const output = browserOutput("setup-completion-glow"), browser = await launchTestBrowser();
+const revealGlow = page => page.locator(".wallet-reveal .setup-completion-glow");
 
 async function showSetup(page, complete) {
   return page.evaluate(async (complete) => {
@@ -39,11 +40,67 @@ async function showSetup(page, complete) {
     (await import("/app-loop.js")).draw();
     const glow = document.querySelector(".wallet-reveal .setup-completion-glow");
     const controller = document.querySelector("[data-motion-watch=setup]");
-    return { observed: controller?.getAttribute("data-motion-value"),
-      playing: glow?.classList.contains("motion-complete-enter") ?? false,
+    const playing = glow?.classList.contains("motion-complete-enter") ?? false;
+    if (playing) {
+      for (const effect of glow.getAnimations({ subtree: true })) effect.pause();
+    }
+    return { observed: controller?.getAttribute("data-motion-value"), playing,
       decorative: glow?.getAttribute("aria-hidden"),
       ready: document.querySelector(".wallet-reveal-page")?.dataset.onboardingStatus };
   }, complete);
+}
+
+async function captureCompletion(page, width, theme) {
+  const glow = revealGlow(page);
+  const evidence = await glow.evaluate(node => {
+    const sparks = node.querySelector(".setup-completion-sparks");
+    const active = node.getAnimations().find(effect =>
+      effect.animationName === "setup-completion-glow");
+    const drift = sparks.getAnimations().find(effect =>
+      effect.animationName === "setup-completion-sparks");
+    if (!active || !drift) throw new Error("Missing verified decoration animations");
+    active.currentTime = 0; drift.currentTime = 0;
+    const initialOpacity = Number(getComputedStyle(node).opacity);
+    const initialTransform = getComputedStyle(sparks).transform;
+
+    active.currentTime = 85; drift.currentTime = 85;
+    const style = getComputedStyle(sparks);
+    const bounds = sparks.getBoundingClientRect();
+    const scene = node.parentElement.getBoundingClientRect();
+    let visible = true;
+    for (let ancestor = node; ancestor; ancestor = ancestor.parentElement) {
+      const style = getComputedStyle(ancestor);
+      if (Number(style.opacity) === 0 || style.visibility === "hidden") visible = false;
+    }
+    return { initialOpacity, visible, moved: style.transform !== initialTransform,
+      contained: bounds.left >= scene.left && bounds.right <= scene.right
+        && bounds.top >= scene.top && bounds.bottom <= scene.bottom,
+      points: style.backgroundImage.match(/radial-gradient/g)?.length,
+      pointer: style.pointerEvents, duration: drift.effect.getComputedTiming().duration,
+      glowDuration: active.effect.getComputedTiming().duration };
+  });
+  assert.deepEqual(evidence, { initialOpacity: 0, visible: true, moved: true,
+    contained: true, points: 10, pointer: "none", duration: 240, glowDuration: 240 },
+  "the ten metal points move with the glow, stay inside the scene and share its timing");
+  await page.screenshot({ path: resolve(output, `reveal-${width}-${theme}.png`) });
+}
+
+async function settleCompletion(page, width, theme) {
+  const glow = revealGlow(page);
+  await glow.evaluate(node => {
+    for (const effect of node.getAnimations({ subtree: true })) effect.play();
+  });
+  await page.waitForFunction(() => {
+    const node = document.querySelector(".wallet-reveal .setup-completion-glow");
+    return Number(getComputedStyle(node).opacity) === 0
+      && node.getAnimations({ subtree: true }).every(effect => effect.playState === "finished");
+  });
+  await page.locator(".wallet-reveal-scene").evaluate(node => {
+    for (const effect of node.getAnimations({ subtree: true })) effect.finish();
+  });
+  await page.screenshot({ path: resolve(output, `settled-${width}-${theme}.png`) });
+  const repeated = await showSetup(page, true);
+  assert.equal(repeated.playing, false, "completed setup redraw does not replay the mark");
 }
 
 async function completionCase(width, theme, preferences = {}) {
@@ -61,19 +118,13 @@ async function completionCase(width, theme, preferences = {}) {
     const quiet = preferences.reducedMotion === "reduce" || preferences.forcedColors === "active";
     assert.deepEqual(complete, { observed: "on", playing: !quiet,
       decorative: "true", ready: "Your wallet is ready." });
-    if (!quiet) {
-      const visible = await page.locator(".wallet-reveal .setup-completion-glow").evaluate(node => {
-        const active = node.getAnimations().find(x => x.animationName === "setup-completion-glow");
-        if (!active) throw new Error("Missing completion animation on the decorative mark");
-        active.pause(); active.currentTime = 85;
-        for (let ancestor = node; ancestor; ancestor = ancestor.parentElement) {
-          const style = getComputedStyle(ancestor);
-          if (Number(style.opacity) === 0 || style.visibility === "hidden") return false;
-        }
-        return true;
-      });
-      assert.equal(visible, true, "the glow remains visible through its ancestors");
-      await page.screenshot({ path: resolve(output, `reveal-${width}-${theme}.png`) });
+    if (quiet) {
+      const hidden = await revealGlow(page).evaluate(node => getComputedStyle(node).display === "none"
+        && !node.getAnimations({ subtree: true }).length);
+      assert.equal(hidden, true, "quiet preferences suppress the entire decoration");
+    } else {
+      await captureCompletion(page, width, theme);
+      if (width === 1440) await settleCompletion(page, width, theme);
     }
 
     const next = page.getByRole("button", { name: "Continue to backup options", exact: true });
@@ -91,5 +142,5 @@ try {
   }
   await completionCase(320, "dark", { reducedMotion: "reduce" });
   if (browserName === "chromium") await completionCase(320, "light", { forcedColors: "active" });
-  console.log(`Setup completion glow: native reveal and immediate keyboard Continue pass in ${browserName}.`);
+  console.log(`Setup completion glow and sparks: native reveal and immediate keyboard Continue pass in ${browserName}.`);
 } finally { await browser.close(); }
