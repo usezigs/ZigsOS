@@ -81,8 +81,9 @@
   background:var(--messages-surface); overflow-y:auto; overscroll-behavior:contain; }
 .messages-thread-header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
   gap:12px; flex:none; min-height:72px; padding:12px 16px; border-bottom:1px solid var(--line); }
-.messages-thread-title { display:grid; gap:3px; min-width:0; flex:1; }
-.messages-thread-title h2 { font:500 17px/24px var(--sans); letter-spacing:0; overflow-wrap:anywhere; }
+.messages-thread-title { display:grid; grid-template-columns:minmax(0,1fr); gap:3px;
+  min-width:0; flex:1; overflow-wrap:anywhere; }
+.messages-thread-title h2 { font:var(--font-section); line-height:1.5rem; letter-spacing:0; overflow-wrap:anywhere; }
 .messages-thread-meta { color:var(--muted); font:400 13px/19px var(--sans); }
 .messages-thread-tools { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
 .messages-thread>.messages-thread-tools { display:block; padding:0 24px; border-bottom:1px solid var(--line); }
@@ -168,7 +169,7 @@
 .messages-workspace .messages-empty-art { width:88px; height:88px; margin-bottom:4px; }
 .messages-workspace .messages-empty-art>.icon-object { width:88px; height:88px; }
 .messages-empty>.symbol { width:36px; height:36px; margin-bottom:6px; color:var(--muted); }
-.messages-empty h2,.messages-empty h3 { color:var(--text); font:500 21px/28px var(--sans); letter-spacing:-.03em; }
+.messages-empty h2,.messages-empty h3 { color:var(--text); font:var(--font-subsection); letter-spacing:-.03em; }
 .messages-empty p { max-width:42ch; font:400 14px/23px var(--sans); }
 .messages-empty>.row-actions { justify-content:center; }
 .messages-empty-art { position:relative; display:grid; place-items:center; width:76px; height:76px;
@@ -425,7 +426,7 @@
   .messages-thread-header>.messages-mobile-back { grid-column:1; grid-row:1; }
   .messages-thread-header>:is(.messages-row-avatar,.av) { grid-column:2; grid-row:1; }
   .messages-thread-title { grid-column:3; grid-row:1; gap:2px; min-width:0; }
-  .messages-thread-title h2 { font-size:16px; line-height:22px; overflow-wrap:break-word; word-break:normal; }
+  .messages-thread-title h2 { font-size:16px; line-height:22px; word-break:normal; }
   .messages-thread-meta { font-size:13px; line-height:16px; }
   .messages-thread-tools { flex:none; flex-wrap:nowrap; max-width:46%; gap:2px; }
   .messages-thread>.messages-thread-tools { display:block; max-width:none; width:100%; min-width:0;
@@ -441,7 +442,7 @@
   .messages-conversation-head>.messages-mobile-back { width:44px; height:44px; padding:8px; font-size:0; }
   .messages-conversation-head>.av { width:32px; height:32px; min-width:32px; min-height:32px; }
   .messages-conversation-title { grid-column:3; grid-row:1; }
-  .messages-conversation-title h2 { font-size:16px; line-height:22px; overflow-wrap:break-word; word-break:normal; }
+  .messages-conversation-title h2 { font-size:16px; line-height:22px; word-break:normal; }
   .messages-conversation-title p { font-size:13px; line-height:16px; }
   .messages-conversation-head>.badge { grid-column:3; grid-row:2; justify-self:start; max-width:100%;
     font-size:13px; padding:3px 5px; margin-left:0; white-space:normal; }

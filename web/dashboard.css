@@ -70,7 +70,7 @@
 .dashboard-configuration-threshold>strong { font:650 20px/24px var(--sans); letter-spacing:-.025em; }
 .dashboard-configuration-threshold>span,.dashboard-configuration-empty,
 .dashboard-configuration-scope { color:var(--muted); }
-.dashboard-configuration-scope { display:block; margin-bottom:3px; font:400 12px/16px var(--sans); }
+.dashboard-configuration-scope { display:block; margin-bottom:3px; font:var(--font-small); line-height:1rem; }
 .dashboard-configuration-list ul { display:grid; gap:2px; padding:0; margin:0; list-style:none; }
 .dashboard-configuration-list li { overflow-wrap:anywhere; }
 
@@ -236,7 +236,7 @@
 #panel-overview .dashboard-review-notice .btn:hover { background:var(--warning-soft); }
 
 #panel-overview .section-heading h2 {
-  font:650 17px/24px var(--sans);
+  font:var(--font-section); font-weight:650; line-height:1.5rem;
   letter-spacing:-.02em;
 }
 #panel-overview :is(.asset-section,.overview-approvals,.overview-transactions) { gap:8px; }

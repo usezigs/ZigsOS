@@ -61,7 +61,7 @@
 .setup-technical-diagram { display:grid; gap:14px; min-width:0; margin:0; padding:18px;
   border:1px solid var(--line); border-radius:var(--r); }
 .setup-technical-diagram>figcaption { display:grid; gap:5px; }
-.setup-technical-diagram h4 { font-size:17px; line-height:1.4; letter-spacing:0; margin:0; }
+.setup-technical-diagram h4 { font:var(--font-section); line-height:1.4; letter-spacing:0; margin:0; }
 .setup-technical-flow { grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px; counter-reset:none; }
 .setup-technical-flow li { padding:14px; gap:8px; grid-template-columns:28px minmax(0,1fr); }
 .setup-flow-number { display:grid; place-items:center; width:26px; height:26px;
