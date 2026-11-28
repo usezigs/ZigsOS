@@ -61,7 +61,7 @@
   min-height:44px; border-radius:8px; background:var(--pay-raised); color:var(--pay-ink);
   border-color:var(--pay-control-line);
   box-shadow:none; animation:none!important; translate:none!important;
-  transition:background-color 160ms ease-out;
+  transition:background-color var(--motion-selection) ease-out;
 }
 :is(.payment-flow,.approval-review,.approvals-layout,.sol-review,.payment-inline-form) .btn.primary {
   --interaction-rest:var(--pay-ink); --interaction-ink:var(--pay-ground); --interaction-edge:var(--pay-ink);

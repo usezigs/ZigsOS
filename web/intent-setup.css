@@ -127,7 +127,7 @@
   min-height:78px; gap:12px; padding:10px 14px;
   border:1px solid var(--control-line); border-radius:var(--r-control);
   background:var(--panel); box-shadow:none;
-  transform:none; transition:background-color 180ms ease-out;
+  transform:none; transition:background-color var(--motion-selection) ease-out;
 }
 .intent-ownership .intent-entry-choice > .openglass-backdrop-slot { display:none; }
 @media(hover:hover) and (pointer:fine) {
@@ -508,7 +508,8 @@ section.intent-approval-example > ul {
 }
 @media (prefers-reduced-motion:no-preference) and (not (update:slow)) {
   .rule-counter>.rule-counter-control>.rule-adjust.btn {
-    transition:scale 140ms var(--ease),background-color 160ms var(--ease),opacity 160ms var(--ease);
+    transition:scale 140ms var(--ease),background-color var(--motion-selection) var(--ease),
+      opacity var(--motion-selection) var(--ease);
   }
   .rule-counter>.rule-counter-control>.rule-adjust.btn:active:not(:disabled) { scale:.9; }
 }

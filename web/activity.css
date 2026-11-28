@@ -26,7 +26,7 @@
 .activity-ledger:has(>.activity-empty) { border:0; background:transparent; box-shadow:none; }
 .activity-ledger .list.stacked .row-item {
   grid-template-columns:40px minmax(0,1fr) auto 16px; gap:16px; min-height:86px;
-  padding:16px 24px; background:var(--panel); transition:background-color 160ms var(--ease);
+  padding:16px 24px; background:var(--panel); transition:background-color var(--motion-selection) var(--ease);
 }
 .activity-ledger .list.stacked .row-item:focus-visible { outline:2px solid var(--focus); outline-offset:-3px; }
 .activity-ledger .list.stacked .row-item[aria-current=true] { background:var(--raised); box-shadow:inset 3px 0 var(--accent); }

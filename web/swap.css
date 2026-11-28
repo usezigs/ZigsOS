@@ -10,7 +10,7 @@
 .swap-powered { grid-column:2; grid-row:1; align-self:center; display:flex;
   align-items:center; gap:8px; padding-inline:8px 0; color:var(--text); }
 .swap-powered-mark { display:block; width:52px; height:52px; flex:none;
-  transition:transform 240ms var(--ease); }
+  transition:transform var(--motion-content) var(--ease); }
 .swap-powered-copy { display:grid; gap:2px; }
 .swap-powered-copy>span { font-size:12px; line-height:16px; color:var(--muted); }
 .swap-powered-copy>strong { font-size:13px; line-height:20px; font-weight:500;
@@ -290,13 +290,13 @@ body:has(.swap-modal[open]) { overflow:hidden; }
 .swap-privacy-map::before,.swap-privacy-map::after { content:""; position:absolute;
   z-index:-1; top:24px; left:12.5%; width:75%; height:2px; background:var(--line-2); }
 .swap-privacy-map::after { background:var(--accent-text); transform-origin:left;
-  transform:scaleX(var(--privacy-progress,0)); transition:transform 220ms var(--ease); }
+  transform:scaleX(var(--privacy-progress,0)); transition:transform var(--motion-dialog) var(--ease); }
 .swap-privacy-stop { width:100%; display:grid; justify-items:center; gap:8px;
   min-height:76px; padding:0 2px; background:none; border:0; color:var(--muted);
   font:400 13px/20px var(--sans); cursor:pointer; }
 .swap-privacy-node { display:grid; place-items:center; width:48px; height:48px;
   border:1px solid var(--line-2); border-radius:50%; background:var(--panel);
-  transition:background-color 180ms var(--ease),border-color 180ms var(--ease); }
+  transition:background-color var(--motion-selection) var(--ease),border-color var(--motion-selection) var(--ease); }
 .swap-privacy-node .symbol { width:20px; height:20px; }
 .swap-privacy-stop[aria-pressed=true] { color:var(--text); font-weight:500; }
 .swap-privacy-stop[aria-pressed=true] .swap-privacy-node { color:var(--accent-text);
