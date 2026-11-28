@@ -210,6 +210,21 @@ ul.setup-review-summary>li+li { border-top:1px solid var(--line); }
   color:var(--text); text-align:right; }
 .setup-completion-heading>.zigs-emblem3d { --emblem-size:96px; width:96px; height:96px;
   margin:0 auto 8px; }
+/* Decorative only: one light behind the mark, played by app-motion.js when this session sees
+   setup become complete. It rests invisible, so a reload or reduced motion shows no light. */
+.setup-completion-heading { position:relative; }
+.setup-completion-heading>.zigs-emblem3d { position:relative; z-index:1; }
+.setup-completion-glow { position:absolute; inset-block-start:-32px; inset-inline-start:50%;
+  width:160px; height:160px; margin-inline-start:-80px; border-radius:50%; pointer-events:none;
+  opacity:0; background:radial-gradient(closest-side,
+    color-mix(in srgb,#fff 30%,transparent),transparent); }
+.setup-completion-glow.motion-complete-enter {
+  animation:setup-completion-glow 480ms var(--ease) both; }
+@keyframes setup-completion-glow {
+  0% { opacity:0; scale:.6; } 35% { opacity:1; scale:1; } 100% { opacity:0; scale:1.15; } }
+@media (prefers-reduced-motion:reduce),(forced-colors:active) {
+  .setup-completion-glow { display:none; } }
+.motion-document-hidden .setup-completion-glow { animation:none; }
 .setup-completion-primary { display:flex; flex-wrap:wrap; align-items:center; gap:12px;
   margin:16px 0; }
 .setup-completion-primary>.btn { min-height:48px; }

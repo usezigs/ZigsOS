@@ -623,6 +623,8 @@ function guidedReady(f) {
         : "Save a recovery file for each signing share kept on this browser.";
   return el("section", { class: "guided-card setup-completion", "data-device-count": String(f.n) },
     el("header", { class: "setup-completion-heading" },
+      formationOnly ? null : el("span", { class: "setup-completion-glow", "data-motion-mark": "",
+        "aria-hidden": "true" }),
       formationOnly ? null : emblemStill("monolith", "completion"),
       el("h2", { class: "outcome-heading", "data-key": "setup-completion-title", tabindex: "-1" }, outcomeSeal("setup"),
         el("span", {}, formationOnly ? "Your wallet is prepared"
