@@ -178,8 +178,8 @@ export async function readTaddressBalance(address) {
 const PUBLIC_TEXT = (g) => "This address belongs to the group: a payment from it needs " + g.t
   + " of the " + g.n + " devices. The chain shows its balance and every payment to it to "
   + "everyone. A swap from ZEC sends its refund here. Receive other payments at the shielded "
-  + "address above. Zigs moves the funds to the shielded address of this wallet when " + g.t
-  + " devices approve. The chain shows the amount of the move too.";
+  + "address above. Zigs moves the funds to the shielded address of this wallet when "
+  + (g.t === 1 ? "one device approves" : g.t + " devices approve") + ". The chain shows the amount of the move too.";
 const WAITING_TEXT = (t) => t.published + " of " + t.of + " devices published their key. The "
   + "address shows when each device opened this wallet once.";
 

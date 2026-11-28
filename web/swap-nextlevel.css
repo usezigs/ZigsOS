@@ -1,6 +1,6 @@
 /* Swap action hierarchy and educational controls in the graphite/silver system. */
 .swap-page .swap-composer,.swap-page .swap-privacy-explainer {
-  border-color:var(--line); border-radius:18px; background:var(--panel);
+  border-color:var(--line); border-radius:var(--r-hero); background:var(--panel);
   box-shadow:inset 0 1px 0 var(--studio-rim); }
 .swap-page .swap-primary,.swap-modal .swap-primary {
   border-radius:12px; background:var(--primary); color:var(--on-primary);

@@ -1,44 +1,62 @@
-// Independent decorative layer: no wallet, signer, security or persistence imports.
-// Under a mouse, the Pro and Enterprise plan cards show a wide, flat highlight at the pointer,
-// like light on brushed metal. This module only tells the style sheet where the pointer is.
-const CARDS = ".plan-card[data-plan-tier=pro],.plan-card[data-plan-tier=enterprise]";
-const QUIET = "(prefers-reduced-motion: reduce),(forced-colors: active),(update: slow)";
+// Move only the decorative sheen clipped to the card's rim.
+import { createInterfaceMotionScope, isInterfaceMotionTargetSafe } from "./interface-motion.js";
 
-export function installPlanCardLight(doc = document) {
-  const win = doc.defaultView;
-  if (!win?.matchMedia || !win.requestAnimationFrame) return null;
-  const quiet = win.matchMedia(QUIET);
-  let card = null, frame = 0, at = null;
-  const clear = () => {
-    win.cancelAnimationFrame(frame); frame = 0;
-    card?.removeAttribute("data-plan-light");
-    card = null;
-  };
-  const place = () => {
+const CARDS = ".plan-card:is([data-plan-tier=pro],[data-plan-tier=enterprise])";
+
+export function installPlanCardLight(root) {
+  const doc = root.ownerDocument ?? root, win = doc.defaultView;
+  const fine = win.matchMedia("(any-hover: hover) and (any-pointer: fine)");
+  const dark = win.matchMedia("(prefers-color-scheme: dark)");
+  const mask = win.CSS?.supports("mask-composite", "exclude");
+  let active = null, point = null, frame = 0;
+  const scope = createInterfaceMotionScope(root, { material: true, onChange: clear });
+  const allowed = () => mask && fine.matches && scope.allowed()
+    && (doc.documentElement.dataset.theme ?? (dark.matches ? "dark" : "light")) === "dark";
+
+  function clear() {
+    win.cancelAnimationFrame(frame);
     frame = 0;
-    if (!card?.isConnected) { clear(); return; }
-    const box = card.getBoundingClientRect();
-    card.style.setProperty("--plan-light-x", Math.round(at.x - box.left) + "px");
-    card.style.setProperty("--plan-light-y", Math.round(at.y - box.top) + "px");
-    card.setAttribute("data-plan-light", "");
-  };
-  const move = (event) => {
-    const found = event.pointerType === "mouse" && !quiet.matches
-      ? event.target.closest?.(CARDS) ?? null : null;
-    if (found !== card) { clear(); card = found; }
-    if (!card) return;
-    at = { x: event.clientX, y: event.clientY };
-    frame ||= win.requestAnimationFrame(place);
-  };
-  doc.addEventListener("pointermove", move, { passive: true });
-  doc.documentElement.addEventListener("pointerleave", clear, { passive: true });
-  quiet.addEventListener?.("change", clear);
-  return { destroy() {
-    clear();
-    doc.removeEventListener("pointermove", move);
-    doc.documentElement.removeEventListener("pointerleave", clear);
-    quiet.removeEventListener?.("change", clear);
-  } };
-}
+    point = null;
+    if (!active) return;
+    active.card.removeAttribute("data-plan-light");
+    active.sheen.style.removeProperty("transform");
+    active = null;
+  }
 
-if (typeof document !== "undefined") installPlanCardLight(document);
+  function paint() {
+    frame = 0;
+    if (!active || !allowed() || !isInterfaceMotionTargetSafe(active.sheen)) return clear();
+    const { card, sheen, box } = active;
+    const x = Math.round(point.x - box.left), y = Math.round(point.y - box.top);
+    sheen.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%,-50%)`;
+    if (!card.hasAttribute("data-plan-light")) card.setAttribute("data-plan-light", "");
+  }
+
+  function move(event) {
+    const card = event.pointerType === "mouse" && allowed() && event.target.closest?.(CARDS);
+    if (!card) return clear();
+    if (card !== active?.card) {
+      clear();
+      const sheen = card.querySelector(":scope > .plan-card-light > .plan-card-light-sheen");
+      if (!isInterfaceMotionTargetSafe(sheen)) return;
+      active = { card, sheen, box: card.getBoundingClientRect() };
+    }
+    point = { x: event.clientX, y: event.clientY };
+    frame ||= win.requestAnimationFrame(paint);
+  }
+
+  function sync() {
+    if (active && (!allowed() || !isInterfaceMotionTargetSafe(active.sheen))) clear();
+  }
+
+  scope.on(doc, "pointermove", move, { passive: true });
+  scope.on(doc, "pointerdown", clear, { passive: true });
+  scope.on(doc, "pointercancel", clear);
+  scope.on(doc.documentElement, "pointerleave", clear);
+  scope.on(doc, "scroll", clear, { passive: true, capture: true });
+  scope.on(win, "resize", clear);
+  scope.on(win, "blur", clear);
+  scope.on(fine, "change", clear);
+  scope.on(dark, "change", clear);
+  return { sync, settle: clear, destroy() { clear(); scope.destroy(); } };
+}

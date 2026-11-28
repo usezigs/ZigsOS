@@ -7,7 +7,7 @@ import {
 } from "./payees.js";
 import { payeeRows, requestProblem } from "./requests.js";
 import { banner, hideBanner, showBanner, state, ui } from "./app-state.js";
-import { fmtZec, short } from "./app-kit.js";
+import { counted, fmtZec, short } from "./app-kit.js";
 import { Z } from "./app-engine.js";
 import { gkeys, lockedVault } from "./app-keystore.js";
 import { authorizeBusinessNativePayment } from "./app-business-signing.js";
@@ -1524,8 +1524,8 @@ function moveDialog() {
   el("div", { class: "review-hero" }, el("span", { class: "label" }, "Moves"),
     money(shown.amount, "lg"), el("span", { class: "small muted" },
       "to " + groupName(to) + ", the wallet that replaces this one")),
-  el("p", { class: "small muted" }, "This requests " + state.g.t
-    + " approvals; it does not move funds yet."
+  el("p", { class: "small muted" }, "This requests " + counted(state.g.t, "approval")
+    + "; it does not move funds yet."
     + (moveLeaves(curChain()?.bal) ? " " + MOVE_REST : "")
     + (solOn() ? " " + SOL_STAYS : plainStays())),
   securityExplanation("payment-review"),

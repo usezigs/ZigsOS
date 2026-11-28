@@ -416,49 +416,25 @@
 .plan-card { display:grid; gap:10px; align-content:start; min-width:0; padding:20px;
   border:1px solid var(--line); border-radius:var(--radius,14px); background:var(--panel); }
 .plan-card.current { border-color:var(--text); }
-/* Decorative only: a soft light travels once round the Pro card's edge. The card, its price and
-   its text do not move. Removed under reduced motion and forced colors, and where the ring
-   cannot be cut down to the edge. */
-@property --plan-edge-turn { syntax:"<angle>"; inherits:false; initial-value:0deg; }
-.plan-card[data-plan-tier=pro] { position:relative; }
+/* The sheen lives on a thin rim. Price, terms, focus, and surface grain remain independent. */
+.plan-card:is([data-plan-tier=pro],[data-plan-tier=enterprise]) { position:relative; }
+.plan-card-light { display:none; }
 @supports (mask-composite:exclude) {
-  .plan-card[data-plan-tier=pro]::before { content:""; position:absolute; inset:-1px;
-    padding:2px; border-radius:inherit; pointer-events:none;
-    background:conic-gradient(from var(--plan-edge-turn),transparent 0 64%,var(--text) 86%,
-      transparent 100%);
-    mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);
-    opacity:0; animation:plan-edge-turn 4.5s linear 1; }
-  /* It turns once when the card appears, then only while the card is pointed at. */
-  .plan-card[data-plan-tier=pro]:hover::before { animation-iteration-count:infinite; }
-}
-@keyframes plan-edge-turn {
-  12%,88% { opacity:1; }
-  to { --plan-edge-turn:360deg; opacity:0; }
-}
-@media(prefers-reduced-motion:reduce),(forced-colors:active) {
-  .plan-card[data-plan-tier=pro]::before { content:none; }
-}
-/* Decorative only: under a mouse, a wide flat highlight lies on the Pro and Enterprise cards at
-   the pointer, like light on brushed metal. plan-card-light.js gives the place. The card, its
-   price and its text do not move. Absent with reduced motion, in forced colors and in the light appearance. */
-@property --plan-light { syntax:"<number>"; inherits:false; initial-value:0; }
-@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
-  .plan-card:is([data-plan-tier=pro],[data-plan-tier=enterprise]) {
-    background-image:radial-gradient(ellipse 340px 84px at var(--plan-light-x,50%)
-      var(--plan-light-y,0px),
-      color-mix(in srgb,var(--text) calc(var(--plan-light) * 9%),transparent),transparent 72%);
-    transition:--plan-light var(--motion-release) var(--ease); }
-  .plan-card[data-plan-light] { --plan-light:1; transition-duration:var(--motion-hover); }
-}
-@media (forced-colors:active) {
-  .plan-card:is([data-plan-tier=pro],[data-plan-tier=enterprise]) { background-image:none; }
-}
-/* A light surface shows it as a grey mark, not as light, so the light appearance has none. */
-:root[data-theme="light"] .plan-card:is([data-plan-tier=pro],[data-plan-tier=enterprise]) {
-  background-image:none; }
-@media (prefers-color-scheme:light) {
-  :root:not([data-theme="dark"]) .plan-card:is([data-plan-tier=pro],[data-plan-tier=enterprise]) {
-    background-image:none; }
+  @media (any-hover:hover) and (any-pointer:fine) and (prefers-reduced-motion:no-preference)
+    and (forced-colors:none) {
+    .plan-card-light { display:block; position:absolute; inset:-1px; z-index:1; padding:1px;
+      overflow:hidden; border-radius:inherit; pointer-events:none; opacity:0;
+      mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0); }
+    .plan-card-light-sheen { position:absolute; top:0; left:0; width:min(340px,100%);
+      height:84px; background:radial-gradient(ellipse,
+        color-mix(in srgb,var(--text) 48%,transparent),transparent 72%); }
+    .plan-card[data-plan-light]>.plan-card-light {
+      opacity:1; transition:opacity var(--motion-hover) var(--ease); }
+    :root[data-theme=light] .plan-card-light { display:none; }
+  }
+  @media (prefers-color-scheme:light) {
+    :root:not([data-theme=dark]) .plan-card-light { display:none; }
+  }
 }
 .plan-card-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .plan-card h2 { margin:0; font:600 18px/26px var(--sans); }

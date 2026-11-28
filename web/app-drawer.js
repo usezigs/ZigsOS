@@ -1,7 +1,7 @@
 // The payment drawer.
 import { deviceWords, finite, fmtInt } from "./util.js";
 import { busy, log, showBanner, state, ui } from "./app-state.js";
-import { about, elapsed, fmtZec, J, short, when, zecText } from "./app-kit.js";
+import { about, counted, elapsed, fmtZec, J, short, when, zecText } from "./app-kit.js";
 import { lockedVault, sec } from "./app-keystore.js";
 import { allSeated, localSeats, seatIds, signersOf } from "./app-seats.js";
 import { curChain, curNet, explorerText, inFlight, netName } from "./app-chain.js";
@@ -655,7 +655,7 @@ function signatureText(ss, approvals, shared, wait) {
   if (wait) return wait;
   if (!ss.package) {
     if (approvals === null) return "The current approval count is unavailable.";
-    return approvals < t ? "Starts after " + t + " approvals."
+    return approvals < t ? "Starts after " + counted(t, "approval") + "."
       : "Waiting for the proposer's device to build the signing package. It does this" + WHERE;
   }
   const waiting = signers.filter((i) => !state.shares[i]).map(named);

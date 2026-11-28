@@ -1,4 +1,5 @@
 import { animate as animateMini } from "motion/mini";
+import { installPlanCardLight } from "../../plan-card-light.js";
 import { installConfirmation } from "./confirm.js";
 import { installEdgeLight } from "./edge-light.js";
 import { installIndicator } from "./indicator.js";
@@ -25,16 +26,17 @@ export function installMotion(root, animate = animateMini) {
   const list = installList(root);
   const section = installSection(root);
   const edgeLight = installEdgeLight(root);
+  const planCardLight = installPlanCardLight(root);
   const swipe = installSwipe(root);
   const message = installMessage(root);
   const owners = [press, screen, sheet, confirmation, indicator, popover, tooltip, rowMenu, list,
-    section, edgeLight, swipe, message];
+    section, edgeLight, planCardLight, swipe, message];
   const doc = root.ownerDocument ?? root;
   let destroyed = false;
   const observer = new doc.defaultView.MutationObserver(sync);
   observer.observe(doc.body, { subtree: true, childList: true, attributes: true,
     attributeFilter: ["open", "aria-current", "aria-selected", "hidden", "inert",
-      "class", "role", "data-motion-static"] });
+      "class", "role", "data-motion-static", "data-theme"] });
 
   function sync() {
     if (!destroyed) for (const owner of owners) owner.sync?.();
