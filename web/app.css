@@ -1531,7 +1531,7 @@ h1,h2,h3 { letter-spacing:-.025em; }
 .net { background:transparent; border:1px solid var(--line-2); border-radius:6px;
   font:500 13px/16px var(--sans); letter-spacing:.09em; padding:2px 5px; }
 #side-nav { gap:2px; }
-.side-item { position:relative; padding:12px 14px; gap:14px; border:0; border-radius:10px; }
+.side-item { position:relative; padding:12px 14px; gap:14px; border:0; border-radius:var(--r-control); }
 .side-item .side-name { font-size:14px; line-height:20px; font-weight:500; }
 .side-item .symbol { width:20px; height:20px; }
 .side-item.active { background:var(--raised); border-color:transparent; }
