@@ -10,7 +10,7 @@ const output = resolve(process.env.ZIGS_PORTFOLIO_OUTPUT || "/private/tmp/zigs-t
 mkdirSync(output, { recursive: true });
 const browser = await chromium.launch({ headless: true,
   executablePath: process.env.CHROME_EXECUTABLE });
-const context = await browser.newContext();
+const context = await browser.newContext({ reducedMotion: "no-preference" });
 const page = await context.newPage(), errors = [], checks = [];
 page.on("pageerror", (error) => errors.push(error.message));
 const check = (pass, label) => { checks.push({ pass: !!pass, label }); assert.ok(pass, label); };
@@ -76,10 +76,14 @@ async function seedHistory() {
         observer.disconnect();
         requestAnimationFrame(() => {
           const area = chart.querySelector(".portfolio-chart-area");
-          done({ line: line.getAttribute("d"), area: area.getAttribute("d"),
-            drawing: chart.dataset.drawing, interpolated: chart.dataset.animating,
+          const arrival = chart.querySelector(".portfolio-chart-arrival");
+          done({ lineClip: getComputedStyle(line).clipPath,
+            areaClip: getComputedStyle(area).clipPath,
             running: [line, area].flatMap(node => node.getAnimations())
-              .filter(effect => effect.playState === "running").length });
+              .filter(effect => effect.playState === "running").length,
+            line: line.getAttribute("d"), accent: arrival.getAttribute("d"),
+            aria: arrival.getAttribute("aria-hidden"),
+            pointer: getComputedStyle(arrival).pointerEvents });
         });
       };
       const observer = new MutationObserver(capture);
@@ -95,23 +99,12 @@ async function seedHistory() {
 }
 await seedHistory();
 const firstHistory = await page.evaluate(() => globalThis.__portfolioFirstHistory);
-await settleChart();
-const settledHistory = await page.evaluate(() => {
-  const chart = document.querySelector(".portfolio-chart");
-  const line = chart.querySelector(".portfolio-chart-line");
-  const area = chart.querySelector(".portfolio-chart-area");
-  return { line: line.getAttribute("d"), area: area.getAttribute("d"),
-    drawing: chart.dataset.drawing, lineClip: getComputedStyle(line).clipPath,
-    areaClip: getComputedStyle(area).clipPath,
-    running: chart.getAnimations({ subtree: true }).length };
-});
-check(firstHistory.line && firstHistory.area && firstHistory.interpolated === "false",
-  "The first history frame holds the complete line and area; the draw only uncovers them");
-check(firstHistory.drawing === "true" && firstHistory.running === 2,
-  "The first history line is uncovered once from left to right");
-check(settledHistory.drawing === "false" && settledHistory.lineClip === "none"
-  && settledHistory.areaClip === "none" && settledHistory.running === 0,
-  "The finished draw leaves the line and area without a clip or an animation");
+check(firstHistory.lineClip === "none" && firstHistory.areaClip === "none"
+  && firstHistory.running === 0,
+  "The first history frame shows the complete line and area without entry clipping or animation");
+check(firstHistory.aria === "true" && firstHistory.pointer === "none"
+  && (!firstHistory.accent || firstHistory.accent === firstHistory.line),
+  "The arrival stroke is decorative, non-interactive, and follows the exact path");
 const plot = page.getByRole("slider", { name: "Explore portfolio history" });
 check(await page.locator(".portfolio-chart-line").getAttribute("d") !== "",
   "live SVG line renders");

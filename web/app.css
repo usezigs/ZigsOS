@@ -523,7 +523,7 @@ a.row-item { text-decoration: none; }
 .dialog .pay-amt .input-wrap>.btn { position:static; flex:none; padding:var(--space-3); }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .net-pick { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; min-width: 0; }
-.net-opt { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; transition:var(--transition-surface); }
+.net-opt { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border: 1px solid var(--line); border-radius:var(--r-md); cursor: pointer; transition:var(--transition-surface); }
 .net-opt.on { border-color: var(--accent-border); }
 .net-opt input { margin-top: 3px; }
 .net-text { display: grid; gap: 2px; }
@@ -569,7 +569,7 @@ details > summary {
   cursor: pointer; min-height: 48px; padding-block: 12px; color: var(--text); font-weight: 550;
   font-size: 14px;
 }
-.log { font-family: var(--mono); font-size: 13px; color: var(--muted); max-height: 220px; overflow: auto; background: var(--sunk); border: 1px solid var(--line); border-radius: 10px; padding: 12px; white-space: pre-wrap; margin-top: 10px; }
+.log { font-family: var(--mono); font-size: 13px; color: var(--muted); max-height: 220px; overflow: auto; background: var(--sunk); border: 1px solid var(--line); border-radius:var(--r-md); padding: 12px; white-space: pre-wrap; margin-top: 10px; }
 
 /* A wallet section: its heading block (a small line and the title), then its body. */
 .panel { display: grid; gap: 24px; min-width: 0; }
@@ -1531,7 +1531,7 @@ h1,h2,h3 { letter-spacing:-.025em; }
 .net { background:transparent; border:1px solid var(--line-2); border-radius:6px;
   font:500 13px/16px var(--sans); letter-spacing:.09em; padding:2px 5px; }
 #side-nav { gap:2px; }
-.side-item { position:relative; padding:12px 14px; gap:14px; border:0; border-radius:10px; }
+.side-item { position:relative; padding:12px 14px; gap:14px; border:0; border-radius:var(--r-control); }
 .side-item .side-name { font-size:14px; line-height:20px; font-weight:500; }
 .side-item .symbol { width:20px; height:20px; }
 .side-item.active { background:var(--raised); border-color:transparent; }
@@ -3243,3 +3243,13 @@ ol.status-timeline>li:has(+li[data-reached])::after { background:var(--text); }
   .ring-dots { animation:ring-dots-turn 960ms steps(8,end) infinite; }
 }
 @media (forced-colors:active) { .ring-dots { background:CanvasText; } }
+/* Decorative only: still, faint grain on the two dark showpiece surfaces. It sits over the
+   surface without taking pointer input, does not move, and is absent in the light appearance
+   (--surface-grain:none) and in forced colors. */
+.welcome-new .home-hero::before,.plan-card[data-plan-tier=pro]::after { content:"";
+  display:var(--surface-grain); position:absolute; inset:0; z-index:1; border-radius:inherit; pointer-events:none;
+  opacity:.07; mix-blend-mode:screen; background-size:160px 160px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E"); }
+@media (forced-colors:active) {
+  .welcome-new .home-hero::before,.plan-card[data-plan-tier=pro]::after { content:none; }
+}

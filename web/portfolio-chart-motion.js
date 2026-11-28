@@ -1,13 +1,31 @@
 // @ts-check
 import { portfolioGeometry } from "./portfolio-geometry.js";
 import { chartSvg } from "./portfolio-chart-dom.js";
+import { createInterfaceMotionScope } from "./interface-motion.js";
 /** @typedef {typeof import('./portfolio-chart-dom.js').portfolioChartDom} DomFactory */
 /** @typedef {import('./portfolio-geometry.js').Geometry} Geometry */
-const DRAW_MS = 520;
-const reducedMotion = () =>
-  globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches !== false;
-/** Exact chart presentation; RAF batches pointer input, never financial geometry. The first line
- * of a chart is uncovered once from left to right; its path is complete from the first frame. */
+
+// A brief sheen on a duplicate stroke. The recorded history is visible beneath it.
+const ARRIVAL_FRAMES = {
+  clipPath: ["inset(-8px 100% -8px -8px)", "inset(-8px -8px -8px -8px)"],
+  opacity: [.35, 0],
+};
+
+function animateArrival(node, frames, { duration, ease }) {
+  return node.animate(frames, {
+    duration: duration * 1000,
+    easing: Array.isArray(ease) ? "cubic-bezier(" + ease.join(",") + ")" : ease,
+  });
+}
+
+function canShowArrival(root, plot, win) {
+  if (!root.isConnected || root.contains(root.ownerDocument.activeElement)) return false;
+  const bounds = plot.getBoundingClientRect();
+  return bounds.width > 0 && bounds.height > 0 && bounds.bottom > 0
+    && bounds.right > 0 && bounds.top < win.innerHeight && bounds.left < win.innerWidth;
+}
+
+/** Exact chart presentation; RAF batches pointer input, never financial geometry. */
 export class PortfolioChartMotion {
   /** @param {ReturnType<DomFactory>} dom @param {(x:number)=>void} pointer */
   constructor(dom, pointer) {
@@ -16,32 +34,8 @@ export class PortfolioChartMotion {
     this.frame = 0; this.destroyed = false; this._selected = -1;
     /** @type {number|null} */
     this.pointerX = null;
-    this.drawn = false;
-    /** @type {Animation[]} */
-    this.draws = [];
-  }
-  /** Uncovers the finished line once. Inspection and reduced motion show it whole; a new shape
-   * replaces the exact path under the same cover. */
-  draw() {
-    if (this.drawn || !this.target.vertices.some((p, i) => i > 0 && !p.breakBefore)) return;
-    this.drawn = true;
-    const { dom } = this;
-    if (reducedMotion() || document.hidden || typeof dom.line.animate !== "function") return;
-    dom.root.dataset.drawing = "true";
-    const frames = [{ clipPath: "inset(-8px 100% -8px -8px)" },
-      { clipPath: "inset(-8px -8px -8px -8px)" }];
-    const timing = { duration: DRAW_MS, easing: "cubic-bezier(.4,0,.2,1)" };
-    this.draws = [dom.line, dom.area, dom.dots].map((node) => node.animate(frames, timing));
-    this.draws.push(dom.end.animate([{ opacity: 0 }, { opacity: 0, offset: .85 }, { opacity: 1 }],
-      timing));
-    const done = this.draws[0];
-    void done.finished.then(() => { if (this.draws[0] === done) this.finishDraw(); }, () => {});
-  }
-  finishDraw() {
-    if (!this.draws.length) return;
-    const draws = this.draws; this.draws = [];
-    for (const draw of draws) draw.cancel();
-    this.dom.root.dataset.drawing = "false";
+    this.arrivalFrame = 0; this.arrivalSeen = false;
+    this.arrivalScope = null;
   }
   get selected() { return this._selected; }
   /** Selection and the caller's exact header/ARIA update share one synchronous task.
@@ -49,7 +43,7 @@ export class PortfolioChartMotion {
   set selected(index) {
     if (this.destroyed) return;
     this._selected = index;
-    if (index >= 0) this.finishDraw();
+    if (index >= 0 && (!this.arrivalSeen || this.arrivalScope)) this.settleArrival();
     this.paintMarker();
   }
   queue() {
@@ -60,10 +54,45 @@ export class PortfolioChartMotion {
   shape(target) {
     if (this.destroyed) return;
     cancelAnimationFrame(this.frame); this.frame = 0;
+    if (this.arrivalScope) this.settleArrival();
     this.target = target; this._selected = -1; this.pointerX = null;
     this.paintGeometry();
     this.dom.root.dataset.animating = "false";
-    this.draw();
+    this.queueArrival();
+  }
+  queueArrival() {
+    if (this.arrivalSeen || this.arrivalFrame
+      || !this.target.vertices.some((vertex, index) => index > 0 && !vertex.breakBefore)) return;
+    // The factory can build detached. Read the settled plot after the native mount.
+    this.arrivalFrame = requestAnimationFrame(() => this.playArrival());
+  }
+  playArrival() {
+    this.arrivalFrame = 0; this.arrivalSeen = true;
+    const { root, plot, arrival } = this.dom;
+    const win = root.ownerDocument.defaultView;
+    if (this.destroyed || !win?.matchMedia || !arrival.animate
+      || !canShowArrival(root, plot, win)) return;
+    const scope = createInterfaceMotionScope(root);
+    this.arrivalScope = scope;
+    arrival.setAttribute("d", this.target.line);
+    const effect = scope.play(animateArrival, arrival, ARRIVAL_FRAMES, "content");
+    if (!effect) { this.settleArrival(); return; }
+    const settle = () => {
+      if (this.arrivalScope !== scope) return;
+      scope.cancel(effect);
+      this.settleArrival();
+    };
+    scope.on(root, "focusin", settle);
+    scope.on(win, "scroll", settle, { passive: true, capture: true });
+    void effect.finished.then(settle, settle);
+  }
+  settleArrival() {
+    this.arrivalSeen = true;
+    cancelAnimationFrame(this.arrivalFrame); this.arrivalFrame = 0;
+    const scope = this.arrivalScope;
+    this.arrivalScope = null;
+    scope?.destroy();
+    this.dom.arrival.removeAttribute("d");
   }
   paintGeometry() {
     if (this.destroyed) return;
@@ -101,7 +130,7 @@ export class PortfolioChartMotion {
     }
   }
   destroy() {
-    this.finishDraw();
+    this.settleArrival();
     this.destroyed = true; cancelAnimationFrame(this.frame);
     this.frame = 0; this.pointerX = null;
     this.dom.root.dataset.animating = "false";
