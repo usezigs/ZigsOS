@@ -28,6 +28,8 @@
 .wallet-funding-assist{border-block:1px solid var(--line,#343434)}
 .wallet-funding-assist .receive-full-address{overflow-wrap:anywhere}
 .site-request{max-width:760px;display:grid;gap:20px}
+.connected-sites>h1{margin:0;font:var(--font-page);letter-spacing:var(--tracking-display)}
+.connected-sites h2{margin:0;font:var(--font-section)}
 .connected-sites>h1{justify-self:start;max-inline-size:100%;overflow-wrap:anywhere}
 .site-origin{font-size:1.25rem;overflow-wrap:anywhere;font-weight:600}
 .site-account{padding:16px 0;border-bottom:1px solid var(--line,#343434);display:grid;gap:8px}

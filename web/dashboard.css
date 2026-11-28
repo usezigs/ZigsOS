@@ -236,7 +236,7 @@
 #panel-overview .dashboard-review-notice .btn:hover { background:var(--warning-soft); }
 
 #panel-overview .section-heading h2 {
-  font:650 17px/24px var(--sans);
+  font:650 18px/24px var(--sans);
   letter-spacing:-.02em;
 }
 #panel-overview :is(.asset-section,.overview-approvals,.overview-transactions) { gap:8px; }

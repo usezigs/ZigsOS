@@ -24,6 +24,8 @@
 .openglass-slot, .openglass-native,
 :is(.zigs-openglass, .openglass-overlay) .ogui-card__body,
 :is(.zigs-openglass, .openglass-overlay) .ogui-button__label { display: contents; }
+.zigs-openglass .ogui-stat > span { font-size: .75rem; }
+.zigs-openglass [data-copy-control] .ogui-button__label { font-size: .875rem; }
 .openglass-reflective > :is(.ogui-card__body, .ogui-button__label) { border-radius: inherit; }
 .openglass-positioned { position: relative; }
 
