@@ -21,12 +21,20 @@ function events() {
 
 function hero({ loaded = true, broken = false, welcomeDots = false } = {}) {
   const classes = new Set(), styles = new Map(), children = [];
+  const dotClasses = new Set(), dotStyles = new Map();
+  let boundsReads = 0;
   let decode, reject;
   const decoded = new Promise((resolve, fail) => { decode = resolve; reject = fail; });
   const art = { ...events(), complete: loaded, naturalWidth: broken ? 0 : 1254, src: "/logo.png",
     decode: () => decoded };
   const host = { ...events(), append: (node) => children.push(node),
-    getBoundingClientRect: () => ({ left: 0, top: 0, width: 640, height: 640 }) };
+    style: { setProperty: (key, value) => dotStyles.set(key, value),
+      removeProperty: (key) => dotStyles.delete(key) },
+    classList: { add: (name) => dotClasses.add(name), remove: (name) => dotClasses.delete(name) },
+    getBoundingClientRect() {
+      boundsReads++;
+      return { left: 0, top: 0, width: 640, height: 640 };
+    } };
   const node = { ...events(),
     matches: selector => welcomeDots && selector.includes(".welcome-new"),
     style: { setProperty: (key, value) => styles.set(key, value),
@@ -37,7 +45,9 @@ function hero({ loaded = true, broken = false, welcomeDots = false } = {}) {
       ".home-hero-art": art })[selector] };
   return { node, host, art, children, decode, reject,
     live: () => classes.has("home-scene-live"),
-    dotsEntering: () => classes.has("home-dots-arriving") };
+    dotsEntering: () => classes.has("home-dots-arriving"),
+    dotsHovering: () => dotClasses.has("home-dots-hover"),
+    dotStyles, boundsReads: () => boundsReads };
 }
 
 function fixture({ current = hero(), hidden = false, reduced = false,
@@ -51,7 +61,9 @@ function fixture({ current = hero(), hidden = false, reduced = false,
       draw(sample) { this.samples.push(sample); }, dispose() { this.disposed = true; } };
     scenes.push(scene); return scene;
   }
-  const win = { ...events(), devicePixelRatio: 2, navigator: { connection: { saveData } },
+  const connection = { ...events(), saveData };
+  const win = { ...events(), devicePixelRatio: 2, navigator: { connection },
+    CSS: { supports: () => true },
     matchMedia(query) {
       if (!media.has(query)) media.set(query, { ...events(), matches: query.includes("hover")
         || query.includes("reduced") && reduced });
@@ -76,7 +88,8 @@ function fixture({ current = hero(), hidden = false, reduced = false,
   const doc = { ...events(), body: {}, defaultView: win, hidden,
     querySelector: () => current?.node || null };
   const controller = startHomepageMotion(doc, loader || (async () => fakeCreate));
-  return { doc, win, controller, frames, scenes, media, created: () => created, fakeCreate,
+  return { doc, win, controller, frames, scenes, media, connection,
+    created: () => created, fakeCreate,
     visible(value = true) {
       intersections.filter((o) => o.connected).forEach((o) =>
         o.fn([{ target: o.target, isIntersecting: value, intersectionRatio: value ? 1 : 0 }]));
@@ -97,9 +110,9 @@ function fixture({ current = hero(), hidden = false, reduced = false,
       assert.ok([...mutations, ...intersections, ...resizes].every((o) => !o.connected));
       assert.ok(scenes.every((s) => s.disposed));
       const mediaListeners = [...media.values()].reduce((n, m) => n + m.count(), 0);
-      assert.equal(doc.count() + win.count() + mediaListeners, 0);
+      assert.equal(doc.count() + win.count() + connection.count() + mediaListeners, 0);
       for (const item of heroes)
-        assert.equal(item.host.count() + item.art.count(), 0);
+        assert.equal(item.node.count() + item.host.count() + item.art.count(), 0);
     } };
 }
 const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
@@ -141,6 +154,79 @@ test("welcome dots stay still after an initially restricted appearance", async (
   await flush();
   assert.equal(item.dotsEntering(), false, "changing preference does not replay arrival");
   f.controller.destroy(); f.clean(item);
+});
+
+test("welcome dots batch local mouse moves independently of the ambient scene", async () => {
+  const item = hero({ welcomeDots: true }), f = fixture({ current: item });
+  await ready(f, item);
+  const boundsReads = item.boundsReads();
+  const originalFrames = f.frames.size;
+  item.node.emit("pointermove", { pointerType: "mouse", clientX: 160, clientY: 64 });
+  item.node.emit("pointermove", { pointerType: "mouse", clientX: 320, clientY: 192 });
+  assert.equal(f.frames.size, originalFrames + 1);
+  assert.equal(item.dotsHovering(), false);
+  f.frame(16);
+  assert.equal(item.boundsReads(), boundsReads + 1);
+  assert.ok(item.dotsHovering());
+  assert.deepEqual([...item.dotStyles.values()], ["50.00%", "30.00%"]);
+  assert.equal(f.frames.size, originalFrames, "only the ambient frame stays scheduled");
+  assert.ok(f.scenes[0].samples.every(({ x, y }) => x === 0 && y === 0));
+  item.node.emit("pointermove", { pointerType: "mouse", clientX: 500, clientY: 200,
+    target: { closest: () => item.node } });
+  assert.equal(item.dotsHovering(), false, "moving onto the introduction clears the layer");
+  assert.equal(item.dotStyles.size, 0);
+  f.controller.destroy(); f.clean(item);
+});
+
+test("welcome dot hover resets without replaying after exit or a capability change", async () => {
+  const item = hero({ welcomeDots: true }), f = fixture({ current: item });
+  await ready(f, item);
+  const move = (extra) => item.node.emit("pointermove",
+    { pointerType: "mouse", clientX: 320, clientY: 192, ...extra });
+  const checkReset = (reset) => {
+    move();
+    f.frame(32);
+    assert.ok(item.dotsHovering());
+    move();
+    reset();
+    f.frame(48);
+    assert.equal(item.dotsHovering(), false);
+    assert.equal(item.dotStyles.size, 0);
+  };
+  for (const name of ["pointerleave", "pointercancel", "pointerdown"]) {
+    checkReset(() => item.node.emit(name));
+  }
+  checkReset(() => move({ pointerType: "touch" }));
+  checkReset(() => move({ buttons: 1 }));
+  checkReset(() => move({ clientX: 740 }));
+  checkReset(() => f.doc.emit("scroll"));
+  checkReset(() => f.win.emit("blur"));
+  checkReset(() => f.resize());
+  checkReset(() => f.visible(false));
+  f.visible();
+  checkReset(() => { f.doc.hidden = true; f.doc.emit("visibilitychange"); });
+  f.doc.hidden = false; f.doc.emit("visibilitychange");
+  for (const name of ["fine", "reduced", "forced", "slow"]) {
+    checkReset(() => f.preference(name, name !== "fine"));
+    move();
+    f.frame(64);
+    assert.equal(item.dotsHovering(), false, name);
+    f.preference(name, name === "fine");
+    assert.equal(item.dotsHovering(), false);
+  }
+  checkReset(() => { f.connection.saveData = true; f.connection.emit("change"); });
+  move();
+  f.frame(80);
+  assert.equal(item.dotsHovering(), false, "Save-Data keeps the static dots");
+  f.connection.saveData = false; f.connection.emit("change");
+  checkReset(() => f.win.emit("pagehide"));
+  f.win.emit("pageshow");
+  await ready(f, item);
+  const next = hero({ welcomeDots: true });
+  checkReset(() => f.draw(next));
+  assert.equal(item.node.count(), 0, "removed heroes release their listeners");
+  assert.equal(next.dotsHovering(), false);
+  f.controller.destroy(); f.clean(item, next);
 });
 
 test("hidden and offscreen loading does no GPU work, then resumes only when visible", async () => {

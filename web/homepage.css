@@ -103,6 +103,8 @@
 .lobby-home .welcome-new .welcome-title-accent { font-weight:400; }
 .lobby-home .welcome-new .welcome-summary { max-width:39ch; }
 .lobby-home .welcome-new .welcome-brand {
+  --home-dot-inset:4%;
+  --home-dot-fade:radial-gradient(ellipse at 53% 51%,#000 18%,transparent 76%);
   grid-area:1 / 2;
   position:relative;
   inset:auto;
@@ -120,16 +122,35 @@
 }
 /* Two offset dot sizes give the portrait panel a halftone texture. The artwork stays above it. */
 .lobby-home .welcome-new .welcome-brand::before {
-  content:""; position:absolute; inset:4%; display:block; pointer-events:none;
+  content:""; position:absolute; inset:var(--home-dot-inset); display:block; pointer-events:none;
   color:var(--home-ink); opacity:.24;
   background:
     radial-gradient(circle,currentColor 1.2px,transparent 1.45px) 0 0 / 14px 14px,
     radial-gradient(circle,currentColor .65px,transparent .95px) 7px 7px / 14px 14px;
-  mask-image:radial-gradient(ellipse at 53% 51%,#000 18%,transparent 76%);
+  mask-image:var(--home-dot-fade);
 }
 @media (prefers-reduced-motion:no-preference) and (forced-colors:none) and (update:fast) {
   .lobby-home .welcome-new .home-dots-arriving .welcome-brand::before {
     animation:home-dots-settle var(--motion-content) var(--entrance);
+  }
+}
+@supports (mask-composite:intersect) {
+  @media (prefers-reduced-motion:no-preference) and (forced-colors:none) and (update:fast)
+    and (any-hover:hover) and (any-pointer:fine) {
+    /* The rings extend the existing grid inside a small window behind the artwork. */
+    .lobby-home .welcome-new .welcome-brand.home-dots-hover::after {
+      content:""; position:absolute; z-index:-1; inset:var(--home-dot-inset); pointer-events:none;
+      color:var(--home-ink); opacity:.24;
+      background:
+        radial-gradient(circle,transparent 1px,currentColor 1.4px,currentColor 1.75px,transparent 2.15px) 0 0 / 14px 14px,
+        radial-gradient(circle,transparent .45px,currentColor .82px,currentColor 1.05px,transparent 1.4px) 7px 7px / 14px 14px;
+      /* Convert the host's percentages into coordinates inside the inset. */
+      --home-dot-mask-x:calc((var(--home-dot-x) - var(--home-dot-inset)) / .92);
+      --home-dot-mask-y:calc((var(--home-dot-y) - var(--home-dot-inset)) / .92);
+      mask-image:var(--home-dot-fade),
+        radial-gradient(circle 64px at var(--home-dot-mask-x) var(--home-dot-mask-y),#000 16px,transparent);
+      mask-composite:intersect;
+    }
   }
 }
 @keyframes home-dots-settle {
