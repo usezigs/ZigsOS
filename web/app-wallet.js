@@ -4,7 +4,7 @@ import { fileRecoveryPaused, progress as fileSetupProgress } from "./file-setup-
 // The wallet page: its sections (overview, activity, messages, signers, settings, Solana).
 import { fmtInt, seatBackedUp, usesV2 } from "./util.js";
 import { IGNORED_NOTE } from "./signed.js";
-import { inbox, log, ready, showBanner, showError, state, ui } from "./app-state.js";
+import { inbox, log, ready, showBanner, showDescriptionSaved, showError, state, ui } from "./app-state.js";
 import { counted, fmtZec, loadingWindow, short, when } from "./app-kit.js";
 import { groupLedgerDates } from "./activity-dates.js";
 import { gkeys, lockedVault, mySeatSecrets, passkeyProtected, sec } from "./app-keystore.js";
@@ -1864,7 +1864,7 @@ function descriptionEditor() {
     ev.preventDefault();
     try {
       setWalletDescription(gid, input.value);
-      details.open = false; showBanner("ok", "Description saved.");
+      details.open = false; showDescriptionSaved();
       focusAfter("description-summary-" + gid, true); render();
     } catch {
       error.textContent = "Couldn’t save your description. Your draft is kept. Check browser storage and try again.";

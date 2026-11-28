@@ -105,6 +105,7 @@ import "./how-zigs-works-story.js";
 import "./how-zigs-works-motion.js";
 import "./how-zigs-works-diagrams.js";
 import "./app-how-zigs-works.js";
+import "./notice-gesture.js";
 import "./app-state.js";
 import "./app-kit.js";
 import "./app-engine.js";
