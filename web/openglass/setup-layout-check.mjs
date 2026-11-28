@@ -279,7 +279,7 @@ async function businessSkip() {
     await businessPage.getByRole('button', { name: 'New wallet', exact: true }).click();
     await businessPage.getByRole('button', { name: 'Just Me', exact: true }).press('Enter');
     await businessPage.locator('input[name=wallet-plan][value=business]').check();
-    await businessPage.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).press('Enter');
+    await businessPage.getByRole('dialog').getByRole('button', { name: 'Use this plan', exact: true }).press('Enter');
     await businessPage.getByRole('button', { name: 'Use this arrangement', exact: true }).press('Enter');
     await businessPage.getByRole('button', { name: 'Skip for now', exact: true }).click();
     const warning = businessPage.locator('[id="skip-protection-warning-create-first"]');

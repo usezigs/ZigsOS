@@ -2534,7 +2534,7 @@ async function walkSteps(fields, times, fresh = true) {
       + "How approvals work.*Technical details.*"
       + "BackUse this arrangement$", "s"));
   assert.match(shown(2),
-    /Name this device.*This device's label.*Wallet name.*Zcash Mainnet.*BackContinue$/s);
+    /Name this device.*This device's label.*Wallet name.*Zcash Mainnet.*BackReview wallet$/s);
   ui.createDraft = { n: 4, t: 3, name: "Team", label: "Example phone", sol: true };
   assert.match(shown(3), new RegExp("Review your wallet.*Wallet nameTeam.*" +
     "This device’s labelExample phone", "s"));
