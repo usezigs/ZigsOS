@@ -109,7 +109,7 @@ async function nameCeremonyWallet(page, { shared, protectionFirst, protectedBrow
   await page.locator("#my-name").fill("QA device 1");
   // Keep these local ceremonies on their assigned test network without changing the public UI.
   await page.evaluate(async (net) => { (await import("/app-state.js")).ui.net = net; }, network);
-  if (protectionFirst) await ceremonyNext(page, "Continue");
+  if (protectionFirst) await ceremonyNext(page, "Review wallet");
   else {
     await protectCeremonyWallet(page, protectedBrowser, "Continue to review");
     await page.locator("#g-name").fill("Disposable QA wallet");

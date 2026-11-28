@@ -71,7 +71,7 @@ try {
   await addPro.check();
   await settleOverview(page);
   await page.screenshot({ path: resolve(output, "setup-add-pro.png") });
-  await button(picker, "Continue").press("Enter");
+  await button(picker, "Use this plan").press("Enter");
   await button(page, "Use this arrangement").press("Enter");
   await page.locator("#my-name").fill("Example device");
   await button(page, "Skip for now").press("Enter");

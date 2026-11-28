@@ -366,7 +366,7 @@ async function create(p, n = 2) {
       "sol-signing", 6]]);
   }
   await createIdentity(p);
-  await next(p, "Continue");
+  await next(p, "Review wallet");
   await matrix(p, "05-review");
   if (phase === "after") await preferences(p, "05-review");
   await p.locator(".setup-network-review details summary").click();
@@ -569,7 +569,7 @@ async function threeDevices(first) {
   await button(first, "Return home").click(); await button(first, "Create another").click();
   await next(first, "Continue to approval rule");
   await next(first, "Use this arrangement");
-  await first.locator("#g-name").fill("Treasury wallet"); await next(first, "Continue");
+  await first.locator("#g-name").fill("Treasury wallet"); await next(first, "Review wallet");
   await first.locator(".setup-network-review details summary").click(); await first.locator(
     "#g-sol").uncheck();
   await first.waitForTimeout(430); await first.locator("[data-key=create-continue]").click();

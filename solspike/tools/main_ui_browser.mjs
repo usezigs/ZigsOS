@@ -50,7 +50,7 @@ const evidence = process.env.ZIGS_UI_V3 === "1" ? "web-v3"
   : process.env.ZIGS_UI_FEEDBACK === "1" ? "web-feedback"
   : guided ? "guided-web" : "main-ui";
 const setupLabels = newFlow ? {
-  arrangement: "Use this arrangement", device: "Set up this device", review: "Continue",
+  arrangement: "Use this arrangement", device: "Set up this device", review: "Review wallet",
   connect: "Connect your second device",
 } : {
   arrangement: "Next", device: "Name your wallet", review: "Review wallet",

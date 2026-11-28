@@ -121,7 +121,7 @@ async function checkoutJourney(kind, viewport) {
     await picker.getByRole("radio", { name: business || included ? /Business wallet/ : /Individual wallet/ }).check();
     await picker.getByText(blocked ? "Free during the launch offer" : "0.1 SOL one-time", { exact: true }).waitFor();
     await settleOverview(page);
-    await button(picker, "Continue").press("Enter");
+    await button(picker, "Use this plan").press("Enter");
     await button(page, "Use this arrangement").press("Enter");
     await page.locator("#my-name").fill("Example device");
     await button(page, "Skip for now").press("Enter");
