@@ -15,6 +15,7 @@
   fill-opacity:.20;
 }
 #side-nav .sidebar-symbol[data-vault-emblem] svg { width:22px; height:22px; }
+#side-nav [data-sidebar-nav] [data-sidebar-icon] > svg { transform-origin:center; }
 /* Vault emblems share geometry across control and illustration sizes.
    Only the rear plate moves, keeping the working face anchored. */
 .symbol[data-vault-emblem]:not(.icon-object) .vault-emblem-back {
