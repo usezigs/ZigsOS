@@ -128,7 +128,7 @@
 @media (forced-colors:active) { .ribbon-icon { color:CanvasText; } }
 
 /* The shell menu swaps its Ribbon bars for the same close symbol when expanded. */
-.sidebar-glyph-ribbon { transition:opacity 120ms var(--ease); }
+.sidebar-glyph-ribbon { transition:opacity var(--motion-hover) var(--ease); }
 .side.menu-open #wallet-menu .sidebar-glyph-ribbon { opacity:0; }
 @media (prefers-reduced-motion:reduce) { .sidebar-glyph-ribbon { transition:none; } }
 

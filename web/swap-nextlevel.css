@@ -5,7 +5,8 @@
 .swap-page .swap-primary,.swap-modal .swap-primary {
   border-radius:var(--r-md); background:var(--primary); color:var(--on-primary);
   border-color:var(--primary); box-shadow:inset 0 1px 0 var(--studio-rim);
-  transition:background-color 160ms var(--ease),border-color 160ms var(--ease),transform 120ms var(--ease); }
+  transition:background-color var(--motion-selection) var(--ease),border-color var(--motion-selection) var(--ease),
+    transform var(--motion-hover) var(--ease); }
 .swap-page .swap-primary:hover:not(:disabled),.swap-modal .swap-primary:hover:not(:disabled) {
   filter:none; background:var(--primary-hover); }
 .swap-page .swap-secondary,.swap-modal .swap-secondary {
