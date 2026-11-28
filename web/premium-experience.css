@@ -43,7 +43,7 @@
   box-shadow:var(--shadow-raised),inset 0 1px 0 var(--edge);
 }
 .wallet-topbar.wallet-context-header {
-  top:12px; padding:16px 20px; border:1px solid var(--line); border-radius:16px;
+  top:12px; padding:16px 20px; border:1px solid var(--line); border-radius:var(--r-hero);
   background:var(--glass-fallback); box-shadow:var(--shadow-card);
 }
 .side { box-shadow:inset -1px 0 0 var(--edge-quiet); }

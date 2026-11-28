@@ -42,7 +42,7 @@
   position: relative;
   display: grid;
   border: 1px solid #8c8e92;
-  border-radius: 8px;
+  border-radius: var(--r-control);
   box-shadow: inset 2px 3px 6px #0d0e12;
   background: #202226;
 }
@@ -126,7 +126,7 @@
   display: grid;
   align-content: space-between;
   padding: 12%;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   font: 700 clamp(10px, 3.4cqi, 18px)/1 var(--sans, sans-serif);
   transition: none;
 }

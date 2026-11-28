@@ -65,7 +65,7 @@
 .transaction-receipt { border-color:var(--line); position:relative; }
 .transaction-receipt::before { content:""; width:32px; height:2px; background:var(--accent); position:absolute; top:0; left:24px; }
 .transaction-receipt .review-context { gap:6px 10px; }
-.transaction-receipt .privacy-notice { padding:14px; background:var(--sunk); border:0; border-radius:12px; }
+.transaction-receipt .privacy-notice { padding:14px; background:var(--sunk); border:0; border-radius:var(--r-md); }
 .transaction-receipt .privacy-notice p { font-size:13px; line-height:1.7; }
 .transaction-receipt .pay-status h3 { font-size:17px; }
 .transaction-receipt .review-costs { font-variant-numeric:tabular-nums; }
@@ -114,7 +114,7 @@
 .approval-review .receipt-outcome .outcome-seal--included {
   color:var(--ok);
   border:1px solid var(--line-2);
-  border-radius:12px;
+  border-radius:var(--r-md);
   background:var(--raised);
 }
 .approval-review .receipt-outcome .outcome-seal--included::before,

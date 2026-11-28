@@ -2,7 +2,7 @@
    Text carries the meaning in every palette, including forced colours. No state animation. */
 .privacy-badge {
   display:inline-flex; align-items:center; gap:7px; width:fit-content; max-width:100%;
-  padding:5px 9px; border:1px solid currentColor; border-radius:6px;
+  padding:5px 9px; border:1px solid currentColor; border-radius:var(--r-sm);
   background:var(--panel); color:var(--text); font:500 13px/1.5 var(--sans);
   letter-spacing:0; vertical-align:middle; overflow-wrap:anywhere; text-align:left;
 }

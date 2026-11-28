@@ -12,9 +12,9 @@
 .guided-setup .guided-progress>.setup-progress-active { display:none; }
 .guided-setup .guided-mobile-stage { display:none; }
 .zigs-openglass .guided-setup .guided-progress>ol { gap:12px; }
-.zigs-openglass .guided-setup .guided-progress li { min-height:48px; border-radius:8px; }
+.zigs-openglass .guided-setup .guided-progress li { min-height:48px; border-radius:var(--r-control); }
 .zigs-openglass .guided-setup .guided-progress :is(.guided-stage-button,.guided-stage-label) {
-  min-height:48px; padding:6px 8px; gap:10px; border-radius:8px;
+  min-height:48px; padding:6px 8px; gap:10px; border-radius:var(--r-control);
 }
 .zigs-openglass .guided-setup .guided-progress .setup-stage-mark {
   width:26px; height:26px;
@@ -50,7 +50,7 @@
   color:var(--ok);
 }
 .zigs-openglass .guided-setup .setup-wallet-status {
-  padding:24px; background:var(--sunk) !important; box-shadow:none; border:0; border-radius:16px;
+  padding:24px; background:var(--sunk) !important; box-shadow:none; border:0; border-radius:var(--r-hero);
 }
 .guided-setup .setup-status-wallet { padding-bottom:20px; }
 .guided-setup .setup-status-wallet h3 { font-size:18px; line-height:1.4; }
@@ -66,7 +66,7 @@
 .guided-setup .setup-phase-intro { max-width:52ch; font-size:15px; line-height:1.7; margin-top:-8px; }
 .zigs-openglass .guided-setup .setup-connect :is(.guided-invitation,.setup-join-document),
 .zigs-openglass .guided-setup :is(.setup-verification-document,.setup-preparing,.setup-recovery-files) {
-  padding:24px; border:0; border-radius:16px; background:var(--panel) !important;
+  padding:24px; border:0; border-radius:var(--r-hero); background:var(--panel) !important;
   box-shadow:0 12px 32px -24px rgb(0 0 0 / .4);
 }
 .guided-setup .setup-connect .guided-invitation { gap:20px; }
@@ -160,7 +160,7 @@
 .zigs-openglass .guided-setup .setup-completion-actions { background:var(--panel) !important; box-shadow:none; border:1px solid var(--line); }
 .guided-setup .setup-next-steps {
   display:grid; gap:20px; padding:24px;
-  border:1px solid var(--line); border-radius:16px; background:var(--panel);
+  border:1px solid var(--line); border-radius:var(--r-hero); background:var(--panel);
 }
 .guided-setup .setup-completion-rule { display:grid; gap:6px; }
 .guided-setup .setup-next-steps h3 { font-size:19px; font-weight:600; letter-spacing:-.02em; }
@@ -174,14 +174,14 @@
 .guided-setup .setup-next-steps .btn { min-height:48px; padding-inline:16px; }
 .setup-destination {
   display:grid; gap:12px; padding:16px;
-  background:var(--sunk); border:1px solid var(--line); border-radius:12px;
+  background:var(--sunk); border:1px solid var(--line); border-radius:var(--r-md);
 }
 .setup-destination-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
 .setup-destination-heading h3 { font-size:15px; }
 .setup-destination-value { display:block; overflow-wrap:anywhere; white-space:normal; line-height:1.65; user-select:all; }
 .setup-destination-value:focus-visible { outline:2px solid var(--focus); outline-offset:3px; border-radius:4px; }
 .setup-confirmed-arrangement { display:grid; gap:12px; min-width:0; }
-.setup-approval-pairs { padding:4px 16px; border:1px solid var(--line); border-radius:12px; }
+.setup-approval-pairs { padding:4px 16px; border:1px solid var(--line); border-radius:var(--r-md); }
 .setup-approval-pairs summary { align-content:center; min-height:48px; cursor:pointer; font-size:14px; }
 .setup-approval-pairs ul { margin:12px 0; padding-inline-start:20px; font-size:14px; overflow-wrap:anywhere; }
 .setup-approval-pairs li + li { margin-top:8px; }
@@ -254,7 +254,7 @@
 }
 :is(.guided-setup,.setup-qr-dialog,.first-receive) .onboarding-cue > :not([data-education-mark="path"]) {
   display:grid; place-items:center; inline-size:28px; block-size:28px;
-  border:1px solid var(--glass-panel-edge,var(--line-2)); border-radius:8px;
+  border:1px solid var(--glass-panel-edge,var(--line-2)); border-radius:var(--r-control);
   background:var(--glass-panel-fill,var(--raised)); color:var(--text);
 }
 :is(.guided-setup,.setup-qr-dialog,.first-receive) .onboarding-cue .symbol { width:16px; height:16px; }
@@ -289,7 +289,7 @@
 }
 :is(.setup-safety-instruction,.setup-qr-instruction) p { margin:0; }
 .setup-qr-instruction .onboarding-cue { margin-top:2px; }
-.setup-qr-dialog .qr { border-radius:12px; box-shadow:0 16px 30px -24px rgb(0 0 0 / .45); }
+.setup-qr-dialog .qr { border-radius:var(--r-md); box-shadow:0 16px 30px -24px rgb(0 0 0 / .45); }
 .zigs-openglass .guided-setup :is(.guided-invitation,.setup-verification-document,.setup-recovery-files) {
   background:var(--panel) !important;
   border:1px solid var(--line);

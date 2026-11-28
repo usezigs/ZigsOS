@@ -6,7 +6,7 @@
 .workflow-details .addr-full,.workflow-details .hex { overflow-wrap:anywhere; }
 .workflow-details > summary:focus-visible { outline:2px solid var(--focus); outline-offset:4px; }
 .receive-surface { display:grid; gap:20px; justify-items:center; min-width:0; padding:8px 0; text-align:center; }
-.receive-surface .qr { width:232px; max-width:100%; padding:8px; border-radius:12px; }
+.receive-surface .qr { width:232px; max-width:100%; padding:8px; border-radius:var(--r-md); }
 .receive-surface .qr svg { width:var(--qr-size,100%); max-width:100%; margin-inline:auto; }
 .receive-surface .receive-address { text-align:left; }
 .receive-surface .dialog-actions { position:static; width:100%; justify-content:center; }

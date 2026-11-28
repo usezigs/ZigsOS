@@ -55,12 +55,12 @@
 .security-section-head p { margin-top:6px; font-size:.8125rem; color:var(--muted); }
 .security-section-head>.security-status { font-size:.8125rem; padding:5px 11px; font-variant-numeric:tabular-nums; }
 .security-signer-list { display:grid; gap:10px; }
-.security-signer { position:relative; border:1px solid var(--line); border-radius:16px;
+.security-signer { position:relative; border:1px solid var(--line); border-radius:var(--r-hero);
   background:var(--panel); box-shadow:inset 0 1px 0 var(--surface-rim); }
 .security-signer-status { position:absolute; right:22px; top:20px; max-width:45%; }
 .security-signer summary { display:grid; grid-template-columns:44px minmax(0,1fr) auto;
   gap:16px; align-items:center; min-height:110px; padding:20px 22px; cursor:pointer;
-  list-style:none; border-radius:16px; }
+  list-style:none; border-radius:var(--r-hero); }
 .security-signer summary::-webkit-details-marker,.security-access-entry>summary::-webkit-details-marker { display:none; }
 .security-signer summary:hover { background:var(--light-surface); }
 .security-device-avatar { display:grid; place-items:center; width:44px; height:46px; border-radius:0;
@@ -116,7 +116,7 @@
     mask-image:url("./assets/brand/recovery-device-report.svg"); }
 }
 .security-optional { font-size:.8125rem; color:var(--muted); }
-.security-access-list { border:1px solid var(--line); border-radius:16px; background:var(--panel);
+.security-access-list { border:1px solid var(--line); border-radius:var(--r-hero); background:var(--panel);
   box-shadow:inset 0 1px 0 var(--surface-rim); }
 .security-access-entry+.security-access-entry { border-top:1px solid var(--line); }
 .security-access-entry>summary { display:flex; gap:16px; align-items:center; padding:20px 22px;
@@ -134,7 +134,7 @@
 .security-access-body>p { margin-bottom:14px; color:var(--muted); }
 .security-access-body>.btn { margin-top:4px; }
 .security-chain-progress { display:flex; flex-wrap:wrap; gap:10px 24px; margin:14px 0; font-size:.8125rem; }
-.security-access-body .card { box-shadow:none; padding:18px; border-radius:12px; background:var(--sunk); }
+.security-access-body .card { box-shadow:none; padding:18px; border-radius:var(--r-md); background:var(--sunk); }
 .security-access-body .card p { margin:10px 0 16px; font-size:.8125rem; }
 .security-browser-link { display:flex; align-items:center; gap:12px; border-top:1px solid var(--line);
   padding:18px 0 0; color:var(--muted); }
