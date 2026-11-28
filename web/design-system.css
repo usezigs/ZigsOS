@@ -56,7 +56,8 @@
   --shadow-pressed:none; --shadow-primary:none; --shadow-selected:none;
   --elev-0:none; --elev-1:var(--shadow-card); --elev-2:var(--shadow-floating);
   --elev-3:var(--shadow);
-  --z-nav:20; --z-sticky:30; --z-menu:40; --z-sheet:50; --z-toast:60;
+  --z-raised:20; --z-sticky:30; --z-menu-scrim:34; --z-side:35; --z-bar:36;
+  --z-scrim:40; --z-sheet:41; --z-toast:60; --z-toast-top:65; --z-skip:100;
   --button-sheen:rgba(255,255,255,0); --button-shade:rgba(0,0,0,0);
   --sans:"Manrope",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
   --mono:"Geist Mono",ui-monospace,"SF Mono",Menlo,monospace;

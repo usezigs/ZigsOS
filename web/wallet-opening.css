@@ -21,7 +21,7 @@
 .wallet-opening-expansion {
   position: fixed;
   inset: 0;
-  z-index: 36;
+  z-index: var(--z-bar);
   contain: strict;
   overflow: hidden;
   touch-action: none;

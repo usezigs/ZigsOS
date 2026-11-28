@@ -84,7 +84,7 @@ dialog.connection-picker[open] {
 @keyframes route-transit { from {left:0;opacity:0;} 20%,80% {opacity:1;} to {left:100%;opacity:0;} }
 @keyframes route-settle { from {transform:translateY(3px) rotate(-5deg);} to {transform:none;} }
 .connection-picker label { display:grid; gap:4px; font-size:.875rem; }
-.connection-install { position:fixed; inset:0; margin:auto; z-index:20; width:min(430px,calc(100% - 32px));
+.connection-install { position:fixed; inset:0; margin:auto; z-index:var(--z-raised); width:min(430px,calc(100% - 32px));
   height:fit-content; box-sizing:border-box; display:grid; gap:14px; padding:24px; border-radius:16px;
   color:var(--text); background:var(--panel); border:1px solid var(--line); }
 .connection-install :is(h2,p) { margin:0; }
