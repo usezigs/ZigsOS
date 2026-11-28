@@ -228,14 +228,19 @@ export function guidedSetupView(notices = []) {
           : f.index === 3 ? "The devices are preparing your wallet." : "";
   // Present the verified wallet identity in every setup mode, without replacing
   // an outstanding local safety comparison or a blocked setup state.
-  const reveal = f.complete && f.review === null && !noSlot && !localCheckNeeded && !f.blocked
-    ? walletReveal(state.g, () => { focusAfter("setup-completion-title", true); render(); }) : null;
+  const observing = f.review === null && !noSlot && !f.blocked;
+  const ready = observing && f.complete && !localCheckNeeded;
+  const motionValue = observing ? ready ? "on" : "off" : "unknown";
+  const reveal = ready ? walletReveal(state.g, () => {
+    focusAfter("setup-completion-title", true); render();
+  }, setupCompletionGlow()) : null;
   const exit = () => {
     try { pauseGuided(); } catch (e) { showBanner("bad", e.message); }
     openGroup(null); render();
   };
   const review = (i) => guideAct(() => reviewGuided(i === f.index ? null : i))();
   if (reveal) return el("div", { class: "page guided-setup wallet-reveal-page", "data-key": "wallet-entry-title", "data-onboarding-status": progress,
+    "data-motion-watch": "setup", "data-motion-value": motionValue,
     tabindex: "-1", role: "region", "aria-label": "Wallet setup for " + state.g.name }, ...notices,
     el("header", { class: "wallet-reveal-nav" }, el("span", { class: "small muted" }, state.g.name),
       el("button", { class: "btn ghost", type: "button", onclick: exit }, "Save and exit")),
@@ -249,7 +254,7 @@ export function guidedSetupView(notices = []) {
   const sharedStatus = f.review === null && !f.complete && at >= 1 && at <= 4;
   const phase = ["plan", "connect", "verify", "prepare", "backup"][at];
   return el("div", { class: "page guided-setup", "data-key": "guided-setup",
-    "data-motion-watch": "setup", "data-motion-value": f.protocolReady ? "on" : "off",
+    "data-motion-watch": "setup", "data-motion-value": motionValue,
     "data-onboarding-status": progress,
     "data-enrollment-phase": f.complete ? "complete" : phase },
     ...notices,
@@ -273,6 +278,10 @@ export function guidedSetupView(notices = []) {
         setupDeviceStatus(f, phase, phase === "connect" && !localSeats().length))) : body,
     f.complete && f.review === null ? null
       : el("p", { class: "small faint guided-footnote" }, "Device names help recognition. Compare the actual safety number to verify the devices."));
+}
+
+function setupCompletionGlow() {
+  return el("span", { class: "setup-completion-glow", "data-motion-mark": "", "aria-hidden": "true" });
 }
 
 function guidedExplanation(index, f) {
@@ -623,6 +632,7 @@ function guidedReady(f) {
         : "Save a recovery file for each signing share kept on this browser.";
   return el("section", { class: "guided-card setup-completion", "data-device-count": String(f.n) },
     el("header", { class: "setup-completion-heading" },
+      formationOnly ? null : setupCompletionGlow(),
       formationOnly ? null : emblemStill("monolith", "completion"),
       el("h2", { class: "outcome-heading", "data-key": "setup-completion-title", tabindex: "-1" }, outcomeSeal("setup"),
         el("span", {}, formationOnly ? "Your wallet is prepared"

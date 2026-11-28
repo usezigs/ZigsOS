@@ -119,7 +119,7 @@ const artworkScript = [
 // Document-local presentation memory only: no wallet fields or persisted flag.
 const reveals = new Map();
 
-export function walletReveal(g, onContinue) {
+export function walletReveal(g, onContinue, completionMark = null) {
   const facts = walletArtFacts(g);
   if (!facts) return null;
   const key = JSON.stringify([facts.network, facts.address]);
@@ -133,6 +133,7 @@ export function walletReveal(g, onContinue) {
   const dismiss = () => { visit.dismissed = true; onContinue(); };
   const rarity = el("p", { class: "wallet-identity-rarity" });
   const scene = el("div", { class: "wallet-reveal-scene" },
+    completionMark,
     el("div", { class: "wallet-reveal-code", "aria-hidden": "true" },
       el("span", { class: "wallet-reveal-code-title" }, "Artwork preview"),
       el("code", {}, artworkScript.map(line => el("span", { class: "wallet-code-line" }, line)))),

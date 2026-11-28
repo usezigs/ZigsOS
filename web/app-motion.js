@@ -329,11 +329,14 @@ export function createMotionController({ document, storage = null, media = null,
     if (!root) { scopes.delete(name); return; }
     const key = contextKey(identity, name === "layer" ? root : null);
     const { old, changed, previous, illustrations } = scopeHistory(scopes.get(name), key);
-    if (changed) add(titleOf(root), name === "layer"
-      ? "motion-dialog-enter" : "motion-content-enter");
+    const setupKey = setupObservationKey(root, identity, name);
+    if (changed) {
+      carrySetupObservation(old, setupKey, previous);
+      add(titleOf(root), name === "layer" ? "motion-dialog-enter" : "motion-content-enter");
+    }
     const arrival = arrivalState(root, old, changed);
     if (arrival.shown && !arrival.seen && allowed()) arrival.started = now();
-    scopes.set(name, { key, root, values: observe(root, previous, add),
+    scopes.set(name, { key, root, setupKey, values: observe(root, previous, add),
       ...resumeArrival(arrival, now, add),
       illustrations: educationValues(root, illustrations, education) });
   };
@@ -360,6 +363,19 @@ export function createMotionController({ document, storage = null, media = null,
     document.documentElement?.classList.remove("motion-document-hidden");
   };
   return { present, stop, destroy, education: liveEducation };
+}
+
+function setupObservationKey(root, identity, name) {
+  if (name !== "view" || !identity.wallet
+    || root.getAttribute("data-motion-watch") !== "setup") return null;
+  return JSON.stringify([identity.wallet, identity.panel]);
+}
+
+function carrySetupObservation(old, setupKey, previous) {
+  // Only the transition between setup and its verified reveal shares observation history.
+  if (!setupKey || setupKey !== old.setupKey) return;
+  const history = old.values.get("setup");
+  if (history) previous.set("setup", history);
 }
 
 function scopeHistory(scope, key) {

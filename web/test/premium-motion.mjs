@@ -386,6 +386,46 @@ test("a readiness observer cannot animate a nested passkey mark as setup complet
   f.draw(parent); assert.equal(has(markOf(nested)), false); f.controller.destroy();
 });
 
+test("setup completion follows the same wallet from preparation to reveal once", () => {
+  const f = fixture();
+  const setup = { wallet: "wallet-a", panel: "overview", surface: "guided-setup" };
+  const reveal = { ...setup, surface: "wallet-reveal" };
+  f.draw(watch("setup", "off"), setup);
+  const ready = watch("setup", "on");
+  f.draw(ready, reveal);
+  assert.ok(has(markOf(ready)));
+  const continued = watch("setup", "on");
+  f.draw(continued, setup);
+  assert.equal(has(markOf(continued)), false, "Continue does not replay the glow");
+  f.draw(watch("setup", "off"), setup);
+  const anotherWallet = watch("setup", "on");
+  f.draw(anotherWallet, { ...reveal, wallet: "wallet-b" });
+  assert.equal(has(markOf(anotherWallet)), false);
+  f.controller.destroy();
+});
+
+test("a blocked or reduced-motion setup does not play a delayed glow", () => {
+  const f = fixture(), setup = { wallet: "wallet-a", panel: "overview", surface: "setup" };
+  const reveal = { ...setup, surface: "reveal" };
+  f.draw(watch("setup", "off"), setup);
+  f.draw(watch("setup", "unknown"), setup);
+  const unobserved = watch("setup", "on");
+  f.draw(unobserved, reveal);
+  assert.equal(has(markOf(unobserved)), false);
+  const next = { ...setup, wallet: "wallet-b" };
+  f.draw(watch("setup", "off"), next);
+  f.media.matches = true;
+  const reduced = watch("setup", "on");
+  const nextReveal = { ...next, surface: "reveal" };
+  f.draw(reduced, nextReveal);
+  assert.equal(has(markOf(reduced)), false);
+  f.media.matches = false;
+  f.media.emit("change");
+  f.draw(reduced, nextReveal);
+  assert.equal(has(markOf(reduced)), false);
+  f.controller.destroy();
+});
+
 test("QR surfaces and ancestors, disclosures and focused controls remain static", () => {
   for (const kind of ["qr", "descendant-qr", "notice", "focus", "control"]) {
     const f = fixture(), title = new Element("h1"), page = new Element("main", {}, title);
