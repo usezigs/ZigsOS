@@ -45,7 +45,7 @@
 .messages-inbox { min-width:0; min-height:0; display:flex; flex-direction:column; align-items:stretch;
   gap:8px; padding:18px 12px; overflow:auto; overscroll-behavior:contain;
   border-right:1px solid var(--line); background:var(--messages-canvas); scrollbar-width:thin; }
-.messages-search { width:100%; min-height:48px; min-width:0; margin-bottom:10px; border-radius:11px;
+.messages-search { width:100%; min-height:48px; min-width:0; margin-bottom:10px; border-radius:var(--r-md);
   position:relative; display:flex; align-items:center; border:1px solid var(--line-2);
   background:var(--messages-surface); font:var(--font-meta); }
 .messages-search>.symbol { position:absolute; left:12px; width:16px; height:16px; color:var(--muted); pointer-events:none; }
@@ -66,7 +66,7 @@
 .messages-conversation-row.active { background:var(--messages-surface); border-color:var(--messages-border);
   box-shadow:inset 0 1px 0 var(--edge); }
 .messages-row-avatar { display:grid; place-items:center; width:42px; height:42px; flex:none;
-  border:1px solid var(--messages-border); border-radius:14px; background:var(--messages-inset);
+  border:1px solid var(--messages-border); border-radius:var(--r-md); background:var(--messages-inset);
   box-shadow:inset 0 1px 0 var(--edge); color:var(--muted); font:500 13px/1 var(--sans); }
 .messages-row-avatar .symbol { width:21px; height:21px; }
 .messages-row-main { display:grid; gap:4px; min-width:0; flex:1; }
