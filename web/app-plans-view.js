@@ -37,6 +37,8 @@ const featureList = (features) => el("ul", { class: "plan-list plan-features" },
 function planCard({ tier, title, promise, price, current, body }) {
   return el("article", { class: "plan-card" + (current ? " current" : ""), "data-plan-tier": tier,
     "aria-labelledby": "plan-title-" + tier },
+  tier === "individual" ? null : el("span", { class: "plan-card-light", "aria-hidden": "true" },
+    el("span", { class: "plan-card-light-sheen" })),
   el("header", { class: "plan-card-head" },
     el("h2", { id: "plan-title-" + tier }, title),
     current ? el("span", { class: "plan-chip plan-chip-current" }, "Your plan") : null),
