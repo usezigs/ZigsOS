@@ -3243,3 +3243,13 @@ ol.status-timeline>li:has(+li[data-reached])::after { background:var(--text); }
   .ring-dots { animation:ring-dots-turn 960ms steps(8,end) infinite; }
 }
 @media (forced-colors:active) { .ring-dots { background:CanvasText; } }
+/* Decorative only: still, faint grain on the two dark showpiece surfaces. It sits over the
+   surface without taking pointer input, does not move, and is absent in the light appearance
+   (--surface-grain:none) and in forced colors. */
+.welcome-new .home-hero::before,.plan-card[data-plan-tier=pro]::after { content:"";
+  display:var(--surface-grain); position:absolute; inset:0; z-index:1; border-radius:inherit; pointer-events:none;
+  opacity:.07; mix-blend-mode:screen; background-size:160px 160px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E"); }
+@media (forced-colors:active) {
+  .welcome-new .home-hero::before,.plan-card[data-plan-tier=pro]::after { content:none; }
+}
