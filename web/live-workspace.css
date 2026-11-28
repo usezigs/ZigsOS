@@ -23,7 +23,7 @@
 .business-context-line{background:var(--sunk);padding:18px 22px;border:1px solid var(--line);border-radius:12px}
 .business-context-line>strong{font-size:13px;font-weight:500}
 .business-content{gap:20px;padding-top:20px}
-.business-content>.business-section,.business-task-pane>.business-section,.live-business-stage,.live-recovery-intro{padding:24px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+.business-content>.business-section,.business-task-pane>.business-section,.live-business-stage,.live-recovery-intro{padding:24px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-md)}
 .business-task-pane>.business-section{margin:0}
 .business-record{gap:16px;padding:18px 0}
 .business-record .badge{font-size:12px}
