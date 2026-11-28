@@ -3,6 +3,7 @@
 // follows a slow field, so the pattern appears to flow. One small WebGL program, written for
 // Zigs. It draws at most 30 times a second, only while the welcome picture is on screen, and
 // one still frame where motion is not wanted. Without WebGL the layer is not added.
+// Under a mouse the dots near the pointer grow; the place follows the pointer with a soft delay.
 const HERO = ".lobby-home .welcome-new [data-home-hero] .welcome-brand";
 const STILL = ["(prefers-reduced-motion: reduce)", "(update: slow)"];
 const OFF = "(forced-colors: active)";
@@ -10,7 +11,7 @@ const FRAME_MS = 1000 / 30, MAX_RATIO = 1.5, INK_MS = 500;
 
 const VERTEX = "attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}";
 const FRAGMENT = `precision mediump float;
-uniform vec2 u_size; uniform float u_time, u_cell; uniform vec3 u_ink;
+uniform vec2 u_size, u_point; uniform float u_time, u_cell, u_near; uniform vec3 u_ink;
 float field(vec2 p, float t) {
   float v = sin(p.x * 1.7 + t * .40) + sin(p.y * 2.3 - t * .31)
     + sin((p.x + p.y) * 1.3 + t * .23) + sin(length(p - vec2(.4, .5)) * 5.0 - t * .52);
@@ -21,11 +22,12 @@ void main() {
   vec2 turned = mat2(.7071, -.7071, .7071, .7071) * px / u_cell;
   vec2 cell = fract(turned) - .5;
   vec2 centre = mat2(.7071, .7071, -.7071, .7071) * (floor(turned) + .5) * u_cell / u_size.y;
-  float radius = .46 * smoothstep(.18, .9, field(centre, u_time));
+  float close = u_near * (1. - smoothstep(0., 13., length(px - u_point) / u_cell));
+  float radius = min(.5, .46 * smoothstep(.18, .9, field(centre, u_time)) + .2 * close);
   float dot = 1. - smoothstep(radius - .06, radius + .06, length(cell));
   // The pattern is strongest behind the picture and ends before the edges of the panel.
   vec2 from = px / u_size - vec2(.5, .56);
-  float alpha = dot * .26 * (1. - smoothstep(.30, .74, length(from)));
+  float alpha = dot * (.26 + .14 * close) * (1. - smoothstep(.30, .74, length(from)));
   gl_FragColor = vec4(u_ink * alpha, alpha);
 }`;
 
@@ -57,6 +59,20 @@ export function installHomepageDots(doc = document) {
   let canvas = blank();
   let gl = null, uniforms = null, failed = false, hero = null, seen = false;
   let frame = 0, last = 0, time = 0, ink = [1, 1, 1], inkAt = -Infinity, pending = 0;
+  // Pointer place in canvas CSS pixels: `aim` is where the mouse is, `point` is what is drawn.
+  const aim = { x: 0, y: 0, near: 0 }, point = { x: 0, y: 0, near: 0 };
+  const follow = (event) => {
+    if (event.pointerType !== "mouse") return;
+    const box = canvas.getBoundingClientRect();
+    Object.assign(aim, { x: event.clientX - box.left, y: event.clientY - box.top, near: 1 });
+    if (!point.near) Object.assign(point, { x: aim.x, y: aim.y });
+  };
+  const leave = () => { aim.near = 0; };
+  const ease = (step) => {
+    const part = 1 - Math.exp(-step * 7);
+    for (const key of ["x", "y", "near"]) point[key] += (aim[key] - point[key]) * part;
+    if (!aim.near && point.near < .004) point.near = 0;
+  };
 
   function start() {
     if (gl || failed) return !failed;
@@ -70,7 +86,7 @@ export function installHomepageDots(doc = document) {
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
       const at = gl.getAttribLocation(made, "a");
       gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
-      uniforms = Object.fromEntries(["size", "time", "cell", "ink"]
+      uniforms = Object.fromEntries(["size", "time", "cell", "ink", "point", "near"]
         .map((name) => [name, gl.getUniformLocation(made, "u_" + name)]));
       return true;
     } catch { failed = true; gl = null; canvas.remove(); return false; }
@@ -100,6 +116,8 @@ export function installHomepageDots(doc = document) {
     gl.uniform2f(uniforms.size, canvas.width, canvas.height);
     gl.uniform1f(uniforms.time, time); gl.uniform1f(uniforms.cell, 9 * ratio);
     gl.uniform3f(uniforms.ink, ink[0], ink[1], ink[2]);
+    gl.uniform2f(uniforms.point, point.x * ratio, canvas.height - point.y * ratio);
+    gl.uniform1f(uniforms.near, point.near);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     canvas.frames++;
   }
@@ -112,7 +130,8 @@ export function installHomepageDots(doc = document) {
     if (!moving()) return;
     frame = win.requestAnimationFrame(tick);
     if (now - last < FRAME_MS - 2) return;
-    time += Math.min(.1, (now - (last || now)) / 1000); last = now;
+    const step = Math.min(.1, (now - (last || now)) / 1000);
+    time += step; last = now; ease(step);
     paint(now);
   }
 
@@ -120,7 +139,9 @@ export function installHomepageDots(doc = document) {
     win.cancelAnimationFrame(frame); frame = 0;
     if (!hero || off.matches || !start()) return;
     if (moving()) { last = 0; frame = win.requestAnimationFrame(tick); }
-    else if (seen && !doc.hidden) { inkAt = -Infinity; paint(win.performance.now()); }
+    else if (seen && !doc.hidden) {
+      inkAt = -Infinity; point.near = 0; paint(win.performance.now());
+    }
   }
 
   const visible = new win.IntersectionObserver((entries) => {
@@ -143,9 +164,13 @@ export function installHomepageDots(doc = document) {
     const found = failed ? null : doc.querySelector(HERO);
     if (found === hero && (!hero || canvas.parentNode === hero)) return;
     visible.disconnect(); sized.disconnect();
-    hero = found; seen = false;
+    hero?.removeEventListener("pointermove", follow);
+    hero?.removeEventListener("pointerleave", leave);
+    hero = found; seen = false; aim.near = point.near = 0;
     if (!hero) { release(); canvas = blank(); return; }
     hero.prepend(canvas);
+    hero.addEventListener("pointermove", follow, { passive: true });
+    hero.addEventListener("pointerleave", leave, { passive: true });
     visible.observe(canvas); sized.observe(canvas);
   }
   const queue = () => { pending ||= win.requestAnimationFrame(discover); };
@@ -160,6 +185,8 @@ export function installHomepageDots(doc = document) {
     win.cancelAnimationFrame(pending);
     for (const query of [...still, off]) query.removeEventListener("change", refresh);
     doc.removeEventListener("visibilitychange", refresh);
+    hero?.removeEventListener("pointermove", follow);
+    hero?.removeEventListener("pointerleave", leave);
     release();
   } };
 }
