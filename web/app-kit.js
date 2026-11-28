@@ -138,6 +138,9 @@ export const up = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export const elapsed = (ms) => { const sec = Math.max(0, Math.floor((Date.now() - (ms || Date.now())) / 1000)); return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0"); };
 
+/** A count with its noun: "1 approval", "2 approvals". */
+export const counted = (n, one, many = one + "s") => n + " " + (n === 1 ? one : many);
+
 export function about(sec) {
   if (sec >= 5400) return Math.round(sec / 3600) + " hours";
   const min = Math.max(1, Math.round(sec / 60));

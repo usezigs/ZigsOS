@@ -1,5 +1,6 @@
 // Presentation only: callers supply the existing payment facts, never membership/connectivity.
 // Standalone DOM builder keeps this display component independent of wallet actions/state.
+const counted = (n, noun) => n + " " + noun + (n === 1 ? "" : "s");
 const el = (tag, attrs = {}, ...children) => {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(attrs)) {
@@ -65,7 +66,7 @@ export function SignerNode({ id, name, detail, received = false, joined = true, 
 export const ThresholdIndicator = ({ required, total }) => el("div", { class: "threshold-indicator" },
   el("span", { class: "threshold-numeral", "aria-hidden": "true" }, String(required),
     el("span", {}, " / " + total)),
-  el("div", {}, el("strong", {}, required + " approvals required"),
+  el("div", {}, el("strong", {}, counted(required, "approval") + " required"),
     el("span", {}, "From " + total + " configured devices")));
 
 /** Configuration only. Joined records never stand in for transaction approval or connectivity. */
@@ -120,7 +121,7 @@ export function ApprovalVisualization({ required, total, confirmed, previous, st
       detail: p.confirmed ? "Approval recorded" : "Not received",
       motionValue: error || isBusy ? "unknown" : p.motionValue })))
     : el("div", { class: "approval-aggregate" },
-      el("p", {}, known ? confirmed + " approval records received across " + total + " devices."
+      el("p", {}, known ? counted(confirmed, "approval record") + " received across " + counted(total, "device") + "."
         : "Individual approval records are unavailable."),
       el("p", { class: "small muted" }, "Aggregate progress · no individual device status shown")),
   el("p", { class: "approval-legend" },
