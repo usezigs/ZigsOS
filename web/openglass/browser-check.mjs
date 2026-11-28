@@ -39,14 +39,14 @@ async function checkWelcomeHero(target, name) {
     const paint = await hero.evaluate(node => {
       const slot = node.querySelector(":scope > .openglass-backdrop-slot");
       const material = slot.firstElementChild;
-      const order = element => Number(window.getComputedStyle(element).zIndex);
+      const order = element => Number(window.globalThis.getComputedStyle(element).zIndex);
       return { materialZ: order(slot), artZ: order(node.querySelector(".welcome-brand")),
-        scrimZ: Number(window.getComputedStyle(node, "::after").zIndex),
+        scrimZ: Number(window.globalThis.getComputedStyle(node, "::after").zIndex),
         contentZ: order(node.querySelector(".welcome-intro")),
-        filter: window.getComputedStyle(material).backdropFilter,
-        fill: window.getComputedStyle(material).backgroundImage,
-        pointerEvents: window.getComputedStyle(slot).pointerEvents,
-        secondaryInk: [...node.querySelectorAll(".welcome-secondary-actions .btn")].map(button => window.getComputedStyle(button).color),
+        filter: window.globalThis.getComputedStyle(material).backdropFilter,
+        fill: window.globalThis.getComputedStyle(material).backgroundImage,
+        pointerEvents: window.globalThis.getComputedStyle(slot).pointerEvents,
+        secondaryInk: [...node.querySelectorAll(".welcome-secondary-actions .btn")].map(button => window.globalThis.getComputedStyle(button).color),
         pageOverflow: document.documentElement.scrollWidth > window.innerWidth + 1 };
     });
     assert.ok(paint.materialZ > paint.artZ && paint.materialZ > paint.scrimZ,
@@ -76,7 +76,7 @@ try {
   assert.ok(await page.locator(".card.openglass-sheet").count() >= 2, "shared cards keep native layouts with Glass materials");
   assert.ok(await page.locator(".ogui-button").count() >= 8, "navigation uses Button");
   assert.equal(await page.locator(".ogui-stat").count(), 1, "balance uses Stat");
-  assert.equal(await page.locator("#total-balance-title").textContent(), "ZEC balance");
+  assert.equal(await page.locator("#total-balance-title").textContent(), "Total balance");
 
   async function layout(name, theme, width) {
     await page.setViewportSize({ width, height: width < 761 ? 844 : 1000 });
@@ -95,9 +95,9 @@ try {
       });
       assert.equal(collision, false, `${width}: balance and actions do not overlap`);
       assert.equal(await page.evaluate(() => {
-        const expected = window.getComputedStyle(document.querySelector(".ogui-stat strong")).color;
+        const expected = window.globalThis.getComputedStyle(document.querySelector(".ogui-stat strong")).color;
         return [...document.querySelectorAll(".overview-actions .btn:not(.primary):not(:disabled)")]
-          .every((node) => window.getComputedStyle(node).color === expected);
+          .every((node) => window.globalThis.getComputedStyle(node).color === expected);
       }), true, `${theme} ${width}: secondary wallet actions use readable theme ink`);
     }
     await page.screenshot({ path: `${out}/${name}-${theme}-${width}.png`, fullPage: true });
@@ -271,8 +271,8 @@ try {
   assert.equal(await page.locator("#native-held-button > .openglass-backdrop-slot [data-ogui-glass]").count(), 1);
   await page.evaluate(() => { globalThis.__heldGlassButton.remove(); delete globalThis.__heldGlassButton; });
   await page.emulateMedia({ forcedColors: "active" });
-  assert.equal(await page.locator(".openglass-sheet-material").first().evaluate((node) => window.getComputedStyle(node).backdropFilter), "none");
-  assert.equal(await page.locator(".side").evaluate(node => window.getComputedStyle(node).backdropFilter), "none",
+  assert.equal(await page.locator(".openglass-sheet-material").first().evaluate((node) => window.globalThis.getComputedStyle(node).backdropFilter), "none");
+  assert.equal(await page.locator(".side").evaluate(node => window.globalThis.getComputedStyle(node).backdropFilter), "none",
     "Sidebar uses the opaque forced-colors fallback");
   await page.emulateMedia({ forcedColors: "none" });
   assert.deepEqual(errors, [], "no browser runtime errors");
@@ -321,30 +321,30 @@ try {
   assert.equal(await bootPage.locator(".welcome-new .home-hero > .openglass-backdrop-slot").count(), 0,
     "Signed-out Welcome uses its own opaque surface");
   // The decorative layer must not stop the actual welcome entry controls working.
-  await bootPage.getByRole("button", { name: "Join a wallet", exact: true }).click();
+  await bootPage.getByRole("button", { name: "Join with an invite", exact: true }).click();
   await bootPage.getByRole("textbox", { name: "Invite link", exact: true }).fill("Synthetic invitation draft");
   assert.equal(await bootPage.getByRole("textbox", { name: "Invite link", exact: true }).inputValue(), "Synthetic invitation draft");
-  await bootPage.getByRole("button", { name: "Join a wallet", exact: true }).click();
+  await bootPage.getByRole("button", { name: "Join with an invite", exact: true }).click();
   await bootPage.setViewportSize({ width: 1440, height: 1000 });
   await bootPage.emulateMedia({ reducedMotion: "no-preference" });
   const portrait = bootPage.locator(".welcome-new .welcome-brand");
   await portrait.hover({ force: true }); // Decorative art deliberately lets pointer events pass through.
   await settleOverview(bootPage);
-  assert.equal(await portrait.evaluate(node => getComputedStyle(node).animationName), "none",
+  assert.equal(await portrait.evaluate(node => globalThis.getComputedStyle(node).animationName), "none",
     "Welcome material remains still when hovered");
   await bootPage.emulateMedia({ reducedMotion: "reduce" });
   const cdp = await boot.newCDPSession(bootPage);
   await cdp.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "reduce" }] });
   const hero = bootPage.locator(".welcome-new .home-hero");
-  assert.equal(await hero.evaluate(node => getComputedStyle(node).backdropFilter), "none");
-  assert.equal(await bootPage.locator(".side").evaluate(node => window.getComputedStyle(node).backdropFilter), "none",
+  assert.equal(await hero.evaluate(node => globalThis.getComputedStyle(node).backdropFilter), "none");
+  assert.equal(await bootPage.locator(".side").evaluate(node => window.globalThis.getComputedStyle(node).backdropFilter), "none",
     "Sidebar respects reduced transparency");
   await cdp.send("Emulation.setEmulatedMedia", { features: [] });
   await bootPage.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
-  assert.equal(await portrait.evaluate(node => getComputedStyle(node).display), "none",
+  assert.equal(await portrait.evaluate(node => globalThis.getComputedStyle(node).display), "none",
     "Forced colors suppresses the decorative portrait");
   await bootPage.emulateMedia({ forcedColors: "none", reducedMotion: "reduce" });
-  await bootPage.getByRole("button", { name: "Create wallet", exact: true }).click();
+  await bootPage.getByRole("button", { name: "Create a wallet", exact: true }).click();
   await bootPage.getByRole("dialog").waitFor();
   await bootPage.keyboard.press("Escape");
   await bootPage.getByRole("dialog").waitFor({ state: "detached" });

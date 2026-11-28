@@ -38,4 +38,21 @@ async function save(value) {
   });
 }
 
-export const swapJournal = { load, save };
+// A separate IndexedDB key reserves the deposit even when two tabs read an identical
+// receipt. The claim survives an interrupted proposal, so a retry has to reconcile first.
+async function claimWithdrawal(gid, address) {
+  const secret = secretOf(gid);
+  const digest = await crypto.subtle.digest("SHA-256",
+    new globalThis.TextEncoder().encode("swap-withdrawal\n" + secret + "\n" + address));
+  if (secretOf(gid) !== secret) throw new Error("The wallet changed before reserving the withdrawal.");
+  const hash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  try {
+    await idb("readwrite", (st) => st.add(true, keyOf(gid) + ":withdrawal:" + hash));
+    return true;
+  } catch (error) {
+    if (error?.name === "ConstraintError") return false;
+    throw error;
+  }
+}
+
+export const swapJournal = { load, save, claimWithdrawal };

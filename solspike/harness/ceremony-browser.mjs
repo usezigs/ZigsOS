@@ -61,7 +61,7 @@ export async function fixedBirthday(page) {
 }
 
 export async function protectCeremonyPage(page) {
-  await ceremonyButton(page, "Create wallet").click();
+  await ceremonyButton(page, "Create a wallet").click();
   await ceremonyButton(page, "Just Me").click();
   await ceremonyNext(page, "Use this arrangement");
   await protectPreparedBrowser(page);
@@ -88,45 +88,64 @@ async function setRule(page, n) {
   }
 }
 
-export async function createCeremonyWallet(page, n, protectedBrowser = false,
-  { network = "testnet", shared = false } = {}) {
-  const ownership = shared ? "My Team" : "Just Me";
-  await ceremonyButton(page, "Create wallet").click();
-  await ceremonyButton(page, ownership).click();
-  const protection = preparationProtection(page);
-  const arrangement = ceremonyButton(page, shared ? "Choose approval rule" : "Use this arrangement");
-  await protection.or(arrangement).first().waitFor();
-  const protectionFirst = await protection.isVisible();
-  const protect = async (next) => {
-    if (protectedBrowser) {
-      await protectPreparedBrowser(page);
-      await ceremonyNext(page, next);
-    } else {
-      await ceremonyButton(page, "Skip for now").click();
-      await ceremonyButton(page, "Continue without protection").click();
-    }
-  };
-  if (protectionFirst) await protect("Continue to approval rule");
-  if (shared) {
-    if (protectionFirst) await page.locator("#shared-wallet-name").fill("Disposable QA wallet");
-    await page.locator("#people-count").selectOption(String(n));
-    await ceremonyNext(page, "Choose approval rule");
+async function protectCeremonyWallet(page, protectedBrowser, next) {
+  if (protectedBrowser) {
+    await protectPreparedBrowser(page);
+    await ceremonyNext(page, next);
+  } else {
+    await ceremonyButton(page, "Skip for now").click();
+    await ceremonyButton(page, "Continue without protection").click();
   }
-  await setRule(page, n);
-  if (n === 2) await page.locator("#g-margin-ack").check();
-  await ceremonyNext(page, "Use this arrangement");
+}
+
+async function selectCeremonyParticipants(page, n, protectionFirst) {
+  if (protectionFirst) await page.locator("#shared-wallet-name").fill("Disposable QA wallet");
+  await page.locator("#people-count").selectOption(String(n));
+  await ceremonyNext(page, "Choose approval rule");
+}
+
+async function nameCeremonyWallet(page, { shared, protectionFirst, protectedBrowser, network }) {
   if (!shared && protectionFirst) await page.locator("#g-name").fill("Disposable QA wallet");
   await page.locator("#my-name").fill("QA device 1");
   // Keep these local ceremonies on their assigned test network without changing the public UI.
   await page.evaluate(async (net) => { (await import("/app-state.js")).ui.net = net; }, network);
   if (protectionFirst) await ceremonyNext(page, "Continue");
   else {
-    await protect("Continue to review");
+    await protectCeremonyWallet(page, protectedBrowser, "Continue to review");
     await page.locator("#g-name").fill("Disposable QA wallet");
   }
+}
+
+async function openCeremonyArrangement(page, shared) {
+  const ownership = shared ? "My Team" : "Just Me";
+  await ceremonyButton(page, "Create a wallet").click();
+  await ceremonyButton(page, ownership).click();
+  const protection = preparationProtection(page);
+  const arrangement = ceremonyButton(page,
+    shared ? "Choose approval rule" : "Use this arrangement");
+  await protection.or(arrangement).first().waitFor();
+  return protection.isVisible();
+}
+
+async function chooseCeremonyRule(page, n) {
+  await setRule(page, n);
+  if (n === 2) await page.locator("#g-margin-ack").check();
+  await ceremonyNext(page, "Use this arrangement");
+}
+
+export async function createCeremonyWallet(page, n, protectedBrowser = false,
+  { network = "testnet", shared = false } = {}) {
+  const protectionFirst = await openCeremonyArrangement(page, shared);
+  if (protectionFirst) {
+    await protectCeremonyWallet(page, protectedBrowser, "Continue to approval rule");
+  }
+  if (shared) await selectCeremonyParticipants(page, n, protectionFirst);
+  await chooseCeremonyRule(page, n);
+  await nameCeremonyWallet(page, { shared, protectionFirst, protectedBrowser, network });
   assert.equal(await page.locator("#g-sol").count(), 0);
-  await ceremonyNext(page, "Create wallet");
-  await page.getByRole("heading", { name: shared ? "Invite the other participants" : "Connect your second device", exact: true }).waitFor();
+  await ceremonyNext(page, "Start wallet setup");
+  await page.getByRole("heading", { name: shared ? "Invite the other participants" :
+    "Connect your second device", exact: true }).waitFor();
 }
 
 export async function continueCeremonyReveal(page, following) {
@@ -149,7 +168,9 @@ export async function readyCeremonyOverview(page) {
 }
 
 export async function safeCeremonyCapture(page, path) {
-  await page.screenshot({ path, fullPage: true,
-    mask: [page.locator(".safety,.qr,.secret-link,.setup-destination-value,#bk-pass,#bk-again,#bc-pass,#rs-pass,"
+  await page.screenshot({ path, fullPage: true, maskColor: "#343b45",
+    mask: [page.locator(
+      ".safety,.safety-quick,.tutorial-safety-number,.qr,.secret-link,.setup-destination-value," +
+      "#bk-pass,#bk-again,#bc-pass,#rs-pass,"
       + "input[type=password],input[type=file]")] });
 }

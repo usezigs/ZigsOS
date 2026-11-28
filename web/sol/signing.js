@@ -12,7 +12,7 @@
 import { agreement } from "./ceremony.js";
 import { base58 } from "./docs.js";
 import { privateApprover, signingBlock, writerSeats } from "./gate.js";
-import { bytesOf, chainHex, decodeIntent, wireBase64 } from "./intent.js";
+import { bytesOf, chainHex, decodeIntent, supportsUsdcWithdrawal, wireBase64 } from "./intent.js";
 import {
   approvedBodies,
   clearPending,
@@ -394,16 +394,30 @@ function endOf(ss) {
   return paymentExpired(ss) ? PAYMENT_EXPIRED : null;
 }
 
-function stepSession(c, ss) {
-  if (privateApprover(c)) {
-    if (showable(ss) && !endOf(ss)) {
-      maybeReadWallet(c, ss);
-      if (ss.package && !ss.signature) signMine(c, ss);
-    }
-    return;
+function stepDisabledCandidate(c, ss) {
+  if (privateApprover(c) || !showable(ss)) return;
+  if (ss.signature) return maybeExecute(c, ss, { launch, failSession });
+  const end = endOf(ss);
+  if (end) return launch(c, "end:" + ss.id, () => failSession(c, ss, end));
+}
+
+function stepPrivateApprover(c, ss) {
+  if (showable(ss) && !endOf(ss)) {
+    maybeReadWallet(c, ss);
+    if (ss.package && !ss.signature) signMine(c, ss);
   }
+}
+
+function stepSession(c, ss) {
+  // Existing candidate approvals must not trigger packages, new shares, or
+  // aggregation. Signed proposals may still need read-only reconciliation.
+  const disabledCandidate = decodeIntent(ss.intent)?.kind === "withdrawUsdc" &&
+    !supportsUsdcWithdrawal(c);
+  if (disabledCandidate) return stepDisabledCandidate(c, ss);
+  if (privateApprover(c)) return stepPrivateApprover(c, ss);
   return coordinateSession(c,ss);
 }
+
 function coordinateSession(c,ss) {
   if (!showable(ss)) return null;
   const end = endOf(ss);

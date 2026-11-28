@@ -2,7 +2,8 @@
 // returns the answer. It never reads, stores or logs the Helius URL: the caller passes it in the
 // init request, and every error text of the Worker is already redacted there.
 
-const paymentCommands = new Set(["send","prepare","reprove","simulate","preflight"]);
+const paymentCommands = new Set(["send", "prepare", "reprove", "prepareUsdc", "reproveUsdc",
+  "simulate", "preflight"]);
 const NO_GATE = "This page could not read how the group proves, so nothing was proved.";
 
 /**

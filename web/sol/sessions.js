@@ -194,7 +194,10 @@ export function openInputs(sessions) {
   return [...new Set(open.flatMap((ss) => ss.inputIds ?? []))];
 }
 
-const amountsOf = (utxos) => new Map(utxos.map((u) => [u.hash, BigInt(u.amount)]));
+const SOL_MINT = "11111111111111111111111111111111";
+const amountsOf = (utxos) => new Map(utxos.filter((note) => note.mint === undefined || note.mint ===
+  SOL_MINT)
+  .map((note) => [note.hash, BigInt(note.amount)]));
 // The lamports of the notes `ids` (each id once) among the synced amounts.
 const sumOver = (amountOf, ids) =>
   [...new Set(ids)].reduce((sum, id) => sum + (amountOf.get(id) ?? 0n), 0n);

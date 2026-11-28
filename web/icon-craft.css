@@ -130,3 +130,48 @@
 .sidebar-glyph-ribbon { transition:opacity 120ms var(--ease); }
 .side.menu-open #wallet-menu .sidebar-glyph-ribbon { opacity:0; }
 @media (prefers-reduced-motion:reduce) { .sidebar-glyph-ribbon { transition:none; } }
+
+/* Passkey wait: four corner brackets frame the artwork and one line passes over it. It is drawn
+   only while the device prompt is open, and it never reports a result. */
+.lock-card[data-passkey-wait] .icon-object[data-icon="lock"],
+.passkey-illustration[data-protection-art="pending"] .passkey-art { position:relative; }
+.lock-card[data-passkey-wait] .icon-object[data-icon="lock"]::before,
+.passkey-illustration[data-protection-art="pending"] .passkey-art::before {
+  content:""; position:absolute; inset:-8px; pointer-events:none;
+  border:2px solid var(--text); border-radius:18px;
+  -webkit-mask:linear-gradient(#000 0 0) 0 0/22px 22px no-repeat,
+    linear-gradient(#000 0 0) 100% 0/22px 22px no-repeat,
+    linear-gradient(#000 0 0) 0 100%/22px 22px no-repeat,
+    linear-gradient(#000 0 0) 100% 100%/22px 22px no-repeat;
+  mask:linear-gradient(#000 0 0) 0 0/22px 22px no-repeat,
+    linear-gradient(#000 0 0) 100% 0/22px 22px no-repeat,
+    linear-gradient(#000 0 0) 0 100%/22px 22px no-repeat,
+    linear-gradient(#000 0 0) 100% 100%/22px 22px no-repeat;
+}
+.lock-card[data-passkey-wait] .icon-object[data-icon="lock"]::after,
+.passkey-illustration[data-protection-art="pending"] .passkey-art::after {
+  content:""; position:absolute; inset:0 2px; pointer-events:none; opacity:.55;
+  background:linear-gradient(90deg,transparent,var(--text) 22%,var(--text) 78%,transparent)
+    center/100% 2px no-repeat;
+}
+@keyframes passkey-scan-line { from { transform:translateY(-44%); } to { transform:translateY(44%); } }
+@keyframes passkey-scan-frame { from { opacity:.5; } to { opacity:1; } }
+@media (prefers-reduced-motion:no-preference) and (not (update:slow)) {
+  .lock-card[data-passkey-wait] .icon-object[data-icon="lock"]::before,
+  .passkey-illustration[data-protection-art="pending"] .passkey-art::before {
+    animation:passkey-scan-frame 900ms ease-in-out infinite alternate;
+  }
+  .lock-card[data-passkey-wait] .icon-object[data-icon="lock"]::after,
+  .passkey-illustration[data-protection-art="pending"] .passkey-art::after {
+    opacity:.9; animation:passkey-scan-line 1400ms cubic-bezier(.45,0,.55,1) infinite alternate;
+  }
+}
+@media (forced-colors:active) {
+  .lock-card[data-passkey-wait] .icon-object[data-icon="lock"]::before,
+  .passkey-illustration[data-protection-art="pending"] .passkey-art::before { border-color:CanvasText; }
+  .lock-card[data-passkey-wait] .icon-object[data-icon="lock"]::after,
+  .passkey-illustration[data-protection-art="pending"] .passkey-art::after {
+    background:linear-gradient(CanvasText,CanvasText) center/100% 2px no-repeat; animation:none;
+  }
+}
+.passkey-illustration[data-protection-art="pending"] .passkey-art::before { inset:0; }

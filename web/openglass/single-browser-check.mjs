@@ -76,14 +76,15 @@ async function formWallet(network, n, protectedBrowser, threshold = 2) {
   const { context, page } = await fresh();
   const label = `${network} ${threshold}-of-${n}`;
   try {
-    await button(page, "Create wallet").click();
+    await button(page, "Create a wallet").click();
     await button(page, "Just Me").click();
-    await page.getByRole("radio", { name: "Custom configuration" }).check();
-    await page.locator("#g-n").fill(String(n));
-    await page.locator("#g-t").fill(String(threshold));
+    const arrangement = page.locator(`[data-key="rule-${n}-${threshold}"]`);
+    await arrangement.check();
+    await arrangement.and(page.locator(":checked")).waitFor();
     if (threshold === 1) {
-      check(await page.locator("#margin-text").getByText(/can spend all wallet funds/).isVisible(),
-        `${label}: the threshold warning is visible`);
+      const warning = page.locator("#margin-text").filter({ hasText: /can spend all wallet funds/ });
+      await warning.waitFor();
+      check(await warning.isVisible(), `${label}: the threshold warning is visible`);
       check(!await page.locator("#g-margin-ack").isVisible(), `${label}: the warning needs no checkbox`);
     } else if (n === threshold) await page.locator("#g-margin-ack").check();
     await next(page, "Use this arrangement");
@@ -101,7 +102,7 @@ async function formWallet(network, n, protectedBrowser, threshold = 2) {
     await page.locator("#g-name").fill("Single-browser " + network + " review");
     // The review derives the chain selection from the network.
     assert.equal(await page.locator("#g-sol").count(), 0);
-    await next(page, "Create wallet");
+    await next(page, "Start wallet setup");
     if (n > 1) {
       const demo = page.locator("details.testing");
       await demo.getByText(demoLabel, { exact: true }).waitFor();

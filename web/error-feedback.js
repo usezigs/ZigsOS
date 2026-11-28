@@ -41,8 +41,20 @@ function submissionFailure(refused) {
       "Submission: outcome unknown.",
   };
 }
+function classify(facts) {
+  return typeof facts.refused === "boolean"
+    ? submissionFailure(facts.refused) : knownFailure(facts);
+}
+
 export function errorFeedback(error) {
   const facts = errorFacts(error);
-  if (typeof facts.refused === "boolean") return submissionFailure(facts.refused);
-  return { ...(knownFailure(facts) || { message: facts.message, detail: "" }) };
+  return classify(facts) ?? { message: facts.message, detail: "" };
+}
+
+export class UserFacingError extends Error {}
+
+export function errorPresentation(error) {
+  const facts = errorFacts(error), known = classify(facts);
+  if (known) return { ...known, title: known.message, action: null, diagnostic: known.detail };
+  return { title: facts.message, detail: "", action: null };
 }

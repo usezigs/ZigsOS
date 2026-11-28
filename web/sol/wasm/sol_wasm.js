@@ -1108,6 +1108,16 @@ export function sol_sign_share(message, intent, pins, snapshot, round) {
 }
 
 /**
+ * Detects this verifier's versioned USDC proposal codec. A host must also pin
+ * a compatible on-chain approvals program before offering this capability.
+ * @returns {number}
+ */
+export function sol_usdc_withdrawal_version() {
+    const ret = wasm.sol_usdc_withdrawal_version();
+    return ret;
+}
+
+/**
  * The label of a wallet (`devnet` or `mainnet`, `plain` or `pool`), which the ceremony hashes and
  * the signing round carries. A pool wallet exists on Devnet only.
  * @param {string} cluster

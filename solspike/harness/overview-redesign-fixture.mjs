@@ -36,7 +36,8 @@ function fixtureModule(relative, content, messaging) {
   if (relative === "app.js") return "// Isolated fixture; no wallet boot.";
   if (relative === "network-privacy-demo-entry.js") return content.replace(
     "installPrivacyPopup();", "installPrivacyPopup({ autoOpen: false });");
-  if (relative === "app-sol.js") return content + "\nimport { signPins as fixturePins } from \"./app-filter.js\";" + solFixture;
+  if (relative === "app-sol.js") return content +
+    "\nimport { signPins as fixturePins } from \"./app-filter.js\";" + solFixture;
   if (relative === "app-groups.js") return content.replace("dbReady = false;", "dbReady = true;");
   if (relative === "app-loop.js") return fixtureLoop(content, messaging);
   if (relative === "app-wallet.js") return content + "\nexport { balanceOverview };";

@@ -633,12 +633,92 @@ payRig();
 await payCases("plain");
 await payCases("sealed");
 
+// Wallet-scoped submission records survive stale saves, seat removal and both
+// plain and passkey-sealed storage. They must not appear as signing seats.
+for (const mode of ["plain", "sealed"]) {
+  await twoTabs(mode);
+  const journal = { ["a".repeat(64)]: { txId: "1".repeat(64), seat: 1, at: 1,
+    proposalDigest: "a".repeat(64) } };
+  await t.exclusive("secrets", async () => {
+    await t.takeStored();
+    assert.equal(await ks.putSubmissionJournalHeld(GID, journal), true);
+  });
+  assert.deepEqual(ks.submissionJournal(GID), journal);
+  const saved = await parts(mode);
+  assert.deepEqual(saved.secrets["@zigs-sol-submissions-v1"][GID], journal);
+  // A tab with a stale pre-journal copy makes an ordinary save.
+  t.secrets = { [K]: seatB() };
+  await ks.putKey("synthetic-other", KEY);
+  assert.deepEqual((await parts(mode)).secrets["@zigs-sol-submissions-v1"][GID], journal);
+  assert.deepEqual(ks.submissionJournal(GID), journal);
+  await t.exclusive("secrets", async () => {
+    await t.takeStored();
+    delete t.secrets[K];
+    assert.equal(await ks.persistHeld(), true);
+  });
+  assert.equal(ks.mySeatSecrets(GID).length, 0, "the wallet journal is not a signing seat");
+  assert.deepEqual(ks.submissionJournal(GID), journal, "removing the seat retains wallet recovery");
+  assert.deepEqual((await parts(mode)).secrets["@zigs-sol-submissions-v1"][GID], journal);
+}
+
+// Enabling and unlocking passkey protection preserves the wallet journal.
+{
+  await twoTabs("plain");
+  const journal = { ["b".repeat(64)]: { txId: "2".repeat(64), seat: 1, at: 1,
+    proposalDigest: "b".repeat(64) } };
+  await t.exclusive("secrets", async () => {
+    await t.takeStored();
+    assert.equal(await ks.putSubmissionJournalHeld(GID, journal), true);
+  });
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: fakePasskey() });
+  await ks.lockWithPasskey();
+  const sealed = JSON.parse(storage.get("zf-vault"));
+  assert.deepEqual((await openVault(ks.vault.key, sealed)).secrets["@zigs-sol-submissions-v1"][GID],
+    journal);
+  ks.setVault(null);
+  ks.setLocked(sealed);
+  const oldZigs = globalThis.zigs, oldFileSetup = globalThis.zigsFileSetup;
+  globalThis.zigs = { use: async () => null };
+  globalThis.zigsFileSetup = true;
+  await ks.unlockVault();
+  await sleep(0);
+  assert.deepEqual(ks.submissionJournal(GID), journal, "the journal survives passkey unlock");
+  globalThis.zigs = oldZigs;
+  globalThis.zigsFileSetup = oldFileSetup;
+  Object.defineProperty(globalThis, "navigator", realNavigator);
+}
+
 // A step that holds the lock and saves with the locking save hangs. The cases above would fail.
 {
   await twoTabs("plain");
   const err = await within("control", t.exclusive("secrets", () => ks.putKey("x", KEY)))
     .then(() => "no hang", (e) => e.message);
   assert.match(err, /hangs: control/, "the control: a holder that locks again does hang");
+}
+
+// SEC-03: signing nonce consumers fail closed when cross-tab Web Locks are unavailable.
+{
+  Object.defineProperty(globalThis, "navigator", { value: {}, configurable: true });
+  try {
+    const c = { gid: GID, host: solHost(GID) };
+    await assert.rejects(
+      approvalOnce(c, 1, "s-nolock", "d-nolock", async () => ({ digest: "d-nolock", nonces: "n" })),
+      /Web Locks API unavailable/,
+      "approvalOnce fails closed without cross-tab Web Locks",
+    );
+    await assert.rejects(
+      saveNonces(c, 1, "s-nolock", { digest: "d-nolock", nonces: "n" }),
+      /Web Locks API unavailable/,
+      "saveNonces fails closed without cross-tab Web Locks",
+    );
+    await assert.rejects(
+      t.exclusive("secrets", async () => "ok", { requireCrossTab: true }),
+      /Web Locks API unavailable/,
+      "exclusive({ requireCrossTab: true }) fails closed without Web Locks",
+    );
+  } finally {
+    Object.defineProperty(globalThis, "navigator", realNavigator);
+  }
 }
 
 console.log("nonce-locks: ok");

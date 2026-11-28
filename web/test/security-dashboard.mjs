@@ -38,8 +38,10 @@ assert.equal(recoveryFileStatus(restored, true),
 assert.equal(recoveryFileStatus(share({ saved: true, restored: true }), true),
   "Save or restore recorded · file unchecked");
 const restoredDashboard = derive(facts({ signers: [signer(1, { zec: restored }), signer(2)] }));
-assert.equal(restoredDashboard.recordedUnchecked, 1, "a restore record counts independently of an export marker");
-assert.equal(restoredDashboard.next.kind, "backup", "a restore record does not change the existing recommendation to save");
+assert.equal(restoredDashboard.recordedUnchecked, 1,
+  "a restore record counts independently of an export marker");
+assert.equal(restoredDashboard.next.kind, "backup",
+  "a restore record does not change the existing recommendation to save");
 assert.equal(recoveryFileStatus(share(), true), "No save or check recorded");
 
 const checked = facts({ signers: [1, 2].map((id) => signer(id, {

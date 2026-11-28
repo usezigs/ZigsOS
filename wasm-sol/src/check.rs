@@ -4,7 +4,7 @@
 
 use crate::consts::{DERIVE_PREFIX, OFFCHAIN_MAGIC};
 use crate::fixed::{parse_deposit, Deposit};
-use crate::intent::{Intent, Program};
+use crate::intent::Intent;
 use crate::pins::Pins;
 use crate::rule::{Rule, Violation};
 use crate::template::{
@@ -198,8 +198,7 @@ impl Run<'_> {
     }
 
     fn template_rules(&mut self, found: Option<&(usize, Transact)>) {
-        let needs_tx = self.intent.is_spend()
-            || matches!(self.intent, Intent::Program(Program::Execute { .. }));
+        let needs_tx = self.intent.is_spend() || self.intent.execute().is_some();
         if needs_tx && found.is_none() {
             return;
         }

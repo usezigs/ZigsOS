@@ -69,17 +69,17 @@ try {
     await capture("wallet-security-same-pending-restore", width);
 
     if (!baseline) {
-      await page.evaluate(() => recoveryProgressFixture.show("loading"));
+      await page.evaluate(() => globalThis.recoveryProgressFixture.show("loading"));
       assert.match(await note.innerText(), /Checking device 2 against this wallet/, "Progress survives while the target wallet record loads");
-      await page.evaluate(() => recoveryProgressFixture.show("other"));
+      await page.evaluate(() => globalThis.recoveryProgressFixture.show("other"));
       assert.equal(await recovery.getByText(/Travel wallet · 2 of 3/).isVisible(), true);
       assert.equal(await note.count(), 0, "An unrelated wallet never inherits the pending restore notice");
-      await page.evaluate(() => recoveryProgressFixture.show("target"));
+      await page.evaluate(() => globalThis.recoveryProgressFixture.show("target"));
       assert.match(await note.innerText(), /Checking device 2 against this wallet/);
-      await page.evaluate(() => recoveryProgressFixture.checkSolana());
+      await page.evaluate(() => globalThis.recoveryProgressFixture.checkSolana());
       assert.match(await note.innerText(), /Zcash matched for device 2. Checking the Solana part/,
         "A combined file distinguishes the completed Zcash check from pending Solana");
-      await page.evaluate(() => recoveryProgressFixture.finish());
+      await page.evaluate(() => globalThis.recoveryProgressFixture.finish());
       assert.equal(await note.count(), 0, "The notice clears when the existing restore check ends");
     }
   }

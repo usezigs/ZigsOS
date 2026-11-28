@@ -11,6 +11,7 @@ import { deviceRosterKnown, deviceRosterReadNotice } from "./app-setup.js";
 import { seatBackedUp } from "./util.js";
 import { recoveryFileStatus } from "./security-dashboard-model.js";
 import { openBackup, openBackupCheck, restore, restoreProgressNote } from "./app-backups.js";
+import { openZigsLesson } from "./app-how-zigs-works.js";
 import { focusAfter, render } from "./app-loop.js";
 
 export const RECOVERY_FILE_TIMING = "Encrypted files ask for their passphrase so you can review the contents before restoring. A supported unencrypted file can start restoring as soon as you select it.";
@@ -42,7 +43,9 @@ export function recoveryFilesWorkspace() {
       el("p", { class: "small muted", id: "restore-file-guidance" }, RECOVERY_FILE_TIMING),
       el("div", { class: "row-actions" }, button("Restore from a file", () => file.click(),
         { glyph: "restore", "aria-describedby": "restore-file-scope restore-file-guidance" }),
-        state.g ? null : button("Review signing devices", () => go("recovery")))),
+        state.g ? null : button("Review signing devices", () => go("recovery"))),
+      button("Try a device loss example", () => openZigsLesson("recovery"),
+        { class: "btn ghost", "aria-haspopup": "dialog", "data-key": "recovery-device-loss-lesson" })),
     el("section", { class: "business-content" }, el("h2", {}, "Device shares in this browser"),
       rosterNotice,
       !rosterKnown && seats.length ? el("p", { class: "small muted" },

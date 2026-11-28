@@ -18,7 +18,8 @@ import { feeOf, feeProblem, poorFeeText, readyFee } from "./fee.js";
 import { privateApprover, signingBlock, writerSeats } from "./gate.js";
 import { executionContext, readExecution, recordExecution,
   releaseFinalizedFailure, sameExecution } from "./execution-journal.js";
-import { executionRelayFields, executionRelayPath, solSessionCoordinationPath } from "./execution-relay-protocol.js";
+import { executionRelayFields, executionRelayPath,
+  solSessionCoordinationPath } from "./execution-relay-protocol.js";
 import { poolNote } from "./localprove.js";
 import {
   bytesOf,
@@ -26,6 +27,7 @@ import {
   intentHex,
   pinsHex,
   snapshotHex,
+  supportsUsdcWithdrawal,
   wireBase64,
 } from "./intent.js";
 import { rolesOf, signAsFee } from "./approve.js";
@@ -145,16 +147,29 @@ async function fundedSeat(c, worker, seats) {
  */
 function payeeOf(ss) {
   const intent = decodeIntent(ss.intent);
+  if (intent.kind === "withdrawUsdc") {
+    return { recipient: intent.recipient, withdraw: String(intent.amount),
+      to: intent.recipient, mint: intent.mint };
+  }
   if (intent.kind !== "withdraw") return { recipient: intent.payee, withdraw: "0" };
   return { recipient: intent.recipient, withdraw: String(intent.amount), to: intent.recipient };
 }
 
+async function verifyWithdrawal(c) {
+  if (!supportsUsdcWithdrawal(c) || !await c.verifyUsdcWithdrawal?.()) {
+    throw new Error("Shielded USDC withdrawals are unavailable for this wallet.");
+  }
+}
+
 /** The message of the execute with a fresh proof, signed by the fee key of `seat`, as a tx. */
-async function signedExecute(c, worker, ss, seat) {
+async function signedExecute(c, worker, ss, { seat, isCurrent }) {
   const body = bodyOf(String(ss.body));
   const fee = readyFee(c, seat);
   const { to, ...payee } = payeeOf(ss);
-  const { data } = await worker.call("reprove", {
+  const tokenWithdrawal = payee.mint !== undefined;
+  if (tokenWithdrawal) await verifyWithdrawal(c);
+  if (!isCurrent()) return null;
+  const { data } = await worker.call(tokenWithdrawal ? "reproveUsdc" : "reprove", {
     ...payee,
     payer: base58(fee.key),
     plan: ss.plan,
@@ -163,9 +178,12 @@ async function signedExecute(c, worker, ss, seat) {
     commitment: body.commitment,
   });
   const { blockhashHex } = await worker.call("blockhash");
-  const fields = { expiry: body.expiry, rentRecipient: body.rentRecipient, recipient: to };
+  if (!isCurrent()) return null;
+  const fields = { expiry: body.expiry, rentRecipient: body.rentRecipient, recipient: to,
+    mint: payee.mint };
   const intent = bytesOf(
-    intentHex("execute", { ...fields, signature: ss.signature, blockhash: blockhashHex }),
+    intentHex(tokenWithdrawal ? "executeWithdrawUsdc" : "execute",
+      { ...fields, signature: ss.signature, blockhash: blockhashHex }),
   );
   const inputs = {
     pins: bytesOf(pinsHex(agreement(c).done, fee.key, c.genesis)),
@@ -177,8 +195,10 @@ async function signedExecute(c, worker, ss, seat) {
 }
 
 /** Why a test run of the execute failed, as a text for the page. */
-function refusalOf(c, sim, seat) {
+function refusalOf(c, sim, seat, tokenWithdrawal) {
   if (STALE_ROOT.test(sim.err)) {
+    if (tokenWithdrawal) return "The pool could not verify the rebuilt USDC proof. "
+      + "The approval is still saved.";
     return "The new proof went stale before it was sent. The approval is still valid.";
   }
   return poorText(c, sim, seat) ?? "The network refused the execute: " + sim.err;
@@ -191,19 +211,34 @@ const holdsBody = (account, ss) =>
   /^01[0-9a-f]{2}/.test(account.data) &&
   account.data.slice(4) === String(ss.body);
 
-const sameApproval = (first, second) =>
-  ["account", "body", "digest", "signature", "intent", "swap", "expiry"].every((field) =>
-    first[field] === second[field]);
+const APPROVAL_TERMS = [
+  "account", "body", "digest", "signature", "intent", "swap", "expiry", "by", "plan", "transact",
+];
+const CONTROLLER_FIELDS = ["rpcUrl", "W", "gid", "base"];
+const WALLET_FIELDS = ["cluster", "label", "program", "mode"];
 
-function currentApproval(c, ss, opened) {
-  const current = c.sessions.find((item) => item.id === ss.id);
-  return stillOpen(c, opened) && c.gid === c.host.state.gid &&
-    current?.status === "signed" && sameApproval(current, ss);
+function sameInputs(first, second) {
+  if (first === second) return true;
+  return Array.isArray(first) && Array.isArray(second) && first.length === second.length &&
+    first.every((id, index) => id === second[index]);
 }
 
-function executionScope(c, ss, opened, worker, { scope }) {
-  return currentApproval(c, ss, opened) && scope.gid === c.gid &&
-    scope.cluster === (c.wallet?.cluster ?? "devnet") && worker === c.worker;
+const sameApproval = (first, second) =>
+  APPROVAL_TERMS.every((field) => first[field] === second[field]) &&
+  sameInputs(first.inputIds, second.inputIds);
+
+function currentApproval(c, ss) {
+  const current = c.sessions.find((item) => item.id === ss.id);
+  return current?.status === "signed" && sameApproval(current, ss);
+}
+
+function executionGuard(c, ss) {
+  const opened = c.opened;
+  const controller = CONTROLLER_FIELDS.map((field) => c[field]);
+  const wallet = WALLET_FIELDS.map((field) => c.wallet?.[field]);
+  return () => stillOpen(c, opened) && c.gid === c.host.state.gid && currentApproval(c, ss) &&
+    CONTROLLER_FIELDS.every((field, index) => c[field] === controller[index]) &&
+    WALLET_FIELDS.every((field, index) => c.wallet?.[field] === wallet[index]);
 }
 
 function markSent(c, ss, seat, { txId, seen, inScope }) {
@@ -216,8 +251,7 @@ function markSent(c, ss, seat, { txId, seen, inScope }) {
 
 const leased = async (ref) => (await ref.acquire({ holder: HOLDER, ttlMs: LEASE_MS })).acquired;
 
-async function recheckSubmission(c, worker, ss, { ctx, saved, opened, seen }) {
-  const isCurrent = () => executionScope(c, ss, opened, worker, ctx);
+async function recheckSubmission(c, worker, ss, { ctx, saved, isCurrent, seen }) {
   if (!isCurrent()) return;
   if (saved.fingerprint !== ctx.fingerprint) {
     c.sending[ss.id] = { ...saved, sharedApproval: true };
@@ -264,77 +298,102 @@ async function publishExecution(c, ss, { ctx, saved, seen, isCurrent }) {
   }
 }
 
+function validRelayEntry(entry) {
+  return !!entry && typeof entry.txId === "string"
+    && /^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(entry.txId)
+    && typeof entry.fingerprint === "string" && /^[a-f0-9]{64}$/.test(entry.fingerprint)
+    && Number.isSafeInteger(entry.revision) && entry.revision >= 1
+    && ["prepared", "dispatching", "submitted", "confirmed", "finalized", "failed"]
+      .includes(entry.state);
+}
+
 async function readRelayOutcome(c, ctx, seat, isCurrent) {
   const { scope } = ctx;
   const challenge = crypto.randomUUID();
   const validUntil = Math.floor(Date.now() / 1000) + 20;
-  const request = { action: "read", cluster: scope.cluster, digest: scope.digest, challenge, validUntil };
-  const proof = await c.host.signedDoc(scope.gid, executionRelayPath("read", scope.digest, challenge), seat,
+  const request = { action: "read", cluster: scope.cluster, digest: scope.digest, challenge,
+    validUntil };
+  const proof = await c.host.signedDoc(scope.gid, executionRelayPath("read", scope.digest,
+    challenge), seat,
     executionRelayFields(request));
   if (!isCurrent()) return null;
-  const reply = await c.host.sdb.solExecution(scope.gid, { ...request, by: proof.by, sig: proof.sig });
+  const reply = await c.host.sdb.solExecution(scope.gid, { ...request, by: proof.by,
+    sig: proof.sig });
   if (!isCurrent()) return null;
   const { entry, seen } = reply ?? {};
-  if (!seen || (entry !== null &&
-    (!entry || typeof entry.txId !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(entry.txId) ||
-      typeof entry.fingerprint !== "string" || !/^[a-f0-9]{64}$/.test(entry.fingerprint) ||
-      !Number.isSafeInteger(entry.revision) || entry.revision < 1 ||
-      !["prepared", "dispatching", "submitted", "confirmed", "finalized", "failed"].includes(entry.state)))) {
+  if (!seen || (entry !== null && !validRelayEntry(entry))) {
     throw new Error("The payment recovery record is unavailable.");
   }
   return reply;
 }
 
+function ownConfirmedEntry(entry, seen, fingerprint) {
+  return entry?.fingerprint === fingerprint && seen.txId === entry.txId
+    && CONFIRMED.has(seen.status) && typeof seen.slot === "string"
+    && /^[1-9][0-9]*$/.test(seen.slot);
+}
+
 async function showRelayOutcome(c, ss, ctx, reply, isCurrent) {
   const { entry, seen } = reply;
   if (entry) c.sending[ss.id] = { ...entry, sharedApproval: entry.fingerprint !== ctx.fingerprint };
-  if (entry?.fingerprint === ctx.fingerprint && seen.txId === entry.txId &&
-    CONFIRMED.has(seen.status) && typeof seen.slot === "string" && /^[1-9][0-9]*$/.test(seen.slot)) {
+  if (ownConfirmedEntry(entry, seen, ctx.fingerprint)) {
     const ref = c.host.sdb.doc(solSessionCoordinationPath(c.base + "/" + SESSIONS + "/" + ss.id));
     if (await leased(ref) && isCurrent()) {
       const writers = writerSeats(c);
       const seat = writers.includes(entry.seat) ? entry.seat : writers[0];
-      if (seat !== undefined) await markSent(c, ss, seat, { txId: entry.txId, seen, inScope: isCurrent });
+      if (seat !== undefined) await markSent(c, ss, seat, { txId: entry.txId, seen,
+        inScope: isCurrent });
     }
     return;
   }
   showOnCard(c, "execUncertain", ss, true);
 }
 
-async function attempt(c, worker, ss, seat, ctx) {
-  const { opened } = c;
+async function attempt(c, worker, ss, { seat, ctx, isCurrent }) {
   const ref = c.host.sdb.doc(c.base + "/" + SESSIONS + "/" + ss.id);
   if (!(await leased(ref))) return sleep(3000);
-  if (!stillOpen(c, opened)) return;
-  const observation = await observeProposal(c, worker, ss, opened);
+  if (!isCurrent()) return;
+  const observation = await observeProposal(c, worker, ss, isCurrent);
   if (observation === "uncertain") return sleep(LOOK_AGAIN_MS);
   if (observation !== "open") return;
-  return submitExecution(c, worker, ss, { seat, ref, ctx });
+  if (decodeIntent(ss.intent)?.kind === "withdrawUsdc" && !supportsUsdcWithdrawal(c)) {
+    showOnCard(c, "execWait", ss, "Shielded USDC withdrawals are unavailable.");
+    return sleep(LOOK_AGAIN_MS);
+  }
+  return submitExecution(c, worker, ss, { seat, ref, ctx, isCurrent });
 }
 
-async function observeProposal(c, worker, ss, opened) {
+async function observeProposal(c, worker, ss, isCurrent) {
   const account = await worker.call("account", { account: base58(ss.account) });
-  if (!stillOpen(c, opened)) return "closed";
+  if (!isCurrent()) return "closed";
   const uncertain = !holdsBody(account, ss) || pastExpiry(ss);
   showOnCard(c, "execUncertain", ss, uncertain ? true : undefined);
   return uncertain ? "uncertain" : "open";
 }
 
-async function submitExecution(c, worker, ss, { seat, ref, ctx }) {
-  const { opened } = c;
+async function simulateExecution(c, worker, ss, { seat, isCurrent }) {
   await checkPoolSwap(c, ss);
-  const { tx, txId } = await signedExecute(c, worker, ss, seat);
-  const sim = await worker.call("simulate", { tx });
-  if (sim.err !== null) throw new Error(await poolNote(c, worker, refusalOf(c, sim, seat)));
+  if (!isCurrent()) return;
+  const signed = await signedExecute(c, worker, ss, { seat, isCurrent });
+  if (!signed || !isCurrent()) return;
+  const sim = await worker.call("simulate", { tx: signed.tx });
+  if (!isCurrent()) return;
+  if (sim.err !== null) throw new Error(await poolNote(c, worker,
+    refusalOf(c, sim, seat, decodeIntent(ss.intent)?.kind === "withdrawUsdc")));
+  return signed;
+}
 
+async function submitExecution(c, worker, ss, { seat, ref, ctx, isCurrent }) {
+  const signed = await simulateExecution(c, worker, ss, { seat, isCurrent });
+  if (!signed || !isCurrent()) return;
+  const { tx, txId } = signed;
   const saved = await ctx.store.run(ctx.scope, async () => {
     const claimed = readExecution(ctx);
     if (claimed) return { entry: claimed };
     await checkPoolSwap(c, ss);
     const deadline = await freshLease(ref);
     if (deadline === null || await c.host.sdb.solExecutionMode?.(ctx.scope.gid)) return null;
-    if (!executionScope(c, ss, opened, worker, ctx)) return null;
-    if (!canDispatch(c, ss, seat, opened)) return null;
+    if (!canDispatchCurrent(c, ss, seat, isCurrent)) return null;
     const why = poolSwapProblem(ss);
     if (why) throw new Error(why);
     const entry = recordExecution(ctx, txId, seat);
@@ -350,21 +409,35 @@ async function submitExecution(c, worker, ss, { seat, ref, ctx }) {
     showOnCard(c, "execUncertain", ss, true);
     return { entry, sending };
   });
-  if (!stillOpen(c, opened)) return;
+  if (!isCurrent()) return;
   if (!saved) return sleep(3000);
-  const inputs = { ctx, saved: saved.entry, opened };
+  const inputs = { ctx, saved: saved.entry, isCurrent };
   if (!saved.sending) return recheckSubmission(c, worker, ss, inputs);
   await saved.sending;
-  if (!executionScope(c, ss, opened, worker, ctx)) return;
+  if (!isCurrent()) return;
   const seen = await worker.call("confirm", { signature: txId }).catch(() => null);
-  if (CONFIRMED.has(seen?.status)) inputs.seen = seen;
+  rememberConfirmation(inputs, seen);
   return recheckSubmission(c, worker, ss, inputs);
 }
 
-function canDispatch(c, ss, seat, opened) {
+function canDispatchCurrent(c, ss, seat, isCurrent) {
+  return isCurrent() && canDispatch(c, ss, seat);
+}
+
+function rememberConfirmation(inputs, seen) {
+  if (CONFIRMED.has(seen?.status)) inputs.seen = seen;
+}
+
+function withdrawalDispatchAllowed(c, ss) {
+  return decodeIntent(ss.intent)?.kind !== "withdrawUsdc" || supportsUsdcWithdrawal(c);
+}
+
+function canDispatch(c, ss, seat) {
   const readOnly = globalThis.zigsPrivateSession && !globalThis.zigsPrivateSession.payments;
-  return currentApproval(c, ss, opened) && !signingBlock(c) &&
-    !readOnly && !privateApprover(c) && !pastExpiry(ss) && executorsOf(c, ss).includes(seat);
+  return !signingBlock(c) &&
+    !readOnly && !privateApprover(c) && !pastExpiry(ss) &&
+    withdrawalDispatchAllowed(c, ss) &&
+    executorsOf(c, ss).includes(seat);
 }
 
 async function freshLease(ref) {
@@ -397,7 +470,7 @@ function showOnCard(c, field, ss, text) {
  * A tab with no funded seat checks the proposal account without taking a lease.
  * A failed read shows its text and counts no try.
  */
-async function unfunded(c, worker, ss, failed) {
+async function unfunded(c, worker, ss, { failed, isCurrent }) {
   const { opened } = c;
   const last = looks.get(ss.id);
   if (last && last.opened === opened && Date.now() - last.at < LOOK_MS) {
@@ -407,11 +480,11 @@ async function unfunded(c, worker, ss, failed) {
   const look = { opened, at: Date.now(), error: undefined };
   looks.set(ss.id, look);
   try {
-    await observeProposal(c, worker, ss, opened);
+    await observeProposal(c, worker, ss, isCurrent);
   } catch (e) {
     look.error = errorText(e);
   }
-  if (!stillOpen(c, opened)) return;
+  if (!isCurrent()) return;
   showLook(c, ss, failed ?? look.error);
   return sleep(LOOK_AGAIN_MS);
 }
@@ -438,34 +511,39 @@ function wakeAtEnd(c, ss) {
   setTimeout(() => c.host.refilter(), Math.min(Math.max(ms, 0), 2 ** 31 - 1));
 }
 
-async function executeStep(c, ss, { opened, out }) {
-  const worker = await ensureWorker(c);
-  const ctx = await executionContext(c, ss);
-  if (!stillOpen(c, opened)) return;
-  const saved = readExecution(ctx);
-  const coordinated = await c.host.sdb.solExecutionMode?.(ctx.scope.gid);
-  const isCurrent = () => executionScope(c, ss, opened, worker, ctx);
-  if (!isCurrent()) return;
+async function recoverRelayExecution(c, ss, { ctx, saved, isCurrent }) {
   // A wallet with a historical relay journal keeps its recovery fence, even if an
   // older Worker version reports eligibility or its receipt is still unresolved.
-  if (coordinated) {
-    if (saved) {
-      // A W05 marker may represent a submission predating the relay journal.
-      showOnCard(c, "execUncertain", ss, true);
-      return sleep(LOOK_AGAIN_MS);
-    }
-    try {
-      const seat = writerSeats(c)[0];
-      if (seat === undefined) return;
-      const reply = await readRelayOutcome(c, ctx, seat, isCurrent);
-      if (reply) await showRelayOutcome(c, ss, ctx, reply, isCurrent);
-    } catch (error) {
-      if (isCurrent()) showOnCard(c, "execUncertain", ss, true);
-      throw error;
-    }
+  if (saved) {
+    // A W05 marker may represent a submission predating the relay journal.
+    showOnCard(c, "execUncertain", ss, true);
     return sleep(LOOK_AGAIN_MS);
   }
-  if (saved) return recheckSubmission(c, worker, ss, { ctx, saved, opened });
+  try {
+    const seat = writerSeats(c)[0];
+    if (seat === undefined) return;
+    const reply = await readRelayOutcome(c, ctx, seat, isCurrent);
+    if (reply) await showRelayOutcome(c, ss, ctx, reply, isCurrent);
+  } catch (error) {
+    if (isCurrent()) showOnCard(c, "execUncertain", ss, true);
+    throw error;
+  }
+  return sleep(LOOK_AGAIN_MS);
+}
+
+async function executeStep(c, worker, ss, { out, isCurrent }) {
+  if (!isCurrent()) return;
+  const ctx = await executionContext(c, ss);
+  if (!isCurrent()) return;
+  const saved = readExecution(ctx);
+  const coordinated = await c.host.sdb.solExecutionMode?.(ctx.scope.gid);
+  if (!isCurrent()) return;
+  if (coordinated) return recoverRelayExecution(c, ss, { ctx, saved, isCurrent });
+  if (saved) return recheckSubmission(c, worker, ss, { ctx, saved, isCurrent });
+  return startUnsubmitted(c, worker, ss, { ctx, out, isCurrent });
+}
+
+async function startUnsubmitted(c, worker, ss, { ctx, out, isCurrent }) {
   delete c.sending[ss.id];
   if (pastExpiry(ss)) {
     showOnCard(c, "execUncertain", ss, true);
@@ -476,22 +554,29 @@ async function executeStep(c, ss, { opened, out }) {
     return sleep(LOOK_AGAIN_MS);
   }
   const { seat, failed } = await fundedSeat(c, worker, executorsOf(c, ss));
-  if (!stillOpen(c, opened)) return;
-  if (seat === undefined) return unfunded(c, worker, ss, failed);
+  if (!isCurrent()) return;
+  if (seat === undefined) return unfunded(c, worker, ss, { failed, isCurrent });
   showOnCard(c, "execWait", ss, undefined);
-  await attempt(c, worker, ss, seat, ctx);
-  if (stillOpen(c, opened)) delete c.execErrors[ss.id];
+  await attempt(c, worker, ss, { seat, ctx, isCurrent });
+  if (isCurrent()) delete c.execErrors[ss.id];
 }
 
-export function maybeExecute(c, ss, { launch }) {
-  const { opened } = c;
+export function maybeExecute(c, session, { launch }) {
+  const { inputIds } = session;
+  const ss = { ...session, inputIds: Array.isArray(inputIds) ? [...inputIds] : inputIds };
+  const startIsCurrent = executionGuard(c, ss);
   const out = (c.tries[ss.id] ?? 0) >= EXECUTE_TRIES;
   if (!c.rpcUrl || !writerSeats(c).length) return;
   launch(c, "exec:" + ss.id, async () => {
+    if (!startIsCurrent()) return;
+    let isCurrent = startIsCurrent;
     try {
-      await executeStep(c, ss, { opened, out });
+      const worker = await ensureWorker(c);
+      const { genesis } = c;
+      isCurrent = () => startIsCurrent() && worker === c.worker && genesis === c.genesis;
+      await executeStep(c, worker, ss, { out, isCurrent });
     } catch (e) {
-      if (!stillOpen(c, opened)) return;
+      if (!isCurrent()) return;
       if (out) {
         showOnCard(c, "execErrors", ss, errorText(e));
         return sleep(LOOK_AGAIN_MS);

@@ -5,6 +5,7 @@ import { vaultEmblem } from "./icon-objects.js";
 // belong to objects. Plain directional strokes stay open to read at 16–20 px.
 // Only a declared surface can pick up fill in a selected control.
 export const SIDEBAR_GLYPHS = Object.freeze({
+  warning: { body: "M12 3 22 20H2L12 3Z", detail: "M12 9v5m0 3h.01" },
   home: {
     surface: true,
     body: "M5 4.5h12.5l3 3V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18V6A1.5 1.5 0 0 1 5 4.5Z",

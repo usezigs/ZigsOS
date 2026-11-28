@@ -30,6 +30,16 @@ try {
       await nav(id);
       check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${id} fits ${width}px ${theme}`);
       check(await page.locator('.ent-provider .icon-object svg').count() === 1, `${id} uses original dimensional artwork`);
+      if (id === "bank-payouts") {
+        const route = page.locator(".ent-payout-route");
+        check(await route.evaluate(element => Array.from(element.children).map(stop => stop.textContent.trim()).join(" → ")
+          === "USDC treasury → Bridge → Bank account"), `Payout stages retain their names and order at ${width}px ${theme}`);
+        check(await route.locator(".ent-payout-hop").evaluateAll(hops => hops.length === 2 && hops.every(hop => {
+          const [arrow, label] = hop.children;
+          const a = arrow.getBoundingClientRect(), b = label.getBoundingClientRect();
+          return arrow.dataset.icon === "forward" && a.top < b.bottom && a.bottom > b.top;
+        })), `Route arrows stay beside their destination at ${width}px ${theme}`);
+      }
       if (id === "enterprise" || id === "company-cards") {
         const specimen = page.getByRole("img", { name: /^Example.*card ending.*Cannot be used to pay\.$/i });
         check(await specimen.getByText("Example card", { exact: true }).isVisible(),

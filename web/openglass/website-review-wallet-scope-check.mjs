@@ -28,9 +28,9 @@ async function openReview(context, page, theme) {
     ask("synthetic-scope-connect", "connect", {});
   }, theme);
   await page.getByRole("button", { name: "Connect selected wallet", exact: true }).click();
-  await page.waitForFunction(() => websiteScopeCheck.replies.some(reply => reply.id === "synthetic-scope-connect" && reply.result));
+  await page.waitForFunction(() => globalThis.websiteScopeCheck.replies.some(reply => reply.id === "synthetic-scope-connect" && reply.result));
   await page.evaluate(wire => {
-    const { replies, ask } = websiteScopeCheck;
+    const { replies, ask } = globalThis.websiteScopeCheck;
     const account = replies.find(reply => reply.id === "synthetic-scope-connect").result.accounts[0].address;
     ask("synthetic-scope-review", "signAndSendTransaction", { transaction: wire, account, chain: "solana:mainnet" });
   }, wire);
@@ -50,14 +50,14 @@ async function openReview(context, page, theme) {
     plainSol.open = () => {};
     signPins["version:" + other.id] = "3";
     signPins["confirmednet:" + other.id] = "testnet";
-    websiteScopeCheck.finishWallet = otherSelected => {
+    globalThis.websiteScopeCheck.finishWallet = otherSelected => {
       const selected = otherSelected ? other : g;
       if (state.gid !== selected.id) throw new Error("The real wallet navigation did not select the fixture wallet");
       Object.assign(state, { g: selected, seats, seatsSettled, seatsLoaded,
         wallet: otherSelected ? { ...wallet, address: "utest1" + "m".repeat(180) } : wallet });
       draw();
     };
-    websiteScopeCheck.accountMode = mode => {
+    globalThis.websiteScopeCheck.accountMode = mode => {
       const groupKey = "33".repeat(32);
       ctl.docs.soldone = mode === "different" ? Object.fromEntries(Object.entries(originalSeats)
         .map(([seat, ready]) => [seat, { ...ready, groupKey }])) : mode === "incomplete" ? {} : originalSeats;
@@ -98,13 +98,14 @@ try {
     }
     async function switchWallet(other) {
       const walletName = other ? "Travel wallet" : "Everyday wallet";
-      if (width < 761) await page.getByRole("button", { name: "Menu", exact: true }).click();
+      if (width < 761) await page.locator(":is(#wallet-menu,#tabbar-more):visible").click();
       await page.locator(".side button.wallet-context").filter({ hasText: walletName }).click();
-      await page.evaluate(other => websiteScopeCheck.finishWallet(other), other);
+      await page.evaluate(other => globalThis.websiteScopeCheck.finishWallet(other), other);
       const notice = page.getByRole("region", { name: "Pending website request" });
       await notice.getByRole("button", { name: "Connected sites", exact: true }).press("Enter");
       await heading.waitFor();
-      await page.locator(".wallet-context-header").getByText(walletName, { exact: true }).waitFor();
+      await page.getByRole("button", { name: "Switch wallet", exact: true })
+        .getByText(walletName, { exact: true }).waitFor();
       await settleOverview(page);
     }
 
@@ -133,7 +134,7 @@ try {
       await checkTerms();
       await capture("original-wallet-restored");
       for (const mode of ["unavailable", "incomplete", "different", "balance-failed"]) {
-        await page.evaluate(mode => websiteScopeCheck.accountMode(mode), mode);
+        await page.evaluate(mode => globalThis.websiteScopeCheck.accountMode(mode), mode);
         assert.equal(await reject.isEnabled(), true);
         if (mode === "balance-failed") {
           await checkTerms();
@@ -153,13 +154,13 @@ try {
         await capture(`account-${mode}`);
       }
     }
-    assert.deepEqual(await page.evaluate(() => [connectedWalletFixture.proposed.length, connectedWalletFixture.approvals.length,
-      websiteScopeCheck.replies.filter(reply => reply.id === "synthetic-scope-review").length]), [0, 0, 0]);
+    assert.deepEqual(await page.evaluate(() => [globalThis.connectedWalletFixture.proposed.length, globalThis.connectedWalletFixture.approvals.length,
+      globalThis.websiteScopeCheck.replies.filter(reply => reply.id === "synthetic-scope-review").length]), [0, 0, 0]);
     if (!baseline) {
       await switchWallet(true);
       await reject.press("Enter");
-      await page.waitForFunction(() => websiteScopeCheck.replies.some(reply => reply.id === "synthetic-scope-review"));
-      assert.deepEqual(await page.evaluate(() => websiteScopeCheck.replies.find(reply => reply.id === "synthetic-scope-review").error),
+      await page.waitForFunction(() => globalThis.websiteScopeCheck.replies.some(reply => reply.id === "synthetic-scope-review"));
+      assert.deepEqual(await page.evaluate(() => globalThis.websiteScopeCheck.replies.find(reply => reply.id === "synthetic-scope-review").error),
         { code: 4001, message: "The request was rejected." });
       await request.waitFor({ state: "detached" });
     }

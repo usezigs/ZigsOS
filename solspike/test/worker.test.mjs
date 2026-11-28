@@ -42,7 +42,8 @@ registerHooks({
 
 const { control } = await import(STUB);
 const { proverControl } = await import(PROVER_STUB);
-const { commitmentOf, cutTransact, hex, planFromProve } = await import("../../web/sol/prepare.js");
+const { commitmentOf, cutTransact, hex, planFromProve, USDC_MINT_HEX,
+  DEVNET_USDC_MINT_HEX } = await import("../../web/sol/prepare.js");
 const sdk = await import(new URL("zolana.bundle.js", WEB_SOL).href);
 
 const step = (name) => console.log(`ok  ${name}`);
@@ -256,6 +257,17 @@ async function initialised() {
   control.rpc.getSlot = async () => 5n;
   control.calls.length = 0;
   fetched.length = 0;
+}
+
+async function usdcNetworkBinding() {
+  await initialised();
+  const args = { recipient: "11".repeat(32), tokenAccount: PDA, amount: "1", expiry: "1",
+    payer: OWNER, avoid: [] };
+  await refused("prepareUsdc", { ...args, mint: USDC_MINT_HEX }, /wallet network/,
+    "a Devnet worker refuses the mainnet token");
+  await refused("prepareUsdc", { ...args, mint: DEVNET_USDC_MINT_HEX }, /expired/,
+    "a Devnet worker recognizes its own token before checking expiry");
+  step("USDC preparation binds the token to the worker network");
 }
 
 // ---- steps ----
@@ -704,6 +716,12 @@ async function identitiesAndReads() {
   });
   const none = (await ask("transaction", { signature: "4".repeat(88) })).result;
   assert.deepEqual(none, { found: false, failed: false, tx: "" });
+  control.rpc.getTransaction = async () => ({ meta: null, transaction: ["AQID", "base64"] });
+  assert.deepEqual((await ask("transaction", { signature: "5".repeat(88) })).result,
+    { found: false, failed: false, tx: "" }, "missing metadata is not success");
+  control.rpc.getTransaction = async () => ({ meta: {}, transaction: ["AQID", "base64"] });
+  assert.deepEqual((await ask("transaction", { signature: "5".repeat(88) })).result,
+    { found: false, failed: false, tx: "" }, "missing outcome is not success");
   assert.equal(asked[0].maxSupportedTransactionVersion, 1, "a v1 execute is read too");
   step("sync reads the PDA, syncOld the group key; account, rent, history and transaction read");
 }
@@ -1201,6 +1219,7 @@ async function poolSlotByHost() {
   step("SOL-4 the pool deploy slot is pinned by Helius host, and an unknown host has no pin");
 }
 
+await usdcNetworkBinding();
 await refusalsBeforeInit();
 await initWiring();
 await fetchGuard();

@@ -14,13 +14,15 @@ use spr_hasher::primitives::right_align;
 use crate::assets::AssetTable;
 use crate::bytes::Reader;
 use crate::consts::{
-    Key, APPROVAL_DOMAIN, DEVNET_GENESIS, MAINNET_GENESIS, MULTISIG_DEVNET, MULTISIG_MAINNET,
-    SEED_CANCEL, SEED_OWNER, SEED_PROPOSAL,
+    Key, APPROVAL_DOMAIN, ATA_PROGRAM, DEVNET_GENESIS, MAINNET_GENESIS, MULTISIG_DEVNET,
+    MULTISIG_MAINNET, SEED_CANCEL, SEED_OWNER, SEED_PROPOSAL, TOKEN_PROGRAM, USDC_DEVNET,
+    USDC_MAINNET,
 };
 use crate::frost::{CLUSTER, PROGRAM_LABEL};
 use crate::hashes::poseidon;
-use crate::pda::find_program_address;
-use crate::transact::Transact;
+use crate::pda::{find_program_address, is_on_curve};
+use crate::pins::Pins;
+use crate::transact::{Leg, Transact};
 
 /// One deployment of the pool wallet: a cluster and the approvals program on it.
 #[derive(Debug, PartialEq, Eq)]
@@ -43,6 +45,14 @@ impl Deployment {
     /// there the asset table holds SPL mints.
     pub fn is_devnet(&self) -> bool {
         self.genesis == DEVNET_GENESIS
+    }
+
+    pub fn usdc_mint(&self) -> Key {
+        if self.is_devnet() {
+            USDC_DEVNET
+        } else {
+            USDC_MAINNET
+        }
     }
 
     /// The asset table of the row. Mainnet has none: SOL (id 1) is implicit, and every SPL mint
@@ -118,6 +128,59 @@ pub fn settlements(sol_interface: &Key, recipient: Option<Key>) -> Vec<Settlemen
         .map(|recipient| (*sol_interface, recipient))
         .into_iter()
         .collect()
+}
+
+/// The five pool accounts of one canonical USDC exit. The pool commitment
+/// includes the mint and ATA, and binds the exact amount and bump in its wire.
+pub(crate) struct UsdcSettlement {
+    pub authority: Key,
+    pub mint: Key,
+    pub vault: Key,
+    pub recipient: Key,
+    pub bump: u8,
+}
+
+impl UsdcSettlement {
+    pub fn new(pins: &Pins, owner: &Key, mint: &Key) -> Result<Self, String> {
+        if *mint != pins.deployment.usdc_mint()
+            || !is_on_curve(owner)
+            || [pins.group, pins.multisig, pins.pda, pins.payer, [0; 32]].contains(owner)
+        {
+            return Err("the withdrawal must use canonical USDC and a separate card wallet".into());
+        }
+        let (recipient, _) = derive(
+            &ATA_PROGRAM,
+            &[owner, &TOKEN_PROGRAM, mint],
+            "the card's USDC ATA",
+        )?;
+        let (vault, bump) = derive(&pins.pool, &[b"spl_asset_vault", mint], "the USDC vault")?;
+        Ok(Self {
+            authority: pins.cpi_authority()?,
+            mint: *mint,
+            vault,
+            recipient,
+            bump,
+        })
+    }
+
+    pub fn leg(&self, amount: u64) -> Leg {
+        Leg::Spl {
+            withdrawal: true,
+            amount,
+            bump: self.bump,
+        }
+    }
+
+    pub fn matches(&self, tx: &Transact) -> bool {
+        matches!(
+            tx.legs.as_slice(),
+            [Leg::Spl { withdrawal: true, amount, bump }] if *amount != 0 && *bump == self.bump
+        )
+    }
+
+    pub fn commitment_keys(&self) -> Settlement {
+        (self.mint, self.recipient)
+    }
 }
 
 /// The most inputs of one `execute` with `legs` withdrawal legs.

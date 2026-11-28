@@ -1,5 +1,5 @@
 // Shared state objects (state, ui, raw, inbox, ready, busy), the log and the banner.
-import { errorFeedback } from "./error-feedback.js";
+import { errorPresentation } from "./error-feedback.js";
 
 // Payment proposals of every wallet where this browser holds a seat, for the approval counts.
 export const inbox = {}, inboxSubs = new Map();
@@ -21,33 +21,80 @@ export const busy = new Set();
 export let banner = null;
 
 let bannerTimer = null;
-export function showBanner(kind, text) {
+let bannerRemaining = 0, bannerStarted = 0;
+const bannerNode = () => document.getElementById("banner");
+const connectionNode = () => document.getElementById("offline");
+const byId = (id) => document.getElementById(id);
+
+function pauseBanner() {
+  if (bannerTimer === null) return;
+  clearTimeout(bannerTimer);
+  bannerTimer = null;
+  bannerRemaining = Math.max(0, bannerRemaining - (performance.now() - bannerStarted));
+}
+function resumeBanner() {
+  const b = bannerNode();
+  if (!bannerRemaining || bannerTimer !== null || document.hidden || b.hidden
+    || b.matches?.(":hover,:focus-within")) return;
+  bannerStarted = performance.now();
+  bannerTimer = setTimeout(() => {
+    bannerTimer = null; bannerRemaining = 0; b.hidden = true;
+  }, bannerRemaining);
+}
+
+export function showConnectionNotice(show) {
+  const box = connectionNode();
+  const status = byId("connection-status");
+  if (!box || !status || box.hidden === !show) return;
+  box.hidden = !show;
+  status.textContent = show
+    ? "Can't reach Zigs. Your funds are safe; some actions are paused." : "";
+}
+
+export function showBanner(kind, text, feedback = null) {
+  if (kind === "bad" && text === "The local connection could not be reached.") {
+    showConnectionNotice(true);
+    return;
+  }
   banner = { kind, text };
-  const b = document.getElementById("banner");
+  const b = bannerNode();
+  const details = byId("banner-details"), recovery = byId("banner-recovery");
   b.setAttribute("role", kind === "bad" ? "alert" : "status");
   b.hidden = false; b.className = kind;
-  document.getElementById("banner-text").textContent = text;
-  clearTimeout(bannerTimer);
-  if (kind === "ok") bannerTimer = setTimeout(() => { b.hidden = true; }, 4000);
+  byId("banner-text").textContent = text;
+  if (details && recovery) {
+    details.open = false;
+    details.hidden = !feedback?.detail;
+    byId("banner-detail").textContent = feedback?.detail ?? "";
+    byId("banner-copy").textContent = "Copy details";
+    recovery.hidden = !feedback;
+    recovery.textContent = feedback
+      ? "No automatic retry is available. Check the current state before repeating the action." : "";
+  }
+  pauseBanner();
+  bannerRemaining = kind === "ok" ? 4000 : kind === "info" ? 6000 : 0;
+  resumeBanner();
+  return banner;
 }
 export function showError(error) {
-  const feedback = errorFeedback(error);
-  showBanner("bad", feedback.message);
+  const feedback = errorPresentation(error);
+  showBanner("bad", feedback.title, feedback);
   // Only fixed classification facts are logged. Raw RPC payloads, URLs and exception text
   // are not copied into diagnostics by this helper.
-  if (feedback.detail) log(feedback.detail);
+  if (feedback.diagnostic) log(feedback.diagnostic);
 }
 // A more durable on-page status can take over from its own transient banner.
 export function hideBanner(shown) {
   if (banner !== shown) return;
-  clearTimeout(bannerTimer);
-  document.getElementById("banner").hidden = true;
+  pauseBanner(); bannerRemaining = 0;
+  bannerNode().hidden = true;
 }
-// Hides a bad banner. With `text`, only while the banner still shows that text.
-export function clearBadBanner(text) {
-  if (banner && banner.kind === "bad" && (text === undefined || banner.text === text)) {
+// Hides a bad banner, optionally only when its message or current instance matches.
+export function clearBadBanner(shown) {
+  if (banner && banner.kind === "bad" && (shown === undefined || banner === shown
+    || banner.text === shown)) {
     banner = null;
-    document.getElementById("banner").hidden = true;
+    bannerNode().hidden = true;
   }
 }
 export function log(msg) { state.log.unshift(new Date().toLocaleTimeString() + "  " + msg); state.log.length = Math.min(state.log.length, 60); }
@@ -57,7 +104,7 @@ export const ui = {
   approvalHandoff: null, activityReceipt: null,
   create: false, receive: false, move: false, net: globalThis.zigsTorWallet?.network || "mainnet", notify: false,
   createStep: 0, createDraft: null, marginAck: false,
-  walletPlanKind: "individual", businessName: "",
+  walletPlanKind: "individual", addPro: false, businessName: "",
   newChat: false, leave: false, backup: null, restore: null, menu: false,
   localDevicesReview: null, localDevicesError: "",
   request: null, note: "", priority: false, sendFor: null, contactAdd: false,
@@ -70,7 +117,7 @@ export function resetCreate() {
   ui.siteWalletOrigin = null; ui.intentEntry = null; ui.peopleChosen = false;
   ui.createStep = 0; ui.createDraft = globalThis.zigsFileSetup ? { n: 2, t: 2 } : null; ui.marginAck = false; ui.sol = undefined;
   ui.createError = null; ui.net = globalThis.zigsTorWallet?.network || "mainnet";
-  ui.walletPlanKind = "individual"; ui.planTypeChosen = false; ui.planCheckout = false;
+  ui.walletPlanKind = "individual"; ui.addPro = false; ui.planTypeChosen = false; ui.planCheckout = false;
 }
 export const openCreate = () => { resetCreate(); ui.intentEntry = "ownership"; ui.create = true; };
 // The network choice of the account card does not outlive the card.
@@ -78,6 +125,23 @@ export function resetPersonalPick() {
   Object.assign(ui.personal, { net: "testnet" });
 }
 try { ui.notify = localStorage.getItem("zf-notify") === "1"; } catch { /* no storage */ }
-document.getElementById("banner-close").addEventListener("click", () => {
-  document.getElementById("banner").hidden = true;
+byId("banner-close").addEventListener("click", () => {
+  pauseBanner(); bannerRemaining = 0;
+  bannerNode().hidden = true;
+});
+for (const event of ["pointerenter", "focusin"]) bannerNode().addEventListener(event, pauseBanner);
+for (const event of ["pointerleave", "focusout"]) {
+  bannerNode().addEventListener(event, () => queueMicrotask(resumeBanner));
+}
+document.addEventListener("visibilitychange", () => document.hidden ? pauseBanner() : resumeBanner());
+byId("connection-close")?.addEventListener?.("click", () => showConnectionNotice(false));
+byId("connection-retry")?.addEventListener?.("click", () => {
+  if (navigator.onLine === false) showConnectionNotice(true);
+  else location.reload();
+});
+byId("banner-copy")?.addEventListener?.("click", async () => {
+  try {
+    await navigator.clipboard.writeText(byId("banner-detail").textContent);
+    byId("banner-copy").textContent = "Copied";
+  } catch { byId("banner-copy").textContent = "Could not copy"; }
 });

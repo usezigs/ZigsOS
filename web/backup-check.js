@@ -38,27 +38,37 @@ const solChecks = [
 ];
 const kinds = new Map([["zigs-key-share", zecChecks], ["zigs-sol-backup", solChecks]]);
 
-/** Compare the decrypted file with a snapshot of the existing, verified local share. */
-export function checkBackupPayload(file, expected) {
-  if (!object(file) || !object(expected)) throw inputError(WRONG, "file");
-  if (file.kind === DEVICE_BACKUP_KIND) {
-    try { readDeviceBackup(file); } catch { throw inputError(WRONG, "file"); }
-    if (expected.kind === DEVICE_BACKUP_KIND) {
-      try { readDeviceBackup(expected); } catch { throw inputError(WRONG, "file"); }
-      if (file.group !== expected.group || file.seat !== expected.seat
-        || !!file.solana !== !!expected.solana) throw inputError(WRONG, "file");
-      checkBackupPayload(file.zcash, expected.zcash);
-      if (expected.solana) checkBackupPayload(file.solana, expected.solana);
-      return true;
-    }
-    file = expected.kind === "zigs-key-share" ? file.zcash : file.solana;
-    if (!object(file)) throw inputError(WRONG, "file");
-  }
+function validateDeviceFile(file) {
+  try { readDeviceBackup(file); } catch { throw inputError(WRONG, "file"); }
+}
+
+function checkDeviceFiles(file, expected) {
+  validateDeviceFile(expected);
+  if (file.group !== expected.group || file.seat !== expected.seat
+    || !!file.solana !== !!expected.solana) throw inputError(WRONG, "file");
+  checkBackupPayload(file.zcash, expected.zcash);
+  if (expected.solana) checkBackupPayload(file.solana, expected.solana);
+  return true;
+}
+
+function checkShare(file, expected) {
   const checks = kinds.get(expected.kind);
   if (!checks || file.kind !== expected.kind || file.group !== expected.group
       || file.seat !== expected.seat) throw inputError(WRONG, "file");
   if (!checks.every((check) => check(file, expected))) throw inputError(WRONG, "file");
   return true;
+}
+
+/** Compare the decrypted file with a snapshot of the existing, verified local share. */
+export function checkBackupPayload(file, expected) {
+  if (!object(file) || !object(expected)) throw inputError(WRONG, "file");
+  if (file.kind === DEVICE_BACKUP_KIND) {
+    validateDeviceFile(file);
+    if (expected.kind === DEVICE_BACKUP_KIND) return checkDeviceFiles(file, expected);
+    file = expected.kind === "zigs-key-share" ? file.zcash : file.solana;
+    if (!object(file)) throw inputError(WRONG, "file");
+  }
+  return checkShare(file, expected);
 }
 
 async function encryptedText(file) {

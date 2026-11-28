@@ -92,5 +92,9 @@ export const ribbonExtraIcons = Object.freeze({
     { d: "M2 8L12 2.5L22 8V10.5H2ZM12 5.6L7.7 8H16.3Z", "fill-rule": "evenodd" },
     { d: "M4 11.5H7V17H4ZM10.5 11.5H13.5V17H10.5ZM17 11.5H20V17H17Z", opacity: ".65" },
     { d: "M2 18H22V21H2Z" }
+  ],
+  batch: [
+    { d: "M2.5 4.5H12.2L10.9 7.4H2.5ZM2.5 10.55H8.9L7.6 13.45H2.5ZM2.5 16.6H10.9L12.2 19.5H2.5Z" },
+    { d: "M11.4 10.55H16.2V6.2L22 12L16.2 17.8V13.45H12.7Z", opacity: ".65" }
   ]
 });

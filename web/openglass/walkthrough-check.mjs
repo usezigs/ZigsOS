@@ -1,0 +1,89 @@
+// Exercise the actual guide and native scroller with a fixed educational amount.
+import assert from "node:assert/strict";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { browserName, browserOutput, launchTestBrowser } from "../../solspike/harness/browser-test.mjs";
+import { overviewFixture, settleOverview } from "../../solspike/harness/overview-redesign-fixture.mjs";
+
+process.chdir(fileURLToPath(new URL("../../", import.meta.url)));
+const output = browserOutput("walkthrough-after");
+const browser = await launchTestBrowser();
+const cases = [[1440, 900, "dark", "no-preference"], [1440, 900, "light", "reduce"],
+  [1024, 600, "dark", "no-preference"], [390, 568, "light", "no-preference"],
+  [320, 568, "dark", "reduce"]];
+
+function proof(story) {
+  return story.evaluate(element => {
+    const dialog = element.closest(".home-how-dialog");
+    const button = element.querySelector('.hw-story-choice[aria-pressed="true"]');
+    const toolbar = dialog.querySelector(".hw-toolbar").getBoundingClientRect();
+    const selected = button.getBoundingClientRect();
+    const chapter = element.querySelector('.hw-story-chapter[data-current="true"] h4').getBoundingClientRect();
+    const scrollport = dialog.querySelector(".home-how-content").getBoundingClientRect();
+    const properties = selector => {
+      const node = element.querySelector(selector);
+      const style = getComputedStyle(node);
+      return { text: node.textContent, transform: style.transform, opacity: style.opacity };
+    };
+    return { selected: Number(element.dataset.step), focus: document.activeElement === button,
+      clearOfToolbar: selected.top >= toolbar.bottom - 1,
+      chapterVisible: chapter.top >= toolbar.bottom - 1 && chapter.bottom <= scrollport.bottom + 1,
+      announcement: element.querySelector('[role="status"]').textContent,
+      ticket: properties(".hw-story-ticket > strong"), network: properties(".hw-story-network"),
+      ticketMotion: properties(".hw-story-ticket"), dialogTransform: getComputedStyle(dialog).transform };
+  });
+}
+
+try {
+  for (const [width, height, theme, reducedMotion] of cases) {
+    const context = await browser.newContext({ viewport: { width, height }, reducedMotion });
+    try {
+      const page = await context.newPage();
+      page.setDefaultTimeout(7000);
+      const errors = [];
+      page.on("pageerror", error => errors.push(error.message));
+      await overviewFixture(context, page, { messaging: true });
+      await page.evaluate(async theme => {
+        document.documentElement.dataset.theme = theme;
+        (await import("/app-how-zigs-works.js")).openHowZigsWorks();
+      }, theme);
+      const dialog = page.getByRole("dialog", { name: "How Zigs works" });
+      const story = dialog.locator(".hw-payment-story");
+      const first = story.getByRole("button", { name: "Shares", exact: true });
+      await first.focus();
+      const start = await proof(story);
+      for (const key of ["End", "Home", "End"]) await page.keyboard.press(key);
+      await settleOverview(page);
+      const end = await proof(story);
+      assert.equal(end.selected, 3);
+      assert.ok(end.focus && end.clearOfToolbar, "the focused Submit step stays readable and selected");
+      assert.ok(end.chapterVisible, "the chosen chapter heading is visible with the selected control");
+      assert.match(end.announcement, /Step 4 of 4/);
+      assert.deepEqual(start.ticket, end.ticket);
+      assert.deepEqual(start.network, end.network);
+      assert.deepEqual(start.ticketMotion, end.ticketMotion);
+      assert.equal(end.ticket.text, "0.25 ZEC");
+      for (const sample of [start, end]) {
+        assert.equal(sample.dialogTransform, "none");
+        for (const element of [sample.ticket, sample.network, sample.ticketMotion]) {
+          assert.equal(element.transform, "none");
+          assert.equal(element.opacity, "1");
+        }
+      }
+      await page.screenshot({ path: resolve(output, `${theme}-${width}-submit.png`), animations: "disabled" });
+      if (width > 800 && height > 680) {
+        await page.mouse.move(width * 0.75, height * 0.65);
+        await page.mouse.wheel(0, -640);
+        await page.waitForFunction(() => document.querySelector(".hw-payment-story").dataset.step !== "3");
+        assert.equal(await page.evaluate(() => document.activeElement.textContent.trim().endsWith("Submit")), true);
+      }
+      await story.getByRole("button", { name: "Read the complete payment guide", exact: true }).press("Enter");
+      await dialog.locator("#hw-reference").waitFor();
+      assert.equal(await dialog.locator('#hw-tab-payments').getAttribute("aria-selected"), "true");
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "detached" });
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  }
+  console.log(`${browserName}: ${cases.length} walkthrough cases passed.`);
+} finally { await browser.close(); }

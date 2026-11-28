@@ -119,6 +119,8 @@
 .approval-review [data-outcome-kind=attention] { border-left:2px solid var(--bad); padding-left:16px; }
 .approval-review [data-outcome-kind=submitted] { border-left:2px solid var(--info); padding-left:16px; }
 .approval-review [data-outcome-kind=included] { border-left:2px solid var(--ok); padding-left:16px; }
+.approval-review .approval-activity-link { grid-column:2; justify-self:start; min-height:48px; }
+.approval-review .approval-amount-line { display:flex; flex-wrap:wrap; align-items:baseline; gap:var(--space-1) var(--space-3); }
 @supports(backdrop-filter:blur(16px)) {
   .approval-review .drawer-head { background:var(--glass); backdrop-filter:blur(16px); }
 }
@@ -155,6 +157,41 @@
   .approval-constellation .signer-node-name { padding-top:6px; }
   .approval-review .transaction-receipt { padding:20px 16px; }
   .approval-verify { padding:16px; }
+}
+@media(max-width:600px) {
+  .drawer.approval-review[data-approval-decision] :is(.drawer-head,.drawer-body,.drawer-foot) {
+    padding:var(--space-3) var(--space-4);
+  }
+  .drawer.approval-review[data-approval-decision] .drawer-head {
+    padding-top:calc(var(--space-3) + env(safe-area-inset-top,0px));
+  }
+  .drawer.approval-review[data-approval-decision] .drawer-body,
+  .drawer.approval-review[data-approval-decision] .transaction-receipt { gap:var(--space-3); }
+  .approval-review[data-approval-decision] .review-heading { gap:var(--space-1); min-width:0; }
+  .drawer.approval-review[data-approval-decision] .review-context { gap:var(--space-2); padding-bottom:0; }
+  .drawer.approval-review[data-approval-decision] .review-context .wallet-context-label { flex:0 1 auto; }
+  .drawer.approval-review[data-approval-decision] .review-context .wallet-context-label img { width:24px; height:24px; }
+  .drawer.approval-review[data-approval-decision] .transaction-receipt .leaves {
+    padding:var(--space-2) var(--space-3); gap:var(--space-1);
+  }
+  .drawer.approval-review[data-approval-decision] .transaction-receipt .leaves .money.lg {
+    font:var(--font-section); font-variant-numeric:tabular-nums;
+  }
+  .drawer.approval-review[data-approval-decision] .to-box {
+    padding:0; gap:var(--space-2); border:0; background:none;
+  }
+  .approval-review[data-approval-decision] .to-box .card-head { gap:var(--space-2); }
+  .approval-review[data-approval-decision] .payee { display:grid; gap:var(--space-1); }
+  .approval-review[data-approval-decision] .payee .hex {
+    padding:var(--space-2); font-size:.8125rem; line-height:1.6;
+  }
+  .drawer.approval-review[data-approval-decision] .drawer-foot {
+    padding-bottom:calc(var(--space-3) + env(safe-area-inset-bottom,0px));
+  }
+  .drawer.approval-review[data-approval-decision] .drawer-foot>.btn {
+    flex:1 1 8rem; min-width:0; width:auto; padding-inline:var(--space-2); font:var(--font-control);
+  }
+  .approval-review[data-approval-decision] .drawer-foot [data-key^="zec-payment-approve:"]>.symbol { display:none; }
 }
 @media(prefers-reduced-motion:reduce) {
   .approval-request,.signer-node .signer-hardware { transition:none; }

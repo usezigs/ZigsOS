@@ -15,12 +15,16 @@ const sealedWallet = async page => page.evaluate(async () => {
 async function installWalletReadiness(page) {
   await page.evaluate(async () => {
     const [{ state }, { myVerified }, solana, { sec }] = await Promise.all([
-      import("/app-state.js"), import("/app-dkg.js"), import("/app-sol.js"), import("/app-keystore.js"),
+      import("/app-state.js"), import("/app-dkg.js"), import("/app-sol.js"),
+        import("/app-keystore.js"),
     ]);
+    const solanaReady = () => !!solana.sol?.ctl?.docs?.soldone?.[1]?.pda;
+    const restoredReady = seat => !!sec(state.gid, seat)?.sol?.keyPackage
+      && !sec(state.gid, seat)?.combinedRestorePending;
     globalThis.testOutageReadiness = seat => ({
       zcash: !!state.wallet?.address && myVerified(),
-      solana: !!solana.sol?.ctl?.docs?.soldone?.[1]?.pda,
-      restoredSolana: !!sec(state.gid, seat)?.sol?.keyPackage && !sec(state.gid, seat)?.combinedRestorePending,
+      solana: solanaReady(),
+      restoredSolana: restoredReady(seat),
     });
   });
 }
@@ -30,7 +34,8 @@ const walletIdentity = async page => page.evaluate(async () => {
   const { mySeatSecrets } = await import("/app-keystore.js");
   const { myVerified } = await import("/app-dkg.js");
   const { sol } = await import("/app-sol.js");
-  const solana = sol?.ctl?.docs?.soldone?.[1];
+  const findSolana = () => sol?.ctl?.docs?.soldone?.[1];
+  const solana = findSolana();
   return {
     id: state.gid, threshold: state.g?.t, total: state.g?.n,
     address: state.wallet?.address, solana: solana?.pda, cluster: solana?.cluster,
@@ -66,18 +71,22 @@ export async function outageProfiles(entry, { startHost, stopHost, requestCount 
       Object.defineProperty(navigator, "credentials", { value: {
         async create({ publicKey }) {
           if (publicKey.authenticatorSelection?.userVerification !== "required" ||
-            bytes(publicKey.challenge).length !== 32) throw new Error("Unexpected registration request.");
-          return { rawId: Uint8Array.from(id), getClientExtensionResults: () => ({ prf:{ enabled:true } }) };
+            bytes(publicKey.challenge).length !==
+              32) throw new Error("Unexpected registration request.");
+          return { rawId: Uint8Array.from(id),
+            getClientExtensionResults: () => ({ prf:{ enabled:true } }) };
         },
         async get({ publicKey }) {
           const allowed = publicKey.allowCredentials?.[0];
           const salt = publicKey.extensions?.prf?.eval?.first;
-          if (publicKey.userVerification !== "required" || bytes(publicKey.challenge).length !== 32 ||
-            !allowed || !bytes(allowed.id).every((value, i) => value === id[i]) ||
-            bytes(allowed.id).length !== id.length || !salt || bytes(salt).length !== 32)
-            throw new Error("Unexpected assertion request.");
+          const validRequest = () => publicKey.userVerification === "required"
+            && bytes(publicKey.challenge).length === 32 && allowed
+            && bytes(allowed.id).every((value, i) => value === id[i])
+            && bytes(allowed.id).length === id.length && salt && bytes(salt).length === 32;
+          if (!validRequest()) throw new Error("Unexpected assertion request.");
           const raw = Uint8Array.from(globalThis.__outageWrongPrf ? id : prfKey);
-          const key = await crypto.subtle.importKey("raw", raw, { name:"HMAC", hash:"SHA-256" }, false, ["sign"]);
+          const key = await crypto.subtle.importKey("raw", raw, { name:"HMAC", hash:"SHA-256" },
+            false, ["sign"]);
           const first = await crypto.subtle.sign("HMAC", key, bytes(salt));
           return { getClientExtensionResults: () => ({ prf:{ results:{ first } } }) };
         },
@@ -87,21 +96,36 @@ export async function outageProfiles(entry, { startHost, stopHost, requestCount 
     return context;
   }
 
-  async function verify(devices) {
-    const ready = await Promise.all(devices.map(walletIdentity));
+  return {
+    open, verify: devices => verifyOutage(devices, { root, entry, open, startHost, stopHost,
+      requestCount, getSockets: () => sockets }),
+    async close() {
+      await Promise.all([...contexts].map(context => context.close()));
+      await rm(root, {recursive:true, force:true});
+    },
+  };
+}
+
+function hasVerifiedWallets(identity) {
+  return identity.id && identity.address && identity.solana && identity.verified;
+}
+
+function verifyEnrolledIdentities(ready) {
     for (const [index, identity] of ready.entries()) {
-      assert.ok(identity.id && identity.address && identity.solana && identity.verified,
-        "The enrolled device has verified both wallets.");
+      assert.ok(hasVerifiedWallets(identity), "The enrolled device has verified both wallets.");
       assert.ok(identity.threshold === 2 && identity.total === 2 && identity.seats.length === 1 &&
         identity.seats[0] === index + 1 && identity.cluster === "mainnet-private");
     }
-    const passphrase = randomBytes(24).toString("base64url");
+}
+
+async function prepareRecoveryFiles(devices, root, passphrase) {
     const recoveryFiles = [];
     for (const [index, device] of devices.entries()) {
       const recoveryFile = join(root, "disposable-device-" + (index + 1) + ".zigsbackup");
       const downloaded = device.waitForEvent("download");
       assert.ok(await device.evaluate(async ({ seat, passphrase }) =>
-        (await import("/app-backups.js")).saveBackup(seat, passphrase), { seat:index + 1, passphrase }));
+        (await import("/app-backups.js")).saveBackup(seat, passphrase), { seat:index + 1,
+          passphrase }));
       await (await downloaded).saveAs(recoveryFile);
       recoveryFiles.push(recoveryFile);
     }
@@ -113,22 +137,50 @@ export async function outageProfiles(entry, { startHost, stopHost, requestCount 
       const { engineOffThread, Z } = await import("/app-engine.js");
       const { checkFilePairing } = await import("/file-setup-store.js");
       const payload = JSON.parse(await deviceBackupText(2));
-      if (payload.version !== 2 || !payload.pairing) throw new Error("New files must carry signed pairing history.");
+      if (payload.version !== 2 ||
+        !payload.pairing) throw new Error("New files must carry signed pairing history.");
       const damaged = structuredClone(payload.pairing);
       damaged.peer[1] = "";
       let refused = false;
       try { await checkFilePairing(damaged, payload.zcash, payload.solana, Z); }
       catch { refused = true; }
       if (!refused) throw new Error("Incomplete pairing evidence was accepted.");
-      return engineOffThread("backupSeal", pass, JSON.stringify(deviceBackup(payload.zcash, payload.solana)));
+      return engineOffThread("backupSeal", pass, JSON.stringify(deviceBackup(payload.zcash,
+        payload.solana)));
     }, passphrase);
     await writeFile(oldFile, oldContents, { mode: 0o600 });
-    console.log("Saved both enrolled devices' encrypted recovery files before simulating storage loss.");
+    console.log("Saved both enrolled devices' encrypted recovery files before simulating " +
+      "storage loss.");
     for (const page of devices) {
-      assert.ok(await page.evaluate(async () => (await import("/app-shell.js")).protectThisDevice()),
+      assert.ok(await page.evaluate(async () => (await import("/app-shell.js")).protectThisDevice(
+        )),
         "The enrolled device sealed its actual wallet data.");
       assert.ok(await sealedWallet(page));
     }
+
+    return { recoveryFiles, oldFile };
+}
+
+function coldSolanaMatches(before, after) {
+  for (const key of ["id","threshold","total","address","verified","seats"]) {
+    assert.ok(JSON.stringify(after[key]) === JSON.stringify(before[key]),
+      "Cold restart changed the wallet's " + key + ".");
+  }
+  return after.solana === before.solana && after.cluster === before.cluster;
+}
+
+function coldSolanaMessage(matches, after) {
+  return matches ? "The verified private Solana identity also matched."
+    : after.solana ? "The offline private Solana identity did not match."
+    : "The verified private Solana record was unavailable offline after the restart.";
+}
+
+async function verifyOutage(devices, env) {
+    const { root, entry, open, requestCount } = env;
+    const ready = await Promise.all(devices.map(walletIdentity));
+    verifyEnrolledIdentities(ready);
+    const passphrase = randomBytes(24).toString("base64url");
+    const { recoveryFiles, oldFile } = await prepareRecoveryFiles(devices, root, passphrase);
 
     const served = requestCount();
     await Promise.all(devices.map(page => page.context().close()));
@@ -145,34 +197,34 @@ export async function outageProfiles(entry, { startHost, stopHost, requestCount 
       await button(page,"Return to offline wallet").click();
       await page.waitForURL(url => !url.searchParams.has("session"));
       await page.getByRole("heading", { name:"Zigs is locked",exact:true }).waitFor();
-      assert.ok(await page.evaluate(() => !!navigator.serviceWorker.controller && !navigator.onLine));
+      assert.ok(await page.evaluate(() => !!navigator.serviceWorker.controller &&
+        !navigator.onLine));
       await page.evaluate(() => { globalThis.__outageWrongPrf = true; });
       await button(page,"Unlock").click();
-      await page.getByText("This passkey does not open the saved keys. Use the Zigs passkey.", {exact:true}).waitFor();
+      await page.getByText("This passkey does not open the saved keys. Use the Zigs passkey.",
+        {exact:true}).waitFor();
       assert.ok(await page.getByRole("heading",{name:"Zigs is locked",exact:true}).isVisible());
       await page.evaluate(() => { globalThis.__outageWrongPrf = false; });
       await button(page,"Unlock").click();
       await installWalletReadiness(page);
-      await page.waitForFunction(() => globalThis.testOutageReadiness().zcash, null, {timeout:30_000});
+      await page.waitForFunction(() => globalThis.testOutageReadiness().zcash, null,
+        {timeout:30_000});
       // The locally verified Solana record may arrive after the Zcash display.
-      await page.waitForFunction(() => globalThis.testOutageReadiness().solana, null, {timeout:35_000}).catch(error => {
+      await page.waitForFunction(() => globalThis.testOutageReadiness().solana, null,
+        {timeout:35_000}).catch(error => {
         if (error.name !== "TimeoutError") throw error;
       });
       assert.ok(await sealedWallet(page));
-      assert.ok(await page.evaluate(() => !!globalThis.zigsFileSetup && !globalThis.zigsPrivateSession));
+      assert.ok(await page.evaluate(() => !!globalThis.zigsFileSetup &&
+        !globalThis.zigsPrivateSession));
       const after = await walletIdentity(page);
-      for (const key of ["id","threshold","total","address","verified","seats"]) {
-        assert.ok(JSON.stringify(after[key]) === JSON.stringify(before[key]),
-          "Cold restart changed the wallet's " + key + ".");
-      }
-      const solanaMatches = after.solana === before.solana && after.cluster === before.cluster;
+      const solanaMatches = coldSolanaMatches(before, after);
       coldIdentitiesMatch &&= solanaMatches;
       reopened.push(page);
       console.log((index === 0 ? "Desktop" : "Phone viewport") +
-        " reopened offline in a new Chromium process and unlocked the same 2-of-2 Zcash wallet and signing seat.");
-      console.log(solanaMatches ? "The verified private Solana identity also matched."
-        : after.solana ? "The offline private Solana identity did not match."
-        : "The verified private Solana record was unavailable offline after the restart.");
+        " reopened offline in a new Chromium process and unlocked the same 2-of-2 Zcash wallet " +
+          "and signing seat.");
+      console.log(coldSolanaMessage(solanaMatches, after));
       if (!solanaMatches) {
         const diagnostics = await page.evaluate(async () => {
           const [{ state }, { mySeatSecrets }, { sol, solMode, solSetup, solError, solLoading },
@@ -184,34 +236,40 @@ export async function outageProfiles(entry, { startHost, stopHost, requestCount 
           const stage = solSetup()?.status;
           const solanaAssets = ["/sol/main.js", "/sol/view.js", "/sol/docs.js",
             "/sol/wasm/sol_wasm.js", "/sol/wasm/sol_wasm_bg.wasm"];
+          const seatPda = seat => !!sol?.ctl?.docs?.soldone?.[seat]?.pda;
+          const loadedSeats = () => !!sol?.ctl?.loaded?.soldone;
           return {
             localSolanaShare: mySeatSecrets(state.gid).some(([,seat]) => !!seat.sol?.keyPackage),
             cachedSolanaSeats: stored.docs.filter(({path}) => /\/soldone\/[12]$/.test(path)).length,
             solanaMode: solMode(),
             ready: stage === "ready",
             controller: !!sol,
-            controllerSeatOne: !!sol?.ctl?.docs?.soldone?.[1]?.pda,
-            controllerSeatTwo: !!sol?.ctl?.docs?.soldone?.[2]?.pda,
-            signedRecordsLoaded: !!sol?.ctl?.loaded?.soldone,
+            controllerSeatOne: seatPda(1),
+            controllerSeatTwo: seatPda(2),
+            signedRecordsLoaded: loadedSeats(),
             controllerError: !!solError,
             moduleLoadStarted: !!solLoading,
             visible: document.visibilityState === "visible",
-            completedAssetReads: solanaAssets.filter(path => performance.getEntriesByName(location.origin + path).length > 0),
+            completedAssetReads: solanaAssets.filter(path => performance.getEntriesByName(location
+              .origin + path).length > 0),
           };
         });
         console.log("Offline Solana diagnostics:", diagnostics);
       }
     }
     assert.equal(requestCount(),served,"Cold reopen made no app host requests.");
-    assert.equal(sockets,0,"Cold reopen did not open a hosted relay WebSocket.");
+    assert.equal(env.getSockets(),0,"Cold reopen did not open a hosted relay WebSocket.");
 
     for (const [index, lost] of reopened.entries()) {
-      await verifyStorageLoss(index, lost, ready[index], recoveryFiles[index], oldFile, passphrase);
+      await verifyStorageLoss({ index, lost, identity: ready[index],
+        recoveryFile: recoveryFiles[index], oldFile, passphrase }, env);
     }
     return coldIdentitiesMatch;
   }
 
-  async function verifyStorageLoss(index, lost, identity, recoveryFile, oldFile, passphrase) {
+async function verifyStorageLoss({ index, lost, identity, recoveryFile, oldFile, passphrase },
+  env) {
+    const { entry, open, startHost, stopHost, requestCount } = env;
     const seat = index + 1;
     const cdp = await lost.context().newCDPSession(lost);
     await cdp.send("Storage.clearDataForOrigin",
@@ -228,7 +286,7 @@ export async function outageProfiles(entry, { startHost, stopHost, requestCount 
     const recovered = await open(index);
     const page = recovered.pages()[0] ?? await recovered.newPage();
     await page.goto(entry);
-    await button(page,"Create wallet").waitFor();
+    await button(page,"Create a wallet").waitFor();
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     await stopHost();
     await recovered.setOffline(true);
@@ -247,7 +305,8 @@ export async function outageProfiles(entry, { startHost, stopHost, requestCount 
     if (index === 1) {
       const legacy = await reviewFile(oldFile, pick);
       await legacy.getByRole("button",{name:"Restore access",exact:true}).click();
-      await legacy.locator("#restore-error").getByText(/lacks the signed pairing history/).waitFor();
+      await legacy.locator("#restore-error").getByText(/lacks the signed pairing history/).waitFor(
+        );
       assert.ok(await page.evaluate(async gid =>
         !(await import("/file-setup-store.js")).knownFileWallet(gid) &&
         !(await import("/app-keystore.js")).mySeatSecrets(gid).length, identity.id));
@@ -263,7 +322,8 @@ export async function outageProfiles(entry, { startHost, stopHost, requestCount 
     await paused.waitFor({timeout:30_000});
     await page.getByText("Zcash Mainnet and Solana Mainnet",{exact:true}).waitFor({timeout:35_000});
     await installWalletReadiness(page);
-    await page.waitForFunction(i => globalThis.testOutageReadiness(i).restoredSolana, seat, {timeout:35_000});
+    await page.waitForFunction(i => globalThis.testOutageReadiness(i).restoredSolana, seat,
+      {timeout:35_000});
     assert.ok(JSON.stringify(await walletIdentity(page)) === JSON.stringify(identity));
     await button(page, "Protect this browser with a passkey").click();
     await button(page, "Protect this browser with a passkey").waitFor({state:"hidden"});
@@ -277,22 +337,17 @@ export async function outageProfiles(entry, { startHost, stopHost, requestCount 
     await paused.waitFor({timeout:30_000});
     assert.ok(!new URL(page.url()).searchParams.has("session"));
     assert.ok(await page.evaluate(async ({ gid, seat }) => {
-      const { fileRecoveryPaused, groupRequest, readyFileWallet } = await import("/file-setup-store.js");
-      const reply = await groupRequest(gid, { op:"set", path:"groups/" + gid + "/verify/" + seat, data:{} });
+      const { fileRecoveryPaused, groupRequest,
+        readyFileWallet } = await import("/file-setup-store.js");
+      const reply = await groupRequest(gid, { op:"set", path:"groups/" + gid + "/verify/" + seat,
+        data:{} });
       return fileRecoveryPaused(gid) && !readyFileWallet(gid) && !globalThis.zigsPrivateSession &&
         reply.code === "permission_denied";
     }, { gid:identity.id, seat }));
     assert.equal(requestCount(),servedDuringRecovery,"Offline recovery made no app host requests.");
-    assert.equal(sockets,0);
+    assert.equal(env.getSockets(),0);
     await recovered.close();
     console.log((index === 0 ? "Desktop" : "Phone viewport") +
-      " verified the original identity and device after storage loss. Direct Tor entry stayed paused.");
+      " verified the original identity and device after storage loss. Direct Tor entry stayed " +
+        "paused.");
   }
-  return {
-    open, verify,
-    async close() {
-      await Promise.all([...contexts].map(context => context.close()));
-      await rm(root, {recursive:true, force:true});
-    },
-  };
-}

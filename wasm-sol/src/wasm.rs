@@ -33,6 +33,13 @@ use crate::template;
 use crate::transact;
 use crate::v1;
 
+/// Detects this verifier's versioned USDC proposal codec. A host must also pin
+/// a compatible on-chain approvals program before offering this capability.
+#[wasm_bindgen]
+pub fn sol_usdc_withdrawal_version() -> u8 {
+    1
+}
+
 fn amounts(label: &str, list: &[Amount]) -> String {
     list.iter()
         .map(|a| format!("\n{label} {} {}", hex(&a.mint), a.amount))
@@ -59,7 +66,13 @@ fn commitment_lines(summary: &Summary) -> String {
     let expiry = summary
         .expiry
         .map_or_else(String::new, |at| format!("\nexpiry {at}"));
-    recipient + &expiry
+    let withdrawn_token = summary
+        .withdrawn_token
+        .as_ref()
+        .map_or_else(String::new, |amount| {
+            format!("\nwithdrawn_token {} {}", hex(&amount.mint), amount.amount)
+        });
+    recipient + &expiry + &withdrawn_token
 }
 
 fn accepted(approved: &Approved) -> String {

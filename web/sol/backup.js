@@ -147,6 +147,22 @@ async function settle(c, f) {
   }
 }
 
+function restoredSolanaPart(f) {
+  return {
+    keyPackage: f.keyPackage,
+    publicKeyPackage: f.publicKeyPackage,
+    groupKey: f.groupKey,
+    solSeed: f.solSeed,
+    ...(f.feeSeed === undefined ? {} : { feeSeed: f.feeSeed }),
+    cluster: f.cluster, // the verdict above proved it equal to the label of the wallet
+    doneSent: true,
+    otherCopy: null,
+    backupSaved: true,
+    restored: true,
+    ...pinOf(f),
+  };
+}
+
 /**
  * Restores the Solana part of a seat from the decrypted file `b`. It opens the wallet, waits for
  * its documents, and stores the part only when the key share equals the soldone document of the
@@ -161,19 +177,7 @@ export async function restoreSolana(c, b, encrypted) {
   if (host.state.gid !== f.group) host.openGroup(f.group);
   const v = await settle(c, f);
   if (!v.ok) throw new Error(v.refuse ?? v.wait);
-  const part = {
-    keyPackage: f.keyPackage,
-    publicKeyPackage: f.publicKeyPackage,
-    groupKey: f.groupKey,
-    solSeed: f.solSeed,
-    ...(f.feeSeed === undefined ? {} : { feeSeed: f.feeSeed }),
-    cluster: f.cluster, // the verdict above proved it equal to the label of the wallet
-    doneSent: true,
-    otherCopy: null,
-    backupSaved: true,
-    restored: true,
-    ...pinOf(f),
-  };
+  const part = restoredSolanaPart(f);
   if (!(await putSol(host, f.group, f.seat, part))) {
     throw new Error("This browser could not save the restored Solana part.");
   }

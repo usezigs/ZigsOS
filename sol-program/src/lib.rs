@@ -5,6 +5,8 @@
 //! Limits: private transfers and SOL withdrawals only (no deposit, no SPL leg, no cache, inline
 //! owner tags).
 
+// USDC remains opt-in. Building the feature does not deploy or enable it in the wallet.
+
 pub mod approval;
 pub mod cluster;
 pub mod error;
@@ -13,7 +15,7 @@ pub mod state;
 
 use pinocchio::{error::ProgramError, AccountView, Address, ProgramResult};
 
-#[cfg(all(feature = "bpf-entrypoint", not(feature = "no-entrypoint")))]
+#[cfg(all(feature = "bpf-entrypoint", not(any(feature = "no-entrypoint", feature = "spl-usdc-candidate"))))]
 mod entrypoint {
     pinocchio::entrypoint!(crate::process_instruction);
 }
@@ -54,5 +56,26 @@ pub fn process_instruction(
         tag::CANCEL => instructions::cancel(program_id, accounts, data),
         tag::CLOSE_CANCELLED => instructions::close_cancelled(program_id, accounts, data),
         _ => Err(ProgramError::InvalidInstructionData),
+    }
+}
+
+#[cfg(feature = "spl-usdc-candidate")]
+pub const EXECUTE_USDC: u8 = instructions::usdc::EXECUTE_USDC;
+
+#[cfg(all(feature = "spl-usdc-candidate", feature = "bpf-entrypoint", not(feature = "no-entrypoint")))]
+mod candidate_entrypoint {
+    pinocchio::entrypoint!(crate::process_candidate_instruction);
+}
+
+#[cfg(feature = "spl-usdc-candidate")]
+pub fn process_candidate_instruction(
+    program_id: &Address,
+    accounts: &mut [AccountView],
+    instruction_data: &[u8],
+) -> ProgramResult {
+    if let Some((&EXECUTE_USDC, data)) = instruction_data.split_first() {
+        instructions::usdc::execute(program_id, accounts, data)
+    } else {
+        process_instruction(program_id, accounts, instruction_data)
     }
 }

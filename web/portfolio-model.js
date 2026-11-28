@@ -8,6 +8,36 @@
 /** @typedef {import('./portfolio-types').PortfolioAsset} Asset */
 /** @typedef {import('./portfolio-types').PortfolioPrice} Price */
 export const PORTFOLIO_RANGES = /** @type {const} */ (["1D", "1W", "1M", "3M", "1Y", "ALL"]);
+
+/** @param {any} read @param {"sol"|"usdc"} asset @returns {Holding} */
+function publicSolanaHolding(read, asset) {
+  const row = read?.rows[asset];
+  if (row?.state === "off") return { asset, amount: 0, at: read.at ?? null };
+  if (row?.state === "ready") return { asset, amount: Number(row.amount), at: read.at ?? null };
+  return { asset, amount: null, at: null };
+}
+
+/** @param {any} state */
+const privatePortfolioAvailable = state => state.privateOn && state.mode !== "plain"
+  && !state.privateAbsent;
+
+/** Select observed Solana holdings without turning unavailable balances into zero.
+ * @param {{ mode: string|null, plainVisible: boolean, plainAbsent: boolean,
+ *   publicRead: any, privateOn: boolean, privateAbsent: boolean,
+ *   privateHolding: (asset: "sol"|"usdc") => Holding }} state
+ * @returns {Holding[]} */
+export function solanaPortfolioHoldings(state) {
+  const assets = /** @type {const} */ (["sol", "usdc"]);
+  const unknown = () => assets.map((asset) => ({ asset, amount: null, at: null }));
+  if (state.plainVisible && !state.plainAbsent) {
+    return assets.map(asset => publicSolanaHolding(state.publicRead, asset));
+  }
+  if (state.mode === "plain" && !state.plainVisible) return unknown();
+  if (privatePortfolioAvailable(state)) {
+    return assets.map(state.privateHolding);
+  }
+  return !state.privateAbsent && !state.plainAbsent ? unknown() : [];
+}
 export const OBSERVATION_FRESH_MS = 2 * 60_000;
 export const PRICE_FRESH_MS = 5 * 60_000;
 export const HISTORY_GAP_MS = 3 * 60_000;

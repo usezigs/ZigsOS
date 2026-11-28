@@ -24,6 +24,8 @@ import {
   parsePlan,
   parseTransact,
   planFromProve,
+  usdcCommitmentOf,
+  usdcMintHexForCluster,
 } from "/sol/prepare.js";
 import {
   buildProofInputs,
@@ -31,6 +33,12 @@ import {
   rebuildProofInputs,
   spendableSum,
 } from "/sol/transfer.js";
+import { deriveProgramAddress } from "/sol/pda.js";
+import {
+  buildUsdcWithdrawalProofInputs,
+  checkUsdcWithdrawalAccount,
+  deriveUsdcWithdrawalAccounts,
+} from "/sol/usdc-withdraw-proof.js";
 
 // Caps of the P3 template (ZOLANA.md 5): the compute limit of a transact.
 const COMPUTE_UNITS = 217_000;
@@ -333,6 +341,17 @@ async function account({ account: address }) {
   return { exists: true, owner, lamports: value.lamports.toString(), data };
 }
 
+/** Finalized loader metadata used solely to check an approved staging ELF. */
+async function stagingProgramAccount({ account: address }) {
+  const { solanaRpc } = need().client;
+  const { value } = await solanaRpc.getAccountInfo(address, { encoding: "base64",
+    commitment: "finalized" }).send();
+  if (!value || value.owner !== "BPFLoaderUpgradeab1e11111111111111111111111"
+    || value.data[1] !== "base64" || value.data[0].length > 1_400_000) return { exists: false };
+  return { exists: true, executable: value.executable,
+    owner: hex(sdk.getAddressEncoder().encode(value.owner)), data: hex(fromBase64(value.data[0])) };
+}
+
 /**
  * The recipient account of a withdrawal: owner, lamports and the executable flag, or none. It
  * reads no data, so a recipient with a large data area costs the device nothing.
@@ -390,8 +409,9 @@ async function transaction({ signature }) {
   const options = { encoding: "base64", commitment: "confirmed" };
   const all = { ...options, maxSupportedTransactionVersion: 1 };
   const got = await solanaRpc.getTransaction(signature, all).send();
-  if (!got) return { found: false, failed: false, tx: "" };
-  return { found: true, failed: got.meta?.err != null, tx: got.transaction[0] };
+  if (!got || !got.meta || !Object.hasOwn(got.meta, "err")) return { found: false, failed: false,
+    tx: "" };
+  return { found: true, failed: got.meta.err !== null, tx: got.transaction[0] };
 }
 
 async function blockhash() {
@@ -447,15 +467,20 @@ function inputsWithIds(plan, wallet) {
 }
 
 /** What the page keeps of a proved transfer: the transact data, the plan and the spent inputs. */
-function describePrepared(data, wallet, prove, expiry) {
+function describePrepared(data, wallet, prove, expiry, { mint, inputIds }) {
   if (prove === null) throw new Error("the prover call was not seen");
   const parsed = parseTransact(data);
   if (parsed.expiry !== expiry) throw new Error("the expiry in the data differs from the request");
-  const plan = planFromProve(prove);
+  const plan = planFromProve(prove, mint);
   if (plan.outputs.length !== parsed.outputs || plan.inputs.length !== parsed.inputs) {
     const inPlan = `${plan.inputs.length} real inputs and ${plan.outputs.length} outputs`;
     const inData = `${parsed.inputs} inputs and ${parsed.outputs} outputs`;
     throw new Error(`the proof has ${inPlan} but the instruction has ${inData}`);
+  }
+  const inputs = inputsWithIds(plan, wallet);
+  if (inputIds && (inputs.length !== inputIds.length || inputs.some((entry, i) => entry.id !==
+    inputIds[i]))) {
+    throw new Error("The USDC proof spent different notes from the review.");
   }
   return {
     data: hex(data),
@@ -463,7 +488,7 @@ function describePrepared(data, wallet, prove, expiry) {
     salt: hex(parsed.salt),
     blindingSeed: plan.blindingSeed,
     outputs: plan.outputs,
-    inputs: inputsWithIds(plan, wallet),
+    inputs,
   };
 }
 
@@ -510,7 +535,75 @@ async function prepare({ kind, recipient, amount, expiry, payer, avoid }) {
   const signers = migrate ? ownerSigners(sdk, proofInputs) : [];
   const call = { payer, ownerSigners: signers, inputTree: tree, outputTree: s.client.tree, data };
   const instruction = await sdk.transactInstruction(call);
-  return describePrepared(instruction.data, wallet, s.trace.prove, until);
+  return describePrepared(instruction.data, wallet, s.trace.prove, until, {});
+}
+
+function exactUsdcRecipient(s, mint, recipient) {
+  if (mint !== usdcMintHexForCluster(s.cluster) || !/^[0-9a-f]{64}$/.test(recipient)) {
+    throw new Error("The reviewed USDC withdrawal does not match the wallet network.");
+  }
+  return sdk.getAddressDecoder().decode(bytes(recipient));
+}
+
+function usdcProgramTerms(settlement) {
+  return {
+    kind: "spl",
+    mint: settlement.mint,
+    splTokenInterface: settlement.splTokenInterface,
+    recipientTokenAccount: settlement.tokenAccount,
+    tokenProgram: settlement.tokenProgram,
+  };
+}
+
+function usdcDigest(data, settlement, amount) {
+  return usdcCommitmentOf(data, {
+    tokenAccountHex: hex(sdk.getAddressEncoder().encode(settlement.tokenAccount)),
+    mintHex: hex(sdk.getAddressEncoder().encode(settlement.mint)),
+    amount,
+    splInterfaceBump: settlement.splInterfaceBump,
+  });
+}
+
+function usdcExpiryFresh(expiry) {
+  if (expiry <= BigInt(Math.floor(Date.now() / 1000))) throw new Error(
+    "The USDC proposal has expired.");
+}
+
+/** Prepare exactly the canonical token exit from the verified group PDA. */
+async function prepareUsdc({ recipient, mint, tokenAccount, amount, expiry, payer, avoid }) {
+  const s = need();
+  const cardPayer = exactUsdcRecipient(s, mint, recipient);
+  const until = BigInt(expiry);
+  if (until >= U64_MAX || until > BigInt(Math.floor(Number.MAX_SAFE_INTEGER / 1000))) {
+    throw new Error("The USDC expiry must be finite.");
+  }
+  usdcExpiryFresh(until);
+  const identity = s.pda;
+  const wallet = new sdk.Wallet({ identity: identity.address });
+  await syncOnce(s, identity, wallet);
+  const source = { owner: identity.owner, groupOwner: identity.groupOwner,
+    address: identity.address,
+    viewing: identity.viewing, tree: s.client.tree, feePayer: payer };
+  const { proofInputs, tree, inputIds, settlement } = await buildUsdcWithdrawalProofInputs({
+    sdk, deriveProgramAddress, source, destination: { payer: cardPayer }, wallet,
+    cluster: s.cluster, heldInputIds: avoid,
+    approval: { sourceOwner: source.owner, groupOwner: source.groupOwner, tree: source.tree,
+      payer: cardPayer,
+      tokenAccount, feePayer: payer, mint: sdk.getAddressDecoder().decode(bytes(mint)),
+      amountUsdcAtomic: amount, expiresAt: Number(until) * 1000 },
+  });
+  checkUsdcWithdrawalAccount(await accountData(settlement.tokenAccount), cardPayer, s.cluster);
+  usdcExpiryFresh(until);
+  s.trace.prove = null;
+  const data = await s.client.proveTransact(proofInputs, identity.keys);
+  const instruction = await sdk.transactInstruction({ payer, ownerSigners: [], inputTree: tree,
+    outputTree: s.client.tree, data, withdrawal: usdcProgramTerms(settlement) });
+  if (await usdcDigest(instruction.data, settlement, BigInt(amount)) !==
+    hex(proofInputs.messageHash())) {
+    throw new Error("The USDC proof does not bind the reviewed settlement.");
+  }
+  usdcExpiryFresh(until);
+  return describePrepared(instruction.data, wallet, s.trace.prove, until, { mint, inputIds });
 }
 
 /**
@@ -559,6 +652,45 @@ async function reprove({ recipient, withdraw, payer, plan, inputIds, transact, c
   return { data: hex(instruction.data) };
 }
 
+/** Reprove an approved USDC exit, binding the account and amount at every step. */
+async function reproveUsdc({ recipient, mint, withdraw, payer, plan, inputIds, transact,
+  commitment }) {
+  const s = need();
+  const cardPayer = exactUsdcRecipient(s, mint, recipient);
+  const settlement = await deriveUsdcWithdrawalAccounts(deriveProgramAddress, cardPayer, s.cluster);
+  const amount = BigInt(withdraw);
+  const firstData = bytes(transact);
+  const first = parseTransact(firstData);
+  usdcExpiryFresh(first.expiry);
+  if (await usdcDigest(firstData, settlement, amount) !== commitment) {
+    throw new Error("The first proof does not give the approved USDC settlement.");
+  }
+  const tree = s.client.tree;
+  const { feePerTree } = await treeFees({ tree });
+  if (BigInt(feePerTree) > TREE_FEE_CAP) {
+    throw new Error(`the tree fee is ${feePerTree} lamports, over the cap of ${TREE_FEE_CAP}`);
+  }
+  checkUsdcWithdrawalAccount(await accountData(settlement.tokenAccount), cardPayer, s.cluster);
+  const wallet = new sdk.Wallet({ identity: s.pda.address });
+  await syncOnce(s, s.pda, wallet);
+  const proofInputs = rebuildProofInputs(sdk, s.client, s.pda, wallet, {
+    payer, inputIds, first, plan: parsePlan(plan), usdc: { settlement, amount, cluster: s.cluster },
+  });
+  usdcExpiryFresh(first.expiry);
+  if (hex(proofInputs.messageHash()) !== commitment) {
+    throw new Error("The rebuilt USDC withdrawal does not give the approved commitment.");
+  }
+  const data = await s.client.proveTransact(proofInputs, s.pda.keys);
+  const instruction = await sdk.transactInstruction({ payer, ownerSigners: [], inputTree: tree,
+    outputTree: tree,
+    data, withdrawal: usdcProgramTerms(settlement) });
+  if (await usdcDigest(instruction.data, settlement, amount) !== commitment) {
+    throw new Error("The new proof does not give the approved USDC settlement.");
+  }
+  usdcExpiryFresh(first.expiry);
+  return { data: hex(instruction.data) };
+}
+
 // A simulation error such as {"InstructionError":[1,{"Custom":7008}]}: u64 numbers may arrive
 // as bigint, and JSON.stringify refuses those. Small ones go back as numbers.
 const plain = (_key, value) => {
@@ -587,6 +719,8 @@ async function balance({ account }) {
   return { lamports: value.toString() };
 }
 
+// An RPC error must have a recognized Solana TransactionError shape before it
+// can release a pending submission for retry. Unknown variants fail closed.
 /** One look at a signature: none, pending (seen, not confirmed), confirmed, finalized, failed. */
 async function status({ signature, searchTransactionHistory }) {
   const { solanaRpc } = need().client;
@@ -645,16 +779,19 @@ const HANDLERS = {
   sync,
   syncOld,
   account,
+  stagingProgramAccount,
   recipientAccount,
   rent,
   history,
   transaction,
   owned,
   reprove,
+  reproveUsdc,
   blockhash,
   readNonce,
   treeFees,
   prepare,
+  prepareUsdc,
   inspect,
   balance,
   simulate,

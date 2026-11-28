@@ -1,24 +1,56 @@
 // Motion lifecycle only. It does not access wallet state, storage or services.
+import { createInterfaceMotionScope } from "./interface-motion.js";
+
 export function guideMotion(root) {
-  if (typeof MutationObserver !== "function" || typeof window === "undefined") return;
-  const figures = new Set();
-  const observer = typeof IntersectionObserver === "function" ? new IntersectionObserver(entries => {
-    for (const entry of entries) entry.target.dataset.motionSuspended = String(!entry.isIntersecting);
+  const doc = root.ownerDocument, win = doc.defaultView;
+  if (!win) return;
+
+  const scope = createInterfaceMotionScope(root, { onChange: syncPolicy });
+  const figures = new Map();
+  const observer = typeof win.IntersectionObserver === "function" ? new win.IntersectionObserver(entries => {
+    const allowed = scope.allowed();
+    for (const entry of entries) {
+      if (!figures.has(entry.target)) continue;
+      figures.set(entry.target, entry.isIntersecting);
+      entry.target.dataset.motionSuspended = String(!allowed || !entry.isIntersecting);
+    }
   }, { threshold: 0 }) : null;
-  const update = () => {
-    for (const figure of figures) if (!root.contains(figure)) { observer?.unobserve(figure); figures.delete(figure); }
-    root.querySelectorAll(".hw-figure,.hw-journey-figure").forEach(figure => {
-      if (!figures.has(figure)) { figures.add(figure); observer?.observe(figure); }
+
+  function syncPolicy() {
+    const allowed = scope.allowed();
+    if (!allowed || root.dataset.guideMotion === "false")
+      root.closest(".home-how-dialog")?.classList.remove("home-how-enter");
+    root.dataset.documentHidden = String(doc.hidden);
+    root.dataset.guideMotion = String(allowed);
+    for (const [figure, visible] of figures) figure.dataset.motionSuspended = String(!allowed || !visible);
+  }
+
+  function update() {
+    for (const figure of figures.keys())
+      if (!root.contains(figure)) { observer?.unobserve(figure); figures.delete(figure); }
+    root.querySelectorAll(".hw-figure,.hw-journey-figure,.hw-story-figure").forEach(figure => {
+      if (figures.has(figure)) return;
+      figures.set(figure, false);
+      figure.dataset.motionSuspended = "true";
+      observer?.observe(figure);
     });
-  };
-  const visibility = () => { root.dataset.documentHidden = String(document.hidden); };
-  document.addEventListener("visibilitychange", visibility);
-  const changes = new MutationObserver(update);
-  changes.observe(root, { childList: true, subtree: true });
-  visibility(); update();
-  // A document owns one cached guide. Release observers when that document is discarded.
-  window.addEventListener("pagehide", event => {
-    if (event.persisted) return;
-    observer?.disconnect(); changes.disconnect(); document.removeEventListener("visibilitychange", visibility);
-  }, { once: true });
+  }
+
+  const changes = typeof win.MutationObserver === "function" ? new win.MutationObserver(update) : null;
+  function watch() {
+    changes?.observe(root, { childList: true, subtree: true });
+    update();
+  }
+
+  syncPolicy();
+  watch();
+  scope.on(win, "pagehide", event => {
+    observer?.disconnect();
+    observer?.takeRecords();
+    changes?.disconnect();
+    for (const figure of figures.keys()) figure.dataset.motionSuspended = "true";
+    figures.clear();
+    if (!event.persisted) scope.destroy();
+  });
+  scope.on(win, "pageshow", watch);
 }

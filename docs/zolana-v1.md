@@ -1,5 +1,8 @@
 # Zolana v1 on Solana mainnet: design record
 
+This is a historical record. Current work uses the existing Zigs approvals
+program; the product direction is not to introduce new Zigs contracts.
+
 Status on 2026-11-10: this record comes before code. It maps what Zigs must change to use the
 Zolana shielded pool v1.0.0, which runs on mainnet and on Devnet. Branch `zolana-v1`, based on
 602127f3 (the commit that staging serves).

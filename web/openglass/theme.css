@@ -1,8 +1,11 @@
+@import "./motion/motion.css";
+@import "./icons/icons.css";
+@import "./assets-3d/emblem.css";
 /* OpenGlass supplies the material; Zigs keeps its brand, content and layout contracts. */
 .zigs-openglass {
   --ogui-font-sans: var(--sans);
-  --ogui-radius-card: 20px;
-  --ogui-radius-control: 12px;
+  --ogui-radius-card: var(--r);
+  --ogui-radius-control: var(--r-control);
   --ogui-radius-capsule: 12px;
   --glass-hairline: color-mix(in srgb, var(--text) 12%, transparent);
   --glass-shadow: 0 16px 40px -28px rgb(0 0 0 / .55);
@@ -34,7 +37,7 @@
 }
 :is(.zigs-openglass, .openglass-overlay) .ogui-card {
   border: 1px solid var(--glass-panel-edge);
-  border-radius: 20px;
+  border-radius: var(--r);
   color: var(--text);
   background: var(--glass-panel-fill) !important;
   -webkit-backdrop-filter: none;
@@ -224,7 +227,7 @@
 :is(.zigs-openglass, .openglass-overlay) :is(.ogui-button, .openglass-control) {
   min-height: 44px;
   border: 1px solid var(--glass-hairline);
-  border-radius: 12px;
+  border-radius: var(--r-control);
   color: var(--text);
   font-family: var(--sans);
   letter-spacing: 0;
@@ -286,7 +289,7 @@
   min-width: 0;
   min-height: 48px;
   border: 1px solid var(--line-field);
-  border-radius: 12px;
+  border-radius: var(--r-control);
   background: color-mix(in srgb, var(--sunk) 90%, var(--bg));
   box-shadow: inset 0 2px 4px rgb(0 0 0 / .06), 0 1px 0 color-mix(in srgb, var(--text) 4%, transparent);
   color: var(--text);
@@ -332,10 +335,11 @@
   gap: 24px;
   padding: 24px;
   min-width: 0;
-  border-radius: 20px;
+  border-radius: var(--r);
   color: var(--text);
-  background: linear-gradient(145deg, color-mix(in srgb, var(--raised) 80%, transparent),
-    color-mix(in srgb, var(--panel) 72%, transparent)) !important;
+  background: var(--panel) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 :is(.zigs-openglass, .openglass-overlay) .overview-hero .overview-actions { max-width: none; }
 :is(.zigs-openglass, .openglass-overlay) .overview-actions .btn:not(.primary):not(:disabled) { color: var(--text); }
@@ -512,10 +516,96 @@
   border-color: color-mix(in srgb, var(--primary) 88%, var(--on-primary)) !important;
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .12), 0 2px 4px rgb(0 0 0 / .1) !important;
 }
-/* Overview gives its actions a common ink. The filled Send control needs the inverse. */
 @media (forced-colors: none) {
-  .zigs-openglass .premium-overview-grid .overview-actions .btn.primary {
-    color: var(--on-primary);
+  .zigs-openglass .premium-overview-grid .overview-actions .btn.primary { color: var(--on-primary); }
+}
+/* Match the feature selectors in dashboard.css and unified-payments.css without changing
+   the compact utility controls, navigation, or welcome actions. */
+#panel-overview .overview-actions .btn,
+.zigs-openglass :is(.send-inline .dialog-actions, .send-choice-buttons) .btn,
+.openglass-overlay :is(.payment-flow .dialog-actions, .approval-review .drawer-foot) .btn {
+  min-height: var(--control-height);
+  font: var(--font-control);
+  border-radius: var(--r-control);
+}
+#panel-overview .overview-actions .btn.primary { font-weight: 600; }
+.zigs-openglass #panel-overview .overview-actions .btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+#panel-overview .overview-actions .btn:not(.primary, :disabled, [aria-disabled="true"]) {
+  --glass-panel-fill: var(--sunk);
+  --interaction-rest: var(--sunk);
+  --interaction-edge: var(--control-line);
+  background: var(--glass-panel-fill);
+  border-color: var(--control-line);
+  box-shadow: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  #panel-overview .overview-actions .btn:not(.primary, :disabled, [aria-disabled="true"]):hover {
+    --glass-panel-fill: var(--raised);
+  }
+}
+@media (max-width: 360px) {
+  #panel-overview .overview-actions:has(> :nth-child(3)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #panel-overview .overview-actions:has(> :nth-child(3)) > .btn.primary { grid-column: 1 / -1; }
+}
+
+/* Asset and batch options carry the primary class when selected. Give those selections
+   their own finish while the submit button keeps the primary action treatment. */
+#panel-send .send-choice-buttons .send-choice {
+  --glass-panel-fill: var(--panel);
+  --interaction-rest: var(--panel);
+  --interaction-ink: var(--text);
+  --interaction-edge: var(--control-line);
+  color: var(--text);
+  border-color: var(--control-line);
+  box-shadow: none;
+}
+.zigs-openglass #panel-send .send-choice-buttons .send-choice[aria-pressed="true"] {
+  --glass-panel-fill: var(--raised);
+  --interaction-rest: var(--raised);
+  --interaction-ink: var(--text);
+  --interaction-edge: var(--focus);
+  color: var(--text);
+  background: var(--interaction-rest) !important;
+  border-color: var(--interaction-edge) !important;
+  box-shadow: inset 0 0 0 1px var(--interaction-edge) !important;
+  font-weight: 600;
+}
+#panel-send .send-choice-buttons .send-choice > .openglass-backdrop-slot > [data-ogui-glass] {
+  background: var(--glass-panel-fill) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+#panel-send .send-inline .dialog-actions .btn.primary:is(:disabled, [aria-disabled="true"]) {
+  --openglass-action-fill: var(--sunk);
+  color: var(--muted);
+  background: var(--openglass-action-fill) !important;
+  border-color: var(--line) !important;
+  opacity: 1;
+}
+@media (forced-colors: active) {
+  :is(.zigs-openglass, .openglass-overlay) .overview-hero[data-ogui-glass] {
+    background: Canvas !important;
+  }
+  .zigs-openglass #panel-overview .overview-actions .btn:focus-visible { outline-color: Highlight; }
+  #panel-send .send-choice-buttons .send-choice:focus-visible { outline: 2px solid Highlight; outline-offset: 3px; }
+  #panel-send .send-choice-buttons .send-choice { --glass-panel-fill: ButtonFace; }
+  .zigs-openglass #panel-send .send-choice-buttons .send-choice[aria-pressed="true"] {
+    --glass-panel-fill: Highlight;
+    --interaction-rest: Highlight;
+    --interaction-ink: HighlightText;
+    --interaction-edge: Highlight;
+    color: HighlightText;
+    border-color: Highlight;
+    forced-color-adjust: none;
+  }
+  .zigs-openglass #panel-send .send-choice-buttons .send-choice[aria-pressed="true"]:not(:focus-visible) { outline: none; }
+  #panel-send .send-inline .dialog-actions .btn.primary:is(:disabled, [aria-disabled="true"]) {
+    --openglass-action-fill: ButtonFace;
+    color: GrayText;
+    border-color: GrayText !important;
   }
 }
 /* Native owners retain their real Glass layer and the original clickable element. */

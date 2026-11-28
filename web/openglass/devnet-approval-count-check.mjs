@@ -56,7 +56,7 @@ async function mount(theme) {
     };
     document.documentElement.dataset.theme = theme;
     ui.tab = "solana";
-    approvalCountFixture.mode("reading");
+    globalThis.approvalCountFixture.mode("reading");
   }, theme);
 }
 
@@ -74,7 +74,7 @@ try {
     await approval.waitFor();
     const rendered = [];
     for (const kind of ["reading", "checking", "wallet-checking", "checked-empty", "checked-one", "package"]) {
-      await page.evaluate(kind => approvalCountFixture.mode(kind), kind);
+      await page.evaluate(kind => globalThis.approvalCountFixture.mode(kind), kind);
       const body = await approval.innerText();
       const unknown = ["reading", "checking", "wallet-checking"].includes(kind);
       const checking = kind === "checking" || kind === "wallet-checking";
@@ -97,7 +97,7 @@ try {
       if (kind !== "wallet-checking" && kind !== "checked-one") await capture(kind, width);
     }
     if (baseline) assert.equal(new Set(rendered).size, 1, "Missing and unchecked data look identical to checked zero in the baseline");
-    assert.equal(await page.evaluate(() => approvalCountFixture.actionCalls()), 0);
+    assert.equal(await page.evaluate(() => globalThis.approvalCountFixture.actionCalls()), 0);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "The proposal fits the viewport");
   }
   assert.deepEqual(errors, []);

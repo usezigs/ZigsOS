@@ -28,6 +28,12 @@ Use identifies the underlying assets only. It does not indicate sponsorship, end
 affiliation, and does not imply that an unavailable asset is supported. Keep these marks
 separate from the Zigs logo, application icon and favicon.
 
+## Zigs navigation fingerprint
+
+`brand/rail-zebra.png` is a metadata-free 144px derivative of the [original fingerprint](../logo.png).
+The wallet rail uses its alpha as a mask at 32–44px and supplies the theme ink. The original
+artwork serves the full-size callers.
+
 ## Swap provider credits
 
 - `near-sculpted.svg` uses the NEAR logomark from the header of [near.org](https://near.org/),
@@ -43,9 +49,33 @@ separate from the Zigs logo, application icon and favicon.
 Both assets are served locally. Provider branding does not establish that a swap is private
 end to end; the public deposit boundary remains visible in the tutorial and review.
 
+## Privacy education scenes
+
+The built-in ImageGen tool created the three fictional WebP assets under `education/`.
+They depict example payment hardware and contain no real wallet data or third-party marks.
+The production prompts requested a dark graphite studio with brushed silver and a muted
+mint accent, with all words left for the actual interface to render.
+
+- `ironwood-scene.webp` places a graphite wallet, a smoked-glass shield, and a stacked
+  public ledger in a square composition.
+- `helius-ring-scene.webp` uses the same composition with an open, machined ring and a
+  second wallet. The open center leaves room for the in-app payment animation.
+- `payment-packet.webp` is a transparent cutout of a sealed graphite data capsule with
+  a silver bevel and engraved lock.
+
+The two backdrops are 944×944. The shared capsule is 360×180 and retains its transparency.
+The app bundles the art locally and supplies the motion, stage labels and idle states.
+
+The sender wallets were retouched with ImageGen using their existing wallet shapes and
+the Zigs fingerprint as an embroidery reference. The edit prompt requested black and
+cream zebra-striped pebbled leather and a small stitched emblem. The retouch is confined
+to the sender wallet area of each backdrop.
+
 ## Wallet identity artwork
 
-`brand/rail-zebra.png` is a metadata-free 144px derivative of the original Zigs fingerprint.
-The 320×56 grayscale tile at `wallet-identity/pebbled-leather.png` uses the leather grain
-from the Ironwood wallet concept. The renderer combines both local assets with seeded
-stripe paths. The still and the opening animation use the same composition.
+`wallet-identity/pebbled-leather.png` is a grayscale, mirrored tile from the leather of
+the Ironwood sender-wallet reference. It is a 320×56 PNG containing only image data and
+standard header and end chunks. Wallet identity art combines this local texture with
+painted stripe paths and a stitched treatment of `brand/rail-zebra.png`, a 144px derivative
+of the original Zigs fingerprint. The same painted composition supplies the small still
+and the layers used in the opening animation.

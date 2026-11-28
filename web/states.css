@@ -1,0 +1,77 @@
+.state-empty {
+  display:grid; justify-items:start; align-content:start; min-width:0;
+  gap:var(--space-2); padding:var(--empty-pad); text-align:start;
+}
+.state-empty-page { justify-items:center; text-align:center; }
+.state-art {
+  display:grid; place-items:center; inline-size:64px; block-size:64px;
+  border-radius:var(--r-md); background:var(--raised); margin-bottom:var(--space-2);
+  --spot-size:var(--empty-icon);
+}
+.state-art :is(svg,img,.symbol) { inline-size:var(--empty-icon); block-size:var(--empty-icon); }
+.state-empty h3,.state-error h3 { margin:0; font:var(--font-section); overflow-wrap:anywhere; }
+.state-empty p,.state-error p {
+  max-inline-size:var(--empty-max); margin:0; color:var(--muted);
+  font:var(--font-meta); overflow-wrap:anywhere;
+}
+.state-empty > :is(button,a),.state-error :is(button,a) { margin-top:var(--space-2); }
+.state-empty > :is(button,a),.state-error button { min-block-size:var(--tap-min); }
+.state-loading {
+  display:grid; gap:var(--space-3); padding:var(--space-4) var(--panel-pad);
+  min-width:0;
+}
+.sk {
+  position:relative; overflow:hidden; display:block; max-inline-size:100%;
+  background:var(--skeleton); border-radius:var(--skeleton-radius);
+}
+.sk::after {
+  content:""; position:absolute; inset:0; transform:translateX(-100%);
+  background:linear-gradient(90deg,transparent,var(--skeleton-hi),transparent);
+  animation:zigs-state-sweep 1s linear 3;
+}
+@keyframes zigs-state-sweep { to { transform:translateX(100%); } }
+.sk-balance { inline-size:200px; block-size:48px; }
+.sk-circle { inline-size:40px; block-size:40px; border-radius:50%; }
+.sk-label { inline-size:144px; block-size:16px; }
+.sk-short { inline-size:80px; block-size:12px; }
+.sk-value { inline-size:120px; block-size:16px; }
+.state-sk-row,.state-sk-setting {
+  display:grid; align-items:center; gap:var(--space-3); min-block-size:56px;
+  grid-template-columns:40px minmax(0,1fr) minmax(48px, min(28%,120px));
+}
+.state-sk-label { display:grid; gap:var(--space-2); }
+.state-sk-setting { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.state-sk-setting .sk-value { justify-self:end; }
+.state-loading-approval .state-sk-row { min-block-size:40px; }
+.state-loading-messages { padding-inline:0; }
+.state-sk-message { display:grid; grid-template-columns:28px minmax(0,1fr); align-items:start; gap:var(--space-3); }
+.state-sk-message .sk-circle { inline-size:28px; block-size:28px; }
+.state-sk-message .sk-bubble { inline-size:min(100%,260px); block-size:56px; border-radius:18px; }
+.state-sk-message.out { grid-template-columns:minmax(0,1fr) 28px; }
+.state-sk-message.out .sk-circle { order:2; }
+.state-sk-message.out .sk-bubble { justify-self:end; inline-size:min(100%,180px); }
+.state-error {
+  display:grid; grid-template-columns:auto minmax(0,1fr); gap:var(--space-3);
+  color:var(--text); border:1px solid var(--line); border-radius:var(--r-md);
+  background:var(--raised); padding:var(--space-4); min-width:0;
+}
+.state-warning { color:var(--bad); }
+.state-error details { margin-top:var(--space-2); }
+.state-error pre { white-space:pre-wrap; overflow-wrap:anywhere; font:var(--font-mono); }
+[data-field-error] { color:var(--bad); position:relative; padding-inline-start:24px; }
+[data-field-error] > .symbol {
+  position:absolute; inset-inline-start:0; inset-block-start:.16em;
+  inline-size:16px; block-size:16px;
+}
+.main .state-connection:not([hidden]) {
+  display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2);
+  padding:var(--space-3); border:1px solid var(--line); border-radius:var(--r-md);
+  background:var(--raised); font:var(--font-notice);
+}
+.state-connection p { flex:1 1 15rem; margin:0; }
+.state-connection button { min-block-size:var(--tap-min); }
+.state-banner-body { min-width:0; flex:1; }
+.state-banner-body :is(details,p) { margin-block:var(--space-2) 0; font:var(--font-meta); }
+.state-banner-body pre { white-space:pre-wrap; overflow-wrap:anywhere; font:var(--font-mono); }
+@media (prefers-reduced-motion:reduce) { .sk::after { animation:none; } }
+@media (forced-colors:active) { .state-art,.sk,.state-error { border:1px solid CanvasText; } }

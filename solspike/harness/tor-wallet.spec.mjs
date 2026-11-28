@@ -8,6 +8,7 @@ import { torWorkerFixture } from "./tor-worker-fixture.mjs";
 import { launchTestBrowser } from "./browser-test.mjs";
 import { WalletTestChain, exerciseSweep, waitForWallet } from "./tor-payment-fixture.mjs";
 import { createCeremonyWallet } from "./ceremony-browser.mjs";
+import { relayNamespace, signedRelayCommand } from "../../web/relay-write-auth.js";
 const web = createRequire(new URL("../../web/package.json", import.meta.url));
 const { build } = web("esbuild");
 const live = process.env.ZIGS_TOR_LIVE === "1";
@@ -170,14 +171,28 @@ try {
       assert.equal((await worker.dispatchFetch(origin + path, { headers: signedIn })).status, 404);
     }
     assert.equal((await worker.dispatchFetch(origin + "/api/tor-wallet/ready")).status, 401);
-    const gid = "a".repeat(20);
-    for (const command of [{ op: "set", path: "groups/" + gid + "/solsessions/1" },
+    const writeKey = randomBytes(32).toString("hex");
+    const gid = await relayNamespace(writeKey);
+    const send = command => worker.dispatchFetch(origin + "/api/tor-wallet/group/" + gid, {
+      method: "POST", headers: { authorization, "x-zigs-wallet": "1" },
+      body: JSON.stringify(command),
+    });
+    const registration = await send({ op: "register-writer", writeKey });
+    assert.equal(registration.status, 200);
+    assert.equal((await registration.json()).ok, true);
+
+    const document = { op: "set", data: { test: true }, revision: 0, path: `groups/${gid}` };
+    assert.equal((await send(document)).status, 400, "The relay must reject a raw write");
+    const allowed = await send(await signedRelayCommand(writeKey, gid, document));
+    assert.equal(allowed.status, 200);
+    assert.equal((await allowed.json()).ok, true, "An authorized setup document must succeed");
+
+    for (const command of [{ ...document, path: `groups/${gid}/solsessions/1` },
       { op: "claim-broadcast", token: "b".repeat(64) }]) {
-      const response = await worker.dispatchFetch(origin + "/api/tor-wallet/group/" + gid, {
-        method: "POST", headers: { authorization, "x-zigs-wallet": "1" },
-        body: JSON.stringify(command),
-      });
-      assert.equal(response.status, 403);
+      const response = await send(await signedRelayCommand(writeKey, gid, command));
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { ok: false, code: "permission_denied" },
+        `The setup-only relay must refuse ${command.op}`);
     }
   }
   const a = await device(), b = await device();
@@ -192,7 +207,7 @@ try {
   assert.ok(await readTip(a.page) > 0);
   if (!live || hybrid) {
     await createCeremonyWallet(a.page, 2, false, {
-      network: mainnet ? "mainnet" : "testnet",
+      network: mainnet ? "mainnet" : "testnet", protectionFirst: mainnet,
     });
     console.log("First wallet created; joining the second device");
     const invite = await a.page.evaluate(async () => {
@@ -201,6 +216,7 @@ try {
     });
     await b.page.goto("about:blank"); await connect(b, invite);
     const btn = label => b.page.getByRole("button", { name: label, exact: true });
+    if (!mainnet) await btn("Continue to device setup").click();
     await btn("Skip for now").click(); await btn("Continue without protection").click();
     await b.page.locator("#seat-name").fill("Test device");
     if (mainnet) await b.page.locator("#j-private").check();

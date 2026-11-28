@@ -74,25 +74,27 @@ try {
       page.on("pageerror", error => errors.push(error.name));
       await overviewFixture(context, page, { messaging: true });
       await mount(page, theme);
-      const menu = page.getByRole("button", { name: "Menu", exact: true });
+      const menu = page.locator(":is(#wallet-menu,#tabbar-more):visible");
       const showMenu = async () => { if (await menu.isVisible()) await menu.click(); };
       const chooseWallet = async (index, name) => {
         await showMenu();
         await page.locator(".side .wallet-context").filter({ hasText: name }).click();
-        await page.evaluate(index => batchDiscardFixture.hydrate(index), index);
+        await page.evaluate(index => globalThis.batchDiscardFixture.hydrate(index), index);
       };
       const chooseSection = async tab => {
+        const bar = page.locator(`#tabbar-${tab}`);
+        if (await bar.isVisible()) return bar.click();
         await showMenu();
         await page.locator(`#tab-${tab}`).click();
       };
       const send = page.locator("#panel-send"), rows = send.locator(".pay-row");
-      const yes = send.getByRole("button", { name: "Yes", exact: true });
-      const no = send.getByRole("button", { name: "No", exact: true });
+      const yes = send.getByRole("button", { name: "Multiple recipients", exact: true });
+      const no = send.getByRole("button", { name: "One recipient", exact: true });
       const keep = send.getByRole("button", { name: "Keep batch", exact: true });
       const discard = send.getByRole("button", { name: "Use one recipient", exact: true });
       const warning = send.getByText("Keep only the first recipient? The other payments will be removed.", { exact: true });
       const focused = control => control.evaluate(node => node === document.activeElement);
-      const stored = index => page.evaluate(index => batchDiscardFixture.storedAmounts(index), index);
+      const stored = index => page.evaluate(index => globalThis.batchDiscardFixture.storedAmounts(index), index);
       const capture = async label => {
         await settleOverview(page);
         await page.screenshot({ path: resolve(output, `${label}-${width}.png`),
@@ -103,14 +105,14 @@ try {
 
       await chooseWallet(1, "Travel wallet");
       await openSend();
-      await page.evaluate(() => batchDiscardFixture.seed(1));
+      await page.evaluate(() => globalThis.batchDiscardFixture.seed(1));
       assert.deepEqual(await stored(1), ["1.2", "2.5"]);
       await chooseWallet(0, "Everyday wallet");
       await openSend();
-      await page.evaluate(() => batchDiscardFixture.seed(0));
+      await page.evaluate(() => globalThis.batchDiscardFixture.seed(0));
       await confirm();
       assert.ok(await focused(keep), "Keep is the initial keyboard choice");
-      await page.evaluate(() => batchDiscardFixture.draw());
+      await page.evaluate(() => globalThis.batchDiscardFixture.draw());
       assert.ok(await focused(keep), "A same-wallet redraw preserves this decision and keyboard focus");
       const olderAction = await discard.elementHandle();
       await capture("first-wallet-batch-confirmation");

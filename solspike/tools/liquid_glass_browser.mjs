@@ -106,7 +106,8 @@ async function preferenceChecks(page, context, width, theme) {
           "reduced motion is opaque and immediate");
       await shot(page, "reduced-motion-" + width + "-" + theme);
       await page.emulateMedia({ forcedColors: "active" });
-      check(await menu.evaluate((n) => getComputedStyle(n.closest(".wallet-picker-panel")).backdropFilter === "none"),
+      check(await menu.evaluate((n) => getComputedStyle(n.closest(".wallet-picker-panel"))
+        .backdropFilter === "none"),
         "forced colors disables blur");
       await shot(page, "forced-colors-" + width + "-" + theme);
       await page.emulateMedia({ forcedColors: "none", reducedMotion: "no-preference" });
@@ -116,9 +117,14 @@ async function preferenceChecks(page, context, width, theme) {
         { name: "prefers-color-scheme", value: theme },
       ] });
       check(await menu.evaluate((n) => matchMedia("(prefers-reduced-transparency: reduce)").matches
-        && getComputedStyle(n.closest(".wallet-picker-panel")).backdropFilter === "none"), "reduced transparency is opaque");
+        && getComputedStyle(n.closest(".wallet-picker-panel")).backdropFilter === "none"),
+          "reduced transparency is opaque");
       await shot(page, "reduced-transparency-" + width + "-" + theme);
       await cdp.send("Emulation.setEmulatedMedia", { features: [] });
+      await headerPreferenceChecks(page, width, theme);
+}
+
+async function headerPreferenceChecks(page, width, theme) {
       await fixture(page, 3);
       if (width === 1440) await forEachCase([1366, 1440, 768, 390, 320], async (size) => {
         await page.setViewportSize({ width: size, height: size === 1440 ? 900 : 800 });
@@ -189,7 +195,8 @@ try {
         name + " fits page");
       await shot(page, name + "-closed");
       if (phase === "after") {
-        check(await page.locator(".wallet-topbar .wallet-picker-trigger").count() === (count > 1 ? 1 : 0),
+        check(await page.locator(".wallet-topbar .wallet-picker-trigger").count() === (count > 1 ?
+          1 : 0),
           name + " production header shows a selector when another wallet is available");
         check(await page.locator(".wallet-topbar").getByRole("button", { name: "← Wallets",
           exact: true }).count() === 0,
@@ -203,7 +210,8 @@ try {
         check(await home.evaluate((node) => {
           const box = node.getBoundingClientRect(), bar = node.closest(
             "header").getBoundingClientRect();
-          return box.height >= 44 && box.right <= bar.right + 1 && box.right > bar.left + bar.width / 2
+          return box.height >= 44 && box.right <= bar.right + 1 && box.right > bar.left +
+            bar.width / 2
             && box.top >= bar.top - 1 && box.bottom <= bar.bottom + 1;
         }), name + " home control is operable at the top right");
       }
@@ -225,7 +233,8 @@ try {
         (n) => n.getBoundingClientRect().height >= 44)), name + " touch targets");
       check(await menu.evaluate((n) => {
         const b = n.closest(".wallet-picker-panel").getBoundingClientRect();
-        return b.left >= 11.5 && b.right <= innerWidth - 11.5 && b.top >= 11.5 && b.bottom <= innerHeight;
+        return b.left >= 11.5 && b.right <= innerWidth - 11.5 && b.top >= 11.5 && b.bottom <=
+          innerHeight;
       }), name + " panel fits viewport");
       check(await menu.evaluate((n) => n.scrollWidth <= n.clientWidth), name + " long rows wrap");
       await shot(page, name + "-open");

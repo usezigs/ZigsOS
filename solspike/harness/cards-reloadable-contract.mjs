@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
-import { connectReloadableStaging, rehearseReloadableIssuance } from './cards-reloadable-issuance-fixture.mjs';
+import { connectReloadableStaging,
+  rehearseReloadableIssuance } from './cards-reloadable-issuance-fixture.mjs';
 import { createCardReloadableTopUps } from '../../cf/src/card-reloadable-topups.js';
 import { createLasoReloadableTopUp } from '../../cf/src/laso-reloadable-topup.js';
 import { createCardFinalityVerifier } from '../../cf/src/card-pilot-payment-proof.js';
@@ -40,7 +41,8 @@ let tail = Promise.resolve();
 const storage = { transaction(callback) {
   const result = tail.then(async () => {
     const draft = new Map(storageRecords);
-    const value = await callback({ get: (key) => draft.get(key), put: (key, next) => draft.set(key, next), delete: (key) => draft.delete(key) });
+    const value = await callback({ get: (key) => draft.get(key), put: (key, next) => draft.set(key,
+      next), delete: (key) => draft.delete(key) });
     storageRecords.clear();
     for (const [key, record] of draft) storageRecords.set(key, record);
     return value;
@@ -51,8 +53,10 @@ const storage = { transaction(callback) {
 
 const codec = await createCardPilotStorageCodec(crypto.getRandomValues(new Uint8Array(32)));
 const backupKey = await aesKey(new Uint8Array(32).fill(71));
-engine.initSync({ module: readFileSync(new URL('../../web/pkg/zigs_engine_bg.wasm', import.meta.url)) });
-sol.initSync({ module: readFileSync(new URL('../../web/sol/wasm/sol_wasm_bg.wasm', import.meta.url)) });
+engine.initSync({ module: readFileSync(new URL('../../web/pkg/zigs_engine_bg.wasm',
+  import.meta.url)) });
+sol.initSync({ module: readFileSync(new URL('../../web/sol/wasm/sol_wasm_bg.wasm',
+  import.meta.url)) });
 const [merchant, sponsor, group] = await Promise.all([
   kit.generateKeyPairSigner(), kit.generateKeyPairSigner(), kit.generateKeyPairSigner(),
 ]);
@@ -65,8 +69,10 @@ const accountRecords = new Map();
 let passkeyApprovals = 0;
 const accounts = createLocalCardAccounts({ now, audience: stagingOrigin,
   store: { get: (id) => accountRecords.get(id), add: (id, record) => accountRecords.set(id, record),
-    replace(id, old, record) { assert.equal(accountRecords.get(id), old); accountRecords.set(id, record); } },
-  passkey: { create: async () => ({ rec: { cred: 'fixture-credential', salt: 'fixture-salt' }, key: backupKey }),
+    replace(id, old, record) { assert.equal(accountRecords.get(id), old); accountRecords.set(id,
+      record); } },
+  passkey: { create: async () => ({ rec: { cred: 'fixture-credential', salt: 'fixture-salt' },
+    key: backupKey }),
     unlock: async () => { passkeyApprovals++; return backupKey; } },
   backupCrypto: { seal: engine.backupSeal, open: engine.backupOpen },
   paymentPolicy: policy, reloadableTopUpPolicy: policy,
@@ -75,8 +81,10 @@ const { payer } = await accounts.create(ownerId, { linkedPayer: null });
 linked.payer = payer;
 const phrase = 'temporary synthetic card recovery phrase';
 await accounts.verifyBackup(ownerId, await accounts.makeBackup(ownerId, phrase, phrase), phrase);
-const tokenAccount = await deriveAssociatedTokenAddress({ owner: payer, tokenProgram, mint: CARD_USDC_MINT });
-const ownership = { getLink: async (current) => current.ownerId === ownerId ? { ...linked } : null };
+const tokenAccount = await deriveAssociatedTokenAddress({ owner: payer, tokenProgram,
+  mint: CARD_USDC_MINT });
+const ownership = { getLink: async (current) =>
+  current.ownerId === ownerId ? { ...linked } : null };
 const idToken = 'fixture.issuer.token';
 const credentials = { readForService: async () => ({ idToken, expiresAt: now() + 3600_000 }) };
 const blockhash = nearBase58(new Uint8Array(32).fill(90));
@@ -85,19 +93,25 @@ const proposalId = 'test:usdc-withdrawal';
 const expiredProposal = 'test:expired-withdrawal';
 const topUpId = 'test:issuer-top-up';
 const paymentUsdcAtomic = '5250000';
-const accepted = { scheme: 'exact', network: CARD_SOLANA_CHAIN, asset: CARD_USDC_MINT, amount: paymentUsdcAtomic,
-  payTo: merchant.address, maxTimeoutSeconds: 300, extra: { feePayer: sponsor.address, recentBlockhash: blockhash } };
-let available = '2250000', finalWithdrawal = false, wrongWithdrawalAmount = false, wrongProposal = false;
-let issuerLinked = false, paid = 0, paymentSignature, settledWire, chainFinalized = false, mismatch = false;
+const accepted = { scheme: 'exact', network: CARD_SOLANA_CHAIN, asset: CARD_USDC_MINT,
+  amount: paymentUsdcAtomic,
+  payTo: merchant.address, maxTimeoutSeconds: 300, extra: { feePayer: sponsor.address,
+    recentBlockhash: blockhash } };
+let available = '2250000', finalWithdrawal = false, wrongWithdrawalAmount = false,
+  wrongProposal = false;
+let issuerLinked = false, paid = 0, paymentSignature, settledWire, chainFinalized = false,
+  mismatch = false;
 let delivery = null;
 
 const rpc = async (method, params) => {
   if (method === 'getGenesisHash') return GENESIS.mainnet;
-  if (method === 'isBlockhashValid') return { value: params[0] === blockhash, context: { slot: 1 } };
+  if (method === 'isBlockhashValid') return { value: params[0] === blockhash,
+    context: { slot: 1 } };
   if (method === 'getAccountInfo') {
     assert.equal(params[0], tokenAccount);
     return { context: { slot: 1 }, value: { owner: tokenProgram, executable: false, data: {
-      program: 'spl-token', parsed: { type: 'account', info: { owner: payer, mint: CARD_USDC_MINT, isNative: false,
+      program: 'spl-token', parsed: { type: 'account', info: { owner: payer, mint: CARD_USDC_MINT,
+        isNative: false,
         state: 'initialized', tokenAmount: { amount: available, decimals: 6 } } },
     } } };
   }
@@ -106,7 +120,8 @@ const rpc = async (method, params) => {
   if (!chainFinalized) return null;
   const bytes = Buffer.from(settledWire, 'base64');
   if (mismatch) bytes[bytes.length - 1] ^= 1;
-  return { slot: 20, version: 0, meta: { err: null }, transaction: [bytes.toString('base64'), 'base64'] };
+  return { slot: 20, version: 0, meta: { err: null }, transaction: [bytes.toString('base64'),
+    'base64'] };
 };
 
 async function fetchIssuer(url, init) {
@@ -117,8 +132,10 @@ async function fetchIssuer(url, init) {
   }
   if (url === 'https://laso.finance/list-card-transactions?limit=20') {
     assert.equal(headers.get('authorization'), 'Bearer ' + idToken);
-    return Response.json({ top_ups: delivery ? [{ top_up_id: topUpId, status: delivery, amount: 5.25,
-      payer_address: payer, payment_network: 'solana', payment_transaction_hash: paymentSignature }] : [] });
+    return Response.json({ top_ups: delivery ? [{ top_up_id: topUpId, status: delivery,
+      amount: 5.25,
+      payer_address: payer, payment_network: 'solana',
+        payment_transaction_hash: paymentSignature }] : [] });
   }
   assert.equal(url, resource);
   assert.equal(headers.get('authorization'), null);
@@ -138,7 +155,8 @@ async function fetchIssuer(url, init) {
   throw new Error('Synthetic connection lost after payment dispatch.');
 }
 const issuer = createLasoReloadableTopUp({ ownership, credentials, payToAllowlist: payees,
-  feePayerAllowlist: feePayers, verifyFinalizedPayment: createCardFinalityVerifier({ rpc }), now, fetchFn: fetchIssuer });
+  feePayerAllowlist: feePayers, verifyFinalizedPayment: createCardFinalityVerifier({ rpc }), now,
+    fetchFn: fetchIssuer });
 
 
 const source = {
@@ -153,8 +171,10 @@ const source = {
       ...(wrongWithdrawalAmount ? { amountUsdcAtomic: '2999999' } : {}) };
   },
 };
-const serviceFor = (settings = {}) => createCardReloadableTopUps({ session, payer, ownership, storage, codec,
-  provider: issuer, withdrawal: source, rpc, decodeMessage, encodeMessage, deriveAssociatedTokenAddress,
+const serviceFor = (settings = {}) => createCardReloadableTopUps({ session, payer, ownership,
+  storage, codec,
+  provider: issuer, withdrawal: source, rpc, decodeMessage, encodeMessage,
+    deriveAssociatedTokenAddress,
   verifyWalletSignatureStrict: sol.sol_fee_verify, payees, feePayers, now, ...settings });
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
@@ -181,33 +201,40 @@ try {
   assert.equal((await service.issuerStatus()).status, 'kyc_required');
   await assert.rejects(service.begin(525), /Complete Laso/);
   issuerLinked = true;
-  const openStaging = await connectReloadableStaging({ payer, session, accountSigner: accounts, storage, codec,
+  const openStaging = await connectReloadableStaging({ payer, session, accountSigner: accounts,
+    storage, codec,
     now, idToken, origin: stagingOrigin, options: {
-      rpc, decodeMessage, encodeMessage, deriveAssociatedTokenAddress, verifyWalletSignatureStrict: sol.sol_fee_verify,
+      rpc, decodeMessage, encodeMessage, deriveAssociatedTokenAddress,
+        verifyWalletSignatureStrict: sol.sol_fee_verify,
       payees, feePayers, fetchFn(url, init) {
         assert.equal(new Headers(init.headers).has('payment-signature'), false);
         return fetchIssuer(url, init);
       },
     } });
   const stage = openStaging().cards;
-  assert.deepEqual(await stage.bootstrap(), { payer, issuerConnected: true, issuance: { state: 'unavailable' } });
+  assert.deepEqual(await stage.bootstrap(), { payer, issuerConnected: true,
+    issuance: { state: 'unavailable' } });
   const initial = await stage.quoteOrder(525, { payer });
   const order = await service.begin(525);
   assert.equal(initial.order.id, order.id);
   assert.equal(initial.order.shortfallUsdcAtomic, '3000000');
   assert.equal(order.state, 'needsFunding');
   assert.equal(order.funding.shortfallUsdcAtomic, '3000000');
-  await assert.rejects(serviceFor({ withdrawal: undefined }).withdrawalRequest(order.id), /unavailable/);
-  assert.deepEqual(await service.withdrawalRequest(order.id), { network: CARD_SOLANA_CHAIN, asset: CARD_USDC_MINT,
+  await assert.rejects(serviceFor({ withdrawal: undefined }).withdrawalRequest(order.id),
+    /unavailable/);
+  assert.deepEqual(await service.withdrawalRequest(order.id), { network: CARD_SOLANA_CHAIN,
+    asset: CARD_USDC_MINT,
     payer, tokenAccount, amountUsdcAtomic: '3000000' });
-  await assert.rejects(serviceFor({ session: { ownerId: 'test:other-owner', sessionId: 'test:other-session' } })
+  await assert.rejects(serviceFor({ session: { ownerId: 'test:other-owner',
+    sessionId: 'test:other-session' } })
     .get(order.id), /could not be verified/);
 
   wrongProposal = true;
   await assert.rejects(service.trackWithdrawal(order.id, proposalId), /could not be verified/);
   wrongProposal = false;
   await assert.rejects(service.trackWithdrawal(order.id, undefined), /could not be verified/);
-  assert.equal((await service.trackWithdrawal(order.id, expiredProposal)).state, 'awaitingWithdrawal');
+  assert.equal((await service.trackWithdrawal(order.id, expiredProposal)).state,
+    'awaitingWithdrawal');
   assert.equal((await service.checkFunding(order.id)).state, 'needsFunding');
   await assert.rejects(service.trackWithdrawal(order.id, expiredProposal), /could not be verified/);
   assert.equal((await service.trackWithdrawal(order.id, proposalId)).state, 'awaitingWithdrawal');
@@ -226,12 +253,16 @@ try {
   assert.equal((await reopened.checkFunding(order.id)).state, 'funded');
   const stageReview = await stage.reviewOrder(order.id, { payer, faceCents: 525 });
   assert.equal(stageReview.order.state, 'paymentReview');
-  assert.deepEqual(stageReview.quote, { network: CARD_SOLANA_CHAIN, providerFeeUsdcAtomic: '0', validUntil: now() + 300_000 });
+  assert.deepEqual(stageReview.quote, { network: CARD_SOLANA_CHAIN, providerFeeUsdcAtomic: '0',
+    validUntil: now() + 300_000 });
 
   const buildPaymentPayload = ({ signer, x402Version, requirements }) =>
-    new ExactSvmScheme(signer, { rpcUrl, transactionVersions: [0] }).createPaymentPayload(x402Version, requirements);
-  const browserOptions = { ownerId, payer, accounts, deriveAssociatedTokenAddress, payees, feePayers, now, buildPaymentPayload };
-  const skipped = serviceFor({ provider: { ...issuer, async sendTopUp() { return { status: 'notSent' }; } } });
+    new ExactSvmScheme(signer, { rpcUrl,
+      transactionVersions: [0] }).createPaymentPayload(x402Version, requirements);
+  const browserOptions = { ownerId, payer, accounts, deriveAssociatedTokenAddress, payees,
+    feePayers, now, buildPaymentPayload };
+  const skipped = serviceFor({ provider: { ...issuer,
+    async sendTopUp() { return { status: 'notSent' }; } } });
   const beforeDispatch = createCardReloadableTopUp({ ...browserOptions, api: skipped });
   const stale = await beforeDispatch.reviewPayment(order.id);
   const unsent = await beforeDispatch.submit(stale);
@@ -245,7 +276,8 @@ try {
       postedEnvelope = input.envelope;
       const tampered = JSON.parse(Buffer.from(input.envelope, 'base64'));
       tampered.resource.url = 'https://laso.finance/get-card?amount=5.25';
-      await assert.rejects(reopened.submit(id, { ...input, envelope: json64(tampered) }), /could not be verified/);
+      await assert.rejects(reopened.submit(id, { ...input, envelope: json64(tampered) }),
+        /could not be verified/);
       assert.equal(paid, 0);
       await Promise.all([reopened.submit(id, input), service.submit(id, input)]);
       return reopened.get(id);
@@ -274,7 +306,8 @@ try {
   delivery = 'bridging';
   assert.equal((await service.reconcile(order.id)).delivery, 'delivered');
   const uncredited = await service.get(order.id);
-  await rehearseReloadableIssuance({ funding: uncredited, credit: () => { delivery = 'credited'; }, session,
+  await rehearseReloadableIssuance({ funding: uncredited, credit: () => { delivery = 'credited'; },
+    session,
     storage, codec, now, origin: stagingOrigin, openStaging });
   const final = await service.get(order.id);
   assert.equal(final.state, 'credited');
@@ -283,7 +316,8 @@ try {
   assert.equal(paid, 1);
   assert.ok([idToken, topUpId, postedEnvelope].every((secret) =>
     [...storageRecords.values()].every((sealed) => !sealed.includes(secret))));
-  console.log('Reloadable Cards: one synthetic top-up, one issuance, and the original card ID recovered after both lost replies.');
+  console.log('Reloadable Cards: one synthetic top-up, one issuance, and the original card ID '
+    + 'recovered after both lost replies.');
 } finally {
   globalThis.fetch = realFetch;
 }

@@ -254,7 +254,8 @@ async function backupPhase(first, gid) {
   await waitForText(first, "Back up the Solana part of device 1");
   await dialogPass(first, "#bk-pass");
   await setInput(first, "#bk-again", PASS);
-  await run(first, () => document.querySelector("form[role=dialog] button[type=submit]").click());
+  await run(first, () => document.querySelector(".restore-flow button[type=submit]").click());
+  await clickText(first, "Restore access", { exact: true });
   await waitFor(
     async () => (await run(first, () => window.__zsDownloads.length)) > 0,
     120000,

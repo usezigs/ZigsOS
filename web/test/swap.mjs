@@ -6,6 +6,16 @@ import { MockSwapProvider, SwapModel, SWAP_ASSETS, SWAP_QUOTE_TTL_MS,
 import { readFileSync } from 'node:fs';
 import { NearIntentsSwapProvider, NearQuoteError } from '../near-intents-swap-provider.js';
 import { loadRig, sleep, storage } from './sol-rig.mjs';
+import { swapProposalNotice } from '../swap-proposal-presentation.js';
+
+const stopped = { outcome: 'not-started', error: 'Check the active wallet and quote.' };
+assert.match(swapProposalNotice({ ...stopped, attempted: true }).message, /proposal wasn’t started/,
+  'an explicit pre-call stop can be shown even when retry remains guarded');
+assert.match(swapProposalNotice({ attempted: true, error: 'A withdrawal may already exist.' }).message,
+  /outcome unknown.*Check Approvals/, 'a saved error does not prove no payment was proposed');
+assert.match(swapProposalNotice({ recovering: true, busy: true }).message,
+  /may exist.*Check Approvals/, 'interrupted recovery advises checking the current proposal');
+assert.equal(swapProposalNotice({ id: 'synthetic-proposal' }), null);
 
 const unverifiedFixtureProvider = (fetchFn) => new NearIntentsSwapProvider(fetchFn, async () => true);
 const [zec, sol, usdcSol] = SWAP_ASSETS;
@@ -1203,8 +1213,8 @@ try {
   assert.match(text(deposit), /Open the wallet that pays this swap to see its send\./);
   press(deposit, 'Hide details');
   swap.model.closeSwap();
-  // A refused proposal says why and can be tried again. Another wallet, and the last 30 minutes,
-  // propose nothing.
+  // An ambiguous proposal result requires checking the existing record. Another wallet, and
+  // the last 30 minutes, propose nothing.
   let tries = 0;
   pay = async () => {
     tries += 1;
@@ -1219,7 +1229,7 @@ try {
   assert.equal(named(deposit, 'Propose the payment').disabled, true, 'no send of another wallet');
   swap.setContext(context);
   press(deposit, 'Propose the payment'); await settle();
-  assert.match(text(deposit), /Not proposed: A send of this wallet already pays this deposit/);
+  assert.match(text(deposit), /Payment proposal outcome unknown\. Check Approvals and this swap/);
   assert.equal(named(deposit, 'Propose the payment').disabled, true, 'an interrupted proposal is not blindly repeated');
   await clock.tick(PAY_BY - 30 * 60_000 + 1 - clock.now());
   press(deposit, 'Propose the payment'); await settle();
@@ -1468,6 +1478,93 @@ try {
   assert.equal(historyReads, 2, 'history checks status without opening or paying');
   assert.equal(historyView.model.value.live.status.status, 'FAILED');
   historyView.model.closeSwap();
+  // FN-01: deselecting a wallet clears displayed swap history and rejects stale async reads.
+  const makeRecord = (walletId, depositAddress) => ({
+    walletId, from: 'sol', to: 'zec', createdAt: '2026-01-01T00:00:00.000Z', hidden: true,
+    swap: { depositAddress, recipient: UA, refundTo: REFUND, amountIn: '100000000',
+      amountOut: '20000000', minAmountOut: '19000000', deadline: '2030-01-01T00:00:00.000Z',
+      confidentiality: 'public' },
+    status: { status: 'PENDING_DEPOSIT' },
+  });
+  const pendingLoads = [];
+  const scopedJournal = {
+    load: (gid) => new Promise((resolve, reject) => { pendingLoads.push({ gid, resolve, reject }); }),
+    save: async (rec) => [rec],
+  };
+  const scopeCtx = { id: 'wallet-a', name: 'Wallet A', network: 'mainnet', live: true,
+    journal: scopedJournal, payout: { address: UA, room: '50000000' } };
+  const scopeView = createSwap(scopeCtx, historyProvider, fakeClock());
+  const savedSection = scopeView.element.querySelector('.swap-history');
+  pendingLoads.shift().resolve([makeRecord('wallet-a', 'dep-old-a')]);
+  await settle();
+  assert.equal(savedSection.hidden, false, 'saved history shows for selected wallet');
+  assert.match(text(savedSection), /Resume tracking/);
+  scopeView.setContext({ ...scopeCtx, id: null, name: '' });
+  assert.equal(savedSection.hidden, true, 'deselecting wallet hides saved swap history');
+  assert.doesNotMatch(text(savedSection), /Resume tracking/, 'no stale row survives scope exit');
+  scopeView.setContext(scopeCtx);
+  const firstRead = pendingLoads.shift();
+  scopeView.setContext({ ...scopeCtx, id: null, name: '' });
+  scopeView.setContext(scopeCtx);
+  const secondRead = pendingLoads.shift();
+  firstRead.resolve([makeRecord('wallet-a', 'dep-stale')]);
+  await settle();
+  assert.doesNotMatch(text(savedSection), /Resume tracking/, 'stale read after exit/re-entry is rejected');
+  secondRead.resolve([makeRecord('wallet-a', 'dep-fresh')]);
+  await settle();
+  assert.equal(savedSection.hidden, false, 'fresh read populates history');
+  assert.match(text(savedSection), /Resume tracking/);
+  scopeView.setContext({ ...scopeCtx, id: null, name: '' });
+  scopeView.setContext(scopeCtx);
+  const errRead = pendingLoads.shift();
+  scopeView.setContext({ ...scopeCtx, id: null, name: '' });
+  errRead.reject(new Error('late failure'));
+  await settle();
+  assert.equal(savedSection.hidden, true, 'late failed read after scope exit shows no error');
+  // FN-02: status polls keep the Open deposit payment node identity and restore focus on removal.
+  let pollMode = 'pending', zecOpens = 0, showProposal = true, depositFocused = 0;
+  const pollProvider = {
+    swapStatus: async () => {
+      if (pollMode === 'fail') throw new Error('network down');
+      return { status: pollMode === 'known' ? 'KNOWN_DEPOSIT_TX' : 'PENDING_DEPOSIT' };
+    },
+  };
+  const zecCtx = { id: 'zec-wallet', name: 'ZEC Wallet', network: 'mainnet', live: true,
+    zec: { recipient: REFUND, refundTo: 't1refund', pay: () => {},
+      proposal: () => (showProposal
+        ? { id: 'prop-1', expiryHeight: 42000, open: () => { zecOpens++; } } : null) } };
+  const pollView = createSwap(zecCtx, pollProvider, fakeClock());
+  const pollDeposit = pollView.element.querySelector('#swap-deposit');
+  pollDeposit.focus = () => { depositFocused++; };
+  pollView.model.value.live = {
+    walletId: 'zec-wallet', wallet: 'ZEC Wallet', from: 'zec', to: 'sol',
+    routeChoice: 'public', saved: true, verified: true,
+    swap: { depositAddress: 't1deposit', recipient: REFUND, refundTo: 't1refund',
+      amountIn: '100000000', amountOut: '500000000', minAmountOut: '490000000',
+      deadline: '2030-01-01T00:00:00.000Z', confidentiality: 'public' },
+    status: { status: 'PENDING_DEPOSIT' },
+  };
+  pollView.setContext(zecCtx);
+  const stateBox = pollDeposit.querySelector('.swap-deposit-state');
+  const openBtn = named(stateBox, 'Open deposit payment');
+  assert.ok(openBtn, 'Open deposit payment button rendered');
+  globalThis.document.activeElement = openBtn;
+  await pollView.model.readSwap(pollView.model.value.live);
+  assert.equal(named(stateBox, 'Open deposit payment'), openBtn, 'unchanged poll keeps node');
+  pollMode = 'known';
+  await pollView.model.readSwap(pollView.model.value.live);
+  assert.equal(named(stateBox, 'Open deposit payment'), openBtn, 'changed poll keeps node');
+  pollMode = 'fail';
+  await pollView.model.readSwap(pollView.model.value.live);
+  assert.equal(named(stateBox, 'Open deposit payment'), openBtn, 'failed poll keeps node');
+  openBtn.on.click[0]({});
+  assert.equal(zecOpens, 1, 'preserved button invokes current proposal open handler');
+  showProposal = false;
+  pollView.setContext(zecCtx);
+  assert.equal(named(stateBox, 'Open deposit payment'), undefined, 'disappeared action removed');
+  assert.equal(depositFocused, 1, 'focus moves to deposit container when focused action disappears');
+  pollView.model.closeSwap();
+  console.log('ok  swap history scope exit, stale read guard and status action node identity');
 } finally { globalThis.document = realDocument; }
 [globalThis.setTimeout, globalThis.clearTimeout] = realTimers;
 // The page shell: the saved theme applies before the first paint, and the demo entry cannot stop

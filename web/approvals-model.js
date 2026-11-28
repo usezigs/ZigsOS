@@ -58,9 +58,11 @@ export function proposalReadState({ failed, loaded, checking }) {
  *   present; syncing: its sync is active; syncFailed: its last sync failed; ignored: records
  *   that failed their check; sol: the wallet can have a Solana part.
  */
-export function emptyState({ loaded, failed, checking, synced, syncing, syncFailed, ignored, sol }) {
-  if (failed) return "failed";
-  if (!loaded || checking) return "loading";
+export function emptyState({ loaded, failed, checking, synced, syncing, syncFailed, ignored,
+  sol }) {
+  const proposalState = proposalReadState({ failed, loaded, checking });
+  if (proposalState === "failed") return "failed";
+  if (proposalState !== "ready") return "loading";
   if (syncFailed) return "syncFailed";
   if (syncing) return "syncing";
   if (!synced) return "syncWaiting";

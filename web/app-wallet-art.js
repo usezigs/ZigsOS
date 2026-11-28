@@ -106,18 +106,37 @@ export function walletTileArt(g) {
   return leatherMark(walletArtEntry(walletArtFacts(g)), 64, true);
 }
 
+const REVEAL_DURATION = 6000;
+const STATIC_REVEAL = "(prefers-reduced-motion: reduce), (forced-colors: active), (update: slow)";
+// Illustrative artwork directions only. These are never wallet data or setup operations.
+const artworkScript = [
+  "const wallet = artwork.create();",
+  "wallet.addStripes();",
+  "artwork.addStitching(wallet);",
+  "artwork.reveal(wallet);",
+];
+
 // Document-local presentation memory only: no wallet fields or persisted flag.
-const dismissedReveals = new Set();
+const reveals = new Map();
 
 export function walletReveal(g, onContinue) {
   const facts = walletArtFacts(g);
   if (!facts) return null;
   const key = JSON.stringify([facts.network, facts.address]);
-  if (dismissedReveals.has(key)) return null;
+  let visit = reveals.get(key);
+  if (visit?.dismissed) return null;
+  if (!visit) {
+    visit = { started: performance.now(), dismissed: false, settled: false };
+    reveals.set(key, visit);
+  }
   const entry = walletArtEntry(facts);
-  const dismiss = () => { dismissedReveals.add(key); onContinue(); };
+  const dismiss = () => { visit.dismissed = true; onContinue(); };
   const rarity = el("p", { class: "wallet-identity-rarity" });
-  const scene = el("div", { class: "wallet-reveal-scene" }, leatherMark(entry, 208));
+  const scene = el("div", { class: "wallet-reveal-scene" },
+    el("div", { class: "wallet-reveal-code", "aria-hidden": "true" },
+      el("span", { class: "wallet-reveal-code-title" }, "Artwork preview"),
+      el("code", {}, artworkScript.map(line => el("span", { class: "wallet-code-line" }, line)))),
+    el("div", { class: "wallet-reveal-wallet" }, leatherMark(entry, 208)));
   const reveal = el("section", { class: "wallet-reveal surface-quiet", "aria-labelledby": "wallet-reveal-title",
     "data-key": "wallet-reveal", tabindex: "-1" },
     scene,
@@ -129,6 +148,7 @@ export function walletReveal(g, onContinue) {
     el("details", { class: "wallet-art-explanation" }, el("summary", {}, "How your wallet art is made"),
       el("p", { class: "small muted" }, "Your verified public Zcash address and network set the stripe pattern and artwork tier. Both stay the same across devices and renames."),
       el("p", { class: "small muted" }, "Use the full safety number or address when verifying your wallet.")));
+  reveal._walletRevealVisit = visit;
   const describe = () => {
     const tier = entry?.descriptor?.traits.rarity;
     if (!tier) return;
@@ -138,4 +158,27 @@ export function walletReveal(g, onContinue) {
   };
   if (entry?.descriptor) describe(); else void entry?.ready.then(describe);
   return reveal;
+}
+
+// Resume the same decorative timeline after ordinary DOM redraws. It never owns readiness.
+const revealDocuments = new WeakSet();
+export function presentWalletReveal(doc) {
+  if (!revealDocuments.has(doc)) {
+    revealDocuments.add(doc);
+    const settle = () => {
+      const current = doc.querySelector(".wallet-reveal");
+      if (current?._walletRevealVisit) current._walletRevealVisit.settled = true;
+      current?.classList.remove("wallet-reveal-playing");
+    };
+    doc.addEventListener("visibilitychange", () => { if (doc.hidden) settle(); });
+    doc.defaultView?.matchMedia?.(STATIC_REVEAL)
+      .addEventListener?.("change", event => { if (event.matches) settle(); });
+  }
+  const node = doc.querySelector(".wallet-reveal"), visit = node?._walletRevealVisit;
+  if (!visit) return;
+  if (doc.hidden || doc.defaultView?.matchMedia?.(STATIC_REVEAL).matches) visit.settled = true;
+  const elapsed = performance.now() - visit.started;
+  node.style.setProperty("--wallet-reveal-duration", REVEAL_DURATION + "ms");
+  node.style.setProperty("--wallet-reveal-offset", -Math.min(elapsed, REVEAL_DURATION) + "ms");
+  node.classList.toggle("wallet-reveal-playing", !visit.settled && elapsed < REVEAL_DURATION);
 }

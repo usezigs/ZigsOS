@@ -17,6 +17,8 @@ import { react, render } from "./app-loop.js";
 // passkey lock on, they are stored only as one sealed record (web/vault.js), and the page asks for
 // the passkey when it opens.
 const mem = {};
+// Wallet-scoped submission claims live outside removable seat records.
+const SUBMISSION_JOURNAL = "@zigs-sol-submissions-v1";
 // False while a read failed or a record was damaged (for good on this page), or while the last
 // write failed (a write that works clears it).
 export let storageOk = true;
@@ -128,7 +130,9 @@ function refreshCustody(storedSecrets, storedKeys, fresh) {
   // local values before merging so a consumed nonce cannot be restored.
   const localSeats = custodyJSON(secrets), baseSeats = custodyJSON(observed.secrets);
   if (fresh) for (const seats of [localSeats, baseSeats]) {
-    for (const [key, seat] of Object.entries(seats)) if (isObj(seat)) copyOnce(seat, diskSeats[key] || {});
+    for (const [key, seat] of Object.entries(seats)) if (key !== SUBMISSION_JOURNAL && isObj(seat)) copyOnce(seat, diskSeats[key] || {});
+    // Ordinary stale tabs cannot erase or restore a submission claim.
+    setOrDrop(seats, SUBMISSION_JOURNAL, diskSeats[SUBMISSION_JOURNAL]);
   }
   const nextSecrets = mergeCustody(baseSeats, localSeats, diskSeats, "seats");
   const nextKeys = mergeCustody(custodyJSON(observed.keys), custodyJSON(gkeys), storedKeys, "keys");
@@ -542,6 +546,28 @@ function takeAccount(got) {
   if (personal || personalDamaged || got.personal == null) return;
   adoptPersonal(got.personal);
   followAccount();
+}
+/** Wallet-scoped pending submissions, independent of removable seat secrets. */
+export function submissionJournal(gid) {
+  if (typeof gid !== "string" || !/^[0-9a-f]{20}$/.test(gid)) throw new Error("Invalid wallet scope.");
+  const root = secrets[SUBMISSION_JOURNAL];
+  if (root === undefined) return {};
+  if (!isObj(root) || Array.isArray(root)) throw new Error("The payment recovery journal is unreadable.");
+  if (!Object.hasOwn(root, gid)) return {};
+  const journal = root[gid];
+  if (!isObj(journal) || Array.isArray(journal)) throw new Error("The payment recovery journal is unreadable.");
+  return journal;
+}
+/** Save one wallet journal only while holding the secrets lock. */
+export async function putSubmissionJournalHeld(gid, journal) {
+  requireLock();
+  if (!isObj(journal) || Array.isArray(journal)) throw new Error("The payment recovery journal is unreadable.");
+  submissionJournal(gid); // validate the existing root and wallet scope
+  const before = secrets[SUBMISSION_JOURNAL];
+  secrets[SUBMISSION_JOURNAL] = { ...before, [gid]: journal };
+  if (await persistHeld()) return true;
+  setOrDrop(secrets, SUBMISSION_JOURNAL, before);
+  return false;
 }
 export function mySeatSecrets(gid) { return Object.entries(secrets).filter(([k]) => k.startsWith(gid + ":")).map(([k, v]) => [Number(k.split(":")[1]), v]); }
 export function sec(gid, seat) { return secrets[skey(gid, seat)]; }

@@ -129,7 +129,7 @@ async function unavailableEntry() {
   const { context, page } = await fresh(false, true);
   try {
     await emptyReady(page);
-    await page.getByRole("button", { name: "Create wallet", exact: true }).press("Enter");
+    await page.getByRole("button", { name: "Create a wallet", exact: true }).press("Enter");
     await page.getByRole("dialog").waitFor();
     qa.check(await page.getByRole("button", { name: "Protect this browser", exact: true })
       .isDisabled(), "unsupported browser retains disabled protection control");

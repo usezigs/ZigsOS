@@ -123,7 +123,8 @@ assert.equal(balanceText().replace(/Not in a block yet: [\d.]+ZEC/, ""), before.
   "the rest of the balance text is as it was");
 const waiting = rows().filter((r) => WAITING.test(r.text));
 assert.equal(waiting.length, 2, "one row for each transaction");
-assert.match(waiting[0].text, /^Receiving · not in a block yetZcash Testnet.*\+0\.01ZECOpens Zcash explorer in a new tab$/,
+assert.match(waiting[0].text,
+  /^Receiving · not in a block yetZcash Testnet.*\+0\.01ZECOpens Zcash explorer in a new tab$/,
   "the row says what is true: no block, no confirmation count");
 assert.deepEqual(waiting.map((r) => r.href), [NETWORKS.testnet.explorer + T1,
   NETWORKS.testnet.explorer + T2], "each row opens the explorer");

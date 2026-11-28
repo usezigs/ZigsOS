@@ -1,6 +1,7 @@
 import { icon } from "./app-icons.js";
 import { el, act, copyBtn } from "./app-dom.js";
 import { ui } from "./app-state.js";
+import { PRO_INTERVAL, PRO_PRICE_DISPLAY } from "./plan-tier-model.js";
 import { setupProtectionReady } from "./app-keystore.js";
 import { render } from "./app-loop.js";
 import { presentEducation } from "./app-motion.js";
@@ -10,14 +11,16 @@ import { BUSINESS_WALLET_LIMIT, INDIVIDUAL_PRICE_LAMPORTS, PlanError, planPrice 
   promotionStatus, subscriptionActive } from "./wallet-plan-model.js";
 import { exactAmount } from "./payment-impact.js";
 import { createBusinessProfile, loadKnownBusinesses, planServiceClient, planState,
-  plansFeatureEnabled, refreshBusiness, refreshPlanCampaign, savedIndividualPrice, warmPlanCampaign } from "./app-plan-state.js";
+  plansFeatureEnabled, proServiceClient, refreshBusiness, refreshWalletPro, refreshPlanCampaign, savedIndividualPrice, warmPlanCampaign } from "./app-plan-state.js";
 
 export function freeWalletCounter() {
   if (!plansFeatureEnabled()) return null;
   warmPlanCampaign();
   const value = promotionStatus(planState.campaign);
   return el("section", { class: "wallet-plan-counter", "data-key": "free-wallet-counter", "aria-label": "Free Individual wallet availability" },
-    el("div", { class: "wallet-plan-counter-line" }, el("p", {}, value.available ? value.text : "Free wallet availability"),
+    el("div", { class: "wallet-plan-counter-line" }, el("p", { class: "small muted" }, planState.campaignError || (value.available
+      ? `${value.remaining.toLocaleString("en-US")} free spots left after reservations`
+      : value.text)),
       el("button", { class: "btn ghost sm", type: "button", disabled: planState.campaignLoading,
         "aria-label": "Refresh free wallet availability", onclick: () => refreshPlanCampaign(true) }, sidebarIcon("refresh"))),
     value.available ? el("progress", { max: 10000, value: value.claimed,
@@ -29,6 +32,26 @@ export function freeWalletCounter() {
 function individualPriceLabel(price) {
   if (!price.confirmed) return planState.campaignError ? "Price unavailable" : "Checking price";
   return price.promotionEligible ? "Free during the launch offer" : "0.1 SOL one-time";
+}
+
+// Pro is paid for after the wallet exists. This only remembers to open its invoice then;
+// leaving that invoice unpaid keeps an Individual wallet.
+function addProChoice() {
+  const ready = planState.campaign?.billingReady === true;
+  if (!ready && ui.addPro) ui.addPro = false;
+  return el("label", { class: "wallet-plan-choice wallet-plan-addon" + (ui.addPro ? " selected" : "") },
+    el("input", { type: "checkbox", checked: ui.addPro === true, disabled: !ready,
+      "data-key": "wallet-plan-add-pro", "aria-describedby": "wallet-plan-add-pro-note",
+      onchange: (ev) => { ui.addPro = ev.target.checked; render(); } }),
+    icon("plus"),
+    el("span", { class: "wallet-plan-choice-copy" }, el("strong", {}, "Add Pro"),
+      el("span", { class: "small muted" }, "On-chain messages, batch payments and Tor connection"),
+      el("span", { class: "wallet-plan-choice-price" },
+        PRO_PRICE_DISPLAY + " per wallet / " + PRO_INTERVAL),
+      el("span", { class: "small muted", id: "wallet-plan-add-pro-note" }, ready
+        ? "Optional. You pay after this wallet is created, and nothing is charged "
+          + "automatically. If you do not pay, the wallet stays Individual."
+        : "Pro cannot be bought here yet. You can add it later from Plans.")));
 }
 
 export function walletTypeChoices() {
@@ -50,13 +73,17 @@ export function walletTypeChoices() {
         el("span", { class: "small muted" }, business ? "Up to 10 wallets · unlimited members" : "Personal or shared use"),
         el("span", { class: "wallet-plan-choice-price" }, price)));
   };
+  // Enterprise is arranged with sales; it cannot be created here.
+  const later = (title, text, link) => el("section", { class: "wallet-plan-enterprise",
+    "aria-label": title }, icon("lock"), el("div", {}, el("h3", {}, title),
+    el("p", { class: "small muted" }, text), link || null));
   return el("section", { class: "wallet-plan-start" },
-    el("fieldset", { class: "wallet-plan-choices" }, el("legend", { class: "sr-only" }, "Wallet type"), option("individual"), option("business")),
-    el("section", { class: "wallet-plan-enterprise", "aria-labelledby": "wallet-plan-enterprise-title" },
-      icon("lock"),
-      el("div", {},
-        el("h3", { id: "wallet-plan-enterprise-title" }, "Enterprise"),
-        el("p", { class: "small muted" }, "Enterprise accounts are unavailable."),
+    el("fieldset", { class: "wallet-plan-choices" }, el("legend", { class: "sr-only" }, "Wallet type"),
+      option("individual"), selected === "business" ? option("business") : null),
+    selected === "individual" ? addProChoice() : null,
+    later("Enterprise", "For organizations. Set up with our sales team.",
+      el("span", { class: "wallet-plan-links" },
+        el("a", { href: "mailto:contact@zigs.app?subject=Zigs%20Enterprise%20access" }, "Contact sales"),
         el("a", { href: "/workspace.html#enterprise", target: "_blank", rel: "noopener noreferrer" },
           "Explore Enterprise example (opens in a new tab)"))),
     el("details", { class: "plan-disclosure plan-offer-details" }, el("summary", {}, "Individual launch offer"),
@@ -66,11 +93,11 @@ export function walletTypeChoices() {
 export function businessSetupSelector({ review = false } = {}) {
   if (!plansFeatureEnabled() || ui.walletPlanKind !== "business") return null;
   const snapshots = Object.values(planState.snapshots), selected = planState.snapshots[planState.selectedBusiness];
-  if (!review && selected && planState.invoice?.scope === selected.business.id) return el("section", { class: "business-setup-selection" },
+  if (!review && planCheckoutInvoice()) return el("section", { class: "business-setup-selection" },
     planInvoiceReview(), el("button", { type: "button", class: "btn", onclick: () => { planState.invoice = null; render(); } }, "Back to subscription"));
   return el("section", { class: "business-setup-selection", "aria-label": "Business and subscription" },
     snapshots.length ? el("label", { class: "field" }, el("span", {}, "Business"),
-      el("select", { class: "input", value: planState.selectedBusiness, onchange: (event) => {
+      el("select", { class: "input", value: planState.selectedBusiness, disabled: planState.working, onchange: (event) => {
         planState.selectedBusiness = event.target.value; planState.invoice = null; render();
       } }, el("option", { value: "" }, "Choose a business"), snapshots.map((s) => el("option", {
         value: s.business.id, selected: s.business.id === planState.selectedBusiness,
@@ -115,7 +142,10 @@ export function planCheckoutInvoice() {
   const invoice = planState.invoice;
   if (!invoice || !plansFeatureEnabled()) return null;
   if (ui.walletPlanKind === "business") {
-    return invoice.kind === "pro" && invoice.scope === planState.selectedBusiness ? invoice : null;
+    const selected = planState.snapshots[planState.selectedBusiness];
+    return invoice.kind === "pro" && selected && invoice.scope === selected.business.id
+      && selected.member.role === "admin" && selected.business.walletCount < BUSINESS_WALLET_LIMIT
+      && (invoice.status === "paid" || !subscriptionActive(selected.business.subscription)) ? invoice : null;
   }
   const draft = planState.resume;
   return invoice.kind === "individual" && invoice.scope === "campaign" && invoice.walletId === draft?.walletId
@@ -170,8 +200,9 @@ export function planReviewState() {
       && (individual.promotionEligible || planState.campaign?.billingReady === true) };
 }
 
-function planInvoiceExpired(invoice) {
-  return invoice?.status !== "paid" && Number.isSafeInteger(invoice?.expiresAt) && Date.now() >= invoice.expiresAt;
+export function planInvoiceExpired(invoice) {
+  return invoice?.status !== "paid" && Number.isSafeInteger(invoice?.expiresAt)
+    && (invoice.expiredByService === true || Date.now() >= invoice.expiresAt);
 }
 
 let invoiceExpiryTimer, invoiceExpiryDeadline;
@@ -211,19 +242,32 @@ export async function requestBusinessCheckout({ replaceExpired = false } = {}) {
 }
 
 async function checkPlanPayment(invoice) {
-  if (invoice.checking || planState.invoice !== invoice) return;
+  if (invoice.checking || invoice.status === "paid" || planState.invoice !== invoice) return;
+  const receiptHint = invoice.receiptHint?.trim() || "";
+  if (!receiptHint || receiptHint.length > 2048) {
+    invoice.error = "Paste the private receipt reference from the wallet you paid with.";
+    render(); return;
+  }
   invoice.checking = true; invoice.error = ""; render();
   let current = invoice;
   try {
-    const result = await planServiceClient().command(invoice.scope, { type: "billing.confirm",
-      invoiceId: invoice.id, receiptHint: invoice.receiptHint || "" });
+    const client = invoice.kind === "wallet-pro" ? proServiceClient() : planServiceClient();
+    const result = await client.command(invoice.scope, { type: "billing.confirm",
+      invoiceId: invoice.id, receiptHint });
     if (planState.invoice !== invoice) return;
+    if (result.invoice?.id !== invoice.id) throw new Error("Invoice mismatch");
     current = { ...result.invoice, scope: invoice.scope, walletId: invoice.walletId,
-      receiptHint: result.invoice.status === "paid" ? "" : invoice.receiptHint };
+      receiptHint: result.invoice.status === "paid" ? "" : receiptHint,
+      ...(result.invoice.status === "paid" ? {} : { checkResult: result.pending ? "pending" : "unknown" }) };
     planState.invoice = current;
     if (current.scope !== "campaign" && current.status === "paid") await refreshBusiness(current.scope);
+    if (current.kind === "wallet-pro" && current.status === "paid") await refreshWalletPro(current.walletId);
   } catch (error) {
-    if (planState.invoice === current) current.error = error.message || "Could not check this payment. Try again.";
+    if (planState.invoice === current) {
+      current.checkResult = ["payment_not_verified", "payment_reused", "invalid_receipt"].includes(error?.code)
+        ? "unverified" : "unknown";
+      current.error = error?.message || "Could not check this payment. Try again.";
+    }
   } finally { invoice.checking = false; render(); }
 }
 
@@ -252,6 +296,17 @@ function refreshSubscriptionAction(invoice) {
     invoice.checking ? "Refreshing subscription…" : "Refresh subscription status");
 }
 
+function invoicePresentation(invoice, expired) {
+  if (invoice.status === "paid") return ["confirmed", "Payment confirmed", "This payment was verified for the original invoice."];
+  if (invoice.checking) return ["checking", "Checking payment", "Keep this invoice open while Zigs checks the receipt."];
+  if (invoice.status === "cancelled") return ["cancelled", "Invoice cancelled", "Check the original receipt if you already sent a payment."];
+  if (expired) return ["expired", "Payment window expired", "If you already paid, check the original receipt before sending anything else."];
+  if (invoice.checkResult === "pending") return ["pending", "Awaiting confirmation", "Check the same payment again before sending anything else."];
+  if (invoice.checkResult === "unverified") return ["unverified", "Receipt didn’t verify", "Check the original receipt and invoice details before sending anything else."];
+  if (invoice.checkResult === "unknown" || invoice.status !== "pending") return ["unknown", "Payment status unknown", "Keep this invoice and check the same receipt again before sending anything else."];
+  return ["awaiting", "Awaiting payment", "If you’ve already paid, check the original receipt before sending anything else."];
+}
+
 export function planInvoiceReview(invoice = planState.invoice, { checkout = false } = {}) {
   if (!invoice) return null;
   const paid = invoice.status === "paid", business = invoice.kind === "pro";
@@ -260,16 +315,18 @@ export function planInvoiceReview(invoice = planState.invoice, { checkout = fals
   const amount = exactAmount(invoice.amountLamports, 9, "SOL");
   const payBy = Number.isSafeInteger(invoice.expiresAt) ? new Date(invoice.expiresAt) : null;
   const expired = planInvoiceExpired(invoice);
+  const [paymentState, statusLabel, instruction] = invoicePresentation(invoice, expired);
   if (!paid && !expired && payBy) watchInvoiceExpiry(invoice.expiresAt);
   return el("section", { class: "plan-invoice-review", "aria-label": "Private payment invoice" },
     el("div", { class: "plan-payment-header" },
       el("div", {}, el("p", { class: "plan-payment-amount" }, amount),
-        el("p", { class: "small muted" }, business ? "Monthly per business" : "One time per wallet")),
+        el("p", { class: "small muted" }, business ? "Monthly per business"
+          : invoice.kind === "wallet-pro" ? "One month of Pro for this wallet" : "One time per wallet")),
       el("p", { class: "plan-payment-status" + (paid ? " is-confirmed" : ""), role: "status" },
-        icon(paid ? "check" : "activity"), paid ? "Payment confirmed" : "Awaiting confirmation")),
+        icon(paid ? "check" : "activity"), statusLabel)),
     el("p", { class: "small muted plan-payment-network" }, "Private SOL payment · " + scope),
-    expired ? el("p", { class: "small muted" }, "This payment window has closed. If you already paid, check your receipt below.")
-      : !paid && invoice.receiver ? el("details", { class: "plan-disclosure plan-destination-details", "data-link": "",
+    el("p", { class: "small muted" }, instruction),
+    paymentState === "awaiting" && invoice.receiver ? el("details", { class: "plan-disclosure plan-destination-details", "data-link": "",
         ontoggle: ({ currentTarget }) => {
           if (currentTarget.open) presentEducation(currentTarget.querySelector("[data-education]"));
         } },
@@ -310,6 +367,9 @@ export function walletPlanReview() {
   return el("section", { class: "wallet-plan-review wallet-plan-review-compact", "aria-label": "Wallet plan" },
     el("div", { class: "wallet-plan-review-row" }, el("strong", {}, business ? "Business wallet" : "Individual wallet"),
       el("span", {}, amount)),
+    !business && ui.addPro ? el("div", { class: "wallet-plan-review-row", "data-key": "review-add-pro" },
+      el("strong", {}, "Pro"),
+      el("span", {}, PRO_PRICE_DISPLAY + " / " + PRO_INTERVAL + " · invoice after setup")) : null,
     invoice?.status === "paid" ? el("p", { class: "small plan-payment-status is-confirmed", role: "status" },
       icon("check"), "Payment confirmed") : null,
     business ? businessSetupSelector({ review: true }) : !price.confirmed && !invoice ? freeWalletCounter() : null,

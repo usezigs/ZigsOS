@@ -138,7 +138,7 @@ export function createEnterpriseWorkspace(api) {
       h("p", { class: "ws-help" }, "Non-spendable example card credentials. Full card credentials would require secure issuer verification."),
       rows([["Cardholder", card.holder], ["Card number", "DEMO •••• •••• " + card.end], ["Expiry", "11 / 29"], ["Security code", "DEMO"], ["Card type", card.type], ["Status", row.at(-1)]]),
       h("div", { class: "ws-actions" }, button("Edit spending controls", () => { cardTab = "Spending controls"; render(); }),
-        button("Close details", () => document.querySelector("#workspace-detail")?.remove()))));
+        button("Close details", closeDetail))));
   }
   function walletPass() {
     if (["Ordered", "Dispatched", "Delivered"].includes(selectedCard.at(-1))) { announce("Activate this example physical card before previewing wallet provisioning."); return; }
@@ -347,10 +347,13 @@ export function createEnterpriseWorkspace(api) {
       } }); return true;
   }
   function bankPayouts(page) {
+    const hop = (...label) => h("div", { class: "ent-payout-hop" }, interfaceIcon("forward"),
+      h("span", {}, ...label));
     return h("div", { class: "ent-workspace" }, intro("Bridge bank payouts", "Review the bank destination, conversion, fees, and approval rule together.", "swap"),
       h("div", { class: "ent-payout-landing ws-panel" }, h("div", {}, h("h2", {}, "From treasury to bank account"),
         h("p", { class: "ws-muted" }, "Prepare a bank payout from public USDC settlement funds. Your team reviews the complete payment before release."),
-        h("div", { class: "ent-payout-route" }, h("span", {}, interfaceIcon("usdc"), "USDC treasury"), interfaceIcon("forward"), h("span", {}, "Bridge"), interfaceIcon("forward"), h("span", {}, interfaceIcon("wallet"), "Bank account")),
+        h("div", { class: "ent-payout-route" }, h("span", {}, "USDC treasury"),
+          hop("Bridge"), hop(interfaceIcon("wallet"), "Bank account")),
         h("div", { class: "ws-actions" }, button("Prepare bank payout", prepareBankPayout, true), button("Review beneficiaries", () => { location.hash = "payee-portal"; }))),
       sculptedIcon("bank")),
       h("div", { class: "ent-inline-facts" }, h("span", {}, "2 of 3 approvals"), h("span", {}, "USD · ACH / Wire"), h("span", {}, "EUR · SEPA"), h("span", {}, "Provider-visible settlement")),

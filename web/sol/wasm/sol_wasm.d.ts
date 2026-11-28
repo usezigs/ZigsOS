@@ -218,6 +218,12 @@ export function sol_share_fits(key_package: string): boolean;
 export function sol_sign_share(message: Uint8Array, intent: Uint8Array, pins: Uint8Array, snapshot: Uint8Array, round: string): string;
 
 /**
+ * Detects this verifier's versioned USDC proposal codec. A host must also pin
+ * a compatible on-chain approvals program before offering this capability.
+ */
+export function sol_usdc_withdrawal_version(): number;
+
+/**
  * The label of a wallet (`devnet` or `mainnet`, `plain` or `pool`), which the ceremony hashes and
  * the signing round carries. A pool wallet exists on Devnet only.
  */
@@ -264,6 +270,7 @@ export interface InitOutput {
     readonly sol_roles: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly sol_share_fits: (a: number, b: number) => number;
     readonly sol_sign_share: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
+    readonly sol_usdc_withdrawal_version: () => number;
     readonly sol_wallet_label: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly sol_wallet_program_label: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly __wbindgen_export: (a: number) => void;

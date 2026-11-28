@@ -46,9 +46,6 @@
 .live-wallet-slab strong{font-size:14px;font-weight:500}
 .live-wallet-slab p{margin:4px 0 0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .recovery-files-workspace>.business-content>.business-record{padding:20px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
-@media(min-width:761px){
-  .zigs-openglass .side #side-nav .live-nav-group>.side-section-items{max-height:calc(100dvh - 480px);min-height:120px;overflow:auto;scrollbar-width:thin}
-}
 @media(max-width:900px){.live-business-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:760px){
   .ws-live-notice{display:grid;gap:5px;font-size:12px}
@@ -254,4 +251,18 @@
     border-color:Highlight;
   }
   .ws-live-notice,.business-ledger-glyph { border-color:CanvasText; }
+}
+
+.business-workspace .business-payout-document { background:none; border:0; padding-inline:0; box-shadow:none; }
+.business-payout-document>.business-payout-detail { margin-block-start:0; }
+.business-payout-detail .business-queue-handoff { display:grid; gap:8px; padding-block-end:16px;
+  border-block-end:1px solid var(--line); }
+.business-queue-handoff h3 { margin:0; font-size:1rem; line-height:1.5; font-weight:650; }
+.business-queue-handoff p,.business-queue-next p { margin:0; max-inline-size:65ch; }
+.business-queue-next { display:grid; gap:8px; justify-items:start; }
+.business-queue-next .btn,.business-payout-detail .business-record .btn { min-height:48px; white-space:normal; }
+.business-queue-next .btn { margin-block-start:4px; }
+.business-payout-detail .hex { overflow-wrap:anywhere; }
+.business-queue-handoff h3:focus-visible,.business-workspace>[data-key^="business-queue-"]:focus-visible {
+  outline:2px solid var(--focus); outline-offset:4px;
 }

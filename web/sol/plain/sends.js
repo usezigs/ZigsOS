@@ -29,6 +29,9 @@ const PAID = "A send of this wallet already pays this deposit address. Get a new
 const GONE = "This proposal is not in the list any more.";
 const LOG_MAX = 300;
 export const NOTHING_PROPOSED = "Nothing was proposed.";
+export const PROPOSAL_UNCERTAIN =
+  "The wallet could not confirm whether the proposal reached the group. "
+  + "Check Approvals and Activity before proposing again.";
 /** The keys that give the focus back (data-key): the heading of a review, the list of sends. */
 export const LOOK_TITLE = "sol-look-title";
 export const PROPOSALS_KEY = "sol-proposals";
@@ -147,6 +150,12 @@ function stateOf(c, ss, seats) {
   return unsure(c, ss) ? "unconfirmed" : ss.status;
 }
 
+function checkedApprovalCount(c, ss) {
+  return ss.status === "collecting" && sessionsRead(c) && !c.sessionsFailed
+    && Object.hasOwn(c.raw.solcommits ?? {}, ss.id)
+    ? Object.keys(c.commits[ss.id] ?? {}).length : null;
+}
+
 /**
  * The rows of the sends, newest first: { id, t, title, by, state, word, tone, seats, ended, error,
  * txId }. `state` is a key of CHIPS. `txId` (base58 of the fee signature) is there once the
@@ -159,10 +168,9 @@ export function rowsOf(c) {
     const [word, tone] = CHIPS[state];
     const txId = ["signed", "sent"].includes(ss.status) ? base58(ss.feeSig) : null;
     const error = ss.status === "failed" ? String(ss.error ?? "").slice(0, LOG_MAX) : "";
-    const approvalCount = ss.status === "collecting" && sessionsRead(c) && !c.sessionsFailed
-      && Object.hasOwn(c.raw.solcommits ?? {}, ss.id)
-      ? Object.keys(c.commits[ss.id] ?? {}).length : null;
-    return { id: ss.id, t: ss.createdAt, title: titleOf(ss), by: ss.by, state, word, tone, seats, error, txId, approvalCount,
+    const approvalCount = checkedApprovalCount(c, ss);
+    return { id: ss.id, t: ss.createdAt, title: titleOf(ss), by: ss.by, state, word, tone, seats,
+      error, txId, approvalCount,
       ended: ENDED.has(ss.status) };
   });
 }

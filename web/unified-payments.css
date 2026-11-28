@@ -14,6 +14,10 @@
 .receive-asset-heading>div { display:grid; gap:2px; }
 .receive-asset-heading h3 { margin:0; font-size:15px; font-weight:500; line-height:24px; }
 .receive-asset-heading p { margin:0; }
+.receive-compatibility,.receive-missing,.receive-privacy p { margin:0; line-height:1.6; }
+.receive-privacy { max-width:70ch; margin-block-start:-8px; }
+.receive-privacy>summary { min-height:44px; align-content:center; cursor:pointer; font-size:13px; color:var(--muted); }
+.receive-privacy p { padding-block-end:8px; }
 .receive-full-address { display:block; min-width:0; max-width:100%; padding:14px 16px;
   background:var(--sunk); border-radius:8px; font:400 12px/1.8 var(--mono);
   overflow-wrap:anywhere; word-break:break-all; white-space:normal; user-select:text; }
@@ -24,23 +28,27 @@
 .receive-manual-copy textarea.input { display:block; width:100%; height:auto;
   field-sizing:content; resize:none; overflow-wrap:anywhere; font:400 16px/1.45 var(--mono); }
 .receive-asset-actions { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
-.receive-asset-actions .btn { min-height:44px; }
+.receive-asset-actions .btn { min-height:var(--control-height,48px); }
 .receive-asset-code:not([hidden]) { display:grid; place-items:center; padding-block:8px; }
 .receive-asset-code .qr { margin:0; }
 .receive-asset-code .qr svg { width:var(--qr-size,208px); height:var(--qr-size,208px);
   max-width:none; image-rendering:pixelated; }
-.receive-compatible,.receive-missing { margin:0; line-height:1.6; }
 .receive-unified .openglass-backdrop-slot { display:none; }
 
 #panel-send { max-width:820px; margin-inline:auto; width:100%; }
 .send-page-heading { display:grid; gap:8px; margin-block:8px 0; }
 .send-page-heading h2 { margin:0; font-size:30px; font-weight:500; letter-spacing:-.025em; }
-.send-page-heading p { margin:0; font-size:14px; line-height:1.6; }
+.send-page-heading>p { margin:0; font-size:14px; line-height:1.6; }
+@media (max-width:600px) and (max-height:720px) {
+  #app:has(#panel-send [data-context-lesson="send-zec-practice"][open])>.wallet-context-header {
+    position:static;
+  }
+}
 .send-workspace { display:grid; gap:32px; min-width:0; }
-.send-choices { display:grid; grid-template-columns:1fr 1fr; align-items:start; gap:24px 32px; }
-.send-choice-field { display:grid; gap:12px; padding:0; margin:0; border:0; min-width:0; }
-.send-choice-field legend { float:left; margin-bottom:12px; font-size:14px; font-weight:500; }
-.send-choice-buttons { display:flex; gap:8px; clear:both; }
+.send-choices { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:start; gap:20px 32px; }
+.send-choice-field { display:grid; gap:8px; padding:0; margin:0; border:0; min-width:0; }
+.send-choice-field legend { padding:0; margin-bottom:8px; font:var(--font-control); }
+.send-choice-buttons { display:flex; gap:8px; }
 .send-choice-buttons .send-choice { flex:1; min-width:0; min-height:48px; background:var(--sunk); border:1px solid var(--control-line,var(--muted)); }
 #panel-send .send-choice-buttons .send-choice.selected {
   --accent:var(--text); --on-accent:var(--bg);
@@ -54,7 +62,7 @@
 .send-inline .field { gap:8px; margin:0; }
 .send-inline .pay-row { gap:16px; padding:0; }
 .send-inline .pay-row .pay-recipient-field { grid-column:1/-1; }
-.send-inline .pay-row .pay-amount-field { max-width:none; grid-column:1; }
+.send-inline .pay-row .pay-amount-field { grid-column:1; }
 .send-inline .memo-options { grid-column:1/-1; }
 .send-inline .pay-row+.pay-row { margin-top:24px; padding-top:24px; }
 .send-inline .pay-row .recipient-picker:empty { display:none; }
@@ -79,13 +87,33 @@
 .send-review-facts code { margin-top:-8px; }
 .sol-send-review h3 { margin:0; font-size:22px; font-weight:500; letter-spacing:-.02em; }
 .sol-send-review p { margin:0; line-height:1.6; }
+.sol-proposal-costs {
+  display:grid;
+  gap:var(--space-2);
+  min-width:0;
+  padding:var(--space-3);
+  border:1px solid var(--line);
+  border-radius:var(--r-inset);
+  background:var(--panel);
+  font:var(--font-control);
+}
+.sol-proposal-costs>div {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) fit-content(60%);
+  align-items:baseline;
+  gap:var(--space-2);
+  overflow-wrap:anywhere;
+}
+.sol-proposal-costs strong { text-align:end; font-variant-numeric:tabular-nums; }
+.sol-proposal-costs p { margin:0; font:var(--font-notice); }
+.business-private-proposal { display:grid; gap:var(--space-2); min-width:0; }
 @media(max-width:760px) {
   #panel-send { margin:0; }
   #panel-send .send-workspace { gap:24px; }
   #panel-send .send-inline { gap:20px; }
   #panel-send .send-inline .pay-row+.pay-row { margin-top:16px; padding-top:16px; }
   .send-page-heading { margin-block:8px 0; }
-  .send-choices { gap:24px; }
+  .send-choices { gap:16px; }
   .send-inline .summary>div { flex-wrap:wrap; gap:4px 12px; }
   .send-review-facts { grid-template-columns:1fr; gap:8px; }
   .send-review-facts dd { margin-bottom:12px; }
@@ -129,9 +157,9 @@
   #panel-overview .asset-title h3 { font-size:14px; line-height:20px; }
   #panel-overview .asset-title>div>.asset-network { display:none; }
   #panel-overview .asset-position { gap:4px; padding:0; }
-  #panel-overview .asset-helius-credit .swap-powered { font-size:11px; line-height:16px; }
+  #panel-overview .asset-helius-credit .swap-powered { font-size:12px; line-height:16px; }
   #panel-overview .asset-balance-block { gap:2px; }
-  #panel-overview .asset-balance-block>.label { font-size:11px; line-height:16px; }
+  #panel-overview .asset-balance-block>.label { font-size:12px; line-height:16px; }
   #panel-overview .asset-balance-block>.money.xl { font-size:24px; line-height:28px; }
   #panel-overview .asset-balance.unknown { font-size:16px; line-height:24px; }
   #panel-overview .asset-row-status { font-size:12px; line-height:16px; }
@@ -139,10 +167,17 @@
   #panel-overview .transaction-empty { padding:20px; min-height:0; }
   #panel-overview .overview-approvals .transaction-empty { min-height:140px; }
 }
-@media(min-width:900px) and (max-height:760px) {
-  .main:has(#panel-overview .overview-portfolio) { padding-block:6px; }
-  #panel-overview:has(.overview-portfolio) .premium-overview-grid { row-gap:8px; }
-  #panel-overview:has(.overview-portfolio) .asset-rows>.asset-row { padding-block:6px; }
+@media(min-width:900px) and (max-height:768px) {
+  .main:has(#panel-overview) { padding-block:6px; }
+  #panel-overview .premium-overview-grid { row-gap:8px; }
+  #panel-overview .asset-rows>.asset-row { padding-block:6px; }
+}
+@media(min-width:900px) and (max-height:720px) {
+  #panel-overview .overview-vault-engraving {
+    min-height:96px;
+    background-size:contain;
+    background-position:center;
+  }
 }
 .sol-payment-tools [data-key^="solana-proposal-"] { scroll-margin-block:5rem 1rem; }
 @media (forced-colors: none) {
@@ -167,6 +202,7 @@
 .receive-unified.first-receive .receive-asset { gap:12px; }
 .first-receive .receive-asset-heading h3 { font-size:17px; font-weight:650; }
 .first-receive .first-receive-guidance { margin:0; max-width:62ch; line-height:1.6; }
+.first-receive-network-warning { margin:0; font-weight:650; }
 .first-receive .receive-asset-actions { justify-content:flex-start; gap:8px; }
 .first-receive .receive-asset-actions:empty { display:none; }
 .first-receive .receive-address { border-bottom:1px solid var(--line); }
@@ -229,6 +265,8 @@
   [data-sol="send-form"] .btn[aria-pressed]::before { forced-color-adjust:none; background:Canvas; border-color:CanvasText; }
   #panel-send .send-choice-buttons .send-choice.selected::before,
   [data-sol="send-form"] .btn[aria-pressed="true"]::before { background:Highlight; border-color:Highlight; box-shadow:inset 0 0 0 4px Canvas; }
+  #panel-send .send-choice-buttons .send-choice.send-choice.selected:not(:disabled):hover,
+  [data-sol="send-form"] .btn.btn[aria-pressed="true"]:not(:disabled):hover { color:ButtonText; }
 }
 #panel-send .send-choice-buttons .send-choice:disabled,
 [data-sol="send-form"] .btn[aria-pressed]:disabled { opacity:.6; cursor:not-allowed; }

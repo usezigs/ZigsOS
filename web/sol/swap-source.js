@@ -5,7 +5,7 @@ import { payerSeat, signingBlock } from "./gate.js";
 import { provesLocally } from "./localprove.js";
 import { propose } from "./propose.js";
 import { heldLamports, spentLamports } from "./sessions.js";
-import { poolSwapMark, poolSwapOf } from "./swap.js";
+import { poolSwapMark, poolSwapOf, poolUsdcSwapMark } from "./swap.js";
 import { nearExecutionMode } from "../near-swap-policy.js";
 
 export function privateSwapInfo(c, network = "mainnet") {
@@ -52,16 +52,21 @@ export async function proposePoolSwap(c, swap) {
   if (!nearExecutionMode(swap.confidentiality)) {
     throw new Error("Choose a supported routing mode. Review a new swap before paying.");
   }
+  if (swap.to !== undefined && !["usdc", "zec"].includes(swap.to)) {
+    throw new Error("Choose a supported payout asset. Review a new swap before paying.");
+  }
   const info = privateSwapInfo(c), why = privateSwapReady(c, swap.amountIn);
   if (why) throw new Error(why);
   if (swap.refundTo !== info.refundTo) {
     throw new Error("The refund device changed. Review a new swap before paying.");
   }
+  const mark = swap.to === "usdc" ? poolUsdcSwapMark(swap)
+    : poolSwapMark(swap.depositAddress, swap.deadline, swap.confidentiality);
   return c.host.exclusive("pool-swap:" + c.gid + ":" + swap.depositAddress, () => propose(c,
      "withdraw", {
     recipient: swap.depositAddress,
     amount: decimalSol(swap.amountIn),
-    swap: poolSwapMark(swap.depositAddress, swap.deadline, swap.confidentiality),
+    swap: mark,
   }));
 }
 

@@ -1,7 +1,7 @@
 // Financial and privacy invariants, not snapshots of implementation details.
 import assert from "node:assert/strict";
-import { appendObservation, portfolioPoints, samplePortfolio, valuePortfolio, valueChange,
-  validObservations, HISTORY_GAP_MS } from "../portfolio-model.js";
+import { appendObservation, portfolioPoints, samplePortfolio, solanaPortfolioHoldings,
+  valuePortfolio, valueChange, validObservations, HISTORY_GAP_MS } from "../portfolio-model.js";
 import { portfolioGeometry, portfolioY } from "../portfolio-geometry.js";
 import { portfolioDate, portfolioHeaderContent } from "../portfolio-chart-content.js";
 import { createPortfolioStore } from "../portfolio-store.js";
@@ -11,6 +11,24 @@ import { createPortfolioPriceRoute } from "../../cf/src/portfolio.js";
 const now = 1_795_000_000_000;
 const holding = (asset, amount, at = now) => ({ asset, amount, at });
 const price = (usd, at = now) => ({ usd, at });
+const unavailableSolana = { mode: "plain", plainVisible: false, plainAbsent: false,
+  publicRead: null, privateOn: false, privateAbsent: false, privateHolding: () => {
+    throw new Error("private balance must not be read");
+  } };
+assert.deepEqual(solanaPortfolioHoldings(unavailableSolana).map(({ amount }) => amount),
+  [null, null]);
+const publicSolana = { ...unavailableSolana, plainVisible: true, publicRead: { at: now, rows: {
+  sol: { state: "ready", amount: "2.5" }, usdc: { state: "off" } } } };
+assert.deepEqual(solanaPortfolioHoldings(publicSolana).map(({ amount }) => amount), [2.5, 0]);
+assert.deepEqual(solanaPortfolioHoldings({ ...publicSolana, publicRead: { at: now, rows: {
+  sol: { state: "stale", amount: "2.5" }, usdc: { state: "reading" } } } })
+  .map(({ amount }) => amount), [null, null]);
+assert.deepEqual(solanaPortfolioHoldings({ ...publicSolana, plainAbsent: true }), []);
+const privateSolana = { ...unavailableSolana, mode: "private", privateOn: true,
+  privateHolding: (asset) => holding(asset, asset === "sol" ? 3 : null) };
+assert.deepEqual(solanaPortfolioHoldings(privateSolana).map(({ amount }) => amount), [3, null]);
+assert.deepEqual(
+  solanaPortfolioHoldings({ ...privateSolana, privateOn: false, privateAbsent: true }), []);
 const sample = (at, amount = 2, usd = 100, asset = "zec") => valuePortfolio(
   [holding(asset, amount, at)], { [asset]: price(usd, at) }, at).observation;
 
@@ -64,12 +82,16 @@ const selected = portfolioHeaderContent({ current }, geometry, 0);
 assert.equal(selected.value, first.value);
 assert.equal(selected.title, "Recorded portfolio value");
 assert.equal(selected.date, portfolioDate.format(first.at));
-const partialWithoutHistory = portfolioHeaderContent({ current: partial }, portfolioGeometry([], 600, 192), -1);
+const partialWithoutHistory = portfolioHeaderContent({ current: partial }, portfolioGeometry([],
+  600, 192), -1);
 assert.equal(partialWithoutHistory.title, "Portfolio value unavailable");
-assert.equal(partialWithoutHistory.value, null, "a partial subtotal never appears as the current total");
-assert.equal(portfolioHeaderContent({ current: partial }, geometry, -1).title, "Last recorded portfolio value");
+assert.equal(partialWithoutHistory.value, null,
+  "a partial subtotal never appears as the current total");
+assert.equal(portfolioHeaderContent({ current: partial }, geometry, -1).title,
+  "Last recorded portfolio value");
 assert.equal(portfolioHeaderContent({ current }, geometry, -1).title, "Total portfolio value");
-assert.equal(portfolioHeaderContent({ current: unknown }, portfolioGeometry([], 600, 192), -1).value, null);
+assert.equal(portfolioHeaderContent({ current: unknown }, portfolioGeometry([], 600, 192),
+  -1).value, null);
 assert.equal(geometry.curves.length, 1);
 assert.equal(portfolioY(geometry, (geometry.vertices[0].x + geometry.vertices[1].x) / 2), null);
 for (const vertex of geometry.vertices) assert.equal(portfolioY(geometry, vertex.x), vertex.y);

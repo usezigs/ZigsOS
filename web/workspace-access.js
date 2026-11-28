@@ -50,7 +50,7 @@ export function createWorkspaceAccess({ node: h, button, render }) {
   function open(label, run, source) {
     if (lockedBusiness()) { openUpgrade(source); return; }
     previousFocus = source || document.activeElement;
-    pending = run || null; copy.textContent = "These features are not available yet. Contact sales to discuss access, or explore the example workflow.";
+    pending = run || null; copy.textContent = "These features are set up with our sales team. Contact sales for access, or explore the example workflow.";
     sales.href = "mailto:contact@zigs.app?subject=" + encodeURIComponent("Zigs Enterprise access — " + label);
     if (!popover.isConnected) document.body.append(popover);
     popover.showPopover();
@@ -85,7 +85,7 @@ export function createWorkspaceAccess({ node: h, button, render }) {
     page(tier) { enterprise = tier === "enterprise"; business = tier === "business"; if (!enterprise) { exploring = false; if (popover.matches(":popover-open")) popover.hidePopover(); }
       document.querySelector("#workspace")?.toggleAttribute("data-enterprise-unavailable", enterprise);
       document.querySelector("#workspace")?.toggleAttribute("data-business-locked", lockedBusiness()); },
-    control() { return button("Unavailable · Contact sales", event => open("Enterprise features", null, event.currentTarget), false, { class: "ws-btn ws-access-status", "aria-haspopup": "dialog" }); },
+    control() { return button("Contact sales", event => open("Enterprise features", null, event.currentTarget), false, { class: "ws-btn ws-access-status", "aria-haspopup": "dialog" }); },
     captureSubmit(event) {
       if (!lockedBusiness() && (!enterprise || exploring)) return;
       event.preventDefault(); event.stopImmediatePropagation();

@@ -31,8 +31,9 @@ import { beforeFee, heldLamports, heldNotes, isPayment, spentLamports } from "./
 import { labelOf } from "./wallet.js";
 import { HISTORY_PAGE_SIZE, proposalPage } from "./proposal-history.js";
 import { poolSwapOf } from "./swap.js";
-import { paymentImpactView } from "../payment-impact.js";
+import { exactAmount, paymentImpactView } from "../payment-impact.js";
 import { milestoneMark } from "../approval-visualization.js";
+import { SWAP_ASSETS, swapDecimal } from "../swap-model.js";
 
 export const SHOWN = HISTORY_PAGE_SIZE;
 const clusterOf = (c) => c.wallet?.cluster ?? CLUSTER;
@@ -49,10 +50,16 @@ const TITLES = {
   transfer: "Move legacy funds to the program address",
   approve: "Private SOL payment",
   withdraw: "Public SOL withdrawal",
+  withdrawUsdc: "Shielded USDC withdrawal",
 };
+const USDC = SWAP_ASSETS.find((asset) => asset.key === "usdc");
 /** The title of a proposal, from its intent bytes. */
-export const titleOf = (ss) => poolSwapOf(ss) ? "Private SOL to shielded ZEC · public withdrawal"
-  : TITLES[decodeIntent(ss.intent)?.kind] ?? "Unknown proposal";
+export function titleOf(ss) {
+  const swap = poolSwapOf(ss);
+  if (swap) return swap.to === "usdc" ? "Private SOL to USDC · public withdrawal"
+    : "Private SOL to shielded ZEC · public withdrawal";
+  return TITLES[decodeIntent(ss.intent)?.kind] ?? "Unknown proposal";
+}
 const WHAT = {
   createNonce:
     "Creates the account that the legacy funds transfer needs. The proposing device pays its " +
@@ -66,6 +73,9 @@ const WHAT = {
   withdraw:
     "Pays SOL from the shielded balance of the group to a public Solana address. The chain " +
     "shows the recipient and the amount. The change stays with the group.",
+  withdrawUsdc: "Withdraws USDC from the group’s shielded balance to the card " +
+    "wallet’s public " +
+    "Solana account.",
 };
 const LIFETIME = {
   createNonce: "About 1 to 2 minutes (a recent blockhash). Approve and sign now.",
@@ -491,6 +501,15 @@ function recipientRows(said) {
   ];
 }
 
+function usdcRecipientRows(said, intent) {
+  return [
+    ["Card wallet", base58(intent.recipient)],
+    ["Receiving token account (public)", base58(said.recipient)],
+    ["Amount (public)", exactAmount(said.withdrawnToken.amount, 6, "USDC")],
+    ["Change", exactAmount(sum(said.change), 6, "USDC") + " stays shielded with the group."],
+  ];
+}
+
 // The Payee is the first part of the shielded address only: a typo in the rest still matches.
 const COMPARE =
   "Compare the Payee with the program address in the Solana section of the payee group. " +
@@ -542,11 +561,12 @@ function paymentRows(c, review) {
   const { said, intent } = review;
   const pda = agreement(c).done.pda;
   const withdraw = intent.kind === "withdraw";
-  const lead = withdraw ? PUBLIC_WITHDRAWAL : PAYEE_PUBLIC;
+  const token = intent.kind === "withdrawUsdc";
+  const lead = withdraw || token ? PUBLIC_WITHDRAWAL : PAYEE_PUBLIC;
   return [
     ["What it does", WHAT[intent.kind]],
     ["Program address of the group", pda ? base58(pda) : "?"],
-    ...(withdraw ? recipientRows(said) : payeeRows(said)),
+    ...(token ? usdcRecipientRows(said, intent) : withdraw ? recipientRows(said) : payeeRows(said)),
     ["Network fees", feesText(said)],
     ["Proposal rent", solText(rentOf(c)) + ", back to device " + review.by + " at the execute, " +
       "or after the expiry with the card \"Rent of old proposals\"."],
@@ -621,18 +641,32 @@ function reviewBlock(c, ss, review) {
   }
   const rows = rowsOf(c, review);
   const swap = poolSwapOf(ss);
-  if (swap) rows.unshift(
-    ["Swap route", "Private SOL balance → public SOL deposit → NEAR Intents → this " +
-      "wallet's shielded Zcash address."],
-    ["Provider verification", "Each device verifies the destination, refund and amount with NEAR " +
-      "Intents when approving. Shielded payout remains untested."],
-    ["Refund control", "Any refund goes to the proposing device's public fee address. That " +
-      "device alone controls it until it adds the SOL back to the private " +
-      "wallet."],
-    ["Approval deadline", new Date(swap.cutoff).toLocaleString()
-      + ". The on-chain withdrawal expires by this time."]);
+  if (swap) rows.unshift(...swapReviewRows(swap));
   if (PAYMENT_KINDS.has(review.intent.kind)) return paymentReview(c, ss, review, rows, !!swap);
   return reviewList(c, rows, { "data-sol": "review-" + ss.id });
+}
+
+function swapReviewRows(swap) {
+  const usdc = swap.to === "usdc";
+  return [
+    ["Swap route", usdc ?
+      "Private SOL balance → public SOL deposit → NEAR Intents → public USDC on Solana."
+      : "Private SOL balance → public SOL deposit → NEAR Intents → this wallet's shielded " +
+        "Zcash address."],
+    ...(usdc ? [
+      ["USDC recipient", swap.recipient],
+      ["Quoted USDC payout", swapDecimal(swap.amountOut, USDC) + " USDC"],
+      ["Minimum USDC payout", swapDecimal(swap.minAmountOut, USDC) + " USDC"],
+      ["Public records",
+        "The SOL withdrawal and USDC payout are public. NEAR Intents can link both sides."],
+    ] : []),
+    ["Provider verification", "Each device verifies the destination, refund and amount with NEAR "
+      + "Intents when approving." + (usdc ? "" : " Shielded payout remains untested.")],
+    ["Refund control", "Any refund goes to the proposing device's public fee address. That "
+      + "device alone controls it until it adds the SOL back to the private wallet."],
+    ["Approval deadline", new Date(swap.cutoff).toLocaleString()
+      + ". The on-chain withdrawal expires by this time."],
+  ];
 }
 
 // Keep every checked value; separate account plumbing from the payment decision.
@@ -644,15 +678,28 @@ function reviewList(c, rows, attrs = {}) {
   ]));
 }
 
+function reviewedAmount(review) {
+  if (review.intent.kind === "withdrawUsdc") return review.said.withdrawnToken.amount;
+  return review.intent.kind === "withdraw" ? review.said.withdrawn : sum(review.said.paid);
+}
+
+function observedBalanceAt(sync) {
+  return sync.busy || sync.text?.startsWith("failed") ? null : sync.at;
+}
+
 function paymentReview(c, ss, review, rows, swapDeposit) {
   const { el } = c.host;
+  const token = review.intent.kind === "withdrawUsdc";
+  const amount = reviewedAmount(review);
   const technical = ([label]) => label === "Program address of the group"
     || label === "Proposal account" || label.startsWith("Create paid by device ");
   return [reviewHero(c, ss, review), paymentImpactView(el, {
-    amount: review.intent.kind === "withdraw" ? review.said.withdrawn : sum(review.said.paid),
+    amount,
     fee: BASE_FEE + EXECUTE_FEE + review.said.treeFee, rent: rentOf(c),
-    feeFromWallet: false, decimals: 9, symbol: "SOL", balance: c.sync.lamports, swapDeposit,
-    observedAt: c.sync.busy || c.sync.text?.startsWith("failed") ? null : c.sync.at }),
+    feeFromWallet: false, feeDecimals: 9, feeSymbol: "SOL", decimals: token ? 6 : 9,
+    symbol: token ? "USDC" : "SOL", balance: token ? c.sync.usdcUnits : c.sync.lamports,
+      swapDeposit,
+    observedAt: observedBalanceAt(c.sync) }),
     el("div", { class: "review-details", "data-sol": "review-" + ss.id },
       reviewList(c, rows.filter((row) => !technical(row))),
       el("details", { class: "review-technical" },
@@ -667,22 +714,29 @@ const FUNDS = {
 };
 
 // The amount of a payment as the checker of this device answered it, above its rows.
+function paymentPrivacy(c, withdraw) {
+  return privacyNotice(c.host.el, withdraw ? "public" : "partial",
+    withdraw ? "Public · " + solanaOf(c) : "Amount hidden · payee public",
+    withdraw ? WITHDRAW_PUBLIC : SEND_PUBLIC);
+}
+
 function reviewHero(c, ss, review) {
   const { el } = c.host,
-    { said } = review,
-    withdraw = review.intent.kind === "withdraw";
-  const amount = withdraw ? said.withdrawn : sum(said.paid);
-  const shown = solText(amount);
+    token = review.intent.kind === "withdrawUsdc",
+    withdraw = token || review.intent.kind === "withdraw";
+  const amount = reviewedAmount(review);
+  const symbol = token ? "USDC" : "SOL";
+  const shown = token ? exactAmount(amount, 6, symbol) : solText(amount);
   return el(
     "div",
     { class: "sol-hero review-amount", "data-sol": "amount-" + ss.id },
     el("span", { class: "label" }, withdraw ? "Public withdrawal" : "Private payment"),
     el("strong", { class: "sol-amount money", role: "img", "aria-label": shown },
-      shown.slice(0, -4), el("span", { class: "cur", "aria-hidden": "true" }, "SOL")),
-    privacyNotice(el, withdraw ? "public" : "partial",
-      withdraw ? "Public · " + solanaOf(c) : "Amount hidden · payee public",
-      withdraw ? WITHDRAW_PUBLIC : SEND_PUBLIC),
-    el("span", { class: "small muted", "data-sol": "funds" }, FUNDS[clusterOf(c)]),
+      shown.slice(0, -(symbol.length + 1)), el("span", { class: "cur", "aria-hidden": "true" },
+        symbol)),
+    paymentPrivacy(c, withdraw),
+    el("span", { class: "small muted", "data-sol": "funds" }, token ?
+      "Network fees are paid in SOL." : FUNDS[clusterOf(c)]),
   );
 }
 
@@ -738,9 +792,11 @@ function uncertainExecutionText(sent) {
     return "A submission is already recorded for this approval. Check the original proposal.";
   }
   if (sent) {
-    return "The wallet is checking the original submission. It can retry only after finalized failure.";
+    return "The wallet is checking the original submission. It can retry only after finalized " +
+      "failure.";
   }
-  return "This wallet could not verify whether the payment executed. Check before sending it again.";
+  return "This wallet could not verify whether the payment executed. Check before sending it " +
+    "again.";
 }
 
 /** Why no seat of this browser executes the payment (execute.js unfunded), or null. */
@@ -754,6 +810,14 @@ function execWaitLine(c, ss) {
  * The last error of the execute in this tab, and a button once its tries ran out. With no error,
  * the line that says why no seat of this browser executes, if any.
  */
+function executionErrorLine(c, ss, act, actions, error) {
+  const { el } = c.host;
+  const out = (c.tries?.[ss.id] ?? 0) >= EXECUTE_TRIES;
+  const again = () => actions.execute(ss);
+  const retry = out ? button(c, act, "execute-" + ss.id, "Retry execution", again) : null;
+  return el("div", { class: "row-actions" }, el("span", { class: "small bad" }, error), retry);
+}
+
 function executeLine(c, ss, act, actions) {
   const { el } = c.host;
   const error = c.execErrors?.[ss.id];
@@ -763,10 +827,7 @@ function executeLine(c, ss, act, actions) {
       uncertainExecutionText(c.sending?.[ss.id]));
   }
   if (!error) return execWaitLine(c, ss);
-  const out = (c.tries?.[ss.id] ?? 0) >= EXECUTE_TRIES;
-  const again = () => actions.execute(ss);
-  const retry = out ? button(c, act, "execute-" + ss.id, "Retry execution", again) : null;
-  return el("div", { class: "row-actions" }, el("span", { class: "small bad" }, error), retry);
+  return executionErrorLine(c, ss, act, actions, error);
 }
 
 function resultLine(c, ss) {
@@ -875,11 +936,16 @@ function approvalNodes(c, ss) {
   }));
 }
 
-function solStep(c, cls, title, body = null, attrs = {}, milestone = null) {
+function stepMark(cls, milestone) {
+  return cls === "done" ? (milestone && milestoneMark(milestone)) || "✓"
+    : cls === "bad" ? "!" : "•";
+}
+
+function solStep(c, cls, title, body = null, { attrs = {}, milestone = null } = {}) {
   const { el } = c.host;
   return el("div", { class: "step " + cls, ...attrs },
     el("span", { class: "tick", "aria-hidden": "true", "data-motion-mark": "" },
-      cls === "done" ? (milestone && milestoneMark(milestone)) || "✓" : cls === "bad" ? "!" : "•"),
+      stepMark(cls, milestone)),
     el("div", { class: "step-text" }, el("strong", {}, title),
       typeof body === "string" ? el("span", { class: "small" }, body) : body));
 }
@@ -895,7 +961,27 @@ function confirmationStep(c, ss, state, uncertain) {
   const body = !uncertain && state === "now"
     ? "Signing is complete. Waiting for execution and confirmation." : null;
   const landed = ss.status === "sent" && ["confirmed", "finalized"].includes(ss.outcome);
-  return solStep(c, state, title, body, stepMotion(c, ss, "landed", landed), "confirmed");
+  return solStep(c, state, title, body,
+    { attrs: stepMotion(c, ss, "landed", landed), milestone: "confirmed" });
+}
+
+function approvalPresentation(c, ss, count, threshold) {
+  const { el } = c.host;
+  const records = approvalRecords(c, ss), known = records === "available";
+  const title = ss.package || known ? `Approvals · ${count} of ${threshold} received`
+    : `Approvals · ${threshold} required`;
+  const body = known ? approvalNodes(c, ss) : el("p", { class: "small muted" },
+    ss.package ? "Signing package received. " : null,
+    records === "checking" ? "Checking device approval records…"
+      : "Device approval records unavailable.");
+  return { title, body };
+}
+
+function approvalInstruction(c, approvals) {
+  if (approvals !== "now") return null;
+  return c.host.el("p", { class: "small muted" },
+    c.host.state.g.t === 1 ? "Review the request in Approvals on any one signing device."
+    : "On another signing device, open this wallet and choose Approvals to review the request.");
 }
 
 function stepsOf(c, ss) {
@@ -906,22 +992,16 @@ function stepsOf(c, ss) {
   const uncertain = outcomeUncertain(c, ss);
   const out = !uncertain && ss.status === "signed" && (c.tries?.[ss.id] ?? 0) >= EXECUTE_TRIES;
   const [approvals, signed, last] = stepStates(ss, count, t, out);
-  const records = approvalRecords(c, ss), known = records === "available";
-  const approvalTitle = ss.package || known ? `Approvals · ${count} of ${t} received` : `Approvals · ${t} required`;
-  const approvalBody = known ? approvalNodes(c, ss) : el("p", { class: "small muted" },
-    ss.package ? "Signing package received. " : null,
-    records === "checking" ? "Checking device approval records…" : "Device approval records unavailable.");
+  const approval = approvalPresentation(c, ss, count, t);
   return el(
     "div",
     { class: "steps sol-steps", "data-sol": "steps-" + ss.id },
     solStep(c, "done", "Proposed", "By device " + ss.by + "."),
-    solStep(c, approvals, approvalTitle, [approvalBody,
-      approvals === "now" ? el("p", { class: "small muted" },
-        c.host.state.g.t === 1 ? "Review the request in Approvals on any one signing device."
-        : "On another signing device, open this wallet and choose Approvals to review the request.") : null],
-      stepMotion(c, ss, "threshold", count >= t), "approval"),
-    solStep(c, signed, "Signed", signed === "now" ? "Keep the signing devices open while they finish signing." : null,
-      stepMotion(c, ss, "signature", !!ss.signature), "signature"),
+    solStep(c, approvals, approval.title, [approval.body, approvalInstruction(c, approvals)],
+      { attrs: stepMotion(c, ss, "threshold", count >= t), milestone: "approval" }),
+    solStep(c, signed, "Signed", signed === "now" ?
+      "Keep the signing devices open while they finish signing." : null,
+      { attrs: stepMotion(c, ss, "signature", !!ss.signature), milestone: "signature" }),
     confirmationStep(c, ss, last, uncertain),
   );
 }
@@ -954,7 +1034,8 @@ function reviewLayout(c, ss, review) {
 
 function sessionBadge(c, ss) {
   const { el } = c.host;
-  if (outcomeUncertain(c, ss)) return el("span", { class: "badge receipt-stage warn" }, OUTCOME_UNVERIFIED);
+  if (outcomeUncertain(c, ss)) return el("span", { class: "badge receipt-stage warn" },
+    OUTCOME_UNVERIFIED);
   const states = isPayment(ss) ? PAYMENT_STATES : STATES;
   // Reuse the result line's existing outcome; "sent" can also mean failed on chain.
   const failedOnChain = ss.status === "sent" && ss.outcome === "failed";
@@ -970,7 +1051,8 @@ function sessionCard(c, ss, act, actions) {
   return el(
     "div",
     { ...attrs, "data-state": ss.status },
-    el("strong", { "data-key": "solana-proposal-" + ss.id, tabindex: "-1" }, TITLES[kind] ?? "Unknown proposal"),
+    el("strong", { "data-key": "solana-proposal-" + ss.id, tabindex: "-1" },
+      TITLES[kind] ?? "Unknown proposal"),
     sessionBadge(c, ss),
     ...sessionBody(c, ss, act, actions),
   );

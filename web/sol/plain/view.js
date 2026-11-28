@@ -26,7 +26,7 @@ const ONLY_DEVICE_1 = "Device 1 adds Solana.";
 const KEEP_OPEN = "Keep this page open until the setup ends.";
 const DO_NOT_USE = "Do not use the Solana part of this wallet.";
 const STOP_NEXT = "Zcash still works. To use Solana, create a new wallet.";
-const RECEIVE_ONLY = "Only SOL and USDC. Other tokens can be lost.";
+const RECEIVE_ONLY = "Only SOL and USDC. Other tokens risk loss.";
 const FUNDS_STAY = "Funds sent to this address stay there.";
 const EXPLORER = "https://explorer.solana.com/address/";
 const EXPLORER_NOTE = "Helius and the explorer see your IP.";
@@ -99,6 +99,34 @@ export function readTexts(c) {
   };
 }
 
+function copyTargets(field, button, status) {
+  const card = field?.closest(".sol-receive-card");
+  return { target: card?.querySelector('[data-sol="copy-address"]') ?? button,
+    live: card?.querySelector('[data-sol="copy-address-status"]') ?? status };
+}
+
+function copyAnnouncement({ button, status, latest, currentAddress }) {
+  return (word, name, spoken, field = currentAddress?.()) => {
+    if (!latest() || (currentAddress && button.ownerDocument && !field)) return;
+    const { target, live } = copyTargets(field, button, status);
+    target.textContent = word;
+    target.setAttribute("aria-label", name);
+    live.textContent = spoken;
+  };
+}
+
+function sameCopyFocus(focus, active) {
+  return !focus || active === focus
+    || (focus.dataset?.key && active?.dataset?.key === focus.dataset.key);
+}
+
+function failedCopy({ currentAddress, say, what, focus }) {
+  const field = currentAddress?.();
+  say("Select and copy", "Select and copy " + what, COPY_FAILED, field);
+  const active = globalThis.document?.activeElement;
+  if (field && sameCopyFocus(focus, active)) { field.focus(); field.select(); }
+}
+
 // A button that copies `text`, and a hidden status that screen readers read. The button says Copied
 // for a moment. A failed copy says what to do instead. The name starts with the visible word.
 function copyButton(c, text, what, mark, currentAddress) {
@@ -111,25 +139,13 @@ function copyButton(c, text, what, mark, currentAddress) {
     const attempt = Symbol();
     if (publicAddress) addressCopyAttempts.set(c, attempt);
     const latest = () => !publicAddress || addressCopyAttempts.get(c) === attempt;
-    const say = (word, name, spoken, field = currentAddress?.()) => {
-      if (!latest() || (currentAddress && button.ownerDocument && !field)) return;
-      const card = field?.closest(".sol-receive-card");
-      const target = card?.querySelector('[data-sol="copy-address"]') ?? button;
-      const live = card?.querySelector('[data-sol="copy-address-status"]') ?? status;
-      target.textContent = word;
-      target.setAttribute("aria-label", name);
-      live.textContent = spoken;
-    };
+    const say = copyAnnouncement({ button, status, latest, currentAddress });
     try {
       await navigator.clipboard.writeText(text);
       say("Copied", "Copied", "Copied");
     } catch {
       if (!latest()) return;
-      const field = currentAddress?.();
-      say("Select and copy", "Select and copy " + what, COPY_FAILED, field);
-      const active = globalThis.document?.activeElement;
-      const sameFocus = !focus || active === focus || (focus.dataset?.key && active?.dataset?.key === focus.dataset.key);
-      if (field && sameFocus) { field.focus(); field.select(); }
+      failedCopy({ currentAddress, say, what, focus });
     }
     setTimeout(() => say("Copy", "Copy " + what, ""), COPIED_MS);
   };
@@ -203,21 +219,31 @@ function balances(c, read) {
       read.error) : null);
 }
 
+function receiveScopeMatches(c, { scope, opened, gid }) {
+  return scope !== null && c.host.receiveFocusScope?.() === scope && c.opened === opened
+    && c.gid === gid && c.host.state.gid === gid;
+}
+
+function receiveFieldMatches(field, key, address) {
+  return field && field.dataset.key === key && field.value === address && !field.closest("[inert]");
+}
+
+function currentReceiveAddress(c, { scope, opened, gid, key, address }) {
+  if (!receiveScopeMatches(c, { scope, opened, gid })) return;
+  const field = globalThis.document?.querySelector('.sol-receive-card [data-sol="address"]');
+  if (!receiveFieldMatches(field, key, address)) return;
+  // A clipboard refusal can arrive after the wallet data changes or after a redraw.
+  const ag = agreement(c);
+  if (statusOf(c, ag) !== "ready" || base58(ag.done.groupKey) !== address) return;
+  return field;
+}
+
 function receive(c, address) {
   const { el } = c.host;
   const { gid, opened } = c;
   const scope = c.host.receiveFocusScope?.();
   const key = `sol-public-address:${gid}:${opened}:${address}`;
-  const currentAddress = () => {
-    if (scope === null || c.host.receiveFocusScope?.() !== scope || c.opened !== opened
-      || c.gid !== gid || c.host.state.gid !== gid) return;
-    const field = globalThis.document?.querySelector('.sol-receive-card [data-sol="address"]');
-    if (!field || field.dataset.key !== key || field.value !== address || field.closest("[inert]")) return;
-    // A clipboard refusal can arrive after the wallet data changes or after a redraw.
-    const ag = agreement(c);
-    if (statusOf(c, ag) !== "ready" || base58(ag.done.groupKey) !== address) return;
-    return field;
-  };
+  const currentAddress = () => currentReceiveAddress(c, { scope, opened, gid, key, address });
   const link = el("a", { class: "btn sm", href: EXPLORER + address, target: "_blank",
     rel: "noopener noreferrer", "data-sol": "explorer" }, "Open in explorer",
   el("span", { class: "sr-only" }, " (opens in a new tab)"));
@@ -231,7 +257,8 @@ function receive(c, address) {
       c.host.qrBox(address, NETWORK + " receive address QR code", 208)) : null,
     el("div", { class: "sol-receive-destination" },
       el("textarea", { class: "addr-full", "data-sol": "address", "data-key": key,
-        "aria-label": "Solana Mainnet address", readonly: true, rows: "2", spellcheck: "false" }, address),
+        "aria-label": "Solana Mainnet address", readonly: true, rows: "2", spellcheck: "false" },
+          address),
       el("div", { class: "row-actions" },
         copyButton(c, address, "the Solana address", "copy-address", currentAddress),
         c.host.openSolDetails ? null : link))),

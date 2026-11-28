@@ -37,15 +37,15 @@ async function mount(context, page, theme) {
     fixture.ask("synthetic-close-connect", "connect", {});
   }, { origin, theme });
   await page.getByRole("button", { name: "Connect selected wallet", exact: true }).click();
-  await page.waitForFunction(() => websiteCloseCheck.replies.some(reply => reply.id === "synthetic-close-connect" && reply.result));
+  await page.waitForFunction(() => globalThis.websiteCloseCheck.replies.some(reply => reply.id === "synthetic-close-connect" && reply.result));
 }
 
 async function closeRequest(page, id, scenario) {
   if (scenario === "reject" || scenario === "dismiss") await page.keyboard.press("Enter");
   else if (scenario === "expiry" || scenario === "expire-off-tab") await page.clock.fastForward(16_000);
   else if (scenario === "checked-terminal") {
-    await page.evaluate(() => connectedWalletFixture.setOutcome(
-      `synthetic-site-proposal-${connectedWalletFixture.proposed.length}`, "sent", { outcome: "confirmed" }));
+    await page.evaluate(() => globalThis.connectedWalletFixture.setOutcome(
+      `synthetic-site-proposal-${globalThis.connectedWalletFixture.proposed.length}`, "sent", { outcome: "confirmed" }));
     await page.clock.fastForward(1600);
   } else await page.evaluate(({ id, scenario }) => {
     if (scenario === "cancel-before-draw-focus-change") {
@@ -59,7 +59,7 @@ async function closeRequest(page, id, scenario) {
       };
       window.addEventListener("message", leaveRequest);
     }
-    websiteCloseCheck.send({ type: "cancel", id });
+    globalThis.websiteCloseCheck.send({ type: "cancel", id });
   }, { id, scenario });
 }
 
@@ -81,7 +81,7 @@ try {
       const id = `synthetic-${scenario}`;
       const expires = scenario === "expiry" || scenario === "expire-off-tab";
       const pending = ["dismiss", "cancel-pending", "expiry", "expire-off-tab", "checked-terminal"].includes(scenario);
-      await page.evaluate(({ id, wire, expires }) => websiteCloseCheck.payment(id, wire, expires ? 12_000 : 120_000), { id, wire, expires });
+      await page.evaluate(({ id, wire, expires }) => globalThis.websiteCloseCheck.payment(id, wire, expires ? 12_000 : 120_000), { id, wire, expires });
       const approvals = request.getByRole("button", { name: "Request device approvals", exact: true });
       await approvals.waitFor();
       if (pending) await approvals.click();
@@ -100,7 +100,7 @@ try {
       }
       await closeRequest(page, id, scenario);
       await request.waitFor({ state: "detached" });
-      if (scenario === "expire-off-tab") await page.waitForFunction(id => websiteCloseCheck.replies.some(reply => reply.id === id), id);
+      if (scenario === "expire-off-tab") await page.waitForFunction(id => globalThis.websiteCloseCheck.replies.some(reply => reply.id === id), id);
       else await noRequest.waitFor();
       await settleOverview(page);
 
@@ -124,12 +124,12 @@ try {
       if (scenario.startsWith("cancel")) {
         const copy = pending ? "The website closed its request. The payment proposal remains in Approvals and Activity." : "The website request closed.";
         await page.getByText(copy, { exact: true }).waitFor();
-        assert.equal(await page.evaluate(id => websiteCloseCheck.replies.filter(reply => reply.id === id).length, id), 0);
+        assert.equal(await page.evaluate(id => globalThis.websiteCloseCheck.replies.filter(reply => reply.id === id).length, id), 0);
       } else {
-        await page.waitForFunction(id => websiteCloseCheck.replies.some(reply => reply.id === id), id);
+        await page.waitForFunction(id => globalThis.websiteCloseCheck.replies.some(reply => reply.id === id), id);
         const reason = expires ? "The request ended. Its payment proposal may still complete. Check Activity before retrying."
           : pending ? "Website request dismissed. The payment proposal remains active in Zigs." : "The request was rejected.";
-        const replies = await page.evaluate(id => websiteCloseCheck.replies.filter(reply => reply.id === id)
+        const replies = await page.evaluate(id => globalThis.websiteCloseCheck.replies.filter(reply => reply.id === id)
           .map(({ result, error }) => result ? { signature: result.signature } : { error }), id);
         assert.deepEqual(replies, [scenario === "checked-terminal" ? { signature: "1".repeat(64) }
           : { error: { code: 4001, message: reason } }]);
@@ -140,7 +140,7 @@ try {
         assert.equal(await heading.evaluate(node => node === document.activeElement), true);
       }
     }
-    assert.deepEqual(await page.evaluate(() => [connectedWalletFixture.proposed.length, connectedWalletFixture.approvals.length]), [5, 0]);
+    assert.deepEqual(await page.evaluate(() => [globalThis.connectedWalletFixture.proposed.length, globalThis.connectedWalletFixture.approvals.length]), [5, 0]);
     assert.deepEqual(errors, []);
     await context.close();
   }

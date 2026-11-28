@@ -48,7 +48,9 @@ function compactSweepActions(raw) {
   offset += 36; // Previous transaction hash and output index.
   const scriptBytes = compactSize();
   offset += scriptBytes + 4; // Script and input sequence.
-  for (const component of ["transparent outputs","Sapling spends","Sapling outputs","Orchard actions"]) {
+  for (const component of [
+    "transparent outputs", "Sapling spends", "Sapling outputs", "Orchard actions"
+  ]) {
     assert.equal(compactSize(), 0, component);
   }
   const count = compactSize();
@@ -85,6 +87,33 @@ export class WalletTestChain {
     this.tip += 3; // One mined block and the next two, for normal wallet confirmation depth.
     return this.minedSweep.height;
   }
+  blockRange(payload) {
+    const pos = { pos: 1 }, len = takeVar(payload, pos), endOfStart = pos.pos + len;
+    pos.pos++; const start = takeVar(payload, pos);
+    pos.pos = endOfStart + 1; takeVar(payload, pos); pos.pos++; const end = takeVar(payload, pos);
+    assert.ok(end - start < 10);
+    return grpc(Array.from({ length: end - start + 1 }, (_, i) => {
+      const h = start + i;
+      const mined = this.minedSweep, actions = mined?.actions || [];
+      const transaction = h === mined?.height
+        ? bytes(7, [...bytes(2,this.sweepHash), ...actions.flatMap(action => bytes(9,action))]) :
+          [];
+      return [...uint(2,h), ...bytes(3,hash(h)), ...bytes(4,hash(h-1)),
+        ...uint(5,1792000000), ...transaction,
+        ...bytes(8,[...uint(1,0), ...uint(2,0), ...uint(3,mined && h >= mined.height ?
+          actions.length : 0)])];
+    }));
+  }
+  transaction(payload, reader) {
+    if (this.sweepHash) {
+      assert.deepEqual(Buffer.from(payload), Buffer.from(bytes(3,this.sweepHash)),
+        "The wallet must look up the exact approved transaction");
+      if (!this.minedSweep) { this.withheldReads++; return grpc([]); }
+      this.receiptReaders.add(reader);
+      return grpc([[...bytes(1,this.raw), ...uint(2,this.minedSweep.height)]]);
+    }
+    return this.raw ? grpc([bytes(1,this.raw)]) : grpc([]);
+  }
   response(url, body, network = "test", reader) {
     assert.equal(new URL(url).origin, services[network]);
     const payload = body.slice(5);
@@ -94,21 +123,7 @@ export class WalletTestChain {
       return grpc([[...bytes(1, Buffer.from(network)), ...uint(2, h),
         ...bytes(3, Buffer.from(hash(h).reverse().toString("hex")))]]);
     }
-    if (url.endsWith("/GetBlockRange")) {
-      const pos = { pos: 1 }, len = takeVar(payload, pos), endOfStart = pos.pos + len;
-      pos.pos++; const start = takeVar(payload, pos);
-      pos.pos = endOfStart + 1; takeVar(payload, pos); pos.pos++; const end = takeVar(payload, pos);
-      assert.ok(end - start < 10);
-      return grpc(Array.from({ length: end - start + 1 }, (_, i) => {
-        const h = start + i;
-        const mined = this.minedSweep, actions = mined?.actions || [];
-        const transaction = h === mined?.height
-          ? bytes(7, [...bytes(2,this.sweepHash), ...actions.flatMap(action => bytes(9,action))]) : [];
-        return [...uint(2,h), ...bytes(3,hash(h)), ...bytes(4,hash(h-1)),
-          ...uint(5,1792000000), ...transaction,
-          ...bytes(8,[...uint(1,0), ...uint(2,0), ...uint(3,mined && h >= mined.height ? actions.length : 0)])];
-      }));
-    }
+    if (url.endsWith("/GetBlockRange")) return this.blockRange(payload);
     if (url.endsWith("/SendTransaction")) {
       assert.equal(++this.sends, 1);
       const pos = {pos:1}, length = takeVar(payload,pos);
@@ -116,14 +131,7 @@ export class WalletTestChain {
       assert.ok(this.raw.length > 1000);
       throw new Error("Fixture accepted transaction then lost response");
     }
-    if (url.endsWith("/GetTransaction") && this.sweepHash) {
-      assert.deepEqual(Buffer.from(payload), Buffer.from(bytes(3,this.sweepHash)),
-        "The wallet must look up the exact approved transaction");
-      if (!this.minedSweep) { this.withheldReads++; return grpc([]); }
-      this.receiptReaders.add(reader);
-      return grpc([[...bytes(1,this.raw), ...uint(2,this.minedSweep.height)]]);
-    }
-    if (url.endsWith("/GetTransaction") && this.raw) return grpc([bytes(1,this.raw)]);
+    if (url.endsWith("/GetTransaction")) return this.transaction(payload, reader);
     return grpc([]);
   }
 }

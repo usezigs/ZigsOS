@@ -7,6 +7,31 @@ export const S = (o) => JSON.stringify(o);
 export const said = (e) => (e && e.message) || String(e);
 export const isStr = (x) => typeof x === "string";
 
+export function loadingWindow(redraw) {
+  let job = null;
+  return (key, pending) => {
+    if (job?.key !== key) {
+      clearTimeout(job?.timer);
+      job = null;
+    }
+    if (!job && pending) {
+      job = { key, shown: 0, timer: setTimeout(() => {
+        job.shown = performance.now();
+        redraw();
+      }, 150) };
+    }
+    if (pending) return !!job?.shown;
+    clearTimeout(job?.timer);
+    const remaining = job?.shown ? 300 - (performance.now() - job.shown) : 0;
+    if (remaining > 0) {
+      job.timer = setTimeout(redraw, remaining);
+      return true;
+    }
+    job = null;
+    return false;
+  };
+}
+
 export const randomHex32 = () => {
   const b = new Uint8Array(32); crypto.getRandomValues(b);
   return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
@@ -62,16 +87,23 @@ export function release(cw) {
 
 // Runs `fn` when no other step with this name runs, in this tab and, where the browser has Web
 // Locks, in every other tab. Web Locks are not reentrant: a step must not wait for its own name.
-// ponytail: without Web Locks, only the steps of this tab queue.
+// ponytail: without Web Locks, only the steps of this tab queue; signing nonces fail closed.
 const turns = new Map(), held = new Set();
+export const crossTabLockAvailable = () =>
+  typeof globalThis.navigator?.locks?.request === "function";
 /** True while a step of this tab runs under the lock `name`. A guard only, never a decision. */
 export const holds = (name) => held.has(name);
-export function exclusive(name, fn) {
+export function exclusive(name, fn, { requireCrossTab = false } = {}) {
   const step = async () => {
     held.add(name);
     try { return await fn(); } finally { held.delete(name); }
   };
-  if (globalThis.navigator?.locks) return navigator.locks.request("zigs-" + name, step);
+  if (crossTabLockAvailable()) return navigator.locks.request("zigs-" + name, step);
+  if (requireCrossTab) {
+    return Promise.reject(new Error(
+      "This browser cannot lock signing nonces across tabs (Web Locks API unavailable).",
+    ));
+  }
   const next = (turns.get(name) || Promise.resolve()).then(step);
   turns.set(name, next.catch(() => {}));
   return next;

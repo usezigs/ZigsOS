@@ -212,6 +212,7 @@ function otherCommands() {
   }
   prepareFields();
   programReads(account);
+  usdcCommandFields(account);
   checkCommand("send", { tx: "AQID" });
   assert.match(
     text(() => checkCommand("send", { tx: "not base64!" })),
@@ -254,13 +255,16 @@ function otherCommands() {
     "poolSlot",
     "preflight",
     "prepare",
+    "prepareUsdc",
     "readNonce",
     "recipientAccount",
     "rent",
     "reprove",
+    "reproveUsdc",
     "selftest",
     "send",
     "simulate",
+    "stagingProgramAccount",
     "status",
     "sync",
     "syncOld",
@@ -268,6 +272,28 @@ function otherCommands() {
     "treeFees",
   ]);
   step("every command refuses unknown fields, wrong types and malformed values");
+}
+
+function usdcCommandFields(account) {
+  const recipient = "12".repeat(32), mint = "34".repeat(32), payer = account;
+  const prepare = { recipient, mint, tokenAccount: account, amount: "1000000",
+    expiry: "1900000000", payer, avoid: [] };
+  const reprove = { recipient, mint, withdraw: "1000000", payer, plan: "abcd",
+    inputIds: ["ab".repeat(32)], transact: "ef01", commitment: "56".repeat(32) };
+  for (const [command, args] of [
+    ["prepareUsdc", prepare], ["reproveUsdc", reprove], ["stagingProgramAccount", { account }],
+  ]) {
+    checkCommand(command, args);
+    assert.match(text(() => checkCommand(command, { ...args, secret: "example" })), /not allowed/);
+  }
+  assert.match(text(() => checkCommand("prepareUsdc", { ...prepare, mint: "short" })), /malformed/);
+  assert.match(text(() => checkCommand("prepareUsdc", { ...prepare, tokenAccount: "0OIl" })),
+    /malformed/);
+  assert.match(text(() => checkCommand("reproveUsdc", { ...reprove, commitment: "short" })),
+    /malformed/);
+  assert.match(text(() => checkCommand("reproveUsdc", { ...reprove, withdraw: "-1" })),
+    /malformed/);
+  assert.match(text(() => checkCommand("stagingProgramAccount", { account: "0OIl" })), /malformed/);
 }
 
 /** prepare: the kind, the amounts and the payer (the fee key of a seat) are checked. */

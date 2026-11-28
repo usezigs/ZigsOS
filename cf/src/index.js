@@ -3,7 +3,8 @@
 import { DurableObject } from "cloudflare:workers";
 import { gate, relayTicket, withCookie } from "./gate.js";
 import { setupPath, torRelay, torRelayEnabled } from "./tor-relay.js";
-import { planSwapConfigured, nearQuote, nearStatus, nearSwap, nearSwapSolGroup, nearSwapZec } from "./near.js";
+import { nearSolUsdcConfigured, planSwapConfigured, nearQuote, nearStatus, nearSwap,
+  nearSwapSolGroup, nearSwapSolUsdc, nearSwapZec } from "./near.js";
 import { portfolioPrices } from "./portfolio.js";
 import { bindWalletAssignment, plansRoute, PlansService } from "./plans.js";
 import { RelayWriteAuth } from "./relay-write-auth.js";
@@ -26,9 +27,11 @@ function policy(url) {
     "font-src 'self'",
     "img-src 'self' data: blob:",
     `connect-src 'self' ${ws} ${CHAIN_SERVERS}`,
+    "object-src 'none'",
     "base-uri 'none'",
     "form-action 'none'",
     "frame-ancestors 'none'",
+    ...(url.protocol === "https:" ? ["upgrade-insecure-requests"] : []),
   ].join("; ");
 }
 
@@ -195,7 +198,11 @@ const LWD_METHODS = new Set(["GetLatestBlock", "GetTreeState", "GetBlockRange", 
 // The engine asks for BATCH (1,000) blocks at a time (wasm/src/chain.rs); the margin of one more
 // batch keeps a later, larger BATCH working. web/test/lwd.mjs checks that the limit stays above.
 const LWD_MAX_BLOCKS = 2_000;
+const LWD_MAX_LATEST_BODY = 64; // bytes; empty ChainSpec frame is 5
+const LWD_MAX_TREE_STATE_BODY = 128; // bytes; BlockID height or 32-byte hash
 const LWD_MAX_RANGE_BODY = 256; // bytes; the frame of the engine has 19
+const LWD_MAX_TX_BODY = 128; // bytes; TxFilter 32-byte hash
+const LWD_MAX_SEND_BODY = 2_097_216; // bytes; 2 MiB Zcash max transaction + framing
 const LWD_MAX_MEMPOOL_BODY = 64; // bytes; the frame of the engine has 8 (no exclude list)
 const LWD_MAX_UTXOS_BODY = 64; // bytes; the frame of the engine has 44 (one t-address)
 const LWD_REQUEST = ["content-type", "x-grpc-web", "x-user-agent", "grpc-timeout"];
@@ -331,17 +338,24 @@ async function smallBody(req, max) {
   return out;
 }
 
-// The body to send upstream: a GetBlockRange body only when its range is small enough, and a
-// GetMempoolTx or GetAddressUtxos body only when it is small. Other bodies stream as they come. A
-// Response when the call is refused.
-const LWD_SMALL = new Map([["GetMempoolTx", LWD_MAX_MEMPOOL_BODY],
-  ["GetAddressUtxos", LWD_MAX_UTXOS_BODY]]);
+// The body to send upstream: every forwarded method has an explicit size bound, and
+// GetBlockRange also bounds the requested block span. A Response when the call is refused.
+const LWD_BODY_LIMITS = new Map([
+  ["GetLatestBlock", LWD_MAX_LATEST_BODY],
+  ["GetTreeState", LWD_MAX_TREE_STATE_BODY],
+  ["GetTransaction", LWD_MAX_TX_BODY],
+  ["SendTransaction", LWD_MAX_SEND_BODY],
+  ["GetMempoolTx", LWD_MAX_MEMPOOL_BODY],
+  ["GetAddressUtxos", LWD_MAX_UTXOS_BODY],
+]);
 async function lwdBody(req, method) {
-  if (LWD_SMALL.has(method)) {
-    const bytes = await smallBody(req, LWD_SMALL.get(method));
+  if (LWD_BODY_LIMITS.has(method)) {
+    const bytes = await smallBody(req, LWD_BODY_LIMITS.get(method));
     return bytes ?? new Response(`Send one ${method} request.\n`, { status: 400 });
   }
-  if (method !== "GetBlockRange") return req.body;
+  if (method !== "GetBlockRange") {
+    return new Response("Not found\n", { status: 404 });
+  }
   const bytes = await smallBody(req, LWD_MAX_RANGE_BODY);
   const span = bytes && rangeSpan(bytes);
   if (!span) return new Response("Send one GetBlockRange request.\n", { status: 400 });
@@ -546,7 +560,8 @@ async function groupSocket(req, env, url) {
 
 // The NEAR Intents routes that take a small JSON body.
 const NEAR_POSTS = new Map([["/near/quote", nearQuote], ["/near/swap", nearSwap],
-  ["/near/swap-sol-group", nearSwapSolGroup], ["/near/swap-zec", nearSwapZec]]);
+  ["/near/swap-sol-group", nearSwapSolGroup], ["/near/swap-sol-usdc", nearSwapSolUsdc],
+  ["/near/swap-zec", nearSwapZec]]);
 
 function mainnetSetupEnabled(env) {
   return env.TOR_MAINNET_SETUP === "1" && !!env.STORE && !!env.WS_PER_IP
@@ -665,6 +680,7 @@ async function route(req, env, ctx) {
         }
         if (planSwapConfigured(env)) e.setAttribute("data-plan-swaps", "1");
         if (env.NEAR_LIVE === "1") e.setAttribute("data-near-live", "1");
+        if (nearSolUsdcConfigured(env)) e.setAttribute("data-near-sol-usdc", "1");
         if (env.PLANS_ENABLED === "1") e.setAttribute("data-wallet-plans", "1");
       } })
       .transform(page);
@@ -678,6 +694,8 @@ async function route(req, env, ctx) {
     // web/_headers covers the assets served without this Worker; the page needs them here.
     out.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
     out.headers.set("Referrer-Policy", "no-referrer");
+    out.headers.set("X-Frame-Options", "DENY");
+    out.headers.set("Cross-Origin-Opener-Policy", "same-origin");
     out.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), interest-cohort=()");
     return out;
   }
@@ -715,13 +733,15 @@ export class WalletPlans extends DurableObject {
   alarm() { return this.service.alarm(); }
   swapQuoteHash() { return this.ctx.storage.get("quote-binding"); }
   bindSwapQuote(hash) { return this.#pinHash("quote-binding", hash); }
+  bindSolUsdcQuote(hash) { return this.#pinHash("quote-binding", hash, "sol-usdc"); }
   claimPrivateReceipt(hash) { return this.#pinHash("invoice-binding", hash); }
-  #pinHash(key, bindingHash) {
+  #pinHash(key, bindingHash, route) {
     if (!/^[a-f0-9]{64}$/.test(bindingHash)) return false;
     return this.ctx.storage.transaction(async (tx) => {
       const existing = await tx.get(key);
-      if (existing) return existing === bindingHash;
-      await tx.put(key, bindingHash);
+      if (existing) return route ? existing.route === route && existing.hash === bindingHash
+        : existing === bindingHash;
+      await tx.put(key, route ? { route, hash: bindingHash } : bindingHash);
       return true;
     });
   }

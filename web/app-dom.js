@@ -1,5 +1,5 @@
 // el, act, widgets, wording and labels.
-import { icon } from "./app-icons.js";
+import { icon, sculptedIcon } from "./app-icons.js";
 import { qrSvg } from "./qr.js";
 import { memoShown } from "./payees.js";
 import { chunks, finite } from "./util.js";
@@ -33,6 +33,40 @@ export const el = (tag, attrs = {}, ...kids) => {
   for (const k of kids.flat()) if (k != null && k !== false) n.append(k instanceof Node ? k : document.createTextNode(String(k)));
   return n;
 };
+
+export function emptyPanel({ art, title, help, action, centered, attrs }) {
+  const spot = ["wallet", "activity", "approvals"].includes(art)
+    ? globalThis.zigsGlass?.emptyArt?.(art) : null;
+  return el("section", { ...attrs, class: "state-empty" + (centered ? " state-empty-page" : "") },
+    el("div", { class: "state-art", "aria-hidden": "true" }, spot || sculptedIcon(art)),
+    el("h3", {}, title), el("p", {}, help), action);
+}
+
+const sk = (shape) => el("span", { class: "sk sk-" + shape, "aria-hidden": "true" });
+const skRow = () => el("div", { class: "state-sk-row" }, sk("circle"),
+  el("div", { class: "state-sk-label" }, sk("label"), sk("short")), sk("value"));
+
+export function stateSkeleton(shape, status) {
+  const rows = Array.from({ length: 3 }, skRow);
+  const body = {
+    balance: () => [sk("balance"), sk("value")],
+    approval: () => [sk("label"), ...rows],
+    settings: () => rows.map(() => el("div", { class: "state-sk-setting" }, sk("label"), sk("value"))),
+    messages: () => ["in", "out", "in"].map((side) => el("div", { class: "state-sk-message " + side },
+      sk("circle"), sk("bubble"))),
+  };
+  return el("section", { class: "state-loading state-loading-" + shape, "aria-busy": "true" },
+    el("span", { class: "sr-only", role: "status" }, status), body[shape]?.() ?? rows);
+}
+
+export function errorPanel({ title, help, action, detail, reference }) {
+  const technical = [detail, reference].filter(Boolean).join("\n");
+  return el("section", { class: "state-error", "data-no-recovery": action ? null : help },
+    el("span", { class: "state-warning", "aria-hidden": "true" }, icon("warning")),
+    el("div", {}, el("h3", {}, title), help ? el("p", {}, help) : null, action,
+      technical ? el("details", {}, el("summary", {}, "Details"),
+        el("pre", {}, technical), copyBtn(technical, "Copy details")) : null));
+}
 // Dialog semantics belong to a neutral host; the inner native form owns its inputs and submit.
 // Submit/input events bubble to the host, preserving existing handlers and native validation.
 export function dialogForm(attrs, ...kids) {
@@ -65,7 +99,14 @@ export const noteFor = (hint, input) => fieldOf.set(hint, input);
 export function setNote(hint, text, cls) {
   hint.textContent = text;
   hint.className = cls;
-  fieldOf.get(hint)?.setAttribute("aria-invalid", String(text !== "" && /\bbad\b/.test(cls)));
+  const invalid = text !== "" && /\bbad\b/.test(cls);
+  fieldOf.get(hint)?.setAttribute("aria-invalid", String(invalid));
+  if (fieldOf.has(hint)) {
+    if (invalid) {
+      hint.setAttribute("data-field-error", "");
+      hint.append(icon("warning"));
+    } else hint.removeAttribute?.("data-field-error");
+  }
 }
 // A success makes an earlier error message obsolete, so it is cleared.
 // A disabled button loses focus, so the key of the focused control is kept to give it back.
@@ -241,7 +282,7 @@ export const unreadChip = (u) => u ? el("span", { class: "side-unread", role: "i
 export function nameField(id, to = "", initial = undefined) {
   let saved = ""; try { saved = localStorage.getItem("zf-name") || ""; } catch {}
   const save = (ev) => { try { localStorage.setItem("zf-name", ev.target.value.trim()); } catch {} };
-  const hint = to ? "Any nickname · shown to " + to : "For example: Ana's phone";
+  const hint = to ? "Any nickname · shown to " + to : "For example: Work laptop";
   if (globalThis.zigsGlass) return globalThis.zigsGlass.field({
     id, value: initial ?? saved, maxlength: "40", autocomplete: "nickname",
     placeholder: hint, oninput: save,

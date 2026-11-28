@@ -152,7 +152,7 @@ export async function sharedWorkflows(p, capture) {
   p.setDefaultTimeout(6500);
   await p.locator("#tab-manual-batch").click();
   await p.locator("#panel-manual-batch").waitFor();
-  await field(p, "Audience").selectOption("provider");
+  await p.getByRole("combobox", { name: "Audience", exact: true }).selectOption("provider");
   await button(p, "Prepare manual batch").click();
   await button(p, "Add recipient").click();
   await p.getByLabel(/Recipient address.* 2$/).waitFor();

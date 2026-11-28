@@ -1661,6 +1661,80 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     assert.equal(t.busy.has("k-req"), false);
     t.state.groups = [team, savings, treasury];
 
+    // FN-03: delayed submitRequest closes only its exact originating form instance.
+    let finishSend;
+    const delayedOpts = (kind, key) => ({
+      kind, key, seats: [3], request: t.chatRequest(),
+      send: () => new Promise((resolve) => { finishSend = resolve; }),
+    });
+    t.openRequestForm("dm-a");
+    const formA = { ...fields(gid, "1", ""), dataset: { requestInstance: String(t.ui.requestInstance) } };
+    const pSwitch = t.submitRequest(formA, delayedOpts("dm-a", "k-req-a"));
+    t.openRequestForm("dm-b");
+    finishSend();
+    await pSwitch;
+    assert.equal(t.ui.request, "dm-b", "delayed send does not close another conversation's form");
+    t.openRequestForm("dm-a");
+    const firstInst = t.ui.requestInstance;
+    const formReopen = { ...fields(gid, "1", ""), dataset: { requestInstance: String(firstInst) } };
+    const pReopen = t.submitRequest(formReopen, delayedOpts("dm-a", "k-req-reopen"));
+    t.closeRequestForm();
+    t.openRequestForm("dm-a");
+    const secondInst = t.ui.requestInstance;
+    assert.notEqual(secondInst, firstInst);
+    finishSend();
+    await pReopen;
+    assert.equal(t.ui.request, "dm-a", "delayed send does not close a reopened form in same chat");
+    assert.equal(t.ui.requestInstance, secondInst);
+    const formSame = { ...fields(gid, "1", ""), dataset: { requestInstance: String(secondInst) } };
+    const pSame = t.submitRequest(formSame, delayedOpts("dm-a", "k-req-same"));
+    finishSend();
+    await pSame;
+    assert.equal(t.ui.request, null, "matching open form instance closes on completion");
+
+    // FN-05: disappearing selected wallet disables submit with explanation, never substitutes.
+    t.openRequestForm("dm-sel");
+    const selOpts = () => ({ kind: "dm-sel", key: "k-req-sel", seats: [3], request: t.chatRequest() });
+    let rf = t.requestForm(selOpts());
+    let sel = all(rf, (x) => x.tag === "select" && x.attrs.name === "to")[0];
+    let sub = named(rf, "button", "Send request");
+    sel.value = W2;
+    sel.on.change();
+    assert.equal(sub.disabled, false, "valid selection enables submit");
+    t.state.groups = [team, treasury];
+    rf = t.requestForm(selOpts());
+    sel = all(rf, (x) => x.tag === "select" && x.attrs.name === "to")[0];
+    sub = named(rf, "button", "Send request");
+    assert.equal(sel.value, "", "removed wallet is not silently replaced");
+    assert.equal(sub.attrs.disabled, "", "submit is disabled when previous selection disappears");
+    assert.match(textOf(rf), /selected wallet is no longer available/i);
+    sel.value = gid;
+    sel.on.change();
+    assert.equal(sub.disabled, false, "explicitly picking an eligible wallet re-enables submit");
+    t.state.groups = [team, savings];
+    t.openRequestForm("dm-sel");
+    rf = t.requestForm(selOpts());
+    sel = all(rf, (x) => x.tag === "select" && x.attrs.name === "to")[0];
+    sel.value = W2;
+    sel.on.change();
+    t.state.groups = [team];
+    rf = t.requestForm(selOpts());
+    sel = all(rf, (x) => x.tag === "select" && x.attrs.name === "to")[0];
+    sub = named(rf, "button", "Send request");
+    assert.ok(sel, "shrinking from 2 wallets to 1 keeps an explicit select instead of substituting");
+    assert.equal(sub.attrs.disabled, "", "submit stays disabled until the remaining wallet is picked");
+    assert.match(textOf(rf), /selected wallet is no longer available/i);
+    t.state.groups = [team, treasury];
+    t.openRequestForm("dm-sel");
+    rf = t.requestForm(selOpts());
+    sel = all(rf, (x) => x.tag === "select" && x.attrs.name === "to")[0];
+    sub = named(rf, "button", "Send request");
+    sel.value = "";
+    sel.on.input();
+    assert.equal(sub.disabled, true, "invalid restored value disables submit");
+    t.closeRequestForm();
+    t.state.groups = [team, savings, treasury];
+
     // Enter in a field of the request form sends and closes the form. The focused field must not
     // keep the form on the page.
     const page = { contains: () => true, querySelectorAll: () => [] };
@@ -1692,6 +1766,30 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     assert.equal(all(blocked, (x) => x.attrs?.id === reasonId
       && /Wait for the first sync/.test(textOf(x))).length, 1,
     "the Review button points at the reason that it is off");
+    const displayedBalance = (form) => textOf(all(form,
+      (x) => x.attrs?.["data-send-balance-status"] === "")[0]);
+    assert.match(displayedBalance(blocked), /Unavailable/);
+    assert.equal(named(blocked, "button", "Max").attrs.disabled, "");
+    t.setChain({ ...chainOf(null), error: "Synthetic balance sync failure" });
+    const failedSync = t.sendDialog({ inline: true });
+    assert.match(displayedBalance(failedSync), /Unavailable/);
+    assert.match(textOf(failedSync), /Zcash sync failed/);
+    assert.equal(named(failedSync, "button", "Retry sync").attrs.type, "button");
+    assert.equal(named(failedSync, "button", "Review payment").attrs.disabled, "");
+    t.setChain({ ...chainOf(null), syncing: true });
+    assert.match(displayedBalance(t.sendDialog({ inline: true })), /Checking balance/);
+    t.setChain(chainOf({ spendable: 0, pending: 0 }));
+    const checkedZero = t.sendDialog();
+    assert.match(displayedBalance(checkedZero), /0\.00/);
+    assert.equal(named(checkedZero, "button", "Max").attrs.disabled, undefined);
+    assert.match(textOf(checkedZero), /This wallet has no funds yet/);
+    t.setChain({ ...chainOf({ spendable: 0, pending: 0 }), error: "Synthetic refresh failure" });
+    const lastKnownZero = t.sendDialog({ inline: true });
+    assert.match(displayedBalance(lastKnownZero), /Last known available.*0\.00/i);
+    assert.match(textOf(lastKnownZero), /The last known balance does not cover the network fee/);
+    t.setChain({ ...chainOf({ spendable: 1e8, pending: 0 }), error: "Synthetic refresh failure" });
+    assert.match(displayedBalance(t.sendDialog()), /Last known available.*1\.00/i);
+    t.setChain(chainOf(null));
     const sessions = () => [...data.keys()].filter((k) => k.includes("/sessions/")).join();
     const stored = sessions();
     globalThis.document = { ...recorder, activeElement: { dataset: {} },
@@ -2121,7 +2219,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     tipAt(4500000, new Set(), null);
     assert.match(textOf(t.expiryLine(proposal)), /^Expires at block 4,503,456\. Refresh Zcash in Approvals/,
       "a height from saved state gives no time estimate");
-    assert.deepEqual(labels(t.cancelAction(proposal)), ["Cancel proposal"]);
+    assert.deepEqual(labels(t.cancelAction(proposal)), ["Cancel payment"]);
     tipAt(4503453);
     assert.equal(textOf(t.statusChip(proposal)), "Expired");
     assert.match(textOf(t.expiryLine(proposal)), /expired at block 4,503,456/);
@@ -2824,7 +2922,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
       const live = { ...open("zv", "PC"), package: "PK", status: "signing" };
       put(live);
       t.noteSessions();
-      assert.deepEqual(labels(t.cancelAction(live)), ["Cancel proposal"]);
+      assert.deepEqual(labels(t.cancelAction(live)), ["Cancel payment"]);
       const liveReset = open("zv", "PC");
       put(liveReset);
       assert.deepEqual(t.cancelAction(liveReset), [], "no Cancel after a reset, without approval");
@@ -3049,9 +3147,12 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
           assert.ok(now.length <= 1, "at most one step waits now");
           const step = (title) => all(layer, (x) => /^step /.test(x.className ?? "")
             && textOf(x).includes(title))[0];
+          const [network] = all(all(layer, (x) => x.className === "drawer-head")[0],
+            (x) => x.className === "badge plain");
           return { head: textOf(all(layer, (x) => x.className === "pay-status")[0]), now, step,
             text: textOf(layer), buttons: all(layer, (x) => x.tag === "button").map(textOf),
-            foot: all(layer, (x) => x.className === "drawer-foot").length };
+            foot: all(layer, (x) => x.className === "drawer-foot").length,
+            network: network ? textOf(network) : null };
         };
         const nonces = (seat, patch) => seedSec(t.state.gid, seat,
           { nonces: { ...t.sec(t.state.gid, seat).nonces, ...patch } });
@@ -3387,7 +3488,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
           "a block marks the approvals done");
         assert.equal(landedPackage.step("Combined signature").className, "step done",
           "a block marks the signature done");
-        assert.deepEqual([landedPackage.now, landedPackage.buttons.includes("Cancel proposal")],
+        assert.deepEqual([landedPackage.now, landedPackage.buttons.includes("Cancel payment")],
           [[], false], "a landed payment offers no Cancel");
         assert.match(textOf(landedPackage.step("Combined signature")), /A synced block holds/);
         assert.deepEqual(look(open("hdl", "PA")).now, [],
@@ -3403,7 +3504,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
         "a send error on a document with no finished transaction is no failed send");
         // The cancel question, as the person reads it.
         const cancelOf = all(t.sessionLayer(open("hdc", "PA")),
-          (x) => x.tag === "button" && textOf(x).includes("Cancel proposal"))[0];
+          (x) => x.tag === "button" && textOf(x).includes("Cancel payment"))[0];
         let asked = null;
         const realConfirm = globalThis.confirm;
         globalThis.confirm = (text) => { asked = text; return false; };
@@ -3440,8 +3541,10 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
         t.state.commits = { [me]: {}, [other]: {} };
         t.state.commitsLoaded = true;
         const full = look(open("hd5", "PA"));
-        assert.match(full.head, /^Approval threshold reachedEnough devices approved\. Another /,
+        assert.match(full.head, /^Approval threshold reachedEnough devices approved\./,
           "headline: t approvals are in");
+        assert.match(full.head, /Another approval is not needed\./,
+          "a reader knows another approval is unnecessary");
         assert.deepEqual(full.buttons.filter((b) => b.startsWith("Approve")), [],
           "no Approve button after t approvals");
         assert.equal(full.step("Approvals").className, "step done");
@@ -3451,11 +3554,12 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
         const unreadRefresh = look(open("hd5", "PA"));
         assert.match(unreadRefresh.head, /^Approval count unavailable/);
         assert.match(textOf(unreadRefresh.step("Approvals")), /Last checked: 2 approval records/);
+        assert.equal(unreadRefresh.network, "Zcash Testnet",
+          "the network remains visible when the approval count cannot be read");
         assert.deepEqual(unreadRefresh.buttons, full.buttons,
           "unavailable records change the presentation without changing actions");
         t.state.commitsLoaded = true;
-        assert.equal(textOf(t.statusChip({ ...okA, id: "hdk", signed: "" }, true)), "Signing",
-          "the Approved status chip is only for a payment that collects approvals");
+        assert.equal(textOf(t.statusChip({ ...okA, id: "hdk", signed: "" }, true)), "Signing");
         assert.ok(look({ ...okA, id: "hdk", signed: "" }).head.startsWith("Signing"),
           "a package with t approvals reads Signing");
         put(open("hd5", "PA", Date.now()));
@@ -3766,7 +3870,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
       assert.deepEqual(t.cancelAction(zal), [], "no Cancel");
       const honest = open("zho", "PC");
       put(honest);
-      assert.deepEqual(labels(t.cancelAction(honest)), ["Cancel proposal"],
+      assert.deepEqual(labels(t.cancelAction(honest)), ["Cancel payment"],
         "an open payment keeps its Cancel");
 
       // A browser without an approval holds a sent payment up to the latest expiry that an
@@ -6843,13 +6947,14 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
   // step stays.
   const fails = (text) => async () => { throw new Error(text); };
   await t.once("s11-a", fails("A failed."));
-  assert.equal(t.banner.text, "A failed.");
+  assert.equal(t.banner.text, "Something went wrong");
   await t.once("s11-a", async () => {});
   assert.equal(t.banner, null, "the success of the step hides its error");
   await t.once("s11-a", fails("A failed."));
   await t.once("s11-b", fails("B failed."));
+  const stepB = t.banner;
   await t.once("s11-a", async () => {});
-  assert.equal(t.banner.text, "B failed.", "the error of another step stays");
+  assert.equal(t.banner, stepB, "the error of another step stays despite sharing the same title");
   await t.once("s11-b", async () => {});
   assert.equal(t.banner, null);
   await t.once("s11-c", fails("C1."));
@@ -6857,14 +6962,16 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
   await t.once("s11-c", async () => {});
   assert.equal(t.banner, null, "the last text of the step counts");
   await t.once("s11-d", fails("D failed."));
+  const stepD = t.banner;
   await t.once("s11-e", async () => {});
-  assert.equal(t.banner.text, "D failed.", "a step that never failed hides nothing");
+  assert.equal(t.banner, stepD, "a step that never failed hides nothing");
   await t.once("s11-d", async () => {});
   await t.once("s11-f", fails("F."));
   await t.once("s11-f", async () => {});
   await t.once("s11-g", fails("F."));
+  const stepG = t.banner;
   await t.once("s11-f", async () => {});
-  assert.equal(t.banner.text, "F.", "a success forgets the step: it hides nothing later");
+  assert.equal(t.banner, stepG, "a success forgets the step: it hides nothing later");
   await t.once("s11-g", async () => {});
 
   // A browser that holds nothing takes the file. The seat counts as backed up only after it fits.
@@ -6972,7 +7079,8 @@ async function runAcctSync() {
     await t.act(async () => {})(ev);
     assert.deepEqual(t.banner, { kind: "ok", text: "saved" }, "a good banner stays");
     await t.act(async () => { throw new Error("no"); })(ev);
-    assert.deepEqual(t.banner, { kind: "bad", text: "no" }, "a failed action shows its error");
+    assert.deepEqual(t.banner, { kind: "bad", text: "Something went wrong" },
+      "a failed action shows generic copy for an unknown error");
 
     const sections = [["overview", "Overview"], ["activity", "Activity"], ["members", "Devices"]];
     const item = (id) => t.sectionNav(sections).find((n) => n.attrs.id === "tab-" + id);
@@ -7049,20 +7157,11 @@ async function runAcctSync() {
 {
   const realDocument = globalThis.document;
   const realNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
-  class Rec extends Node {
-    constructor(tag) {
-      super();
-      Object.assign(this, { tag, attrs: {}, kids: [] });
-    }
-    setAttribute(k, v) { this.attrs[k] = String(v); }
-    addEventListener() {}
-    append(...x) { this.kids.push(...x); }
-  }
-  const textOf = (n) => n.text ?? n.kids.map(textOf).join("");
-  const box = { kids: [], replaceChildren(...x) { this.kids = x; } };
+  const box = { hidden: true };
+  const status = { textContent: "" };
+  const noticeNodes = { offline: box, "connection-status": status };
   globalThis.document = {
-    getElementById: (id) => (id === "offline" ? box : null),
-    createElement: (tag) => new Rec(tag), createTextNode: (text) => ({ text }),
+    getElementById: (id) => noticeNodes[id] ?? null,
   };
   const browser = (value) => Object.defineProperty(globalThis, "navigator",
     { configurable: true, value });
@@ -7070,19 +7169,18 @@ async function runAcctSync() {
   try {
     browser({ onLine: false });
     fire("offline");
-    assert.match(box.kids.map(textOf).join(""),
-      /^No network connection\. Network actions need a connection\. .* can be old\.$/,
-      "offline, the line shows");
-    assert.equal(box.kids[0].className, "callout warn");
+    assert.equal(box.hidden, false, "offline, the line shows");
+    assert.equal(status.textContent, "Can't reach Zigs. Your funds are safe; some actions are paused.");
     browser({ onLine: true });
     fire("online");
-    assert.deepEqual(box.kids, [], "back online, the line goes away");
+    assert.equal(box.hidden, true, "back online, the line goes away");
+    assert.equal(status.textContent, "");
     browser({});
     t.showOffline();
-    assert.deepEqual(box.kids, [], "a browser that does not say its state is not offline");
+    assert.equal(box.hidden, true, "a browser that does not say its state is not offline");
     delete globalThis.navigator;
     t.showOffline();
-    assert.deepEqual(box.kids, [], "a page without navigator is not offline");
+    assert.equal(box.hidden, true, "a page without navigator is not offline");
   } finally {
     globalThis.document = realDocument;
     if (realNavigator) Object.defineProperty(globalThis, "navigator", realNavigator);
@@ -7384,24 +7482,15 @@ async function runAcctSync() {
 {
   const realDocument = globalThis.document;
   const realNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
-  class Rec extends Node {
-    constructor(tag) {
-      super();
-      Object.assign(this, { tag, attrs: {}, kids: [] });
-    }
-    setAttribute(k, v) { this.attrs[k] = String(v); }
-    addEventListener() {}
-    append(...x) { this.kids.push(...x); }
-  }
-  const box = { kids: [], replaceChildren(...x) { this.kids = x; } };
+  const box = { hidden: true };
+  const noticeNodes = { offline: box, "connection-status": { textContent: "" } };
   globalThis.document = {
-    addEventListener() {}, getElementById: (id) => (id === "offline" ? box : null),
-    createElement: (tag) => new Rec(tag), createTextNode: (text) => ({ text }),
+    addEventListener() {}, getElementById: (id) => noticeNodes[id] ?? null,
   };
   Object.defineProperty(globalThis, "navigator", { configurable: true, value: { onLine: false } });
   try {
     (await import(new URL("app-loop.js", web))).showOffline();
-    assert.equal(box.kids.length, 1, "a page that loads offline shows the line");
+    assert.equal(box.hidden, false, "a page that loads offline shows the line");
   } finally {
     globalThis.document = realDocument;
     if (realNavigator) Object.defineProperty(globalThis, "navigator", realNavigator);
@@ -7451,6 +7540,149 @@ assert.deepEqual([t.watched.size, unwatched], [0, 1],
   fire("pointercancel");
   await sleep(30);
   assert.equal(shellReads, before + 4, "a cancelled press draws at once");
+}
+
+// Business route fragment preservation through wallet opening (FN-04): opening a #business/...
+// fragment from another wallet keeps the fragment in both no-local-key and keyed cases while
+// still running permission checks.
+{
+  const realReplace = history.replaceState;
+  const realFetch = globalThis.fetch;
+  const realDoc = globalThis.document;
+  const realHash = location.hash;
+  const realGid = t.state.gid;
+  const realTab = t.ui.tab;
+  const realKeys = { ...t.gkeys };
+  const replaced = [];
+  const bid = "a".repeat(32);
+  const otherWid = "1".repeat(20);
+  const noKeyWid = "2".repeat(20);
+  const keyedWid = "3".repeat(20);
+  try {
+    t.setLocked(true);
+    globalThis.fetch = async () => ({
+      ok: false, status: 403,
+      json: async () => ({ error: "denied" }),
+      text: async () => "",
+    });
+    globalThis.document = new Proxy(realDoc, {
+      get: (target, k) => (k === "documentElement"
+        ? { dataset: { walletPlans: "1" } } : target[k]),
+    });
+    history.replaceState = (_s, _t, url) => { replaced.push(url); location.hash = url; };
+
+    // 1. No-local-key case: opening #business/<bid>/<noKeyWid>/treasury from another wallet.
+    t.state.gid = otherWid;
+    t.planState.error = "";
+    const noKeyHash = `#business/${bid}/${noKeyWid}/treasury`;
+    location.hash = noKeyHash;
+    await t.followBusinessRoute();
+    assert.equal(location.hash, noKeyHash, "no-local-key Business route preserves hash");
+    assert.deepEqual(replaced, [], "openGroup does not overwrite Business hash when no key");
+    assert.equal(t.state.gid, null, "no-local-key transition leaves gid unset");
+    assert.equal(t.ui.tab, "treasury", "target business tab is selected");
+    assert.match(t.planState.error, /Permission required/i, "permission check still runs");
+
+    // 2. Keyed case: opening #business/<bid>/<keyedWid>/payouts from another wallet.
+    t.gkeys = { ...realKeys, [keyedWid]: "k".repeat(43) };
+    t.state.gid = otherWid;
+    t.planState.error = "";
+    const keyedHash = `#business/${bid}/${keyedWid}/payouts`;
+    location.hash = keyedHash;
+    await t.followBusinessRoute();
+    assert.equal(location.hash, keyedHash, "keyed Business route preserves hash");
+    assert.deepEqual(replaced, [], "openGroup does not overwrite Business hash when keyed");
+    assert.equal(t.state.gid, keyedWid, "keyed transition opens target wallet");
+    assert.equal(t.ui.tab, "payouts", "target business tab is selected on keyed transition");
+
+    // 3. Ordinary openGroup() without preserveHash still updates location.hash.
+    t.openGroup(otherWid);
+    assert.deepEqual(replaced, ["#" + otherWid], "ordinary openGroup still updates hash");
+  } finally {
+    t.setLocked(false);
+    history.replaceState = realReplace;
+    globalThis.fetch = realFetch;
+    globalThis.document = realDoc;
+    location.hash = realHash;
+    t.gkeys = realKeys;
+    t.state.gid = realGid;
+    t.ui.tab = realTab;
+    t.planState.error = "";
+  }
+}
+
+// Estimated ZEC Activity date stability (FN-07): received ZEC timestamps anchor on c.balAt
+// rather than Date.now(), so advancing wall-clock time between syncs does not drift a Yesterday
+// receipt into Today on redraw.
+{
+  const realNow = Date.now;
+  const realDocument = globalThis.document;
+  const realTab = t.ui.tab;
+  const realGid = t.state.gid;
+  const realG = t.state.g;
+  const realWallet = t.state.wallet;
+  const realSessions = t.state.sessions;
+  const realChain = t.chain;
+  const gid = "a".repeat(20);
+  const tip = 3000000;
+  // Synced at 00:05 local time; receipt is 40 blocks (~50 min) before tip -> 23:15 Yesterday.
+  const syncAt = new Date(2026, 9, 16, 0, 5, 0).getTime();
+  const laterNow = new Date(2026, 9, 16, 2, 0, 0).getTime();
+  class Rec extends Node {
+    constructor(tag) { super(); Object.assign(this, { tag, attrs: {}, kids: [], style: {} }); }
+    setAttribute(k, v) { this.attrs[k] = String(v); }
+    addEventListener() {}
+    append(...x) { this.kids.push(...x); }
+  }
+  const daysOf = (root) => {
+    const out = [];
+    const visit = (n) => {
+      if (!n || typeof n !== "object") return;
+      if (Array.isArray(n)) { for (const k of n) visit(k); return; }
+      if (n.tag === "h3" && n.attrs?.id?.startsWith("activity-day-")) {
+        out.push((n.kids || []).map((k) => (typeof k === "string" ? k : k?.text || "")).join(""));
+      }
+      for (const k of n.kids || []) visit(k);
+    };
+    visit(root);
+    return out;
+  };
+  globalThis.document = {
+    addEventListener() {}, querySelector: () => null, getElementById: () => null,
+    createElement: (tag) => new Rec(tag), createElementNS: (_ns, tag) => new Rec(tag),
+    createTextNode: (text) => ({ text }), documentElement: { dataset: {} },
+  };
+  try {
+    t.state.gid = gid;
+    t.state.g = { id: gid, name: "Vault", t: 2, n: 3, network: "testnet" };
+    t.state.wallet = { groupKey: "k", address: "utest1x", birthday: tip - 100 };
+    t.state.sessions = [];
+    t.ui.tab = "activity";
+    t.setChain({
+      gid,
+      bal: { height: tip, spendable: 100000000, pending: 0 },
+      balAt: syncAt,
+      received: [{ txid: "b".repeat(64), height: tip - 40, value: 100000000 }],
+      sent: new Set(),
+      cw: null,
+    });
+    Date.now = () => syncAt;
+    assert.deepEqual(daysOf(t.groupView()), ["Yesterday"],
+      "received ZEC before midnight groups under Yesterday");
+
+    Date.now = () => laterNow;
+    assert.deepEqual(daysOf(t.groupView()), ["Yesterday"],
+      "advancing clock between syncs keeps Yesterday group");
+  } finally {
+    Date.now = realNow;
+    globalThis.document = realDocument;
+    t.ui.tab = realTab;
+    t.state.gid = realGid;
+    t.state.g = realG;
+    t.state.wallet = realWallet;
+    t.state.sessions = realSessions;
+    t.setChain(realChain);
+  }
 }
 
 console.log("app ok");

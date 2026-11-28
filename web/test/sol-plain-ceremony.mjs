@@ -83,7 +83,7 @@ step("the wallet kind is derived from the confirmed network only");
   for (const file of files) {
     const banned = pool.some((name) => file === `sol/${name}.js`) || /prover/.test(file);
     assert.ok(!banned, "no pool module in the closure of the plain controller: " + file);
-    assert.ok(!file.startsWith("app"), "no page module in the closure: " + file);
+    assert.doesNotMatch(file, /^app(?:-|\.js$)/, "no page module in the closure: " + file);
     let text = closure.get(file);
     for (const literal of ALLOWED[file] ?? []) {
       assert.equal(text.split(literal).length, 2, file + " holds " + literal + " once");

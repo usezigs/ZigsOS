@@ -78,7 +78,7 @@ try {
     page.on("pageerror", error => errors.push(error.name));
     await mount(context, page, theme);
     const call = async (action, ...args) => {
-      await page.evaluate(({ action, args }) => __relayHistory[action](...args), { action, args });
+      await page.evaluate(({ action, args }) => globalThis.__relayHistory[action](...args), { action, args });
       await settleOverview(page);
     };
     const capture = async name => {

@@ -100,6 +100,14 @@ function overviewHasNoSolanaEntry() {
   assert.equal(one(overview, (n) => n.tag === "button" && textOf(n) === "Open Solana"), null);
   return panel("solana");
 }
+function openSolanaFromOverview() {
+  const overview = panel("overview");
+  const row = one(overview, (n) => n.attrs?.["aria-labelledby"] === "asset-sol");
+  const open = one(row, (n) => n.tag === "button" && textOf(n) === "Open Solana");
+  assert.ok(open && !("disabled" in open.attrs));
+  open.on.click();
+  assert.equal(t.ui.tab, "solana", "the SOL details open the Solana tab");
+}
 // The texts of the parts of the open wallet that name the Solana network: the lead above the
 // title and the identity line of the Solana tab, the SOL and USDC rows and the two pickers of
 // Overview, and the Add SOL row of Activity (null without a Solana part).
@@ -164,6 +172,7 @@ const testnet = await rig.wallet({ name: "Testnet" });
   assert.match(parts.receive, /Confidential SOL addressSolana Devnet/);
   assert.equal(solReceiveInfo().address, agreement(t.sol.ctl).done.pdaAddress);
   assert.match(parts.activity, /^Received SOLSolana Devnet · slot/);
+  openSolanaFromOverview();
 }
 step("a testnet wallet keeps its Solana tab and says Solana Devnet");
 
@@ -193,6 +202,7 @@ const priv = await rig.wallet({ name: "Private", network: "mainnet" });
   assert.match(parts.receive, /Confidential SOL addressSolana Mainnet/);
   assert.equal(solReceiveInfo().address, "solana-mainnet:" + agreement(t.sol.ctl).done.pdaAddress);
   assert.match(parts.activity, /^Received SOLSolana Mainnet · slot/);
+  openSolanaFromOverview();
 }
 step("a private wallet says Solana Mainnet in its tab, rows, pickers and activity");
 
@@ -234,6 +244,8 @@ const off = await rig.wallet({ name: "Off", network: "mainnet" });
   const parts = networkParts();
   noTestnet(parts, "an unserved wallet");
   assert.match(parts.sol, /Unavailable/, "the unserved account does not show a balance");
+  assert.match(parts.sol, /Do not send SOL to the Zcash address/,
+    "the unavailable asset warns against using the Zcash address");
   assert.deepEqual([parts.lead, parts.activity], ["Solana Mainnet", null]);
   await probeWith(200);
 }

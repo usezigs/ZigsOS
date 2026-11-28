@@ -1,4 +1,4 @@
-.setup-receive-assets { display:grid; gap:6px; }
+.first-deposit-receive-context,.setup-receive-assets { display:grid; gap:6px; }
 
 #panel-overview .overview-actions:has([data-first-deposit-entry]) {
   grid-template-columns:minmax(0,1.7fr) repeat(2,minmax(0,1fr));
@@ -41,4 +41,60 @@
 @media(forced-colors:active) {
   .first-deposit-status,
   .first-deposit-status .first-deposit-mark { border-color:CanvasText; }
+}
+
+/* A temporary welcome to a formed wallet, aligned with the working Overview. */
+.zigs-openglass .overview-hero.first-deposit-home {
+  display:grid; grid-template-columns:minmax(0,1.13fr) minmax(0,.87fr);
+  gap:clamp(24px,4vw,64px); align-items:start;
+  min-height:0; padding:clamp(22px,3vw,44px);
+  border:1px solid var(--line); border-radius:16px; background:var(--panel);
+  box-shadow:none;
+}
+.first-deposit-home > .openglass-backdrop-slot { display:none; }
+.first-deposit-intro,.first-deposit-balances { min-width:0; }
+.first-deposit-intro { display:grid; justify-items:start; gap:16px; }
+.first-deposit-intro h2 { font-size:clamp(25px,3vw,36px); line-height:1.15; letter-spacing:-.035em; text-wrap:balance; }
+.first-deposit-summary { display:grid; gap:10px; min-width:0; width:100%; }
+.first-deposit-summary h2 { font-variant-numeric:tabular-nums; }
+.first-deposit-summary > p { max-width:44ch; line-height:1.6; }
+.first-deposit-home .first-deposit-context { display:flex; align-items:center; gap:8px; }
+.first-deposit-home .first-deposit-context .symbol { width:18px; height:18px; flex:none; }
+.first-deposit-confirmed { display:grid; gap:0; margin:0; padding:0; list-style:none; }
+.first-deposit-confirmed li {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
+  gap:6px 14px; min-width:0; padding-block:8px; border-bottom:1px solid var(--line);
+}
+.first-deposit-confirmed strong { font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.first-deposit-actions { flex-wrap:wrap; gap:8px; }
+.first-deposit-actions .btn { min-height:48px; padding-inline:16px; }
+.first-deposit-rule { display:grid; gap:6px; border-top:1px solid var(--line); padding-top:16px; width:100%; }
+.first-deposit-rule .row-actions { gap:4px 12px; flex-wrap:wrap; }
+.first-deposit-rule .btn,.first-deposit-dismiss { min-height:44px; padding-inline:0; }
+.first-deposit-balances { display:grid; align-content:start; gap:4px; }
+.first-deposit-balances h3 { font-size:14px; font-weight:600; padding-bottom:12px; }
+.first-deposit-balance {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start;
+  gap:6px 16px; padding:14px 0; border-top:1px solid var(--line); min-width:0;
+}
+.first-deposit-balance:last-of-type { border-bottom:1px solid var(--line); }
+.first-deposit-asset { display:flex; align-items:flex-start; gap:10px; min-width:0; }
+.first-deposit-asset .symbol { width:24px; height:24px; flex:none; }
+.first-deposit-asset strong,.first-deposit-value strong { font-size:15px; font-weight:650; }
+.first-deposit-value { text-align:end; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.first-deposit-balance > :is(p,details) { grid-column:1/-1; }
+.first-deposit-details { min-width:0; border-top:1px solid var(--line); }
+.first-deposit-details > summary { min-block-size:44px; padding-block:12px; cursor:pointer; }
+.first-deposit-details > summary:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+.first-deposit-details dl { display:grid; grid-template-columns:auto minmax(0,1fr); gap:8px 12px; margin:0 0 8px; }
+.first-deposit-details dd { margin:0; overflow-wrap:anywhere; }
+.first-deposit-dismiss { justify-self:start; }
+@media(max-width:900px) {
+  .zigs-openglass .overview-hero.first-deposit-home { grid-template-columns:1fr; }
+}
+@media(max-width:420px) {
+  .first-deposit-balance { gap:8px; }
+  .first-deposit-value { max-inline-size:17ch; }
+  .first-deposit-actions { width:100%; display:grid; grid-template-columns:minmax(0,1fr); }
+  .first-deposit-actions .btn { width:100%; }
 }

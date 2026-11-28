@@ -191,7 +191,7 @@ async function designSemantics(scene) {
 
 async function interactions(createLabel) {
   await page.setViewportSize({ width: 390, height: 844 });
-  await button("Join a wallet").press("Enter");
+  await button("Join with an invite").press("Enter");
   await page.locator("#join-link").waitFor();
   check(await page.locator("#join-link").evaluate((n) => n === document.activeElement),
     createLabel + " Join focuses existing private field");
@@ -209,7 +209,7 @@ async function interactions(createLabel) {
   await page.locator("#join-error").waitFor();
   check(await page.locator("#join-error").isVisible(), createLabel +
     " invalid-invite error retained");
-  await button("Join a wallet").click();
+  await button("Join with an invite").click();
   await button(createLabel).press("Enter");
   await page.locator(".guided-plan").waitFor(); await settled(page);
   check(await page.locator(".guided-plan").isVisible(), createLabel + " opens existing setup");
@@ -255,9 +255,9 @@ async function keyboardOrder(count) {
   });
   facts.push({ keyboardOrder: count, order });
   check(count ? order.slice(0, count).every((node) => node.key?.startsWith("wallet-row-"))
-    : order[0].text.includes("Create wallet"), count +
+    : order[0].text.includes("Create a wallet"), count +
       " wallets DOM focus begins at primary entry");
-  const first = count ? page.locator(".wallet-vault-card").first() : button("Create wallet");
+  const first = count ? page.locator(".wallet-vault-card").first() : button("Create a wallet");
   await first.focus();
   await page.evaluate(async () => (await import("/app-loop.js")).render());
   await settled(page);
@@ -270,7 +270,7 @@ async function keyboardOrder(count) {
       count + " wallets keyboard reaches secondary Create after the real cards");
   } else {
     await page.keyboard.press("Tab");
-    check(await button("Join a wallet").evaluate((n) => n === document.activeElement),
+    check(await button("Join with an invite").evaluate((n) => n === document.activeElement),
       "zero wallets keyboard reaches Join after Create");
   }
 }
@@ -302,7 +302,7 @@ async function enlargedText(count) {
     }
     return true;
   }), label + " enlarged headline is not clipped by hero overflow");
-  check(await button(count ? "Create another" : "Create wallet").isVisible()
+  check(await button(count ? "Create another" : "Create a wallet").isVisible()
     && await button("Recover access").isVisible(), label + " 200% text retains entry and recovery");
   check(await page.evaluate(() => {
     const threshold = document.querySelector(".home-threshold"),
@@ -344,7 +344,7 @@ async function preferences() {
   await paint(0); await settled(page);
   check(await page.evaluate(() => matchMedia("(prefers-reduced-motion:no-preference)").matches),
     "normal motion preference is actually active");
-  check(await button("Create wallet").isVisible(),
+  check(await button("Create a wallet").isVisible(),
     "normal motion retains immediately usable Create");
   await capture("new-motion-enabled-320");
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -354,7 +354,7 @@ async function contrast(theme, count) {
   await paint(count); await page.setViewportSize({ width: 1440, height: 900 });
   await page.evaluate((value) => document.documentElement.dataset.theme = value, theme);
   await page.keyboard.press("Tab");
-  await (count ? page.locator(".wallet-vault-card").first() : button("Create wallet")).focus();
+  await (count ? page.locator(".wallet-vault-card").first() : button("Create a wallet")).focus();
   const result = await page.evaluate(() => {
     const rgb = (value) => (value.match(/[\d.]+/g) || []).map(Number);
     function background(node) {
@@ -496,7 +496,8 @@ async function walletTruth() {
   check(await page.locator("#welcome-wallets .bad-card").count() === 1
     && await page.locator(".wallet-vault-card").count() === 2,
   "unreadable metadata retains its error and leaves other real wallets available");
-  check(await button("Create another").count() === 1 && await button("Create wallet").count() === 0,
+  check(await button("Create another").count() === 1
+    && await button("Create a wallet").count() === 0,
     "unreadable existing wallet is never mistaken for a zero-wallet browser");
   await capture("unreadable-wallet-1024");
 }
@@ -574,7 +575,7 @@ async function matrix(scene, count) {
   check(await page.locator(".wallet-vault-card").count() === count, scene +
     " accurate real card count");
   await designSemantics(scene);
-  if (count < 2) await interactions(count ? "Create another" : "Create wallet");
+  if (count < 2) await interactions(count ? "Create another" : "Create a wallet");
 }
 
 async function loadingBoundary() {
@@ -605,7 +606,7 @@ async function vaultBoundary(damaged) {
     }, damaged);
     await target.locator(".lock-card").waitFor();
     check(await target.locator(".welcome").count() === 0
-      && await button("Create wallet", target).count() === 0, (damaged ? "damaged" :
+      && await button("Create a wallet", target).count() === 0, (damaged ? "damaged" :
         "locked") + " vault never exposes zero-wallet setup");
     check(damaged ? await button("Unlock", target).count() === 0
       : await button("Unlock", target).isVisible(), (damaged ? "damaged" : "locked") +
@@ -624,11 +625,11 @@ async function restrictedBoundary() {
   });
   try {
     const target = await restricted.newPage(); await entryReady(target, origin);
-    check(await button("Create wallet", target).isDisabled(),
+    check(await button("Create a wallet", target).isDisabled(),
       "read-only service keeps creation disabled");
     check((await target.locator("#banner-text").textContent()).includes("read-only"),
       "read-only service preserves existing reason");
-    await button("Join a wallet", target).click();
+    await button("Join with an invite", target).click();
     check(await target.locator(".join form").getByRole("button", {
       name: "Open wallet" }).isDisabled(),
       "read-only service keeps invitation submission disabled");
@@ -653,7 +654,7 @@ async function memoryBoundary() {
     check((await target.locator("#banner-text").textContent()).includes(
       "does not let the page save"),
       "unreadable storage retains existing persistence warning");
-    await button("Create wallet", target).click(); await target.locator(".guided-plan").waitFor();
+    await button("Create a wallet", target).click(); await target.locator(".guided-plan").waitFor();
     check(await button("Protect this browser", target).isDisabled()
       && await button("Skip for now", target).count() === 0,
     "memory-only setup never bypasses existing protection eligibility");
@@ -670,7 +671,7 @@ async function brokenArtworkBoundary() {
     check(await art.count() > 0 && await art.first().evaluate((node) => node.complete &&
       !node.naturalWidth),
       "canonical artwork request is actually failed");
-    check(await button("Create wallet", target).isVisible()
+    check(await button("Create a wallet", target).isVisible()
       && await target.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
     "artwork failure retains usable homepage and responsive layout");
     await capture("new-image-failure-390", target);

@@ -9,6 +9,7 @@ import { solText } from "./session.js";
 import { BASE_FEE, EXECUTE_FEE } from "./intent.js";
 import { fundingAssist, composeShortfall } from "./funding-assist.js";
 import { exactAmount } from "../payment-impact.js";
+import { solProposalCosts } from "../sol-proposal-costs.js";
 
 const errorText = error => String(error?.message || "The payment could not be prepared.");
 const notice = (c, form) => form.error
@@ -41,7 +42,8 @@ function readPayment(c, form) {
   if (checked.amount > BigInt(c.sync.lamports))
     throw new Error("The amount exceeds this wallet’s shielded SOL balance.");
   const short = composeShortfall(c, form.amount);
-  if (short?.missing > 0n) throw new Error("Fund the shortfall or change the amount before reviewing.");
+  if (short?.missing > 0n) throw new Error(
+    "Fund the shortfall or change the amount before reviewing.");
   return { kind: checked.kind, args, amount: checked.amount };
 }
 
@@ -52,7 +54,8 @@ export function sendComposer(c, actions) {
   const why = blocker(c);
   const message = notice(c, form);
   const funding = el("div", { "data-funding-assist": "" });
-  const drawFunding = () => funding.replaceChildren(...[fundingAssist(c, actions, form)].filter(Boolean));
+  const drawFunding = () => funding.replaceChildren(...[fundingAssist(c, actions,
+    form)].filter(Boolean));
   if (form.review) return review(c, actions, form, why, message);
   const hint = el("span", { class: "hint", id: "sol-compose-recipient-hint" });
   const checkRecipient = () => {
@@ -95,9 +98,9 @@ export function sendComposer(c, actions) {
     c.host.render();
   };
   return el("form", { class: "send-inline sol-send-composer", onsubmit: submit }, message,
-    el("label", { class: "field" }, el("span", {}, "Amount · SOL"), amount),
     el("label", { class: "field" }, el("span", {}, "Recipient"), to), hint,
     savedRecipient(c, form, to, checkRecipient),
+    el("label", { class: "field" }, el("span", {}, "Amount · SOL"), amount),
     funding,
     el("div", { class: "summary" },
       el("div", {}, el("span", { class: "muted" }, "Shielded balance"), el("span", {},
@@ -136,6 +139,18 @@ function savedRecipient(c, form, to, checkRecipient) {
     } });
 }
 
+function estimatedBalance(sync, amount) {
+  return sync.lamports != null && BigInt(sync.lamports) >= amount
+    && !sync.busy && !sync.text?.startsWith("failed")
+    && Date.now() >= sync.at && Date.now() - sync.at <= 60_000
+    ? exactAmount(BigInt(sync.lamports) - amount, 9, "SOL") : "Refresh balance to estimate";
+}
+
+function paymentPrivacyExplanation(publicSend) {
+  return publicSend ? "The recipient and amount will be public on chain."
+    : "The amount is hidden on chain. The payee owner key remains public.";
+}
+
 function review(c, actions, form, why, message) {
   const { el } = c.host, payment = form.review, opened = c.opened;
   const publicSend = payment.kind === "withdraw";
@@ -165,33 +180,22 @@ function review(c, actions, form, why, message) {
     el("dl", { class: "send-review-facts", "aria-label": "Expected balance changes" },
       ...fact("Leaves shielded balance", solText(payment.amount)),
       ...fact("Recipient receives", solText(payment.amount)),
-      ...fact("Estimated balance after", c.sync.lamports != null && BigInt(c.sync.lamports) >= payment.amount
-        && !c.sync.busy && !c.sync.text?.startsWith("failed") && Date.now() >= c.sync.at && Date.now() - c.sync.at <= 60_000
-        ? exactAmount(BigInt(c.sync.lamports) - payment.amount, 9, "SOL") : "Refresh balance to estimate")),
-    el("p", { class: "small muted" }, "Estimated before other pending payments. Tree and network fees are checked during proposal preparation and approval."),
+      ...fact("Estimated balance after", estimatedBalance(c.sync, payment.amount))),
     el("p", { class: "small muted" },
-      publicSend ? "The recipient and amount will be public on chain."
-      : "The amount is hidden on chain. The payee owner key remains public."),
-    proposalCosts(c),
-    el("p", { class: "small muted", id: "sol-compose-consequence" },
-      "Requesting approvals creates a proposal on Solana and uses device fee funds. "
-        + "The payment requires your wallet’s approvals."),
+      "Estimated before other pending payments. Tree and network fees are checked during " +
+        "proposal preparation and approval."),
+    el("p", { class: "small muted" }, paymentPrivacyExplanation(publicSend)),
     why ? el("p", { class: "small muted", role: "status" }, why) : null,
+    solProposalCosts(el, { chain: c.gid === c.host.state.gid ? c.chain : null,
+      baseFee: BASE_FEE, executionFee: EXECUTE_FEE }),
+    el("p", { class: "small muted", id: "sol-compose-consequence" },
+      "Requesting approvals creates a proposal on Solana. The payment requires your wallet’s " +
+        "approvals."),
     el("div", { class: "dialog-actions" },
       el("button", { class: "btn", type: "button", disabled: form.busy,
         onclick: () => { form.review = null; form.error = ""; c.host.render(); } }, "Back to edit"),
       el("button", { class: "btn primary", type: "button", disabled: form.busy || !!why,
         "aria-describedby": "sol-compose-consequence", onclick: propose },
-      form.busy ? "Preparing proposal…" : "Request approvals"), recoveryButton(c, actions, form)));
-}
-
-function proposalCosts(c) {
-  const { el } = c.host;
-  const rent = solText(BigInt(c.chain?.proposalRent ?? 1356360));
-  return el("details", { class: "workflow-details" },
-    el("summary", {}, "Fees and proposal account"),
-    el("p", { class: "small muted" }, "This device pays " + solText(BASE_FEE)
-      + " to create the proposal and reserves " + rent
-      + " as refundable account rent. Execution costs " + solText(EXECUTE_FEE)
-      + " plus the pool’s tree fee. Fees use device fee funds."));
+      form.busy ? "Preparing proposal…" : "Request approvals"),
+      recoveryButton(c, actions, form)));
 }

@@ -73,9 +73,36 @@ async function capture(page, name, width) {
   await page.screenshot({ path: resolve(output, `${name}-${width}.png`), fullPage: true, animations: "disabled" });
 }
 
+async function checkReviewDocument(review, columns, { inline = true } = {}) {
+  const terms = review.getByRole("region", { name: "Exact payment terms", exact: true });
+  const summary = inline ? review.getByRole("region", { name: "Exact payment summary", exact: true }) : terms;
+  const effects = review.getByRole("region", { name: "Payment effects and next steps", exact: true });
+  assert.ok(await terms.getByText("utest1" + "r".repeat(180), { exact: true }).isVisible(),
+    "the complete recipient remains in the exact terms");
+  assert.match(await summary.innerText(), /Leaves the wallet.*0\.2501ZEC.*Network fee.*0\.0001ZEC/is);
+  assert.match(await effects.innerText(), /does not sign or send the payment/);
+  const structure = await review.evaluate((node, inline) => {
+    const document = node.querySelector(".payment-review-document");
+    const children = [...document.children];
+    const summary = inline ? children.shift() : null;
+    const [terms, effects] = children;
+    const columns = getComputedStyle(document).gridTemplateColumns.split(" ").length;
+    const footer = node.querySelector(":scope > .dialog-actions");
+    const action = footer.querySelector('[aria-describedby="proposal-help"]');
+    const order = children.length === 2 && (!inline || summary.matches(".send-ledger"))
+      && terms.matches(".payment-review-terms") && effects.matches(".payment-review-effects");
+    const fits = [node, document, ...document.children].every(el => el.scrollWidth <= el.clientWidth + 1);
+    return { columns, order, fits, action: action instanceof HTMLButtonElement };
+  }, inline);
+  assert.deepEqual(structure, { columns, order: true, fits: true, action: true },
+    "review preserves reading order, exact terms and the native action across layouts");
+}
+
 async function chooseSection(page, tab) {
-  const menu = page.getByRole("button", { name: "Menu", exact: true });
-  if (await menu.isVisible()) await menu.click();
+  const bar = page.locator(`#tabbar-${tab}`);
+  if (await bar.isVisible()) return bar.click();
+  const menu = page.locator(":is(#wallet-menu,#tabbar-more):visible");
+  if (await menu.count()) await menu.click();
   await page.locator(`#tab-${tab}`).click();
 }
 
@@ -95,6 +122,45 @@ try {
       assert.match(await review.locator(".payment-review-scope").innerText(), /Zcash Testnet/);
       assert.match(await review.getByRole("region", { name: "Next step", exact: true }).innerText(),
         /Follow the proposal in Approvals/);
+      const columns = width >= 1440 ? 2 : 1;
+      await checkReviewDocument(review, columns);
+      await page.evaluate(theme => {
+        document.documentElement.dataset.theme = theme === "dark" ? "light" : "dark";
+      }, theme);
+      await settleOverview(page);
+      await checkReviewDocument(review, columns);
+      await capture(page, "review-alternate-theme", width);
+      await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+      if (width === 320) {
+        await page.emulateMedia({ forcedColors: "active" });
+        await checkReviewDocument(review, 1);
+        await page.emulateMedia({ forcedColors: "none" });
+        const restoreSizes = await review.evaluateHandle(node => {
+          const elements = [node, ...node.querySelectorAll("*")];
+          const sizes = elements.map(element => {
+            const style = getComputedStyle(element);
+            return [element, Number.parseFloat(style.fontSize), Number.parseFloat(style.lineHeight),
+              element.style.fontSize, element.style.lineHeight];
+          });
+          for (const [element, font, line] of sizes) {
+            if (Number.isFinite(font)) element.style.fontSize = font * 2 + "px";
+            if (Number.isFinite(line)) element.style.lineHeight = line * 2 + "px";
+          }
+          return () => {
+            for (const [element, , , font, line] of sizes) {
+              element.style.fontSize = font;
+              element.style.lineHeight = line;
+            }
+          };
+        });
+        try {
+          await checkReviewDocument(review, 1);
+          await capture(page, "review-enlarged-text", width);
+        } finally {
+          await restoreSizes.evaluate(restore => restore());
+          await restoreSizes.dispose();
+        }
+      }
     }
     await capture(page, "review", width);
 
@@ -118,7 +184,7 @@ try {
       assert.match(await review.locator("#zec-outcome-message").innerText(), /A missing entry does not confirm failure/);
       assert.ok(await review.getByRole("button", { name: "Open Approvals", exact: true }).evaluate(node => node.classList.contains("primary")));
     }
-    assert.equal(await page.evaluate(() => zecOutcomeFixture.calls.length), 1);
+    assert.equal(await page.evaluate(() => globalThis.zecOutcomeFixture.calls.length), 1);
     await page.screenshot({ path: resolve(output, `store-unavailable-viewport-${width}.png`), animations: "disabled" });
     await capture(page, "store-unavailable", width);
 
@@ -141,19 +207,23 @@ try {
       await page.getByRole("button", { name: "Review payment", exact: true }).waitFor();
       assert.equal(await page.locator('input[id^="s-amt-"]').first().inputValue(), "0.25");
       assert.equal(await page.locator('input[id^="s-to-"]').first().inputValue(), "utest1" + "r".repeat(180));
-      assert.equal(await page.evaluate(() => zecOutcomeFixture.calls.length), 1);
+      assert.equal(await page.evaluate(() => globalThis.zecOutcomeFixture.calls.length), 1);
 
       await page.evaluate(() => {
-        zecOutcomeFixture.refusal = "permission-denied";
-        zecOutcomeFixture.prepare();
+        globalThis.zecOutcomeFixture.refusal = "permission-denied";
+        globalThis.zecOutcomeFixture.prepare();
       });
       await propose.press("Enter");
       await review.getByText("Synthetic proposal store unavailable", { exact: true }).waitFor();
       assert.ok(await propose.isEnabled(), "a definitive refusal keeps the ordinary review action");
-      assert.deepEqual(await page.evaluate(() => zecOutcomeFixture.calls), ["unavailable", "permission-denied"]);
+      assert.deepEqual(await page.evaluate(() => globalThis.zecOutcomeFixture.calls), ["unavailable", "permission-denied"]);
 
-      await page.evaluate(() => zecOutcomeFixture.prepareModal());
+      await page.evaluate(() => globalThis.zecOutcomeFixture.prepareModal());
       const dialog = page.getByRole("dialog", { name: "Review the payment", exact: true });
+      await dialog.waitFor();
+      await checkReviewDocument(dialog, width >= 1440 ? 2 : 1, { inline: false });
+      await settleOverview(page);
+      await page.screenshot({ path: resolve(output, `review-modal-${width}.png`), animations: "disabled" });
       await dialog.getByRole("button", { name: "Request approvals", exact: true }).press("Enter");
       await dialog.getByRole("heading", { name: "Proposal outcome unknown", exact: true }).waitFor();
       await dialog.getByRole("button", { name: "Open Approvals", exact: true }).press("Enter");
@@ -164,7 +234,7 @@ try {
         (await import("/app-loop.js")).draw();
       });
       await review.getByRole("heading", { name: "Proposal outcome unknown" }).waitFor();
-      assert.equal(await page.evaluate(() => zecOutcomeFixture.calls.length), 3);
+      assert.equal(await page.evaluate(() => globalThis.zecOutcomeFixture.calls.length), 3);
     }
     assert.deepEqual(errors, []);
     await context.close();

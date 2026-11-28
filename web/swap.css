@@ -150,6 +150,9 @@ body:has(.swap-modal[open]) { overflow:hidden; }
 .swap-picker-empty { padding:30px 12px; text-align:center; font-size:14px; color:var(--muted); }
 .swap-modal[data-swap-review] { width:min(660px, calc(100% - 32px)); }
 .swap-modal[data-swap-review] .swap-modal-content { gap:12px; }
+/* Financial terms need an opaque surface even when the native dialog scrolls. */
+.swap-modal:is([data-swap-review], [data-swap-usdc]).openglass-sheet { background:var(--sheet) !important; }
+.swap-modal:is([data-swap-review], [data-swap-usdc]) > .openglass-backdrop-slot { display:none; }
 .swap-live-actions { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.45fr); gap:8px; }
 .swap-review-pair { display:grid; grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr);
   align-items:center; gap:12px; padding:12px 14px; border-radius:12px; background:var(--sunk); }
@@ -186,14 +189,15 @@ body:has(.swap-modal[open]) { overflow:hidden; }
 .swap-deposit-state { display:grid; gap:6px; }
 .swap-deposit-state .swap-error { margin:0; }
 .swap-field-label { font-size:13px; line-height:1.5; color:var(--text); }
+.swap-estimate-recipient { display:grid; gap:4px; min-width:0; }
+.swap-estimate-recipient textarea { resize:vertical; overflow-wrap:anywhere; }
+.swap-estimate-error { color:var(--bad); }
 .swap-agree { display:flex; align-items:flex-start; gap:10px; font-size:13px; line-height:1.6; color:var(--text); cursor:pointer; }
 .swap-agree input { flex:none; width:20px; height:20px; margin-top:2px; accent-color:var(--accent); }
-.swap-page button,.swap-modal button { transition:background-color 160ms var(--ease),border-color 160ms var(--ease),filter 160ms var(--ease),transform 100ms var(--ease); }
+.swap-page button,.swap-modal button { transition:background-color var(--motion-hover) var(--ease),border-color var(--motion-hover) var(--ease),filter var(--motion-hover) var(--ease); }
 .swap-primary:hover:not(:disabled) { filter:brightness(1.06); }
-.swap-primary:active:not(:disabled),.swap-asset-button:active { transform:translateY(1px); }
+.swap-primary:active:not(:disabled),.swap-asset-button:active { filter:brightness(.94); }
 .swap-asset-choice:hover,.swap-close:hover,.swap-secondary:hover { background:var(--control-hover); border-color:var(--control-line); }
-.swap-modal[open] { animation:swap-panel-enter 200ms var(--ease); }
-@keyframes swap-panel-enter { from { opacity:0; translate:0 8px; } to { opacity:1; translate:0 0; } }
 @media(min-width:761px) and (max-width:1100px) { .swap-grid { grid-template-columns:minmax(0,1fr); gap:12px; } .swap-support { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; align-items:start; } .swap-detail-card { padding:8px 12px; } .swap-detail-heading { margin:0; } .swap-detail-card>:not(.swap-detail-heading) { display:none; } .swap-privacy { padding:10px; } }
 @media(max-width:760px) {
   .main:has(.swap-page):not(:has(.wallet-context-header)) { padding:12px 16px 16px; }
@@ -232,7 +236,7 @@ body:has(.swap-modal[open]) { overflow:hidden; }
   .swap-details-open { font-size:13px; }
 }
 @media(max-width:360px) { .swap-amount { font-size:26px; } .swap-asset-button { gap:4px; padding:6px; } .swap-detail-row { font-size:13px; } .swap-context-tag { font-size:13px; padding:5px 9px; } }
-@media(prefers-reduced-motion:reduce) { .swap-modal[open] { animation:none; } .swap-page *,.swap-modal * { transition:none!important; } }
+@media(prefers-reduced-motion:reduce) { .swap-page *,.swap-modal * { transition:none!important; } }
 
 /* Keep financial context visible on narrow screens and carry the same privacy boundary
    from funding choice to receipt. All colors follow the existing light/dark tokens. */
@@ -592,3 +596,20 @@ body:has(.swap-modal[open]) { overflow:hidden; }
   .swap-execution-option:has(input:checked) { outline:2px solid Highlight; }
   .swap-execution-indicator .symbol { color:ButtonText; }
 }
+
+/* The public consequence is stated once, directly above the action. */
+.swap-public-line { margin:0 0 var(--space-3); color:var(--muted); font:var(--font-notice); }
+.swap-public-line[hidden] { display:none; }
+/* A link in the sentence: its padding widens the touch target and the margin returns the line. */
+.swap-public-link {
+  margin:-12px 0;
+  padding:12px 0;
+  border:0;
+  background:none;
+  color:var(--text);
+  font:inherit;
+  text-decoration:underline;
+  text-underline-offset:3px;
+  cursor:pointer;
+}
+.swap-public-link:focus-visible { outline:2px solid currentColor; outline-offset:2px; }

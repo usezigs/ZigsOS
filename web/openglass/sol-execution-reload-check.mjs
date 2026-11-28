@@ -31,7 +31,7 @@ async function bootFixture(context, page) {
 
 async function unlocked(page, useVault) {
   await page.evaluate(async useVault => {
-    const f = recovery;
+    const f = globalThis.recovery;
     if (!useVault) {
       f.keystore.setGkeys({ [f.original.scope.gid]: f.key });
       return;
@@ -46,7 +46,7 @@ async function unlocked(page, useVault) {
 
 async function prepareVault(page) {
   await page.evaluate(async () => {
-    const f = recovery;
+    const f = globalThis.recovery;
     const key = await f.vault.aesKey(new Uint8Array(32).fill(17));
     const data = { secrets: {}, keys: { [f.original.scope.gid]: f.key }, recipients: undefined };
     const sealed = await f.vault.seal(key, { cred: "YQ", salt: "Yg" }, data);
@@ -57,7 +57,7 @@ async function prepareVault(page) {
 
 async function record(page, name, digit) {
   return page.evaluate(async ({ name, digit }) => {
-    const ctx = recovery[name], { journal } = recovery;
+    const ctx = globalThis.recovery[name], { journal } = globalThis.recovery;
     return ctx.store.run(ctx.scope, () => {
       const current = journal.readExecution(ctx);
       return current
@@ -94,17 +94,17 @@ async function exerciseBrowser(useVault) {
     const resumed = await record(two, "duplicate", "7");
     assert.equal(resumed.saved, false);
     assert.equal(resumed.entry.txId, first.entry.txId);
-    assert.notEqual(await two.evaluate(() => recovery.duplicate.fingerprint), resumed.entry.fingerprint);
+    assert.notEqual(await two.evaluate(() => globalThis.recovery.duplicate.fingerprint), resumed.entry.fingerprint);
 
     const protectedText = await two.evaluate(() => {
-      const { gid } = recovery.original.scope;
+      const { gid } = globalThis.recovery.original.scope;
       const key = "zf-sol-execute-v1:" + gid + ":devnet";
-      return { namesDigest: Object.keys(localStorage).some(k => k.includes(recovery.original.scope.digest)),
-        containsTxId: localStorage.getItem(key).includes(recovery.journal.readExecution(recovery.original).txId) };
+      return { namesDigest: Object.keys(localStorage).some(k => k.includes(globalThis.recovery.original.scope.digest)),
+        containsTxId: localStorage.getItem(key).includes(globalThis.recovery.journal.readExecution(globalThis.recovery.original).txId) };
     });
     assert.deepEqual(protectedText, { namesDigest: false, containsTxId: false });
     const cleared = await two.evaluate(async () => {
-      const { journal, original } = recovery;
+      const { journal, original } = globalThis.recovery;
       const marker = journal.readExecution(original);
       await journal.releaseFinalizedFailure(original, marker,
         { status: "failed", failureCommitment: "confirmed" }, () => true);
@@ -135,7 +135,7 @@ try {
     }
   });
   await assert.rejects(() => record(page, "original", "5"), /Nothing new was submitted/);
-  assert.equal(await page.evaluate(() => recovery.journal.readExecution(recovery.original)), null);
+  assert.equal(await page.evaluate(() => globalThis.recovery.journal.readExecution(globalThis.recovery.original)), null);
   console.log("Verified execution recovery across tabs and reload, with plain and passkey-sealed wallets.");
 } finally {
   await browser.close();

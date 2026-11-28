@@ -103,7 +103,7 @@ export async function entryPreferences(page, qa) {
     for (const [n, , size] of window.__entrySizes) n.style.fontSize = parseFloat(size) * 2 + "px";
   });
   await layout(page, qa, "entry actual 200% text");
-  qa.check(await role(page, "Create wallet").isVisible(), "200% text retains Create");
+  qa.check(await role(page, "Create a wallet").isVisible(), "200% text retains Create");
   await qa.capture(page, "entry-320-double-text");
   await page.evaluate(() => {
     for (const [n, size] of window.__entrySizes) if (n.isConnected) n.style.fontSize = size;
@@ -118,7 +118,7 @@ export async function entrySetup(page, qa) {
   const next = qa.after ? "Continue to approval rule" : "Set up my wallet";
   const threshold = qa.after ? "Set the approval threshold" : "Choose your protection";
   await installAuthenticator(page);
-  await role(page, "Create wallet").click();
+  await role(page, "Create a wallet").click();
   await page.getByRole("heading", { name: "Protect this browser", exact: true }).waitFor();
   if (qa.after) qa.check(await page.locator(".setup-plan-progress [aria-current=step]")
     .textContent().then((text) => /1.*Protect this browser/s.test(text)),
@@ -140,6 +140,6 @@ export async function entrySetup(page, qa) {
     { exact: true }).first().isVisible(), "Back retains confirmed browser protection");
   await page.keyboard.press("Escape");
   await page.getByRole("dialog").waitFor({ state: "detached" });
-  qa.check(await role(page, "Create wallet").evaluate((n) => n === document.activeElement),
+  qa.check(await role(page, "Create a wallet").evaluate((n) => n === document.activeElement),
     "closing setup returns focus to its entry action");
 }

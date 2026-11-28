@@ -290,13 +290,19 @@ export function filterSessions(raw, check, onBad, twin = () => false) {
   return out;
 }
 
+function reportUnacknowledged(error, onUnacknowledged) {
+  // A transport failure cannot establish whether the store accepted the write.
+  if (error?.code === "unavailable") onUnacknowledged?.();
+}
+
 /**
  * Signs the fields of part `name` as seat `seat` and writes them into the session `id`. The
  * proposal makes the document (`create`), every later part updates it. The fields are exactly the
  * ones of the part: any other would stay unsigned, so it is an error. `guard` runs after the
  * signature and throws when the wallet changed meanwhile: then nothing is written.
  */
-export async function writePart(c, id, name, fields, { seat, create = false, guard = () => {}, onUnacknowledged }) {
+export async function writePart(c, id, name, fields, { seat, create = false, guard = () => {},
+  onUnacknowledged }) {
   const part = PARTS[name];
   const extra = Object.keys(fields).filter((k) => !part.fields.includes(k));
   if (extra.length) throw new Error(`Unsigned field in the ${name}: ` + extra.join(", "));
@@ -310,15 +316,16 @@ export async function writePart(c, id, name, fields, { seat, create = false, gua
   try {
     await write;
   } catch (error) {
-    // A transport failure after starting a write cannot establish whether the store accepted it.
-    if (error?.code === "unavailable") onUnacknowledged?.();
+    reportUnacknowledged(error, onUnacknowledged);
     throw error;
   }
 }
 
 /** Signs the proposal as seat `seat` and writes it as the session `id`. */
-export const writeProposal = (c, id, fields, seat, guard = () => {}, onUnacknowledged) =>
-  writePart(c, id, "proposal", fields, { seat, create: true, guard, onUnacknowledged });
+export const writeProposal = (c, id, fields, seat, ...callbacks) => {
+  const [guard = () => {}, onUnacknowledged] = callbacks;
+  return writePart(c, id, "proposal", fields, { seat, create: true, guard, onUnacknowledged });
+};
 
 /** True when the session `ss` of an earlier read is still in `sessions` with the same proposal. */
 export function sameProposal(sessions, ss) {

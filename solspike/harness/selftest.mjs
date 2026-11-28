@@ -128,7 +128,7 @@ async function helpers(page) {
   await page.navigate(`${ORIGIN}/`);
   await waitForEngine(page);
   assert.equal(csp(page), 0, "the app page raises no CSP violation");
-  await clickText(page, "Create wallet");
+  await clickText(page, "Create a wallet");
   await waitForText(page, "Set up your wallet");
   const focused = () => run(page, () => document.activeElement?.textContent.trim() ?? "");
   await skipProtection(page);

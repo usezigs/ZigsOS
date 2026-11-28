@@ -168,7 +168,8 @@ async function copyChecks() {
     await page.setViewportSize({ width, height: width < 600 ? 844 : 1000 });
     await mount("setup-protection");
     await page.locator('[data-key="skip-device-create-first"]').click();
-    await page.locator(".guide-step:not([hidden])").getByText(/Without a passkey, someone with access/).waitFor();
+    await page.locator(".guide-step:not([hidden])").getByText(
+      /Without a passkey, someone with access/).waitFor();
     await inspect("setup-skip", "light", width);
   }
   await mount("payment-review");
@@ -180,7 +181,7 @@ async function copyChecks() {
   check(await page.getByRole("button", { name: "Request approvals", exact: true }).count() === 0,
     "mismatched transaction still offers no proposal action");
   await mount("backup-restore");
-  check(await page.getByRole("button", { name: "Restore backup", exact: true }).count() === 1,
+  check(await page.getByRole("button", { name: "Review file", exact: true }).count() === 1,
     "restoring a share is labeled as a restore rather than opening a file");
   await mount("direct-chat-create");
   check(await page.getByRole("button", { name: "Create invite link", exact: true }).isDisabled(),

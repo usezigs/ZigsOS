@@ -9,6 +9,7 @@
 .intent-entry-body { display: grid; gap: 1.25rem; }
 .intent-entry-body > p { margin: 0; line-height: 1.6; }
 .intent-entry-body .field { margin: 0; }
+.intent-entry-body .input { min-block-size: var(--control-height); }
 .intent-entry-choices, .intent-rules { display: grid; gap: .5rem; }
 .intent-entry-choice, .intent-rule {
   display: flex; align-items: center; width: 100%; min-width: 0;
@@ -459,4 +460,61 @@
   .intent-protection-browser-back,.intent-protection-browser,.intent-protection-shield-body { fill:Canvas !important; stroke:CanvasText !important; }
   .intent-protection-visual path { stroke:CanvasText; }
   .intent-protection-visual[data-protection-visual="verified"] .intent-protection-check { stroke:LinkText; }
+}
+
+/* Availability switches appear only within the optional practice example. */
+section.intent-approval-example { display:grid; gap:8px; min-width:0; }
+section.intent-approval-example > :is(h4,p) { margin:0; }
+section.intent-approval-example > ul {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));
+  gap:8px; list-style:none; margin:0; padding:0;
+}
+.intent-example-device {
+  display:flex; align-items:center; gap:8px; width:100%; min-height:48px; padding:8px 10px;
+  border:1px solid var(--control-line); border-radius:var(--r-control);
+  background:var(--raised); color:var(--text); text-align:start; font:var(--font-notice); cursor:pointer;
+}
+.intent-example-device[aria-pressed="false"] { background:var(--panel); border-style:dashed; }
+.intent-example-device:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
+.intent-example-device > .symbol { width:16px; height:16px; flex:none; }
+.intent-example-device > span { display:grid; min-width:0; overflow-wrap:anywhere; }
+.intent-approval-result { font:var(--font-notice); }
+/* Count stepper: one pill holds a round minus, the count and a round plus. The count itself never animates. */
+.rule-counter>.rule-counter-control:has(>.rule-adjust) {
+  border-radius:999px; background:color-mix(in srgb,var(--text) 7%,transparent);
+  box-shadow:0 0 0 4px color-mix(in srgb,var(--text) 7%,transparent);
+}
+.rule-counter>.rule-counter-control:has(>.rule-adjust)>.input.input {
+  border:0; border-radius:999px; background:transparent; box-shadow:none;
+}
+.rule-counter>.rule-counter-control>.rule-adjust.btn {
+  height:auto; min-height:0; aspect-ratio:1; align-self:center;
+  border-radius:999px; border-color:transparent; box-shadow:none;
+  background:color-mix(in srgb,var(--text) 12%,transparent); color:var(--text);
+}
+.rule-counter>.rule-counter-control>.rule-adjust.btn[id$="-more"]:not(:disabled) {
+  background:var(--text); color:var(--bg);
+}
+.rule-counter>.rule-counter-control>.rule-adjust.btn:disabled { opacity:.45; }
+/* An OpenGlass button draws its fill on an inner material, so the fill is set there as well. */
+.rule-counter>.rule-counter-control>.rule-adjust.btn .openglass-sheet-material[data-ogui-glass] {
+  background:color-mix(in srgb,var(--text) 12%,transparent) !important;
+}
+.rule-counter>.rule-counter-control>.rule-adjust.btn[id$="-more"]:not(:disabled) .openglass-sheet-material[data-ogui-glass] {
+  background:var(--text) !important;
+}
+@media (hover:hover) and (pointer:fine) {
+  .rule-counter>.rule-counter-control>.rule-adjust.btn:hover:not(:disabled) { filter:brightness(1.12); }
+}
+@media (prefers-reduced-motion:no-preference) and (not (update:slow)) {
+  .rule-counter>.rule-counter-control>.rule-adjust.btn {
+    transition:scale 140ms var(--ease),background-color 160ms var(--ease),opacity 160ms var(--ease);
+  }
+  .rule-counter>.rule-counter-control>.rule-adjust.btn:active:not(:disabled) { scale:.9; }
+}
+@media (forced-colors:active) {
+  .rule-counter>.rule-counter-control:has(>.rule-adjust) { background:Canvas; box-shadow:none; outline:1px solid CanvasText; }
+  .rule-counter>.rule-counter-control>.rule-adjust.btn { border-color:ButtonText; background:ButtonFace; color:ButtonText; }
+  .rule-counter>.rule-counter-control>.rule-adjust.btn:disabled { opacity:1; border-color:GrayText; color:GrayText; }
+  .rule-counter>.rule-counter-control>.rule-adjust.btn .openglass-sheet-material[data-ogui-glass] { background:ButtonFace !important; }
 }

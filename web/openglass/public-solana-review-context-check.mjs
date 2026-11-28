@@ -107,7 +107,7 @@ async function checkCloseDuringRead(width) {
   const opener = page.locator('[data-sol="review-review-context"]');
   const reading = page.locator('[data-sol="look-reading"]');
   const close = reading.getByRole("button", { name: "Close", exact: true });
-  await page.evaluate(() => reviewContext.delayRead());
+  await page.evaluate(() => globalThis.reviewContext.delayRead());
   await opener.click();
   await reading.waitFor();
   assert.equal(await reading.getByRole("button", { name: /approve/i }).count(), 0);
@@ -122,17 +122,17 @@ async function checkCloseDuringRead(width) {
   await reading.waitFor({ state: "detached" });
   await opener.waitFor();
   assert.equal(await opener.evaluate(node => node === document.activeElement), true);
-  assert.equal(await page.evaluate(() => reviewContext.finishRead()), null,
+  assert.equal(await page.evaluate(() => globalThis.reviewContext.finishRead()), null,
     "the actual review loader discards the result after Close");
   assert.equal(await page.locator('[data-sol^="look-"]').count(), 0);
-  assert.equal(await page.evaluate(() => reviewContext.approvals), 0);
+  assert.equal(await page.evaluate(() => globalThis.reviewContext.approvals), 0);
   await capture("closed", width, closeOutput);
 
   if (closeBaseline) return;
-  await page.evaluate(() => reviewContext.delayRead());
+  await page.evaluate(() => globalThis.reviewContext.delayRead());
   await opener.click();
   await close.focus();
-  assert.equal(await page.evaluate(() => reviewContext.finishRead()), "stopped");
+  assert.equal(await page.evaluate(() => globalThis.reviewContext.finishRead()), "stopped");
   const stopped = page.locator('[data-sol="look-stopped"]');
   const finishClose = stopped.getByRole("button", { name: "Close", exact: true });
   await finishClose.waitFor();
@@ -143,7 +143,7 @@ async function checkCloseDuringRead(width) {
   await opener.waitFor();
   assert.equal(await opener.evaluate(node => node === document.activeElement), true);
 
-  await page.evaluate(() => reviewContext.delayRead(true));
+  await page.evaluate(() => globalThis.reviewContext.delayRead(true));
   await page.keyboard.press("Enter");
   const heading = stopped.getByRole("heading", { name: "Review", exact: true });
   await heading.waitFor();
@@ -178,7 +178,7 @@ try {
       assert.equal(await busy.getAttribute("role"), "status");
     }
     await capture("reading", width);
-    await page.evaluate(() => reviewContext.resolve());
+    await page.evaluate(() => globalThis.reviewContext.resolve());
     await approve.waitFor();
     assert.equal(await heading.evaluate(node => node === document.activeElement), true);
     const section = page.locator('[data-sol="look-shown"]');
@@ -196,7 +196,7 @@ try {
       await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
       assert.equal(await approve.evaluate(node => node === document.activeElement), true);
     }
-    assert.deepEqual(await page.evaluate(() => ({ approvals: reviewContext.approvals, reviews: reviewContext.reviews })),
+    assert.deepEqual(await page.evaluate(() => ({ approvals: globalThis.reviewContext.approvals, reviews: globalThis.reviewContext.reviews })),
       { approvals: 0, reviews: [{ id: "review-context", seat: 1 }] });
     if (!baseline) {
       await page.keyboard.press("Escape");

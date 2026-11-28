@@ -27,7 +27,7 @@ pub struct Pay {
     pub inputs: u8,
     pub outputs: u8,
     pub payee: Payee,
-    /// The asset. A withdrawal pays SOL only: its mint is all zero and is not on the wire.
+    /// The asset. A SOL withdrawal encodes no mint. A USDC withdrawal encodes its mint.
     pub mint: Key,
     pub amount: u64,
 }
@@ -38,6 +38,7 @@ pub struct Pay {
 pub enum Payee {
     Shielded(Address),
     Public(Key),
+    PublicUsdc(Key),
 }
 
 impl Pay {
@@ -45,7 +46,15 @@ impl Pay {
     pub fn recipient(&self) -> Option<Key> {
         match self.payee {
             Payee::Public(recipient) => Some(recipient),
-            Payee::Shielded(_) => None,
+            Payee::Shielded(_) | Payee::PublicUsdc(_) => None,
+        }
+    }
+
+    fn wire_tag(&self, private: u8, sol: u8, usdc: u8) -> u8 {
+        match self.payee {
+            Payee::Shielded(_) => private,
+            Payee::Public(_) => sol,
+            Payee::PublicUsdc(_) => usdc,
         }
     }
 }
@@ -110,6 +119,14 @@ pub enum Program {
         blockhash: Key,
         recipient: Option<Key>,
     },
+    ExecuteUsdc {
+        expiry: u64,
+        rent_recipient: Key,
+        signature: [u8; 64],
+        blockhash: Key,
+        recipient: Key,
+        mint: Key,
+    },
     /// The approval of a payment. It is no message: the group key signs its 32-byte digest.
     Approve { pay: Pay },
     /// The `cancel` message of an expired proposal of the signing seat (SOL-52): the body gives
@@ -122,11 +139,24 @@ pub enum Program {
 }
 
 impl Program {
+    pub fn is_execute(&self) -> bool {
+        matches!(self, Self::Execute { .. } | Self::ExecuteUsdc { .. })
+    }
+
+    pub fn execute_tag(&self) -> Option<u8> {
+        match self {
+            Self::Execute { .. } => Some(crate::consts::MS_EXECUTE),
+            Self::ExecuteUsdc { .. } => Some(crate::consts::MS_EXECUTE_USDC),
+            _ => None,
+        }
+    }
+
     /// The lifetime of the message: a recent blockhash. An approval has no message.
     fn lifetime(&self) -> Key {
         match self {
             Program::Propose { blockhash, .. }
             | Program::Execute { blockhash, .. }
+            | Program::ExecuteUsdc { blockhash, .. }
             | Program::Cancel { blockhash, .. } => *blockhash,
             Program::Approve { .. } => [0; 32],
         }
@@ -135,7 +165,7 @@ impl Program {
     fn name(&self) -> &'static str {
         match self {
             Program::Propose { .. } => "propose",
-            Program::Execute { .. } => "execute",
+            Program::Execute { .. } | Program::ExecuteUsdc { .. } => "execute",
             Program::Approve { .. } => "approve",
             Program::Cancel { .. } => "cancel-proposal",
         }
@@ -148,7 +178,7 @@ impl Program {
                 commitment,
                 blockhash,
             } => {
-                out.push(if pay.recipient().is_some() { 9 } else { 6 });
+                out.push(pay.wire_tag(6, 9, 0x11));
                 encode_pay(out, pay);
                 out.extend_from_slice(commitment);
                 out.extend_from_slice(blockhash);
@@ -167,8 +197,24 @@ impl Program {
                 out.extend_from_slice(blockhash);
                 out.extend_from_slice(recipient.as_ref().map_or(&[][..], |key| &key[..]));
             }
+            Program::ExecuteUsdc {
+                expiry,
+                rent_recipient,
+                signature,
+                blockhash,
+                recipient,
+                mint,
+            } => {
+                out.push(0x12);
+                out.extend_from_slice(&expiry.to_le_bytes());
+                out.extend_from_slice(rent_recipient);
+                out.extend_from_slice(signature);
+                out.extend_from_slice(blockhash);
+                out.extend_from_slice(recipient);
+                out.extend_from_slice(mint);
+            }
             Program::Approve { pay } => {
-                out.push(if pay.recipient().is_some() { 10 } else { 8 });
+                out.push(pay.wire_tag(8, 10, 0x10));
                 encode_pay(out, pay);
             }
             Program::Cancel {
@@ -185,13 +231,13 @@ impl Program {
     }
 
     /// Reads the fields after the tag byte `tag`: 6 to 8 for a private payment, 9 to 11 for a
-    /// withdrawal (the same intents with a public recipient), 12 to cancel an expired proposal.
+    /// withdrawal (the same intents with a public recipient), 12 to cancel an expired proposal,
+    /// and 0x10 through 0x12 for a canonical USDC withdrawal.
     fn read(tag: u8, r: &mut Reader) -> Result<Self, String> {
         let short = |_| "the intent ends inside a field".to_string();
-        let public = tag >= 9;
         Ok(match tag {
-            6 | 9 => Program::Propose {
-                pay: decode_pay(r, public).map_err(short)?,
+            6 | 9 | 0x11 => Program::Propose {
+                pay: decode_pay(r, tag).map_err(short)?,
                 commitment: r.array().map_err(short)?,
                 blockhash: r.array().map_err(short)?,
             },
@@ -200,10 +246,18 @@ impl Program {
                 rent_recipient: r.array().map_err(short)?,
                 signature: r.array().map_err(short)?,
                 blockhash: r.array().map_err(short)?,
-                recipient: public.then(|| r.array()).transpose().map_err(short)?,
+                recipient: (tag == 11).then(|| r.array()).transpose().map_err(short)?,
             },
-            8 | 10 => Program::Approve {
-                pay: decode_pay(r, public).map_err(short)?,
+            0x12 => Program::ExecuteUsdc {
+                expiry: r.u64().map_err(short)?,
+                rent_recipient: r.array().map_err(short)?,
+                signature: r.array().map_err(short)?,
+                blockhash: r.array().map_err(short)?,
+                recipient: r.array().map_err(short)?,
+                mint: r.array().map_err(short)?,
+            },
+            8 | 10 | 0x10 => Program::Approve {
+                pay: decode_pay(r, tag).map_err(short)?,
             },
             12 => Program::Cancel {
                 commitment: r.array().map_err(short)?,
@@ -239,6 +293,18 @@ impl Intent {
     pub fn pay(&self) -> Option<&Pay> {
         match self {
             Intent::Program(Program::Propose { pay, .. } | Program::Approve { pay }) => Some(pay),
+            _ => None,
+        }
+    }
+
+    pub fn usdc_withdrawal(&self) -> Option<&Pay> {
+        self.pay()
+            .filter(|pay| matches!(pay.payee, Payee::PublicUsdc(_)))
+    }
+
+    pub fn execute(&self) -> Option<&Program> {
+        match self {
+            Self::Program(program) if program.is_execute() => Some(program),
             _ => None,
         }
     }
@@ -396,16 +462,20 @@ fn encode_pay(out: &mut Vec<u8>, pay: &Pay) {
             out.extend_from_slice(&pay.mint);
         }
         Payee::Public(recipient) => out.extend_from_slice(recipient),
+        Payee::PublicUsdc(recipient) => {
+            out.extend_from_slice(recipient);
+            out.extend_from_slice(&pay.mint);
+        }
     }
     out.extend_from_slice(&pay.amount.to_le_bytes());
 }
 
-fn decode_pay(r: &mut Reader, public: bool) -> Result<Pay, crate::bytes::Short> {
+fn decode_pay(r: &mut Reader, tag: u8) -> Result<Pay, crate::bytes::Short> {
     let (expiry, inputs, outputs) = (r.u64()?, r.u8()?, r.u8()?);
-    let (payee, mint) = if public {
-        (Payee::Public(r.array()?), [0; 32])
-    } else {
-        (Payee::Shielded(Address::read(r)?), r.array()?)
+    let (payee, mint) = match tag {
+        9 | 10 => (Payee::Public(r.array()?), [0; 32]),
+        0x10 | 0x11 => (Payee::PublicUsdc(r.array()?), r.array()?),
+        _ => (Payee::Shielded(Address::read(r)?), r.array()?),
     };
     Ok(Pay {
         expiry,

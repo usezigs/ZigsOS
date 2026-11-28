@@ -27,14 +27,19 @@ import { chatsWorkspace } from "./app-shell.js";
 import { clearMessageDraft, focusAfter, messagingAccountScope, render } from "./app-loop.js";
 import { notInBlockLine, syncLine } from "./app-wallet.js";
 import { messagingCostReview } from "./messaging-cost-review.js";
+import { deviceProToolAllowed as proToolAllowed, proNotice } from "./app-plans-view.js";
 
-export function personalCard(pickRestore) {
+const ACCOUNT_TITLE = "Zcash messaging account";
+const ACCOUNT_PRIVACY = "Account keys stay in this browser and any account recovery file you save. "
+  + "The Zcash light-wallet service can see transaction requests and when you send. Message text is encrypted for the recipient.";
+
+export function personalCard(pickRestore, heading = "h2") {
   if (personalPending) {
-    return el("section", { class: "card card-pad" }, el("h2", {}, "Personal account"),
+    return el("section", { class: "card card-pad" }, el(heading, {}, ACCOUNT_TITLE),
       el("p", { class: "small faint" }, "Loading the saved account…"));
   }
-  if (personalError) return damagedCard();
-  return personal ? accountCard() : createCard(pickRestore);
+  if (personalError) return damagedCard(heading);
+  return personal ? accountCard(heading) : createCard(pickRestore, heading);
 }
 
 // Setup lives beside Zcash conversations. These steps describe actual account state; they do
@@ -47,11 +52,11 @@ export function zcashAccountSetup(pickRestore) {
     el("h2", {}, "A small account for your messages"),
     el("p", { class: "small muted" }, "Send text in shielded Zcash memos. Your separate personal "
       + "account pays the network fee; your shared wallets keep their normal approval rules.")),
-  personalCard(pickRestore));
+  personalCard(pickRestore, "h3"));
   const c = acct, b = acctBalance(), funded = !!b && b.spendable > 0;
   return el("section", { class: "messages-account-setup" },
     el("div", { class: "messages-setup-intro" },
-      el("div", { class: "card-head" }, el("h2", {}, "Your messaging account"),
+      el("div", { class: "card-head" }, el("h2", {}, ACCOUNT_TITLE),
         netBadge({ network: personal.network })),
       el("p", { class: "small muted" }, "Separate from your shared wallets. Each message spends "
         + "this account’s network fee without other devices’ approval. Whoever controls this browser can "
@@ -60,9 +65,7 @@ export function zcashAccountSetup(pickRestore) {
     b ? balanceWarnings(b.total).map((text) =>
       el("p", { class: "hint", role: "status" }, text)) : null,
     el("ol", { class: "messages-setup-steps" },
-      el("li", {}, el("h3", {}, "Account created"),
-        el("p", { class: "small muted" }, "Your account stays in this browser. The group server "
-          + "does not hold its seed or messages.")),
+      el("li", {}, el("h3", {}, "Account created"), el("p", { class: "small muted" }, ACCOUNT_PRIVACY)),
       el("li", {}, el("h3", {}, personal.backedUp ? "Backup saved" : "Back up your account"),
         personal.backedUp
           ? el("p", { class: "small muted" }, "The backup holds the account seed and contacts, "
@@ -78,8 +81,11 @@ export function zcashAccountSetup(pickRestore) {
       el("li", {}, el("h3", {}, "Choose a contact"),
         el("p", { class: "small muted" }, "Add their shielded address, then share the separate "
           + "reply address Zigs makes for them. An address does not verify a person’s identity."),
-        el("button", { class: "btn primary", type: "button", disabled: !c || !c.bal,
-          onclick: openContactDialog }, "Add contact"))),
+        el("button", { class: "btn primary", type: "button",
+          disabled: !c || !c.bal || !proToolAllowed("messages.onchain"),
+          onclick: openContactDialog }, "Add contact"),
+        proToolAllowed("messages.onchain") ? null : el("p", { class: "small muted" },
+          "Adding on-chain contacts is part of Pro."))),
     el("details", { class: "messages-account-details",
       "data-disclosure-key": messagingAccountScope() + ":account-details" }, el("summary", {}, "Account details"),
       c ? syncLine(c) : el("p", { class: "small faint" }, NOT_READY),
@@ -88,23 +94,22 @@ export function zcashAccountSetup(pickRestore) {
 
 // A saved account that does not read. The record stays as it is. If it still holds a seed, the
 // person can save a backup of what reads, or remove it and start again.
-export function damagedCard() {
+export function damagedCard(heading = "h2") {
   const canSave = !!personalDamaged && !!salvageBackup(personalDamaged, personalEnv());
-  return el("section", { class: "card card-pad" }, el("h2", {}, "Personal account"),
+  return el("section", { class: "card card-pad" }, el(heading, {}, ACCOUNT_TITLE),
     el("div", { class: "callout bad", role: "alert" }, personalError),
     canSave ? el("p", { class: "small muted" }, "Back up account saves the seed and the "
       + "contacts that Zigs can read.") : null,
     personalDamaged ? accountActions(DAMAGED_WARNING, canSave) : null);
 }
 
-function createCard(pickRestore) {
+function createCard(pickRestore, heading) {
   const p = ui.personal;
   return el("section", { class: "card card-pad" },
-    el("div", { class: "card-head" }, el("h2", {}, "Personal account"),
+    el("div", { class: "card-head" }, el(heading, {}, ACCOUNT_TITLE),
       el("span", { class: "badge plain" }, "Optional")),
-    el("p", { class: "small muted" }, "Write to anyone who has a shielded Zcash address, also if "
-      + "they do not use Zigs. A message is a small payment on chain, and this account pays its "
-      + "fee. The account is apart from your wallets, and the group server never sees it."),
+    el("p", { class: "small muted" }, "Message any shielded Zcash address. This separate account pays each network fee. "
+      + ACCOUNT_PRIVACY),
     networkPick(p, "p"),
     el("div", { class: "callout" }, "Whoever controls this browser can "
       + "spend the account. Make a backup file right after you create it."),
@@ -130,12 +135,13 @@ function accountBalanceBlock(b) {
       "A message is waiting for its block") : null);
 }
 
-export function accountCard() {
+export function accountCard(heading = "h2") {
   const c = acct, b = acctBalance();
   return el("section", { class: "card card-pad" },
-    el("div", { class: "card-head" }, el("h2", {}, "Personal account"),
+    el("div", { class: "card-head" }, el(heading, {}, ACCOUNT_TITLE),
       netBadge({ network: personal.network })),
     el("p", { class: "small muted" }, "Pays the fee of your on-chain messages. This separate account has no shared-wallet approval rule; whoever controls this browser can spend it."),
+    el("p", { class: "small muted" }, ACCOUNT_PRIVACY),
     personal.backedUp ? null : el("div", { class: "callout warn" }, personal.everBackedUp
       ? "Your last backup file has the seed but not your newest contacts."
       : "Not backed up. The backup file is the only copy outside this browser."),
@@ -262,6 +268,7 @@ export function contactsCard() {
 }
 
 export function openContactDialog() {
+  if (!proToolAllowed("messages.onchain")) return;
   ui.contactAdd = true;
   render();
 }
@@ -397,7 +404,8 @@ function contactMessages(contact, name, accountScope) {
   timeline.setAttribute("data-account-scope", accountScope);
   return el("section", { class: "chat messages-conversation-body" },
     timeline,
-    el("div", { class: "messages-composer" }, composer({
+    el("div", { class: "messages-composer" }, !proToolAllowed(ON_CHAIN) ? proNotice(ON_CHAIN, {
+      kept: "Your messaging account, its funds and this history stay available." }) : composer({
       kind: "oc-" + contact.index, why: messageWhy(), seats: [], to: "Message to " + name,
       accountScope,
       fine: ON_CHAIN_FINE, label: "Send on chain", key: "chat:personal:" + contact.index,
@@ -430,7 +438,12 @@ export function closeMessagingCostReview() {
   render();
 }
 
+const ON_CHAIN = "messages.onchain";
+const requireOnChainPlan = () => {
+  if (!proToolAllowed(ON_CHAIN)) throw new Error("Sending on-chain messages is part of Pro.");
+};
 function reviewOrSend(contact, text) {
+  requireOnChainPlan();
   const plan = messagePlan(text, splitParts);
   if (plan.error) throw new Error(plan.error);
   if (!reviewedCosts.needs(acct, contact, personal.network, plan)) return sendOnChain(contact, text);
@@ -444,6 +457,7 @@ function reviewOrSend(contact, text) {
 async function confirmMessagingCost() {
   const review = pendingCostReview;
   if (!review || !hasMessagingCostReview()) return;
+  requireOnChainPlan();
   const contact = personal.contacts.find((c) => c.index === review.contact.index);
   if (!contact || contact.address !== review.contact.address || state.contact !== contact.index) {
     closeMessagingCostReview();

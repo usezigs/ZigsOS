@@ -74,7 +74,13 @@ for (const rel of paths.sort()) {
 // Worker modules and nested prover workers share the file wallet's service-worker scope.
 const modules = new Set(["sol/hasher_wasm_simd_bg.wasm","sol/light_wasm_hasher_bg.wasm","sol/worker.js","sol/zolana.bundle.js","sol/guard.js","sol/localprover.js",
   "sol/prepare.js","sol/transfer.js","sol/owned.js","sol/plain/signature-status.js",
+  "sol/pda.js","sol/usdc-withdraw-proof.js","sol/plain/guard.js","signed.js","solana-asset-mints.js",
   ...paths.filter(p => p.startsWith("sol/"))]);
+// Keep only the helpers the scoped worker imports from modules shared with other flows.
+const workerExports = new Map([
+  ["sol/guard.js", "CLUSTERS,checkCommand,makeRedactor,onClusterHost"],
+  ["signed.js", "docFields"],
+]);
 async function includeTree(dir) {
   for (const e of await readdir(join(root,dir),{withFileTypes:true})) {
     const p = join(dir,e.name);
@@ -90,11 +96,9 @@ for (const path of modules) {
   if (path === "sol/worker.js" || path === "sol/localprover.js") {
     bytes = Buffer.from(source.toString().replaceAll('from "/sol/', 'from "/'+dist+'/file-setup-local/sol/'));
   }
-  // The private worker needs the cluster constants only. Its ordinary guard also contains
-  // the test-only API, so emit the production imports through tree shaking.
-  if (path === "sol/guard.js") {
+  if (workerExports.has(path)) {
     const out = await build({absWorkingDir:root,write:false,bundle:true,format:"esm",
-      stdin:{contents:'export {CLUSTERS,checkCommand,makeRedactor,onClusterHost} from "./sol/guard.js"',resolveDir:root}});
+      stdin:{contents:`export {${workerExports.get(path)}} from "./${path}"`,resolveDir:root}});
     bytes = out.outputFiles[0].contents;
   }
   const v = dist+"/file-setup-local/"+path;

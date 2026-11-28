@@ -5,10 +5,10 @@
 use crate::bytes::short_hex;
 use crate::check::{parse_transact_data, Run};
 use crate::consts::{
-    COMPUTE_BUDGET_PROGRAM, ED25519_PROGRAM, MS_CANCEL, MS_CREATE, MS_EXECUTE,
-    REG_SET_MERGING_ENABLED, REG_UPDATE_KEYS, SYSTEM_PROGRAM, SYS_ADVANCE_NONCE,
-    SYS_AUTHORIZE_NONCE, SYS_CREATE_ACCOUNT, SYS_CREATE_WITH_SEED, SYS_INIT_NONCE, SYS_TRANSFER,
-    SYS_TRANSFER_WITH_SEED, SYS_WITHDRAW_NONCE, TAG_DEPOSIT, TAG_MERGE_TRANSACT, TAG_TRANSACT,
+    COMPUTE_BUDGET_PROGRAM, ED25519_PROGRAM, MS_CANCEL, MS_CREATE, REG_SET_MERGING_ENABLED,
+    REG_UPDATE_KEYS, SYSTEM_PROGRAM, SYS_ADVANCE_NONCE, SYS_AUTHORIZE_NONCE, SYS_CREATE_ACCOUNT,
+    SYS_CREATE_WITH_SEED, SYS_INIT_NONCE, SYS_TRANSFER, SYS_TRANSFER_WITH_SEED, SYS_WITHDRAW_NONCE,
+    TAG_DEPOSIT, TAG_MERGE_TRANSACT, TAG_TRANSACT,
 };
 use crate::fixed::{parse_deposit, AssetKind, Deposit};
 use crate::intent::{Intent, Program};
@@ -77,9 +77,11 @@ fn registry_verdict(data: &[u8]) -> Verdict {
 /// The approvals program: `create` only in Propose, `execute` only in Execute and `cancel` only
 /// in Cancel.
 fn program_verdict(data: &[u8], intent: &Intent) -> Verdict {
+    if let Some(tag) = intent.execute().and_then(Program::execute_tag) {
+        return (data.first() != Some(&tag)).then_some((Rule::InstructionNotAllowed, NOT_ALLOWED));
+    }
     let allowed = match intent {
         Intent::Program(Program::Propose { .. }) => MS_CREATE,
-        Intent::Program(Program::Execute { .. }) => MS_EXECUTE,
         Intent::Program(Program::Cancel { .. }) => MS_CANCEL,
         _ => {
             return Some((
@@ -149,9 +151,7 @@ impl Run<'_> {
         if *program == self.pins.program {
             return program_verdict(&ix.data, self.intent);
         }
-        if *program == ED25519_PROGRAM
-            && matches!(self.intent, Intent::Program(Program::Execute { .. }))
-        {
+        if *program == ED25519_PROGRAM && self.intent.execute().is_some() {
             return None;
         }
         Some((
@@ -184,10 +184,10 @@ impl Run<'_> {
     }
 
     /// The `transact` data of an Execute: inside the first `execute` of the approvals program.
-    fn find_execute(&mut self) -> Option<(usize, Transact)> {
+    fn find_execute(&mut self, tag: u8) -> Option<(usize, Transact)> {
         let msg = self.msg;
         let is_execute = |ix: &Ix| {
-            msg.program_key(ix) == Some(&self.pins.program) && ix.data.first() == Some(&MS_EXECUTE)
+            msg.program_key(ix) == Some(&self.pins.program) && ix.data.first() == Some(&tag)
         };
         let Some((pos, ix)) = msg.ixs.iter().enumerate().find(|(_, ix)| is_execute(ix)) else {
             self.fail(
@@ -208,8 +208,8 @@ impl Run<'_> {
 
     /// The `transact` instruction of a spend: the first pool instruction with tag 16.
     pub fn find_transact(&mut self) -> Option<(usize, Transact)> {
-        if matches!(self.intent, Intent::Program(Program::Execute { .. })) {
-            return self.find_execute();
+        if let Some(tag) = self.intent.execute().and_then(Program::execute_tag) {
+            return self.find_execute(tag);
         }
         if !self.intent.is_spend() {
             return None;
@@ -266,7 +266,7 @@ impl Run<'_> {
             Data::Exact(bytes) => *bytes != ix.data,
             Data::Fields(bytes) => bytes.first() != ix.data.first(),
             Data::Variable => ix.data.first() != Some(&TAG_TRANSACT),
-            Data::Execute => ix.data.first() != Some(&MS_EXECUTE),
+            Data::Execute(tag) => ix.data.first() != Some(tag),
         };
         if differs {
             self.fail(

@@ -22,7 +22,7 @@ import { config, loadRig, mainnetConfig, sleep } from "./sol-rig.mjs";
 const FACTS = "SOL and USDC. Public on chain.";
 const START_NOTE = "Helius sees your IP and wallet address. "
   + "Funding fee addresses links each device to this wallet.";
-const RECEIVE_ONLY = "Only SOL and USDC. Other tokens can be lost.";
+const RECEIVE_ONLY = "Only SOL and USDC. Other tokens risk loss.";
 const FEE_NOTE = "Fee addresses pay for setup and for sending.";
 const EXPLORER_NOTE = "Helius and the explorer see your IP.";
 const FUNDS_STAY = "Funds sent to this address stay there.";
@@ -211,14 +211,15 @@ assert.equal(t.solStays(), "", "a wallet without a start document names no Solan
 {
   const tree = draw("overview");
   for (const id of ["sol", "usdc"]) {
-    assert.match(text(asset(tree, id)), /Unavailable/, id + " row has no confidential balance");
+    assert.match(text(asset(tree, id)), /Not added/, id + " row has no Solana account yet");
   }
   assert.equal(t.plainSol, null, "Overview loads no module");
   assert.equal(t.sol, null);
-  for (const id of ["sol", "usdc"]) {
-    assert.equal(all(asset(tree, id), (n) => n.tag === "button").length, 0,
-      "Overview does not open the legacy Solana account");
-  }
+  const buttons = (id) => all(asset(tree, id), (n) => n.tag === "button");
+  assert.deepEqual(buttons("sol").map(text), ["Add Solana"]);
+  assert.equal(buttons("usdc").length, 0, "one route opens setup from the SOL row");
+  click(buttons("sol")[0]);
+  assert.equal(t.ui.tab, "solana");
 }
 {
   assert.match(text(draw("solana")), /Loading Solana…/, "the tab loads the plain controller");
@@ -371,10 +372,8 @@ const readFrom = async (tab) => {
 {
   c.watched = false;
   await waitFor("no read job", () => !t.busy.has("sol:read"));
-  draw("overview");
-  assert.equal(c.watched, false, "Overview does not observe public balances");
-  const tab = await readFrom("solana");
-  assert.equal(c.balances.sol, 1_500_000_000n, "the separate account page reads public balances");
+  const tab = await readFrom("overview");
+  assert.equal(c.balances.sol, 1_500_000_000n, "Overview starts the public balance read");
   assert.equal(text(mark(tab, "status")), "ready");
   const marks = all(tab, (n) => n.attrs?.["data-sol"]).map((n) => n.attrs["data-sol"]);
   assert.ok(marks.indexOf("facts") < marks.indexOf("balance-sol"),
@@ -385,17 +384,21 @@ const readFrom = async (tab) => {
   assert.ok(text(tab).includes(RECEIVE_ONLY), "the address says what it takes");
   const addressField = mark(tab, "address");
   assert.equal(addressField.tag, "textarea", "the receive address is selectable");
-  assert.equal(addressField.attrs["aria-label"], "Solana Mainnet address", "its label names the network");
-  assert.ok(Object.hasOwn(addressField.attrs, "readonly"), "selecting the address cannot change it");
+  assert.equal(addressField.attrs["aria-label"], "Solana Mainnet address",
+    "its label names the network");
+  assert.ok(Object.hasOwn(addressField.attrs, "readonly"),
+    "selecting the address cannot change it");
   const words = bodyWords(card(tab));
   assert.ok(words <= BUDGET.ready,
     `the ready card stays within ${BUDGET.ready} words, not ${words}`);
   assert.ok(nameStartsWithText(tab), "the name of a control starts with its visible text");
   const form = mark(tab, "send-form");
   const disclosure = one(form, n => n.attrs?.id === form.attrs["aria-describedby"]);
-  assert.match(text(disclosure), /^Solana Mainnet\. The recipient address and amount are public on chain\.$/);
+  assert.match(text(disclosure),
+    /^Solana Mainnet\. The recipient address and amount are public on chain\.$/);
   const disclosureWords = wordsIn(text(disclosure));
-  assert.ok(disclosureWords <= SEND_DISCLOSURE_WORDS, "the network and visibility disclosure stays concise");
+  assert.ok(disclosureWords <= SEND_DISCLOSURE_WORDS,
+    "the network and visibility disclosure stays concise");
   const formWords = wordsIn(formText(form).join(" ")) - disclosureWords;
   assert.ok(formWords <= FORM_WORDS,
     `the send form authors at most ${FORM_WORDS} words, not ${formWords}`);
@@ -559,24 +562,24 @@ step("each state of Set up sending stays within its words and names no promise")
   assert.equal(text(mark(tab, "fee-balance-1")), "0.005 SOL", "so does a fee balance");
   assert.equal(text(mark(tab, "balance-usdc")), "The USDC account is not usable.");
   const rows = draw("overview");
-  assert.doesNotMatch(text(asset(rows, "sol")), /1\.5SOL/);
-  assert.doesNotMatch(text(asset(rows, "usdc")), /not usable/, "public account error stays on its page");
+  assert.match(text(asset(rows, "sol")), /1\.5SOL/);
+  assert.match(text(asset(rows, "usdc")), /Unavailable.*not usable/);
   Object.assign(record, { usdcError: "" });
   const none = draw("solana");
   assert.equal(text(mark(none, "balance-usdc")), "No USDC yet", "no USDC account yet");
   assert.doesNotMatch(text(none), /receive USDC now/, "and no note on top of it");
-  assert.match(text(asset(draw("overview"), "usdc")), /Private USDC.*Unavailable/);
+  assert.match(text(asset(draw("overview"), "usdc")), /No USDC yet/);
   Object.assign(record, { usdc: 9_007_199_254_740_993n, sol: 18_446_744_073_709_551_615n });
   const exact = draw("solana");
   assert.equal(text(mark(exact, "balance-sol")), "18446744073.709551615 SOL",
     "an amount above 2^53 shows exactly");
   assert.equal(text(mark(exact, "balance-usdc")), "9007199254.740993 USDC");
   const big = draw("overview");
-  assert.doesNotMatch(text(big), /18446744073\.709551615|9007199254\.740993/,
-    "public balances stay off Overview");
+  assert.match(text(asset(big, "sol")), /18446744073\.709551615SOL/);
+  assert.match(text(asset(big, "usdc")), /9007199254\.740993USDC/);
   Object.assign(record, { sol: 1_500_000_000n, error: "Helius is not answering." });
   assert.equal(text(mark(draw("solana"), "read-error")), "Helius is not answering.");
-  assert.doesNotMatch(text(asset(draw("overview"), "sol")), /1\.5SOL|Update failed/);
+  assert.match(text(asset(draw("overview"), "sol")), /1\.5SOL.*Update failed/);
   Object.assign(record, { error: "", usdc: 12_345_678n });
 }
 step("a bad USDC account and a failed update stay on their own rows");
@@ -584,13 +587,15 @@ step("a bad USDC account and a failed update stay on their own rows");
 // ── The Overview rows are real, Receive works, Send waits ──
 {
   const tree = draw("overview");
-  assert.match(text(asset(tree, "sol")), /^Private SOLSolana Mainnet.*Unavailable/);
-  assert.match(text(asset(tree, "usdc")), /^Private USDCSolana Mainnet.*Unavailable/);
+  assert.match(text(asset(tree, "sol")), /^SOLSolana Mainnet.*Public.*1\.5SOL/);
+  assert.match(text(asset(tree, "usdc")), /^USDCSolana Mainnet.*Public.*12\.345678USDC/);
   assert.ok(one(tree, (n) => n.className === "portfolio-slot"));
   for (const id of ["sol", "usdc"]) {
-    assert.doesNotMatch(text(asset(tree, id)), /1\.5SOL|12\.345678USDC|Open Solana/);
-    assert.equal(all(asset(tree, id), (n) => n.tag === "button").length, 0);
+    assert.match(text(asset(tree, id)), /Solana mainnet shows every balance and payment/);
+    const shield = all(asset(tree, id), (n) => n.tag === "button" && /shield/i.test(text(n)));
+    assert.equal(shield.length, 0);
   }
+  assert.deepEqual(all(asset(tree, "sol"), (n) => n.tag === "button").map(text), ["Open Solana"]);
   assert.doesNotMatch(everything(tree), KEY, "and holds no key");
   assert.equal(action(tree, "Send").attrs.disabled, undefined);
   action(tree, "Receive").on.click();

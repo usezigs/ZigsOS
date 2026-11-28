@@ -35,6 +35,12 @@ export const PROPOSAL_SPACE = 2 + 32 + 32 + 8 + 32 + 1 + 32;
 /** The fee of an execute: the signature of the payer and the Ed25519 verification of the group. */
 export const EXECUTE_FEE = 2n * BASE_FEE;
 
+function validTokenProofShape(f, amount) {
+  return amount >= 1n && amount <= 0xffff_ffff_ffff_ffffn
+    && Number.isInteger(f.inputs) && f.inputs >= 1 && f.inputs <= 255
+    && Number.isInteger(f.outputs) && f.outputs >= 1 && f.outputs <= 255;
+}
+
 /**
  * The intent bytes (hex) of a kind: createNonce and transfer (the move of the beta funds, with a
  * nonce), shield (Add SOL: a recent blockhash and `held`, the synced private balance in lamports
@@ -48,6 +54,14 @@ export function intentHex(kind, f) {
   const counts = () => le64(f.expiry) + u8(f.inputs) + u8(f.outputs);
   const pay = () => counts() + checkedAddress(f.payee) + ZERO_KEY + le64(f.amount);
   const withdrawal = () => counts() + checkedKey(f.recipient) + le64(f.amount);
+  const tokenRecipient = () => checkedKey(f.recipient) + checkedKey(f.mint);
+  const tokenWithdrawal = () => {
+    const amount = BigInt(f.amount);
+    if (!validTokenProofShape(f, amount)) {
+      throw new Error("The USDC withdrawal amount or proof shape is invalid.");
+    }
+    return counts() + tokenRecipient() + le64(amount);
+  };
   const executed = () => le64(f.expiry) + f.rentRecipient + f.signature + f.blockhash;
   const fields = {
     createNonce: () => "00" + f.blockhash,
@@ -59,6 +73,9 @@ export function intentHex(kind, f) {
     proposeWithdraw: () => "09" + withdrawal() + f.commitment + f.blockhash,
     withdraw: () => "0a" + withdrawal(),
     cancelProposal: () => "0c" + f.commitment + le64(f.expiry) + f.blockhash,
+    withdrawUsdc: () => "10" + tokenWithdrawal(),
+    proposeWithdrawUsdc: () => "11" + tokenWithdrawal() + f.commitment + f.blockhash,
+    executeWithdrawUsdc: () => "12" + executed() + tokenRecipient(),
   };
   if (!Object.hasOwn(fields, kind)) throw new Error("Unknown Solana intent: " + kind);
   return fields[kind]();
@@ -109,10 +126,24 @@ const READERS = {
     recipient: h.slice(22, 86),
     amount: le64Of(h.slice(86, 102)),
   }),
+  16: (h) => ({
+    kind: "withdrawUsdc",
+    expiry: le64Of(h.slice(2, 18)),
+    inputs: parseInt(h.slice(18, 20), 16),
+    outputs: parseInt(h.slice(20, 22), 16),
+    recipient: h.slice(22, 86),
+    mint: h.slice(86, 150),
+    amount: le64Of(h.slice(150, 166)),
+  }),
 };
-const LENGTHS = { 0: 33, 2: 49, 3: 182, 8: 150, 10: 51 };
+const LENGTHS = { 0: 33, 2: 49, 3: 182, 8: 150, 10: 51, 16: 83 };
 /** The kinds of a session intent that the group approves with a digest (ZOLANA.md 7.2). */
-export const PAYMENT_KINDS = new Set(["approve", "withdraw"]);
+export const PAYMENT_KINDS = new Set(["approve", "withdraw", "withdrawUsdc"]);
+
+export function supportsUsdcWithdrawal(_c) {
+  // A candidate proof or mutable controller state cannot enable this route.
+  return false;
+}
 
 /** The values of an intent (hex) that a session or Add SOL holds, or null for any other bytes. */
 export function decodeIntent(hex) {
@@ -235,6 +266,15 @@ const VERDICT_KEYS = ["commitment", "proposal", "digest", "body"];
 
 const AMOUNTS = { expiry: "expiry", tree_fee: "treeFee", withdrawn: "withdrawn" };
 
+function readVerdictLine(out, line) {
+  const [name, a, b, c] = line.split(" ");
+  if (name === "payee") out.payee = { tag: a, ownerHash: b, viewingPk: c };
+  else if (name === "paid" || name === "change") out[name].push({ mint: a, amount: BigInt(b) });
+  else if (name === "withdrawn_token") out.withdrawnToken = { mint: a, amount: BigInt(b) };
+  else if (Object.hasOwn(AMOUNTS, name)) out[AMOUNTS[name]] = BigInt(a);
+  else if (name === "recipient" || VERDICT_KEYS.includes(name)) out[name] = a;
+}
+
 /**
  * The fields of the verdict of an accepted transfer or payment: payee, amounts, expiry and tree
  * fee, the public recipient and the withdrawn SOL of a withdrawal (the values that the commitment
@@ -242,13 +282,7 @@ const AMOUNTS = { expiry: "expiry", tree_fee: "treeFee", withdrawn: "withdrawn" 
  */
 export function readVerdict(verdict) {
   const out = { paid: [], change: [] };
-  for (const line of verdict.split("\n").slice(1)) {
-    const [name, a, b, c] = line.split(" ");
-    if (name === "payee") out.payee = { tag: a, ownerHash: b, viewingPk: c };
-    else if (name === "paid" || name === "change") out[name].push({ mint: a, amount: BigInt(b) });
-    else if (Object.hasOwn(AMOUNTS, name)) out[AMOUNTS[name]] = BigInt(a);
-    else if (name === "recipient" || VERDICT_KEYS.includes(name)) out[name] = a;
-  }
+  for (const line of verdict.split("\n").slice(1)) readVerdictLine(out, line);
   return out;
 }
 

@@ -23,6 +23,27 @@ async function actionInViewport(action) {
     return rect.top >= 0 && rect.bottom <= innerHeight && rect.left >= 0 && rect.right <= innerWidth;
   }), "the primary action fits without scrolling");
 }
+async function inspectReviewContrast(page) {
+  const contrast = await page.locator(".setup-review-summary :is(dt, dd)").evaluateAll(nodes => {
+    const luminance = color => {
+      const rgb = color.match(/\d+/g).slice(0, 3).map(value => Number(value) / 255);
+      const linear = rgb.map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4);
+      return linear[0] * .2126 + linear[1] * .7152 + linear[2] * .0722;
+    };
+    return nodes.map(node => {
+      let surface = node;
+      while (surface && !getComputedStyle(surface).backgroundColor.startsWith("rgb(")) {
+        surface = surface.parentElement;
+      }
+      if (!surface) return 0;
+      const text = luminance(getComputedStyle(node).color);
+      const fill = luminance(getComputedStyle(surface).backgroundColor);
+      return (Math.max(text, fill) + .05) / (Math.min(text, fill) + .05);
+    });
+  });
+  assert.ok(contrast.length && contrast.every(value => value >= 4.5),
+    "review text and metadata meet 4.5:1 in the rendered theme");
+}
 async function advance(page, label) {
   // Cross the UI's deliberate protection against two taps falling on different steps.
   await page.waitForTimeout(430);
@@ -138,7 +159,7 @@ async function journey(ownership, count, width, height, theme, plans) {
     }, { theme, plans });
     const label = ownership + "-" + count + "-" + width + "-" + theme + (business ? "-business" : "");
     if (count === 2) await inspect(page, "welcome-" + label);
-    await button(page, "Create wallet").press("Enter");
+    await button(page, "Create a wallet").press("Enter");
     await page.getByRole("heading", { name: "Who is this wallet for?" }).waitFor();
     await inspect(page, "ownership-" + label);
     await button(page, ownership === "personal" ? "Just Me" : "My Team").press("Enter");
@@ -146,7 +167,7 @@ async function journey(ownership, count, width, height, theme, plans) {
       const plan = page.getByRole("dialog", { name: "Choose your wallet plan" });
       await plan.waitFor();
       const enterprise = plan.getByRole("region", { name: "Enterprise", exact: true });
-      assert.ok(await enterprise.getByText("Enterprise accounts are unavailable.", { exact: true }).isVisible());
+      assert.ok(await enterprise.getByText("For organizations. Set up with our sales team.", { exact: true }).isVisible());
       assert.equal(await enterprise.getByRole("link", { name: /Explore Enterprise example/ }).getAttribute("href"),
         "/workspace.html#enterprise");
       assert.equal(await plan.getByRole("radio").count(), 2, "only available wallet plans can be selected");
@@ -202,7 +223,7 @@ async function journey(ownership, count, width, height, theme, plans) {
       await page.setViewportSize({ width: 320, height: 568 });
       await page.evaluate(() => {
         const sheet = [...document.styleSheets].find(sheet => sheet.href?.includes("setup-refinement.css"));
-        sheet.insertRule(".intent-policy label strong,.intent-policy .muted { font-size: 200% !important }", sheet.cssRules.length);
+        sheet.insertRule(".intent-policy label strong,.intent-policy .muted, .intent-approval-example :is(h4, p, strong, .small) { font-size: 200% !important }", sheet.cssRules.length);
       });
       await inspect(page, "enlarged-policy-" + label);
       await page.setViewportSize({ width, height });
@@ -243,7 +264,7 @@ async function journey(ownership, count, width, height, theme, plans) {
     await button(page, "Continue without protection").press("Enter");
     const review = page.locator(".intent-review");
     await review.waitFor();
-    const createWallet = page.getByRole("dialog").getByRole("button", { name: "Create wallet", exact: true });
+    const createWallet = page.getByRole("dialog").getByRole("button", { name: "Start wallet setup", exact: true });
     assert.equal(await page.getByRole("heading", { name: "Review your plan", exact: true }).count(), 0);
     const summary = review.locator(".setup-review-summary");
     assert.match(await summary.innerText(), new RegExp("2 of " + count));
@@ -258,6 +279,7 @@ async function journey(ownership, count, width, height, theme, plans) {
     assert.match(await summary.innerText(), /mainnet/i);
     assert.match(await summary.innerText(), /private Solana/i);
     assert.match(await summary.innerText(), /Skipped/i);
+    await inspectReviewContrast(page);
     assert.equal(await review.locator(".security-node").count(), 0, "review does not repeat the approval illustration");
     await actionInViewport(createWallet);
     if (plans) {
@@ -272,9 +294,9 @@ async function journey(ownership, count, width, height, theme, plans) {
     await inspect(page, "review-" + label);
     const details = review.locator(".setup-review-information");
     assert.ok(await details.evaluate(node => !node.open));
-    await details.locator("summary").click();
-    assert.ok(await details.getByText("Example device", { exact: true }).isVisible());
-    await details.locator("summary").click();
+    await details.locator('[data-key="review-setup-details"]').click();
+    assert.ok(await details.locator(":scope > dl.kv").getByText("Example device", { exact: true }).isVisible());
+    await details.locator('[data-key="review-setup-details"]').click();
     if (width === 390) {
       await page.setViewportSize({ width: 320, height: 568 });
       await inspect(page, "review-small-" + label);
@@ -328,59 +350,51 @@ async function completion() {
         draw();
       }, { moved, missing, files, wrongNetwork, privateSol });
       const reveal = button(page, "Continue to backup options");
-      if (privateSol) {
-        await page.getByRole("heading", { name: "Meet your new wallet", exact: true }).waitFor();
-        assert.ok(await reveal.isEnabled(), "the modern reveal never delays the backup action");
-        await actionInViewport(reveal);
+      if (missing || wrongNetwork) {
+        assert.equal(await reveal.count(), 0, "unverified destinations cannot enter the identity reveal");
+      } else if (privateSol || await reveal.isVisible()) {
+        if (privateSol) await reveal.waitFor();
+        assert.ok(await reveal.isEnabled(), "the optional reveal does not delay backup options");
         const preview = page.locator(".wallet-reveal");
+        await preview.getByRole("heading", { name: "Meet your new wallet", exact: true }).waitFor();
         const artwork = preview.locator(".wallet-leather-mark");
         assert.equal(await artwork.getAttribute("aria-hidden"), "true");
         await artwork.locator(".wallet-leather-still").waitFor();
         assert.ok(!await artwork.evaluate(node => node.getAnimations({ subtree: true }).length),
           "the leather wallet is still with reduced motion");
-        await inspect(page, "modern-wallet-reveal-mobile");
+        if (privateSol) await inspect(page, "wallet-reveal-mobile");
         await reveal.press("Enter");
         await page.waitForFunction(() => document.activeElement?.dataset.key === "setup-completion-title");
         assert.equal(await preview.count(), 0, "continuing leaves the reveal and focuses backup options");
         await page.evaluate(async () => (await import("/app-loop.js")).draw());
-        assert.equal(await preview.count(), 0, "continuing takes effect across same-document redraws");
-      } else if (missing || wrongNetwork) {
-        assert.equal(await reveal.count(), 0, "unverified destinations cannot enter the identity reveal");
-      } else if (await reveal.isVisible()) await reveal.click();
+        assert.equal(await preview.count(), 0, "continuing remains effective across redraws");
+      }
       await settleOverview(page);
     }
     await formed({ files: true });
-    assert.equal(await page.locator('[data-key="setup-add-assets"]').count(), 0);
-    assert.equal(await page.locator(".setup-destination-value").count(), 0);
+    assert.equal(await page.locator('[data-key="setup-add-assets"]').count(), 0,
+      "completion does not introduce a separate first-deposit handoff");
     for (const values of [{ moved: true }, { missing: true }, { wrongNetwork: true }]) {
       await formed(values);
-      assert.ok(await page.locator('[data-key="setup-add-assets"]').isDisabled());
-      assert.equal(await page.locator(".setup-destination-value").count(), 0);
+      assert.equal(await page.locator(".setup-destination-value").count(), 0,
+        "completion does not expose an unverified destination");
+      assert.equal(await page.locator('[data-key="setup-add-assets"]').count(), 0);
     }
     await formed();
-    const value = page.locator(".setup-destination-value");
-    assert.equal(await value.innerText(), "utest1" + "q".repeat(180));
     await page.getByText("Which devices can approve?", { exact: true }).click();
-    assert.equal(await page.locator(".setup-approval-pairs li").count(), 3);
-    await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: {
-      writeText: async () => { throw new Error("Synthetic clipboard denial"); },
-    } }));
-    await button(page, "Copy ZEC address").click();
-    await page.waitForFunction(() => document.activeElement?.classList.contains("setup-destination-value"));
-    assert.equal(await page.evaluate(() => document.getSelection().toString()), await value.innerText());
+    assert.equal(await page.locator(".setup-approval-pairs li").count(), 3,
+      "completion retains the actual device approval combinations");
+    assert.ok(await page.getByRole("heading", { name: "Backup & recovery", exact: true }).isVisible(),
+      "completion retains recovery guidance");
     await inspect(page, "completion-mobile");
-    await page.locator('[data-key="setup-add-assets"]').click();
-    await page.getByRole("dialog").waitFor();
-    assert.ok(await page.evaluate(async () => (await import("/app-state.js")).ui.receive));
-    await page.keyboard.press("Escape");
     await formed({ privateSol: true });
-    const assets = page.locator("#setup-receive-network");
-    assert.deepEqual(await assets.getByRole("heading").allTextContents(),
-      ["Private SOL · Solana Devnet", "Shielded ZEC · Zcash Testnet"]);
-    assert.equal(await value.count(), 0);
+    assert.equal(await page.locator('[data-key="setup-add-assets"]').count(), 0);
+    assert.equal(await page.locator(".setup-destination-value").count(), 0);
     await inspect(page, "completion-both-assets-mobile");
-    await page.locator('[data-key="setup-add-assets"]').click();
-    await page.getByRole("dialog", { name: "Receive your first deposit" }).waitFor();
+    await button(page, "Open Overview").click();
+    await page.locator("#panel-overview").waitFor();
+    await page.locator('[data-key="overview-receive"]').click();
+    await page.getByRole("dialog", { name: "Receive", exact: true }).waitFor();
     await page.keyboard.press("Escape");
     await formed();
     await page.locator('[data-key="setup-security"]').click();

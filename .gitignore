@@ -9,6 +9,12 @@
 /cf/node_modules
 /cf/.wrangler
 /cf/.dev.vars
+/cf/.dev.vars.*
+!/cf/.dev.vars.example
+/.env.staging
+/.env.staging.local
+/cf/.env.staging
+/cf/.env.staging.local
 /.wrangler
 /infra/lwd/.env.tunnel
 /infra/lwd/.env.lwd-key

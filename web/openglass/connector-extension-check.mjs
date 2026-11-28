@@ -68,7 +68,7 @@ try {
   const workerUrl = new URL(worker.url());
   assert.equal(workerUrl.protocol, "chrome-extension:");
   const extensionOrigin = workerUrl.protocol + "//" + workerUrl.host;
-  assert.equal(await worker.evaluate(() => chrome.runtime.getManifest().name), "Zigs Connector");
+  assert.equal(await worker.evaluate(() => globalThis.chrome.runtime.getManifest().name), "Zigs Connector");
   await context.route("**/*", route => {
     const request = new URL(route.request().url()), origin = request.origin;
     if (request.protocol === workerUrl.protocol && request.host === workerUrl.host) return route.continue();
@@ -96,10 +96,10 @@ try {
   await website.evaluate(registerFixtureProvider);
   await website.evaluate(() => {
     globalThis.accountSizes = [];
-    fixtureProvider.features["standard:events"].on("change", event => accountSizes.push(event.accounts.length));
+    globalThis.fixtureProvider.features["standard:events"].on("change", event => globalThis.accountSizes.push(event.accounts.length));
     globalThis.startConnection = () => {
       globalThis.connectionResult = undefined;
-      fixtureProvider.features["standard:connect"].connect().then(
+      globalThis.fixtureProvider.features["standard:connect"].connect().then(
         ({ accounts }) => { globalThis.connectionResult = { count: accounts.length }; },
         error => { globalThis.connectionResult = { error: error.message }; });
     };
@@ -107,14 +107,14 @@ try {
 
   const connectionOutcome = async () => {
     await website.waitForFunction(() => globalThis.connectionResult !== undefined);
-    return website.evaluate(() => connectionResult);
+    return website.evaluate(() => globalThis.connectionResult);
   };
   const silent = (page = website) => page.evaluate(async () =>
-    (await fixtureProvider.features["standard:connect"].connect({ silent: true })).accounts.length);
+    (await globalThis.fixtureProvider.features["standard:connect"].connect({ silent: true })).accounts.length);
   assert.equal(await silent(), 0, "discovery discloses no account before approval");
-  await website.evaluate(() => startConnection());
+  await website.evaluate(() => globalThis.startConnection());
   await wallet.getByText("Connection waiting", { exact: true }).waitFor();
-  assert.equal(await website.evaluate(() => fixtureProvider.accounts.length), 0);
+  assert.equal(await website.evaluate(() => globalThis.fixtureProvider.accounts.length), 0);
   await wallet.getByRole("button", { name: "Approve connection" }).click();
   assert.deepEqual(await connectionOutcome(), { count: 1 });
   assert.equal(await silent(), 1);
@@ -125,21 +125,21 @@ try {
   await otherSite.close();
 
   await wallet.getByRole("button", { name: "Disconnect website" }).click();
-  await website.waitForFunction(() => fixtureProvider.accounts.length === 0);
+  await website.waitForFunction(() => globalThis.fixtureProvider.accounts.length === 0);
   assert.equal(await silent(), 0);
-  assert.deepEqual(await website.evaluate(() => accountSizes), [1, 0]);
+  assert.deepEqual(await website.evaluate(() => globalThis.accountSizes), [1, 0]);
 
-  await website.evaluate(() => startConnection());
+  await website.evaluate(() => globalThis.startConnection());
   await wallet.getByText("Connection waiting", { exact: true }).waitFor();
   await wallet.getByRole("button", { name: "Approve connection" }).click();
   assert.deepEqual(await connectionOutcome(), { count: 1 });
-  await website.evaluate(() => startConnection());
+  await website.evaluate(() => globalThis.startConnection());
   await wallet.getByText("Connection waiting", { exact: true }).waitFor();
   await wallet.getByRole("button", { name: "Lock wallet" }).click();
   const locked = await connectionOutcome();
   assert.equal(locked.error, "The wallet locked. Unlock and connect again.");
-  await website.waitForFunction(() => fixtureProvider.accounts.length === 0);
-  assert.deepEqual(await website.evaluate(() => accountSizes), [1, 0, 1, 0]);
+  await website.waitForFunction(() => globalThis.fixtureProvider.accounts.length === 0);
+  assert.deepEqual(await website.evaluate(() => globalThis.accountSizes), [1, 0, 1, 0]);
   assert.equal(await silent(), 0);
   console.log("Installed connector verified: settings, discovery, connection, origin isolation, revocation, and lock.");
   await website.close();

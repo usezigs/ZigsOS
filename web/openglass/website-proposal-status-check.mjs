@@ -41,9 +41,9 @@ async function openReview(context, page, theme) {
     fixture.ask("synthetic-connect", "connect", {});
   }, theme);
   await page.getByRole("button", { name: "Connect selected wallet", exact: true }).click();
-  await page.waitForFunction(() => siteProposalFixture.replies.some(reply => reply.id === "synthetic-connect" && reply.result));
+  await page.waitForFunction(() => globalThis.siteProposalFixture.replies.some(reply => reply.id === "synthetic-connect" && reply.result));
   await page.evaluate(wire => {
-    const { replies, ask } = siteProposalFixture;
+    const { replies, ask } = globalThis.siteProposalFixture;
     const account = replies.find(reply => reply.id === "synthetic-connect").result.accounts[0].address;
     ask("synthetic-payment", "signAndSendTransaction", { transaction: wire, account, chain: "solana:mainnet" });
   }, wire);
@@ -51,15 +51,15 @@ async function openReview(context, page, theme) {
   await page.evaluate(async () => {
     const { plainSol } = await import("/app-sol.js");
     const read = plainSol.sendRow;
-    plainSol.sendRow = id => siteProposalFixture.unavailable ? null : read(id);
-    siteProposalFixture.unavailable = true;
+    plainSol.sendRow = id => globalThis.siteProposalFixture.unavailable ? null : read(id);
+    globalThis.siteProposalFixture.unavailable = true;
   });
 }
 
 async function setRow(page, { status, uncertain, missing }) {
   await page.evaluate(({ status, uncertain, missing }) => {
-    siteProposalFixture.unavailable = Boolean(missing);
-    if (status) connectedWalletFixture.setOutcome("synthetic-site-proposal-1", status, { uncertain });
+    globalThis.siteProposalFixture.unavailable = Boolean(missing);
+    if (status) globalThis.connectedWalletFixture.setOutcome("synthetic-site-proposal-1", status, { uncertain });
   }, { status, uncertain, missing });
   await page.clock.fastForward(1600);
 }
@@ -101,7 +101,7 @@ try {
       assert.equal(await impact.getByText("0.1 SOL", { exact: true }).count(), 2);
       assert.equal(await impact.getByText("0.00001 SOL", { exact: true }).count(), 1);
       assert.equal(await request.getByText("synthetic-site-proposal-1", { exact: true }).count(), 1);
-      assert.equal(await page.evaluate(() => siteProposalFixture.replies.filter(reply => reply.id === "synthetic-payment").length), 0);
+      assert.equal(await page.evaluate(() => globalThis.siteProposalFixture.replies.filter(reply => reply.id === "synthetic-payment").length), 0);
       const viewport = ["first-read-missing", "approvals", "signed-status-missing"].includes(name);
       await capture(name, { viewport });
       if (viewport) {
@@ -144,10 +144,10 @@ try {
     await setRow(page, { status: "failed" });
     await page.getByText("No website request is waiting.", { exact: true }).waitFor();
     await capture("terminal", { viewport: true });
-    await page.waitForFunction(() => siteProposalFixture.replies.some(reply => reply.id === "synthetic-payment"));
-    assert.deepEqual(await page.evaluate(() => siteProposalFixture.replies.filter(reply => reply.id === "synthetic-payment").map(reply => reply.error)),
+    await page.waitForFunction(() => globalThis.siteProposalFixture.replies.some(reply => reply.id === "synthetic-payment"));
+    assert.deepEqual(await page.evaluate(() => globalThis.siteProposalFixture.replies.filter(reply => reply.id === "synthetic-payment").map(reply => reply.error)),
       [{ code: 4001, message: "The wallet proposal ended. Review its record in Activity." }]);
-    assert.deepEqual(await page.evaluate(() => [connectedWalletFixture.proposed.length, connectedWalletFixture.approvals.length]), [1, 0]);
+    assert.deepEqual(await page.evaluate(() => [globalThis.connectedWalletFixture.proposed.length, globalThis.connectedWalletFixture.approvals.length]), [1, 0]);
     assert.deepEqual(errors, []);
     await context.close();
   }

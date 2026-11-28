@@ -20,7 +20,7 @@ async function noWallet(page, label) {
 }
 
 async function protectionErrors() {
-  let page = await fresh(true); await button(page, "Create wallet").click();
+  let page = await fresh(true); await button(page, "Create a wallet").click();
   await button(page, "Just Me").click();
   await button(page, "Use this arrangement").press("Enter");
   check(await button(page, "Protect this device").isDisabled(), "unsupported API is unavailable");
@@ -33,7 +33,7 @@ async function protectionErrors() {
     ctap2Version: "ctap2_1", transport: "internal", hasResidentKey: true,
     hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: false,
     hasPrf: true } });
-  await button(page, "Create wallet").click();
+  await button(page, "Create a wallet").click();
   await button(page, "Just Me").click();
   await button(page, "Use this arrangement").press("Enter");
   await page.evaluate(() => {
@@ -47,7 +47,10 @@ async function protectionErrors() {
   await page.waitForFunction(() => !!globalThis.__cancelCredential);
   await page.evaluate(() => globalThis.__cancelCredential.abort(
     new DOMException("Audit cancellation", "NotAllowedError")));
-  await page.getByText(/Passkey setup was cancelled or timed out/).first().waitFor();
+  const retry = button(page, "Retry passkey setup");
+  await retry.waitFor();
+  check(await retry.isEnabled(), "cancelled protection offers another attempt");
+  await page.waitForFunction(() => document.activeElement?.textContent.includes("Retry passkey setup"));
   await noWallet(page, "cancelled real credential request creates no wallet or share");
   await safeCeremonyCapture(page, resolve(output, "passkey-cancelled.png"));
   await page.context().close();
@@ -72,18 +75,28 @@ async function exportAndCheck(page) {
   const downloading = page.waitForEvent("download");
   await button(page, "Encrypt and save file").click(); const download = await downloading;
   const path = await download.path(); check(!!path, "real engine produces an encrypted download");
-  await page.getByRole("dialog").waitFor({ state: "detached" });
-  // Panel persistence was explicitly excluded by the user. Reopen for the functional file check.
-  const details = await signerDetails(page);
-  check((await details.innerText()).includes("Save recorded · file unchecked"), "download is not a checked file");
-  await button(page, "Check file for the Zcash share of device 1").click();
+  const saved = page.getByRole("dialog", { name: "Recovery file saved", exact: true });
+  await saved.waitFor();
+  check((await saved.innerText()).includes("saved and still unchecked")
+    && await saved.getByText("Zcash Testnet", { exact: true }).isVisible(),
+  "the save receipt identifies the real file scope and keeps verification separate");
+  check(await saved.locator("#bk-pass, #bk-again").count() === 0, "the save receipt has no passphrase fields");
+  await button(page, "Verify saved file").click();
+  await page.locator("#bc-file").waitFor({ state: "attached" });
   await page.locator("#bc-file").setInputFiles(path); await page.locator("#bc-pass").fill("wrong passphrase");
   await button(page, "Check saved file").click(); await page.getByRole("alert").waitFor();
   check(await button(page, "Choose another file").isEnabled(), "wrong passphrase can be retried");
   check((await page.locator("#bc-file-name").textContent()) !== "No file selected",
     "failed check retains the selected filename");
   await page.locator("#bc-pass").fill(passphrase); await button(page, "Check saved file").click();
-  await page.getByRole("dialog").waitFor({ state: "detached" }); await signerDetails(page);
+  const verified = page.getByRole("dialog", { name: "Recovery file verified", exact: true });
+  await verified.waitFor();
+  check(await verified.getByText("Zcash Testnet", { exact: true }).isVisible()
+    && await verified.getByText("Checked in this browser", { exact: true }).isVisible(),
+  "only the reopened, matched file receives a verification receipt");
+  await button(page, "Done").click();
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  const details = await signerDetails(page);
   check((await details.innerText()).includes("Checked in this browser"), "encrypted file check succeeds");
   check(await page.evaluate(() => {
     const { keys, app: { state } } = globalThis.__ceremony;

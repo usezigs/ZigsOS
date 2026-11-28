@@ -237,8 +237,9 @@ class Rec extends Node {
 const textOf = (node) => node.text ?? node.kids.map(textOf).join("");
 function pageText() {
   const real = globalThis.document;
-  globalThis.document = { createElement: () => new Rec(), createElementNS: () => new Rec(),
-    createTextNode: (text) => ({ text }) };
+  const record = () => Object.assign(new Rec(), { ownerDocument: globalThis.document });
+  globalThis.document = { createElement: record, createElementNS: record,
+    createTextNode: (text) => ({ text }), defaultView: globalThis };
   try {
     return textOf(t.groupView());
   } finally {

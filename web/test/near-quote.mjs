@@ -4,11 +4,36 @@
 // stub replaces fetch and Date.now is fixed, so nothing here reaches a network.
 // Run: node web/test/near-quote.mjs (Node 26)
 import assert from "node:assert/strict";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { nearBase58, nearSignedPayload } from "../near-quote-signature.js";
+import { MemoryStorage } from "../../cf/test/plans-fixture.mjs";
 
-// A data: URL module resolves no relative import, so the gate and near modules get file URLs.
+// Use the real Ed25519 verifier with an ephemeral fixture key. No production key override is
+// compiled into the Worker, and the test produces no live provider calls.
+const keyPair = generateKeyPairSync("ed25519");
+const fixtureKey = nearBase58(keyPair.publicKey.export({ type: "spki",
+  format: "der" }).subarray(-32));
+const asModule = (src) => `data:text/javascript;base64,${Buffer.from(src).toString("base64")}`;
+const signatureSource = new URL("../near-quote-signature.js", import.meta.url).href;
+const fixtureVerifier = asModule(`
+  export { nearQuoteEnvelope } from "${signatureSource}";
+  import { verifyNearQuote as verify } from "${signatureSource}";
+  export const verifyNearQuote = (envelope) => verify(envelope, "${fixtureKey}");
+`);
+const signed = (envelope) => {
+  const digest = nearBase58(createHash("sha256").update(nearSignedPayload(envelope)).digest());
+  envelope.signature = "ed25519:" + nearBase58(sign(null, Buffer.from(digest), keyPair.privateKey));
+  return envelope;
+};
+
+// A data: URL module resolves no relative import, so its dependencies get full URLs.
 const GATE = new URL("../../cf/src/gate.js", import.meta.url).href;
-const NEAR = new URL("../../cf/src/near.js", import.meta.url).href;
+const nearSource = new URL("../../cf/src/near.js", import.meta.url);
+const NEAR = asModule(readFileSync(nearSource, "utf8")
+  .replace(/from "(\.\.\/\.\.\/web\/[^"]+)";/g, (_, path) => `from "${
+    path.endsWith("/near-quote-signature.js") ? fixtureVerifier : new URL(path, nearSource).href
+  }";`));
 const source = readFileSync(new URL("../../cf/src/index.js", import.meta.url), "utf8").replace(
   'import { DurableObject } from "cloudflare:workers";',
   "const DurableObject = class { constructor(ctx, env) { this.ctx = ctx; this.env = env; } };",
@@ -23,9 +48,7 @@ const source = readFileSync(new URL("../../cf/src/index.js", import.meta.url), "
       `from "${new URL("../../cf/src/plans.js", import.meta.url).href}";`)
     .replace('from "./portfolio.js";',
       `from "${new URL("../../cf/src/portfolio.js", import.meta.url).href}";`);
-const { default: worker } = await import(
-  `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`
-);
+const { default: worker, WalletPlans } = await import(asModule(source));
 
 const UPSTREAM = "https://1click.chaindefuser.com/v0/quote";
 const ID = {
@@ -482,7 +505,6 @@ const status = async (label, address = DEPOSIT, e = LIVE, init = {}) => {
 // Commercial rates use the signed ledger scope and an enrolled wallet address pair.
 {
   const { PlansLedger } = await import("../../cf/src/plans-ledger.js");
-  const { MemoryStorage } = await import("../../cf/test/plans-fixture.mjs");
   const walletId = "ab".repeat(10), actor = "cd".repeat(32), scope = "ef".repeat(16);
   const command = { type: "swap.quote", walletId, direction: "solGroup", revision: 1,
     ask: { ...swapAsk, confidentiality: "public" } };
@@ -575,14 +597,23 @@ const status = async (label, address = DEPOSIT, e = LIVE, init = {}) => {
       const e = { ...env, ASSETS: page, NEAR_LIVE };
       await worker.fetch(new Request("https://app.zigs.app/"), e);
     }
+    for (const [NEAR_SOL_USDC_LIVE, PLANS_ENABLED, bound] of [
+      ["1", "0", true], ["1", "1", true], [undefined, "0", true], ["1", "0", false],
+    ]) {
+      await worker.fetch(new Request("https://app.zigs.app/"),
+        { ...LIVE, ASSETS: page, PLANS_ENABLED, NEAR_SOL_USDC_LIVE,
+          WALLET_PLANS: bound ? {} : undefined });
+    }
   } finally {
     globalThis.HTMLRewriter = realRewriter;
   }
   assert.ok(seen.every((attrs) => attrs["data-wallet-relay"] === "1"));
   assert.deepEqual(seen.map((attrs) => attrs["data-near-live"]),
-    ["1", undefined, undefined, undefined],
+    ["1", undefined, undefined, undefined, "1", "1", "1", "1"],
     "the mark is there for \"1\" only");
-  step("the page carries data-near-live only when NEAR_LIVE is \"1\"");
+  assert.deepEqual(seen.map((attrs) => attrs["data-near-sol-usdc"]),
+    [undefined, undefined, undefined, undefined, "1", undefined, undefined, undefined]);
+  step("the page advertises each live route only when the server can serve it");
 }
 
 // ── /near/swap takes POST, four fields, a mainnet unified address and a Solana address ──
@@ -1030,6 +1061,132 @@ const status = async (label, address = DEPOSIT, e = LIVE, init = {}) => {
   taken();
   step("/near/swap-sol-group asks for a swap from SOL with a deadline of 6 hours, checks a Solana "
     + "deposit address and 4 hours left; /near/swap keeps 30 minutes");
+}
+
+// ── Private SOL to public USDC uses a separate route with stricter terms ──
+{
+  const recipient = nearBase58(new Uint8Array(32).fill(0x42));
+  const alternateRecipient = nearBase58(new Uint8Array(32).fill(0x43));
+  const usdcAsk = { ...swapAsk, recipient, confidentiality: "public" };
+  const namespace = () => {
+    const objects = new Map();
+    return { idFromName: (key) => key, get(id) {
+      if (!objects.has(id)) objects.set(id, new WalletPlans({ storage: new MemoryStorage() }, {}));
+      return objects.get(id);
+    } };
+  };
+  const enabled = { ...LIVE, NEAR_SOL_USDC_LIVE: "1", WALLET_PLANS: namespace() };
+  const toUsdc = (label, body, e = enabled) => post(label, body, {}, e, "/near/swap-sol-usdc");
+  const bindingFor = (deposit) => enabled.WALLET_PLANS.get("swap-quote:" + deposit);
+  const usdcGood = (sent, edit) => liveGood(sent, (b) => {
+    Object.assign(b.quote, { deadline: minutes(360), timeWhenInactive: minutes(360),
+      amountOut: "5050000", minAmountOut: "5000000" });
+    b.quoteRequest.appFees = [];
+    edit?.(b);
+    signed(b);
+  });
+  for (const [e, status] of [
+    [{ ...enabled, NEAR_LIVE: "0" }, 404],
+    [{ ...enabled, NEAR_SOL_USDC_LIVE: undefined }, 404],
+    [{ ...enabled, NEAR_API_KEY: undefined }, 404],
+    [{ ...enabled, WALLET_PLANS: undefined }, 404],
+    [{ ...enabled, PLANS_ENABLED: "1" }, 503],
+  ]) assert.equal((await toUsdc("route gated", usdcAsk, e)).status, status);
+  for (const edits of [
+    { confidentiality: undefined }, { confidentiality: "basic" }, { recipient: REFUND },
+    { recipient: UA }, { recipient: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" },
+    { recipient: "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL" },
+    { refundTo: "11111111111111111111111111111111" }, { amount: "18446744073709551616" },
+  ]) assert.equal((await toUsdc("bad terms", { ...usdcAsk, ...edits })).status, 400);
+  assert.deepEqual(taken(), [], "disabled and invalid requests do not reach NEAR");
+
+  reply = async (sent) => {
+    const body = await usdcGood(sent).json();
+    body.signature = "ed25519:bad";
+    return Response.json(body, { status: 201 });
+  };
+  assert.equal((await toUsdc("invalid signature", usdcAsk)).status, 502);
+  assert.equal(await bindingFor(DEPOSIT).swapQuoteHash(), undefined,
+    "an invalid signature does not bind the deposit");
+  taken();
+
+  reply = usdcGood;
+  const res = await toUsdc("live SOL to USDC", usdcAsk);
+  assert.equal(res.status, 200);
+  noStore(res, "SOL to USDC");
+  const [{ sent, init }] = taken();
+  assert.deepEqual(sent, {
+    dry: false, confidentiality: "public", swapType: "EXACT_INPUT",
+    slippageTolerance: usdcAsk.slippageBps, originAsset: ID.sol, depositType: "ORIGIN_CHAIN",
+    destinationAsset: ID.usdc, amount: usdcAsk.amount, refundTo: REFUND, refundType: "ORIGIN_CHAIN",
+    recipient, recipientType: "DESTINATION_CHAIN", deadline: minutes(360),
+  });
+  assert.equal(init.headers.get("x-api-key"), LIVE.NEAR_API_KEY);
+  const quote = await json(res);
+  assert.deepEqual([quote.depositAddress, quote.recipient, quote.amountOut, quote.minAmountOut],
+    [DEPOSIT, recipient, "5050000", "5000000"]);
+
+  for (const [label, edit] of [
+    ["wrong recipient", (b) => { b.quoteRequest.recipient = REFUND; }],
+    ["wrong output mint", (b) => { b.quoteRequest.destinationAsset = ID.zec; }],
+    ["different slippage", (b) => { b.quoteRequest.slippageTolerance = 50; }],
+    ["wrong deposit mode", (b) => { b.quoteRequest.depositMode = "MEMO"; }],
+    ["deposit memo", (b) => { b.quote.depositMemo = "1"; }],
+    ["deposit aliases the recipient", (b) => { b.quote.depositAddress = recipient; }],
+    ["short approval window", (b) => { b.quote.deadline = minutes(239); }],
+    ["deposit deactivates early", (b) => { b.quote.timeWhenInactive = minutes(200); }],
+    ["zero minimum", (b) => { b.quote.minAmountOut = "0"; }],
+    ["payout beyond u64", (b) => { b.quote.amountOut = "18446744073709551616"; }],
+    ["added app fee", (b) => { b.quoteRequest.appFees = [{ recipient: "bad-fee.near",
+      fee: 10 }]; }],
+  ]) {
+    reply = (sent) => usdcGood(sent, edit);
+    const refused = await toUsdc(label, usdcAsk);
+    assert.equal(refused.status, 502, label);
+    assert.deepEqual(await json(refused), { error: "unavailable" });
+  }
+  reply = usdcGood;
+  assert.equal((await toUsdc("unchanged signed terms", usdcAsk)).status, 200);
+  assert.equal((await toUsdc("same deposit for another recipient",
+    { ...usdcAsk, recipient: alternateRecipient })).status, 409);
+  assert.equal(await bindingFor(DEPOSIT).bindSwapQuote("d".repeat(64)), false,
+    "a commercial quote cannot overwrite the SOL-to-USDC pin");
+
+  const commercialDeposit = nearBase58(new Uint8Array(32).fill(0x44));
+  assert.equal(await bindingFor(commercialDeposit).bindSwapQuote("e".repeat(64)), true);
+  reply = (sent) => usdcGood(sent, (b) => { b.quote.depositAddress = commercialDeposit; });
+  assert.equal((await toUsdc("existing commercial deposit", usdcAsk)).status, 409,
+    "a SOL-to-USDC quote cannot overwrite the commercial pin");
+
+  const statusOf = (quoteResponse) => () => Response.json({ status: "PENDING_DEPOSIT",
+    quoteResponse });
+  reply = statusOf(quote.signedQuote);
+  const state = await json(await status("USDC swap status", DEPOSIT, enabled));
+  assert.deepEqual([state.swap.from, state.swap.to, state.swap.minAmountOut, state.swap.plain],
+    ["sol", "usdc", "5000000", true]);
+  assert.equal(state.swap.fundingEnabled, true);
+  const tracking = await json(await status("USDC tracking without new funding", DEPOSIT,
+    { ...enabled, NEAR_SOL_USDC_LIVE: "0" }));
+  assert.deepEqual([tracking.swap.plain, tracking.swap.fundingEnabled], [true, false]);
+  assert.equal((await status("valid USDC reappears without its pin", DEPOSIT,
+    { ...enabled, WALLET_PLANS: namespace() })).status, 502);
+  for (const [label, edit] of [
+    ["alternate recipient", (b) => { b.quoteRequest.recipient = alternateRecipient; }],
+    ["alternate asset",
+      (b) => { b.quoteRequest.destinationAsset = ID.zec; b.quoteRequest.recipient = UA; }],
+    ["added app fee", (b) => { b.quoteRequest.appFees = [{ recipient: "bad-fee.near",
+      fee: 10 }]; }],
+  ]) {
+    const substituted = structuredClone(quote.signedQuote);
+    edit(substituted);
+    reply = statusOf(signed(substituted));
+    const refused = await status(label, DEPOSIT, enabled);
+    assert.deepEqual([refused.status, await json(refused)], [502, { error: "unavailable" }]);
+  }
+  taken();
+  reply = good;
+  step("/near/swap-sol-usdc requires partner configuration and pins public payout terms and " +
+    "status");
 }
 
 // ── The limit per network counts the live routes too, before the body and the address ──

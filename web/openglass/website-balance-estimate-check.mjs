@@ -36,9 +36,9 @@ async function openReview(theme) {
     fixture.ask("synthetic-connect", "connect", {});
   }, theme);
   await page.getByRole("button", { name: "Connect selected wallet", exact: true }).click();
-  await page.waitForFunction(() => siteBalanceFixture.replies.some(reply => reply.id === "synthetic-connect" && reply.result));
+  await page.waitForFunction(() => globalThis.siteBalanceFixture.replies.some(reply => reply.id === "synthetic-connect" && reply.result));
   await page.evaluate(wire => {
-    const { replies, ask } = siteBalanceFixture;
+    const { replies, ask } = globalThis.siteBalanceFixture;
     const account = replies.find(reply => reply.id === "synthetic-connect").result.accounts[0].address;
     ask("synthetic-balance-review", "signAndSendTransaction", { transaction: wire, account, chain: "solana:mainnet" });
   }, wire);
@@ -85,7 +85,7 @@ try {
     }
     await changeBalance("fresh");
     assert.equal(await term("Estimated balance after").innerText(), "1.9 SOL", "a current balance can show an estimate again");
-    assert.equal(await page.evaluate(() => connectedWalletFixture.proposed.length + connectedWalletFixture.approvals.length), 0);
+    assert.equal(await page.evaluate(() => globalThis.connectedWalletFixture.proposed.length + globalThis.connectedWalletFixture.approvals.length), 0);
     await review.getByRole("button", { name: "Reject", exact: true }).click();
     await page.getByText("No website request is waiting.", { exact: true }).waitFor();
   }

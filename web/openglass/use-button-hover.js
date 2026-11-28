@@ -7,6 +7,9 @@ const BLOCKED = ':disabled, [aria-disabled="true"], [aria-busy="true"], [data-bu
 const { position: POSITION, presence: PRESENCE } = BUTTON_HOVER_SPRINGS;
 const VARIABLES = ["--button-hover-x", "--button-hover-y", "--button-hover-opacity",
   "--button-hover-radius"];
+// The featured action leans toward the pointer by at most this many pixels. Its layout box,
+// label and handlers stay as they are.
+const PULL_X = 4, PULL_Y = 3;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const owners = new WeakMap();
 
@@ -69,6 +72,7 @@ export function installButtonHover(scope) {
         if (node.getAttribute("data-button-hover") === "active") node.removeAttribute("data-button-hover");
         if (positioned) node.classList.remove("button-hover-positioned");
         for (const name of VARIABLES) node.style.removeProperty(name);
+        node.style.removeProperty("translate");
         controllers.delete(node);
         owners.delete(node);
         if (!controllers.size) mutations.disconnect();
@@ -83,6 +87,8 @@ export function installButtonHover(scope) {
       node.style.setProperty("--button-hover-x", `${((px + 1) * 50).toFixed(2)}%`);
       node.style.setProperty("--button-hover-y", `${((py + 1) * 50).toFixed(2)}%`);
       node.style.setProperty("--button-hover-opacity", amount.toFixed(3));
+      node.style.setProperty("translate",
+        `${(px * amount * PULL_X).toFixed(2)}px ${(py * amount * PULL_Y).toFixed(2)}px`);
     }
     function schedule() { frame.render(paint); }
     const subscriptions = values.map(value => value.on("change", schedule));

@@ -50,11 +50,27 @@
 /* File, check and passphrase each keep a readable lane. */
 .recovery-sheet .field { gap:8px; }
 .recovery-sheet .field>.hint { font-weight:400; }
+.recovery-sheet .recovery-passphrase-field {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:4px 8px;
+}
+.recovery-passphrase-field input { grid-column:1/-1; }
+.recovery-passphrase-field .btn { justify-self:end; }
 .recovery-sheet input[type=file] { padding:12px; line-height:1.5; white-space:normal; }
 .recovery-sheet input[type=file]::file-selector-button { padding:8px 12px; margin:-4px 12px -4px -4px;
   font:500 13px/20px var(--sans); color:var(--text); background:var(--raised);
   border:1px solid var(--line-2); border-radius:6px; cursor:pointer; }
 .recovery-sheet .callout { line-height:1.7; }
+.backup-progress {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px;
+  margin:0; padding:0; list-style:none; color:var(--muted); font-size:13px;
+}
+.backup-progress li { padding-top:6px; border-top:2px solid var(--line); }
+.backup-progress li.reached { border-color:var(--text); }
+.backup-progress li[aria-current=step] { color:var(--text); font-weight:650; }
+.recovery-receipt { margin:0; padding:12px 16px; background:var(--sunk); border-radius:var(--r); }
+.recovery-receipt dd { overflow-wrap:anywhere; margin:0; }
+.recovery-sheet :is(.backup-progress,.recovery-receipt) + p { margin:0; }
+.recovery-sheet button[aria-controls$="-pass"] { min-height:44px; }
 .restore-flow .recovery-dialog-heading > .icon-object { width:40px; height:40px; flex:none; }
 .restore-selected-file { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px 16px; }
 .restore-selected-file .recovery-file-name { margin:0; overflow-wrap:anywhere; }

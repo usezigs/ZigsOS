@@ -28,7 +28,8 @@ async function workbench(pilot) {
 function ui(page) {
   const heading = name => page.getByRole("heading", { name, exact: true });
   const button = name => page.getByRole("button", { name, exact: true });
-  const term = name => page.locator("dt", { hasText: new RegExp(`^${name}$`) }).locator("xpath=following-sibling::dd[1]");
+  const term = name => page.locator("dt",
+    { hasText: new RegExp(`^${name}$`) }).locator("xpath=following-sibling::dd[1]");
   async function choose(tab) {
     await page.locator('[data-sidebar-nav="overview"]').waitFor({ state: "attached" });
     const menu = page.locator("#wallet-menu");
@@ -47,12 +48,49 @@ async function capture(page, name) {
   await page.screenshot({ path: resolve(output, `${name}.png`), fullPage: true });
 }
 
+async function capturePilotBaseline({ width, height, theme }) {
+    // The baseline uses the same native sidebar with the local installer absent.
+    const baseline = await browser.newContext({ viewport: { width, height }, colorScheme: theme,
+      reducedMotion: "reduce" });
+    try {
+      const prior = await baseline.newPage();
+      await overviewFixture(baseline, prior);
+      await ui(prior).enter();
+      await ui(prior).heading("Cards are not available yet").waitFor();
+      await capture(prior, `default-off-${width}`);
+    } finally { await baseline.close(); }
+}
+
+async function approveInterrupted({ context, page, address, errors, button, term }) {
+      // Hold both approvals before either click so a stale second tab also exercises the lock.
+      const peer = await context.newPage();
+      peer.setDefaultTimeout(8000);
+      peer.on("pageerror", err => errors.push(err.name));
+      await peer.goto(address.href);
+      await ui(peer).enter();
+      const approve = await button("Approve card payment").elementHandle();
+      const otherApprove = await ui(peer).button("Approve card payment").elementHandle();
+      await Promise.all([approve.evaluate(node => node.click()),
+        otherApprove.evaluate(node => node.click())]);
+      await page.locator("dt", { hasText: /^Order reference$/ }).waitFor();
+      const order = await term("Order reference").innerText();
+      await ui(peer).term("Order reference").waitFor();
+      assert.equal(await ui(peer).term("Order reference").innerText(), order);
+      assert.equal(await ui(peer).button("Approve card payment").count(), 0);
+      await peer.close();
+      return order;
+}
+
+const maskedCard = "•••• •••• •••• 4242";
+
 async function check(url, { width, height, theme, interrupted }) {
-  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce", hasTouch: interrupted });
+  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce",
+    hasTouch: interrupted });
   const unexpected = [], errors = [];
   await context.route("**/*", route => {
     const request = route.request();
-    if (new URL(request.url()).origin === url.origin && request.method() === "GET") return route.continue();
+    if (new URL(request.url()).origin === url.origin && request.method() ===
+      "GET") return route.continue();
     unexpected.push(request.method());
     return route.abort();
   });
@@ -64,21 +102,14 @@ async function check(url, { width, height, theme, interrupted }) {
   if (interrupted) address.searchParams.set("scenario", "interrupted");
   const { button, heading, term, choose, enter } = ui(page);
   try {
-    // The baseline uses the same native sidebar with the local installer absent.
-    const baseline = await browser.newContext({ viewport: { width, height }, colorScheme: theme,
-      reducedMotion: "reduce" });
-    try {
-      const prior = await baseline.newPage();
-      await overviewFixture(baseline, prior);
-      await ui(prior).enter();
-      await ui(prior).heading("Cards are not available yet").waitFor();
-      await capture(prior, `default-off-${width}`);
-    } finally { await baseline.close(); }
+    await capturePilotBaseline({ width, height, theme });
     await page.goto(address.href);
-    assert.equal(await page.locator(".cards-preview").count(), 0, "Cards starts from the actual wallet sidebar");
+    assert.equal(await page.locator(".cards-preview").count(), 0,
+      "Cards starts from the actual wallet sidebar");
     await enter();
     await heading("Check card eligibility").waitFor();
-    assert.equal(await page.locator('[data-sidebar-nav="feature-personal-cards"]').getAttribute("aria-current"), "page");
+    assert.equal(await page.locator('[data-sidebar-nav="feature-personal-cards"]').getAttribute(
+      "aria-current"), "page");
     await capture(page, `entry-${width}`);
     await button("Use in the U.S.").click();
     if (interrupted) {
@@ -96,8 +127,10 @@ async function check(url, { width, height, theme, interrupted }) {
     await button("$50").click();
     await heading("Receive Solana USDC").waitFor();
     assert.equal(await term("Still needed").innerText(), "50 USDC");
-    assert.equal(await page.getByText("Example public USDC token account", { exact: true }).count(), 0);
-    assert.equal(await page.getByRole("radio").count(), 0, "the pilot offers only the public USDC route");
+    assert.equal(await page.getByText("Example public USDC token account", { exact: true }).count(),
+      0);
+    assert.equal(await page.getByRole("radio").count(), 0,
+      "the pilot offers only the public USDC route");
     await capture(page, `public-usdc-${width}`);
     await button("Simulate USDC deposit").click();
     await heading("Review card payment").waitFor();
@@ -105,21 +138,7 @@ async function check(url, { width, height, theme, interrupted }) {
     assert.equal(await term("Settlement network").innerText(), "Solana · simulated");
     let order;
     if (interrupted) {
-      // Hold both approvals before either click so a stale second tab also exercises the lock.
-      const peer = await context.newPage();
-      peer.setDefaultTimeout(8000);
-      peer.on("pageerror", err => errors.push(err.name));
-      await peer.goto(address.href);
-      await ui(peer).enter();
-      const approve = await button("Approve card payment").elementHandle();
-      const otherApprove = await ui(peer).button("Approve card payment").elementHandle();
-      await Promise.all([approve.evaluate(node => node.click()), otherApprove.evaluate(node => node.click())]);
-      await page.locator("dt", { hasText: /^Order reference$/ }).waitFor();
-      order = await term("Order reference").innerText();
-      await ui(peer).term("Order reference").waitFor();
-      assert.equal(await ui(peer).term("Order reference").innerText(), order);
-      assert.equal(await ui(peer).button("Approve card payment").count(), 0);
-      await peer.close();
+      order = await approveInterrupted({ context, page, address, errors, button, term });
     } else {
       await button("Approve card payment").click();
       await heading("Issuing your card").waitFor();
@@ -141,7 +160,7 @@ async function check(url, { width, height, theme, interrupted }) {
     assert.equal(await button("Approve card payment").count(), 0);
     await button("Check status").click();
     await heading("Your cards").waitFor();
-    assert.equal(await term("Card number").innerText(), "•••• •••• •••• 4242");
+    assert.equal(await term("Card number").innerText(), maskedCard);
     const saved = await page.evaluate(flag => JSON.parse(localStorage.getItem(
       `zigs-cards-fixture:2:local-pilot${flag ? "-interrupted" : ""}`)), interrupted);
     assert.equal(saved.orders.length, 1);
@@ -159,7 +178,7 @@ async function check(url, { width, height, theme, interrupted }) {
     await page.locator(".cards-preview").waitFor({ state: "detached" });
     await enter();
     await heading("Your cards").waitFor();
-    assert.equal(await term("Card number").innerText(), "•••• •••• •••• 4242");
+    assert.equal(await term("Card number").innerText(), maskedCard);
     assert.deepEqual(unexpected, [], "no external requests or payment POSTs");
     assert.deepEqual(errors, [], "no browser errors");
   } finally { await context.close(); }
@@ -172,10 +191,12 @@ try {
   const pilot = await workbench(true);
   const csp = (await fetch(pilot)).headers.get("content-security-policy");
   assert.ok(csp.includes("connect-src 'none'"));
-  assert.equal((await fetch(new URL("/api/cards/pilot/orders", pilot), { method: "POST" })).status, 405);
+  assert.equal((await fetch(new URL("/api/cards/pilot/orders", pilot), { method: "POST" })).status,
+    405);
   await check(pilot, { width: 1440, height: 900, theme: "dark", interrupted: false });
   await check(pilot, { width: 390, height: 844, theme: "light", interrupted: true });
-  console.log(`Cards pilot (${browserName}): default off, real sidebar, simulated public USDC, one order, and recovery passed.`);
+  console.log(`Cards pilot (${browserName}): default off, real sidebar, simulated public USDC, ` +
+    "one order, and recovery passed.");
 } finally {
   await browser.close();
   for (const server of servers) if (server.exitCode === null) server.kill();

@@ -34,6 +34,7 @@ spr-transaction = { git = "https://github.com/helius-labs/privacy-rings", rev = 
 spr-tree = { git = "https://github.com/helius-labs/privacy-rings", rev = "3c018b82fbc08322114990b88906872f4e72d65c", optional = true }
 
 [features]
+spl-usdc-candidate = []
 proofs = [
     "dep:num-bigint",
     "dep:spr-client",
@@ -49,6 +50,10 @@ proofs = [
 [[test]]
 name = "replay"
 required-features = ["proofs"]
+
+[[test]]
+name = "spl_withdrawal"
+required-features = ["spl-usdc-candidate"]
 
 [workspace]
 members = ["stub-pool"]

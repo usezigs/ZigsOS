@@ -10,13 +10,14 @@ import { newBusinessIdentity } from "./business-auth.js";
 import { BusinessClient } from "./business-client.js";
 import { beginCreationDraft, browserBusinessVault, creationIdentity, hasBrowserBusinessProfile, loadBusinessProfile, readCreationDraft,
   updateBusinessProfile, writeCreationDraft } from "./business-store.js";
-import { PlanError, planPrice as commercialPrice, promotionStatus, walletPlan as normalizedPlan } from "./wallet-plan-model.js";
+import { PLAN_REVISION, PlanError, planPrice as commercialPrice, promotionStatus, walletPlan as normalizedPlan } from "./wallet-plan-model.js";
 import { clearBusinessWorkspace } from "./app-business-workspace.js";
 import { approvalBeforeBrowserProtection } from "./onboarding-intent.js";
 
 export const planState = { campaign: null, campaignError: "", campaignLoading: false, campaignAt: 0,
   profile: null, profileLoading: false, profileChecked: false, snapshots: {}, walletPlans: {}, selectedBusiness: "",
-  businessWalletId: "", upgrade: null, error: "", invoice: null, working: false, resume: null };
+  businessWalletId: "", upgrade: null, error: "", invoice: null, working: false, resume: null, proBilling: null, proError: "",
+  proAfterSetup: "" };
 export const plansFeatureEnabled = () => document.documentElement?.dataset?.walletPlans === "1";
 export const planRandomId = (bytes = 16) => Array.from(crypto.getRandomValues(new Uint8Array(bytes)),
   (n) => n.toString(16).padStart(2, "0")).join("");
@@ -32,12 +33,15 @@ function clearBusinessAccess() {
   planState.snapshots = {}; planState.error = "Business access needs to be checked again.";
   render();
 }
-export function planServiceClient() {
+// Pro on a wallet this browser already holds does not ask for the protection choice again:
+// passkeys are optional, and the choice made at setup is only remembered in its own tab.
+export const proServiceClient = () => planServiceClient({ existingWallet: true });
+export function planServiceClient({ existingWallet = false } = {}) {
   return new BusinessClient({ origin: location.origin, onDenied: clearBusinessAccess,
     identity: async (scope) => {
       if (lockedVault) throw new PlanError("identity_locked", "Unlock this browser before continuing.", 401);
       if (scope === "campaign") {
-        if (!setupProtectionReady()) throw new PlanError("protection_required", "Choose browser protection or Skip for now before reserving a wallet.", 401);
+        if (!existingWallet && !setupProtectionReady()) throw new PlanError("protection_required", "Choose browser protection or Skip for now before reserving a wallet.", 401);
         return creationIdentity();
       }
       return (await ensureBusinessProfile(false)).identity;
@@ -123,6 +127,24 @@ export async function loadKnownBusinesses() {
 export function warmBusinessProfile() {
   if (plansFeatureEnabled() && businessProfileAvailable() && !planState.profileChecked && !planState.profileLoading) void loadKnownBusinesses();
 }
+// Pro status comes from the plan service. Until it answers, the wallet is treated as Individual.
+const PRO_STATUS_TTL_MS = 60_000, proChecked = {};
+export async function refreshWalletPro(walletId) {
+  const result = await proServiceClient().command("campaign", { type: "pro.status", walletId });
+  const current = planState.walletPlans[walletId];
+  if (current?.kind === "business") return result;
+  const plan = { ...(current || { kind: "individual", revision: PLAN_REVISION }) };
+  if (result.pro) plan.pro = { status: result.pro.status, periodEnd: result.pro.periodEnd, revision: result.pro.revision };
+  else delete plan.pro;
+  planState.walletPlans[walletId] = plan; planState.proBilling = { ready: result.billingReady === true,
+    priceLamports: result.priceLamports };
+  render(); return result;
+}
+export function warmWalletPro(walletId) {
+  if (!plansFeatureEnabled() || !walletId || lockedVault || Date.now() - (proChecked[walletId] || 0) < PRO_STATUS_TTL_MS) return;
+  proChecked[walletId] = Date.now();
+  void refreshWalletPro(walletId).catch(() => {});
+}
 export function savedIndividualPrice(draft) {
   const claim = draft?.claim;
   if (claim?.status === "reserved" && Number.isSafeInteger(claim.expiresAt) && claim.expiresAt <= Date.now()) return null;
@@ -135,7 +157,8 @@ export async function preparePlanCreation(input) {
   const room = newRoom(), walletId = await relayNamespace(await relayWriteKey(room.key));
   const candidate = { version: 1, walletId, creationId: planRandomId(), kind,
     status: "draft", createdAt: Date.now(), setup: { ...input, network: ui.net },
-    businessId: kind === "business" ? planState.selectedBusiness : null };
+    businessId: kind === "business" ? planState.selectedBusiness : null,
+    addPro: kind === "individual" && ui.addPro === true };
   const draft = await beginCreationDraft(candidate);
   if (draft.walletId === walletId && !await putKey(walletId, room.key)) {
     throw new PlanError("creation_key_unsaved", "The wallet key could not be saved. No reservation was made.", 409);
@@ -150,6 +173,11 @@ export async function preparePlanCreation(input) {
     "An unfinished setup uses another wallet name or approval rule. Resume its saved details before continuing.", 409);
   if (draft.status === "created" && !gkeys[draft.walletId]) throw new PlanError("creation_key_missing",
     "This wallet was already created. Restore its saved share or use its existing devices; do not pay or create it again.", 409);
+  // The unfinished setup is this one. Only now does the Add Pro choice on screen replace
+  // the saved one; a setup refused above leaves the saved draft untouched.
+  if (kind === "individual" && (draft.addPro === true) !== candidate.addPro) {
+    draft.addPro = candidate.addPro; await writeCreationDraft(draft);
+  }
   if (kind === "individual") {
     const price = commercialPrice(kind, planState.campaign), savedPrice = savedIndividualPrice(draft);
     if (!price.confirmed && savedPrice == null) throw new PlanError("campaign_unavailable", "Refresh the free-wallet counter before confirming this wallet's price.", 503);
@@ -195,6 +223,8 @@ export async function finalizePlanCreation(walletId, context) {
     context.status = "complete"; await writeCreationDraft(context); planState.resume = null;
     if (context.kind === "business") await refreshBusiness(context.businessId);
     else await refreshPlanCampaign();
+    // Chosen at setup: the Pro invoice is opened for this wallet once it exists.
+    if (context.addPro === true) planState.proAfterSetup = walletId;
   } catch (e) {
     planState.resume = context;
     showBanner("bad", "Your wallet was created. Plan confirmation is pending; resume this setup instead of paying or creating again. " + e.message);
@@ -203,7 +233,7 @@ export async function finalizePlanCreation(walletId, context) {
 export async function resumePlanCreation() {
   const draft = await readCreationDraft();
   if (!draft || draft.status === "complete") return;
-  planState.resume = draft; ui.walletPlanKind = draft.kind; planState.selectedBusiness = draft.businessId || "";
+  planState.resume = draft; ui.walletPlanKind = draft.kind; ui.addPro = draft.addPro === true; planState.selectedBusiness = draft.businessId || "";
   ui.createDraft = { ...draft.setup }; ui.net = draft.setup.network; ui.create = true;
   ui.intentEntry = null; ui.peopleChosen = draft.setup.ownership === "shared"; ui.marginAck = false;
   ui.createStep = approvalBeforeBrowserProtection(ui.createDraft) ? 1 : 0;

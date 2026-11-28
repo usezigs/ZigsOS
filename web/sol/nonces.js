@@ -35,7 +35,7 @@ const locked = (c, run) =>
   c.host.exclusive("secrets", async () => {
     await c.host.takeStored();
     return run();
-  });
+  }, { requireCrossTab: true });
 
 const without = (map, key) => Object.fromEntries(Object.entries(map).filter(([k]) => k !== key));
 

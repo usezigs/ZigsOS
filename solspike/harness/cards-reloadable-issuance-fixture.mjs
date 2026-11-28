@@ -8,7 +8,9 @@ import { createCardPilotClient } from '../../web/card-pilot-client.js';
 const ISSUER = 'https://issuer.example.invalid';
 const REPLAY_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-export async function connectReloadableStaging({ payer, session, accountSigner, storage, codec, now, idToken, origin, options }) {
+export async function connectReloadableStaging({
+  payer, session, accountSigner, storage, codec, now, idToken, origin, options,
+}) {
   const ownerStorage = storage;
   const ownership = createCardAccountOwnership({ storage: ownerStorage, codec, now,
     audience: origin, verifyWalletSignatureStrict: options.verifyWalletSignatureStrict });
@@ -20,8 +22,9 @@ export async function connectReloadableStaging({ payer, session, accountSigner, 
   });
 
   return (overrides = {}, caller = session) => {
-    const handler = createCardStagingPreflight({ ...options, origin, now, enabled: true, reloadable: true,
-      reloadableReadFetch: options.fetchFn, ownerStorage, codec, payerStorage: () => storage, authenticate: () => caller,
+    const handler = createCardStagingPreflight({ ...options, origin, now, enabled: true,
+      reloadable: true, reloadableReadFetch: options.fetchFn, ownerStorage, codec,
+      payerStorage: () => storage, authenticate: () => caller,
       checkEligibility: () => true, ...overrides });
     const fetchFn = (url, init) => {
       const headers = new Headers(init?.headers);
@@ -32,33 +35,19 @@ export async function connectReloadableStaging({ payer, session, accountSigner, 
   };
 }
 
-export async function rehearseReloadableIssuance({ funding, credit, session, storage, codec, now, origin, openStaging }) {
-  const { payer, id } = funding;
-  const cardId = 'fixture-original-card';
-  const unrelatedId = 'fixture-same-value-card';
-  const cardTerms = { card_type: 'Reloadable', reusable: true, balance: funding.faceCents / 100 };
-  const issuerCards = new Map([[unrelatedId, { card_id: unrelatedId, ...cardTerms }]]);
-  const requests = [];
-  const reads = [];
-  let issuerBalanceCents = funding.faceCents;
-  let issuerHoldCount = 0;
-  let original;
-  let replyReady = false;
-  let conflict = false;
-  let wrongRead = false;
-  let missingReplayMarker = false;
-  let wrongCreateAmount = false;
-  const key = 'cards:staging:reloadable-issuance:v1:' + id;
-  const scope = JSON.stringify([key, session.ownerId, payer]);
-
-  async function mockFetch(input, init) {
+function issuanceFixture({ funding, cardId, unrelatedId, cardTerms, storage, codec, key, scope }) {
+  const fixture = { issuerCards: new Map([[unrelatedId, { card_id: unrelatedId, ...cardTerms }]]),
+    requests: [], reads: [], issuerBalanceCents: funding.faceCents, issuerHoldCount: 0,
+    original: undefined, replyReady: false, conflict: false, wrongRead: false,
+    missingReplayMarker: false, wrongCreateAmount: false };
+  fixture.fetch = async (input, init) => {
     const request = new Request(input, init);
     assert.equal(request.headers.get('authorization'), 'Bearer staging.synthetic.issuer');
     assert.equal(request.headers.has('payment-signature'), false);
     if (request.method === 'GET') {
-      reads.push(request.url);
+      fixture.reads.push(request.url);
       assert.equal(request.url, `${ISSUER}/get-card-data?card_id=${cardId}`);
-      return Response.json({ ...issuerCards.get(wrongRead ? unrelatedId : cardId),
+      return Response.json({ ...fixture.issuerCards.get(fixture.wrongRead ? unrelatedId : cardId),
         balance: 1.25, details_error: 'fixture-private-details-marker' });
     }
     assert.equal(request.method, 'POST');
@@ -66,30 +55,36 @@ export async function rehearseReloadableIssuance({ funding, credit, session, sto
     const actionKey = request.headers.get('idempotency-key');
     const body = await request.text();
     assert.match(actionKey, /^[0-9a-f-]{36}$/);
-    requests.push({ key: actionKey, body });
-
-    if (original) {
-      assert.equal(actionKey, original.key);
-      assert.equal(body, original.body);
-      if (conflict) return Response.json({ code: 'idempotency_key_reused' }, { status: 422 });
-      if (!replyReady) return Response.json({ code: 'idempotency_key_in_progress' }, { status: 409 });
-      const card = wrongCreateAmount ? { ...original.card, balance: 5 } : original.card;
-      return Response.json({ card }, { headers: missingReplayMarker ? {} : { 'Idempotency-Replayed': 'true' } });
+    fixture.requests.push({ key: actionKey, body });
+    if (fixture.original) {
+      assert.equal(actionKey, fixture.original.key);
+      assert.equal(body, fixture.original.body);
+      if (fixture.conflict) {
+        return Response.json({ code: 'idempotency_key_reused' }, { status: 422 });
+      }
+      if (!fixture.replyReady) {
+        return Response.json({ code: 'idempotency_key_in_progress' }, { status: 409 });
+      }
+      const card = fixture.wrongCreateAmount ? { ...fixture.original.card, balance: 5 }
+        : fixture.original.card;
+      return Response.json({ card }, { headers: fixture.missingReplayMarker ? {}
+        : { 'Idempotency-Replayed': 'true' } });
     }
-
     const saved = JSON.parse(await codec.open(scope, await storage.transaction(tx => tx.get(key))));
     assert.equal(saved.key, actionKey, 'reserve the exact key before making the issuer request');
     assert.equal(saved.body, body);
     assert.deepEqual(JSON.parse(body), { usd_amount: funding.faceCents / 100, reusable: true });
     const card = { card_id: cardId, ...cardTerms };
-    issuerBalanceCents -= funding.faceCents;
-    issuerHoldCount++;
-    issuerCards.set(cardId, card);
-    original = { key: actionKey, body, card };
+    fixture.issuerBalanceCents -= funding.faceCents;
+    fixture.issuerHoldCount++;
+    fixture.issuerCards.set(cardId, card);
+    fixture.original = { key: actionKey, body, card };
     throw new Error('Synthetic lost response after card issuance.');
-  }
+  };
+  return fixture;
+}
 
-  const launch = (overrides, caller) => openStaging({ reloadableMockFetch: mockFetch, ...overrides }, caller);
+async function initialIssuanceChecks({ origin, id, payer, funding, launch, fixture, credit }) {
   const path = origin + '/api/cards/pilot/reloadable';
   assert.equal((await launch({ reloadable: false }).fetchFn(path)).status, 404);
   assert.equal((await launch({ reloadableReadFetch: undefined }).fetchFn(path)).status, 404);
@@ -99,16 +94,18 @@ export async function rehearseReloadableIssuance({ funding, credit, session, sto
   const first = launch();
   const orderPath = path + '/orders/' + id;
   assert.equal((await first.fetchFn(orderPath + '/submit', { method: 'POST' })).status, 404);
-  assert.equal((await first.fetchFn(origin + '/api/cards/pilot/orders/' + id + '/submit', { method: 'POST' })).status, 404);
+  assert.equal((await first.fetchFn(origin + '/api/cards/pilot/orders/' + id + '/submit',
+    { method: 'POST' })).status, 404);
   const initial = await first.cards.bootstrap();
   assert.equal(initial.order.id, id);
   assert.equal(initial.issuerConnected, true);
   assert.deepEqual(initial.issuance, { state: 'unavailable' });
   const orderOptions = { payer, faceCents: funding.faceCents };
   await assert.rejects(first.cards.createCard(id, orderOptions));
-  await assert.rejects(launch({}, { ownerId: 'test:another-owner', sessionId: 'test:another-session' })
+  await assert.rejects(launch({},
+    { ownerId: 'test:another-owner', sessionId: 'test:another-session' })
     .cards.reconcileOrder(id, orderOptions));
-  assert.equal(requests.length, 0);
+  assert.equal(fixture.requests.length, 0);
 
   credit();
   const credited = await first.cards.reconcileOrder(id, orderOptions);
@@ -118,47 +115,75 @@ export async function rehearseReloadableIssuance({ funding, credit, session, sto
   const withoutMock = launch({ reloadableMockFetch: undefined }).cards;
   assert.deepEqual((await withoutMock.bootstrap()).issuance, { state: 'unavailable' });
   await assert.rejects(withoutMock.createCard(id, orderOptions));
-  assert.equal(requests.length, 0);
+  assert.equal(fixture.requests.length, 0);
+
+  return { first, orderOptions };
+}
+
+export async function rehearseReloadableIssuance({
+  funding, credit, session, storage, codec, now, origin, openStaging,
+}) {
+  const { payer, id } = funding;
+  const cardId = 'fixture-original-card';
+  const unrelatedId = 'fixture-same-value-card';
+  const cardTerms = { card_type: 'Reloadable', reusable: true, balance: funding.faceCents / 100 };
+  const key = 'cards:staging:reloadable-issuance:v1:' + id;
+  const scope = JSON.stringify([key, session.ownerId, payer]);
+  const fixture = issuanceFixture({ funding, cardId, unrelatedId, cardTerms,
+    storage, codec, key, scope });
+
+  const launch = (overrides, caller) => openStaging(
+    { reloadableMockFetch: fixture.fetch, ...overrides }, caller);
+  const { first, orderOptions } = await initialIssuanceChecks({ origin, id, payer,
+    funding, launch, fixture, credit });
 
   const legacyKey = crypto.randomUUID();
   await storage.transaction(async tx => tx.put(key, await codec.seal(scope, JSON.stringify({
     binding: JSON.stringify([funding.topUpId, funding.paymentSignature]),
-    body: JSON.stringify({ amount: funding.faceCents / 100, reusable: true }), key: legacyKey, startedAt: now(),
+    body: JSON.stringify({ amount: funding.faceCents / 100, reusable: true }),
+    key: legacyKey, startedAt: now(),
   }))));
-  assert.deepEqual((await first.cards.reconcileOrder(id, orderOptions)).issuance, { state: 'unavailable' });
-  assert.deepEqual((await first.cards.createCard(id, orderOptions)).issuance, { state: 'unavailable' });
-  assert.equal(requests.length, 0, 'changing the contract neither replays nor replaces the legacy action');
+  assert.deepEqual((await first.cards.reconcileOrder(id, orderOptions)).issuance,
+    { state: 'unavailable' });
+  assert.deepEqual((await first.cards.createCard(id, orderOptions)).issuance,
+    { state: 'unavailable' });
+  assert.equal(fixture.requests.length, 0,
+    'changing the contract neither replays nor replaces the legacy action');
   await storage.transaction(tx => tx.delete(key));
 
   const runCreate = () => first.cards.createCard(id, orderOptions);
-  for (const pending of await Promise.all([runCreate(), runCreate()])) assert.equal(pending.issuance.state, 'pending');
-  assert.equal(requests.length, 1, 'only the first creation sends a request');
+  for (const pending of await Promise.all([runCreate(), runCreate()])) {
+    assert.equal(pending.issuance.state, 'pending');
+  }
+  assert.equal(fixture.requests.length, 1, 'only the first creation sends a request');
   const restarted = launch().cards;
   assert.equal((await restarted.bootstrap()).issuance.state, 'pending');
-  assert.equal(requests.length, 1, 'opening the card page does not replay the request');
-  assert.equal((await restarted.reconcileOrder(id, orderOptions)).issuance.state, 'pending', '409 leaves the original action pending');
-  assert.equal(requests.length, 2);
+  assert.equal(fixture.requests.length, 1, 'opening the card page does not replay the request');
+  assert.equal((await restarted.reconcileOrder(id, orderOptions)).issuance.state, 'pending',
+    '409 leaves the original action pending');
+  assert.equal(fixture.requests.length, 2);
   const expired = launch({ now: () => now() + REPLAY_WINDOW_MS }).cards;
   assert.equal((await expired.reconcileOrder(id, orderOptions)).issuance.state, 'expired');
-  assert.equal(requests.length, 2, 'expiration stops automatic replays');
+  assert.equal(fixture.requests.length, 2, 'expiration stops automatic replays');
 
-  replyReady = true;
-  conflict = true;
+  fixture.replyReady = true;
+  fixture.conflict = true;
   assert.equal((await restarted.reconcileOrder(id, orderOptions)).issuance.state, 'pending');
-  conflict = false;
-  missingReplayMarker = true;
+  fixture.conflict = false;
+  fixture.missingReplayMarker = true;
   assert.equal((await restarted.reconcileOrder(id, orderOptions)).issuance.state, 'pending',
     'a successful response without confirmed replay cannot identify the original card');
-  assert.equal(reads.length, 0);
-  missingReplayMarker = false;
-  wrongCreateAmount = true;
+  assert.equal(fixture.reads.length, 0);
+  fixture.missingReplayMarker = false;
+  fixture.wrongCreateAmount = true;
   assert.equal((await restarted.reconcileOrder(id, orderOptions)).issuance.state, 'pending');
-  assert.equal(reads.length, 0, 'wrong amount on the creation receipt cannot verify a card');
-  wrongCreateAmount = false;
-  wrongRead = true;
+  assert.equal(fixture.reads.length, 0,
+    'wrong amount on the creation receipt cannot verify a card');
+  fixture.wrongCreateAmount = false;
+  fixture.wrongRead = true;
   assert.equal((await restarted.reconcileOrder(id, orderOptions)).issuance.state, 'pending',
     'an unrelated card with the same amount is never accepted');
-  wrongRead = false;
+  fixture.wrongRead = false;
   const recovered = { state: 'ready', cardId };
   for (const result of await Promise.all([restarted.reconcileOrder(id, orderOptions),
     launch().cards.reconcileOrder(id, orderOptions)])) {
@@ -167,11 +192,12 @@ export async function rehearseReloadableIssuance({ funding, credit, session, sto
   }
   assert.deepEqual((await expired.bootstrap()).issuance, recovered);
   assert.deepEqual((await expired.reconcileOrder(id, orderOptions)).issuance, recovered);
-  assert.equal(requests.length, 8);
-  assert.equal(reads.length, 3);
-  assert.ok(requests.every(request => request.key === original.key && request.body === original.body));
-  assert.equal(issuerCards.size, 2);
-  assert.equal(issuerHoldCount, 1);
-  assert.equal(issuerBalanceCents, 0);
+  assert.equal(fixture.requests.length, 8);
+  assert.equal(fixture.reads.length, 3);
+  assert.ok(fixture.requests.every(request =>
+    request.key === fixture.original.key && request.body === fixture.original.body));
+  assert.equal(fixture.issuerCards.size, 2);
+  assert.equal(fixture.issuerHoldCount, 1);
+  assert.equal(fixture.issuerBalanceCents, 0);
   assert.ok(!(await storage.transaction(tx => tx.get(key))).includes(cardId));
 }

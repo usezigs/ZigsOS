@@ -91,7 +91,8 @@ assert.deepEqual(calls[0], { kind: "pay", args: reviewed.args },
   "Only the reviewed address and amount reach the proposer");
 finish(); await pending; assert.equal(c.compose, null);
 assert.equal(t.ui.tab, "solana", "A created proposal opens its Solana status");
-assert.equal(t.ui.solanaProposal?.id, proposalId, "The handoff is scoped to the submitted proposal");
+assert.equal(t.ui.solanaProposal?.id, proposalId,
+  "The handoff is scoped to the submitted proposal");
 assert.match(t.banner.text, /another signing device.*choose Approvals/);
 
 c.compose = { recipient, amount: "0.25", review: null, error: "", busy: false };

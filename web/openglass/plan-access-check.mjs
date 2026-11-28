@@ -60,7 +60,7 @@ try {
   await nav('enterprise');
   await page.getByLabel('Example plan', { exact: true }).selectOption('business');
   await activate();
-  check(await page.getByRole('button', { name: 'Unavailable · Contact sales', exact: true }).isVisible(), 'Business subscription does not unlock Enterprise');
+  check(await page.getByRole('button', { name: 'Contact sales', exact: true }).isVisible(), 'Business subscription does not unlock Enterprise');
   check(await page.getByRole('button', { name: 'Issue a card', exact: true }).getAttribute('aria-disabled') === 'true', 'Enterprise card issuing remains unavailable');
   await page.getByLabel('Example plan', { exact: true }).selectOption('individual'); await nav('overview');
   await page.setViewportSize({ width: 1280, height: 720 });

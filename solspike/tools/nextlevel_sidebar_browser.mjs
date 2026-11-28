@@ -23,7 +23,8 @@ page.on("pageerror", (error) => errors.push(error.stack));
 const shot = (name) => page.screenshot({ path: resolve(out, name + ".png") });
 const nav = () => page.locator("#side-nav");
 const walletRoutes = ["overview", "send", "manual-batch", "requests", "swap", "approvals",
-  "activity", "feature-personal-cards", "recipients", "chats", "recovery", "recovery-files", "settings"];
+  "activity", "feature-personal-cards", "recipients", "chats", "recovery", "recovery-files",
+    "settings"];
 
 async function matrix() {
   for (const width of [1440, 1024, 390, 320]) for (const theme of ["dark", "light"]) {
@@ -46,7 +47,8 @@ async function matrixFrame(width, theme) {
           && item.querySelectorAll("[data-sidebar-icon]").length === 1;
       }),
     }), walletRoutes);
-    check(facts.fits && facts.items, `${width}px ${theme}: all wallet sidebar icons and labels fit`);
+    check(facts.fits && facts.items,
+      `${width}px ${theme}: all wallet sidebar icons and labels fit`);
     await shot(`sidebar-${width}-${theme}`);
     if (width === 1440) await page.locator(".side").screenshot({ path: resolve(out,
        `sidebar-detail-${theme}.png`) });
@@ -54,42 +56,7 @@ async function matrixFrame(width, theme) {
        "hidden" }); }
 }
 
-async function motion() {
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.emulateMedia({ reducedMotion: "no-preference" }); await settleOverview(page);
-  await page.evaluate(async () => {
-    globalThis.__sidebarNativeAnimate = Element.prototype.animate;
-    globalThis.__sidebarRailAnimation = null;
-    globalThis.__sidebarGlyphCalls = 0;
-    globalThis.__sidebarRailCalls = 0;
-    globalThis.__sidebarPauseRail = false;
-    Element.prototype.animate = function(...args) {
-      const effect = globalThis.__sidebarNativeAnimate.apply(this, args);
-      if (this.matches(".sidebar-glyph-trace,.sidebar-glyph-detail")) globalThis.__sidebarGlyphCalls++;
-      if (this.matches(".sidebar-active-marker")) {
-        globalThis.__sidebarRailCalls++;
-        globalThis.__sidebarRailAnimation = effect;
-        if (globalThis.__sidebarPauseRail) { effect.pause(); effect.currentTime = 0; }
-      }
-      return effect;
-    };
-  });
-  const glyphsStill = control => control.evaluate(node => {
-    const glyphs = [...node.querySelectorAll(".sidebar-glyph-trace,.sidebar-glyph-detail,.ribbon-icon svg")];
-    return glyphs.length > 0 && glyphs.every(glyph => glyph.getAnimations().length === 0
-      && getComputedStyle(glyph).transform === "none");
-  });
-  const markerAligned = (fixture = false) => page.evaluate((fixture) => {
-    const nav = fixture ? globalThis.__sidebarPreferenceFixture.root.querySelector("#side-nav")
-      : document.getElementById("side-nav");
-    const active = nav.querySelector("[data-sidebar-nav].active");
-    const marker = nav.querySelector(".sidebar-active-marker");
-    if (!active || !marker || marker.hidden || marker.getAnimations().length) return false;
-    const a = active.getBoundingClientRect(), m = marker.getBoundingClientRect();
-    return m.top >= a.top && m.bottom <= a.bottom
-      && Math.abs((m.top + m.bottom) / 2 - (a.top + a.bottom) / 2) < 1;
-  }, fixture);
-  try {
+async function checkSidebarMotionBasics(glyphsStill, markerAligned) {
     for (const id of walletRoutes) {
       const control = page.locator("#tab-" + id);
       await page.mouse.move(500, 800); await control.hover();
@@ -102,7 +69,8 @@ async function motion() {
       }), `${id}: keyboard focus has a visible static ring without icon choreography`);
     }
     check(await page.evaluate(() => globalThis.__sidebarGlyphCalls === 0),
-      "No glyph animation is started and merely allowed to finish before the hover/focus assertions");
+      "No glyph animation is started and merely allowed to finish before the hover/focus " +
+        "assertions");
     await page.evaluate(async () => {
       document.getElementById("side-nav").scrollTop = 0;
       document.querySelectorAll(".side-section-items").forEach(node => { node.scrollTop = 0; });
@@ -126,6 +94,9 @@ async function motion() {
        ("An ordinary redraw cancels the previous rail and settles selection " +
   "without replaying it"));
   check(await markerAligned(), "The settled indicator remains aligned with the selected row");
+}
+
+async function checkSidebarPreferences(glyphsStill, markerAligned) {
   const preferenceFixture = await page.evaluate(async () => {
     // Actual app redraws intentionally settle replaced markers. Use the production owner on
     // persistent synthetic nodes to isolate preference cancellation from unrelated redraws.
@@ -156,21 +127,28 @@ async function motion() {
     activate(0); activate(1);
     const effect = globalThis.__sidebarRailAnimation;
     effect.pause(); effect.currentTime = 0;
-    return { paused: effect.playState === "paused", duration: effect.effect.getComputedTiming().duration };
+    return { paused: effect.playState === "paused",
+      duration: effect.effect.getComputedTiming().duration };
   });
   check(preferenceFixture.paused && preferenceFixture.duration === 160,
     "The production sidebar owner has a held real 160ms effect before the preference change");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.waitForFunction(() => globalThis.__sidebarRailAnimation?.playState === "idle");
-  check(await markerAligned(true), "Live reduced motion cancels the in-flight rail at its correct final selection");
+  check(await markerAligned(true),
+    "Live reduced motion cancels the in-flight rail at its correct final selection");
   const reducedCalls = await page.evaluate(() => globalThis.__sidebarRailCalls);
   await page.evaluate(() => globalThis.__sidebarPreferenceFixture.activate(0));
-  check(await markerAligned(true) && await page.evaluate(calls => globalThis.__sidebarRailCalls === calls,
-    reducedCalls), "Reduced motion preserves navigation and exact selection without creating marker playback");
+  check(await markerAligned(true) && await page.evaluate(calls => globalThis.__sidebarRailCalls ===
+    calls,
+    reducedCalls), "Reduced motion preserves navigation and exact selection without creating " +
+      "marker playback");
   await page.locator("#tab-overview").click();
-  await page.waitForFunction(() => document.getElementById("tab-overview")?.getAttribute("aria-current") === "page");
-  check(await markerAligned(), "The real application also settles selection immediately with reduced motion");
-  check(await glyphsStill(page.locator("#tab-activity")), "Reduced motion retains the same static glyphs");
+  await page.waitForFunction(() => document.getElementById("tab-overview")?.getAttribute(
+    "aria-current") === "page");
+  check(await markerAligned(),
+    "The real application also settles selection immediately with reduced motion");
+  check(await glyphsStill(page.locator("#tab-activity")),
+    "Reduced motion retains the same static glyphs");
   await page.emulateMedia({ forcedColors: "active", reducedMotion: "no-preference" });
   const forcedCalls = await page.evaluate(() => globalThis.__sidebarRailCalls);
   await page.evaluate(() => globalThis.__sidebarPreferenceFixture.activate(1));
@@ -179,14 +157,18 @@ async function motion() {
     return globalThis.__sidebarRailCalls === calls
       && nav.querySelector('[aria-current="page"]')?.dataset.sidebarNav === "second"
       && getComputedStyle(nav.querySelector(".sidebar-active-marker")).display === "none";
-  }, forcedCalls), "Forced colors keep semantic selection while hiding the decorative rail without playback");
+  }, forcedCalls), "Forced colors keep semantic selection while hiding the decorative rail " +
+    "without playback");
   await page.evaluate(() => {
-    globalThis.__sidebarPreferenceFixture.sync.destroy(); globalThis.__sidebarPreferenceFixture.root.remove();
+    globalThis.__sidebarPreferenceFixture.sync.destroy(); globalThis.__sidebarPreferenceFixture
+      .root.remove();
   });
   await page.locator("#tab-activity").click();
-  await page.waitForFunction(() => document.getElementById("tab-activity")?.getAttribute("aria-current") === "page");
+  await page.waitForFunction(() => document.getElementById("tab-activity")?.getAttribute(
+    "aria-current") === "page");
   check(await page.locator("#tab-activity").getAttribute("aria-current") === "page"
-    && await page.locator(".sidebar-active-marker").evaluate(node => getComputedStyle(node).display === "none"),
+    && await page.locator(".sidebar-active-marker").evaluate(node => getComputedStyle(node)
+      .display === "none"),
   "The real application keeps its current section when forced colors replace the decorative rail");
   await page.mouse.move(500, 800); await page.locator("#tab-settings").hover();
   check(await page.locator("#tab-settings .ribbon-icon svg").evaluate((
@@ -210,9 +192,52 @@ async function motion() {
   }
   await shot("sidebar-forced-colors");
   await page.emulateMedia({ forcedColors: "none", reducedMotion: "reduce" });
+}
+
+async function motion() {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.emulateMedia({ reducedMotion: "no-preference" }); await settleOverview(page);
+  await page.evaluate(async () => {
+    globalThis.__sidebarNativeAnimate = Element.prototype.animate;
+    globalThis.__sidebarRailAnimation = null;
+    globalThis.__sidebarGlyphCalls = 0;
+    globalThis.__sidebarRailCalls = 0;
+    globalThis.__sidebarPauseRail = false;
+    Element.prototype.animate = function(...args) {
+      const effect = globalThis.__sidebarNativeAnimate.apply(this, args);
+      if (this.matches(".sidebar-glyph-trace,.sidebar-glyph-detail")) globalThis
+        .__sidebarGlyphCalls++;
+      if (this.matches(".sidebar-active-marker")) {
+        globalThis.__sidebarRailCalls++;
+        globalThis.__sidebarRailAnimation = effect;
+        if (globalThis.__sidebarPauseRail) { effect.pause(); effect.currentTime = 0; }
+      }
+      return effect;
+    };
+  });
+  const glyphsStill = control => control.evaluate(node => {
+    const glyphs = [...node.querySelectorAll(
+      ".sidebar-glyph-trace,.sidebar-glyph-detail,.ribbon-icon svg")];
+    return glyphs.length > 0 && glyphs.every(glyph => glyph.getAnimations().length === 0
+      && getComputedStyle(glyph).transform === "none");
+  });
+  const markerAligned = (fixture = false) => page.evaluate((fixture) => {
+    const nav = fixture ? globalThis.__sidebarPreferenceFixture.root.querySelector("#side-nav")
+      : document.getElementById("side-nav");
+    const active = nav.querySelector("[data-sidebar-nav].active");
+    const marker = nav.querySelector(".sidebar-active-marker");
+    if (!active || !marker || marker.hidden || marker.getAnimations().length) return false;
+    const a = active.getBoundingClientRect(), m = marker.getBoundingClientRect();
+    return m.top >= a.top && m.bottom <= a.bottom
+      && Math.abs((m.top + m.bottom) / 2 - (a.top + a.bottom) / 2) < 1;
+  }, fixture);
+  try {
+    await checkSidebarMotionBasics(glyphsStill, markerAligned);
+    await checkSidebarPreferences(glyphsStill, markerAligned);
   } finally {
     await page.evaluate(() => {
-      globalThis.__sidebarPreferenceFixture?.sync.destroy(); globalThis.__sidebarPreferenceFixture?.root.remove();
+      globalThis.__sidebarPreferenceFixture?.sync.destroy(); globalThis
+        .__sidebarPreferenceFixture?.root.remove();
       Element.prototype.animate = globalThis.__sidebarNativeAnimate;
     });
   }
@@ -248,6 +273,20 @@ async function keyboardAndMobile() {
   }
 }
 
+async function verifyPersonalCardsPanel(width, panel) {
+    check(await panel.evaluate(node => node === document.activeElement),
+      width + "px Cards navigation focuses its page");
+    check(await page.title() === "Cards · Zigs"
+      && await nav().locator("#tab-feature-personal-cards").getAttribute("aria-current") === "page",
+    width + "px Cards has the correct title and selected navigation");
+    check(await panel.getByRole("heading", { name: "Cards are not available yet" }).isVisible()
+      && (await panel.innerText()).includes(
+        "Card account setup, funding and card issuance are not available")
+      && await panel.locator("button").count() === 0,
+    width + "px Cards accurately discloses availability without transaction controls");
+    if (width < 761) check(!await nav().isVisible(), "Cards navigation closes the phone menu");
+}
+
 async function personalCardsNavigation() {
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
@@ -267,16 +306,7 @@ async function personalCardsNavigation() {
     const panel = page.locator("#panel-feature-personal-cards");
     await panel.waitFor();
     await page.waitForFunction(() => document.activeElement?.id === "panel-feature-personal-cards");
-    check(await panel.evaluate(node => node === document.activeElement),
-      width + "px Cards navigation focuses its page");
-    check(await page.title() === "Cards · Zigs"
-      && await nav().locator("#tab-feature-personal-cards").getAttribute("aria-current") === "page",
-    width + "px Cards has the correct title and selected navigation");
-    check(await panel.getByRole("heading", { name: "Cards are not available yet" }).isVisible()
-      && (await panel.innerText()).includes("Card account setup, funding and card issuance are not available")
-      && await panel.locator("button").count() === 0,
-    width + "px Cards accurately discloses availability without transaction controls");
-    if (width < 761) check(!await nav().isVisible(), "Cards navigation closes the phone menu");
+    await verifyPersonalCardsPanel(width, panel);
   }
   await page.evaluate(async () => {
     const shell = await import("/app-shell.js");
@@ -293,7 +323,8 @@ async function personalCardsNavigation() {
     globalThis.zigsTorWallet = torWallet;
     shell.renderSide();
   });
-  check(await page.evaluate(() => !globalThis.__cardsPrivateVisible && !globalThis.__cardsSetupVisible),
+  check(await page.evaluate(() => !globalThis.__cardsPrivateVisible &&
+    !globalThis.__cardsSetupVisible),
     "Cards remains excluded from private session and restricted setup navigation");
 }
 
@@ -313,14 +344,17 @@ async function walletSelectionFocus() {
     const { state, ui } = await import("/app-state.js");
     const { setDb } = await import("/app-groups.js");
     const [current, other] = state.groups;
-    const displayWallet = { address: "utest1" + "q".repeat(180), birthday: 4528000, network: "testnet" };
+    const displayWallet = { address: "utest1" + "q".repeat(180), birthday: 4528000,
+      network: "testnet" };
     const docs = new Map();
     setDb({ doc: (path) => ({ onSnapshot: (callback) => {
       docs.set(path, callback); return () => docs.delete(path);
     } }), collection: () => ({ onSnapshot: () => () => {} }) });
     globalThis.sidebarWalletFixture = {
-      group: () => docs.get("groups/" + other.id)({ id: other.id, exists: true, data: () => ({ ...other, version: 2 }) }),
-      wallet: () => docs.get("groups/" + other.id + "/meta/wallet")({ exists: true, data: () => displayWallet }),
+      group: () => docs.get("groups/" + other.id)({ id: other.id, exists: true,
+        data: () => ({ ...other, version: 2 }) }),
+      wallet: () => docs.get("groups/" + other.id + "/meta/wallet")({ exists: true,
+        data: () => displayWallet }),
     };
     Object.assign(state, { g: current, gid: current.id, wallet: displayWallet });
     ui.tab = "recovery";
@@ -330,7 +364,8 @@ async function walletSelectionFocus() {
   await startAtSecurity();
   await pick("Everyday wallet");
   await page.locator("#panel-overview").waitFor();
-  check(await active(wallet("Everyday wallet")), "Desktop wallet selection keeps focus in the sidebar");
+  check(await active(wallet("Everyday wallet")),
+    "Desktop wallet selection keeps focus in the sidebar");
 
   await page.setViewportSize({ width: 390, height: 844 });
   await startAtSecurity();
@@ -342,7 +377,8 @@ async function walletSelectionFocus() {
   await startAtSecurity();
   await pick("Travel wallet");
   await page.locator(".launch-card h1").waitFor();
-  check(await active(title()), "Switching wallets on mobile focuses the loading heading immediately");
+  check(await active(title()),
+    "Switching wallets on mobile focuses the loading heading immediately");
   await page.evaluate(() => globalThis.sidebarWalletFixture.group());
   await page.locator(".guided-setup").waitFor();
   check(await active(title()) && await title().innerText() === "Travel wallet",
@@ -373,7 +409,8 @@ try {
        "sidebar-detail-before.png") });
     console.log("Sidebar baseline saved: " + out);
   } else {
-    await matrix(); await motion(); await keyboardAndMobile(); await personalCardsNavigation(); await walletSelectionFocus();
+    await matrix(); await motion(); await keyboardAndMobile(); await personalCardsNavigation(
+      ); await walletSelectionFocus();
     check(errors.length === 0, "No browser runtime errors");
     writeFileSync(resolve(out, "validation.json"), JSON.stringify({ checks, errors }, null, 2));
     console.log(`${checks.length} sidebar checks passed. Screenshots: ${out}`);

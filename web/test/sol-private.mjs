@@ -324,7 +324,9 @@ step("the choice on pins, writes the hint, then solAuto, and seat 1 never signs 
 
 function continueInvitation() {
   const preview = drawn(() => t.groupView());
-  assert.doesNotMatch(textOf(preview), /Join as device 2/, "the signing choice follows the invitation review");
+  assert.doesNotMatch(textOf(preview), /Join as device 2/,
+    "the signing choice follows the invitation review");
+  assert.equal(byId(preview, "j-private"), null, "invitation preview does not ask for consent");
   const next = button(preview, "Continue to device setup");
   assert.ok(next, "the invitation can continue to device setup");
   next.on.click(EV);

@@ -65,9 +65,9 @@ function events() {
   count: () => [...listeners.values()].reduce((n, group) => n + group.size, 0) };
 }
 
-function fixture(storage = new Map()) {
+function fixture(storage = new Map(), defaultView = null) {
   const doc = { ...events(), documentElement: new Element("html"), hidden: false,
-    activeElement: null };
+    activeElement: null, nodeType: 9, defaultView };
   const media = { ...events(), matches: false };
   const memory = storage instanceof Map ? { getItem: (k) => storage.get(k),
     setItem: (k, v) => storage.set(k, v) } : storage;
@@ -90,6 +90,40 @@ function watch(key, value) {
 const view = (...nodes) => new Element("main", {}, new Element("h1"), ...nodes);
 const markOf = (node) => node.querySelector("[data-motion-mark]");
 const has = (node, name = "motion-complete-enter") => node.classList.contains(name);
+
+test("payment feedback observes data saving and cached page lifecycle without replay", () => {
+  const connection = { ...events(), saveData: false };
+  const win = { ...events(), navigator: { connection },
+    matchMedia: () => ({ ...events(), matches: false }) };
+  const f = fixture(undefined, win);
+  const draw = (value, session) => {
+    const step = watch("landed:zec", value);
+    f.draw(view(), { wallet: "wallet", session }, new Element("aside", {}, step));
+    return markOf(step);
+  };
+
+  draw("off", "first");
+  const active = draw("on", "first");
+  assert.ok(has(active));
+  connection.saveData = true;
+  connection.emit("change");
+  assert.equal(has(active), false);
+  draw("off", "next");
+  assert.equal(has(draw("on", "next")), false);
+
+  connection.saveData = false;
+  connection.emit("change");
+  assert.equal(has(draw("on", "next")), false);
+  draw("off", "third");
+  const included = draw("on", "third");
+  assert.ok(has(included));
+  win.emit("pagehide");
+  assert.equal(has(included), false);
+  win.emit("pageshow");
+  assert.equal(has(draw("on", "third")), false);
+  f.controller.destroy();
+  assert.equal(connection.count() + win.count() + f.doc.count(), 0);
+});
 
 function protectionIntro(hidden = false) {
   const mark = new Element("span", { "data-passkey-arrival": "", "aria-hidden": "true" });

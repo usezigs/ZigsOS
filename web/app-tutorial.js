@@ -232,12 +232,17 @@ export function thresholdExplanation(n = 3, t = 2) {
 
 /** All labels describe a proposed arrangement, never detected hardware or real approvals. */
 export function setupArrangement(n, t, kind = "rule", labels = {}) {
+  if (!validShape(n, t)) {
+    return el("figure", { class: "setup-arrangement", "data-preview": kind,
+      "data-rule": "invalid" }, el("p", { class: "small muted" },
+      "Enter a supported arrangement to preview its devices."));
+  }
   const diagram = distributedSecurity({ n, t, preview: true, illustrate: kind === "rule",
     explain: kind !== "rule", compact: labels.compact === true,
     walletName: labels.name || (labels.ownership === "personal" ? "My wallet" : "Your shared wallet"),
     devices: Array.from({ length: n }, (_, i) => ({
       label: i === 0 ? labels.label || "This device" : "Device " + (i + 1),
-      detail: labels.compact ? null : "Own share",
+      detail: labels.compact ? null : "This device’s piece",
     })),
   });
   diagram.className += " setup-arrangement";
@@ -278,6 +283,7 @@ export function updateSetupIllustrations(form, n, t, valid, labels = {}) {
 }
 
 /** Review buttons only change education. They never run a completed setup operation again. */
-export function tutorialProgress(index = 0, review = null, onReview = null, stages = SETUP_STAGES) {
-  return setupProgress(el, index, review, onReview, stages);
+export function tutorialProgress(index = 0, review = null, onReview = null, stages = SETUP_STAGES,
+  facts = {}) {
+  return setupProgress(el, index, review, onReview, stages, facts);
 }

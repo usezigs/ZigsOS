@@ -76,7 +76,9 @@ export const approvalKept = (s, sid) => !!(s?.nonces || {})[sid] || !!(s?.unsent
 // that change it at once would undo each other's change and could bring a burned nonce back.
 // Every other save of the record takes the same lock (persist, app-keystore.js). A step in here
 // holds the lock already, so it saves with putSecHeld, never with putSec.
-const withSecrets = (fn) => exclusive("secrets", async () => { await takeStored(); return fn(); });
+const withSecrets = (fn) => exclusive("secrets", async () => {
+  await takeStored(); return fn();
+}, { requireCrossTab: true });
 // A cancel of this tab that is not in the store yet: no approval or share of this tab goes out for
 // it. A payment that this browser knows as cancelled or failed is stopped too.
 const cancelling = new Set();
@@ -309,7 +311,7 @@ async function proposeNow(payees, note, move = null, priority = false, after) {
   await publishSpend(at, payees, note, J(await spendOrStall(chain, payees, priority, after)), move);
 }
 async function proposeBuilt(prep, note, proposalId, onUnacknowledged) {
-  const at = { gid: state.gid };
+  const at = { gid: state.gid, approvals: state.g.t };
   readyToSpend(at.gid);
   if (prep.gid !== at.gid) throw new Error("The review belongs to another wallet.");
   return publishSpend(at, prep.payees, note, prep.t, null, proposalId, onUnacknowledged);
@@ -760,14 +762,17 @@ export const PRIORITY_FACTOR = 10;
 export const feeEstimate = (payees, priority = false, transparent = 0) =>
   5000 * (Math.max(2, payees - transparent + 1) + transparent) * (priority ? PRIORITY_FACTOR : 1);
 
-export const sendBlocker = () => setupBlocker() || holdBlocker() || fundsBlocker(curChain().bal);
+export const FIRST_ZCASH_SYNC_FAILED = "Zcash sync failed. Check your connection.";
+export const isLastKnownZcashBalance = (c) => !!(c?.bal && (c.error || c.syncing || c.bal.height < c.bal.tip));
+export const sendBlocker = () => setupBlocker() || holdBlocker() || fundsBlocker(curChain());
 
 function setupBlocker() {
   const c = curChain();
   if (keysDiffer()) return "The devices hold different wallet keys. Do not use this wallet.";
   if (!localSeats().length) return "To prepare a payment, open this wallet in a browser that holds one of its signing shares.";
   if (!myVerified()) return "Your device is still checking the wallet address.";
-  return !c || !c.bal ? "Wait for the first sync to finish." : null;
+  if (c?.bal) return null;
+  return c?.error ? FIRST_ZCASH_SYNC_FAILED : "Wait for the first sync to finish.";
 }
 
 const OPEN_TEXT = "Finish or cancel the open payment, or wait until it expires.";
@@ -785,10 +790,11 @@ function holdBlocker() {
     + "it." : null;
 }
 
-function fundsBlocker(bal) {
-  const b = balanceNow(bal);
+function fundsBlocker(c) {
+  const b = balanceNow(c.bal);
   if (b.spendable > feeEstimate(1)) return null;
   if (b.pending) return "Incoming funds need 3 confirmations first.";
+  if (isLastKnownZcashBalance(c)) return "The last known balance does not cover the network fee.";
   return b.spendable ? "The balance does not cover the network fee." : "This wallet has no funds yet.";
 }
 // A prover that closed its tab leaves status "proving"; let someone else take over.

@@ -29,3 +29,13 @@ export const labelOf = (c) => c.wallet?.label ?? CLUSTER;
 export const programOf = (c) => c.wallet?.program ?? c.W.sol_program_label();
 
 export const isPlain = (c) => c.wallet?.mode === "plain";
+
+/** USDC withdrawals must follow the confirmed wallet network and pool mode. */
+export function usdcPoolCluster(c) {
+  const network = c.host.netConfirmed(c.gid);
+  if (network === "testnet" && !c.wallet) return "devnet";
+  if (network === "mainnet" && c.wallet?.cluster === "mainnet" && c.wallet.mode === "pool") {
+    return "mainnet";
+  }
+  return null;
+}

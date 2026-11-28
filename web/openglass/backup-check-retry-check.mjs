@@ -105,7 +105,7 @@ try {
     await alert.getByText(/This is not an encrypted Zigs recovery file/).waitFor();
     const picker = dialog.getByRole("button", { name: "Choose another file", exact: true });
     assert.equal(await focused(picker), !baseline, "the wrong file should direct focus to the chooser");
-    assert.equal(await page.evaluate(() => checkRetryFixture.calls), 0);
+    assert.equal(await page.evaluate(() => globalThis.checkRetryFixture.calls), 0);
     await checkRetryVisible(page, picker);
     await capture(page, pass, "wrong-file", width);
 
@@ -116,7 +116,7 @@ try {
     assert.equal(await focused(pass), !baseline, "a failed opening should direct focus to the cleared passphrase");
     assert.equal(await pass.inputValue(), "");
     assert.equal(await dialog.getByText(encrypted.name, { exact: true }).isVisible(), true);
-    assert.equal(await page.evaluate(() => checkRetryFixture.calls), 1);
+    assert.equal(await page.evaluate(() => globalThis.checkRetryFixture.calls), 1);
     if (!baseline) assert.match(await pass.getAttribute("aria-describedby"), /bc-error/);
     await checkRetryVisible(page, pass);
     await capture(page, pass, "opening-failed", width);
@@ -124,9 +124,9 @@ try {
     if (!baseline) {
       await pass.fill("synthetic retry using the selected file");
       await action.press("Enter");
-      await page.waitForFunction(() => checkRetryFixture.calls === 2);
+      await page.waitForFunction(() => globalThis.checkRetryFixture.calls === 2);
       await alert.getByText(/or choose a different saved file/).waitFor();
-      assert.equal(await page.evaluate(() => checkRetryFixture.calls), 2);
+      assert.equal(await page.evaluate(() => globalThis.checkRetryFixture.calls), 2);
       assert.equal(await focused(pass), true);
     }
     await dialog.getByRole("button", { name: "Cancel", exact: true }).press("Enter");

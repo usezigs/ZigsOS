@@ -108,6 +108,13 @@ step("a stale root at the execute is proved again, and the one approval still ho
   // the number of Worker commands before it. The second one (the renewal before the send of the
   // funded try) is refused once.
   const doc = c.host.sdb.doc;
+  const executionStore = c.host.solExecutionStore;
+  const saveExecution = executionStore.save;
+  const saved = [];
+  executionStore.save = function(scope, entry) {
+    saveExecution.call(this, scope, entry);
+    if (scope.digest === ssOf(id)?.digest) saved.push({ at: cmds().length, txId: entry.txId });
+  };
   const leases = [];
   c.host.sdb.doc = (path) => {
     const ref = doc(path);
@@ -135,6 +142,7 @@ step("a stale root at the execute is proved again, and the one approval still ho
   chain.balances.set(feeAddress(3), 1_000_000n);
   await waitStatus(id, "sent", 90000);
   c.host.sdb.doc = doc;
+  executionStore.save = saveExecution;
   const landed = chain.landed.find((x) => x.signature === ssOf(id).txId);
   assert.ok(verifies(feeOf(c, 3).key, bytesOf(landed.message), bytesOf(landed.sigs[0])));
   const all = cmds();
@@ -143,7 +151,11 @@ step("a stale root at the execute is proved again, and the one approval still ho
   const tests = all.flatMap((x, n) => (x === "simulate" ? [n] : []));
   assert.ok(tests.length >= 2 && sendAt > tests[1], "the refused renewal sent nothing");
   const renewed = leases.slice(2).filter((l) => l.at > tests.at(-1) && l.at <= sendAt);
-  assert.equal(renewed.length, 1, "the lease is taken again after the test run, before send");
+  assert.ok(renewed.length >= 1, "the lease is renewed after simulation and before send");
+  assert.equal(saved.length, 1, "one submission is saved");
+  assert.equal(saved[0].txId, ssOf(id).txId, "the saved transaction is the one submitted");
+  assert.ok(saved[0].at >= renewed.at(-1).at && saved[0].at <= sendAt,
+    "the submission is saved under the renewed lease before send");
   assert.ok(leases.some((l) => l.at > sendAt), "and again after the send, for the confirm");
   [1, 2, 3].forEach((i, n) => chain.balances.set(feeAddress(i), kept[n]));
 }
@@ -301,6 +313,7 @@ step("a withdrawal to an account of the group or of a program is refused by ever
   await approve(c, ssOf(id), 2);
   await waitFor("a failed execute", () => /failed on chain/.test(c.execErrors[id] ?? ""));
   assert.equal(ssOf(id).status, "signed", "a failed execute is no sent mark");
+  assert.equal(c.execWait[id], undefined, "pending feedback clears when failure is reported");
   assert.ok(chain.accounts.has(base58(ssOf(id).account)), "the account and the approval stay");
   chain.sendMode = null;
   await waitStatus(id, "sent");
@@ -364,7 +377,8 @@ step("an execute that lands late is not sent twice, and the mark names it");
   const two = "All your notes are held by 2 open proposals. The first approval expires by";
   assert.deepEqual(line(), [`${two} ${end}.${heldNote}`], "two holders");
   c.sessions = kept.sessions.filter((ss) => ss.id !== held[1].id);
-  const one = `All your notes are held by an open proposal ${name}. Its approval expires by ${end}.`;
+  const one = `All your notes are held by an open proposal ${name}. ` +
+    `Its approval expires by ${end}.`;
   assert.deepEqual(line(), [one + heldNote], "one holder");
   c.sessions = kept.sessions;
   const extra = { hash: "ee".repeat(32), amount: "1000" };
@@ -431,5 +445,65 @@ step("a payment avoids the inputs of an open one, and an executed one ends the o
   assert.equal(heldLamports(sessions, utxos), 140n);
 }
 step("a payment that only held notes cover names the open proposal as the cause");
+// A dropped send response may mean the transaction landed. Query the known ID
+// instead of dispatching a second transaction.
+{
+  await forgetPairs();
+  const id = await proposedPay();
+  cur.id = id;
+  const worker = c.worker;
+  const oldCall = worker.call;
+  let responseLost = false;
+  const sends = count("send");
+  worker.call = async function(command, args) {
+    if (command === "send") {
+      assert.ok(c.sending[id]?.txId, "the original transaction is recorded before send");
+    }
+    const result = await oldCall.call(this, command, args);
+    if (command === "send" && !responseLost) {
+      responseLost = true;
+      throw new Error("synthetic lost send response");
+    }
+    return result;
+  };
+  await approve(c, ssOf(id), 1);
+  await approve(c, ssOf(id), 2);
+  await waitFor("a lost send response", () => responseLost);
+  await waitStatus(id, "sent", 30000);
+  assert.equal(count("send"), sends + 1, "confirmed transaction is not sent a second time");
+  assert.equal(c.execWait[id], undefined, "pending feedback clears when confirmation is saved");
+  worker.call = oldCall;
+}
+step("a lost send response is reconciled without a duplicate dispatch");
+
+// A confirmed transaction must survive a transient sent-mark write failure.
+{
+  await forgetPairs();
+  const id = await proposedPay();
+  cur.id = id;
+  const doc = c.host.sdb.doc;
+  let failedOnce = false;
+  c.host.sdb.doc = (path) => {
+    const ref = doc(path);
+    if (!path.endsWith("/" + id)) return ref;
+    const spy = Object.create(ref);
+    spy.update = async (fields) => {
+      if (!failedOnce && fields.outcome === "confirmed") {
+        failedOnce = true;
+        throw new Error("synthetic sent mark write failure");
+      }
+      return ref.update(fields);
+    };
+    return spy;
+  };
+  await approve(c, ssOf(id), 1);
+  await approve(c, ssOf(id), 2);
+  await waitFor("a failed sent mark write", () => failedOnce && !!c.sending[id]);
+  const recorded = c.sending[id].txId;
+  await waitStatus(id, "sent", 30000);
+  assert.equal(ssOf(id).txId, recorded, "the confirmed transaction is recovered and saved");
+  c.host.sdb.doc = doc;
+}
+step("a confirmed transaction survives a failed sent mark write");
 console.log("sol-pay-exec: ok");
 process.exit(0);

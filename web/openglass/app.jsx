@@ -8,6 +8,8 @@ import "./theme.css";
 import { collectPortals, installBridge, syncOverlayThemes } from "./bridge.jsx";
 import { installSidebarMotion } from "./sidebar-motion.js";
 import { installSetupMotion } from "./setup-motion.js";
+import { installMotion } from "./motion/index.js";
+import { ZigsIcon } from "./icons/Icon.jsx";
 import { ribbonPaths } from "../ribbon-icons.js";
 import { useButtonHover } from "./use-button-hover.js";
 
@@ -50,14 +52,30 @@ function AppShell() {
         </div>
       </Glass>
       <main className="main">
-        <div id="offline" role="status" />
+        <div id="offline" hidden className="state-connection">
+          <p id="connection-status" role="status" />
+          <button id="connection-retry" className="btn" type="button">Try again</button>
+          <IconButton className="icon-btn" id="connection-close" type="button" aria-label="Dismiss connection notice">
+            <ShellGlyph name="close" />
+          </IconButton>
+        </div>
+        <div id="banner" hidden role="status">
+          <div className="state-banner-body">
+            <span id="banner-text" />
+            <details id="banner-details" hidden><summary>Details</summary>
+              <pre id="banner-detail" />
+              <button id="banner-copy" type="button" className="btn">Copy details</button>
+            </details>
+            <p id="banner-recovery" hidden />
+          </div>
+          <IconButton className="icon-btn" id="banner-close" type="button" aria-label="Close">
+            <ShellGlyph name="close" />
+          </IconButton>
+        </div>
         <div id="app" className="page" tabIndex={-1} />
       </main>
-    </div>
-    <div id="banner" hidden role="status"><span id="banner-text" />
-      <IconButton className="icon-btn" id="banner-close" type="button" aria-label="Close">
-        <ShellGlyph name="close" />
-      </IconButton>
+      <nav id="tab-bar" className="tab-bar" aria-label="Primary" data-motion-tab-bar=""
+        data-motion-selection="" />
     </div>
   </>;
 }
@@ -65,9 +83,10 @@ function AppShell() {
 const root = createRoot(document.getElementById("openglass-root"));
 const syncSidebarMotion = installSidebarMotion(document.getElementById("openglass-root"), animate);
 const syncSetupMotion = installSetupMotion(document.getElementById("openglass-root"), animate);
+const motion = installMotion(document.getElementById("openglass-root"), animate);
 // One explicit lifecycle for presentation owners; native wallet state remains independent.
 window.addEventListener("pagehide", (event) => {
-  for (const owner of [syncSidebarMotion, syncSetupMotion])
+  for (const owner of [syncSidebarMotion, syncSetupMotion, motion])
     if (event.persisted) owner.settle?.();
     else owner.destroy?.();
 });
@@ -80,7 +99,7 @@ function refresh() {
     const appearance = document.documentElement.dataset.theme || "system";
     const signature = appearance + ":" + window.matchMedia("(prefers-color-scheme: dark)").matches
       + ":" + portals.map((entry) => entry.id).join(",");
-    if (signature === last) { syncOverlayThemes(); syncSidebarMotion(); syncSetupMotion(); return; }
+    if (signature === last) { syncOverlayThemes(); syncSidebarMotion(); syncSetupMotion(); motion.sync(); return; }
     last = signature;
     flushSync(() => root.render(
       <GlassSystemProvider renderer="auto" theme={{ appearance: "system" }}>
@@ -93,6 +112,7 @@ function refresh() {
     syncOverlayThemes();
     syncSidebarMotion();
     syncSetupMotion();
+    motion.sync();
   } finally { drawing = false; }
 }
 function schedule() {
@@ -104,6 +124,7 @@ const bridge = installBridge(schedule);
 bridge.flush = refresh;
 // Motion is bundled locally. Native presenters retain ownership of their DOM and focus.
 bridge.animate = animate;
+bridge.motion = motion;
 refresh();
 // The provider resolves system appearance after hydration. Native top-layer dialogs must
 // follow that resolved palette as well as the document's explicit appearance preference.

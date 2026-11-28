@@ -115,6 +115,7 @@ for (const edit of [
   (b) => { delete b.resource; },
   (b) => { b.resource.url = "https://laso.finance/get-card"; },
   (b) => { b.resource.url = resource + "&amount=5.25"; },
+  (b) => { b.resource.url = "https://laso.finance@elsewhere.invalid/get-card?amount=5.25"; },
   (b) => { b.resource.url = resource + "#amount=5.25"; },
   (b) => {
     const url = new URL(resource);

@@ -33,7 +33,7 @@ const { loadingCount, olderCount, pendingCount, pendingRows } = await import("..
 const { SHOWN } = await import("../sol/payview.js");
 const { chatsWorkspace, createDialog, endCreate, lobby, marginText, renderSide }
   = await import("../app-shell.js");
-const { endSend, receiveDialog } = await import("../app-send.js");
+const { closeReceive, endSend, receiveDialog } = await import("../app-send.js");
 const { offReason } = await import("../util.js");
 const { quickCode } = await import("../setup-model.js");
 const { intentHex } = await import("../sol/intent.js");
@@ -53,10 +53,10 @@ class Rec extends Node {
   constructor(tag) {
     super();
     Object.assign(this, { tag, kids: [], style: {}, attrs: {}, on: {}, dataset: {} });
-    this.classList = { add: (...names) => {
-      this.className = [...new Set([...(this.className || "").split(" "), ...names])]
-        .filter(Boolean).join(" ");
-    } };
+    this.classList.toggle = (name, force = !this.classList.contains(name)) => {
+      this.classList[force ? "add" : "remove"](name);
+      return force;
+    };
   }
   setAttribute(k, v) {
     this.attrs[k] = v;
@@ -88,12 +88,15 @@ class Rec extends Node {
   }
 }
 const textOf = (node) => node.text ?? node.kids.map(textOf).join("");
-function pageTree() {
+function pageTree(render = () => t.groupView()) {
   const real = globalThis.document;
-  globalThis.document = { createElement: (tag) => new Rec(tag), createElementNS: () => new Rec(),
-    createTextNode: (text) => ({ text }), documentElement: { dataset: {} } };
+  const defaultView = { navigator: globalThis.navigator, matchMedia, AbortController,
+    addEventListener() {} };
+  const record = (tag) => Object.assign(new Rec(tag), { ownerDocument: globalThis.document });
+  globalThis.document = { createElement: record, createElementNS: (_, tag) => record(tag),
+    createTextNode: (text) => ({ text }), documentElement: { dataset: {} }, defaultView };
   try {
-    return t.groupView();
+    return render();
   } finally {
     globalThis.document = real;
   }
@@ -175,7 +178,7 @@ function sideTree(dataset = {}) {
   const fake = { createElement: () => new Rec(), createElementNS: () => new Rec(),
     createTextNode: (text) => ({ text }), documentElement: { dataset } };
   const side = { classList: { toggle() {} } };
-  globalThis.document = { ...fake, getElementById: () => nav,
+  globalThis.document = { ...fake, getElementById: (id) => id === "tab-bar" ? null : nav,
     querySelector: (sel) => shellParts[sel] ?? side };
   try {
     renderSide();
@@ -201,8 +204,13 @@ function sideTree(dataset = {}) {
     }
     const note = findNode(sideTree(), (n) => n.attrs?.["data-key"] === "release-note");
     assert.equal(note, null, "the side list omits the recurring release warning");
-    const swapItem = (dataset) => textOf(findNode(sideTree(dataset),
-      (n) => n.attrs?.["data-key"] === "tab-swap"));
+    const swapNode = (dataset) => findNode(sideTree(dataset),
+      (n) => n.attrs?.["data-key"] === "tab-swap");
+    const swapItem = (dataset) => textOf(swapNode(dataset));
+    if (!groups.length && !t.state.gid) {
+      assert.equal(swapNode(), null, "no wallet destination is listed before a wallet exists");
+      t.state.groups = [{ id: "g-rail", name: "Rail", n: 3, t: 2 }];
+    }
     assert.equal(swapItem(), "Swap",
       "the Swap item keeps the short label on a server with no live swap");
     assert.equal(swapItem({ nearLive: "1" }), "Swap",
@@ -212,6 +220,7 @@ function sideTree(dataset = {}) {
       location.href = origin;
       assert.equal(sample(sideTree()).length, 0, "no sample link outside local preview: " + origin);
     }
+    t.state.groups = groups;
     assert.equal(t.state.groups, groups, "rendering the sample link changes no wallet list");
   } finally { location.href = original; }
 }
@@ -225,8 +234,9 @@ function overviewWiring(ctl) {
     assert.match(pageText(), /1\.25\s*SOL.*at the last sync\./, "the SOL row shows the balance");
     assert.doesNotMatch(pageText(), /Devices & recovery|Signers in /,
       "device management is not duplicated on Overview");
-    assert.match(pageText(), /2 payments need your approval/, "the approval shortcut shows its count");
-    byText(pageTree(), "Review approvals").on.click();
+    assert.match(pageText(), /2 payments are waiting for your approval/,
+      "the approval shortcut shows its count");
+    findNode(pageTree(), (n) => n.attrs?.["data-key"] === "overview-review").on.click();
     assert.equal(t.ui.tab, "approvals", "Review opens the dedicated Approvals inbox");
     assert.deepEqual(t.wantFocus, { key: "panel-approvals", force: true },
       "Review focuses the Approvals page");
@@ -270,11 +280,13 @@ function inboxWiring() {
     t.setChain({ ...chain, syncing: true });
     assert.match(pageText(), /Syncing Zcash\. .*Needs your approval/,
       "active syncing is distinct from waiting");
-    t.setChain({ ...chain, cw: {}, bal: { spendable: 0, pending: 0 }, error: "Synthetic sync error" });
+    t.setChain({ ...chain, cw: {}, bal: { spendable: 0, pending: 0 },
+      error: "Synthetic sync error" });
     const refreshFailed = pageTree();
     assert.match(textOf(refreshFailed), /Zcash sync failed\. .*Needs your approval/,
       "a failed refresh stays visible alongside the retained proposals");
-    const retained = findNode(refreshFailed, (n) => n.attrs?.["aria-label"] === "Needs your approval");
+    const retained = findNode(refreshFailed,
+      (n) => n.attrs?.["aria-label"] === "Needs your approval");
     assert.equal(textOf(findNode(retained, (n) => n.className === "approval-section-count")), "2",
       "the warning does not change the known review count");
     Object.assign(t.state, { sessions: [], sessionsFailed: true });
@@ -403,9 +415,9 @@ function headingBlocks() {
 }
 function destinationHeading(panel, id, label) {
   if (id === "send") {
-    assert.equal(textOf(panel.kids[0]),
-      "SendChoose an asset, enter the payment, and check the recipient.",
-      "Send starts with its unified payment heading and guidance");
+    assert.ok(byText(panel.kids[0], "Send"), "Send starts with its payment heading");
+    assert.ok(byText(panel.kids[0], "Try a practice payment"),
+      "the optional practice payment is available alongside Send");
   } else if (id === "settings") {
     assert.equal(panel.kids[0].className, "preferences-heading");
     assert.equal(textOf(panel.kids[0]), "SettingsManage your wallet and preferences.");
@@ -513,7 +525,7 @@ async function settingsSection() {
       return { page: pageText(), cards: heads };
     });
     for (const part of ["General", "Privacy & Network", "Current wallet",
-      "Security & Device", "Messaging account", "Advanced", "Help & Support"]) {
+      "Security & Device", "Advanced", "Help & Support"]) {
       assert.ok(cards.includes(part), "Settings has the card " + part);
     }
     assert.ok(!page.includes("This app on this device"), "the card is the browser, not a device");
@@ -717,7 +729,8 @@ function addressBeforeSync() {
   t.balCache[gid] = saved;
 }
 async function receiveTexts() {
-  const real = globalThis.document, { g } = t.state, chain = t.chain, { tab } = t.ui;
+  const real = globalThis.document, { g, wallet } = t.state, chain = t.chain, { tab } = t.ui;
+  const originalSecrets = t.secrets;
   const navigatorBefore = Object.getOwnPropertyDescriptor(globalThis, "navigator");
   const qrBefore = t.ui.receiveQr;
   const rec = { createElement: () => new Rec(), createElementNS: () => new Rec(),
@@ -729,7 +742,7 @@ async function receiveTexts() {
     assert.ok(byText(box, "Zcash Testnet"), "the badge names the network of the wallet");
     assert.match(textOf(box), /Zcash shielded address/);
     assert.match(textOf(box), /Confidential SOL address/);
-    assert.match(textOf(box), /Use the matching network/);
+    assert.match(textOf(box), /Confidential SOL addressSolana Devnet/);
     const destinations = findAll(box, n => n.attrs?.["data-receive-address"]);
     assert.equal(destinations.length, 2, "both verified shielded destinations are shown");
     assert.equal(textOf(destinations.find(n => n.attrs["data-receive-address"] === "zec")),
@@ -773,14 +786,20 @@ async function receiveTexts() {
       t.secrets = secretsWere;
     }
     t.state.g = { ...g, network: "mainnet" };
+    // Exercise mainnet with a checked mainnet destination, rather than reusing the
+    // testnet wallet while only changing the group's network label.
+    t.state.wallet = { ...wallet, network: "mainnet", address: "u1" + "q".repeat(180) };
+    t.secrets = Object.fromEntries(Object.entries(originalSecrets).map(([key, secret]) =>
+      [key, key.startsWith(t.state.gid + ":") && secret.checkedWallet === JSON.stringify(wallet)
+        ? { ...secret, checkedWallet: JSON.stringify(t.state.wallet) } : secret]));
     addressBeforeSync();
     t.setChain({ gid: t.state.gid, cw: {}, bal: { spendable: 1000000, pending: 0,
       height: 4500100 }, sent: new Set(), received: [] });
     const main = receiveDialog();
     assert.ok(byText(main, "Zcash Mainnet"), "a mainnet wallet reads Mainnet");
     assert.doesNotMatch(textOf(main), /testnet|faucet/i, "and claims no testnet");
-    assert.match(textOf(main), /Use the matching network/);
-    assert.match(textOf(main), /confidential SOL address requires a compatible wallet/);
+    assert.match(textOf(main), /Zcash shielded addressZcash Mainnet/);
+    assert.match(textOf(main), /compatible wallet|Use a wallet that supports shielded SOL/);
     // At the cap of a mainnet wallet the dialog shows the cap note and no address.
     t.setChain({ gid: t.state.gid, cw: {}, bal: { spendable: 60000000, pending: 0,
       height: 4500100 }, sent: new Set(), received: [] });
@@ -791,6 +810,8 @@ async function receiveTexts() {
     Object.defineProperty(globalThis, "navigator", navigatorBefore);
     t.ui.receiveQr = qrBefore;
     t.state.g = g;
+    t.state.wallet = wallet;
+    t.secrets = originalSecrets;
     t.setChain(chain);
   }
   t.ui.tab = "activity";
@@ -1001,7 +1022,8 @@ function activityList(ctl) {
     assert.match(all, /Move legacy funds.*Failed on chain/, "a transaction that failed on chain");
     assert.match(all, /Received SOLSolana Devnet · slot\u00a04\D?500\D?123Added by .*\+0\.02SOL/,
       "a received Solana row says what arrived and on which chain");
-    assert.match(all, /Office rentZcash Testnet · Proposed by /, "a Zcash row names its chain");
+    assert.match(all, /Office rentTo .*?Zcash Testnet · Proposed by /,
+      "a Zcash row names its chain");
     assert.doesNotMatch(all, /SOL that other people send to the wallet does not show here/);
     assert.equal(select().kids.length, 3, "the select offers All, Zcash and Solana");
     assert.equal(picked(), "All activity");
@@ -1035,17 +1057,17 @@ function activityList(ctl) {
 // The full history lives in Activity; Overview previews the latest activity beside approvals.
 function activityOverview(ctl, at, solRows) {
   t.ui.tab = "overview";
-  assert.doesNotMatch(pageText(), /Public SOL withdrawal/,
-    "Overview excludes the public withdrawal from its transaction preview");
-  const latest = () => findNode(pageTree(), n => n.attrs?.["aria-label"] === "Latest transaction");
-  assert.match(textOf(latest()), /Office rent/, "Overview still previews Zcash transactions");
+  const latest = () => findNode(pageTree(), n => n.attrs?.["aria-label"] === "Latest activity");
+  assert.match(textOf(latest()), /Public SOL withdrawal/,
+    "Overview previews the most recent Solana transaction");
   const privatePayment = proposal("private", {
     createdAt: at(35), status: "sent", outcome: "confirmed",
     intent: intentHex("approve", { expiry: 9999999999n, inputs: 1, outputs: 1,
       payee: "ab".repeat(99), amount: 3_000_000n }),
   });
   ctl.sessions = [privatePayment, ...solRows];
-  assert.match(textOf(latest()), /Private SOL payment/, "Overview previews a confidential SOL payment");
+  assert.match(textOf(latest()), /Private SOL payment/,
+    "Overview previews a confidential SOL payment");
   assert.equal(byText(latest(), "Private SOL payment").tag, "strong", "the preview is read-only");
   ctl.sessions = solRows;
   t.ui.tab = "activity";
@@ -1057,7 +1079,8 @@ function activityOverview(ctl, at, solRows) {
     "the removed Solana notice does not return in Activity");
   const { chain } = t, { sessions } = t.state, { sessions: solSessions, added } = ctl;
   t.setChain({ ...chain, error: "The server did not answer." });
-  assert.match(pageText(), /Office rent.*The sync failed\. This list can be incomplete/,
+  assert.match(pageText(),
+    /Couldn’t update activity(?:\. )?This list may be incomplete.*Office rent/,
     "Activity still discloses incomplete Zcash history");
   t.setChain(null); t.state.sessions = []; ctl.sessions = []; ctl.added = null;
   const none = pageText();
@@ -1126,7 +1149,7 @@ function activityStates(ctl, kept) {
   assert.equal(select(), null, "no select without a Solana part");
   assert.ok(sorted(order(main, [TITLES[1], TITLES[3]])),
     "a mainnet wallet shows its Zcash rows, whatever the choice");
-  assert.match(main, /Office rentZcash Mainnet · Proposed by /, "and name their network");
+  assert.match(main, /Office rentTo .*?Zcash Mainnet · Proposed by /, "and name their network");
   assert.doesNotMatch(main, /Public SOL withdrawal|does not show here/);
   state.sessions = [];
   t.setChain({ ...t.chain, received: [] });
@@ -1192,17 +1215,17 @@ function activityHistory(ctl, state, draw) {
     "a sync that did not finish says nothing is there");
   t.setChain({ ...ready, error: "The server did not answer." });
   const failed = draw("all");
-  assert.match(failed, /The sync failed.*This list can be incomplete\. Use Refresh/,
+  assert.match(failed, /Couldn’t update activity.*This list may be incomplete\..*Try again/,
     "a failed sync says that the list can be incomplete");
   assert.doesNotMatch(failed, /Your activity starts here/, "a failed sync says nothing is there");
   const solana = draw("sol");
-  assert.doesNotMatch(solana, /Reading the chain|The sync failed/, "the Solana choice");
+  assert.doesNotMatch(solana, /Reading the chain|Couldn’t update activity/, "the Solana choice");
   state.sessions = [{ id: "zb", pczt: "PA", status: "collecting", amount: 5000000,
     createdAt: Date.now(), payees: [{ to: "utest1x", amount: 5000000 }], note: "Late rent" }];
-  assert.match(draw("all"), /Late rent.*The sync failed\. This list can be incomplete/,
+  assert.match(draw("all"), /Couldn’t update activity\. This list may be incomplete.*Late rent/,
     "rows next to a failed sync: the list can lack received payments");
   t.setChain(null);
-  assert.match(draw("all"), /Late rent.*Not synced yet\. Sync starts after this device checks/,
+  assert.match(draw("all"), /Not synced yet\. Sync starts after this device checks.*Late rent/,
     "rows before the sync starts: the note says when it starts");
   state.sessions = [];
   const none = draw("all");
@@ -1213,13 +1236,14 @@ function activityHistory(ctl, state, draw) {
   t.setChain({ gid: state.gid, cw: null, bal: null, sent: null, received: [],
     error: "The server did not answer." });
   const first = draw("all");
-  assert.match(first, /The sync failed/, "a first sync that fails says that it failed");
+  assert.match(first, /Couldn’t update activity/, "a first sync that fails says that it failed");
   assert.doesNotMatch(first, /Reading the chain/, "a first sync that fails is no sync in progress");
   t.setChain(ready);
   ctl.loaded = { ...loaded, solsessions: false };
   for (const pick of ["sol", "all"]) {
     const unread = draw(pick);
-    assert.match(unread, /Reading Solana activity.*Solana proposals appear after their records have been checked/,
+    assert.match(unread,
+      /Reading Solana activity.*Solana proposals appear after their records have been checked/,
       "an unread Solana list says that it reads: " + pick);
     assert.doesNotMatch(unread, /Your activity starts here/,
       "an unread Solana list does not say that nothing is there: " + pick);
@@ -1325,7 +1349,8 @@ function sideMenu() {
   }
   const tab = t.ui.tab;
   t.ui.tab = "recovery";
-  assert.match(pageText(), /Zcash key share(?:Save recorded · file unchecked|No save or check recorded)/,
+  assert.match(pageText(),
+    /Zcash key share(?:Save recorded · file unchecked|No save or check recorded)/,
     "the Recovery section shows the file state of each device of this browser");
   assert.match(pageText(), /Backups and file checks are optional/);
   assert.match(pageText(),
@@ -1343,8 +1368,10 @@ function sideMenu() {
   t.ui.tab = tab;
   assert.ok(!labelled(pageTree(), "Switch wallet"), "one wallet: its name, no switcher");
   t.state.groups = [t.state.g, { id: "other", name: "Other" }];
-  assert.ok(!labelled(pageTree(), "Switch wallet"), "two wallets: switching stays in the sidebar");
-  assert.ok(byText(pageTree(), "Return home"), "the header retains a direct home action");
+  assert.ok(labelled(pageTree(), "Switch wallet"),
+    "two wallets: the header offers a wallet switcher");
+  assert.equal(byText(pageTree(), "Return home"), null,
+    "the logo and Home own the way home; the header repeats neither");
 }
 async function approvalCount(ctl) {
   // The count follows approveSeats: the documents are checked (wait 0), so the cards show buttons.
@@ -1485,7 +1512,7 @@ assert.equal(solPlanned(null), false);
     answer(new Response("Service unavailable", { status: 503 }));
     await waitFor("the resumed service refusal", () => ui.solServed === false);
     assert.ok(pageText().includes(waiting), "a refusal shows saved Zcash and waiting Solana");
-    // The Zcash part is checked and Solana waits: Overview, with Send and Receive, is reachable.
+    // The Zcash part is checked and Solana waits. The wallet opens on Overview.
     const dataKey = (key) => findNode(pageTree(), (n) => n.attrs?.["data-key"] === key);
     assert.ok(dataKey("guided-zcash-only"), "Prepare offers Continue with Zcash");
     assert.equal(byText(pageTree(), "Open Overview"), null, "and the guide itself stays shut");
@@ -1494,18 +1521,24 @@ assert.equal(solPlanned(null), false);
     assert.equal(t.sec(resumed, 1).solAuto, undefined, "ending it starts no Solana step");
     assert.equal(byText(pageTree(), "Finish later"), null,
       "Continue with Zcash opens no funding demo");
-    assert.ok(dataKey("overview-send"), "Overview shows a direct Send action");
-    assert.ok(dataKey("overview-receive"), "Overview shows a direct Receive action");
+    assert.ok(dataKey("overview-send"), "Overview retains the direct Send action");
+    assert.ok(dataKey("overview-receive"), "Overview offers the direct Receive action");
     assert.equal(findAll(pageTree(), (n) => n.className === "overview-action-picker").length, 0);
-    await dataKey("overview-send").on.click({ preventDefault() {} });
+    const send = findNode(sideTree(), (n) => n.attrs?.["data-key"] === "tab-send");
+    assert.ok(send, "Send stays available in navigation");
+    await send.on.click({ preventDefault() {} });
     assert.equal(ui.tab, "send", "Send opens the unified page");
-    assert.match(pageText(), /Wait for the first sync to finish/,
-      "Zcash sending retains the first-sync requirement inside its composer");
+    assert.match(pageText(),
+      /Wait for the first sync to finish|Zcash sync failed\. Check your connection\./,
+      "The composer explains why it cannot use this wallet’s unsynced Zcash balance");
+    const review = byText(pageTree(), "Review payment");
+    assert.ok(Object.hasOwn(review.attrs, "disabled"),
+      "an unsynced wallet cannot review a payment");
     endSend(); ui.tab = "overview";
     ui.receive = false;
     await dataKey("overview-receive").on.click({ preventDefault() {} });
     assert.equal(ui.receive, true, "Receive for Zcash opens");
-    ui.receive = false;
+    closeReceive();
     assert.match(pageText(), /Private SOLSolana Devnet/, "Overview shows the private asset row");
     assert.equal(t.solLoading, null, "the probe does not load or start the Solana controller");
     assert.equal(t.sec(resumed, 1).solAuto, undefined, "tutorial intent is not local consent");
@@ -1538,7 +1571,7 @@ assert.equal(solPlanned(null), false);
   const entry = () => findNode(pageTree(), (n) => n.attrs?.["data-key"] === "funding-demo-entry");
   const demoOpen = () => findNode(pageTree(), (n) => n.attrs?.["data-funding-preview"] === "");
   const one = await finished("Finish one");
-  assert.match(pageText(), /Step 5 of 5: Back up\./, "the setup has five steps");
+  assert.match(pageText(), /Step 5 of 5: Save recovery file\./, "the setup has five steps");
   assert.doesNotMatch(pageText(), /Funding|of 6/, "the funding demo is no stage of the setup");
   assert.equal(buttonOf("Continue to funding"), null, "no button of the setup says funding");
   assert.equal(entry(), null, "production setup does not offer a funding demo");
@@ -1566,7 +1599,7 @@ const link = "https://example.test/#" + gid;
 const plain = { text: pageText(), join: joinText(), invite: inviteMessage(link) };
 assert.equal(t.solLoading, null, "a Zcash-only setup loads no Solana file");
 assert.match(plain.text, /Every device must keep Zigs open until setup finishes/);
-assert.match(plain.text, /Step 2 of 5: Connect\. Every device joins with the invite link/,
+assert.match(plain.text, /Step 3 of 5: Add your devices\. Every device joins with the invite link/,
   "the stepper of the setup page: seats are open");
 assert.doesNotMatch(plain.join + plain.invite, /Solana/, "no hint: Zcash only");
 data.set(groupPath(gid), { ...data.get(groupPath(gid)), solana: true });
@@ -1597,12 +1630,13 @@ assert.match(pageText(), new RegExp("Anyone who has it can read the wallet, writ
   + "can stop it, and join as one of the open devices\\. A backup file of a device does not add "
   + "a new device: it holds the same key share\\."),
 "the invite card: a link holder reads and can stop the wallet, a backup file adds no device");
-assert.match(pageText(), /Private setup invitation2 devices to join/, "two open devices: plural");
+assert.match(pageText(), /Send this link to your other device2 devices to join/,
+  "two open devices: plural");
 {
   const seats = t.state.seats;
   t.state.seats = { ...seats, 2: seats[1] };
   try {
-    assert.match(pageText(), /Private setup invitation1 device to join/,
+    assert.match(pageText(), /Send this link to your other device1 device to join/,
       "one open device: singular");
   } finally {
     t.state.seats = seats;
@@ -1640,6 +1674,7 @@ assert.match(pageText(), /Private setup invitation2 devices to join/, "two open 
     value: { clipboard: { writeText: async () => { throw new Error("denied"); } } } });
   try {
     const button = copyBtn(inviteLink(gid), "Copy link");
+    button.isConnected = true;
     button.closest = (q) => (q === "section" ? section : null);
     await button.on.click({ currentTarget: button });
     assert.deepEqual(opened, ["open"], "a failed copy opens the link to select");
@@ -1691,7 +1726,8 @@ assert.match(SOL_DISCLOSURE, /Every device sees the whole Solana history/);
     assert.match(join, /Join as device 2/);
     assert.ok(join.includes(SOL_DISCLOSURE), "the join card says what Solana makes public");
     assert.match(join,
-      /Use a regular browser\. Chat-app browsers and private windows may delete your signing share\./,
+      new RegExp(String.raw`Use a regular browser\. Chat-app browsers and private windows ` +
+        String.raw`may delete your signing share\.`),
       "where to open the link");
   } finally {
     t.secrets[gid + ":1"] = kept;
@@ -1737,7 +1773,7 @@ assert.match(t.banner.text, NOT_SERVED, "the banner says why");
 // to wait for a Solana part that did not load.
 assert.doesNotMatch(pageText(), BOTH_OPEN, "no wait for a Solana part that did not load");
 assert.match(pageText(),
-  /Solana setup is waiting for service availability\. Your Zcash progress is saved\./);
+  /Solana setup is waiting for service availability\. You can keep connecting your devices\./);
 assert.doesNotMatch(pageText(), /Solana did not load: Solana is not/);
 const { solRetry, whyNotLoaded, loadFail } = await import("../app-sol.js");
 solRetry();
@@ -1902,7 +1938,7 @@ async function walkSteps(fields, times, fresh = true) {
   const WHY = {
     loading: "Zigs is still loading its crypto engine.",
     failed: "The crypto engine did not load. Reload the page.",
-    server: "Zigs is not connected to the group server yet.",
+    server: "Can’t reach Zigs right now.",
     readOnly: "This page is read-only here.",
     pending: "Zigs is still checking this wallet's data. Try again in a moment.",
     joining: "Zigs is joining the chat. Wait a moment.",
@@ -1946,9 +1982,8 @@ async function walkSteps(fields, times, fresh = true) {
   const { joinLinks } = await import("../app-messages.js");
   const { busy } = await import("../app-state.js");
   const buttons = [
-    ["Create wallet", "why-create", () => lobby()],
-    ["Create wallet", "why-create-submit", () => atStep(3, () => createDialog())],
-    ["Open wallet", "why-join-wallet", () => { ui.joinOpen = true; return lobby(); }],
+    ["Start wallet setup", "why-create-submit", () => atStep(3, () => createDialog())],
+    ["Review invitation", "why-join-wallet", () => { ui.joinOpen = true; return lobby(); }],
     ["New chat", "why-new-chat", () => chatsWorkspace()],
     ["Join chat", "why-chat-join-cc", () => chatsWorkspace()],
   ];
@@ -1970,6 +2005,27 @@ async function walkSteps(fields, times, fresh = true) {
       const tree = swap(build, {});
       assert.ok(!("disabled" in byText(tree, label).attrs), label + " is on");
       assert.equal(byId(tree, idFor), null, label + " has no reason");
+    }
+    // The first action of the welcome page reports the real engine and relay state.
+    {
+      const create = (tree) => findNode(tree, (n) => n.attrs?.["data-key"] === "welcome-create");
+      const loading = create(swap(() => lobby(), { Z: null }));
+      assert.equal(textOf(loading), "Getting ready…", "a loading engine shows in the button");
+      assert.equal(loading.attrs["aria-busy"], "true", "the button reports that it is busy");
+      assert.ok(!("disabled" in loading.attrs), "a loading engine leaves no dead button");
+      assert.ok(findNode(loading, (n) => n.attrs?.["data-motion-busy-ring"] === ""),
+        "the busy ring is in the button");
+      const down = swap(() => lobby(), { db: null }), off = create(down);
+      assert.equal(textOf(off), "Create a wallet", "Create a wallet is on the page");
+      assert.equal(off.attrs.disabled, "", "Create a wallet is off: " + WHY.server);
+      assert.equal(off.attrs["aria-describedby"], "why-create", "it points at its reason");
+      assert.equal(says(down, "why-create"), WHY.server + "Try again", "it says why");
+      assert.ok(findNode(byId(down, "why-create"),
+        (n) => n.attrs?.["data-key"] === "welcome-retry"),
+      "an unreachable relay offers Try again");
+      const ready = swap(() => lobby(), {});
+      assert.ok(!("disabled" in create(ready).attrs), "Create a wallet is on");
+      assert.equal(byId(ready, "why-create"), null, "Create a wallet has no reason");
     }
     // Only the last step of a new wallet writes, so the steps before it stay on.
     const offline = swap(() => createDialog(), { db: null });
@@ -2086,7 +2142,8 @@ async function walkSteps(fields, times, fresh = true) {
   await t.putSec(gidW, 1, { checkedWallet: null, rejectedWallet: wallet });
   await planSolana(gidW);
   t.refilter();
-  assert.match(pageText(), /Setup stopped at Prepare\. /, "a seat that rejected the address");
+  assert.match(pageText(), /Setup stopped at Check devices match\. /,
+    "a seat that rejected the address");
   await sleep(3500);
   assert.equal(data.has(`groups/${gidW}/solstart/1`), false, "no start before Address checked");
   assert.doesNotMatch(t.banner?.text ?? "", /Device 1 waits/, "and no refusal before it");
@@ -2099,8 +2156,10 @@ async function walkSteps(fields, times, fresh = true) {
   delete t.secrets[gidW + ":1"];
   const other = pageText();
   t.secrets[gidW + ":1"] = seat1;
-  assert.doesNotMatch(other, /Finish Solana setup|Open Solana/,
-    "Overview offers no legacy setup shortcut to device 2");
+  assert.match(other, /Finish Solana setup.*Device 1 starts it after the Zcash address check\./s,
+    "Overview tells the other devices who can start Solana setup");
+  assert.equal(data.has(`groups/${gidW}/solstart/1`), false,
+    "The progress note cannot start Solana setup on another device");
   await t.putSec(gidW, 1, { checkedWallet: wallet, rejectedWallet: null });
   t.refilter();
   const done = (i) => data.has(`groups/${gidW}/soldone/${i}`);
@@ -2121,7 +2180,7 @@ async function walkSteps(fields, times, fresh = true) {
   rig.hook.before = (_p, v) => v;
 }
 
-// ── Solana setup status stays on its own page after Zcash formation ──
+// ── Overview shows progress while the Solana page owns its setup actions ──
 {
   const gidH = await rig.wallet({ name: "Hinted" });
   data.set(groupPath(gidH), { ...data.get(groupPath(gidH)), solana: true });
@@ -2129,7 +2188,9 @@ async function walkSteps(fields, times, fresh = true) {
   await waitFor("the hint", () => t.state.g.solana === true);
   await t.solLoad();
   // Seat 1 has no choice in its own secret (a hint that someone else wrote): it starts by hand.
-  assert.doesNotMatch(pageText(), /Finish Solana setup|Open Solana/);
+  assert.match(pageText(),
+    /Finish Solana setup.*Tap Add Solana in the Solana section to start it\./s,
+    "Overview points to the existing manual start");
   ui.tab = "solana";
   assert.ok(byText(pageTree(), "Add Solana"), "device 1 can start from the separate Solana page");
   ui.tab = "overview";
@@ -2145,7 +2206,7 @@ async function walkSteps(fields, times, fresh = true) {
   t.sol.ctl.docs = null;
   const broken = pageText();
   t.sol.ctl.docs = docsKept;
-  assert.match(broken, /ZEC balance.*Shielded ZEC/s,
+  assert.match(broken, /Total balance.*Shielded ZEC/s,
     "the Overview still shows its Zcash asset");
   assert.doesNotMatch(broken, /cannot read/);
   assert.doesNotMatch(pageText(), /Solana is still setting up/,
@@ -2165,8 +2226,10 @@ async function walkSteps(fields, times, fresh = true) {
   const aborted = "Solana setup stopped: a test. Do not use the Solana part of this wallet.";
   await t.putSec(gidH, 1, { sol: { ...kept, aborted } });
   const NEXT = /The Zcash part of this wallet still works\. To use Solana, create a new wallet\./;
-  assert.match(pageText(), /ZEC balance.*Shielded ZEC/s);
-  assert.doesNotMatch(pageText(), /Open Solana|Create a new wallet/);
+  assert.match(pageText(), /Total balance.*Shielded ZEC/s);
+  assert.match(pageText(), /Solana setup stopped/);
+  assert.doesNotMatch(pageText(), /Finish Solana setup|Add Solana/,
+    "a stopped part offers no restart");
   assert.ok(walletReady(), "the Zcash part is still ready");
   assert.ok(solOn(), "this wallet has a Solana part");
   assert.match(dialogText(t.state.g),
@@ -2218,7 +2281,9 @@ async function walkSteps(fields, times, fresh = true) {
   data.set(`groups/${gidX}/solabort/2`, stop);
   rig.notify();
   await waitFor("the stop", () => solSetup()?.status === "stopped");
-  assert.doesNotMatch(pageText(), /Open Solana|Finish Solana setup/);
+  assert.match(pageText(), /Solana setup stopped/);
+  assert.doesNotMatch(pageText(), /Finish Solana setup|Add Solana/,
+    "a stopped part offers no restart");
   assert.ok(walletReady(), "the Zcash part is still ready");
   ui.tab = "solana";
   assert.match(pageText(), /Solana.*stopped/i, "the separate Solana page shows the stop");
@@ -2242,7 +2307,7 @@ async function walkSteps(fields, times, fresh = true) {
   // The side item and the inbox read the live documents: their checks end first.
   await waitFor("the documents are checked", () => !t.sol.ctl.wait && !t.sol.ctl.sessWait);
   await approvalCount(t.sol.ctl);
-  // Backup actions stay in Security; unsaved files do not create page-wide reminders.
+  // Backup actions stay in Security. Only Overview carries the one dismissible reminder row.
   for (const tab of ["overview", "approvals", "recovery", "settings"]) {
     ui.tab = tab;
     assert.doesNotMatch(pageText(), /Back up your key share|This browser can forget it/,
@@ -2259,7 +2324,9 @@ async function walkSteps(fields, times, fresh = true) {
   await waitFor("Security backup controls", () => solButtons().length === 3);
   assert.match(pageText(), /Zcash \+ Solana · same approval rule/,
     "a ready Devnet part gives Security the rule of both chains");
-  assert.match(pageText(), /New device files include Zcash and Solana together.*For older separate files, restore Zcash first, then Solana/);
+  assert.match(pageText(),
+    new RegExp("New device files include Zcash and Solana together.*" +
+      "For older separate files, restore Zcash first, then Solana"));
   assert.match(pageText(), /Keep the devices that still work/, "the Security text says device");
   assert.doesNotMatch(pageText(), /Keep the signers|restore signers/);
   assert.match(pageText(), /Device · 1/, "a device with no name reads Device");
@@ -2310,7 +2377,7 @@ async function walkSteps(fields, times, fresh = true) {
       sol: true, solExpected: true, solPrivate: true },
     "each Next keeps the values of its step");
   let held = 0;
-  const click = (detail) => byText(dialogTree(), "Create wallet").on.click({ detail,
+  const click = (detail) => byText(dialogTree(), "Start wallet setup").on.click({ detail,
     preventDefault: () => held++ });
   click(1);
   assert.equal(held, 1, "a tap soon after the step change does not submit");
@@ -2428,11 +2495,11 @@ async function walkSteps(fields, times, fresh = true) {
 // ── The stepper: a stop shows its own text at its stage, never a stage on track ──
 {
   const gidS = t.state.gid;
-  assert.match(pageText(), /Step 2 of 5: Connect\./, "a new wallet waits for its seats");
+  assert.match(pageText(), /Step 3 of 5: Add your devices\./, "a new wallet waits for its seats");
   await t.putSec(gidS, 1, { aborted: "A test stop of this device." });
-  assert.match(pageText(), /Setup stopped at Connect\. A test stop of this device\./,
+  assert.match(pageText(), /Setup stopped at Add your devices\. A test stop of this device\./,
     "the stop and its text");
-  assert.doesNotMatch(pageText(), /Step 2 of 5/);
+  assert.doesNotMatch(pageText(), /Step 3 of 5/);
 }
 
 // ── The stepper at each stage of a formed wallet; a stop stays at its stage ──
@@ -2443,12 +2510,14 @@ async function walkSteps(fields, times, fresh = true) {
   const keep = { wallet: t.state.wallet, confirm: t.state.confirm, done: t.state.done };
   try {
     Object.assign(t.state, { wallet: null, confirm: {} });
-    assert.match(pageText(), /Step 3 of 5: Verify\./, "every seat taken, no number confirmed");
+    assert.match(pageText(), /Step 4 of 5: Check devices match\./,
+      "every seat taken, no number confirmed");
     Object.assign(t.state, { confirm: keep.confirm, done: {} });
-    assert.match(pageText(), /Step 4 of 5: Prepare\./, "the key ceremony runs");
+    assert.match(pageText(), /Step 4 of 5: Check devices match\./, "the key ceremony runs");
     Object.assign(t.state, { done: keep.done, wallet: { ...keep.wallet, birthday: undefined } });
-    assert.match(pageText(), /Setup stopped at Prepare\. /, "a wallet with no birthday");
-    assert.doesNotMatch(pageText(), /stopped at Back up/);
+    assert.match(pageText(), /Setup stopped at Check devices match\. /,
+      "a wallet with no birthday");
+    assert.doesNotMatch(pageText(), /stopped at Save recovery file/);
   } finally {
     Object.assign(t.state, keep);
   }
@@ -2460,33 +2529,42 @@ async function walkSteps(fields, times, fresh = true) {
   assert.match(shown(0),
     /^Set up your wallet.*Protect this browser.*Continue to approval rule$/s);
   assert.match(shown(1),
-    new RegExp("Set the approval threshold.*Devices.*Approvals needed.*Any 2 of 3 devices must.*"
+    new RegExp("How many devices must approve\\?.*Devices.*Approvals needed.*"
+      + "Any 2 of 3 devices must.*"
       + "How approvals work.*Technical details.*"
       + "BackUse this arrangement$", "s"));
   assert.match(shown(2),
-    /Set up this device.*This device's label.*Wallet name.*Zcash Mainnet.*BackContinue$/s);
+    /Name this device.*This device's label.*Wallet name.*Zcash Mainnet.*BackContinue$/s);
   ui.createDraft = { n: 4, t: 3, name: "Team", label: "Example phone", sol: true };
-  assert.match(shown(3), /Review your wallet.*Wallet nameTeam.*This device’s labelExample phone/s);
-  assert.doesNotMatch(shown(3), /1 device can be lost or offline/, "the review does not repeat the rule explanation");
-  assert.match(shown(3), /Payment approvals3 of 4 devices.*NetworksZcash MainnetPrivate Solana Mainnet/s);
+  assert.match(shown(3), new RegExp("Review your wallet.*Wallet nameTeam.*" +
+    "This device’s labelExample phone", "s"));
+  assert.doesNotMatch(shown(3), /1 device can be lost or offline/,
+    "the review does not repeat the rule explanation");
+  assert.match(shown(3),
+    /Payment approvals3 of 4 devices.*NetworksZcash MainnetPrivate Solana Mainnet/s);
   ui.createDraft = { n: 3, t: 3, name: "", label: "", sol: false };
   assert.match(shown(3), /Wallet nameTreasury.*This device’s labelDevice 1/s);
   assert.match(shown(3), /Losing one device stops payments until you restore access/,
     "the warning of a rule without margin remains visible in review");
-  assert.match(shown(3), /Payment approvals3 of 3 devices.*NetworksZcash MainnetPrivate Solana Mainnet/s);
+  assert.match(shown(3),
+    /Payment approvals3 of 3 devices.*NetworksZcash MainnetPrivate Solana Mainnet/s);
   ui.createDraft = null;
-  const titles = ["Protect this browser", "Set the approval threshold", "Set up this device",
+  const titles = ["Protect this browser", "How many devices must approve?", "Name this device",
     "Review your wallet"];
   titles.forEach((title, at) => atStep(at, () => {
     const tree = dialogTree();
-    const plan = findNode(tree, (n) => n.className === "setup-plan-progress");
-    assert.equal(plan?.attrs["aria-label"], "Wallet setup plan");
+    const plan = findNode(tree, (n) => n.className === "setup-rail setup-plan-progress");
+    assert.equal(plan?.attrs["aria-label"], "Wallet setup progress");
+    assert.equal(plan?.attrs["data-setup-navigation"], "plan", "setup motion still finds the rail");
+    const stage = Math.min(at, 1), rail = ["Protect this browser", "Approval rule"][stage];
     const status = findNode(plan, (n) => n.attrs?.role === "status");
-    assert.equal(textOf(status), "Step " + (at + 1) + " of 4: " + title,
+    assert.equal(textOf(status), "Step " + (stage + 1) + " of 5: " + rail,
       "planning progress names the actual visible stage");
     const current = findAll(plan, (n) => n.attrs?.["aria-current"] === "step");
     assert.equal(current.length, 1, "only the visible planning stage is current");
-    assert.equal(textOf(current[0]), String(at + 1) + title);
+    assert.equal(textOf(current[0]), rail);
+    assert.equal(findAll(plan, (n) => n.tag === "li").length, 5, "one shared five-stage rail");
+    assert.ok(byText(tree, title), "the step keeps its own visible title");
     titles.forEach((_label, i) => {
       const section = findNode(tree, (n) => n.attrs?.["aria-labelledby"] === "create-step-" + i);
       assert.equal(section.attrs.hidden === "", i !== at, "other step bodies stay hidden");
@@ -2594,7 +2672,8 @@ assert.match(marginText(3, 3), /Each payment needs every device/);
     "the reset: the 2 of 3 line");
   assert.equal(ack.hidden, true, "and hides the box");
   assert.equal(fields.focused, true, "the focus goes to the heading of the step");
-  withFields({ ...fields, "g-t": { value: "2.5" } }, () => dialog.on.input({ target: { id: "g-t" } }));
+  withFields({ ...fields, "g-t": { value: "2.5" } },
+    () => dialog.on.input({ target: { id: "g-t" } }));
   assert.match(byId(dialog, "rule-text").textContent, /^Choose 1 to 7 devices/,
     "2.5 devices is no rule");
 }
@@ -2626,7 +2705,7 @@ assert.match(marginText(3, 3), /Each payment needs every device/);
     ui.tab = tab;
   }
   const tree = dialogTree(), field = byId(tree, "my-name");
-  assert.equal(field.attrs.placeholder, "For example: Ana's phone", "a short hint");
+  assert.equal(field.attrs.placeholder, "For example: Work laptop", "a short hint");
   assert.match(textOf(findNode(tree, (n) => (n.kids ?? []).includes(field))),
     /^This device's label/, "the label of the field");
 }
@@ -2749,9 +2828,11 @@ await plainSetupBrowser();
     return t.canCreateWallet();
   };
   try {
-    assert.match(seen(), new RegExp("Check that your devices match.*" + no + ".*The first "
-      + "digits, \\d{5} \\d{3}, help you find the number\\. They are not enough: compare all 30 "
-      + "digits\\.", "s"), "the full number, and the quick code as an aid");
+    assert.match(seen(),
+      new RegExp("Check that both devices show the same code.*"
+        + "Compare all 30 digits on every participating device", "s"),
+      "the instruction requires checking the full number on every device");
+    assert.match(seen(), new RegExp(no), "the page displays the whole safety number");
     assert.equal(button("Codes match").attrs.disabled, "", "no tick: It matches is off");
     assert.equal(button("Codes match").attrs["aria-describedby"], "why-match-full");
     assert.equal(textOf(byId(view(), "why-match-full")),
@@ -2796,7 +2877,7 @@ await plainSetupBrowser();
     assert.deepEqual([t.secrets[k1].aborted, t.secrets[k2].aborted], [1, 2].map((i) => "The "
       + "person who uses device " + i + " saw a different safety number. Do not use this wallet. "
       + "Create a new wallet."), "every seat of this browser stops");
-    assert.doesNotMatch(seen(), /Check that your devices match/, "the card goes");
+    assert.doesNotMatch(seen(), /Check that both devices show the same code/, "the card goes");
     const stopNote = findNode(view(), (n) => n.attrs?.["data-key"] === "stop-setup");
     assert.equal(stopNote?.attrs.tabindex, "-1", "the focus stays on the stop");
     assert.match(seen(), /Stopped: no address\./, "the address step says that the setup stopped");
@@ -2818,7 +2899,7 @@ await plainSetupBrowser();
     t.secrets[k1] = { ...t.secrets[k1], aborted: undefined, keyPackage: undefined };
     delete t.secrets[k2];
     const other = { 2: { reason: "A test stop." } };
-    assert.doesNotMatch(seen(other), /Check that your devices match/,
+    assert.doesNotMatch(seen(other), /Check that both devices show the same code/,
       "after another device stops, the card goes");
     t.state.abort = other;
     assert.equal(creates(), false, "a stop of another device builds no wallet");
@@ -2833,15 +2914,15 @@ await plainSetupBrowser();
       "a stop that is not saved says so");
     // A seat that checked the address ended its setup: two hidden documents bring no card back.
     t.secrets[k1] = { ...t.secrets[k1], aborted: undefined, stopped: undefined };
-    assert.match(seen(), /Check that your devices match/);
+    assert.match(seen(), /Check that both devices show the same code/);
     t.secrets[k1] = { ...t.secrets[k1], checkedWallet: kept[1].checkedWallet };
-    assert.doesNotMatch(seen(), /Check that your devices match/,
+    assert.doesNotMatch(seen(), /Check that both devices show the same code/,
       "a seat that checked the address gets no safety card");
     // A browser without a seat of this wallet is directed to recovery.
     delete t.secrets[k1];
     ui.mismatchAsk = null;
     assert.match(seen(), /Every device slot is taken.*Recover access/s);
-    assert.doesNotMatch(seen(), /Check that your devices match/);
+    assert.doesNotMatch(seen(), /Check that both devices show the same code/);
     assert.deepEqual([button("Codes match"), button("Codes don’t match"), button("Stop setup")],
       [null, null, null], "a browser without a seat cannot confirm or stop");
     assert.doesNotMatch(seen(), /Confirmed on this device|tap "Codes don’t match"/,
@@ -2893,16 +2974,7 @@ assert.equal(quickCode(null), null);
 // storage. A good link keeps its wallet secret: that is the join. The pasted text stays out of
 // the storage.
 {
-  const lobbyTree = (view = lobby) => {
-    const real = globalThis.document;
-    globalThis.document = { createElement: (tag) => new Rec(tag), createElementNS: () => new Rec(),
-      createTextNode: (text) => ({ text }), documentElement: { dataset: {} } };
-    try {
-      return view();
-    } finally {
-      globalThis.document = real;
-    }
-  };
+  const lobbyTree = (view = lobby) => pageTree(view);
   const formOf = (tree) => findNode(tree, (n) => !!n.on?.submit && !!byId(n, "join-link"));
   const { PASTE_BAD, PASTE_CONTACT, PASTE_EMPTY, PASTE_GLUED, PASTE_MANY, PASTE_OTHER,
     PASTE_PATH } = await import("../chat.js");
@@ -2941,33 +3013,35 @@ assert.equal(quickCode(null), null);
     ui.joinBad = "";
     // The welcome card offers three choices. The form waits until the person picks to join.
     ui.joinOpen = false;
-    const closed = lobbyTree(), choice = byText(closed, "Join a wallet");
-    for (const label of ["Create wallet", "Join a wallet", "Recover access"]) {
+    const closed = lobbyTree(), choice = byText(closed, "Join with an invite");
+    const welcomeLabels = [
+      "Create a wallet", "Join with an invite", "Restore from a recovery file"];
+    for (const label of welcomeLabels) {
       assert.ok(byText(closed, label), "the welcome card offers " + label);
     }
     assert.equal(byId(closed, "join-link"), null, "the form waits for the choice");
     assert.equal(choice.attrs["aria-expanded"], "false", "the choice starts closed");
-    byText(closed, "Create wallet").on.click();
+    byText(closed, "Create a wallet").on.click();
     assert.equal(ui.create, true, "Set up a wallet opens the create dialog");
     ui.create = false;
     focusAfter(null);
     choice.on.click();
     assert.equal(ui.joinOpen, true, "the choice opens the form");
     assert.equal(t.wantFocus?.key, "join-link", "the choice moves focus to the field");
-    assert.equal(byText(lobbyTree(), "Join a wallet").attrs["aria-expanded"], "true",
+    assert.equal(byText(lobbyTree(), "Join with an invite").attrs["aria-expanded"], "true",
       "the open form shows in the choice");
     // A second press closes the form and its error, then returns focus to the choice.
     ui.joinBad = PASTE_BAD;
     focusAfter(null);
-    byText(lobbyTree(), "Join a wallet").on.click();
+    byText(lobbyTree(), "Join with an invite").on.click();
     assert.equal(ui.joinOpen, false, "a second press closes the form");
     assert.equal(t.wantFocus?.key, "welcome-join", "closing the form returns focus to the choice");
     assert.equal(ui.joinBad, "", "closing the form ends its error");
     const shut = lobbyTree();
     assert.equal(byId(shut, "join-link"), null, "the closed form is gone");
-    assert.equal(byText(shut, "Join a wallet").attrs["aria-expanded"], "false",
+    assert.equal(byText(shut, "Join with an invite").attrs["aria-expanded"], "false",
       "the closed form shows in the choice");
-    byText(shut, "Join a wallet").on.click();
+    byText(shut, "Join with an invite").on.click();
     assert.equal(ui.joinOpen, true, "a third press opens the form again");
     // The form: a field with no name, a label, a hint, and a Join button.
     const first = lobbyTree(), field = byId(first, "join-link"), form = formOf(first);
@@ -2977,7 +3051,8 @@ assert.equal(quickCode(null), null);
     assert.equal(field.attrs.autocomplete, "off", "the join field is not remembered");
     assert.equal(field.attrs["aria-invalid"], undefined, "the field starts valid");
     assert.equal(field.attrs["aria-describedby"], "join-help", "the field starts with its hint");
-    assert.match(textOf(byId(first, "join-help")), /private invitation to review the wallet and its approval rule/);
+    assert.match(textOf(byId(first, "join-help")),
+      /private invitation to review the wallet and its approval rule/);
     assert.equal(byId(first, "join-error"), null, "no error before a paste");
 
     // An empty or bad paste shows its error next to the field, and opens nothing.
@@ -3095,8 +3170,9 @@ assert.equal(quickCode(null), null);
     const headings = findAll(welcome, (n) => n.tag === "h1");
     assert.equal(headings.length, 1,
       "the empty lobby has one primary heading rather than competing Wallets and welcome titles");
-    assert.match(textOf(headings[0]), /Your money\.Your rules\./);
-    assert.match(textOf(card), /private SOL and shielded Zcash.*Choose who can approve payments/);
+    assert.equal(textOf(headings[0]), "Money that needs more than one device to move.");
+    assert.match(textOf(card), new RegExp("You choose how many of your devices must approve each "
+      + "payment\\. No single device can spend alone\\."));
     assert.doesNotMatch(textOf(card), /Beta ·|Not audited|New wallets use test networks only/i,
       "the welcome card omits the recurring release badge and footer warning");
     assert.equal(findNode(card, (n) => n.className === "welcome-facts"), null,
@@ -3138,7 +3214,7 @@ assert.equal(quickCode(null), null);
       "the full guide stays out of the landing page until opened");
     const intro = findNode(card, (n) => n.className === "welcome-intro");
     assert.match(textOf(intro),
-      /Create walletJoin a wallet.*Recover access/s,
+      /Create a wallet.*Join with an invite.*Restore from a recovery file/s,
       "all existing entry actions precede the decorative brand object");
     assert.doesNotMatch(textOf(intro), /New wallets use test networks only|Zigs is not audited/,
       "entry actions remain free of repeated environment boilerplate");
@@ -3159,15 +3235,16 @@ assert.equal(quickCode(null), null);
     const savedWallets = byId(list, "welcome-wallets");
     assert.equal(savedWallets.tag, "section", "saved wallets are directly discoverable");
     assert.equal(savedWallets.attrs["aria-label"], "Saved wallets");
-    assert.equal(textOf(savedWallets.kids[0]), "Your wallets1 wallet in this browser");
-    assert.match(textOf(findNode(list, (n) => n.tag === "h1")), /Shared wallets.*Your rules/);
+    assert.equal(textOf(findNode(list, (n) => n.className?.includes("welcome-summary"))),
+      "1 wallet saved in this browser");
+    assert.equal(textOf(findNode(list, (n) => n.tag === "h1")), "Your wallets");
     assert.match(textOf(savedWallets), /W.*Zcash Testnet.*Any 2 of 3 devices.*Open wallet/s,
       "one wallet exposes its actual name, network, rule and existing opening action");
     assert.ok(findNode(list, (n) => n.className === "welcome-brand"),
       "returning users retain the supplied zebra in the main hero");
     assert.equal(findAll(savedWallets, (n) =>
       n.attrs?.["data-key"] === "wallet-row-" + gid).length, 1,
-    "the dropdown reuses the actual saved-wallet row exactly once");
+    "the launcher shows the actual saved-wallet row exactly once");
     const createAnother = byText(list, "Create another");
     assert.ok(createAnother, "secondary creation stays available with saved wallets");
     const entryButtons = findAll(list, (n) => n.tag === "button");

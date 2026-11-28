@@ -87,7 +87,7 @@ const hashes = [1, 2, 3].map((i) => sha(solOf(gid, i).solSeed));
   await waitFor("Overview key agreement", () => agreement(c).state === "agree");
   const before = { document: globalThis.document, chain: t.chain, group: t.state.g, tab: t.ui.tab,
     sync: c.sync, public: c.chain, autoSyncBusy: c.autoSyncBusy, receive: t.ui.receive,
-    send: t.ui.send, focus: t.wantFocus };
+    send: t.ui.send, solanaAction: t.ui.solanaAction, focus: t.wantFocus };
   const navigatorBefore = Object.getOwnPropertyDescriptor(globalThis, "navigator");
   class Rec extends Node {
     constructor(tag) {
@@ -161,7 +161,8 @@ const hashes = [1, 2, 3].map((i) => sha(solOf(gid, i).solSeed));
     assert.match(text(usdc), /Private USDC/);
     assert.match(text(usdc), /Not synced yet/,
       "missing shielded USDC data is not displayed as a zero balance");
-    assert.match(text(usdc), /View only · transfers unavailable/);
+    assert.match(text(usdc), /View only/, "the tag stays truthful");
+    assert.match(text(usdc), /Sending isn’t available yet/, "and says what is missing");
     for (const action of ["Shield", "Unshield"]) {
       assert.equal(button(asset(tree, "zec"), action), undefined,
         "unsupported ZEC actions are omitted");
@@ -170,9 +171,23 @@ const hashes = [1, 2, 3].map((i) => sha(solOf(gid, i).solSeed));
       assert.equal(button(usdc, label), undefined,
         "USDC introduces no unsupported transfer action");
     }
-    for (const label of ["Open Solana", "Shield", "Unshield"]) {
-      assert.equal(button(asset(tree, "sol"), label), undefined, "Overview has no Solana route");
+    const sessionBefore = Object.getOwnPropertyDescriptor(globalThis, "zigsPrivateSession");
+    try {
+      globalThis.zigsPrivateSession = { solana: true, payments: false };
+      const readOnlySol = asset(draw(), "sol");
+      for (const label of ["Shield", "Unshield"]) {
+        assert.equal(button(readOnlySol, label), undefined, "Overview omits disabled SOL payments");
+      }
+      const openSolana = button(readOnlySol, "Open Solana");
+      assert.ok(openSolana, "a supported SOL asset offers navigation to Solana");
+      openSolana.on.click();
+      assert.deepEqual([t.ui.tab, t.ui.solanaAction?.gid, t.wantFocus?.key],
+        ["solana", gid, "panel-solana"], "the shortcut opens the active wallet's Solana page");
+    } finally {
+      if (sessionBefore) Object.defineProperty(globalThis, "zigsPrivateSession", sessionBefore);
+      else delete globalThis.zigsPrivateSession;
     }
+    t.ui.tab = "overview";
     action(tree, "send").on.click();
     assert.deepEqual([t.ui.tab, t.wantFocus?.key], ["send", "panel-send"],
       "Overview Send opens the unified payment page");
@@ -188,11 +203,16 @@ const hashes = [1, 2, 3].map((i) => sha(solOf(gid, i).solSeed));
     const eligible = t.state.g;
     t.state.g = { ...eligible, network: "mainnet" };
     const off = draw();
-    assert.equal(button(receiveDialog(), "Show SOL QR code").attrs.disabled, "",
+    const unavailableReceive = receiveDialog();
+    assert.equal(button(unavailableReceive, "Show SOL QR code"), undefined,
       "an unavailable shielded SOL destination has no QR action");
+    assert.ok(button(unavailableReceive, "Set up Solana"),
+      "an unavailable shielded SOL destination offers the Solana setup route");
     const solOff = one(asset(off, "sol"), (n) => n.className === "asset-balance-block");
     assert.match(text(solOff), /Unavailable/,
       "an ineligible confidential asset shows no balance");
+    assert.equal(button(asset(off, "sol"), "Open Solana"), undefined,
+      "an ineligible SOL asset omits the Overview shortcut");
     const offSummaries = ["zec", "sol", "usdc"].map((id) => text(one(asset(off, id),
       (n) => n.tag === "summary")));
     assert.equal(new Set(offSummaries).size, offSummaries.length,
@@ -224,7 +244,8 @@ const hashes = [1, 2, 3].map((i) => sha(solOf(gid, i).solSeed));
     t.setChain(before.chain);
     Object.assign(c, { sync: before.sync, chain: before.public,
       autoSyncBusy: before.autoSyncBusy });
-    Object.assign(t.ui, { tab: before.tab, receive: before.receive, send: before.send });
+    Object.assign(t.ui, { tab: before.tab, receive: before.receive, send: before.send,
+      solanaAction: before.solanaAction });
     t.focusAfter(before.focus?.key, before.focus?.force);
     if (navigatorBefore) Object.defineProperty(globalThis, "navigator", navigatorBefore);
     else delete globalThis.navigator;

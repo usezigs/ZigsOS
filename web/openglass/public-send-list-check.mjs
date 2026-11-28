@@ -101,7 +101,7 @@ const review = sendList.getByRole("button", { name: "Review: Send SOL", exact: t
 async function finishedContinuity(width) {
   const summary = sendList.locator("summary").filter({ hasText: /^Finished/ });
   const detailsOpen = () => summary.evaluate(node => node.parentElement.open);
-  const update = ended => page.evaluate(ended => listReadScenario({ loaded: true, ended }), ended);
+  const update = ended => page.evaluate(ended => globalThis.listReadScenario({ loaded: true, ended }), ended);
   const active = locator => locator.evaluate(node => node === document.activeElement);
   const previous = sendList.locator('[data-sol="tx-send-list-finished-0"]');
   const previousInView = () => previous.evaluate(node => {
@@ -143,7 +143,7 @@ async function finishedContinuity(width) {
 
   if (!await detailsOpen()) await summary.click();
   await previous.focus();
-  await page.evaluate(() => switchSendListWallet());
+  await page.evaluate(() => globalThis.switchSendListWallet());
   const otherWalletClosed = !await detailsOpen() && !await active(previous);
   return { width, summaryKept, previousKept, previousVisible, countUpdated, deliberateScrollKept, otherWalletClosed };
 }
@@ -154,7 +154,7 @@ try {
     await page.setViewportSize({ width, height });
     await seed();
     for (const sample of samples) {
-      assert.equal(await page.evaluate(sample => listReadScenario(sample), sample), sample.state);
+      assert.equal(await page.evaluate(sample => globalThis.listReadScenario(sample), sample), sample.state);
       assert.equal(await sendList.count(), baseline ? Number(!!sample.hasRow) : 1);
       assert.equal(await status.count(), baseline ? 0 : Number(!!sample.text));
       if (sample.hasRow) {
@@ -176,7 +176,7 @@ try {
       await page.screenshot({ path: resolve(output, `${sample.name}-full-${width}.png`), fullPage: true, animations: "disabled" });
     }
     if (!baseline) finishedChecks.push(await finishedContinuity(width));
-    assert.deepEqual(await page.evaluate(() => listReadCalls), { propose: 0, review: 0, approve: 0 });
+    assert.deepEqual(await page.evaluate(() => globalThis.listReadCalls), { propose: 0, review: 0, approve: 0 });
   }
   assert.deepEqual(finishedChecks, finishedChecks.map(({ width }) => ({
     width, summaryKept: true, previousKept: true, previousVisible: true, countUpdated: true,

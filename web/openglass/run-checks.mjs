@@ -7,6 +7,7 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const scripts = ["welcome-check.mjs", "local-devices-check.mjs", "security-text-check.mjs",
   "interaction-check.mjs", "payments-check.mjs", "receive-manual-copy-check.mjs", "receive-qr-scroll-check.mjs",
   "payment-requests-check.mjs", "zcash-receipt-sync-check.mjs", "zcash-approval-read-check.mjs",
+  "approval-handoff-check.mjs",
   "zec-proposal-outcome-check.mjs",
   "send-hold-focus-check.mjs", "send-batch-discard-scope-check.mjs", "devnet-approval-count-check.mjs",
   "solana-navigation-check.mjs", "approval-refresh-check.mjs",
@@ -25,7 +26,10 @@ const scripts = ["welcome-check.mjs", "local-devices-check.mjs", "security-text-
   "transaction-privacy-check.mjs", "swap-tracking-check.mjs"];
 if (mode === "full") scripts.push("onboarding-intent-check.mjs", "onboarding-motion-check.mjs",
   "onboarding-checkout-check.mjs",
-  "first-deposit-check.mjs", "private-first-receive-check.mjs", "flow-audit.mjs");
+  "first-deposit-check.mjs", "private-first-receive-check.mjs",
+  "lesson-check.mjs", "context-education-check.mjs", "practice-payment-check.mjs", "balance-privacy-check.mjs",
+  "walkthrough-check.mjs", "product-language-check.mjs",
+  "sol-proposal-costs-check.mjs", "device-verify-action-check.mjs", "flow-audit.mjs");
 for (const script of scripts) {
   const child = spawn(process.execPath, [fileURLToPath(new URL(script, import.meta.url))], {
     cwd: root, stdio: "inherit", env: { ...process.env,

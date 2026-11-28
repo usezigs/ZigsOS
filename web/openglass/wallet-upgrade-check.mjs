@@ -72,17 +72,17 @@ try {
   check(await page.getByText(/Estimated network fee: 0.000005 SOL/).isVisible(), "deposit review includes its network fee");
   await capture("funding-review");
   await page.getByRole("button", { name: "Deposit 1 SOL", exact: true }).click();
-  check(await page.evaluate(() => __funding.calls()) === 1, "one explicit deposit call");
-  await page.evaluate(() => __funding.finish());
+  check(await page.evaluate(() => globalThis.__funding.calls()) === 1, "one explicit deposit call");
+  await page.evaluate(() => globalThis.__funding.finish());
   await page.getByText("Deposit submitted. Waiting for the shielded balance to update.").waitFor();
   check(await page.getByRole("button", { name: /^Deposit / }).count() === 0, "pending funding cannot be repeated");
-  check(await page.evaluate(() => __funding.form.amount === "2" && __funding.form.recipient === "synthetic-shielded-recipient"
-    && __fundedAmount === "1"), "funding preserves the payment draft and moves only the shortfall");
-  await page.waitForFunction(() => Date.now() > __funding.form.funding?.at);
-  await page.evaluate(() => { __funding.c.sync.lamports = "2000000000"; __funding.c.sync.at = Date.now(); __funding.draw(); });
+  check(await page.evaluate(() => globalThis.__funding.form.amount === "2" && globalThis.__funding.form.recipient === "synthetic-shielded-recipient"
+    && globalThis.__fundedAmount === "1"), "funding preserves the payment draft and moves only the shortfall");
+  await page.waitForFunction(() => Date.now() > globalThis.__funding.form.funding?.at);
+  await page.evaluate(() => { globalThis.__funding.c.sync.lamports = "2000000000"; globalThis.__funding.c.sync.at = Date.now(); globalThis.__funding.draw(); });
   await page.getByText("The refreshed balance can fund this draft. Review the payment to continue.").waitFor();
   await page.evaluate(() => {
-    const { c, form, draw } = __funding;
+    const { c, form, draw } = globalThis.__funding;
     form.funding = null;
     c.sync.lamports = "1000000000";
     c.sync.at = Date.now();
@@ -90,7 +90,7 @@ try {
   });
   await page.getByRole("button", { name: "Review funding 1 SOL", exact: true }).click();
   await page.getByRole("button", { name: "Deposit 1 SOL", exact: true }).click();
-  await page.evaluate(() => __funding.interrupt());
+  await page.evaluate(() => globalThis.__funding.interrupt());
   const outcome = page.getByRole("status").filter({ hasText: "The deposit outcome needs checking" });
   await outcome.waitFor();
   check(await page.getByRole("button", { name: /^(Review funding 1 SOL|Deposit 1 SOL)$/ }).count() === 0,
@@ -99,10 +99,10 @@ try {
     "the unresolved deposit offers the existing funding settings");
   await capture("funding-outcome-unresolved");
   await page.getByRole("button", { name: "Check funding balance", exact: true }).click();
-  await page.waitForFunction(() => __funding.reads.balance === 1);
-  check(await outcome.isVisible() && await page.evaluate(() => __funding.reads.fees === 1
-    && __funding.calls() === 2 && __funding.form.amount === "2"
-    && __funding.form.recipient === "synthetic-shielded-recipient"),
+  await page.waitForFunction(() => globalThis.__funding.reads.balance === 1);
+  check(await outcome.isVisible() && await page.evaluate(() => globalThis.__funding.reads.fees === 1
+    && globalThis.__funding.calls() === 2 && globalThis.__funding.form.amount === "2"
+    && globalThis.__funding.form.recipient === "synthetic-shielded-recipient"),
     "checking an unresolved deposit reads the balances and preserves the draft without resubmitting");
 
   // Restore the real wallet renderer. Only the public-controller boundary is substituted.
@@ -111,12 +111,12 @@ try {
   await seedConnectedWallet(page, { memoryStore: true });
   await page.evaluate(async () => {
     globalThis.__siteReplies = [];
-    window.addEventListener("message", event => { if (event.data?.target === "zigs-content-v1") __siteReplies.push(event.data); });
+    window.addEventListener("message", event => { if (event.data?.target === "zigs-content-v1") globalThis.__siteReplies.push(event.data); });
     globalThis.__siteRequest = (id, method, params) => window.postMessage({ target: "zigs-wallet-v1", type: "request", id,
       origin: "https://shop.example.com", expiresAt: Date.now() + 600_000, method, params }, location.origin);
     globalThis.__siteCancel = id => window.postMessage({ target: "zigs-wallet-v1", type: "cancel", id }, location.origin);
     window.postMessage({ target: "zigs-wallet-v1", type: "connector-ready" }, location.origin);
-    __siteRequest("synthetic-connect", "connect", {});
+    globalThis.__siteRequest("synthetic-connect", "connect", {});
   });
   await page.getByRole("heading", { name: "Connect a website", exact: true }).waitFor();
   await page.getByRole("button", { name: "Connect selected wallet", exact: true }).waitFor({ state: "visible" });
@@ -124,15 +124,15 @@ try {
   await capture("website-connection");
   await page.getByRole("button", { name: "Connect selected wallet", exact: true }).click();
   await page.getByRole("button", { name: "Disconnect https://shop.example.com", exact: true }).waitFor();
-  check(await page.evaluate(() => __savedSites.size > 0
-    && [...__savedSites.values()].every(value => !value.includes("shop.example.com"))), "permissions are encrypted at rest");
-  const address = await page.evaluate(() => __siteReplies.find(reply => reply.id === "synthetic-connect").result.accounts[0].address);
+  check(await page.evaluate(() => globalThis.__savedSites.size > 0
+    && [...globalThis.__savedSites.values()].every(value => !value.includes("shop.example.com"))), "permissions are encrypted at rest");
+  const address = await page.evaluate(() => globalThis.__siteReplies.find(reply => reply.id === "synthetic-connect").result.accounts[0].address);
   const wire = await websiteTransferVector();
   const requestApprovals = page.getByRole("button", { name: "Request device approvals", exact: true });
   const pending = page.getByRole("status").filter({ hasText: "Waiting for device approvals and network submission" });
   const noRequest = page.getByText("No website request is waiting.", { exact: true });
   const requestPayment = async id => {
-    await page.evaluate(({ id, address, wire }) => __siteRequest(id, "signAndSendTransaction",
+    await page.evaluate(({ id, address, wire }) => globalThis.__siteRequest(id, "signAndSendTransaction",
       { transaction: wire, account: address, chain: "solana:mainnet" }), { id, address, wire });
     await requestApprovals.waitFor();
   };
@@ -149,22 +149,22 @@ try {
   }
   await page.setViewportSize({ width: 1280, height: 950 });
   await requestApprovals.click();
-  check(await page.evaluate(() => connectedWalletFixture.proposed.length) === 1, "website payment creates one proposal and no approval");
+  check(await page.evaluate(() => globalThis.connectedWalletFixture.proposed.length) === 1, "website payment creates one proposal and no approval");
   await page.getByRole("button", { name: "Open Approvals", exact: true }).click(); await settleOverview(page);
   check(await page.getByRole("region", { name: "Pending website request" }).isVisible(), "request remains reachable while approving");
   await page.getByRole("region", { name: "Pending website request" }).getByRole("button", { name: "Connected sites" }).click();
   await page.getByRole("button", { name: "Dismiss website request", exact: true }).click();
-  check(await page.evaluate(() => connectedWalletFixture.proposed.length) === 1, "dismissing the request never sends or duplicates a payment");
+  check(await page.evaluate(() => globalThis.connectedWalletFixture.proposed.length) === 1, "dismissing the request never sends or duplicates a payment");
 
   await requestPayment("synthetic-cancelled-payment");
   await requestApprovals.click();
   await pending.waitFor();
-  await page.evaluate(() => __siteCancel("synthetic-cancelled-payment"));
+  await page.evaluate(() => globalThis.__siteCancel("synthetic-cancelled-payment"));
   await noRequest.waitFor();
   check(await page.getByText("The website closed its request. The payment proposal remains in Approvals and Activity.").isVisible(),
     "website cancellation removes the pending request and explains where its proposal remains");
-  check(await page.evaluate(() => connectedWalletFixture.proposed.length === 2
-    && !__siteReplies.some(reply => reply.id === "synthetic-cancelled-payment")),
+  check(await page.evaluate(() => globalThis.connectedWalletFixture.proposed.length === 2
+    && !globalThis.__siteReplies.some(reply => reply.id === "synthetic-cancelled-payment")),
     "website cancellation does not submit again or report a payment result");
   await capture("website-request-cancelled");
 
@@ -173,10 +173,10 @@ try {
   await pending.waitFor();
   await page.clock.fastForward(600_001);
   await noRequest.waitFor();
-  await page.waitForFunction(() => __siteReplies.some(reply => reply.id === "synthetic-expired-payment"));
+  await page.waitForFunction(() => globalThis.__siteReplies.some(reply => reply.id === "synthetic-expired-payment"));
   check(await page.evaluate(() => {
-    const replies = __siteReplies.filter(reply => reply.id === "synthetic-expired-payment");
-    return connectedWalletFixture.proposed.length === 3 && replies.length === 1 && replies[0].result === null
+    const replies = globalThis.__siteReplies.filter(reply => reply.id === "synthetic-expired-payment");
+    return globalThis.connectedWalletFixture.proposed.length === 3 && replies.length === 1 && replies[0].result === null
       && replies[0].error?.message.includes("Its payment proposal may still complete");
   }), "a pending request expires with an uncertain proposal outcome instead of a payment result");
 
@@ -188,10 +188,10 @@ try {
   check(await page.getByRole("heading", { name: "Zigs is locked", exact: true }).isVisible()
     && await page.getByRole("region", { name: "Website request", exact: true }).count() === 0,
     "locking the wallet removes the website payment review");
-  await page.waitForFunction(() => __siteReplies.some(reply => reply.type === "locked"));
-  await page.evaluate(() => __siteRequest("synthetic-connect-locked", "connect", {}));
-  await page.waitForFunction(() => __siteReplies.some(reply => reply.id === "synthetic-connect-locked"));
-  check(await page.evaluate(() => connectedWalletFixture.proposed.length === 3 && __siteReplies.some(reply =>
+  await page.waitForFunction(() => globalThis.__siteReplies.some(reply => reply.type === "locked"));
+  await page.evaluate(() => globalThis.__siteRequest("synthetic-connect-locked", "connect", {}));
+  await page.waitForFunction(() => globalThis.__siteReplies.some(reply => reply.id === "synthetic-connect-locked"));
+  check(await page.evaluate(() => globalThis.connectedWalletFixture.proposed.length === 3 && globalThis.__siteReplies.some(reply =>
     reply.id === "synthetic-connect-locked" && reply.result === null
     && reply.error?.message === "Unlock Zigs and connect again.")),
     "a locked wallet rejects a new connection without publishing the interrupted review");
@@ -211,8 +211,8 @@ try {
   }
   await page.getByRole("button", { name: "Disconnect https://shop.example.com", exact: true }).click();
   await page.getByText("No saved connections for this wallet.", { exact: true }).waitFor();
-  check(await page.evaluate(() => __siteReplies.some(reply => reply.type === "revoke")), "disconnect reaches the connector");
-  await page.evaluate(() => __siteRequest("synthetic-rejected", "connect", {}));
+  check(await page.evaluate(() => globalThis.__siteReplies.some(reply => reply.type === "revoke")), "disconnect reaches the connector");
+  await page.evaluate(() => globalThis.__siteRequest("synthetic-rejected", "connect", {}));
   await page.getByRole("button", { name: "Create a separate website wallet", exact: true }).click();
   check(await page.evaluate(async () => {
     const { ui, state } = await import("/app-state.js");

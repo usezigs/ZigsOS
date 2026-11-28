@@ -12,7 +12,7 @@
 
 use p3_check::address::Address;
 use p3_check::approve::{approve, Approved, Device};
-use p3_check::consts::{Key, SUPPORTED_SHAPES};
+use p3_check::consts::{Key, SUPPORTED_SHAPES, USDC_DEVNET, USDC_MAINNET};
 use p3_check::hashes::{
     dummy_hash, nullifier_pk, output_blinding, output_seed, owner_hash, Utxo, TREE_ID,
 };
@@ -557,7 +557,12 @@ impl Fixture {
             Role::Payee => self.payee.viewing_pk(),
             Role::Dummy => return (0..BLOB_LEN).map(|i| (i * 7 + slot) as u8).collect(),
         };
-        let id = if out.mint == SOL { 1 } else { MINT_ID };
+        let id = match out.mint {
+            SOL => 1,
+            USDC_DEVNET => 59,
+            USDC_MAINNET => 3,
+            _ => MINT_ID,
+        };
         let body = plaintext(id, out.amount, &out.blinding);
         tx_key
             .slot_data(&recipient, &body, &self.tx.salt, slot as u32)

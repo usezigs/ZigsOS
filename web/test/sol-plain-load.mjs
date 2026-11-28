@@ -1,6 +1,7 @@
 // A plain controller that fails to load (plainLoad in web/app-sol.js): the Solana tab says so, one
 // banner shows, the page does not try again (only a reload mends it), and Solana restore
-// says that Solana did not load. The unified backup can still save Zcash. Security and diagnostics say they could not
+// says that Solana did not load. The unified backup can still save Zcash.
+// Security and diagnostics say they could not
 // read the part. attach fails at its listener for a tab that shows again.
 // Run: node web/test/sol-plain-load.mjs   (Node 26)
 import assert from "node:assert/strict";

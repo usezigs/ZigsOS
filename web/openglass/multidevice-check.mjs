@@ -82,6 +82,12 @@ async function formWallet(n, shared) {
       name + ": two enrolled signers cannot complete or receive for a three-signer wallet");
       await join(devices, invite, 3);
     }
+    if (n === 2 && !shared) {
+      for (const [i, { page }] of devices.entries()) {
+        await page.locator(".safety").waitFor();
+        await safeCeremonyCapture(page, resolve(output, "verify-device-" + (i + 1) + ".png"));
+      }
+    }
     await verifyDevices(devices);
     for (let i = 0; i < devices.length; i++) {
       const { page } = devices[i];
@@ -100,6 +106,9 @@ async function formWallet(n, shared) {
       } else {
         check(await page.getByRole("heading", { name: "Zcash is ready. Solana is still in setup.", exact: true }).isVisible(),
           name + ": device " + (i + 1) + " distinguishes verified Zcash from pending Solana");
+        const zcash = page.locator(".setup-preparing .step").filter({ hasText: "Zcash address checks" });
+        check(await zcash.getByText("Complete", { exact: true }).isVisible(),
+          name + ": Zcash status uses verified address checks");
       }
       await safeCeremonyCapture(page, resolve(output, name + "-device-" + (i + 1) + ".png"));
       await readyCeremonyOverview(page);
@@ -113,8 +122,43 @@ async function formWallet(n, shared) {
     for (const device of devices) await device.context.close();
   }
 }
+
+async function stopAfterMismatch() {
+  const devices = [];
+  try {
+    const creator = await ceremonyPage(browser, errors); devices.push(creator);
+    await createCeremonyWallet(creator.page, 2, true);
+    const invite = await creator.page.evaluate(async () => (await import("/app-links.js"))
+      .inviteLink(globalThis.__ceremony.app.state.gid));
+    await join(devices, invite, 2);
+    const { page } = devices[1];
+    await page.locator(".safety").waitFor();
+    const compare = page.getByRole("checkbox", { name: "I compared all 30 digits on every device.", exact: true });
+    await compare.check();
+    await button(page, "Codes don’t match").click();
+    await button(page, "Keep checking").waitFor();
+    check(await button(page, "Codes match").count() === 0, "the stop decision hides the match action");
+    await button(page, "Keep checking").click();
+    await button(page, "Codes match").waitFor();
+    check(await button(page, "Codes match").isDisabled(), "returning to comparison requires a fresh acknowledgment");
+    await button(page, "Codes don’t match").click();
+    await button(page, "Stop setup").click();
+    for (const device of devices) {
+      await device.page.locator('[data-key="stop-setup"][role="alert"]').waitFor();
+      check(await device.page.locator('.safety, [data-key="setup-add-assets"]').count() === 0,
+        "a reported mismatch removes verification and Receive on each device");
+    }
+    await page.reload(); await bindCeremony(page);
+    await page.locator('[data-key="stop-setup"][role="alert"]').waitFor();
+    check(await page.evaluate(() => globalThis.__ceremony.app.state.wallet === null),
+      "refreshing a stopped wallet cannot create its address");
+  } finally {
+    for (const device of devices) await device.context.close();
+  }
+}
 try {
   for (const shared of [false, true]) for (const n of [2, 3]) await formWallet(n, shared);
+  await stopAfterMismatch();
   check(errors.length === 0, "no runtime errors; protected independent signer reloads and unlocks");
   console.log(`${checks.length} independent-store ceremony checks passed across four wallet arrangements`);
 } finally {

@@ -37,28 +37,28 @@ async function mount(context, page, theme) {
     fixture.ask("synthetic-connect", "connect", {});
   }, { theme, origin });
   await page.getByRole("button", { name: "Connect selected wallet", exact: true }).click();
-  await page.waitForFunction(() => websiteTerminalFixture.responses.some(reply => reply.id === "synthetic-connect"));
+  await page.waitForFunction(() => globalThis.websiteTerminalFixture.responses.some(reply => reply.id === "synthetic-connect"));
   await page.evaluate(() => {
-    const fixture = websiteTerminalFixture;
+    const fixture = globalThis.websiteTerminalFixture;
     fixture.account = fixture.responses.find(reply => reply.id === "synthetic-connect").result.accounts[0].address;
   });
 }
 
 async function openPending(page, requestId) {
-  await page.evaluate(({ requestId, wire }) => websiteTerminalFixture.openPayment(requestId, wire), { requestId, wire });
+  await page.evaluate(({ requestId, wire }) => globalThis.websiteTerminalFixture.openPayment(requestId, wire), { requestId, wire });
   await page.getByRole("button", { name: "Request device approvals", exact: true }).click();
   await page.getByRole("button", { name: "Open Approvals", exact: true }).waitFor();
-  return page.evaluate(() => `synthetic-site-proposal-${connectedWalletFixture.proposed.length}`);
+  return page.evaluate(() => `synthetic-site-proposal-${globalThis.connectedWalletFixture.proposed.length}`);
 }
 
 async function reachOutcome(page, kind, proposalId, requestId) {
   await page.evaluate(({ kind, proposalId }) => {
-    connectedWalletFixture.setOutcome(proposalId, kind === "ended" ? "failed" : "sent",
+    globalThis.connectedWalletFixture.setOutcome(proposalId, kind === "ended" ? "failed" : "sent",
       { outcome: kind === "failed-on-chain" ? "failed" : kind === "submitted" ? "confirmed" : undefined });
   }, { kind, proposalId });
   await page.clock.fastForward(1600);
-  await page.waitForFunction(id => websiteTerminalFixture.responses.some(reply => reply.id === id), requestId);
-  assert.deepEqual(await page.evaluate(id => websiteTerminalFixture.responses.filter(reply => reply.id === id)
+  await page.waitForFunction(id => globalThis.websiteTerminalFixture.responses.some(reply => reply.id === id), requestId);
+  assert.deepEqual(await page.evaluate(id => globalThis.websiteTerminalFixture.responses.filter(reply => reply.id === id)
     .map(({ result, error }) => result ? { signature: result.signature } : { error }), requestId),
   [kind === "ended" ? { error: { code: 4001, message: "The wallet proposal ended. Review its record in Activity." } }
     : { signature: "1".repeat(64) }]);
@@ -120,7 +120,7 @@ try {
         await result.getByRole("heading", { name: label, exact: true }).waitFor();
       }
     }
-    assert.deepEqual(await page.evaluate(() => [connectedWalletFixture.proposed.length, connectedWalletFixture.approvals.length]), [3, 0]);
+    assert.deepEqual(await page.evaluate(() => [globalThis.connectedWalletFixture.proposed.length, globalThis.connectedWalletFixture.approvals.length]), [3, 0]);
     if (!baseline && width === 390) {
       await result.getByRole("button", { name: "Open Activity", exact: true }).click();
       const activity = page.locator("#panel-activity");
@@ -165,10 +165,10 @@ try {
           await page.evaluate(async () => (await import("/app-keystore.js")).setLocked(null));
           await returnToConnectedSites(page);
         } else {
-          await page.evaluate(() => websiteTerminalFixture.send({ type: "unavailable" }));
+          await page.evaluate(() => globalThis.websiteTerminalFixture.send({ type: "unavailable" }));
           const disconnected = page.getByRole("heading", { name: "Use Zigs with websites", exact: true });
           await disconnected.waitFor();
-          await page.evaluate(() => websiteTerminalFixture.send({ type: "connector-ready" }));
+          await page.evaluate(() => globalThis.websiteTerminalFixture.send({ type: "connector-ready" }));
           await disconnected.waitFor({ state: "detached" });
         }
         assert.equal(await result.count(), 0, `${scenario} discards the earlier outcome`);

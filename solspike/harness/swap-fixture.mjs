@@ -34,12 +34,21 @@ async function mountSwapflow(scenario) {
   const requests = [];
   let zecProposals = 0;
   const statusKey = 'swapflow-status:' + gid;
-  let status = sessionStorage.getItem(statusKey) || 'PENDING_DEPOSIT', routing = null, receipt = null,
-     proposed = JSON.parse(sessionStorage.getItem(proposalKey) || 'null'), view;
+  let status = sessionStorage.getItem(statusKey) || 'PENDING_DEPOSIT', routing = null,
+    receipt = null,
+     proposed = JSON.parse(sessionStorage.getItem(proposalKey) || 'null'), view, usdcSwap;
   const provider = new MockSwapProvider({ fail: scenario === 'error' });
   provider.openSwap = async (ask) => {
     requests.push(ask);
     routing = ask.confidentiality;
+    if (ask.to === 'usdc') {
+      usdcSwap = { to: 'usdc', confidentiality: routing, amountIn: ask.amountAtomic,
+        amountOut: '16000000', minAmountOut: '15920000', recipient: ask.recipient,
+        refundTo: ask.refundTo, depositAddress: '8DYCAhqwQSKqqL1h8V1XmY1BTcMWxrASQYKNMy87jeg3',
+        deadline: new Date(Date.now() + 6 * 3600_000).toISOString(),
+        correlationId: 'synthetic-usdc-receipt' };
+      return usdcSwap;
+    }
     const asset = ask.from === 'sol';
     return { confidentiality: routing, amountIn: ask.amountAtomic,
       amountOut: asset ? '20000000' : '50000000',
@@ -49,17 +58,24 @@ async function mountSwapflow(scenario) {
       correlationId: 'synthetic-swapflow-receipt',
          signature: 'synthetic-not-a-provider-signature' };
   };
-  provider.swapStatus = async () => ({ status, swap: {
-    confidentiality: routing ?? view?.model.value.live?.swap.confidentiality ?? 'public' },
+  function savedSwapState(saved) {
+    const usdc = usdcSwap || (saved?.to === 'usdc' ? saved : null);
+    return { ...(usdc ? { ...usdc, from: 'sol', plain: true, fundingEnabled: true } : {}),
+      confidentiality: routing ?? saved?.confidentiality ?? 'public' };
+  }
+  provider.swapStatus = async () => ({
+    status, swap: savedSwapState(view?.model.value.live?.swap),
     originTxs: proposed ? ['ab'.repeat(32)] : [],
     destinationTxs: status === 'SUCCESS' ? ['cd'.repeat(32)] : [],
     ...(status === 'REFUNDED' ? { refundedAmount: '99500000',
-       refundReason: 'DEADLINE_EXCEEDED' } : {}) });
+      refundReason: 'DEADLINE_EXCEEDED' } : {}),
+  });
   const context = { id: gid, name: 'Example wallet · synthetic',
     threshold: '2 of 3 device approvals', network: scenario === 'testnet' ? 'testnet' : 'mainnet',
     preferredFrom: 'sol',
     networks: scenario === 'testnet' ? 'Zcash Testnet · Solana Devnet' : 'Zcash Mainnet',
-    live: scenario !== 'quotes', payout: scenario === 'testnet' ? {
+    live: scenario !== 'quotes', usdcLive: scenario === 'usdc-live', payout: scenario ===
+      'testnet' ? {
        reason: 'A mainnet wallet is required.' } : { address: ua },
     journal: scenario === 'save-error' ? { load: async () => [], save: async () => {
        throw Error('Synthetic quota failure'); } } : swapJournal,

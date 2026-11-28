@@ -60,13 +60,22 @@ assert.match(networks, /Both modes need the wallet's approval rule for payments/
   "both modes retain the payment rule");
 assert.match(networks, /Every wallet device can see the recipients and amounts/,
   "shared viewing access");
-const backup = HELP.find(([question]) => /backup file/.test(question))[1];
-assert.match(backup, /download folder\. Zigs does not know where/,
-  "the file location is not known");
-assert.match(backup, /two files, each protected by its chosen passphrase/,
-  "each chain file has its own encryption");
-assert.match(backup, /not a guarantee that the files remain accessible/,
-  "saved is not guaranteed recovery");
+const backup = HELP.find(([question]) => question === "Where is my recovery file?")[1];
+assert.match(backup, /browser’s Downloads list/, "the browser shows the file location");
+assert.match(backup, /include Zcash and Solana if both were ready/,
+  "a combined file depends on device readiness");
+assert.match(backup, /Older separate files still work\..*restore Zcash first, then Solana/,
+  "older chain files keep their restore order");
+assert.match(backup, /Keep each encrypted file and its passphrase apart/,
+  "passphrase storage is separate");
+assert.match(backup,
+  /Security shows recorded saves and checks\. Verify you can still open each file/,
+  "saved evidence and usable recovery stay distinct");
+const swap = HELP.find(([question]) => /recover a swap/.test(question))[1];
+assert.match(swap, /same wallet and browser.*Resume tracking under Saved swaps/);
+assert.match(swap, /Older saved records can offer Check current status/);
+assert.match(swap, /Hide tracking closes the view while the swap can still run/);
+assert.match(swap, /Confirm a reported payout in the destination wallet/);
 console.log("ok  the answers");
 
 assert.equal(diagnosticsText([["Browser online", true], ["Devices joined", 3]]),

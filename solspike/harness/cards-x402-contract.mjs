@@ -50,13 +50,17 @@ try {
   ]);
   const now = 1_800_000_000_000;
   const owner = "example-cardholder";
-  engine.initSync({ module: readFileSync(new URL("../../web/pkg/zigs_engine_bg.wasm", import.meta.url)) });
+  engine.initSync({ module: readFileSync(new URL("../../web/pkg/zigs_engine_bg.wasm",
+    import.meta.url)) });
   const key = await aesKey(new Uint8Array(32).fill(7)), records = new Map();
   let passkeyApprovals = 0;
-  const accounts = createLocalCardAccounts({ now: () => now, audience: "https://wallet.example.invalid",
+  const accounts = createLocalCardAccounts({ now: () => now,
+    audience: "https://wallet.example.invalid",
     store: { get: (id) => records.get(id), add: (id, record) => records.set(id, record),
-      replace: (id, expected, next) => { assert.equal(records.get(id), expected); records.set(id, next); } },
-    passkey: { create: async () => ({ rec: { cred: "example-credential", salt: "example-salt" }, key }),
+      replace: (id, expected, next) => { assert.equal(records.get(id), expected); records.set(id,
+        next); } },
+    passkey: { create: async () => ({ rec: { cred: "example-credential", salt: "example-salt" },
+      key }),
       unlock: async () => { passkeyApprovals += 1; return key; } },
     backupCrypto: { seal: engine.backupSeal, open: engine.backupOpen },
     paymentPolicy: { payees: [payee.address], feePayers: [sponsor.address],
@@ -68,7 +72,8 @@ try {
   const backup = await accounts.makeBackup(owner, passphrase, passphrase);
   await accounts.verifyBackup(owner, backup, passphrase);
   const terms = await getLasoUnsignedCardQuote(525, {
-    pricing: { product: LASO_CARD_PRODUCT, minCents: 500, maxCents: 100000, providerFeeUsdcAtomic: "0" },
+    pricing: { product: LASO_CARD_PRODUCT, minCents: 500, maxCents: 100000,
+      providerFeeUsdcAtomic: "0" },
     payToAllowlist: [payee.address], feePayerAllowlist: [sponsor.address], now: () => now,
     fetchFn: async (url, request) => {
       assert.equal(url, "https://laso.finance/get-card?amount=5.25");
@@ -85,23 +90,30 @@ try {
     },
   });
 
-  const order = { id: "example-order", ownerId: owner, payer: address, state: "paymentReview", faceCents: terms.faceCents,
-    paymentUsdcAtomic: terms.paymentUsdcAtomic, challenge: { payee: terms.payTo, feePayer: terms.feePayer,
+  const order = { id: "example-order", ownerId: owner, payer: address, state: "paymentReview",
+    faceCents: terms.faceCents,
+    paymentUsdcAtomic: terms.paymentUsdcAtomic, challenge: { payee: terms.payTo,
+      feePayer: terms.feePayer,
       amountUsdcAtomic: terms.paymentUsdcAtomic, validUntil: terms.validUntil } };
   const payer = await accounts.paymentSigner(owner, address, { order, terms });
   const beforePayment = passkeyApprovals;
   const sdk = new ExactSvmScheme(payer, { rpcUrl: RPC, transactionVersions: [0] });
   const result = await sdk.createPaymentPayload(terms.x402Version, {
-    scheme: terms.scheme, network: terms.network, asset: terms.asset, amount: terms.paymentUsdcAtomic,
-    payTo: terms.payTo, maxTimeoutSeconds: terms.maxTimeoutSeconds, extra: { feePayer: terms.feePayer },
+    scheme: terms.scheme, network: terms.network, asset: terms.asset,
+      amount: terms.paymentUsdcAtomic,
+    payTo: terms.payTo, maxTimeoutSeconds: terms.maxTimeoutSeconds,
+      extra: { feePayer: terms.feePayer },
   });
   assert.equal(result.x402Version, 2);
-  assert.equal(passkeyApprovals, beforePayment + 1, "the card payment needs one payer passkey approval");
-  const transaction = kit.getTransactionDecoder().decode(Buffer.from(result.payload.transaction, "base64"));
+  assert.equal(passkeyApprovals, beforePayment + 1,
+    "the card payment needs one payer passkey approval");
+  const transaction = kit.getTransactionDecoder().decode(Buffer.from(result.payload.transaction,
+    "base64"));
   const message = kit.getCompiledTransactionMessageDecoder().decode(transaction.messageBytes);
   assert.equal(message.staticAccounts[0], sponsor.address);
   assert.equal(transaction.signatures[sponsor.address], null);
-  const payerPublicKey = await crypto.subtle.importKey("raw", kit.getAddressEncoder().encode(address), "Ed25519", false, ["verify"]);
+  const payerPublicKey = await crypto.subtle.importKey("raw",
+    kit.getAddressEncoder().encode(address), "Ed25519", false, ["verify"]);
   assert.equal(await crypto.subtle.verify("Ed25519", payerPublicKey,
     transaction.signatures[payer.address], transaction.messageBytes), true);
   assert.ok(!message.addressTableLookups?.length);
@@ -123,7 +135,8 @@ try {
     [source, LASO_SOLANA_USDC, destination, payer.address]);
   assert.deepEqual(rpcCalls, ["getAccountInfo", "getLatestBlockhash"]);
   await assert.rejects(payer.signTransactions([transaction]), /differs/);
-  await assert.rejects(accounts.paymentSigner(owner, address, { order, terms: { ...terms, paymentUsdcAtomic: "5250001" } }), /differs/);
+  await assert.rejects(accounts.paymentSigner(owner, address, { order, terms: { ...terms,
+    paymentUsdcAtomic: "5250001" } }), /differs/);
   const changed = Uint8Array.from(transaction.messageBytes);
   const compiled = structuredClone(message);
   const [changedTransfer] = compiled.instructions.filter((instruction) =>
@@ -131,10 +144,12 @@ try {
   changedTransfer.data[1] ^= 1;
   assert.notDeepEqual(changed, kit.getCompiledTransactionMessageEncoder().encode(compiled));
   const rejected = await accounts.paymentSigner(owner, address, { order, terms });
-  await assert.rejects(rejected.signTransactions([{ messageBytes: kit.getCompiledTransactionMessageEncoder().encode(compiled),
+  await assert.rejects(rejected.signTransactions([{ messageBytes: kit
+    .getCompiledTransactionMessageEncoder().encode(compiled),
     signatures: { [address]: null, [sponsor.address]: null } }]), /differs/);
   assert.equal(passkeyApprovals, beforePayment + 1, "changed bytes never unlock the payer key");
-  console.log("x402 SDK: verified the isolated card account, one payer approval and exact synthetic USDC transaction.");
+  console.log("x402 SDK: verified the isolated card account, one payer approval and exact " +
+    "synthetic USDC transaction.");
 } finally {
   globalThis.fetch = realFetch;
 }

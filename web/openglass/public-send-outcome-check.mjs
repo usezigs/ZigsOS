@@ -114,7 +114,7 @@ const uncertain = form.locator('[data-sol="send-outcome-unknown"]');
 const syntheticRecipient = "1".repeat(32);
 
 async function scenario(name) {
-  await page.evaluate(name => { sendOutcome.scenario = name; }, name);
+  await page.evaluate(name => { globalThis.sendOutcome.scenario = name; }, name);
 }
 
 async function capture(name, width, target = form) {
@@ -124,7 +124,7 @@ async function capture(name, width, target = form) {
   await page.screenshot({ path: resolve(output, `${name}-full-${width}.png`), fullPage: true, animations: "disabled" });
 }
 
-const snapshot = () => page.evaluate(() => sendOutcome.snapshot());
+const snapshot = () => page.evaluate(() => globalThis.sendOutcome.snapshot());
 try {
   for (const [width, height] of [[1440, 900], [390, 844], [320, 667]]) {
     await page.setViewportSize({ width, height });
@@ -167,16 +167,16 @@ try {
     assert.ok(await page.locator("#banner").isHidden());
     await capture("uncertain", width, uncertain);
 
-    await page.evaluate(() => sendOutcome.setFilter());
+    await page.evaluate(() => globalThis.sendOutcome.setFilter());
     await uncertain.getByRole("button", { name: "Open Approvals", exact: true }).press("Enter");
     await page.locator("#panel-approvals").waitFor();
     assert.equal((await snapshot()).chain, "zec", "Approvals leaves the Activity filter alone");
-    await page.evaluate(() => sendOutcome.openSend());
+    await page.evaluate(() => globalThis.sendOutcome.openSend());
     await uncertain.getByRole("button", { name: "Open Activity", exact: true }).press("Enter");
     await page.locator("#panel-activity").waitFor();
     assert.equal((await snapshot()).chain, "sol");
     assert.equal((await snapshot()).localWrites, 2, "checking status performs no new write");
-    await page.evaluate(() => sendOutcome.openSend());
+    await page.evaluate(() => globalThis.sendOutcome.openSend());
     await uncertain.getByRole("button", { name: "Return to draft", exact: true }).press("Enter");
     await recipient.waitFor();
     assert.equal(await recipient.evaluate(node => node === document.activeElement), true);
@@ -187,7 +187,7 @@ try {
 
     await scenario("success");
     await propose.press("Enter");
-    await page.waitForFunction(() => sendOutcome.snapshot().announce.at(-1) === "Send proposed.");
+    await page.waitForFunction(() => globalThis.sendOutcome.snapshot().announce.at(-1) === "Send proposed.");
     assert.equal((await snapshot()).localWrites, 3);
     assert.equal(await recipient.inputValue(), "");
     assert.equal(await amount.inputValue(), "");
@@ -197,9 +197,9 @@ try {
     await recipient.fill(syntheticRecipient);
     await amount.fill("0.1");
     await propose.press("Enter");
-    await page.waitForFunction(() => !!sendOutcome.release);
+    await page.waitForFunction(() => !!globalThis.sendOutcome.release);
     const announcementsBefore = (await snapshot()).announce.length;
-    await page.evaluate(() => sendOutcome.switchWallet());
+    await page.evaluate(() => globalThis.sendOutcome.switchWallet());
     await settleOverview(page);
     assert.equal((await snapshot()).announce.length, announcementsBefore, "a later callback stays silent after switching");
     assert.equal((await snapshot()).localWrites, 4);

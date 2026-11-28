@@ -12,14 +12,16 @@ import { changedSigners } from "./app-filter.js";
 import { canWrite, db, openSession } from "./app-groups.js";
 import {
   act, avatar, coarse, copyBtn, dialogForm, el, guard, logBox, memoTexts, nameField, newBadge, noteFor,
-  payTitle, proposer, secretQr, sender, setNote,
+  payTitle, proposer, secretQr, sender, setNote, stateSkeleton,
 } from "./app-dom.js";
 import {
   chat, chatMembers, chatPins, chatWhy, contactName, contactOf, createChat, dmTrust, leaveChat,
   messageHistoryState, NO_SIGNING, rooms, roomWarn, sendDm, sendMessage, sendSeats, signing, trust,
   unreadIn,
 } from "./app-messages.js";
-import { chatRequest, requestCard, requestForm, requestOf, roomRequest } from "./app-payreq.js";
+import {
+  chatRequest, closeRequestForm, openRequestForm, requestCard, requestForm, requestOf, roomRequest,
+} from "./app-payreq.js";
 import { chatsWorkspace } from "./app-shell.js";
 import { clearMessageDraft, focusAfter, render } from "./app-loop.js";
 import { ON_CHAIN } from "./app-wallet.js";
@@ -98,7 +100,8 @@ function chatLog(thread) {
 // Keep history status inside the log so it can refresh while the mobile keyboard stays open.
 function addHistoryStatus(items, id, retained) {
   const status = messageHistoryState(id);
-  if (status === "loading") items.push(el("p", { class: "small muted" }, "Loading messages…"));
+  if (status === "loading") items.push(retained ? el("p", { class: "small muted" }, "Loading messages…")
+    : stateSkeleton("messages", "Loading messages…"));
   if (status === "checking") items.push(el("p", { class: "small muted" }, "Checking for newer messages…"));
   if (status === "unavailable") items.push(el("div", { class: "callout" },
     el("p", {}, "Message history unavailable."),
@@ -262,7 +265,7 @@ function requestToggle(o) {
   const open = asking(o);
   const button = el("button", {
     class: "btn", type: "button", disabled: !!o.why, "aria-expanded": String(open),
-    onclick: () => { ui.request = open ? null : o.kind; render(); },
+    onclick: () => { if (open) closeRequestForm(); else openRequestForm(o.kind); render(); },
   }, "Request a payment");
   return el("details", { class: "messages-actions", "data-disclosure-key": "actions:" + o.kind },
     el("summary", { "aria-label": "Conversation actions", title: "Conversation actions" }, icon("plus")), button);

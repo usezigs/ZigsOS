@@ -103,7 +103,7 @@ try {
     const syncNotice = dialog.locator("[data-receipt-sync]");
     const heading = dialog.locator(".pay-status");
     const blockEvidence = await heading.innerText();
-    const first = await page.evaluate(() => receiptSyncFixture.facts());
+    const first = await page.evaluate(() => globalThis.receiptSyncFixture.facts());
     assert.ok(first.included && first.lastRead > 0, "The initial successful sync holds the checked transaction");
     assert.equal(await syncNotice.count(), 0, "The current receipt needs no refresh warning");
     if (!baseline) {
@@ -121,26 +121,33 @@ try {
       await dialog.locator(".drawer-body").evaluate(body => { body.scrollTop = 0; });
     }
 
-    await page.evaluate(() => receiptSyncFixture.start());
-    assert.deepEqual(await page.evaluate(() => receiptSyncFixture.facts()), { ...first, syncing: true });
+    await page.evaluate(() => globalThis.receiptSyncFixture.start());
+    assert.deepEqual(await page.evaluate(() => globalThis.receiptSyncFixture.facts()), { ...first, syncing: true });
     if (baseline) assert.equal(await syncNotice.count(), 0, "The original receipt does not mention the pending refresh");
     else assert.match(await syncNotice.innerText(), /Refreshing Zcash block data.*last available sync/i);
     assert.equal(await heading.innerText(), blockEvidence, "The earlier included outcome remains available during refresh");
     await capture("refreshing", width);
 
-    await page.evaluate(() => receiptSyncFixture.finish(true));
-    assert.deepEqual(await page.evaluate(() => receiptSyncFixture.facts()), { ...first, failed: true });
+    await page.evaluate(() => globalThis.receiptSyncFixture.finish(true));
+    assert.deepEqual(await page.evaluate(() => globalThis.receiptSyncFixture.facts()), { ...first, failed: true });
     if (baseline) assert.equal(await syncNotice.count(), 0, "The original receipt does not mention a failed refresh");
     else assert.match(await syncNotice.innerText(), /latest Zcash sync failed.*last available sync/i);
     assert.equal(await heading.innerText(), blockEvidence, "The failed refresh does not erase the prior block outcome");
     assert.match(await blockStatus.innerText(), /A synced block holds the payment/);
     assert.equal(await dialog.getByText(transactionId, { exact: true }).count(), 1, "The transaction identifier stays on the receipt");
-    assert.ok(await page.locator(".activity-ledger .row-note").filter({ hasText: "The sync failed" }).evaluate(note =>
+    assert.ok(await page.locator(".activity-ledger .row-note").filter({ hasText: "Couldn’t update activity" }).evaluate(note =>
       !!(note.compareDocumentPosition(note.closest(".activity-ledger").querySelector(".activity-day")) & Node.DOCUMENT_POSITION_FOLLOWING)));
+    if (!baseline) {
+      const failedNote = page.locator(".activity-ledger .activity-failed");
+      assert.equal(await failedNote.getByRole("button", { name: "Try again", exact: true }).isEnabled(), true,
+        "A failed activity read offers its own retry");
+      assert.doesNotMatch(await page.locator(".activity-ledger").innerText(), /Refreshing Zcash activity/,
+        "A failed read never shows beside a loading one");
+    }
     await capture("failed", width);
 
-    await page.evaluate(async () => { receiptSyncFixture.start(); await receiptSyncFixture.finish(false); });
-    const fresh = await page.evaluate(() => receiptSyncFixture.facts());
+    await page.evaluate(async () => { globalThis.receiptSyncFixture.start(); await globalThis.receiptSyncFixture.finish(false); });
+    const fresh = await page.evaluate(() => globalThis.receiptSyncFixture.facts());
     assert.ok(fresh.lastRead > first.lastRead && !fresh.failed && !fresh.syncing && fresh.included);
     assert.equal(await syncNotice.count(), 0, "A new successful refresh removes the limitation");
     assert.equal(await heading.innerText(), blockEvidence, "A successful refresh preserves the existing block evidence");
@@ -148,29 +155,29 @@ try {
 
     if (!baseline) {
       await page.evaluate(async () => {
-        receiptSyncFixture.resetObservation();
-        receiptSyncFixture.start();
-        await receiptSyncFixture.finish(true);
+        globalThis.receiptSyncFixture.resetObservation();
+        globalThis.receiptSyncFixture.start();
+        await globalThis.receiptSyncFixture.finish(true);
       });
       assert.match(await syncNotice.innerText(), /latest Zcash sync failed.*Block status is unavailable until a sync finishes/i);
       assert.match(await blockStatus.innerText(), /has not synced the blocks since you opened this wallet/);
       assert.equal(await dialog.getByRole("heading", { name: "Transaction in a block", exact: true }).count(), 0);
       await capture("submitted-status-unavailable", width);
       await page.evaluate(async () => {
-        receiptSyncFixture.start();
-        await receiptSyncFixture.finish(false, false);
+        globalThis.receiptSyncFixture.start();
+        await globalThis.receiptSyncFixture.finish(false, false);
       });
       assert.ok(await dialog.getByRole("heading", { name: "Transaction submitted", exact: true }).isVisible());
       assert.ok(await dialog.getByText("Proposed to leave the wallet", { exact: true }).isVisible());
       await capture("submitted-pending", width);
-      await page.evaluate(id => receiptSyncFixture.differentSubmission(id), differentSubmissionId);
+      await page.evaluate(id => globalThis.receiptSyncFixture.differentSubmission(id), differentSubmissionId);
       assert.ok(await dialog.getByText(/This browser could not match them to the submitted transaction/).isVisible());
       assert.ok(await dialog.getByText("Proposed to leave the wallet", { exact: true }).isVisible());
       assert.ok(await dialog.getByText("Matches the proposed transaction", { exact: true }).isVisible());
       assert.ok(await dialog.getByRole("button", { name: "Copy proposed transaction ID", exact: true }).isVisible());
       assert.ok(await dialog.getByRole("button", { name: "Copy submitted transaction ID", exact: true }).isVisible());
       assert.ok((await dialog.getByRole("link", { name: "View submitted transaction", exact: true }).getAttribute("href")).endsWith(differentSubmissionId));
-      await page.evaluate(() => receiptSyncFixture.failSubmission());
+      await page.evaluate(() => globalThis.receiptSyncFixture.failSubmission());
       assert.ok(await dialog.getByRole("heading", { name: "The send did not finish", exact: true }).isVisible());
       assert.ok(await dialog.getByRole("button", { name: "Copy prepared transaction ID", exact: true }).isVisible());
       assert.equal(await dialog.getByRole("link", { name: "View submitted transaction", exact: true }).count(), 0);

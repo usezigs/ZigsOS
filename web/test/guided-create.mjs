@@ -74,9 +74,11 @@ t.adoptPersonal({ damaged: true });
 assert.ok(ks.recipientsError, "the address book is damaged");
 assert.equal(isOff(createNew(reviewTree(move))), true, "Change devices waits for a choice");
 tap(byKey(reviewTree(move), "skip-device-move"), "Skip for now in Change devices");
-assert.equal(isOff(createNew(reviewTree(move))), true, "Change devices waits for confirmed unprotected storage");
+assert.equal(isOff(createNew(reviewTree(move))), true,
+  "Change devices waits for confirmed unprotected storage");
 tap(byKey(reviewTree(move), "skip-confirm-move"), "Continue without protection in Change devices");
-assert.equal(isOff(createNew(reviewTree(move))), false, "Change devices goes on after confirmation");
+assert.equal(isOff(createNew(reviewTree(move))), false,
+  "Change devices goes on after confirmation");
 await resetChoice();
 tap(byKey(reviewTree(), "skip-device-create-first"), "Skip for now in the create dialog");
 assert.equal(ui.createStep, 0, "Skip for now opens the warning without advancing");
@@ -84,7 +86,8 @@ assert.match(text(reviewTree()), /someone with access to this browser profile/i)
 tap(byKey(reviewTree(), "skip-back-create-first"), "Back to protection returns without confirming");
 assert.equal(continueOf(reviewTree()), undefined);
 tap(byKey(reviewTree(), "skip-device-create-first"), "Skip for now reopens the warning");
-tap(byKey(reviewTree(), "skip-confirm-create-first"), "Continue without protection in the create dialog");
+tap(byKey(reviewTree(), "skip-confirm-create-first"),
+  "Continue without protection in the create dialog");
 assert.equal(ui.createStep, 1, "a damaged book and account do not stop confirmed setup");
 assert.equal(storage.get(ks.RECIPIENTS_KEY), BOOK, "the damaged book stays as it is");
 Object.assign(ui, { createStep: 3, createDraft: { n: 3, t: 2 } });
@@ -115,8 +118,8 @@ storage.delete("zf-vault");
 ks.setVault(null);
 // The lock of Settings needs no Web Locks, as on main.
 delete navigator.locks;
-const lock = withDocument(browserSettings).map((g) => button(g, "Enable passkey protection"))
-  .find(Boolean);
+const lock = [withDocument(browserSettings)].flat()
+  .map((g) => button(g, "Enable passkey protection")).find(Boolean);
 assert.ok(lock && !isOff(lock), "Lock with a passkey is on without Web Locks");
 Object.defineProperty(globalThis, "navigator", { configurable: true, value: fakePasskey() });
 await lockWithPasskey();

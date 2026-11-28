@@ -78,8 +78,10 @@ try {
 
     for (const scenario of scenarios) {
       const { name, loaded, count = 0, pending, packaged } = scenario;
-      await page.evaluate(scenario => setApprovalFixture(scenario), scenario);
+      await page.evaluate(scenario => globalThis.setApprovalFixture(scenario), scenario);
       await settleOverview(page);
+      // A loading placeholder may redraw once after its 150 ms delay and 300 ms minimum.
+      await page.waitForTimeout(500);
       assert.equal(await progress.isVisible(), true);
       const current = loaded && !pending;
       const cached = !current && !pending && count > 0;
@@ -127,7 +129,7 @@ try {
       }
       rendered++;
     }
-    await page.evaluate(() => setApprovalFixture({ loaded: true }));
+    await page.evaluate(() => globalThis.setApprovalFixture({ loaded: true }));
     assert.match(await progress.innerText(), /0 of 2/);
     assert.doesNotMatch(await progress.innerText(), /Last checked/);
     assert.deepEqual(errors, []);

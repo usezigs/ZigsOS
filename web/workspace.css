@@ -7,7 +7,6 @@
 @media(min-width:1100px) and (max-height:780px){.ws-main{padding-inline:24px}.ws-head{margin:20px 0 18px}.ws-overview .ws-pad{padding:18px}.ws-asset{padding:12px 0}.ws-assets{margin-top:14px}.ws-list-row{padding-block:11px}.ws-overview-right{gap:14px}.ws-balance{font-size:36px;margin-bottom:14px}}
 @media(max-width:1100px){.ws-main{padding-inline:22px}.ws-composer{grid-template-columns:1fr}.ws-composer aside{max-width:70ch}.ws-overview{grid-template-columns:1fr}.ws-overview-right{grid-template-columns:1fr 1fr}}
 @media(max-width:760px){.ws-shell{display:block}.ws-side{position:relative;width:100%;height:auto;padding:12px 16px;gap:0;border-right:0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:1fr auto;align-items:center}.ws-brand{font-size:23px;padding:0}.ws-mobile-menu{display:inline-flex}.ws-wallet,.ws-side-foot{display:none}.ws-nav{display:none;grid-column:1/-1;max-height:65dvh;margin-top:18px}.ws-side.open .ws-nav{display:block}.ws-nav-group{margin-bottom:14px}.ws-main{padding:0 16px 24px}.ws-notice{align-items:flex-start;padding:12px 0;gap:10px;font-size:10px}.ws-notice strong{display:block}.ws-notice a{padding-top:2px}.ws-head{margin:22px 0 18px;flex-wrap:wrap;gap:14px}.ws-head p{font-size:12px}.workspace-surface h1{font-size:24px}.ws-overview-right{grid-template-columns:1fr}.ws-balance{font-size:36px}.ws-pad,.ws-composer .ws-panel,.ws-detail{padding:18px}.ws-form-grid{grid-template-columns:1fr}.ws-payment{grid-template-columns:1fr auto}.ws-payment .ws-field:nth-child(2){grid-column:1/-1;grid-row:2}.ws-payment .ws-btn{grid-column:2;grid-row:1}.ws-chat{grid-template-columns:1fr}.ws-chat-list{display:flex;gap:8px;overflow:auto;border-right:0;border-bottom:1px solid var(--line)}.ws-chat-list .ws-btn{width:auto;margin:0;white-space:nowrap}.ws-chat-body{padding:16px}.ws-toolbar{padding:14px;flex-wrap:wrap}.ws-toolbar input{min-width:120px}.ws-toolbar select{max-width:140px}.ws-message{max-width:95%}.ws-setting{padding:16px;align-items:flex-start;flex-wrap:wrap;gap:12px}.ws-composer{gap:18px}.ws-assets small{font-size:10px}.ws-asset{gap:10px}.ws-asset-value strong{font-size:14px}.ws-asset img{width:26px;height:26px}.ws-head-actions{width:100%}.ws-notice span{min-width:0}.ws-detail dl div,.ws-review dl div{grid-template-columns:1fr;gap:3px}}
-@media(prefers-reduced-motion:no-preference){.ws-toast{animation:ws-feedback 180ms ease-out}@keyframes ws-feedback{from{transform:translateY(8px);opacity:.5}to{transform:translateY(0);opacity:1}}}
 
 /* Shared working surfaces: readable controls, complete records and steady focus. */
 @font-face{font-family:"Zigs Wordmark";src:url('/fonts/zigs-wordmark.woff2') format('woff2');font-display:swap}
@@ -108,6 +107,96 @@
 
 /* Match work surfaces to the shared control and panel rhythm. */
 .workspace-surface .ws-panel { border-radius:var(--r); }
+
+.workspace-surface .ws-main { max-width:var(--content-width); }
+.workspace-surface .ws-table .fig { text-align:end; font-variant-numeric:tabular-nums; }
+.workspace-surface .ws-table th { position:sticky; top:0; z-index:1; background:var(--panel); }
+.workspace-surface .ws-table-scroll { max-block-size:65vh; overscroll-behavior:contain; }
+.workspace-surface .ws-detail {
+  min-width:0; border-radius:var(--r-sheet); border:1px solid var(--line);
+  padding:var(--panel-pad); background:var(--sheet); color:var(--text); position:relative;
+}
+.workspace-surface .ws-detail > :last-child > h2 {
+  padding-inline-end:48px; margin-top:0; font:var(--font-section); overflow-wrap:anywhere;
+}
+.workspace-surface .ws-detail > .ws-detail-close {
+  position:absolute; inset:var(--space-2) var(--space-2) auto auto;
+  inline-size:44px; block-size:44px; min-height:44px; padding:0;
+}
+.workspace-surface dialog.ws-detail {
+  position:fixed; margin:auto; width:min(720px, calc(100% - 32px));
+  max-height:calc(100dvh - 32px); overflow:auto; overscroll-behavior:contain;
+  box-shadow:var(--elev-3);
+}
+.workspace-surface dialog.ws-detail::backdrop { background:var(--scrim); }
+.ws-toast {
+  inset:var(--space-4) var(--space-4) auto auto; border-radius:var(--r-md);
+  box-shadow:var(--elev-2); translate:0; transform:none;
+}
+@media(prefers-reduced-motion:no-preference) {
+  .ws-toast {
+    --toast-offset:-10px;
+    opacity:1;
+    transition:opacity var(--motion-content) var(--ease),
+      translate var(--motion-content) var(--ease), display var(--motion-exit) allow-discrete;
+  }
+  .ws-toast[hidden] { opacity:0; translate:0 var(--toast-offset); }
+  @starting-style {
+    .ws-toast:not([hidden]) { opacity:0; translate:0 var(--toast-offset); }
+  }
+  @media(max-width:600px) { .ws-toast { --toast-offset:10px; } }
+}
+@media(min-width:1024px) {
+  #workspace-content:has(>.ws-detail):has([data-workspace-records]) {
+    display:grid; grid-template-columns:minmax(0,1fr) minmax(280px,340px);
+    align-items:start; gap:var(--section-gap);
+  }
+  #workspace-content>.ws-detail { margin-block:0; }
+}
+@media(max-width:1023px) {
+  .workspace-surface dialog.ws-detail:not([data-utility]) {
+    width:100%; height:100vh; height:100dvh; max-width:none; max-height:none; border-radius:0;
+    padding-block:calc(var(--panel-pad) + env(safe-area-inset-top,0px))
+      calc(var(--panel-pad) + env(safe-area-inset-bottom,0px));
+  }
+  .workspace-surface dialog.ws-detail>.ws-detail-close {
+    inset-block-start:calc(var(--space-2) + env(safe-area-inset-top,0px));
+  }
+  .workspace-surface .ws-table-scroll { max-block-size:none; }
+}
+@media(min-width:601px) and (max-width:1023px) {
+  .workspace-surface .ws-shell { display:grid; grid-template-columns:72px minmax(0,1fr); }
+  .workspace-surface .ws-side { display:flex; position:sticky; height:100dvh; top:0; padding:8px; }
+  .workspace-surface .ws-nav { display:block; }
+  .workspace-surface .ws-nav a {
+    justify-content:center; min-height:44px; padding:0; overflow:hidden;
+  }
+  .ws-side :is(.ws-mobile-menu,.ws-wallet,.ws-side-foot,.ws-nav-label,.ws-nav-access),
+  .ws-brand>span:last-child { display:none; }
+  .ws-nav-group summary {
+    font:var(--font-micro); justify-content:center; padding:2px; overflow-wrap:anywhere;
+  }
+}
+@media(max-width:600px) {
+  .workspace-surface .ws-main { padding-inline:var(--phase6-gutter,20px); }
+  .workspace-surface .ws-table .fig { text-align:start; }
+  .workspace-surface .ws-table .fig .ws-cell-value { text-align:end; }
+  .workspace-surface dialog.ws-detail[data-utility] {
+    margin:auto 0 0; width:100%; max-width:none; border-end-start-radius:0;
+    border-end-end-radius:0; padding-bottom:calc(var(--panel-pad) + env(safe-area-inset-bottom));
+  }
+  .ws-toast { inset:auto 50% calc(var(--space-4) + env(safe-area-inset-bottom,0px)) auto;
+    transform:translateX(50%); }
+}
+@media(max-width:359px) { .workspace-surface { --phase6-gutter:16px; } }
+@media(pointer:coarse) {
+  .workspace-surface :is(input,select,textarea).ws-input { font-size:max(16px,1rem); }
+  .workspace-surface :is(button,a,input,select,textarea,summary) { touch-action:manipulation; }
+  .workspace-surface .ws-btn { min-height:var(--tap-min); }
+  @media(max-width:1023px) {
+    .workspace-surface .ws-nav :is(a,summary) { min-height:var(--tap-min); }
+  }
+}
 .workspace-surface .ws-btn { border-radius:var(--r-control); }
 .workspace-surface .ws-main:has(.biz-workspace,.ent-workspace) :is(.ws-btn,.ws-plan-control .ws-input) {
   min-height:var(--control-height);
@@ -126,4 +215,45 @@
 }
 @media (prefers-reduced-motion:no-preference) {
   .ws-nav a { transition:var(--transition-surface); }
+}
+/* The total owns the hero: its actions start a clear step below it. */
+.workspace-surface .ws-balance+.ws-actions { margin-block-start:var(--space-5,20px); }
+/* Money and status never break: the description beside them gives way instead. */
+.workspace-surface .ws-badge { flex:none; white-space:nowrap; overflow-wrap:normal; }
+.workspace-surface .ws-list-row>div { min-width:0; }
+.workspace-surface .ws-list-row>strong { flex:none; white-space:nowrap;
+  font-variant-numeric:tabular-nums; }
+.workspace-surface .ws-asset-info { min-width:0; }
+.workspace-surface .ws-asset-info strong { white-space:nowrap; }
+.workspace-surface .ws-asset-value { flex:none; white-space:nowrap; }
+@media(max-width:420px) {
+  .workspace-surface .ws-asset { align-items:start; gap:10px; }
+  .workspace-surface .ws-asset img { width:28px; height:28px; margin-block-start:2px; }
+  .workspace-surface .ws-asset-value strong { font-size:.8125rem; line-height:1.5385; }
+  .workspace-surface .ws-list-row { gap:12px; }
+}
+/* The example plan is a quiet system control, not a browser default. */
+.workspace-surface .ws-plan-control { display:grid; gap:4px; color:var(--muted);
+  font:var(--font-meta); }
+.workspace-surface .ws-plan-control>select { grid-area:2/1; appearance:none; cursor:pointer;
+  background:var(--panel); color:var(--text); border:1px solid var(--control-line);
+  border-radius:var(--r-control); padding:8px 38px 8px 14px; font-weight:550; max-width:100%;
+  text-overflow:ellipsis; }
+.workspace-surface .ws-plan-control::after { content:""; grid-area:2/1; place-self:center end;
+  width:7px; height:7px; margin:0 16px 3px 0; border-right:1.5px solid var(--text);
+  border-bottom:1.5px solid var(--text); transform:rotate(45deg); pointer-events:none; }
+.workspace-surface .ws-plan-control>select:hover { border-color:var(--muted); }
+.workspace-surface .ws-plan-control>select:focus-visible { outline:2px solid var(--accent);
+  outline-offset:2px; }
+@media(min-width:761px) {
+  .workspace-surface .ws-plan-control>select { font-size:.8125rem; line-height:1.5385; }
+}
+@media(forced-colors:active) {
+  .workspace-surface .ws-plan-control::after { border-color:CanvasText; }
+}
+/* In the icon rail a section title is a small caption under its disclosure mark. */
+@media(min-width:601px) and (max-width:1023px) {
+  .workspace-surface .ws-nav-group summary { flex-direction:column; gap:3px; padding:6px 0;
+    margin-inline:-6px; font-size:.6875rem; line-height:1rem; letter-spacing:0; white-space:nowrap;
+    overflow-wrap:normal; }
 }

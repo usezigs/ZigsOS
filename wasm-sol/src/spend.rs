@@ -42,6 +42,8 @@ pub struct Summary {
     pub change: Vec<Amount>,
     /// The SOL that the withdrawal leg moves to the public recipient.
     pub withdrawn: u64,
+    /// The canonical USDC sent to the card wallet's public token account.
+    pub withdrawn_token: Option<Amount>,
     /// The insertion fee in lamports that the tree takes from the public SOL of the payer.
     pub tree_fee: u64,
     /// The public recipient of a Withdrawal, as the account list of the message names it.
@@ -231,6 +233,7 @@ impl<'a> Spend<'a> {
                 one.mint == *mint && one.amount == *amount
             }
             (Intent::Withdrawal { .. }, []) => true,
+            (intent, []) if intent.usdc_withdrawal().is_some() => true,
             _ => false,
         };
         if !good {

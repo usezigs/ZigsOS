@@ -1,12 +1,13 @@
 // Receive and send dialogs.
 import { icon } from "./app-icons.js";
+import { UserFacingError } from "./error-feedback.js";
 import { localDevicesWarning } from "./app-local-devices.js";
 import {
   MEMO_BYTES, memoBytes, memoError, parsePayeeList, toZat, zatText,
 } from "./payees.js";
 import { payeeRows, requestProblem } from "./requests.js";
 import { banner, hideBanner, showBanner, state, ui } from "./app-state.js";
-import { fmtZec } from "./app-kit.js";
+import { fmtZec, short } from "./app-kit.js";
 import { Z } from "./app-engine.js";
 import { gkeys, lockedVault } from "./app-keystore.js";
 import { authorizeBusinessNativePayment } from "./app-business-signing.js";
@@ -14,13 +15,14 @@ import { effectiveWalletPlan } from "./app-plan-state.js";
 import { routeVisibilityPanel } from "./app-shared-wallet-tools.js";
 import { requestProposalId } from "./payment-request-model.js";
 import { DRAFT_MS, PROPOSAL_UNCERTAIN, draftLive, draftOf, emptyForm, reviewFresh } from "./payment-model.js";
-import { addrHidden, curChain, curNet, netName, validNet } from "./app-chain.js";
+import { addrHidden, curChain, curNet, netName, runSync, validNet } from "./app-chain.js";
 import {
   act, addrGroups, copyBtn, dialogForm, el, groupName, memoRow, money, normalized, noteFor, onNetwork,
   payeeOnNetwork, qrBox, receiveAddress, setNote, transparentOnNetwork,
 } from "./app-dom.js";
 import {
-  feeEstimate, inspectOf, newSpend, prepareSpend, PRIORITY_FACTOR, proposeMoveNow, proposePrepared,
+  feeEstimate, FIRST_ZCASH_SYNC_FAILED, inspectOf, isLastKnownZcashBalance, newSpend, prepareSpend,
+  PRIORITY_FACTOR, proposeMoveNow, proposePrepared,
   recipientCheck, sendBlocker,
 } from "./app-payments.js";
 import { requestOf } from "./app-payreq.js";
@@ -32,17 +34,21 @@ import {
   SOL_STAYS,
 } from "./app-wallet.js";
 import {
-  canOpenPrivateAddSol, plainOn, privatePlanned, solMode, solOn, solPlanned,
+  canOpenPrivateAddSol, openPublicSolana, plainOn, plainSetup, plainShown, privateAddSolFundingInfo, privatePlanned, solMode, solOn, solPlanned,
   solReceiveInfo, solSendComposer, solSetup,
 } from "./app-sol.js";
 import { recipientSelect } from "./app-recipients.js";
 import { securityExplanation } from "./app-tutorial.js";
-import { DEVICE_CHANGE_PRIVACY, privacyNotice, ZEC_EXPOSURE } from "./privacy-language.js";
+import { DEVICE_CHANGE_PRIVACY, privacyBadge, privacyNotice, ZEC_EXPOSURE } from "./privacy-language.js";
 import { walletAvatarFor } from "./app-wallet-identity.js";
 import { paymentJourney } from "./payment-experience.js";
 import { paymentImpactView } from "./payment-impact.js";
 import { onboardingCue } from "./onboarding-visuals.js";
 import { swapDeadline } from "./app-swap-zec.js";
+import { contextLessonDismissed, contextualLesson, dismissContextLesson } from "./app-context-education.js";
+import { createPracticePayment } from "./practice-payment.js";
+import { closeSession } from "./app-groups.js";
+import { proToolAllowed } from "./app-plans-view.js";
 
 const MAX_PAYEES = 8;
 const TOO_MANY = "A payment can have at most " + MAX_PAYEES + " recipients.";
@@ -50,6 +56,40 @@ let receiveGeneration = 0;
 const receiveLayers = new WeakMap();
 let receiveQrTarget = null;
 let firstReceiveWallet = null;
+let acknowledgedPayment = null;
+
+// An acknowledged write can reach this browser before its wallet session snapshot does.
+// Hold the brief presentation in memory and only for the wallet and exact opened session.
+export function pendingZecApprovalHandoff() {
+  const payment = acknowledgedPayment;
+  if (!payment) return null;
+  if (lockedVault || !state.wallet || state.gid !== payment.gid || state.sid !== payment.id
+    || netName(state.g) !== payment.network || state.sessions.some(session => session.id === payment.id)) {
+    acknowledgedPayment = null;
+    return null;
+  }
+  const openApprovals = () => {
+    if (acknowledgedPayment !== payment || state.gid !== payment.gid || state.sid !== payment.id) return;
+    closeSession();
+    ui.tab = "approvals";
+    focusAfter("panel-approvals", true);
+    render();
+  };
+  return el("section", { class: "drawer approval-review zec-handoff", role: "dialog",
+    "aria-modal": "true", "aria-label": "Payment details" },
+    el("div", { class: "drawer-head" }, el("div", { class: "review-heading" },
+      el("h2", { tabindex: "-1", "data-first-focus": "", "data-key": "zec-payment-heading" }, "Approval request created")),
+      el("button", { class: "icon-btn", type: "button", "aria-label": "Close", onclick: () => { closeSession(); render(); } }, icon("close"))),
+    el("div", { class: "drawer-body" },
+      el("div", { class: "review-context" }, el("strong", {}, groupName(payment.gid)), "Zcash " + curNet().label),
+      el("dl", { class: "kv" }, el("dt", {}, "Proposed amount"), el("dd", {}, money(payment.amount)),
+        payment.recipient ? [el("dt", {}, "Recipient"), el("dd", { class: "mono" }, payment.recipient)] : null,
+        el("dt", {}, "Approvals needed"), el("dd", {}, `${payment.required} of ${payment.devices} devices`)),
+      el("p", {}, "On another device, open this wallet and choose Approvals to review this payment."),
+      el("p", { class: "small muted", role: "status" }, "Waiting for the payment record to load on this device.")),
+    el("div", { class: "drawer-foot" },
+      el("button", { class: "btn ghost", type: "button", onclick: openApprovals }, "Open Approvals")));
+}
 let firstReceiveAsset = null;
 let firstSolSource = null;
 const receiveScope = () => receiveGeneration + ":" + state.gid;
@@ -115,22 +155,26 @@ function revealReceiveQr(layer, asset) {
   else if (end > bottom) layer.scrollTop += end - bottom;
 }
 
+const publicReceiveOn = () => !globalThis.zigsPrivateSession && !globalThis.zigsTorWallet && plainOn();
+
 function shieldedReceiveDestination(asset, first = false) {
   const moved = !!state.g?.movedTo;
-  const available = !moved && (!first || firstReceiveScopeValid());
+  // Confidential receipt must stay scoped to the verified wallet and network.
+  const verified = first || !publicReceiveOn();
+  const available = !moved && (!verified || firstReceiveScopeValid());
   if (asset === "zec") {
     const network = netName(state.g), destination = curNet();
     const address = state.wallet?.address;
-    const matches = !first || (!state.wallet?.network || state.wallet.network === network)
+    const matches = !verified || (!state.wallet?.network || state.wallet.network === network)
       && typeof address === "string" && address.startsWith(destination.prefix);
     return { network: "Zcash " + destination.label,
       address: available && matches && !addrHidden() ? address : null };
   }
-  const info = first && plainOn() ? null : solReceiveInfo();
+  const info = (first ? plainOn() : publicReceiveOn()) ? null : solReceiveInfo();
   const mainnet = netName(state.g) === "mainnet";
   const expectedCluster = mainnet ? "mainnet" : "devnet";
   const expectedNetwork = mainnet ? "Solana Mainnet" : "Solana Devnet";
-  const matches = !first || info?.network === expectedNetwork && (!info.cluster || info.cluster === expectedCluster);
+  const matches = !verified || info?.network === expectedNetwork && (!info.cluster || info.cluster === expectedCluster);
   return { network: (first ? expectedNetwork : info?.network) || "Solana",
     address: available && matches ? info?.address : null };
 }
@@ -140,6 +184,7 @@ export const firstReceiveDestination = asset => shieldedReceiveDestination(asset
 
 export function receiveDialog() {
   const hidden = addrHidden(), moved = !!state.g.movedTo;
+  const publicSol = publicReceiveOn();
   const first = !!firstReceiveWallet && firstReceiveWallet === state.gid;
   const close = el("button", {
     class: "icon-btn", type: "button", "aria-label": "Close",
@@ -157,11 +202,10 @@ export function receiveDialog() {
     receiveAsset("zec", "Zcash shielded address", shieldedReceiveDestination("zec"),
       moved ? "Use the replacement wallet’s Zcash address."
         : "Your Zcash address is available after this device verifies the wallet."),
-    receiveAsset("sol", "Confidential SOL address", shieldedReceiveDestination("sol"),
-      moved ? "Confidential SOL does not move with Zcash."
-        : "No verified confidential SOL address is available for this wallet."),
-    el("p", { class: "small muted receive-compatible" },
-      "Use the matching network. The confidential SOL address requires a compatible wallet."),
+    publicSol ? publicReceiveAsset(moved)
+      : receiveAsset("sol", "Confidential SOL address", shieldedReceiveDestination("sol"),
+        moved ? "Solana does not move with Zcash. Check this wallet’s Solana status."
+          : openSolanaSetup),
   ]);
   receiveLayers.set(layer, receiveScope());
   return layer;
@@ -198,7 +242,8 @@ function firstReceiveAssets(moved) {
       primary: true, titleKey: selected ? "first-zec-title" : null,
       before: selected ? back("zec") : null,
       cue: ["shielded-zec-receive", "wallet", "security"],
-      guidance: "Send on this Zcash network. A shielded-to-shielded payment generally hides the recipient and amount on chain. "
+      guidance: "Send on this Zcash network from an Orchard-compatible wallet. "
+        + "A shielded-to-shielded payment generally hides the recipient and amount on chain. "
         + "A transfer from a transparent Zcash address exposes the sending address and the amount entering the shielded pool on chain.",
     });
   const sol = (selected = false) => solana.address ? firstSolReceive(solana, selected ? back("sol") : null)
@@ -278,7 +323,7 @@ function firstSolReceive(destination, assetBack) {
         ["regular-sol-receive", "wallet", "lock"]),
       back("regular"),
       el("p", { class: "small muted first-receive-guidance" },
-        "Add SOL moves SOL from this device’s fee address into your shielded balance. If your SOL is in another wallet, find your fee address under Solana settings → Transaction fee accounts and fund the device shown in Add SOL. The source address and deposit amount are visible on Solana."),
+        "Add SOL moves SOL from this device’s fee address into your shielded balance. If your SOL is in another wallet, find your fee address under Solana settings → Transaction fee accounts and fund the device shown in Add SOL. The source address and deposit amount are visible on Solana, and the deposit links the fee account to the private wallet."),
       available ? el("div", { class: "receive-asset-actions" }, el("button", { class: "btn primary",
         type: "button", "data-key": "first-receive-add-sol", onclick: () => {
           if (!sameFirstSolAddress(scope, destination) || !canOpenPrivateAddSol()) return;
@@ -312,7 +357,13 @@ function receiveAssetHeading(asset, label, network, titleKey = null, cue = null)
 function receiveAsset(asset, label, { network, address }, unavailable, first = null) {
   const shown = !!address && ui.receiveQr === asset;
   const toggleKey = "receive-qr-" + asset, scope = receiveScope();
+  const guarded = !!first || !publicReceiveOn();
   const toggle = () => {
+    if (guarded) {
+      const current = shieldedReceiveDestination(asset, !!first);
+      if (lockedVault || !ui.receive || receiveScope() !== scope || (!first && publicReceiveOn())
+        || current.address !== address || current.network !== network) return;
+    }
     ui.receiveQr = shown ? null : asset;
     receiveQrTarget = { scope, asset };
     focusAfter(toggleKey, true); render();
@@ -322,19 +373,50 @@ function receiveAsset(asset, label, { network, address }, unavailable, first = n
     receiveAssetHeading(asset, label, network, first?.titleKey, address ? first?.cue : null),
     first?.before,
     first && address ? el("p", { class: "small muted first-receive-guidance" }, first.guidance) : null,
+    address && !first ? receiveCompatibility(asset, scope) : null,
     address ? first ? receiveAddress(address, { class: "receive-full-address", "data-receive-address": asset })
       : el("code", { class: "receive-full-address", "data-receive-address": asset }, address)
-      : el("p", { class: "small muted receive-missing", role: "status" }, unavailable),
+      : receiveUnavailable(unavailable, scope),
     controls?.manual,
-    el("div", { class: "receive-asset-actions", "data-receive-copy-actions": controls ? asset : null },
-      controls?.copy,
-      first && !address ? null : el("button", { class: "btn", type: "button", disabled: !address,
+    controls ? el("div", { class: "receive-asset-actions", "data-receive-copy-actions": asset },
+      controls.copy,
+      el("button", { class: "btn", type: "button",
         "data-key": toggleKey, "aria-expanded": String(shown),
         "aria-controls": "receive-code-" + asset, onclick: toggle },
-      (shown ? "Hide " : "Show ") + asset.toUpperCase() + " QR code")),
-    el("div", { id: "receive-code-" + asset, class: "receive-asset-code", hidden: !shown },
+      (shown ? "Hide " : "Show ") + asset.toUpperCase() + " QR code")) : null,
+    address ? el("div", { id: "receive-code-" + asset, class: "receive-asset-code", hidden: !shown },
       shown ? el("span", { class: "small muted" }, network) : null,
-      shown ? qrBox(address, network + " shielded receive address QR code", 208) : null));
+      shown ? qrBox(address, network + " shielded receive address QR code", 208) : null) : null,
+    address && !first ? receivePrivacy(asset, scope) : null);
+}
+
+function receiveCompatibility(asset, scope) {
+  const ticker = asset.toUpperCase();
+  return el("div", { class: "receive-compatibility" },
+    el("p", { class: "receive-only" }, "Only send " + ticker + " to this address."),
+    el("details", { class: "receive-wallets",
+      "data-disclosure-key": "receive-wallets-" + asset + ":" + scope },
+    el("summary", { "data-key": "receive-wallets-" + asset }, "Which wallets work?"),
+    el("p", { class: "small muted" }, asset === "zec" ? "Use an Orchard-compatible wallet."
+      : "Use a wallet that supports shielded SOL.")));
+}
+
+// A missing address names its next step: a string is a status, a function opens the setup route.
+function receiveUnavailable(unavailable, scope) {
+  if (typeof unavailable !== "function") {
+    return el("p", { class: "small muted receive-missing", role: "status" }, unavailable);
+  }
+  return el("div", { class: "receive-asset-actions receive-setup" },
+    el("button", { class: "btn", type: "button", "data-key": "receive-setup-solana",
+      onclick: () => { if (ui.receive && receiveScope() === scope) unavailable(); } },
+    icon("sol"), "Set up Solana"));
+}
+
+function openSolanaSetup() {
+  closeReceive();
+  ui.tab = "solana";
+  focusAfter("panel-solana", true);
+  render();
 }
 
 export function focusReceiveCopy(layer, asset) {
@@ -344,10 +426,12 @@ export function focusReceiveCopy(layer, asset) {
 
 function receiveCopyControls(asset, network, address, first) {
   const gid = state.gid, generation = receiveGeneration;
+  const guarded = !!first || !publicReceiveOn();
   const key = ["receive-copy", asset, gid, generation, network, address].join(":");
   const ticker = asset.toUpperCase();
   const active = () => {
-    if (lockedVault || !ui.receive || state.gid !== gid || receiveGeneration !== generation) return false;
+    if (lockedVault || !ui.receive || state.gid !== gid || receiveGeneration !== generation
+      || (guarded && !first && publicReceiveOn())) return false;
     const destination = shieldedReceiveDestination(asset, !!first);
     return destination.address === address && destination.network === network;
   };
@@ -360,7 +444,9 @@ function receiveCopyControls(asset, network, address, first) {
     current.open = true;
     field.focus();
     field.select();
-  }, icon, first ? button => button.isConnected && active() ? active : null : null);
+  // A refusal still labels the pressed control; the scoped fallback above rechecks the address.
+  }, icon, guarded ? button => button.isConnected && active() ? copied => !copied || active() : null
+    : null);
   const label = "Full " + ticker + " address";
   const manual = el("details", { class: "receive-manual-copy", "data-receive-copy": asset,
     "data-disclosure-key": key },
@@ -397,6 +483,36 @@ const ownAddress = (to) => {
 };
 
 // The note under a typed address, which reads valid only for an address that Send takes.
+function publicReceiveAsset(moved) {
+  const gid = state.gid, tab = ui.tab;
+  const available = plainShown(), ready = plainSetup()?.status === "ready";
+  const note = moved ? "Solana does not move with Zcash. Check this wallet’s Solana status."
+    : !available ? (ui.plainServed === false ? "Public Solana receiving is unavailable on this server."
+      : "Checking availability for public Solana receiving…")
+    : ready ? "Receive only SOL and USDC on Solana Mainnet. The receiving address and amount are public on chain."
+      : "Open Solana to check whether this wallet is ready to receive.";
+  return el("section", { class: "receive-asset", "aria-labelledby": "receive-sol-title" },
+    receiveAssetHeading("sol", "Public SOL and USDC", "Solana Mainnet"),
+    el("p", { class: "small muted receive-missing", role: ready && !moved ? null : "status" }, note),
+    !moved && available ? el("div", { class: "receive-asset-actions" },
+      el("button", { class: "btn", type: "button", "data-key": "public-solana-receive", onclick: () => {
+        if (lockedVault || state.gid !== gid || ui.tab !== tab || !ui.receive || !state.wallet
+          || state.g?.movedTo || !plainShown()) return;
+        closeReceive();
+        openPublicSolana("receive");
+      } }, ready ? "Open public Solana Receive" : "Open Solana")) : null);
+}
+
+function receivePrivacy(asset, scope) {
+  const zec = asset === "zec";
+  const key = "receive-privacy-" + asset;
+  return el("details", { class: "receive-privacy", "data-disclosure-key": key + ":" + scope },
+    el("summary", { "data-key": key }, zec ? "Zcash privacy" : "Solana privacy"),
+    el("p", { class: "small muted" }, zec
+      ? "Shielded transfers hide the recipient and amount on chain. Transparent senders expose their address and amount."
+      : "The amount is hidden on chain. The recipient’s owner key and paying fee addresses are public."));
+}
+
 function addressNote(v) {
   const net = curNet(), name = net.label.toLowerCase();
   if (!payeeOnNetwork(v)) {
@@ -503,8 +619,8 @@ function maxSend(bal, priority, to) {
   const output = transparentOnNetwork(to) ? factor * MARGINAL_FEE : 0;
   return bal.max_send - (factor - 1) * bal.max_fee - output;
 }
-const noRoom = () => "The balance does not cover the " + (ui.priority ? "priority" : "network")
-  + " fee.";
+const noRoom = () => (isLastKnownZcashBalance(curChain()) ? "The last known balance" : "The balance")
+  + " does not cover the " + (ui.priority ? "priority" : "network") + " fee.";
 
 // What sets and judges the amount of a row, for Max and the priority box.
 const amountFields = new WeakMap();
@@ -525,7 +641,7 @@ function amountField(r, n, rows, sumUp) {
   const hintId = "s-amt-hint-" + r.k, hint = el("span", { class: "hint", id: hintId });
   const amt = el("input", {
     class: "input", id: "s-amt-" + r.k, type: "text", inputmode: "decimal", placeholder: "0.00",
-    required: true, autocomplete: "off", "aria-label": AMOUNT_LABEL + n,
+    required: true, autocomplete: "off", enterkeyhint: "next", "aria-label": AMOUNT_LABEL + n,
     "aria-describedby": hintId, value: r.amt,
     oninput: (ev) => { r.amt = ev.target.value.trim(); amountHint(hint, r.amt); sumUp(); },
     onchange: (ev) => amountHint(hint, ev.target.value.trim(), true),
@@ -539,8 +655,12 @@ function amountField(r, n, rows, sumUp) {
   };
   amountFields.set(r, { put, show: () => amountHint(hint, r.amt, true) });
   const max = rows.length === 1 ? el("button", {
-    class: "btn sm", type: "button",
-    onclick: () => { clearNotice(); put(maxSend(curChain()?.bal, ui.priority, r.to)); sumUp(); },
+    class: "btn sm", type: "button", disabled: !curChain()?.bal,
+    onclick: () => {
+      const bal = curChain()?.bal;
+      if (!bal) return;
+      clearNotice(); put(maxSend(bal, ui.priority, r.to)); sumUp();
+    },
   }, "Max") : null;
   noteFor(hint, amt);
   amountHint(hint, r.amt, true);
@@ -553,7 +673,8 @@ function payRow(r, i, rows, sumUp, simple = false) {
     style: "overflow-wrap:anywhere" });
   const to = el("input", {
     class: "input mono", id: "s-to-" + r.k, type: "text", placeholder: simple ? "Paste the recipient’s address" : toPlaceholder(),
-    required: true, autocomplete: "off", spellcheck: "false",
+    required: true, autocomplete: "off", spellcheck: "false", autocapitalize: "off",
+    autocorrect: "off", enterkeyhint: "next",
     "aria-label": (simple ? "Recipient" : toLabel()) + n, "aria-describedby": hintId, value: r.to,
     oninput: (ev) => {
       r.to = ev.target.value;
@@ -586,8 +707,7 @@ function payRow(r, i, rows, sumUp, simple = false) {
   const recipient = el("div", { class: "pay-recipient-field" },
     labelled((simple ? "Recipient" : toLabel()) + n, to), hint, saved);
   const value = el("div", { class: "pay-amount-field" }, amount, amountNote);
-  return el("div", { class: "pay-row" },
-    simple && rows.length === 1 ? [value, recipient] : [recipient, value], remove,
+  return el("div", { class: "pay-row" }, recipient, value, remove,
     simple ? null : memoBox(r, n));
 }
 
@@ -604,7 +724,7 @@ const MEMO_LABEL = "Recipient memo (optional)";
 function memoBox(r, n) {
   const hintId = "s-memo-hint-" + r.k, hint = el("span", { class: "hint", id: hintId });
   const memo = el("input", {
-    class: "input", id: "s-memo-" + r.k, type: "text", autocomplete: "off",
+    class: "input", id: "s-memo-" + r.k, type: "text", autocomplete: "off", enterkeyhint: "done",
     "aria-label": MEMO_LABEL + n, "aria-describedby": hintId, value: r.memo,
     oninput: (ev) => { r.memo = ev.target.value; memoHint(hint, r.memo); },
   });
@@ -670,12 +790,12 @@ const whoOf = (rows, i) => (rows.length > 1 ? "Recipient " + (i + 1) + ": " : ""
 function freshHit(r, reg, tip) {
   const hit = resolveRecipient(r.to, "test", reg, tip), name = zecName(hit.name);
   if (r.shown?.typed !== r.to || !r.shown.seen) {
-    throw new Error(`Wait until the form shows the address of ${name}.`);
+    throw new UserFacingError(`Wait until the form shows the address of ${name}.`);
   }
   if (r.shown.address === hit.address) return hit;
   r.shown = shownOf(r.to, hit, tip);
   render();
-  throw new Error(`The name ${name} now gives another address. Check it, then propose again.`);
+  throw new UserFacingError(`The name ${name} now gives another address. Check it, then propose again.`);
 }
 
 // The name rows, looked up in the registry as of now: a Map of row to `{name, address, record}`.
@@ -684,13 +804,13 @@ async function resolveNames(rows) {
   const found = new Map();
   if (!rows.some((r) => nameIn(r.to) !== null)) return found;
   const bal = curChain()?.bal;
-  if (!bal) throw new Error("The wallet has not finished its first sync.");
+  if (!bal) throw new UserFacingError("The wallet has not finished its first sync.");
   const reg = await registry.get();
   let first = null;
   rows.forEach((r, i) => {
     if (nameIn(r.to) === null) return;
     try { found.set(r, freshHit(r, reg, bal.height)); }
-    catch (e) { first ??= new Error(whoOf(rows, i) + e.message, { cause: e }); }
+    catch (e) { first ??= new UserFacingError(whoOf(rows, i) + e.message, { cause: e }); }
   });
   if (first) throw first;
   return found;
@@ -726,10 +846,10 @@ function readPayees(rows, found) {
     const hit = found.get(r), to = hit ? hit.address : r.to.trim(), amount = toZat(r.amt);
     const who = whoOf(rows, i), memo = String(r.memo || "").trim();
     const refusal = addressRefusal(to, hit);
-    if (refusal) throw new Error(who + refusal);
-    if (!amount) throw new Error(who + AMOUNT_BAD);
-    if (memoError(memo)) throw new Error(who + memoError(memo));
-    if (memo && transparentOnNetwork(to)) throw new Error(who + TRANSPARENT_MEMO);
+    if (refusal) throw new UserFacingError(who + refusal);
+    if (!amount) throw new UserFacingError(who + AMOUNT_BAD);
+    if (memoError(memo)) throw new UserFacingError(who + memoError(memo));
+    if (memo && transparentOnNetwork(to)) throw new UserFacingError(who + TRANSPARENT_MEMO);
     return payeeOf(to, amount, memo, nameOfRow(r, hit));
   });
 }
@@ -890,6 +1010,7 @@ export function endSend() {
 }
 /** Opens Send with `fields`: a new run, so no review of an earlier Send comes back. */
 export function openSend(fields) {
+  if (fields?.manualBatch && !proToolAllowed("batch.create")) return;
   dropReview();
   Object.assign(ui, { sendPage: false, manualBatch: false, businessPayment: null, requestPayment: null, ...fields, send: true });
 }
@@ -919,6 +1040,7 @@ function sendChoices() {
   };
   const selectBatch = (next) => (ev) => {
     if (!ev.currentTarget.isConnected || ui.menu || !currentZecBatch(gid, run) || next === inBatch()) return;
+    if (next && !proToolAllowed("batch.create")) return;
     if (!next && ui.pay?.slice(1).some(r => r.to || r.amt || r.memo)) {
       batchDiscard = { gid, run, rows: [...ui.pay] };
       carryBatchFocus(ev, "send-batch-keep"); render(); return;
@@ -938,19 +1060,22 @@ function sendChoices() {
     "aria-pressed": String(selected), onclick, ...attrs,
   }, text);
   return el("div", { class: "send-choices" },
-    el("fieldset", { class: "send-choice-field" }, el("legend", {}, "What would you like to send?"),
-      el("div", { class: "send-choice-buttons", role: "group", "aria-label": "Asset" },
+    el("fieldset", { class: "send-choice-field" }, el("legend", {}, "Asset"),
+      el("div", { class: "send-choice-buttons" },
         choice([icon("zec"), "ZEC"], asset === "zec", () => selectAsset("zec"), { disabled: !!ui.sendingSol }),
         choice([icon("sol"), publicSol ? "SOL or USDC" : "SOL"], asset === "sol", () => selectAsset("sol"),
           { disabled: !!ui.sendingSol }))),
     publicSol && asset === "sol" ? null : el("fieldset", { class: "send-choice-field" },
-      el("legend", {}, "Batch multiple payments?"),
-      el("div", { class: "send-choice-buttons", role: "group", "aria-label": "Batch multiple payments" },
-        choice("No", !batch, selectBatch(false), { "data-key": "send-batch-no" }),
-        choice("Yes", batch, selectBatch(true), { disabled: asset === "sol", "data-key": "send-batch-yes",
-          "aria-describedby": asset === "sol" ? "sol-batch-limit" : null })),
+      el("legend", {}, "Recipients"),
+      el("div", { class: "send-choice-buttons" },
+        choice("One recipient", !batch, selectBatch(false), { "data-key": "send-batch-no" }),
+        choice("Multiple recipients", batch, selectBatch(true), {
+          disabled: asset === "sol" || !batch && !proToolAllowed("batch.create"), "data-key": "send-batch-yes",
+          "aria-describedby": asset === "sol" || !proToolAllowed("batch.create") ? "sol-batch-limit" : null })),
       asset === "sol" ? el("p", { class: "small muted", id: "sol-batch-limit" },
-        "SOL supports one recipient per payment.") : null),
+        "SOL supports one recipient per payment.")
+        : proToolAllowed("batch.create") ? null : el("p", { class: "small muted", id: "sol-batch-limit" },
+          "Paying several recipients at once is part of Pro.")),
     pending && currentBatchDiscard(pending) ? el("div", { class: "send-discard-batch", role: "alert" },
       el("p", {}, "Keep only the first recipient? The other payments will be removed."),
       el("div", { class: "row-actions" },
@@ -967,6 +1092,25 @@ export function sendWorkspace() {
   return el("div", { class: "send-workspace" },
     ui.sendAsset === "sol" ? [ui.sendReview ? null : sendChoices(), solSendComposer()]
       : sendDialog({ inline: true }));
+}
+
+const PRACTICE_PAYMENT = "send-zec-practice";
+
+export function sendPracticeOffer() {
+  const gid = state.gid;
+  const eligible = () => gid && state.gid === gid && state.wallet && !lockedVault && ui.tab === "send"
+    && !(ui.sendPageGid === gid && ui.sendAsset === "sol") && (!ui.send || ui.sendPage) && !state.sid
+    && !ui.sendReview && !ui.sendMove && !ui.sendFor && !ui.after && !ui.requestPayment && !ui.businessPayment;
+  if (!eligible() || contextLessonDismissed(PRACTICE_PAYMENT)) return null;
+  return contextualLesson("practice-payment", {
+    placement: PRACTICE_PAYMENT, scope: gid, label: "Try a practice payment",
+    create: () => createPracticePayment(el, icon, { onFinish: () => {
+      if (!eligible()) return;
+      dismissContextLesson(PRACTICE_PAYMENT);
+      focusAfter("send-compose-heading", true, { scroll: true });
+      render();
+    } }),
+  });
 }
 /**
  * Builds the transaction of the form and opens its review, unless Send closed or opened again
@@ -1082,12 +1226,12 @@ function inDialog(fn, requestedFocusKey = "review-title") {
 // The form checks, looks up the names, builds the transaction and opens the review. "Propose
 // again" keeps its direct path: it spends the notes of the expired payment too.
 async function submitSend(rows, spendable, why, ev) {
-  if (why) throw new Error(why);
+  if (why) throw new UserFacingError(why);
   const run = sendRun, payees = readPayees(rows, await resolveNames(rows));
   const open = payees.filter((p) => transparentOnNetwork(p.to)).length;
   const need = payees.reduce((n, p) => n + p.amount, 0)
     + feeEstimate(payees.length, ui.priority, open);
-  if (need > spendable) throw new Error(fundsText(spendable, need));
+  if (need > spendable) throw new UserFacingError(fundsText(spendable, need));
   const note = String(new FormData(ev.target).get("note") || "").trim();
   if (!ui.after) return openReview(payees, note, run);
   await newSpend(payees, note, null, ui.priority, ui.after);
@@ -1112,7 +1256,7 @@ function sendStageHeading(id, title, review = false) {
 const approvalRule = () => state.g.t + " of " + state.g.n;
 const decodedFeeLabel = (ins) => ins.fee > ins.standard_fee ? "Network fee (priority)" : "Network fee";
 
-function sendLedger(total, feeLabel, fee, available = null) {
+function sendLedger(total, feeLabel, fee, available = null, balance = null) {
   const estimate = available !== null;
   const line = (label, value) => el("div", {}, el("dt", {}, label), el("dd", {}, value));
   return el("section", { class: "send-ledger",
@@ -1122,7 +1266,8 @@ function sendLedger(total, feeLabel, fee, available = null) {
     el("p", { class: "send-ledger-value" }, total),
     el("dl", {},
       line(feeLabel, fee), line("Approvals needed", approvalRule()),
-      estimate ? line("Available", available) : null));
+      estimate ? el("div", { "data-send-balance-status": "", "data-key": balance?.key, tabindex: "-1" },
+        el("dt", {}, balance?.lastKnown ? "Last known available" : "Available"), el("dd", {}, available)) : null));
 }
 
 export function sendDialog({ inline = false } = {}) {
@@ -1139,6 +1284,24 @@ export function sendDialog({ inline = false } = {}) {
     total.replaceChildren(money(rows.reduce((n, r) => n + (toZat(r.amt) || 0), 0) + f));
   };
   const why = sendBlocker();
+  const balanceScope = state.gid + (inline ? ":inline" : ":dialog");
+  const balanceKey = "send-balance-status:" + balanceScope;
+  const lastKnown = isLastKnownZcashBalance(c);
+  const available = bal ? money(spendable) : el("span", { class: "muted" },
+    c?.syncing && !c.error ? "Checking balance…" : "Unavailable");
+  const retry = Z && why === FIRST_ZCASH_SYNC_FAILED && !c.syncing ? el("button", {
+    class: "btn ghost", type: "button", "data-key": "send-retry-sync:" + balanceScope,
+    "aria-describedby": "why-send",
+    onclick: (ev) => {
+      const button = ev.currentTarget;
+      if (!button.isConnected || !Z || lockedVault || curChain() !== c || c.syncing
+        || sendBlocker() !== FIRST_ZCASH_SYNC_FAILED) return;
+      if (button === document.activeElement) focusAfter(balanceKey, true, {
+        from: button.dataset.key, tab: ui.tab, scroll: inline, revealField: !inline,
+      });
+      void runSync(c);
+    },
+  }, "Retry sync") : null;
   const editor = [
     el("div", { class: "field" },
       rows.length > 1 ? el("span", {}, rows.length + " recipients, one transaction") : null,
@@ -1149,7 +1312,8 @@ export function sendDialog({ inline = false } = {}) {
       icon("plus"), "Add recipient"), pasteList(net)) : null,
     el("details", { class: "workflow-details send-options", open: !!ui.note || !!ui.priority
       || inline && rows.some(r => !!r.memo) || !inline && (ui.manualBatch || rows.length > 1),
-      "data-disclosure-key": "send-options:" + state.gid }, el("summary", {}, "More options"),
+      "data-disclosure-key": "send-options:" + state.gid },
+      el("summary", {}, inline ? "Memo, wallet note and fee options" : "More options"),
       inline ? rows.map((r, i) => memoBox(r, rows.length > 1 ? " " + (i + 1) : "")) : null,
       el("div", { class: "row-actions" },
         inline ? null : el("button", {
@@ -1186,24 +1350,26 @@ export function sendDialog({ inline = false } = {}) {
     inline ? el("div", { class: "send-composer-grid" },
       el("div", { class: "send-entry-card" }, sendChoices(), editor),
       el("div", { class: "send-composer-summary" },
-        sendLedger(total, "Network fee (estimate)", fee, money(spendable)),
-        sendFoot(why, true)))
+        sendLedger(total, "Network fee (estimate)", fee, available, { key: balanceKey, lastKnown }),
+        sendFoot(why, true, retry)))
       : [...editor,
         el("div", { class: "summary" },
-          el("div", {}, el("span", { class: "muted" }, "Available"), money(spendable)),
+          el("div", { "data-send-balance-status": "", "data-key": balanceKey, tabindex: "-1" },
+            el("span", { class: "muted" }, lastKnown ? "Last known available" : "Available"), available),
           el("div", {}, el("span", { class: "muted" }, "Network fee (estimate)"), fee),
           el("div", { class: "total" }, el("span", {}, "Total leaving the wallet (estimate)"), total),
           el("div", {}, el("span", { class: "muted" }, "Approvals needed"), el("span", {}, approvalRule()))),
-        el("p", { class: "small faint" }, EXPIRY_NOTE), ...sendFoot(why)]);
+        el("p", { class: "small faint" }, EXPIRY_NOTE), ...sendFoot(why, false, retry)]);
   sumUp();
   return f;
 }
 
 // The foot of the Send form: the notes of "Propose again", the draft, the buttons, why Send is off.
-function sendFoot(why, inline = false) {
+function sendFoot(why, inline, retry) {
   return [...afterNotes(), draftLine(),
     el("div", { class: "dialog-actions" },
       inline ? null : el("button", { class: "btn", type: "button", onclick: closeSend }, "Cancel"),
+      retry,
       el("button", {
         class: "btn primary", type: "submit", disabled: !Z || !!why,
         "data-button-featured": inline, "aria-describedby": why ? "why-send" : null,
@@ -1251,6 +1417,25 @@ function reviewOutcome(review) {
       }, "btn ghost")));
 }
 
+const sendLessonReviews = new WeakMap();
+let sendLessonSequence = 0;
+function zcashReviewLesson(review, inline, ok, swapDeposit, details) {
+  const { prep } = review;
+  if (!ok || !review.own || review.outcomeUncertain || review.businessContext || review.requestContext || swapDeposit
+    || lockedVault || ui.proposing || ui.sendMove || !ui.send || !validNet(state.g?.network)
+    || state.g.movedTo || state.g.networkMoved || !reviewFresh(prep.at, Date.now())
+    || (inline ? !currentZecBatch(prep.gid, sendRun) : ui.sendPage)
+    || (review.planRevision && review.planRevision !== JSON.stringify(effectiveWalletPlan(state.g)))) return null;
+  const routes = prep.payees.map(({ to }) => transparentOnNetwork(to) ? "transparent" : onNetwork(to) ? "shielded" : null);
+  if (!routes.length || routes.some(route => route === null)) return null;
+  if (!sendLessonReviews.has(review)) sendLessonReviews.set(review, ++sendLessonSequence);
+  return contextualLesson("privacy", {
+    placement: "send-review-zec",
+    scope: [sendLessonReviews.get(review), netName(state.g), ...routes].join(":"),
+    label: "See what’s public", extra: () => el("div", {}, details()),
+  });
+}
+
 function reviewDialog(inline = false) {
   const review = ui.sendReview, { prep, note, outcomeUncertain } = review, t = prep.t;
   if (prep.gid !== state.gid) { ui.sendReview = null; return sendDialog({ inline }); }
@@ -1260,6 +1445,15 @@ function reviewDialog(inline = false) {
   const extraTerms = inline && ok
     ? note && el("dl", { class: "kv" }, el("dt", {}, "Wallet note"), el("dd", {}, note))
     : reviewFacts(ins, note);
+  const visibilityRoute = publicPayee ? "zec-transparent" : "zec-shielded";
+  const routeNotice = () => privacyNotice(el, ok ? (publicPayee ? "partial" : "shielded") : "unknown",
+    ok ? (publicPayee ? "Public recipient" : "Shielded · Zcash " + curNet().label) : "Privacy not verified",
+    publicPayee ? "The recipient address and amount are public on chain." : ZEC_EXPOSURE);
+  const privacyDetails = () => [securityExplanation("payment-review"), el("p", { class: "small muted" }, publicPayee
+    ? "Wallet devices and anyone with the private invite link can read the payment and wallet note." : REVIEW_NOW)];
+  const lesson = zcashReviewLesson(review, inline, ok, swapDeposit, () => [
+    inline ? routeVisibilityPanel(visibilityRoute) : null, publicPayee ? null : routeNotice(), ...privacyDetails(),
+  ]);
   return el("section", { class: (inline ? "send-inline" : "dialog") + " payment-flow payment-review payment-surface", "data-payment-view": "review",
     role: inline ? null : "dialog", "aria-modal": inline ? null : "true",
     "aria-labelledby": "review-title" },
@@ -1287,15 +1481,10 @@ function reviewDialog(inline = false) {
   ok ? paymentImpactView(el, { amount: t.amount, fee: ins.fee, balance: curChain()?.bal?.spendable,
     observedAt: !curChain()?.error && !curChain()?.syncing ? curChain()?.balAt : null,
     decimals: 8, symbol: "ZEC", swapDeposit, summarizeBalance: inline }) : null,
-  inline ? null : routeVisibilityPanel(publicPayee ? "zec-transparent" : "zec-shielded"),
-  el("details", { class: "workflow-details" }, el("summary", {}, "Payment privacy details"),
-    inline ? routeVisibilityPanel(publicPayee ? "zec-transparent" : "zec-shielded") : null,
-    privacyNotice(el, ok ? (publicPayee ? "partial" : "shielded") : "unknown",
-      ok ? (publicPayee ? "Public recipient" : "Shielded · Zcash " + curNet().label) : "Privacy not verified",
-      publicPayee ? "The recipient address and amount are public on chain." : ZEC_EXPOSURE),
-    securityExplanation("payment-review"), el("p", { class: "small muted" }, publicPayee
-      ? "Wallet devices and anyone with the private invite link can read the payment and wallet note."
-      : REVIEW_NOW)),
+  inline ? null : routeVisibilityPanel(visibilityRoute),
+  !lesson ? el("details", { class: "workflow-details" }, el("summary", {}, "Payment privacy details"),
+    inline ? routeVisibilityPanel(visibilityRoute) : null, routeNotice(), privacyDetails()) : null,
+  lesson,
   el("p", { class: "small faint" }, EXPIRY_NOTE),
   ok && !outcomeUncertain ? el("section", { class: "payment-next-step", "aria-labelledby": "payment-next-title" },
     el("h4", { id: "payment-next-title" }, "Next step"),
@@ -1396,6 +1585,7 @@ export async function proposeReviewed(r) {
   if (r.outcomeUncertain) return;
   const gid = state.gid, why = sendBlocker();
   if (why) throw new Error(why);
+  const network = netName(state.g), required = state.g.t, devices = state.g.n;
   const decoded = decodedMatch(r.prep);
   if (!decoded) throw new Error(REVIEW_BAD);
   if (r.planRevision && r.planRevision !== JSON.stringify(effectiveWalletPlan(state.g))) {
@@ -1423,7 +1613,11 @@ export async function proposeReviewed(r) {
     return;
   }
   if (r.own !== false) dropDraft(gid);
-  if (lockedVault || state.gid !== gid || currentReview && ui.sendReview !== r) return;
+  if (lockedVault || state.gid !== gid || netName(state.g) !== network || currentReview && ui.sendReview !== r) return;
+  if (id && id === state.sid && !businessProposalId && !requestId && r.own !== false && swapDeadline(r.note) === null) {
+    const recipient = r.prep.payees.length === 1 ? short(r.prep.payees[0].to, 9) : null;
+    acknowledgedPayment = { gid, id, network, amount: r.prep.t.amount, recipient, required, devices };
+  }
   const follow = currentReview && ui.tab === originTab && !ui.menu && !!id;
   Object.assign(ui, { send: false, sendPage: false, sendReview: null, pay: null, note: "", priority: false });
   if (!follow) return;

@@ -22,7 +22,7 @@ export function distributedSecurity({ n, t, devices = [], walletName = "This wal
       el("span", { class: "label" }, preview ? "Illustration · proposed arrangement" : "Wallet configuration · Zcash"),
       el("strong", { "data-preview-wallet": preview ? "" : null }, walletName)),
     el("div", { class: "security-group" },
-      compact ? null : el("p", { class: "label security-group-label" }, t === 1 ? "Signing devices" : "Independent signing shares"),
+      compact ? null : el("p", { class: "label security-group-label" }, t === 1 ? "Signing devices" : "Each device holds its own piece of the key"),
       devices.length ? el("ul", { class: "security-nodes", role: "list",
         "data-education": examples ? "approval" : null,
         "data-education-value": examples ? n + ":" + t : null }, devices.map(({ label, detail }, i) =>

@@ -54,8 +54,10 @@ window.cardsFixture = controller;
 
 function previewStorage() {
   const previous = availableStorage("sessionStorage");
-  const durableScenarios = ["account-setup", "account-recovery", "passkey-unavailable", "interrupted-after-payment",
-    "funding-journey", "funding-journey-interrupted", "funding-journey-zec", "funding-journey-no-source"];
+  const durableScenarios = ["account-setup", "account-recovery", "passkey-unavailable",
+    "interrupted-after-payment",
+    "funding-journey", "funding-journey-interrupted", "funding-journey-zec",
+      "funding-journey-no-source"];
   const locks = navigator.locks;
   const durable = durableScenarios.includes(scenario) && typeof locks?.request === "function"
     ? availableStorage("localStorage") : null;
@@ -64,7 +66,8 @@ function previewStorage() {
   const key = `zigs-cards-preview:1:${scenario}`;
   let readPrevious = true;
   window.addEventListener("storage", (event) => {
-    if (event.storageArea === durable && (event.key === key || event.key === null)) controller.sync();
+    if (event.storageArea === durable && (event.key === key || event.key ===
+      null)) controller.sync();
   });
   return {
     serialize: (use) => locks.request(key, use),
@@ -91,22 +94,30 @@ function availableStorage(name) {
 
 function watchProgress() {
   const checkable = new Set(["sourcePending", "funded", "issuing"]);
-  if (["interrupted-after-payment", "funding-journey-interrupted"].includes(scenario)) checkable.add("uncertain");
+  if (["interrupted-after-payment",
+    "funding-journey-interrupted"].includes(scenario)) checkable.add("uncertain");
   const initialDelay = 2500, maxDelay = 20_000;
   let key, timer, checking = false, suspended = false, delay = initialDelay;
 
-  function update() {
+  function cancelScheduledCheck() {
+    clearTimeout(timer);
+    timer = undefined;
+  }
+
+  function currentOrderKey() {
     const order = controller.snapshot().activeOrder;
-    const current = checkable.has(order?.state) ? `${order.id}:${order.fundingPhase ?? order.state}` : null;
+    return checkable.has(order?.state) ? `${order.id}:${order.fundingPhase ?? order.state}` : null;
+  }
+
+  function update() {
+    const current = currentOrderKey();
     if (current !== key) {
       key = current;
       delay = initialDelay;
-      clearTimeout(timer);
-      timer = undefined;
+      cancelScheduledCheck();
     }
     if (document.hidden || suspended || !current) {
-      clearTimeout(timer);
-      timer = undefined;
+      cancelScheduledCheck();
     } else if (!timer && !checking) {
       timer = setTimeout(check, delay);
     }

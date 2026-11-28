@@ -95,7 +95,7 @@ async function enlargedSetupCase(context, width, theme) {
   await page.goto("http://localhost:8872");
   await page.waitForFunction(async () => !!(await import("/app-engine.js")).Z
     && (await import("/app-groups.js")).dbReady);
-  await page.getByRole("button", { name: "Create wallet", exact: true }).click();
+  await page.getByRole("button", { name: "Create a wallet", exact: true }).click();
   await settleOverview(page);
   const rules = await page.evaluate((value) => {
     document.documentElement.dataset.theme = value;

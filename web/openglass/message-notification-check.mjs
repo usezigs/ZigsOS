@@ -32,7 +32,7 @@ async function settings(theme, target = page) {
     document.documentElement.dataset.theme = theme;
     draw();
   }, theme);
-  await target.getByRole("region", { name: "General", exact: true }).waitFor();
+  await target.getByRole("region", { name: "This browser", exact: true }).waitFor();
 }
 
 try {
@@ -62,19 +62,19 @@ try {
       } });
     });
     await settings(theme);
-    const general = page.getByRole("region", { name: "General", exact: true });
+    const general = page.getByRole("region", { name: "This browser", exact: true });
     const enable = general.getByRole("button", { name: "Enable notifications", exact: true });
     await enable.focus(); await page.keyboard.press("Enter");
-    await page.waitForFunction(() => notificationFixture.requests === 1);
+    await page.waitForFunction(() => globalThis.notificationFixture.requests === 1);
     await general.getByText(baseline ? "Updating…" : "Waiting for browser permission…", { exact: true }).waitFor();
     assert.equal(await enable.evaluate(element => element === document.activeElement), !baseline);
     if (!baseline) {
       assert.equal(await enable.getAttribute("aria-disabled"), "true");
       await page.keyboard.press("Enter");
-      assert.equal(await page.evaluate(() => notificationFixture.requests), 1);
+      assert.equal(await page.evaluate(() => globalThis.notificationFixture.requests), 1);
     }
     await capture("pending-settings", width);
-    await page.evaluate(() => notificationFixture.finish("granted"));
+    await page.evaluate(() => globalThis.notificationFixture.finish("granted"));
     await general.getByText("Enabled", { exact: true }).waitFor();
     assert.equal(await page.evaluate(() => localStorage.getItem("zf-notify")), "1");
     const off = general.getByRole("button", { name: "Turn off notifications in Zigs", exact: true });
@@ -82,12 +82,12 @@ try {
     await capture("granted-settings", width);
 
     if (!baseline) {
-      await page.evaluate(() => { notificationFixture.permission = "default"; });
+      await page.evaluate(() => { globalThis.notificationFixture.permission = "default"; });
       await settings(theme);
       await general.getByText(/then enable again to request browser permission/).waitFor();
     }
 
-    await page.evaluate(() => { notificationFixture.permission = "denied"; });
+    await page.evaluate(() => { globalThis.notificationFixture.permission = "denied"; });
     await installMessagingFixture(page, "team", "after");
     await page.getByText("Privacy & conversation details", { exact: true }).click();
     const details = page.locator(".messages-details-body");
@@ -109,28 +109,28 @@ try {
     assert.equal(await blocked.evaluate(element => element === document.activeElement), true);
     assert.equal(await page.evaluate(() => localStorage.getItem("zf-notify")), "");
 
-    await page.evaluate(() => { notificationFixture.permission = "default"; });
+    await page.evaluate(() => { globalThis.notificationFixture.permission = "default"; });
     await settings(theme);
     await enable.focus(); await page.keyboard.press("Enter");
-    await page.waitForFunction(() => notificationFixture.requests === 2);
+    await page.waitForFunction(() => globalThis.notificationFixture.requests === 2);
     await general.getByText("Waiting for browser permission…", { exact: true }).waitFor();
-    const appearance = general.getByRole("combobox", { name: "Appearance", exact: true });
+    const appearance = page.getByRole("region", { name: "Appearance", exact: true }).getByRole("combobox");
     await appearance.focus();
-    await page.evaluate(() => notificationFixture.finish("default"));
+    await page.evaluate(() => globalThis.notificationFixture.finish("default"));
     await general.getByRole("alert").getByText(/Notifications were not enabled/).waitFor();
     assert.equal(await appearance.evaluate(element => element === document.activeElement), true);
     await enable.focus(); await page.keyboard.press("Enter");
-    await page.waitForFunction(() => notificationFixture.requests === 3);
-    await page.evaluate(() => notificationFixture.finish("denied"));
+    await page.waitForFunction(() => globalThis.notificationFixture.requests === 3);
+    await page.evaluate(() => globalThis.notificationFixture.finish("denied"));
     await general.getByText("Blocked by browser", { exact: true }).waitFor();
     assert.equal(await enable.evaluate(element => element === document.activeElement), true);
     assert.equal(await enable.getAttribute("aria-disabled"), "true");
     assert.equal(await page.evaluate(() => localStorage.getItem("zf-notify")), "");
-    assert.equal(await page.evaluate(() => notificationFixture.notifications), 0);
+    assert.equal(await page.evaluate(() => globalThis.notificationFixture.notifications), 0);
     await capture("denied-settings", width);
   }
   if (!baseline) {
-    await page.evaluate(() => { notificationFixture.permission = "granted"; localStorage.setItem("zf-notify", "1"); });
+    await page.evaluate(() => { globalThis.notificationFixture.permission = "granted"; localStorage.setItem("zf-notify", "1"); });
     await overviewFixture(context, page, { messaging: true });
     const peer = await context.newPage();
     await overviewFixture(context, peer, { messaging: true });
@@ -142,11 +142,11 @@ try {
         } });
       });
       await settings("light", target);
-      await target.getByRole("region", { name: "General", exact: true }).getByText("Enabled", { exact: true }).waitFor();
+      await target.getByRole("region", { name: "This browser", exact: true }).getByText("Enabled", { exact: true }).waitFor();
     }
     const toggle = peer.getByRole("button", { name: "Turn off notifications in Zigs" });
     await toggle.focus(); await peer.keyboard.press("Enter");
-    await page.getByRole("region", { name: "General", exact: true }).getByText(/Disabled in Zigs/).waitFor();
+    await page.getByRole("region", { name: "This browser", exact: true }).getByText(/Disabled in Zigs/).waitFor();
     assert.equal(await page.evaluate(async () => (await import("/app-state.js")).ui.notify), false);
 
     await page.evaluate(() => {
@@ -164,8 +164,8 @@ try {
     await page.waitForFunction(async () => (await import("/app-state.js")).ui.notify);
     await toggle.click();
     await page.waitForFunction(async () => !(await import("/app-state.js")).ui.notify);
-    await page.evaluate(() => finishEarlierPermission());
-    await page.getByRole("region", { name: "General", exact: true }).getByText(/Disabled in Zigs/).waitFor();
+    await page.evaluate(() => globalThis.finishEarlierPermission());
+    await page.getByRole("region", { name: "This browser", exact: true }).getByText(/Disabled in Zigs/).waitFor();
     assert.equal(await page.evaluate(() => localStorage.getItem("zf-notify")), "", "a late permission grant does not undo an opt-out");
     await peer.close();
   }

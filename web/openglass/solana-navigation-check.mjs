@@ -100,7 +100,7 @@ async function drawRoute(tab, pick = "all") {
 async function privatePaymentOutcome(width) {
   await seed("devnet");
   await page.evaluate(() => {
-    const { c, pending } = navigationFixture;
+    const { c, pending } = globalThis.navigationFixture;
     const record = c.sessions.find((entry) => entry.id === "second-record");
     c.sessions = [{ ...record, status: "signed", signature: "ab".repeat(64),
       expiry: Math.floor(Date.now() / 1000) + 3600, error: undefined }];
@@ -113,7 +113,7 @@ async function privatePaymentOutcome(width) {
   await drawRoute("activity", "sol");
   assert.match(await row.innerText(), /Approved, executing/);
   await capture(`private-payment-pending-${width}`);
-  await page.evaluate(() => { navigationFixture.c.execUncertain["second-record"] = true; });
+  await page.evaluate(() => { globalThis.navigationFixture.c.execUncertain["second-record"] = true; });
   await drawRoute("activity", "sol");
   assert.match(await row.innerText(), /Outcome unverified/);
   assert.match(await row.innerText(), /Proposed · 0\.017 SOL/);
@@ -156,17 +156,17 @@ async function publicActivity(width) {
   await drawRoute("solana");
   assert.equal(await finished.evaluate(node => node.open), false, "the terminal disclosure can be closed");
 
-  await page.evaluate(() => { navigationFixture.c.loaded.solsessions = false; });
+  await page.evaluate(() => { globalThis.navigationFixture.c.loaded.solsessions = false; });
   await drawRoute("activity", "sol");
   assert.equal(await page.getByRole("heading", { name: "Reading Solana activity" }).isVisible(), true);
-  await page.evaluate(() => { navigationFixture.c.sessionsFailed = true; });
+  await page.evaluate(() => { globalThis.navigationFixture.c.sessionsFailed = true; });
   await drawRoute("activity", "sol");
   assert.equal(await page.getByRole("heading", { name: "Solana history could not be read" }).isVisible(), true);
   await page.evaluate(async () => {
     const { plainSol } = await import("/app-sol.js");
     const { state } = await import("/app-state.js");
     state.sessions = [];
-    navigationFixture.c.sessionsFailed = false;
+    globalThis.navigationFixture.c.sessionsFailed = false;
     plainSol.setup = () => null;
   });
   await drawRoute("overview");
@@ -181,8 +181,8 @@ async function publicApprovalRead() {
     const { COLLECTIONS } = await import("/sol/docs.js");
     const { frostId } = await import("/util.js");
     const { pendingList, pendingRows } = await import("/sol/plain/sends.js");
-    const { c } = navigationFixture;
-    navigationFixture.checkedProposal = c.sessions[1];
+    const { c } = globalThis.navigationFixture;
+    globalThis.navigationFixture.checkedProposal = c.sessions[1];
     const identifier = frostId(1), verifyingShare = "synthetic-public-share";
     const publicKeyPackage = JSON.stringify({ verifying_shares: { [identifier]: verifyingShare } });
     for (const done of Object.values(c.docs.soldone)) done.publicKeyPackage = publicKeyPackage;
@@ -206,7 +206,7 @@ async function publicApprovalRead() {
   ];
   for (const [state, notice, retained] of states) {
     await page.evaluate(({ state, retained }) => {
-      const { c, checkedProposal } = navigationFixture;
+      const { c, checkedProposal } = globalThis.navigationFixture;
       c.loaded.solsessions = state !== "reading";
       c.sessWait = state === "checking" ? 1 : 0;
       c.sessionsFailed = state === "failed";
@@ -235,15 +235,15 @@ async function publishedBeforeEcho(mode) {
   await seed(mode);
   await drawRoute("solana");
   await page.evaluate(async () => {
-    const { c } = navigationFixture;
-    navigationFixture.published = c.sessions.find(record => record.id === "second-record");
+    const { c } = globalThis.navigationFixture;
+    globalThis.navigationFixture.published = c.sessions.find(record => record.id === "second-record");
     c.sessions = c.sessions.filter(record => record.id !== "second-record");
     (await import("/app-sol.js")).solHost().paymentProposed("second-record");
     (await import("/app-loop.js")).draw();
   });
   assert.equal(await page.locator("#solana-proposal-unavailable").count(), 0);
   await page.evaluate(async () => {
-    const { c, published } = navigationFixture;
+    const { c, published } = globalThis.navigationFixture;
     c.sessions.unshift(published);
     (await import("/app-loop.js")).draw();
   });
@@ -267,8 +267,8 @@ async function unavailableProposalChecks(mode) {
     const row = page.locator('[data-key="sol-second-record"]');
     await row.waitFor();
     await page.evaluate(() => {
-      const { c } = navigationFixture;
-      navigationFixture.missing ??= c.sessions.find(record => record.id === "second-record");
+      const { c } = globalThis.navigationFixture;
+      globalThis.navigationFixture.missing ??= c.sessions.find(record => record.id === "second-record");
       c.sessions = c.sessions.filter(record => record.id !== "second-record");
     });
     await row.press("Enter");
@@ -292,7 +292,7 @@ async function unavailableProposalChecks(mode) {
   assert.equal(await focused(home), true, "a preserved warning leaves later keyboard focus alone");
   await noticed();
   await page.evaluate(async (mode) => {
-    const { c, missing } = navigationFixture;
+    const { c, missing } = globalThis.navigationFixture;
     c.sessions.unshift(missing);
     if (mode === "devnet") {
       const { pageForProposal } = await import("/sol/proposal-history.js");
@@ -321,13 +321,13 @@ async function unavailableProposalChecks(mode) {
     signPins["version:" + gid] = "3"; signPins["confirmednet:" + gid] = state.g.network;
     setChain({ ...c, gid });
     (mode === "plain" ? plainSol : sol).ctl.gid = gid;
-    navigationFixture.c.gid = gid;
+    globalThis.navigationFixture.c.gid = gid;
   }, mode);
   await drawRoute("solana");
   assert.equal(await panel.isVisible(), true);
   assert.equal(await page.getByText("Alternate wallet", { exact: true }).count() >= 1, true);
   assert.equal(await notice.count(), 0, "another wallet's Solana view inherits no prior failure");
-  assert.deepEqual(await page.evaluate(() => navigationFixture.count), { review: 0, approve: 0 });
+  assert.deepEqual(await page.evaluate(() => globalThis.navigationFixture.count), { review: 0, approve: 0 });
 }
 
 try {
@@ -354,16 +354,16 @@ try {
         getComputedStyle(node).backdropFilter), "none", "payment controls do not show through the wallet name");
       assert.match(await page.locator(".wallet-context-header").evaluate(node =>
         getComputedStyle(node).backgroundColor), /^rgb\(/, "the wallet header has an opaque background");
-      assert.deepEqual(await page.evaluate(() => navigationFixture.count), { review: 0, approve: 0 });
+      assert.deepEqual(await page.evaluate(() => globalThis.navigationFixture.count), { review: 0, approve: 0 });
       if (mode === "plain") {
-        await page.evaluate(() => { navigationFixture.c.sessions[1].status = "sent"; });
+        await page.evaluate(() => { globalThis.navigationFixture.c.sessions[1].status = "sent"; });
         await drawRoute("solana");
         assert.equal(await page.locator(`[data-key="${key}"]`).evaluate(node =>
           node === document.activeElement && node.checkVisibility()), true);
         await publicActivity(width);
       }
       else {
-        await page.evaluate(() => { navigationFixture.c.sessions = []; });
+        await page.evaluate(() => { globalThis.navigationFixture.c.sessions = []; });
         await drawRoute("solana");
         assert.equal(await page.evaluate(() => document.activeElement.id), "panel-solana");
         await page.locator("#panel-solana").getByText(/This proposal is unavailable/).waitFor();

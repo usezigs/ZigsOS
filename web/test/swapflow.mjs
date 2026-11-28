@@ -2,11 +2,13 @@
 // and real wallet-key encryption through the existing page rig.
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
-import { nearBase58, nearSignedPayload, signedSwapMatches,
-   verifyNearQuote } from '../near-quote-signature.js';
+import { NEAR_QUOTE_MAX_AGE_MS, NEAR_QUOTE_MAX_SKEW_MS, nearBase58, nearSignedPayload,
+   signedSwapMatches, verifyNearQuote } from '../near-quote-signature.js';
 import { NearIntentsSwapProvider } from '../near-intents-swap-provider.js';
-import { MockSwapProvider, SWAP_ASSETS, SwapModel } from '../swap-model.js';
+import { MockSwapProvider, SWAP_ASSETS, SwapModel, swapDestination,
+   swapPrivacyProblem } from '../swap-model.js';
 import { readSwapRecord, swapRecordOf } from '../swap-records.js';
+import { swapRecoveryRecord, swapRecoveryText } from '../swap-recovery.js';
 import { base58 } from '../sol/docs.js';
 import { intentHex } from '../sol/intent.js';
 import { checkPoolSwap, poolSwapMark, poolSwapProblem } from '../sol/swap.js';
@@ -44,6 +46,35 @@ const expected = { ...envelope.quote, confidentiality: 'basic', recipient, refun
   destinationAsset: zec.id, slippageBps: 50 };
 assert.equal(signedSwapMatches(envelope, expected), true);
 assert.equal(signedSwapMatches(envelope, { ...expected, amountOut: '999999' }), false);
+// SEC-04: reject stale/future/invalid quote timestamps, inverted deadlines, and missing amounts.
+const signEnvelope = (env) => {
+  const d = createHash('sha256').update(nearSignedPayload(env)).digest();
+  env.signature = 'ed25519:' + nearBase58(sign(null, Buffer.from(nearBase58(d)), pair.privateKey));
+  return env;
+};
+const stale = signEnvelope({ ...structuredClone(envelope),
+  timestamp: new Date(now - NEAR_QUOTE_MAX_AGE_MS - 1_000).toISOString() });
+assert.equal(await verifyNearQuote(stale, key, { now, maxAgeMs: NEAR_QUOTE_MAX_AGE_MS }), false,
+  'stale quotes beyond maxAgeMs are rejected');
+assert.equal(await verifyNearQuote(stale, key, { now }), true,
+  'historical quotes remain verifiable for status checks without maxAgeMs');
+const future = signEnvelope({ ...structuredClone(envelope),
+  timestamp: new Date(now + NEAR_QUOTE_MAX_SKEW_MS + 1_000).toISOString() });
+assert.equal(await verifyNearQuote(future, key, { now }), false,
+  'future-dated quotes beyond maxSkewMs are rejected');
+const badTs = signEnvelope({ ...structuredClone(envelope), timestamp: 'not-a-date' });
+assert.equal(await verifyNearQuote(badTs, key, { now }), false,
+  'unparseable quote timestamps are rejected');
+const invertedMin = structuredClone(envelope);
+invertedMin.quote.minAmountOut = String(BigInt(invertedMin.quote.amountOut) + 1n);
+assert.equal(signedSwapMatches(invertedMin, expected), false,
+  'minAmountOut exceeding amountOut is rejected');
+assert.equal(signedSwapMatches(envelope, { ...expected, amountOut: undefined,
+  requireAmounts: true }), false,
+  'missing simplified amountOut cannot bypass requireAmounts');
+const expired = { ...expected, requireFresh: true, now: Date.parse(deadline) + 1 };
+assert.equal(signedSwapMatches(envelope, expired), false,
+  'already-expired deadline is rejected when requireFresh is set');
 const publicMode = structuredClone(envelope);
 publicMode.quoteRequest.confidentiality = 'public';
 assert.equal(await verifyNearQuote(publicMode, key), true,
@@ -135,6 +166,109 @@ await blocked.update({ from: sol.id, to: zec.id, amount: '0.0175' }); blocked.re
 await blocked.openSwap({ recipient, refundTo, walletId: 'wallet-a', funding: 'private' });
 assert.match(blocked.value.live.storageError, /Funding is paused/);
 console.log('ok  reload recovery, interrupted proposal reservation and storage failure state');
+
+// An exact-input USDC route requires private funding and reads back the signed payout floor
+// before it can propose a deposit. Both receipt readers keep that destination across reloads.
+{
+  const usdc = SWAP_ASSETS.find((asset) => asset.key === 'usdc');
+  const solRecipient = base58('3b'.repeat(32));
+  const signed = structuredClone(envelope);
+  Object.assign(signed.quoteRequest,
+     { destinationAsset: usdc.id, recipient: solRecipient, confidentiality: 'public' });
+  const hash = createHash('sha256').update(nearSignedPayload(signed)).digest();
+  signed.signature = 'ed25519:' + nearBase58(sign(null, Buffer.from(nearBase58(hash)),
+    pair.privateKey));
+  const opened = { ...signed.quote, recipient: solRecipient, refundTo,
+    confidentiality: 'public', signedQuote: signed };
+  const terms = { from: 'sol', to: 'usdc', recipient: solRecipient, refundTo, deadline, plain: true,
+    confidentiality: 'public', fundingEnabled: true, amountIn: opened.amountIn,
+    amountOut: opened.amountOut, minAmountOut: opened.minAmountOut };
+  let openAnswer = opened, statusAnswer = { status: 'PENDING_DEPOSIT', swap: terms,
+    signedQuote: signed };
+  const liveCalls = [];
+  const usdcProvider = new NearIntentsSwapProvider(async (url, init) => {
+    liveCalls.push({ url, init });
+    if (url === '/near/quote') {
+      return Response.json({ amountIn: opened.amountIn, amountOut: opened.amountOut,
+        minAmountOut: opened.minAmountOut });
+    }
+    if (url === '/near/swap-sol-usdc') return Response.json(openAnswer);
+    assert.equal(url, '/near/status?depositAddress=' + deposit);
+    return Response.json(statusAnswer);
+  }, authenticatedFixture);
+
+  const directAsk = { ...ask, to: 'usdc', recipient: solRecipient, confidentiality: 'public' };
+  for (const invalid of [{ group: false }, { confidentiality: 'basic' },
+    { planQuote() {} }, { refundTo: solRecipient }, { to: 'sol' }]) {
+    await assert.rejects(usdcProvider.openSwap({ ...directAsk, ...invalid }), /no route/);
+  }
+  assert.equal(liveCalls.length, 0);
+  openAnswer = { ...opened, minAmountOut: '1' };
+  await assert.rejects(usdcProvider.openSwap(directAsk), /authenticated/);
+  openAnswer = opened;
+
+  const route = new SwapModel(usdcProvider, () => {}, fakeClock);
+  const where = { recipient: solRecipient, refundTo, allowUsdc: true, group: true,
+    funding: 'private',
+    wallet: 'Test wallet', walletId: 'wallet-b' };
+  await route.update({ from: sol.id, to: usdc.id, amount: '0.0175' }); route.review();
+  liveCalls.length = 0;
+  assert.equal(await route.openSwap(where), false, 'USDC funding requires an encrypted journal');
+  let journalRecord;
+  route.journal = { save: async (item) => { journalRecord = structuredClone(item); } };
+  for (const invalid of [{ allowUsdc: false }, { funding: 'plain' }, { group: false },
+    { walletId: '' }, { recipient: 'invalid' }, { refundTo: solRecipient }]) {
+    assert.equal(await route.openSwap({ ...where, ...invalid }), false);
+  }
+  assert.equal(liveCalls.length, 0, 'blocked requests never ask for a deposit');
+  assert.equal(await route.openSwap(where), true);
+  assert.deepEqual(JSON.parse(liveCalls[0].init.body), { amount: opened.amountIn,
+    recipient: solRecipient, refundTo, slippageBps: 50, confidentiality: 'public' });
+  assert.equal(liveCalls[0].url, '/near/swap-sol-usdc');
+  const active = route.value.live;
+  await route.readSwap(active);
+  assert.equal(swapDestination(active), 'usdc');
+  assert.equal(swapPrivacyProblem(active), '');
+
+  statusAnswer = { ...statusAnswer, depositedAmount: '1' };
+  await route.readSwap(active);
+  assert.match(swapPrivacyProblem(active), /could not be confirmed/,
+    'deposit evidence blocks a proposal even when the status still says pending');
+  delete statusAnswer.depositedAmount;
+  statusAnswer = { ...statusAnswer, swap: { ...terms, fundingEnabled: false } };
+  await route.readSwap(active);
+  assert.match(swapPrivacyProblem(active), /could not be confirmed/);
+  assert.equal(swapPrivacyProblem(active, { tracking: true }), '',
+    'disabled funding does not invalidate correctly signed tracking information');
+  statusAnswer = { ...statusAnswer, status: 'SUCCESS', swap: { ...terms, minAmountOut: '1' } };
+  await route.readSwap(active);
+  assert.match(swapPrivacyProblem(active), /could not be confirmed/);
+  assert.notEqual(active.status?.status, 'SUCCESS');
+  statusAnswer = { ...statusAnswer, swap: terms };
+
+  const receipt = swapRecordOf(active);
+  assert.equal(journalRecord.swap.to, 'usdc');
+  assert.equal(receipt.version, 2, 'older clients cannot silently read USDC units as ZEC');
+  assert.equal(readSwapRecord({ ...receipt, version: 1 }), null);
+  assert.equal(readSwapRecord({ ...receipt, funding: 'plain' }), null);
+  const tracked = new SwapModel(usdcProvider, () => {}, fakeClock);
+  assert.equal(tracked.restoreSwap(receipt), true);
+  assert.equal(tracked.value.to, usdc.id);
+  assert.ok(swapPrivacyProblem(tracked.value.live), 'reloaded funding needs fresh provider status');
+  await tracked.readSwap(tracked.value.live);
+  assert.equal(swapDestination(tracked.value.live), 'usdc');
+  assert.equal(tracked.value.live.status.status, 'SUCCESS');
+  const support = swapRecoveryRecord(active);
+  assert.equal(support.swap.to, 'usdc');
+  assert.match(swapRecoveryText(active), /Route: SOL to USDC/);
+  const legacy = new SwapModel(usdcProvider, () => {}, fakeClock);
+  assert.equal(legacy.restoreSwap(support), true);
+  await legacy.readSwap(legacy.value.live);
+  assert.equal(legacy.value.live.verified, true);
+  assert.equal(swapDestination(legacy.value.live), 'usdc');
+  assert.ok(swapPrivacyProblem(legacy.value.live), 'legacy recovery remains tracking only');
+  console.log('ok  signed USDC funding scope, payout floor, disabled funding and receipt recovery');
+}
 
 const { loadRig } = await import('./sol-rig.mjs');
 const rig = await loadRig();

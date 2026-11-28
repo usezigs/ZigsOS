@@ -39,7 +39,7 @@ export const feeMismatch = (c, seat) => {
 export const mismatchText = (seat) =>
   "The fee document of device " +
   seat +
-  " does not show the key of this device. It is forged or broken, and device " +
+  " does not show the key of this device. It is forged or broken; device " +
   seat +
   " cannot pay while that document stands. Device " +
   seat +

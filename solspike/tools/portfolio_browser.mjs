@@ -83,7 +83,8 @@ async function seedHistory() {
         });
       };
       const observer = new MutationObserver(capture);
-      observer.observe(document.getElementById("app"), { childList: true, subtree: true, attributes: true });
+      observer.observe(document.getElementById("app"), { childList: true, subtree: true,
+        attributes: true });
       capture();
     });
     (await import("/app-loop.js")).draw();
@@ -109,12 +110,16 @@ check(await page.locator("#overview-approvals").getByRole("heading", {
 check(await page.locator(".overview-transactions .recent-transactions").isVisible(),
   "mainnet dashboard shows approvals and recent transactions together");
 check(await page.locator(".wallet-topbar").getByText(/Zcash Mainnet/i).count() === 0
-  && await page.locator(".asset-row").filter({ hasText: "Shielded ZEC" }).getByText(/Zcash Mainnet/i).isVisible()
-  && await page.getByRole("region", { name: "Wallet configuration" }).getByText("2 of 3", { exact: true }).isVisible(),
+  && await page.locator(".asset-row").filter({ hasText: "Shielded ZEC" }).getByText(
+    /Zcash Mainnet/i).isVisible()
+  && await page.getByRole("region", { name: "Wallet configuration" }).getByText("2 of 3",
+    { exact: true }).isVisible(),
   "the wallet header is clear of the network badge and the ZEC row identifies its network");
-check(await page.locator(".portfolio-chart").getByText(/assets valued|Use Receive to get the address/i).count() === 0,
+check(await page.locator(".portfolio-chart").getByText(
+  /assets valued|Use Receive to get the address/i).count() === 0,
   "the portfolio chart omits the redundant coverage and deposit copy");
-check(await page.locator('[data-key="overview-send"]').evaluate(node => node.classList.contains("primary")),
+check(await page.locator('[data-key="overview-send"]').evaluate(node => node.classList.contains(
+  "primary")),
   "the funded dashboard emphasizes Send");
 
 async function interactions() {
@@ -361,7 +366,8 @@ async function confidentialOverview() {
       width + ": public balances and entry points stay out of Overview");
     check(await assets.getByText("Helius Rings", { exact: true }).count() === 2,
       width + ": both confidential assets show the provider credit");
-    check((await page.locator(".portfolio-chart-title").innerText()) === "Last recorded portfolio value",
+    check((await page.locator(".portfolio-chart-title").innerText()) ===
+      "Last recorded portfolio value",
       width + ": public holdings cannot make a current confidential total");
     const detail = assets.getByLabel("SOL · Private SOL details");
     await detail.click();
@@ -388,7 +394,8 @@ async function confidentialOverview() {
     });
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       width + ": confidential Overview has no horizontal overflow");
-    await page.screenshot({ path: resolve(output, "confidential-overview-" + width + ".png"), fullPage: true });
+    await page.screenshot({ path: resolve(output, "confidential-overview-" + width + ".png"),
+      fullPage: true });
   }
   await page.evaluate(async () => {
     const sol = await import("/app-sol.js");
@@ -419,27 +426,50 @@ async function retryRecovery() {
     "retry provides explicit loading feedback");
 }
 
-async function componentStates() {
-  // The exact production component, mounted inside the actual wallet balance panel.
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.evaluate(() => document.activeElement?.blur());
-  await settleChart();
-  await page.evaluate(async () => {
-    const { createPortfolioChart } = await import("/portfolio-chart.js");
-    const { valuePortfolio } = await import("/portfolio-model.js");
-    const now = Date.now(), { observations } = globalThis.__portfolioQA;
-    const current = valuePortfolio([{ asset: "zec", amount: 100, at: now },
-      { asset: "sol", amount: 0, at: now }, { asset: "usdc", amount: 0, at: now }],
-      { zec: { usd: 245.8293, at: now } }, now);
-    const props = { observations, current, now, range: "1D", loading: false, failed: false,
-      storageNote: "", onRange() {}, onRetry() {} };
-    const slot = document.querySelector(".portfolio-slot");
-    const component = createPortfolioChart(props);
-    slot.replaceChildren(component.element); component.mount();
-    globalThis.__portfolioState = { component, props };
-  });
-  const states = ["zero", "zero-no-history", "single", "empty", "partial", "loading", "error", "recorded",
-    "negative", "gap", "large"];
+async function checkRecordedChartState(state) {
+  if (state !== "recorded") return;
+      const expected = await page.evaluate(async () => {
+        const { portfolioDate } = await import("/portfolio-chart-content.js");
+        const { portfolioMoney } = await import("/portfolio-model.js");
+        const latest = globalThis.__portfolioState.props.observations.at(-1);
+        return { amount: portfolioMoney(latest.value), date: portfolioDate.format(latest.at) };
+      });
+      const title = page.locator(".portfolio-chart-title");
+      const date = page.locator(".portfolio-change-value");
+      check(await title.innerText() === "Last recorded portfolio value"
+        && await page.locator(".portfolio-chart-value").innerText() === expected.amount
+        && await date.isVisible() && await date.innerText() === expected.date
+        && (await page.locator(".portfolio-change-label").innerText()).includes(
+          "price update failed"),
+      "A missing current valuation labels the previous amount, shows its date and keeps the " +
+        "price failure visible");
+      await plot.press("Home"); await settleChart();
+      check(await title.innerText() === "Recorded portfolio value",
+        "Keyboard exploration labels the selected observation as recorded");
+      await plot.press("Escape"); await settleChart();
+      check(await title.innerText() === "Last recorded portfolio value" &&
+        await date.innerText() ===
+        expected.date,
+        "Escape restores the latest recorded valuation and its visible date");
+}
+
+async function checkBasicChartState(state) {
+    if (["empty", "loading", "error"].includes(state)) check(
+      await page.locator(".portfolio-chart-end").evaluate((node) =>
+        getComputedStyle(node).display === "none"), state + ": no invented endpoint");
+    if (["single", "empty", "loading", "error"].includes(state)) check(
+      await page.getByRole("group", { name: "Chart time range" }).isHidden(),
+      state + ": insufficient history has no time-range controls");
+    if (state === "single") check(await page.locator(".portfolio-chart-plot").isVisible()
+      && await page.locator(".portfolio-chart-end").isVisible()
+      && await page.locator(".portfolio-chart-empty").isHidden(),
+    "the first recorded value is visible as a single point without helper copy");
+    if (state === "zero-no-history") check(await page.locator(".portfolio-chart-plot").isHidden()
+      && await page.locator(".portfolio-chart").getByText(/Use Receive/i).count() === 0,
+    "a zero without history displays the balance without a fabricated plot or a deposit tip");
+}
+
+async function chartStateCases(states) {
   for (const state of states) {
     await page.evaluate((state) => {
       const { component, props } = globalThis.__portfolioState;
@@ -455,7 +485,8 @@ async function componentStates() {
         "zero-no-history"() { current.value = 0; next.observations = []; },
         partial() { current.missing = ["sol"]; },
         recorded() {
-          Object.assign(current, { value: null, observation: null, missing: ["zec", "sol", "usdc"] });
+          Object.assign(current, { value: null, observation: null, missing: ["zec", "sol",
+            "usdc"] });
           next.failed = true;
         },
         large() { current.value = 999_999_999_999.99; },
@@ -479,52 +510,47 @@ async function componentStates() {
     check(await page.locator("#overview-approvals").isVisible()
       && await page.locator(".overview-transactions").isVisible(),
       state + ": approvals and transaction history remain available through chart state changes");
-    if (["empty", "loading", "error"].includes(state)) check(
-      await page.locator(".portfolio-chart-end").evaluate((node) =>
-        getComputedStyle(node).display === "none"), state + ": no invented endpoint");
-    if (["single", "empty", "loading", "error"].includes(state)) check(
-      await page.getByRole("group", { name: "Chart time range" }).isHidden(),
-      state + ": insufficient history has no time-range controls");
-    if (state === "single") check(await page.locator(".portfolio-chart-plot").isVisible()
-      && await page.locator(".portfolio-chart-end").isVisible()
-      && await page.locator(".portfolio-chart-empty").isHidden(),
-    "the first recorded value is visible as a single point without helper copy");
-    if (state === "zero-no-history") check(await page.locator(".portfolio-chart-plot").isHidden()
-      && await page.locator(".portfolio-chart").getByText(/Use Receive/i).count() === 0,
-    "a zero without history displays the balance without a fabricated plot or a deposit tip");
+    await checkBasicChartState(state);
     if (state === "partial") {
       await page.getByRole("button", { name: "About this chart" }).click();
-      check(await page.getByText("Missing a current balance or price for SOL", { exact: true }).isVisible()
-        && await page.locator(".portfolio-chart-title").innerText() === "Last recorded portfolio value",
+      check(await page.getByText("Missing a current balance or price for SOL",
+        { exact: true }).isVisible()
+        && await page.locator(".portfolio-chart-title").innerText() ===
+          "Last recorded portfolio value",
       "a partial read labels recorded history and explains the missing asset in chart details");
       await page.keyboard.press("Escape");
     }
     if (state === "error") check(await page.locator(".portfolio-retry").isDisabled(),
       "retry backoff has a disabled control with a countdown");
-    if (state === "recorded") {
-      const expected = await page.evaluate(async () => {
-        const { portfolioDate } = await import("/portfolio-chart-content.js");
-        const { portfolioMoney } = await import("/portfolio-model.js");
-        const latest = globalThis.__portfolioState.props.observations.at(-1);
-        return { amount: portfolioMoney(latest.value), date: portfolioDate.format(latest.at) };
-      });
-      const title = page.locator(".portfolio-chart-title");
-      const date = page.locator(".portfolio-change-value");
-      check(await title.innerText() === "Last recorded portfolio value"
-        && await page.locator(".portfolio-chart-value").innerText() === expected.amount
-        && await date.isVisible() && await date.innerText() === expected.date
-        && (await page.locator(".portfolio-change-label").innerText()).includes("price update failed"),
-      "A missing current valuation labels the previous amount, shows its date and keeps the price failure visible");
-      await plot.press("Home"); await settleChart();
-      check(await title.innerText() === "Recorded portfolio value",
-        "Keyboard exploration labels the selected observation as recorded");
-      await plot.press("Escape"); await settleChart();
-      check(await title.innerText() === "Last recorded portfolio value" && await date.innerText() === expected.date,
-        "Escape restores the latest recorded valuation and its visible date");
-    }
+    await checkRecordedChartState(state);
     await page.locator(".overview-portfolio").screenshot({
       path: resolve(output, "state-" + state + ".png") });
   }
+}
+
+async function componentStates() {
+  // The exact production component, mounted inside the actual wallet balance panel.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => document.activeElement?.blur());
+  await settleChart();
+  await page.evaluate(async () => {
+    const { createPortfolioChart } = await import("/portfolio-chart.js");
+    const { valuePortfolio } = await import("/portfolio-model.js");
+    const now = Date.now(), { observations } = globalThis.__portfolioQA;
+    const current = valuePortfolio([{ asset: "zec", amount: 100, at: now },
+      { asset: "sol", amount: 0, at: now }, { asset: "usdc", amount: 0, at: now }],
+      { zec: { usd: 245.8293, at: now } }, now);
+    const props = { observations, current, now, range: "1D", loading: false, failed: false,
+      storageNote: "", onRange() {}, onRetry() {} };
+    const slot = document.querySelector(".portfolio-slot");
+    const component = createPortfolioChart(props);
+    slot.replaceChildren(component.element); component.mount();
+    globalThis.__portfolioState = { component, props };
+  });
+  const states = ["zero", "zero-no-history", "single", "empty", "partial", "loading", "error",
+    "recorded",
+    "negative", "gap", "large"];
+  await chartStateCases(states);
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 });
     await page.evaluate(() => {
@@ -541,7 +567,8 @@ async function componentStates() {
     const after = await plot.evaluate((node) => node.getBoundingClientRect().y
       - node.closest(".portfolio-chart").getBoundingClientRect().y);
     check(Math.abs(before - after) < 1,
-      width + ": large values keep the chart position fixed (" + before + "px → " + after + "px)");
+      width + ": large values keep the chart position fixed (" + before +
+      "px → " + after + "px)");
     check(await page.locator(".portfolio-chart-value").evaluate((node) =>
       node.scrollWidth <= node.clientWidth + 1), width + ": complete large balance fits");
     await page.locator(".overview-portfolio").screenshot({
@@ -566,7 +593,8 @@ async function retryPlacement() {
     const plot = chart.querySelector(".portfolio-chart-plot").getBoundingClientRect();
     const date = chart.querySelector(".portfolio-chart-date").getBoundingClientRect();
     const target = button.getBoundingClientRect();
-    return target.height >= 44 && target.width >= 44 && plot.top - target.bottom >= 6 && target.bottom <= date.top;
+    return target.height >= 44 && target.width >= 44 && plot.top - target.bottom >= 6 &&
+      target.bottom <= date.top;
   });
   for (const [width, height] of [[1440, 900], [390, 844], [320, 780]]) {
     await page.setViewportSize({ width, height });
@@ -582,7 +610,9 @@ async function retryPlacement() {
 
     const area = await plot.boundingBox();
     await page.mouse.move(area.x + area.width - 12, area.y + 16);
-    await page.waitForFunction(() => document.querySelector(".portfolio-chart").dataset.scrubbing === "true");
+    await page.waitForFunction(() => document.querySelector(".portfolio-chart").dataset
+      .scrubbing ===
+      "true");
     check(true, width + ": the plot’s right edge accepts pointer exploration with retry visible");
     await plot.press("End");
     await settleChart();
@@ -601,19 +631,19 @@ async function retryPlacement() {
     });
     await settleChart();
     const target = await retry.boundingBox();
-    check(target?.width >= 44 && target.height >= 44 && await plot.isHidden()
+    check(target?.width >= 44 && target.height >= 44
+      && await plot.getAttribute("aria-disabled") === "true"
+      && await plot.locator(".portfolio-chart-empty").isVisible()
       && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-      width + ": empty history keeps a full-size retry target and omits the plot");
+      width + ": empty history keeps a full-size retry target and explains the unavailable chart");
   }
 }
 await retryPlacement();
 
-async function atomicChartTruth() {
-  const previouslyReduced = await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
-  for (const preference of ["no-preference", "reduce"]) {
-    await page.emulateMedia({ reducedMotion: preference });
-    const results = await page.evaluate(async () => {
-      const { portfolioPoints, samplePortfolio, portfolioMoney, valuePortfolio } = await import("/portfolio-model.js");
+async function installAtomicChartFixture() {
+  await page.evaluate(async () => {
+      const { portfolioPoints, samplePortfolio, portfolioMoney,
+        valuePortfolio } = await import("/portfolio-model.js");
       const { portfolioGeometry } = await import("/portfolio-geometry.js");
       const { portfolioDate } = await import("/portfolio-chart-content.js");
       const { createPortfolioChart } = await import("/portfolio-chart.js");
@@ -626,7 +656,9 @@ async function atomicChartTruth() {
       // Keep this controlled component outside the native wallet renderer, which may
       // legitimately redraw #app while the component's input task is under test.
       const host = document.createElement("section");
-      host.style.cssText = "position:fixed;left:16px;top:16px;width:calc(100vw - 32px);max-width:640px;z-index:200;background:var(--panel)";
+      host.style.cssText =
+        "position:fixed;left:16px;top:16px;width:calc(100vw - " +
+          "32px);max-width:640px;z-index:200;background:var(--panel)";
       const component = createPortfolioChart(props);
       host.append(component.element); document.body.append(host); component.mount();
       const root = component.element, plot = root.querySelector(".portfolio-chart-plot");
@@ -634,37 +666,53 @@ async function atomicChartTruth() {
       const geometry = (source) => ({ ...portfolioGeometry(samplePortfolio(portfolioPoints(
         source.observations, source.range, source.now)),
       Number(svg.getAttribute("width")), Number(svg.getAttribute("height"))), source });
-      const key = name => plot.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
+      const key = name => plot.dispatchEvent(new KeyboardEvent("keydown", { key: name,
+        bubbles: true }));
       const geometryFailures = (expected) => {
         expected = geometry(expected.source);
         const failures = [];
-        if (root.querySelector(".portfolio-chart-line").getAttribute("d") !== expected.line) failures.push("line");
-        if (root.querySelector(".portfolio-chart-area").getAttribute("d") !== expected.area) failures.push("area");
+        if (root.querySelector(".portfolio-chart-line").getAttribute("d") !==
+          expected.line) failures.push("line");
+        if (root.querySelector(".portfolio-chart-area").getAttribute("d") !==
+          expected.area) failures.push("area");
         if (root.dataset.animating !== "false") failures.push("interpolated geometry");
         const selected = root.querySelector('.portfolio-chart-ranges [aria-pressed="true"]');
         const indicator = root.querySelector(".portfolio-range-indicator");
-        if (!selected || Math.abs(selected.getBoundingClientRect().x - indicator.getBoundingClientRect().x) > 1)
+        if (!selected || Math.abs(selected.getBoundingClientRect().x - indicator
+          .getBoundingClientRect().x) > 1)
           failures.push("range indicator");
         return failures;
       };
-      const selectionOpacity = () => [".portfolio-chart-marker", ".portfolio-chart-crosshair", ".portfolio-chart-date"]
+      const selectionOpacity = () => [".portfolio-chart-marker", ".portfolio-chart-crosshair",
+        ".portfolio-chart-date"]
         .map(selector => Number(getComputedStyle(root.querySelector(selector)).opacity));
+      const selectionTextFailures = (failures, { amount, date, index }) => {
+        if (root.querySelector(".portfolio-chart-value").textContent !==
+          amount) failures.push("amount");
+        if (root.querySelector(".portfolio-chart-date").textContent !== date) failures.push("date");
+        if (root.querySelector(".portfolio-chart-title").textContent !==
+          "Recorded portfolio value") failures.push("recorded label");
+        if (plot.getAttribute("aria-valuenow") !== String(index)
+          || plot.getAttribute("aria-valuetext") !== amount + ", " +
+            date) failures.push("ARIA observation");
+        if (root.querySelector(".portfolio-chart-unit").textContent !==
+          "USD") failures.push("unit");
+      };
       const selectionFailures = (expected, index) => {
         // A responsive resize may run before this frame; compare truth in its current axes.
         expected = geometry(expected.source);
         const failures = geometryFailures(expected), vertex = expected.vertices[index];
-        const amount = portfolioMoney(vertex.point.value), date = portfolioDate.format(vertex.point.at);
+        const amount = portfolioMoney(vertex.point.value),
+          date = portfolioDate.format(vertex.point.at);
         const marker = root.querySelector(".portfolio-chart-marker");
         const crosshair = root.querySelector(".portfolio-chart-crosshair");
-        const near = (node, attr, value) => Math.abs(Number(node.getAttribute(attr)) - value) < .001;
-        if (!near(marker, "cx", vertex.x) || !near(marker, "cy", vertex.y)) failures.push("selected marker");
-        if (!near(crosshair, "x1", vertex.x) || !near(crosshair, "x2", vertex.x)) failures.push("crosshair");
-        if (root.querySelector(".portfolio-chart-value").textContent !== amount) failures.push("amount");
-        if (root.querySelector(".portfolio-chart-date").textContent !== date) failures.push("date");
-        if (root.querySelector(".portfolio-chart-title").textContent !== "Recorded portfolio value") failures.push("recorded label");
-        if (plot.getAttribute("aria-valuenow") !== String(index)
-          || plot.getAttribute("aria-valuetext") !== amount + ", " + date) failures.push("ARIA observation");
-        if (root.querySelector(".portfolio-chart-unit").textContent !== "USD") failures.push("unit");
+        const near = (node, attr,
+          value) => Math.abs(Number(node.getAttribute(attr)) - value) < .001;
+        if (!near(marker, "cx", vertex.x) || !near(marker, "cy",
+          vertex.y)) failures.push("selected marker");
+        if (!near(crosshair, "x1", vertex.x) || !near(crosshair, "x2",
+          vertex.x)) failures.push("crosshair");
+        selectionTextFailures(failures, { amount, date, index });
         const [markerOpacity, crosshairOpacity, dateOpacity] = selectionOpacity();
         if (markerOpacity !== 1 || crosshairOpacity < .45 || dateOpacity !== 1)
           failures.push("visible selection");
@@ -672,6 +720,31 @@ async function atomicChartTruth() {
       };
       const record = (label, failures, diagnostic) => results.push({ label, failures, diagnostic });
       const frame = () => new Promise(done => requestAnimationFrame(done));
+      globalThis.__atomicChartFixture = { component, props, host, root, plot, svg, results,
+        geometry, key, geometryFailures, selectionOpacity, selectionFailures, record, frame };
+  });
+}
+
+async function atomicChartTruth() {
+  const previouslyReduced = await page.evaluate(() => matchMedia(
+    "(prefers-reduced-motion: reduce)").matches);
+  for (const preference of ["no-preference", "reduce"]) {
+    await page.emulateMedia({ reducedMotion: preference });
+    await installAtomicChartFixture();
+    const results = await page.evaluate(async () => {
+      const { component, props, host, root, plot, svg, results, geometry, key, geometryFailures,
+        selectionOpacity, selectionFailures, record, frame } = globalThis.__atomicChartFixture;
+      const replacementFailures = (replaced, expected) =>
+        [...geometryFailures(replaced),
+          ...(replaced.line === expected.line ? ["fixture did not change shape"] : []),
+          ...(root.dataset.scrubbing !== "false" ? ["inspection did not end"] : []),
+          ...(selectionOpacity().some(Boolean) ? ["old selection remains visible"] : [])];
+      const gapFailures = gapped =>
+        [...geometryFailures(gapped),
+          ...((gapped.line.match(/M/g) || []).length < 2 ? ["fixture lost its gap"] : []),
+          ...(root.querySelector('.portfolio-chart-ranges [aria-pressed="true"]')?.dataset.range !==
+            "1W"
+            ? ["selected range"] : [])];
       try {
       // Establish responsive geometry before the input whose first frame is under test.
       await frame(); await frame();
@@ -690,7 +763,8 @@ async function atomicChartTruth() {
       const pointerGeometry = geometry(props), index = Math.floor(last / 3);
       const vertex = pointerGeometry.vertices[index], box = plot.getBoundingClientRect();
       plot.dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse", bubbles: true,
-        clientX: box.left + vertex.x / pointerGeometry.width * box.width, clientY: box.top + box.height / 2 }));
+        clientX: box.left + vertex.x / pointerGeometry.width * box.width,
+          clientY: box.top + box.height / 2 }));
       await frame();
       record("Pointer batching presents one aligned observation in its first render frame",
         selectionFailures(expected, index), { expectedIndex: index,
@@ -705,33 +779,32 @@ async function atomicChartTruth() {
       key("Escape");
       const replaced = geometry(replacement);
       record("Releasing inspection publishes the replacement geometry atomically",
-        [...geometryFailures(replaced), ...(replaced.line === expected.line ? ["fixture did not change shape"] : []),
-          ...(root.dataset.scrubbing !== "false" ? ["inspection did not end"] : []),
-          ...(selectionOpacity().some(Boolean) ? ["old selection remains visible"] : [])]);
+        replacementFailures(replaced, expected));
 
       const gap = { ...props, range: "1W",
         observations: props.observations.filter((_, i) => i < 300 || i > 400) };
       component.update(gap);
       const gapped = geometry(gap);
       record("A range/data change displays the exact gapped series before waiting for animation",
-        [...geometryFailures(gapped), ...((gapped.line.match(/M/g) || []).length < 2 ? ["fixture lost its gap"] : []),
-          ...(root.querySelector('.portfolio-chart-ranges [aria-pressed="true"]')?.dataset.range !== "1W"
-            ? ["selected range"] : [])]);
+        gapFailures(gapped));
       key("End");
-      record("Selection across a gap uses an actual observation with aligned value and ARIA immediately",
+      record("Selection across a gap uses an actual observation with aligned value and ARIA " +
+        "immediately",
         selectionFailures(gapped, gapped.vertices.length - 1));
       key("Escape"); plot.blur();
       } finally {
-        component.destroy(); host.remove();
+        component.destroy(); host.remove(); delete globalThis.__atomicChartFixture;
       }
       return results;
     });
     for (const result of results) check(result.failures.length === 0,
-      `${preference}: ${result.label}${result.failures.length ? " (" + result.failures.join(", ") + ")"
+      `${preference}: ${result.label}${result.failures.length ? " (" + result.failures.join(", ") +
+        ")"
         + (result.diagnostic ? " " + JSON.stringify(result.diagnostic) : "") : ""}`);
   }
   await page.emulateMedia({ reducedMotion: previouslyReduced ? "reduce" : "no-preference" });
 }
+
 
 check(errors.length === 0, "no browser exceptions: " + errors.join(", "));
 writeFileSync(resolve(output, "checks.json"),

@@ -35,3 +35,4 @@ await build({
 });
 
 await import("./build-file-setup.mjs");
+await import("./openglass/assets-3d/build.mjs");

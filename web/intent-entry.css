@@ -21,3 +21,16 @@
 .welcome-existing-access .btn > .openglass-backdrop-slot { display: none; }
 .lobby-home .welcome-existing-access .btn:hover { text-decoration: underline; text-underline-offset: 4px; }
 .lobby-home .welcome-entry-paths > .join { margin-top: 12px; }
+@media (forced-colors: active) {
+  .lobby-home .home-hero .join { --bad: CanvasText; }
+  .lobby-home .welcome-entry-paths > .join .join-row > .btn {
+    --glass-panel-fill: ButtonFace;
+    border-color: ButtonText;
+    color: ButtonText;
+  }
+  .lobby-home .welcome-entry-paths > .join .join-row > .btn:disabled {
+    --glass-panel-fill: ButtonFace;
+    border-color: GrayText;
+    color: GrayText;
+  }
+}

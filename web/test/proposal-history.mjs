@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { HISTORY_PAGE_SIZE, pageForProposal, proposalPage, proposalWatchIds } from "../sol/proposal-history.js";
+import { HISTORY_PAGE_SIZE, pageForProposal, proposalPage,
+  proposalWatchIds } from "../sol/proposal-history.js";
 
 const records = Array.from({ length: 79 }, (_, i) => ({ id: "proposal-" + i,
   status: i % 8 === 0 ? "sent" : i % 9 === 0 ? "failed" : "collecting" }));
@@ -17,7 +18,8 @@ for (let page = 0; page < proposalPage(records).pages; page++) {
 assert.deepEqual(seen, records, "every older record is reachable once");
 assert.equal(pageForProposal(records, "proposal-11"), 0, "the first page includes its last record");
 assert.equal(pageForProposal(records, "proposal-12"), 1, "the next record selects the next page");
-assert.equal(pageForProposal(records, "removed"), null, "an absent proposal does not select a page");
+assert.equal(pageForProposal(records, "removed"), null,
+  "an absent proposal does not select a page");
 assert.equal(proposalPage(records, 1000).page, 6);
 assert.equal(proposalPage(records, -1).page, 0);
 assert.equal(proposalPage(records, NaN).page, 0);

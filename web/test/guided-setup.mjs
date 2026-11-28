@@ -55,6 +55,14 @@ assert.deepEqual(readGuidedRecord(clean), clean);
 assert.deepEqual(readGuidedRecord({ ...clean, devicePlan: ["laptop", null, "reserve"] }), clean,
   "obsolete preview device preferences do not interrupt setup");
 assert.deepEqual(readGuidedRecord({ ...clean, devicePlan: ["obsolete"] }), clean);
+for (const ownership of ["personal", "shared"]) {
+  assert.equal(readGuidedRecord({ ...clean, ownership }).ownership, ownership,
+    "a local onboarding preference is accepted without changing wallet facts");
+}
+for (const ownership of [null, "admin", true, {}]) {
+  assert.equal(readGuidedRecord({ ...clean, ownership }), null,
+    "invalid onboarding preferences cannot enter the local record");
+}
 for (const invalid of [null, [], { ...clean, v: 2 }, { ...clean, review: 5 },
   { ...clean, solAuto: true }, { ...clean, safety: "short" },
   { ...clean, checked: { 8: { zec: true, sol: true } } },
@@ -152,7 +160,11 @@ while (page.signing === null) await new Promise(setImmediate);
 const guide = await import("../app-guided-setup.js");
 const key = "zf-guided-setup:" + gid;
 assert.equal(guide.guidedEnabled(gid), false, "established wallets are not enrolled silently");
-guide.beginGuided(gid, { solExpected: true });
+guide.beginGuided(gid, { solExpected: true, ownership: "shared" });
+assert.equal(guide.guidedRecord(gid).ownership, "shared");
+guide.beginGuided(gid);
+assert.equal(guide.guidedRecord(gid).ownership, "shared",
+  "reopening a guide preserves the local creator preference");
 assert.equal(guide.guidedEnabled(gid), true);
 guide.pauseGuided(gid);
 assert.equal(guide.guidedRecord(gid).paused, true);

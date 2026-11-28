@@ -28,6 +28,7 @@ async function show(page, fixture) {
     if (version === 3) signPins[pin] = "3"; else delete signPins[pin];
     const seats = roster > 0 ? { 1: { uid: "synthetic-device-1", name: "Example owner device" } } : {};
     if (roster > 1) seats[2] = { uid: "synthetic-device-2", name: "Example second device" };
+    if (roster > 2) seats[3] = { uid: "synthetic-device-3", name: "Example reserve device" };
     setSecrets(creator ? { [state.gid + ":1"]: { uid: "synthetic-device-1" } } : {});
     setZ({});
     setDb({});
@@ -61,7 +62,8 @@ try {
     await overviewFixture(context, page, { messaging: true });
     const join = seat => page.getByRole("button", { name: "Join as device " + seat, exact: true });
     const joinActions = page.getByRole("button", { name: /^Join as device / });
-    const invite = page.getByRole("heading", { name: "Private setup invitation", exact: true });
+    const reviewInvitation = page.getByRole("button", { name: "Continue to device setup", exact: true });
+    const invite = page.getByRole("heading", { name: "Send this link to your other device", exact: true });
     const demo = page.getByText("Trying Zigs alone? Play the other devices in this browser", { exact: true });
     const demoDetails = page.locator("details.testing");
     const play = seat => demoDetails.getByRole("button", { name: "Play device " + seat, exact: true });
@@ -89,10 +91,32 @@ try {
     assert.ok(await notice.isVisible());
     assert.equal(await joinActions.count(), baseline ? 1 : 0);
     await capture(page, "join-roster-retrying", width);
+    if (!baseline) {
+      await page.evaluate(async () => {
+        const { state } = await import("/app-state.js");
+        const { onLink } = await import("/app-setup.js");
+        onLink({ state: "retrying", code: 0, retryAt: Date.now() + 5000,
+          groups: { [state.gid]: { open: false, loaded: false, retryAt: Date.now() + 5000 } } });
+      });
+      await page.locator(".setup-connection-status").filter({ hasText: "Reconnecting to this wallet" }).waitFor();
+      assert.equal(await joinActions.count(), 0, "Reconnect does not expose an unchecked place");
+    }
 
     await set(1);
-    if (!baseline) await page.getByRole("button", { name: "Continue to device setup", exact: true }).click();
-    if (!baseline) await join(2).waitFor();
+    if (!baseline) {
+      assert.ok(await reviewInvitation.isVisible());
+      assert.equal(await joinActions.count(), 0, "The preview exposes no enrollment action");
+      const facts = page.locator(".setup-invitation-facts");
+      assert.ok(await facts.getByText("Zcash Testnet", { exact: true }).isVisible());
+      assert.ok(await facts.getByText("Any 2 of 3 devices can approve", { exact: true }).isVisible());
+      await capture(page, "join-invitation-preview", width);
+      await reviewInvitation.press("Enter");
+      await join(2).waitFor();
+      const joinContext = page.locator(".setup-join-context");
+      assert.ok(await joinContext.getByText("Example shared wallet", { exact: true }).isVisible());
+      assert.ok(await joinContext.getByText("Zcash Testnet", { exact: true }).isVisible());
+      assert.ok(await joinContext.getByText("Any 2 of 3 devices can approve", { exact: true }).isVisible());
+    }
     assert.ok(await join(2).isVisible());
     assert.ok(await join(2).isDisabled(), "A known device's existing read-only restriction remains in force");
     assert.match(await page.locator("#why-take").textContent(), /read-only/);
@@ -145,6 +169,13 @@ try {
     assert.ok(await actionCard.getByText("1 device to join", { exact: true }).isVisible());
     assert.ok(await play(3).isVisible(), "The next confirmed slot is visible without opening the disclosure again");
     assert.equal(await play(2).count(), 0);
+
+    await set(3);
+    await page.getByRole("heading", { name: "Every device slot is taken" }).waitFor();
+    const choose = page.waitForEvent("filechooser");
+    await page.locator('[data-key="setup-recover-access"]').press("Enter");
+    await (await choose).setFiles([]);
+    assert.equal(await joinActions.count(), 0);
 
     await set(1, { version: 2, settled: false });
     assert.ok(await join(2).isDisabled(), "An unsigned roster needs its read, not signature settlement");

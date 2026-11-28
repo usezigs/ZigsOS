@@ -2,6 +2,7 @@
 // reads wallet storage, authenticates, contacts services, or submits transactions.
 import { workspaceGroups, workspacePages } from "./workspace-pages.js";
 import { interfaceIcon } from "./sidebar-icons.js";
+import { sculptedIcon } from "./icon-objects.js";
 import { qrSvg } from "./qr.js";
 import { createEnterpriseWorkspace } from "./enterprise-workspace.js";
 import { createBusinessWorkspace } from "./business-workspace.js";
@@ -53,7 +54,8 @@ const business = createBusinessWorkspace({ node, button, link, badge, recordSumm
   ledger, render, announce, showDetail, closeDetail, panelContent, exportRows, queueApproval, workflows: enterprise.workflows });
 access = host.access?.({ node, button, render }) || createWorkspaceAccess({ node, button, render });
 const preferences = { notifications: true, hideBalances: false, reminders: true };
-let selectedPage, menuOpen = false, toastTimer, detailSource = null, fieldSerial = 0;
+let selectedPage, menuOpen = false, detailSource = null, fieldSerial = 0;
+const detailMode = matchMedia("(max-width:1023px)");
 const root = host.root || document.querySelector("#workspace");
 root.classList.add("workspace-surface");
 const main = node(host.integrated ? "div" : "main", { id: "workspace-main", class: "ws-main", tabindex: "-1" });
@@ -87,11 +89,36 @@ nav.addEventListener("click", event => {
   }
 });
 
+const toast = host.announce ? null : document.querySelector("#workspace-status");
+let toastTimer = null, toastRemaining = 0, toastStarted = 0;
+function pauseNotice() {
+  if (toastTimer === null) return;
+  clearTimeout(toastTimer);
+  toastTimer = null;
+  toastRemaining = Math.max(0, toastRemaining - (performance.now() - toastStarted));
+}
+function resumeNotice() {
+  if (toast.hidden || !toastRemaining || toastTimer !== null || document.hidden
+    || toast.matches(":hover,:focus-within")) return;
+  toastStarted = performance.now();
+  toastTimer = setTimeout(() => {
+    toastTimer = null; toastRemaining = 0; toast.hidden = true;
+  }, toastRemaining);
+}
+if (toast) {
+  for (const type of ["mouseenter", "focusin"]) toast.addEventListener(type, pauseNotice);
+  for (const type of ["mouseleave", "focusout"]) {
+    toast.addEventListener(type, () => queueMicrotask(resumeNotice));
+  }
+  document.addEventListener("visibilitychange", () => document.hidden ? pauseNotice() : resumeNotice());
+}
 function announce(text) {
   if (host.announce) { host.announce(text); return; }
-  const status = document.querySelector("#workspace-status");
-  clearTimeout(toastTimer); status.textContent = text; status.hidden = false;
-  toastTimer = setTimeout(() => { status.hidden = true; }, 6000);
+  if (!toast) return;
+  pauseNotice();
+  toast.textContent = text; toast.hidden = false;
+  toastRemaining = 6000;
+  resumeNotice();
 }
 function go(id) { if (host.navigate) host.navigate(id); else location.hash = id; }
 function render() {
@@ -104,8 +131,10 @@ function render() {
   if (!host.integrated) document.title = `Zigs · ${selectedPage.label} · Example workspace`;
   nav.replaceChildren(...workspaceGroups.map(([label, pages]) => node("details", { class: "ws-nav-group", "aria-label": label,
     open: pages.some(page => page.id === selectedPage.id) ? "open" : null },
-    node("summary", {}, label, label === "Enterprise" ? node("small", { class: "ws-nav-access" }, "Unavailable") : label === "Business" && access.individual() ? node("small", { class: "ws-nav-access" }, "Upgrade") : null), pages.map(page => node("a", { href: "#" + page.id,
-      "aria-current": page.id === selectedPage.id ? "page" : null }, interfaceIcon(page.icon), page.label)))));
+    node("summary", {}, label, label === "Enterprise" ? node("small", { class: "ws-nav-access" }, "Contact sales") : label === "Business" && access.individual() ? node("small", { class: "ws-nav-access" }, "Upgrade") : null),
+    pages.map(page => node("a", { href: "#" + page.id, "aria-label": page.label, title: page.label,
+      "aria-current": page.id === selectedPage.id ? "page" : null }, interfaceIcon(page.icon),
+    node("span", { class: "ws-nav-label" }, page.label))))));
   menuOpen = false; side.classList.remove("open"); menuButton.setAttribute("aria-expanded", "false");
   nav.scrollTop = 0;
   const notice = node("div", { class: "ws-notice" }, node("span", {}, node("strong", {}, "Example workspace"),
@@ -158,36 +187,61 @@ function ledger(page) {
   const search = node("input", { class: "ws-input", type: "search", placeholder: "Search " + page.label.toLowerCase(), "aria-label": "Search records", oninput: update });
   const filter = node("select", { class: "ws-input", "aria-label": "Filter status", onchange: update },
     ["All statuses", ...statuses].map(label => node("option", { value: label }, label)));
+  const cellClass = label => /^(amount|total|allocation|balance|limit)$/i.test(label) ? "fig" : null;
+  const clear = () => {
+    search.value = ""; filter.value = "All statuses";
+    update(); search.focus();
+  };
   function update() {
     const needle = search.value.trim().toLowerCase();
     const visible = rows.filter(row => row.join(" ").toLowerCase().includes(needle) &&
       (filter.value === "All statuses" || row.at(-1) === filter.value));
     page.filteredRows = visible;
-    body.replaceChildren(...visible.map(row => node("tr", {}, row.map((value, index) => node("td", {},
+    body.replaceChildren(...visible.map(row => node("tr", {}, row.map((value, index) => node("td", { class: cellClass(page.columns[index]) },
       node("span", { class: "ws-cell-label", "aria-hidden": "true" }, page.columns[index]),
       node("span", { class: "ws-cell-value" }, index === row.length - 1 ? badge(value) : value))),
       node("td", { class: "ws-record-action" }, button("Review", () => detail(page, row), false, { "aria-label": "Review " + row[0] })))));
-    if (!visible.length) body.append(node("tr", {}, node("td", { colspan: page.columns.length + 1, class: "ws-empty" }, "No records match. Try another search or status.")));
+    if (!visible.length) body.append(node("tr", {}, node("td", {
+      colspan: page.columns.length + 1, class: "ws-empty",
+    }, node("section", { class: "state-empty" },
+      node("div", { class: "state-art", "aria-hidden": "true" }, sculptedIcon("activity")),
+      node("h3", {}, 'No results for "' + (search.value.trim() || filter.value) + '"'),
+      node("p", {}, "Check the spelling or clear the filter."),
+      button("Clear filter", clear, false, { "data-access-internal": "true" })))));
     footer.textContent = `${visible.length} of ${rows.length} records · Operations wallet`;
   }
   update();
   return node("section", { class: "ws-panel", "data-workspace-records": page.id, "aria-label": page.label + " records" },
     node("div", { class: "ws-toolbar" }, search, filter), node("div", { class: "ws-table-scroll", tabindex: "0", "aria-label": "Scrollable records" },
-      node("table", { class: "ws-table" }, node("thead", {}, node("tr", {}, page.columns.map(label => node("th", { scope: "col" }, label)), node("th", { scope: "col" }, "Details"))), body)), footer);
+      node("table", { class: "ws-table" }, node("thead", {}, node("tr", {}, page.columns.map(label =>
+        node("th", { scope: "col", class: cellClass(label) }, label)),
+      node("th", { scope: "col" }, "Details"))), body)), footer);
 }
 function panelContent() { return root.querySelector("#workspace-content"); }
 function showDetail(element) {
   const previous = root.querySelector("#workspace-detail");
   if (!previous?.contains(document.activeElement)) detailSource = document.activeElement;
   previous?.remove();
-  element.id = "workspace-detail"; element.classList.add("ws-detail"); element.setAttribute("tabindex", "-1");
   const heading = element.querySelector("h2");
-  if (heading) { heading.id = "workspace-detail-title"; element.setAttribute("aria-labelledby", heading.id); }
-  panelContent().append(element); element.focus(); element.scrollIntoView({ block: "nearest", behavior: "instant" });
+  if (heading) heading.id = "workspace-detail-title";
+  const close = button(interfaceIcon("close"), closeDetail, false, {
+    class: "ws-btn ws-detail-close", "aria-label": "Close", "data-access-internal": "true",
+  });
+  const attrs = { id: "workspace-detail", class: "ws-detail", tabindex: "-1",
+    "aria-labelledby": heading?.id, "aria-label": heading ? null : "Record details",
+    "data-utility": element.classList.contains("ws-receive") ? "" : null };
+  const shell = node(detailMode.matches ? "dialog" : "section", attrs, close, element);
+  shell.addEventListener("cancel", event => { event.preventDefault(); closeDetail(); });
+  panelContent().append(shell);
+  if (detailMode.matches) shell.showModal();
+  else shell.scrollIntoView({ block: "nearest", behavior: "instant" });
+  shell.focus();
   access.decorate(root);
 }
 function closeDetail() {
-  root.querySelector("#workspace-detail")?.remove();
+  const current = root.querySelector("#workspace-detail");
+  if (current?.open) current.close();
+  current?.remove();
   (detailSource?.isConnected ? detailSource : root.querySelector("#workspace-title"))?.focus();
 }
 function queueApproval(title, amount, terms) {
@@ -491,8 +545,8 @@ function settings() {
     node("div", { class: "ws-panel-head" }, node("h2", {}, "Preferences")),
     settingRow("Appearance", "Choose a theme for this workspace.", theme),
     settingRow("Balance privacy", "Hide portfolio amounts on Overview.", togglePreference("hideBalances", "Hide balances")),
-    settingRow("Approval notifications", "Keep approval reminders visible in this example session.", togglePreference("notifications", "Notifications")),
-    settingRow("Recovery reminders", "Include recovery reviews in your operations checklist.", togglePreference("reminders", "Reminders"))),
+    settingRow("Approval notifications", "Illustrative example-workspace toggle only — no notifications are sent.", togglePreference("notifications", "Notifications")),
+    settingRow("Recovery reminders", "Illustrative example-workspace toggle only — no reminders are scheduled.", togglePreference("reminders", "Reminders"))),
     node("section", { class: "ws-section" }, node("h2", {}, "Workspace details"), node("div", { class: "ws-panel" },
       settingRow("Example company", "Operations · Reserve · Payroll", link("Manage wallets", "treasury")),
       settingRow("Access and roles", "5 team members across three wallets.", link("Manage team", "team")),
