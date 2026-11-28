@@ -12,6 +12,14 @@ export function chartSvg(tag, attributes = {}) {
   for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
   return node;
 }
+function chartStrokes() {
+  const stroke = { fill: "none", stroke: "currentColor", "stroke-linecap": "round",
+    "stroke-linejoin": "round" };
+  const line = chartSvg("path", { ...stroke, class: "portfolio-chart-line", "stroke-width": "2" });
+  const arrival = chartSvg("path", { ...stroke, class: "portfolio-chart-arrival",
+    "stroke-width": "4", opacity: "0", "pointer-events": "none", "aria-hidden": "true" });
+  return { line, arrival };
+}
 /** Build once: the pointer loop only writes the value, date and SVG attributes.
  * @param {readonly string[]} ranges */
 export function portfolioChartDom(ranges) {
@@ -40,9 +48,7 @@ export function portfolioChartDom(ranges) {
     "stop-opacity": "0" }));
   defs.append(gradient);
   const area = chartSvg("path", { class: "portfolio-chart-area", fill: `url(#${id}-fill)` });
-  const line = chartSvg("path", { class: "portfolio-chart-line", fill: "none",
-    "stroke-width": "2", stroke: "currentColor", "stroke-linecap": "round",
-    "stroke-linejoin": "round" });
+  const { line, arrival } = chartStrokes();
   const dots = chartSvg("g", { class: "portfolio-chart-dots" });
   const crosshair = chartSvg("line", { class: "portfolio-chart-crosshair", y1: "4",
     y2: "188", "stroke-width": "1" });
@@ -50,7 +56,7 @@ export function portfolioChartDom(ranges) {
   const marker = chartSvg("circle", { class: "portfolio-chart-marker", r: "4",
     "stroke-width": "2" });
   const end = chartSvg("circle", { class: "portfolio-chart-end", r: "3" });
-  svg.append(defs, area, line, dots, end, crosshair, halo, marker);
+  svg.append(defs, area, line, arrival, dots, end, crosshair, halo, marker);
   const empty = chartNode("div", "portfolio-chart-empty");
   const emptyTitle = chartNode("p", "portfolio-empty-title", "No observations in this range");
   const emptyText = chartNode("p", "portfolio-empty-text",
@@ -109,8 +115,8 @@ export function portfolioChartDom(ranges) {
   summaryContent.append(heading, value, status, transferNote, fundingNote);
   face.append(summaryContent, engraving);
   root.append(face, plot, gaps, controls, storage, details, help, spoken);
-  return { root, value, changeValue, changeLabel, date, plot, svg, line, area, marker, halo,
-    crosshair, end, dots, empty, emptyTitle, emptyText, retry, firstDate, lastDate,
-    gaps, controls, indicator, buttons, coverageDetails, fundingNote, transferNote, storage, spoken,
-      title, attribution };
+  return { root, value, changeValue, changeLabel, date, plot, svg, line, arrival, area, marker,
+    halo, crosshair, end, dots, empty, emptyTitle, emptyText, retry, firstDate, lastDate, gaps,
+    controls, indicator, buttons, coverageDetails, fundingNote, transferNote, storage, spoken,
+    title, attribution };
 }

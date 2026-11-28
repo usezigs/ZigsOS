@@ -40,11 +40,7 @@ class PortfolioChart {
       if (this.resizeFrame) return;
       this.resizeFrame = requestAnimationFrame(() => {
         this.resizeFrame = 0;
-        const { plot, root, value } = this.dom;
-        const next = Math.max(160, plot.clientWidth || root.clientWidth);
-        const height = Math.max(72, plot.clientHeight);
-        if (next !== this.width || height !== this.height) this.resize(next, height);
-        else if (value.clientWidth && value.clientWidth !== this.summaryWidth) this.fitValue();
+        this.measurePlot();
       });
     });
     this.bindRanges();
@@ -56,6 +52,13 @@ class PortfolioChart {
       { signal: this.abort.signal });
     this.update(props);
     void document.fonts.ready.then(() => { if (!this.motion.destroyed) this.fitValue(); });
+  }
+  measurePlot(fit = false) {
+    const { plot, root, value } = this.dom;
+    const width = Math.max(160, plot.clientWidth || root.clientWidth);
+    const height = Math.max(72, plot.clientHeight);
+    if (width !== this.width || height !== this.height) this.resize(width, height);
+    else if (fit || (value.clientWidth && value.clientWidth !== this.summaryWidth)) this.fitValue();
   }
   /** Keep the selected observation stable while the viewport itself changes.
    * @param {number} width @param {number} height */
@@ -292,10 +295,11 @@ class PortfolioChart {
 export function createPortfolioChart(props) {
   const chart = new PortfolioChart(props);
   return { element: chart.dom.root, mount: () => {
+    // Paint at the connected plot size before its first frame.
+    chart.measurePlot(true);
     chart.observer.observe(chart.dom.plot);
     chart.observer.observe(chart.dom.root);
     chart.observer.observe(chart.dom.value);
-    chart.fitValue();
   },
     update: (/** @type {Props} */ next) => chart.update(next), destroy: () => chart.destroy(),
     interacting: () => chart.selected >= 0 || chart.interaction.active()
