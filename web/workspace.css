@@ -25,6 +25,14 @@
 .ws-detail{scroll-margin-block:20px}
 .ws-detail:focus-visible{box-shadow:0 0 0 2px var(--focus)}
 .ws-field-error{font-size:12px;font-weight:400;line-height:1.6;color:var(--bad)}
+/* The example's native reason and field stay in their normal flow. */
+.ws-field:has(> [data-motion-invalid-marker]) { position:relative; }
+[data-motion-invalid-marker] {
+  position:absolute; inset-inline-end:1px; inset-block-start:.42em;
+  inline-size:7px; block-size:7px; border:1px solid var(--bad); border-radius:50%;
+  pointer-events:none;
+}
+.ws-field-error[hidden] + [data-motion-invalid-marker] { display:none; }
 .ws-input[aria-invalid=true]{border-color:var(--bad)}
 .ws-error:empty{display:none}
 .ws-cell-label{display:none}

@@ -172,6 +172,7 @@ import "./workspace-pages.js";
 import "./workspace-access.js";
 import "./business-workspace.js";
 import "./enterprise-workspace.js";
+import "./workspace-validation.js";
 import "./workspace.js";
 import "./app-integrated-workspace.js";
 import "./app-recovery-files.js";

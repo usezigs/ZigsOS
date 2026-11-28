@@ -7,6 +7,7 @@ import { qrSvg } from "./qr.js";
 import { createEnterpriseWorkspace } from "./enterprise-workspace.js";
 import { createBusinessWorkspace } from "./business-workspace.js";
 import { createWorkspaceAccess } from "./workspace-access.js";
+import { installWorkspaceValidation } from "./workspace-validation.js";
 
 // The same presentation runs standalone or inside the authenticated wallet shell.
 // The host supplies navigation and access controls; it never grants entitlements here.
@@ -58,6 +59,7 @@ let selectedPage, menuOpen = false, detailSource = null, fieldSerial = 0;
 const detailMode = matchMedia("(max-width:1023px)");
 const root = host.root || document.querySelector("#workspace");
 root.classList.add("workspace-surface");
+const validation = installWorkspaceValidation(root);
 const main = node(host.integrated ? "div" : "main", { id: "workspace-main", class: "ws-main", tabindex: "-1" });
 const nav = node("nav", { class: "ws-nav", id: "workspace-navigation", "aria-label": "Workspace pages" });
 const menuButton = button([interfaceIcon("menu"), "Menu"], () => {
@@ -122,6 +124,7 @@ function announce(text) {
 }
 function go(id) { if (host.navigate) host.navigate(id); else location.hash = id; }
 function render() {
+  validation.settle();
   const restoreFocus = main.contains(document.activeElement);
   const id = host.pageId || location.hash.slice(1);
   selectedPage = workspacePages.find(page => page.id === id) || workspacePages[0];
@@ -219,6 +222,7 @@ function ledger(page) {
 }
 function panelContent() { return root.querySelector("#workspace-content"); }
 function showDetail(element) {
+  validation.settle();
   const previous = root.querySelector("#workspace-detail");
   if (!previous?.contains(document.activeElement)) detailSource = document.activeElement;
   previous?.remove();
@@ -239,6 +243,7 @@ function showDetail(element) {
   access.decorate(root);
 }
 function closeDetail() {
+  validation.settle();
   const current = root.querySelector("#workspace-detail");
   if (current?.open) current.close();
   current?.remove();
@@ -297,13 +302,17 @@ function detail(page, row) {
   showDetail(node("section", { "aria-label": "Record details" }, node("h2", {}, row[0]), node("p", { class: "ws-muted" }, explanation), details,
     node("h3", {}, "Record trail"), node("p", { class: "ws-help" }, "Created by Operations desk · Reviewed by Finance lead · Visible to assigned wallet members"), controls));
 }
-function inputField(label, { value = "", options, type = "text", required = true, multiline = false, ...attrs } = {}) {
+function inputField(label, {
+  value = "", options, type = "text", required = true, multiline = false, feedback = false, ...attrs
+} = {}) {
   const input = options ? node("select", { class: "ws-input", required, ...attrs }, options.map(option => node("option", { value: option, selected: option === value ? "selected" : null }, option))) :
     node(multiline || label === "Description" || label === "Agenda" ? "textarea" : "input", { class: "ws-input", value, type, required, ...attrs });
   input.id ||= "ws-field-" + ++fieldSerial;
   const note = node("span", { class: "ws-field-error", id: input.id + "-error", hidden: true });
   input.setAttribute("aria-describedby", [input.getAttribute("aria-describedby"), note.id].filter(Boolean).join(" "));
-  const field = node("div", { class: "ws-field" }, node("label", { for: input.id }, label), input, note);
+  const marker = feedback ? node("span", { "data-motion-invalid-marker": "", "aria-hidden": "true", inert: true }) : null;
+  if (marker) input.setAttribute("data-motion-invalid-field", "");
+  const field = node("div", { class: "ws-field" }, node("label", { for: input.id }, label), input, note, marker);
   input.addEventListener("invalid", () => {
     input.setAttribute("aria-invalid", "true"); note.textContent = input.validationMessage; note.hidden = false;
   });
@@ -316,7 +325,8 @@ function openEditor(page) {
   const inputs = page.fields.map(spec => {
     const [label, ...options] = spec.split("|");
     return [label, inputField(label, { options: options.length ? options : undefined, value: drafts.get(page.id)?.[label] || "",
-      type: label === "Endpoint URL" ? "url" : "text", maxlength: 240 })];
+      type: label === "Endpoint URL" ? "url" : "text", maxlength: 240,
+      feedback: page.id === "dedicated-support" && (label === "Subject" || label === "Agenda") })];
   });
   const form = node("form", { class: "ws-form", onsubmit: event => {
     event.preventDefault();
@@ -554,6 +564,10 @@ function settings() {
 }
 if (!host.integrated) window.addEventListener("hashchange", () => { render(); root.querySelector("#workspace-title").focus(); window.scrollTo(0, 0); });
 render();
-return { root, show(id) { if (host.pageId !== id) { host.pageId = id; render(); } }, dispose() { clearTimeout(toastTimer); access.dispose?.(); root.remove(); } };
+return {
+  root,
+  show(id) { if (host.pageId !== id) { host.pageId = id; render(); } },
+  dispose() { validation.destroy(); clearTimeout(toastTimer); access.dispose?.(); root.remove(); },
+};
 }
 if (document.documentElement.dataset.workspaceExample === "1") createWorkspaceSurface();
