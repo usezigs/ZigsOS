@@ -16,11 +16,11 @@ export function installSection(root) {
   const scope = createInterfaceMotionScope(root, {
     onChange: () => { if (!scope.allowed()) settle(); },
   });
-  let shown = null, effect = null;
+  let shown = null, target = null, effect = null;
 
   function settle() {
     effect?.cancel();
-    effect = null;
+    effect = target = null;
   }
 
   function still(section) {
@@ -29,19 +29,26 @@ export function installSection(root) {
       || (focused !== section && section.contains(focused));
   }
 
-  function sync() {
-    const section = doc.querySelector(SECTION), before = shown;
-    shown = section?.id ?? null;
-    if (!section || before === null || before === shown) return;
-    settle();
-    if (!scope.allowed() || still(section)) return;
+  function play(section) {
     const easing = win.getComputedStyle(section).getPropertyValue("--ease").trim() || "ease-out";
     const started = section.animate([
       { opacity: 0, transform: `translateY(${OFFSET}px)` }, { opacity: 1, transform: "none" },
     ], { duration: DURATION, easing });
     effect = started;
-    const done = () => { if (effect === started) effect = null; };
+    target = section;
+    const done = () => { if (effect === started) effect = target = null; };
     started.finished.then(done, done);
+  }
+
+  function sync() {
+    const section = doc.querySelector(SECTION), before = shown;
+    shown = section?.id ?? null;
+    if (effect && section !== target) settle();
+    if (!section || before === null) return;
+    const changed = before !== shown;
+    if (!changed && !effect) return;
+    if (still(section)) { settle(); return; }
+    if (changed && scope.allowed()) play(section);
   }
 
   // Focus that lands inside the section after it began to arrive ends the effect at once.

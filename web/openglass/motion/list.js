@@ -20,10 +20,13 @@ export function installList(root) {
     running.clear();
   }
 
+  function still(row) {
+    return row.contains(doc.activeElement) || row.closest("[hidden],[inert],[data-motion-static]")
+      || row.querySelector("[data-motion-static]");
+  }
+
   function play(row, frames, timing) {
-    if (row.contains(doc.activeElement) || row.closest("[hidden],[inert],[data-motion-static]")) {
-      return;
-    }
+    if (still(row)) return;
     running.get(row)?.cancel();
     const easing = win.getComputedStyle(row).getPropertyValue("--ease").trim() || "ease-out";
     const effect = row.animate(frames, { easing, fill: "backwards", ...timing });
@@ -44,9 +47,18 @@ export function installList(root) {
     }
   }
 
+  function settleUnavailableRows(list) {
+    for (const [row, effect] of running) {
+      if (list.contains(row) && !still(row)) continue;
+      effect.cancel();
+      running.delete(row);
+    }
+  }
+
   function sync() {
     const list = doc.querySelector(LIST);
-    if (!list || list.checkVisibility?.() === false) { known = null; return; }
+    if (!list || list.checkVisibility?.() === false) { known = null; settle(); return; }
+    settleUnavailableRows(list);
     const origin = list.getBoundingClientRect().top, next = new Map();
     const first = !known?.size, moving = scope.allowed();
     [...list.querySelectorAll(ROW)].forEach((row, index) => {

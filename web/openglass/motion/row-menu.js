@@ -4,24 +4,9 @@
 import { computePosition, flip, offset, shift } from "@floating-ui/dom";
 
 const ROW = ".activity-ledger .row-item[data-key]", NOTICE_MS = 1100;
-let doc = null, menu = null, key = null, timer = 0;
+const items = menu => [...menu.querySelectorAll('[role="menuitem"]')];
 
-// The page may rebuild a row while the menu is open, so each action finds it again.
-const rowNow = () => key === null ? null
-  : doc.querySelector(`${ROW}[data-key="${globalThis.CSS.escape(key)}"]`);
-const items = () => [...menu.querySelectorAll('[role="menuitem"]')];
-
-function close(restore = false) {
-  if (!menu?.isConnected) return;
-  clearTimeout(timer);
-  const row = rowNow();
-  if (menu.matches?.(":popover-open")) menu.hidePopover();
-  menu.remove();
-  key = null;
-  if (restore) row?.focus();
-}
-
-function item(label, run) {
+function item(doc, label, run) {
   // Not a button element: the material layer paints every button as its own glass surface.
   const button = doc.createElement("div");
   Object.assign(button, { className: "row-menu-item", textContent: label });
@@ -29,40 +14,6 @@ function item(label, run) {
   button.tabIndex = -1;
   button.addEventListener("click", run);
   return button;
-}
-
-// The result stays readable for a moment, then the menu closes by itself.
-function notice(text) {
-  const status = doc.createElement("p");
-  status.className = "row-menu-status";
-  status.setAttribute("role", "status");
-  status.textContent = text;
-  // The pressed item is replaced, so the menu itself keeps the focus until it closes.
-  const held = menu.contains(doc.activeElement);
-  menu.replaceChildren(status);
-  if (held) menu.focus();
-  timer = setTimeout(() => close(menu.contains(doc.activeElement)), NOTICE_MS);
-}
-
-async function copyAddress(address) {
-  let copied = false;
-  try {
-    await navigator.clipboard.writeText(address);
-    copied = true;
-  } catch { /* Report the clipboard result below. */ }
-  if (menu.isConnected) notice(copied ? "Address copied" : "Could not copy the address");
-}
-
-function build(address) {
-  menu ??= doc.createElement("div");
-  menu.className = "row-menu";
-  menu.tabIndex = -1;
-  menu.setAttribute("role", "menu");
-  menu.setAttribute("aria-label", "Payment");
-  if ("popover" in menu) menu.setAttribute("popover", "manual");
-  menu.replaceChildren(
-    item("Open payment", () => { const row = rowNow(); close(); row?.click(); }),
-    item("Copy recipient address", () => copyAddress(address)));
 }
 
 // A pointer opens the menu where it pressed; the keyboard opens it under the row.
@@ -74,25 +25,8 @@ function anchor(row, event) {
   return { reference: { getBoundingClientRect: () => point }, placement: "bottom-start" };
 }
 
-async function open(row, event) {
-  const address = row.querySelector("[data-address-preview]")?.dataset.addressPreview;
-  // A row with nothing to add keeps the browser's own menu.
-  if (!address) return;
-  event.preventDefault();
-  close();
-  key = row.dataset.key;
-  build(address);
-  doc.body.append(menu);
-  menu.showPopover?.();
-  const { reference, placement } = anchor(row, event);
-  const { x, y } = await computePosition(reference, menu, { strategy: "fixed", placement,
-    middleware: [offset(4), flip({ padding: 8 }), shift({ padding: 8 })] });
-  Object.assign(menu.style, { left: x + "px", top: y + "px" });
-  items()[0]?.focus();
-}
-
-function move(event) {
-  const all = items(), at = all.indexOf(doc.activeElement);
+function move(menu, event) {
+  const all = items(menu), at = all.indexOf(menu.ownerDocument.activeElement);
   const next = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[event.key];
   if (at >= 0 && (event.key === "Enter" || event.key === " ")) { all[at].click(); return true; }
   if (next === undefined || !all.length) return false;
@@ -101,21 +35,102 @@ function move(event) {
 }
 
 export function installRowMenu(root) {
-  doc = root.ownerDocument ?? root;
-  const win = doc.defaultView, shut = () => close();
+  const doc = root.ownerDocument ?? root, win = doc.defaultView;
+  let active = null;
+  const current = opening => active === opening && opening.menu.isConnected;
+  // The page may rebuild a row while the menu is open, so each action finds it again.
+  const rowNow = opening => doc.querySelector(`${ROW}[data-key="${win.CSS.escape(opening.key)}"]`);
+
+  function close(restore = false) {
+    const opening = active;
+    if (!opening) return;
+    active = null;
+    win.clearTimeout(opening.timer);
+    const { menu } = opening;
+    if (menu.matches(":popover-open")) menu.hidePopover();
+    menu.remove();
+    if (restore) rowNow(opening)?.focus();
+  }
+
+  // The result stays readable for a moment, then this opening closes by itself.
+  function notice(opening, text) {
+    if (!current(opening)) return;
+    const { menu } = opening;
+    const status = doc.createElement("p");
+    status.className = "row-menu-status";
+    status.setAttribute("role", "status");
+    status.textContent = text;
+    // The pressed item is replaced, so the menu itself keeps the focus until it closes.
+    const held = menu.contains(doc.activeElement);
+    menu.replaceChildren(status);
+    if (held) menu.focus();
+    win.clearTimeout(opening.timer);
+    opening.timer = win.setTimeout(() => {
+      if (current(opening)) close(menu.contains(doc.activeElement));
+    }, NOTICE_MS);
+  }
+
+  async function copyAddress(opening, address) {
+    if (!current(opening)) return;
+    let copied = false;
+    try {
+      await win.navigator.clipboard.writeText(address);
+      copied = true;
+    } catch { /* Report the clipboard result below. */ }
+    notice(opening, copied ? "Address copied" : "Could not copy the address");
+  }
+
+  function build(opening, address) {
+    const { menu } = opening;
+    menu.className = "row-menu";
+    menu.tabIndex = -1;
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", "Payment");
+    if ("popover" in menu) menu.setAttribute("popover", "manual");
+    menu.append(
+      item(doc, "Open payment", () => {
+        if (!current(opening)) return;
+        const row = rowNow(opening);
+        close();
+        row?.click();
+      }),
+      item(doc, "Copy recipient address", () => copyAddress(opening, address)));
+  }
+
+  async function open(row, event) {
+    const address = row.querySelector("[data-address-preview]")?.dataset.addressPreview;
+    // A row with nothing to add keeps the browser's own menu.
+    if (!address) return;
+    event.preventDefault();
+    close();
+    const menu = doc.createElement("div");
+    const opening = { key: row.dataset.key, menu, timer: 0 };
+    active = opening;
+    build(opening, address);
+    doc.body.append(menu);
+    menu.showPopover?.();
+    const { reference, placement } = anchor(row, event);
+    const { x, y } = await computePosition(reference, menu, { strategy: "fixed", placement,
+      middleware: [offset(4), flip({ padding: 8 }), shift({ padding: 8 })] });
+    if (!current(opening)) return;
+    Object.assign(menu.style, { left: x + "px", top: y + "px" });
+    items(menu)[0]?.focus();
+  }
+
+  const shut = () => close();
   const listeners = [
     [doc, "contextmenu", (event) => {
       const row = event.target.closest?.(ROW);
       if (row && !event.shiftKey) void open(row, event);
-      else if (!menu?.contains(event.target)) close();
+      else if (!active?.menu.contains(event.target)) close();
     }, false],
     [doc, "keydown", (event) => {
-      if (!menu?.isConnected) return;
+      if (!active?.menu.isConnected) return;
       if (event.key === "Escape") { event.preventDefault(); close(true); }
       else if (event.key === "Tab") close(true);
-      else if (move(event)) event.preventDefault();
+      else if (move(active.menu, event)) event.preventDefault();
     }, true],
-    [doc, "pointerdown", (event) => { if (!menu?.contains(event.target)) close(); }, true],
+    [doc, "pointerdown", (event) => { if (!active?.menu.contains(event.target)) close(); }, true],
     [doc, "scroll", shut, true],
     [win, "resize", shut, false],
     [win, "blur", shut, false],
@@ -124,8 +139,8 @@ export function installRowMenu(root) {
     target.addEventListener(type, listener, capture);
   return {
     // The row left the page, so its menu has nothing to act on.
-    sync() { if (menu?.isConnected && !rowNow()) close(); },
-    settle() {},
+    sync() { if (active && (!current(active) || !rowNow(active))) close(); },
+    settle: shut,
     destroy() {
       close();
       for (const [target, type, listener, capture] of listeners)

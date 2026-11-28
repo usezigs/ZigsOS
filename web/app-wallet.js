@@ -1179,7 +1179,8 @@ function sentRow(ss, flying) {
     : stage === "stopped" && ss.status === "cancelled" ? ["Cancelled", ""]
       : ACTIVITY_OUTCOMES[stage] || (inActivity && !ss.broadcastTxid && ss.status === "broadcast"
         && stage !== "checking" ? ["Check submission", "warn"] : null);
-  const chip = outcome ? el("span", { class: "badge " + outcome[1] }, outcome[0])
+  const chip = outcome ? el("span", { class: "badge " + outcome[1],
+    "data-motion-static": ["warn", "bad"].includes(outcome[1]) }, outcome[0])
     : needsMyApproval(state.gid, ss) ? el("span", { class: "badge warn" }, "Your approval")
       : !inActivity && flying.has(ss) ? el("span", { class: "badge info" }, "Confirming")
       : statusChip(ss, approvalsDone(ss) === true);
@@ -1223,7 +1224,8 @@ function solActivityRow(r) {
   el("span", { class: "ri-end" }, r.amount && r.unverified
     ? el("span", { class: "ri-sub" }, "Proposed · " + r.amount)
     : r.amount ? solAmount(r.amount, "md", r.sign) : null,
-    el("span", { class: "badge " + r.tone }, r.word)),
+    el("span", { class: "badge " + r.tone,
+      "data-motion-static": ui.tab === "activity" && (r.tone === "bad" || r.unverified) }, r.word)),
   el("span", { class: "chev" }, icon("chevronRight")));
 }
 
