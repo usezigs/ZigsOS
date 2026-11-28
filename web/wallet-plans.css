@@ -372,7 +372,7 @@
 .plan-receipt-cue { margin:0 0 8px; }
 .plan-receipt-cue .onboarding-cue { display:flex; align-items:center; gap:8px; }
 .plan-receipt-cue .onboarding-cue > span {
-  display:grid; place-items:center; width:30px; height:30px; border-radius:8px;
+  display:grid; place-items:center; width:30px; height:30px; border-radius:var(--r-control);
   color:var(--text); background:var(--raised); box-shadow:inset 0 1px 0 var(--glass-rim);
 }
 .plan-receipt-cue [data-education-mark="path"] {
@@ -446,12 +446,12 @@
   align-items:baseline; padding-block:6px; border-top:1px solid var(--line); }
 .plan-feature-name { font-weight:500; overflow-wrap:anywhere; }
 .plan-feature-copy { grid-column:1 / -1; }
-.plan-chip { padding:1px 8px; border:1px solid var(--line); border-radius:999px; color:var(--muted);
+.plan-chip { padding:1px 8px; border:1px solid var(--line); border-radius:var(--r-pill); color:var(--muted);
   font:500 11px/18px var(--sans); white-space:nowrap; }
 .plan-chip-current { border-color:var(--text); color:var(--text); }
 .plan-card .btn { justify-self:start; max-width:100%; white-space:normal; text-align:left; }
 .pro-notice { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
-  gap:8px 16px; padding:12px 14px; border:1px solid var(--line); border-radius:12px;
+  gap:8px 16px; padding:12px 14px; border:1px solid var(--line); border-radius:var(--r-md);
   background:var(--panel); font:400 14px/22px var(--sans); }
 .pro-notice p { margin:0; flex:1 1 240px; min-width:0; }
 .messages-pro-intro { display:grid; gap:12px; align-content:start; justify-items:start; padding:20px;

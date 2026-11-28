@@ -47,16 +47,16 @@
   justify-content:space-between; gap:12px; color:var(--muted); pointer-events:none;
   font:400 10px/16px var(--sans); }
 .portfolio-chart-ranges { position:relative; display:grid; grid-template-columns:repeat(6,minmax(0,1fr));
-  padding:2px; margin-top:6px; border-radius:8px; background:transparent; isolation:isolate; }
+  padding:2px; margin-top:6px; border-radius:var(--r-control); background:transparent; isolation:isolate; }
 .portfolio-chart-ranges>button { appearance:none; position:relative; z-index:1; display:block;
-  min-width:0; min-height:44px; border:0; border-radius:6px; background:transparent;
+  min-width:0; min-height:44px; border:0; border-radius:var(--r-sm); background:transparent;
   color:var(--muted); font:500 11px/18px var(--sans); cursor:pointer;
   transition:color var(--motion-hover) var(--ease); }
 .portfolio-chart-ranges>button:hover { color:var(--text); }
 .portfolio-chart-ranges>button[aria-pressed=true] { color:var(--text); }
 .portfolio-chart-ranges>button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 .portfolio-range-indicator { position:absolute; z-index:0; top:2px; bottom:2px; left:2px;
-  width:calc((100% - 4px)/6); background:var(--raised); border-radius:6px;
+  width:calc((100% - 4px)/6); background:var(--raised); border-radius:var(--r-sm);
   box-shadow:none; pointer-events:none; }
 /* The pill slides to the chosen range. The chart and its values change at once. */
 @media(prefers-reduced-motion:no-preference) and (forced-colors:none) and (not (update:slow)) {
@@ -71,13 +71,13 @@
   inset-inline-end:calc(var(--overview-engraving-width) + var(--overview-engraving-gap) - 8px);
 }
 .portfolio-chart-method>button { appearance:none; display:grid; place-items:center;
-  width:44px; height:44px; padding:0; border:0; border-radius:8px; color:var(--muted);
+  width:44px; height:44px; padding:0; border:0; border-radius:var(--r-control); color:var(--muted);
   background:transparent; cursor:pointer; }
 .portfolio-chart-method>button:hover { color:var(--text); background:var(--sunk); }
 .portfolio-chart-method>button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 .overview-detail-popover { position:fixed; inset:auto; margin:0; padding:18px;
   max-height:min(320px,calc(100dvh - 32px)); overflow:auto; border:1px solid var(--line);
-  border-radius:12px; background:var(--panel); color:var(--text);
+  border-radius:var(--r-md); background:var(--panel); color:var(--text);
   font:400 12px/19px var(--sans); box-shadow:var(--shadow-floating); }
 .overview-detail-popover>p,.overview-detail-popover>h3 { margin:0 0 12px; }
 .overview-detail-popover>a { color:var(--muted); text-decoration:underline;
@@ -92,7 +92,7 @@
 .portfolio-empty-text { max-width:40ch; font:400 11px/16px var(--sans); margin:0; }
 .portfolio-chart[data-history=single] .portfolio-chart-endpoints { justify-content:center; }
 .portfolio-chart[data-history=single] .portfolio-chart-endpoints>span:empty { display:none; }
-.portfolio-retry { display:block; flex:none; appearance:none; border:0; border-radius:6px;
+.portfolio-retry { display:block; flex:none; appearance:none; border:0; border-radius:var(--r-sm);
   background:var(--panel); color:var(--text);
   font:500 11px/18px var(--sans); text-decoration:underline; text-underline-offset:3px;
   min-width:44px; min-height:44px; padding:8px 10px; white-space:nowrap; cursor:pointer; }

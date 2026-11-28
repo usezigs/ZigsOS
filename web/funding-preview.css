@@ -127,7 +127,7 @@
 .funding-wallet>p { margin:0; font-size:13px; line-height:18px; }
 .funding-qr-body { justify-items:center; text-align:center; gap:8px; }
 .funding-qr-body figure { margin:0; display:grid; justify-items:center; gap:8px; }
-.funding-demo-qr { width:168px; max-width:100%; padding:8px; border-radius:12px; background:#fff; }
+.funding-demo-qr { width:168px; max-width:100%; padding:8px; border-radius:var(--r-md); background:#fff; }
 .funding-demo-qr svg { display:block; width:100%; height:auto; }
 .funding-qr-body figcaption { font-size:13px; line-height:16px; color:var(--muted); }
 .funding-qr-body>p { margin:0; font-size:13px; line-height:18px; }

@@ -20,7 +20,7 @@
   min-width:0;
   padding:12px 14px;
   border:1px solid var(--line);
-  border-radius:12px;
+  border-radius:var(--r-md);
   background:var(--panel);
 }
 #panel-overview .dashboard-configuration .section-heading {
@@ -108,7 +108,7 @@
   padding:22px;
   gap:16px;
   border:1px solid var(--floating-rim);
-  border-radius:16px;
+  border-radius:var(--r-hero);
   background:var(--panel)!important;
   color:var(--text);
   box-shadow:none;
@@ -149,7 +149,7 @@
   background:var(--sunk);
   color:var(--text);
   border:1px solid var(--line-2);
-  border-radius:8px;
+  border-radius:var(--r-control);
   box-shadow:var(--everyday-press-shadow, none);
 }
 #panel-overview .overview-actions .btn:hover { background:var(--raised); }
@@ -211,7 +211,7 @@
   gap:12px;
   padding:12px 16px;
   border:1px solid color-mix(in srgb,var(--warning) 45%,var(--line));
-  border-radius:12px;
+  border-radius:var(--r-md);
   background:color-mix(in srgb,var(--warning) 8%,var(--panel));
 }
 .dashboard-review-mark {
@@ -219,7 +219,7 @@
   place-items:center;
   width:34px;
   height:34px;
-  border-radius:8px;
+  border-radius:var(--r-control);
   background:var(--warning-soft);
   color:var(--warning);
 }
@@ -228,7 +228,7 @@
 #panel-overview .dashboard-review-notice .btn {
   min-height:44px;
   border:1px solid currentColor;
-  border-radius:8px;
+  border-radius:var(--r-control);
   background:transparent;
   color:var(--warning);
   box-shadow:none;
@@ -254,7 +254,7 @@
   gap:10px;
   padding:12px 14px;
   border:1px solid var(--line);
-  border-radius:12px;
+  border-radius:var(--r-md);
   background:var(--sunk);
   box-shadow:none;
 }
@@ -266,7 +266,7 @@
 }
 #panel-overview .premium-overview-grid>.overview-approvals .approval-preview {
   border-color:var(--line);
-  border-radius:12px;
+  border-radius:var(--r-md);
 }
 #panel-overview .premium-overview-grid>.overview-approvals .approval-preview .row-item {
   padding:10px 12px;
@@ -331,7 +331,7 @@
   gap:0;
   overflow:hidden;
   border:1px solid var(--line);
-  border-radius:12px;
+  border-radius:var(--r-md);
   background:var(--panel);
   box-shadow:none;
 }

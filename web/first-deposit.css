@@ -48,7 +48,7 @@
   display:grid; grid-template-columns:minmax(0,1.13fr) minmax(0,.87fr);
   gap:clamp(24px,4vw,64px); align-items:start;
   min-height:0; padding:clamp(22px,3vw,44px);
-  border:1px solid var(--line); border-radius:16px; background:var(--panel);
+  border:1px solid var(--line); border-radius:var(--r-hero); background:var(--panel);
   box-shadow:none;
 }
 .first-deposit-home > .openglass-backdrop-slot { display:none; }

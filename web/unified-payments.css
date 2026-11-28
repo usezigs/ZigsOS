@@ -1,7 +1,7 @@
 /* Shared task surfaces: complete addresses on Receive, one quiet composer on Send. */
 .receive-unified.dialog {
   width:min(680px,calc(100vw - 40px)); padding:28px; gap:24px;
-  background:var(--panel); color:var(--text); border-radius:16px;
+  background:var(--panel); color:var(--text); border-radius:var(--r-hero);
 }
 .receive-unified .card-head { padding:0; border:0; align-items:start;
   background:var(--panel); box-shadow:0 -28px var(--panel); }
@@ -19,7 +19,7 @@
 .receive-privacy>summary { min-height:44px; align-content:center; cursor:pointer; font-size:13px; color:var(--muted); }
 .receive-privacy p { padding-block-end:8px; }
 .receive-full-address { display:block; min-width:0; max-width:100%; padding:14px 16px;
-  background:var(--sunk); border-radius:8px; font:400 12px/1.8 var(--mono);
+  background:var(--sunk); border-radius:var(--r-control); font:400 12px/1.8 var(--mono);
   overflow-wrap:anywhere; word-break:break-all; white-space:normal; user-select:text; }
 .receive-manual-copy:not([open]),
 .receive-asset:has(.receive-manual-copy[open]) .receive-full-address { display:none; }
@@ -149,7 +149,7 @@
   #panel-overview .overview-actions>.btn { grid-column:auto; }
   #panel-overview .asset-section { grid-area:assets; gap:4px; }
   #panel-overview .overview-rail { grid-area:status; gap:16px; }
-  #panel-overview .assets-grid.asset-rows { gap:0; border-radius:16px; overflow:clip; }
+  #panel-overview .assets-grid.asset-rows { gap:0; border-radius:var(--r-hero); overflow:clip; }
   #panel-overview .asset-rows>.asset-row { padding:8px 16px; border:0; border-radius:0; box-shadow:none; }
   #panel-overview .asset-rows>.asset-row+.asset-row { border-top:1px solid var(--line); }
   #panel-overview .asset-row-main { gap:8px 16px; min-height:56px; padding-right:28px;
@@ -235,10 +235,10 @@
 .first-receive-source>.symbol { width:100%; height:auto; aspect-ratio:1; }
 .first-receive-onramp {
   display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
-  gap:6px 12px; padding:10px 12px; border:1px solid var(--line); border-radius:12px;
+  gap:6px 12px; padding:10px 12px; border:1px solid var(--line); border-radius:var(--r-md);
 }
 .first-receive-onramp p { margin:2px 0 0; }
-.first-receive-upcoming { padding:2px 6px; border-radius:6px; background:var(--sunk); color:var(--muted); white-space:nowrap; }
+.first-receive-upcoming { padding:2px 6px; border-radius:var(--r-sm); background:var(--sunk); color:var(--muted); white-space:nowrap; }
 .first-receive-back { justify-self:start; min-height:44px; padding-inline:0; }
 .first-receive-unavailable { margin:0; }
 

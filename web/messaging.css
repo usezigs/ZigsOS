@@ -59,7 +59,7 @@
   padding:12px 10px 6px; font:500 13px/18px var(--sans); color:var(--muted);
     }
 .messages-conversation-row { display:flex; align-items:center; gap:12px; min-width:0; width:100%;
-  min-height:68px; padding:10px; border:1px solid transparent; border-radius:12px;
+  min-height:68px; padding:10px; border:1px solid transparent; border-radius:var(--r-md);
   background:transparent; color:var(--text); text-align:left; text-decoration:none; cursor:pointer;
   transition:background-color 160ms var(--ease),border-color 160ms var(--ease); }
 .messages-conversation-row:hover { background:var(--messages-hover); }
@@ -129,7 +129,7 @@
 .messages-workspace .messages-actions { flex:none; }
 .messages-workspace .messages-actions>summary { display:grid; place-items:center; width:44px; height:44px;
   min-width:48px; min-height:48px; padding:0; list-style:none; border:1px solid var(--line-2);
-  border-radius:12px; background:var(--messages-hover); color:var(--text); cursor:pointer;
+  border-radius:var(--r-md); background:var(--messages-hover); color:var(--text); cursor:pointer;
   box-shadow:inset 0 1px 0 var(--edge); font:400 24px/1 var(--sans); }
 .messages-workspace .messages-actions>summary::marker { content:""; }
 .messages-workspace .messages-actions>summary::-webkit-details-marker { display:none; }
@@ -138,7 +138,7 @@
 /* Anchor the action above the whole row, keeping its full width inside the conversation. */
 .messages-workspace .messages-actions[open]>.btn { position:absolute; z-index:8; right:0;
   bottom:calc(100% + 10px); width:max-content; min-width:min(210px,100%); max-width:100%;
-  margin:0; padding:13px 18px; border-color:var(--control-line); border-radius:12px;
+  margin:0; padding:13px 18px; border-color:var(--control-line); border-radius:var(--r-md);
   background:var(--messages-hover); color:var(--text); box-shadow:var(--shadow); }
 .messages-composer:has(.messages-actions[open]) { z-index:5; }
 .messages-workspace .composer-as { margin-right:auto; font:400 13px/18px var(--sans); }
@@ -159,7 +159,7 @@
 .messages-details-body h3 { color:var(--text); font:500 13px/18px var(--sans); }
 .messages-details-body p+p { margin-top:0; }
 .messages-offline { flex:none; display:flex; align-items:flex-start; gap:10px; margin:12px 24px 0;
-  padding:12px 14px; border:1px solid var(--line-2); border-radius:12px;
+  padding:12px 14px; border:1px solid var(--line-2); border-radius:var(--r-md);
   background:var(--messages-inset); color:var(--muted); font:400 13px/19px var(--sans); }
 .messages-offline .symbol { flex:none; width:18px; height:18px; }
 .messages-empty { flex:1; display:flex; flex-direction:column; justify-content:safe center; align-items:center;
@@ -218,7 +218,7 @@
   display:grid; gap:10px; counter-increment:messaging-setup; min-width:0; }
 .messages-setup-steps>li::before { content:counter(messaging-setup); position:absolute; top:19px; left:0;
   width:24px; height:24px; display:grid; place-items:center; border:1px solid var(--line-2);
-  border-radius:8px; color:var(--muted); background:var(--messages-inset); font:500 13px/1 var(--sans); }
+  border-radius:var(--r-control); color:var(--muted); background:var(--messages-inset); font:500 13px/1 var(--sans); }
 .messages-setup-steps h3 { font:500 14px/22px var(--sans); color:var(--text); }
 .messages-setup-steps p { font-size:13px; line-height:20px; }
 .messages-account-funding>summary,.messages-account-details>summary { display:flex; min-height:48px;
@@ -251,7 +251,7 @@
 .messages-conversation-details[open] { max-height:280px; overflow:auto; overscroll-behavior:contain; padding-bottom:16px; }
 .messages-conversation-details>p { margin-bottom:12px; font-size:13px; line-height:20px; }
 .messages-detail-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-width:0;
-  padding:12px; margin-bottom:16px; border:1px solid var(--line); border-radius:12px; }
+  padding:12px; margin-bottom:16px; border:1px solid var(--line); border-radius:var(--r-md); }
 .messages-detail-row>.label { width:100%; }
 .messages-detail-row>.hex { flex:1 1 12rem; overflow-wrap:anywhere; font-size:13px; }
 .messages-reply-address { display:grid; gap:10px; margin-bottom:16px; }
@@ -294,7 +294,7 @@
 .messages-art-route-track { display:grid; grid-template-columns:86px minmax(24px,1fr) 86px; align-items:center; gap:14px; }
 .messages-art-node { min-width:0; display:flex; flex-direction:column; align-items:center; gap:5px; text-align:center; }
 .messages-art-symbol { width:42px; height:42px; display:grid; place-items:center; border:1px solid var(--line-2);
-  border-radius:12px; background:var(--raised); box-shadow:inset 0 1px 0 var(--edge); color:var(--text); }
+  border-radius:var(--r-md); background:var(--raised); box-shadow:inset 0 1px 0 var(--edge); color:var(--text); }
 .messages-art-symbol .symbol { width:22px; height:22px; }
 .messages-art-node strong { color:var(--text); font:500 13px/16px var(--sans); }
 .messages-art-node>span:not(.messages-art-symbol) { color:var(--muted); font:400 13px/14px var(--sans); }
@@ -319,7 +319,7 @@
 .messages-art-memo-line { height:3px; width:90%; background:var(--line-2); border-radius:2px; }
 .messages-art-memo-line.short { width:60%; }
 .messages-art-chips { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; }
-.messages-art-chips>span { border:1px solid var(--line-2); border-radius:20px; padding:5px 10px;
+.messages-art-chips>span { border:1px solid var(--line-2); border-radius:var(--r-sheet); padding:5px 10px;
   color:var(--muted); font:500 13px/16px var(--sans); }
 .messages-education-art--reply { justify-items:center; gap:0; }
 .messages-art-reply-card { display:flex; align-items:center; gap:12px; min-width:0; width:min(310px,100%);
@@ -346,7 +346,7 @@
 .messages-art-future-label { position:absolute; top:11px; left:0; width:100%; color:var(--muted);
   text-align:center; font:400 13px/16px var(--sans); }
 .messages-art-current-layer { display:flex; flex-direction:column; align-items:center; gap:8px;
-  padding:20px 10px; border:1px solid var(--line-2); border-radius:12px; background:var(--panel);
+  padding:20px 10px; border:1px solid var(--line-2); border-radius:var(--r-md); background:var(--panel);
   box-shadow:inset 0 1px 0 var(--edge); }
 .messages-art-current-layer>.symbol { width:28px; height:28px; color:var(--text); }
 .messages-art-current-layer strong { color:var(--text); font:500 13px/18px var(--sans); }
@@ -410,7 +410,7 @@
   /* Conversation forms grow with their content. A fixed viewport subtraction could clip the
      composer below invite cards, safety notices or a short viewport. Only history scrolls. */
   .messages-workspace.has-conversation .messages-layout { height:auto;
-    min-height:min(420px,calc(var(--visual-height,100dvh) - 168px)); border-radius:16px; }
+    min-height:min(420px,calc(var(--visual-height,100dvh) - 168px)); border-radius:var(--r-hero); }
   .messages-workspace.has-conversation .messages-thread { display:flex; height:auto;
     min-height:0; flex:1 0 auto; }
   .messages-workspace.has-conversation :is(.messages-thread-body,.chat) {

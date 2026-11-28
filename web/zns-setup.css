@@ -44,7 +44,7 @@
 .zns-payment-details>.btn { justify-self:start; }
 .zns-qr-figure { grid-area:qr; display:grid; justify-items:center; text-align:center; gap:8px; margin:0; }
 .zns-qr-figure>figcaption { font-size:13px; line-height:1.35; }
-.zns-demo-qr { padding:8px; background:#fff; border-radius:12px; max-width:100%; width:176px; }
+.zns-demo-qr { padding:8px; background:#fff; border-radius:var(--r-md); max-width:100%; width:176px; }
 .zns-demo-qr svg { display:block; width:100%; height:auto; }
 .zns-amount { font-family:var(--font-mono,monospace); font-size:24px; font-weight:600; line-height:1.3; }
 .zns-checkout:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }

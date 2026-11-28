@@ -48,7 +48,7 @@
     rgba(223,231,236,.006) 2px 3px); }
 .lobby-home .zigs-emblem--hero { border-radius:24px; }
 .lobby-home .zigs-emblem--hero .zigs-emblem-face { border-radius:21px; }
-.zigs-emblem--small { --emblem-inset:2px; width:64px; height:64px; border-radius:12px; }
+.zigs-emblem--small { --emblem-inset:2px; width:64px; height:64px; border-radius:var(--r-md); }
 .zigs-emblem--small .zigs-emblem-face { border-radius:10px; }
 .zigs-emblem::after { display:none; }
 .motion-document-hidden .zigs-emblem { transition:none; }
@@ -78,7 +78,7 @@
     box-shadow:inset 1px 1px 0 rgba(255,255,255,.26),inset -1px -1px 0 rgba(0,0,0,.4),
       1px 2px 2px -1px rgba(0,0,0,.3),2px 6px 8px -5px var(--emblem-contact); }
   .lobby-home .zigs-emblem--hero { border-radius:18px; }
-  .lobby-home .zigs-emblem--hero .zigs-emblem-face { border-radius:16px; }
+  .lobby-home .zigs-emblem--hero .zigs-emblem-face { border-radius:var(--r-hero); }
 }
 @media(forced-colors:active) {
   .zigs-emblem { border-color:CanvasText; background:Canvas; box-shadow:none; }

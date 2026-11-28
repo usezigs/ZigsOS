@@ -8,7 +8,7 @@
 }
 .dialog.payment-flow {
   width:min(760px,calc(100vw - 48px)); max-height:calc(var(--visual-height,100dvh) - 48px);
-  padding:28px; gap:24px; border:1px solid var(--pay-line); border-radius:16px;
+  padding:28px; gap:24px; border:1px solid var(--pay-line); border-radius:var(--r-hero);
   background:var(--pay-ground); box-shadow:0 16px 48px #0002;
 }
 :is(.payment-flow,.approval-review) .openglass-backdrop-slot { display:none; }
@@ -24,7 +24,7 @@
 .payment-flow .field { gap:8px; }
 .payment-flow .field>label,.payment-flow .field>span { font-size:14px; }
 :is(.payment-flow,.approval-review,.payment-inline-form) .input {
-  min-height:48px; border:1px solid var(--pay-control-line); border-radius:8px;
+  min-height:48px; border:1px solid var(--pay-control-line); border-radius:var(--r-control);
   background:var(--pay-raised); color:var(--pay-ink); box-shadow:none; font-size:16px;
 }
 :is(.payment-flow,.approval-review,.payment-inline-form) .input:focus {
@@ -44,7 +44,7 @@
 :is(.payment-flow,.approval-review,.sol-review) .mono { font-variant-numeric:tabular-nums; }
 .payment-flow .review-row { gap:12px; padding-bottom:24px; border-bottom:1px solid var(--pay-line); }
 :is(.payment-flow,.approval-review) :is(.addr-full,.payee .hex) {
-  padding:16px; background:var(--pay-raised); border:0; border-radius:8px;
+  padding:16px; background:var(--pay-raised); border:0; border-radius:var(--r-control);
   font-size:13px; line-height:1.8; overflow-wrap:anywhere;
 }
 .payment-flow .kv { font-size:14px; gap:12px 24px; }
@@ -52,13 +52,13 @@
 .approval-review .review-funding-details>summary { min-height:44px; align-content:center; cursor:pointer; font-size:13px; }
 .payment-flow .workflow-details { padding:0; border:0; background:none; }
 .payment-flow .callout.ok { border:0; border-left:2px solid var(--ok); border-radius:0; background:none; padding:0 0 0 16px; }
-:is(.payment-flow,.approval-review) .callout.bad { border-radius:8px; box-shadow:none; }
+:is(.payment-flow,.approval-review) .callout.bad { border-radius:var(--r-control); box-shadow:none; }
 .dialog.payment-flow .dialog-actions {
   padding:20px 0 0; gap:12px; background:var(--pay-ground); border-top:1px solid var(--pay-line);
 }
 :is(.payment-flow,.approval-review,.approvals-layout,.sol-review,.payment-inline-form) .btn {
   --interaction-rest:var(--pay-raised); --interaction-ink:var(--pay-ink); --interaction-edge:var(--pay-control-line);
-  min-height:44px; border-radius:8px; background:var(--pay-raised); color:var(--pay-ink);
+  min-height:44px; border-radius:var(--r-control); background:var(--pay-raised); color:var(--pay-ink);
   border-color:var(--pay-control-line);
   box-shadow:none; animation:none!important; translate:none!important;
   transition:background-color 160ms ease-out;
@@ -84,7 +84,7 @@
 :is(.payment-flow,.approval-review,.approvals-layout,.sol-review,.payment-inline-form) .btn::after { display:none; }
 :is(.payment-flow .dialog-actions,.approval-review .drawer-foot) .btn { min-height:48px; }
 :is(.payment-flow,.approval-review) :is(.icon-btn,.close-x) {
-  width:44px; height:44px; border:0; border-radius:8px; background:none;
+  width:44px; height:44px; border:0; border-radius:var(--r-control); background:none;
   box-shadow:none; color:var(--pay-secondary);
 }
 :is(.payment-flow,.approval-review,.approvals-layout,.sol-review,.payment-inline-form) :is(button,summary):focus-visible {
@@ -92,7 +92,7 @@
 }
 .drawer.approval-review {
   width:min(720px,calc(100vw - 24px)); background:var(--pay-ground);
-  border:1px solid var(--pay-line); border-radius:16px; box-shadow:0 16px 48px #0002;
+  border:1px solid var(--pay-line); border-radius:var(--r-hero); box-shadow:0 16px 48px #0002;
 }
 .drawer.approval-review :is(.drawer-head,.drawer-foot) {
   padding:24px; background:var(--pay-ground); backdrop-filter:none; box-shadow:none;
@@ -122,7 +122,7 @@
 .approval-review .approval-verify h3 { font-size:14px; font-weight:500; }
 .approval-review .approval-verify p { font-size:13px; }
 .approval-review .pay-status[data-outcome-kind] {
-  padding:20px; gap:16px; border:0; border-radius:8px; background:var(--pay-raised); box-shadow:none;
+  padding:20px; gap:16px; border:0; border-radius:var(--r-control); background:var(--pay-raised); box-shadow:none;
 }
 .approval-review .pay-status h3 { font-size:20px; line-height:1.35; font-weight:500; }
 .approval-review .pay-status p { font-size:13px; line-height:1.6; }
@@ -140,7 +140,7 @@
 :is(.approval-review,.approvals-layout) .signer-hardware::after { display:none; }
 :is(.approval-review,.approvals-layout) .received .signer-hardware { background:none; color:var(--pay-ink); border-color:var(--pay-control-line); }
 .approvals-layout :is(.approval-request,.shared-control,.approval-empty) {
-  border:1px solid var(--pay-line); border-radius:12px; background:var(--pay-ground); box-shadow:none;
+  border:1px solid var(--pay-line); border-radius:var(--r-md); background:var(--pay-ground); box-shadow:none;
 }
 .approvals-layout .approval-request { padding:24px; }
 .approvals-layout .approval-request-amount .money { font-size:32px; font-weight:500; letter-spacing:0; }
@@ -150,8 +150,8 @@
 .approvals-layout .shared-control-heading h3 { font-size:18px; font-weight:500; }
 .approvals-layout .shared-control-nodes { row-gap:24px; }
 .approvals-layout .signer-connection { top:18px; left:calc(50% + 22px); width:calc(100% - 44px); background:var(--pay-line); }
-.sol-review { padding:24px; border:1px solid var(--pay-line); border-radius:12px; background:var(--pay-ground); box-shadow:none; }
-.sol-review :is(.privacy-notice,.callout) { border-radius:8px; box-shadow:none; }
+.sol-review { padding:24px; border:1px solid var(--pay-line); border-radius:var(--r-md); background:var(--pay-ground); box-shadow:none; }
+.sol-review :is(.privacy-notice,.callout) { border-radius:var(--r-control); box-shadow:none; }
 .payment-inline-form { padding-block:16px; }
 
 /* One document: exact terms precede estimates and next-step context in native reading order.
