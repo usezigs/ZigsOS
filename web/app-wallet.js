@@ -5,7 +5,7 @@ import { fileRecoveryPaused, progress as fileSetupProgress } from "./file-setup-
 import { fmtInt, seatBackedUp, usesV2 } from "./util.js";
 import { IGNORED_NOTE } from "./signed.js";
 import { inbox, log, ready, showBanner, showError, state, ui } from "./app-state.js";
-import { fmtZec, loadingWindow, short, when } from "./app-kit.js";
+import { counted, fmtZec, loadingWindow, short, when } from "./app-kit.js";
 import { groupLedgerDates } from "./activity-dates.js";
 import { gkeys, lockedVault, mySeatSecrets, passkeyProtected, sec } from "./app-keystore.js";
 import { keysDiffer, localSeats, seatIds, seatMine, seatStage, STAGE_LABEL } from "./app-seats.js";
@@ -514,8 +514,12 @@ function testnetTotal(c = curChain()) {
   const failed = c.error ? el("p", { class: "portfolio-network-note balance-stale", role: "status" },
     at ? ["Last updated ", el("time", { datetime: new Date(c.balAt).toISOString() }, at), " "]
       : "Last known balance ", balanceRetry(c)) : null;
-  if (globalThis.zigsGlass) return [globalThis.zigsGlass.stat({ "data-valuation-state": "known" },
-    { label: "ZEC balance on " + curNet().label, value: fmtZec(total), change: note }), failed];
+  // A long figure gets a smaller size, so that the number stays on one line (dashboard.css).
+  const digits = fmtZec(total).length - 4;
+  const length = digits >= 16 ? "longest" : digits >= 13 ? "long" : null;
+  if (globalThis.zigsGlass) return [globalThis.zigsGlass.stat({ "data-valuation-state": "known",
+    "data-figure-length": length },
+  { label: "ZEC balance on " + curNet().label, value: fmtZec(total), change: note }), failed];
   return [el("p", { class: "portfolio-value fig", "data-valuation-state": "known" }, fmtZec(total)),
     el("p", { class: "portfolio-network-note" }, note), failed];
 }
@@ -688,7 +692,7 @@ const movedStep = (to, rest) => ({ text: "The Zcash funds moved to " + groupName
 const sentStep = (to) => ({ text: "A device sent the Zcash funds to " + groupName(to) + ". This "
   + "browser has not synced yet, so it cannot show if they arrived.", open: to });
 const proposeStep = (to) => ({ text: groupName(to) + " is ready. Move the Zcash funds to it. "
-  + "Like any payment, this needs " + state.g.t + " approvals.", propose: true });
+  + "Like any payment, this needs " + counted(state.g.t, "approval") + ".", propose: true });
 
 function moveCard(c) {
   const m = moveState(c), why = m.propose ? sendBlocker() : null;
@@ -1901,7 +1905,7 @@ function walletFacts() {
   return [address,
     settingsRow("Network", isMainnet() ? "Send and receive ZEC on the Zcash network." : "Test coins have no monetary value.",
       el("span", { class: "preference-value" }, "Zcash " + net.label)),
-    settingsRow("Required approvals", state.g.t === state.g.n ? "Every device must approve a payment." : "Any " + state.g.t + " devices must approve each payment.",
+    settingsRow("Required approvals", state.g.t === state.g.n ? "Every device must approve a payment." : state.g.t === 1 ? "Any one device can approve a payment." : "Any " + state.g.t + " devices must approve each payment.",
       el("span", { class: "preference-value" }, state.g.t + " of " + state.g.n + " devices")),
     settingsRow("Devices joined", "Enrolled in this wallet. This does not indicate who is online.",
       el("span", { class: "preference-value" }, seatIds().filter((i) => state.seats[i]).length + " of " + state.g.n)),

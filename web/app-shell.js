@@ -8,7 +8,7 @@ import { mainnetSetup } from "./tor-setup-policy.js";
 import {
   busy, clearBadBanner, openCreate, ready, resetCreate, resetPersonalPick, showBanner, state, ui,
 } from "./app-state.js";
-import { initials } from "./app-kit.js";
+import { counted, initials } from "./app-kit.js";
 import { offReason } from "./util.js";
 import { engineSettled, Z } from "./app-engine.js";
 import {
@@ -1020,7 +1020,7 @@ const replacementConsequences = (from) => el("section", { class: "replacement-co
 // The funds that move: Change devices moves the Zcash funds only, so a wallet with a Solana part
 // is told to check that part on its own.
 const moveFundsText = (from) => "This wallet sends its Zcash funds to the new one, in one payment "
-  + "or more. Like any payment, each one needs " + from.t + " approvals." + solStays();
+  + "or more. Like any payment, each one needs " + counted(from.t, "approval") + "." + solStays();
 // What a rule means when devices are lost: how many can be missing, and how many can spend. With
 // every device needed, one lost device stops the wallet.
 const singleApprovalWarning = (n) => n === 1

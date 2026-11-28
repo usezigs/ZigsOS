@@ -10,7 +10,7 @@ import { engineOffThread, Z } from "./app-engine.js";
 import { curChain, curNet, netName } from "./app-chain.js";
 import { seatCheck } from "./app-dkg.js";
 import { canWriteAs, checkIn, NO_SEAT_KEY, signedDoc, writer } from "./app-filter.js";
-import { fmtZec, isStr, J, S, said, short, track } from "./app-kit.js";
+import { counted, fmtZec, isStr, J, S, said, short, track } from "./app-kit.js";
 import { sec } from "./app-keystore.js";
 import { render } from "./app-loop.js";
 import { broadcastAnywhere, broadcastVerifiedFinal, freshTip } from "./app-payments.js";
@@ -139,7 +139,7 @@ export async function approveSweep(seat, keys, digest) {
 export async function sendSweep(keys, digest) {
   const gid = state.gid, t = state.g.t, m = openMove(gid, keys), seat = writer(), db = store;
   if (!isOpen(m) || m.ck.digest !== digest) throw new Error(CHANGED);
-  if (m.count < t) throw new Error("The move needs " + t + " approvals first.");
+  if (m.count < t) throw new Error("The move needs " + counted(t, "approval") + " first.");
   checkedSeat(seat);
   const where = { net: curNet(), ufvk: state.wallet.ufvk, birthday: state.wallet.birthday };
   const sets = m.approved.map((i) => ({ key: docs[i].key, signatures: docs[i].signatures }));

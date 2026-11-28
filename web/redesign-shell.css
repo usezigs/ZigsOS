@@ -214,14 +214,15 @@ ul.setup-review-summary>li+li { border-top:1px solid var(--line); }
    setup become complete. It rests invisible, so a reload or reduced motion shows no light. */
 .setup-completion-heading { position:relative; }
 .setup-completion-heading>.zigs-emblem3d { position:relative; z-index:1; }
-.setup-completion-glow { position:absolute; inset-block-start:-32px; inset-inline-start:50%;
-  width:160px; height:160px; margin-inline-start:-80px; border-radius:50%; pointer-events:none;
+.setup-completion-glow { position:absolute; inset-block-start:50%; inset-inline-start:50%;
+  width:160px; height:160px; translate:-50% -50%; border-radius:50%; pointer-events:none;
   opacity:0; background:radial-gradient(closest-side,
-    color-mix(in srgb,#fff 30%,transparent),transparent); }
+    color-mix(in srgb,var(--accent-text) 24%,transparent),transparent); }
+.wallet-reveal-scene>.setup-completion-glow { width:min(248px,78%); height:auto; aspect-ratio:1; }
 .setup-completion-glow.motion-complete-enter {
-  animation:setup-completion-glow 480ms var(--ease) both; }
+  animation:setup-completion-glow var(--motion-content) var(--entrance) both; }
 @keyframes setup-completion-glow {
-  0% { opacity:0; scale:.6; } 35% { opacity:1; scale:1; } 100% { opacity:0; scale:1.15; } }
+  0% { opacity:0; scale:.9; } 35% { opacity:1; scale:1; } 100% { opacity:0; scale:1.1; } }
 @media (prefers-reduced-motion:reduce),(forced-colors:active) {
   .setup-completion-glow { display:none; } }
 .motion-document-hidden .setup-completion-glow { animation:none; }

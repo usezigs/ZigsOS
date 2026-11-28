@@ -1,3 +1,4 @@
+import { counted } from "./app-kit.js";
 import { el } from "./app-dom.js";
 import { icon } from "./app-icons.js";
 import { approvalParticipantLabel } from "./onboarding-intent.js";
@@ -12,7 +13,7 @@ export function setupApprovalPreview(draft, heading = "Try the approval rule") {
     const available = n - unavailable.size;
     result.textContent = available + " of " + n + (shared ? " people" : " devices") + " available. "
       + (available >= t ? "Enough to meet the rule." : "Too few to approve a payment.")
-      + " Each payment needs " + t + " approvals.";
+      + " Each payment needs " + counted(t, "approval") + ".";
   };
   const participants = Array.from({ length: n }, (_, i) => {
     const label = approvalParticipantLabel(ownership, i);
