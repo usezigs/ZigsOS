@@ -159,18 +159,26 @@ export function installHomepageDots(doc = document) {
     canvas.remove();
   }
 
+  let panel = null;
+  const unlisten = () => {
+    panel?.removeEventListener("pointermove", follow);
+    panel?.removeEventListener("pointerleave", leave);
+    panel = null;
+  };
+
   function discover() {
     pending = 0;
     const found = failed ? null : doc.querySelector(HERO);
     if (found === hero && (!hero || canvas.parentNode === hero)) return;
     visible.disconnect(); sized.disconnect();
-    hero?.removeEventListener("pointermove", follow);
-    hero?.removeEventListener("pointerleave", leave);
+    unlisten();
     hero = found; seen = false; aim.near = point.near = 0;
     if (!hero) { release(); canvas = blank(); return; }
     hero.prepend(canvas);
-    hero.addEventListener("pointermove", follow, { passive: true });
-    hero.addEventListener("pointerleave", leave, { passive: true });
+    // The picture takes no pointer input, so the panel around it reports the pointer.
+    panel = hero.closest("[data-home-hero]");
+    panel.addEventListener("pointermove", follow, { passive: true });
+    panel.addEventListener("pointerleave", leave, { passive: true });
     visible.observe(canvas); sized.observe(canvas);
   }
   const queue = () => { pending ||= win.requestAnimationFrame(discover); };
@@ -185,8 +193,7 @@ export function installHomepageDots(doc = document) {
     win.cancelAnimationFrame(pending);
     for (const query of [...still, off]) query.removeEventListener("change", refresh);
     doc.removeEventListener("visibilitychange", refresh);
-    hero?.removeEventListener("pointermove", follow);
-    hero?.removeEventListener("pointerleave", leave);
+    unlisten();
     release();
   } };
 }
