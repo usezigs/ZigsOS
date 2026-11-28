@@ -11,6 +11,25 @@
 .home-how-heading h2{margin:0;font:550 17px/1.4 var(--sans);letter-spacing:-.035em}
 .home-how-heading .icon-btn{flex:none}
 .home-how-content{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent;padding-bottom:env(safe-area-inset-bottom)}
+
+/* This line shows the current chapter's scroll position. The scrollbar remains available in all views. */
+@supports (animation-timeline:scroll()) and (timeline-scope:--how-read) {
+  @media (prefers-reduced-motion:no-preference) and (forced-colors:none) and (update:fast) {
+    .home-how-dialog { timeline-scope:--how-read; }
+    .home-how-content { scroll-timeline:--how-read block; }
+    .home-how-heading { position:relative; }
+    .home-how-dialog:where(:has(.hw-experience[data-view=reference][data-visible=true][data-guide-motion=true]))
+      >.home-how-heading::after {
+      content:""; position:absolute; inset:auto 0 -1px; height:2px; pointer-events:none;
+      background:var(--accent-text); transform:scaleX(0); transform-origin:left;
+      animation:home-how-read auto linear both;
+      animation-timeline:--how-read;
+    }
+    .home-how-dialog:dir(rtl)>.home-how-heading::after { transform-origin:right; }
+  }
+}
+@keyframes home-how-read { to { transform:scaleX(1); } }
+
 .hw-experience{--hw-gutter:clamp(20px,4.4vw,72px);--hw-soft:color-mix(in srgb,var(--text) 3%,transparent);width:min(100%,1600px);min-width:0;margin-inline:auto;color:var(--text);font-family:var(--sans);text-align:left}
 .hw-experience [hidden]{display:none!important}
 .hw-experience :is(h3,h4,p,figure,ol,ul,dl,dd){margin:0}
