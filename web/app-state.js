@@ -1,5 +1,6 @@
 // Shared state objects (state, ui, raw, inbox, ready, busy), the log and the banner.
 import { errorPresentation } from "./error-feedback.js";
+import { bindNoticeSwipe } from "./notice-gesture.js";
 
 // Payment proposals of every wallet where this browser holds a seat, for the approval counts.
 export const inbox = {}, inboxSubs = new Map();
@@ -36,10 +37,12 @@ function resumeBanner() {
   const b = bannerNode();
   if (!bannerRemaining || bannerTimer !== null || document.hidden || b.hidden
     || b.matches?.(":hover,:focus-within")) return;
+  const shown = banner;
   bannerStarted = performance.now();
-  bannerTimer = setTimeout(() => {
-    bannerTimer = null; bannerRemaining = 0; b.hidden = true;
+  const timer = setTimeout(() => {
+    if (bannerTimer === timer) hideBanner(shown);
   }, bannerRemaining);
+  bannerTimer = timer;
 }
 
 export function showConnectionNotice(show) {
@@ -56,6 +59,7 @@ export function showBanner(kind, text, feedback = null) {
     showConnectionNotice(true);
     return;
   }
+  descriptionSwipe?.set(null);
   banner = { kind, text };
   const b = bannerNode();
   const details = byId("banner-details"), recovery = byId("banner-recovery");
@@ -76,6 +80,10 @@ export function showBanner(kind, text, feedback = null) {
   resumeBanner();
   return banner;
 }
+export function showDescriptionSaved() {
+  const shown = showBanner("ok", "Description saved.");
+  descriptionSwipe?.set(shown);
+}
 export function showError(error) {
   const feedback = errorPresentation(error);
   showBanner("bad", feedback.title, feedback);
@@ -88,6 +96,7 @@ export function hideBanner(shown) {
   if (banner !== shown) return;
   pauseBanner(); bannerRemaining = 0;
   bannerNode().hidden = true;
+  descriptionSwipe?.cancel();
 }
 // Hides a bad banner, optionally only when its message or current instance matches.
 export function clearBadBanner(shown) {
@@ -125,10 +134,8 @@ export function resetPersonalPick() {
   Object.assign(ui.personal, { net: "testnet" });
 }
 try { ui.notify = localStorage.getItem("zf-notify") === "1"; } catch { /* no storage */ }
-byId("banner-close").addEventListener("click", () => {
-  pauseBanner(); bannerRemaining = 0;
-  bannerNode().hidden = true;
-});
+const descriptionSwipe = bindNoticeSwipe(byId("banner-text"), hideBanner);
+byId("banner-close").addEventListener("click", () => hideBanner(banner));
 for (const event of ["pointerenter", "focusin"]) bannerNode().addEventListener(event, pauseBanner);
 for (const event of ["pointerleave", "focusout"]) {
   bannerNode().addEventListener(event, () => queueMicrotask(resumeBanner));

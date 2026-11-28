@@ -3099,6 +3099,12 @@ summary { min-height:var(--control-height); align-content:center; }
   }
 }
 
+/* The saved-description shortcut leaves native vertical pan and pinch zoom available. */
+#banner .state-banner-body:has(> #banner-text[data-touch-dismiss]) { touch-action:pan-y pinch-zoom; }
+.main #banner:not(.bad):has(#banner-text[data-touch-dismiss]) {
+  transition:none; translate:none;
+}
+
 .dialog,.drawer-body { overscroll-behavior:contain; }
 .dialog .card-head .icon-btn,.drawer-head .icon-btn { min-width:44px; min-height:44px; }
 .addr-full,:is(.dialog,.drawer) :is(.hex,.memo,.mono) { overflow-wrap:anywhere; word-break:normal; }
