@@ -438,6 +438,28 @@
 @media(prefers-reduced-motion:reduce),(forced-colors:active) {
   .plan-card[data-plan-tier=pro]::before { content:none; }
 }
+/* Decorative only: under a mouse, a wide flat highlight lies on the Pro and Enterprise cards at
+   the pointer, like light on brushed metal. plan-card-light.js gives the place. The card, its
+   price and its text do not move. Absent with reduced motion, in forced colors and in the light appearance. */
+@property --plan-light { syntax:"<number>"; inherits:false; initial-value:0; }
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  .plan-card:is([data-plan-tier=pro],[data-plan-tier=enterprise]) {
+    background-image:radial-gradient(ellipse 340px 84px at var(--plan-light-x,50%)
+      var(--plan-light-y,0px),
+      color-mix(in srgb,var(--text) calc(var(--plan-light) * 9%),transparent),transparent 72%);
+    transition:--plan-light var(--motion-release) var(--ease); }
+  .plan-card[data-plan-light] { --plan-light:1; transition-duration:var(--motion-hover); }
+}
+@media (forced-colors:active) {
+  .plan-card:is([data-plan-tier=pro],[data-plan-tier=enterprise]) { background-image:none; }
+}
+/* A light surface shows it as a grey mark, not as light, so the light appearance has none. */
+:root[data-theme="light"] .plan-card:is([data-plan-tier=pro],[data-plan-tier=enterprise]) {
+  background-image:none; }
+@media (prefers-color-scheme:light) {
+  :root:not([data-theme="dark"]) .plan-card:is([data-plan-tier=pro],[data-plan-tier=enterprise]) {
+    background-image:none; }
+}
 .plan-card-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .plan-card h2 { margin:0; font:600 18px/26px var(--sans); }
 .plan-card h3 { margin:8px 0 0; font:600 13px/20px var(--sans); }
