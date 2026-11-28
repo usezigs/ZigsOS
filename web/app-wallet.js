@@ -514,8 +514,12 @@ function testnetTotal(c = curChain()) {
   const failed = c.error ? el("p", { class: "portfolio-network-note balance-stale", role: "status" },
     at ? ["Last updated ", el("time", { datetime: new Date(c.balAt).toISOString() }, at), " "]
       : "Last known balance ", balanceRetry(c)) : null;
-  if (globalThis.zigsGlass) return [globalThis.zigsGlass.stat({ "data-valuation-state": "known" },
-    { label: "ZEC balance on " + curNet().label, value: fmtZec(total), change: note }), failed];
+  // A long figure gets a smaller size, so that the number stays on one line (dashboard.css).
+  const digits = fmtZec(total).length - 4;
+  const length = digits >= 16 ? "longest" : digits >= 13 ? "long" : null;
+  if (globalThis.zigsGlass) return [globalThis.zigsGlass.stat({ "data-valuation-state": "known",
+    "data-figure-length": length },
+  { label: "ZEC balance on " + curNet().label, value: fmtZec(total), change: note }), failed];
   return [el("p", { class: "portfolio-value fig", "data-valuation-state": "known" }, fmtZec(total)),
     el("p", { class: "portfolio-network-note" }, note), failed];
 }
