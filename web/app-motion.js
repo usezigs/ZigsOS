@@ -5,7 +5,8 @@ import { createInterfaceMotionScope } from "./interface-motion.js";
 const BRAND_KEY = "zigs-ui-brand-arrived-v1";
 const PASSKEY_ARRIVAL_MS = 1800;
 const CLASSES = ["motion-content-enter", "motion-dialog-enter", "motion-complete-enter",
-  "motion-feedback-enter", "motion-brand-sweep", "motion-brand-arrive", "motion-passkey-arrival"];
+  "motion-feedback-enter", "motion-brand-sweep", "motion-brand-arrive", "motion-passkey-arrival",
+  "motion-empty-art-enter"];
 const CONTROLS = "button,a[href],input,select,textarea,summary";
 const STATIC = ".qr,.qr-toggle,.secret-link,[data-motion-static]";
 const NOTICES = ".callout,[role=alert],[role=status],.review-warnings";
@@ -284,7 +285,10 @@ export function createMotionController({ document, storage = null, media = null,
     educationEffects = new WeakMap();
   let brandSeen = storageFlag(storage), plateNow = null, tilt = null;
   const stop = (settleArrival = true) => {
-    if (settleArrival) for (const scope of scopes.values()) scope.arrivalStarted = null;
+    if (settleArrival) {
+      for (const scope of scopes.values()) scope.arrivalStarted = null;
+      emptyArtwork.settle();
+    }
     for (const node of active) node.classList.remove(...CLASSES);
     active.clear();
     for (const animation of animations) animation.cancel();
@@ -298,6 +302,7 @@ export function createMotionController({ document, storage = null, media = null,
     node.classList.add(name); active.add(node);
     if (name === "motion-complete-enter") animateRecordedEffect(node, animations);
   };
+  const emptyArtwork = createEmptyArtworkController(document, allowed, add);
   function visibility() {
     document.documentElement?.classList.toggle("motion-document-hidden", !!document.hidden);
     if (!allowed()) stop();
@@ -338,11 +343,13 @@ export function createMotionController({ document, storage = null, media = null,
     if (arrival.shown && !arrival.seen && allowed()) arrival.started = now();
     scopes.set(name, { key, root, setupKey, values: observe(root, previous, add),
       ...resumeArrival(arrival, now, add),
+      ...emptyArtworkState(root, identity, { old, changed, name }),
       illustrations: educationValues(root, illustrations, education) });
   };
   const present = ({ view, layer = null, identity = {} }) => {
     stop(false);
     part(view, identity, "view"); part(layer, identity, "layer");
+    emptyArtwork.update(scopes.get("view"));
     if (view) brand(view);
   };
   const liveEducation = (node) => {
@@ -363,6 +370,61 @@ export function createMotionController({ document, storage = null, media = null,
     document.documentElement?.classList.remove("motion-document-hidden");
   };
   return { present, stop, destroy, education: liveEducation };
+}
+
+function emptyArtworkState(root, { panel }, { old, changed, name }) {
+  if (name !== "view" || !["activity", "approvals"].includes(panel)) return {};
+  const emptyArtSeen = !changed && old.emptyArtSeen;
+  const emptyArt = emptyArtSeen ? null : root.querySelector(
+    '.state-empty > .state-art[aria-hidden="true"]');
+  return { emptyArtSeen, emptyArt };
+}
+
+function createEmptyArtworkController(document, allowed, add) {
+  const win = document.defaultView;
+  let current, frame = null;
+  const cancel = () => {
+    if (frame === null) return;
+    win.cancelAnimationFrame(frame);
+    frame = null;
+  };
+  function queue() {
+    if (!current?.emptyArt || frame !== null) return;
+    if (!allowed() || !win?.requestAnimationFrame) { current.emptyArtSeen = true; return; }
+    // Redraws can replace the holder before this frame. Use the latest one in this view.
+    frame = win.requestAnimationFrame(() => {
+      frame = null;
+      current.emptyArtSeen = true;
+      showEmptyArt(current.emptyArt, add);
+    });
+  }
+  return {
+    update(next) {
+      if (current?.key !== next?.key || !next?.emptyArt) cancel();
+      current = next;
+      queue();
+    },
+    settle() {
+      cancel();
+      if (current?.emptyArt) current.emptyArtSeen = true;
+    },
+  };
+}
+
+function showEmptyArt(holder, add) {
+  const picture = holder.querySelector(":scope > .symbol, :scope > .openglass-slot > svg");
+  if (visibleEmptyArt(picture)) add(picture, "motion-empty-art-enter");
+}
+
+function visibleEmptyArt(picture) {
+  if (!picture?.isConnected || picture.closest("[hidden],[inert],details:not([open])")
+    || picture.checkVisibility?.({ visibilityProperty: true }) === false) return false;
+  return withinViewport(picture.getBoundingClientRect(), picture.ownerDocument.defaultView);
+}
+
+function withinViewport({ left, top, right, bottom, width, height }, { innerWidth, innerHeight }) {
+  return width > 0 && height > 0 && left >= 0 && top >= 0
+    && right <= innerWidth && bottom <= innerHeight;
 }
 
 function setupObservationKey(root, identity, name) {

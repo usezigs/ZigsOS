@@ -75,3 +75,9 @@
 .state-banner-body pre { white-space:pre-wrap; overflow-wrap:anywhere; font:var(--font-mono); }
 @media (prefers-reduced-motion:reduce) { .sk::after { animation:none; } }
 @media (forced-colors:active) { .state-art,.sk,.state-error { border:1px solid CanvasText; } }
+
+/* The empty panel, text and action stay settled while the small illustration arrives. */
+.motion-empty-art-enter { animation:empty-art-arrival var(--motion-selection) var(--ease); }
+@keyframes empty-art-arrival { from { transform:translateY(2px); } }
+@media (prefers-reduced-motion:reduce),(update:slow),(forced-colors:active) {
+  .motion-empty-art-enter { animation:none; } }
