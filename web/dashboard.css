@@ -255,7 +255,7 @@
   padding:12px 14px;
   border:1px solid var(--line);
   border-radius:var(--r-md);
-  background:var(--sunk);
+  background:var(--panel);
   box-shadow:none;
 }
 #panel-overview .premium-overview-grid>.overview-approvals .dashboard-rail-body {
