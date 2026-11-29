@@ -49,8 +49,10 @@
   :root[data-tab-bar]:has(.wallet-context-header) .side>.logo,
   :root[data-tab-bar]:has(.wallet-context-header) .side:not(.menu-open)>.side-foot,
   :root[data-tab-bar]:has(.wallet-context-header) .side>.side-privacy { display:none; }
-  :root[data-tab-bar] .wallet-context-header { min-height:56px; height:56px; padding-block:0;
-    align-items:center; flex-wrap:nowrap; overflow:hidden; }
+  :root[data-tab-bar] .wallet-context-header { min-height:56px; height:auto; padding-block:6px;
+    align-items:center; flex-wrap:nowrap; overflow:visible; }
+  :root[data-tab-bar] .wallet-context-header .wallet-identity { align-items:center; }
+  :root[data-tab-bar] .wallet-context-header .wallet-name-line { gap:4px 8px; }
   :root[data-tab-bar] .wallet-context-header .wallet-description { display:none; }
   :root[data-tab-bar]:has(.wallet-context-header) .main { padding-top:8px; }
   /* More: the menu sheet rises from the bar and carries the browser status. */
