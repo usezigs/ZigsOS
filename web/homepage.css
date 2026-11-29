@@ -63,7 +63,7 @@
   font:400 12px/20px var(--sans); text-decoration:none; }
 .lobby-home .home-hero .welcome-secondary-actions>.btn { color:var(--home-muted); }
 .lobby-home .welcome-secondary-actions>.btn:hover { text-decoration:underline; text-underline-offset:4px; }
-@media(min-width:761px) {
+@media(min-width:1024px) {
   .shell:has(#side-how) .welcome-new #home-how { display:none; }
 }
 .lobby-home .welcome-entry-meta>a { justify-self:start; max-width:100%; }
