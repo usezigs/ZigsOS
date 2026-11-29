@@ -457,8 +457,11 @@
   #panel-overview .wallet-balance-filters .btn { padding-inline:7px; }
   #panel-overview .asset-rows>.asset-row { padding-inline:10px; }
   #panel-overview .asset-rows .asset-row .asset-row-main {
-    grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);
+    grid-template-columns:minmax(0,1fr) auto;
+    gap:10px;
   }
+  #panel-overview .asset-rows .asset-row .asset-title strong,
+  #panel-overview .asset-rows .asset-row .balance-privacy-trigger { white-space:nowrap; }
   .main:has(.overview-page .overview-portfolio) .app-foot { position:static; margin-block:8px; }
 }
 @media (max-width:600px) {
