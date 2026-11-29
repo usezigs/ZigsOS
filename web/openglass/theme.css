@@ -200,10 +200,10 @@
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .zigs-openglass .lobby-home .welcome-returning .home-hero.openglass-sheet {
-    background: #080808 !important;
+    background: var(--home-dark) !important;
   }
   .zigs-openglass .welcome-returning .home-hero.openglass-sheet > .openglass-backdrop-slot > [data-ogui-glass] {
-    background: #080808 !important;
+    background: var(--home-dark) !important;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
