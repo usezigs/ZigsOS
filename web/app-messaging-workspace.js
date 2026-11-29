@@ -205,7 +205,7 @@ export function messagingWorkspace(teamContent = null) {
     onkeydown: (ev) => { if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(ev.key)) {
       ev.preventDefault(); pickTransport(ev.key === "Home" ? "relay" : ev.key === "End" ? "zcash"
         : id === "relay" ? "zcash" : "relay");
-    } }, onclick: () => pickTransport(id) }, icon(id === "relay" ? "chat" : "security"), label,
+    } }, onclick: () => pickTransport(id) }, icon(id === "relay" ? "chat" : "lock"), label,
   id === "relay" ? newBadge(count) : null);
   return el("div", { class: "page chat-workspace messages-workspace transport-" + transport
     + (selected ? " has-conversation" : ""), id: "panel-messages", "data-key": "panel-messages",
