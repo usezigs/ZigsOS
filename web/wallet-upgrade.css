@@ -31,6 +31,9 @@
 .connected-sites>h1{margin:0;font:var(--font-page);letter-spacing:var(--tracking-display);
   justify-self:start;max-inline-size:100%;overflow-wrap:anywhere}
 .connected-sites h2{margin:0;font:var(--font-section)}
+.connected-sites-card,.connected-sites-empty{max-width:760px;padding:24px;display:grid;gap:10px}
+.connected-sites-card>p,.connected-sites-empty>p{margin:0}
+.connected-sites-empty{background:var(--sunk);box-shadow:none}
 .site-origin{font-size:1.25rem;overflow-wrap:anywhere;font-weight:600}
 .site-account{padding:16px 0;border-bottom:1px solid var(--line,#343434);display:grid;gap:8px}
 .site-account code,.site-request code{overflow-wrap:anywhere;white-space:normal}

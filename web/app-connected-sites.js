@@ -417,12 +417,14 @@ export function connectedSitesView() {
     error ? el("p", { class: "callout bad", role: "alert" }, error) : null,
     request ? requestView(request) : null,
     completed ? outcomeView(completed) : null,
-    !connector ? el("section", {}, el("h2", {}, "Use Zigs with websites"),
+    !connector ? el("section", { class: "card connected-sites-card" }, el("h2", {}, "Use Zigs with websites"),
       el("p", {}, "Install the Zigs Connector browser extension and configure this wallet’s origin. Connections and requests appear here."),
       el("p", { class: "small muted" }, "Website connections require a public Solana Mainnet wallet."),
       el("p", { class: "small muted" }, "The connector carries requests only. Keys, transaction checks, and device approvals remain in Zigs.")) : null,
-    !request ? el("p", {}, "No website request is waiting.") : null,
-    el("h2", { "data-key": ACCESS_TITLE, tabindex: "-1" }, "Access to the selected wallet"),
-    el("p", { class: "small muted" }, "Permissions apply to this browser. Disconnecting prevents new requests; it does not undo signatures, cancel existing proposals, or erase public chain history."),
-    savedAccessView());
+    !request ? el("div", { class: "card connected-sites-empty" },
+      el("p", { class: "small muted" }, "No website request is waiting.")) : null,
+    el("section", { class: "card connected-sites-card" },
+      el("h2", { "data-key": ACCESS_TITLE, tabindex: "-1" }, "Access to the selected wallet"),
+      el("p", { class: "small muted" }, "Permissions apply to this browser. Disconnecting prevents new requests; it does not undo signatures, cancel existing proposals, or erase public chain history."),
+      savedAccessView()));
 }
