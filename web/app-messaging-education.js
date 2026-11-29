@@ -48,7 +48,7 @@ export function messagingLearnButton() {
     class: "btn ghost sm messages-learn", type: "button",
     "data-key": "messages-learn", "aria-haspopup": "dialog",
     onclick: () => { open = true; step = 0; render(); },
-  }, icon("chat"), "How it works");
+  }, icon("guide"), "How it works");
 }
 
 function node(mark, label, detail, extra = "") {
