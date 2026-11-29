@@ -40,6 +40,7 @@ export function recipientsView() {
   const headerAction = add();
   const fillList = () => {
     headerAction.hidden = !why && !recipients.length && !editor;
+    search.hidden = !recipients.length && !query;
     list.replaceChildren(...recipientRows(query, why, { add: !editor && !headerAction.hidden
       ? null : !editor ? add() : null, clear }));
   };
@@ -50,6 +51,10 @@ export function recipientsView() {
     autocomplete: "off", value: query, disabled: !!why,
     oninput: (ev) => { query = ev.target.value; fillList(); },
   });
+  const storageNote = el("p", { class: "small faint" }, vault
+    ? "Protected by this browser's existing passkey lock. Not shared with wallet participants or included in recovery files."
+    : "Saved in this browser. Turn on the passkey lock in Settings to protect the saved book. "
+      + "Not shared with wallet participants or included in recovery files.");
   fillList();
   return el("div", { class: "recipients-page", "data-page": "recipients", id: "panel-recipients",
     "data-key": "panel-recipients", tabindex: "-1", role: "region",
@@ -57,15 +62,10 @@ export function recipientsView() {
     el("div", { class: "section-heading" }, el("p", { class: "label" }, "Private to this device"),
       el("h1", { id: "recipients-page-title" }, "Address book"), el("p", { class: "small muted" },
         "Save payment recipients for all wallets in this browser. Chat contacts stay in Messages."),
-      el("details", { class: "workflow-details" }, el("summary", {}, "About saved recipients"),
-        securityExplanation("recipients"))),
+      el("details", { class: "workflow-details" }, el("summary", {}, "About saved recipients & privacy"),
+        securityExplanation("recipients"), storageNote)),
     el("section", { class: "card surface-financial" },
       el("div", { class: "card-head" }, el("h2", {}, "Payment recipients"), headerAction),
-      el("details", { class: "workflow-details" }, el("summary", {}, "Storage and privacy"),
-      el("p", { class: "small faint" }, vault
-        ? "Protected by this browser's existing passkey lock. Not shared with wallet participants or included in recovery files."
-        : "Saved in this browser. Turn on the passkey lock in Settings to protect the saved book. "
-          + "Not shared with wallet participants or included in recovery files.")),
       why ? el("div", { class: "callout bad", role: "alert" }, why) : null,
       !why && earlierError ? el("p", { class: "callout bad", role: "alert" }, earlierError) : null,
       editor && !why ? editorForm() : null, search, list));
