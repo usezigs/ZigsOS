@@ -313,14 +313,14 @@ function groupHead(g, ready, why, persistent = false) {
     focusAfter("wallet-entry-title", true);
     openGroup(gid);
   };
-  const solana = overview && solWallet() && solPartSetup()?.status === "ready"
+  const solana = (persistent || overview) && solWallet() && solPartSetup()?.status === "ready"
     && (!globalThis.zigsPrivateSession || globalThis.zigsPrivateSession.solana) ? solNetwork() : null;
   const network = netOf(g).label;
   const networkLabel = !solana ? "Zcash " + network
     : network === "Mainnet" && solana === SOLANA_MAINNET ? "Zcash & Solana Mainnet"
     : "Zcash " + network + " · " + solana;
   return el("header", { class: "page-head wallet-topbar"
-    + (overview ? " dashboard-wallet-header" : "")
+    + (persistent || overview ? " dashboard-wallet-header" : "")
     + (persistent ? " wallet-context-header" : approvals ? " approvals-topbar" : overview ? " overview-topbar"
       : recovery ? " security-topbar" : ""),
     ...(persistent ? { "data-wallet-context": g.id, "aria-label": "Selected wallet",
@@ -337,7 +337,7 @@ function groupHead(g, ready, why, persistent = false) {
         descriptionOf(g.id).text
           ? el("p", { class: "small wallet-description" }, descriptionOf(g.id).text) : null)),
       !overview || g.movedFrom ? el("div", { class: "ph-meta wallet-meta" },
-        overview ? null : netBadge(g, true),
+        persistent || overview ? null : netBadge(g, true),
         !compact ? el("span", { class: "badge plain", title: ruleText(g.t, g.n) },
           "Any " + g.t + " of " + g.n + " devices") : null,
         rosterKnown ? el("span", { class: "stack" }, seatIds().map((i) => avatar(i))) : null,
