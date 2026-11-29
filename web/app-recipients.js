@@ -24,6 +24,8 @@ const kindText = (r) => destinations.find(([key]) => key === kindKey(r))?.[1] ||
 let query = "", editor = null, editRun = 0, deleting = null;
 let earlierError = "";
 const bookOpen = () => ui.tab === "recipients" && document.getElementById("panel-recipients");
+const hasSaved = () => (recipients.entries?.length || 0) > 0;
+const returnFocusKey = () => (hasSaved() || query ? "recipient-search" : "panel-recipients");
 const beginEdit = (entry = null) => {
   editor = { previous: entry ? { ...entry } : null, run: ++editRun,
     name: entry?.name || "", address: entry?.address || "", kind: entry ? kindKey(entry) : "ZEC:testnet:shielded" };
@@ -39,8 +41,8 @@ export function recipientsView() {
     onclick: () => beginEdit() }, "Add recipient");
   const headerAction = add();
   const fillList = () => {
-    headerAction.hidden = !why && !recipients.length && !editor;
-    search.hidden = !recipients.length && !query;
+    headerAction.hidden = !why && !hasSaved() && !editor;
+    search.hidden = !hasSaved() && !query;
     list.replaceChildren(...recipientRows(query, why, { add: !editor && !headerAction.hidden
       ? null : !editor ? add() : null, clear }));
   };
@@ -122,7 +124,7 @@ function removeConfirmation(change) {
           if (deleting === change) {
             deleting = null;
             if (bookOpen() && document.getElementById(confirmId)?.contains(document.activeElement)) {
-              focusAfter("recipient-search", true);
+              focusAfter(returnFocusKey(), true);
             }
           }
         } catch (e) {
@@ -159,7 +161,7 @@ function editorForm() {
         if (editor === draft) {
           editor = null;
           if (bookOpen() && document.getElementById(key + "-editor")?.contains(document.activeElement)) {
-            focusAfter("recipient-search", true);
+            focusAfter(returnFocusKey(), true);
           }
         }
       } catch (e) {
@@ -177,7 +179,7 @@ function editorForm() {
     el("button", { class: "btn", type: "button", "aria-disabled": draft.saving ? "true" : null,
       onclick: () => {
         if (draft.saving || editor !== draft) return;
-        editor = null; focusAfter("recipient-search", true); render();
+        editor = null; focusAfter(returnFocusKey(), true); render();
       } }, "Cancel"),
     el("button", { class: "btn primary", type: "submit", "data-key": key + "-save",
       "aria-disabled": draft.saving ? "true" : null },
