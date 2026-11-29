@@ -20,8 +20,8 @@
 .preference-title { font-size:14px; line-height:1.4; font-weight:500; color:var(--text); letter-spacing:0; }
 .preference-description { max-inline-size:58ch; font-size:13px; line-height:1.45; color:var(--muted); font-weight:400; overflow-wrap:anywhere; }
 .preference-control { display:flex; align-items:center; justify-content:flex-end; gap:12px; flex:0 0 auto;
-  max-width:48%; min-width:0; font-size:14px; }
-.preference-control .btn { min-height:48px; white-space:normal; }
+  max-width:52%; min-width:0; font-size:14px; }
+.preference-control .btn { min-height:48px; min-width:160px; justify-content:center; white-space:normal; }
 .preference-control .field { margin:0; gap:0; min-width:144px; width:160px; }
 .preference-control .field>span:first-child { position:absolute; width:1px; height:1px; padding:0; margin:-1px;
   overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
@@ -38,7 +38,7 @@
 .preferences-plan th { color:var(--text); font-weight:600; }
 .preferences-plan .badge { display:table; margin-block-start:var(--space-1); }
 .preference-notifications { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px 12px; }
-.preference-notifications>.preference-state { max-width:185px; text-align:end; }
+.preference-notifications>.preference-state { max-width:240px; text-align:end; }
 .preference-error { color:var(--bad); font-size:13px; line-height:1.5; }
 .preference-error:empty { display:none; }
 .preference-notifications>:is(.preference-error,.preference-notification-help) { flex-basis:100%; margin:0; text-align:end; max-width:300px; }
@@ -101,6 +101,7 @@
   #panel-settings .preferences-page,#panel-settings.preferences-page { gap:var(--page-gap); }
   .preference-row { padding:14px 16px; gap:16px; align-items:flex-start; }
   .preference-control { max-width:46%; }
+  .preference-control .btn { min-width:0; }
   .preference-control .field { min-width:110px; width:120px; }
   .preference-title { font-size:14px; }
   .preference-description { max-inline-size:58ch; font-size:13px; }
