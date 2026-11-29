@@ -463,6 +463,35 @@
   .lobby-home .welcome-actions>.btn { padding-inline:12px; gap:8px; }
 }
 
+:root[data-theme="light"] .lobby-home .welcome-wallet-list .wallet-vault-card {
+  --vault-face:var(--panel); --vault-ink:var(--text); --vault-meta:var(--muted); --vault-edge:var(--line);
+}
+:root[data-theme="light"] .lobby-home .wallet-vault-card>.vault-card-top {
+  background:linear-gradient(125deg,var(--raised),transparent 42%),var(--panel);
+}
+:root[data-theme="light"] .lobby-home .wallet-vault-card .wallet-leather-still,
+:root[data-theme="light"] .lobby-home .wallet-vault-card>.vault-card-top::before { display:none; }
+:root[data-theme="light"] .lobby-home .wallet-vault-card :is(.ri-main,.ri-end,.vault-card-entry) {
+  text-shadow:none;
+}
+:root[data-theme="light"] .lobby-home .wallet-vault-card>.vault-card-entry { background:var(--sunk); }
+:root[data-theme="light"] .lobby-home .wallet-vault-card .badge.warn { color:var(--warning); }
+@media(prefers-color-scheme:light) {
+  :root:not([data-theme="dark"]) .lobby-home .welcome-wallet-list .wallet-vault-card {
+    --vault-face:var(--panel); --vault-ink:var(--text); --vault-meta:var(--muted); --vault-edge:var(--line);
+  }
+  :root:not([data-theme="dark"]) .lobby-home .wallet-vault-card>.vault-card-top {
+    background:linear-gradient(125deg,var(--raised),transparent 42%),var(--panel);
+  }
+  :root:not([data-theme="dark"]) .lobby-home .wallet-vault-card .wallet-leather-still,
+  :root:not([data-theme="dark"]) .lobby-home .wallet-vault-card>.vault-card-top::before { display:none; }
+  :root:not([data-theme="dark"]) .lobby-home .wallet-vault-card :is(.ri-main,.ri-end,.vault-card-entry) {
+    text-shadow:none;
+  }
+  :root:not([data-theme="dark"]) .lobby-home .wallet-vault-card>.vault-card-entry { background:var(--sunk); }
+  :root:not([data-theme="dark"]) .lobby-home .wallet-vault-card .badge.warn { color:var(--warning); }
+}
+
 @media(forced-colors:active) {
   .main:has(.lobby-empty),.lobby-home .welcome .welcome-main,.home-environment,
   .lobby-home .welcome-wallet-list .wallet-vault-card,.lobby-home .welcome-entry-paths>.join { background:Canvas; color:CanvasText; border-color:CanvasText; }
