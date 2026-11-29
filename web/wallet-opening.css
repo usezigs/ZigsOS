@@ -125,7 +125,7 @@
 .wallet-home-opening-preview-panel {
   padding: 20px;
   border: 1px solid var(--scene-outline);
-  border-radius: 14px;
+  border-radius:var(--r-md);
   background: var(--scene-panel);
 }
 

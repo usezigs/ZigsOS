@@ -32,7 +32,7 @@ dialog.connection-picker[open] {
   width: min(480px, calc(100% - 24px)); height: fit-content;
   max-height: calc(100dvh - 24px); box-sizing: border-box; overflow: auto;
   padding: clamp(16px, 4vw, 28px); background: var(--panel); color: var(--text);
-  border: 1px solid var(--control-line); border-radius: 18px;
+  border: 1px solid var(--control-line); border-radius:var(--r);
 }
 .connection-picker::backdrop { background: rgba(8, 12, 16, .85); }
 .connection-picker :is(h2,p) { margin: 0; }

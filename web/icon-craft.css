@@ -139,7 +139,7 @@
 .lock-card[data-passkey-wait] .icon-object[data-icon="lock"]::before,
 .passkey-illustration[data-protection-art="pending"] .passkey-art::before {
   content:""; position:absolute; inset:-8px; pointer-events:none;
-  border:2px solid var(--text); border-radius:18px;
+  border:2px solid var(--text); border-radius:var(--r);
   -webkit-mask:linear-gradient(#000 0 0) 0 0/22px 22px no-repeat,
     linear-gradient(#000 0 0) 100% 0/22px 22px no-repeat,
     linear-gradient(#000 0 0) 0 100%/22px 22px no-repeat,

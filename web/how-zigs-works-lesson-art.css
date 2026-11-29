@@ -29,7 +29,7 @@
   gap: 6%;
   padding: 7%;
   border: 1px solid #888b8e;
-  border-radius: 14px;
+  border-radius:var(--r-md);
   background: linear-gradient(147deg, #62656a, #45474c 18%, #2a2d30 70%);
   box-shadow: 0 5px #505357, 0 9px #292b30, 4px 22px 24px #060609b0;
 }
@@ -83,7 +83,7 @@
   display: grid;
   align-content: space-between;
   padding: 8% 5% 6%;
-  border-radius: 7px;
+  border-radius:var(--r-control);
   transform-origin: center top;
   transition: none;
 }

@@ -94,7 +94,7 @@
 .rule-counter { padding:12px; gap:8px; }
 .rule-counter-control { grid-template-columns:48px minmax(0,1fr) 48px; gap:4px; }
 .rule-counter-control>.rule-adjust { width:48px; min-width:48px; height:48px; min-height:48px;
-  border-radius:10px; }
+  border-radius:var(--r-control); }
 .rule-counter-control>.input { height:48px; font-size:28px; }
 .rule-counter>p { font-size:13px; line-height:1.5; }
 .threshold-result { padding:0; }
@@ -102,7 +102,7 @@
   border:1px solid var(--line); border-radius:var(--r); }
 .threshold-example-devices { display:flex; flex-wrap:wrap; gap:8px; }
 .threshold-example-devices>span { display:grid; justify-items:center; gap:5px; font-size:13px;
-  padding:10px; border:1px solid var(--line); border-radius:10px; }
+  padding:10px; border:1px solid var(--line); border-radius:var(--r-control); }
 .threshold-example-devices .example-approval { border-color:var(--accent-border); background:var(--accent-soft); }
 .threshold-example-outcomes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
 .threshold-example-outcomes>p { display:grid; gap:5px; }
@@ -195,7 +195,7 @@
 .setup-verification .hero-card h2 { font-size:22px; }
 .guided-setup .safety { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px;
   padding:20px 12px; text-align:center; font:500 clamp(20px,2.4vw,28px)/1.4 var(--mono);
-  font-variant-numeric:tabular-nums; letter-spacing:.04em; border-radius:14px;
+  font-variant-numeric:tabular-nums; letter-spacing:.04em; border-radius:var(--r-md);
   background:var(--sunk); border:1px solid var(--line-2); }
 .safety-group { white-space:nowrap; }
 .verification-actions { display:flex; flex-wrap:wrap; align-items:start; gap:12px; }

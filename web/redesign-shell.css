@@ -36,7 +36,7 @@
   .tab-bar .tab-item>:is(.openglass-slot,.openglass-sheet-material,.openglass-edge-shine) {
     display:none; }
   .tab-item[aria-current="page"] { color:var(--text); }
-  .tab-item:focus-visible { outline:2px solid var(--focus); outline-offset:-4px; border-radius:10px; }
+  .tab-item:focus-visible { outline:2px solid var(--focus); outline-offset:-4px; border-radius:var(--r-control); }
   .tab-badge { position:absolute; top:6px; left:calc(50% + 6px); min-width:16px; height:16px;
     padding:0 4px; border-radius:var(--r-control); background:var(--ember); color:var(--on-ember);
     font:var(--font-micro); line-height:16px; text-align:center; }
@@ -102,7 +102,7 @@
 .overview-page .overview-hero .portfolio-value,.overview-page .overview-hero [data-valuation-state] :is(strong,.fig) {
   font:var(--font-balance); letter-spacing:var(--tracking-display);
   font-variant-numeric:tabular-nums lining-nums; }
-.balance-skeleton { display:block; width:min(240px,70%); height:3.5rem; border-radius:10px;
+.balance-skeleton { display:block; width:min(240px,70%); height:3.5rem; border-radius:var(--r-control);
   background:var(--line); }
 .overview-page .overview-hero .portfolio-network-note .btn { margin-left:8px; min-height:32px; }
 .overview-page .overview-hero .zigs-emblem3d[data-emblem-place="overview"] { position:absolute; top:24px;
@@ -163,7 +163,7 @@
 .setup-rail :is(.guided-stage-button,.guided-stage-label) { display:grid; justify-items:center;
   gap:4px; width:100%; min-height:56px; padding:8px 2px; border:0; background:none; color:inherit;
   font:var(--font-micro); text-align:center; }
-.setup-rail .guided-stage-button { cursor:pointer; border-radius:10px; }
+.setup-rail .guided-stage-button { cursor:pointer; border-radius:var(--r-control); }
 .setup-rail .guided-stage-button:focus-visible { outline:2px solid var(--focus); outline-offset:-2px; }
 .setup-rail .setup-stage-mark { position:relative; display:grid; place-items:center; width:28px;
   height:28px; border:0; background:none; color:inherit; }
