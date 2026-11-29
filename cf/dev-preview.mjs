@@ -1,5 +1,8 @@
 // Local wallet preview. Fail before starting Wrangler if the Helius settings are missing.
-import { readFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import http from "node:http";
+import net from "node:net";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
@@ -11,6 +14,7 @@ const { values } = parseArgs({
     "credentials-file": { type: "string" },
     port: { type: "string", default: "8787" },
     plans: { type: "boolean", default: false },
+    "no-cards": { type: "boolean", default: false },
   },
 });
 const envFile = resolve(root, values["credentials-file"] ?? ".dev.vars");
@@ -33,7 +37,8 @@ try {
   console.error("Configure the ignored cf/.dev.vars file before starting the wallet preview.");
   process.exit(1);
 }
-const missing = ["devnet", "mainnet"].map(network => [network, "HELIUS_" + network.toUpperCase() + "_URL"])
+const missing = ["devnet", "mainnet"]
+  .map(network => [network, "HELIUS_" + network.toUpperCase() + "_URL"])
   .filter(([network, key]) => !hasKey(env[key], network)).map(([, key]) => key);
 if (missing.length) {
   console.error("A keyed Helius RPC URL is required for: " + missing.join(", "));
@@ -41,14 +46,92 @@ if (missing.length) {
 }
 
 const wrangler = fileURLToPath(new URL("./node_modules/wrangler/bin/wrangler.js", import.meta.url));
-const args = ["--", wrangler, "dev", "--env=", "--local", "--ip", "127.0.0.1",
-  "--port", values.port, "--env-file", envFile, "--var", "SOL:1", "--var", "SOL_MAINNET:1",
-  "--var", "SOL_POOL_MAINNET:1", "--var", "DEV_NO_AUTH:1", "--var", "NEAR_LIVE:0"];
-if (values.plans) args.push("--var", "PLANS_ENABLED:1", "--var", "BUSINESS_FEATURES_READY:0");
-const child = spawn(process.execPath, args, {
-  cwd: root, stdio: "inherit", env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
-});
-child.on("error", () => { console.error("Could not start the local wallet preview."); process.exitCode = 1; });
-child.on("exit", (code, signal) => { process.exitCode = code ?? (signal ? 1 : 0); });
-process.on("SIGINT", () => child.kill("SIGINT"));
-process.on("SIGTERM", () => child.kill("SIGTERM"));
+const cardsRoot = resolve(root, "../cf-cards");
+const cardsWrangler = resolve(cardsRoot, "node_modules/wrangler/bin/wrangler.js");
+const basePort = Number(values.port);
+const withCards = !values["no-cards"] && Number.isInteger(basePort) && existsSync(cardsWrangler);
+
+function spawnWrangler(bin, args, cwd) {
+  return spawn(process.execPath, ["--", bin, ...args], {
+    cwd, stdio: "inherit", env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
+  });
+}
+
+function appArgs(port) {
+  const args = ["dev", "--env=", "--local", "--ip", "127.0.0.1", "--port", String(port),
+    "--env-file", envFile, "--var", "SOL:1", "--var", "SOL_MAINNET:1", "--var", "SOL_POOL_MAINNET:1",
+    "--var", "DEV_NO_AUTH:1", "--var", "NEAR_LIVE:0"];
+  if (values.plans) args.push("--var", "PLANS_ENABLED:1", "--var", "BUSINESS_FEATURES_READY:0");
+  return args;
+}
+
+function cardsArgs(port, origin) {
+  return ["dev", "--local", "--ip", "127.0.0.1", "--port", String(port),
+    "--var", "CARDS_ENABLED:1", "--var", `CARDS_APP_ORIGIN:${origin}`,
+    "--var", `CARDS_STORAGE_KEY:${randomBytes(32).toString("base64")}`,
+    "--var", `CARDS_SESSION_SECRET:${randomBytes(32).toString("base64")}`,
+    "--var", `HELIUS_MAINNET_URL:${env.HELIUS_MAINNET_URL}`];
+}
+
+function forwardUpgrade(appPort, req, socket, head) {
+  const target = net.connect(appPort, "127.0.0.1", () => {
+    let raw = `${req.method} ${req.url} HTTP/${req.httpVersion}\r\n`;
+    for (let i = 0; i < req.rawHeaders.length; i += 2) {
+      const k = req.rawHeaders[i];
+      const v = k.toLowerCase() === "host" ? `127.0.0.1:${appPort}` : req.rawHeaders[i + 1];
+      raw += `${k}: ${v}\r\n`;
+    }
+    target.write(raw + "\r\n");
+    if (head.length) target.write(head);
+    target.pipe(socket);
+    socket.pipe(target);
+  });
+  target.on("error", () => socket.destroy());
+}
+
+function startProxy(port, appPort, cardsPort) {
+  const server = http.createServer((req, res) => {
+    const targetPort = req.url?.startsWith("/api/cards/") ? cardsPort : appPort;
+    const headers = { ...req.headers, host: `127.0.0.1:${targetPort}` };
+    const up = http.request(
+      { host: "127.0.0.1", port: targetPort, path: req.url, method: req.method, headers },
+      (upRes) => { res.writeHead(upRes.statusCode ?? 502, upRes.headers); upRes.pipe(res); },
+    );
+    up.on("error", () => { res.writeHead(502); res.end("Local preview starting..."); });
+    req.pipe(up);
+  });
+  server.on("upgrade", (req, socket, head) => forwardUpgrade(appPort, req, socket, head));
+  server.listen(port, "127.0.0.1", () => {
+    console.log(`Local Zigs preview (app + live Cards) ready on http://127.0.0.1:${port}`);
+  });
+  return server;
+}
+
+if (!withCards) {
+  if (!values["no-cards"] && !existsSync(cardsWrangler)) {
+    console.log("Tip: run 'npm ci --prefix cf-cards --no-audit --no-fund' to include live Cards.");
+  }
+  const child = spawnWrangler(wrangler, appArgs(values.port), root);
+  child.on("error", () => { console.error("Could not start the local wallet preview."); process.exitCode = 1; });
+  child.on("exit", (code, signal) => { process.exitCode = code ?? (signal ? 1 : 0); });
+  process.on("SIGINT", () => child.kill("SIGINT"));
+  process.on("SIGTERM", () => child.kill("SIGTERM"));
+} else {
+  const appPort = basePort + 1;
+  const cardsPort = basePort + 2;
+  const origin = `http://127.0.0.1:${basePort}`;
+  const children = [
+    spawnWrangler(wrangler, appArgs(appPort), root),
+    spawnWrangler(cardsWrangler, cardsArgs(cardsPort, origin), cardsRoot),
+  ];
+  const proxy = startProxy(basePort, appPort, cardsPort);
+  const stop = (sig) => { proxy.close(); for (const c of children) c.kill(sig); };
+  for (const c of children) {
+    c.on("exit", (code, signal) => {
+      stop("SIGTERM");
+      process.exitCode = code ?? (signal ? 1 : 0);
+    });
+  }
+  process.on("SIGINT", () => stop("SIGINT"));
+  process.on("SIGTERM", () => stop("SIGTERM"));
+}
