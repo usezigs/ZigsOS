@@ -639,7 +639,11 @@
   transform: none;
 }
 :is(.zigs-openglass, .openglass-overlay) :is(button.primary, a.primary, summary.primary, .swap-primary, .pp-primary, .ogui-button--primary, .hw-reference-link):is(:disabled, [aria-disabled="true"]) {
-  --openglass-action-fill: var(--primary);
+  --openglass-action-fill: var(--sunk);
+  background: var(--sunk) !important;
+  color: var(--muted);
+  border-color: var(--line) !important;
+  opacity: 1;
   box-shadow: none !important;
 }
 @supports not (backdrop-filter: blur(1px)) {
