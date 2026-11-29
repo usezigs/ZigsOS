@@ -204,8 +204,8 @@
   display: none;
   inline-size: 16px;
   block-size: 16px;
-  border: 2px solid currentColor;
-  border-inline-end-color: transparent;
+  border: 2px solid color-mix(in srgb, currentColor 24%, transparent);
+  border-top-color: currentColor;
   border-radius: 50%;
 }
 
