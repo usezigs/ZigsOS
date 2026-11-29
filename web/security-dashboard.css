@@ -9,7 +9,7 @@
 .security-dashboard p { line-height:1.65; }
 .security-overview { border:1px solid var(--line); border-radius:22px; padding:var(--panel-pad);
   background:linear-gradient(130deg,var(--light-surface),transparent 60%),var(--panel);
-  box-shadow:inset 0 1px 0 var(--surface-rim),0 12px 32px -28px rgba(0,0,0,.4); }
+  box-shadow:var(--shadow-card); }
 .security-overview-head,.security-overview-title,.security-section-head { display:flex;
   align-items:center; justify-content:space-between; gap:16px; }
 .security-overview-title { justify-content:flex-start; gap:12px; }

@@ -149,8 +149,7 @@
   --portfolio-focus:#454543;
   --hero-hi:#ffffff; --hero-lo:#ffffff; --hero-edge:#d7ded9;
   --shadow-raised:0 4px 12px -8px rgba(32,43,37,.12),0 24px 48px -32px rgba(32,43,37,.2);
-  --shadow-card:0 2px 4px -2px rgba(32,43,37,.05),0 12px 28px -20px rgba(32,43,37,.16),
-    inset 0 1px 0 rgba(255,255,255,.9);
+  --shadow-card:0 1px 2px rgba(32,43,37,.04),inset 0 1px 0 rgba(255,255,255,.9);
   --shadow-control:0 1px 2px rgba(32,43,37,.04);
   --shadow:0 24px 80px -24px rgba(19,22,20,.2);
   --shadow-floating:0 12px 32px -12px rgba(19,22,20,.18);
@@ -193,8 +192,7 @@
   --portfolio-focus:#454543;
   --hero-hi:#ffffff; --hero-lo:#ffffff; --hero-edge:#d7ded9;
   --shadow-raised:0 4px 12px -8px rgba(32,43,37,.12),0 24px 48px -32px rgba(32,43,37,.2);
-  --shadow-card:0 2px 4px -2px rgba(32,43,37,.05),0 12px 28px -20px rgba(32,43,37,.16),
-    inset 0 1px 0 rgba(255,255,255,.9);
+  --shadow-card:0 1px 2px rgba(32,43,37,.04),inset 0 1px 0 rgba(255,255,255,.9);
   --shadow-control:0 1px 2px rgba(32,43,37,.04);
   --shadow:0 24px 80px -24px rgba(19,22,20,.2);
   --shadow-floating:0 12px 32px -12px rgba(19,22,20,.18);
