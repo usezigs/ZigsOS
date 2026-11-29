@@ -539,7 +539,8 @@ function overviewTransactions(solAvailable) {
     el("div", { class: "section-heading transaction-heading" },
       el("h2", { id: "transactions-title" }, "Recent activity"),
       el("button", { class: "btn ghost sm overview-all-activity", type: "button",
-        onclick: openWalletSection("activity") }, "See all activity", icon("chevronRight"))),
+        "aria-label": "View all activity", onclick: openWalletSection("activity") },
+      "View all", icon("chevronRight"))),
     recentTransactions(solAvailable));
 }
 
