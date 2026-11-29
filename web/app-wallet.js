@@ -1306,7 +1306,7 @@ function approvalsTab() {
     el("div", { class: "approval-history-link" },
       el("div", {}, el("h3", {}, "Previous payments"),
         el("p", { class: "small muted" }, "Review recorded payments and their outcomes in Activity.")),
-      el("button", { class: "btn ghost sm", type: "button", onclick: openWalletSection("activity") }, "View activity", icon("activity"))));
+      el("button", { class: "btn ghost sm", type: "button", onclick: openWalletSection("activity") }, "View activity", icon("chevronRight"))));
 }
 
 function approvalHandoffCard(handoff, session, bucket, flying) {
