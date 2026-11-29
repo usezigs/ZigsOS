@@ -178,6 +178,7 @@ import "./workspace.js";
 import "./app-integrated-workspace.js";
 import "./app-recovery-files.js";
 import "./app-cards-preview.js";
+import "./card-live-host.js";
 import "./app-plan-navigation.js";
 import "./app-plan-upgrade.js";
 import "./app-business-workspace.js";
