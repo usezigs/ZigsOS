@@ -176,7 +176,7 @@ el("span", { class: "side-name" }, "How Zigs works"), el("span", { class: "side-
 const anyWallet = () => state.groups.length > 0 || !!state.gid;
 function walletRail(sections, selected) {
   const pick = (ids) => sectionNav(ids.map((id) => sections.find(([key]) => key === id)), selected);
-  if (!anyWallet()) return [howItem(), ...pick(["settings"])];
+  if (!state.gid) return [howItem(), ...pick(["settings"])];
   const more = ["chats", ...(plansFeatureEnabled() ? ["feature-personal-cards", "feature-plans"] : [])];
   return [
     ...pick(["overview"]),
