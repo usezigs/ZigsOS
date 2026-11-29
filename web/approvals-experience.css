@@ -20,7 +20,7 @@
 .approval-empty .approval-empty-detail { margin-top:14px; font-size:.8125rem; }
 .approval-empty-mark { flex-shrink:0; display:grid; place-items:center; width:48px; height:52px;
   color:var(--metal-light); background:linear-gradient(135deg,var(--brand-face-hi),var(--brand-face-lo));
-  border:1px solid var(--metal-mid); border-radius:14px; box-shadow:inset 0 1px 0 rgba(255,255,255,.16); }
+  border:1px solid var(--metal-mid); border-radius:14px; box-shadow:inset 0 1px 0 var(--edge); }
 .approval-empty-mark .symbol { width:22px; height:22px; }
 .approval-history-link { display:flex; align-items:center; justify-content:space-between; gap:16px;
   padding:8px 2px; }
@@ -83,7 +83,7 @@
 .signer-node .signer-hardware { position:relative; z-index:1; width:40px; height:48px;
   border-radius:11px; border:1px solid var(--metal-mid); color:var(--metal-light);
   background:linear-gradient(145deg,var(--brand-face-hi),var(--brand-face-lo));
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset -2px 0 3px rgba(0,0,0,.25),0 4px 8px -5px rgba(0,0,0,.5);
+  box-shadow:inset 0 1px 0 var(--edge),inset -2px 0 3px var(--line-2),0 4px 8px -5px rgba(0,0,0,.35);
   transition:border-color var(--motion-content) var(--ease),color var(--motion-content) var(--ease); }
 .signer-hardware-face { display:grid; place-items:center; width:24px; height:30px;
   border:1px solid rgba(217,221,224,.18); border-radius:5px; font:500 .8125rem/1 var(--mono); }

@@ -26,7 +26,7 @@
   background-color:var(--emblem-rim-mid);
   background-image:linear-gradient(132deg,var(--emblem-rim-hi),#9aa5ac 18%,
     #4b555c 44%,var(--emblem-rim-lo) 66%,#829098 94%,#b5bfc5);
-  box-shadow:inset 1px 1px 0 rgba(255,255,255,.26),inset -1px -1px 0 rgba(0,0,0,.4),
+  box-shadow:inset 1px 1px 0 var(--edge),inset -1px -1px 0 var(--line-2),
     0 2px 2px rgba(0,0,0,.4),3px 14px 18px -10px var(--emblem-contact),
     5px 32px 30px -22px var(--emblem-contact);
 }
@@ -75,7 +75,7 @@
 }
 @media(max-width:760px) {
   .zigs-emblem--hero { --emblem-inset:2px;
-    box-shadow:inset 1px 1px 0 rgba(255,255,255,.26),inset -1px -1px 0 rgba(0,0,0,.4),
+    box-shadow:inset 1px 1px 0 var(--edge),inset -1px -1px 0 var(--line-2),
       1px 2px 2px -1px rgba(0,0,0,.3),2px 6px 8px -5px var(--emblem-contact); }
   .lobby-home .zigs-emblem--hero { border-radius:18px; }
   .lobby-home .zigs-emblem--hero .zigs-emblem-face { border-radius:var(--r-hero); }
