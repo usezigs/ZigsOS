@@ -199,18 +199,18 @@ el("div", { class: "side-section-items" },
 
 // Phones get five fixed destinations. More opens the existing menu sheet, so its focus
 // handling, Escape and outside tap stay with the one owner they already have.
-const TAB_BAR = [["overview", "Home", "home", "home"], ["send", "Payments", "send", "send"],
-  ["approvals", "Approvals", "approve", "approvals"], ["activity", "Activity", "activity", "activity"]];
+const TAB_BAR = [["overview", "Home", "home"], ["send", "Payments", "send"],
+  ["approvals", "Approvals", "approvals"], ["activity", "Activity", "activity"]];
 const tabBarCurrent = (selected) => selected === "overview" || selected === "solana" ? "overview"
   : ["send", "requests", "manual-batch"].includes(selected) ? "send"
   : ["approvals", "activity"].includes(selected) ? selected : "more";
-function tabBarItem([id, label, glyph, legacy], current, pending) {
+function tabBarItem([id, label, iconName], current, pending) {
   const count = id === "approvals" && pending;
   return el("button", { class: "tab-item", type: "button", id: "tabbar-" + id, "data-key": "tabbar-" + id,
     "data-tab-bar-nav": id, "aria-current": id === current && !ui.menu ? "page" : null,
     "aria-label": count ? "Approvals, " + pending + " waiting for you" : null,
     onclick: () => openTab(id, id) },
-  zi(glyph, legacy), el("span", { class: "tab-label" }, label),
+  sidebarIcon(iconName), el("span", { class: "tab-label" }, label),
   count ? el("span", { class: "tab-badge", "aria-hidden": "true" }, String(pending)) : null);
 }
 function renderTabBar(pending, selected, allowed) {
@@ -227,7 +227,7 @@ function renderTabBar(pending, selected, allowed) {
       "data-tab-bar-nav": "more", "aria-current": current === "more" || ui.menu ? "page" : null,
       "aria-haspopup": "true", "aria-expanded": ui.menu ? "true" : "false", "aria-controls": "side-nav",
       onclick: (ev) => { ev.stopPropagation(); ui.menu = !ui.menu; render(); } },
-    zi("more", "menu"), el("span", { class: "tab-label" }, "More")));
+    sidebarIcon("menu"), el("span", { class: "tab-label" }, "More")));
 }
 // The open Menu of a phone keeps the page, the skip link and the logo out of reach.
 function lockPage(on) {
