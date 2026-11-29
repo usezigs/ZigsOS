@@ -976,15 +976,25 @@ function confidentialAsset(id) {
     ]));
 }
 
+const padTwoDecimals = (s) => {
+  if (!/^-?\d+(?:\.\d+)?$/.test(s)) return s;
+  const [i, f = ""] = s.split(".");
+  return f.length >= 2 ? s : i + "." + f.padEnd(2, "0");
+};
+
 // An exact amount in the size of the ZEC amount, with its unit.
-const unitAmount = (amount, unit) => el("span", { class: "money xl", role: "img",
-  "aria-label": amount + " " + unit }, amount, el("span", { class: "cur" }, unit));
+const unitAmount = (amount, unit) => {
+  const shown = padTwoDecimals(String(amount));
+  return el("span", { class: "money xl", role: "img",
+    "aria-label": shown + " " + unit }, shown, el("span", { class: "cur" }, unit));
+};
 
 // An exact SOL text ("0.0025 SOL") in the size of the ZEC amount, with the unit and the sign as
 // money() shows them.
 const SIGNS = { out: "−", in: "+" };
 function solAmount(text, size = "xl", sign = "") {
-  const shown = (SIGNS[sign] ?? "") + text.slice(0, -4);
+  const raw = text.slice(0, -4);
+  const shown = (SIGNS[sign] ?? "") + padTwoDecimals(raw);
   return el("span", { class: "money " + size + (sign ? " " + sign : ""), role: "img",
     "aria-label": shown + " SOL" }, shown, el("span", { class: "cur" }, "SOL"));
 }
