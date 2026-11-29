@@ -7,13 +7,14 @@
 .balance-privacy-trigger .symbol { inline-size:16px; block-size:16px; flex:none; }
 .balance-privacy-trigger:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
 .balance-privacy-line { display:flex; flex-wrap:wrap; align-items:center; gap:0 var(--space-2); min-inline-size:0; }
+.asset-privacy-meta { display:inline-flex; flex-wrap:wrap; align-items:center; gap:4px 8px; min-inline-size:0; }
 @container (min-width:33rem) {
   .asset-position:has(> .balance-privacy-line > .balance-privacy-trigger) {
     grid-template-columns:minmax(0,1fr) auto;
   }
   .asset-position:has(> .balance-privacy-line > .balance-privacy-trigger) > .asset-title { grid-area:1 / 1; }
   .asset-position > .balance-privacy-line:has(> .balance-privacy-trigger) { display:contents; }
-  .asset-position > .balance-privacy-line > :is(.privacy-badge,.asset-privacy-caption) { grid-area:2 / 1; }
+  .asset-position > .balance-privacy-line > :is(.privacy-badge,.asset-privacy-caption,.asset-privacy-meta) { grid-area:2 / 1; }
   .asset-position > .balance-privacy-line > .balance-privacy-trigger { grid-area:1 / 2 / 3 / 3; align-self:center; }
 }
 @container (min-width:33rem) and (max-width:40rem) {

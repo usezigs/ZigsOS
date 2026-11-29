@@ -947,8 +947,9 @@ function confidentialAsset(id) {
       el("div", { class: "asset-position" },
         assetHead(id, isSol ? "Private SOL" : "Private USDC", network),
         el("div", { class: "balance-privacy-line" },
-          supported ? el("span", { class: "asset-privacy-caption" }, "Amount hidden · payee public") : null,
-          supported && !isSol ? el("span", { class: "privacy-badge asset-view-only" }, "View only") : null,
+          supported ? el("span", { class: "asset-privacy-meta" },
+            el("span", { class: "asset-privacy-caption" }, "Amount hidden · payee public"),
+            !isSol ? el("span", { class: "privacy-badge asset-view-only" }, "View only") : null) : null,
           isSol ? balancePrivacyTrigger("rings")
             : supported ? balancePrivacyTrigger("rings", {
               suffix: "-usdc", label: "What’s private about private USDC?",
