@@ -5,8 +5,10 @@ import {
   connectLasoIssuer,
   createLiveCardAccounts,
   createLivePaymentBuilder,
+  exportCardIdentityBackup,
   linkCardAccount,
   openLiveCardIdentity,
+  restoreCardIdentityBackup,
   signInOwnerSession,
 } from './card-live-wallet.js';
 import { createCardPilotClient } from './card-pilot-client.js';
@@ -52,6 +54,52 @@ function createHeader() {
   );
   header.append(wrap);
   return header;
+}
+
+function triggerDownload(filename, content) {
+  const blob = new Blob([content], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = el('a', '', { href: url, download: filename });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function renderBackupForm(onSave, busy) {
+  const wrap = el('div', '', { class: 'stack' });
+  const pass = el('input', '', {
+    class: 'input', type: 'password', autocomplete: 'new-password',
+    placeholder: 'Backup passphrase (16+ characters)',
+  });
+  const confirm = el('input', '', {
+    class: 'input', type: 'password', autocomplete: 'new-password',
+    placeholder: 'Confirm backup passphrase',
+  });
+  const submit = el('button', 'Download encrypted backup', { class: 'btn pri', type: 'button' });
+  submit.disabled = busy;
+  submit.addEventListener('click', () => onSave(pass.value, confirm.value));
+  wrap.append(pass, confirm, submit);
+  return wrap;
+}
+
+function renderRestoreDisclosure(onRestore, busy) {
+  const box = el('details', '', { class: 'stack' });
+  box.append(el('summary', 'Restore from encrypted backup'));
+  const fileInput = el('input', '', { class: 'input', type: 'file', accept: '.json' });
+  const pass = el('input', '', {
+    class: 'input', type: 'password', autocomplete: 'current-password',
+    placeholder: 'Backup passphrase',
+  });
+  const submit = el('button', 'Restore & sign in', { class: 'btn', type: 'button' });
+  submit.disabled = busy;
+  submit.addEventListener('click', async () => {
+    const file = fileInput.files?.[0];
+    const text = file ? await file.text() : '';
+    onRestore(text, pass.value);
+  });
+  box.append(fileInput, pass, submit);
+  return box;
 }
 
 export function mountLiveCards(root, {
@@ -135,6 +183,7 @@ export function mountLiveCards(root, {
 
   async function loadSession() {
     session = await client.bootstrap();
+    try { await ensureIdentity(); } catch { /* identity optional when only reading */ }
     const latest = session.order ?? null;
     const keepNewForm = creatingNew && (!latest || TERMINAL_STATES.has(latest.state));
     order = keepNewForm ? null : latest;
@@ -150,6 +199,19 @@ export function mountLiveCards(root, {
   async function signIn() {
     const id = await ensureIdentity();
     await signInOwnerSession(id, { fetchFn, origin });
+    await loadSession();
+  }
+
+  async function saveBackup(passphrase, confirmation) {
+    await ensureIdentity();
+    const file = await exportCardIdentityBackup(passphrase, confirmation, { indexedDB });
+    triggerDownload(file.filename, file.content);
+    identity = await openLiveCardIdentity({ indexedDB });
+  }
+
+  async function restoreAndSignIn(fileText, passphrase) {
+    identity = await restoreCardIdentityBackup(fileText, passphrase, { indexedDB });
+    await signInOwnerSession(identity, { fetchFn, origin });
     await loadSession();
   }
 
@@ -219,8 +281,22 @@ export function mountLiveCards(root, {
     if (!session) {
       work.append(
         el('h2', 'Sign in to Cards'),
-        el('p', 'Sign in with this device to set up your Solana USDC card account.'),
+        el('p', 'Sign in with this device or restore a backed-up card wallet.'),
         btn('Sign in to Cards', signIn, true),
+        renderRestoreDisclosure((text, pass) => void run(
+          () => restoreAndSignIn(text, pass), 'Restoring card wallet',
+        ), busy),
+      );
+      return true;
+    }
+    if (identity && !identity.backupVerified) {
+      work.append(
+        el('h2', 'Back up your card wallet'),
+        el('p', 'Save an encrypted backup before funding this wallet so you never lose'
+          + ' USDC if browser data is cleared.'),
+        renderBackupForm((pass, conf) => void run(
+          () => saveBackup(pass, conf), 'Saving encrypted backup',
+        ), busy),
       );
       return true;
     }

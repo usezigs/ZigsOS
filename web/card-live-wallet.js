@@ -9,12 +9,17 @@ import {
   deriveAssociatedTokenAddress,
 } from './card-solana-v0.js';
 import { base58 } from './sol/docs.js';
-import { isAddress, toBase64 } from './sol/plain/guard.js';
+import { base58Bytes, base64Bytes, isAddress, toBase64 } from './sol/plain/guard.js';
+import { passIssue, passNormal } from './util.js';
 
 const DB_NAME = 'zigs-cards-live-key';
 const STORE_NAME = 'identity';
 const KEY_ID = 'primary';
+const BACKUP_KIND = 'zigs-cards-backup-v1';
+const PBKDF2_ITERS = 600_000;
 const encode = new TextEncoder();
+const decode = new TextDecoder('utf-8', { fatal: true });
+const KEY_CHECK = encode.encode('Zigs live card backup key check v1');
 
 const toHex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 const toBase64Url = (bytes) => toBase64(bytes)
@@ -96,6 +101,139 @@ export async function openLiveCardIdentity({ indexedDB = globalThis.indexedDB } 
       throw new Error('Could not load Cards identity after concurrent setup.');
     }
     return makeIdentity(payer, pair.privateKey, false);
+  } finally {
+    db.close();
+  }
+}
+
+function idbPut(db, key, value) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    tx.objectStore(STORE_NAME).put(value, key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(new Error('Could not update Cards identity.'));
+  });
+}
+
+async function deriveBackupKey(passphrase, salt, iterations) {
+  const base = await crypto.subtle.importKey(
+    'raw', encode.encode(passNormal(passphrase)), 'PBKDF2', false, ['deriveKey'],
+  );
+  return crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
+    base,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt'],
+  );
+}
+
+export async function exportCardIdentityBackup(passphrase, confirmation, {
+  indexedDB = globalThis.indexedDB,
+} = {}) {
+  const issue = passIssue(passphrase, confirmation);
+  if (issue) throw new Error(issue);
+  const db = await openDb(indexedDB);
+  try {
+    const rec = await idbRead(db, KEY_ID);
+    if (!rec || !isAddress(rec.payer) || !rec.privateKey) {
+      throw new Error('No card wallet found to back up.');
+    }
+    const pkcs8 = new Uint8Array(await crypto.subtle.exportKey('pkcs8', rec.privateKey));
+    let payload;
+    try {
+      payload = encode.encode(JSON.stringify({
+        kind: BACKUP_KIND, payer: rec.payer, pkcs8: toBase64(pkcs8),
+      }));
+    } finally {
+      pkcs8.fill(0);
+    }
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const aes = await deriveBackupKey(passphrase, salt, PBKDF2_ITERS);
+    const box = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, aes, payload));
+    payload.fill(0);
+    await idbPut(db, KEY_ID, { ...rec, backupVerified: true });
+    const content = JSON.stringify({
+      kind: BACKUP_KIND,
+      payer: rec.payer,
+      iterations: PBKDF2_ITERS,
+      salt: toBase64(salt),
+      iv: toBase64(iv),
+      box: toBase64(box),
+    }, null, 2);
+    return {
+      payer: rec.payer,
+      filename: `zigs-card-wallet-${rec.payer.slice(0, 8)}.json`,
+      content,
+    };
+  } finally {
+    db.close();
+  }
+}
+
+async function decryptBackupPayload(fileText, passphrase) {
+  if (typeof fileText !== 'string' || !fileText.length || fileText.length > 16_384) {
+    throw new Error('Invalid backup file.');
+  }
+  const env = JSON.parse(fileText);
+  if (env?.kind !== BACKUP_KIND || !isAddress(env.payer)
+    || !Number.isInteger(env.iterations) || env.iterations < 100_000 || env.iterations > 1_000_000) {
+    throw new Error('Invalid backup file.');
+  }
+  const salt = base64Bytes(env.salt);
+  const iv = base64Bytes(env.iv);
+  const box = base64Bytes(env.box);
+  if (salt?.length !== 16 || iv?.length !== 12 || !box?.length) {
+    throw new Error('Invalid backup file.');
+  }
+  const aes = await deriveBackupKey(passphrase, salt, env.iterations);
+  const plain = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, aes, box));
+  try {
+    const data = JSON.parse(decode.decode(plain));
+    if (data?.kind !== BACKUP_KIND || data.payer !== env.payer) {
+      throw new Error('Backup payload mismatch.');
+    }
+    return data;
+  } finally {
+    plain.fill(0);
+  }
+}
+
+async function importVerifiedKeypair(payer, pkcs8Base64) {
+  const pkcs8 = base64Bytes(pkcs8Base64);
+  if (pkcs8?.length !== 48) throw new Error('Invalid card key.');
+  let privateKey;
+  try {
+    privateKey = await crypto.subtle.importKey('pkcs8', pkcs8, 'Ed25519', true, ['sign']);
+  } finally {
+    pkcs8.fill(0);
+  }
+  const publicKey = await crypto.subtle.importKey(
+    'raw', base58Bytes(payer), 'Ed25519', true, ['verify'],
+  );
+  const sig = await crypto.subtle.sign('Ed25519', privateKey, KEY_CHECK);
+  const ok = await crypto.subtle.verify('Ed25519', publicKey, sig, KEY_CHECK);
+  if (!ok) throw new Error('Backup key verification failed.');
+  return { publicKey, privateKey };
+}
+
+export async function restoreCardIdentityBackup(fileText, passphrase, {
+  indexedDB = globalThis.indexedDB,
+} = {}) {
+  let data;
+  try {
+    data = await decryptBackupPayload(fileText, passphrase);
+  } catch {
+    throw new Error('Could not decrypt backup. Check the file and passphrase.');
+  }
+  const { publicKey, privateKey } = await importVerifiedKeypair(data.payer, data.pkcs8);
+  const db = await openDb(indexedDB);
+  try {
+    await idbPut(db, KEY_ID, {
+      payer: data.payer, publicKey, privateKey, backupVerified: true,
+    });
+    return makeIdentity(data.payer, privateKey, true);
   } finally {
     db.close();
   }
