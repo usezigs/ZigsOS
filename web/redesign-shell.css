@@ -219,36 +219,39 @@ ul.setup-review-summary>li+li { border-top:1px solid var(--line); }
    setup become complete. It rests invisible, so a reload or reduced motion shows no light. */
 .setup-completion-heading { position:relative; }
 .setup-completion-heading>.zigs-emblem3d { position:relative; z-index:1; }
-.setup-completion-glow { position:absolute; inset-block-start:50%; inset-inline-start:50%;
-  width:160px; height:160px; translate:-50% -50%; border-radius:50%; pointer-events:none;
+.setup-completion-glow { --setup-completion-time:480ms;
+  position:absolute; inset-block-start:50%; inset-inline-start:50%; width:160px; height:160px;
+  translate:-50% -50%; border-radius:50%; pointer-events:none;
   opacity:0; background:radial-gradient(closest-side,
     color-mix(in srgb,var(--accent-text) 24%,transparent),transparent); }
 .wallet-reveal-scene>.setup-completion-glow { width:min(248px,78%); height:auto; aspect-ratio:1; }
 .setup-completion-glow.motion-complete-enter {
-  animation:setup-completion-glow var(--motion-content) var(--entrance) both; }
+  animation:setup-completion-glow var(--setup-completion-time) var(--entrance) both; }
 @keyframes setup-completion-glow {
   0% { opacity:0; scale:.9; } 35% { opacity:1; scale:1; } 100% { opacity:0; scale:1.1; } }
-/* One layer of tiny metal points rides the same verified completion light. */
-.setup-completion-sparks { position:absolute; inset:10%; transform:scale(.74);
-  --setup-spark:radial-gradient(circle closest-side,var(--silver-mid) 58%,transparent);
-  background:
-    var(--setup-spark) 55% 6% / 3px 3px no-repeat,
-    var(--setup-spark) 77% 18% / 2px 2px no-repeat,
-    var(--setup-spark) 91% 43% / 3px 3px no-repeat,
-    var(--setup-spark) 84% 65% / 2px 2px no-repeat,
-    var(--setup-spark) 69% 84% / 3px 3px no-repeat,
-    var(--setup-spark) 44% 94% / 2px 2px no-repeat,
-    var(--setup-spark) 20% 82% / 3px 3px no-repeat,
-    var(--setup-spark) 13% 58% / 2px 2px no-repeat,
-    var(--setup-spark) 9% 32% / 3px 3px no-repeat,
-    var(--setup-spark) 32% 16% / 2px 2px no-repeat; }
-.setup-completion-glow.motion-complete-enter>.setup-completion-sparks {
-  animation:setup-completion-sparks var(--motion-content) var(--entrance); }
-@keyframes setup-completion-sparks { to { transform:scale(1); } }
+/* Ten silver points leave from behind the mark with the same light and fade with it. */
+.setup-completion-sparks { position:absolute; inset:10%; container-type:size; }
+.setup-completion-sparks>i { position:absolute; inset-block-start:50%; inset-inline-start:50%;
+  width:var(--spark-size,2px); height:var(--spark-size,2px); margin:-1px; border-radius:50%;
+  background:var(--silver-mid); transform:rotate(var(--spark-turn)) translateY(-30cqh); }
+.setup-completion-glow.motion-complete-enter>.setup-completion-sparks>i {
+  animation:setup-completion-spark var(--setup-completion-time) var(--ease) both; }
+@keyframes setup-completion-spark {
+  to { transform:rotate(var(--spark-turn)) translateY(var(--spark-far)); } }
+.setup-completion-sparks>i:nth-child(1) { --spark-turn:8deg; --spark-far:-50cqh; --spark-size:3px; }
+.setup-completion-sparks>i:nth-child(2) { --spark-turn:47deg; --spark-far:-45cqh; }
+.setup-completion-sparks>i:nth-child(3) { --spark-turn:81deg; --spark-far:-52cqh; --spark-size:3px; }
+.setup-completion-sparks>i:nth-child(4) { --spark-turn:118deg; --spark-far:-42cqh; }
+.setup-completion-sparks>i:nth-child(5) { --spark-turn:152deg; --spark-far:-48cqh; --spark-size:3px; }
+.setup-completion-sparks>i:nth-child(6) { --spark-turn:189deg; --spark-far:-46cqh; }
+.setup-completion-sparks>i:nth-child(7) { --spark-turn:226deg; --spark-far:-51cqh; --spark-size:3px; }
+.setup-completion-sparks>i:nth-child(8) { --spark-turn:262deg; --spark-far:-43cqh; }
+.setup-completion-sparks>i:nth-child(9) { --spark-turn:297deg; --spark-far:-50cqh; --spark-size:3px; }
+.setup-completion-sparks>i:nth-child(10) { --spark-turn:334deg; --spark-far:-45cqh; }
 @media (prefers-reduced-motion:reduce),(forced-colors:active) {
   .setup-completion-glow { display:none; } }
 .motion-document-hidden .setup-completion-glow,
-.motion-document-hidden .setup-completion-glow>.setup-completion-sparks { animation:none; }
+.motion-document-hidden .setup-completion-sparks>i { animation:none; }
 .setup-completion-primary { display:flex; flex-wrap:wrap; align-items:center; gap:12px;
   margin:16px 0; }
 .setup-completion-primary>.btn { min-height:48px; }
