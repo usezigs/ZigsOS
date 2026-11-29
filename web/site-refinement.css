@@ -253,7 +253,8 @@ h1 { letter-spacing:-.035em; }
 .hw-experience { --hw-soft:var(--sunk); }
 .hw-figure,.hw-journey-figure { background:var(--sunk); border-color:var(--line); box-shadow:none; }
 .hw-experience .hw-journey-choice[aria-pressed=true] { background:var(--sunk); border-color:var(--accent-text); box-shadow:none; }
-.hw-experience .hw-view-choices button[aria-pressed=true],.hw-experience .hw-reference-link { background:var(--raised); color:var(--text); border-color:var(--line-2); }
+.hw-experience .hw-view-choices button[aria-pressed=true] { background:var(--raised); color:var(--text); border-color:transparent; box-shadow:none; }
+.hw-experience .hw-reference-link { background:var(--raised); color:var(--text); border-color:var(--line-2); }
 .hw-experience .hw-tab[aria-selected=true] { background:var(--sunk); color:var(--accent-text); box-shadow:inset 2px 0 var(--accent-text); }
 .hw-experience .hw-takeaway { border-left-color:var(--accent-text); background:var(--sunk); }
 .hw-art .dxa-flow { stroke:var(--accent-text); }
