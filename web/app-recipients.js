@@ -24,6 +24,8 @@ const kindText = (r) => destinations.find(([key]) => key === kindKey(r))?.[1] ||
 let query = "", editor = null, editRun = 0, deleting = null;
 let earlierError = "";
 const bookOpen = () => ui.tab === "recipients" && document.getElementById("panel-recipients");
+const hasSaved = () => (recipients.entries?.length || 0) > 0;
+const returnFocusKey = () => (hasSaved() || query ? "recipient-search" : "panel-recipients");
 const beginEdit = (entry = null) => {
   editor = { previous: entry ? { ...entry } : null, run: ++editRun,
     name: entry?.name || "", address: entry?.address || "", kind: entry ? kindKey(entry) : "ZEC:testnet:shielded" };
@@ -39,7 +41,8 @@ export function recipientsView() {
     onclick: () => beginEdit() }, "Add recipient");
   const headerAction = add();
   const fillList = () => {
-    headerAction.hidden = !why && !recipients.length && !editor;
+    headerAction.hidden = !why && !hasSaved() && !editor;
+    search.hidden = !hasSaved() && !query;
     list.replaceChildren(...recipientRows(query, why, { add: !editor && !headerAction.hidden
       ? null : !editor ? add() : null, clear }));
   };
@@ -50,6 +53,10 @@ export function recipientsView() {
     autocomplete: "off", value: query, disabled: !!why,
     oninput: (ev) => { query = ev.target.value; fillList(); },
   });
+  const storageNote = el("p", { class: "small faint" }, vault
+    ? "Protected by this browser's existing passkey lock. Not shared with wallet participants or included in recovery files."
+    : "Saved in this browser. Turn on the passkey lock in Settings to protect the saved book. "
+      + "Not shared with wallet participants or included in recovery files.");
   fillList();
   return el("div", { class: "recipients-page", "data-page": "recipients", id: "panel-recipients",
     "data-key": "panel-recipients", tabindex: "-1", role: "region",
@@ -57,15 +64,10 @@ export function recipientsView() {
     el("div", { class: "section-heading" }, el("p", { class: "label" }, "Private to this device"),
       el("h1", { id: "recipients-page-title" }, "Address book"), el("p", { class: "small muted" },
         "Save payment recipients for all wallets in this browser. Chat contacts stay in Messages."),
-      el("details", { class: "workflow-details" }, el("summary", {}, "About saved recipients"),
-        securityExplanation("recipients"))),
+      el("details", { class: "workflow-details" }, el("summary", {}, "About saved recipients & privacy"),
+        securityExplanation("recipients"), storageNote)),
     el("section", { class: "card surface-financial" },
       el("div", { class: "card-head" }, el("h2", {}, "Payment recipients"), headerAction),
-      el("details", { class: "workflow-details" }, el("summary", {}, "Storage and privacy"),
-      el("p", { class: "small faint" }, vault
-        ? "Protected by this browser's existing passkey lock. Not shared with wallet participants or included in recovery files."
-        : "Saved in this browser. Turn on the passkey lock in Settings to protect the saved book. "
-          + "Not shared with wallet participants or included in recovery files.")),
       why ? el("div", { class: "callout bad", role: "alert" }, why) : null,
       !why && earlierError ? el("p", { class: "callout bad", role: "alert" }, earlierError) : null,
       editor && !why ? editorForm() : null, search, list));
@@ -122,7 +124,7 @@ function removeConfirmation(change) {
           if (deleting === change) {
             deleting = null;
             if (bookOpen() && document.getElementById(confirmId)?.contains(document.activeElement)) {
-              focusAfter("recipient-search", true);
+              focusAfter(returnFocusKey(), true);
             }
           }
         } catch (e) {
@@ -159,7 +161,7 @@ function editorForm() {
         if (editor === draft) {
           editor = null;
           if (bookOpen() && document.getElementById(key + "-editor")?.contains(document.activeElement)) {
-            focusAfter("recipient-search", true);
+            focusAfter(returnFocusKey(), true);
           }
         }
       } catch (e) {
@@ -177,7 +179,7 @@ function editorForm() {
     el("button", { class: "btn", type: "button", "aria-disabled": draft.saving ? "true" : null,
       onclick: () => {
         if (draft.saving || editor !== draft) return;
-        editor = null; focusAfter("recipient-search", true); render();
+        editor = null; focusAfter(returnFocusKey(), true); render();
       } }, "Cancel"),
     el("button", { class: "btn primary", type: "submit", "data-key": key + "-save",
       "aria-disabled": draft.saving ? "true" : null },
