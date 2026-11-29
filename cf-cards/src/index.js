@@ -97,6 +97,7 @@ export async function createCardsWorkerHandler(env, overrides = {}) {
   let pilot = null;
   let sessionAuth = null;
   let activeRpc = null;
+  let activeAllowlist = null;
   let configuredPayees = [];
   let configuredFeePayers = [];
 
@@ -120,6 +121,7 @@ export async function createCardsWorkerHandler(env, overrides = {}) {
     const codec = await createCardPilotStorageCodec(storageKey);
     sessionAuth = await createOwnerSessionAuth({ secretBytes: sessionSecret, origin: appOrigin, now });
     const allowlist = parseAllowlist(env.CARDS_ALLOWLIST);
+    activeAllowlist = allowlist;
     const rpc = overrides.rpc ?? createSolanaRpc(env.HELIUS_MAINNET_URL, rawFetch);
     activeRpc = rpc;
     const readChainPayment = env.CARDS_CHAIN_RECOVERY === '1'
@@ -158,7 +160,8 @@ export async function createCardsWorkerHandler(env, overrides = {}) {
 
     if (request.method === 'OPTIONS') return preflightResponse(requestOrigin, appOrigin);
 
-    if (env.CARDS_PER_IP && request.method !== 'GET') {
+    const isRateLimited = request.method !== 'GET' || url.pathname === '/api/cards/blockhash';
+    if (env.CARDS_PER_IP && isRateLimited) {
       const key = request.headers.get('cf-connecting-ip') || 'unknown';
       const { success } = await env.CARDS_PER_IP.limit({ key });
       if (!success) {
@@ -207,6 +210,10 @@ export async function createCardsWorkerHandler(env, overrides = {}) {
       const auth = await sessionAuth.authenticate(request);
       if (!auth) {
         return withCors(Response.json({ error: 'unauthenticated' }, { status: 401 }),
+          requestOrigin, appOrigin);
+      }
+      if (activeAllowlist && !activeAllowlist.has(auth.ownerId)) {
+        return withCors(Response.json({ error: 'ineligible' }, { status: 403 }),
           requestOrigin, appOrigin);
       }
       const res = await activeRpc('getLatestBlockhash', [{ commitment: 'finalized' }]);
