@@ -30,14 +30,14 @@
 /* Light rims and broad, low-opacity shadows give windows a small amount of lift. */
 .page :is(.card,.surface,.assets-grid,.shared-control,.approval-empty,.approval-request,
   .security-overview,.security-signer,.preferences-surface,.messages-layout,
-  .swap-composer,.swap-detail-card,.swap-privacy,.activity-ledger),
+  .swap-composer,.swap-detail-card,.swap-privacy,.activity-ledger,.activity-empty,
+  .send-stage-heading,.send-entry-card,.send-ledger,.business-content,.transaction-empty),
+.recipients-page > .card,
 .lobby-home .welcome-wallet-list .wallet-vault-card {
   box-shadow:var(--shadow-card);
 }
 .page :is(.card,.surface) :is(.card,.surface),
-.asset-rows>.asset-row,.asset-rows>.asset-row+.asset-row,
-.overview-page .overview-inbox-summary .transaction-empty,
-.activity-ledger:has(>.activity-empty) { box-shadow:none; }
+.asset-rows>.asset-row,.asset-rows>.asset-row+.asset-row { box-shadow:none; }
 .premium-overview-grid>.overview-hero {
   background:linear-gradient(160deg,var(--edge-quiet),transparent 60%),var(--portfolio-bg);
   box-shadow:var(--shadow-raised),inset 0 1px 0 var(--edge);
