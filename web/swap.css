@@ -364,7 +364,7 @@ body:has(.swap-modal[open]) { overflow:hidden; }
 
 /* A continuous playhead drives the artwork. Pausing freezes the illustrations exactly. */
 .privacy-film { position:relative; isolation:isolate; height:208px; overflow:hidden;
-  margin-bottom:20px; border:1px solid var(--line); border-radius:var(--r-md); background:var(--sunk);
+  margin-bottom:20px; border:1px solid transparent; border-radius:var(--r-md); background:var(--sunk);
   --film-progress:0; }
 .privacy-film-scene { position:absolute; inset:0; opacity:0; transform:translateY(8px);
   transition:opacity 280ms var(--ease),transform 280ms var(--ease); pointer-events:none; }
