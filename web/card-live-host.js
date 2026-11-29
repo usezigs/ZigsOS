@@ -13,6 +13,7 @@ import { createCardPilotClient } from './card-pilot-client.js';
 import { CARD_LIMITS, parseCardCents } from './cards-order.js';
 
 const PRESETS_USD = [50, 100, 250, 500, 1000];
+const TERMINAL_STATES = new Set(['ready', 'credit', 'cancelled']);
 const LABELS = {
   funded: 'Ready to review',
   paymentReview: 'Quote ready',
@@ -76,6 +77,7 @@ export function mountLiveCards(root, {
   let currentReview = null;
   let shortfall = null;
   let maskedCard = null;
+  let creatingNew = false;
   let busy = false;
   let chosenUsd = '50';
 
@@ -133,7 +135,9 @@ export function mountLiveCards(root, {
 
   async function loadSession() {
     session = await client.bootstrap();
-    order = session.order ?? null;
+    const latest = session.order ?? null;
+    const keepNewForm = creatingNew && (!latest || TERMINAL_STATES.has(latest.state));
+    order = keepNewForm ? null : latest;
     if (!order || currentReview?.order?.id !== order.id || order.state !== 'paymentReview') {
       currentReview = null;
     }
@@ -161,9 +165,18 @@ export function mountLiveCards(root, {
     await loadSession();
   }
 
+  async function startNewCard() {
+    creatingNew = true;
+    order = null;
+    currentReview = null;
+    maskedCard = null;
+    shortfall = null;
+  }
+
   async function requestOrder() {
     const faceCents = parseCardCents(chosenUsd, CARD_LIMITS);
     if (!faceCents) throw new Error('Choose a card value between $5 and $1,000.');
+    creatingNew = false;
     const res = await client.quoteOrder(faceCents);
     if (res.state === 'needsUsdc') {
       shortfall = res;
@@ -248,8 +261,11 @@ export function mountLiveCards(root, {
     if (hasReview) {
       actions.append(btn('Approve & pay USDC', submitCurrent, true));
     }
+    if (['ready', 'credit'].includes(order.state)) {
+      actions.append(btn('Issue another card', startNewCard, true));
+    }
     if (['dispatching', 'uncertain', 'issuing', 'ready'].includes(order.state)) {
-      actions.append(btn('Check order status', checkStatus, true));
+      actions.append(btn('Check order status', checkStatus, order.state !== 'ready'));
     }
     if (['funded', 'paymentReview'].includes(order.state)) {
       actions.append(btn('Cancel order', cancelCurrent));
