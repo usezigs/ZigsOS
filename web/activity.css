@@ -10,7 +10,7 @@
 .activity-filters { display:flex; gap:4px; padding:4px; border:1px solid var(--line); border-radius:var(--r-md); background:var(--panel); max-width:100%; }
 .activity-filter-chip {
   position:relative; appearance:none; cursor:pointer; color:var(--muted); background:transparent;
-  border:1px solid transparent; border-radius:10px; min-height:var(--control-height); padding:10px 18px;
+  border:1px solid transparent; border-radius:var(--r-control); min-height:var(--control-height); padding:10px 18px;
   font:500 14px/1.4 var(--sans); transition:var(--transition-surface);
 }
 .activity-filter-chip[aria-pressed=true] {
@@ -42,7 +42,7 @@
 .activity-ledger .ri-amount-context { font:var(--font-notice); text-align:end; }
 .activity-ledger .money { font-size:20px; line-height:1.4; font-weight:500; letter-spacing:0; font-variant-numeric:lining-nums tabular-nums; }
 .activity-ledger .money .cur { font-size:13px; color:var(--muted); margin-left:5px; }
-.activity-ledger .badge { font-size:13px; line-height:1.5; padding:3px 8px; border-radius:7px; min-height:0; white-space:normal; text-align:end; }
+.activity-ledger .badge { font-size:13px; line-height:1.5; padding:3px 8px; border-radius:var(--r-control); min-height:0; white-space:normal; text-align:end; }
 .activity-ledger .privacy-badge {
   padding:0; border:0; color:var(--muted); background:transparent; font-size:13px; line-height:1.5; gap:5px;
 }
@@ -81,7 +81,7 @@
   .activity-filter-chip { flex:1; padding:10px 8px; font-size:13px; }
   .activity-record-count { font-size:13px; }
   .activity-ledger .list.stacked .row-item { grid-template-columns:30px minmax(0,1fr) auto; gap:10px; padding:14px; min-height:92px; }
-  .activity-ledger .tx-ico { width:30px; height:34px; border-radius:10px; font-size:17px; }
+  .activity-ledger .tx-ico { width:30px; height:34px; border-radius:var(--r-control); font-size:17px; }
   .activity-ledger .ri-title { font-size:14px; }
   .activity-ledger .ri-sub { font-size:13px; }
   .activity-ledger .list.stacked .ri-end { grid-column:3; grid-row:1; grid-auto-flow:row; justify-content:stretch; justify-items:end; max-width:min(36vw,10.5rem); align-self:center; }

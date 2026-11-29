@@ -109,7 +109,7 @@
   .preference-control .badge { white-space:normal; text-align:end; }
   .preference-detail .technical .kv { grid-template-columns:minmax(0,1fr); gap:6px; }
   .preference-detail .technical .kv dd { margin-bottom:12px; }
-  .preferences-surface { border-radius:14px; }
+  .preferences-surface { border-radius:var(--r-md); }
   #panel-settings .preferences-heading :is(h1,h2) { font:var(--font-page); }
 }
 @media(max-width:374px) {

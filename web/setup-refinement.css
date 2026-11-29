@@ -352,7 +352,7 @@
 .wallet-name-line>h1 { min-width:0; overflow-wrap:anywhere; }
 .wallet-warning-control { display:inline-flex; flex:none; align-items:center; }
 .zigs-openglass .wallet-warning-control .wallet-device-warning {
-  width:36px; height:36px; min-height:36px; padding:8px; color:var(--warning); border-radius:10px;
+  width:36px; height:36px; min-height:36px; padding:8px; color:var(--warning); border-radius:var(--r-control);
 }
 .wallet-device-warning>.symbol { width:18px; height:18px; }
 .wallet-device-warning-popover { max-width:min(420px,calc(100vw - 32px)); font-size:13px; line-height:1.6; }

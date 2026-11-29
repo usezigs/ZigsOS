@@ -38,7 +38,7 @@
 .swap-page .swap-privacy-controls { min-width:0; }
 .swap-page .swap-privacy-play { display:inline-flex; align-items:center; justify-content:center;
   gap:6px; min-height:44px; min-width:44px; padding:6px 8px; border:1px solid var(--line);
-  border-radius:10px; background:var(--sunk); color:var(--text); font:500 12px/1.5 var(--sans); }
+  border-radius:var(--r-control); background:var(--sunk); color:var(--text); font:500 12px/1.5 var(--sans); }
 .swap-privacy-play .symbol { width:16px; height:16px; flex:none; }
 .swap-page .swap-privacy-more { min-height:44px; padding-block:8px; }
 .swap-page :is(.swap-privacy-play,.swap-privacy-more):hover:not(:disabled) {

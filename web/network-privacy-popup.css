@@ -133,7 +133,7 @@ body:has(#privacy-demo-popup[open]) { overflow:hidden; }
   .pp-popup-top { margin-bottom:24px; }
 }
 @media(max-width:390px) {
-  .privacy-demo-popup { width:calc(100% - 24px); max-height:calc(100dvh - 24px); padding:20px; border-radius:24px; }
+  .privacy-demo-popup { width:calc(100% - 24px); max-height:calc(100dvh - 24px); padding:20px; border-radius:var(--r-sheet); }
   .pp-kicker { gap:6px; }
   .pp-eyebrow { font-size:13px; }
   .pp-preview-label { padding:3px 6px; font-size:13px; }

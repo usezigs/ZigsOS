@@ -17,7 +17,7 @@
 .premium-overview-grid>.overview-rail>.overview-transactions { grid-column:1; order:0; }
 .premium-overview-grid>.overview-hero {
   display:grid; grid-template-columns:minmax(0,1fr); align-content:start; gap:var(--section-gap);
-  position:relative; padding:var(--panel-pad-compact); min-height:0; overflow:visible; border-radius:24px;
+  position:relative; padding:var(--panel-pad-compact); min-height:0; overflow:visible; border-radius:var(--r-sheet);
   background:linear-gradient(125deg,rgba(230,235,240,.055),transparent 60%),#191e25;
   border:1px solid #3e4651; color:#f6f7f9;
   box-shadow:inset 1px 1px 0 rgba(245,244,239,.07),0 16px 40px -32px #0009;
@@ -41,7 +41,7 @@
 .premium-overview-grid>.overview-hero:has(.overview-action-picker[open]) { z-index:3; }
 .premium-overview-grid .overview-action-picker { position:relative; }
 .premium-overview-grid .overview-action-picker[open]>summary { margin-bottom:0; }
-.premium-overview-grid .asset-choices { position:absolute; top:calc(100% + 10px); left:0; z-index:var(--z-raised); width:340px; max-width:calc(100vw - 64px); padding:12px; border-radius:18px; background:var(--glass-fallback); box-shadow:var(--shadow-floating); }
+.premium-overview-grid .asset-choices { position:absolute; top:calc(100% + 10px); left:0; z-index:var(--z-raised); width:340px; max-width:calc(100vw - 64px); padding:12px; border-radius:var(--r); background:var(--glass-fallback); box-shadow:var(--shadow-floating); }
 .premium-overview-grid .overview-action-picker:nth-child(2) .asset-choices { left:auto; right:0; }
 /* On a phone the list opens under the whole action row, so it stays inside the screen. */
 @media(max-width:760px) {
@@ -111,10 +111,10 @@
   padding:6px 10px; font-size:12px; white-space:nowrap; }
 .overview-page :is(.overview-all-approvals,.overview-all-activity)>.symbol { width:14px; height:14px; }
 .overview-page .transaction-heading { min-height:48px; gap:12px; flex-wrap:wrap; }
-.overview-page .transaction-views { display:flex; width:auto; min-width:144px; flex:0 0 auto; padding:3px; border:1px solid var(--line); border-radius:14px; background:var(--sunk); }
-.overview-page .transaction-views>.btn { flex:1 0 auto; min-height:48px; padding:6px 10px; font-size:13px; white-space:nowrap; word-break:normal; overflow-wrap:normal; border:0; border-radius:10px; background:transparent; box-shadow:none; transition:background-color var(--motion-selection) var(--ease),color var(--motion-selection) var(--ease); }
+.overview-page .transaction-views { display:flex; width:auto; min-width:144px; flex:0 0 auto; padding:3px; border:1px solid var(--line); border-radius:var(--r-md); background:var(--sunk); }
+.overview-page .transaction-views>.btn { flex:1 0 auto; min-height:48px; padding:6px 10px; font-size:13px; white-space:nowrap; word-break:normal; overflow-wrap:normal; border:0; border-radius:var(--r-control); background:transparent; box-shadow:none; transition:background-color var(--motion-selection) var(--ease),color var(--motion-selection) var(--ease); }
 .overview-page .transaction-views>.btn[aria-pressed=true] { background:var(--raised); color:var(--text); box-shadow:inset 0 1px var(--edge),0 1px 4px #0001; }
-.transaction-empty { display:flex; align-items:flex-start; gap:14px; min-height:0; padding:var(--panel-pad); box-shadow:none; background:var(--panel); border-radius:18px; }
+.transaction-empty { display:flex; align-items:flex-start; gap:14px; min-height:0; padding:var(--panel-pad); box-shadow:none; background:var(--panel); border-radius:var(--r); }
 .transaction-empty::before { display:none; }
 .transaction-empty-mark { display:grid; place-items:center; width:36px; height:36px; flex:none; border:1px solid var(--line-2); border-radius:var(--r-md); color:var(--metal); background:linear-gradient(135deg,var(--edge),transparent),var(--sunk); }
 .transaction-empty-mark>.symbol { width:19px; height:19px; }
@@ -124,7 +124,7 @@
 .overview-page .overview-inbox-summary>.card-head>.btn { width:auto; font-size:13px; }
 .overview-page .recent-transactions { min-width:0; }
 
-.premium-overview-grid .shared-control { display:grid; gap:8px; padding:var(--panel-pad-compact); border:1px solid var(--line); border-radius:24px; background:linear-gradient(140deg,var(--light-surface),transparent 65%),var(--panel); box-shadow:inset 0 1px var(--edge-quiet); }
+.premium-overview-grid .shared-control { display:grid; gap:8px; padding:var(--panel-pad-compact); border:1px solid var(--line); border-radius:var(--r-sheet); background:linear-gradient(140deg,var(--light-surface),transparent 65%),var(--panel); box-shadow:inset 0 1px var(--edge-quiet); }
 .premium-overview-grid .shared-control-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
 .premium-overview-grid .shared-control-status { color:var(--muted); font:400 13px/18px var(--sans); }
 .premium-overview-grid .shared-control-rule { display:flex; align-items:baseline; gap:10px; }
@@ -136,7 +136,7 @@
 .custody-device::before { content:""; position:absolute; top:18px; left:-2px; right:-2px; height:1px; background:var(--line-2); }
 .custody-device:first-child::before { left:50%; }
 .custody-device:last-child::before { right:50%; }
-.custody-node { font:500 14px/20px var(--mono); font-variant-numeric:tabular-nums; position:relative; display:grid; place-items:center; width:36px; height:36px; margin-bottom:3px; color:var(--metal-light); border:1px solid #79838e; border-radius:14px; background:linear-gradient(145deg,#69737d,#353e48 44%,#242c34 75%); box-shadow:inset 0 1px #ffffff24,0 4px 8px -5px #0008; }
+.custody-node { font:500 14px/20px var(--mono); font-variant-numeric:tabular-nums; position:relative; display:grid; place-items:center; width:36px; height:36px; margin-bottom:3px; color:var(--metal-light); border:1px solid #79838e; border-radius:var(--r-md); background:linear-gradient(145deg,#69737d,#353e48 44%,#242c34 75%); box-shadow:inset 0 1px #ffffff24,0 4px 8px -5px #0008; }
 .custody-node>.symbol { width:20px; height:20px; }
 .invited .custody-node { background:var(--sunk); border-style:dashed; color:var(--muted); box-shadow:none; }
 .custody-device-name { font:500 13px/16px var(--sans); color:var(--text); overflow-wrap:anywhere; }

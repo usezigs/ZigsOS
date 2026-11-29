@@ -7,7 +7,7 @@
 .security-dashboard { display:grid; gap:var(--page-gap); max-width:1120px; }
 .security-dashboard * { min-width:0; }
 .security-dashboard p { line-height:1.65; }
-.security-overview { border:1px solid var(--line); border-radius:22px; padding:var(--panel-pad);
+.security-overview { border:1px solid var(--line); border-radius:var(--r-sheet); padding:var(--panel-pad);
   background:linear-gradient(130deg,var(--light-surface),transparent 60%),var(--panel);
   box-shadow:inset 0 1px 0 var(--surface-rim),0 12px 32px -28px rgba(0,0,0,.4); }
 .security-overview-head,.security-overview-title,.security-section-head { display:flex;
@@ -48,7 +48,7 @@
 .security-primary { flex-shrink:0; min-height:48px; gap:12px; font-size:.8125rem; }
 .security-primary::after { content:"→"; }
 .security-scope-note,.security-progress-issue { margin-top:14px; padding:12px 14px;
-  background:var(--sunk); border-radius:10px; font-size:.8125rem; color:var(--muted); }
+  background:var(--sunk); border-radius:var(--r-control); font-size:.8125rem; color:var(--muted); }
 .security-scope-note { margin:0 0 20px; }
 .security-scope-note>.btn { margin-top:8px; }
 .security-section-head { margin-bottom:16px; }
@@ -120,7 +120,7 @@
   box-shadow:inset 0 1px 0 var(--surface-rim); }
 .security-access-entry+.security-access-entry { border-top:1px solid var(--line); }
 .security-access-entry>summary { display:flex; gap:16px; align-items:center; padding:20px 22px;
-  list-style:none; cursor:pointer; border-radius:14px; }
+  list-style:none; cursor:pointer; border-radius:var(--r-md); }
 .security-access-entry>summary:hover { background:var(--light-surface); }
 .security-access-icon { display:grid; place-items:center; width:38px; height:38px; flex-shrink:0;
   border:0; border-radius:0; color:var(--muted); background:none; box-shadow:none; }
@@ -154,7 +154,7 @@
   .security-page-heading h2 { font-size:1.625rem; }
   .security-page-heading p { font-size:.8125rem; }
   .security-dashboard { gap:28px; }
-  .security-overview { padding:20px; border-radius:18px; }
+  .security-overview { padding:20px; border-radius:var(--r); }
   .security-overview-head { gap:12px; align-items:flex-start; flex-wrap:wrap; }
   .security-overview-title { gap:10px; }
   .security-overview h3 { font-size:.9375rem; }

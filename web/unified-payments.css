@@ -385,7 +385,7 @@
   gap:16px;
   padding:20px;
   border:1px solid var(--line);
-  border-radius:14px;
+  border-radius:var(--r-md);
   background:var(--panel);
 }
 .payment-flow.payment-review .send-review-grid .review-row { padding:0 0 14px; }

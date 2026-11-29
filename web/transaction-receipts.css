@@ -99,7 +99,7 @@
 .drawer[data-payment-view=record] .transaction-receipt .approval-handoff-ledger {
   padding:18px;
   border:1px solid var(--line-2);
-  border-radius:14px;
+  border-radius:var(--r-md);
   background:var(--sunk);
 }
 .receipt-open-activity { display:flex; justify-content:flex-end; }

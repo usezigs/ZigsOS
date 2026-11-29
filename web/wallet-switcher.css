@@ -13,7 +13,7 @@
 .wallet-picker-trigger>.symbol { width:20px; height:20px; flex:none; color:var(--muted); }
 .wallet-picker-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .wallet-picker-chevron { display:grid; place-items:center; width:26px; height:26px;
-  margin-left:auto; border-radius:7px; color:var(--muted); background:var(--sunk); flex:none;
+  margin-left:auto; border-radius:var(--r-control); color:var(--muted); background:var(--sunk); flex:none;
   transition:var(--transition-surface); }
 .wallet-picker-trigger:focus-visible { outline-offset:3px; }
 .wallet-picker-panel { position:fixed; inset:auto; overflow:auto; overscroll-behavior:contain;
@@ -80,7 +80,7 @@
 .command-menu-list { flex:1; min-height:0; margin:0; padding:6px; list-style:none; overflow:auto;
   overscroll-behavior:contain; }
 .command-menu-option { display:grid; grid-template-columns:104px minmax(0,1fr) auto; gap:10px;
-  align-items:center; min-height:44px; padding:8px 12px; border-radius:10px; cursor:pointer; }
+  align-items:center; min-height:44px; padding:8px 12px; border-radius:var(--r-control); cursor:pointer; }
 .command-menu-option[aria-selected=true] { background:var(--control-hover,var(--raised)); }
 .command-menu-group { color:var(--muted,var(--text-2)); font-size:12px; }
 .command-menu-label { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;

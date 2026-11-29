@@ -46,7 +46,7 @@
 .state-loading-messages { padding-inline:0; }
 .state-sk-message { display:grid; grid-template-columns:28px minmax(0,1fr); align-items:start; gap:var(--space-3); }
 .state-sk-message .sk-circle { inline-size:28px; block-size:28px; }
-.state-sk-message .sk-bubble { inline-size:min(100%,260px); block-size:56px; border-radius:18px; }
+.state-sk-message .sk-bubble { inline-size:min(100%,260px); block-size:56px; border-radius:var(--r); }
 .state-sk-message.out { grid-template-columns:minmax(0,1fr) 28px; }
 .state-sk-message.out .sk-circle { order:2; }
 .state-sk-message.out .sk-bubble { justify-self:end; inline-size:min(100%,180px); }

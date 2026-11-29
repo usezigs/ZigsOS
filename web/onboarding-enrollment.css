@@ -266,7 +266,7 @@
 }
 .setup-handoff-mark,.first-receive .first-receive-source > .first-receive-source-mark {
   display:grid; place-items:center; inline-size:34px; block-size:34px;
-  border:1px solid var(--glass-panel-edge,var(--line-2)); border-radius:10px;
+  border:1px solid var(--glass-panel-edge,var(--line-2)); border-radius:var(--r-control);
   background:var(--glass-panel-fill,var(--raised)); color:var(--text);
 }
 .setup-handoff-mark .symbol,.first-receive .first-receive-source-mark .symbol { width:19px; height:19px; }
