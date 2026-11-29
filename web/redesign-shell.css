@@ -49,11 +49,10 @@
   :root[data-tab-bar]:has(.wallet-context-header) .side>.logo,
   :root[data-tab-bar]:has(.wallet-context-header) .side:not(.menu-open)>.side-foot,
   :root[data-tab-bar]:has(.wallet-context-header) .side>.side-privacy { display:none; }
-  :root[data-tab-bar] .wallet-context-header { min-height:56px; height:56px; padding-block:0;
-    align-items:center; flex-wrap:nowrap; overflow:hidden; }
-  :root[data-tab-bar] .wallet-context-header.dashboard-wallet-header { height:auto;
-    padding-block:6px; overflow:visible; }
-  :root[data-tab-bar] .wallet-context-header.dashboard-wallet-header .wallet-name-line {
+  :root[data-tab-bar] .wallet-context-header { min-height:56px; height:auto; padding-block:6px;
+    align-items:center; flex-wrap:nowrap; overflow:visible; }
+  :root[data-tab-bar] .wallet-context-header .wallet-identity { align-items:center; }
+  :root[data-tab-bar] .wallet-context-header .wallet-name-line {
     flex-wrap:wrap; align-items:center; gap:4px 8px; }
   :root[data-tab-bar] .wallet-context-header.dashboard-wallet-header .dashboard-network {
     white-space:nowrap; font-size:11px; padding:3px 8px; }
