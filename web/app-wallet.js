@@ -530,7 +530,7 @@ function overviewApprovals(rows, sol) {
       el("h2", { id: "approvals-title" }, "Approvals"),
       el("button", { class: "btn ghost sm overview-all-approvals", type: "button",
         "aria-label": "View all approvals", onclick: openWalletSection("approvals") },
-      "View all", icon("external"))),
+      "View all", icon("chevronRight"))),
     overviewApprovalSummary(rows, sol));
 }
 
