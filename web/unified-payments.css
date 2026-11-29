@@ -19,7 +19,7 @@
 .receive-privacy>summary { min-height:44px; align-content:center; cursor:pointer; font-size:13px; color:var(--muted); }
 .receive-privacy p { padding-block-end:8px; }
 .receive-full-address { display:block; min-width:0; max-width:100%; padding:14px 16px;
-  background:var(--sunk); border-radius:var(--r-control); font:400 12px/1.8 var(--mono);
+  background:var(--sunk); border:1px solid var(--line); border-radius:var(--r-control); font:400 12px/1.8 var(--mono);
   overflow-wrap:anywhere; word-break:break-all; white-space:normal; user-select:text; }
 .receive-manual-copy:not([open]),
 .receive-asset:has(.receive-manual-copy[open]) .receive-full-address { display:none; }

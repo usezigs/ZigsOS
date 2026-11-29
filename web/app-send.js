@@ -435,7 +435,7 @@ function receiveCopyControls(asset, network, address, first) {
     const destination = shieldedReceiveDestination(asset, !!first);
     return destination.address === address && destination.network === network;
   };
-  const copy = copyBtn(address, first?.copyLabel || "Copy " + ticker + " address", first?.primary ? "btn primary" : "btn ghost sm", () => {
+  const copy = copyBtn(address, first?.copyLabel || "Copy " + ticker + " address", "btn primary", () => {
     if (!active()) return;
     const current = document.querySelector(`.receive-unified [data-receive-copy="${asset}"]`);
     const field = current?.querySelector("textarea");
