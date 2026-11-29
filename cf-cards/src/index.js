@@ -96,6 +96,7 @@ export async function createCardsWorkerHandler(env, overrides = {}) {
 
   let pilot = null;
   let sessionAuth = null;
+  let activeRpc = null;
   let configuredPayees = [];
   let configuredFeePayers = [];
 
@@ -120,6 +121,7 @@ export async function createCardsWorkerHandler(env, overrides = {}) {
     sessionAuth = await createOwnerSessionAuth({ secretBytes: sessionSecret, origin: appOrigin, now });
     const allowlist = parseAllowlist(env.CARDS_ALLOWLIST);
     const rpc = overrides.rpc ?? createSolanaRpc(env.HELIUS_MAINNET_URL, rawFetch);
+    activeRpc = rpc;
     const readChainPayment = env.CARDS_CHAIN_RECOVERY === '1'
       ? createCardChainRecovery({ rpc })
       : undefined;
@@ -199,6 +201,21 @@ export async function createCardsWorkerHandler(env, overrides = {}) {
       }
       return withCors(Response.json({ error: 'not_found' }, { status: 404 }),
         requestOrigin, appOrigin);
+    }
+
+    if (request.method === 'GET' && url.pathname === '/api/cards/blockhash') {
+      const auth = await sessionAuth.authenticate(request);
+      if (!auth) {
+        return withCors(Response.json({ error: 'unauthenticated' }, { status: 401 }),
+          requestOrigin, appOrigin);
+      }
+      const res = await activeRpc('getLatestBlockhash', [{ commitment: 'finalized' }]);
+      const blockhash = res?.value?.blockhash;
+      if (!isAddress(blockhash)) {
+        return withCors(Response.json({ error: 'temporarily_unavailable' }, { status: 503 }),
+          requestOrigin, appOrigin);
+      }
+      return withCors(Response.json({ blockhash }), requestOrigin, appOrigin);
     }
 
     if (url.pathname.startsWith('/api/cards/pilot')) {

@@ -3,6 +3,8 @@
 import { installLiveCardsHost } from './app-cards-preview.js';
 import {
   connectLasoIssuer,
+  createLiveCardAccounts,
+  createLivePaymentBuilder,
   linkCardAccount,
   openLiveCardIdentity,
   signInOwnerSession,
@@ -55,6 +57,7 @@ export function mountLiveCards(root, {
   fetchFn = globalThis.fetch,
   origin = globalThis.location.origin,
   indexedDB = globalThis.indexedDB,
+  config = {},
   now = Date.now,
 } = {}) {
   const ac = new AbortController();
@@ -68,24 +71,42 @@ export function mountLiveCards(root, {
   root.replaceChildren(page);
 
   let identity = null;
-  let client = createCardPilotClient({ origin, fetchFn, now });
   let session = null;
   let order = null;
+  let currentReview = null;
   let shortfall = null;
   let maskedCard = null;
   let busy = false;
   let chosenUsd = '50';
+
+  async function ensureIdentity() {
+    if (!identity) identity = await openLiveCardIdentity({ indexedDB });
+    return identity;
+  }
+
+  const client = createCardPilotClient({
+    origin,
+    fetchFn,
+    now,
+    accounts: {
+      async paymentSigner(ownerId, payer, review, options) {
+        const id = await ensureIdentity();
+        const liveAccounts = createLiveCardAccounts(id, {
+          payees: config.payees ?? [],
+          feePayers: config.feePayers ?? [],
+          now,
+        });
+        return liveAccounts.paymentSigner(ownerId, payer, review, options);
+      },
+    },
+    buildPaymentPayload: createLivePaymentBuilder({ fetchFn, origin }),
+  });
 
   function btn(label, onClick, primary = false) {
     const b = el('button', label, { class: primary ? 'btn pri' : 'btn', type: 'button' });
     b.disabled = busy;
     b.addEventListener('click', () => void run(onClick, label), { signal: ac.signal });
     return b;
-  }
-
-  async function ensureIdentity() {
-    if (!identity) identity = await openLiveCardIdentity({ indexedDB });
-    return identity;
   }
 
   async function run(action, label) {
@@ -113,6 +134,9 @@ export function mountLiveCards(root, {
   async function loadSession() {
     session = await client.bootstrap();
     order = session.order ?? null;
+    if (!order || currentReview?.order?.id !== order.id || order.state !== 'paymentReview') {
+      currentReview = null;
+    }
     shortfall = null;
     if (order?.state === 'ready') {
       try { maskedCard = await client.readCard(order.id); } catch { maskedCard = null; }
@@ -151,8 +175,19 @@ export function mountLiveCards(root, {
   }
 
   async function reviewCurrent() {
-    const res = await client.reviewOrder(order.id);
+    currentReview = await client.reviewOrder(order.id);
+    order = currentReview.order;
+  }
+
+  async function submitCurrent() {
+    const id = await ensureIdentity();
+    const review = currentReview;
+    currentReview = null;
+    const res = await client.submitOrder(review, { ownerId: id.ownerId });
     order = res.order;
+    if (order.state === 'ready') {
+      try { maskedCard = await client.readCard(order.id); } catch { maskedCard = null; }
+    }
   }
 
   async function checkStatus() {
@@ -162,6 +197,7 @@ export function mountLiveCards(root, {
   }
 
   async function cancelCurrent() {
+    currentReview = null;
     const res = await client.cancelOrder(order.id);
     order = res.order.state === 'cancelled' ? null : res.order;
   }
@@ -205,7 +241,13 @@ export function mountLiveCards(root, {
       work.append(el('p', summary));
     }
     const actions = el('div', '', { class: 'row' });
-    if (order.state === 'funded') actions.append(btn('Review payment quote', reviewCurrent, true));
+    const hasReview = order.state === 'paymentReview' && currentReview?.order?.id === order.id;
+    if (order.state === 'funded' || (order.state === 'paymentReview' && !hasReview)) {
+      actions.append(btn('Review payment quote', reviewCurrent, true));
+    }
+    if (hasReview) {
+      actions.append(btn('Approve & pay USDC', submitCurrent, true));
+    }
     if (['dispatching', 'uncertain', 'issuing', 'ready'].includes(order.state)) {
       actions.append(btn('Check order status', checkStatus, true));
     }
