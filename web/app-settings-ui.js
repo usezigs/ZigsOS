@@ -74,7 +74,7 @@ export function browserPreferenceRows() {
   const sites = connectedSitesSetting("settings-website-access");
   return [
     settingsRow("Notifications", "Receive relay chat alerts while Zigs is open in this browser.",
-      messageNotificationControl("settings-notifications"), "bell"),
+      messageNotificationControl("settings-notifications")),
     sites ? settingsRow("Website access",
       "Review connected websites, public accounts and payment-request permissions.", sites) : null,
   ];
