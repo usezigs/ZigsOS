@@ -491,6 +491,13 @@
 :is(.zigs-openglass, .openglass-overlay) .openglass-control[role="tab"][aria-selected="false"] > .openglass-backdrop-slot {
   opacity: .35;
 }
+:is(.zigs-openglass, .openglass-overlay) :is(.activity-filters, .hw-view-choices) > .openglass-control {
+  border-color: transparent;
+  box-shadow: none;
+}
+:is(.zigs-openglass, .openglass-overlay) :is(.activity-filters, .hw-view-choices) > .openglass-control:not([aria-pressed="true"]) > .openglass-backdrop-slot {
+  display: none;
+}
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
   :is(.zigs-openglass, .openglass-overlay) .openglass-control:is([aria-selected="true"], [aria-pressed="true"], [aria-current="true"], [aria-current="step"], .active) > .openglass-backdrop-slot > [data-ogui-glass] {
     background: var(--raised) !important;
