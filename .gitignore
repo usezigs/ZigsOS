@@ -11,6 +11,10 @@
 /cf/.dev.vars
 /cf/.dev.vars.*
 !/cf/.dev.vars.example
+/cf-cards/node_modules
+/cf-cards/.wrangler
+/cf-cards/.dev.vars
+/cf-cards/.dev.vars.*
 /.env.staging
 /.env.staging.local
 /cf/.env.staging
