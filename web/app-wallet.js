@@ -949,7 +949,10 @@ function confidentialAsset(id) {
         el("div", { class: "balance-privacy-line" },
           supported ? el("span", { class: "asset-privacy-caption" }, "Amount hidden · payee public") : null,
           supported && !isSol ? el("span", { class: "privacy-badge asset-view-only" }, "View only") : null,
-          isSol ? balancePrivacyTrigger("rings") : null)),
+          isSol ? balancePrivacyTrigger("rings")
+            : supported ? balancePrivacyTrigger("rings", {
+              suffix: "-usdc", label: "What’s private about private USDC?",
+            }) : null)),
       el("div", { class: "asset-balance-block" },
         exact ? isSol ? solAmount(row.text) : unitAmount(units, "USDC")
           : el("p", { class: "asset-balance unknown" }, row?.text || "Unavailable"),
