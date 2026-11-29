@@ -101,7 +101,7 @@ const onChainOpen = () => proToolAllowed("messages.onchain");
 function onChainIntro() {
   return el("div", { class: "messages-pro-intro" },
     proNotice("messages.onchain", { kept: "Chat stays available on every plan." }),
-    el("p", { class: "small muted" }, "On-chain messages are text in shielded Zcash memos, paid "
+    el("p", { class: "small muted" }, "Network messages are text in shielded Zcash memos, paid "
       + "for by a separate messaging account. Messages are not approvals and cannot authorize "
       + "a payment."),
     el("button", { class: "btn ghost sm", type: "button", onclick: pickRestore },
@@ -110,10 +110,10 @@ function onChainIntro() {
 function zcashRows() {
   if (!personal) return el("p", { class: "small muted messages-inbox-note" }, onChainOpen()
     ? "Create your messaging account to add Zcash contacts."
-    : "On-chain messages are part of Pro.");
+    : "Network messages are part of Pro.");
   const contacts = personal.contacts.filter((c) => matches(c.name) || matches(c.address));
   if (search && !contacts.length) return messageFilterEmpty();
-  return [el("h2", { class: "messages-section-label" }, "On-chain contacts"),
+  return [el("h2", { class: "messages-section-label" }, "Network contacts"),
     contacts.length ? contacts.map((c) => conversationRow({ id: "messages-zcash-" + c.index,
       title: c.name, sub: "Shielded memos · " + personal.network,
       selected: state.contact === c.index, open: () => {
@@ -161,7 +161,7 @@ function inbox() {
 function emptyConversation(newChatWhy) {
   // An unreadable saved account keeps its own recovery card on every plan.
   if (transport === "zcash" && !personal && !personalError && !onChainOpen()) return el("section", {
-    class: "messages-thread messages-setup-thread", "aria-label": "On-chain messages",
+    class: "messages-thread messages-setup-thread", "aria-label": "Network messages",
   }, onChainIntro());
   if (transport === "zcash" && (!personal || !personal.contacts.length)) return el("section", {
     class: "messages-thread messages-setup-thread", "aria-label": "Set up Zcash messages",
@@ -223,7 +223,7 @@ export function messagingWorkspace(teamContent = null) {
     "data-key": "messages-tabs", "data-motion-selection": "messages-tabs" },
   el("span", { class: "messages-tabs-pill", "data-key": "messages-tabs-pill", "data-motion-marker": "",
     "aria-hidden": "true", hidden: true }),
-  tab("relay", "Chat"), tab("zcash", "On-chain messages")),
+  tab("relay", "Chat"), tab("zcash", "Network messages")),
   ...joins.map((cid) => guard(chatJoinCard, cid)),
   el("div", { class: "messages-layout"
     + (transport === "zcash" && !personal ? " messages-onboarding" : ""),

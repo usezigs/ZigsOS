@@ -403,7 +403,7 @@ export function newChatDialog() {
     "Create an invite link, then share it privately with one person. "
       + "Anyone with the link can join until your contact opens it."),
   el("p", { class: "hint", id: "chat-create-availability" }, !Z
-    ? "The crypto engine must be available before Zigs can create a link. Check Browser status."
+    ? "Zigs is still getting ready before it can create a link. Check Browser status."
     : !db ? "The relay connection is unavailable. Wait for it to reconnect before creating a link."
       : canWrite === false ? "This browser cannot create a chat with the current relay access."
         : "Messages use the encrypted relay and have no blockchain fee."),
