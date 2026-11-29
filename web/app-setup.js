@@ -282,7 +282,8 @@ export function guidedSetupView(notices = []) {
 
 function setupCompletionGlow() {
   return el("span", { class: "setup-completion-glow", "data-motion-mark": "", "aria-hidden": "true" },
-    el("span", { class: "setup-completion-sparks" }));
+    el("span", { class: "setup-completion-sparks" },
+      Array.from({ length: 10 }, () => el("i", {}))));
 }
 
 function guidedExplanation(index, f) {
