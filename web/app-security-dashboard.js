@@ -152,7 +152,7 @@ function securityOverview(f, m, primary) {
         el("h3", { id: "wallet-security-title" }, "Security & access")),
       el("div", { class: "security-overview-tools" }, badge(m.label, m.tone),
         button("Restore a device", () => reveal("security-restore"), {
-          class: "btn ghost security-restore-shortcut", "data-key": "security-restore-shortcut",
+          class: "btn sm security-restore-shortcut", "data-key": "security-restore-shortcut",
           "aria-controls": "security-restore" }))),
     f.rosterNotice,
     el("dl", { class: "security-metrics" },
