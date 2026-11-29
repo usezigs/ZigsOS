@@ -125,6 +125,9 @@ export function mountLiveCards(root, {
   let currentReview = null;
   let shortfall = null;
   let maskedCard = null;
+  let issuedCards = [];
+  let cardsCursor = null;
+  let selectedCard = null;
   let creatingNew = false;
   let busy = false;
   let chosenUsd = '50';
@@ -181,6 +184,27 @@ export function mountLiveCards(root, {
     }
   }
 
+  async function refreshInventory() {
+    if (!session?.payer) { issuedCards = []; cardsCursor = null; return; }
+    try {
+      const inv = await client.listCards();
+      issuedCards = inv?.items ?? [];
+      cardsCursor = inv?.cursor ?? null;
+    } catch { /* keep existing inventory on transient error */ }
+  }
+
+  async function loadMoreCards() {
+    if (!cardsCursor) return;
+    const inv = await client.listCards(cardsCursor);
+    issuedCards = [...issuedCards, ...(inv?.items ?? [])];
+    cardsCursor = inv?.cursor ?? null;
+  }
+
+  async function inspectCard(item) {
+    const summary = await client.readCard(item.orderId);
+    selectedCard = { orderId: item.orderId, faceCents: item.faceCents, ...summary };
+  }
+
   async function loadSession() {
     session = await client.bootstrap();
     try { await ensureIdentity(); } catch { /* identity optional when only reading */ }
@@ -194,6 +218,7 @@ export function mountLiveCards(root, {
     if (order?.state === 'ready') {
       try { maskedCard = await client.readCard(order.id); } catch { maskedCard = null; }
     }
+    await refreshInventory();
   }
 
   async function signIn() {
@@ -262,13 +287,17 @@ export function mountLiveCards(root, {
     order = res.order;
     if (order.state === 'ready') {
       try { maskedCard = await client.readCard(order.id); } catch { maskedCard = null; }
+      await refreshInventory();
     }
   }
 
   async function checkStatus() {
     const res = await client.reconcileOrder(order.id);
     order = res.order;
-    if (order.state === 'ready') maskedCard = await client.readCard(order.id);
+    if (order.state === 'ready') {
+      maskedCard = await client.readCard(order.id);
+      await refreshInventory();
+    }
   }
 
   async function cancelCurrent() {
@@ -349,11 +378,34 @@ export function mountLiveCards(root, {
     work.append(actions);
   }
 
+  function renderInventory() {
+    if (!issuedCards.length) return;
+    const section = el('section', '', { class: 'stack' });
+    section.append(el('h3', 'Your issued cards'));
+    for (const item of issuedCards) {
+      const row = el('div', '', { class: 'row' });
+      row.append(
+        el('span', `•••• ${item.lastFour} · ${dollars(item.faceCents)} · Exp ${item.expiry}`),
+        btn('Check balance', () => inspectCard(item)),
+      );
+      section.append(row);
+      if (selectedCard?.orderId === item.orderId) {
+        const bal = selectedCard.status === 'ready'
+          ? `Remaining balance: ${dollars(selectedCard.balanceCents)}`
+            + ` · Status: ${selectedCard.displayState}`
+          : 'Card status pending';
+        section.append(el('p', bal, { class: 'small muted' }));
+      }
+    }
+    if (cardsCursor) section.append(btn('Load older cards', loadMoreCards));
+    work.append(section);
+  }
+
   function render() {
     work.replaceChildren();
     work.setAttribute('aria-busy', String(busy));
     if (renderOnboarding()) return;
-    if (order) { renderOrder(); return; }
+    if (order) { renderOrder(); renderInventory(); return; }
     work.append(el('h2', 'Issue a U.S. prepaid card'));
     const presets = el('div', '', { class: 'row' });
     for (const usd of PRESETS_USD) {
@@ -369,6 +421,7 @@ export function mountLiveCards(root, {
         el('p', `Send USDC to: ${shortfall.receive.payer}`, { class: 'mono small' }),
       );
     }
+    renderInventory();
   }
 
   render();
