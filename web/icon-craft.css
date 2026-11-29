@@ -72,9 +72,10 @@
 .messages-empty-art>.icon-object,.recipient-empty-art>.icon-object { width:104px; height:104px; }
 .activity-empty-art { display:grid; place-items:center; width:88px; height:88px; }
 .activity-empty-art>.icon-object { width:80px; height:80px; }
-.approval-empty-mark:has(.icon-object) { display:grid; place-items:center; width:80px;
-  height:88px; padding:0; background:none; border:0; box-shadow:none; border-radius:0; }
-.approval-empty-mark>.icon-object { width:80px; height:80px; }
+.approval-empty-mark:has(.icon-object) { display:grid; place-items:center; width:88px;
+  height:88px; padding:8px; background:var(--raised); border:1px solid var(--line);
+  box-shadow:none; border-radius:var(--r-md); }
+.approval-empty-mark>.icon-object { width:72px; height:72px; }
 .security-emblem:has(.icon-object) { width:48px; height:48px; padding:0;
   border:0; background:none; box-shadow:none; border-radius:0; }
 .security-emblem>.icon-object { width:48px; height:48px; }
