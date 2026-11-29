@@ -293,15 +293,6 @@
   color:var(--vault-meta);
   pointer-events:none;
 }
-.lobby-home .wallet-vault-card>.vault-card-top::before {
-  content:"";
-  position:absolute;
-  inset:7% 5% auto;
-  height:7%;
-  border-radius:8px 8px 0 0;
-  background:linear-gradient(#9b9891,#464441 22%,#2a2928);
-  opacity:.52;
-}
 .lobby-home .vault-card-top>.wallet-leather-tile-mark { width:100%; height:100%; aspect-ratio:auto; }
 .lobby-home .wallet-leather-tile-mark>.symbol {
   position:absolute;
