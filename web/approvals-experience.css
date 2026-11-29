@@ -7,6 +7,7 @@
 .approvals-heading p { margin:8px 0 0; }
 .approvals-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(280px,340px);
   grid-template-rows:auto 1fr; align-items:start; gap:var(--page-gap); }
+.approvals-layout:not(:has(>.approvals-support)) { grid-template-columns:minmax(0,1fr); }
 .approvals-support { grid-column:2; grid-row:1 / span 2; }
 .approval-history-link { grid-column:1; }
 .approvals-queue,.approvals-support { display:grid; min-width:0; gap:var(--section-gap); }
