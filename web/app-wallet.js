@@ -547,7 +547,7 @@ function overviewApprovalSummary(rows, sol) {
   const shown = BUCKETS.filter(([id]) => rows[id].length);
   const incomplete = inboxReadState();
   if (!shown.length && !rows.lost.length && emptyApprovalsRead(sol))
-    return transactionEmpty("No approvals waiting", "Payments that need approval will appear here.", null);
+    return transactionEmpty("No approvals waiting", "Payments that need approval will appear here.", null, "approvals");
   if (!shown.length && !rows.lost.length && sol?.kind !== "review") {
     const sync = INBOX_SYNC[incomplete];
     return transactionEmpty(sync?.[0] || "Checking approvals", sync?.[1]
@@ -588,10 +588,10 @@ function recentTransactions(solAvailable) {
     receivedNote(list), historyNote(receipts), activityNote(pick));
 }
 
-function transactionEmpty(title, detail, symbol = "security") {
+function transactionEmpty(title, detail, symbol = "security", plateIcon = "activity") {
   return el("section", { class: "dashboard-rail-body transaction-empty", role: "status" },
     el("span", { class: "transaction-empty-mark" + (symbol ? "" : " transaction-empty-plate"),
-      "aria-hidden": "true" }, symbol ? sculptedIcon(symbol) : icon("activity")),
+      "aria-hidden": "true" }, symbol ? sculptedIcon(symbol) : icon(plateIcon)),
     el("div", {}, el("p", { class: "transaction-empty-label" }, title),
       detail ? el("p", { class: "transaction-empty-detail" }, detail) : null));
 }

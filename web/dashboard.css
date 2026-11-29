@@ -309,15 +309,7 @@
 #panel-overview .transaction-empty-mark { width:40px; height:40px; background:none; }
 #panel-overview .transaction-empty-mark>.icon-object { width:40px; height:40px; }
 #panel-overview .transaction-empty-plate { display:grid; place-items:center; color:var(--muted); }
-@supports (mask-image:url("")) {
-  @media (forced-colors:none) {
-    #panel-overview .transaction-empty-plate::before {
-      content:""; width:36px; height:36px; background:currentColor;
-      mask:var(--brand-empty) center / contain no-repeat;
-    }
-    #panel-overview .transaction-empty-plate>.symbol { display:none; }
-  }
-}
+#panel-overview .transaction-empty-plate>.symbol { width:24px; height:24px; }
 #panel-overview .transaction-empty-label { font:600 13px/18px var(--sans); }
 #panel-overview .transaction-empty-detail {
   position:static;
