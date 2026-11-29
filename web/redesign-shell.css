@@ -42,7 +42,7 @@
     font:var(--font-micro); line-height:16px; text-align:center; }
   .tab-marker { top:0; height:2px; background:var(--text); border-radius:0 0 2px 2px; }
   :root[data-tab-bar] .btn.wallet-menu { display:none; }
-  :root[data-tab-bar] .main { padding-bottom:calc(var(--tab-bar-height) + 24px); }
+  :root[data-tab-bar] .main { padding-bottom:calc(var(--tab-bar-height) + 40px + env(safe-area-inset-bottom,0px)); }
   /* With a wallet in view its switcher row is the header; the brand bar gives way to it. */
   :root[data-tab-bar]:has(.wallet-context-header) .zigs-openglass .side[data-ogui-glass] { height:0;
     min-height:0; padding:0; border:0; overflow:visible; background:none; box-shadow:none; }
