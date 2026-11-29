@@ -112,8 +112,8 @@ export async function linkCardAccount(identity, client) {
 }
 
 export async function connectLasoIssuer(identity, client, { now = Date.now } = {}) {
-  const challenge = await client.beginIssuerSignIn();
-  const req = lasoCardSignIn(challenge, identity.payer, now());
+  const res = await client.beginIssuerSignIn();
+  const req = lasoCardSignIn(res?.challenge ?? res, identity.payer, now());
   const sig = await identity.sign(encode.encode(req.message));
   const header = lasoCardSignInHeader(req.fields, sig);
   return client.completeIssuerSignIn(header);
