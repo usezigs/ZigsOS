@@ -39,20 +39,31 @@ function idbRead(db, key) {
   });
 }
 
-function idbWrite(db, key, value) {
+function idbAddIfAbsent(db, key, value) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readwrite');
-    tx.objectStore(STORE_NAME).put(value, key);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(new Error('Could not save Cards identity.'));
+    let conflict = false;
+    const req = tx.objectStore(STORE_NAME).add(value, key);
+    req.onerror = (event) => {
+      if (event.target.error?.name === 'ConstraintError') {
+        event.preventDefault();
+        conflict = true;
+      }
+    };
+    tx.oncomplete = () => resolve(!conflict);
+    tx.onabort = () => {
+      if (conflict) resolve(false);
+      else reject(new Error('Could not save Cards identity.'));
+    };
   });
 }
 
-function makeIdentity(payer, privateKey) {
+function makeIdentity(payer, privateKey, backupVerified = false) {
   const ownerId = `ed25519:${payer}`;
   return Object.freeze({
     ownerId,
     payer,
+    backupVerified,
     async sign(bytes) {
       const sig = await crypto.subtle.sign('Ed25519', privateKey, bytes);
       return new Uint8Array(sig);
@@ -65,13 +76,26 @@ export async function openLiveCardIdentity({ indexedDB = globalThis.indexedDB } 
   try {
     const existing = await idbRead(db, KEY_ID);
     if (existing && isAddress(existing.payer) && existing.privateKey) {
-      return makeIdentity(existing.payer, existing.privateKey);
+      return makeIdentity(existing.payer, existing.privateKey, existing.backupVerified === true);
     }
-    const pair = await crypto.subtle.generateKey('Ed25519', false, ['sign', 'verify']);
+    const pair = await crypto.subtle.generateKey('Ed25519', true, ['sign', 'verify']);
     const rawPub = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey));
     const payer = base58(toHex(rawPub));
-    await idbWrite(db, KEY_ID, { payer, publicKey: pair.publicKey, privateKey: pair.privateKey });
-    return makeIdentity(payer, pair.privateKey);
+    const record = {
+      payer,
+      publicKey: pair.publicKey,
+      privateKey: pair.privateKey,
+      backupVerified: false,
+    };
+    const inserted = await idbAddIfAbsent(db, KEY_ID, record);
+    if (!inserted) {
+      const winner = await idbRead(db, KEY_ID);
+      if (winner && isAddress(winner.payer) && winner.privateKey) {
+        return makeIdentity(winner.payer, winner.privateKey, winner.backupVerified === true);
+      }
+      throw new Error('Could not load Cards identity after concurrent setup.');
+    }
+    return makeIdentity(payer, pair.privateKey, false);
   } finally {
     db.close();
   }
