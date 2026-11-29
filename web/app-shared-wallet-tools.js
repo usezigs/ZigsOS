@@ -1,4 +1,3 @@
-import { sculptedIcon } from "./app-icons.js";
 import { clearBadBanner, ready, showError, state, ui } from "./app-state.js";
 import { act, announce, copyBtn, el, emptyPanel, errorPanel, normalized, qrBox, stateSkeleton } from "./app-dom.js";
 import { focusAfter, render } from "./app-loop.js";
@@ -89,7 +88,7 @@ export function sharedWalletToolsView() {
   const title = ui.tab === "manual-batch" ? "Manual batch payments" : "Payment requests";
   const panel = "panel-" + ui.tab;
   const root = el("section", { class: "page business-workspace", id: panel, "data-key": panel, tabindex: "-1" },
-    el("header", { class: "business-page-title" }, sculptedIcon(ui.tab === "manual-batch" ? "batch" : "wallet"), el("h1", {}, title)));
+    el("header", { class: "business-page-title" }, el("h1", {}, title)));
   if (ui.tab === "manual-batch") {
     root.append(el("div", { class: "business-content" }, el("p", {}, "Add up to eight shielded Zcash recipients. Review the amounts and network fee, then request wallet approvals."),
       proToolAllowed("batch.create") ? el("button", { class: "btn primary", type: "button", disabled: !state.wallet,
