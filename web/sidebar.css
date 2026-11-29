@@ -68,6 +68,7 @@
 .browser-status[open]>summary>.sidebar-symbol { transform:rotate(180deg); }
 .side .browser-status>p { padding:12px 8px 0; font-size:12px; line-height:20px; }
 .side .side-note,.side .side-note a { font:400 12px/20px var(--sans); }
+.side .side-note a { display:inline-flex; align-items:center; min-height:36px; padding-inline:4px; margin-inline:-4px; }
 .side #wallet-menu { align-items:center; gap:8px; padding:10px 14px; border-radius:var(--r-md); }
 #wallet-menu .sidebar-symbol { width:20px; height:20px; }
 #wallet-menu .sidebar-symbol svg { width:20px; height:20px; }
