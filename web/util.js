@@ -36,8 +36,8 @@ export function samePackages(list) {
 // yet), pending (the wallet data waits for its check) and joining. The first reason that holds
 // wins.
 const OFF_REASONS = [
-  (s) => !s.Z && (s.settled ? "The crypto engine did not load. Reload the page."
-    : "Zigs is still loading its crypto engine."),
+  (s) => !s.Z && (s.settled ? "Zigs could not get ready in this browser. Reload the page."
+    : "Getting your wallet ready…"),
   (s) => s.db === false && "Can’t reach Zigs right now.",
   (s) => s.canWrite === false && "This page is read-only here.",
   (s) => s.pending && "Zigs is still checking this wallet's data. Try again in a moment.",

@@ -1936,8 +1936,8 @@ async function walkSteps(fields, times, fresh = true) {
 // that waits for its check, a join that runs.
 {
   const WHY = {
-    loading: "Zigs is still loading its crypto engine.",
-    failed: "The crypto engine did not load. Reload the page.",
+    loading: "Getting your wallet ready…",
+    failed: "Zigs could not get ready in this browser. Reload the page.",
     server: "Can’t reach Zigs right now.",
     readOnly: "This page is read-only here.",
     pending: "Zigs is still checking this wallet's data. Try again in a moment.",
