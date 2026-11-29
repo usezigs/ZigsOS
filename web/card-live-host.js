@@ -1,6 +1,12 @@
 // Live host connector for the standalone Laso U.S. Prepaid Cards Worker (cf-cards/).
 // Keeps the regular Cards tab default-off unless /api/cards/config reports enabled: true.
 import { installLiveCardsHost } from './app-cards-preview.js';
+import {
+  connectLasoIssuer,
+  linkCardAccount,
+  openLiveCardIdentity,
+  signInOwnerSession,
+} from './card-live-wallet.js';
 import { createCardPilotClient } from './card-pilot-client.js';
 import { CARD_LIMITS, parseCardCents } from './cards-order.js';
 
@@ -34,21 +40,35 @@ function el(tag, text, attrs = {}) {
   return node;
 }
 
-function mountLiveCards(root, client) {
-  const ac = new AbortController();
-  const page = el('section', '', { class: 'page', id: 'panel-feature-personal-cards', tabindex: '-1' });
+function createHeader() {
   const header = el('header', '', { class: 'business-page-title' });
-  header.append(el('div', '', {}));
-  header.firstChild.append(
+  const wrap = el('div', '', {});
+  wrap.append(
     el('h1', 'Cards', { id: 'personal-cards-title' }),
     el('p', 'Laso U.S. Prepaid · Solana Mainnet USDC', { class: 'small muted' }),
   );
+  header.append(wrap);
+  return header;
+}
+
+export function mountLiveCards(root, {
+  fetchFn = globalThis.fetch,
+  origin = globalThis.location.origin,
+  indexedDB = globalThis.indexedDB,
+  now = Date.now,
+} = {}) {
+  const ac = new AbortController();
+  const page = el('section', '', {
+    class: 'page', id: 'panel-feature-personal-cards', tabindex: '-1',
+  });
   const work = el('div', '', { class: 'card card-pad' });
   const notice = el('p', '', { class: 'small muted', role: 'status', 'aria-live': 'polite' });
   const errLine = el('p', '', { class: 'err', role: 'alert' });
-  page.append(header, work, notice, errLine);
+  page.append(createHeader(), work, notice, errLine);
   root.replaceChildren(page);
 
+  let identity = null;
+  let client = createCardPilotClient({ origin, fetchFn, now });
   let session = null;
   let order = null;
   let shortfall = null;
@@ -63,6 +83,11 @@ function mountLiveCards(root, client) {
     return b;
   }
 
+  async function ensureIdentity() {
+    if (!identity) identity = await openLiveCardIdentity({ indexedDB });
+    return identity;
+  }
+
   async function run(action, label) {
     if (busy) return;
     busy = true;
@@ -73,6 +98,10 @@ function mountLiveCards(root, client) {
       await action();
       notice.textContent = '';
     } catch (e) {
+      if (e?.code === 'sign_in') session = null;
+      if (e?.code === 'issuer_connection_required' && session) {
+        session = { ...session, issuerConnected: false };
+      }
       errLine.textContent = e?.message || 'Cards request failed.';
       notice.textContent = '';
     } finally {
@@ -88,6 +117,24 @@ function mountLiveCards(root, client) {
     if (order?.state === 'ready') {
       try { maskedCard = await client.readCard(order.id); } catch { maskedCard = null; }
     }
+  }
+
+  async function signIn() {
+    const id = await ensureIdentity();
+    await signInOwnerSession(id, { fetchFn, origin });
+    await loadSession();
+  }
+
+  async function linkAccount() {
+    const id = await ensureIdentity();
+    await linkCardAccount(id, client);
+    await loadSession();
+  }
+
+  async function connectIssuer() {
+    const id = await ensureIdentity();
+    await connectLasoIssuer(id, client, { now });
+    await loadSession();
   }
 
   async function requestOrder() {
@@ -119,44 +166,60 @@ function mountLiveCards(root, client) {
     order = res.order.state === 'cancelled' ? null : res.order;
   }
 
-  function render() {
-    work.replaceChildren();
-    work.setAttribute('aria-busy', String(busy));
+  function renderOnboarding() {
     if (!session) {
       work.append(
         el('h2', 'Sign in to Cards'),
-        el('p', 'Connect your card account to check your Solana Mainnet USDC balance and issue a Laso U.S. prepaid card.'),
-        btn('Check card session', loadSession, true),
+        el('p', 'Sign in with this device to set up your Solana USDC card account.'),
+        btn('Sign in to Cards', signIn, true),
       );
-      return;
+      return true;
     }
     if (!session.payer) {
       work.append(
         el('h2', 'Link a Solana card account'),
-        el('p', 'Link your dedicated Solana USDC card wallet before requesting a prepaid card quote.'),
-        btn('Refresh account status', loadSession, true),
+        el('p', 'Link your dedicated Solana USDC card account before requesting a card.'),
+        btn('Link Solana card account', linkAccount, true),
       );
-      return;
+      return true;
     }
-    if (order) {
+    if (!session.issuerConnected) {
       work.append(
-        el('h2', LABELS[order.state] || order.state),
-        el('p', `${dollars(order.faceCents)} prepaid card · ${usdc(order.paymentUsdcAtomic)}`),
+        el('h2', 'Connect to Laso'),
+        el('p', 'Connect your linked card account to Laso to request quotes and issue cards.'),
+        btn('Connect to Laso', connectIssuer, true),
       );
-      if (maskedCard) {
-        work.append(el('p', `Card ending in ${maskedCard.lastFour} · Expires ${maskedCard.expiry} · Balance ${dollars(maskedCard.balanceCents)}`));
-      }
-      const actions = el('div', '', { class: 'row' });
-      if (order.state === 'funded') actions.append(btn('Review payment quote', reviewCurrent, true));
-      if (['dispatching', 'uncertain', 'issuing', 'ready'].includes(order.state)) {
-        actions.append(btn('Check order status', checkStatus, true));
-      }
-      if (['funded', 'paymentReview'].includes(order.state)) {
-        actions.append(btn('Cancel order', cancelCurrent));
-      }
-      work.append(actions);
-      return;
+      return true;
     }
+    return false;
+  }
+
+  function renderOrder() {
+    work.append(
+      el('h2', LABELS[order.state] || order.state),
+      el('p', `${dollars(order.faceCents)} prepaid card · ${usdc(order.paymentUsdcAtomic)}`),
+    );
+    if (maskedCard) {
+      const summary = `Card ending in ${maskedCard.lastFour} · Expires ${maskedCard.expiry}`
+        + ` · Balance ${dollars(maskedCard.balanceCents)}`;
+      work.append(el('p', summary));
+    }
+    const actions = el('div', '', { class: 'row' });
+    if (order.state === 'funded') actions.append(btn('Review payment quote', reviewCurrent, true));
+    if (['dispatching', 'uncertain', 'issuing', 'ready'].includes(order.state)) {
+      actions.append(btn('Check order status', checkStatus, true));
+    }
+    if (['funded', 'paymentReview'].includes(order.state)) {
+      actions.append(btn('Cancel order', cancelCurrent));
+    }
+    work.append(actions);
+  }
+
+  function render() {
+    work.replaceChildren();
+    work.setAttribute('aria-busy', String(busy));
+    if (renderOnboarding()) return;
+    if (order) { renderOrder(); return; }
     work.append(el('h2', 'Issue a U.S. prepaid card'));
     const presets = el('div', '', { class: 'row' });
     for (const usd of PRESETS_USD) {
@@ -167,7 +230,8 @@ function mountLiveCards(root, client) {
     if (shortfall) {
       work.append(
         el('h3', 'Add Solana Mainnet USDC'),
-        el('p', `Available: ${usdc(shortfall.availableUsdcAtomic)} · Needed: ${usdc(shortfall.shortfallUsdcAtomic)}`),
+        el('p', `Available: ${usdc(shortfall.availableUsdcAtomic)}`
+          + ` · Needed: ${usdc(shortfall.shortfallUsdcAtomic)}`),
         el('p', `Send USDC to: ${shortfall.receive.payer}`, { class: 'mono small' }),
       );
     }
@@ -188,8 +252,7 @@ export async function probeAndInstallLiveCards({
     if (!res.ok) return false;
     const data = await res.json().catch(() => null);
     if (data?.enabled !== true || data.product !== 'usa_prepaid_card') return false;
-    const client = createCardPilotClient({ fetchFn });
-    const installed = installLiveCardsHost((root) => mountLiveCards(root, client, data));
+    const installed = installLiveCardsHost((root) => mountLiveCards(root, { fetchFn, config: data }));
     if (installed && typeof onInstalled === 'function') onInstalled();
     return installed;
   } catch {
