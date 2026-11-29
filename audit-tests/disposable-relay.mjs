@@ -22,6 +22,8 @@ export async function disposableRelay() {
   for (const name of await readdir(join(root, "web"))) if (name.endsWith(".js")) {
     await cp(join(root, "web", name), join(folder, "web", name));
   }
+  await cp(join(root, "web/sol"), join(folder, "web/sol"), { recursive: true,
+    filter: source => !/\/(wasm|prover)(\/|$)/.test(source) });
   await writeFile(join(folder, "web/index.html"), "<!doctype html><title>Disposable relay</title>");
   await writeFile(join(folder, "wrangler.json"), JSON.stringify({ name: "disposable-relay-security",
     main: "cf/src/index.js", compatibility_date: "2026-09-15", observability: { enabled: false },
