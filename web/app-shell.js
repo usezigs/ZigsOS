@@ -235,7 +235,7 @@ function lockPage(on) {
 }
 
 const SECTION_ICONS = {
-  "manual-batch": "activity", requests: "wallet", "recovery-files": "restore",
+  "manual-batch": "batch", requests: "wallet", "recovery-files": "restore",
   overview: "home", send: "send", approvals: "approvals", activity: "activity", messages: "chat",
   "feature-personal-cards": "cards", "feature-plans": "wallet",
   members: "devices", recovery: "security",
