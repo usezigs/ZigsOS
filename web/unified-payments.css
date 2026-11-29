@@ -45,11 +45,11 @@
   }
 }
 .send-workspace { display:grid; gap:32px; min-width:0; }
-.send-choices { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:start; gap:20px 32px; }
+.send-choices { display:grid; grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr); align-items:start; gap:20px 32px; }
 .send-choice-field { display:grid; gap:8px; padding:0; margin:0; border:0; min-width:0; }
 .send-choice-field legend { padding:0; margin-bottom:8px; font:var(--font-control); }
 .send-choice-buttons { display:flex; gap:8px; }
-.send-choice-buttons .send-choice { flex:1; min-width:0; min-height:48px; background:var(--sunk); border:1px solid var(--control-line,var(--muted)); }
+.send-choice-buttons .send-choice { flex:1 1 auto; min-width:0; min-height:48px; padding-inline:12px; overflow-wrap:normal; word-break:normal; text-wrap:balance; background:var(--sunk); border:1px solid var(--control-line,var(--muted)); }
 #panel-send .send-choice-buttons .send-choice.selected {
   --accent:var(--text); --on-accent:var(--bg);
   --interaction-rest:var(--text); --interaction-ink:var(--bg); --interaction-edge:var(--text);
