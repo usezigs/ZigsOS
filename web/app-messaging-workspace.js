@@ -83,7 +83,7 @@ function relayRows() {
   return [
     el("h2", { class: "messages-section-label" }, "Wallet conversations"),
     teams.length ? teams.map((g) => conversationRow({ id: "messages-team-" + g.id,
-      title: g.name || "Wallet conversation", sub: "Wallet conversation · Encrypted relay",
+      title: g.name || "Wallet conversation", sub: "Encrypted relay",
       selected: ui.tab === "messages" && state.gid === g.id && !state.cid,
       unread: unreadIn(g.id, "wallet"), open: () => chooseTeam(g.id), avatarText: icon("people") }))
       : el("p", { class: "small muted messages-inbox-note" }, search ? "No matching wallet conversations." : "Your wallet conversations appear here."),
