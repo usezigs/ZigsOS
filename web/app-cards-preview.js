@@ -252,6 +252,17 @@ export function installStagingCardsPreflight(mount) {
   return true;
 }
 
+// The standalone Cards Worker registers the live Cards view once /api/cards/config
+// confirms enabled: true on a secure origin (or local loopback for development).
+export function installLiveCardsHost(mount) {
+  const host = globalThis.location;
+  const secure = host?.protocol === "https:"
+    || (host?.protocol === "http:" && (host.hostname === "127.0.0.1" || host.hostname === "localhost"));
+  if (!secure || typeof mount !== "function" || mountPilot) return false;
+  mountPilot = mount;
+  return true;
+}
+
 export function cardsPilotView() {
   if (!mountPilot) return null;
   if (!pilotView) {

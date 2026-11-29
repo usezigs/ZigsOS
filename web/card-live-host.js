@@ -1,6 +1,6 @@
 // Live host connector for the standalone Laso U.S. Prepaid Cards Worker (cf-cards/).
 // Keeps the regular Cards tab default-off unless /api/cards/config reports enabled: true.
-import { installStagingCardsPreflight } from './app-cards-preview.js';
+import { installLiveCardsHost } from './app-cards-preview.js';
 import { createCardPilotClient } from './card-pilot-client.js';
 import { CARD_LIMITS, parseCardCents } from './cards-order.js';
 
@@ -178,7 +178,10 @@ function mountLiveCards(root, client) {
   return () => ac.abort();
 }
 
-export async function probeAndInstallLiveCards({ fetchFn = globalThis.fetch } = {}) {
+export async function probeAndInstallLiveCards({
+  fetchFn = globalThis.fetch,
+  onInstalled,
+} = {}) {
   if (typeof window === 'undefined' || typeof fetchFn !== 'function') return false;
   try {
     const res = await fetchFn('/api/cards/config', { credentials: 'omit', cache: 'no-store' });
@@ -186,13 +189,20 @@ export async function probeAndInstallLiveCards({ fetchFn = globalThis.fetch } = 
     const data = await res.json().catch(() => null);
     if (data?.enabled !== true || data.product !== 'usa_prepaid_card') return false;
     const client = createCardPilotClient({ fetchFn });
-    installStagingCardsPreflight((root) => mountLiveCards(root, client));
-    return true;
+    const installed = installLiveCardsHost((root) => mountLiveCards(root, client, data));
+    if (installed && typeof onInstalled === 'function') onInstalled();
+    return installed;
   } catch {
     return false;
   }
 }
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-  void probeAndInstallLiveCards();
+  void probeAndInstallLiveCards({
+    onInstalled() {
+      if (document.getElementById('panel-feature-personal-cards')) {
+        void import('./app-loop.js').then((mod) => mod.render?.()).catch(() => {});
+      }
+    },
+  });
 }

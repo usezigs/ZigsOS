@@ -96,6 +96,8 @@ export async function createCardsWorkerHandler(env, overrides = {}) {
 
   let pilot = null;
   let sessionAuth = null;
+  let configuredPayees = [];
+  let configuredFeePayers = [];
 
   if (enabled) {
     const storageKey = base64Bytes(env.CARDS_STORAGE_KEY || '');
@@ -111,6 +113,8 @@ export async function createCardsWorkerHandler(env, overrides = {}) {
     if (!payees.length || !feePayers.length) {
       throw new Error('LASO_PAYEES and LASO_FEE_PAYERS must each list at least one Solana address.');
     }
+    configuredPayees = payees;
+    configuredFeePayers = feePayers;
 
     const codec = await createCardPilotStorageCodec(storageKey);
     sessionAuth = await createOwnerSessionAuth({ secretBytes: sessionSecret, origin: appOrigin, now });
@@ -166,6 +170,7 @@ export async function createCardsWorkerHandler(env, overrides = {}) {
         enabled,
         product: 'usa_prepaid_card',
         network: 'solana:mainnet',
+        ...(enabled ? { payees: configuredPayees, feePayers: configuredFeePayers } : {}),
       }), requestOrigin, appOrigin);
     }
 
