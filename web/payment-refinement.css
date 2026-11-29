@@ -257,8 +257,8 @@
   }
 }
 
-/* Payment disclosures share one chevron; the native details element keeps its behaviour. */
-:is(.payment-flow .workflow-details,.receive-wallets,.receive-privacy) > summary {
+/* Disclosures share one chevron; the native details element keeps its behaviour. */
+:is(.workflow-details,.receive-wallets,.receive-privacy) > summary {
   display:flex;
   align-items:center;
   gap:var(--space-2);
@@ -268,22 +268,33 @@
   color:var(--muted);
   font:var(--font-label);
 }
-:is(.payment-flow .workflow-details,.receive-wallets,.receive-privacy)
+:is(.overview-funding,.overview-setup-note,.context-lesson,.activity-history-help) > summary {
+  display:inline-flex;
+  align-items:center;
+  gap:var(--space-2);
+  list-style:none;
+}
+:is(.workflow-details,.receive-wallets,.receive-privacy,
+  .overview-funding,.overview-setup-note,.context-lesson,.activity-history-help)
   > summary::-webkit-details-marker { display:none; }
-:is(.payment-flow .workflow-details,.receive-wallets,.receive-privacy) > summary::after {
+:is(.workflow-details,.receive-wallets,.receive-privacy,
+  .overview-funding,.overview-setup-note,.context-lesson,.activity-history-help) > summary::after {
   content:"";
   flex:none;
   inline-size:7px;
   block-size:7px;
-  margin-inline-start:auto;
   border:solid currentColor;
   border-width:0 1.75px 1.75px 0;
   transform:translateY(-2px) rotate(45deg);
   transition:transform var(--dur-hover,120ms) var(--ease,cubic-bezier(.2,.8,.2,1));
 }
-:is(.payment-flow .workflow-details,.receive-wallets,.receive-privacy)[open]
+:is(.workflow-details,.receive-wallets,.receive-privacy) > summary::after {
+  margin-inline-start:auto;
+}
+:is(.workflow-details,.receive-wallets,.receive-privacy,
+  .overview-funding,.overview-setup-note,.context-lesson,.activity-history-help)[open]
   > summary::after { transform:translateY(2px) rotate(-135deg); }
-:is(.payment-flow .workflow-details,.receive-wallets,.receive-privacy) > summary:focus-visible {
+:is(.workflow-details,.receive-wallets,.receive-privacy) > summary:focus-visible {
   outline:2px solid var(--focus,currentColor);
   outline-offset:2px;
   border-radius:var(--r-sm);
@@ -307,7 +318,8 @@
 }
 
 @media (prefers-reduced-motion:reduce) {
-  :is(.payment-flow .workflow-details,.receive-wallets,.receive-privacy) > summary::after,
+  :is(.workflow-details,.receive-wallets,.receive-privacy,
+    .overview-funding,.overview-setup-note,.context-lesson,.activity-history-help) > summary::after,
   .payment-journey-marker { transition:none; }
 }
 
