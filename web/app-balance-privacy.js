@@ -27,12 +27,13 @@ function available(kind) {
 const inWallet = (example) => state.gid === example.gid && netName(state.g) === example.network
   && available(example.kind);
 
-export function balancePrivacyTrigger(kind) {
+export function balancePrivacyTrigger(kind, { suffix = "", label } = {}) {
   if (!available(kind)) return null;
   const gid = state.gid;
-  const example = { kind, gid, network: netName(state.g), key: `balance-privacy-open-${kind}:${gid}` };
+  const example = { kind, gid, network: netName(state.g),
+    key: `balance-privacy-open-${kind}${suffix}:${gid}` };
   return el("button", { class: "balance-privacy-trigger", type: "button", "data-key": example.key,
-    "aria-label": labels[kind], "aria-haspopup": "dialog", onclick: (event) => {
+    "aria-label": label || labels[kind], "aria-haspopup": "dialog", onclick: (event) => {
       if (openExample || !event.currentTarget.isConnected || !inWallet(example)) return;
       example.scrollTop = document.scrollingElement?.scrollTop;
       openExample = example;
