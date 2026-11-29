@@ -168,7 +168,7 @@ const PAYMENT_TABS = ["send", "requests", "manual-batch", "recipients", "swap"];
 const SECURITY_TABS = ["recovery", "recovery-files"];
 const howItem = () => el("button", { "data-glass": "button", class: "side-item", type: "button",
   id: "side-how", "data-key": "side-how", "data-sidebar-nav": "how", "aria-haspopup": "dialog",
-  onclick: openHowZigsWorks }, sidebarIcon("security"),
+  onclick: openHowZigsWorks }, sidebarIcon("guide"),
 el("span", { class: "side-name" }, "How Zigs works"), el("span", { class: "side-tail" }));
 // The grouped rail. Before this browser has a wallet it offers no wallet destination: the
 // routes stay, their entries wait for a wallet.
