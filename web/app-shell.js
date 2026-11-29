@@ -165,7 +165,6 @@ function walletDestinations(pending) {
   ];
 }
 const PAYMENT_TABS = ["send", "requests", "manual-batch", "recipients", "swap"];
-const SECURITY_TABS = ["recovery", "recovery-files"];
 const howItem = () => el("button", { "data-glass": "button", class: "side-item", type: "button",
   id: "side-how", "data-key": "side-how", "data-sidebar-nav": "how", "aria-haspopup": "dialog",
   onclick: openHowZigsWorks }, sidebarIcon("guide"),
@@ -182,10 +181,7 @@ function walletRail(sections, selected) {
     ...pick(["overview"]),
     // The first group keeps its long-standing "wallet" id: redraw checks and restore logic key on it.
     sectionGroup("wallet", "Payments", PAYMENT_TABS, sections, selected),
-    ...pick(["approvals", "activity", "recovery"]),
-    SECURITY_TABS.includes(selected) ? el("div", { class: "side-sub", role: "group",
-      "aria-label": "Security sections" }, ...pick(["recovery-files"])) : null,
-    ...pick(["settings"]),
+    ...pick(["approvals", "activity", "recovery", "recovery-files", "settings"]),
     sectionGroup("more", "More", more, sections, selected),
   ].filter(Boolean);
 }
