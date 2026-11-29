@@ -466,9 +466,9 @@ function balanceOverview(c = curChain()) {
     "data-primary-action": on ? "" : null, "data-button-featured": on, "data-motion-press": "" });
   const receive = el("button", { ...lead(!funded), "data-key": "overview-receive",
     onclick: () => { ui.receiveQr = null; ui.receive = true; render(); } },
-    zi("receive"), el("span", {}, "Receive"));
+    icon("receive"), el("span", {}, "Receive"));
   const send = el("button", { ...lead(funded), "data-key": "overview-send",
-    onclick: () => { openSendPage(); render(); } }, zi("send"), "Send");
+    onclick: () => { openSendPage(); render(); } }, icon("send"), "Send");
   return el("section", { class: "overview-hero" + (portfolio ? " overview-portfolio" : ""),
     "aria-label": "Wallet balance and actions" },
     portfolio ? portfolioOverview() : el("div", { class: "overview-vault-face" },
@@ -485,7 +485,7 @@ function balanceOverview(c = curChain()) {
       funded ? [send, receive] : [receive, send],
       globalThis.zigsPrivateSession ? null : el("button", { "data-glass": "button", class: "btn",
         type: "button", "data-key": "overview-swap", "data-motion-press": "", title: "Open Swap",
-        onclick: openWalletSection("swap") }, zi("swap"), "Swap")),
+        onclick: openWalletSection("swap") }, icon("swap"), "Swap")),
     fundCard(c));
 }
 const balanceRetry = (c) => el("button", { class: "btn sm", type: "button", "data-key": "balance-retry",
