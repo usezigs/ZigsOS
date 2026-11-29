@@ -1556,6 +1556,20 @@ function inboxNote(rows, canRefresh = false) {
     el("p", {}, detail));
 }
 
+function activityResume(hasRecords) {
+  const hasApprovals = hasRecords || state.sessions.some(isOpen) || solPending() > 0;
+  const actions = [
+    hasApprovals ? el("button", { class: "btn sm", type: "button",
+      onclick: openWalletSection("approvals") }, "Continue payment approvals") : null,
+    plainAdded() ? el("button", { class: "btn sm", type: "button",
+      onclick: openSolana }, "View public Solana sends") : null,
+    isMainnet() && !globalThis.zigsPrivateSession ? el("button", { class: "btn sm", type: "button",
+      onclick: openWalletSection("swap") }, "Resume saved swaps") : null,
+  ].filter(Boolean);
+  return actions.length ? el("div", { class: "row-actions activity-resume",
+    "aria-label": "Continue wallet operations" }, ...actions) : null;
+}
+
 function activityTab() {
   const pick = chainPick(), all = activity(), list = all.filter(KEEP[pick]);
   const { proposals, receipts } = zcashHistoryLimits(pick);
@@ -1574,10 +1588,7 @@ function activityTab() {
       list.length ? loading ? stateSkeleton("activity", "Loading activity…") : historyNote(proposals) : null,
       list.length || proposals ? historyNote(receipts) : null,
       list.length ? datedActivityRows(list, pick) : activityEmpty(pick, all.length > 0, () => loading)),
-    el("div", { class: "row-actions activity-resume", "aria-label": "Continue wallet operations" },
-      el("button", { class: "btn sm", type: "button", onclick: openWalletSection("approvals") }, "Continue payment approvals"),
-      plainAdded() ? el("button", { class: "btn sm", type: "button", onclick: openSolana }, "View public Solana sends") : null,
-      isMainnet() && !globalThis.zigsPrivateSession ? el("button", { class: "btn sm", type: "button", onclick: openWalletSection("swap") }, "Resume saved swaps") : null),
+    activityResume(all.length > 0),
     list.some((row) => row.r) ? el("p", { class: "activity-date-note small muted" },
       "Dates for received Zcash are estimated from block heights.") : null,
     receivedNote(list),
