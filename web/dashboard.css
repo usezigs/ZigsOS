@@ -460,7 +460,7 @@
     grid-template-columns:minmax(0,1fr) auto;
     gap:10px;
   }
-  #panel-overview .asset-rows .asset-row .asset-title strong,
+  #panel-overview .asset-rows .asset-row .asset-title h3,
   #panel-overview .asset-rows .asset-row .balance-privacy-trigger { white-space:nowrap; }
   .main:has(.overview-page .overview-portfolio) .app-foot { position:static; margin-block:8px; }
 }
