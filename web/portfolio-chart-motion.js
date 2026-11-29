@@ -5,11 +5,11 @@ import { createInterfaceMotionScope } from "./interface-motion.js";
 /** @typedef {typeof import('./portfolio-chart-dom.js').portfolioChartDom} DomFactory */
 /** @typedef {import('./portfolio-geometry.js').Geometry} Geometry */
 
-// A brief sheen on a duplicate stroke. The recorded history is visible beneath it.
-const ARRIVAL_FRAMES = {
-  clipPath: ["inset(-8px 100% -8px -8px)", "inset(-8px -8px -8px -8px)"],
-  opacity: [.35, 0],
-};
+// The first line is uncovered once from left to right. Its path is complete from the first frame;
+// only a clip moves, so no intermediate value is drawn.
+const DRAW_FRAMES = { clipPath: ["inset(-8px 100% -8px -8px)", "inset(-8px -8px -8px -8px)"] };
+const END_FRAMES = { opacity: [0, 0, 1], offset: [0, .85, 1] };
+const DRAW_TIMING = { duration: .52, ease: [.4, 0, .2, 1] };
 
 function animateArrival(node, frames, { duration, ease }) {
   return node.animate(frames, {
@@ -25,7 +25,8 @@ function canShowArrival(root, plot, win) {
     && bounds.right > 0 && bounds.top < win.innerHeight && bounds.left < win.innerWidth;
 }
 
-/** Exact chart presentation; RAF batches pointer input, never financial geometry. */
+/** Exact chart presentation; RAF batches pointer input, never financial geometry. The first line
+ * of a chart is uncovered once from left to right; inspection ends that at once. */
 export class PortfolioChartMotion {
   /** @param {ReturnType<DomFactory>} dom @param {(x:number)=>void} pointer */
   constructor(dom, pointer) {
@@ -68,23 +69,25 @@ export class PortfolioChartMotion {
   }
   playArrival() {
     this.arrivalFrame = 0; this.arrivalSeen = true;
-    const { root, plot, arrival } = this.dom;
+    const { root, plot, line, area, dots, end } = this.dom;
     const win = root.ownerDocument.defaultView;
-    if (this.destroyed || !win?.matchMedia || !arrival.animate
+    if (this.destroyed || !win?.matchMedia || !line.animate
       || !canShowArrival(root, plot, win)) return;
     const scope = createInterfaceMotionScope(root);
     this.arrivalScope = scope;
-    arrival.setAttribute("d", this.target.line);
-    const effect = scope.play(animateArrival, arrival, ARRIVAL_FRAMES, "content");
-    if (!effect) { this.settleArrival(); return; }
+    const play = (node, frames) => scope.play(animateArrival, node, frames, "content", DRAW_TIMING);
+    const effects = [line, area, dots].map((node) => play(node, DRAW_FRAMES));
+    if (!effects[0]) { this.settleArrival(); return; }
+    effects.push(play(end, END_FRAMES));
+    root.dataset.drawing = "true";
     const settle = () => {
       if (this.arrivalScope !== scope) return;
-      scope.cancel(effect);
+      effects.forEach((effect) => scope.cancel(effect));
       this.settleArrival();
     };
     scope.on(root, "focusin", settle);
     scope.on(win, "scroll", settle, { passive: true, capture: true });
-    void effect.finished.then(settle, settle);
+    void effects[0].finished.then(settle, settle);
   }
   settleArrival() {
     this.arrivalSeen = true;
@@ -92,7 +95,7 @@ export class PortfolioChartMotion {
     const scope = this.arrivalScope;
     this.arrivalScope = null;
     scope?.destroy();
-    this.dom.arrival.removeAttribute("d");
+    if (scope) this.dom.root.dataset.drawing = "false";
   }
   paintGeometry() {
     if (this.destroyed) return;
