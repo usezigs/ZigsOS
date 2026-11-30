@@ -1321,7 +1321,6 @@ function introStep() {
         confirmingSkip ? null : el("div", { class: "setup-protection-intro" },
           passkeyIllustration(protectionPending ? "pending" : passkeyProtected() ? "verified" : "unprotected")),
         protection),
-    preparing && !confirmingSkip ? setupNetworkNotice() : null,
     confirmingSkip ? null : setupSheetSlot(
       el("details", {
         class: "setup-protection-details",
@@ -1350,15 +1349,6 @@ function syncSetupSheet(details) {
 function setupSheetSlot(details) {
   details.addEventListener("toggle", () => syncSetupSheet(details));
   return el("div", { class: "setup-sheet-slot" }, details);
-}
-function setupNetworkNotice() {
-  const disclosure = !ui.siteWalletOrigin && ui.net === "mainnet" ? privateDisclosure() : null;
-  const lines = ui.siteWalletOrigin
-    ? ["This website account uses public Solana. Its balance and transfers are visible onchain."]
-    : disclosure?.length ? disclosure : [];
-  return el("div", { class: lines.length ? "callout warn small setup-network-notice" : "small muted setup-network-notice" },
-    el("p", {}, el("strong", {}, "Networks: "), reviewNetworks()),
-    ...lines.map((line) => el("p", {}, line)));
 }
 function setupPreparation(draft) {
   const nameLocked = individualPlanNameLocked();

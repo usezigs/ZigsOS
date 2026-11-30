@@ -40,7 +40,7 @@ import { RECOVERY_FILE_TIMING } from "./app-recovery-files.js";
 import { icon, sculptedIcon } from "./app-icons.js";
 import { mainnetLocalDevicesChoice } from "./app-local-devices.js";
 import { mainnetLocalDevicesAllowed } from "./local-devices.js";
-import { walletMark, walletReveal } from "./app-wallet-art.js";
+import { walletMark, walletReveal, walletRevealPending } from "./app-wallet-art.js";
 import { milestoneMark } from "./approval-visualization.js";
 import { onboardingCue } from "./onboarding-visuals.js";
 
@@ -210,6 +210,33 @@ function walletDiagram(kind, extra = {}) {
 }
 
 
+// Document-local presentation memory: show backup options before the wallet creation animation.
+const revealAfterBackup = new Set();
+
+function backupReadyForReveal(f) {
+  const local = f.backups.filter((b) => b.local);
+  const saved = !local.length || local.every((b) => b.zecSaved && (!b.solRequired || b.solSaved));
+  return saved || revealAfterBackup.has(state.gid);
+}
+
+function continueAfterReveal(f) {
+  if (!f.protocolReady) return;
+  if (mainnetSetup()) {
+    guideAct(() => { completeGuided(state.gid); openGroup(null); })();
+    return;
+  }
+  guideAct(finishSetupPresentation)();
+}
+
+function proceedToRevealOrFinish(f) {
+  if (walletRevealPending(state.g) && !revealAfterBackup.has(state.gid)) {
+    revealAfterBackup.add(state.gid);
+    render();
+    return;
+  }
+  continueAfterReveal(f);
+}
+
 /** One presentation shell from joining through local backup checks. No readiness value here
  * is an input to the ceremony or any payment authorization. */
 export function guidedSetupView(notices = []) {
@@ -230,10 +257,11 @@ export function guidedSetupView(notices = []) {
   // an outstanding local safety comparison or a blocked setup state.
   const observing = f.review === null && !noSlot && !f.blocked;
   const ready = observing && f.complete && !localCheckNeeded;
-  const motionValue = observing ? ready ? "on" : "off" : "unknown";
-  const reveal = ready ? walletReveal(state.g, () => {
-    focusAfter("setup-completion-title", true); render();
-  }, setupCompletionGlow()) : null;
+  const revealReady = ready && backupReadyForReveal(f);
+  const motionValue = observing ? revealReady ? "on" : "off" : "unknown";
+  const revealLabel = mainnetSetup() ? "Finish setup" : "Open wallet";
+  const reveal = revealReady ? walletReveal(state.g, () => continueAfterReveal(f),
+    setupCompletionGlow(), revealLabel) : null;
   const exit = () => {
     try { pauseGuided(); } catch (e) { showBanner("bad", e.message); }
     openGroup(null); render();
@@ -598,7 +626,7 @@ function finishSetupPresentation(zcashOnly = false) {
 
 function overviewAfterSetup(f, receiving = false) {
   if (mainnetSetup()) return el("button", { class: "btn primary", type: "button", disabled: !f.protocolReady,
-    onclick: guideAct(() => { completeGuided(state.gid); openGroup(null); }) }, "Finish setup");
+    onclick: () => proceedToRevealOrFinish(f) }, "Finish setup");
 
   return el("button", { class: receiving ? "btn" : "btn primary", type: "button", disabled: !f.protocolReady,
     onclick: guideAct(finishSetupPresentation) }, "Open Overview");
@@ -614,7 +642,7 @@ function completionActions(f, local) {
     el("button", { class: "btn primary lg", type: "button", "data-key": "completion-save",
       "data-primary-action": "", onclick: () => openBackup(next.seat) }, "Save recovery file"),
     el("button", { class: "btn ghost", type: "button", "data-key": "completion-later",
-      disabled: !f.protocolReady, onclick: open }, "Do this later"));
+      disabled: !f.protocolReady, onclick: () => proceedToRevealOrFinish(f) }, "Do this later"));
   return el("div", { class: "setup-completion-primary" },
     el("button", { class: "btn primary lg", type: "button", "data-key": "completion-open",
       "data-primary-action": "", disabled: !f.protocolReady, onclick: open }, "Open wallet"),

@@ -119,7 +119,13 @@ const artworkScript = [
 // Document-local presentation memory only: no wallet fields or persisted flag.
 const reveals = new Map();
 
-export function walletReveal(g, onContinue, completionMark = null) {
+export function walletRevealPending(g) {
+  const facts = walletArtFacts(g);
+  if (!facts) return false;
+  return !reveals.get(JSON.stringify([facts.network, facts.address]))?.dismissed;
+}
+
+export function walletReveal(g, onContinue, completionMark = null, actionLabel = "Open wallet") {
   const facts = walletArtFacts(g);
   if (!facts) return null;
   const key = JSON.stringify([facts.network, facts.address]);
@@ -145,7 +151,7 @@ export function walletReveal(g, onContinue, completionMark = null) {
       el("p", { class: "wallet-reveal-name" }, g.name), rarity),
     el("div", { class: "wallet-reveal-actions" },
       el("button", { class: "btn primary", type: "button", "data-key": "wallet-reveal-continue", onclick: dismiss },
-        "Continue to backup options")),
+        actionLabel)),
     el("details", { class: "wallet-art-explanation" }, el("summary", {}, "How your wallet art is made"),
       el("p", { class: "small muted" }, "Your verified public Zcash address and network set the stripe pattern and artwork tier. Both stay the same across devices and renames."),
       el("p", { class: "small muted" }, "Use the full safety number or address when verifying your wallet.")));
