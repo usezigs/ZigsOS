@@ -57,7 +57,7 @@ import { walletMark, walletTileArt } from "./app-wallet-art.js";
 import { requestWalletOpening } from "./app-wallet-opening.js";
 import { sidebarIcon } from "./sidebar-icons.js";
 import { themeToggleButton } from "./app-theme.js";
-import { mountLogoMotion, pulseLogo, syncLogoState } from "./app-logo-motion.js";
+import { mountHeroParallax, mountLogoMotion, pulseLogo, syncApprovalFavicon, syncLogoState } from "./app-logo-motion.js";
 import { labsSettings, networkPrivacyRows } from "./app-network-privacy.js";
 import { openHowZigsWorks } from "./app-how-zigs-works.js";
 import { FREE_INDIVIDUAL_LIMIT, PLAN_REVISION, promotionStatus } from "./wallet-plan-model.js";
@@ -138,7 +138,9 @@ export function renderSide() {
   document.getElementById("wallet-menu").setAttribute("aria-expanded", ui.menu ? "true" : "false");
   lockPage(!!ui.menu && phone());
   const logo = document.querySelector(".side .logo");
+  mountHeroParallax();
   syncLogoState(logo, { loading: !Z && !engineSettled, signing: !!ui.sendingSol || !!ui.signing });
+  syncApprovalFavicon(pending);
   renderTabBar(pending, selected, !privateSession && !setupOnly);
   applyNavIconStates(nav, pending);
   return () => {
@@ -296,12 +298,21 @@ const SECTION_ICONS = {
   settings: "settings", solana: "sol", recipients: "addressBook", swap: "swap", chats: "chat",
 };
 
+function withViewTransition(fn) {
+  if (typeof document !== "undefined" && typeof document.startViewTransition === "function"
+    && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    try { document.startViewTransition(() => { fn(); }); return; } catch { /* fallback */ }
+  }
+  fn();
+}
+
 function openTab(id, selected) {
   const checkingProposal = ui.sendReview?.outcomeUncertain && (id === "approvals" || id === "activity");
   if (ui.sendPage && id !== "send" && !checkingProposal) endSend();
   if (selected !== undefined && (state.cid || state.contact != null)) openGroup(null);
   ui.menu = false;
-  ui.tab = id; focusAfter("panel-" + (id === "chats" ? "messages" : id), true); render();
+  ui.tab = id; focusAfter("panel-" + (id === "chats" ? "messages" : id), true);
+  withViewTransition(render);
 }
 /** The side list of the wallet sections ([id, label, count] each); a pick focuses the section. */
 const NAV_HINT = /Mac|iPhone|iPad|iPod/i.test(globalThis.navigator?.platform || "")
@@ -878,9 +889,14 @@ function walletRow(g, tab = "overview") {
   const details = el("span", { class: "ri-end" }, status,
     tab === "overview" && g.id === state.gid ? el("span", { class: "badge plain" }, "Selected") : null,
     n ? el("span", { class: "badge warn" }, n + " to approve") : null, unread);
+  const idHash = [...String(g.id || "z")].reduce((h, c) => (h * 31 + c.charCodeAt(0)) & 0xffff, 7);
+  const ridgeStyle = tab === "overview"
+    ? `--ridge-angle:${108 + (idHash % 44)}deg;--ridge-gap:${9 + (idHash % 6)}px` : null;
   return el("button", {
     class: "row-item" + (tab === "overview" ? " wallet-vault-card" : ""),
     type: "button", "data-key": "wallet-row-" + g.id,
+    "data-wallet-ridges": tab === "overview" ? "1" : null,
+    style: ridgeStyle,
     "aria-current": g.id === state.gid ? "true" : null,
     onclick: (event) => {
       if (guidedEnabled(g.id)) {

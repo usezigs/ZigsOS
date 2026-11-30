@@ -59,6 +59,41 @@ const RIDGES = [
 
 let pulseTimer = 0;
 let introPlayed = false;
+let baseFaviconHref = null;
+let heroParallaxMounted = false;
+
+const APPROVAL_FAVICON = "data:image/svg+xml," + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+  + '<rect width="32" height="32" rx="8" fill="#141416"/>'
+  + '<path d="M8 10h16M8 16h12M8 22h16" stroke="#f4f3f0" stroke-width="2.4" stroke-linecap="round"/>'
+  + '<circle cx="24" cy="22" r="4.5" fill="#f59e0b"/>'
+  + "</svg>",
+);
+
+/** Updates the browser tab favicon when approvals are waiting (item 121). */
+export function syncApprovalFavicon(pending) {
+  const link = typeof document !== "undefined" ? document.querySelector('link[rel~="icon"]') : null;
+  if (!link) return;
+  if (baseFaviconHref === null) baseFaviconHref = link.getAttribute("href") || "/favicon.ico";
+  const next = pending > 0 ? APPROVAL_FAVICON : baseFaviconHref;
+  if (link.getAttribute("href") !== next) link.setAttribute("href", next);
+}
+
+/** Subtle 4px pointer parallax and tab-visibility pause for hero zebra art (items 123–124). */
+export function mountHeroParallax() {
+  if (heroParallaxMounted || typeof window === "undefined") return;
+  heroParallaxMounted = true;
+  document.addEventListener("visibilitychange", () => {
+    document.documentElement.toggleAttribute("data-tab-hidden", document.hidden);
+  });
+  window.addEventListener("pointermove", (ev) => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const x = ((ev.clientX / (window.innerWidth || 1)) - 0.5) * 8;
+    const y = ((ev.clientY / (window.innerHeight || 1)) - 0.5) * 8;
+    document.documentElement.style.setProperty("--hero-px", x.toFixed(1) + "px");
+    document.documentElement.style.setProperty("--hero-py", y.toFixed(1) + "px");
+  }, { passive: true });
+}
 
 function buildRidgeSvg() {
   const svg = document.createElementNS(SVG_NS, "svg");
