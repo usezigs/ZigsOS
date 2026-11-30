@@ -1,7 +1,7 @@
 import { validShape } from "./signed.js";
 // Presentational grammar only. No subscriptions, persistence or protocol state.
 import { el } from "./app-dom.js";
-import { icon, sculptedIcon } from "./app-icons.js";
+import { icon } from "./app-icons.js";
 
 // SEMANTICS MAP
 // Neutral, separated nodes: supplied device labels, never online/verified/approved status.
@@ -29,8 +29,14 @@ export function distributedSecurity({ n, t, devices = [], walletName = "This wal
         el("li", { class: "security-node" + (examples && i < t ? " example-selected" : ""),
           "data-education-mark": examples ? String(i) : null },
           el("span", { class: "security-node-mark", "aria-hidden": "true" },
-            examples ? sculptedIcon(i % 2 === 0 ? "phone" : "laptop")
-              : icon(preview && i % 2 === 0 ? "phone" : "devices")),
+            examples ? el("img", {
+              class: "device-3d-art",
+              src: `/assets/device-3d-${i % 2 === 0 ? "phone" : "laptop"}.png`,
+              alt: "",
+              width: "56",
+              height: "56",
+              decoding: "async",
+            }) : icon(preview && i % 2 === 0 ? "phone" : "devices")),
           el("div", { class: "security-node-copy" },
             el("strong", { "data-preview-device": preview && i === 0 ? "" : null }, label),
             detail ? el("span", { class: "small muted" }, detail) : null))))

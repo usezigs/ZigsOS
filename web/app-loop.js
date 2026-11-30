@@ -918,7 +918,7 @@ document.addEventListener("focusout", endCompose);
 const STOPS = FOCUSABLE + ", [tabindex]";
 // A control in a closed <details> has client rects in Chrome, so checkVisibility decides.
 const shown = (n) => n.getClientRects().length > 0 && (n.checkVisibility?.() ?? true);
-const isStop = (n) => !n.disabled && n.tabIndex >= 0 && shown(n);
+const isStop = (n) => !n.disabled && !n.closest?.("[inert]") && n.tabIndex >= 0 && shown(n);
 function tabStops(root) {
   const stops = [...root.querySelectorAll(STOPS)].filter(isStop);
   // Native Tab visits one radio per named form group; arrows keep their native behavior.

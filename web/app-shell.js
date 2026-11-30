@@ -503,7 +503,7 @@ function skipProtectionConfirmation(context, onReady, allowed) {
       acknowledgeUnprotectedSetup();
       skipProtectionAsk = null;
       clearBadBanner(protectionError); protectionError = "";
-      if (context === "create-first" && ui.create && ui.createStep === 0) nextStep(ev);
+      if (context === "create-first" && ui.create && ui.createStep === 0 && !outcomeFirst()) nextStep(ev);
       else { onReady?.(); render(); }
     } catch (e) { protectionError = e.message; render(); }
   };
@@ -1110,8 +1110,7 @@ function marginAck(hidden, update) {
     el("label", { class: "ack" },
       el("input", { type: "checkbox", id: "g-margin-ack", checked: ui.marginAck === true,
         onchange: (ev) => { ui.marginAck = ev.target.checked; } }),
-      el("span", { class: "small" }, "I understand that one lost device stops all payments "
-        + "until I restore its backup file.")),
+      el("span", { class: "small" }, "One lost device pauses payments until restored from backup.")),
     globalThis.zigsFileSetup || ui.createDraft?.ownership && !ui.createDraft.custom ? null : el("button", { class: "btn sm", type: "button", onclick: reset }, "Use recommended 2 of 3"));
 }
 
@@ -1219,7 +1218,8 @@ function nextStep(ev) {
     if (ui.createError && ui.createDraft?.ownership) focusAfter("create-error", true, { revealField: true });
     render(); return;
   }
-  goStep(ruleFirst && s < 2 ? (s === 1 ? 0 : 3) : s + 1);
+  if (ruleFirst && s === 0) { act(createFromDraft)(ev); return; }
+  goStep(ruleFirst && s === 1 ? 0 : s + 1);
 }
 // The seat takes its label from what this browser keeps: the label that the review showed, also
 // when another tab typed another one since.
@@ -1256,7 +1256,7 @@ async function createFromDraft() {
       if (ui.walletPlanKind === "business") await requestBusinessCheckout();
       else await preparePlanCreation(planSetupInput(setup));
       if (planCheckoutInvoice()) showPlanCheckout();
-      else focusAfter("create-step-3", true);
+      else focusAfter(outcomeFirst() ? "create-step-0" : "create-step-3", true);
       return;
     }
     await submitWallet(setup, null);
@@ -1270,7 +1270,8 @@ async function createFromDraft() {
     } else throw error;
   } finally { creationPending = null; render(); }
 }
-const stepSubmit = (ev) => (ui.createStep < STEPS.length - 1 ? nextStep(ev)
+const stepSubmit = (ev) => (ui.createStep < STEPS.length - 1
+  && !(outcomeFirst() && ui.createStep === 0) ? nextStep(ev)
   : act(createFromDraft)(ev));
 // The second click of a double click lands on the button of the next step, which can be Create
 // wallet. A phone sends a double tap as two clicks of detail 1, so a click soon after a step
@@ -1320,20 +1321,58 @@ function introStep() {
         confirmingSkip ? null : el("div", { class: "setup-protection-intro" },
           passkeyIllustration(protectionPending ? "pending" : passkeyProtected() ? "verified" : "unprotected")),
         protection),
-    confirmingSkip ? null : el("details", { class: "setup-protection-details" },
+    preparing && !confirmingSkip ? setupNetworkNotice() : null,
+    confirmingSkip ? null : setupSheetSlot(
+      el("details", {
+        class: "setup-protection-details",
+        onkeydown: (ev) => {
+          if (ev.key !== "Escape" || !ev.currentTarget.open) return;
+          ev.preventDefault(); ev.stopPropagation();
+          ev.currentTarget.open = false;
+          ev.currentTarget.querySelector("summary")?.focus({ preventScroll: true });
+        },
+      },
       el("summary", {}, preparing ? "How passkey protection works" : "How browser protection works"),
-      browserProtectionExplanation()));
+      browserProtectionExplanation())));
+}
+function syncSetupSheet(details) {
+  const stepCard = details.closest(".guide-step");
+  if (!stepCard) return;
+  for (let node = details; node && node !== stepCard; node = node.parentElement) {
+    for (const sibling of node.parentElement.children) {
+      if (sibling !== node) sibling.inert = details.open;
+    }
+  }
+  if (details.open) {
+    stepCard.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+  }
+}
+function setupSheetSlot(details) {
+  details.addEventListener("toggle", () => syncSetupSheet(details));
+  return el("div", { class: "setup-sheet-slot" }, details);
+}
+function setupNetworkNotice() {
+  const disclosure = !ui.siteWalletOrigin && ui.net === "mainnet" ? privateDisclosure() : null;
+  const lines = ui.siteWalletOrigin
+    ? ["This website account uses public Solana. Its balance and transfers are visible onchain."]
+    : disclosure?.length ? disclosure : [];
+  return el("div", { class: lines.length ? "callout warn small setup-network-notice" : "small muted setup-network-notice" },
+    el("p", {}, el("strong", {}, "Networks: "), reviewNetworks()),
+    ...lines.map((line) => el("p", {}, line)));
 }
 function setupPreparation(draft) {
+  const nameLocked = individualPlanNameLocked();
   return el("div", { class: "intent-preparation" }, icon("devices"),
     el("div", {}, el("h4", {}, draft.n === 1 ? "Have your device ready" : "Have " + draft.n + " separate devices ready"),
       el("p", { class: "small muted" }, draft.n === 1
         ? "You’re setting up the device that can approve your payments."
         : "Set up this device first, then connect the others and verify the wallet together."),
+      el("label", { class: "field intent-device-label" }, "Wallet name",
+        el("input", { class: "input", id: "g-name", maxlength: "40", autocomplete: "off",
+          readonly: nameLocked, value: draft.name ?? "", placeholder: draftName({ ...draft, name: "" }) })),
       el("label", { class: "field intent-device-label" }, "Name this device",
         el("input", { class: "input", id: "my-name", maxlength: "40", autocomplete: "off",
-          value: draft.label ?? "", placeholder: "Everyday device" }),
-        el("span", { class: "hint" }, "You’ll see this label when a payment needs approval."))));
+          value: draft.label ?? "", placeholder: "Everyday device" }))));
 }
 const advancedRule = (lines) => el("div", {},
   el("div", { class: "threshold-layout" },
@@ -1511,7 +1550,7 @@ function ruleStep(lines) {
     el("button", { class: "btn ghost intent-policy-alternate", type: "button",
       onclick: choose(d.n === 2 ? 2 : 3, 2, false) }, "Return to preset rules")));
   return step(1, ruleHelp(d), el("div", { class: "intent-policy" + (personal ? " intent-policy-unified" : "") },
-    ui.createStep === 1 && outcomeFirst() ? setupRuleLesson(d) : null,
+    ui.createStep === 1 && outcomeFirst() ? setupSheetSlot(setupRuleLesson(d)) : null,
     el("fieldset", { class: "intent-rules" },
       el("legend", { class: "sr-only" }, stepTitle(1)),
       options.map(({ n, t, title, detail }) => approvalChoice("rule-" + n + "-" + t, title,
@@ -1623,8 +1662,9 @@ const protectionLabel = () => passkeyProtected() ? "Passkey protected"
 const stepError = () => (ui.createError ? el("p", { class: "callout bad", role: "alert",
   id: "create-error", tabindex: "-1", "data-key": "create-error" }, ui.createError) : null);
 function stepActions() {
-  const s = ui.createStep, last = s === STEPS.length - 1;
-  const ruleFirst = outcomeFirst(), choosingRule = ruleFirst && s === 1;
+  const s = ui.createStep, ruleFirst = outcomeFirst();
+  const last = s === STEPS.length - 1 || (ruleFirst && s === 0);
+  const choosingRule = ruleFirst && s === 1;
   const entryReady = setupProtectionReady();
   const review = last && plansFeatureEnabled() ? planReviewState() : null;
   const back = s > 0 || ruleFirst || plansFeatureEnabled() || ui.createDraft?.ownership
@@ -1643,7 +1683,7 @@ function stepActions() {
         onclick: () => {
           ui.walletPlanKind = "individual";
           planState.invoice = null;
-          goStep(3);
+          goStep(ruleFirst ? 0 : 3);
         } }, "Switch to Individual"));
   }
   const off = offOf({ db: !!db, newSigner: true }, "why-create-submit");
@@ -1658,7 +1698,7 @@ function stepActions() {
       ...(last ? off.attrs : {}),
       "aria-describedby": review?.blocker ? "why-plan-submit" : !canContinue || last ? off.attrs["aria-describedby"] : null,
       disabled: protectionPending || !canContinue || last && (!!off.attrs.disabled || !!review?.blocker) },
-    ruleFirst && s === 0 ? "Continue to review" : review?.action === "checkout" ? "Continue to payment" : NEXT[s]),
+    review?.action === "checkout" ? "Continue to payment" : last ? NEXT[STEPS.length - 1] : NEXT[s]),
     planBlocker || (last || !canContinue ? off.note : null));
 }
 
@@ -1688,7 +1728,7 @@ function setupPlanScreen() {
 }
 
 function setupPlanCheckout(invoice) {
-  const back = () => goStep(3);
+  const back = () => goStep(outcomeFirst() ? 0 : 3);
   return dialogForm({ class: "dialog plan-window setup-plan-window plan-checkout-window", role: "dialog",
     "aria-modal": "true", "aria-labelledby": "plan-checkout-heading", onsubmit: event => event.preventDefault() },
     el("div", { class: "card-head" }, el("div", { class: "plan-window-title" }, icon("key"),
@@ -1748,7 +1788,7 @@ function newDialog() {
           }
         }
         if (d.custom && ruleOk(n, t)) { d.n = n; d.t = t; }
-      } else if (id === "g-name" && (at === 2 || at === 3)) {
+      } else if (id === "g-name" && (at === 0 || at === 2 || at === 3)) {
         d.name = ev.target.value;
       } else if (id === "my-name" && (at === 0 || at === 2)) {
         d.label = ev.target.value;

@@ -309,11 +309,6 @@
 
 @media(min-width:761px) and (prefers-reduced-transparency:no-preference) {
   .zigs-openglass .guided-setup .guided-progress > ol { gap:0; }
-  .zigs-openglass .guided-setup .guided-progress > .setup-progress-active {
-    display:block; top:0; bottom:auto; inset-inline-start:0; height:48px;
-    width:calc(100% / var(--setup-step-count)); background:var(--glass);
-    border:1px solid var(--glass-panel-edge,var(--line-2)); box-shadow:var(--glass-panel-shadow);
-  }
 }
 @media(max-width:359px) {
   .guided-setup .setup-handoff-method { grid-template-columns:28px minmax(0,1fr) minmax(64px,auto); gap:8px; }

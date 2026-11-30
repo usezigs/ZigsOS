@@ -109,7 +109,7 @@
   padding:5px 3px; text-align:center;
   color:var(--muted); font-size:.8125rem; line-height:1.4; overflow-wrap:anywhere;
 }
-.intent-progress li[aria-current=step] { color:var(--text); font-weight:650; text-decoration:underline; text-underline-offset:5px; }
+.intent-progress li[aria-current=step] { color:var(--text); font-weight:600; text-decoration:none; }
 
 @media (min-width: 761px) and (max-height: 780px) {
   .zigs-openglass .guided-plan .guide-step:has(> .intent-policy-custom) {
@@ -162,33 +162,60 @@
   padding-inline:max(16px, calc((100% - 38rem) / 2));
 }
 .zigs-openglass .guided-plan .guide-step:has(.intent-policy-unified):not([hidden]) {
-  padding:clamp(18px,4vw,28px); gap:20px;
+  padding:clamp(18px,3.2vw,26px); gap:16px;
 }
-.intent-policy-unified { display:grid; gap:18px; min-width:0; }
+.zigs-openglass .guided-plan .guide-step:has(.intent-policy-unified) > h3,
+.zigs-openglass .guided-plan .guide-step:has(.intent-policy-unified) > .guide-step-head h3 {
+  font-size:22px; line-height:1.22; font-weight:600; letter-spacing:-.025em;
+}
+.zigs-openglass .guided-plan .guide-step:has(.intent-policy-unified) .rule-help-text {
+  font-size:13px; line-height:1.45;
+}
+.intent-policy-unified { display:grid; gap:16px; min-width:0; }
 .intent-policy-unified .intent-rules { gap:6px; }
-.intent-policy-unified .intent-rule { min-height:48px; gap:12px; padding:10px 14px; }
+.intent-policy-unified .intent-rule { min-height:44px; gap:10px; padding:10px 14px; }
+.intent-policy-unified .intent-rule strong { font-size:14px; line-height:1.35; font-weight:500; }
+.intent-policy-unified .intent-rule .intent-rule-threshold { font-size:12px; }
 .intent-policy-unified .intent-rule:focus-within,
 .intent-policy-unified .intent-rule > input:focus-visible { outline:none; }
 .intent-policy-unified .intent-rule:has(input:focus-visible) {
   outline:2px solid var(--focus); outline-offset:-2px;
 }
 .intent-rule-preview {
-  display:grid; justify-items:center; gap:10px; min-width:0;
-  padding:16px 0 0; border-top:1px solid var(--line); text-align:center;
+  display:grid; justify-items:center; gap:8px; min-width:0;
+  padding:14px 0 0; border-top:1px solid var(--line); text-align:center;
 }
-.intent-rule-preview > strong { font-size:15px; font-weight:650; }
-.intent-rule-preview > p, .intent-rule-notice > p { margin:0; line-height:1.5; }
+.intent-rule-preview > strong { font-size:14px; font-weight:600; }
+.intent-rule-preview > p, .intent-rule-notice > p { margin:0; font-size:13px; line-height:1.45; }
 .intent-rule-preview .setup-arrangement { width:100%; }
 .intent-rule-preview .security-nodes {
-  width:min(100%, calc(var(--setup-device-count) * 6rem)); margin-inline:auto;
+  width:min(100%, calc(var(--setup-device-count) * 6.5rem)); margin-inline:auto; gap:8px;
 }
 .zigs-openglass .guided-plan .intent-rule-preview .security-node {
-  gap:4px; padding:6px 2px; border-radius:var(--r-control);
+  gap:6px; padding:8px 3px 6px; border-radius:var(--r-md);
+  border:1px solid transparent; transition:border-color 160ms ease, background-color 160ms ease;
 }
 .zigs-openglass .guided-plan .intent-rule-preview .security-node.example-selected {
-  box-shadow:inset 0 0 0 2px var(--accent-text);
+  background:color-mix(in srgb, var(--raised) 82%, transparent);
+  border-color:var(--control-line);
+  box-shadow:inset 0 1px 0 var(--edge-top, transparent);
+}
+.zigs-openglass .guided-plan .intent-rule-preview .security-node-mark {
+  width:min(100%, 56px); height:auto; aspect-ratio:1; background:transparent; border:0;
+}
+.device-3d-art {
+  width:100%; height:100%; object-fit:contain; display:block;
+  filter:drop-shadow(0 6px 10px rgba(0, 0, 0, 0.42));
+  transition:transform 220ms cubic-bezier(0.16, 1, 0.3, 1), opacity 220ms ease, filter 220ms ease;
+}
+.security-node:not(.example-selected) .device-3d-art {
+  opacity:.42; filter:saturate(0.2) drop-shadow(0 4px 8px rgba(0, 0, 0, 0.25));
 }
 .intent-rule-preview .security-node-copy { overflow-wrap:anywhere; }
+.intent-rule-preview .security-node-copy strong { font-size:12px; font-weight:500; line-height:1.3; }
+@media (prefers-reduced-motion: reduce), (update: slow) {
+  .device-3d-art { transition:none; }
+}
 .intent-rule-notice:has(> :not([hidden])) { display:grid; gap:8px; }
 .intent-rule-notice:not(:has(> :not([hidden]))), .intent-rule-notice > [hidden] { display:none; }
 @media(min-width:800px) {
@@ -196,31 +223,195 @@
     padding-inline:max(24px, calc((100% - 56rem) / 2));
   }
   .intent-policy-unified {
-    grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start;
-    grid-template-areas:"choices configuration" "notice notice"; gap:16px 24px;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    grid-template-rows:auto 1fr auto;
+    align-items:start;
+    grid-template-areas:
+      "choices configuration"
+      "notice configuration"
+      "lesson lesson";
+    gap:12px 24px;
   }
+  .intent-policy-unified > .setup-sheet-slot { grid-area:lesson; }
   .intent-policy-unified .intent-rules { grid-area:choices; }
   .intent-policy-unified .intent-rule-configuration {
     grid-area:configuration; padding:4px 0 0 20px; border-block-start:0; border-inline-start:1px solid var(--line);
   }
   .intent-rule-notice { grid-area:notice; }
+  .intent-rule-notice .margin-ack { display:grid; gap:8px; justify-items:start; }
+  .intent-rule-notice .ack { align-items:start; gap:8px; line-height:1.4; }
+}
+/* In-place upward explainer sheets: replace the step card without changing its dimensions. */
+.setup-sheet-slot {
+  position:static;
+  height:48px;
+  display:flex;
+  align-items:center;
+}
+.setup-sheet-slot > details { width:100%; padding-top:0; }
+.zigs-openglass .guided-plan .guide-step:has(.setup-sheet-slot) {
+  position:relative;
+  overflow:hidden;
+}
+@keyframes setup-sheet-up {
+  from { opacity:0; transform:translateY(24px); }
+  to { opacity:1; transform:translateY(0); }
+}
+.zigs-openglass .guided-plan .guide-step
+  .setup-sheet-slot > details[open] {
+  position:absolute;
+  inset:0;
+  z-index:20;
+  width:auto;
+  height:auto;
+  margin:0;
+  padding:10px 18px;
+  border:0;
+  border-radius:inherit;
+  background:var(--panel);
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  overflow-y:auto;
+  animation:setup-sheet-up 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.zigs-openglass .guided-plan .guide-step
+  .setup-sheet-slot > details[open] > summary {
+  position:sticky;
+  top:0;
+  z-index:2;
+  padding:0 0 8px;
+  margin:0;
+  min-height:30px;
+  border-bottom:1px solid var(--line);
+  background:var(--panel);
+  font-size:14px;
+  font-weight:600;
+  color:var(--text);
+}
+/* Compact tutorials inside in-place setup sheets so they fit without vertical scroll. */
+.setup-sheet-slot > details[open] .context-lesson-body {
+  display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);
+  gap:10px; align-items:stretch;
+}
+.setup-sheet-slot > details[open] .context-lesson-body:not(:has(.intent-approval-example)) {
+  grid-template-columns:minmax(0,1fr);
+}
+.setup-sheet-slot > details[open] .hw-lesson {
+  padding:10px 12px; gap:6px; align-content:start;
+}
+.setup-sheet-slot > details[open] .hw-lesson-heading { gap:2px; }
+.setup-sheet-slot > details[open] .hw-lesson-heading h4 { font-size:13.5px; line-height:1.25; }
+.setup-sheet-slot > details[open] .hw-lesson-heading p { font-size:11.5px; line-height:1.3; margin:0; }
+.setup-sheet-slot > details[open] .hw-lesson-choices { gap:6px; }
+.setup-sheet-slot > details[open] .hw-lesson-choices button {
+  min-height:28px; padding:3px 8px; font-size:11.5px;
+}
+.setup-sheet-slot > details[open] .hw-lesson-visual { gap:6px 12px; align-items:center; }
+.setup-sheet-slot > details[open] .hw-lesson-visual .hw-lesson-art {
+  inline-size:min(100%, 11.5rem); max-block-size:84px; justify-self:end;
+}
+.setup-sheet-slot > details[open] .hw-lesson-result { font-size:13px; line-height:1.25; }
+.setup-sheet-slot > details[open] .hw-lesson-explanations { gap:2px; }
+.setup-sheet-slot > details[open] .hw-lesson-explanations p { font-size:11.5px; line-height:1.3; margin:0; }
+.setup-sheet-slot > details[open] .hw-lesson-play { min-height:28px; padding:3px 10px; font-size:11.5px; }
+.setup-sheet-slot > details[open] .hw-lesson-facts {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px;
+  padding-block-start:6px; margin:0;
+}
+.setup-sheet-slot > details[open] .hw-lesson-facts > div { gap:2px; }
+.setup-sheet-slot > details[open] .hw-lesson-facts dt { font-size:11.5px; line-height:1.2; }
+.setup-sheet-slot > details[open] .hw-lesson-facts dd { font-size:11px; line-height:1.3; margin:0; }
+.setup-sheet-slot > details[open] .intent-approval-example {
+  display:grid; align-content:start; gap:8px; padding:10px 12px;
+  border:1px solid var(--line); border-radius:var(--r-control); background:var(--sunk);
+}
+.setup-sheet-slot > details[open] .intent-approval-example h4 { font-size:13.5px; line-height:1.25; margin:0; }
+.setup-sheet-slot > details[open] .intent-approval-example > p { font-size:11.5px; line-height:1.3; margin:0; }
+.setup-sheet-slot > details[open] .intent-approval-example > ul {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:6px; margin:0; padding:0; list-style:none;
+}
+.setup-sheet-slot > details[open] .intent-example-device {
+  min-height:36px; padding:5px 10px; gap:8px; font-size:11.5px;
+}
+.setup-sheet-slot > details[open] .intent-approval-result { font-size:11.5px; line-height:1.35; margin:0; }
+.setup-sheet-slot > details[open] .setup-explainer { display:grid; gap:5px; }
+.setup-sheet-slot > details[open] .setup-explainer > p { font-size:10px; line-height:1.25; margin:0; }
+.setup-sheet-slot > details[open] .setup-technical-diagram {
+  padding:6px 9px; gap:5px; border-radius:var(--r-control);
+}
+.setup-sheet-slot > details[open] .setup-technical-diagram > figcaption {
+  display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:4px 12px;
+}
+.setup-sheet-slot > details[open] .setup-technical-diagram > figcaption .label {
+  font-size:10px; order:2;
+}
+.setup-sheet-slot > details[open] .setup-technical-diagram h4 {
+  font-size:12px; line-height:1.2; font-weight:600; order:1;
+}
+.setup-sheet-slot > details[open] .setup-technical-flow {
+  grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px;
+}
+.setup-sheet-slot > details[open] .setup-technical-diagram[data-explainer-flow="unlock"]
+  .setup-technical-flow {
+  grid-template-columns:repeat(4,minmax(0,1fr));
+}
+.setup-sheet-slot > details[open] .setup-explainer-flow li {
+  padding:5px 7px; gap:2px; grid-template-columns:18px minmax(0,1fr) 13px;
+  align-items:center; border-radius:var(--r-inset);
+}
+.setup-sheet-slot > details[open] .setup-explainer-flow li::after { display:none; }
+.setup-sheet-slot > details[open] .setup-flow-number {
+  width:17px; height:17px; font-size:9.5px;
+}
+.setup-sheet-slot > details[open] .setup-technical-flow li > .symbol {
+  width:12px; height:12px; grid-column:3; grid-row:1;
+}
+.setup-sheet-slot > details[open] .setup-technical-flow li > strong {
+  grid-column:2; grid-row:1; font-size:10.5px; line-height:1.18;
+}
+.setup-sheet-slot > details[open] .setup-technical-flow li > .small {
+  grid-column:1 / -1; font-size:9.5px; line-height:1.18; margin:0;
+}
+.setup-sheet-slot > details[open] .setup-boundary-note { font-size:10px; line-height:1.22; margin:0; }
+@media (max-width: 720px) {
+  .setup-sheet-slot > details[open] .context-lesson-body {
+    grid-template-columns:minmax(0,1fr);
+  }
+  .setup-sheet-slot > details[open] .setup-technical-flow,
+  .setup-sheet-slot > details[open] .setup-technical-diagram[data-explainer-flow="unlock"]
+    .setup-technical-flow {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+}
+@media (prefers-reduced-motion: reduce), (update: slow) {
+  .zigs-openglass .guided-plan .guide-step
+    .setup-sheet-slot > details[open] {
+    animation:none;
+  }
 }
 .intent-rule-configuration {
   display:grid; min-width:0; gap:12px; padding-block-start:12px; border-block-start:1px solid var(--line);
 }
 .intent-rule-configuration > .intent-rule-preview { border:0; padding:0; gap:6px; }
 .intent-rule-configuration > .intent-rule-preview > strong {
-  font:var(--font-section);
-  color:var(--text);
+  font-size:14px; line-height:1.35; font-weight:600; color:var(--text);
 }
 .intent-rule-counts { display:grid; gap:10px 16px; min-width:0; }
 .guided-plan .intent-rule-counts .rule-counter {
-  grid-template-columns:minmax(0,1fr); min-width:0; padding-block-end:10px;
+  grid-template-columns:minmax(0,1fr); min-width:0; padding-block-end:8px;
 }
+.guided-plan .intent-rule-counts .rule-counter > label,
+.guided-plan .intent-rule-counts .rule-counter > strong { font-size:13px; line-height:1.35; font-weight:600; }
+.guided-plan .intent-rule-counts .rule-counter > p { font-size:12px; line-height:1.4; }
 .guided-plan .intent-rule-counts .rule-counter-control {
-  grid-area:3/1; justify-self:start; grid-template-columns:44px 48px 44px;
+  grid-area:3/1; justify-self:start; grid-template-columns:36px 42px 36px; height:40px;
 }
-.guided-plan .intent-rule-counts .rule-counter-control > .rule-adjust { width:44px; min-width:44px; }
+.guided-plan .intent-rule-counts .rule-counter-control > .rule-adjust {
+  width:36px; min-width:36px; height:36px; min-height:36px; font-size:18px;
+}
+.guided-plan .intent-rule-counts .rule-counter-control > output,
+.guided-plan .intent-rule-counts .rule-counter-control > input { font-size:20px; }
 /* The last setup step is one checklist. Plan controls can grow without clipping the form. */
 .zigs-openglass .dialog.guided-plan:has(.intent-review) {
   padding-inline:max(16px, calc((100% - 42rem) / 2));
