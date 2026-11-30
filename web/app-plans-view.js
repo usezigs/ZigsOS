@@ -42,7 +42,8 @@ const FEATURE_ICONS = {
   "cards.personal": "cards",
   "org.team": "devices",
   "org.treasury": "wallet",
-  "org.recipients": "addressBook",
+  "org.recipients": "people",
+  "org.business-recipients": "people",
   "org.payouts": "send",
   "org.payroll": "approvals",
   "org.expenses": "receive",
@@ -51,7 +52,7 @@ const FEATURE_ICONS = {
   "org.virtual-accounts": "wallet",
   "org.bank-payouts": "send",
   "org.company-cards": "cards",
-  "org.payee-portal": "addressBook",
+  "org.payee-portal": "people",
   "org.api-and-webhooks": "sliders",
   "org.dedicated-support": "chat",
 };
@@ -82,7 +83,7 @@ function planCard({ tier, title, promise, price, current, body }) {
       el("img", { class: "plan-3d-art plan-3d-art-card", src: `/assets/plan-3d-${tier}.png`,
         alt: "", width: "44", height: "44", decoding: "async" }),
       el("h2", { id: "plan-title-" + tier }, title)),
-    current ? el("span", { class: "plan-chip plan-chip-current" }, "Your plan") : null),
+    current ? el("span", { class: "plan-chip plan-chip-current" }, "Current plan") : null),
   el("p", { class: "plan-promise" }, promise),
   el("p", { class: "plan-price" }, price), body);
 }
@@ -255,14 +256,20 @@ export function enterpriseOverviewDialog() {
 
 export function plansView() {
   const plan = currentPlan(), tier = planTier(plan), id = "panel-" + PLANS_TAB;
+  const billing = ui.planBilling || "monthly";
+  const toggle = el("div", { class: "plan-billing-toggle", role: "group", "aria-label": "Billing period" },
+    [["monthly", "Monthly"], ["annual", "Annual · Save 20%"]].map(([v, label]) =>
+      el("button", { type: "button", class: "plan-billing-btn" + (billing === v ? " is-active" : ""),
+        "aria-pressed": String(billing === v), onclick: () => { ui.planBilling = v; render(); } }, label)));
   return el("section", { class: "page plans-page", id, "data-key": id, tabindex: "-1",
-    "aria-labelledby": "plans-title" },
+    "aria-labelledby": "plans-title", "data-billing": billing },
   el("header", { class: "plans-header" },
     el("div", { class: "business-page-title" }, sculptedIcon("wallet"),
       el("div", {}, el("h1", { id: "plans-title" }, "Plans"),
         el("p", { class: "small muted" }, state.g
           ? (state.g.name || "This wallet") + " is on " + tierLabel(tier) + "."
           : "Open a wallet to see its plan."))),
+    toggle,
     el("p", { class: "plans-boundary" }, "A plan adds tools — it never approves a payment. Every "
       + "payment still requires your wallet's approval rule.")),
   planRow(el("div", { class: "plan-cards" }, individualCard(tier), proCard(plan, tier),

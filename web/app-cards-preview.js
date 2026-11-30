@@ -280,6 +280,31 @@ export function disposeInactiveCardsPilot(view) {
   }
 }
 
+function cardControlsStrip() {
+  let frozen = false;
+  const statusEl = el("span", { class: "cards-preview-muted" }, "Active · $500 limit");
+  const freezeBtn = el("button", {
+    class: "btn sm", type: "button", "aria-pressed": "false",
+    onclick: () => {
+      frozen = !frozen;
+      freezeBtn.setAttribute("aria-pressed", String(frozen));
+      freezeBtn.textContent = frozen ? "Unfreeze card" : "Freeze card";
+      statusEl.textContent = (frozen ? "Frozen" : "Active") + " · " + limitSel.value;
+    },
+  }, "Freeze card");
+  const limitSel = el("select", {
+    class: "input sm cards-limit-select", "aria-label": "Spending limit",
+    onchange: () => { statusEl.textContent = (frozen ? "Frozen" : "Active") + " · " + limitSel.value; },
+  }, ["$250 limit", "$500 limit", "$1,000 limit", "No limit"].map((v) =>
+    el("option", { value: v, selected: v === "$500 limit" }, v)));
+  return el("div", { class: "cards-controls-strip" },
+    el("div", { class: "cards-metal-zebra" },
+      el("span", { class: "cards-metal-brand" }, "ZIGS"),
+      el("span", { class: "cards-metal-chip", "aria-hidden": "true" }),
+      el("span", { class: "cards-metal-meta" }, statusEl)),
+    el("div", { class: "cards-controls-actions" }, freezeBtn, limitSel));
+}
+
 export function mountCardsPreview(root, controller, { simulatedPilot = false } = {}) {
   const heading = el("h1", { id: "cards-preview-title" }, "Cards");
   const work = el("div", { class: "cards-preview-work" });
@@ -292,6 +317,7 @@ export function mountCardsPreview(root, controller, { simulatedPilot = false } =
       el("div", { class: "cards-preview-heading-line" }, heading, example()),
       p(simulatedPilot ? "Local Cards pilot. Funding, payments and issuance are simulated. Do not send funds."
         : "Try creating a virtual prepaid card with an example wallet. No money moves.")),
+    cardControlsStrip(),
     el("div", { class: "cards-preview-layout" },
       el("div", { class: "cards-preview-document" }, work, errorLine, receive, notice), context));
   root.replaceChildren(page);
