@@ -243,6 +243,34 @@ dialog[open], .dialog {
   }
   .btn.primary:hover:not(:disabled)::after { opacity:1; animation:zigs-sheen-sweep 520ms var(--ease) 1; }
 }
+/* 171–180: Ghost border light, 120ms focus ring, toggles, disclosures, tooltips, toasts, copy sweep, asset lift */
+@keyframes zigs-toast-in { from { opacity:0; transform:translate(16px, 8px); } to { opacity:1; transform:none; } }
+@keyframes zigs-copy-sweep { from { background-position:100% 0; } to { background-position:0 0; } }
+@media(hover:hover) and (pointer:fine) {
+  .btn.ghost:hover, .btn.subtle:hover, .btn.sm:hover {
+    background-image:radial-gradient(110px circle at var(--gx, 50%) var(--gy, 50%), rgba(255,255,255,.1), transparent 70%);
+  }
+  .asset-row { transition:transform 160ms var(--ease), box-shadow 160ms var(--ease), background-color 150ms var(--ease); }
+  .asset-row:hover { transform:translateY(-1px); box-shadow:0 6px 18px rgba(0,0,0,.18); }
+}
+.input, textarea, select { transition:box-shadow 120ms var(--ease), border-color 120ms var(--ease); }
+.input:focus-visible, textarea:focus-visible, select:focus-visible {
+  box-shadow:0 0 0 3px color-mix(in srgb, var(--accent-text, #f4f3f0) 22%, transparent);
+}
+.field-float label { transition:transform 160ms var(--ease), color 160ms var(--ease); transform-origin:left top; }
+.field-float:focus-within label { transform:translateY(-2px) scale(.94); }
+.toggle:active::after, input[type="checkbox"][role="switch"]:active::after { width:22px; }
+input[type="checkbox"]:checked { transition:background-color 160ms var(--ease), border-color 160ms var(--ease); }
+details > summary .chev, details > summary::marker { transition:transform 240ms cubic-bezier(.34,1.56,.64,1); }
+details[open] > :not(summary) { animation:zigs-vt-in 180ms var(--ease) 1; }
+[data-tooltip]::after { transition:opacity 140ms var(--ease) 300ms, transform 140ms var(--ease) 300ms; }
+:root[data-tooltip-warm="1"] [data-tooltip]::after { transition-delay:0ms; }
+.toast, #toast { animation:zigs-toast-in 220ms cubic-bezier(.22,1,.36,1) 1; box-shadow:0 12px 28px rgba(0,0,0,.28); }
+:has([data-copy-state="copied"], [data-result="copied"]) .addr,
+:has([data-copy-state="copied"], [data-result="copied"]) .receive-address {
+  background:linear-gradient(90deg, transparent, rgba(255,255,255,.12), transparent) 0 0 / 200% 100% no-repeat;
+  animation:zigs-copy-sweep 360ms var(--ease) 1;
+}
 @media(prefers-reduced-motion:reduce) {
   .side .logo.logo-intro, .vault-home-banner, .wallets-hero,
   .welcome-hero-art::after, .vault-banner-art::after,
@@ -261,12 +289,13 @@ dialog[open], .dialog {
   .review-amount-hero, .send-review-total, .signing-bar, [data-status="signing"] .progress-bar,
   .receipt-card, .send-receipt, .outcome-failed, .receipt-card.bad,
   .swap-rate-text.rate-flash, .swap-privacy-steps::after, .qr:not([hidden]) svg,
-  .btn.primary:hover:not(:disabled)::after,
+  .btn.primary:hover:not(:disabled)::after, details[open] > :not(summary), .toast, #toast,
   ::view-transition-old(root), ::view-transition-new(root) { animation:none; transform:none; }
   .earn-card, .earn-track-card, .yield-track-card { opacity:1; transform:none; transition:none; }
   [data-pill-ready="1"]::before, dialog[open], .dialog, .badge, .status-pill, .btn, .swap-flip-btn,
-  .approval-ring-progress, .approval-device-avatar, .device-avatar { transition:none; }
-  .btn:active:not(:disabled) { transform:none; }
+  .approval-ring-progress, .approval-device-avatar, .device-avatar,
+  .input, textarea, select, .asset-row, [data-tooltip]::after { transition:none; }
+  .btn:active:not(:disabled), .asset-row:hover { transform:none; }
   .welcome-hero-art, .vault-banner-art, .launch-zebra { transform:none; transition:none; }
 }
 .side .logo.logo-intro .nav-zebra-ridges { opacity:1; }
