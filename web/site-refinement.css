@@ -189,6 +189,28 @@ dialog[open], .dialog {
 .plan-cards .plan-card { animation:zigs-rise-in 240ms var(--ease) both; }
 .plan-cards .plan-card:nth-child(2) { animation-delay:70ms; }
 .plan-cards .plan-card[data-plan-tier="pro"] { animation:zigs-plan-pro 280ms var(--ease) 140ms both; }
+/* 151–160: Enterprise columns, delayed empty art, Send invalid shake, chip pop, Review & signing shimmer */
+@keyframes zigs-invalid-shake { 0%,100% { transform:translateX(0); } 25% { transform:translateX(-3px); } 75% { transform:translateX(3px); } }
+@keyframes zigs-chip-pop { 0% { opacity:0; transform:scale(.88); } 65% { opacity:1; transform:scale(1.03); } 100% { opacity:1; transform:scale(1); } }
+@keyframes zigs-ridge-shimmer { from { background-position:200% 0; } to { background-position:-200% 0; } }
+.enterprise-features > *, .enterprise-feature-list > * { animation:zigs-rise-in 220ms var(--ease) both; }
+.enterprise-features > :nth-child(2), .enterprise-feature-list > :nth-child(2) { animation-delay:60ms; }
+.enterprise-features > :nth-child(3), .enterprise-feature-list > :nth-child(3) { animation-delay:120ms; }
+.state-empty .empty-illustration, .workflow-empty .empty-illustration { animation:zigs-vt-in 260ms var(--ease) 200ms both; }
+.input[aria-invalid="true"] { border-bottom-color:var(--bad, #e5534b); animation:zigs-invalid-shake 220ms ease-in-out 1; }
+.send-network-chip, .addr-chip { animation:zigs-chip-pop 200ms cubic-bezier(.22,1,.36,1) 1; }
+.send-summary dd, .summary-row strong { font-variant-numeric:tabular-nums; transition:opacity 150ms var(--ease); }
+.review-amount-hero, .send-review-total { animation:zigs-rise-in 240ms cubic-bezier(.22,1,.36,1) 1; }
+.approval-ring-progress { transition:stroke-dashoffset 360ms cubic-bezier(.22,1,.36,1); }
+.approval-device-avatar, .device-avatar { transition:box-shadow 240ms var(--ease), border-color 240ms var(--ease), opacity 240ms var(--ease); }
+.approval-device-avatar.approved, .device-avatar[data-approved="1"] {
+  border-color:var(--ok, #3fb950); box-shadow:0 0 0 2px color-mix(in srgb, var(--ok, #3fb950) 32%, transparent);
+}
+.signing-bar, [data-status="signing"] .progress-bar {
+  height:4px; border-radius:999px; overflow:hidden;
+  background:repeating-linear-gradient(110deg, rgba(255,255,255,.08) 0 8px, rgba(255,255,255,.32) 8px 14px, rgba(255,255,255,.08) 14px 22px);
+  background-size:200% 100%; animation:zigs-ridge-shimmer 1.8s linear infinite;
+}
 @media(prefers-reduced-motion:reduce) {
   .side .logo.logo-intro, .vault-home-banner, .wallets-hero,
   .welcome-hero-art::after, .vault-banner-art::after,
@@ -201,9 +223,14 @@ dialog[open], .dialog {
   #panel-overview[data-home-reveal="1"] .asset-row,
   .digit-roll, .chart-area, .portfolio-kpi-tile, .allocation-bar-seg,
   .plan-cards .plan-card, .plan-cards .plan-card[data-plan-tier="pro"],
+  .enterprise-features > *, .enterprise-feature-list > *,
+  .state-empty .empty-illustration, .workflow-empty .empty-illustration,
+  .input[aria-invalid="true"], .send-network-chip, .addr-chip,
+  .review-amount-hero, .send-review-total, .signing-bar, [data-status="signing"] .progress-bar,
   ::view-transition-old(root), ::view-transition-new(root) { animation:none; transform:none; }
   .earn-card, .earn-track-card, .yield-track-card { opacity:1; transform:none; transition:none; }
-  [data-pill-ready="1"]::before, dialog[open], .dialog { transition:none; }
+  [data-pill-ready="1"]::before, dialog[open], .dialog,
+  .approval-ring-progress, .approval-device-avatar, .device-avatar { transition:none; }
   .welcome-hero-art, .vault-banner-art, .launch-zebra { transform:none; transition:none; }
 }
 .side .logo.logo-intro .nav-zebra-ridges { opacity:1; }
