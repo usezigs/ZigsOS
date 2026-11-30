@@ -58,6 +58,7 @@ import { icon, sculptedIcon } from "./app-icons.js";
 import { heliusSwapCredit } from "./app-swap-branding.js";
 import { emblemHost, zi } from "./zigs-brand.js";
 import { localDevicesWarning } from "./app-local-devices.js";
+import { positionOverviewPopover } from "./overview-popover.js";
 import { beginGuided, guidedEnabled, guidedState, resumeGuided } from "./app-guided-setup.js";
 import { descriptionOf, setWalletDescription } from "./wallet-description.js";
 import { securityExplanation } from "./app-tutorial.js";
@@ -316,9 +317,8 @@ function groupHead(g, ready, why, persistent = false) {
   const solana = (persistent || overview) && solWallet() && solPartSetup()?.status === "ready"
     && (!globalThis.zigsPrivateSession || globalThis.zigsPrivateSession.solana) ? solNetwork() : null;
   const network = netOf(g).label;
-  const networkLabel = !solana ? "Zcash " + network
-    : network === "Mainnet" && solana === SOLANA_MAINNET ? "Zcash & Solana Mainnet"
-    : "Zcash " + network + " · " + solana;
+  const hideMainnet = network === "Mainnet" && (!solana || solana === SOLANA_MAINNET);
+  const networkLabel = !solana ? "Zcash " + network : "Zcash " + network + " · " + solana;
   return el("header", { class: "page-head wallet-topbar"
     + (persistent || overview ? " dashboard-wallet-header" : "")
     + (persistent ? " wallet-context-header" : approvals ? " approvals-topbar" : overview ? " overview-topbar"
@@ -332,7 +332,8 @@ function groupHead(g, ready, why, persistent = false) {
           ? walletSwitcher(destinations, g, select, { compact: true })
           : el("h1", { "data-key": "wallet-entry-title", tabindex: "-1" }, g.name),
           persistent || overview ? localDevicesWarning(g, { compact: true }) : null,
-          persistent || overview
+          persistent || overview ? backupWarningControl(g) : null,
+          (persistent || overview) && !hideMainnet
             ? el("span", { class: "badge plain dashboard-network" }, networkLabel) : null),
         descriptionOf(g.id).text
           ? el("p", { class: "small wallet-description" }, descriptionOf(g.id).text) : null)),
@@ -374,28 +375,35 @@ function overviewTab() {
         reviews ? null : approvals, overviewTransactions(solAvailable), dashboardConfiguration())));
 }
 
-// Shown until the wallet's own record says a file is saved. A dismissal lasts for this page only.
-const backupDismissed = new Set();
 function unsavedSeat() {
   return localSeats().find((i) => {
     const held = sec(state.gid, i);
     return held?.keyPackage && !seatBackedUp(held);
   });
 }
-function backupAttention() {
-  const seat = unsavedSeat(), gid = state.gid;
-  if (seat == null || backupDismissed.has(gid)) return null;
-  return el("div", { class: "attention-row", "data-attention": "backup" },
-    el("span", { class: "attention-mark", "aria-hidden": "true" }, zi("warning", "security")),
-    el("p", { id: "attention-backup-text" },
-      "This device isn’t backed up. If you lose it, you may not be able to recover this wallet."),
+function backupWarningControl(g = state.g) {
+  if (!g || g.id !== state.gid) return null;
+  const seat = unsavedSeat();
+  if (seat == null) return null;
+  const note = el("div", {
+    class: "local-devices-warning overview-detail-popover wallet-device-warning-popover",
+    id: "wallet-backup-warning-" + g.id, role: "note",
+  },
+  el("strong", {}, "This device isn’t backed up."),
+  el("p", {}, "If you lose it, you may not be able to recover this wallet."),
+  el("div", { class: "row-actions" },
     el("button", { class: "btn sm", type: "button", "data-key": "overview-backup",
-      "aria-describedby": "attention-backup-text", onclick: () => openBackup(seat) },
-    "Save recovery file"),
-    el("button", { class: "icon-btn attention-dismiss", type: "button", "aria-label": "Hide until next visit",
-      "data-key": "overview-backup-dismiss",
-      onclick: () => { backupDismissed.add(gid); focusAfter("total-balance-title", true); render(); } },
-    icon("close")));
+      onclick: () => {
+        note.hidePopover?.();
+        const next = unsavedSeat();
+        if (next != null) openBackup(next);
+      } }, "Save recovery file")));
+  const trigger = el("button", { class: "icon-btn wallet-device-warning wallet-backup-warning",
+    type: "button", "aria-label": "Backup warning", popovertarget: note.id,
+    title: "This device isn’t backed up" }, zi("warning", "security"));
+  positionOverviewPopover(trigger, note);
+  return el("div", { class: "wallet-warning-control", "data-backup-warning": "unsaved" },
+    trigger, note);
 }
 function approvalAttention(count, readIncomplete) {
   const text = readIncomplete ? "Previously listed approvals are still being checked"
@@ -408,10 +416,8 @@ function approvalAttention(count, readIncomplete) {
       "aria-describedby": "dashboard-review-title", onclick: openWalletSection("approvals") },
     "Review", icon("chevronRight")));
 }
-// At most two rows, and only real ones: approvals first, then the missing recovery file.
 function attentionStrip(reviews, readIncomplete) {
-  const rows = [reviews ? approvalAttention(reviews, readIncomplete) : null, backupAttention()]
-    .filter(Boolean);
+  const rows = [reviews ? approvalAttention(reviews, readIncomplete) : null].filter(Boolean);
   return rows.length ? el("section", { class: "attention-strip", "aria-label": "Needs your attention" },
     rows) : null;
 }
@@ -762,9 +768,9 @@ function pendingCard(solAvailable) {
 
 const assetHead = (id, symbol, network) => el("div", { class: "asset-title" },
   el("span", { class: "coin-mark" }, icon(id)),
-  el("div", {}, el("h3", { id: "asset-" + id }, symbol), el("p", {
+  el("div", {}, el("h3", { id: "asset-" + id }, symbol), network ? el("p", {
     class: network.toLowerCase().endsWith(netName(state.g)) ? "asset-network" : "asset-network-other",
-  }, network)));
+  }, network) : null));
 
 const zecBal = (c) => c && c.bal ? balanceNow(c.bal) : null;
 
@@ -797,10 +803,10 @@ function zecAsset(c) {
   return el("section", { class: "card card-pad asset-card asset-row", "aria-labelledby": "asset-zec" },
     el("div", { class: "asset-row-main" },
     el("div", { class: "asset-position" },
-      assetHead("zec", "Shielded ZEC", "Zcash " + netName(state.g)),
+      assetHead("zec", "Shielded ZEC", isMainnet() ? "" : "Zcash " + netName(state.g)),
       el("div", { class: "balance-privacy-line" },
         el("span", { class: "privacy-badge privacy-shielded ironwood-credit" },
-          icon("ironwood"), el("span", {}, "Private")),
+          icon("ironwood"), el("span", {}, "Shielded by Ironwood")),
         balancePrivacyTrigger("ironwood"))),
     el("div", { class: "asset-balance-block" }, el("span", { class: "label" }, "Available"),
       amount(b?.spendable, "xl"),
@@ -920,7 +926,7 @@ function plainAsset(id) {
   return el("section", { class: "card card-pad asset-card asset-row asset-state-" + row.state,
     "aria-labelledby": "asset-" + id },
   el("div", { class: "asset-row-main" },
-    el("div", { class: "asset-position" }, assetHead(id, id.toUpperCase(), SOLANA_MAINNET),
+    el("div", { class: "asset-position" }, assetHead(id, id.toUpperCase(), ""),
       privacyBadge(el, "public")),
     el("div", { class: "asset-balance-block" }, el("span", { class: "label" }, "Wallet balance"),
       value, status ? el("p", { class: "asset-row-status small" + (bad ? " asset-row-warning" : " muted"),
@@ -940,7 +946,7 @@ function confidentialAsset(id) {
   const exact = balance != null && row?.text === balance;
   const status = { synced: "At last sync", saved: "Saved balance", stale: "Sync failed · saved balance",
     resync: "Syncing · saved balance" }[row?.state];
-  const network = isMainnet() ? SOLANA_MAINNET : "Solana Devnet";
+  const network = isMainnet() ? "" : "Solana Devnet";
   const why = !supported ? "This wallet has no available confidential account for this asset."
     : row?.state === "failed" ? "The confidential balance could not be read." : SOL_NOTE[row?.state];
   return el("section", { class: "card card-pad asset-card asset-row", "aria-labelledby": "asset-" + id },
@@ -949,7 +955,11 @@ function confidentialAsset(id) {
         assetHead(id, isSol ? "Private SOL" : "Private USDC", network),
         el("div", { class: "balance-privacy-line" },
           supported ? el("span", { class: "asset-privacy-meta" },
-            el("span", { class: "asset-privacy-caption" }, "Amount hidden · payee public"),
+            el("span", { class: "privacy-badge privacy-confidential helius-rings-credit" },
+              el("img", {
+                src: "/assets/helius.svg", alt: "", width: "14", height: "14", "aria-hidden": "true",
+              }),
+              el("span", {}, "Confidential by Helius Privacy Rings")),
             !isSol ? el("span", { class: "privacy-badge asset-view-only" }, "View only") : null) : null,
           isSol ? balancePrivacyTrigger("rings")
             : supported ? balancePrivacyTrigger("rings", {

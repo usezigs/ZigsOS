@@ -32,13 +32,14 @@ export function balancePrivacyTrigger(kind, { suffix = "", label } = {}) {
   const gid = state.gid;
   const example = { kind, gid, network: netName(state.g),
     key: `balance-privacy-open-${kind}${suffix}:${gid}` };
-  return el("button", { class: "balance-privacy-trigger", type: "button", "data-key": example.key,
-    "aria-label": label || labels[kind], "aria-haspopup": "dialog", onclick: (event) => {
+  return el("button", { class: "icon-btn balance-privacy-trigger balance-privacy-info",
+    type: "button", "data-key": example.key, "aria-label": label || labels[kind],
+    title: label || labels[kind], "aria-haspopup": "dialog", onclick: (event) => {
       if (openExample || !event.currentTarget.isConnected || !inWallet(example)) return;
       example.scrollTop = document.scrollingElement?.scrollTop;
       openExample = example;
       render();
-    } }, icon("info"), "What’s private?");
+    } }, icon("info"));
 }
 
 export function hasBalancePrivacyExample() {

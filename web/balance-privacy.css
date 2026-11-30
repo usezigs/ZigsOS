@@ -1,27 +1,15 @@
 .balance-privacy-trigger {
-  display:inline-flex; align-items:center; justify-content:flex-start; gap:var(--space-1);
-  min-block-size:44px; max-inline-size:100%; padding:0 var(--space-1);
-  border:0; border-radius:var(--r-control); background:transparent;
-  color:var(--muted); font:var(--font-control); text-align:start; cursor:pointer;
+  display:inline-flex; align-items:center; justify-content:center; flex:none;
+  inline-size:26px; block-size:26px; min-inline-size:26px; min-block-size:26px; padding:0;
+  border:1px solid transparent; border-radius:999px; background:transparent;
+  color:var(--muted); cursor:pointer;
 }
-.balance-privacy-trigger .symbol { inline-size:16px; block-size:16px; flex:none; }
+.balance-privacy-trigger .symbol { inline-size:15px; block-size:15px; flex:none; }
 .balance-privacy-trigger:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
-.balance-privacy-line { display:flex; flex-wrap:wrap; align-items:center; gap:0 var(--space-2); min-inline-size:0; }
-.asset-privacy-meta { display:inline-flex; flex-wrap:wrap; align-items:center; gap:4px 8px; min-inline-size:0; }
-@container (min-width:33rem) {
-  .asset-position:has(> .balance-privacy-line > .balance-privacy-trigger) {
-    grid-template-columns:minmax(0,1fr) auto;
-  }
-  .asset-position:has(> .balance-privacy-line > .balance-privacy-trigger) > .asset-title { grid-area:1 / 1; }
-  .asset-position > .balance-privacy-line:has(> .balance-privacy-trigger) { display:contents; }
-  .asset-position > .balance-privacy-line > :is(.privacy-badge,.asset-privacy-caption,.asset-privacy-meta) { grid-area:2 / 1; }
-  .asset-position > .balance-privacy-line > .balance-privacy-trigger { grid-area:1 / 2 / 3 / 3; align-self:center; }
-}
-@container (min-width:33rem) and (max-width:40rem) {
-  .asset-position > .balance-privacy-line > .balance-privacy-trigger .symbol { display:none; }
-}
+.balance-privacy-line { display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; min-inline-size:0; }
+.asset-privacy-meta { display:inline-flex; flex-wrap:wrap; align-items:center; gap:4px 6px; min-inline-size:0; }
 @media (hover:hover) and (pointer:fine) {
-  .balance-privacy-trigger:hover { color:var(--text); text-decoration:underline; text-underline-offset:.2em; }
+  .balance-privacy-trigger:hover { color:var(--text); background:var(--surface-2,rgba(255,255,255,.06)); border-color:var(--line); }
 }
 
 .dialog[data-balance-privacy-dialog] {

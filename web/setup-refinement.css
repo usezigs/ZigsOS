@@ -354,6 +354,9 @@
 .zigs-openglass .wallet-warning-control .wallet-device-warning {
   width:36px; height:36px; min-height:36px; padding:8px; color:var(--warning); border-radius:var(--r-control);
 }
+.zigs-openglass .wallet-warning-control .wallet-backup-warning,
+.wallet-warning-control .wallet-backup-warning { color:var(--bad); }
+.wallet-device-warning-popover .row-actions { margin-top:10px; }
 .wallet-device-warning>.symbol { width:18px; height:18px; }
 .wallet-device-warning-popover { max-width:min(420px,calc(100vw - 32px)); font-size:13px; line-height:1.6; }
 .wallet-device-warning-popover:not(:popover-open) { display:none; }
