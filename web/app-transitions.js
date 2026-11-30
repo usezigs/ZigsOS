@@ -96,6 +96,46 @@ function bindMicroInteractions() {
   }, { passive: true });
 }
 
+function bindCardTiltAndNetwork() {
+  const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  document.addEventListener("pointermove", (ev) => {
+    const card = ev.target?.closest?.(".wallet-vault-card");
+    if (!card || reduced()) return;
+    const r = card.getBoundingClientRect();
+    const rx = ((ev.clientY - r.top) / (r.height || 1) - 0.5) * -6;
+    const ry = ((ev.clientX - r.left) / (r.width || 1) - 0.5) * 6;
+    card.style.setProperty("--tilt-x", rx.toFixed(2) + "deg");
+    card.style.setProperty("--tilt-y", ry.toFixed(2) + "deg");
+    card.style.setProperty("--lx", Math.round(ev.clientX - r.left) + "px");
+    card.style.setProperty("--ly", Math.round(ev.clientY - r.top) + "px");
+  }, { passive: true });
+  document.addEventListener("pointerout", (ev) => {
+    const card = ev.target?.closest?.(".wallet-vault-card");
+    if (!card || card.contains(ev.relatedTarget)) return;
+    card.style.removeProperty("--tilt-x");
+    card.style.removeProperty("--tilt-y");
+  }, { passive: true });
+  window.addEventListener("offline", () => {
+    document.documentElement.setAttribute("data-net-state", "offline");
+  });
+  window.addEventListener("online", () => {
+    document.documentElement.setAttribute("data-net-state", "reconnected");
+    setTimeout(() => document.documentElement.removeAttribute("data-net-state"), 900);
+  });
+  let pressTimer = 0;
+  document.addEventListener("touchstart", (ev) => {
+    const row = ev.target?.closest?.(".asset-row");
+    if (!row || window.innerWidth > 760) return;
+    pressTimer = setTimeout(() => row.setAttribute("data-long-press", "1"), 360);
+  }, { passive: true });
+  document.addEventListener("touchend", () => {
+    clearTimeout(pressTimer);
+    for (const r of document.querySelectorAll('.asset-row[data-long-press="1"]')) {
+      r.removeAttribute("data-long-press");
+    }
+  }, { passive: true });
+}
+
 export function mountTransitions() {
   if (mounted || typeof document === "undefined") return;
   mounted = true;
@@ -104,4 +144,5 @@ export function mountTransitions() {
   window.addEventListener("resize", syncSlidingPills, { passive: true });
   bindSheetDrag();
   bindMicroInteractions();
+  bindCardTiltAndNetwork();
 }

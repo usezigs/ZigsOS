@@ -271,6 +271,36 @@ details[open] > :not(summary) { animation:zigs-vt-in 180ms var(--ease) 1; }
   background:linear-gradient(90deg, transparent, rgba(255,255,255,.12), transparent) 0 0 / 200% 100% no-repeat;
   animation:zigs-copy-sweep 360ms var(--ease) 1;
 }
+/* 181–190: Wallet 3D tilt, sidebar icon nudge, mobile long-press, shared skeleton, sync orbit, offline/reconnect, lock blur */
+@keyframes zigs-net-pulse { 0%,100% { opacity:1; } 50% { opacity:.35; } }
+@keyframes zigs-net-flash { 0% { box-shadow:0 0 0 0 rgba(63,185,80,.7); } 100% { box-shadow:0 0 0 8px rgba(63,185,80,0); } }
+@keyframes zigs-sync-orbit { from { transform:rotate(0deg) translateX(4px); } to { transform:rotate(360deg) translateX(4px); } }
+@media(hover:hover) and (pointer:fine) {
+  .wallet-vault-card {
+    transform:perspective(720px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+    transition:transform 180ms var(--ease), border-color 180ms var(--ease);
+  }
+  .wallet-vault-card:hover {
+    background-image:radial-gradient(180px circle at var(--lx, 50%) var(--ly, 50%), rgba(255,255,255,.07), transparent 68%);
+  }
+  #side-nav button .symbol { transition:transform 160ms var(--ease); }
+  #side-nav button:hover .symbol { transform:translateX(2px); }
+}
+.asset-row[data-long-press="1"] { transform:scale(.98); transition:transform 120ms var(--ease); }
+.skeleton { background-attachment:fixed; background-size:100vw 100%; }
+.dashboard-network[data-syncing="1"]::after {
+  content:""; display:inline-block; width:4px; height:4px; margin-left:6px; border-radius:50%;
+  background:currentColor; vertical-align:middle; animation:zigs-sync-orbit 1.4s linear infinite;
+}
+:root[data-net-state="offline"] #link-status .status-dot,
+:root[data-net-state="offline"] .side-foot .status-dot {
+  background:#f59e0b; animation:zigs-net-pulse 2s ease-in-out infinite;
+}
+:root[data-net-state="reconnected"] #link-status .status-dot,
+:root[data-net-state="reconnected"] .side-foot .status-dot {
+  background:#3fb950; animation:zigs-net-flash 700ms var(--ease) 1;
+}
+[data-locked="1"] .main { filter:blur(6px); transition:filter 260ms var(--ease); }
 @media(prefers-reduced-motion:reduce) {
   .side .logo.logo-intro, .vault-home-banner, .wallets-hero,
   .welcome-hero-art::after, .vault-banner-art::after,
@@ -290,12 +320,16 @@ details[open] > :not(summary) { animation:zigs-vt-in 180ms var(--ease) 1; }
   .receipt-card, .send-receipt, .outcome-failed, .receipt-card.bad,
   .swap-rate-text.rate-flash, .swap-privacy-steps::after, .qr:not([hidden]) svg,
   .btn.primary:hover:not(:disabled)::after, details[open] > :not(summary), .toast, #toast,
+  .dashboard-network[data-syncing="1"]::after,
+  :root[data-net-state="offline"] .side-foot .status-dot,
+  :root[data-net-state="reconnected"] .side-foot .status-dot,
   ::view-transition-old(root), ::view-transition-new(root) { animation:none; transform:none; }
   .earn-card, .earn-track-card, .yield-track-card { opacity:1; transform:none; transition:none; }
   [data-pill-ready="1"]::before, dialog[open], .dialog, .badge, .status-pill, .btn, .swap-flip-btn,
   .approval-ring-progress, .approval-device-avatar, .device-avatar,
-  .input, textarea, select, .asset-row, [data-tooltip]::after { transition:none; }
-  .btn:active:not(:disabled), .asset-row:hover { transform:none; }
+  .input, textarea, select, .asset-row, [data-tooltip]::after,
+  .wallet-vault-card, #side-nav button .symbol, [data-locked="1"] .main { transition:none; }
+  .btn:active:not(:disabled), .asset-row:hover, .wallet-vault-card, #side-nav button:hover .symbol { transform:none; }
   .welcome-hero-art, .vault-banner-art, .launch-zebra { transform:none; transition:none; }
 }
 .side .logo.logo-intro .nav-zebra-ridges { opacity:1; }
