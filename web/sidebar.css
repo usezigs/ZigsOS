@@ -36,6 +36,20 @@
 .sidebar-active-marker { position:absolute; top:0; width:2px; border-radius:2px; background:var(--accent-text);
   z-index:2; pointer-events:none; }
 .side-tail .badge { font:400 11px/18px var(--sans); padding:1px 6px; border-radius:var(--r-sm); }
+.side-dropdown { display:grid; gap:2px; }
+.side-dropdown-row { position:relative; display:grid; grid-template-columns:minmax(0,1fr); align-items:center; }
+.zigs-openglass #side-nav .side-dropdown-row>.side-item { padding-right:38px; }
+.side-dropdown-toggle {
+  position:absolute; right:4px; top:50%; transform:translateY(-50%);
+  display:grid; place-items:center; width:30px; height:30px; padding:0;
+  border:0; border-radius:8px; background:transparent; color:var(--muted); cursor:pointer;
+  transition:background-color var(--motion-selection) var(--ease),color var(--motion-selection) var(--ease);
+}
+.side-dropdown-toggle:hover { background:var(--sunk); color:var(--text); }
+.side-dropdown-toggle:focus-visible { outline:2px solid var(--focus); outline-offset:-2px; }
+.side-dropdown-toggle .sidebar-symbol { width:18px; height:18px; transition:transform var(--motion-selection) var(--ease); }
+.side-dropdown-toggle .sidebar-symbol svg { width:16px; height:16px; }
+.side-dropdown.is-open .side-dropdown-toggle .sidebar-symbol { transform:rotate(180deg); }
 .side .side-head { padding:24px 8px 8px; min-height:48px; }
 .side-head .label { font:400 12px/20px var(--sans); color:var(--muted); }
 .side-head .icon-btn { width:36px; min-width:36px; height:36px; min-height:36px; padding:0;
@@ -105,6 +119,8 @@
   .zigs-openglass .side>.logo { justify-content:center; padding-inline:0; }
   .zigs-openglass .side .side-head { justify-content:center; padding-inline:0; }
   .zigs-openglass .side #side-nav .side-sub { margin-inline:0; padding-inline:0; border:0; }
+  .zigs-openglass #side-nav .side-dropdown-row>.side-item { padding-right:4px; }
+  .zigs-openglass .side .side-dropdown-toggle { display:none; }
   .zigs-openglass .side .browser-status>summary {
     font:var(--font-micro); white-space:normal; overflow-wrap:anywhere; justify-content:center;
   }

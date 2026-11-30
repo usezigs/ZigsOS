@@ -1845,8 +1845,21 @@ const lostText = (t, sol) => "Keep the devices that still work, and do not delet
 
 function settingsTab() {
   const host = chain?.url ? new URL(chain.url).host : new URL(curNet().servers[0]).host;
+  const openSub = (tab) => () => {
+    ui.settingsNavOpen = true;
+    ui.tab = tab;
+    focusAfter("panel-" + tab, true);
+    render();
+  };
   return el("div", { class: "page settings-page preferences-page" },
     generalSettings(),
+    settingsGroup("Security & Recovery",
+      settingsRow("Security", "Devices, approval rules, and wallet protection.",
+        el("button", { class: "btn sm", type: "button", onclick: openSub("recovery") },
+          "Open Security")),
+      settingsRow("Recovery", "Save, verify, and restore encrypted device backup files.",
+        el("button", { class: "btn sm", type: "button", onclick: openSub("recovery-files") },
+          "Open Recovery"))),
     browserSettings(memoSwitch(host),
       settingsDisclosure("Data providers and privacy", "What services and wallet members can see.", privacyText(host))),
     settingsGroup("Wallet", settingsRow("Name", null,

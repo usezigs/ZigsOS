@@ -124,8 +124,10 @@ export function renderSide() {
       group.open = previous.open;
     }
   }
-  // Any pick in the list closes the phone menu; the button's own action runs first.
-  nav.onclick = (ev) => { if (ev.target.closest("button")) ui.menu = false; };
+  // Any pick in the list closes the phone menu; dropdown toggles stay open.
+  nav.onclick = (ev) => {
+    if (ev.target.closest("button") && !ev.target.closest(".side-dropdown-toggle")) ui.menu = false;
+  };
   document.querySelector(".side").classList.toggle("menu-open", !!ui.menu);
   document.getElementById("wallet-menu").setAttribute("aria-expanded", ui.menu ? "true" : "false");
   lockPage(!!ui.menu && phone());
@@ -174,6 +176,30 @@ el("span", { class: "side-name" }, "How Zigs works"), el("span", { class: "side-
 // routes stay, their entries wait for a wallet.
 // Wallet destinations exist once a wallet is listed or open.
 const anyWallet = () => state.groups.length > 0 || !!state.gid;
+const SETTINGS_SUB_TABS = ["recovery", "recovery-files"];
+function settingsDropdown(sections, selected) {
+  const entry = sections.find(([key]) => key === "settings");
+  const sub = SETTINGS_SUB_TABS.map((id) => sections.find(([key]) => key === id)).filter(Boolean);
+  const childActive = SETTINGS_SUB_TABS.includes(selected);
+  const open = !!ui.settingsNavOpen || childActive;
+  const toggle = () => { ui.settingsNavOpen = !open; render(); };
+  const btn = sectionNav([entry], selected)[0];
+  btn.onclick = () => {
+    ui.settingsNavOpen = selected === "settings" ? !open : true;
+    openTab("settings", selected);
+  };
+  return el("div", { class: "side-dropdown" + (open ? " is-open" : "") },
+    el("div", { class: "side-dropdown-row" }, btn,
+      el("button", {
+        class: "side-dropdown-toggle", type: "button",
+        "aria-expanded": String(open), "aria-controls": "side-settings-sub",
+        "aria-label": open ? "Hide Security and Recovery" : "Show Security and Recovery",
+        title: open ? "Hide Security and Recovery" : "Show Security and Recovery",
+        onclick: toggle,
+      }, sidebarIcon("chevronDown"))),
+    open ? el("div", { class: "side-sub", id: "side-settings-sub" },
+      ...sectionNav(sub, selected)) : null);
+}
 function walletRail(sections, selected) {
   const pick = (ids) => sectionNav(ids.map((id) => sections.find(([key]) => key === id)), selected);
   if (!state.gid) return [howItem(), ...pick(["settings"])];
@@ -182,7 +208,8 @@ function walletRail(sections, selected) {
     ...pick(["overview", "portfolio", "earn"]),
     // The first group keeps its long-standing "wallet" id: redraw checks and restore logic key on it.
     sectionGroup("wallet", "Payments", PAYMENT_TABS, sections, selected),
-    ...pick(["approvals", "activity", "recovery", "recovery-files", "settings"]),
+    ...pick(["approvals", "activity"]),
+    settingsDropdown(sections, selected),
     sectionGroup("more", "More", more, sections, selected),
   ].filter(Boolean);
 }
