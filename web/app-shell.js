@@ -56,6 +56,7 @@ import { browserPreferenceRows, generalSettings, planSettings, settingsDisclosur
 import { walletMark, walletTileArt } from "./app-wallet-art.js";
 import { requestWalletOpening } from "./app-wallet-opening.js";
 import { sidebarIcon } from "./sidebar-icons.js";
+import { themeToggleButton } from "./app-theme.js";
 import { labsSettings, networkPrivacyRows } from "./app-network-privacy.js";
 import { openHowZigsWorks } from "./app-how-zigs-works.js";
 import { FREE_INDIVIDUAL_LIMIT, PLAN_REVISION, promotionStatus } from "./wallet-plan-model.js";
@@ -926,8 +927,8 @@ function welcome(off, restoreLink) {
   return el("section", { class: "card card-pad welcome" + (wallets
     ? " welcome-returning" + (wallets === 1 ? " welcome-single" : " welcome-many") : " welcome-new"),
     "aria-labelledby": "welcome-title" },
-    // The masthead holds the connection status that network-privacy-popup.js puts in it.
-    el("header", { class: "home-masthead" }),
+    // The masthead holds the theme switch and any connection status placed in it.
+    el("header", { class: "home-masthead" }, themeToggleButton()),
     el("div", { class: "welcome-main home-hero", "data-home-hero": "" },
       el("div", { class: "welcome-brand", "aria-hidden": "true" }, welcomeArt()),
       el("div", { class: "welcome-intro" },

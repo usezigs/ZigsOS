@@ -37,6 +37,38 @@ export function themeChoice() {
       CHOICES.map(([value, label]) => el("option", { value, selected: now === value }, label))));
 }
 
+const effectiveDark = () => {
+  const saved = document.documentElement.dataset.theme;
+  if (saved === "dark") return true;
+  if (saved === "light") return false;
+  return !!globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches;
+};
+
+/** Compact light/dark mode switch for the homepage masthead. */
+export function themeToggleButton() {
+  const label = el("span", { class: "home-theme-label" });
+  const btn = el("button", {
+    class: "btn ghost sm home-theme-switch", type: "button",
+    id: "home-theme-switch", "data-key": "home-theme-switch",
+  }, themeMark(), label);
+  const sync = () => {
+    const dark = effectiveDark();
+    label.textContent = dark ? "Dark" : "Light";
+    btn.setAttribute("aria-pressed", String(dark));
+    const tip = dark ? "Switch to light mode" : "Switch to dark mode";
+    btn.setAttribute("aria-label", tip);
+    btn.title = tip;
+  };
+  btn.onclick = () => {
+    const next = effectiveDark() ? "light" : "dark";
+    apply(next);
+    try { localStorage.setItem(KEY, next); } catch {}
+    sync();
+  };
+  sync();
+  return btn;
+}
+
 const SVG = "http://www.w3.org/2000/svg";
 const shape = (name, attrs) => {
   const node = document.createElementNS(SVG, name);
