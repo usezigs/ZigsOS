@@ -22,6 +22,11 @@ console.log(`  ${EMBLEM_CHUNK}  ${emblemGzipBytes} B gzip (budget ${EMBLEM_BUDGE
 if (emblemGzipBytes > EMBLEM_BUDGET_BYTES) throw new Error("emblem-3d.js is over its gzip budget");
 
 // Poster stills come from the same shapes as the inline fallback, with a fixed rule.
+// Only write when content changes so file watchers on web/openglass/ don't loop on rebuild.
+const writeIfChanged = (path, content) => {
+  try { if (readFileSync(path, "utf8") === content) return; } catch {}
+  writeFileSync(path, content);
+};
 mkdirSync(posters, { recursive: true });
-writeFileSync(posters + "emblem-monolith.svg", posterMarkup("monolith"));
-writeFileSync(posters + "emblem-quorum.svg", posterMarkup("quorum", { devices: 3, required: 2 }));
+writeIfChanged(posters + "emblem-monolith.svg", posterMarkup("monolith"));
+writeIfChanged(posters + "emblem-quorum.svg", posterMarkup("quorum", { devices: 3, required: 2 }));
