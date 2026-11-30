@@ -59,6 +59,7 @@ import { sidebarIcon } from "./sidebar-icons.js";
 import { themeToggleButton } from "./app-theme.js";
 import { mountHeroParallax, mountLogoMotion, pulseLogo, syncApprovalFavicon, syncLogoState } from "./app-logo-motion.js";
 import { mountTransitions, syncSlidingPills } from "./app-transitions.js";
+import { runReveals } from "./app-reveals.js";
 import { labsSettings, networkPrivacyRows } from "./app-network-privacy.js";
 import { openHowZigsWorks } from "./app-how-zigs-works.js";
 import { FREE_INDIVIDUAL_LIMIT, PLAN_REVISION, promotionStatus } from "./wallet-plan-model.js";
@@ -143,7 +144,7 @@ export function renderSide() {
   mountTransitions();
   syncLogoState(logo, { loading: !Z && !engineSettled, signing: !!ui.sendingSol || !!ui.signing });
   syncApprovalFavicon(pending);
-  requestAnimationFrame(syncSlidingPills);
+  requestAnimationFrame(() => { syncSlidingPills(); runReveals(); });
   renderTabBar(pending, selected, !privateSession && !setupOnly);
   applyNavIconStates(nav, pending);
   return () => {
