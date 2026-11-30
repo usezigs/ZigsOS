@@ -58,6 +58,44 @@ function bindSheetDrag() {
   }, { passive: true });
 }
 
+function bindMicroInteractions() {
+  let warmTimer = 0;
+  document.addEventListener("pointermove", (ev) => {
+    const btn = ev.target?.closest?.(".btn.ghost, .btn.subtle, .btn.sm");
+    if (!btn) return;
+    const r = btn.getBoundingClientRect();
+    btn.style.setProperty("--gx", Math.round(ev.clientX - r.left) + "px");
+    btn.style.setProperty("--gy", Math.round(ev.clientY - r.top) + "px");
+  }, { passive: true });
+  document.addEventListener("pointerover", (ev) => {
+    if (!ev.target?.closest?.("[data-tooltip], [title]")) return;
+    clearTimeout(warmTimer);
+    document.documentElement.setAttribute("data-tooltip-warm", "1");
+  }, { passive: true });
+  document.addEventListener("pointerout", (ev) => {
+    if (!ev.target?.closest?.("[data-tooltip], [title]")) return;
+    clearTimeout(warmTimer);
+    warmTimer = setTimeout(() => document.documentElement.removeAttribute("data-tooltip-warm"), 600);
+  }, { passive: true });
+  let toast = null, sx = 0, lx = 0;
+  document.addEventListener("touchstart", (ev) => {
+    const t = ev.target?.closest?.(".toast, #toast");
+    if (!t) return;
+    toast = t; sx = lx = ev.touches[0].clientX;
+  }, { passive: true });
+  document.addEventListener("touchmove", (ev) => {
+    if (!toast) return;
+    lx = ev.touches[0].clientX;
+    if (lx - sx > 0) toast.style.transform = `translateX(${(lx - sx).toFixed(1)}px)`;
+  }, { passive: true });
+  document.addEventListener("touchend", () => {
+    if (!toast) return;
+    const el = toast; toast = null;
+    if (lx - sx > 60) el.hidden = true;
+    el.style.transform = "";
+  }, { passive: true });
+}
+
 export function mountTransitions() {
   if (mounted || typeof document === "undefined") return;
   mounted = true;
@@ -65,4 +103,5 @@ export function mountTransitions() {
   document.addEventListener("click", () => requestAnimationFrame(syncSlidingPills), false);
   window.addEventListener("resize", syncSlidingPills, { passive: true });
   bindSheetDrag();
+  bindMicroInteractions();
 }
