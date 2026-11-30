@@ -797,7 +797,7 @@ function pendingCard(solAvailable) {
 }
 
 const assetHead = (id, symbol, network) => el("div", { class: "asset-title" },
-  el("span", { class: "coin-mark" }, icon(id)),
+  el("span", { class: "coin-mark", "data-asset": id }, icon(id)),
   el("div", {}, el("h3", { id: "asset-" + id }, symbol), network ? el("p", {
     class: network.toLowerCase().endsWith(netName(state.g)) ? "asset-network" : "asset-network-other",
   }, network) : null));

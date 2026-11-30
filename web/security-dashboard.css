@@ -10,6 +10,21 @@
   border:1px solid var(--line); border-radius:var(--r-sheet); background:var(--panel);
 }
 .security-health-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.security-health-title-row { display:flex; align-items:center; gap:10px; }
+.security-health-shield {
+  position:relative; display:inline-grid; place-items:center; width:34px; height:34px;
+  border-radius:10px; background:var(--sunk); border:1px solid var(--line); flex:none;
+}
+.security-health-shield-base, .security-health-shield-fill {
+  position:absolute; inset:0; display:grid; place-items:center;
+}
+.security-health-shield-base { color:var(--muted); opacity:.45; }
+.security-health-shield-fill {
+  color:var(--ok, #34d399);
+  clip-path:inset(calc(100% - var(--shield-fill, 0%)) 0 0 0);
+  transition:clip-path 320ms var(--ease);
+}
+@media(prefers-reduced-motion:reduce) { .security-health-shield-fill { transition:none; } }
 .security-health-head h3 { margin:0; font-size:1rem; font-weight:500; }
 .security-health-head p { margin:2px 0 0; }
 .security-health-pct { font:600 14px/1 var(--sans); font-variant-numeric:tabular-nums; color:var(--text); }

@@ -51,11 +51,16 @@ function securityHealthCard(f, m, signers) {
     ["Devices verified", devicesOk, devicesOk ? signers.length + " verified" : "Checking"],
   ];
   const done = items.filter(([, ok]) => ok).length;
-  return el("section", { class: "security-health-card", "aria-label": "Security health" },
+  const pct = Math.round((done / items.length) * 100);
+  return el("section", { class: "security-health-card", "aria-label": "Security health", style: "--shield-fill:" + pct + "%" },
     el("div", { class: "security-health-head" },
-      el("div", {}, el("h3", {}, "Security health"),
-        paragraph(done + " of " + items.length + " checks complete", "small muted")),
-      el("span", { class: "security-health-pct" }, Math.round((done / items.length) * 100) + "%")),
+      el("div", { class: "security-health-title-row" },
+        el("span", { class: "security-health-shield", "aria-hidden": "true" },
+          el("span", { class: "security-health-shield-base" }, icon("security")),
+          el("span", { class: "security-health-shield-fill" }, icon("security"))),
+        el("div", {}, el("h3", {}, "Security health"),
+          paragraph(done + " of " + items.length + " checks complete", "small muted"))),
+      el("span", { class: "security-health-pct" }, pct + "%")),
     el("div", { class: "security-health-track", "aria-hidden": "true" },
       el("span", { class: "security-health-fill", style: "width:" + (done / items.length) * 100 + "%" })),
     el("ul", { class: "security-health-list" }, items.map(([name, ok, stateText]) =>
