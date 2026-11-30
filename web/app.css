@@ -3118,6 +3118,21 @@ summary { min-height:var(--control-height); align-content:center; }
     bottom:calc(var(--tab-bar-height) + var(--space-3));
   }
 }
+/* Unified empty-state, skeleton, and toast surface consistency (item 100). */
+.state-empty {
+  display:grid; justify-items:center; text-align:center; gap:10px;
+  border-radius:var(--r);
+}
+.skeleton, .state-skeleton-bar {
+  border-radius:var(--r-control);
+  background:linear-gradient(90deg,var(--sunk) 25%,var(--raised) 50%,var(--sunk) 75%);
+  background-size:200% 100%;
+  animation:zigs-shimmer 1.6s ease-in-out infinite;
+}
+@keyframes zigs-shimmer { from { background-position:200% 0; } to { background-position:-200% 0; } }
+@media(prefers-reduced-motion:reduce) {
+  .skeleton, .state-skeleton-bar { animation:none; }
+}
 @media(prefers-reduced-motion:no-preference) {
   .main #banner:not(.bad) {
     opacity:1; translate:0;

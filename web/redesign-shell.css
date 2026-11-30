@@ -45,7 +45,10 @@
     box-shadow:none; }
   .tab-item { position:relative; display:grid; justify-items:center; align-content:center; gap:2px;
     min-width:0; min-height:56px; padding:4px 2px; border:0; background:none; color:var(--muted);
-    -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
+    -webkit-tap-highlight-color:transparent; touch-action:manipulation;
+    transition:transform 110ms var(--ease), color 140ms var(--ease); }
+  .tab-item:active { transform:scale(.94); }
+  @media(prefers-reduced-motion:reduce) { .tab-item:active { transform:none; } }
   .tab-item .symbol { display:grid; place-items:center; width:24px; height:24px; }
   .tab-item .symbol svg { width:24px; height:24px; }
   .tab-label { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
@@ -70,7 +73,11 @@
     align-items:center; flex-wrap:nowrap; overflow:visible; }
   :root[data-tab-bar] .wallet-context-header .wallet-identity { align-items:center; }
   :root[data-tab-bar] .wallet-context-header .wallet-name-line {
-    flex-wrap:wrap; align-items:center; gap:4px 8px; }
+    flex-wrap:nowrap; align-items:center; gap:6px; overflow:hidden; }
+  :root[data-tab-bar] .wallet-context-header .wallet-name-line > :first-child {
+    min-width:0; flex:0 1 auto; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  :root[data-tab-bar] .wallet-context-header .dashboard-network { flex:0 0 auto; }
+  :root[data-tab-bar] .wallet-context-header .wallet-cmdk-trigger { display:none; }
   :root[data-tab-bar] .wallet-context-header.dashboard-wallet-header .dashboard-network {
     white-space:nowrap; font-size:11px; padding:3px 8px; }
   :root[data-tab-bar] .wallet-context-header .wallet-description { display:none; }
@@ -83,7 +90,7 @@
     display:none; }
   :root[data-tab-bar] .side.menu-open>.side-foot { display:block; position:fixed; left:20px;
     right:20px; bottom:calc(var(--tab-bar-height) + 16px); z-index:1; max-width:none; }
-  :root[data-tab-bar] .side.menu-open #side-nav { padding-bottom:56px; }
+  :root[data-tab-bar] .side.menu-open #side-nav { padding-bottom:136px; }
   body:has(.side.menu-open)::after { z-index:var(--z-menu-scrim); }
 }
 @media(max-width:600px) and (prefers-reduced-transparency:no-preference) {

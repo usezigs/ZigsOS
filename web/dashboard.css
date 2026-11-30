@@ -508,7 +508,9 @@
     grid-template-columns:minmax(0,1.85fr) minmax(0,1fr);
     gap:10px;
   }
-  #panel-overview .asset-rows .asset-row .asset-title h3,
+  #panel-overview .asset-rows .asset-row .asset-title h3 {
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
   #panel-overview .asset-rows .asset-row .balance-privacy-trigger {
     overflow-wrap:break-word;
   }
