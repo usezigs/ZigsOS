@@ -437,8 +437,7 @@ function pageView() {
       el("div", { class: "card empty" }, el("h3", {}, "This wallet has data this app cannot read"),
         el("p", { class: "small" }, "A device of this wallet may run a newer version of Zigs. "
           + "Reload the page, or ask the other people who use this wallet."),
-        el("details", { class: "small muted" }, el("summary", {}, "Technical details"),
-          el("code", {}, detail))));
+        el("p", { class: "small muted" }, "Error: " + detail)));
   }
 }
 
