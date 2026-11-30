@@ -1948,7 +1948,22 @@ function settingsTab() {
       el("button", { class: "btn sm", type: "button", onclick: act(() => {
         beginGuided(state.gid, { replay: true }); ui.tab = "overview"; render();
       }) }, "Open guide"))),
-    settingsGroup("Advanced", technicalDetails()), labsSettings());
+    settingsGroup("Advanced", technicalDetails()), labsSettings(),
+    el("section", { class: "preferences-group preferences-group--danger", "aria-label": "Danger zone" },
+      el("h3", {}, "Danger zone"),
+      el("div", { class: "preferences-surface" },
+        settingsRow("Clear local drafts & UI preferences",
+          "Removes unsent payment drafts and local display preferences in this browser. Your wallet keys and funds are untouched.",
+          el("button", { class: "btn danger sm", type: "button", onclick: () => {
+            try {
+              for (const k of Object.keys(localStorage)) {
+                if (k.startsWith("zigs.draft.") || k.startsWith("zigs.earn.") || k.startsWith("zigs.recipients.")) {
+                  localStorage.removeItem(k);
+                }
+              }
+            } catch { /* ignore */ }
+            render();
+          } }, "Clear local data")))));
 }
 
 function takeSolDetailsTarget(surface) {

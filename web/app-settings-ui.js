@@ -4,7 +4,6 @@ import { el } from "./app-dom.js";
 import { state, ui } from "./app-state.js";
 import { toggleNotify } from "./app-messages.js";
 import { render } from "./app-loop.js";
-import { themeChoice, themeMark } from "./app-theme.js";
 import { connectedSitesSetting } from "./app-connected-sites.js";
 import { walletShown } from "./app-wallet.js";
 import { effectiveWalletPlan, plansFeatureEnabled } from "./app-plan-state.js";
@@ -34,10 +33,10 @@ export function messageNotificationControl(key) {
   const blocked = permission === "denied";
   const enabled = ui.notify && permission === "granted";
   const status = notificationPending
-    ? ui.notify ? "Updating notification preference…" : "Waiting for browser permission…"
-    : !supported ? "Unavailable in this browser" : blocked ? "Blocked by browser"
+    ? ui.notify ? "Updating…" : "Waiting for permission…"
+    : !supported ? "Unavailable" : blocked ? "Blocked by browser · allow in site settings"
       : enabled ? "Enabled" : permission === "granted"
-        ? "Disabled in Zigs · browser permission granted" : "Browser permission needed";
+        ? "Off in Zigs" : "Permission needed";
   const disabled = notificationPending || blocked && !ui.notify;
   const toggle = async () => {
     if (notificationPending || disabled) return;
@@ -50,9 +49,8 @@ export function messageNotificationControl(key) {
     }
     finally { notificationPending = false; render(); }
   };
-  const permissionHelp = blocked ? "Allow notifications in your browser’s site settings."
-    : permission === "default" && ui.notify && !notificationPending
-      ? "Turn off notifications in Zigs, then enable again to request browser permission." : "";
+  const permissionHelp = permission === "default" && ui.notify && !notificationPending
+    ? "Turn off notifications in Zigs, then enable again to request browser permission." : "";
   const help = permissionHelp || (!enabled && supported ? notificationError : "");
   return el("div", { class: "preference-notifications" },
     el("span", { class: "preference-state", role: "status", id: key + "-status" }, status),
@@ -66,8 +64,7 @@ export function messageNotificationControl(key) {
 }
 
 export function generalSettings() {
-  return settingsGroup("Appearance",
-    settingsRow("Theme", "Choose how Zigs looks on this browser.", themeChoice(), themeMark()));
+  return null;
 }
 
 export function browserPreferenceRows() {

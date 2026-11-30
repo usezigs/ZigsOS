@@ -35,6 +35,36 @@ export function preserveDeviceLossScenario(previous, next) {
   return true;
 }
 
+const REMINDER_KEY = "zigs.backup.reminder.v1";
+const getReminder = () => {
+  try { return localStorage.getItem(REMINDER_KEY) || "90d"; } catch { return "90d"; }
+};
+const setReminder = (v) => { try { localStorage.setItem(REMINDER_KEY, v); } catch { /* ignore */ } };
+
+function securityHealthCard(f, m, signers) {
+  const passkeyOk = !!f.passkeyEnabled || !f.passkeyMissing;
+  const backupOk = !!m.localComplete;
+  const devicesOk = f.rosterKnown !== false && signers.length > 0;
+  const items = [
+    ["Browser lock", passkeyOk, passkeyOk ? "Protected" : "Set up in Settings"],
+    ["Recovery backup", backupOk, backupOk ? "Checked" : "Needs check"],
+    ["Devices verified", devicesOk, devicesOk ? signers.length + " verified" : "Checking"],
+  ];
+  const done = items.filter(([, ok]) => ok).length;
+  return el("section", { class: "security-health-card", "aria-label": "Security health" },
+    el("div", { class: "security-health-head" },
+      el("div", {}, el("h3", {}, "Security health"),
+        paragraph(done + " of " + items.length + " checks complete", "small muted")),
+      el("span", { class: "security-health-pct" }, Math.round((done / items.length) * 100) + "%")),
+    el("div", { class: "security-health-track", "aria-hidden": "true" },
+      el("span", { class: "security-health-fill", style: "width:" + (done / items.length) * 100 + "%" })),
+    el("ul", { class: "security-health-list" }, items.map(([name, ok, stateText]) =>
+      el("li", { class: "security-health-item" + (ok ? " is-ok" : "") },
+        el("span", { class: "security-health-dot", "aria-hidden": "true" }, ok ? "✓" : "·"),
+        el("span", { class: "security-health-name" }, name),
+        el("span", { class: "small muted" }, stateText)))));
+}
+
 export function securityDashboard(f, actions, advanced) {
   const m = deriveSecurityDashboard(f);
   const signers = f.rosterKnown === false ? f.signers.filter((s) => s.joined) : f.signers;
@@ -48,6 +78,7 @@ export function securityDashboard(f, actions, advanced) {
     else reveal(next.kind === "restore" ? "security-restore" : "security-files");
   };
   return el("div", { class: "security-recovery-page security-dashboard" },
+    securityHealthCard(f, m, signers),
     securityOverview(f, m, primary),
     el("section", { class: "security-signers", "aria-labelledby": "security-signers-title" },
       el("div", { class: "security-section-head" },
@@ -265,6 +296,12 @@ function recoveryFileRow(s, chain, actions) {
 }
 
 function recoveryAccess(f, m, actions, advanced) {
+  const curReminder = getReminder();
+  const reminderSel = el("select", {
+    class: "input sm security-reminder-select", "aria-label": "Backup check reminder schedule",
+    onchange: (ev) => setReminder(ev.target.value),
+  }, [["30d", "Every 30 days"], ["90d", "Every 90 days"], ["off", "Off"]].map(([v, label]) =>
+    el("option", { value: v, selected: v === curReminder }, label)));
   const disclosure = (id, symbol, title, copy, ...body) => el("details", { class: "security-access-entry", id },
     el("summary", { "data-key": id + "-summary" },
       el("span", { class: "security-access-icon", "aria-hidden": "true" }, icon(symbol)),
@@ -274,6 +311,11 @@ function recoveryAccess(f, m, actions, advanced) {
   return el("section", { class: "security-access", "aria-labelledby": "security-access-title" },
     el("div", { class: "security-section-head" }, el("h3", { id: "security-access-title" }, "Recovery & Access"),
       el("span", { class: "security-optional" }, "At your own pace")),
+    el("div", { class: "security-backup-meta" },
+      el("div", {}, el("strong", {}, "Last backup checked"),
+        paragraph(m.localComplete ? "Verified in this browser" : "Not checked yet", "small muted")),
+      el("div", { class: "security-reminder-row" },
+        el("span", { class: "small muted" }, "Reminder"), reminderSel)),
     el("div", { class: "security-access-list" },
       disclosure("security-files", "download", "Back up & check files", "Save your shares. Check the files you keep.",
         paragraph("Backups and file checks are optional. For recovery without the original browsers, keep files for at least "
