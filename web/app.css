@@ -1072,8 +1072,8 @@ body { margin:0; background:var(--bg); color:var(--text); font:var(--font-body);
 @media(max-width:600px) { .stats { grid-template-columns:1fr; } .stats>div+div { border-left:0; border-top:1px solid var(--line); } }
 
 /* A single guided journey. These surfaces are opaque; progress is educational only. */
-.shell:has(.guided-setup, .guided-plan) { grid-template-columns:minmax(0,1fr); }
-.shell:has(.guided-setup, .guided-plan)>.side { display:none; }
+.shell:has(.guided-setup) { grid-template-columns:minmax(0,1fr); }
+.shell:has(.guided-setup)>.side { display:none; }
 .shell:has(.guided-setup)>.main { padding:32px clamp(16px,5vw,72px) 48px; }
 .shell:has(.guided-setup) .app-foot { max-width:920px; margin-inline:auto; }
 .guided-setup { width:100%; max-width:920px; margin:0 auto; gap:28px; }
@@ -1103,7 +1103,7 @@ body { margin:0; background:var(--bg); color:var(--text); font:var(--font-body);
 .guided-backup-chain .row-actions { gap:12px; }
 .device-protection { display:grid; gap:12px; padding:20px; border:1px solid var(--line); border-radius:var(--r); background:var(--panel); }
 .device-protection>.btn { justify-self:start; }
-.dialog.guided-plan { top:0; left:0; transform:none; width:100%; height:var(--visual-height,100dvh); max-height:var(--visual-height,100dvh); border-radius:0; padding:24px max(24px,calc((100vw - 840px)/2)); align-content:start; background:var(--bg); }
+.dialog.guided-plan { top:0; left:0; transform:none; width:100%; height:var(--visual-height,100dvh); max-height:var(--visual-height,100dvh); border-radius:0; padding:24px max(24px,calc((100vw - 840px)/2)); align-content:start; background:transparent; }
 .guided-plan>.dialog-form>.card-head { order:0; }
 .guided-plan .guide-step { gap:var(--space-5); padding:var(--panel-pad);
   background:var(--panel); border:1px solid var(--line); border-radius:var(--r); }
