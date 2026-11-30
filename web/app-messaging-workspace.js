@@ -11,6 +11,7 @@ import { openContact, personal, personalError } from "./app-account.js";
 import { contactView, openContactDialog, otherMessages, zcashAccountSetup } from "./app-account-view.js";
 import { chatView } from "./app-thread.js";
 import { act, el, emptyPanel, guard, newBadge } from "./app-dom.js";
+import { walletAvatarFor } from "./app-wallet-identity.js";
 import { icon } from "./app-icons.js";
 import { messagingLearnButton } from "./app-messaging-education.js";
 import { focusAfter, render, wantFocus } from "./app-loop.js";
@@ -85,7 +86,8 @@ function relayRows() {
     teams.length ? teams.map((g) => conversationRow({ id: "messages-team-" + g.id,
       title: g.name || "Wallet conversation", sub: "Encrypted relay",
       selected: ui.tab === "messages" && state.gid === g.id && !state.cid,
-      unread: unreadIn(g.id, "wallet"), open: () => chooseTeam(g.id), avatarText: icon("people") }))
+      unread: unreadIn(g.id, "wallet"), open: () => chooseTeam(g.id),
+      avatarText: walletAvatarFor(g) }))
       : el("p", { class: "small muted messages-inbox-note" }, search ? "No matching wallet conversations." : "Your wallet conversations appear here."),
     el("h2", { class: "messages-section-label" }, "Direct chats"),
     direct.length ? direct.map((cid) => conversationRow({ id: "messages-direct-" + cid,
@@ -158,7 +160,7 @@ function inbox() {
     el("div", { class: "messages-inbox-list" }, transport === "relay" ? relayRows() : zcashRows()));
 }
 
-function emptyConversation(newChatWhy) {
+function emptyConversation() {
   // An unreadable saved account keeps its own recovery card on every plan.
   if (transport === "zcash" && !personal && !personalError && !onChainOpen()) return el("section", {
     class: "messages-thread messages-setup-thread", "aria-label": "Network messages",
@@ -171,12 +173,8 @@ function emptyConversation(newChatWhy) {
   return el("section", { class: "messages-thread messages-empty",
     "aria-label": "Choose a conversation" },
     emptyPanel({ art: "chat", title: hasConversations ? "Choose a conversation" : "No messages",
-      help: hasConversations ? "Open a conversation to see its messages."
+      help: hasConversations ? "Open a conversation on the left, or start a new chat above."
         : "Messages about payments between your devices and contacts appear here.",
-      action: el("button", { class: "btn primary", type: "button", onclick: newConversation,
-        disabled: transport === "relay" ? !Z || !db || canWrite === false : !onChainOpen(),
-        "aria-describedby": newChatWhy ? "why-new-chat" : null },
-      transport === "relay" ? "New direct chat" : "Add Zcash contact"),
     }));
 }
 
@@ -231,7 +229,7 @@ export function messagingWorkspace(teamContent = null) {
     + (transport === "zcash" && !personal ? " messages-onboarding" : ""),
     id: "messages-layout", role: "tabpanel",
     "aria-labelledby": "messages-tab-" + transport }, inbox(),
-  teamContent || (state.cid ? guard(chatView) : state.contact != null ? guard(contactView) : emptyConversation(newChatWhy))),
+  teamContent || (state.cid ? guard(chatView) : state.contact != null ? guard(contactView) : emptyConversation())),
   el("input", { id: "messages-restore", type: "file", hidden: true, accept: ".zigsbackup,.json,application/json",
     onchange: act(async (ev) => { const file = ev.target.files[0]; ev.target.value = "";
       if (file) await restore(file); }) }));

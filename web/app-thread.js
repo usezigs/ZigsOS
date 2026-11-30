@@ -184,12 +184,14 @@ function msgItem(m, roomId) {
 function bubble(m, av, name, verdictKey, mine) {
   const [cls, label] = TRUST[verdictKey];
   const req = requestOf(m.text, m.thread === "dm");
+  const delivered = mine ? el("span", { class: "msg-delivered" }, "Delivered ✓") : null;
   return el("div", { class: "msg " + (mine ? "outgoing" : "incoming") }, av,
     el("div", { class: "msg-body" },
       el("div", { class: "msg-head" }, el("b", {}, name), el("time", {}, when(m.at)),
         el("span", { class: "vmark " + cls }, label)),
       req ? requestCard(req, { id: m.id, name, verdict: verdictKey, dm: m.thread === "dm", mine })
-        : el("p", { class: "msg-text" }, m.text)));
+        : el("p", { class: "msg-text" }, m.text),
+      delivered));
 }
 
 // Enter sends and Shift+Enter adds a line. A touch screen has no Shift key, so there Enter adds a
