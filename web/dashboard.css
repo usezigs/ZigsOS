@@ -326,10 +326,13 @@
   font:var(--font-caption);
 }
 #panel-overview .overview-rail .transaction-empty {
-  grid-template-columns:auto minmax(0,1fr);
+  display:grid;
+  grid-template-columns:40px minmax(0,1fr);
   align-items:center;
   justify-content:stretch;
+  min-height:92px;
 }
+#panel-overview .overview-rail .transaction-empty>div { min-width:0; }
 #panel-overview .dashboard-confidential-record>p { margin:3px 0 0; }
 #panel-overview .transaction-empty-mark { width:40px; height:40px; background:none; }
 #panel-overview .transaction-empty-mark>.icon-object { width:40px; height:40px; }

@@ -552,7 +552,7 @@ function overviewApprovalSummary(rows, sol) {
   if (!shown.length && !rows.lost.length && sol?.kind !== "review") {
     const sync = INBOX_SYNC[incomplete];
     return transactionEmpty(sync?.[0] || "Checking approvals", sync?.[1]
-      || sol?.readNotice || sol?.text || INBOX_EMPTY[incomplete], "security");
+      || sol?.readNotice || sol?.text || INBOX_EMPTY[incomplete], null, "approvals");
   }
   return el("div", { class: "dashboard-rail-body overview-inbox-summary" },
     inboxNote(true),
@@ -576,7 +576,7 @@ function recentTransactions(solAvailable) {
       || (solAvailable && solActivityFailed());
     const [title, detail] = busy ? emptyText(pick) : ["No recent transactions",
       "Your wallet’s transactions will appear here."];
-    return el("div", { class: "recent-transactions" }, transactionEmpty(title, detail, busy ? "activity" : null));
+    return el("div", { class: "recent-transactions" }, transactionEmpty(title, detail, null, "activity"));
   }
   // A confidential payment stays a read-only line here, as it was when one row was shown.
   const sealed = (record) => el("div", { class: "dashboard-confidential-record" },
