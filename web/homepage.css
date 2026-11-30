@@ -384,6 +384,21 @@
   --interaction-edge:var(--accent-text);
   border-color:var(--accent-text);
 }
+.lobby-home .welcome-wallet-list .wallet-new-tile {
+  background:transparent !important;
+  border:1px dashed var(--line-2);
+  display:grid; place-items:center;
+  color:var(--muted);
+}
+.lobby-home .welcome-wallet-list .wallet-new-tile::before { display:none; }
+.lobby-home .welcome-wallet-list .wallet-new-tile:hover {
+  border-color:var(--text); color:var(--text);
+  background:color-mix(in srgb,var(--text) 4%,transparent) !important;
+}
+.wallet-new-tile-body { display:grid; justify-items:center; gap:6px; text-align:center; padding:16px; }
+.wallet-new-tile-icon { display:grid; place-items:center; width:36px; height:36px;
+  border-radius:var(--r-pill); border:1px solid var(--line); color:currentColor; }
+.wallet-new-tile-title { font:500 15px/20px var(--sans); color:var(--text); }
 @media(hover:hover) and (pointer:fine) {
   .lobby-home .welcome-wallet-list .wallet-vault-card:hover:not(:disabled) {
     background:var(--vault-face);

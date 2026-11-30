@@ -463,6 +463,15 @@ function selectedWalletHeader(app, view) {
   return next;
 }
 
+let lastViewScope = "";
+function applyViewTransition(view, top) {
+  const scope = [state.gid || "", ui.tab || "", state.cid || "", state.contact ?? ""].join(":");
+  if (scope !== lastViewScope && !top.length) {
+    view.classList.add("view-enter");
+  }
+  lastViewScope = scope;
+}
+
 function placeWalletHeader(app, header) {
   const previous = app.querySelector(".wallet-context-header");
   if (previous === header) return;
@@ -565,6 +574,7 @@ export function draw() {
   const previousView = app.firstElementChild?.classList.contains("wallet-context-header")
     ? app.firstElementChild.nextElementSibling : app.firstElementChild;
   if (view !== previousView || top.length || app.querySelector(".scrim")) {
+    applyViewTransition(view, top);
     const openPicker = !top.length && header === app.firstElementChild
       && header?.querySelector(".wallet-picker-panel:popover-open");
     if (openPicker) {

@@ -5,6 +5,15 @@
   gap:8px; margin:0; font:var(--font-body); color:var(--text); }
 .welcome-unreachable>.symbol { color:var(--warning); }
 .welcome [aria-busy="true"] { cursor:progress; }
+.welcome .btn.primary[aria-busy="true"] {
+  background:var(--accent) !important; color:var(--on-accent) !important; opacity:1;
+}
+@keyframes zigs-view-enter {
+  from { opacity:0; transform:translateY(8px); }
+  to { opacity:1; transform:translateY(0); }
+}
+.view-enter { animation:zigs-view-enter 180ms cubic-bezier(.16,1,.3,1) both; }
+@media(prefers-reduced-motion:reduce) { .view-enter { animation:none; } }
 
 /* Rail: six entries; a group's items sit under its label. */
 .zigs-openglass #side-nav .side-section.live-nav-group { display:grid; gap:2px; }

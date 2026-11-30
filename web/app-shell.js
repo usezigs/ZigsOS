@@ -114,11 +114,13 @@ export function renderSide() {
       ["recovery","Security"],
     ],ui.tab) : setupOnly ? [] : [...walletRail(sections, selected),
       ...(anyWallet() ? businessNavigation() : [])]),
-    el("div", { class: "side-head" }, el("span", { class: "label" }, "Wallets"),
-      globalThis.zigsPrivateSession ? null : el("button", { class: "icon-btn", type: "button", title: "New wallet", "aria-label": "New wallet", onclick: () => { ui.tab = "overview"; newWallet(); } }, sidebarIcon("plus"))),
-    ...testWalletEntry("sidebar"),
-    ...(state.groups.length ? state.groups.map((g) => guard(sideItem, g))
-      : [el("p", { class: "side-empty" }, sideEmpty())]));
+    ...(state.gid && !privateSession ? [] : [
+      el("div", { class: "side-head" }, el("span", { class: "label" }, "Wallets"),
+        globalThis.zigsPrivateSession ? null : el("button", { class: "icon-btn", type: "button", title: "New wallet", "aria-label": "New wallet", onclick: () => { ui.tab = "overview"; newWallet(); } }, sidebarIcon("plus"))),
+      ...testWalletEntry("sidebar"),
+      ...(state.groups.length ? state.groups.map((g) => guard(sideItem, g))
+        : [el("p", { class: "side-empty" }, sideEmpty())]),
+    ]));
   // Background redraws preserve disclosures and their scroll positions. Navigating to a
   // different section still reveals the new active group so its selected item is visible.
   if (sameSection) {
@@ -835,14 +837,22 @@ export function settingsWorkspace() {
     planSettings(), helpView(), labsSettings());
 }
 
+function walletStatusBadge(g, bal, seats) {
+  if (g.movedTo) return el("span", { class: "badge plain" }, moveWord(g));
+  if (guidedEnabled(g.id) || ready[g.id] === false) {
+    return el("span", { class: "badge info" }, "Setup unfinished");
+  }
+  if (bal) return money(bal.total);
+  if (lockedVault) return el("span", { class: "badge plain" }, "Locked");
+  return el("span", { class: "badge plain" }, seats ? "Ready" : "View only");
+}
+
 function walletRow(g, tab = "overview") {
   if (g.unreadable) return unreadable();
   const seats = mySeatSecrets(g.id).length, bal = balOf(g.id);
   const n = solPending(g.id) + toApprove(g.id).length;
   const unread = newBadge(unreadIn(g.id));
-  const status = g.movedTo ? el("span", { class: "badge plain" }, moveWord(g))
-    : guidedEnabled(g.id) || ready[g.id] === false ? el("span", { class: "badge info" }, "Setup unfinished")
-    : bal ? money(bal.total) : el("span", { class: "small faint" }, "Open to sync");
+  const status = walletStatusBadge(g, bal, seats);
   const identity = el("span", { class: "ri-main" }, el("span", { class: "ri-title" }, g.name),
     el("span", { class: "ri-sub" },
       el("span", { class: "vault-network" }, "Zcash " + netOf(g).label),
@@ -850,7 +860,6 @@ function walletRow(g, tab = "overview") {
       el("span", { class: "vault-rule" }, "Any " + g.t + " of " + g.n + " devices"),
       seats || tab === "overview" ? null : el("span", { class: "vault-view-only" }, " · view only")));
   const details = el("span", { class: "ri-end" }, status,
-    !seats && tab === "overview" ? el("span", { class: "small faint vault-view-only" }, "· view only") : null,
     tab === "overview" && g.id === state.gid ? el("span", { class: "badge plain" }, "Selected") : null,
     n ? el("span", { class: "badge warn" }, n + " to approve") : null, unread);
   return el("button", {
@@ -872,24 +881,43 @@ function walletRow(g, tab = "overview") {
   tab === "overview" ? el("span", { class: "vault-card-top", "aria-hidden": "true" }, walletTileArt(g))
     : walletMark(g),
   tab === "overview" ? el("span", { class: "vault-card-copy" }, identity, details) : [identity, details],
-  tab === "overview" ? el("span", { class: "vault-card-entry" },
-    el("span", { class: "vault-entry-label sr-only" }, guidedEnabled(g.id) ? "Continue setup" : "Open wallet"),
-    el("span", { "aria-hidden": "true" }, icon("forward"))) : null,
-  el("span", { class: "chev" }, icon("forward")));
+  tab === "overview" ? null : el("span", { class: "chev" }, icon("forward")));
 }
 
-// The first action of the welcome page tells the real engine state: a busy ring while the
-// engine loads, and the way out when the group server cannot be reached.
+let queuedCreate = false;
+
+// The first action of the welcome page stays active while the engine loads and queues clicks.
 function welcomeCreate(off, wallets) {
   const loading = !Z && !engineSettled;
-  const attrs = loading ? { "aria-busy": "true", "aria-disabled": "true" } : off.attrs;
+  if (!loading && queuedCreate) {
+    queuedCreate = false;
+    queueMicrotask(() => { openCreate(); render(); });
+  }
+  const attrs = loading ? { "aria-busy": "true" } : off.attrs;
+  const label = wallets ? "Create another" : "Create a wallet";
   return el("button", {
     class: "btn" + (wallets ? "" : " primary") + " lg", type: "button",
     "data-button-featured": !wallets, "data-key": "welcome-create", ...attrs,
     "data-primary-action": wallets ? null : "",
-    onclick: () => { if (loading) return; openCreate(); render(); },
-  }, loading ? [el("span", { "data-motion-busy-ring": "", "aria-hidden": "true" }), "Getting ready…"]
-    : [wallets ? "Create another" : "Create a wallet", icon("forward")]);
+    onclick: () => {
+      if (loading) { queuedCreate = true; render(); return; }
+      openCreate(); render();
+    },
+  }, loading
+    ? [el("span", { "data-motion-busy-ring": "", "aria-hidden": "true" }),
+      queuedCreate ? "Opening…" : label]
+    : [label, icon("forward")]);
+}
+
+function newWalletTile() {
+  return el("button", {
+    class: "row-item wallet-vault-card wallet-new-tile", type: "button",
+    "data-key": "wallet-new-tile",
+    onclick: () => { openCreate(); render(); },
+  }, el("span", { class: "wallet-new-tile-body" },
+    el("span", { class: "wallet-new-tile-icon", "aria-hidden": "true" }, sidebarIcon("plus")),
+    el("span", { class: "wallet-new-tile-title" }, "New wallet"),
+    el("span", { class: "small muted" }, "Create another shared wallet")));
 }
 function welcomeBlocked(off) {
   if (!off.note || (!Z && !engineSettled)) return null;
@@ -905,8 +933,7 @@ const welcomeArt = () => el("img", { class: "home-hero-art",
 
 function welcome(off, restoreLink) {
   const wallets = state.groups.length;
-  const learn = el("button", { "data-glass": "button", class: "btn ghost home-learn", id: "home-how", "data-key": "home-how",
-    type: "button", "aria-haspopup": "dialog", onclick: openHowZigsWorks }, "How Zigs works");
+  if (restoreLink && !restoreLink.title) restoreLink.title = RECOVERY_FILE_TIMING;
   const create = welcomeCreate(off, wallets);
   const join = el("button", {
     class: "btn lg", type: "button", "data-key": "welcome-join", "aria-expanded": ui.joinOpen ? "true" : "false",
@@ -915,15 +942,15 @@ function welcome(off, restoreLink) {
   const walletList = wallets ? el("section", { class: "welcome-collection", id: "welcome-wallets",
     "aria-label": "Saved wallets" },
     el("div", { class: "list welcome-wallet-list" },
-      state.groups.map((g) => guard(walletRow, g)))) : null;
+      ...state.groups.map((g) => guard(walletRow, g)),
+      newWalletTile())) : null;
   const actions = el("div", { class: "welcome-actions welcome-start-actions" }, create, welcomeBlocked(off),
     el("div", { class: "welcome-existing-access" }, join, restoreLink));
   const entryPaths = el("div", { class: "welcome-entry-paths" }, actions,
     ui.joinOpen ? joinWallet() : null,
     el("div", { class: "welcome-entry-meta" },
-      el("p", { id: "welcome-restore-guidance", class: "small muted welcome-restore-guidance" }, RECOVERY_FILE_TIMING),
-      el("div", { class: "welcome-secondary-actions" }, learn,
-        (() => {
+      el("div", { class: "welcome-secondary-actions" },
+        !wallets ? (() => {
           const enabled = plansFeatureEnabled();
           if (enabled) warmPlanCampaign();
           const promo = enabled ? promotionStatus(planState.campaign) : null;
@@ -935,7 +962,7 @@ function welcome(off, restoreLink) {
               ui.tab = "feature-plans"; focusAfter("panel-feature-plans", true); render();
             },
           });
-        })(),
+        })() : null,
         plansFeatureEnabled() ? el("button", { class: "btn ghost", type: "button", onclick: () => {
           ui.tab = "feature-plans"; focusAfter("panel-feature-plans", true); render();
         } }, "See plans") : null),
