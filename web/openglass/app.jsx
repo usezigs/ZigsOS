@@ -57,7 +57,7 @@ function AppShell() {
               </svg>
             </p>
             <p className="side-proofs" id="side-net-status" data-status="ok">
-              <span>Network connection</span>
+              <span>Network Connection</span>
               <svg className="side-proofs-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
               </svg>
