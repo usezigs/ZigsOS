@@ -37,6 +37,7 @@ import { messagingWorkspace } from "./app-messaging-workspace.js";
 import { openBackup, openBackupCheck, restore, restoreProgressNote, staleRestoreNote } from "./app-backups.js";
 import { browserSettings, loadingView, protectThisDevice, walletSecuritySetting } from "./app-shell.js";
 import { focusAfter, react, render } from "./app-loop.js";
+import { openCommandMenu } from "./app-command-menu.js";
 import { openSendPage, sendPracticeOffer, sendWorkspace } from "./app-send.js";
 import { deviceRosterKnown, deviceRosterReadNotice, guidedSetupView, setupView, solSetupCard, solUnfinished } from "./app-setup.js";
 import { generalSettings, planSettings, settingsDisclosure, settingsGroup, settingsLabel, settingsRow } from "./app-settings-ui.js";
@@ -319,8 +320,19 @@ function groupHead(g, ready, why, persistent = false) {
   const network = netOf(g).label;
   const hideMainnet = network === "Mainnet" && (!solana || solana === SOLANA_MAINNET);
   const networkLabel = !solana ? "Zcash " + network : "Zcash " + network + " · " + solana;
+const CMDK_KEY = /Mac|iPhone|iPad|iPod/i.test(globalThis.navigator?.platform || "")
+  ? "⌘K" : "Ctrl K";
+const cmdkButton = () => el("button", {
+  class: "btn ghost sm wallet-cmdk-trigger", type: "button",
+  "aria-label": "Search sections and wallets (" + CMDK_KEY + ")",
+  title: "Quick jump (" + CMDK_KEY + ")",
+  onclick: () => openCommandMenu(),
+}, el("span", { class: "wallet-cmdk-label" }, "Jump"),
+  el("kbd", { class: "kbd-hint", "aria-hidden": "true" }, CMDK_KEY));
+
   const warnings = persistent || overview
-    ? [localDevicesWarning(g, { compact: true }), backupWarningControl(g)].filter(Boolean) : [];
+    ? [localDevicesWarning(g, { compact: true }), backupWarningControl(g), cmdkButton()]
+      .filter(Boolean) : [];
   return el("header", { class: "page-head wallet-topbar"
     + (persistent || overview ? " dashboard-wallet-header" : "")
     + (persistent ? " wallet-context-header" : approvals ? " approvals-topbar" : overview ? " overview-topbar"

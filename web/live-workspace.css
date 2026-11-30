@@ -8,10 +8,9 @@
 .integrated-workspace .ws-head-actions{align-items:center}
 .integrated-workspace .ws-head-actions .ws-btn{min-height:44px}
 .zigs-openglass .side #side-nav .live-nav-group{margin:0;min-width:0}
-.zigs-openglass .side #side-nav .live-nav-group>summary{display:flex;align-items:center;gap:9px;min-height:36px;padding:8px 12px;cursor:pointer;list-style:none;color:var(--muted);font-size:12px;font-weight:500}
+.zigs-openglass .side #side-nav .live-nav-group>summary{display:flex;align-items:center;gap:6px;min-height:24px;padding:10px 12px 4px;cursor:default;list-style:none;color:var(--quiet);font-size:11px;font-weight:500;letter-spacing:.08em;text-transform:uppercase}
 .live-nav-group>summary::-webkit-details-marker{display:none}
-.live-nav-group>summary::before{content:"";width:6px;height:6px;border-right:1px solid currentColor;border-bottom:1px solid currentColor;transform:rotate(-45deg);flex:none}
-.live-nav-group[open]>summary::before{transform:rotate(45deg)}
+.live-nav-group>summary::before{display:none}
 .zigs-openglass .side #side-nav .live-nav-group .plan-tier{display:none}
 .zigs-openglass .side #side-nav .plan-upgrade-action{min-height:36px;padding:8px 12px;margin:6px 12px;font-size:12px}
 .business-workspace{width:100%;max-width:1240px;min-width:0}

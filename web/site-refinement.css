@@ -136,12 +136,39 @@ h1 { letter-spacing:-.035em; }
 .side-foot { border-color:var(--line); padding:12px 8px 0; gap:10px; }
 .side-theme-slot { display:flex; align-items:center; }
 .side-theme-slot:empty { display:none; }
-.side-theme-slot .home-theme-switch { width:100%; justify-content:flex-start; min-height:34px;
-  padding:6px 10px; border-radius:var(--r-control); box-shadow:none; }
+.side-theme-segmented {
+  display:inline-grid; grid-template-columns:repeat(3,30px); gap:2px; padding:2px;
+  border-radius:var(--r-control); background:var(--sunk); border:1px solid var(--line);
+}
+.side-theme-btn {
+  display:grid; place-items:center; width:30px; height:26px; padding:0;
+  border:0; border-radius:calc(var(--r-control) - 3px); background:transparent;
+  color:var(--muted); cursor:pointer;
+  transition:background-color var(--motion-selection) var(--ease),color var(--motion-selection) var(--ease);
+}
+.side-theme-btn:hover { color:var(--text); }
+.side-theme-btn.is-active {
+  background:var(--raised); color:var(--text);
+  box-shadow:0 1px 2px rgb(0 0 0 / .16);
+}
+.side-theme-btn:focus-visible { outline:2px solid var(--focus); outline-offset:-2px; }
+.side-theme-btn .symbol svg { width:14px; height:14px; display:block; }
 .side .side-note { display:grid; gap:4px; color:var(--quiet); font-size:12px; line-height:18px; }
 .side-proofs { display:inline-flex; align-items:center; gap:5px; margin:0;
   color:var(--muted); font-size:12px; font-weight:500; line-height:18px; }
 .side-proofs-check { width:13px; height:13px; flex:none; color:var(--ok); }
+.side-proofs[data-status="warn"] .side-proofs-check { color:var(--warning, #d99b26); }
+.side-proofs[data-status="busy"] .side-proofs-check { color:var(--muted); opacity:.65; }
+.wallet-cmdk-trigger {
+  display:inline-flex; align-items:center; gap:6px; min-height:32px; padding:4px 10px;
+  border:1px solid var(--line); border-radius:var(--r-control); background:var(--sunk);
+  color:var(--muted); font-size:12px; font-weight:500;
+}
+.wallet-cmdk-trigger:hover { color:var(--text); border-color:var(--control-line); background:var(--raised); }
+.wallet-cmdk-trigger .kbd-hint {
+  font:500 11px/1 var(--mono); padding:2px 5px; border-radius:4px;
+  border:1px solid var(--line); background:var(--panel); color:var(--muted);
+}
 .side-links { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
 .side .side-links a { display:inline-flex; align-items:center; min-height:28px;
   padding-inline:0; margin-inline:0; color:var(--quiet); font-size:12px; line-height:18px;

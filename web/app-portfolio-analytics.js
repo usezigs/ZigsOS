@@ -153,7 +153,6 @@ export function portfolioAnalyticsView() {
     tabindex: "-1", "aria-labelledby": "portfolio-analytics-title" },
   el("header", { class: "pa-head" },
     el("div", { class: "pa-head-text" },
-      el("span", { class: "label" }, "Cross-chain analytics"),
       el("h1", { id: "portfolio-analytics-title" }, "Portfolio"),
       el("p", { class: "small muted" }, isMainnet
         ? "Asset allocation, privacy coverage, and live market values across Zcash and Solana."

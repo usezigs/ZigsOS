@@ -286,12 +286,15 @@ function openTab(id, selected) {
   ui.tab = id; focusAfter("panel-" + (id === "chats" ? "messages" : id), true); render();
 }
 /** The side list of the wallet sections ([id, label, count] each); a pick focuses the section. */
+const NAV_HINT = /Mac|iPhone|iPad|iPod/i.test(globalThis.navigator?.platform || "")
+  ? "⌘K" : "Ctrl+K";
 export function sectionNav(sections, selected) {
   const [now] = selected === undefined ? currentSection(sections) : [selected];
   const item = ([id, label, count, name]) => el("button", {
     "data-glass": "button",
     class: "side-item" + (id === now ? " active" : ""), type: "button", id: "tab-" + id,
-    "data-sidebar-nav": id, "aria-label": name || label, title: label,
+    "data-sidebar-nav": id, "aria-label": name || label,
+    title: label + " · Press " + NAV_HINT + " to jump",
     "data-key": "tab-" + id, "aria-current": id === now ? "page" : null,
     onclick: () => openTab(id, selected),
   }, sidebarIcon(SECTION_ICONS[id]), el("span", { class: "side-name" }, label),
@@ -711,9 +714,9 @@ export function chatsWorkspace() {
 
 const WORKSPACE_EXPLANATIONS = { Messages: "chats", Activity: "activity", Approvals: "approvals",
   "Security": "recovery", Settings: "settings" };
-const workspaceHeading = (key, title, eyebrow, text) => el("header",
+const workspaceHeading = (key, title, _eyebrow, text) => el("header",
   { class: "page-head workspace-heading" },
-  el("div", { class: "ph-left" }, el("span", { class: "label" }, eyebrow),
+  el("div", { class: "ph-left" },
     el("h1", { id: key + "-page-title" }, title), el("p", { class: "muted" }, text)),
   WORKSPACE_EXPLANATIONS[title] ? securityExplanation(WORKSPACE_EXPLANATIONS[title]) : null);
 // A page root takes the focus after a pick; its h1 names the region.

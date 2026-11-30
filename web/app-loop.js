@@ -843,7 +843,13 @@ window.addEventListener("focus", render);
 
 /** The status line at the top of the page shows while the browser is offline. */
 export function showOffline() {
-  showConnectionNotice(!globalThis.zigsFileSetup && globalThis.navigator?.onLine === false);
+  const offline = !globalThis.zigsFileSetup && globalThis.navigator?.onLine === false;
+  showConnectionNotice(offline);
+  const row = document.getElementById("side-net-status");
+  if (row) {
+    row.dataset.status = offline ? "warn" : "ok";
+    row.title = offline ? "Offline — waiting for connection" : "Connected";
+  }
 }
 window.addEventListener("online", showOffline);
 window.addEventListener("offline", showOffline);

@@ -37,36 +37,58 @@ export function themeChoice() {
       CHOICES.map(([value, label]) => el("option", { value, selected: now === value }, label))));
 }
 
-const effectiveDark = () => {
-  const saved = document.documentElement.dataset.theme;
-  if (saved === "dark") return true;
-  if (saved === "light") return false;
-  return !!globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches;
-};
+const THEME_MODES = [
+  ["light", "Light", "M12 3v2m0 14v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41"
+    + "M3 12h2m14 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"
+    + "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"],
+  ["dark", "Dark", "M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10Z"],
+  ["device", "System", "M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9"
+    + "a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 14.5v-9ZM9 20h6M12 16v4"],
+];
 
-/** Compact light/dark mode switch for the homepage masthead. */
+function modeIcon(d) {
+  const svg = shape("svg", {
+    viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
+    "stroke-width": "1.6", "stroke-linecap": "round", "stroke-linejoin": "round",
+    focusable: "false",
+  });
+  svg.append(shape("path", { d }));
+  return el("span", { class: "symbol", "aria-hidden": "true" }, svg);
+}
+
+/** Compact three-way Light / Dark / System icon toggle for the sidebar footer. */
 export function themeToggleButton() {
-  const label = el("span", { class: "home-theme-label" });
-  const btn = el("button", {
-    class: "btn ghost sm home-theme-switch", type: "button",
+  const group = el("div", {
+    class: "side-theme-segmented", role: "group", "aria-label": "Appearance",
     id: "home-theme-switch", "data-key": "home-theme-switch",
-  }, themeMark(), label);
+  });
+  const buttons = THEME_MODES.map(([mode, label, path]) => {
+    const btn = el("button", {
+      class: "side-theme-btn", type: "button", "data-theme-mode": mode,
+      "aria-label": label + " appearance", title: label + " appearance",
+    }, modeIcon(path));
+    btn.onclick = () => {
+      apply(mode);
+      try { localStorage.setItem(KEY, mode); } catch {}
+      sync();
+    };
+    return btn;
+  });
   const sync = () => {
-    const dark = effectiveDark();
-    label.textContent = dark ? "Dark" : "Light";
-    btn.setAttribute("aria-pressed", String(dark));
-    const tip = dark ? "Switch to light mode" : "Switch to dark mode";
-    btn.setAttribute("aria-label", tip);
-    btn.title = tip;
+    const current = document.documentElement.dataset.theme || "device";
+    for (const btn of buttons) {
+      const active = btn.dataset.themeMode === current;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    }
   };
-  btn.onclick = () => {
-    const next = effectiveDark() ? "light" : "dark";
-    apply(next);
-    try { localStorage.setItem(KEY, next); } catch {}
-    sync();
-  };
+  globalThis.matchMedia?.("(prefers-color-scheme: dark)")
+    .addEventListener?.("change", () => {
+      if (!document.documentElement.dataset.theme) sync();
+    });
+  group.append(...buttons);
   sync();
-  return btn;
+  return group;
 }
 
 const SVG = "http://www.w3.org/2000/svg";

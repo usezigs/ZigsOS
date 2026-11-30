@@ -157,6 +157,12 @@ function open() {
   return true;
 }
 
+export function openCommandMenu() {
+  if (dialog?.open) { dialog.close(); return true; }
+  if (doc.querySelector("dialog[open], [aria-modal=true]")) return false;
+  return open();
+}
+
 doc.addEventListener("keydown", (event) => {
   if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey)
     || event.altKey || event.shiftKey) return;

@@ -7,7 +7,23 @@ export let Z = null, engineSettled = false;   // settled: the engine loaded or f
 export function setZ(m) { Z = m; }
 const engineDot = document.getElementById("engine-dot");
 const engineText = document.getElementById("engine-text");
-function setEngine(state, text) { engineDot.className = "dot " + state; engineText.textContent = text; }
+function syncProofStatus(state) {
+  const row = document.getElementById("side-proofs-status");
+  if (!row) return;
+  row.dataset.status = state === "ok" ? "ok" : state === "bad" ? "warn" : "busy";
+}
+function syncNetStatus(s) {
+  const row = document.getElementById("side-net-status");
+  if (!row) return;
+  const offline = globalThis.navigator?.onLine === false;
+  row.dataset.status = offline || s?.state === "retrying" ? "warn"
+    : s?.state === "connecting" ? "busy" : "ok";
+}
+function setEngine(state, text) {
+  engineDot.className = "dot " + state;
+  engineText.textContent = text;
+  syncProofStatus(state);
+}
 
 // The link to the group server (the "link" of web/shim.js) gets a line under the engine line
 // while it is not open. An open link shows nothing, so the line never hides the engine line on a
@@ -29,6 +45,7 @@ export function linkView(s, now) {
 let linkNow = null, linkTick = 0;
 function showLink(s) {
   linkNow = s;
+  syncNetStatus(s);
   const line = document.getElementById("link") ?? addLinkLine();
   if (!line) return;
   const v = linkView(s, Date.now());

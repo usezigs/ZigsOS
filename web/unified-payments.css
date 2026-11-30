@@ -185,10 +185,8 @@
   align-content:center; color:var(--muted); font-size:13px; cursor:pointer; }
 .overview-funding-body { display:grid; gap:16px; padding:16px 0; }
 @media(min-width:900px) {
-  .main:has(#panel-overview) { padding-block:12px; }
   #app:has(#panel-overview) { gap:16px; }
   #app:has(#panel-overview)>.app-foot { display:none; }
-  #app:has(#panel-overview)>.wallet-context-header { min-height:64px; padding:8px 12px; margin-bottom:0; }
   #panel-overview .overview-page { gap:8px; padding:0; }
   #panel-overview .premium-overview-grid { display:grid; gap:12px 24px;
     grid-template-columns:minmax(0,1.7fr) minmax(280px,1fr);
