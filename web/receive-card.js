@@ -26,8 +26,13 @@ export function receiveDestinationCard(el, icon, { address, addressNode, code, s
     try {
       await navigator.clipboard.writeText(address);
       if (!copy.isConnected) return;
-      copy.replaceChildren(icon("check"), "Copied"); copy.setAttribute("data-result", "copied");
+      copy.replaceChildren(icon("check"), "Copied ✓"); copy.setAttribute("data-result", "copied");
       say("Full address copied", "success");
+      setTimeout(() => {
+        if (!copy.isConnected) return;
+        copy.replaceChildren(icon("copy"), "Copy address");
+        copy.removeAttribute("data-result");
+      }, 1500);
     } catch {
       if (!copy.isConnected) return;
       copy.replaceChildren(icon("copy"), "Copy address"); copy.removeAttribute("data-result");

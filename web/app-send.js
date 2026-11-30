@@ -75,19 +75,27 @@ export function pendingZecApprovalHandoff() {
     focusAfter("panel-approvals", true);
     render();
   };
-  return el("section", { class: "drawer approval-review zec-handoff", role: "dialog",
+  const shareBtn = typeof navigator.share === "function" ? el("button", {
+    class: "btn sm", type: "button",
+    onclick: () => navigator.share({ text: "Payment proposal " + payment.id }).catch(() => {}),
+  }, "Share") : null;
+  return el("section", { class: "drawer approval-review zec-handoff receipt-card", role: "dialog",
     "aria-modal": "true", "aria-label": "Payment details" },
-    el("div", { class: "drawer-head" }, el("div", { class: "review-heading" },
+    el("div", { class: "drawer-head" }, el("div", { class: "review-heading receipt-head" },
+      el("span", { class: "receipt-check-badge", "aria-hidden": "true" }, icon("check")),
       el("h2", { tabindex: "-1", "data-first-focus": "", "data-key": "zec-payment-heading" }, "Approval request created")),
       el("button", { class: "icon-btn", type: "button", "aria-label": "Close", onclick: () => { closeSession(); render(); } }, icon("close"))),
     el("div", { class: "drawer-body" },
       el("div", { class: "review-context" }, el("strong", {}, groupName(payment.gid)), "Zcash " + curNet().label),
       el("dl", { class: "kv" }, el("dt", {}, "Proposed amount"), el("dd", {}, money(payment.amount)),
         payment.recipient ? [el("dt", {}, "Recipient"), el("dd", { class: "mono" }, payment.recipient)] : null,
+        el("dt", {}, "Proposal ID"), el("dd", { class: "mono receipt-id-row" },
+          el("span", {}, short(payment.id)), copyBtn(payment.id, "Copy ID", "btn ghost sm")),
         el("dt", {}, "Approvals needed"), el("dd", {}, `${payment.required} of ${payment.devices} devices`)),
       el("p", {}, "On another device, open this wallet and choose Approvals to review this payment."),
       el("p", { class: "small muted", role: "status" }, "Waiting for the payment record to load on this device.")),
     el("div", { class: "drawer-foot" },
+      shareBtn,
       el("button", { class: "btn ghost", type: "button", onclick: openApprovals }, "Open Approvals")));
 }
 let firstReceiveAsset = null;
@@ -355,7 +363,8 @@ function receiveAssetHeading(asset, label, network, titleKey = null, cue = null)
 }
 
 function receiveAsset(asset, label, { network, address }, unavailable, first = null) {
-  const shown = !!address && ui.receiveQr === asset;
+  const wide = typeof window !== "undefined" && window.innerWidth >= 900;
+  const shown = !!address && (ui.receiveQr === asset || (ui.receiveQr == null && wide && asset === "zec"));
   const toggleKey = "receive-qr-" + asset, scope = receiveScope();
   const guarded = !!first || !publicReceiveOn();
   const toggle = () => {
@@ -364,18 +373,23 @@ function receiveAsset(asset, label, { network, address }, unavailable, first = n
       if (lockedVault || !ui.receive || receiveScope() !== scope || (!first && publicReceiveOn())
         || current.address !== address || current.network !== network) return;
     }
-    ui.receiveQr = shown ? null : asset;
+    ui.receiveQr = shown ? "none" : asset;
     receiveQrTarget = { scope, asset };
     focusAfter(toggleKey, true); render();
   };
   const controls = address ? receiveCopyControls(asset, network, address, first) : null;
+  const shortPreview = address && !first && wide ? el("div", { class: "receive-short-row" },
+    el("code", { class: "receive-short-addr", title: address }, short(address)),
+    el("details", { class: "receive-full-toggle" },
+      el("summary", {}, "Show full address"),
+      el("code", { class: "receive-full-address", "data-receive-address": asset }, address))) : null;
   return el("section", { class: "receive-asset", "aria-labelledby": "receive-" + asset + "-title" },
     receiveAssetHeading(asset, label, network, first?.titleKey, address ? first?.cue : null),
     first?.before,
     first && address ? el("p", { class: "small muted first-receive-guidance" }, first.guidance) : null,
     address && !first ? receiveCompatibility(asset, scope) : null,
     address ? first ? receiveAddress(address, { class: "receive-full-address", "data-receive-address": asset })
-      : el("code", { class: "receive-full-address", "data-receive-address": asset }, address)
+      : shortPreview || el("code", { class: "receive-full-address", "data-receive-address": asset }, address)
       : receiveUnavailable(unavailable, scope),
     controls?.manual,
     controls ? el("div", { class: "receive-asset-actions", "data-receive-copy-actions": asset },
@@ -970,10 +984,12 @@ function readDraft(gid) {
 // the person, so it saves nothing. The draft line follows at once when a save starts to fail.
 export function keepDraft() {
   const gid = state.gid, key = gkeys[gid], was = ui.draftFailed;
+  const hadDraft = !!draftBook()[gid];
   // The form of another wallet (a link changed the wallet) is no draft of this one.
   if (ui.after || ui.sendFor || ui.draftGid !== gid || !key || !Z) return;
   ui.draftFailed = !saveDraft(gid, key);
-  if (ui.draftFailed !== was) render();
+  const hasDraft = !!draftBook()[gid];
+  if (ui.draftFailed !== was || hasDraft !== hadDraft) render();
 }
 // False when the form does not fit (a memo too long): the last draft then stays. A form with
 // nothing typed deletes the draft.
@@ -1011,7 +1027,9 @@ function draftLine() {
   if (ui.draftFailed) return el("p", { class: "small faint" }, "This draft could not be saved in "
     + "this browser. Keep this page open to retain what you typed.");
   if (!readDraft(state.gid)) return null;
-  return el("p", { class: "small faint" }, "Draft saved in this browser for 24 hours. ",
+  return el("p", { class: "small faint send-draft-status", role: "status" },
+    el("span", { class: "send-draft-dot", "aria-hidden": "true" }),
+    "Draft saved in this browser for 24 hours. ",
     el("button", { class: "btn ghost sm", type: "button",
       onclick: (ev) => discardDraft(ev.currentTarget.form) }, "Discard draft"));
 }
@@ -1398,7 +1416,9 @@ export function sendDialog({ inline = false } = {}) {
     sendNotice(),
     inline ? null : el("p", { class: "small muted" }, "Enter a recipient and amount. Review the payment before requesting approvals."),
     inline ? el("div", { class: "send-composer-grid" },
-      el("div", { class: "send-entry-card" }, sendChoices(), editor),
+      el("div", { class: "send-entry-card" },
+        why ? el("p", { class: "callout send-blocker-notice", id: "why-send", role: "status" }, why) : null,
+        sendChoices(), editor),
       el("div", { class: "send-composer-summary" },
         sendLedger(total, "Network fee (estimate)", fee, available, { key: balanceKey, lastKnown }),
         sendFoot(why, true, retry)))
@@ -1424,7 +1444,7 @@ function sendFoot(why, inline, retry) {
         class: "btn primary", type: "submit", disabled: !Z || !!why,
         "data-button-featured": inline, "aria-describedby": why ? "why-send" : null,
       }, ui.after ? "Request approvals" : "Review payment"),
-      why ? el("span", { class: "off-why", id: "why-send" }, why) : null)];
+      !inline && why ? el("span", { class: "off-why", id: "why-send" }, why) : null)];
 }
 
 // ── The review: what the engine decoded from the transaction that this browser built. The
@@ -1540,18 +1560,23 @@ function reviewDialog(inline = false) {
     el("h4", { id: "payment-next-title" }, "Next step"),
     el("p", { id: "proposal-help" }, "Request approvals to share this proposal with the wallet’s devices. "
       + "Follow the proposal in Approvals. Requesting approvals does not sign or send the payment.")) : null)),
-  !outcomeUncertain ? el("div", { class: "dialog-actions" },
-    el("button", { class: "btn", type: "button",
-      onclick: () => {
-        ui.sendReview = null;
-        clearNotice();
-        if (inline) focusAfter("send-details-title", true, { scroll: true });
-        render();
-      } }, "Back to edit"),
-    ok ? el("button", { class: "btn primary", type: "button", disabled: !!ui.proposing,
-      "data-key": REQUEST_APPROVALS_KEY,
-      "aria-describedby": "proposal-help",
-      onclick: inDialog(() => proposeReviewed(review), "approval-handoff") }, "Request approvals") : null) : null);
+  !outcomeUncertain ? el("div", { class: "dialog-actions review-confirm-bar" },
+    ok ? el("div", { class: "review-confirm-recap" },
+      el("strong", { class: "review-confirm-amount" }, money(t.amount + ins.fee, "md")),
+      el("span", { class: "small muted" }, prep.payees.length === 1
+        ? "to " + short(prep.payees[0].to) : "to " + prep.payees.length + " recipients")) : null,
+    el("div", { class: "row-actions" },
+      el("button", { class: "btn", type: "button",
+        onclick: () => {
+          ui.sendReview = null;
+          clearNotice();
+          if (inline) focusAfter("send-compose-heading", true, { scroll: true });
+          render();
+        } }, "Back to edit"),
+      ok ? el("button", { class: "btn primary", type: "button", disabled: !!ui.proposing,
+        "data-key": REQUEST_APPROVALS_KEY,
+        "aria-describedby": "proposal-help",
+        onclick: inDialog(() => proposeReviewed(review), "approval-handoff") }, "Request approvals") : null)) : null);
 }
 
 const moveAmount = () => curChain()?.bal?.max_send ?? 0;
