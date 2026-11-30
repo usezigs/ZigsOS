@@ -84,7 +84,9 @@ export function mountLogoMotion(logo) {
   mark.dataset.zebraMotion = "1";
   const base = document.createElement("span");
   base.className = "nav-zebra-base";
-  mark.replaceChildren(base, buildRidgeSvg());
+  const beam = document.createElement("span");
+  beam.className = "nav-zebra-beam";
+  mark.replaceChildren(base, beam, buildRidgeSvg());
 }
 
 /** Plays a radial fingerprint unlock ripple outward from the cheek whorl on click. */
