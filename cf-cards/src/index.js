@@ -250,16 +250,11 @@ export async function createCardsWorkerHandler(env, overrides = {}) {
   };
 }
 
-let cachedHandler = null;
-let cachedKey = null;
-
+// Build the handler per request so Durable Object stubs and rate-limit bindings are never
+// reused across Cloudflare Worker request I/O contexts.
 export default {
   async fetch(request, env) {
-    const key = `${env.CARDS_ENABLED}|${env.CARDS_APP_ORIGIN}|${env.LASO_PAYEES}|${env.LASO_FEE_PAYERS}`;
-    if (!cachedHandler || cachedKey !== key) {
-      cachedHandler = await createCardsWorkerHandler(env);
-      cachedKey = key;
-    }
-    return cachedHandler(request);
+    const handler = await createCardsWorkerHandler(env);
+    return handler(request);
   },
 };
