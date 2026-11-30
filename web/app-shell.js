@@ -95,7 +95,7 @@ export function renderSide() {
   ]));
   const pending = state.groups.reduce((n, g) => n + toApprove(g.id).length + solPending(g.id), 0);
   const sections = walletDestinations(pending);
-  const selected = ui.tab === "connected-sites" ? "settings" : isBusinessTab(ui.tab) ? ui.tab : ["recipients", "swap", "settings", "chats", "approvals", "recovery"].includes(ui.tab) ? ui.tab
+  const selected = ui.tab === "connected-sites" ? "settings" : isBusinessTab(ui.tab) ? ui.tab : ["portfolio", "earn", "recipients", "swap", "settings", "chats", "approvals", "recovery"].includes(ui.tab) ? ui.tab
     : state.cid || state.contact != null || ui.tab === "messages" ? "chats"
     : ui.tab === "members" ? "recovery"
     : ui.tab === "solana" ? "overview" : ui.tab;
@@ -155,7 +155,8 @@ const approvalsEntry = (pending) => ["approvals", "Approvals",
   pending ? "Approvals, " + pending + " waiting for you" : null];
 function walletDestinations(pending) {
   return [
-    ["overview", "Home"], approvalsEntry(pending), ["activity", "Activity"],
+    ["overview", "Home"], ["portfolio", "Portfolio"], ["earn", "Earn"],
+    approvalsEntry(pending), ["activity", "Activity"],
     ["feature-personal-cards", "Cards"],
     ["send", "Send"], ["swap", "Swap"], ["recipients", "Address book"],
     ["chats", "Messages", newBadge(state.groups.reduce((n, g) => n + unreadIn(g.id), 0)
@@ -178,7 +179,7 @@ function walletRail(sections, selected) {
   if (!state.gid) return [howItem(), ...pick(["settings"])];
   const more = ["chats", ...(plansFeatureEnabled() ? ["feature-personal-cards", "feature-plans"] : [])];
   return [
-    ...pick(["overview"]),
+    ...pick(["overview", "portfolio", "earn"]),
     // The first group keeps its long-standing "wallet" id: redraw checks and restore logic key on it.
     sectionGroup("wallet", "Payments", PAYMENT_TABS, sections, selected),
     ...pick(["approvals", "activity", "recovery", "recovery-files", "settings"]),
@@ -232,7 +233,8 @@ function lockPage(on) {
 
 const SECTION_ICONS = {
   "manual-batch": "batch", requests: "wallet", "recovery-files": "restore",
-  overview: "home", send: "send", approvals: "approvals", activity: "activity", messages: "chat",
+  overview: "home", portfolio: "portfolio", earn: "earn",
+  send: "send", approvals: "approvals", activity: "activity", messages: "chat",
   "feature-personal-cards": "cards", "feature-plans": "wallet",
   members: "devices", recovery: "security",
   settings: "settings", solana: "sol", recipients: "addressBook", swap: "swap", chats: "chat",

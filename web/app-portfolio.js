@@ -64,6 +64,23 @@ function historyStore(gid, secret, scope) {
   } catch { return memoryHistory(); }
 }
 
+/** Read-only snapshot of live per-chain holdings and USD prices for Portfolio & Earn views. */
+export function portfolioSnapshot() {
+  const now = Date.now(), read = prices.read();
+  if (globalThis.document?.visibilityState !== "hidden" && !read.loading && !read.prices?.zec) {
+    void prices.ask();
+  }
+  const holdings = liveHoldings();
+  const current = valuePortfolio(holdings, read.prices, now);
+  return { now, holdings, prices: read.prices, loading: read.loading, failed: read.failed,
+    error: read.error, source: read.source, current };
+}
+
+export function refreshPortfolioPrices() {
+  void prices.ask();
+  refreshPortfolio();
+}
+
 /** A slot lets app-loop retain the actual chart node and active pointer across wallet redraws. */
 export function portfolioOverview() {
   if (netName(state.g) !== "mainnet") return null;

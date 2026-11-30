@@ -74,6 +74,8 @@ export const SIDEBAR_GLYPHS = Object.freeze({
   theme: { surface: true, body: "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z", detail: "M12 4v16m3-13v10m2.5-8v6" },
   bell: { surface: true, body: "M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z", detail: "M10 20.5h4" },
   people: { body: "M9 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6ZM3 20v-2a6 6 0 0 1 12 0v2", detail: "M16 5a3 3 0 0 1 0 6m2 4a5 5 0 0 1 3 4v1" },
+  portfolio: { surface: true, body: "M4 12h4v8H4ZM10 8h4v12h-4ZM16 4h4v16h-4Z", detail: "" },
+  earn: { body: "M3.5 17.5 9.5 11.5 13.5 15.5 20.5 8.5", detail: "M15 8.5h5.5V14" },
   sol: { asset: "/assets/solana.svg" },
   zec: { asset: "/assets/zcash.svg" },
   usdc: { asset: "/assets/usdc.svg" },

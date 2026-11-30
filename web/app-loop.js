@@ -39,6 +39,8 @@ import {
   lobby, lockView, recoveryWorkspace, renderSide, settingsWorkspace, swapWorkspace,
 } from "./app-shell.js";
 import { recipientsView } from "./app-recipients.js";
+import { portfolioAnalyticsView } from "./app-portfolio-analytics.js";
+import { earnView } from "./app-earn.js";
 import { sessionLayer } from "./app-drawer.js";
 import { solanaReviewMode, solPending, solReact } from "./app-sol.js";
 import { publishTaddressKeys } from "./app-taddress.js";
@@ -412,6 +414,8 @@ function pageView() {
     }
     if (plansFeatureEnabled() && isBusinessTab(ui.tab)) return businessWorkspaceView();
     if (state.cid || state.contact != null) return chatsWorkspace();
+    if (ui.tab === "portfolio") return portfolioAnalyticsView();
+    if (ui.tab === "earn") return earnView();
     if (ui.tab === "recipients") return recipientsView();
     if (ui.tab === "send" && !state.gid) return sendWorkspace();
     if (ui.tab === "swap") return swapWorkspace();
