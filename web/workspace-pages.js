@@ -20,8 +20,8 @@ export const workspaceGroups = [
     page("recovery", "Recovery", "restore", "Keep a recovery plan that your team can follow."),
     page("settings", "Settings", "settings", "Preferences for this example workspace."),
   ]],
-  ["Business", [
-    page("business", "Business overview", "wallet", "Treasury, people, and payment operations, secured together."),
+  ["Enterprise operations", [
+    page("business", "Operations overview", "wallet", "Treasury, people, and payment operations, secured together."),
     page("team", "Team", "devices", "Assign wallet duties without changing who can sign a payment.", "Invite member", ["Member label", "Role|Preparer|Approver|Bookkeeper|Admin", "Wallet|Operations|Reserve|Payroll"], ["Member", "Role", "Wallet access", "Status"], [
       ["Finance lead", "Admin", "All wallets", "Active"], ["Operations lead", "Preparer", "Operations, Payroll", "Active"], ["Review desk", "Approver", "Operations, Reserve", "Active"], ["Accounting desk", "Bookkeeper", "All wallets", "Active"], ["New teammate", "Preparer", "Operations", "Invited"]]),
     page("treasury", "Treasury", "wallet", "Monitor balances, approval rules, and allocations across wallets.", "Add wallet", ["Wallet name", "Purpose", "Approval rule|2 of 3|3 of 5"], ["Wallet", "Allocation", "Approval rule", "Status"], [

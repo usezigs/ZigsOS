@@ -30,7 +30,7 @@ export function createBusinessWorkspace(api) {
       destination: "EXAMPLE-SHIELDED-" + (row[0].includes("Infrastructure") ? "SOL-02" : "ZEC-01"), previous: "EXAMPLE-PREVIOUS-DESTINATION", requested: "Operations lead", reviewed: "Review desk" });
     return recipientInfo.get(row);
   };
-  const intro = (title, copy, icon) => h("div", { class: "biz-intro" }, sculptedIcon(icon), h("div", {}, h("strong", {}, title), h("p", {}, copy)), h("span", { class: "biz-context" }, "Business example"));
+  const intro = (title, copy, icon) => h("div", { class: "biz-intro" }, sculptedIcon(icon), h("div", {}, h("strong", {}, title), h("p", {}, copy)), h("span", { class: "biz-context" }, "Enterprise example"));
   const section = (title, content) => h("section", { class: "ws-section biz-section" }, h("h2", {}, title), content);
   const save = message => { render(); announce(message + " Saved in this example workspace."); };
   const queue = api.queueApproval;
@@ -47,7 +47,7 @@ export function createBusinessWorkspace(api) {
         task("November payroll", "8 recipients · 8,450.00 USDC", "payroll", "devices", "Draft"),
         task("Research software", "$149.00 · receipt attached", "expenses", "activity", "Needs review"),
         task("Research collective", "A destination change needs review", "business-recipients", "addressBook", "Needs review"))),
-      h("div", { class: "biz-bottom-grid" }, panel("People & responsibilities", "Business access and payment signing stay separate", h("div", { class: "biz-roles-strip" },
+      h("div", { class: "biz-bottom-grid" }, panel("People & responsibilities", "Enterprise access and payment signing stay separate", h("div", { class: "biz-roles-strip" },
         [["Finance", "Manage wallet duties"], ["Operations", "Prepare payments"], ["Review", "Check before approval"], ["Accounting", "Reconcile & export"]].map(([title, copy]) => h("div", {}, interfaceIcon("devices"), h("strong", {}, title), h("small", {}, copy))))),
         panel("Ready for month end", "Resolve the remaining exceptions before exporting", h("div", {}, task("1 record to reconcile", "Infrastructure · Hosting", "accounting", "activity", "Needs review"),
           task("Support desk", "Export date range · last updated today", "support", "chat", "Open")))));
@@ -211,7 +211,7 @@ export function createBusinessWorkspace(api) {
         h("div", { class: "biz-stage-copy" }, h("h2", {}, "November payroll"), h("p", {}, "8 recipients · November 30 · Payroll wallet")),
         h("div", { class: "biz-payroll-sheet" }, h("div", {}, h("span", {}, "Compensation"), h("strong", {}, "8,450.00 USDC")), h("div", {}, h("span", {}, "Adjustments"), h("strong", {}, "0.00 USDC")), h("div", {}, h("span", {}, "Net pay run"), h("strong", {}, "8,450.00 USDC"))),
         h("div", { class: "biz-stage-footer" }, button("Prepare pay run", preparePayroll, true), badge("Draft"))),
-      h("aside", { class: "ws-panel biz-access-note" }, sculptedIcon("lock"), h("h2", {}, "Review a fixed compensation snapshot."), h("p", {}, "Changing an amount or destination creates a fresh review. Business access does not change who can sign."), rows([["Source wallet", "Payroll"], ["Approval rule", "2 of 3 devices"], ["Live execution", "Requires a supported shielded asset route"]]))),
+      h("aside", { class: "ws-panel biz-access-note" }, sculptedIcon("lock"), h("h2", {}, "Review a fixed compensation snapshot."), h("p", {}, "Changing an amount or destination creates a fresh review. Enterprise access does not change who can sign."), rows([["Source wallet", "Payroll"], ["Approval rule", "2 of 3 devices"], ["Live execution", "Requires a supported shielded asset route"]]))),
       panel("Compensation register", "Synthetic member labels · assigned payroll reviewers", table(["Member", "Planned amount", "Asset", "Review"], roster.map(person => [person.label, currency(person.pay), person.route, badge("Ready")]))),
       section("Pay-run history", ledger(page)));
   }
@@ -245,7 +245,7 @@ export function createBusinessWorkspace(api) {
   function submitExpense() {
     wizard({ title: "Submit an expense", description: "Include the purpose, amount, and receipt reference for review.", icon: "activity", submitLabel: "Submit expense for review", values: { label: "", amount: "", currency: "USD", category: "Software", purpose: "", receipt: "" },
       steps: [{ label: "Expense", fields: [f("label", "Expense title"), amount("amount", "Amount"), f("currency", "Currency", { options: ["USD", "EUR"] }), f("category", "Category", { options: ["Software", "Travel", "Equipment"] })] },
-      { label: "Evidence", fields: [f("purpose", "Business purpose"), f("receipt", "Receipt reference")], copy: "Use an invoice or receipt reference. This workspace does not upload files or share financial documents." },
+      { label: "Evidence", fields: [f("purpose", "Enterprise purpose"), f("receipt", "Receipt reference")], copy: "Use an invoice or receipt reference. This workspace does not upload files or share financial documents." },
       { label: "Review", content: draft => rows([["Expense", draft.label], ["Amount", currency(draft.amount, draft.currency)], ["Category", draft.category], ["Purpose", draft.purpose], ["Receipt", draft.receipt], ["Next step", "Expense review, then a separate payment proposal"]]) }],
       finish: draft => { const row = [draft.label, draft.category, currency(draft.amount, draft.currency), "Needs review"]; records.get("expenses").unshift(row); expenseInfo.set(row, { receipt: draft.receipt, purpose: draft.purpose }); selectedExpense = row; save("Expense submitted for review."); } }); return true;
   }

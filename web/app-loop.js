@@ -55,6 +55,7 @@ import { presentPrivacyStatus } from "./network-privacy-popup.js";
 import { keepPortfolioView, presentPortfolio } from "./app-portfolio.js";
 
 import { closeHowZigsWorks, hasHowZigsWorks, howZigsWorksDialog } from "./app-how-zigs-works.js";
+import { closeEnterpriseOverview, enterpriseOverviewDialog, hasEnterpriseOverview } from "./app-plans-view.js";
 import { businessWorkspaceView, clearBusinessWorkspace } from "./app-business-workspace.js";
 import { isBusinessTab, planFeatureView } from "./app-plan-navigation.js";
 import { closePlanUpgrade, hasPlanUpgrade, planUpgradeDialog } from "./app-plan-upgrade.js";
@@ -516,7 +517,7 @@ export function draw() {
   if (lockedVault) {
     ui.approvalHandoff = null;
     ui.activityReceipt = null;
-    discardRestore(); closeSetupQr(); closeNetworkPrivacy(); closeHowZigsWorks();
+    discardRestore(); closeSetupQr(); closeNetworkPrivacy(); closeHowZigsWorks(); closeEnterpriseOverview();
   }
   const view = pageView(), top = lockedVault ? [] : layers();
   disposeInactiveCardsPilot(view);
@@ -821,6 +822,7 @@ const DIALOGS = [
   [hasNetworkPrivacy, closeNetworkPrivacy, networkPrivacyPanel],
   [hasBalancePrivacyExample, closeBalancePrivacyExample, balancePrivacyDialog],
   [hasHowZigsWorks, closeHowZigsWorks, howZigsWorksDialog],
+  [hasEnterpriseOverview, closeEnterpriseOverview, enterpriseOverviewDialog],
 ];
 
 function buildLayers() {

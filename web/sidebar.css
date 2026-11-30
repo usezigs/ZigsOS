@@ -138,6 +138,17 @@
   .side .browser-status>summary { padding:4px; border:0; background:none; gap:6px; font-size:12px; }
   .sidebar-status-mark { display:none; }
 }
+.side-enterprise-cta {
+  margin-top:6px;
+  border:1px solid color-mix(in srgb,var(--text) 16%,transparent);
+  background:color-mix(in srgb,var(--text) 4%,transparent);
+  font-weight:550;
+}
+.side-enterprise-cta:hover {
+  border-color:color-mix(in srgb,var(--text) 28%,transparent);
+  background:color-mix(in srgb,var(--text) 8%,transparent);
+}
+.side-enterprise-cta .side-tail svg { width:14px; height:14px; color:var(--muted); }
 @media(prefers-reduced-motion:reduce),(update:slow),(forced-colors:active) {
   .side .sidebar-symbol,.sidebar-glyph-open,.browser-status>summary>.sidebar-symbol,
   #wallet-menu .sidebar-glyph-body,#wallet-menu .sidebar-glyph-detail { transition:none!important; }

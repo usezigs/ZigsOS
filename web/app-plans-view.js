@@ -2,12 +2,13 @@
 // Presentation only: the plan service decides which plan a wallet has.
 import { state, ui } from "./app-state.js";
 import { el } from "./app-dom.js";
+import { icon } from "./app-icons.js";
 import { sculptedIcon } from "./icon-objects.js";
 import { focusAfter, render } from "./app-loop.js";
 import { passkeyProtected } from "./app-keystore.js";
 import { effectiveWalletPlan, planState, plansFeatureEnabled, proServiceClient, refreshWalletPro,
   warmWalletPro } from "./app-plan-state.js";
-import { freeWalletCounter, planInvoiceExpired, planInvoiceReview } from "./app-plans-setup.js";
+import { planInvoiceExpired, planInvoiceReview } from "./app-plans-setup.js";
 import { ENTERPRISE_FEATURES, ESSENTIALS, PRO_FEATURES, PRO_INTERVAL, PRO_LAPSE, PRO_PRICE_DISPLAY,
   PRO_PRICE_LAMPORTS, planAllows, planTier, proAccess, proStatusText, tierLabel } from "./plan-tier-model.js";
 
@@ -28,11 +29,48 @@ export function openPlans() {
   ui.tab = PLANS_TAB; focusAfter("panel-" + PLANS_TAB, true); render();
 }
 
+const ESSENTIAL_ICONS = [
+  "wallet", "devices", "restore", "swap", "activity", "security", "chat",
+];
+const FEATURE_ICONS = {
+  "messages.onchain": "chat",
+  "batch.create": "batch",
+  "connection.tor": "security",
+  "activity.filters": "sliders",
+  "activity.exports": "activity",
+  "portfolio.views": "portfolio",
+  "cards.personal": "cards",
+  "org.team": "devices",
+  "org.treasury": "wallet",
+  "org.recipients": "addressBook",
+  "org.payouts": "send",
+  "org.payroll": "approvals",
+  "org.expenses": "receive",
+  "org.accounting": "activity",
+  "org.support": "chat",
+  "org.virtual-accounts": "wallet",
+  "org.bank-payouts": "send",
+  "org.company-cards": "cards",
+  "org.payee-portal": "addressBook",
+  "org.api-and-webhooks": "sliders",
+  "org.dedicated-support": "chat",
+};
+const featureGlyph = (key) => icon(FEATURE_ICONS[key] || "check");
 const list = (items, cls = "plan-list") => el("ul", { class: cls }, items.map((item) => el("li", {}, item)));
-const featureList = (features) => el("ul", { class: "plan-list plan-features" }, features.map((item) =>
-  el("li", {}, el("span", { class: "plan-feature-name" }, item.label),
-    item.status === "planned" ? el("span", { class: "plan-chip" }, "Not available yet") : null,
-    item.description ? el("span", { class: "small muted plan-feature-copy" }, item.description) : null)));
+const essentialList = () => el("ul", { class: "plan-list plan-features plan-essentials" },
+  ESSENTIALS.map((label, i) => el("li", {},
+    el("span", { class: "plan-feature-ico", "aria-hidden": "true" }, icon(ESSENTIAL_ICONS[i] || "check")),
+    el("span", { class: "plan-feature-name" }, label))));
+const featureList = (features, { compact = false, grid = false } = {}) =>
+  el("ul", { class: "plan-list plan-features" + (grid ? " plan-features-grid" : "") },
+    features.map((item) => el("li", {},
+      el("span", { class: "plan-feature-ico", "aria-hidden": "true" }, featureGlyph(item.key)),
+      el("span", { class: "plan-feature-main" },
+        el("span", { class: "plan-feature-head" },
+          el("span", { class: "plan-feature-name" }, item.label),
+          item.status === "planned" ? el("span", { class: "plan-chip" }, "Soon") : null),
+        !compact && item.description
+          ? el("span", { class: "small muted plan-feature-copy" }, item.description) : null))));
 
 function planCard({ tier, title, promise, price, current, body }) {
   return el("article", { class: "plan-card" + (current ? " current" : ""), "data-plan-tier": tier,
@@ -130,48 +168,103 @@ function proCard(plan, tier) {
   const access = proAccess(plan), status = proStatusText(plan);
   return planCard({ tier: "pro", title: "Pro", current: tier === "pro",
     promise: "More powerful tools for managing your money.",
-    price: PRO_PRICE_DISPLAY + " per wallet / " + PRO_INTERVAL,
+    price: PRO_PRICE_DISPLAY + " / " + PRO_INTERVAL + " per wallet",
     body: [
       status ? el("p", { class: "callout" + (access.state === "expired" ? " warn" : ""),
         role: "status" }, status) : null,
-      el("p", { class: "small muted" }, "Everything in Individual, plus:"),
-      featureList(PRO_FEATURES),
-      lapseTerms(),
-      ...proActions(access, tier),
+      el("p", { class: "plan-plus-banner" }, "Everything in Individual +"),
+      featureList(PRO_FEATURES, { compact: true }),
+      el("div", { class: "plan-card-foot" },
+        lapseTerms(),
+        el("div", { class: "plan-card-actions" }, ...proActions(access, tier))),
     ] });
 }
 
 const individualCard = (tier) => planCard({ tier: "individual", title: "Individual",
   current: tier === "individual", promise: "A secure wallet for you and the people you trust.",
   price: "Included with every wallet",
-  body: [freeWalletCounter({ alwaysShow: true }), list(ESSENTIALS),
-    el("p", { class: "small muted" }, "These never depend on a paid plan.")] });
+  body: [
+    essentialList(),
+    el("div", { class: "plan-card-foot" },
+      el("p", { class: "small muted plan-foot-note" }, "Included forever — never depends on a paid plan.")),
+  ] });
 
 const enterpriseCard = (tier) => planCard({ tier: "enterprise", title: "Enterprise",
   current: tier === "enterprise", promise: "Manage wallets, teams and payments across your organization.",
   price: "Through our sales team",
   body: [
-    el("p", { class: "callout", role: "note" }, "Enterprise is set up with our sales team "
-      + "and cannot be started from this wallet. The example workspace shows how it works; "
-      + "nothing in it is connected to a wallet, a bank or a card issuer."),
-    featureList(ENTERPRISE_FEATURES),
-    el("a", { class: "btn primary", href: "mailto:contact@zigs.app?subject=Zigs%20Enterprise%20access",
-      "data-key": "enterprise-contact-sales" }, "Contact sales"),
-    el("a", { class: "btn", href: "/workspace.html#enterprise", target: "_blank",
-      rel: "noopener noreferrer" }, "View the Enterprise example (opens in a new tab)"),
+    el("p", { class: "plan-plus-banner" }, "Everything in Pro +"),
+    featureList(ENTERPRISE_FEATURES, { compact: true, grid: true }),
+    el("div", { class: "plan-card-foot" },
+      el("p", { class: "small muted plan-foot-note" },
+        "Set up with our sales team. Example workspace uses local preview data only."),
+      el("div", { class: "plan-card-actions" },
+        el("a", { class: "btn primary", href: "mailto:contact@zigs.app?subject=Zigs%20Enterprise%20access",
+          "data-key": "enterprise-contact-sales" }, "Contact sales"),
+        el("a", { class: "btn", href: "/workspace.html#enterprise", target: "_blank",
+          rel: "noopener noreferrer" }, "Open Enterprise preview"))),
   ] });
+
+let enterpriseOpen = false;
+export function hasEnterpriseOverview() { return enterpriseOpen; }
+export function openEnterpriseOverview() {
+  enterpriseOpen = true;
+  focusAfter("enterprise-overview-close", true);
+  render();
+}
+export function closeEnterpriseOverview() {
+  if (!enterpriseOpen) return;
+  enterpriseOpen = false;
+  render();
+}
+export function enterpriseOverviewDialog() {
+  const orgTools = ENTERPRISE_FEATURES.slice(0, 8);
+  const bankTools = ENTERPRISE_FEATURES.slice(8);
+  return el("section", {
+    class: "dialog enterprise-overview-dialog",
+    role: "dialog", "aria-modal": "true", "aria-labelledby": "enterprise-overview-title",
+  },
+  el("header", { class: "card-head enterprise-overview-head" },
+    el("div", { class: "enterprise-overview-title-row" },
+      el("img", { class: "plan-3d-art plan-3d-art-card", src: "/assets/plan-3d-enterprise.png",
+        alt: "", width: "40", height: "40", decoding: "async" }),
+      el("div", {},
+        el("h2", { id: "enterprise-overview-title" }, "Zigs Enterprise"),
+        el("p", { class: "small muted" },
+          "Multi-wallet treasury, team roles, banking rails, and company cards."))),
+    el("button", { class: "icon-btn", type: "button", "data-first-focus": "",
+      "data-key": "enterprise-overview-close", "aria-label": "Close Enterprise features",
+      onclick: closeEnterpriseOverview }, icon("close"))),
+  el("p", { class: "plan-plus-banner" }, "Everything in Individual & Pro +"),
+  el("div", { class: "enterprise-overview-columns" },
+    el("div", { class: "enterprise-overview-col" },
+      el("h3", { class: "enterprise-overview-group" }, "Organization & Treasury"),
+      featureList(orgTools, { compact: true })),
+    el("div", { class: "enterprise-overview-col" },
+      el("h3", { class: "enterprise-overview-group" }, "Banking, Cards & Integrations"),
+      featureList(bankTools, { compact: false }))),
+  el("footer", { class: "enterprise-overview-foot" },
+    el("p", { class: "small muted" },
+      "Enterprise is configured with our sales team. Signing rules stay enforced on your devices."),
+    el("div", { class: "row-actions" },
+      el("a", { class: "btn", href: "/workspace.html#enterprise", target: "_blank",
+        rel: "noopener noreferrer" }, "Open interactive preview"),
+      el("a", { class: "btn primary",
+        href: "mailto:contact@zigs.app?subject=Zigs%20Enterprise%20access" }, "Contact sales"))));
+}
 
 export function plansView() {
   const plan = currentPlan(), tier = planTier(plan), id = "panel-" + PLANS_TAB;
   return el("section", { class: "page plans-page", id, "data-key": id, tabindex: "-1",
     "aria-labelledby": "plans-title" },
-  el("header", { class: "business-page-title" }, sculptedIcon("wallet"),
-    el("div", {}, el("h1", { id: "plans-title" }, "Plans"),
-      el("p", { class: "small muted" }, state.g
-        ? (state.g.name || "This wallet") + " is on " + tierLabel(tier) + "."
-        : "Open a wallet to see its plan."))),
-  el("p", { class: "plans-boundary" }, "A plan adds tools. It never approves a payment: every "
-    + "payment still needs this wallet's approval rule."),
+  el("header", { class: "plans-header" },
+    el("div", { class: "business-page-title" }, sculptedIcon("wallet"),
+      el("div", {}, el("h1", { id: "plans-title" }, "Plans"),
+        el("p", { class: "small muted" }, state.g
+          ? (state.g.name || "This wallet") + " is on " + tierLabel(tier) + "."
+          : "Open a wallet to see its plan."))),
+    el("p", { class: "plans-boundary" }, "A plan adds tools — it never approves a payment. Every "
+      + "payment still requires your wallet's approval rule.")),
   planRow(el("div", { class: "plan-cards" }, individualCard(tier), proCard(plan, tier),
     enterpriseCard(tier))));
 }

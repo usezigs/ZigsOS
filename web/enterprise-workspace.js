@@ -331,11 +331,11 @@ export function createEnterpriseWorkspace(api) {
       finish: draft => { account.wallet = draft.wallet; localSaved("Settlement route updated."); } });
   }
   function requestAccount() {
-    wizard({ title: "Open a virtual account", description: "Complete the business review, choose your currency, and set the settlement destination.", icon: "bank", submitLabel: "Create virtual account",
-      values: { currency: "USD", label: "Partner collections", wallet: "Operations", entity: "Example company", verification: "Business profile reviewed", owners: "Ownership review complete", terms: "Terms accepted for this example" },
-      steps: [{ label: "Business review", copy: "A live account requires provider-approved KYC/KYB and terms acceptance. Review the prepared example profile before continuing.",
-        content: draft => h("div", {}, rows([["Legal entity", draft.entity], ["Business profile", "Reviewed"], ["Beneficial owners", "Review complete"], ["Provider terms", "Example terms acknowledged"]]),
-          h("label", { class: "ent-rule" }, h("span", {}, "I have reviewed this example business profile"), h("input", { type: "checkbox", required: true, checked: draft.confirmed === true,
+    wizard({ title: "Open a virtual account", description: "Complete the Enterprise review, choose your currency, and set the settlement destination.", icon: "bank", submitLabel: "Create virtual account",
+      values: { currency: "USD", label: "Partner collections", wallet: "Operations", entity: "Example company", verification: "Enterprise profile reviewed", owners: "Ownership review complete", terms: "Terms accepted for this example" },
+      steps: [{ label: "Enterprise review", copy: "A live account requires provider-approved KYC/KYB and terms acceptance. Review the prepared example profile before continuing.",
+        content: draft => h("div", {}, rows([["Legal entity", draft.entity], ["Enterprise profile", "Reviewed"], ["Beneficial owners", "Review complete"], ["Provider terms", "Example terms acknowledged"]]),
+          h("label", { class: "ent-rule" }, h("span", {}, "I have reviewed this example Enterprise profile"), h("input", { type: "checkbox", required: true, checked: draft.confirmed === true,
             onchange: event => { draft.confirmed = event.target.checked; } }))) },
       { label: "Account setup", fields: [field("label", "Account label"), field("currency", "Currency", { options: ["USD", "EUR"] }), field("wallet", "Settlement wallet", { options: ["Operations", "Reserve", "Payroll"] })] },
       { label: "Review", content: draft => rows([["Entity", draft.entity], ["Account", draft.label], ["Currency", draft.currency], ["Rails", draft.currency === "USD" ? "ACH · Domestic wire" : "SEPA"], ["Settlement", draft.wallet + " · USDC"], ["Provider", "Bridge"], ["Verification", "Example review complete"]]) }],

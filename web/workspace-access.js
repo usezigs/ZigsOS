@@ -13,18 +13,18 @@ export function createWorkspaceAccess({ node: h, button, render }) {
   function closeUpgrade() { upgrade.close(); if (upgradeSource?.isConnected) upgradeSource.focus(); }
   function drawUpgrade() {
     const review = upgradeStep === "review";
-    upgrade.replaceChildren(h("header", { class: "ws-upgrade-head" }, h("h2", { id: "workspace-upgrade-title", tabindex: "-1" }, review ? "Review Business subscription" : "Upgrade to Business"),
+    upgrade.replaceChildren(h("header", { class: "ws-upgrade-head" }, h("h2", { id: "workspace-upgrade-title", tabindex: "-1" }, review ? "Review Enterprise preview" : "Upgrade to Enterprise"),
       button("Close", closeUpgrade, false, { class: "ws-access-close", "aria-label": "Close upgrade" })),
-    h("div", { class: "ws-upgrade-body" }, h("p", { class: "ws-upgrade-price" }, monthlyPrice, h("span", {}, " / month")),
-      h("p", { class: "ws-muted" }, "Per business · up to " + BUSINESS_WALLET_LIMIT + " wallets · unlimited members"),
-      review ? h("dl", { class: "ent-facts" }, [["Plan", "Business"], ["Billing period", "One month"], ["Subscription amount", monthlyPrice], ["Network fee", "Separate · requires a live quote"], ["Payment status", "Local preview · no payment collected"]]
+    h("div", { class: "ws-upgrade-body" }, h("p", { class: "ws-upgrade-price" }, "Through our sales team"),
+      h("p", { class: "ws-muted" }, "Per organization · up to " + BUSINESS_WALLET_LIMIT + " wallets · unlimited members"),
+      review ? h("dl", { class: "ent-facts" }, [["Plan", "Enterprise"], ["Access", "Configured with sales"], ["Payment status", "Local preview · no payment collected"]]
         .map(([label, value]) => h("div", {}, h("dt", {}, label), h("dd", {}, value)))) : h("ul", { class: "ws-upgrade-features" },
-        ["Team roles and wallet permissions", "Treasury, shared recipients, and payout runs", "Payroll planning and expense reviews", "Accounting exports and support workflows"].map(text => h("li", {}, text))),
-      h("p", { class: "ws-upgrade-disclosure" }, "Your wallet’s signing rule stays in place. Enterprise integrations require separate sales access."),
-      h("p", { class: "ws-upgrade-local", role: "note" }, review ? "This local walkthrough does not collect SOL or activate a paid subscription. Live billing requires a verified private-payment invoice and receipt."
-        : "You are viewing an example plan. The next step previews subscription review; no funds are collected.")),
+        ["Team roles and wallet permissions", "Treasury, shared recipients, and payout runs", "Payroll planning and expense reviews", "Virtual accounts, company cards, and webhooks"].map(text => h("li", {}, text))),
+      h("p", { class: "ws-upgrade-disclosure" }, "Your wallet’s signing rule stays in place. Enterprise integrations are configured with our sales team."),
+      h("p", { class: "ws-upgrade-local", role: "note" }, review ? "This local walkthrough does not collect funds or activate a live organization. Contact sales to onboard."
+        : "You are viewing an example Enterprise workspace. No funds are collected.")),
     h("footer", { class: "ws-upgrade-actions" }, button(review ? "Back" : "Keep Individual", () => { if (review) { upgradeStep = "terms"; drawUpgrade(); } else closeUpgrade(); }),
-      button(review ? "Activate Business preview" : "Subscribe · " + monthlyPrice + " / month", () => {
+      button(review ? "Activate Enterprise preview" : "Preview Enterprise tools", () => {
         if (!review) { upgradeStep = "review"; drawUpgrade(); return; }
         plan = "business"; upgrade.close(); render(); document.querySelector("#workspace-title")?.focus();
       }, true, { "data-access-internal": "true" })));
@@ -79,9 +79,9 @@ export function createWorkspaceAccess({ node: h, button, render }) {
       return h("label", { class: "ws-plan-control" }, h("span", {}, "Example plan"), h("select", { class: "ws-input", "aria-label": "Example plan", value: plan, onchange: event => {
         if (event.target.value === "business" && plan === "individual") { event.target.value = plan; openUpgrade(event.target); }
         else if (event.target.value === "individual") { plan = "individual"; exploring = false; render(); }
-      } }, h("option", { value: "individual", selected: plan === "individual" ? "selected" : null }, "Individual"), h("option", { value: "business", selected: plan === "business" ? "selected" : null }, "Business · " + monthlyPrice + "/month")));
+      } }, h("option", { value: "individual", selected: plan === "individual" ? "selected" : null }, "Individual"), h("option", { value: "business", selected: plan === "business" ? "selected" : null }, "Enterprise")));
     },
-    upgradeControl() { return button("Upgrade · " + monthlyPrice + "/month", event => openUpgrade(event.currentTarget), true, { class: "ws-btn primary ws-upgrade-control", "aria-haspopup": "dialog" }); },
+    upgradeControl() { return button("Upgrade to Enterprise", event => openUpgrade(event.currentTarget), true, { class: "ws-btn primary ws-upgrade-control", "aria-haspopup": "dialog" }); },
     page(tier) { enterprise = tier === "enterprise"; business = tier === "business"; if (!enterprise) { exploring = false; if (popover.matches(":popover-open")) popover.hidePopover(); }
       document.querySelector("#workspace")?.toggleAttribute("data-enterprise-unavailable", enterprise);
       document.querySelector("#workspace")?.toggleAttribute("data-business-locked", lockedBusiness()); },

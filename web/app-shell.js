@@ -64,7 +64,7 @@ import { FREE_INDIVIDUAL_LIMIT, PLAN_REVISION, promotionStatus } from "./wallet-
 import { ensureBusinessProfile, effectiveWalletPlan, finalizePlanCreation, plansFeatureEnabled, planServiceClient, planState, preparePlanCreation, refreshPlanCampaign, resumePlanCreation, warmBusinessProfile, warmPlanCampaign } from "./app-plan-state.js";
 import { launchCounterPill } from "./plan-counter-motion.js";
 import { businessNavigation, isBusinessTab } from "./app-plan-navigation.js";
-import { openProAfterSetup } from "./app-plans-view.js";
+import { openEnterpriseOverview, openProAfterSetup } from "./app-plans-view.js";
 import { individualPlanNameLocked, planCheckoutInvoice, planInvoiceReview, planReviewState, requestBusinessCheckout,
   walletPlanReview, walletTypeChoices } from "./app-plans-setup.js";
 import { hasBrowserBusinessProfile } from "./business-store.js";
@@ -176,6 +176,12 @@ const howItem = () => el("button", { "data-glass": "button", class: "side-item",
   id: "side-how", "data-key": "side-how", "data-sidebar-nav": "how", "aria-haspopup": "dialog",
   onclick: openHowZigsWorks }, sidebarIcon("guide"),
 el("span", { class: "side-name" }, "How Zigs works"), el("span", { class: "side-tail" }));
+const enterpriseItem = () => el("button", {
+  "data-glass": "button", class: "side-item side-enterprise-cta", type: "button",
+  id: "side-enterprise", "data-key": "side-enterprise", "data-sidebar-nav": "enterprise",
+  "aria-haspopup": "dialog", onclick: openEnterpriseOverview,
+}, sidebarIcon("wallet"), el("span", { class: "side-name" }, "Upgrade to Enterprise"),
+el("span", { class: "side-tail" }, sidebarIcon("chevronRight")));
 // The grouped rail. Before this browser has a wallet it offers no wallet destination: the
 // routes stay, their entries wait for a wallet.
 // Wallet destinations exist once a wallet is listed or open.
@@ -206,7 +212,7 @@ function settingsDropdown(sections, selected) {
 }
 function walletRail(sections, selected) {
   const pick = (ids) => sectionNav(ids.map((id) => sections.find(([key]) => key === id)), selected);
-  if (!state.gid) return [howItem()];
+  if (!state.gid) return [howItem(), enterpriseItem()];
   const more = ["chats", ...(plansFeatureEnabled() ? ["feature-personal-cards", "feature-plans"] : [])];
   return [
     ...pick(["overview", "portfolio", "earn"]),
@@ -215,6 +221,7 @@ function walletRail(sections, selected) {
     ...pick(["approvals", "activity"]),
     settingsDropdown(sections, selected),
     sectionGroup("more", "More", more, sections, selected),
+    enterpriseItem(),
   ].filter(Boolean);
 }
 // Sub-items stay reachable for a pick from any page; the reader may close a group.
