@@ -46,7 +46,7 @@ import { currentSection, moveWord, solStays, walletShown } from "./app-wallet.js
 import { emblemHost, zi } from "./zigs-brand.js";
 import { RAIL_ORDER, setupRail } from "./setup-wizard.js";
 import { icon, sculptedIcon } from "./app-icons.js";
-import { endSend } from "./app-send.js";
+import { closeReceive, endSend } from "./app-send.js";
 import { createSwap } from "./app-swap.js";
 import { createSwapRecovery } from "./swap-recovery.js";
 import { shieldedSwapReceipt, solSwapSource, swapPayout } from "./app-swap-sol.js";
@@ -338,6 +338,17 @@ export function skipToPage(ev) {
   ev.preventDefault();
   document.getElementById("app").focus();
 }
+/** Returning to the homepage closes open dialogs and active wallet/chat views. */
+export function goHome(ev) {
+  ev?.preventDefault?.();
+  if (ui.create || ui.move) endCreate();
+  if (ui.send) endSend();
+  if (ui.receive) closeReceive();
+  ui.menu = false;
+  ui.tab = "overview";
+  openGroup(null);
+  focusAfter("app", false);
+}
 document.getElementById("wallet-menu")?.addEventListener("click", () => {
   ui.menu = !ui.menu;
   render();
@@ -345,6 +356,7 @@ document.getElementById("wallet-menu")?.addEventListener("click", () => {
 document.addEventListener("keydown", menuKey);
 document.addEventListener("click", menuOutside);
 document.querySelector(".skip-link")?.addEventListener("click", skipToPage);
+document.querySelector(".side > .logo")?.addEventListener("click", goHome);
 
 function chatItem(cid) {
   const here = cid === state.cid, name = contactName(cid);
