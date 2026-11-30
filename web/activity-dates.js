@@ -3,17 +3,23 @@ const dayKey = (date) => [date.getFullYear(), String(date.getMonth() + 1).padSta
   String(date.getDate()).padStart(2, "0")].join("-");
 
 export function groupLedgerDates(rows, now = Date.now()) {
-  const today = new Date(now), yesterday = new Date(now);
+  const today = new Date(now), yesterday = new Date(now), weekAgo = new Date(now);
   yesterday.setDate(yesterday.getDate() - 1);
-  const todayKey = dayKey(today), yesterdayKey = dayKey(yesterday), groups = new Map();
+  weekAgo.setDate(weekAgo.getDate() - 7);
+  const todayKey = dayKey(today), yesterdayKey = dayKey(yesterday), weekStart = weekAgo.getTime();
+  const groups = new Map();
   for (const row of rows) {
     const date = new Date(Number.isFinite(row.t) && row.t > 0 ? row.t : NaN);
     const known = Number.isFinite(date.getTime());
-    const key = row.m ? "pending" : known ? dayKey(date) : "unknown";
+    const dKey = known ? dayKey(date) : "unknown";
+    const key = row.m ? "pending" : !known ? "unknown"
+      : dKey === todayKey || dKey === yesterdayKey ? dKey
+        : date.getTime() >= weekStart ? "this-week" : dKey;
     if (!groups.has(key)) {
       const label = key === "pending" ? "Awaiting a block" : !known ? "Date unavailable"
         : key === todayKey ? "Today" : key === yesterdayKey ? "Yesterday"
-          : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+          : key === "this-week" ? "This week"
+            : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
       groups.set(key, { key, label, rows: [] });
     }
     groups.get(key).rows.push(row);

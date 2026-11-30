@@ -1173,11 +1173,34 @@ const KEEP = { all: () => true, zec: (a) => !a.sol, sol: (a) => !!a.sol };
 const chainPick = () => (solPart() && KEEP[ui.chainFilter] ? ui.chainFilter : "all");
 
 const chooseChain = (value) => { ui.chainFilter = value; render(); };
-const chainSelect = (pick) => el("div", { class: "activity-filters", role: "group", "aria-label": "Filter activity by network" },
-    CHAIN_FILTERS.map(([value, label]) =>
-      el("button", { type: "button", class: "activity-filter-chip", "data-key": "activity-filter-" + value,
-        "aria-pressed": String(pick === value), onclick: () => chooseChain(value) },
-      value === "all" ? "All activity" : label)));
+const chainSelect = (pick, all = []) => el("div", {
+  class: "activity-filters", role: "group", "aria-label": "Filter activity by network",
+}, CHAIN_FILTERS.map(([value, label]) => {
+  const n = all.filter(KEEP[value]).length;
+  return el("button", { type: "button", class: "activity-filter-chip", "data-key": "activity-filter-" + value,
+    "aria-pressed": String(pick === value), onclick: () => chooseChain(value) },
+  value === "all" ? "All" : label,
+  el("span", { class: "activity-filter-badge" }, String(n)));
+}));
+
+function exportActivityCsv(list) {
+  const esc = (v) => '"' + String(v ?? "").replace(/"/g, '""') + '"';
+  const rows = [["Date", "Network", "Direction", "Title", "Amount", "Status"].map(esc).join(",")];
+  for (const a of list) {
+    const dt = Number.isFinite(a.t) && a.t > 0 ? new Date(a.t).toISOString() : "";
+    const net = a.sol ? "Solana" : "Zcash";
+    const dir = a.r ? "Received" : "Sent";
+    const title = a.r ? "Received" : a.sol ? (a.label || "Solana payment") : payTitle(a.s || {});
+    const amt = a.r ? String(a.v ?? "") : String(a.s?.amount ?? a.amount ?? "");
+    const st = a.m ? "Pending" : a.r ? "Confirmed" : String(a.s?.status || "Recorded");
+    rows.push([dt, net, dir, title, amt, st].map(esc).join(","));
+  }
+  const blob = new globalThis.Blob([rows.join("\n")], { type: "text/csv;charset=utf-8" });
+  const url = globalThis.URL.createObjectURL(blob);
+  const link = el("a", { href: url, download: "zigs-activity.csv" });
+  link.click();
+  setTimeout(() => globalThis.URL.revokeObjectURL(url), 1000);
+}
 
 // The page knows two causes for keys that differ: the devices published other keys, or the key
 // share or PDA identity of this device does not fit the published ones.
@@ -1411,16 +1434,28 @@ function approvalSyncControls(c) {
   if (!c) return null;
   const current = () => !lockedVault && ui.tab === "approvals" && curChain() === c;
   const lastSync = when(c.balAt);
-  return el("div", { class: "sync" },
-    el("button", { class: "btn sm", type: "button", "data-key": "approvals-refresh-zcash:" + c.gid,
+  return el("div", { class: "sync approval-sync-bar" },
+    el("p", { class: "small muted approval-checked-status", role: "status" },
+      c.syncing ? "Checking Zcash…"
+        : lastSync ? ["Checked ", el("time", { datetime: new Date(c.balAt).toISOString() }, lastSync)]
+          : "Checks automatically"),
+    el("button", { class: "btn ghost sm approval-sync-btn", type: "button",
+      "data-key": "approvals-refresh-zcash:" + c.gid,
       "aria-disabled": c.syncing ? "true" : null, onclick: async () => {
         if (!current() || c.syncing) return;
         try { await runSync(c); }
         catch (error) { if (current() && !error?.shown) showError(error); }
         finally { if (current()) react(); }
-      } }, c.syncing ? "Refreshing Zcash…" : "Refresh Zcash"),
-    lastSync ? el("p", { class: "small muted", role: "status" }, "Last successful Zcash sync: ",
-      el("time", { datetime: new Date(c.balAt).toISOString() }, lastSync)) : null);
+      } }, c.syncing ? "Checking…" : "Refresh"));
+}
+
+function approvalThresholdBadge() {
+  const req = state.g?.t || 1, seats = seatIds();
+  return el("span", { class: "approval-ring-pill" },
+    el("span", { class: "approval-ring-avatars", "aria-hidden": "true" },
+      seats.slice(0, 4).map((i) => el("span", { class: "approval-ring-dot" },
+        String(named(i) || i).trim().slice(0, 1).toUpperCase()))),
+    el("span", {}, req + " of " + seats.length + " required"));
 }
 
 // Proposal amounts and recipients are labelled as such. No per-payment approval count is
@@ -1438,6 +1473,7 @@ function approvalRequest(ss, bucket, flying, handoff = false) {
     terms ? null : el("span", { class: "approval-request-recipient" }, payTitle(ss)),
     el("span", { class: "approval-request-meta" }, (handoff ? groupName(state.gid) + " · " : "") + "Zcash " + curNet().label
       + " · Proposed by " + proposer(ss)),
+    approvalThresholdBadge(),
     el("span", { class: "approval-request-bottom" },
       el("span", { class: "approval-request-status" }, flying.has(ss) ? "Waiting for a block"
         : bucket === "review" ? "Awaiting your approval" : [bucket === "waiting" ? "Waiting · " : "",
@@ -1637,9 +1673,16 @@ function activityTab() {
   const loading = activityLoading(state.gid + ":" + pick, proposals === PROPOSAL_HISTORY.loading);
   return el("section", { class: "activity-workspace", "aria-label": "Recorded wallet activity" },
     el("div", { class: "activity-toolbar" },
-      solPart() ? chainSelect(pick) : el("span", { class: "activity-network small muted" }, "Zcash activity"),
-      el("span", { class: "activity-record-count small muted", role: "status" },
-        summary + (pick === "all" ? "" : " · " + (pick === "sol" ? "Solana" : "Zcash")))),
+      solPart() ? chainSelect(pick, all) : el("span", { class: "activity-network small muted" },
+        "Zcash", el("span", { class: "activity-filter-badge" }, String(list.length))),
+      el("div", { class: "activity-toolbar-end" },
+        incomplete ? el("span", { class: "activity-record-count small muted", role: "status" },
+          summary) : null,
+        el("button", { class: "btn ghost sm activity-csv-btn", type: "button",
+          disabled: !list.length, onclick: () => exportActivityCsv(list) }, "Export CSV"),
+        el("details", { class: "activity-history-help activity-history-inline" },
+          el("summary", { title: "About this history" }, icon("info"), "About"),
+          securityExplanation("activity")))),
     activityLimit(pick),
     el("div", { class: "activity-ledger" },
       list.length ? loading ? stateSkeleton("activity", "Loading activity…") : historyNote(proposals) : null,
@@ -1648,10 +1691,7 @@ function activityTab() {
     activityResume(all.length > 0),
     list.some((row) => row.r) ? el("p", { class: "activity-date-note small muted" },
       "Dates for received Zcash are estimated from block heights.") : null,
-    receivedNote(list),
-    el("details", { class: "activity-history-help" },
-      el("summary", {}, "About this history"),
-      securityExplanation("activity")));
+    receivedNote(list));
 }
 
 function datedActivityRows(list, pick) {
