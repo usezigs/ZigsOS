@@ -51,7 +51,13 @@ function AppShell() {
           <div className="side-theme-slot" id="side-theme-slot" />
           <div className="side-note">
             <p className="side-proofs">
-              <span>Local Proofs</span>
+              <span>Client-side proofs</span>
+              <svg className="side-proofs-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
+              </svg>
+            </p>
+            <p className="side-proofs">
+              <span>Network Connection</span>
               <svg className="side-proofs-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
               </svg>
