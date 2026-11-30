@@ -58,6 +58,7 @@ const RIDGES = [
 ];
 
 let pulseTimer = 0;
+let introPlayed = false;
 
 function buildRidgeSvg() {
   const svg = document.createElementNS(SVG_NS, "svg");
@@ -87,6 +88,18 @@ export function mountLogoMotion(logo) {
   const beam = document.createElement("span");
   beam.className = "nav-zebra-beam";
   mark.replaceChildren(base, beam, buildRidgeSvg());
+  if (!introPlayed) {
+    introPlayed = true;
+    logo.classList.add("logo-intro");
+    setTimeout(() => logo.classList.remove("logo-intro"), 960);
+  }
+}
+
+/** Reflects live engine startup breath and payment-signing sweep on the sidebar logo. */
+export function syncLogoState(logo, { loading = false, signing = false } = {}) {
+  if (!logo) return;
+  logo.toggleAttribute("data-logo-loading", !!loading);
+  logo.toggleAttribute("data-logo-signing", !!signing);
 }
 
 /** Plays a radial fingerprint unlock ripple outward from the cheek whorl on click. */

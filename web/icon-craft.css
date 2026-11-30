@@ -70,6 +70,24 @@
 @keyframes zigs-icon-pulse { 0% { transform:scaleX(1); } 45% { transform:scaleX(1.12) translateX(1px); } 100% { transform:scaleX(1); } }
 @keyframes zigs-icon-vault { 0% { transform:translateY(-2px); } 55% { transform:translateY(2px) scale(.95); } 100% { transform:translateY(0) scale(1); } }
 @keyframes zigs-typing-dots { 0%,100% { opacity:.35; } 50% { opacity:1; } }
+/* 111–115: Copy-to-tick morph, QR snap-in, status chip glyphs, dashed Testnet pill */
+@media(prefers-reduced-motion:no-preference) {
+  :is([data-copy-state="copied"],[data-result="copied"]) .symbol[data-icon="check"] svg {
+    animation:zigs-icon-tick 260ms cubic-bezier(.22,1,.36,1) 1;
+  }
+  .qr:not([hidden]) {
+    animation:zigs-qr-snap 220ms cubic-bezier(.22,1,.36,1) 1;
+  }
+  .badge.ok::before, [data-status="confirmed"]::before {
+    animation:zigs-icon-tick 320ms var(--ease) 1;
+  }
+}
+@keyframes zigs-qr-snap { from { transform:scale(.94); opacity:.5; } to { transform:scale(1); opacity:1; } }
+.badge.ok::before, [data-status="confirmed"]::before { content:"✓ "; font-weight:700; }
+.badge.warn::before, [data-status="pending"]::before { content:"◷ "; }
+[data-status="signing"]::before { content:"◈ "; }
+.dashboard-network[data-network-kind="testnet"] { border-style:dashed; }
+.dashboard-network[data-network-kind="mainnet"] { border-style:solid; }
 .symbol[data-icon] :is(.interface-glyph-body,.sidebar-glyph-body) { stroke-opacity:1; }
 :is([aria-current="page"],[aria-current="location"],[aria-current="true"],[aria-selected="true"],[aria-pressed="true"])
   .symbol[data-glyph-surface]

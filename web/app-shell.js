@@ -57,7 +57,7 @@ import { walletMark, walletTileArt } from "./app-wallet-art.js";
 import { requestWalletOpening } from "./app-wallet-opening.js";
 import { sidebarIcon } from "./sidebar-icons.js";
 import { themeToggleButton } from "./app-theme.js";
-import { mountLogoMotion, pulseLogo } from "./app-logo-motion.js";
+import { mountLogoMotion, pulseLogo, syncLogoState } from "./app-logo-motion.js";
 import { labsSettings, networkPrivacyRows } from "./app-network-privacy.js";
 import { openHowZigsWorks } from "./app-how-zigs-works.js";
 import { FREE_INDIVIDUAL_LIMIT, PLAN_REVISION, promotionStatus } from "./wallet-plan-model.js";
@@ -137,6 +137,8 @@ export function renderSide() {
   document.querySelector(".side").classList.toggle("menu-open", !!ui.menu);
   document.getElementById("wallet-menu").setAttribute("aria-expanded", ui.menu ? "true" : "false");
   lockPage(!!ui.menu && phone());
+  const logo = document.querySelector(".side .logo");
+  syncLogoState(logo, { loading: !Z && !engineSettled, signing: !!ui.sendingSol || !!ui.signing });
   renderTabBar(pending, selected, !privateSession && !setupOnly);
   applyNavIconStates(nav, pending);
   return () => {
