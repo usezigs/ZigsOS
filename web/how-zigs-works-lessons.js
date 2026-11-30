@@ -182,7 +182,8 @@ export function createLesson(el, kind, { prefix = "", compact = false } = {}) {
       el("div", { class: "hw-lesson-choices", role: "group", "aria-label": label }, controls),
       el("div", { class: "hw-lesson-body" },
         compact ? null : outcome,
-        el("div", { class: "hw-lesson-visual" }, art.element, compact ? outcome : caption, play),
+        el("div", { class: "hw-lesson-visual" },
+          ...(compact ? [outcome, art.element] : [art.element, caption, play])),
         compact ? el("div", { class: "hw-lesson-explanations" }, explanations) : null,
         facts.length ? el("dl", { class: "hw-lesson-facts" }, facts.map(([term, value]) =>
           el("div", {}, el("dt", {}, term), el("dd", {}, value)))) : null), announcement),

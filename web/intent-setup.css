@@ -307,9 +307,12 @@
 .setup-sheet-slot > details[open] .hw-lesson-choices button {
   min-height:28px; padding:3px 8px; font-size:11.5px;
 }
-.setup-sheet-slot > details[open] .hw-lesson-visual { gap:6px 12px; align-items:center; }
+.setup-sheet-slot > details[open] .hw-lesson-visual { gap:8px; justify-items:stretch; }
 .setup-sheet-slot > details[open] .hw-lesson-visual .hw-lesson-art {
-  inline-size:min(100%, 11.5rem); max-block-size:84px; justify-self:end;
+  inline-size:min(100%, 17rem); max-block-size:none; justify-self:center; border-radius:var(--r-md);
+}
+.setup-sheet-slot > details[open] .hw-lesson-visual .hw-lesson-art .hw-lesson-art-rig {
+  margin-block:clamp(14px, 6cqi, 24px);
 }
 .setup-sheet-slot > details[open] .hw-lesson-result { font-size:13px; line-height:1.25; }
 .setup-sheet-slot > details[open] .hw-lesson-explanations { gap:2px; }

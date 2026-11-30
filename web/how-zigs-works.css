@@ -362,7 +362,12 @@
 .context-lesson-body .hw-lesson-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
 .context-lesson-body .hw-lesson-body > * { grid-column: auto; grid-row: auto; }
 .context-lesson-body .hw-lesson-visual { inline-size: 100%; justify-self: start; }
-.context-lesson-body .hw-lesson-visual .hw-lesson-art { inline-size: min(100%, 28rem); }
+.context-lesson-body .hw-lesson-visual .hw-lesson-art {
+  inline-size: min(100%, 22rem); justify-self: center; border-radius: var(--r-md);
+}
+.context-lesson-body .hw-lesson-visual .hw-lesson-art .hw-lesson-art-rig {
+  margin-block: clamp(16px, 7cqi, 28px);
+}
 .context-lesson-body .hw-lesson-choices {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr));
 }
@@ -373,18 +378,9 @@
 .hw-lesson-explanations > p[aria-hidden="true"] { visibility: hidden; }
 @media (max-height: 680px) {
   .context-lesson-body .hw-lesson-visual .hw-lesson-art {
-    inline-size: min(100%, 13rem);
+    inline-size: min(100%, 15rem);
     justify-self: center;
   }
-}
-@container (min-width: 34rem) {
-  .context-lesson-body .hw-lesson-visual {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    column-gap: var(--space-5);
-  }
-  .context-lesson-body .hw-lesson-visual .hw-lesson-art { grid-column: 2; grid-row: 1 / span 2; }
-  .context-lesson-body .hw-lesson-visual .hw-lesson-outcome { grid-column: 1; grid-row: 1; }
-  .context-lesson-body .hw-lesson-play { grid-column: 1; grid-row: 2; align-self: start; }
 }
 @media (max-width: 760px) {
   .hw-lesson-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; gap: var(--space-4); }
