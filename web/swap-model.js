@@ -62,7 +62,7 @@ export const SWAP_ASSETS = Object.freeze([
 ].map(Object.freeze));
 export const swapAsset = (id) => SWAP_ASSETS.find((a) => a.id === id);
 const scale = (asset) => 10n ** BigInt(asset.decimals);
-export const SWAP_SLIPPAGES = Object.freeze([50, 100, 200]);
+export const SWAP_SLIPPAGES = Object.freeze([10, 50, 100, 200]);
 export const SWAP_QUOTE_TTL_MS = 60_000; // a quote older than this is cleared
 export const SWAP_TYPING_MS = 400; // the wait after the last key before a quote request
 const OLD_QUOTE = 'The quote is older than 60 seconds. Refresh the quote to continue.';

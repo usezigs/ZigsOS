@@ -125,10 +125,12 @@ export function createSwapPrivacyExplainer() {
   el('span', {}, label)));
   const map = el('ol', { class: 'swap-privacy-map', 'aria-label': 'Privacy stages' },
     controls.map((control) => el('li', {}, control)));
+  const stepsList = el('ol', { class: 'swap-privacy-steps', 'aria-label': 'Swap privacy summary' });
   const element = el('section', { class: 'swap-privacy-explainer',
     'aria-labelledby': 'swap-privacy-title' },
   el('header', {}, title, caption),
   map,
+  stepsList,
   playbackControls,
   el('div', { class: 'swap-privacy-meter', 'aria-hidden': 'true' }, el('span')),
   film.element, content, more, details);
@@ -145,6 +147,9 @@ export function createSwapPrivacyExplainer() {
       control.querySelector('.swap-privacy-node').replaceChildren(
         interfaceIcon(steps[i].kind === 'private' ? 'lock' : i === 2 ? 'swap' : 'unshield'));
     });
+    stepsList.replaceChildren(...labels.map((label, i) => el('li', {
+      class: 'swap-privacy-step-row' + (i === index ? ' is-current' : ''),
+    }, el('strong', {}, label + ': '), el('span', {}, chapterSummary(currentRoute, i).split('. ')[0].replace(/\.$/, '') + '.'))));
     content.replaceChildren(el('article', { class: 'swap-privacy-scene' },
       paragraph(badges[current.kind], 'swap-privacy-visibility'),
       el('h3', {}, current.title),

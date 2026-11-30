@@ -343,7 +343,8 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
   const history = el('section', { class: 'swap-history', 'aria-label': 'Saved swaps', hidden: true });
   const settings = el('details', { class: 'swap-settings' });
   const settingValue = el('span', {}, '0.5%');
-  const presets = [50, 100, 200].map((bps) => button(bps / 100 + '%', 'swap-preset', () => {
+  const SLIPPAGE_PRESETS = [10, 50, 100];
+  const presets = SLIPPAGE_PRESETS.map((bps) => button(bps / 100 + '%', 'swap-preset', () => {
     void model.update({ slippageBps: bps });
   }, { 'aria-pressed': bps === 50 ? 'true' : 'false' }));
   const settingsPanel = el('div', { class: 'swap-settings-panel' }, text('', 'Maximum slippage', 'strong'),
@@ -353,6 +354,11 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
   presentUtilityDetails(settings, settingsPanel);
   const sourceLine = text('swap-source-context', '');
   const networkLine = text('', '');
+  const flipBtn = button(interfaceIcon('swap'), 'swap-flip-btn', () => {
+    const { from, to } = model.value;
+    if (from && to && from !== to) void model.update({ from: to, to: from });
+  }, { 'aria-label': 'Swap pay and receive assets', title: 'Flip direction' });
+  const rateLine = el('div', { class: 'swap-rate-bar', hidden: true });
   const composer = el('section', { class: 'swap-composer', 'aria-label': 'Swap composer' },
       el('div', { class: 'swap-amounts' },
         el('div', { class: 'swap-pane' },
@@ -361,17 +367,19 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
           el('div', { class: 'swap-network-row' },
             el('div', { class: 'swap-source-facts' }, payBalance, fromNetwork), max),
           fundingNote),
+        el('div', { class: 'swap-flip-row' }, flipBtn),
         el('div', { class: 'swap-pane swap-receive' },
           el('div', { class: 'swap-pane-label' }, el('span', {}, 'You receive · estimate'), receivePrivacy),
           el('div', { class: 'swap-amount-row' }, receive, toButton))),
-      el('div', { class: 'swap-quote' }, quoteLine, quoteDetails, quoteExpiry), error,
+      el('div', { class: 'swap-quote' }, rateLine, quoteLine, quoteDetails, quoteExpiry,
+        el('div', { class: 'swap-provider-foot' }, nearCredit)), error,
       el('div', { class: 'swap-composer-tools' },
           button(['Quote details', el('span', { 'aria-hidden': 'true' }, interfaceIcon('info'))], 'swap-details-open',
             (ev) => { openModal('Swap details', ev.currentTarget); drawDetails(); },
             { 'aria-haspopup': 'dialog', 'data-key': 'swap-details' }), settings),
       el('div', { class: 'swap-composer-footer' }, publicLine, review));
   root.append(el('header', { class: 'swap-heading' },
-    el('div', { class: 'swap-titleline' }, el('h1', { id: 'swap-page-title' }, 'Swap')), nearCredit),
+    el('div', { class: 'swap-titleline' }, el('h1', { id: 'swap-page-title' }, 'Swap'))),
   el('div', { class: 'swap-panel', id: 'swap-panel-private' },
     executionBox, deposit, executionHelp,
     el('div', { class: 'swap-grid' }, composer,
@@ -443,6 +451,7 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     root.dataset.route = routeView;
     composer.inert = pending;
     const problem = executionProblem();
+    composer.dataset.inactive = String(!pending && !!problem);
     executionMessage.textContent = problem;
     executionHelp.hidden = !problem;
     root.querySelector('#swap-route-public').textContent = source.live && source.network === 'mainnet'
@@ -463,6 +472,12 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     if (reviewLabel.textContent !== actionLabel) reviewLabel.textContent = actionLabel;
     review.disabled = !ready || (!estimate && !liveRoute()) || recoveryBlocked || !!s.live;
     publicLine.hidden = privateUsdcPair();
+    const rateText = quote ? swapRate(quote, from, to) : '';
+    rateLine.hidden = pending || !rateText;
+    if (rateLine.hidden) rateLine.replaceChildren();
+    else rateLine.replaceChildren(
+      el('span', { class: 'swap-rate-text' }, rateText.replace('=', '≈')),
+      el('span', { class: 'swap-refresh-ring', 'aria-hidden': 'true', title: 'Quote refreshes automatically' }));
     quoteLine.textContent = s.quote ? '' : statusText(s);
     quoteLine.hidden = pending || !quoteLine.textContent;
     quoteDetails.replaceChildren(...quoteRows(quote, from, to, source.feePlan, true));
@@ -471,7 +486,7 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     else quoteExpiry.replaceChildren(el('span', {}, 'Refresh estimate by '), estimateExpiry(s.estimateValidUntil));
     detailBlock?.replaceChildren(...quoteBlock(s, source.feePlan));
     settingValue.textContent = s.slippageBps / 100 + '%';
-    presets.forEach((b, i) => b.setAttribute('aria-pressed', String(SWAP_SLIPPAGES[i] === s.slippageBps)));
+    presets.forEach((b, i) => b.setAttribute('aria-pressed', String(SLIPPAGE_PRESETS[i] === s.slippageBps)));
     privacyExplainer.update({ from: from.key, to: to.key, execution: routeView, estimateOnly: estimate,
       privateSource: s.from === SOL_ID && source.solGroup?.mode === 'private'
         && solPayer === 'group' });

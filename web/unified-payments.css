@@ -233,6 +233,24 @@
 .receive-full-toggle > summary { cursor:pointer; font-size:13px; color:var(--muted); }
 .receive-full-toggle > summary:hover { color:var(--text); }
 .receive-full-toggle[open] > .receive-full-address { margin-top:8px; }
+.receive-tabs {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px;
+  padding:4px; border-radius:var(--r-md); background:var(--sunk); border:1px solid var(--line);
+}
+.receive-tab {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  min-height:36px; border:1px solid transparent; border-radius:var(--r-control);
+  background:transparent; color:var(--muted); font:500 13px/1 var(--sans); cursor:pointer;
+}
+.receive-tab:hover { color:var(--text); }
+.receive-tab.is-active { background:var(--panel); border-color:var(--line-2); color:var(--text); }
+.receive-request-amount > summary { cursor:pointer; font-size:13px; color:var(--muted); }
+.receive-request-amount > summary:hover { color:var(--text); }
+.receive-request-body { display:grid; gap:8px; margin-top:8px; justify-items:start; }
+.receive-request-link {
+  display:block; max-width:100%; overflow-wrap:anywhere; padding:8px 10px;
+  border-radius:var(--r-control); background:var(--sunk); border:1px solid var(--line); font-size:12px;
+}
 .overview-funding>summary,.overview-setup-note>summary { min-height:44px;
   align-content:center; color:var(--muted); font-size:13px; cursor:pointer; }
 .overview-funding-body { display:grid; gap:16px; padding:16px 0; }
