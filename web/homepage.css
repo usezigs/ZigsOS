@@ -245,11 +245,11 @@
 
 /* A compact zebra masthead gives saved wallets the first working area. */
 .lobby-home .welcome-returning { gap: var(--space-4); }
-.lobby-home .welcome-returning .welcome-main { min-height:144px; }
-.lobby-home .welcome-returning .welcome-intro { min-height:144px; padding:24px 32px; gap:4px; max-width:560px; }
+.lobby-home .welcome-returning .welcome-main { min-height:112px; }
+.lobby-home .welcome-returning .welcome-intro { min-height:112px; padding:20px 28px; gap:4px; max-width:560px; }
 .lobby-home .welcome-returning .home-hero h1 { font:var(--font-page); }
 .lobby-home .welcome-returning .welcome-summary { margin:0; font:var(--font-meta); }
-.lobby-home .welcome-returning .welcome-brand { width:min(48%, 320px); right:24px; }
+.lobby-home .welcome-returning .welcome-brand { width:min(42%, 280px); right:16px; }
 .home-wallet-launcher { display:grid; gap:24px; }
 .home-launcher-single { grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); }
 .lobby-home .welcome-collection { display:grid; gap:16px; min-width:0; }
@@ -258,8 +258,19 @@
 .lobby-home .welcome-collection-heading>.small { font-size:12px; }
 .lobby-home .welcome-wallet-list {
   display:grid;
-  grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),min(100%,380px)));
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));
   gap:16px;
+}
+@keyframes zigs-card-stagger {
+  from { opacity:0; transform:translateY(8px); }
+  to { opacity:1; transform:translateY(0); }
+}
+.lobby-home .welcome-wallet-list > .wallet-vault-card {
+  animation:zigs-card-stagger 220ms cubic-bezier(.16,1,.3,1) both;
+  animation-delay:calc(var(--card-index, 0) * 40ms);
+}
+@media(prefers-reduced-motion:reduce) {
+  .lobby-home .welcome-wallet-list > .wallet-vault-card { animation:none; }
 }
 /* The leather illustration fills the button. Wallet data stays live above its quiet left field. */
 .lobby-home .welcome-wallet-list .wallet-vault-card {

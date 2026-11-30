@@ -125,7 +125,7 @@
   z-index:0;
   pointer-events:none;
   background:url("/assets/portfolio-fluted-zebra.png") right center / cover no-repeat;
-  opacity:.92;
+  opacity:.34;
 }
 #panel-overview .premium-overview-grid .overview-hero::after {
   content:"";
@@ -134,12 +134,36 @@
   z-index:0;
   pointer-events:none;
   background:
-    radial-gradient(ellipse 64% 72% at 20% 24%, color-mix(in srgb, var(--panel) 90%, transparent) 0%, color-mix(in srgb, var(--panel) 48%, transparent) 55%, transparent 100%),
-    linear-gradient(180deg, color-mix(in srgb, var(--panel) 14%, transparent) 0%, color-mix(in srgb, var(--panel) 44%, transparent) 62%, color-mix(in srgb, var(--panel) 80%, transparent) 100%);
+    radial-gradient(ellipse 72% 82% at 18% 22%, color-mix(in srgb, var(--panel) 96%, transparent) 0%, color-mix(in srgb, var(--panel) 72%, transparent) 58%, transparent 100%),
+    linear-gradient(90deg, color-mix(in srgb, var(--panel) 88%, transparent) 0%, color-mix(in srgb, var(--panel) 48%, transparent) 55%, color-mix(in srgb, var(--panel) 18%, transparent) 100%),
+    linear-gradient(180deg, color-mix(in srgb, var(--panel) 24%, transparent) 0%, color-mix(in srgb, var(--panel) 54%, transparent) 64%, color-mix(in srgb, var(--panel) 88%, transparent) 100%);
+}
+@media(max-width:760px) {
+  #panel-overview .premium-overview-grid .overview-hero::before { opacity:.22; }
 }
 :root[data-theme=light] #panel-overview .premium-overview-grid .overview-hero::before {
   filter:invert(1) contrast(1.05);
-  opacity:.18;
+  opacity:.16;
+}
+#panel-overview .premium-overview-grid .overview-hero :is(.portfolio-value,.ogui-stat-value) {
+  color:var(--text) !important;
+}
+#panel-overview .premium-overview-grid .overview-hero :is(.portfolio-decimals,.portfolio-currency,.portfolio-network-note,.balance-heading>.label,.ogui-stat-change,.ogui-stat-label) {
+  color:var(--muted) !important;
+}
+#panel-overview .portfolio-chart-baseline {
+  height:1px; width:100%; margin:14px 0 6px;
+  background:linear-gradient(90deg, var(--line-2) 0%, color-mix(in srgb, var(--line) 45%, transparent) 100%);
+}
+#panel-overview .overview-hero .overview-funding { margin-top:2px; }
+#panel-overview .overview-hero .overview-funding > summary {
+  display:inline-flex; align-items:center; gap:6px; min-height:32px; padding:4px 12px;
+  border-radius:var(--r-pill); border:1px solid var(--line-2);
+  background:color-mix(in srgb, var(--panel) 86%, var(--text) 6%);
+  color:var(--text) !important; font:500 13px/20px var(--sans);
+}
+#panel-overview .overview-hero .overview-funding > summary:hover {
+  border-color:var(--text); background:var(--raised);
 }
 #panel-overview .premium-overview-grid .overview-hero > * {
   position:relative;

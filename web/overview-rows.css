@@ -92,7 +92,9 @@
 .asset-rows .asset-row .shielding-actions>.btn:disabled { background:transparent; border-color:var(--line); color:var(--muted); opacity:1; cursor:not-allowed; }
 .asset-rows .asset-row .shielding-actions .symbol { width:15px; height:15px; }
 .asset-rows .asset-row>.asset-note { border:0; margin:0; padding:0; }
-.asset-rows .asset-row>.asset-note>summary { position:absolute; top:22px; right:6px; width:48px; height:48px; min-height:48px; justify-content:center; padding:0; margin:0; border-radius:var(--r-md); }
+.asset-rows .asset-row>.asset-note>summary { position:absolute; top:22px; right:6px; width:48px; height:48px; min-height:48px; justify-content:center; padding:0; margin:0; border-radius:var(--r-md); color:var(--muted); }
+.asset-rows .asset-row>.asset-note>summary::after { content:""; width:7px; height:7px; border-right:1.6px solid currentColor; border-bottom:1.6px solid currentColor; transform:rotate(-45deg); transition:transform 160ms var(--ease); }
+.asset-rows .asset-row>.asset-note[open]>summary::after { content:""; transform:rotate(45deg); }
 .asset-rows .asset-row .asset-details-label { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 .asset-rows .asset-row>.asset-note[open] { display:block; }
 .asset-rows .asset-row .asset-note-body { padding-top:18px; margin-top:18px; border-top:1px solid var(--line); }

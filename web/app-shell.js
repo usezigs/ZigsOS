@@ -909,10 +909,10 @@ function welcomeCreate(off, wallets) {
     : [label, icon("forward")]);
 }
 
-function newWalletTile() {
+function newWalletTile(index = 0) {
   return el("button", {
     class: "row-item wallet-vault-card wallet-new-tile", type: "button",
-    "data-key": "wallet-new-tile",
+    "data-key": "wallet-new-tile", style: "--card-index:" + index,
     onclick: () => { openCreate(); render(); },
   }, el("span", { class: "wallet-new-tile-body" },
     el("span", { class: "wallet-new-tile-icon", "aria-hidden": "true" }, sidebarIcon("plus")),
@@ -942,8 +942,12 @@ function welcome(off, restoreLink) {
   const walletList = wallets ? el("section", { class: "welcome-collection", id: "welcome-wallets",
     "aria-label": "Saved wallets" },
     el("div", { class: "list welcome-wallet-list" },
-      ...state.groups.map((g) => guard(walletRow, g)),
-      newWalletTile())) : null;
+      ...state.groups.map((g, idx) => {
+        const card = guard(walletRow, g);
+        if (card?.style) card.style.setProperty("--card-index", String(idx));
+        return card;
+      }),
+      newWalletTile(state.groups.length))) : null;
   const actions = el("div", { class: "welcome-actions welcome-start-actions" }, create, welcomeBlocked(off),
     el("div", { class: "welcome-existing-access" }, join, restoreLink));
   const entryPaths = el("div", { class: "welcome-entry-paths" }, actions,
