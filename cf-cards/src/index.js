@@ -88,6 +88,21 @@ function checkOriginHeader(request, allowedOrigin) {
   return !origin || origin === allowedOrigin;
 }
 
+function normalizeLocalProxyRequest(request, appOrigin) {
+  const appUrl = new URL(appOrigin);
+  if (appUrl.protocol !== 'http:' || appUrl.hostname !== '127.0.0.1') return request;
+  const rawUrl = new URL(request.url);
+  if (rawUrl.origin === appOrigin) return request;
+  const headers = new Headers(request.headers);
+  const rawOrigin = headers.get('origin');
+  if (rawOrigin && rawOrigin === rawUrl.origin) headers.set('origin', appOrigin);
+  return new Request(new URL(rawUrl.pathname + rawUrl.search, appOrigin).href, {
+    method: request.method,
+    headers,
+    body: request.method === 'GET' || request.method === 'HEAD' ? undefined : request.body,
+  });
+}
+
 export async function createCardsWorkerHandler(env, overrides = {}) {
   const appOrigin = (env.CARDS_APP_ORIGIN || 'https://app.zigs.app').replace(/\/+$/, '');
   const enabled = env.CARDS_ENABLED === '1';
@@ -154,7 +169,8 @@ export async function createCardsWorkerHandler(env, overrides = {}) {
     });
   }
 
-  return async function handle(request) {
+  return async function handle(rawRequest) {
+    const request = normalizeLocalProxyRequest(rawRequest, appOrigin);
     const requestOrigin = request.headers.get('origin');
     const url = new URL(request.url);
 
@@ -226,16 +242,7 @@ export async function createCardsWorkerHandler(env, overrides = {}) {
     }
 
     if (url.pathname.startsWith('/api/cards/pilot')) {
-      const appUrl = new URL(appOrigin);
-      const localProxy = appUrl.protocol === 'http:' && appUrl.hostname === '127.0.0.1';
-      const pilotReq = localProxy
-        ? new Request(new URL(url.pathname + url.search, appOrigin).href, {
-          method: request.method,
-          headers: request.headers,
-          body: request.method === 'GET' || request.method === 'HEAD' ? undefined : request.body,
-        })
-        : request;
-      return withCors(await pilot(pilotReq), requestOrigin, appOrigin);
+      return withCors(await pilot(request), requestOrigin, appOrigin);
     }
 
     return withCors(Response.json({ error: 'not_found' }, { status: 404 }),
