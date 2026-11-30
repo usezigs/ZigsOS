@@ -346,7 +346,8 @@ const cmdkButton = () => el("button", {
           ? walletSwitcher(destinations, g, select, { compact: true })
           : el("h1", { "data-key": "wallet-entry-title", tabindex: "-1" }, g.name),
           (persistent || overview) && !hideMainnet
-            ? el("span", { class: "badge plain dashboard-network" }, networkLabel) : null),
+            ? el("span", { class: "badge plain dashboard-network",
+              "data-network-kind": netOf(g) === "main" ? "mainnet" : "testnet" }, networkLabel) : null),
         descriptionOf(g.id).text
           ? el("p", { class: "small wallet-description" }, descriptionOf(g.id).text) : null)),
       warnings.length ? el("div", { class: "wallet-header-warnings" }, warnings) : null,

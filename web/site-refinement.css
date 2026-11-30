@@ -97,19 +97,48 @@ h1 { letter-spacing:-.035em; }
   55% { opacity:.14; }
   100% { opacity:1; }
 }
+.side .logo.logo-intro .nav-zebra-base { animation:zigs-base-pulse 900ms var(--ease) 1; }
+.side .logo.logo-intro .nav-zebra-ridges { opacity:1; }
+.side .logo.logo-intro .nav-zebra-ridge {
+  stroke-dasharray:100 100;
+  animation:zigs-ridge-draw 900ms cubic-bezier(.22,1,.36,1) calc(var(--i) * 8ms) 1 both;
+}
+.side .logo[data-logo-loading] .nav-zebra-base { animation:zigs-logo-breathe 2.2s ease-in-out infinite; }
+.side .logo[data-logo-signing] .nav-zebra-base { opacity:.38; }
+.side .logo[data-logo-signing] .nav-zebra-beam {
+  opacity:.75; animation:zigs-beam-orbit 3.6s linear infinite;
+}
+.side .logo[data-logo-signing] .nav-zebra-ridges { opacity:.9; }
+@keyframes zigs-ridge-draw { from { stroke-dashoffset:100; opacity:.2; } to { stroke-dashoffset:0; opacity:1; } }
+@keyframes zigs-logo-breathe { 0%,100% { opacity:1; } 50% { opacity:.52; } }
 @media(prefers-reduced-motion:reduce) {
   .side .logo:is(:hover,:focus-visible) .nav-zebra-base,
-  .side .logo.logo-pulse .nav-zebra-base { opacity:.82; animation:none; }
+  .side .logo.logo-pulse .nav-zebra-base,
+  .side .logo.logo-intro .nav-zebra-base,
+  .side .logo[data-logo-loading] .nav-zebra-base,
+  .side .logo[data-logo-signing] .nav-zebra-base { opacity:.82; animation:none; }
   .side .logo:is(:hover,:focus-visible) .nav-zebra-beam,
   .side .logo.logo-pulse .nav-zebra-beam,
+  .side .logo[data-logo-signing] .nav-zebra-beam,
   .side .logo:is(:hover,:focus-visible) .nav-zebra-ridges,
-  .side .logo.logo-pulse .nav-zebra-ridges { opacity:0; animation:none; }
+  .side .logo.logo-pulse .nav-zebra-ridges,
+  .side .logo.logo-intro .nav-zebra-ridges,
+  .side .logo[data-logo-signing] .nav-zebra-ridges { opacity:0; animation:none; }
   .side .logo:is(:hover,:focus-visible) .nav-zebra-ridge,
   .side .logo.logo-pulse .nav-zebra-ridge,
+  .side .logo.logo-intro .nav-zebra-ridge,
   .side .logo.logo-pulse .nav-zebra { animation:none; }
 }
 .side .logo .logo-word { display:block; flex:none; font-family:"Zigs Wordmark",var(--sans);
-  font-size:32px; font-weight:650; line-height:1.1; letter-spacing:-.025em; }
+  font-size:32px; font-weight:650; line-height:1.1; letter-spacing:-.025em;
+  transition:letter-spacing 220ms var(--ease); }
+@media(hover:hover) and (pointer:fine) {
+  .side .logo:hover .logo-word { letter-spacing:-.045em; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .side .logo .logo-word { transition:none; }
+  .side .logo:hover .logo-word { letter-spacing:-.025em; }
+}
 .side .logo:focus-visible { outline:2px solid var(--focus); outline-offset:4px; border-radius:4px; }
 @media(forced-colors:active) {
   .logo .nav-zebra { forced-color-adjust:none; color:LinkText; }
