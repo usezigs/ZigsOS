@@ -4,8 +4,10 @@ import { renderWalletLeather, renderWalletLeatherTile, WALLET_LEATHER_TILE } fro
 import { playWalletHomeScene, walletHomePreview } from "./wallet-home-opening-scene.js";
 
 const MARK = ".wallet-leather-mark";
-const REQUEST_MS = 650;
-const HOME_REQUEST_MS = 420;
+const REQUEST_MS = 1500;
+const HOME_REQUEST_MS = 1500;
+const markReady = (mark, key) =>
+  !!mark && mark._walletIdentityKey === key && !!mark._walletLeather;
 const controllers = new WeakMap();
 
 function paintFrame(doc, art, { width, height, render }) {
@@ -197,10 +199,9 @@ function controller(doc) {
       if (!pending) return;
       if (blocked || pending.wallet !== wallet || panel !== "overview"
         || performance.now() > pending.until || !motion.allowed()) { pending = null; return; }
-      if (!mark) return;
+      if (!markReady(mark, pending.key)) return;
       const request = pending;
       pending = null;
-      if (mark._walletIdentityKey !== request.key || !mark._walletLeather) return;
       const finish = () => { if (active?.request === request) stop(); };
       if (request.source && (!overview?.isConnected || attention)) return;
       const effect = request.source ? playExpansion(request, overview, mark._walletLeather, motion, finish)
