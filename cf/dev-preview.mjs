@@ -102,8 +102,9 @@ function rewriteHeaders(headers, port, appPort) {
 
 function startProxy(port, appPort, cardsPort) {
   const server = http.createServer((req, res) => {
-    const targetPort = req.url?.startsWith("/api/cards/") ? cardsPort : appPort;
-    const headers = { ...req.headers, host: `127.0.0.1:${targetPort}` };
+    const isCards = !!req.url?.startsWith("/api/cards/");
+    const targetPort = isCards ? cardsPort : appPort;
+    const headers = { ...req.headers, host: `127.0.0.1:${isCards ? port : targetPort}` };
     const up = http.request(
       { host: "127.0.0.1", port: targetPort, path: req.url, method: req.method, headers },
       (upRes) => {
