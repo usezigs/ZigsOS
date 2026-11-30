@@ -674,7 +674,7 @@ function completionActions(f, local) {
   if (skipRecoveryWarnGid === state.gid) {
     return el("div", { class: "setup-completion-footer setup-skip-warning-wrap" },
       el("div", { class: "callout warn small setup-skip-recovery-warn", role: "alert" },
-        icon("warn"), el("span", {}, "No recovery file saved yet. If this browser is cleared or"
+        icon("warning"), el("span", {}, "No recovery file saved yet. If this browser is cleared or"
           + " lost, you could lose access to this device’s signing share.")),
       el("div", { class: "row-actions" },
         el("button", { class: "btn primary", type: "button", "data-key": "completion-save",
