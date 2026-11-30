@@ -226,7 +226,13 @@ export async function createCardsWorkerHandler(env, overrides = {}) {
     }
 
     if (url.pathname.startsWith('/api/cards/pilot')) {
-      return withCors(await pilot(request), requestOrigin, appOrigin);
+      const appUrl = new URL(appOrigin);
+      const localProxy = appUrl.protocol === 'http:' && appUrl.hostname === '127.0.0.1'
+        && url.hostname === '127.0.0.1' && request.headers.get('host') === appUrl.host;
+      const pilotReq = localProxy
+        ? new Request(new URL(url.pathname + url.search, appOrigin), request)
+        : request;
+      return withCors(await pilot(pilotReq), requestOrigin, appOrigin);
     }
 
     return withCors(Response.json({ error: 'not_found' }, { status: 404 }),
