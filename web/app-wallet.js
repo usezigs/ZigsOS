@@ -319,6 +319,8 @@ function groupHead(g, ready, why, persistent = false) {
   const network = netOf(g).label;
   const hideMainnet = network === "Mainnet" && (!solana || solana === SOLANA_MAINNET);
   const networkLabel = !solana ? "Zcash " + network : "Zcash " + network + " · " + solana;
+  const warnings = persistent || overview
+    ? [localDevicesWarning(g, { compact: true }), backupWarningControl(g)].filter(Boolean) : [];
   return el("header", { class: "page-head wallet-topbar"
     + (persistent || overview ? " dashboard-wallet-header" : "")
     + (persistent ? " wallet-context-header" : approvals ? " approvals-topbar" : overview ? " overview-topbar"
@@ -331,12 +333,11 @@ function groupHead(g, ready, why, persistent = false) {
         el("div", { class: "wallet-name-line" }, (persistent || overview) && destinations.length > 1
           ? walletSwitcher(destinations, g, select, { compact: true })
           : el("h1", { "data-key": "wallet-entry-title", tabindex: "-1" }, g.name),
-          persistent || overview ? localDevicesWarning(g, { compact: true }) : null,
-          persistent || overview ? backupWarningControl(g) : null,
           (persistent || overview) && !hideMainnet
             ? el("span", { class: "badge plain dashboard-network" }, networkLabel) : null),
         descriptionOf(g.id).text
           ? el("p", { class: "small wallet-description" }, descriptionOf(g.id).text) : null)),
+      warnings.length ? el("div", { class: "wallet-header-warnings" }, warnings) : null,
       !overview || g.movedFrom ? el("div", { class: "ph-meta wallet-meta" },
         persistent || overview ? null : netBadge(g, true),
         !compact ? el("span", { class: "badge plain", title: ruleText(g.t, g.n) },

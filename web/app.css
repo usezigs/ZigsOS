@@ -247,8 +247,9 @@ button { font: inherit; color: inherit; }
 .money.md .cur { font-size: 0.8em; }
 .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--line); border-radius:var(--r-control); overflow: hidden; border: 1px solid var(--line); }
 .stats > div { background: var(--panel); padding: 12px 14px; display: grid; gap: 4px; }
-.sync { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
-.sync > span { display: inline-flex; align-items: center; gap: 8px; }
+.sync { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; font-size: 13px; color: var(--muted); }
+.sync > span { display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sync > .btn { flex: none; min-width: 84px; justify-content: center; }
 .progress { height: 4px; border-radius: var(--r-pill); background: var(--raised); overflow: hidden; }
 .progress i { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
 .addr-box { min-width: 0; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius:var(--r-control); background: var(--sunk); border: 1px solid var(--line); }

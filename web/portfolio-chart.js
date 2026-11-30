@@ -203,14 +203,8 @@ class PortfolioChart {
   paintHistory(count) {
     const { dom } = this;
     dom.root.dataset.history = count > 1 ? "ready" : count ? "single" : "empty";
-    const vertices = this.motion.target.vertices;
-    dom.gaps.hidden = !vertices.some((vertex, index) => index > 0 && vertex.breakBefore);
-    const flat = vertices.length > 1 && vertices.every(vertex => vertex.point.value ===
-      vertices[0].point.value);
-    dom.gaps.textContent = flat
-      ? "All recorded values are " + portfolioMoney(vertices[0].point.value)
-        + ". Gaps indicate periods without comparable data."
-      : "Recorded balances only. Gaps indicate periods without comparable data.";
+    dom.gaps.hidden = true;
+    dom.gaps.textContent = "";
   }
   paintFunding(content, hasHistory) {
     const { dom, props } = this;

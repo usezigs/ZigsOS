@@ -364,6 +364,11 @@
 /* Keep the shared-browser consequence a deliberate disclosure beside the wallet name. */
 .wallet-name-line { display:flex; align-items:center; gap:10px; min-width:0; }
 .wallet-name-line>h1 { min-width:0; overflow-wrap:anywhere; }
+.zigs-openglass .main #app>.dashboard-wallet-header>.wallet-header-warnings,
+.wallet-topbar>.wallet-header-warnings {
+  grid-area:1/2; justify-self:end; align-self:center; margin-inline-start:auto;
+  display:inline-flex; align-items:center; gap:8px; flex:none;
+}
 .wallet-warning-control { display:inline-flex; flex:none; align-items:center; }
 .zigs-openglass .wallet-warning-control .wallet-device-warning {
   width:36px; height:36px; min-height:36px; padding:8px; color:var(--warning); border-radius:var(--r-control);

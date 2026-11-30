@@ -117,7 +117,7 @@
 }
 .wallet-assets-heading .balance-privacy-trigger { margin-left:auto; min-height:44px; }
 .asset-view-only { color:var(--muted); border:1px solid var(--line-2); background:none; }
-.asset-row-status { display:flex; align-items:center; justify-content:flex-end; gap:6px; margin:0; }
+.asset-row-status { display:flex; align-items:center; justify-content:flex-start; gap:6px; margin:0; min-width:0; max-width:100%; }
 .row-spinner { width:12px; height:12px; flex:none; border-radius:50%;
   border:1.5px solid var(--line-2); border-top-color:var(--text);
   animation:row-spin .9s linear infinite; }
