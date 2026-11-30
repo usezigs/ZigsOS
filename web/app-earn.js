@@ -28,10 +28,22 @@ const OPPORTUNITIES = [
 ];
 
 const PRINCIPLES = [
-  ["Multi-device approval", "Every deposit and withdrawal follows your wallet’s approval rule."],
-  ["Non-custodial keys", "Your threshold shares stay on your devices — never held by Zigs."],
-  ["Privacy first", "Opportunities are vetted to avoid linking your shielded identity on-chain."],
+  ["approvals", "Multi-device approval", "Every deposit and withdrawal follows your wallet’s approval rule."],
+  ["key", "Keys stay on your devices", "Your wallet keys stay on your own devices — Zigs never holds your funds."],
+  ["lock", "Privacy first", "Opportunities are vetted to avoid linking your shielded identity on-chain."],
 ];
+
+const NOTIFY_KEY = "zigs.earn.notify";
+function loadNotify() {
+  try { return new Set(JSON.parse(localStorage.getItem(NOTIFY_KEY) || "[]")); }
+  catch { return new Set(); }
+}
+function toggleNotify(id) {
+  const set = loadNotify();
+  if (set.has(id)) set.delete(id); else set.add(id);
+  try { localStorage.setItem(NOTIFY_KEY, JSON.stringify([...set])); } catch {}
+  render();
+}
 
 function fmtBalance(id, amount) {
   if (amount == null) return "—";
@@ -43,25 +55,29 @@ function fmtBalance(id, amount) {
   }) + " " + id.toUpperCase();
 }
 
-function opportunityCard(item, amount) {
+function opportunityCard(item, amount, notified) {
   return el("article", { class: "earn-card" },
     el("div", { class: "earn-card-top" },
       el("span", { class: "pa-coin" }, icon(item.id)),
       el("div", { class: "earn-card-title" },
         el("h3", {}, item.title),
-        el("span", { class: "small muted" }, item.chain)),
-      el("span", { class: "earn-badge" }, "Coming soon")),
+        el("span", { class: "small muted" }, item.chain))),
     el("p", { class: "small muted earn-card-copy" }, item.summary),
     el("div", { class: "earn-card-foot" },
       el("div", { class: "earn-bal" },
         el("span", { class: "earn-bal-label" }, "Your balance"),
         el("strong", { class: "fig" }, fmtBalance(item.id, amount))),
-      el("span", { class: "earn-rate small muted" }, "Yield opportunities TBA")));
+      el("button", {
+        class: "btn sm earn-notify-btn" + (notified ? " is-notified" : ""),
+        type: "button", "aria-pressed": String(notified),
+        onclick: () => toggleNotify(item.id),
+      }, notified ? "Notified ✓" : "Notify me")));
 }
 
 export function earnView() {
   const snap = state.g ? portfolioSnapshot() : { holdings: [] };
   const byId = new Map(snap.holdings.map((h) => [h.asset, h.amount]));
+  const notified = loadNotify();
 
   return el("section", { class: "pa-page earn-page", id: "panel-earn", "data-key": "panel-earn",
     tabindex: "-1", "aria-labelledby": "earn-page-title" },
@@ -69,7 +85,7 @@ export function earnView() {
     el("div", { class: "earn-hero-copy" },
       el("span", { class: "earn-eyebrow" },
         el("span", { class: "earn-dot", "aria-hidden": "true" }),
-        "Private yield · Coming soon"),
+        "Coming soon"),
       el("h1", { id: "earn-page-title" }, "Earn on your private assets"),
       el("p", { class: "small muted" },
         "Put idle shielded ZEC, Private SOL, and Private USDC to work without exposing your "
@@ -81,13 +97,15 @@ export function earnView() {
   el("section", { class: "earn-section", "aria-labelledby": "earn-slots-heading" },
     el("div", { class: "pa-card-head" },
       el("h2", { id: "earn-slots-heading" }, "Upcoming private yield tracks"),
-      el("span", { class: "small muted" }, "No live yield vaults yet")),
+      el("span", { class: "small muted" }, "Saved locally in this browser")),
     el("div", { class: "earn-grid" },
-      OPPORTUNITIES.map((item) => opportunityCard(item, byId.get(item.id) ?? null)))),
+      OPPORTUNITIES.map((item) => opportunityCard(item, byId.get(item.id) ?? null,
+        notified.has(item.id))))),
   el("section", { class: "card pa-card earn-principles", "aria-labelledby": "earn-rules-heading" },
     el("h2", { id: "earn-rules-heading" }, "How Zigs Earn protects your assets"),
     el("div", { class: "earn-principles-grid" },
-      PRINCIPLES.map(([title, body]) => el("div", { class: "earn-principle" },
+      PRINCIPLES.map(([glyph, title, body]) => el("div", { class: "earn-principle-col" },
+        el("span", { class: "earn-principle-icon", "aria-hidden": "true" }, icon(glyph)),
         el("strong", {}, title),
         el("p", { class: "small muted" }, body))))));
 }

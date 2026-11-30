@@ -181,6 +181,35 @@
 
 /* Three primary holdings fit together; longer help opens only when requested. */
 .overview-funding,.overview-setup-note { padding:0; border:0; background:none; }
+.send-inline .pay-row { grid-template-columns:minmax(0,1fr); }
+.send-inline .pay-amount-field,
+.send-inline .pay-amt,
+.send-inline .pay-amt .input-wrap { width:100%; max-width:none; }
+.pay-avail-inline {
+  position:absolute; right:70px; top:50%; transform:translateY(-50%);
+  white-space:nowrap; font-variant-numeric:tabular-nums; pointer-events:none;
+}
+.send-inline .pay-amt .input { padding-right:196px; }
+.pay-to-wrap { position:relative; display:block; width:100%; }
+.pay-to-wrap > input { width:100%; padding-right:108px; }
+.pay-to-wrap .pay-to-tools {
+  position:absolute; right:6px; top:50%; transform:translateY(-50%);
+  display:inline-flex; align-items:center; gap:4px;
+}
+.pay-to-wrap .pay-to-tools > .btn {
+  position:static; transform:none; min-height:30px; height:30px; padding:0 8px;
+}
+.pay-net-chip {
+  display:inline-flex; align-items:center; width:fit-content; margin-top:6px;
+  padding:2px 10px; border-radius:var(--r-pill); border:1px solid var(--line-2);
+  background:var(--sunk); font:500 12px/18px var(--sans); color:var(--text);
+}
+.pay-net-chip[hidden] { display:none; }
+#panel-send .context-lesson-trigger {
+  background:transparent !important; border:0 !important; box-shadow:none !important;
+  color:var(--muted) !important; margin-left:auto; padding:4px 6px; font-weight:500;
+}
+#panel-send .context-lesson-trigger:hover { color:var(--text) !important; }
 .overview-funding>summary,.overview-setup-note>summary { min-height:44px;
   align-content:center; color:var(--muted); font-size:13px; cursor:pointer; }
 .overview-funding-body { display:grid; gap:16px; padding:16px 0; }

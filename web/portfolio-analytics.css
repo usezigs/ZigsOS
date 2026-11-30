@@ -371,7 +371,19 @@
 .earn-principles-grid {
   display:grid;
   grid-template-columns:repeat(3, minmax(0, 1fr));
-  gap:14px;
+  gap:20px;
+}
+.earn-principle-col {
+  display:grid; align-content:start; gap:8px; padding:4px 0;
+}
+.earn-principle-icon {
+  display:grid; place-items:center; width:32px; height:32px;
+  border-radius:var(--r-control); background:var(--sunk); color:var(--text);
+}
+.earn-principle-col > strong { font:500 14px/20px var(--sans); }
+.earn-principle-col > p { margin:0; }
+.earn-notify-btn.is-notified {
+  border-color:var(--ok, #4ade80); color:var(--ok, #4ade80);
 }
 .earn-principle {
   display:grid;

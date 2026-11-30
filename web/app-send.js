@@ -662,15 +662,55 @@ function amountField(r, n, rows, sumUp) {
       clearNotice(); put(maxSend(bal, ui.priority, r.to)); sumUp();
     },
   }, "Max") : null;
+  const bal = curChain()?.bal;
+  const availNote = bal ? el("span", { class: "small muted pay-avail-inline" },
+    "Available: ", fmtZec(bal.spendable)) : null;
   noteFor(hint, amt);
   amountHint(hint, r.amt, true);
-  return [labelled(AMOUNT_LABEL, el("div", { class: "input-wrap" }, amt, max), "pay-amt"), hint];
+  return [labelled(AMOUNT_LABEL,
+    el("div", { class: "input-wrap pay-amount-wrap" }, amt, availNote, max), "pay-amt"), hint];
+}
+
+function addressChipText(value) {
+  const s = (value || "").trim();
+  if (/^(u1|utest1|zs1|ztestsapling1)[0-9a-z]{20,}$/i.test(s)) return "Shielded ZEC";
+  if (/^(t1|t3|tm)[1-9A-HJ-NP-Za-km-z]{20,}$/.test(s)) return "Transparent ZEC";
+  if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(s)) return "Solana";
+  return "";
+}
+
+function recipientInlineTools(to, r, hint, rows, chip) {
+  const syncChip = () => {
+    const label = addressChipText(r.to);
+    chip.textContent = label;
+    chip.hidden = !label;
+  };
+  const pasteBtn = el("button", {
+    class: "btn ghost sm pay-inline-tool", type: "button",
+    title: "Paste address", "aria-label": "Paste address",
+    onclick: async () => {
+      try {
+        const text = (await navigator.clipboard.readText()).trim();
+        if (!text) return;
+        to.value = text;
+        to.dispatchEvent(new Event("input", { bubbles: true }));
+        to.focus();
+      } catch { to.focus(); }
+    },
+  }, "Paste");
+  const bookBtn = el("button", {
+    class: "btn ghost sm pay-inline-tool", type: "button",
+    title: "Open address book", "aria-label": "Open address book",
+    onclick: () => { ui.tab = "recipients"; render(); },
+  }, icon("people"));
+  return { syncChip, tools: el("span", { class: "pay-to-tools" }, pasteBtn, bookBtn) };
 }
 
 function payRow(r, i, rows, sumUp, simple = false) {
   const n = rows.length > 1 ? " " + (i + 1) : "", hintId = "s-hint-" + r.k;
   const hint = el("span", { class: "hint", id: hintId, role: "status",
     style: "overflow-wrap:anywhere" });
+  const chip = el("span", { class: "badge plain pay-net-chip", hidden: true });
   const to = el("input", {
     class: "input mono", id: "s-to-" + r.k, type: "text", placeholder: simple ? "Paste the recipient’s address" : toPlaceholder(),
     required: true, autocomplete: "off", spellcheck: "false", autocapitalize: "off",
@@ -680,8 +720,11 @@ function payRow(r, i, rows, sumUp, simple = false) {
       r.to = ev.target.value;
       r.name = null;   // text that the person typed has no name from an earlier proposal
       if (!fillFromRequest(r, rows, hint)) recipientHint(hint, r);
+      syncChip();
     },
   });
+  const { syncChip, tools } = recipientInlineTools(to, r, hint, rows, chip);
+  syncChip();
   noteFor(hint, to);
   recipientHint(hint, r);
   const remove = rows.length > 1 ? el("button", {
@@ -705,7 +748,9 @@ function payRow(r, i, rows, sumUp, simple = false) {
       to.focus();
     } });
   const recipient = el("div", { class: "pay-recipient-field" },
-    labelled((simple ? "Recipient" : toLabel()) + n, to), hint, saved);
+    labelled((simple ? "Recipient" : toLabel()) + n,
+      el("div", { class: "input-wrap pay-to-wrap" }, to, tools)),
+    chip, hint, saved);
   const value = el("div", { class: "pay-amount-field" }, amount, amountNote);
   return el("div", { class: "pay-row" }, recipient, value, remove,
     simple ? null : memoBox(r, n));
@@ -1284,8 +1329,9 @@ export function sendDialog({ inline = false } = {}) {
   const sumUp = () => {
     const open = rows.filter((r) => transparentOnNetwork(r.to)).length;
     const f = feeEstimate(rows.length, ui.priority, open);
+    const entered = rows.reduce((n, r) => n + (toZat(r.amt) || 0), 0);
     fee.replaceChildren(money(f));
-    total.replaceChildren(money(rows.reduce((n, r) => n + (toZat(r.amt) || 0), 0) + f));
+    total.replaceChildren(entered > 0 ? money(entered + f) : el("span", { class: "muted" }, "—"));
   };
   const why = sendBlocker();
   const balanceScope = state.gid + (inline ? ":inline" : ":dialog");
@@ -1346,7 +1392,7 @@ export function sendDialog({ inline = false } = {}) {
     role: inline ? null : "dialog", "aria-modal": inline ? null : "true",
     "aria-labelledby": inline ? null : "send-title", oninput: typed, onchange: typed, onclick: keepDraft,
     onsubmit: inDialog((ev) => submitSend(rows, spendable, why, ev)) },
-    inline ? sendStageHeading("send-details-title", "Payment details")
+    inline ? null
       : el("div", { class: "card-head" }, dialogTitle("send-title", "Send ZEC"), closeX()),
     inline ? null : paymentJourney(el, "send"),
     sendNotice(),
