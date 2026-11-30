@@ -580,23 +580,24 @@
 /* Asset and batch options carry the primary class when selected. Give those selections
    their own finish while the submit button keeps the primary action treatment. */
 #panel-send .send-choice-buttons .send-choice {
-  --glass-panel-fill: var(--panel);
-  --interaction-rest: var(--panel);
-  --interaction-ink: var(--text);
-  --interaction-edge: var(--control-line);
-  color: var(--text);
-  border-color: var(--control-line);
+  --glass-panel-fill: transparent;
+  --interaction-rest: transparent;
+  --interaction-ink: var(--muted);
+  --interaction-edge: transparent;
+  color: var(--muted);
+  background: transparent;
+  border-color: transparent;
   box-shadow: none;
 }
 .zigs-openglass #panel-send .send-choice-buttons .send-choice[aria-pressed="true"] {
-  --glass-panel-fill: var(--raised);
-  --interaction-rest: var(--raised);
+  --glass-panel-fill: var(--panel);
+  --interaction-rest: var(--panel);
   --interaction-ink: var(--text);
-  --interaction-edge: var(--focus);
+  --interaction-edge: var(--line-2);
   color: var(--text);
-  background: var(--interaction-rest) !important;
-  border-color: var(--interaction-edge) !important;
-  box-shadow: inset 0 0 0 1px var(--interaction-edge) !important;
+  background: var(--panel) !important;
+  border-color: var(--line-2) !important;
+  box-shadow: var(--elev-1) !important;
   font-weight: 600;
 }
 #panel-send .send-choice-buttons .send-choice > .openglass-backdrop-slot > [data-ogui-glass] {
@@ -948,10 +949,10 @@
 @media (forced-colors:none) {
   .zigs-openglass :is(#panel-send .send-choice-buttons .send-choice.selected,
     [data-sol="send-form"] .btn[aria-pressed="true"]) {
-    background:var(--raised) !important;
-    border-color:var(--muted) !important;
+    background:var(--panel) !important;
+    border-color:var(--line-2) !important;
     color:var(--text) !important;
-    box-shadow:none !important;
+    box-shadow:var(--elev-1) !important;
   }
   .zigs-openglass :is(#panel-send .send-choice-buttons .send-choice.selected,
     [data-sol="send-form"] .btn[aria-pressed="true"]) > .openglass-backdrop-slot { display:none; }
