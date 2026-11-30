@@ -56,6 +56,26 @@ function modeIcon(d) {
   return el("span", { class: "symbol", "aria-hidden": "true" }, svg);
 }
 
+function runThemeWipe(btn, run) {
+  const reduced = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  if (typeof document.startViewTransition !== "function" || reduced) return run();
+  const r = btn.getBoundingClientRect();
+  const root = document.documentElement;
+  root.style.setProperty("--theme-ox", Math.round(r.left + r.width / 2) + "px");
+  root.style.setProperty("--theme-oy", Math.round(r.top + r.height / 2) + "px");
+  root.setAttribute("data-theme-wipe", "1");
+  try {
+    const vt = document.startViewTransition(run);
+    const noop = () => {};
+    vt.ready.catch(noop);
+    vt.updateCallbackDone.catch(noop);
+    vt.finished.catch(noop).finally(() => root.removeAttribute("data-theme-wipe"));
+  } catch {
+    root.removeAttribute("data-theme-wipe");
+    run();
+  }
+}
+
 /** Compact three-way Light / Dark / System icon toggle for the sidebar footer. */
 export function themeToggleButton() {
   const group = el("div", {
@@ -67,11 +87,11 @@ export function themeToggleButton() {
       class: "side-theme-btn", type: "button", "data-theme-mode": mode,
       "aria-label": label + " appearance", title: label + " appearance",
     }, modeIcon(path));
-    btn.onclick = () => {
+    btn.onclick = () => runThemeWipe(btn, () => {
       apply(mode);
       try { localStorage.setItem(KEY, mode); } catch {}
       sync();
-    };
+    });
     return btn;
   });
   const sync = () => {

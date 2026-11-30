@@ -67,11 +67,53 @@ export function generalSettings() {
   return null;
 }
 
+const SOUND_KEY = "zf-confirm-sound";
+
+export function confirmSoundEnabled() {
+  try { return localStorage.getItem(SOUND_KEY) === "1"; } catch { return false; }
+}
+
+/** Optional soft tick on payment confirmed (off by default, item 200). */
+export function playConfirmTick() {
+  if (!confirmSoundEnabled()) return;
+  const Ctx = globalThis.AudioContext || globalThis.webkitAudioContext;
+  if (typeof Ctx !== "function") return;
+  try {
+    const ctx = new Ctx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(880, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(1320, ctx.currentTime + 0.055);
+    gain.gain.setValueAtTime(0.06, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.08);
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(); osc.stop(ctx.currentTime + 0.09);
+  } catch { /* audio unavailable */ }
+}
+
+function confirmSoundControl() {
+  const on = confirmSoundEnabled();
+  return el("button", {
+    class: "btn sm", type: "button", "data-key": "settings-confirm-sound",
+    "aria-pressed": String(on),
+    onclick: () => {
+      const next = !confirmSoundEnabled();
+      try { localStorage.setItem(SOUND_KEY, next ? "1" : "0"); } catch {}
+      if (next) playConfirmTick();
+      render();
+    },
+  }, on ? "On" : "Off");
+}
+
 export function browserPreferenceRows() {
   const sites = connectedSitesSetting("settings-website-access");
   return [
     settingsRow("Notifications", "Receive relay chat alerts while Zigs is open in this browser.",
       messageNotificationControl("settings-notifications")),
+    settingsRow("Confirmation sound",
+      "Play a soft tick when a payment confirms. Off by default; saved in this browser.",
+      confirmSoundControl()),
     sites ? settingsRow("Website access",
       "Review connected websites, public accounts and payment-request permissions.", sites) : null,
   ];

@@ -136,6 +136,40 @@ function bindCardTiltAndNetwork() {
   }, { passive: true });
 }
 
+function bindRetryAndMetalCard() {
+  const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  document.addEventListener("click", (ev) => {
+    const btn = ev.target?.closest?.('[data-action="retry"], .btn-retry, button[aria-label*="Refresh" i]');
+    const sym = btn?.querySelector?.(".symbol, svg");
+    if (!sym || reduced()) return;
+    sym.classList.remove("spin-once");
+    void sym.offsetWidth;
+    sym.classList.add("spin-once");
+    setTimeout(() => sym.classList.remove("spin-once"), 480);
+  });
+  const setMetalTilt = (rx, ry) => {
+    for (const card of document.querySelectorAll(".metal-zebra-card, .cards-visual-card")) {
+      card.style.setProperty("--tilt-x", rx.toFixed(2) + "deg");
+      card.style.setProperty("--tilt-y", ry.toFixed(2) + "deg");
+    }
+  };
+  document.addEventListener("pointermove", (ev) => {
+    const card = ev.target?.closest?.(".metal-zebra-card, .cards-visual-card");
+    if (!card || reduced()) return;
+    const r = card.getBoundingClientRect();
+    const rx = ((ev.clientY - r.top) / (r.height || 1) - 0.5) * -8;
+    const ry = ((ev.clientX - r.left) / (r.width || 1) - 0.5) * 8;
+    card.style.setProperty("--tilt-x", rx.toFixed(2) + "deg");
+    card.style.setProperty("--tilt-y", ry.toFixed(2) + "deg");
+  }, { passive: true });
+  window.addEventListener("deviceorientation", (ev) => {
+    if (reduced() || ev.beta == null || ev.gamma == null) return;
+    const rx = Math.max(-6, Math.min(6, (ev.beta - 45) * 0.15));
+    const ry = Math.max(-6, Math.min(6, ev.gamma * 0.15));
+    setMetalTilt(rx, ry);
+  }, { passive: true });
+}
+
 export function mountTransitions() {
   if (mounted || typeof document === "undefined") return;
   mounted = true;
@@ -145,4 +179,5 @@ export function mountTransitions() {
   bindSheetDrag();
   bindMicroInteractions();
   bindCardTiltAndNetwork();
+  bindRetryAndMetalCard();
 }
