@@ -88,6 +88,8 @@ const PASSKEY_REQUIRED = "Protect this browser with a passkey, or choose Skip fo
 
 export function renderSide() {
   if (!globalThis.zigsPrivateSession) warmBusinessProfile();
+  const themeSlot = document.getElementById("side-theme-slot");
+  if (themeSlot && !themeSlot.childElementCount) themeSlot.append(themeToggleButton());
   const nav = document.getElementById("side-nav");
   const privateSession = globalThis.zigsPrivateSession, setupOnly = mainnetSetup();
   const previousRoute = nav.dataset.sectionScope;
@@ -362,7 +364,6 @@ document.querySelector(".skip-link")?.addEventListener("click", skipToPage);
 const sideLogo = document.querySelector(".side > .logo");
 mountLogoMotion(sideLogo);
 sideLogo?.addEventListener("click", goHome);
-document.getElementById("side-theme-slot")?.replaceChildren(themeToggleButton());
 
 function chatItem(cid) {
   const here = cid === state.cid, name = contactName(cid);
