@@ -57,6 +57,7 @@ import { walletMark, walletTileArt } from "./app-wallet-art.js";
 import { requestWalletOpening } from "./app-wallet-opening.js";
 import { sidebarIcon } from "./sidebar-icons.js";
 import { themeToggleButton } from "./app-theme.js";
+import { mountLogoMotion, pulseLogo } from "./app-logo-motion.js";
 import { labsSettings, networkPrivacyRows } from "./app-network-privacy.js";
 import { openHowZigsWorks } from "./app-how-zigs-works.js";
 import { FREE_INDIVIDUAL_LIMIT, PLAN_REVISION, promotionStatus } from "./wallet-plan-model.js";
@@ -342,6 +343,7 @@ export function skipToPage(ev) {
 /** Returning to the homepage closes open dialogs and active wallet/chat views. */
 export function goHome(ev) {
   ev?.preventDefault?.();
+  pulseLogo(document.querySelector(".side > .logo"));
   if (ui.create || ui.move) endCreate();
   if (ui.send) endSend();
   if (ui.receive) closeReceive();
@@ -357,7 +359,9 @@ document.getElementById("wallet-menu")?.addEventListener("click", () => {
 document.addEventListener("keydown", menuKey);
 document.addEventListener("click", menuOutside);
 document.querySelector(".skip-link")?.addEventListener("click", skipToPage);
-document.querySelector(".side > .logo")?.addEventListener("click", goHome);
+const sideLogo = document.querySelector(".side > .logo");
+mountLogoMotion(sideLogo);
+sideLogo?.addEventListener("click", goHome);
 
 function chatItem(cid) {
   const here = cid === state.cid, name = contactName(cid);
