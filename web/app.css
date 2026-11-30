@@ -106,6 +106,12 @@ button { font: inherit; color: inherit; }
 .engine {
   display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; color: var(--muted);
 }
+#link {
+  display: grid; grid-template-columns: auto minmax(0, 1fr);
+  align-items: start; column-gap: 8px; row-gap: 2px; line-height: 1.35;
+}
+#link > .dot { margin-top: 5px; }
+#link > span:last-child { grid-column: 2; font-size: 12px; opacity: .78; }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex: none; }
 .dot.ok { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
 .dot.bad { background: var(--bad); }

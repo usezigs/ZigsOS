@@ -18,6 +18,20 @@ function animateArrival(node, frames, { duration, ease }) {
   });
 }
 
+const pt = (v) => `${v.x.toFixed(3)},${v.y.toFixed(3)}`;
+const gapBridges = (vertices) => vertices.slice(1)
+  .map((cur, i) => (cur.breakBefore && vertices[i].point.value === cur.point.value
+    ? `M${pt(vertices[i])}L${pt(cur)}` : "")).join("");
+
+function baselinePath(target) {
+  const { vertices, width, height, area } = target;
+  if (!width || !height) return { guide: "", fill: area };
+  if (vertices.length > 1) return { guide: gapBridges(vertices), fill: area };
+  const x0 = 8, x1 = Math.max(x0, width - 8).toFixed(3);
+  const y = (vertices[0]?.y ?? height / 2).toFixed(3);
+  return { guide: `M${x0},${y}L${x1},${y}`, fill: area };
+}
+
 function canShowArrival(root, plot, win) {
   if (!root.isConnected || root.contains(root.ownerDocument.activeElement)) return false;
   const bounds = plot.getBoundingClientRect();
@@ -100,7 +114,10 @@ export class PortfolioChartMotion {
   paintGeometry() {
     if (this.destroyed) return;
     const { dom, target } = this;
-    dom.line.setAttribute("d", target.line); dom.area.setAttribute("d", target.area);
+    const base = baselinePath(target);
+    dom.baseline.setAttribute("d", base.guide);
+    dom.line.setAttribute("d", target.line);
+    dom.area.setAttribute("d", base.fill);
     const end = target.vertices.at(-1);
     dom.end.style.display = end ? "" : "none";
     dom.end.setAttribute("cx", String(end?.x ?? 0));

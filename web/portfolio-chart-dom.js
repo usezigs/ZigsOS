@@ -12,6 +12,10 @@ export function chartSvg(tag, attributes = {}) {
   for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
   return node;
 }
+const chartLine = (cls, width) => chartSvg("path", {
+  class: cls, fill: "none", "stroke-width": width, stroke: "currentColor",
+  "stroke-linecap": "round", "stroke-linejoin": "round",
+});
 /** Build once: the pointer loop only writes the value, date and SVG attributes.
  * @param {readonly string[]} ranges */
 export function portfolioChartDom(ranges) {
@@ -39,10 +43,9 @@ export function portfolioChartDom(ranges) {
     "stop-opacity": ".17" }), chartSvg("stop", { offset: "1", "stop-color": "currentColor",
     "stop-opacity": "0" }));
   defs.append(gradient);
+  const baseline = chartLine("portfolio-chart-baseline", "1.5");
   const area = chartSvg("path", { class: "portfolio-chart-area", fill: `url(#${id}-fill)` });
-  const line = chartSvg("path", { class: "portfolio-chart-line", fill: "none",
-    "stroke-width": "2", stroke: "currentColor", "stroke-linecap": "round",
-    "stroke-linejoin": "round" });
+  const line = chartLine("portfolio-chart-line", "2");
   const dots = chartSvg("g", { class: "portfolio-chart-dots" });
   const crosshair = chartSvg("line", { class: "portfolio-chart-crosshair", y1: "4",
     y2: "188", "stroke-width": "1" });
@@ -50,7 +53,7 @@ export function portfolioChartDom(ranges) {
   const marker = chartSvg("circle", { class: "portfolio-chart-marker", r: "4",
     "stroke-width": "2" });
   const end = chartSvg("circle", { class: "portfolio-chart-end", r: "3" });
-  svg.append(defs, area, line, dots, end, crosshair, halo, marker);
+  svg.append(defs, area, baseline, line, dots, end, crosshair, halo, marker);
   const empty = chartNode("div", "portfolio-chart-empty");
   const emptyTitle = chartNode("p", "portfolio-empty-title", "No observations in this range");
   const emptyText = chartNode("p", "portfolio-empty-text",
@@ -109,7 +112,7 @@ export function portfolioChartDom(ranges) {
   summaryContent.append(heading, value, status, transferNote, fundingNote);
   face.append(summaryContent, engraving);
   root.append(face, plot, gaps, controls, storage, details, help, spoken);
-  return { root, value, changeValue, changeLabel, date, plot, svg, line, area, marker,
+  return { root, value, changeValue, changeLabel, date, plot, svg, baseline, line, area, marker,
     halo, crosshair, end, dots, empty, emptyTitle, emptyText, retry, firstDate, lastDate, gaps,
     controls, indicator, buttons, coverageDetails, fundingNote, transferNote, storage, spoken,
     title, attribution };

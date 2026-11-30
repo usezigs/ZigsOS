@@ -89,13 +89,27 @@ function forwardUpgrade(appPort, req, socket, head) {
   target.on("error", () => socket.destroy());
 }
 
+function rewriteHeaders(headers, port, appPort) {
+  const out = { ...headers };
+  if (typeof out["content-security-policy"] === "string") {
+    out["content-security-policy"] = out["content-security-policy"]
+      .replaceAll("ws://app.zigs.app", `ws://127.0.0.1:${port}`)
+      .replaceAll(`ws://127.0.0.1:${appPort}`, `ws://127.0.0.1:${port}`)
+      .replaceAll(`http://127.0.0.1:${appPort}`, `http://127.0.0.1:${port}`);
+  }
+  return out;
+}
+
 function startProxy(port, appPort, cardsPort) {
   const server = http.createServer((req, res) => {
     const targetPort = req.url?.startsWith("/api/cards/") ? cardsPort : appPort;
     const headers = { ...req.headers, host: `127.0.0.1:${targetPort}` };
     const up = http.request(
       { host: "127.0.0.1", port: targetPort, path: req.url, method: req.method, headers },
-      (upRes) => { res.writeHead(upRes.statusCode ?? 502, upRes.headers); upRes.pipe(res); },
+      (upRes) => {
+        res.writeHead(upRes.statusCode ?? 502, rewriteHeaders(upRes.headers, port, appPort));
+        upRes.pipe(res);
+      },
     );
     up.on("error", () => { res.writeHead(502); res.end("Local preview starting..."); });
     req.pipe(up);

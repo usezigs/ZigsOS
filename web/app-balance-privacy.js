@@ -32,7 +32,7 @@ export function balancePrivacyTrigger(kind, { suffix = "", label } = {}) {
   const gid = state.gid;
   const example = { kind, gid, network: netName(state.g),
     key: `balance-privacy-open-${kind}${suffix}:${gid}` };
-  return el("button", { class: "icon-btn balance-privacy-trigger balance-privacy-info",
+  return el("button", { class: "balance-privacy-trigger balance-privacy-info",
     type: "button", "data-key": example.key, "aria-label": label || labels[kind],
     title: label || labels[kind], "aria-haspopup": "dialog", onclick: (event) => {
       if (openExample || !event.currentTarget.isConnected || !inWallet(example)) return;

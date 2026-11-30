@@ -129,9 +129,8 @@
   min-width:0;
   min-height:144px;
   align-self:stretch;
-  background:transparent url("/assets/brand/hero-zebra-rest.webp?v=rest-1") center 28% / auto 112% no-repeat;
-  filter:grayscale(1);
-  opacity:.86;
+  background:transparent url("/assets/vault-3d-zebra.png") center / contain no-repeat;
+  opacity:.96;
 }
 #panel-overview .overview-actions {
   display:grid;
