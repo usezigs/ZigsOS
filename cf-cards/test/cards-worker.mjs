@@ -36,26 +36,36 @@ function makeFakeDoNamespace() {
   const instances = new Map();
   function makeState() {
     const map = new Map();
-    let chain = Promise.resolve();
+    const sql = {
+      exec(query, ...params) {
+        if (query.startsWith('CREATE TABLE')) return { toArray: () => [] };
+        if (query.startsWith('SELECT value FROM cards_kv')) {
+          const val = map.get(params[0]);
+          return { toArray: () => (val === undefined ? [] : [{ value: val }]) };
+        }
+        if (query.startsWith('INSERT OR REPLACE INTO cards_kv')) {
+          map.set(params[0], params[1]);
+          return { toArray: () => [] };
+        }
+        if (query.startsWith('DELETE FROM cards_kv')) {
+          map.delete(params[0]);
+          return { toArray: () => [] };
+        }
+        throw new Error('Unexpected SQL in test: ' + query);
+      },
+    };
     return {
       storage: {
-        transaction(cb) {
-          const next = chain.then(async () => {
-            const draft = new Map(map);
-            const tx = {
-              get: async (k) => (Array.isArray(k)
-                ? new Map(k.filter((x) => draft.has(x)).map((x) => [x, draft.get(x)]))
-                : draft.get(k)),
-              put: async (k, v) => { draft.set(k, v); },
-              delete: async (k) => { draft.delete(k); },
-            };
-            const out = await cb(tx);
+        sql,
+        transactionSync(cb) {
+          const snap = new Map(map);
+          try {
+            return cb();
+          } catch (err) {
             map.clear();
-            for (const [k, v] of draft.entries()) map.set(k, v);
-            return out;
-          });
-          chain = next.catch(() => {});
-          return next;
+            for (const [k, v] of snap.entries()) map.set(k, v);
+            throw err;
+          }
         },
       },
     };
