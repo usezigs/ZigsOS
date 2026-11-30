@@ -227,10 +227,13 @@ export async function createCardsWorkerHandler(env, overrides = {}) {
 
     if (url.pathname.startsWith('/api/cards/pilot')) {
       const appUrl = new URL(appOrigin);
-      const localProxy = appUrl.protocol === 'http:' && appUrl.hostname === '127.0.0.1'
-        && url.protocol === 'http:' && url.hostname === '127.0.0.1';
+      const localProxy = appUrl.protocol === 'http:' && appUrl.hostname === '127.0.0.1';
       const pilotReq = localProxy
-        ? new Request(new URL(url.pathname + url.search, appOrigin), request)
+        ? new Request(new URL(url.pathname + url.search, appOrigin).href, {
+          method: request.method,
+          headers: request.headers,
+          body: request.method === 'GET' || request.method === 'HEAD' ? undefined : request.body,
+        })
         : request;
       return withCors(await pilot(pilotReq), requestOrigin, appOrigin);
     }
