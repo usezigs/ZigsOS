@@ -7,7 +7,7 @@ import { focusAfter, render } from "./app-loop.js";
 import { passkeyProtected } from "./app-keystore.js";
 import { effectiveWalletPlan, planState, plansFeatureEnabled, proServiceClient, refreshWalletPro,
   warmWalletPro } from "./app-plan-state.js";
-import { planInvoiceExpired, planInvoiceReview } from "./app-plans-setup.js";
+import { freeWalletCounter, planInvoiceExpired, planInvoiceReview } from "./app-plans-setup.js";
 import { ENTERPRISE_FEATURES, ESSENTIALS, PRO_FEATURES, PRO_INTERVAL, PRO_LAPSE, PRO_PRICE_DISPLAY,
   PRO_PRICE_LAMPORTS, planAllows, planTier, proAccess, proStatusText, tierLabel } from "./plan-tier-model.js";
 
@@ -40,7 +40,10 @@ function planCard({ tier, title, promise, price, current, body }) {
   tier === "individual" ? null : el("span", { class: "plan-card-light", "aria-hidden": "true" },
     el("span", { class: "plan-card-light-sheen" })),
   el("header", { class: "plan-card-head" },
-    el("h2", { id: "plan-title-" + tier }, title),
+    el("span", { class: "plan-card-title-group" },
+      el("img", { class: "plan-3d-art plan-3d-art-card", src: `/assets/plan-3d-${tier}.png`,
+        alt: "", width: "44", height: "44", decoding: "async" }),
+      el("h2", { id: "plan-title-" + tier }, title)),
     current ? el("span", { class: "plan-chip plan-chip-current" }, "Your plan") : null),
   el("p", { class: "plan-promise" }, promise),
   el("p", { class: "plan-price" }, price), body);
@@ -141,7 +144,7 @@ function proCard(plan, tier) {
 const individualCard = (tier) => planCard({ tier: "individual", title: "Individual",
   current: tier === "individual", promise: "A secure wallet for you and the people you trust.",
   price: "Included with every wallet",
-  body: [list(ESSENTIALS),
+  body: [freeWalletCounter({ alwaysShow: true }), list(ESSENTIALS),
     el("p", { class: "small muted" }, "These never depend on a paid plan.")] });
 
 const enterpriseCard = (tier) => planCard({ tier: "enterprise", title: "Enterprise",

@@ -8,12 +8,39 @@
 .wallet-plan-choice-copy { display: grid; gap: 2px 12px; min-width: 0; }
 .wallet-plan-choice-copy > strong { font-size: 1rem; line-height: 1.4; }
 .wallet-plan-choice-price { font-size: .875rem; font-weight: 500; font-variant-numeric: tabular-nums; }
-.wallet-plan-counter { display: grid; gap: 8px; padding: 16px 0; border-block: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.wallet-plan-counter { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--line-2); border-radius: var(--r-md); background: var(--raised); box-shadow: inset 0 1px 0 var(--edge-top, transparent); font-variant-numeric: tabular-nums; }
 .wallet-plan-counter-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.wallet-plan-counter-line > p { font-weight: 500; }
-.wallet-plan-counter progress { width: 100%; height: 6px; accent-color: var(--focus); }
-.wallet-plan-counter progress::-webkit-progress-bar { background: var(--well,var(--bg)); border-radius: 3px; }
-.wallet-plan-counter progress::-webkit-progress-value { background: var(--focus); border-radius: 3px; }
+.plan-counter-readout { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.plan-counter-unit { font-size: 13px; font-weight: 500; color: var(--muted); }
+.plan-counter-note { margin: 0; }
+.plan-counter-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; align-self: center; background: var(--ok, #34d399); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok, #34d399) 18%, transparent); animation: plan-dot-breathe 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+.plan-odometer { display: inline-flex; align-items: baseline; font-family: var(--mono); font-size: 20px; font-weight: 600; line-height: 1.15; letter-spacing: -0.02em; color: var(--text); font-variant-numeric: tabular-nums; }
+.plan-odometer-slot { display: inline-block; height: 1.15em; overflow: hidden; vertical-align: bottom; }
+.plan-odometer-reel { display: flex; flex-direction: column; transform: translateY(calc(var(--digit, 0) * -10%)); transition: transform 520ms cubic-bezier(0.16, 1, 0.3, 1) var(--stagger, 0ms); will-change: transform; }
+.plan-odometer-cell { display: block; height: 1.15em; line-height: 1.15em; text-align: center; }
+.plan-odometer-sep { display: inline-block; line-height: 1.15em; padding-inline: 1px; color: var(--muted); }
+@starting-style {
+  .plan-odometer-reel { transform: translateY(-90%); }
+}
+.plan-counter-track { position: relative; height: 5px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--text) 10%, transparent); overflow: hidden; }
+.plan-counter-fill { display: block; width: 100%; height: 100%; border-radius: var(--r-pill); background: linear-gradient(90deg, var(--accent-text, var(--text)), var(--ok, #34d399)); transform: scaleX(var(--fill, 1)); transform-origin: left center; transition: transform 480ms cubic-bezier(0.16, 1, 0.3, 1); }
+.plan-counter-refresh { transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), background-color 140ms ease; }
+.plan-counter-refresh:active { transform: scale(0.96); }
+.plan-counter-pill { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 12px; border: 1px solid var(--line-2); border-radius: var(--r-pill); background: color-mix(in srgb, var(--raised) 86%, transparent); color: var(--text); font: 500 13px/1.2 var(--sans); cursor: pointer; transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms ease, background-color 180ms ease; }
+.plan-counter-pill:hover { border-color: var(--control-line, var(--line-2)); background: var(--raised); }
+.plan-counter-pill:active { transform: scale(0.96); }
+.plan-counter-pill-static { cursor: default; }
+.plan-counter-pill-static:active { transform: none; }
+.plan-counter-pill .plan-odometer { font-size: 14px; }
+.plan-counter-pill-label { color: var(--muted); font-weight: 450; white-space: nowrap; }
+@keyframes plan-dot-breathe {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.86); }
+}
+@media (prefers-reduced-motion: reduce), (update: slow) {
+  .plan-odometer-reel, .plan-counter-fill, .plan-counter-pill, .plan-counter-refresh { transition: none; }
+  .plan-counter-dot { animation: none; }
+}
 .wallet-plan-review { display: grid; gap: 12px; padding-top: 20px; margin-top: 20px; border-top: 1px solid var(--line); }
 .wallet-plan-review h4,.business-setup-selection h4,.plan-invoice-review h4 { font-size: 1rem; font-weight: 600; margin: 0; }
 .wallet-plan-review p { max-width: 70ch; }
@@ -172,15 +199,49 @@
 .plan-disclosure summary,.business-profile-create summary { cursor: pointer; padding-block: 12px; }
 .plan-window .dialog-form > .dialog-actions:last-child { position: static; margin: 0; padding: 12px 0 0; gap: 8px; background: transparent; }
 .plan-window .wallet-plan-start { margin: 0; gap: 12px; }
-.plan-window .wallet-plan-counter { padding: 8px 0 0; border-bottom: 0; gap: 4px; }
+.plan-window .wallet-plan-counter { padding: 14px 16px; gap: 8px; }
 .plan-window .wallet-plan-counter p { margin: 0; }
 .plan-window .wallet-plan-choice {
-  display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 12px; padding: 12px 14px;
+  display: grid; grid-template-columns: 52px minmax(0,1fr) auto; align-items: center; gap: 14px;
+  padding: 14px 16px; border-radius: var(--r-md); transition: border-color 160ms ease, background-color 160ms ease;
 }
+.plan-window .wallet-plan-choice:hover { border-color: var(--control-line); }
+.plan-3d-badge {
+  grid-area: 1/1; width: 52px; height: 52px; display: grid; place-items: center; border-radius: 14px;
+  background: radial-gradient(circle at 35% 25%, color-mix(in srgb, var(--text) 9%, transparent), color-mix(in srgb, var(--bg) 78%, transparent));
+  border: 1px solid var(--line); box-shadow: inset 0 1px 0 var(--edge-top, transparent); flex: none;
+}
+.plan-3d-art {
+  width: 44px; height: 44px; object-fit: contain; display: block;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.38));
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.wallet-plan-choice:hover .plan-3d-art, .wallet-plan-enterprise:hover .plan-3d-art, .plan-card:hover .plan-3d-art {
+  transform: translateY(-2px) scale(1.05);
+}
+.plan-card-title-group { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.plan-3d-art-card { width: 38px; height: 38px; }
+.plan-price-stack { display: grid; justify-items: end; gap: 2px; }
+.plan-price-row { display: inline-flex; align-items: baseline; gap: 7px; font-weight: 600; font-size: .9375rem; white-space: nowrap; }
+.plan-price-strike { color: var(--muted); font-weight: 400; text-decoration: line-through; opacity: .75; }
+.plan-price-waived { color: var(--ok, #34d399); font-weight: 600; }
+.plan-price-sub { font-size: 12px; font-weight: 400; color: var(--muted); white-space: nowrap; }
+.plan-addon-note { grid-column: 1 / -1; margin-top: 2px; }
+.wallet-plan-enterprise {
+  display: grid; grid-template-columns: 52px minmax(0,1fr); align-items: center; gap: 14px;
+  padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel);
+}
+.wallet-plan-enterprise-copy { display: grid; gap: 4px; min-width: 0; }
+.wallet-plan-enterprise-copy h3, .wallet-plan-enterprise-copy p { margin: 0; }
+.wallet-plan-links { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 4px; font-size: 13px; }
 .wallet-plan-choice > .symbol { grid-area: 1/1; width: 24px; height: 24px; }
 .plan-window .wallet-plan-choice input { grid-area: 1/3; margin: 0; }
 .plan-window .wallet-plan-choice-copy { grid-area: 1/2; grid-template-columns: minmax(0,1fr) auto; align-items: center; }
 .plan-window .wallet-plan-choice-price { grid-area: 1/2/3; text-align: right; }
+@media (prefers-reduced-motion: reduce), (update: slow) {
+  .plan-3d-art { transition: none; }
+  .wallet-plan-choice:hover .plan-3d-art, .wallet-plan-enterprise:hover .plan-3d-art, .plan-card:hover .plan-3d-art { transform: none; }
+}
 .plan-offer-details > summary { padding-block: 6px; }
 .plan-window .wallet-plan-review { padding: 0; margin: 0; border: 0; gap: 8px; }
 .business-page-title { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }

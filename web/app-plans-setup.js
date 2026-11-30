@@ -7,31 +7,59 @@ import { render } from "./app-loop.js";
 import { presentEducation } from "./app-motion.js";
 import { onboardingCue } from "./onboarding-visuals.js";
 import { sidebarIcon } from "./sidebar-icons.js";
-import { BUSINESS_WALLET_LIMIT, INDIVIDUAL_PRICE_LAMPORTS, PlanError, planPrice as commercialPrice,
-  promotionStatus, subscriptionActive } from "./wallet-plan-model.js";
+import { BUSINESS_WALLET_LIMIT, FREE_INDIVIDUAL_LIMIT, INDIVIDUAL_PRICE_LAMPORTS, PlanError,
+  planPrice as commercialPrice, promotionStatus, subscriptionActive } from "./wallet-plan-model.js";
+import { launchCounterCard } from "./plan-counter-motion.js";
 import { exactAmount } from "./payment-impact.js";
 import { createBusinessProfile, loadKnownBusinesses, planServiceClient, planState,
   plansFeatureEnabled, proServiceClient, refreshBusiness, refreshWalletPro, refreshPlanCampaign, savedIndividualPrice, warmPlanCampaign } from "./app-plan-state.js";
 
-export function freeWalletCounter() {
-  if (!plansFeatureEnabled()) return null;
-  warmPlanCampaign();
-  const value = promotionStatus(planState.campaign);
-  return el("section", { class: "wallet-plan-counter", "data-key": "free-wallet-counter", "aria-label": "Free Individual wallet availability" },
-    el("div", { class: "wallet-plan-counter-line" }, el("p", { class: "small muted" }, planState.campaignError || (value.available
-      ? `${value.remaining.toLocaleString("en-US")} free spots left after reservations`
-      : value.text)),
-      el("button", { class: "btn ghost sm", type: "button", disabled: planState.campaignLoading,
-        "aria-label": "Refresh free wallet availability", onclick: () => refreshPlanCampaign(true) }, sidebarIcon("refresh"))),
-    value.available ? el("progress", { max: 10000, value: value.claimed,
-      "aria-label": value.text }) : null,
-    el("p", { class: "small muted" }, planState.campaignError || (value.available
-      ? `${value.remaining.toLocaleString("en-US")} available after reservations.`
-      : "Checking availability before reserving your place.")));
+export function freeWalletCounter({ alwaysShow = false } = {}) {
+  const enabled = plansFeatureEnabled();
+  if (!enabled && !alwaysShow) return null;
+  if (enabled) warmPlanCampaign();
+  const value = enabled ? promotionStatus(planState.campaign) : null;
+  const live = Boolean(value?.available);
+  return launchCounterCard({
+    count: live ? value.remaining : FREE_INDIVIDUAL_LIMIT,
+    limit: FREE_INDIVIDUAL_LIMIT,
+    live,
+    statusText: live ? value.text : (enabled ? value.text : ""),
+    error: enabled ? planState.campaignError : "",
+    loading: planState.campaignLoading,
+    onRefresh: enabled ? () => refreshPlanCampaign(true) : null,
+  });
 }
+function planArt3d(kind) {
+  return el("span", { class: "plan-3d-badge", "aria-hidden": "true" },
+    el("img", {
+      class: "plan-3d-art",
+      src: `/assets/plan-3d-${kind}.png`,
+      alt: "",
+      width: "48",
+      height: "48",
+      decoding: "async",
+    }));
+}
+
 function individualPriceLabel(price) {
   if (!price.confirmed) return planState.campaignError ? "Price unavailable" : "Checking price";
-  return price.promotionEligible ? "Free during the launch offer" : "0.1 SOL one-time";
+  return price.promotionEligible ? "Free (0.1 SOL waived for launch)" : "0.1 SOL once";
+}
+
+function individualPriceNode(price) {
+  if (!price.confirmed) {
+    return el("span", { class: "wallet-plan-choice-price" },
+      planState.campaignError ? "Price unavailable" : "Checking price");
+  }
+  if (!price.promotionEligible) {
+    return el("span", { class: "wallet-plan-choice-price" }, "0.1 SOL once");
+  }
+  return el("span", { class: "wallet-plan-choice-price plan-price-stack" },
+    el("span", { class: "plan-price-row" },
+      el("del", { class: "plan-price-strike", "aria-label": "Normally 0.1 SOL once" }, "0.1 SOL"),
+      el("span", { class: "plan-price-waived" }, "Free")),
+    el("span", { class: "plan-price-sub" }, "Waived for launch"));
 }
 
 // Pro is paid for after the wallet exists. This only remembers to open its invoice then;
@@ -43,15 +71,14 @@ function addProChoice() {
     el("input", { type: "checkbox", checked: ui.addPro === true, disabled: !ready,
       "data-key": "wallet-plan-add-pro", "aria-describedby": "wallet-plan-add-pro-note",
       onchange: (ev) => { ui.addPro = ev.target.checked; render(); } }),
-    icon("plus"),
+    planArt3d("pro"),
     el("span", { class: "wallet-plan-choice-copy" }, el("strong", {}, "Add Pro"),
       el("span", { class: "small muted" }, "On-chain messages, batch payments and Tor connection"),
-      el("span", { class: "wallet-plan-choice-price" },
-        PRO_PRICE_DISPLAY + " per wallet / " + PRO_INTERVAL),
-      el("span", { class: "small muted", id: "wallet-plan-add-pro-note" }, ready
-        ? "Optional. You pay after this wallet is created, and nothing is charged "
-          + "automatically. If you do not pay, the wallet stays Individual."
-        : "Pro cannot be bought here yet. You can add it later from Plans.")));
+      el("span", { class: "wallet-plan-choice-price plan-price-stack" },
+        el("span", { class: "plan-price-row" }, PRO_PRICE_DISPLAY + " / wallet"),
+        el("span", { class: "plan-price-sub" }, "or 1 SOL for up to 10 wallets")),
+      el("span", { class: "small muted plan-addon-note", id: "wallet-plan-add-pro-note" },
+        "Up to 10 wallets for 1 SOL / " + PRO_INTERVAL + ". Optional and never auto-charged.")));
 }
 
 export function walletTypeChoices() {
@@ -59,7 +86,9 @@ export function walletTypeChoices() {
   const selected = ui.walletPlanKind || "individual";
   const option = (kind) => {
     const business = kind === "business";
-    const price = business ? "1 SOL monthly" : individualPriceLabel(commercialPrice(kind, planState.campaign));
+    const priceNode = business
+      ? el("span", { class: "wallet-plan-choice-price" }, "1 SOL / month")
+      : individualPriceNode(commercialPrice(kind, planState.campaign));
     return el("label", { class: "wallet-plan-choice" + (kind === selected ? " selected" : "") },
       el("input", { type: "radio", name: "wallet-plan", value: kind, checked: kind === selected,
         "data-key": "wallet-plan-" + kind,
@@ -68,15 +97,15 @@ export function walletTypeChoices() {
           ui.walletPlanKind = kind; ui.createError = null; render();
           if (business) void loadKnownBusinesses();
         } }),
-      icon(business ? "people" : "wallet"),
+      planArt3d(business ? "pro" : "individual"),
       el("span", { class: "wallet-plan-choice-copy" }, el("strong", {}, business ? "Business wallet" : "Individual wallet"),
         el("span", { class: "small muted" }, business ? "Up to 10 wallets · unlimited members" : "Personal or shared use"),
-        el("span", { class: "wallet-plan-choice-price" }, price)));
+        priceNode));
   };
   // Enterprise is arranged with sales; it cannot be created here.
   const later = (title, text, link) => el("section", { class: "wallet-plan-enterprise",
-    "aria-label": title }, icon("lock"), el("div", {}, el("h3", {}, title),
-    el("p", { class: "small muted" }, text), link || null));
+    "aria-label": title }, planArt3d("enterprise"), el("div", { class: "wallet-plan-enterprise-copy" },
+    el("h3", {}, title), el("p", { class: "small muted" }, text), link || null));
   return el("section", { class: "wallet-plan-start" },
     el("fieldset", { class: "wallet-plan-choices" }, el("legend", { class: "sr-only" }, "Wallet type"),
       option("individual"), selected === "business" ? option("business") : null),
@@ -85,10 +114,8 @@ export function walletTypeChoices() {
       el("span", { class: "wallet-plan-links" },
         el("a", { href: "mailto:contact@zigs.app?subject=Zigs%20Enterprise%20access" }, "Contact sales"),
         el("a", { href: "/workspace.html#enterprise", target: "_blank", rel: "noopener noreferrer" },
-          "Explore Enterprise example (opens in a new tab)"))),
-    el("details", { class: "plan-disclosure plan-offer-details" }, el("summary", {}, "Individual launch offer"),
-      el("p", { class: "small muted" }, "The first 10,000 Individual wallets are free. After that, each wallet costs 0.1 SOL once."),
-      freeWalletCounter()));
+          "Explore Enterprise example"))),
+    freeWalletCounter());
 }
 export function businessSetupSelector({ review = false } = {}) {
   if (!plansFeatureEnabled() || ui.walletPlanKind !== "business") return null;

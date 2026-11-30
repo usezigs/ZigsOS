@@ -58,8 +58,9 @@ import { requestWalletOpening } from "./app-wallet-opening.js";
 import { sidebarIcon } from "./sidebar-icons.js";
 import { labsSettings, networkPrivacyRows } from "./app-network-privacy.js";
 import { openHowZigsWorks } from "./app-how-zigs-works.js";
-import { PLAN_REVISION } from "./wallet-plan-model.js";
-import { ensureBusinessProfile, effectiveWalletPlan, finalizePlanCreation, plansFeatureEnabled, planServiceClient, planState, preparePlanCreation, refreshPlanCampaign, resumePlanCreation, warmBusinessProfile } from "./app-plan-state.js";
+import { FREE_INDIVIDUAL_LIMIT, PLAN_REVISION, promotionStatus } from "./wallet-plan-model.js";
+import { ensureBusinessProfile, effectiveWalletPlan, finalizePlanCreation, plansFeatureEnabled, planServiceClient, planState, preparePlanCreation, refreshPlanCampaign, resumePlanCreation, warmBusinessProfile, warmPlanCampaign } from "./app-plan-state.js";
+import { launchCounterPill } from "./plan-counter-motion.js";
 import { businessNavigation, isBusinessTab } from "./app-plan-navigation.js";
 import { openProAfterSetup } from "./app-plans-view.js";
 import { individualPlanNameLocked, planCheckoutInvoice, planInvoiceReview, planReviewState, requestBusinessCheckout,
@@ -865,6 +866,19 @@ function welcome(off, restoreLink) {
     el("div", { class: "welcome-entry-meta" },
       el("p", { id: "welcome-restore-guidance", class: "small muted welcome-restore-guidance" }, RECOVERY_FILE_TIMING),
       el("div", { class: "welcome-secondary-actions" }, learn,
+        (() => {
+          const enabled = plansFeatureEnabled();
+          if (enabled) warmPlanCampaign();
+          const promo = enabled ? promotionStatus(planState.campaign) : null;
+          const live = Boolean(promo?.available);
+          return launchCounterPill({
+            count: live ? promo.remaining : FREE_INDIVIDUAL_LIMIT,
+            live,
+            onOpen: mainnetSetup() ? null : () => {
+              ui.tab = "feature-plans"; focusAfter("panel-feature-plans", true); render();
+            },
+          });
+        })(),
         plansFeatureEnabled() ? el("button", { class: "btn ghost", type: "button", onclick: () => {
           ui.tab = "feature-plans"; focusAfter("panel-feature-plans", true); render();
         } }, "See plans") : null),
