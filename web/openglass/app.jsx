@@ -48,7 +48,19 @@ function AppShell() {
                 ? (document.documentElement.dataset.torNetwork === "mainnet" ? "Tor · Mainnet setup" : "Tor · Zcash testnet") : "Browser status"}</span><ShellGlyph name="chevronDown" /></summary>
             <p id="engine-text">Loading crypto engine…</p>
           </details>
-          <p className="side-note">Keys are made and used in this browser. <a href="https://zigs.app" target="_blank" rel="noopener">About Zigs</a></p>
+          <div className="side-theme-slot" id="side-theme-slot" />
+          <div className="side-note">
+            <p className="side-proofs">
+              <span>Local Proofs</span>
+              <svg className="side-proofs-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
+              </svg>
+            </p>
+            <div className="side-links">
+              <a href="https://zigs.app" target="_blank" rel="noopener">About Zigs</a>
+              <a href="https://zigs.app/docs" target="_blank" rel="noopener">Docs</a>
+            </div>
+          </div>
         </div>
       </Glass>
       <main className="main">

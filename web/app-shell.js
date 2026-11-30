@@ -362,6 +362,7 @@ document.querySelector(".skip-link")?.addEventListener("click", skipToPage);
 const sideLogo = document.querySelector(".side > .logo");
 mountLogoMotion(sideLogo);
 sideLogo?.addEventListener("click", goHome);
+document.getElementById("side-theme-slot")?.replaceChildren(themeToggleButton());
 
 function chatItem(cid) {
   const here = cid === state.cid, name = contactName(cid);
@@ -931,8 +932,8 @@ function welcome(off, restoreLink) {
   return el("section", { class: "card card-pad welcome" + (wallets
     ? " welcome-returning" + (wallets === 1 ? " welcome-single" : " welcome-many") : " welcome-new"),
     "aria-labelledby": "welcome-title" },
-    // The masthead holds the theme switch and any connection status placed in it.
-    el("header", { class: "home-masthead" }, themeToggleButton()),
+    // The masthead holds the connection status that network-privacy-popup.js puts in it.
+    el("header", { class: "home-masthead" }),
     el("div", { class: "welcome-main home-hero", "data-home-hero": "" },
       el("div", { class: "welcome-brand", "aria-hidden": "true" }, welcomeArt()),
       el("div", { class: "welcome-intro" },
