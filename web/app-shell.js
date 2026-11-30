@@ -58,6 +58,7 @@ import { requestWalletOpening } from "./app-wallet-opening.js";
 import { sidebarIcon } from "./sidebar-icons.js";
 import { themeToggleButton } from "./app-theme.js";
 import { mountHeroParallax, mountLogoMotion, pulseLogo, syncApprovalFavicon, syncLogoState } from "./app-logo-motion.js";
+import { mountTransitions, syncSlidingPills } from "./app-transitions.js";
 import { labsSettings, networkPrivacyRows } from "./app-network-privacy.js";
 import { openHowZigsWorks } from "./app-how-zigs-works.js";
 import { FREE_INDIVIDUAL_LIMIT, PLAN_REVISION, promotionStatus } from "./wallet-plan-model.js";
@@ -139,8 +140,10 @@ export function renderSide() {
   lockPage(!!ui.menu && phone());
   const logo = document.querySelector(".side .logo");
   mountHeroParallax();
+  mountTransitions();
   syncLogoState(logo, { loading: !Z && !engineSettled, signing: !!ui.sendingSol || !!ui.signing });
   syncApprovalFavicon(pending);
+  requestAnimationFrame(syncSlidingPills);
   renderTabBar(pending, selected, !privateSession && !setupOnly);
   applyNavIconStates(nav, pending);
   return () => {
@@ -306,11 +309,24 @@ function withViewTransition(fn) {
   fn();
 }
 
+function setNavDirection(prev, next) {
+  const root = document.documentElement;
+  if (prev === "settings" && (next === "recovery" || next === "connected-sites")) {
+    root.setAttribute("data-nav-dir", "push");
+  } else if (next === "overview" || (next === "settings" && (prev === "recovery" || prev === "connected-sites"))) {
+    root.setAttribute("data-nav-dir", "back");
+  } else {
+    root.removeAttribute("data-nav-dir");
+  }
+}
+
 function openTab(id, selected) {
+  const prevTab = ui.tab;
   const checkingProposal = ui.sendReview?.outcomeUncertain && (id === "approvals" || id === "activity");
   if (ui.sendPage && id !== "send" && !checkingProposal) endSend();
   if (selected !== undefined && (state.cid || state.contact != null)) openGroup(null);
   ui.menu = false;
+  setNavDirection(prevTab, id);
   ui.tab = id; focusAfter("panel-" + (id === "chats" ? "messages" : id), true);
   withViewTransition(render);
 }

@@ -49,6 +49,7 @@ function option(command, index) {
   const row = doc.createElement("li");
   row.id = "command-menu-option-" + index;
   row.className = "command-menu-option";
+  row.style.setProperty("--stagger", String(Math.min(index, 12)));
   row.setAttribute("role", "option");
   row.setAttribute("aria-selected", index === active ? "true" : "false");
   const group = doc.createElement("span");

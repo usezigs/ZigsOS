@@ -121,17 +121,56 @@ h1 { letter-spacing:-.035em; }
   content:""; position:absolute; inset:0; pointer-events:none; opacity:.045;
   background:repeating-linear-gradient(var(--ridge-angle, 125deg), currentColor 0 1.5px, transparent 1.5px var(--ridge-gap, 11px));
 }
-/* 128–130: View Transitions API crossfade + 8px rise + shared element names */
+/* 128–140: View Transitions, reverse back, iOS push, sliding pills, modals, ⌘K & Settings spring */
 @keyframes zigs-vt-out { from { opacity:1; } to { opacity:0; } }
 @keyframes zigs-vt-in { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
+@keyframes zigs-vt-back { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:none; } }
+@keyframes zigs-vt-push-in { from { opacity:0; transform:translateX(24px); } to { opacity:1; transform:none; } }
+@keyframes zigs-vt-push-out { from { opacity:1; } to { opacity:.8; transform:translateX(-10px); } }
 ::view-transition-old(root) { animation:zigs-vt-out 180ms cubic-bezier(.22,1,.36,1) both; }
 ::view-transition-new(root) { animation:zigs-vt-in 180ms cubic-bezier(.22,1,.36,1) both; }
+:root[data-nav-dir="back"]::view-transition-new(root) { animation:zigs-vt-back 180ms cubic-bezier(.22,1,.36,1) both; }
+:root[data-nav-dir="push"]::view-transition-old(root) { animation:zigs-vt-push-out 200ms cubic-bezier(.22,1,.36,1) both; }
+:root[data-nav-dir="push"]::view-transition-new(root) { animation:zigs-vt-push-in 200ms cubic-bezier(.22,1,.36,1) both; }
 .wallet-context-header .wallet-identity { view-transition-name:zigs-wallet-head; }
 .send-choice-buttons .selected { view-transition-name:zigs-send-asset; }
+.drawer-panel, .detail-drawer { animation:zigs-drawer-expand 200ms cubic-bezier(.22,1,.36,1) 1; transform-origin:top center; }
+@keyframes zigs-drawer-expand { from { opacity:.6; transform:scaleY(.97); } to { opacity:1; transform:none; } }
+[data-pill-ready="1"] { position:relative; }
+[data-pill-ready="1"]::before {
+  content:""; position:absolute; top:2px; bottom:2px; left:0; pointer-events:none;
+  width:var(--pill-w, 0px); transform:translateX(var(--pill-x, 0px));
+  border-radius:var(--r-sm, 8px); background:rgba(255,255,255,.06);
+  transition:transform 200ms cubic-bezier(.22,1,.36,1), width 200ms cubic-bezier(.22,1,.36,1);
+}
+dialog[open], .dialog {
+  transform-origin:var(--modal-ox, 50%) var(--modal-oy, 50%);
+  animation:zigs-modal-in 220ms cubic-bezier(.22,1,.36,1) 1;
+  transition:opacity 140ms ease-in, transform 140ms ease-in;
+}
+@keyframes zigs-modal-in { from { opacity:0; transform:scale(.96); } to { opacity:1; transform:none; } }
+.command-menu[open] { animation:zigs-cmd-in 120ms cubic-bezier(.22,1,.36,1) 1; }
+@keyframes zigs-cmd-in { from { opacity:0; transform:scale(.98); } to { opacity:1; transform:none; } }
+.command-menu-option {
+  animation:zigs-cmd-opt 140ms cubic-bezier(.22,1,.36,1) calc(var(--stagger, 0) * 15ms) both;
+}
+@keyframes zigs-cmd-opt { from { opacity:0; transform:translateY(3px); } to { opacity:1; transform:none; } }
+.live-nav-group[open] .side-section-items > * {
+  animation:zigs-settings-item 200ms cubic-bezier(.22,1,.36,1) both;
+}
+.live-nav-group[open] .side-section-items > :nth-child(2) { animation-delay:30ms; }
+.live-nav-group[open] .side-section-items > :nth-child(3) { animation-delay:60ms; }
+.live-nav-group[open] .side-section-items > :nth-child(4) { animation-delay:90ms; }
+.live-nav-group[open] .side-section-items > :nth-child(5) { animation-delay:120ms; }
+@keyframes zigs-settings-item { from { opacity:0; transform:translateY(-4px); } to { opacity:1; transform:none; } }
 @media(prefers-reduced-motion:reduce) {
   .side .logo.logo-intro, .vault-home-banner, .wallets-hero,
   .welcome-hero-art::after, .vault-banner-art::after,
+  .drawer-panel, .detail-drawer, dialog[open], .dialog,
+  .command-menu[open], .command-menu-option,
+  .live-nav-group[open] .side-section-items > *,
   ::view-transition-old(root), ::view-transition-new(root) { animation:none; }
+  [data-pill-ready="1"]::before, dialog[open], .dialog { transition:none; }
   .welcome-hero-art, .vault-banner-art, .launch-zebra { transform:none; transition:none; }
 }
 .side .logo.logo-intro .nav-zebra-ridges { opacity:1; }

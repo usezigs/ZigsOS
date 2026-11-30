@@ -1,0 +1,68 @@
+// Presentation-only UI transitions (items 131-140): trigger-origin modal open,
+// sliding tab/segmented-control pill, and mobile bottom-sheet drag-to-dismiss.
+let mounted = false;
+
+function trackTriggerOrigin(ev) {
+  const btn = ev.target?.closest?.("button, a[href], [role='button']");
+  if (!btn) return;
+  const r = btn.getBoundingClientRect();
+  const root = document.documentElement.style;
+  root.setProperty("--modal-ox", Math.round(r.left + r.width / 2) + "px");
+  root.setProperty("--modal-oy", Math.round(r.top + r.height / 2) + "px");
+}
+
+function updatePill(bar) {
+  const active = bar.querySelector("[aria-selected='true'], [aria-pressed='true'], .active, .selected");
+  if (!active) return;
+  bar.style.setProperty("--pill-x", active.offsetLeft + "px");
+  bar.style.setProperty("--pill-w", active.offsetWidth + "px");
+  bar.setAttribute("data-pill-ready", "1");
+}
+
+const PILL_SELECTOR = ".seg, .activity-filters, .receive-tabs, .swap-route-tabs, .plans-billing-toggle";
+
+export function syncSlidingPills() {
+  if (typeof document === "undefined") return;
+  for (const bar of document.querySelectorAll(PILL_SELECTOR)) updatePill(bar);
+}
+
+function bindSheetDrag() {
+  let sheet = null, startY = 0, startT = 0, lastY = 0;
+  document.addEventListener("touchstart", (ev) => {
+    if (window.innerWidth > 760) return;
+    const target = ev.target?.closest?.(".enterprise-modal-sheet, .more-sheet, .sheet");
+    if (!target || target.scrollTop > 0) return;
+    sheet = target;
+    startY = lastY = ev.touches[0].clientY;
+    startT = Date.now();
+    sheet.style.transition = "none";
+  }, { passive: true });
+  document.addEventListener("touchmove", (ev) => {
+    if (!sheet) return;
+    lastY = ev.touches[0].clientY;
+    const raw = lastY - startY;
+    const dy = raw < 0 ? raw * 0.2 : raw;
+    sheet.style.transform = `translateY(${dy.toFixed(1)}px)`;
+  }, { passive: true });
+  document.addEventListener("touchend", () => {
+    if (!sheet) return;
+    const dy = lastY - startY;
+    const dt = Math.max(1, Date.now() - startT);
+    const el = sheet;
+    sheet = null;
+    el.style.transition = "";
+    el.style.transform = "";
+    if (dy > 90 || (dy > 36 && dy / dt > 0.55)) {
+      el.querySelector("[data-close], .close, [aria-label*='Close' i]")?.click();
+    }
+  }, { passive: true });
+}
+
+export function mountTransitions() {
+  if (mounted || typeof document === "undefined") return;
+  mounted = true;
+  document.addEventListener("click", trackTriggerOrigin, true);
+  document.addEventListener("click", () => requestAnimationFrame(syncSlidingPills), false);
+  window.addEventListener("resize", syncSlidingPills, { passive: true });
+  bindSheetDrag();
+}
