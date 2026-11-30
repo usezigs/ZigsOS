@@ -138,6 +138,7 @@ export function renderSide() {
   document.getElementById("wallet-menu").setAttribute("aria-expanded", ui.menu ? "true" : "false");
   lockPage(!!ui.menu && phone());
   renderTabBar(pending, selected, !privateSession && !setupOnly);
+  applyNavIconStates(nav, pending);
   return () => {
     // OpenGlass mounts the wallet route buttons after the sidebar markup is prepared.
     if (sameSection) {
@@ -157,6 +158,19 @@ export function renderSide() {
     else if (button.top < bounds.top) items.scrollTop += button.top - bounds.top;
   };
 }
+let prevPendingCount = 0;
+function applyNavIconStates(nav, pending) {
+  const approvalsBtn = nav.querySelector("#tab-approvals");
+  if (approvalsBtn && pending === 0 && prevPendingCount > 0) {
+    approvalsBtn.setAttribute("data-approvals-cleared", "true");
+  }
+  prevPendingCount = pending;
+  const chatsBtn = nav.querySelector("#tab-chats");
+  const unread = state.groups.reduce((n, g) => n + unreadIn(g.id), 0)
+    + Object.keys(chats.list).reduce((n, cid) => n + unreadIn(cid), 0);
+  if (chatsBtn) chatsBtn.toggleAttribute("data-unread", unread > 0);
+}
+
 // Approvals names its count in words; the badge itself stays decorative next to that name.
 const approvalsEntry = (pending) => ["approvals", "Approvals",
   countBadge(pending, "known requests to approve", "attn"),
