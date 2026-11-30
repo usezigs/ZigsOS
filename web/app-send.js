@@ -201,20 +201,33 @@ export function receiveDialog() {
   }, icon("close"));
   const title = el("div", { class: "receive-heading" }, el("h2", { id: "recv-title", "data-key": "recv-title", tabindex: "-1" }, first ? "Receive your first deposit" : "Receive"),
     el("p", { class: "receive-network-label", id: "recv-wallet" }, state.g.name || groupName(state.gid)));
+  const activeTab = ui.receiveTab || "zec";
+  const tabBar = first ? null : el("div", { class: "receive-tabs", role: "tablist", "aria-label": "Receive asset" },
+    [["zec", "ZEC"], ["sol", "SOL"], ["usdc", "USDC"]].map(([id, label]) => el("button", {
+      class: "receive-tab" + (activeTab === id ? " is-active" : ""),
+      type: "button", role: "tab", "aria-selected": String(activeTab === id),
+      onclick: () => { ui.receiveTab = id; render(); },
+    }, icon(id), label)));
+  const activePanel = activeTab === "zec"
+    ? receiveAsset("zec", "Zcash shielded address", shieldedReceiveDestination("zec"),
+      moved ? "Use the replacement wallet’s Zcash address."
+        : "Your Zcash address is available after this device verifies the wallet.")
+    : activeTab === "sol"
+      ? (publicSol ? publicReceiveAsset(moved)
+        : receiveAsset("sol", "Confidential SOL address", shieldedReceiveDestination("sol"),
+          moved ? "Solana does not move with Zcash. Check this wallet’s Solana status."
+            : openSolanaSetup))
+      : (publicSol ? publicReceiveAsset(moved)
+        : receiveAsset("usdc", "Private USDC address", shieldedReceiveDestination("sol"),
+          moved ? "Solana does not move with Zcash. Check this wallet’s Solana status."
+            : openSolanaSetup));
   const layer = el("div", {
     class: "dialog receive-dialog receive-unified" + (first ? " first-receive" : ""), role: "dialog", "aria-modal": "true",
     "aria-labelledby": "recv-title", "aria-describedby": "recv-wallet",
   }, el("div", { class: "card-head" }, title, close),
   hidden || moved ? receiveLead(hidden, moved) : null,
-  first ? firstReceiveAssets(moved) : [
-    receiveAsset("zec", "Zcash shielded address", shieldedReceiveDestination("zec"),
-      moved ? "Use the replacement wallet’s Zcash address."
-        : "Your Zcash address is available after this device verifies the wallet."),
-    publicSol ? publicReceiveAsset(moved)
-      : receiveAsset("sol", "Confidential SOL address", shieldedReceiveDestination("sol"),
-        moved ? "Solana does not move with Zcash. Check this wallet’s Solana status."
-          : openSolanaSetup),
-  ]);
+  tabBar,
+  first ? firstReceiveAssets(moved) : activePanel);
   receiveLayers.set(layer, receiveScope());
   return layer;
 }
@@ -387,7 +400,7 @@ function receiveAsset(asset, label, { network, address }, unavailable, first = n
     receiveAssetHeading(asset, label, network, first?.titleKey, address ? first?.cue : null),
     first?.before,
     first && address ? el("p", { class: "small muted first-receive-guidance" }, first.guidance) : null,
-    address && !first ? receiveCompatibility(asset, scope) : null,
+    address && !first ? receiveLearnMore(asset, scope) : null,
     address ? first ? receiveAddress(address, { class: "receive-full-address", "data-receive-address": asset })
       : shortPreview || el("code", { class: "receive-full-address", "data-receive-address": asset }, address)
       : receiveUnavailable(unavailable, scope),
@@ -401,18 +414,44 @@ function receiveAsset(asset, label, { network, address }, unavailable, first = n
     address ? el("div", { id: "receive-code-" + asset, class: "receive-asset-code", hidden: !shown },
       shown ? el("span", { class: "small muted" }, network) : null,
       shown ? qrBox(address, network + " shielded receive address QR code", 208) : null) : null,
-    address && !first ? receivePrivacy(asset, scope) : null);
+    address && !first ? receiveRequestAmount(asset, address) : null);
 }
 
-function receiveCompatibility(asset, scope) {
+function receiveRequestAmount(asset, address) {
   const ticker = asset.toUpperCase();
+  const scheme = asset === "zec" ? "zcash:" : "solana:";
+  const linkOut = el("code", { class: "receive-request-link", hidden: true });
+  let currentUri = "";
+  const copyLink = copyBtn(() => currentUri, "Copy link", "btn sm");
+  copyLink.hidden = true;
+  const amtInput = el("input", {
+    class: "input mono", type: "text", inputmode: "decimal",
+    placeholder: "0.00 " + ticker, "aria-label": "Request amount in " + ticker,
+    oninput: (ev) => {
+      const v = ev.target.value.trim();
+      const valid = /^\d+(\.\d+)?$/.test(v) && Number(v) > 0;
+      currentUri = valid ? scheme + address + "?amount=" + v : "";
+      linkOut.textContent = currentUri;
+      linkOut.hidden = !valid;
+      copyLink.hidden = !valid;
+    },
+  });
+  return el("details", { class: "receive-request-amount" },
+    el("summary", {}, "Request an amount"),
+    el("div", { class: "receive-request-body" }, amtInput, linkOut, copyLink));
+}
+
+function receiveLearnMore(asset, scope) {
+  const zec = asset === "zec", ticker = asset.toUpperCase();
+  const key = "receive-learn-" + asset;
   return el("div", { class: "receive-compatibility" },
     el("p", { class: "receive-only" }, "Only send " + ticker + " to this address."),
-    el("details", { class: "receive-wallets",
-      "data-disclosure-key": "receive-wallets-" + asset + ":" + scope },
-    el("summary", { "data-key": "receive-wallets-" + asset }, "Which wallets work?"),
-    el("p", { class: "small muted" }, asset === "zec" ? "Use an Orchard-compatible wallet."
-      : "Use a wallet that supports shielded SOL.")));
+    el("details", { class: "receive-wallets receive-privacy",
+      "data-disclosure-key": key + ":" + scope },
+    el("summary", { "data-key": key }, "Learn more"),
+    el("p", { class: "small muted" }, zec
+      ? "Use an Orchard-compatible wallet. Shielded transfers hide the recipient and amount on chain; transparent senders expose their address and amount."
+      : "Use a wallet that supports shielded Solana. The amount is hidden on chain; the recipient’s owner key and paying fee addresses are public.")));
 }
 
 // A missing address names its next step: a string is a status, a function opens the setup route.
@@ -515,16 +554,6 @@ function publicReceiveAsset(moved) {
         closeReceive();
         openPublicSolana("receive");
       } }, ready ? "Open public Solana Receive" : "Open Solana")) : null);
-}
-
-function receivePrivacy(asset, scope) {
-  const zec = asset === "zec";
-  const key = "receive-privacy-" + asset;
-  return el("details", { class: "receive-privacy", "data-disclosure-key": key + ":" + scope },
-    el("summary", { "data-key": key }, zec ? "Zcash privacy" : "Solana privacy"),
-    el("p", { class: "small muted" }, zec
-      ? "Shielded transfers hide the recipient and amount on chain. Transparent senders expose their address and amount."
-      : "The amount is hidden on chain. The recipient’s owner key and paying fee addresses are public."));
 }
 
 function addressNote(v) {
