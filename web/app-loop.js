@@ -427,14 +427,18 @@ function pageView() {
     if (ui.tab === "recovery" && !state.gid) return recoveryWorkspace();
     return state.gid ? groupView({ showHeader: !walletShown() }) : mainView();
   } catch (e) {
-    log("unreadable page: " + (e && e.message ? e.message : e));
+    const detail = e && e.message ? e.message : String(e);
+    globalThis.console?.error("unreadable page:", e);
+    log("unreadable page: " + detail);
     const back = el("button", {
       class: "btn ghost sm", type: "button", onclick: () => openGroup(null),
     }, icon("back"), "Wallets");
     return el("div", { class: "page" }, back,
       el("div", { class: "card empty" }, el("h3", {}, "This wallet has data this app cannot read"),
         el("p", { class: "small" }, "A device of this wallet may run a newer version of Zigs. "
-          + "Reload the page, or ask the other people who use this wallet.")));
+          + "Reload the page, or ask the other people who use this wallet."),
+        el("details", { class: "small muted" }, el("summary", {}, "Technical details"),
+          el("code", {}, detail))));
   }
 }
 
