@@ -692,9 +692,23 @@ function amountField(r, n, rows, sumUp) {
   // A Max of nothing leaves the amount as it is and says why: that is no amount to write.
   const put = (zat) => {
     if (!(zat > 0)) return setNote(hint, noRoom(), "hint bad");
-    r.amt = zatText(zat);
-    amt.value = r.amt;
+    const target = zatText(zat);
+    r.amt = target;
+    amt.value = target;
     amountHint(hint, r.amt, true);
+    const num = Number(target);
+    const dec = (target.split(".")[1] || "").length;
+    if (num > 0 && typeof matchMedia === "function"
+      && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const start = performance.now();
+      const step = (now) => {
+        if (!amt.isConnected || r.amt !== target) return;
+        const t = Math.min(1, (now - start) / 220);
+        amt.value = t >= 1 ? target : (num * (1 - Math.pow(1 - t, 3))).toFixed(dec);
+        if (t < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    }
   };
   amountFields.set(r, { put, show: () => amountHint(hint, r.amt, true) });
   const max = rows.length === 1 ? el("button", {
