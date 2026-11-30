@@ -101,7 +101,6 @@ import "./how-zigs-works-lesson-art.js";
 import "./how-zigs-works-lesson-motion.js";
 import "./swap-proposal-presentation.js";
 import "./sol-proposal-costs.js";
-import "./how-zigs-works-story.js";
 import "./how-zigs-works-motion.js";
 import "./how-zigs-works-diagrams.js";
 import "./app-how-zigs-works.js";
