@@ -117,7 +117,7 @@ export function createLesson(el, kind, { prefix = "", compact = false } = {}) {
   const caption = compact ? null : el("p", { class: "hw-lesson-caption", "aria-hidden": "true" }, captions);
   const announcement = el("p", { class: "sr-only", role: "status", "aria-live": "polite", "aria-atomic": "true" });
   const art = createLessonArt(kind);
-  let playing = false, available = false, played = false, current = -1, manual = false;
+  let current = -1, manual = false;
   const controls = steps.map(({ choice }, index) => el("button", { type: "button",
     "data-lesson-choice": String(index), "data-key": key("lesson") + "-" + index,
     "aria-controls": outcomeId, "aria-pressed": "false", onclick: () => select(index),
@@ -130,31 +130,8 @@ export function createLesson(el, kind, { prefix = "", compact = false } = {}) {
       select(next);
       controls[next].focus();
     } }, choice));
-  const play = el("button", { class: "hw-lesson-play", type: "button", "aria-disabled": "true",
-    "data-key": key("lesson-play"), onfocus: compact ? () => {
-      const doc = play.ownerDocument;
-      doc.defaultView.requestAnimationFrame(() => {
-        if (doc.activeElement === play && playback.allowsMotion()) frameContextPlayback(play);
-      });
-    } : null, onclick: () => {
-      if (!available) return;
-      if (playing) playback.pause();
-      else {
-        played = true;
-        if (compact && current === 0) announcement.textContent = steps[0].result;
-        playback.play();
-        if (compact) frameContextPlayback(play);
-        else framePlayback(art.element, play);
-      }
-    } }, "Play example");
   const playback = createLessonPlayback(art.element, {
-    durations, onChange: present,
-    onPlaybackChange: (isPlaying, isAvailable) => {
-      playing = isPlaying;
-      available = isAvailable;
-      play.setAttribute("aria-disabled", String(!available));
-      play.textContent = playing ? "Pause playback" : played ? "Replay example" : "Play example";
-    },
+    durations, onChange: present, onPlaybackChange: () => {}, autoplay: true, loop: true,
   });
   function present(index, animate) {
     art.render(index, animate);
@@ -183,49 +160,13 @@ export function createLesson(el, kind, { prefix = "", compact = false } = {}) {
       el("div", { class: "hw-lesson-body" },
         compact ? null : outcome,
         el("div", { class: "hw-lesson-visual" },
-          ...(compact ? [outcome, art.element] : [art.element, caption, play])),
+          ...(compact ? [outcome, art.element] : [art.element, caption])),
         compact ? el("div", { class: "hw-lesson-explanations" }, explanations) : null,
         facts.length ? el("dl", { class: "hw-lesson-facts" }, facts.map(([term, value]) =>
           el("div", {}, el("dt", {}, term), el("dd", {}, value)))) : null), announcement),
     setActive: playback.setActive,
     destroy: playback.destroy,
   };
-}
-
-function frameContextPlayback(play) {
-  const doc = play.ownerDocument, win = doc.defaultView;
-  const surface = play.closest(".dialog, .drawer");
-  const frame = play.closest(".hw-lesson-visual");
-  const frameBounds = frame.getBoundingClientRect();
-  let scroller = win, top = 0, bottom = win.innerHeight;
-  for (let parent = frame.parentElement; parent && parent !== doc.body; parent = parent.parentElement) {
-    if (!/auto|scroll/.test(win.getComputedStyle(parent).overflowY) || parent.scrollHeight <= parent.clientHeight) continue;
-    const bounds = parent.getBoundingClientRect();
-    top = Math.max(top, bounds.top);
-    bottom = Math.min(bottom, bounds.bottom);
-    if (scroller === win) scroller = parent;
-  }
-  const header = surface ? surface.querySelector(".card-head, .drawer-head") : doc.querySelector(".wallet-context-header");
-  const footer = surface?.querySelector(".dialog-actions, .drawer-foot");
-  if (header && win.getComputedStyle(header).position === "sticky") top = Math.max(top, header.getBoundingClientRect().bottom);
-  if (footer && win.getComputedStyle(footer).position === "sticky") bottom = Math.min(bottom, footer.getBoundingClientRect().top);
-  if (bottom <= top) return;
-  const inset = Math.max(0, Math.min(8, (bottom - top - frameBounds.height) / 2));
-  const start = top + inset, end = bottom - inset;
-  const latestTop = end - frameBounds.height;
-  const nextTop = latestTop < start ? latestTop : Math.max(start, Math.min(latestTop, frameBounds.top));
-  const shift = frameBounds.top - nextTop;
-  if (Math.abs(shift) >= 1) scroller.scrollBy({ top: shift, behavior: "instant" });
-}
-
-function framePlayback(art, play) {
-  // Native Tab may land on Play while the sticky toolbar obscures part of the artwork.
-  const scroller = play.closest(".home-how-content");
-  const toolbar = scroller?.querySelector(".hw-toolbar");
-  if (!toolbar) return;
-  const shift = toolbar.getBoundingClientRect().bottom - art.getBoundingClientRect().top;
-  if (shift <= 0 || play.getBoundingClientRect().bottom + shift > scroller.getBoundingClientRect().bottom) return;
-  scroller.scrollBy({ top: -Math.ceil(shift), behavior: "instant" });
 }
 
 function revealHeading(event) {

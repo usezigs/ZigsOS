@@ -46,21 +46,11 @@ export function createBalancePrivacyExample(el, icon, kind, { onClose }) {
   }, label));
   const stage = el("p", { class: "balance-privacy-stage", id: STAGE, role: "status",
     "aria-atomic": "true", "data-privacy-stage": "0" }, steps[0][1]);
-  let current = 0, playing = false, available = false, hasPlayed = false, active = false;
-  const play = el("button", { class: "balance-privacy-play", type: "button", "data-privacy-play": "",
-    "data-key": "balance-privacy-play", "aria-disabled": "true", onclick: () => {
-      if (!available) return;
-      if (playing) playback.pause();
-      else {
-        play.closest(".balance-privacy-dialog")?.scrollTo({ top: 0, behavior: "instant" });
-        hasPlayed = true;
-        playback.play();
-      }
-    },
-  }, "Play example");
-
+  let current = 0, active = false;
   const playback = createLessonPlayback(art.element, {
     durations: DURATIONS,
+    autoplay: true,
+    loop: true,
     onChange(index, animate) {
       art.render(index, animate);
       if (index === current) return;
@@ -70,19 +60,8 @@ export function createBalancePrivacyExample(el, icon, kind, { onClose }) {
       stage.textContent = steps[index][1];
       current = index;
     },
-    onPlaybackChange: updatePlayback,
+    onPlaybackChange: () => {},
   });
-  function updatePlayback(isPlaying = playing, isAvailable = available) {
-    playing = isPlaying;
-    available = isAvailable;
-    const manual = active && !playback.allowsMotion();
-    if (manual && play.ownerDocument.activeElement === play) controls[current].focus({ preventScroll: true });
-    play.hidden = manual;
-    play.toggleAttribute("data-playing", playing);
-    play.setAttribute("aria-disabled", String(!available));
-    play.textContent = playing ? "Pause playback" : manual ? "Use the steps below"
-        : hasPlayed ? "Replay example" : "Play example";
-  }
   art.render(0, false);
 
   return {
@@ -94,7 +73,7 @@ export function createBalancePrivacyExample(el, icon, kind, { onClose }) {
         "data-first-focus": "", "data-key": "balance-privacy-close", onclick: onClose }, icon("close"))),
     el("p", { class: "balance-privacy-intro", id: "balance-privacy-intro" }, intro),
     el("div", { class: "balance-privacy-visual" },
-      el("p", { class: "balance-privacy-example-label" }, "Example payment"), art.element, play),
+      el("p", { class: "balance-privacy-example-label" }, "Example payment"), art.element),
     el("div", { class: "balance-privacy-controls", role: "group", "aria-label": "Example steps" }, controls),
     stage,
     el("p", { class: "balance-privacy-boundary" }, boundary),
@@ -105,7 +84,6 @@ export function createBalancePrivacyExample(el, icon, kind, { onClose }) {
       if (active === isActive) return;
       active = isActive;
       playback.setActive(isActive);
-      updatePlayback();
     },
     destroy() {
       playback.destroy();

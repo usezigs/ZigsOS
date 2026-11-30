@@ -23,11 +23,15 @@ function syncHeroFrame() {
     dialog.removeAttribute("data-hero-fit");
     return;
   }
+  const targetHeight = Math.min(window.innerHeight - 24, Math.max(rect.height, 680));
+  const targetWidth = Math.min(window.innerWidth - 32, Math.max(rect.width, 1180));
+  const left = Math.max(16, Math.min(rect.left, Math.round((window.innerWidth - targetWidth) / 2)));
+  const top = Math.max(12, Math.min(rect.top, Math.round((window.innerHeight - targetHeight) / 2)));
   dialog.setAttribute("data-hero-fit", "true");
-  dialog.style.setProperty("--hw-frame-left", Math.round(rect.left) + "px");
-  dialog.style.setProperty("--hw-frame-top", Math.round(rect.top) + "px");
-  dialog.style.setProperty("--hw-frame-width", Math.round(rect.width) + "px");
-  dialog.style.setProperty("--hw-frame-height", Math.round(rect.height) + "px");
+  dialog.style.setProperty("--hw-frame-left", Math.round(left) + "px");
+  dialog.style.setProperty("--hw-frame-top", Math.round(top) + "px");
+  dialog.style.setProperty("--hw-frame-width", Math.round(targetWidth) + "px");
+  dialog.style.setProperty("--hw-frame-height", Math.round(targetHeight) + "px");
 }
 function setGuideVisible(visible) {
   open = visible;
@@ -91,7 +95,7 @@ export function howZigsWorksDialog() {
 
 export function howZigsWorks(el) {
   if (guide && guide.ownerDocument === document) return guide;
-  let selected = 0, paused = false;
+  let selected = 0;
   const number = (i) => String(i + 1).padStart(2, "0");
   const tabs = [];
   const panel = el("div", { class: "hw-panel", id: "hw-chapter", role: "tabpanel", tabindex: "0" });
@@ -239,14 +243,8 @@ export function howZigsWorks(el) {
     el("span", { class: "hw-view-label-compact", "aria-hidden": "true" }, compact[mode]));
     modeButtons.push(button); modes.append(button);
   }
-  const pause = el("button", { type: "button", class: "hw-pause", "data-key": "hw-pause",
-    "aria-pressed": "false", onclick: () => {
-      paused = !paused; experience.dataset.paused = String(paused);
-      pause.setAttribute("aria-pressed", String(paused));
-      pause.textContent = paused ? "Resume illustrations" : "Pause illustrations";
-    } }, "Pause illustrations");
   experience.append(el("div", { class: "hw-toolbar" }, modes,
-    el("div", { class: "hw-toolbar-motion" }, pause,
+    el("div", { class: "hw-toolbar-motion" },
       el("span", { class: "hw-reduced-label" }, "Animation off · reduced motion"))), journeys.element, root);
   guide = experience;
   choose(0, { focus: false });

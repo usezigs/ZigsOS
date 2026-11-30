@@ -7,7 +7,9 @@ const VISIBLE_FRACTION = 0.01;
  * rendered and Play unavailable. Construction is silent and the first eligible
  * intersection enables Play. onChange renders the same step with or without motion.
  */
-export function createLessonPlayback(element, { durations, onChange, onPlaybackChange }) {
+export function createLessonPlayback(element, {
+  durations, onChange, onPlaybackChange, autoplay = false, loop = false,
+}) {
   const win = element.ownerDocument.defaultView;
   const dwell = [...durations];
   const playable = dwell.length > 1 && dwell.every(duration => Number.isFinite(duration) && duration > 0);
@@ -53,6 +55,9 @@ export function createLessonPlayback(element, { durations, onChange, onPlaybackC
     if (!canAnimate() && (playing || reportedAvailable)) {
       cancelRun();
       onChange(index, false);
+    } else if (autoplay && playable && canAnimate() && !playing) {
+      playing = true;
+      showBeat(index);
     }
     publish();
   }
@@ -67,6 +72,7 @@ export function createLessonPlayback(element, { durations, onChange, onPlaybackC
         return;
       }
       if (index + 1 < dwell.length) showBeat(index + 1);
+      else if (loop) showBeat(0);
       else {
         cancelRun();
         publish();
@@ -80,7 +86,12 @@ export function createLessonPlayback(element, { durations, onChange, onPlaybackC
     if (destroyed || !Number.isInteger(next) || next < 0 || next >= dwell.length) return;
     cancelRun();
     index = next;
-    onChange(index, canAnimate());
+    if (autoplay && playable && canAnimate()) {
+      playing = true;
+      showBeat(index);
+    } else {
+      onChange(index, canAnimate());
+    }
     publish();
   }
 
