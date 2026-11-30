@@ -356,7 +356,15 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
   const networkLine = text('', '');
   const flipBtn = button(interfaceIcon('swap'), 'swap-flip-btn', () => {
     const { from, to } = model.value;
-    if (from && to && from !== to) void model.update({ from: to, to: from });
+    if (from && to && from !== to) {
+      flipBtn.toggleAttribute('data-flipped');
+      const box = flipBtn.closest('.swap-amounts');
+      if (box) {
+        box.setAttribute('data-flipping', '1');
+        setTimeout(() => box.removeAttribute('data-flipping'), 260);
+      }
+      void model.update({ from: to, to: from });
+    }
   }, { 'aria-label': 'Swap pay and receive assets', title: 'Flip direction' });
   const rateLine = el('div', { class: 'swap-rate-bar', hidden: true });
   const composer = el('section', { class: 'swap-composer', 'aria-label': 'Swap composer' },
@@ -475,9 +483,14 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     const rateText = quote ? swapRate(quote, from, to) : '';
     rateLine.hidden = pending || !rateText;
     if (rateLine.hidden) rateLine.replaceChildren();
-    else rateLine.replaceChildren(
-      el('span', { class: 'swap-rate-text' }, rateText.replace('=', '≈')),
-      el('span', { class: 'swap-refresh-ring', 'aria-hidden': 'true', title: 'Quote refreshes automatically' }));
+    else {
+      const nextRate = rateText.replace('=', '≈');
+      const changed = rateLine.dataset.prevRate && rateLine.dataset.prevRate !== nextRate;
+      rateLine.dataset.prevRate = nextRate;
+      rateLine.replaceChildren(
+        el('span', { class: 'swap-rate-text' + (changed ? ' rate-flash' : '') }, nextRate),
+        el('span', { class: 'swap-refresh-ring', 'aria-hidden': 'true', title: 'Quote refreshes automatically' }));
+    }
     quoteLine.textContent = s.quote ? '' : statusText(s);
     quoteLine.hidden = pending || !quoteLine.textContent;
     quoteDetails.replaceChildren(...quoteRows(quote, from, to, source.feePlan, true));

@@ -211,6 +211,38 @@ dialog[open], .dialog {
   background:repeating-linear-gradient(110deg, rgba(255,255,255,.08) 0 8px, rgba(255,255,255,.32) 8px 14px, rgba(255,255,255,.08) 14px 22px);
   background-size:200% 100%; animation:zigs-ridge-shimmer 1.8s linear infinite;
 }
+/* 161–170: Status morph, receipt drop, failure tilt, Swap flip/flash/ring/dot, QR spiral, button press & sheen */
+@keyframes zigs-receipt-drop { 0% { opacity:0; transform:translateY(-10px) scale(.97); } 70% { opacity:1; transform:translateY(2px) scale(1.01); } 100% { opacity:1; transform:none; } }
+@keyframes zigs-fail-tilt { 0% { transform:rotate(-2deg); } 100% { transform:rotate(0deg); } }
+@keyframes zigs-rate-flash { 0% { color:#f59e0b; } 100% { color:inherit; } }
+@keyframes zigs-qr-spiral { from { clip-path:circle(0% at 50% 50%); } to { clip-path:circle(75% at 50% 50%); } }
+@keyframes zigs-sheen-sweep { from { transform:translateX(-120%) skewX(-18deg); } to { transform:translateX(240%) skewX(-18deg); } }
+@keyframes zigs-route-dot { 0% { left:8%; opacity:.2; } 20%,80% { opacity:1; } 100% { left:92%; opacity:.2; } }
+.badge, .status-pill { transition:background-color 240ms var(--ease), color 240ms var(--ease), border-color 240ms var(--ease), border-radius 240ms var(--ease); }
+.receipt-card, .send-receipt { animation:zigs-receipt-drop 280ms cubic-bezier(.22,1,.36,1) 1; }
+.outcome-failed, .receipt-card.bad { border-color:var(--bad, #e5534b); animation:zigs-fail-tilt 260ms var(--ease) 1; }
+.swap-flip-btn { transition:transform 220ms cubic-bezier(.22,1,.36,1); }
+.swap-flip-btn[data-flipped] { transform:rotate(180deg); }
+.swap-amounts[data-flipping="1"] .swap-pane:first-child { transform:translateY(6px); transition:transform 200ms var(--ease); }
+.swap-amounts[data-flipping="1"] .swap-receive { transform:translateY(-6px); transition:transform 200ms var(--ease); }
+.swap-rate-text.rate-flash { animation:zigs-rate-flash 520ms var(--ease) 1; }
+.swap-privacy-steps { position:relative; }
+.swap-privacy-steps::after {
+  content:""; position:absolute; top:-3px; left:8%; width:6px; height:6px; border-radius:50%;
+  background:var(--accent-text, #f4f3f0); pointer-events:none;
+  animation:zigs-route-dot 4.5s ease-in-out infinite;
+}
+.qr:not([hidden]) svg { animation:zigs-qr-spiral 300ms cubic-bezier(.22,1,.36,1) 1; }
+.btn { transition:transform 180ms cubic-bezier(.22,1,.36,1), background-color 150ms var(--ease), border-color 150ms var(--ease); }
+.btn:active:not(:disabled) { transform:scale(.97); transition-duration:80ms; }
+@media(hover:hover) and (pointer:fine) {
+  .btn.primary { position:relative; overflow:hidden; }
+  .btn.primary::after {
+    content:""; position:absolute; inset:0; width:45%; pointer-events:none; opacity:0;
+    background:linear-gradient(90deg, transparent, rgba(255,255,255,.26), transparent);
+  }
+  .btn.primary:hover:not(:disabled)::after { opacity:1; animation:zigs-sheen-sweep 520ms var(--ease) 1; }
+}
 @media(prefers-reduced-motion:reduce) {
   .side .logo.logo-intro, .vault-home-banner, .wallets-hero,
   .welcome-hero-art::after, .vault-banner-art::after,
@@ -227,10 +259,14 @@ dialog[open], .dialog {
   .state-empty .empty-illustration, .workflow-empty .empty-illustration,
   .input[aria-invalid="true"], .send-network-chip, .addr-chip,
   .review-amount-hero, .send-review-total, .signing-bar, [data-status="signing"] .progress-bar,
+  .receipt-card, .send-receipt, .outcome-failed, .receipt-card.bad,
+  .swap-rate-text.rate-flash, .swap-privacy-steps::after, .qr:not([hidden]) svg,
+  .btn.primary:hover:not(:disabled)::after,
   ::view-transition-old(root), ::view-transition-new(root) { animation:none; transform:none; }
   .earn-card, .earn-track-card, .yield-track-card { opacity:1; transform:none; transition:none; }
-  [data-pill-ready="1"]::before, dialog[open], .dialog,
+  [data-pill-ready="1"]::before, dialog[open], .dialog, .badge, .status-pill, .btn, .swap-flip-btn,
   .approval-ring-progress, .approval-device-avatar, .device-avatar { transition:none; }
+  .btn:active:not(:disabled) { transform:none; }
   .welcome-hero-art, .vault-banner-art, .launch-zebra { transform:none; transition:none; }
 }
 .side .logo.logo-intro .nav-zebra-ridges { opacity:1; }
