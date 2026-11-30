@@ -167,23 +167,30 @@ const technicalDiagram = (id, title, steps, note) =>
       el("h4", { id: "setup-flow-" + id }, title)),
     educationFlow(steps), note ? el("p", { class: "small muted setup-boundary-note" }, note) : null);
 
+const passkeyFlowStep = (step, glyph, title, copy) =>
+  el("li", { class: "pk-flow-node", "data-pk-step": String(step) },
+    el("span", { class: "pk-flow-orb", "aria-hidden": "true" },
+      el("span", { class: "pk-flow-ring" }),
+      icon(glyph),
+      step === 3 ? el("span", { class: "pk-flow-check" }, icon("check")) : null),
+    el("strong", {}, title),
+    el("span", { class: "small muted" }, copy));
+
 export function browserProtectionExplanation() {
-  return el("div", { class: "setup-explainer" },
-    technicalDiagram("protect", "First-time protection · create, encrypt, verify", [
-      ["fingerprint", "Create the site passkey", "WebAuthn requests user verification. Your provider may use a fingerprint, face, PIN or security key; Zigs never receives your biometrics."],
-      ["key", "Assert the same credential", "After registration, Zigs requests an assertion with that credential and a random PRF salt. This checks that the passkey can supply the key material again."],
-      ["lock", "Derive the vault key", "The 32-byte WebAuthn PRF output is imported as a non-extractable AES-GCM key in memory. This encryption key is separate from the wallet’s signing shares."],
-      ["browser", "Seal and save locally", "Covered wallet data is encrypted with a fresh IV and authenticated metadata. Ciphertext, credential id, salt and IV are saved in this browser’s localStorage."],
-      ["approvals", "Reopen the saved copy", "Zigs reads the stored record back, decrypts it and compares the covered data. It also checks that the saved record did not change during verification."],
-      ["security", "Clean up, then confirm", "Only after verification does Zigs remove covered unprotected copies and the separate device-account copy. Protection is reported after the existing cleanup checks succeed."],
-    ], "If registration or authentication is cancelled, PRF is unsupported, or storage cannot be checked, Zigs does not report success. Failed saved-copy verification keeps the original unprotected copies; incomplete cleanup does not count as verified protection."),
-    technicalDiagram("unlock", "Later unlocking · use the existing passkey", [
-      ["fingerprint", "Authenticate again", "Zigs asks for the saved credential with user verification and the saved PRF salt. It does not register a new passkey each time you unlock."],
-      ["key", "Recreate the encryption key", "A successful assertion supplies the PRF output for the same AES-GCM key. A different credential or unusable PRF result cannot open this saved vault."],
-      ["lock", "Open the current vault", "Authenticated decryption makes the covered data available to this page in memory. Zigs rereads current browser storage so another tab’s saved changes are considered."],
-      ["approvals", "Check protection boundaries", "Any separate unprotected copies must be covered by the verified vault before cleanup. Extra or unreadable data is kept for review; successful unlock alone is not proof that those copies are protected."],
-    ], "A passkey unlocks local data; it is not another device, a payment approval or a recovery backup. Restoring a lost share still needs its recovery file and separate passphrase."),
-    el("p", { class: "small muted" }, "The vault protects covered data at rest, not against code running in an unlocked page or every kind of browser-profile access. Private descriptions and other data outside the vault are not encrypted by this mechanism. Explicitly confirmed Skip leaves new signing shares without Zigs’ passkey encryption; it cannot bypass a locked, damaged or incomplete vault."));
+  return el("div", { class: "setup-explainer pk-flow", "data-passkey-explainer": "" },
+    el("ol", { class: "pk-flow-track", "aria-label": "How passkey protection works" },
+      passkeyFlowStep(1, "fingerprint", "Verify on device",
+        "Touch ID, Face ID, or PIN — biometrics never leave your device."),
+      el("li", { class: "pk-flow-wire", "data-pk-wire": "1", "aria-hidden": "true" },
+        el("span", { class: "pk-flow-beam" })),
+      passkeyFlowStep(2, "key", "Local vault key",
+        "Your passkey unlocks a private encryption key in this browser."),
+      el("li", { class: "pk-flow-wire", "data-pk-wire": "2", "aria-hidden": "true" },
+        el("span", { class: "pk-flow-beam" })),
+      passkeyFlowStep(3, "lock", "Sealed locally",
+        "Wallet access stays encrypted at rest until you unlock it again.")),
+    el("p", { class: "small muted pk-flow-note" },
+      "Unlocks this browser only — recovery still uses your backup file and passphrase."));
 }
 
 export function thresholdExplanation(n = 3, t = 2) {
