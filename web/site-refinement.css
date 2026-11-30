@@ -97,7 +97,43 @@ h1 { letter-spacing:-.035em; }
   55% { opacity:.14; }
   100% { opacity:1; }
 }
+.side .logo.logo-intro { animation:zigs-logo-settle 380ms cubic-bezier(.22,1,.36,1) 1; }
 .side .logo.logo-intro .nav-zebra-base { animation:zigs-base-pulse 900ms var(--ease) 1; }
+@keyframes zigs-logo-settle { from { opacity:.6; transform:translate(10px,6px) scale(.96); } to { opacity:1; transform:none; } }
+/* 123–126: Hero zebra parallax, 8s light rake, banner scale-in, per-wallet static ridge pattern */
+.welcome-hero-art, .vault-banner-art, .launch-zebra {
+  transform:translate3d(var(--hero-px, 0px), var(--hero-py, 0px), 0);
+  transition:transform 180ms ease-out;
+}
+.welcome-hero-art::after, .vault-banner-art::after {
+  content:""; position:absolute; inset:0; pointer-events:none;
+  background:linear-gradient(110deg,transparent 35%,rgba(255,255,255,.08) 50%,transparent 65%);
+  background-size:220% 100%;
+  animation:zigs-hero-rake 8s ease-in-out infinite;
+}
+:root[data-tab-hidden] .welcome-hero-art::after,
+:root[data-tab-hidden] .vault-banner-art::after { animation-play-state:paused; }
+@keyframes zigs-hero-rake { 0%,70% { background-position:200% 0; } 100% { background-position:-100% 0; } }
+.vault-home-banner, .wallets-hero { animation:zigs-banner-in 320ms cubic-bezier(.22,1,.36,1) 1; }
+@keyframes zigs-banner-in { from { opacity:0; transform:scale(.96); } to { opacity:1; transform:scale(1); } }
+.wallet-vault-card[data-wallet-ridges] { position:relative; overflow:hidden; }
+.wallet-vault-card[data-wallet-ridges]::after {
+  content:""; position:absolute; inset:0; pointer-events:none; opacity:.045;
+  background:repeating-linear-gradient(var(--ridge-angle, 125deg), currentColor 0 1.5px, transparent 1.5px var(--ridge-gap, 11px));
+}
+/* 128–130: View Transitions API crossfade + 8px rise + shared element names */
+@keyframes zigs-vt-out { from { opacity:1; } to { opacity:0; } }
+@keyframes zigs-vt-in { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
+::view-transition-old(root) { animation:zigs-vt-out 180ms cubic-bezier(.22,1,.36,1) both; }
+::view-transition-new(root) { animation:zigs-vt-in 180ms cubic-bezier(.22,1,.36,1) both; }
+.wallet-context-header .wallet-identity { view-transition-name:zigs-wallet-head; }
+.send-choice-buttons .selected { view-transition-name:zigs-send-asset; }
+@media(prefers-reduced-motion:reduce) {
+  .side .logo.logo-intro, .vault-home-banner, .wallets-hero,
+  .welcome-hero-art::after, .vault-banner-art::after,
+  ::view-transition-old(root), ::view-transition-new(root) { animation:none; }
+  .welcome-hero-art, .vault-banner-art, .launch-zebra { transform:none; transition:none; }
+}
 .side .logo.logo-intro .nav-zebra-ridges { opacity:1; }
 .side .logo.logo-intro .nav-zebra-ridge {
   stroke-dasharray:100 100;

@@ -215,6 +215,15 @@
 
 /* Passkey wait: four corner brackets frame the artwork and one line passes over it. It is drawn
    only while the device prompt is open, and it never reports a result. */
+.lock-card .icon-object[data-icon="lock"] {
+  transition:filter 420ms var(--ease);
+}
+.lock-card[data-passkey-wait] .icon-object[data-icon="lock"] {
+  filter:blur(2px);
+}
+@media(prefers-reduced-motion:reduce) {
+  .lock-card .icon-object[data-icon="lock"] { transition:none; filter:none; }
+}
 .lock-card[data-passkey-wait] .icon-object[data-icon="lock"],
 .passkey-illustration[data-protection-art="pending"] .passkey-art { position:relative; }
 .lock-card[data-passkey-wait] .icon-object[data-icon="lock"]::before,
