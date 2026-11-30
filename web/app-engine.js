@@ -4,7 +4,7 @@ import { showBanner } from "./app-state.js";
 import { react, render } from "./app-loop.js";
 
 export let Z = null, engineSettled = false;   // settled: the engine loaded or failed
-export function setZ(m) { Z = m; }
+export function setZ(m) { Z = m; if (m) engineSettled = true; }
 const engineDot = document.getElementById("engine-dot");
 const engineText = document.getElementById("engine-text");
 function syncProofStatus(state) {

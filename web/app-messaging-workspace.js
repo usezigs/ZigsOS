@@ -190,10 +190,12 @@ export function messagingWorkspace(teamContent = null) {
   }
   if (state.contact != null) transport = "zcash";
   else if (state.cid || ui.tab === "messages") transport = "relay";
-  const newChatWhy = transport === "relay"
+  const rawWhy = transport === "relay"
     ? offReason({ Z, settled: engineSettled, db: !!db, canWrite })
     : !onChainOpen() ? "Adding on-chain contacts is part of Pro."
       : !personal ? "Create your messaging account to add a Zcash contact." : "";
+  const newChatWhy = rawWhy === "Getting your wallet ready…"
+    && (Z || engineSettled || state.groups.length > 0) ? "" : rawWhy;
   const selected = !!state.cid || state.contact != null || !!teamContent;
   const count = state.groups.reduce((n, g) => n + unreadIn(g.id), 0)
     + Object.keys(chats.list).reduce((n, cid) => n + unreadIn(cid), 0);

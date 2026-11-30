@@ -388,6 +388,7 @@ function sessionDrawer(ss) {
         ...notes(ss, refused, rc, record ? null : guard(expiryLine, ss))),
       record ? null : [outcome, syncNotice, ui.tab === "approvals" ? activityReceiptLink(ss) : null],
       el("section", { class: "transaction-receipt", "aria-label": "Transaction record" },
+      paymentStageBar(ss, approvals),
       record ? el("div", { class: "receipt-outcome" }, outcome, syncNotice,
         unmatchedSubmission ? el("p", { class: "callout warn small" },
           "Shown payment terms come from the proposal. This browser could not match them to the submitted transaction.")
@@ -510,10 +511,29 @@ const technical = (ins) => el("details", { class: "small faint" },
   el("summary", {}, "Technical details"),
   el("p", {}, "Signed message " + short(ins.sighash, 12) + " · " + ins.tx_version));
 
+function paymentStageBar(ss, approvals) {
+  const confirmed = landed(ss);
+  const submitted = confirmed || !!ss.broadcastTxid;
+  const signed = submitted || !!ss.signed;
+  const approved = signed || (approvals?.count ?? 0) >= (state.g?.t || 1);
+  const stages = [
+    ["Proposed", true], ["Approved", approved], ["Signed", signed],
+    ["Submitted", submitted], ["Confirmed", confirmed],
+  ];
+  return el("ol", { class: "payment-stage-bar", "aria-label": "Payment progress" },
+    stages.map(([label, done]) => el("li", {
+      class: "payment-stage-step" + (done ? " is-done" : ""),
+    }, el("span", { class: "payment-stage-dot", "aria-hidden": "true" }), label)));
+}
+
 // A cancelled or failed payment takes no more steps.
 function drawerFoot(ss, ins, rc) {
   const actions = ss.error ? [] : [...nextAction(ss, ins, rc), ...cancelAction(ss)];
-  return actions.length ? el("div", { class: "drawer-foot" }, ...actions) : null;
+  if (!actions.length) return null;
+  const recap = el("div", { class: "drawer-foot-recap" },
+    el("strong", {}, money(ss.amount, "sm")),
+    el("span", { class: "small muted" }, "To " + payTitle(ss)));
+  return el("div", { class: "drawer-foot" }, recap, el("div", { class: "drawer-foot-actions" }, ...actions));
 }
 
 // If the payment's document cannot be shown, the drawer still opens and closes.
