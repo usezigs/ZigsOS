@@ -354,17 +354,17 @@ function guidedConnect(f) {
     : joinedHere ? "This device has joined"
     : f.seated === 1 ? personal ? "Connect your second device" : "Connect the next device"
     : open.length === 1 ? "Connect the remaining device" : "Connect the remaining devices";
+  const intro = !known
+    ? "Zigs is checking the existing devices before offering a place in this wallet."
+    : firstDevicePending ? "Your setup was saved. Connect this browser as the first device to continue."
+    : joining ? "Give this device its own place in the wallet. Then compare the safety number together."
+    : shared ? "Each participant joins from their own device. Share this invitation privately with the people who will approve payments."
+    : reserve ? "Connect your third device and keep it open until setup finishes. Afterwards, store it separately and bring it online when you need its approval."
+    : joinedHere ? "Keep Zigs open while the remaining devices join. Then compare the safety number together."
+    : null;
   return el("section", { class: "guided-card setup-connect" },
     el("h2", { "data-key": "setup-connect-title", tabindex: "-1" }, title),
-    el("p", { class: "setup-phase-intro muted" }, !known
-      ? "Zigs is checking the existing devices before offering a place in this wallet."
-      : firstDevicePending ? "Your setup was saved. Connect this browser as the first device to continue."
-      : joining
-      ? "Give this device its own place in the wallet. Then compare the safety number together."
-      : shared ? "Each participant joins from their own device. Share this invitation privately with the people who will approve payments."
-        : reserve ? "Connect your third device and keep it open until setup finishes. Afterwards, store it separately and bring it online when you need its approval."
-          : joinedHere ? "Keep Zigs open while the remaining devices join. Then compare the safety number together."
-            : "Use a separate phone or computer. Keep Zigs open on each device until the wallet checks finish."),
+    intro ? el("p", { class: "setup-phase-intro muted" }, intro) : null,
     !known && !state.seatReadIssue ? el("p", { class: "small muted" }, ROSTER_WAITING) : null,
     open.length && !f.blocked ? el("div", { class: "setup-action-column" },
       joining ? joinCard(device, true) : inviteCard(open.length, true, personal ? device : null)) : null,
@@ -1302,29 +1302,34 @@ function progressCard() {
     activityLog());
 }
 
+let testModeGid = null;
+const testModeNote = "Testing only — not secure. Multiple shares in one browser remove"
+  + " separate-device protection.";
+
 function demoDevices(open, known = true) {
   if (known ? !localSeats().length || !open.length : !mySeatSecrets(state.gid).length) return null;
-  // Keep the disclosure mounted when a new seat record is still being checked.
-  const disclosure = (...body) => el("details", { class: "testing",
-    "data-disclosure-key": "setup-demo:" + state.gid },
-    el("summary", {}, "Test mode: create a real wallet in one browser"), ...body);
-  if (!known) return disclosure(el("p", { class: "small muted" },
-    "Test mode options appear after Zigs checks which device slots are open."));
+  const expanded = testModeGid === state.gid;
+  const toggle = el("button", {
+    class: "btn sm setup-test-mode-toggle", type: "button",
+    "data-key": "setup-demo-toggle:" + state.gid,
+    "aria-expanded": expanded ? "true" : "false",
+    onclick: () => { testModeGid = expanded ? null : state.gid; render(); },
+  }, "Test mode");
+  if (!expanded) return el("div", { class: "testing setup-test-mode" }, toggle);
+  if (!known) return el("div", { class: "testing setup-test-mode is-open" }, toggle,
+    el("span", { class: "small muted" }, "Checking open device slots…"));
   const off = offOf({ pending: state.pending, newSigner: true }, "why-play");
-  return disclosure(
-    el("p", { class: "small muted" },
-      "For testing only — not secure. You can create a real wallet using just this browser by"
-      + " playing the other devices here, but keeping multiple shares in one browser removes"
-      + " separate-device protection."),
-    setupProtectionReady() ? null : deviceProtection("demo:" + state.gid),
-    el("div", { class: "setup-play-actions" }, open.map((i) => el("button", {
+  return el("div", { class: "testing setup-test-mode is-open" },
+    toggle,
+    ...open.map((i) => el("button", {
       class: "btn sm", type: "button", ...off.attrs,
       "data-key": "play-device-" + i, disabled: !!off.attrs.disabled,
-      onclick: act(() => {
-        requireSetupProtection();
-        return takeSeat(i);
-      }),
-    }, "Play device " + i)), off.note));
+      onclick: act(() => { requireSetupProtection(); return takeSeat(i); }),
+    }, "Play device " + i)),
+    el("span", { class: "small muted setup-test-mode-note", title: testModeNote },
+      "Testing only · not secure"),
+    setupProtectionReady() ? null : deviceProtection("demo:" + state.gid),
+    off.note);
 }
 
 function seatsCard(open, known = true) {

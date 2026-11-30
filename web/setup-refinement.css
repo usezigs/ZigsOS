@@ -208,18 +208,32 @@
 .guided-setup .setup-wallet-status>p:last-of-type { font-size:12px; line-height:1.55; }
 .guided-setup .guided-card { gap:16px; }
 .guided-setup .guided-card>h2 { font:500 24px/1.25 var(--sans); letter-spacing:-.03em; }
-.zigs-openglass .guided-setup .setup-connect .guided-invitation { padding:20px; gap:16px; border-radius:var(--r-hero); }
+.zigs-openglass .guided-setup .setup-connect .guided-invitation {
+  position:relative; overflow:hidden; padding:20px; gap:16px; border-radius:var(--r-hero);
+}
 .guided-setup .guided-invitation h2 { font-size:18px; }
 .guided-setup .guided-invitation>p { font-size:13px; line-height:1.6; }
 .guided-setup .setup-invitation-guidance summary { min-height:44px; }
+.guided-setup .guided-invitation .setup-invitation-guidance[open] {
+  position:absolute; inset:0; z-index:10; margin:0; padding:20px; border-radius:inherit;
+  background:var(--panel); display:flex; flex-direction:column; gap:10px; overflow-y:auto;
+  animation:setup-sheet-up 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.guided-setup .guided-invitation .setup-invitation-guidance[open] > summary {
+  min-height:32px; padding:0 0 8px; border-bottom:1px solid var(--line);
+  color:var(--text); font-weight:600;
+}
+.guided-setup .guided-invitation .setup-invitation-guidance[open] > p {
+  margin:0; font-size:13px; line-height:1.55;
+}
 .zigs-openglass .guided-setup .setup-invite-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
 .guided-setup .setup-invite-actions>.btn { min-height:48px; padding:10px 12px; font-size:13px; }
 .guided-setup .setup-invite-actions>.btn:first-child { grid-column:1/-1; }
 .guided-setup .testing { padding:0; border:0; background:none; }
-.guided-setup .testing>summary { min-height:44px; font-size:13px; }
-.guided-setup .testing[open] { display:grid; gap:10px; }
-.guided-setup .testing>p { font-size:12px; line-height:1.55; }
-.guided-setup .testing>.btn { min-height:44px; justify-self:start; font-size:12px; }
+.guided-setup .setup-test-mode { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.guided-setup .setup-test-mode .btn { min-height:36px; padding:6px 12px; font-size:12px; }
+.guided-setup .setup-test-mode-note { font-size:12px; opacity:.82; }
+.guided-setup .setup-test-mode .device-protection { flex:1 0 100%; }
 .setup-play-actions { display:flex; flex-wrap:wrap; gap:8px; }
 .guided-setup .setup-play-actions .btn { min-height:44px; padding:8px 12px; font-size:12px; }
 .guided-setup .local-devices-choice { padding:12px 0; gap:8px; }

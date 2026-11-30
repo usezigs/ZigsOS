@@ -83,7 +83,7 @@
 }
 .zigs-openglass .guided-plan:has(.guide-step:not([hidden]) .intent-browser-protection)
   > .dialog-form > :is(.card-head,.intent-progress) {
-  width:min(100%,52rem); margin-inline:auto;
+  width:min(100%,56rem); margin-inline:auto;
 }
 .intent-progress {
   --setup-step-count:3;
@@ -492,27 +492,45 @@
   .guided-plan .guide-step:has(.intent-policy) .setup-plan-actions .primary { flex:1 1 auto; }
 }
 
-.zigs-openglass .guided-plan .guide-step:has(.intent-browser-protection) {
-  width:min(100%,52rem); margin-inline:auto; gap:20px;
+.zigs-openglass .guided-plan .guide-step:has(.intent-browser-protection):not([hidden]) {
+  width:min(100%,56rem); margin-inline:auto;
+  padding:18px clamp(18px,3vw,24px); gap:12px;
+}
+.zigs-openglass .guided-plan .guide-step:has(.intent-browser-protection) > h3 {
+  font-size:22px; line-height:1.22; font-weight:600; letter-spacing:-.025em;
+}
+.zigs-openglass .guided-plan .guide-step:has(.intent-browser-protection) .setup-step-helper {
+  margin:0; font-size:13px; line-height:1.4;
+}
+.zigs-openglass .guided-plan .guide-step:has(.intent-browser-protection) .setup-plan-actions {
+  padding-top:12px;
+}
+.zigs-openglass .guided-plan .guide-step:has(.intent-browser-protection) .btn {
+  min-height:42px; padding:9px 16px;
+}
+.zigs-openglass .guided-plan .guide-step:has(.intent-browser-protection)
+  .setup-sheet-slot > details:not([open]) > summary {
+  min-height:36px; padding-block:4px;
 }
 .zigs-openglass .guided-plan .guide-step:has(.intent-browser-protection) > .btn {
   justify-self:start;
 }
 .intent-preparation { max-width:none; }
-.intent-preparation h4 { margin:0; }
-.intent-preparation p { margin:4px 0 0; }
-.intent-prepare-grid { display:grid; gap:20px; min-width:0; align-items:start; }
+.intent-preparation h4 { margin:0; font-size:14px; line-height:1.35; }
+.intent-preparation p { margin:3px 0 0; font-size:13px; line-height:1.4; }
+.intent-prepare-grid { display:grid; gap:16px; min-width:0; align-items:start; }
 .intent-browser-protection {
-  display:grid; align-content:start; gap:14px;
-  padding-block-start:16px; border-block-start:1px solid var(--line);
+  display:grid; align-content:start; gap:10px;
+  padding-block-start:12px; border-block-start:1px solid var(--line);
 }
 .intent-protection-intro {
-  display:grid; grid-template-columns:minmax(70px,104px) minmax(0,1fr);
+  display:grid; grid-template-columns:minmax(64px,88px) minmax(0,1fr);
   align-items:center; gap:12px;
 }
-.intent-protection-copy h4 { margin:0 0 5px; font-size:1rem; line-height:1.35; }
-.intent-protection-purpose { margin:0; max-width:42ch; line-height:1.5; }
-.intent-browser-protection > .device-protection { max-width:none; }
+.intent-protection-copy h4 { margin:0 0 4px; font-size:14px; line-height:1.35; }
+.intent-protection-purpose { margin:0; max-width:42ch; font-size:13px; line-height:1.4; }
+.intent-browser-protection > .device-protection { max-width:none; gap:10px; }
+.intent-browser-protection > .device-protection p { font-size:13px; line-height:1.4; }
 @media (min-width:760px) {
   .intent-prepare-grid { grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); column-gap:24px; }
   .intent-browser-protection { padding:0 0 0 20px; border-block-start:0; border-inline-start:1px solid var(--line); }

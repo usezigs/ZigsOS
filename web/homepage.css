@@ -247,7 +247,11 @@
 .lobby-home .welcome-collection-heading { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:8px; }
 .lobby-home .welcome-collection-heading h2 { font:500 18px/28px var(--sans); letter-spacing:0; }
 .lobby-home .welcome-collection-heading>.small { font-size:12px; }
-.lobby-home .welcome-wallet-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); gap:16px; }
+.lobby-home .welcome-wallet-list {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),min(100%,380px)));
+  gap:16px;
+}
 /* The leather illustration fills the button. Wallet data stays live above its quiet left field. */
 .lobby-home .welcome-wallet-list .wallet-vault-card {
   --vault-face:#171615;
