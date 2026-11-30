@@ -150,7 +150,7 @@ export function copyBtn(text, label = "Copy", cls = "btn sm", onFailure = null, 
     if (b.isConnected) {
       b.setAttribute("data-copy-state", copied ? "copied" : "denied");
       mark.replaceChildren(makeIcon(copied ? "check" : "copy"));
-      words.replaceChildren(document.createTextNode(copied ? "Copied" : "Select and copy"));
+      words.replaceChildren(document.createTextNode(copied ? "Copied ✓" : "Select and copy"));
       reset = setTimeout(() => {
         idle(b);
         reset = undefined;
