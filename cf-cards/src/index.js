@@ -228,7 +228,7 @@ export async function createCardsWorkerHandler(env, overrides = {}) {
     if (url.pathname.startsWith('/api/cards/pilot')) {
       const appUrl = new URL(appOrigin);
       const localProxy = appUrl.protocol === 'http:' && appUrl.hostname === '127.0.0.1'
-        && url.hostname === '127.0.0.1' && request.headers.get('host') === appUrl.host;
+        && url.protocol === 'http:' && url.hostname === '127.0.0.1';
       const pilotReq = localProxy
         ? new Request(new URL(url.pathname + url.search, appOrigin), request)
         : request;
