@@ -953,8 +953,7 @@ function confidentialAsset(id) {
               el("img", {
                 src: "/assets/helius.svg", alt: "", width: "14", height: "14", "aria-hidden": "true",
               }),
-              el("span", {}, "Confidential by Helius Privacy Rings")),
-            !isSol ? el("span", { class: "privacy-badge asset-view-only" }, "View only") : null) : null,
+              el("span", {}, "Confidential by Helius Privacy Rings"))) : null,
           isSol ? balancePrivacyTrigger("rings")
             : supported ? balancePrivacyTrigger("rings", {
               suffix: "-usdc", label: "What’s private about private USDC?",
@@ -964,9 +963,7 @@ function confidentialAsset(id) {
           : el("p", { class: "asset-balance unknown" }, row?.text || "Unavailable"),
         status ? el("p", { class: "asset-row-status small muted" }, status) : null,
         !supported && isSol ? el("p", { class: "asset-row-status small asset-row-warning", role: "status" },
-          "Do not send SOL to the Zcash address.") : null,
-        supported && !isSol ? el("p", { class: "asset-row-status small muted" },
-          "Sending isn’t available yet") : null)),
+          "Do not send SOL to the Zcash address.") : null)),
     assetNote(id, isSol ? "Private SOL details" : "Private USDC details", [
       supported && isSol && globalThis.zigsPrivateSession?.payments !== false
         ? el("div", { class: "row-actions shielding-actions" },
@@ -974,6 +971,11 @@ function confidentialAsset(id) {
             onclick: () => openSolanaControl("sol-add-amount") }, icon("security"), "Shield"),
           el("button", { class: "btn", type: "button", "aria-describedby": "sol-shielding-note",
             onclick: () => openSolanaControl("sol-withdraw-to") }, icon("unshield"), "Unshield")) : null,
+      supported && !isSol && globalThis.zigsPrivateSession?.payments !== false
+        ? el("div", { class: "row-actions" },
+          el("button", { class: "btn", type: "button", onclick: () => {
+            openSendPage(); ui.sendAsset = "usdc"; render();
+          } }, icon("send"), "Send Private USDC")) : null,
       supported && isSol ? el("button", { class: "btn", type: "button", onclick: openSolana },
         "Open Solana") : null,
       why ? el("p", {}, why) : null,
@@ -981,7 +983,8 @@ function confidentialAsset(id) {
       supported ? el("p", {}, solExposure()) : null,
       supported && isSol ? el("p", { id: "sol-shielding-note" },
         "Shield uses public fee funds. Unshield is a public withdrawal that requires wallet approval.") : null,
-      supported && !isSol ? el("p", {}, "USDC sending and withdrawals are unavailable from this confidential account.") : null,
+      supported && !isSol ? el("p", {},
+        "Private USDC can be sent to any shielded Solana address. Public USDC withdrawals are not enabled.") : null,
     ]));
 }
 
@@ -998,14 +1001,13 @@ const unitAmount = (amount, unit) => {
     "aria-label": shown + " " + unit }, shown, el("span", { class: "cur" }, unit));
 };
 
-// An exact SOL text ("0.0025 SOL") in the size of the ZEC amount, with the unit and the sign as
-// money() shows them.
+// An exact Solana amount text ("0.0025 SOL" or "5 USDC") with its own unit and sign.
 const SIGNS = { out: "−", in: "+" };
 function solAmount(text, size = "xl", sign = "") {
-  const raw = text.slice(0, -4);
+  const [raw = "", unit = "SOL"] = String(text).trim().split(/\s+/);
   const shown = (SIGNS[sign] ?? "") + padTwoDecimals(raw);
   return el("span", { class: "money " + size + (sign ? " " + sign : ""), role: "img",
-    "aria-label": shown + " SOL" }, shown, el("span", { class: "cur" }, "SOL"));
+    "aria-label": shown + " " + unit }, shown, el("span", { class: "cur" }, unit));
 }
 
 export const receiveWhat = () => isMainnet() ? "ZEC" : "testnet ZEC";

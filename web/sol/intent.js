@@ -24,8 +24,9 @@ export const ZERO_KEY = "00".repeat(32);
 /** True for the hex text of a full shielded address (99 bytes). */
 export const isAddress = isHex(99);
 
-/** Lamports in one SOL, and the base fee of one signature. */
+/** Lamports in one SOL, atomic units in one USDC, and the base fee of one signature. */
 export const LAMPORTS = 1_000_000_000n;
+export const USDC_UNITS = 1_000_000n;
 export const BASE_FEE = 5000n;
 /** The rent of the nonce account on Devnet (ZOLANA.md 6.3), for the move of the beta funds. */
 export const NONCE_RENT = 1_056_640n;
@@ -52,7 +53,8 @@ function validTokenProofShape(f, amount) {
 export function intentHex(kind, f) {
   const spend = () => f.nonce + le64(f.expiry) + u8(f.inputs) + u8(f.outputs);
   const counts = () => le64(f.expiry) + u8(f.inputs) + u8(f.outputs);
-  const pay = () => counts() + checkedAddress(f.payee) + ZERO_KEY + le64(f.amount);
+  const pay = () =>
+    counts() + checkedAddress(f.payee) + (f.mint ? checkedKey(f.mint) : ZERO_KEY) + le64(f.amount);
   const withdrawal = () => counts() + checkedKey(f.recipient) + le64(f.amount);
   const tokenRecipient = () => checkedKey(f.recipient) + checkedKey(f.mint);
   const tokenWithdrawal = () => {
@@ -317,6 +319,14 @@ export function lamportsOf(text) {
   if (!m) return null;
   const lamports = BigInt(m[1]) * LAMPORTS + BigInt((m[2] ?? "").padEnd(9, "0"));
   return lamports > 0n ? lamports : null;
+}
+
+/** The atomic units of a USDC amount typed as decimal text (up to 6 decimals), or null. */
+export function usdcAtomicOf(text) {
+  const m = /^(\d{1,9})(?:\.(\d{1,6}))?$/.exec(String(text).trim());
+  if (!m) return null;
+  const atomic = BigInt(m[1]) * USDC_UNITS + BigInt((m[2] ?? "").padEnd(6, "0"));
+  return atomic > 0n ? atomic : null;
 }
 
 /**

@@ -517,9 +517,9 @@ function solComposerUnavailableText() {
     : "Loading this wallet’s Solana account…";
 }
 
-export function solSendComposer() {
+export function solSendComposer(asset = "sol") {
   if (plainOn()) return publicSendEntry();
-  if (solOpenHere() && sol.sendComposer) return sol.sendComposer();
+  if (solOpenHere() && sol.sendComposer) return sol.sendComposer(asset);
   if (solOn() && !sol && !solError) solLoad();
   const text = solComposerUnavailableText();
   return el("div", { class: "send-inline send-unavailable", role: "status" },

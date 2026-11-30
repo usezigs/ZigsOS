@@ -94,6 +94,7 @@ export const SCHEMA = {
     expiry: decimal,
     payer: base58,
     avoid: avoidList,
+    mint: (v) => v === undefined || hexOf(32)(v),
   },
   prepareUsdc: {
     recipient: hexOf(32), mint: hexOf(32), tokenAccount: base58,
@@ -107,6 +108,7 @@ export const SCHEMA = {
     inputIds: idList,
     transact: hexText,
     commitment: hexOf(32),
+    mint: (v) => v === undefined || hexOf(32)(v),
   },
   reproveUsdc: {
     recipient: hexOf(32), mint: hexOf(32), withdraw: decimal, payer: base58,

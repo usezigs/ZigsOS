@@ -25,9 +25,9 @@ const isPlain = (e) =>
   e.dataHash === undefined &&
   e.utxo.data.isEmpty();
 
-const isSpendable = (sdk, tree, e) =>
+const isSpendable = (sdk, tree, e, asset = sdk.SOL_MINT) =>
   !e.spent &&
-  e.utxo.asset === sdk.SOL_MINT &&
+  e.utxo.asset === asset &&
   e.utxo.amount > 0n &&
   e.outputContext.tree === tree &&
   isPlain(e);
@@ -39,32 +39,39 @@ const isSpendable = (sdk, tree, e) =>
 const COUNTS = [1, 2, 3, 4, 5, 6, 8];
 export const MAX_INPUTS = COUNTS.at(-1);
 
-const spendable = (sdk, wallet, tree, avoid = new Set()) =>
-  wallet
+const selectOptions = (sdk, opts) => (opts instanceof Set
+  ? { avoid: opts, asset: sdk.SOL_MINT }
+  : { avoid: opts.avoid ?? new Set(), asset: opts.asset ?? sdk.SOL_MINT });
+
+const spendable = (sdk, wallet, tree, opts = {}) => {
+  const { avoid, asset } = selectOptions(sdk, opts);
+  return wallet
     .utxos()
-    .filter((e) => isSpendable(sdk, tree, e) && !avoid.has(hexOf(e.outputContext.hash)))
+    .filter((e) => isSpendable(sdk, tree, e, asset) && !avoid.has(hexOf(e.outputContext.hash)))
     .sort(largestFirst);
+};
 
 /**
- * The synced SOL UTXOs of `tree` that cover `amount`: largest first (the SDK default), then more
- * until their count has a circuit. Option D has no merge, so a wider spend is refused. `avoid`
- * holds the ids of the inputs of open payments: a payment over them could never execute.
+ * The synced UTXOs of `tree` for `asset` (default SOL) that cover `amount`: largest first (the SDK
+ * default), then more until their count has a circuit. Option D has no merge, so a wider spend is
+ * refused. `avoid` holds the ids of the inputs of open payments.
  */
-export function selectInputs(sdk, wallet, tree, amount, avoid = new Set()) {
+export function selectInputs(sdk, wallet, tree, amount, opts = new Set()) {
   if (amount <= 0n) throw new Error("the amount must be more than zero");
-  const sorted = spendable(sdk, wallet, tree, avoid);
+  const { avoid, asset } = selectOptions(sdk, opts);
+  const sorted = spendable(sdk, wallet, tree, { avoid, asset });
   let [held, needed] = [0n, 0];
   while (needed < sorted.length && held < amount) held += sorted[needed++].utxo.amount;
-  if (held < amount) throw new Error(coverText(sdk, wallet, tree, amount));
+  if (held < amount) throw new Error(coverText(sdk, wallet, tree, amount, asset));
   const count = COUNTS.find((k) => k >= needed && k <= sorted.length);
-  const shape = { needed, sorted, avoid };
+  const shape = { needed, sorted, avoid, asset };
   if (count === undefined) throw new Error(countText(sdk, wallet, tree, amount, shape));
   return sorted.slice(0, count);
 }
 
 /** Why no proof takes the `needed` inputs: a hold that ends, or too many small notes. */
-function countText(sdk, wallet, tree, amount, { needed, sorted, avoid }) {
-  if (avoid.size && paysWithAll(sdk, wallet, tree, amount)) return HELD;
+function countText(sdk, wallet, tree, amount, { needed, sorted, avoid, asset }) {
+  if (avoid.size && paysWithAll(sdk, wallet, tree, amount, asset)) return heldText(sdk, asset);
   const most = COUNTS.findLast((k) => k <= sorted.length);
   return (
     `the payment needs ${needed} UTXOs, and no proof takes that many: send at most what ` +
@@ -72,15 +79,18 @@ function countText(sdk, wallet, tree, amount, { needed, sorted, avoid }) {
   );
 }
 
-// When the payment would go through once the open payments release their notes, the text says
-// so: the person can wait for them to end or add SOL (S4). Else it gives the reason that stays.
-const HELD =
-  "the notes that cover this amount are held by an open proposal: wait until it ends or add SOL";
+const heldText = (sdk, asset) => {
+  const unit = asset && asset !== sdk.SOL_MINT ? "USDC" : "SOL";
+  return (
+    `the notes that cover this amount are held by an open proposal: wait until it ends or add ` +
+    unit
+  );
+};
 
 /** True when every synced note of `tree`, the held ones too, would pay `amount`. */
-function paysWithAll(sdk, wallet, tree, amount) {
+function paysWithAll(sdk, wallet, tree, amount, asset = sdk.SOL_MINT) {
   try {
-    selectInputs(sdk, wallet, tree, amount);
+    selectInputs(sdk, wallet, tree, amount, { asset });
     return true;
   } catch {
     return false;
@@ -88,20 +98,21 @@ function paysWithAll(sdk, wallet, tree, amount) {
 }
 
 /** Why the synced notes of `tree`, outside the open payments, do not cover `amount`. */
-function coverText(sdk, wallet, tree, amount) {
-  if (sumOf(spendable(sdk, wallet, tree)) < amount) {
+function coverText(sdk, wallet, tree, amount, asset = sdk.SOL_MINT) {
+  if (sumOf(spendable(sdk, wallet, tree, { asset })) < amount) {
     return "the synced balance does not cover the amount";
   }
   try {
-    selectInputs(sdk, wallet, tree, amount); // with every note: is the hold the only reason?
-    return HELD;
+    selectInputs(sdk, wallet, tree, amount, { asset });
+    return heldText(sdk, asset);
   } catch (e) {
     return e.message;
   }
 }
 
-/** The SOL that the spends of `tree` can take: the plain SOL UTXOs that a move would take. */
-export const spendableSum = (sdk, wallet, tree) => sumOf(spendable(sdk, wallet, tree));
+/** The spendable total of `asset` (default SOL) that the spends of `tree` can take. */
+export const spendableSum = (sdk, wallet, tree, asset = sdk.SOL_MINT) =>
+  sumOf(spendable(sdk, wallet, tree, { asset }));
 
 /** The UTXOs of one move of the beta funds: as many whole UTXOs as one proof takes. */
 export function moveInputs(sdk, wallet, tree) {
@@ -182,17 +193,21 @@ const sumOf = (entries) => entries.reduce((sum, e) => sum + e.utxo.amount, 0n);
  */
 export function buildProofInputs(sdk, client, identity, wallet, request) {
   const { recipient, withdrawTo, expiry, payer } = request;
+  const asset = request.asset ?? sdk.SOL_MINT;
   checkPayer(identity, payer);
   const { tree } = client;
   const picked = request.whole
     ? moveInputs(sdk, wallet, tree)
-    : selectInputs(sdk, wallet, tree, request.amount, new Set(request.avoid ?? []));
+    : selectInputs(sdk, wallet, tree, request.amount, {
+      avoid: new Set(request.avoid ?? []),
+      asset,
+    });
   const amount = request.whole ? sumOf(picked) : request.amount;
   if (amount > request.amount) throw new Error("the move takes more than the page asked for");
   const inputs = picked.map((entry) => proofInput(sdk, entry, identity.address));
   const transfer = new sdk.ConfidentialTransfer(identity.address, inputs, payer);
   if (withdrawTo) transfer.withdraw(sdk.SOL_MINT, amount, { kind: "sol", recipient: withdrawTo });
-  else transfer.send(recipient, sdk.SOL_MINT, amount);
+  else transfer.send(recipient, asset, amount);
   const open = seal(sdk, identity, wallet, transfer.prepare());
   return { proofInputs: withExpiry(sdk, open, expiry), tree };
 }
@@ -271,8 +286,11 @@ function checkFirstProof(first, inputIds, plan) {
  * the public leg (`withdraw` for SOL or `usdc` for a caller-verified SPL settlement). The payer is
  * not in the commitment, so any seat can execute. The caller compares the commitment.
  */
+const rebuildAssetOf = (sdk, usdc, reqAsset) =>
+  (usdc ? usdcMintForCluster(usdc.cluster ?? "mainnet") : (reqAsset ?? sdk.SOL_MINT));
+
 export function rebuildProofInputs(sdk, client, identity, wallet, request) {
-  const { recipient, withdraw, usdc, payer, plan, inputIds, first } = request;
+  const { recipient, withdraw, usdc, asset: reqAsset, payer, plan, inputIds, first } = request;
   checkPayer(identity, payer);
   checkFirstProof(first, inputIds, plan);
   const entries = entriesOf(wallet, inputIds);
@@ -284,7 +302,7 @@ export function rebuildProofInputs(sdk, client, identity, wallet, request) {
   const inputs = entries.map((e) => proofInput(sdk, e, identity.address));
   const owners = { payee: recipient, change: identity.address };
   const tagOf = (i) => first.published[i].tag;
-  const asset = usdc ? usdcMintForCluster(usdc.cluster ?? "mainnet") : sdk.SOL_MINT;
+  const asset = rebuildAssetOf(sdk, usdc, reqAsset);
   const outputs = plan.outputs.map((slot, i) => proofOutput(sdk, slot, owners, tagOf(i), asset));
   const published = first.published.map((o) => ({
     utxoHash: bytesOf(o.utxoHash),

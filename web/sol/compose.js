@@ -31,41 +31,81 @@ function balanceBlock(c) {
   return "";
 }
 
+function checkHeldBalance(sync, amount, usdc) {
+  const unit = usdc ? "USDC" : "SOL";
+  const held = usdc ? sync.usdcUnits : sync.lamports;
+  if (held === undefined || held === null) {
+    throw new Error(`Wait for the ${unit} balance to sync before reviewing.`);
+  }
+  if (amount > BigInt(held)) {
+    throw new Error(`The amount exceeds this wallet’s shielded ${unit} balance.`);
+  }
+}
+
+function checkShortfall(c, form, usdc) {
+  if (!usdc && composeShortfall(c, form.amount)?.missing > 0n) {
+    throw new Error("Fund the shortfall or change the amount before reviewing.");
+  }
+}
+
 function readPayment(c, form) {
-  const args = { recipient: form.recipient.trim(), amount: form.amount.trim() };
+  const usdc = form.asset === "usdc";
+  const args = { recipient: form.recipient.trim(), amount: form.amount.trim(), asset: form.asset };
   const checked = checkSendPayment(c, args);
   const own = agreement(c).done?.pdaAddress;
   if (checked.kind === "pay" && checked.payee === own)
     throw new Error("That is this wallet’s own address. Enter the recipient’s address.");
-  if (c.sync.lamports === undefined)
-    throw new Error("Wait for the SOL balance to sync before reviewing.");
-  if (checked.amount > BigInt(c.sync.lamports))
-    throw new Error("The amount exceeds this wallet’s shielded SOL balance.");
-  const short = composeShortfall(c, form.amount);
-  if (short?.missing > 0n) throw new Error(
-    "Fund the shortfall or change the amount before reviewing.");
-  return { kind: checked.kind, args, amount: checked.amount };
+  checkHeldBalance(c.sync, checked.amount, usdc);
+  checkShortfall(c, form, usdc);
+  return { kind: checked.kind, args, amount: checked.amount, asset: usdc ? "usdc" : "sol" };
+}
+
+function recipientHintText(checked, own, usdc) {
+  if (own) return "This is your wallet’s own address.";
+  if (usdc) return "Shielded Solana address · USDC amount hidden, payee public";
+  return checked.kind === "pay"
+    ? "Shielded SOL address · amount hidden, payee public"
+    : "Public SOL address · recipient and amount visible on chain";
+}
+
+function shieldedBalanceText(sync, usdc) {
+  if (!usdc) return sync.balance ?? "Not synced yet";
+  return sync.usdcUnits != null ? exactAmount(BigInt(sync.usdcUnits), 6, "USDC") : "Not synced yet";
+}
+
+function composeForm(c, asset) {
+  const form = c.compose ||= {
+    asset, recipient: "", amount: "", review: null, error: "", busy: false,
+  };
+  if (form.asset !== asset) {
+    Object.assign(form, { asset, review: null, error: "", funding: null });
+  }
+  return form;
 }
 
 /** A snapshot remains bound to its controller lifetime while a proposal is being prepared. */
-export function sendComposer(c, actions) {
+export function sendComposer(c, actions, asset = "sol") {
   const { el } = c.host;
-  const form = c.compose ||= { recipient: "", amount: "", review: null, error: "", busy: false };
+  const usdc = asset === "usdc";
+  const form = composeForm(c, asset);
   const why = blocker(c);
   const message = notice(c, form);
   const funding = el("div", { "data-funding-assist": "" });
-  const drawFunding = () => funding.replaceChildren(...[fundingAssist(c, actions,
-    form)].filter(Boolean));
+  const drawFunding = () => funding.replaceChildren(...(usdc ? [] : [fundingAssist(c, actions,
+    form)].filter(Boolean)));
   if (form.review) return review(c, actions, form, why, message);
   const hint = el("span", { class: "hint", id: "sol-compose-recipient-hint" });
   const checkRecipient = () => {
     if (!form.recipient.trim()) { hint.textContent = ""; hint.className = "hint"; return; }
     try {
-      const checked = checkSendPayment(c, { recipient: form.recipient, amount: "0.000000001" });
+      const sample = {
+        recipient: form.recipient,
+        amount: usdc ? "0.000001" : "0.000000001",
+        ...(usdc ? { asset: "usdc" } : {}),
+      };
+      const checked = checkSendPayment(c, sample);
       const own = checked.kind === "pay" && checked.payee === agreement(c).done?.pdaAddress;
-      hint.textContent = own ? "This is your wallet’s own address." : checked.kind === "pay"
-        ? "Shielded SOL address · amount hidden, payee public"
-        : "Public SOL address · recipient and amount visible on chain";
+      hint.textContent = recipientHintText(checked, own, usdc);
       hint.className = "hint" + (own ? " bad" : "");
       to.setAttribute("aria-invalid", String(own));
     } catch (error) {
@@ -77,7 +117,9 @@ export function sendComposer(c, actions) {
     required: true,
     autocomplete: "off", spellcheck: "false", value: form.recipient,
     "aria-describedby": "sol-compose-recipient-hint",
-    placeholder: "Paste the recipient’s address",
+    placeholder: usdc
+      ? "Paste the recipient’s shielded Solana address"
+      : "Paste the recipient’s address",
     oninput: ev => { form.recipient = ev.target.value; form.error = ""; checkRecipient(); } });
   const amount = el("input", { class: "input", id: "sol-compose-amount", type: "text",
     required: true,
@@ -100,11 +142,12 @@ export function sendComposer(c, actions) {
   return el("form", { class: "send-inline sol-send-composer", onsubmit: submit }, message,
     el("label", { class: "field" }, el("span", {}, "Recipient"), to), hint,
     savedRecipient(c, form, to, checkRecipient),
-    el("label", { class: "field" }, el("span", {}, "Amount · SOL"), amount),
+    el("label", { class: "field" }, el("span", {}, usdc ? "Amount · USDC" : "Amount · SOL"),
+      amount),
     funding,
     el("div", { class: "summary" },
       el("div", {}, el("span", { class: "muted" }, "Shielded balance"), el("span", {},
-        c.sync.balance ?? "Not synced yet")),
+        shieldedBalanceText(c.sync, usdc))),
       el("div", {}, el("span", { class: "muted" }, "Approvals needed"),
         el("span", {}, c.host.state.g.t + " of " + c.host.state.g.n))),
     why ? el("p", { class: "small muted", id: "sol-compose-blocker", role: "status" }, why) : null,
@@ -139,12 +182,24 @@ function savedRecipient(c, form, to, checkRecipient) {
     } });
 }
 
-function estimatedBalance(sync, amount) {
-  return sync.lamports != null && BigInt(sync.lamports) >= amount
-    && !sync.busy && !sync.text?.startsWith("failed")
-    && Date.now() >= sync.at && Date.now() - sync.at <= 60_000
-    ? exactAmount(BigInt(sync.lamports) - amount, 9, "SOL") : "Refresh balance to estimate";
+const freshSync = (sync) =>
+  !sync.busy && !sync.text?.startsWith("failed")
+    && Date.now() >= sync.at && Date.now() - sync.at <= 60_000;
+
+function estimatedBalance(sync, amount, usdc = false) {
+  const held = usdc ? sync.usdcUnits : sync.lamports;
+  if (held == null || BigInt(held) < amount || !freshSync(sync)) {
+    return "Refresh balance to estimate";
+  }
+  return exactAmount(BigInt(held) - amount, usdc ? 6 : 9, usdc ? "USDC" : "SOL");
 }
+
+function paymentAmountText(amount, usdc) {
+  return usdc ? exactAmount(amount, 6, "USDC") : solText(amount);
+}
+
+const paymentKindLabel = (publicSend, usdc) =>
+  publicSend ? "Public withdrawal" : usdc ? "Shielded USDC payment" : "Shielded payment";
 
 function paymentPrivacyExplanation(publicSend) {
   return publicSend ? "The recipient and amount will be public on chain."
@@ -153,7 +208,10 @@ function paymentPrivacyExplanation(publicSend) {
 
 function review(c, actions, form, why, message) {
   const { el } = c.host, payment = form.review, opened = c.opened;
+  const usdc = payment.asset === "usdc";
   const publicSend = payment.kind === "withdraw";
+  const shown = paymentAmountText(payment.amount, usdc);
+  const kindLabel = paymentKindLabel(publicSend, usdc);
   const fact = (label, value) => [el("dt", {}, label), el("dd", {}, value)];
   const propose = async () => {
     if (form.busy) return;
@@ -172,15 +230,15 @@ function review(c, actions, form, why, message) {
     el("h3", { id: "sol-compose-review", tabindex: "-1", "data-key": "sol-compose-review" },
       "Check the recipient"), message,
     el("dl", { class: "send-review-facts" },
-      ...fact("Amount", solText(payment.amount)),
+      ...fact("Amount", shown),
       ...fact("Recipient", el("code", { class: "receive-full-address" }, payment.args.recipient)),
       ...fact("Network", c.wallet?.cluster === "mainnet" ? "Solana Mainnet" : "Solana Devnet"),
-      ...fact("Payment", publicSend ? "Public withdrawal" : "Shielded payment"),
+      ...fact("Payment", kindLabel),
       ...fact("Approvals needed", c.host.state.g.t + " of " + c.host.state.g.n)),
     el("dl", { class: "send-review-facts", "aria-label": "Expected balance changes" },
-      ...fact("Leaves shielded balance", solText(payment.amount)),
-      ...fact("Recipient receives", solText(payment.amount)),
-      ...fact("Estimated balance after", estimatedBalance(c.sync, payment.amount))),
+      ...fact("Leaves shielded balance", shown),
+      ...fact("Recipient receives", shown),
+      ...fact("Estimated balance after", estimatedBalance(c.sync, payment.amount, usdc))),
     el("p", { class: "small muted" },
       "Estimated before other pending payments. Tree and network fees are checked during " +
         "proposal preparation and approval."),

@@ -149,9 +149,15 @@ function payeeOf(ss) {
   const intent = decodeIntent(ss.intent);
   if (intent.kind === "withdrawUsdc") {
     return { recipient: intent.recipient, withdraw: String(intent.amount),
-      to: intent.recipient, mint: intent.mint };
+      to: intent.recipient, mint: intent.mint, tokenWithdrawal: true };
   }
-  if (intent.kind !== "withdraw") return { recipient: intent.payee, withdraw: "0" };
+  if (intent.kind !== "withdraw") {
+    return {
+      recipient: intent.payee,
+      withdraw: "0",
+      ...(intent.mint ? { mint: intent.mint } : {}),
+    };
+  }
   return { recipient: intent.recipient, withdraw: String(intent.amount), to: intent.recipient };
 }
 
@@ -165,8 +171,7 @@ async function verifyWithdrawal(c) {
 async function signedExecute(c, worker, ss, { seat, isCurrent }) {
   const body = bodyOf(String(ss.body));
   const fee = readyFee(c, seat);
-  const { to, ...payee } = payeeOf(ss);
-  const tokenWithdrawal = payee.mint !== undefined;
+  const { to, tokenWithdrawal = false, ...payee } = payeeOf(ss);
   if (tokenWithdrawal) await verifyWithdrawal(c);
   if (!isCurrent()) return null;
   const { data } = await worker.call(tokenWithdrawal ? "reproveUsdc" : "reprove", {

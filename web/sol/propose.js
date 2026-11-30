@@ -35,7 +35,9 @@ import {
   readVerdict,
   snapshotHex,
   supportsUsdcWithdrawal,
+  usdcAtomicOf,
   wireBase64,
+  ZERO_KEY,
 } from "./intent.js";
 import {
   feeSignature,
@@ -122,17 +124,29 @@ function sameNetwork(named, cluster) {
   );
 }
 
-/** The payee (the bare hex, with its network checked) and the amount that a person typed. */
+function parsedPaymentAmount(args, usdc) {
+  const amount = usdc ? usdcAtomicOf(args.amount) : lamportsOf(args.amount);
+  if (amount !== null) return amount;
+  throw new Error(
+    usdc
+      ? "Enter an amount of USDC, for example 12.50."
+      : "Enter an amount of SOL, for example 0.005.",
+  );
+}
+
+/** The payee (the bare hex, with its network checked), amount, and mint that a person typed. */
 function typedPayment(c, args) {
   const typed = String(args.recipient ?? "")
     .trim()
     .toLowerCase();
   const payee = typed.replace(NETWORK, "");
-  const amount = lamportsOf(args.amount);
   if (!isAddress(payee)) throw new Error("Enter the full shielded address of the payee.");
-  sameNetwork(NETWORK.exec(typed)?.[1] ?? "", c.wallet?.cluster ?? "devnet");
-  if (amount === null) throw new Error("Enter an amount of SOL, for example 0.005.");
-  return { payee, amount };
+  const cluster = c.wallet?.cluster ?? "devnet";
+  sameNetwork(NETWORK.exec(typed)?.[1] ?? "", cluster);
+  const usdc = args.asset === "usdc";
+  const amount = parsedPaymentAmount(args, usdc);
+  const mint = usdc ? keyOfBase58(usdcMintForCluster(cluster)) : ZERO_KEY;
+  return { payee, amount, mint };
 }
 
 // Ed25519 (RFC 8032): the field prime, and the curve constant d = -121665 / 121666.
@@ -202,6 +216,15 @@ function typedUsdcWithdrawal(c, args) {
 export function checkSendPayment(c, args) {
   const address = String(args.recipient ?? "").trim();
   const shielded = /^solana-/i.test(address) || /^[a-f0-9]{90,}$/i.test(address);
+  if (args.asset === "usdc") {
+    if (!shielded) {
+      throw new Error(
+        "Private USDC can only be sent to a shielded Solana address " +
+          "(starts with solana-mainnet: or solana-devnet:).",
+      );
+    }
+    return { kind: "pay", ...typedPayment(c, args) };
+  }
   return { kind: shielded ? "pay" : "withdraw",
     ...(shielded ? typedPayment(c, args) : typedWithdrawal(c, args)) };
 }
@@ -215,6 +238,9 @@ const PAYMENTS = {
     typed: typedUsdcWithdrawal },
 };
 
+const prepareMintOf = (kind, mint) =>
+  kind === "pay" && mint && mint !== ZERO_KEY ? { mint } : {};
+
 /** The Worker proves the spend; the fields of the proposal part that every kind of spend has. */
 async function proved(c, worker, kind, { payee, amount, swap, mint, tokenAccount }, fee) {
   const ordinaryExpiry = Math.floor(Date.now() / 1000) + EXPIRY_SECS;
@@ -224,12 +250,11 @@ async function proved(c, worker, kind, { payee, amount, swap, mint, tokenAccount
   const request = { recipient: payee, amount: String(amount), expiry: String(expiry) };
   request.payer = base58(fee.key);
   request.avoid = openInputs(c.sessions); // a payment over them could never execute
+  const payMint = prepareMintOf(kind, mint);
   const prepared = kind === "withdrawUsdc"
     ? await worker.call("prepareUsdc", { ...request, mint, tokenAccount })
-    : await worker.call("prepare", { ...request, kind });
-  // The proof spends notes that the Worker synced, so they show the Add SOL of this tab. A move of
-  // the beta funds spends notes of the group key, which show none.
-  if (kind !== "migrate" && kind !== "withdrawUsdc") {
+    : await worker.call("prepare", { ...request, kind, ...payMint });
+  if (kind !== "migrate" && kind !== "withdrawUsdc" && !payMint.mint) {
     pruneAdded(c, prepared.inputs.map(({ id, amount }) => ({ hash: id, amount })));
   }
   const counts = { inputs: prepared.inputs.length, outputs: prepared.outputs.length };

@@ -11,7 +11,8 @@ import {
 } from "./payview.js";
 import { feeMismatch, feeOf } from "./fee.js";
 import { signingBlock } from "./gate.js";
-import { PAYMENT_KINDS, decodeIntent, isAddress } from "./intent.js";
+import { PAYMENT_KINDS, ZERO_KEY, decodeIntent, isAddress } from "./intent.js";
+import { exactAmount } from "../payment-impact.js";
 import { approvalClosed } from "./approve.js";
 import { netOf } from "./net.js";
 import { holdsShare, remoteStop, solOf, stopOf } from "./secrets.js";
@@ -127,13 +128,20 @@ function badgeOf(ss, waits) {
   const words = isPayment(ss) ? PAYMENT_STATES : STATES;
   return [words[key] ?? key, TONES[key] ?? "plain"];
 }
+function intentAmountText(intent) {
+  if (intent?.amount === undefined) return null;
+  const usdc = intent.kind === "withdrawUsdc" ||
+    (intent.kind === "approve" && !!intent.mint && intent.mint !== ZERO_KEY);
+  return usdc ? exactAmount(intent.amount, 6, "USDC") : solText(intent.amount);
+}
+
 function sessionRow(c, ss, waits) {
   const intent = decodeIntent(ss.intent);
   const unverified = outcomeUncertain(c, ss);
   const [word, tone] = unverified ? [OUTCOME_UNVERIFIED, "warn"] : badgeOf(ss, waits);
   return {
     id: ss.id, t: Number(ss.createdAt) || 0, title: titleOf(ss), by: ss.by, word, tone,
-    amount: intent?.amount === undefined ? null : solText(intent.amount),
+    amount: intentAmountText(intent),
     sign: PAYMENT_KINDS.has(intent?.kind) ? "out" : "",
     unverified,
     confidentialPayment: intent?.kind === "approve",

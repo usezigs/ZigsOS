@@ -439,3 +439,48 @@ fn sign_synthetic_real_pool_digest_with_two_seats() {
     publish("digest.bin", &payment.digest);
     publish("signature.bin", &sig);
 }
+
+#[test]
+fn private_usdc_transfer_approved_without_spl_leg_on_both_clusters() {
+    let group = SigningKey::from_bytes(&[41; 32]).verifying_key().to_bytes();
+    for row in [&DEVNET, &MAINNET] {
+        let mint = row.usdc_mint();
+        let spec = Spec {
+            inputs: vec![(mint, 100)],
+            pay: Some((mint, 30)),
+            ..Spec::transfer()
+        };
+        let fixture = Fixture::payment_on(row, &spec, group, payee());
+        assert!(fixture.tx.legs.is_empty(), "private USDC uses no SPL leg");
+        let committed = commitment(&fixture.tx.private_tx_hash, &fixture.tx, &[]).unwrap();
+        let body = p3_check::template::body_of(&fixture.pins, committed, EXPIRY, fixture.pins.payer)
+            .write()
+            .unwrap();
+        let (_, bump) = proposal_address(row, &fixture.pins.multisig, &committed, &body).unwrap();
+        let seen = Seen {
+            account: Some(Account {
+                owner: row.program,
+                data: [&[KIND_PROPOSAL, bump][..], body.as_slice()].concat(),
+            }),
+            approved: Vec::new(),
+        };
+        let request = fixture.proposal();
+        assert_eq!(request.intent.encode()[0], 0x08);
+        let payment =
+            approve_payment(&request, &fixture.device(), &seen, None).expect("private USDC ok");
+        assert!(payment.summary.withdrawn_token.is_none());
+        assert_eq!(payment.summary.withdrawn, 0);
+        assert_eq!(payment.summary.paid[0].amount, 30);
+        assert_eq!(payment.summary.change[0].amount, 70);
+
+        let mut wrong_mint = fixture.proposal();
+        let Intent::Program(Program::Approve { pay }) = &mut wrong_mint.intent else {
+            panic!("approval");
+        };
+        pay.mint = [0; 32];
+        assert!(
+            approve_payment(&wrong_mint, &fixture.device(), &seen, None).is_err(),
+            "SOL mint intent must not approve a USDC transfer",
+        );
+    }
+}

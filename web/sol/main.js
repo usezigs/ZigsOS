@@ -341,10 +341,10 @@ function fullController(c, host, actions) {
         || !["unknown", "pending"].includes(added?.status)) return;
       await updateAddedStatus(c, host, opened, added);
     },
-    sendComposer: () => {
+    sendComposer: (asset = "sol") => {
       c.viewed = true;
       refresh(c);
-      return sendComposer(c, actions);
+      return sendComposer(c, actions, asset);
     },
     swapInfo: () => privateSwapInfo(c),
     businessPaymentReady: (amount, network) => privateSwapReady(c, amount, network),

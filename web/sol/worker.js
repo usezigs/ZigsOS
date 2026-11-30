@@ -39,6 +39,15 @@ import {
   checkUsdcWithdrawalAccount,
   deriveUsdcWithdrawalAccounts,
 } from "/sol/usdc-withdraw-proof.js";
+import { usdcMintForCluster } from "/solana-asset-mints.js";
+
+const ZERO_MINT = "00".repeat(32);
+
+function transferAsset(s, mint) {
+  if (!mint || mint === ZERO_MINT) return sdk.SOL_MINT;
+  if (mint === usdcMintHexForCluster(s.cluster)) return usdcMintForCluster(s.cluster);
+  throw new Error("Unsupported private transfer asset for this wallet network.");
+}
 
 // Caps of the P3 template (ZOLANA.md 5): the compute limit of a transact.
 const COMPUTE_UNITS = 217_000;
@@ -519,7 +528,10 @@ function payeeOf(recipient, withdraw) {
  * the nullifier accounts). One command runs at a time: the prover body of the call is kept in the
  * session for the plan.
  */
-async function prepare({ kind, recipient, amount, expiry, payer, avoid }) {
+const planMintOf = (kind, mint) =>
+  (kind === "pay" && mint && mint !== ZERO_MINT ? mint : undefined);
+
+async function prepare({ kind, recipient, amount, expiry, payer, avoid, mint }) {
   const s = need();
   const until = BigInt(expiry);
   if (until === 0n || until >= U64_MAX) throw new Error("the expiry must be finite");
@@ -529,13 +541,24 @@ async function prepare({ kind, recipient, amount, expiry, payer, avoid }) {
   await syncOnce(s, identity, wallet);
   s.trace.prove = null;
   const to = payeeOf(recipient, kind === "withdraw");
-  const request = { ...to, amount: BigInt(amount), expiry: until, payer, whole: migrate, avoid };
+  const asset = kind === "pay" ? transferAsset(s, mint) : sdk.SOL_MINT;
+  const request = {
+    ...to,
+    amount: BigInt(amount),
+    expiry: until,
+    payer,
+    whole: migrate,
+    avoid,
+    asset,
+  };
   const { proofInputs, tree } = buildProofInputs(sdk, s.client, identity, wallet, request);
   const data = await s.client.proveTransact(proofInputs, identity.keys);
   const signers = migrate ? ownerSigners(sdk, proofInputs) : [];
   const call = { payer, ownerSigners: signers, inputTree: tree, outputTree: s.client.tree, data };
   const instruction = await sdk.transactInstruction(call);
-  return describePrepared(instruction.data, wallet, s.trace.prove, until, {});
+  return describePrepared(instruction.data, wallet, s.trace.prove, until, {
+    mint: planMintOf(kind, mint),
+  });
 }
 
 function exactUsdcRecipient(s, mint, recipient) {
@@ -614,7 +637,7 @@ async function prepareUsdc({ recipient, mint, tokenAccount, amount, expiry, paye
  * data must each be `commitment`, the value that the group approved, or nothing is proved or
  * returned.
  */
-async function reprove({ recipient, withdraw, payer, plan, inputIds, transact, commitment }) {
+async function reprove({ recipient, withdraw, payer, plan, inputIds, transact, commitment, mint }) {
   const s = need();
   const to = payeeOf(recipient, withdraw !== "0");
   const settled = to.withdrawTo ? recipient : null;
@@ -630,9 +653,11 @@ async function reprove({ recipient, withdraw, payer, plan, inputIds, transact, c
   const wallet = new sdk.Wallet({ identity: s.pda.address });
   await syncOnce(s, s.pda, wallet);
   const leg = to.withdrawTo ? { to: to.withdrawTo, amount: BigInt(withdraw) } : null;
+  const asset = to.withdrawTo ? sdk.SOL_MINT : transferAsset(s, mint);
   const request = {
     recipient: to.recipient,
     withdraw: leg,
+    asset,
     payer,
     plan: parsePlan(plan),
     inputIds,

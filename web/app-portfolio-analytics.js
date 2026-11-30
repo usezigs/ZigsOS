@@ -39,7 +39,7 @@ function assetStatus(id, holding, isPublic, chain) {
     if (chain?.syncing) return "Syncing";
     return holding?.amount == null ? "Not synced" : "Synced";
   }
-  if (!isPublic && id === "usdc") return "View only";
+  if (!isPublic && id === "usdc") return "Private sends";
   return holding?.amount == null ? "Syncing" : "Synced";
 }
 

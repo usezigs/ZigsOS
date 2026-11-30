@@ -16,6 +16,7 @@ import {
   EXECUTE_FEE,
   NONCE_RENT,
   PAYMENT_KINDS,
+  ZERO_KEY,
   bytesOf,
   decodeIntent,
   readVerdict,
@@ -53,12 +54,17 @@ const TITLES = {
   withdrawUsdc: "Shielded USDC withdrawal",
 };
 const USDC = SWAP_ASSETS.find((asset) => asset.key === "usdc");
+const isPrivateUsdc = (intent) =>
+  intent?.kind === "approve" && !!intent.mint && intent.mint !== ZERO_KEY;
+
 /** The title of a proposal, from its intent bytes. */
 export function titleOf(ss) {
   const swap = poolSwapOf(ss);
   if (swap) return swap.to === "usdc" ? "Private SOL to USDC · public withdrawal"
     : "Private SOL to shielded ZEC · public withdrawal";
-  return TITLES[decodeIntent(ss.intent)?.kind] ?? "Unknown proposal";
+  const intent = decodeIntent(ss.intent);
+  if (isPrivateUsdc(intent)) return "Private USDC payment";
+  return TITLES[intent?.kind] ?? "Unknown proposal";
 }
 const WHAT = {
   createNonce:
@@ -515,14 +521,20 @@ const COMPARE =
   "Compare the Payee with the program address in the Solana section of the payee group. " +
   "This checks only the first part of the shielded address.";
 
+const isUsdcIntent = (intent) =>
+  intent?.kind === "withdrawUsdc" ||
+  (intent?.kind === "approve" && !!intent.mint && intent.mint !== ZERO_KEY);
+
+const paidText = (amount, usdc) => (usdc ? exactAmount(amount, 6, "USDC") : solText(amount));
+
 /** The payee rows of a private spend, from the fingerprint that the checker answered. */
-function payeeRows(said) {
+function payeeRows(said, usdc = false) {
   return [
     ["Payee", base58(said.payee.tag)],
     ["Check the payee", COMPARE],
     ["Payee keys", short(said.payee.ownerHash) + " " + short(said.payee.viewingPk)],
-    ["Amount", solText(sum(said.paid))],
-    ["Change", solText(sum(said.change)) + " stays with the group."],
+    ["Amount", paidText(sum(said.paid), usdc)],
+    ["Change", paidText(sum(said.change), usdc) + " stays with the group."],
   ];
 }
 
@@ -557,6 +569,11 @@ const PAYEE_PUBLIC = "The owner key of the payee becomes public. ";
  * The rows of a payment or a withdrawal of the program design: what the checker of this device
  * answered, who pays, the rent of the proposal account and what becomes public.
  */
+const whatText = (intent) => (isPrivateUsdc(intent)
+  ? "Pays USDC from the shielded balance of the group to the payee. The chain hides the " +
+    "amount, but it shows the owner key of the payee. The change stays with the group."
+  : WHAT[intent.kind]);
+
 function paymentRows(c, review) {
   const { said, intent } = review;
   const pda = agreement(c).done.pda;
@@ -564,9 +581,10 @@ function paymentRows(c, review) {
   const token = intent.kind === "withdrawUsdc";
   const lead = withdraw || token ? PUBLIC_WITHDRAWAL : PAYEE_PUBLIC;
   return [
-    ["What it does", WHAT[intent.kind]],
+    ["What it does", whatText(intent)],
     ["Program address of the group", pda ? base58(pda) : "?"],
-    ...(token ? usdcRecipientRows(said, intent) : withdraw ? recipientRows(said) : payeeRows(said)),
+    ...(token ? usdcRecipientRows(said, intent) : withdraw ? recipientRows(said)
+      : payeeRows(said, isUsdcIntent(intent))),
     ["Network fees", feesText(said)],
     ["Proposal rent", solText(rentOf(c)) + ", back to device " + review.by + " at the execute, " +
       "or after the expiry with the card \"Rent of old proposals\"."],
@@ -689,7 +707,7 @@ function observedBalanceAt(sync) {
 
 function paymentReview(c, ss, review, rows, swapDeposit) {
   const { el } = c.host;
-  const token = review.intent.kind === "withdrawUsdc";
+  const token = isUsdcIntent(review.intent);
   const amount = reviewedAmount(review);
   const technical = ([label]) => label === "Program address of the group"
     || label === "Proposal account" || label.startsWith("Create paid by device ");
@@ -722,8 +740,8 @@ function paymentPrivacy(c, withdraw) {
 
 function reviewHero(c, ss, review) {
   const { el } = c.host,
-    token = review.intent.kind === "withdrawUsdc",
-    withdraw = token || review.intent.kind === "withdraw";
+    token = isUsdcIntent(review.intent),
+    withdraw = review.intent.kind === "withdrawUsdc" || review.intent.kind === "withdraw";
   const amount = reviewedAmount(review);
   const symbol = token ? "USDC" : "SOL";
   const shown = token ? exactAmount(amount, 6, symbol) : solText(amount);

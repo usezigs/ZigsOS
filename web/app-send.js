@@ -1059,21 +1059,24 @@ function sendChoices() {
     class: "btn send-choice" + (selected ? " primary selected" : ""), type: "button",
     "aria-pressed": String(selected), onclick, ...attrs,
   }, text);
+  const isSolana = asset === "sol" || asset === "usdc";
   return el("div", { class: "send-choices" },
     el("fieldset", { class: "send-choice-field" }, el("legend", {}, "Asset"),
       el("div", { class: "send-choice-buttons" },
         choice([icon("zec"), "ZEC"], asset === "zec", () => selectAsset("zec"), { disabled: !!ui.sendingSol }),
         choice([icon("sol"), publicSol ? "SOL or USDC" : "SOL"], asset === "sol", () => selectAsset("sol"),
+          { disabled: !!ui.sendingSol }),
+        publicSol ? null : choice([icon("usdc"), "USDC"], asset === "usdc", () => selectAsset("usdc"),
           { disabled: !!ui.sendingSol }))),
     publicSol && asset === "sol" ? null : el("fieldset", { class: "send-choice-field" },
       el("legend", {}, "Recipients"),
       el("div", { class: "send-choice-buttons" },
         choice("One recipient", !batch, selectBatch(false), { "data-key": "send-batch-no" }),
         choice("Multiple recipients", batch, selectBatch(true), {
-          disabled: asset === "sol" || !batch && !proToolAllowed("batch.create"), "data-key": "send-batch-yes",
-          "aria-describedby": asset === "sol" || !proToolAllowed("batch.create") ? "sol-batch-limit" : null })),
-      asset === "sol" ? el("p", { class: "small muted", id: "sol-batch-limit" },
-        "SOL supports one recipient per payment.")
+          disabled: isSolana || !batch && !proToolAllowed("batch.create"), "data-key": "send-batch-yes",
+          "aria-describedby": isSolana || !proToolAllowed("batch.create") ? "sol-batch-limit" : null })),
+      isSolana ? el("p", { class: "small muted", id: "sol-batch-limit" },
+        "SOL and USDC support one recipient per payment.")
         : proToolAllowed("batch.create") ? null : el("p", { class: "small muted", id: "sol-batch-limit" },
           "Paying several recipients at once is part of Pro.")),
     pending && currentBatchDiscard(pending) ? el("div", { class: "send-discard-batch", role: "alert" },
@@ -1089,8 +1092,9 @@ export function sendWorkspace() {
   if (ui.send && !ui.sendPage) return el("p", { class: "muted" }, "Review your open payment.");
   if (!ui.sendPage || ui.sendPageGid !== state.gid) openSendPage();
   if (ui.sendAsset === "zec" && !ui.pay) freshForm();
+  const isSolana = ui.sendAsset === "sol" || ui.sendAsset === "usdc";
   return el("div", { class: "send-workspace" },
-    ui.sendAsset === "sol" ? [ui.sendReview ? null : sendChoices(), solSendComposer()]
+    isSolana ? [ui.sendReview ? null : sendChoices(), solSendComposer(ui.sendAsset)]
       : sendDialog({ inline: true }));
 }
 
@@ -1099,7 +1103,7 @@ const PRACTICE_PAYMENT = "send-zec-practice";
 export function sendPracticeOffer() {
   const gid = state.gid;
   const eligible = () => gid && state.gid === gid && state.wallet && !lockedVault && ui.tab === "send"
-    && !(ui.sendPageGid === gid && ui.sendAsset === "sol") && (!ui.send || ui.sendPage) && !state.sid
+    && !(ui.sendPageGid === gid && (ui.sendAsset === "sol" || ui.sendAsset === "usdc")) && (!ui.send || ui.sendPage) && !state.sid
     && !ui.sendReview && !ui.sendMove && !ui.sendFor && !ui.after && !ui.requestPayment && !ui.businessPayment;
   if (!eligible() || contextLessonDismissed(PRACTICE_PAYMENT)) return null;
   return contextualLesson("practice-payment", {

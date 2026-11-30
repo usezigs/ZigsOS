@@ -11,9 +11,10 @@
 // the group server, and a seat can rewrite its own proposal, so that pair stays only in the
 // history of the browsers that approved it. Upgrade path: a signed list that fails closed when it
 // is missing.
+import { DEVNET_USDC_MINT, MAINNET_USDC_MINT } from "../solana-asset-mints.js";
 import { settledBlock } from "./gate.js";
 import { ZERO_KEY, bytesOf, decodeIntent, wireBase64 } from "./intent.js";
-import { hex, parsePlan, parseTransact } from "./prepare.js";
+import { DEVNET_USDC_MINT_HEX, USDC_MINT_HEX, hex, parsePlan, parseTransact } from "./prepare.js";
 import { solOf } from "./secrets.js";
 import { ensureWorker } from "./session.js";
 import { isPayment } from "./sessions.js";
@@ -21,10 +22,19 @@ import { isPayment } from "./sessions.js";
 /** The mint of SOL as the SDK writes it: the 32 byte all-zero key in base58. */
 const SOL_MINT = "1".repeat(32);
 
-/** The 32 byte mint (hex) of an input, or an error: only SOL is spent. */
+const KNOWN_MINTS = {
+  [SOL_MINT]: ZERO_KEY,
+  [ZERO_KEY]: ZERO_KEY,
+  [MAINNET_USDC_MINT]: USDC_MINT_HEX,
+  [USDC_MINT_HEX]: USDC_MINT_HEX,
+  [DEVNET_USDC_MINT]: DEVNET_USDC_MINT_HEX,
+  [DEVNET_USDC_MINT_HEX]: DEVNET_USDC_MINT_HEX,
+};
+
+/** The 32 byte mint (hex) of a spendable input (SOL or canonical USDC), or an error. */
 export function mintKey(mint) {
-  if (mint !== SOL_MINT && mint !== ZERO_KEY) throw new Error("Only SOL can be spent.");
-  return ZERO_KEY;
+  if (Object.hasOwn(KNOWN_MINTS, mint)) return KNOWN_MINTS[mint];
+  throw new Error("Only SOL or canonical USDC can be spent.");
 }
 
 const same = (list) => list.every((u) => u.tree === list[0].tree);

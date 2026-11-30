@@ -517,12 +517,18 @@ pub fn approve_pay(
         _ => None,
     };
     // The active ring's compact USDC ids were read from the canonical asset registry PDAs.
-    // Keep this table scoped to this intent. Legacy approvals keep their original pinned table.
-    let usdc_assets = spl
+    // Keep this table scoped to USDC intents. Legacy SOL approvals keep their original pinned table.
+    let usdc_mint = spl
         .as_ref()
-        .map(|spl| {
+        .map(|spl| spl.mint)
+        .or_else(|| {
+            (matches!(pay.payee, Payee::Shielded(_)) && pay.mint == pins.deployment.usdc_mint())
+                .then_some(pay.mint)
+        });
+    let usdc_assets = usdc_mint
+        .map(|mint| {
             let id = if pins.deployment.is_devnet() { 59 } else { 3 };
-            AssetTable::new([(spl.mint, id)])
+            AssetTable::new([(mint, id)])
         })
         .transpose()
         .map_err(plain)?;
