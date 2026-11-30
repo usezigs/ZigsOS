@@ -5,7 +5,6 @@ import { showBanner, state, ui } from "./app-state.js";
 import { linkView } from "./app-engine.js";
 import { mySeatSecrets, passkeyProtected, protectionUnverified, requireSetupProtection, sec,
   setupProtectionReady } from "./app-keystore.js";
-import { emblemStill } from "./zigs-brand.js";
 import {
   allDone, allSeated, isCreator, keysDiffer, localSeats, seatIds, seatMine, seatStage, STAGE_LABEL,
 } from "./app-seats.js";
@@ -23,7 +22,6 @@ import {
 } from "./app-dkg.js";
 import { focusAfter, once, react, render } from "./app-loop.js";
 import { activityLog } from "./app-wallet.js";
-import { firstReceiveDestination } from "./app-send.js";
 import { deviceProtection, offOf } from "./app-shell.js";
 import { acceptPrivate, newWallet, plainOn, privateDisclosure, privatePlanned, SOL_DISCLOSURE, sol,
   solError, solLoad, solLoading, solOn, solPlanned, solServed, solSetup,
@@ -34,7 +32,6 @@ import { securityExplanation, tutorialDiagram, tutorialProgress } from "./app-tu
 import { beginGuided, completeGuided, guidedState, pauseGuided,
   retryGuidedReports, reviewGuided } from "./app-guided-setup.js";
 import { openGroup, retrySeatRead } from "./app-groups.js";
-import { outcomeSeal } from "./outcome-seal.js";
 import { openBackup, openBackupCheck, restore } from "./app-backups.js";
 import { RECOVERY_FILE_TIMING } from "./app-recovery-files.js";
 import { icon, sculptedIcon } from "./app-icons.js";
@@ -660,104 +657,67 @@ function overviewAfterSetup(f, receiving = false) {
     onclick: guideAct(finishSetupPresentation) }, "Open Overview");
 }
 
-// Backup first. Saved and checked are separate facts of the existing backup model.
+let skipRecoveryWarnGid = null;
+
 function completionActions(f, local) {
   const need = (b) => !b.zecSaved || (b.solRequired && !b.solSaved);
   const next = local.find(need);
   const checked = local.length && local.every((b) => b.zecChecked && (!b.solRequired || b.solChecked));
-  const open = guideAct(finishSetupPresentation);
-  if (next) return el("div", { class: "setup-completion-primary" },
-    el("button", { class: "btn primary lg", type: "button", "data-key": "completion-save",
-      "data-primary-action": "", onclick: () => openBackup(next.seat) }, "Save recovery file"),
-    el("button", { class: "btn ghost", type: "button", "data-key": "completion-later",
-      disabled: !f.protocolReady, onclick: () => proceedToRevealOrFinish(f) }, "Do this later"));
-  return el("div", { class: "setup-completion-primary" },
-    el("button", { class: "btn primary lg", type: "button", "data-key": "completion-open",
-      "data-primary-action": "", disabled: !f.protocolReady, onclick: open }, "Open wallet"),
-    local.length ? el("p", { class: "setup-completion-saved", role: "status" }, icon("check"),
-      "Recovery file saved" + (checked ? " and checked" : "")) : null);
+  const proceed = () => { skipRecoveryWarnGid = null; proceedToRevealOrFinish(f); };
+  if (!next) {
+    return el("div", { class: "setup-completion-footer" },
+      local.length ? el("p", { class: "setup-completion-saved", role: "status" }, icon("check"),
+        "Recovery file saved" + (checked ? " and checked" : "")) : null,
+      el("button", { class: "btn primary", type: "button", "data-key": "completion-open",
+        "data-primary-action": "", disabled: !f.protocolReady, onclick: proceed }, "Continue"));
+  }
+  if (skipRecoveryWarnGid === state.gid) {
+    return el("div", { class: "setup-completion-footer setup-skip-warning-wrap" },
+      el("div", { class: "callout warn small setup-skip-recovery-warn", role: "alert" },
+        icon("warn"), el("span", {}, "No recovery file saved yet. If this browser is cleared or"
+          + " lost, you could lose access to this device’s signing share.")),
+      el("div", { class: "row-actions" },
+        el("button", { class: "btn primary", type: "button", "data-key": "completion-save",
+          onclick: () => openBackup(next.seat) }, "Save recovery file"),
+        el("button", { class: "btn", type: "button", "data-key": "completion-later",
+          disabled: !f.protocolReady, onclick: proceed }, "Continue anyway")));
+  }
+  return el("div", { class: "setup-completion-footer" },
+    el("button", { class: "btn primary", type: "button", "data-key": "completion-continue",
+      "data-primary-action": "", disabled: !f.protocolReady,
+      onclick: () => { skipRecoveryWarnGid = state.gid; focusAfter("completion-save", true); render(); } },
+    "Continue"));
 }
 
 function guidedReady(f) {
   const local = f.backups.filter((b) => b.local);
-  const formationOnly = mainnetSetup() || !!globalThis.zigsFileSetup;
-  const finishing = setupNextSteps(f);
   const localLabel = !local.length ? "No recovery file to check on this device."
     : local.every((b) => b.zecChecked && (!b.solRequired || b.solChecked))
       ? "All recovery files for this browser have been checked."
       : local.every((b) => b.zecSaved && (!b.solRequired || b.solSaved))
         ? "Recovery files saved on this browser. A file check is still optional."
         : "Save a recovery file for each signing share kept on this browser.";
-  return el("section", { class: "guided-card setup-completion", "data-device-count": String(f.n) },
-    el("header", { class: "setup-completion-heading" },
-      formationOnly ? null : setupCompletionGlow(),
-      formationOnly ? null : emblemStill("monolith", "completion"),
-      el("h2", { class: "outcome-heading", "data-key": "setup-completion-title", tabindex: "-1" }, outcomeSeal("setup"),
-        el("span", {}, formationOnly ? "Your wallet is prepared"
-          : checkedZcashDestination(f) ? "Your wallet is ready" : "Wallet checks complete")),
-      el("p", { class: "muted" }, f.localSeats.length === 1 && f.localSeats[0] > 1
-        ? "This device is ready. All " + f.n + " signing devices have completed the wallet checks."
-        : "All " + f.n + " signing devices have completed the wallet checks.")),
-    formationOnly ? null : completionActions(f, local),
-    finishing,
-    el("div", { class: "setup-two-columns" },
-      el("div", { class: "setup-confirmed-arrangement" }, setupDeviceStatus(f, "complete"), approvalPairs(f)),
-      el("section", { class: "setup-action-column setup-completion-actions surface-quiet" },
-        el("h3", {}, "Backup & recovery"),
-        el("p", { class: "small muted" }, localLabel + " Keep recovery files and passphrases apart. "
-          + "Each file restores one existing share."),
-        el("div", { class: "compact-backup-list", "aria-label": "Backup shares on this browser" }, local.map((b) => compactBackupRow(b))),
-        el("div", { class: "setup-completion-details" },
-          el("details", { class: "optional-backup-check setup-completion-checks" },
-            el("summary", {}, "Optional: check saved files"),
-            el("p", { class: "small muted" }, "Reopen a saved file with its passphrase to check this copy without restoring or replacing any key shares."),
-            local.map((b) => compactBackupRow(b, true))),
-          el("details", { class: "setup-recovery-details" }, el("summary", {}, "Recovery progress and limits"),
-            recoveryExplanation(), recoveryProgress(f),
-            el("div", { class: "guided-backup-list" }, f.backups.filter((b) => !b.local).map(guidedBackupRow)),
-            reportIssueCard(f))),
-        formationOnly ? overviewAfterSetup(f) : null)));
-}
-
-function approvalPairs(f) {
-  if (f.n !== 3 || state.g.t !== 2) return null;
-  const label = (id) => "Device " + id + (state.seats[id]?.name ? " (" + state.seats[id].name + ")" : "");
-  return el("details", { class: "setup-approval-pairs" },
-    el("summary", {}, "Which devices can approve?"),
-    el("p", { class: "small muted" }, "Any of these pairs can approve a payment. One device can be unavailable."),
-    el("ul", {}, [[1, 2], [1, 3], [2, 3]].map(([a, b]) => el("li", {}, label(a) + " + " + label(b)))));
-}
-
-function checkedZcashDestination(f) {
-  if (!f.protocolReady || !f.localSeats.length || !deviceRosterKnown()) return null;
-  const destination = firstReceiveDestination("zec");
-  return destination.address ? { ...destination, gid: state.gid } : null;
-}
-
-/** These actions use the existing Overview and Security destinations. */
-function setupNextSteps(f) {
-  if (mainnetSetup() || globalThis.zigsFileSetup) return null;
-  const gid = state.gid;
-  const openSecurity = guideAct(() => {
-    if (state.gid !== gid || !guidedState().protocolReady) return;
-    finishSetupPresentation();
-    ui.tab = "recovery";
-    focusAfter("panel-recovery", true);
-  });
-  const rule = state.g.t === f.n ? "Every device must approve each payment. Losing access to one blocks payments until access is restored."
-    : "Any " + state.g.t + " of " + f.n + " devices can approve. Payments can continue with that many available.";
-  return el("section", { class: "setup-next-steps", "aria-labelledby": "setup-review-approval" },
-    el("div", { class: "setup-completion-rule" }, el("h3", { id: "setup-review-approval" },
-      state.g.t + " of " + f.n + " approvals per payment"),
-      el("p", { class: "small muted" }, rule),
-      f.localSeats.length >= state.g.t ? el("p", { class: "callout warn small" },
-        "This browser holds enough signing shares to approve payments by itself.") : null,
-      el("p", { class: "small muted setup-replacement-note" },
-        "Changing signing devices later creates a replacement wallet. Moving Zcash needs approvals from the wallet that holds it. SOL and USDC require separate review.")),
-    el("div", { class: "row-actions" },
-      overviewAfterSetup(f),
-      el("button", { class: "btn", type: "button", disabled: !f.protocolReady,
-        "data-key": "setup-security", onclick: openSecurity }, icon("security"), "Security & access")));
+  return el("section", { class: "guided-card setup-completion setup-completion-compact",
+    "data-device-count": String(f.n) },
+    el("section", { class: "setup-action-column setup-completion-actions surface-quiet" },
+      el("h2", { "data-key": "setup-completion-title", tabindex: "-1" }, "Backup & recovery"),
+      el("p", { class: "small muted" }, localLabel + " Keep recovery files and passphrases apart. "
+        + "Each file restores one existing share."),
+      el("div", { class: "compact-backup-list", "aria-label": "Backup shares on this browser" },
+        local.map((b) => compactBackupRow(b))),
+      el("div", { class: "setup-completion-details" },
+        el("details", { class: "optional-backup-check setup-completion-checks" },
+          el("summary", {}, "Optional: check saved files"),
+          el("p", { class: "small muted" },
+            "Reopen a saved file with its passphrase to check this copy without restoring or replacing any key shares."),
+          local.map((b) => compactBackupRow(b, true))),
+        el("details", { class: "setup-recovery-details" },
+          el("summary", {}, "Recovery progress and limits"),
+          recoveryExplanation(), recoveryProgress(f),
+          el("div", { class: "guided-backup-list" },
+            f.backups.filter((b) => !b.local).map(guidedBackupRow)),
+          reportIssueCard(f))),
+      completionActions(f, local)));
 }
 
 function reportIssueCard(f) {
