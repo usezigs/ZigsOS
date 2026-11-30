@@ -202,7 +202,7 @@ function settingsDropdown(sections, selected) {
 }
 function walletRail(sections, selected) {
   const pick = (ids) => sectionNav(ids.map((id) => sections.find(([key]) => key === id)), selected);
-  if (!state.gid) return [howItem(), ...pick(["settings"])];
+  if (!state.gid) return [howItem()];
   const more = ["chats", ...(plansFeatureEnabled() ? ["feature-personal-cards", "feature-plans"] : [])];
   return [
     ...pick(["overview", "portfolio", "earn"]),
