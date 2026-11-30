@@ -101,13 +101,18 @@ function chainCard(chain, isPublic) {
 
 function allocationBar(chains, totalUsd) {
   const hasValue = totalUsd != null && totalUsd > 0;
+  if (!hasValue) {
+    return el("div", { class: "pa-alloc-empty-state" },
+      el("p", { class: "small muted" },
+        "No funded balance yet — receive ZEC, SOL, or USDC to see chain allocation."));
+  }
   return el("div", { class: "pa-alloc-bar", role: "img",
-    "aria-label": hasValue ? "Chain allocation breakdown" : "No funded balance yet" },
-  hasValue ? chains.map((c) => el("span", {
+    "aria-label": "Chain allocation breakdown" },
+  chains.map((c) => el("span", {
     class: "pa-alloc-seg",
     "data-chain": c.name === "Zcash" ? "zec" : "sol",
     style: "width:" + ((c.share ?? 0) * 100).toFixed(2) + "%",
-  })) : el("span", { class: "pa-alloc-empty" }));
+  })));
 }
 
 function assetRow(row, totalUsd) {
@@ -128,8 +133,44 @@ function assetRow(row, totalUsd) {
       el("span", { class: "pa-mini-track", "aria-hidden": "true" },
         el("span", { class: "pa-mini-fill",
           "data-chain": row.chain === "Zcash" ? "zec" : "sol",
-          style: "width:" + pct + "%" }))),
-    el("td", { class: "pa-status-cell" }, el("span", { class: "small muted" }, row.status)));
+          style: "width:" + pct + "%" }))));
+}
+
+const RANGES = ["1D", "1W", "1M", "All"];
+function rangeSelector() {
+  const active = ui.portfolioRange || "1M";
+  return el("div", { class: "pa-range-group", role: "group", "aria-label": "Portfolio range" },
+    RANGES.map((r) => el("button", {
+      class: "pa-range-btn" + (active === r ? " is-active" : ""),
+      type: "button", "aria-pressed": String(active === r),
+      onclick: () => { ui.portfolioRange = r; render(); },
+    }, r)));
+}
+
+function overallSyncLabel(rows) {
+  if (rows.some((r) => r.status === "Sync failed")) return "Sync issue";
+  if (rows.some((r) => r.status === "Syncing")) return "Syncing…";
+  return "All synced";
+}
+
+function portfolioKpis({ isMainnet, totalUsd, pendingNote, privateShare, chains, fundedCount, rows }) {
+  if (!fundedCount) {
+    return el("div", { class: "pa-kpis-summary" },
+      el("span", { class: "pa-summary-item" },
+        el("span", { class: "muted" }, "Total value "),
+        el("strong", { class: "fig" }, isMainnet ? portfolioMoney(totalUsd) : "—")),
+      el("span", { class: "pa-summary-sep", "aria-hidden": "true" }, "·"),
+      el("span", { class: "small muted" }, isMainnet ? pendingNote : "USD on mainnet only"),
+      el("span", { class: "pa-summary-sep", "aria-hidden": "true" }, "·"),
+      el("span", { class: "small muted" }, "0 of " + rows.length + " assets funded across Zcash & Solana"));
+  }
+  return el("div", { class: "pa-kpis" },
+    kpiCard("Total value", isMainnet ? portfolioMoney(totalUsd) : "—",
+      isMainnet ? pendingNote : "USD on mainnet only"),
+    kpiCard("Private share", fmtPct(privateShare),
+      privateShare == null ? "Shielded & confidential assets" : "Held in shielded pools"),
+    kpiCard("Active chains", String(chains.length), "Zcash · Solana"),
+    kpiCard("Funded assets", fundedCount + " / " + rows.length, "Across all tracked chains"));
 }
 
 function navTo(tab) {
@@ -161,24 +202,23 @@ export function portfolioAnalyticsView() {
       el("button", { class: "btn sm", type: "button", disabled: snap.loading,
         onclick: () => refreshPortfolioPrices() },
       icon("refresh"), snap.loading ? "Refreshing…" : "Refresh prices"),
-      el("button", { class: "btn primary sm", type: "button",
+      el("button", { class: "btn sm", type: "button",
         onclick: () => navTo("earn") }, icon("earn"), "Explore Earn"))),
-  el("div", { class: "pa-kpis" },
-    kpiCard("Total value", isMainnet ? portfolioMoney(totalUsd) : "Testnet", pendingNote),
-    kpiCard("Private share", fmtPct(privateShare),
-      privateShare == null ? "Shielded & confidential assets" : "Held in shielded pools"),
-    kpiCard("Active chains", String(chains.length), "Zcash · Solana"),
-    kpiCard("Funded assets", fundedCount + " / " + rows.length, "Across all tracked chains")),
+  portfolioKpis({ isMainnet, totalUsd, pendingNote, privateShare, chains, fundedCount, rows }),
   el("section", { class: "card pa-card", "aria-labelledby": "pa-chains-heading" },
     el("div", { class: "pa-card-head" },
       el("h2", { id: "pa-chains-heading" }, "Allocation by chain"),
-      el("span", { class: "small muted" },
-        totalUsd != null && totalUsd > 0 ? portfolioMoney(totalUsd) + " total" : "No funded balance yet")),
+      totalUsd != null && totalUsd > 0
+        ? el("div", { class: "row-actions" }, rangeSelector(),
+          el("span", { class: "small muted" }, portfolioMoney(totalUsd) + " total"))
+        : el("span", { class: "small muted" }, "No funded balance yet")),
     allocationBar(chains, totalUsd),
     el("div", { class: "pa-chain-grid" }, chains.map((c) => chainCard(c, isPublic)))),
   el("section", { class: "card pa-card", "aria-labelledby": "pa-assets-heading" },
     el("div", { class: "pa-card-head" },
-      el("h2", { id: "pa-assets-heading" }, "Assets across chains"),
+      el("div", { class: "pa-card-title-row" },
+        el("h2", { id: "pa-assets-heading" }, "Assets across chains"),
+        el("span", { class: "pa-pill" }, overallSyncLabel(rows))),
       el("div", { class: "row-actions" },
         el("button", { class: "btn ghost sm", type: "button",
           onclick: () => navTo("send") }, "Send"),
@@ -192,7 +232,6 @@ export function portfolioAnalyticsView() {
           el("th", { class: "pa-num" }, "Balance"),
           el("th", { class: "pa-num" }, "Price"),
           el("th", { class: "pa-num" }, "Value"),
-          el("th", {}, "Share"),
-          el("th", {}, "Status"))),
+          el("th", {}, "Share"))),
         el("tbody", {}, rows.map((row) => assetRow(row, totalUsd)))))));
 }

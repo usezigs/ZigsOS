@@ -32,6 +32,28 @@
   grid-template-columns:repeat(4, minmax(0, 1fr));
   gap:12px;
 }
+.pa-kpis-summary {
+  display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px;
+  padding:14px 18px; border-radius:var(--r-sheet);
+  border:1px solid var(--line); background:var(--panel);
+  font:400 13px/20px var(--sans);
+}
+.pa-summary-sep { color:var(--quiet); }
+.pa-card-title-row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.pa-alloc-empty-state {
+  padding:14px 16px; border-radius:var(--r-control);
+  border:1px dashed var(--line); background:var(--sunk);
+}
+.pa-alloc-empty-state > p { margin:0; }
+.pa-range-group {
+  display:inline-flex; gap:2px; padding:2px; border-radius:var(--r-control);
+  background:var(--sunk); border:1px solid var(--line);
+}
+.pa-range-btn {
+  border:0; background:transparent; color:var(--muted); padding:4px 8px;
+  border-radius:calc(var(--r-control) - 3px); font:500 12px/16px var(--sans); cursor:pointer;
+}
+.pa-range-btn.is-active { background:var(--raised); color:var(--text); }
 .pa-kpi {
   display:grid;
   gap:4px;

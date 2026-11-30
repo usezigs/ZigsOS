@@ -211,6 +211,10 @@
   font-weight:700;
 }
 #panel-overview .overview-actions .btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+@media(max-width:480px) {
+  #panel-overview .overview-actions { grid-template-columns:minmax(0,1fr) 48px 48px; }
+  #panel-overview .overview-actions .btn:not(.primary) .overview-action-label { display:none; }
+}
 
 #panel-overview .portfolio-chart {
   display:grid;

@@ -365,6 +365,30 @@ const cmdkButton = () => el("button", {
 
 const isMainnet = () => netName(state.g) === "mainnet";
 
+function overviewQuietCard() {
+  return el("section", { class: "overview-quiet-card card card-pad", id: "overview-approvals",
+    "data-key": "overview-approvals", tabindex: "-1", "aria-labelledby": "quiet-card-title" },
+    el("div", { class: "section-heading" },
+      el("h2", { id: "quiet-card-title" }, "Nothing needs you"),
+      el("div", { class: "row-actions" },
+        el("button", { class: "btn ghost sm", type: "button",
+          onclick: openWalletSection("approvals") }, "Approvals"),
+        el("button", { class: "btn ghost sm", type: "button",
+          onclick: openWalletSection("activity") }, "Activity"))),
+    el("p", { class: "small muted" }, "No approvals waiting and no recent transactions yet."));
+}
+
+function overviewRailItems(rows, sol, reviews, solAvailable) {
+  const noApprovals = !reviews && !rows.lost.length
+    && !BUCKETS.some(([id]) => rows[id].length) && emptyApprovalsRead(sol);
+  const noActivity = !activity(solAvailable).length;
+  if (noApprovals && noActivity) {
+    return [overviewQuietCard(), dashboardConfiguration()];
+  }
+  return [reviews ? null : overviewApprovals(rows, sol),
+    overviewTransactions(solAvailable), dashboardConfiguration()];
+}
+
 function overviewTab() {
   solObserveOverview();
   const solAvailable = solWallet();
@@ -372,7 +396,7 @@ function overviewTab() {
   const reviews = rows.review.length + (sol?.kind === "review" ? solPending() : 0);
   const readIncomplete = state.pending || !state.sessionsLoaded || state.sessionsFailed
     || sol?.readNotice || (solAvailable && solLoadingCount() > 0);
-  const approvals = overviewApprovals(rows, sol);
+  const approvals = reviews ? overviewApprovals(rows, sol) : null;
   return el("div", { class: "page overview-page" },
     state.g.movedTo ? moveCard(c) : null,
     attentionStrip(reviews, readIncomplete),
@@ -382,10 +406,10 @@ function overviewTab() {
       solSetupCard()) : null,
     el("div", { class: "overview-layout premium-overview-grid", "data-overview-priority": reviews ? "approvals" : null },
       balanceOverview(c),
-      reviews ? approvals : null,
+      approvals,
       overviewAssets(c),
       el("aside", { class: "overview-rail", "aria-label": "Activity and how this wallet works" },
-        reviews ? null : approvals, overviewTransactions(solAvailable), dashboardConfiguration())));
+        ...overviewRailItems(rows, sol, reviews, solAvailable))));
 }
 
 function unsavedSeat() {
@@ -467,7 +491,7 @@ function dashboardConfiguration() {
               el("strong", {}, device),
               label && label !== device
                 ? el("span", { class: "wallet-works-label" }, el("bdi", {}, label)) : null);
-          })) : el("p", { class: "dashboard-configuration-empty" }, "None in this browser"))));
+          })) : el("p", { class: "dashboard-configuration-empty" }, "This browser is view-only"))));
 }
 function balanceOverview(c = curChain()) {
   const portfolio = isMainnet() && !globalThis.zigsPrivateSession;
@@ -479,8 +503,9 @@ function balanceOverview(c = curChain()) {
   const receive = el("button", { ...lead(!funded), "data-key": "overview-receive",
     onclick: () => { ui.receiveQr = null; ui.receive = true; render(); } },
     icon("receive"), el("span", {}, "Receive"));
-  const send = el("button", { ...lead(funded), "data-key": "overview-send",
-    onclick: () => { openSendPage(); render(); } }, icon("send"), "Send");
+  const send = el("button", { ...lead(funded), "data-key": "overview-send", "aria-label": "Send",
+    onclick: () => { openSendPage(); render(); } }, icon("send"),
+  el("span", { class: "overview-action-label" }, "Send"));
   return el("section", { class: "overview-hero" + (portfolio ? " overview-portfolio" : ""),
     "aria-label": "Wallet balance and actions" },
     portfolio ? portfolioOverview() : el("div", { class: "overview-vault-face" },
@@ -495,7 +520,8 @@ function balanceOverview(c = curChain()) {
       funded ? [send, receive] : [receive, send],
       globalThis.zigsPrivateSession ? null : el("button", { "data-glass": "button", class: "btn",
         type: "button", "data-key": "overview-swap", "data-motion-press": "", title: "Open Swap",
-        onclick: openWalletSection("swap") }, icon("swap"), "Swap")),
+        "aria-label": "Swap", onclick: openWalletSection("swap") },
+      icon("swap"), el("span", { class: "overview-action-label" }, "Swap"))),
     fundCard(c));
 }
 const balanceRetry = (c) => el("button", { class: "btn sm", type: "button", "data-key": "balance-retry",
