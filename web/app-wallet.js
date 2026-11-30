@@ -56,7 +56,7 @@ import {
 } from "./overview-model.js";
 import { icon, sculptedIcon } from "./app-icons.js";
 import { heliusSwapCredit } from "./app-swap-branding.js";
-import { emblemHost, zi } from "./zigs-brand.js";
+import { zi } from "./zigs-brand.js";
 import { localDevicesWarning } from "./app-local-devices.js";
 import { positionOverviewPopover } from "./overview-popover.js";
 import { beginGuided, guidedEnabled, guidedState, resumeGuided } from "./app-guided-setup.js";
@@ -423,22 +423,13 @@ function attentionStrip(reviews, readIncomplete) {
 }
 function overviewAssets(c) {
   const showSol = !(globalThis.zigsPrivateSession && !globalThis.zigsPrivateSession.solana);
-  const isPublic = plainShown(), mode = isPublic ? "public" : "confidential";
-  const choices = [["all", "All balances"], ["shielded", "Shielded Zcash"]];
-  if (showSol) choices.push([mode, isPublic ? "Public Solana" : "Confidential assets"]);
-  const selected = choices.some(([id]) => id === ui.balanceScope) ? ui.balanceScope : "all";
+  const isPublic = plainShown();
   return el("section", { class: "asset-section", "aria-labelledby": "assets-title" },
     el("div", { class: "section-heading wallet-assets-heading" },
-      el("h2", { id: "assets-title" }, "Your assets"),
-      el("div", { class: "wallet-balance-filters", role: "group", "aria-label": "Filter asset list",
-        "aria-describedby": "balance-filter-scope" },
-      choices.map(([id, label]) => el("button", { class: "btn sm", type: "button", "data-key": "assets-" + id,
-        "aria-pressed": String(selected === id), "aria-controls": "wallet-asset-rows",
-        onclick: () => { ui.balanceScope = id; render(); } }, label)))),
-    el("p", { class: "sr-only", id: "balance-filter-scope" }, "Filters change only the rows in this list."),
+      el("h2", { id: "assets-title" }, "Your assets")),
     el("div", { id: "wallet-asset-rows", class: "assets-grid asset-rows" },
-      selected === "all" || selected === "shielded" ? zecAsset(c) : null,
-      showSol && selected !== "shielded" ? (isPublic
+      zecAsset(c),
+      showSol ? (isPublic
         ? [plainAsset("sol"), plainAsset("usdc")]
         : [confidentialAsset("sol"), confidentialAsset("usdc")]) : null));
 }
@@ -452,15 +443,17 @@ function dashboardConfiguration() {
         onclick: openWalletSection(globalThis.zigsPrivateSession ? "recovery" : "members") },
       "Manage devices", icon("chevronRight"))),
     el("div", { class: "wallet-works" },
-      emblemHost("overview-quorum:" + state.gid, "quorum", "rule", { devices: g.n, required: g.t }),
       el("div", { class: "wallet-works-text" },
         el("p", { class: "wallet-works-rule" }, g.t + " of " + g.n + " devices approve each payment"),
         el("p", { class: "wallet-works-note" }, "Shared between your devices"),
         seats.length ? el("ul", { class: "wallet-works-here", "aria-label": "In this browser" },
           seats.map(i => {
             const device = "Device " + i, label = state.seats[i]?.name;
-            return el("li", {}, el("strong", {}, device),
-              label && label !== device ? [" · ", el("bdi", {}, label)] : null);
+            return el("li", {},
+              el("span", { class: "wallet-works-dot", "aria-hidden": "true" }),
+              el("strong", {}, device),
+              label && label !== device
+                ? el("span", { class: "wallet-works-label" }, el("bdi", {}, label)) : null);
           })) : el("p", { class: "dashboard-configuration-empty" }, "None in this browser"))));
 }
 function balanceOverview(c = curChain()) {
@@ -784,7 +777,7 @@ function zecBalanceStatus(c) {
 // The row says what the real sync is doing; a wallet that has never read the chain offers one.
 function zecRowStatus(c) {
   const status = zecBalanceStatus(c);
-  if (!status) return "At last sync";
+  if (!status) return null;
   if (c?.syncing && !c.error) return [el("span", { class: "row-spinner", "aria-hidden": "true" }),
     c.bal ? "Updating · last known balance" : "Updating"];
   if (status !== "Not synced yet" || !c) return status;
@@ -810,7 +803,7 @@ function zecAsset(c) {
         balancePrivacyTrigger("ironwood"))),
     el("div", { class: "asset-balance-block" }, el("span", { class: "label" }, "Available"),
       amount(b?.spendable, "xl"),
-      el("div", { class: "asset-row-status small muted", role: "status" }, status),
+      status ? el("div", { class: "asset-row-status small muted", role: "status" }, status) : null,
       b?.pending ? el("p", { class: "asset-incoming small muted" }, "Incoming ", amount(b.pending)) : null,
       notInBlockLine(c))),
     b?.sending ? sendingLine(b.sending) : null,
@@ -944,7 +937,7 @@ function confidentialAsset(id) {
   const row = solRow({ on: supported, error: solError, loading: !!(sol || solLoading),
     setup: solSetup(), balance, sync: solSync() });
   const exact = balance != null && row?.text === balance;
-  const status = { synced: "At last sync", saved: "Saved balance", stale: "Sync failed · saved balance",
+  const status = { saved: "Saved balance", stale: "Sync failed · saved balance",
     resync: "Syncing · saved balance" }[row?.state];
   const network = isMainnet() ? "" : "Solana Devnet";
   const why = !supported ? "This wallet has no available confidential account for this asset."

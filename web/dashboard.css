@@ -105,6 +105,9 @@
 #panel-overview .premium-overview-grid .overview-hero {
   --studio-surface:var(--panel);
   --studio-shadow:none;
+  position:relative;
+  overflow:hidden;
+  isolation:isolate;
   padding:22px;
   gap:16px;
   border:1px solid var(--floating-rim);
@@ -115,22 +118,45 @@
   --on-portfolio:var(--text);
   --on-portfolio-muted:var(--muted);
 }
+#panel-overview .premium-overview-grid .overview-hero::before {
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:0;
+  pointer-events:none;
+  background:url("/assets/portfolio-fluted-zebra.png") right center / cover no-repeat;
+  opacity:.92;
+}
+#panel-overview .premium-overview-grid .overview-hero::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:0;
+  pointer-events:none;
+  background:
+    radial-gradient(ellipse 64% 72% at 20% 24%, color-mix(in srgb, var(--panel) 90%, transparent) 0%, color-mix(in srgb, var(--panel) 48%, transparent) 55%, transparent 100%),
+    linear-gradient(180deg, color-mix(in srgb, var(--panel) 14%, transparent) 0%, color-mix(in srgb, var(--panel) 44%, transparent) 62%, color-mix(in srgb, var(--panel) 80%, transparent) 100%);
+}
+:root[data-theme=light] #panel-overview .premium-overview-grid .overview-hero::before {
+  filter:invert(1) contrast(1.05);
+  opacity:.18;
+}
+#panel-overview .premium-overview-grid .overview-hero > * {
+  position:relative;
+  z-index:1;
+}
 :is(.overview-hero,.portfolio-chart) {
-  --overview-engraving-width:max(130px,32%);
-  --overview-engraving-gap:12px;
+  --overview-engraving-width:0px;
+  --overview-engraving-gap:0px;
 }
 .overview-vault-face {
   display:grid;
-  grid-template-columns:minmax(0,1fr) var(--overview-engraving-width);
+  grid-template-columns:minmax(0,1fr);
   align-items:center;
-  gap:var(--overview-engraving-gap);
+  gap:0;
 }
 .overview-vault-engraving {
-  min-width:0;
-  min-height:144px;
-  align-self:stretch;
-  background:transparent url("/assets/vault-3d-zebra.png") center / contain no-repeat;
-  opacity:.96;
+  display:none;
 }
 #panel-overview .overview-actions {
   display:grid;
@@ -482,7 +508,8 @@
 }
 @media (forced-colors:active) {
   #panel-overview .premium-overview-grid .overview-hero { background:Canvas!important; border-color:CanvasText; }
-  .overview-vault-engraving { forced-color-adjust:none; }
+  #panel-overview .premium-overview-grid .overview-hero::before,
+  #panel-overview .premium-overview-grid .overview-hero::after { display:none; }
 }
 
 /* Keep the wallet configuration title legible in narrow phone layouts. */

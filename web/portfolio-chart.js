@@ -257,14 +257,8 @@ class PortfolioChart {
     dom.storage.textContent = props.storageNote; dom.storage.hidden = !props.storageNote;
   }
   paintTransferNote() {
-    const { dom, props } = this;
-    const holdings = props.current.observation?.holdings;
-    const soleViewOnly = holdings?.some(({ asset, amount }) => asset === "usdc" && amount > 0)
-      && holdings.every(({ asset, amount }) => asset === "usdc" || amount === 0);
-    dom.transferNote.textContent = !props.viewOnlyUsdc ? "" : soleViewOnly
-      ? "The current estimate is entirely from view-only shielded USDC."
-      : "Shielded USDC is view-only in this wallet.";
-    dom.transferNote.hidden = !props.viewOnlyUsdc;
+    this.dom.transferNote.textContent = "";
+    this.dom.transferNote.hidden = true;
   }
   /** @param {Props} props */
   update(props) {

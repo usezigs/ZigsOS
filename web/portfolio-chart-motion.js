@@ -28,8 +28,10 @@ function baselinePath(target) {
   if (!width || !height) return { guide: "", fill: area };
   if (vertices.length > 1) return { guide: gapBridges(vertices), fill: area };
   const x0 = 8, x1 = Math.max(x0, width - 8).toFixed(3);
-  const y = (vertices[0]?.y ?? height / 2).toFixed(3);
-  return { guide: `M${x0},${y}L${x1},${y}`, fill: area };
+  const y = (vertices[0]?.y ?? height * 0.62).toFixed(3);
+  const bottom = Math.max(0, height - 10).toFixed(3);
+  const flatFill = `M${x0},${y}L${x1},${y}L${x1},${bottom}L${x0},${bottom}Z`;
+  return { guide: `M${x0},${y}L${x1},${y}`, fill: area || flatFill };
 }
 
 function canShowArrival(root, plot, win) {
@@ -115,6 +117,7 @@ export class PortfolioChartMotion {
     if (this.destroyed) return;
     const { dom, target } = this;
     const base = baselinePath(target);
+    dom.baseline.dataset.flat = String(target.vertices.length <= 1);
     dom.baseline.setAttribute("d", base.guide);
     dom.line.setAttribute("d", target.line);
     dom.area.setAttribute("d", base.fill);
