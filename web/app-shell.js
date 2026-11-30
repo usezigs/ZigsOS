@@ -305,7 +305,12 @@ const SECTION_ICONS = {
 function withViewTransition(fn) {
   if (typeof document !== "undefined" && typeof document.startViewTransition === "function"
     && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    try { document.startViewTransition(() => { fn(); }); return; } catch { /* fallback */ }
+    try {
+      const vt = document.startViewTransition(() => { fn(); });
+      const noop = () => {};
+      vt.ready.catch(noop); vt.updateCallbackDone.catch(noop); vt.finished.catch(noop);
+      return;
+    } catch { /* fallback */ }
   }
   fn();
 }

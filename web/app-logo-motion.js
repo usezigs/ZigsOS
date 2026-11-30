@@ -137,6 +137,25 @@ export function syncLogoState(logo, { loading = false, signing = false } = {}) {
   logo.toggleAttribute("data-logo-signing", !!signing);
 }
 
+function spawnSilverPoints(logo) {
+  if (globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+  const host = logo.querySelector(".nav-zebra");
+  if (!host) return;
+  const wrap = document.createElement("span");
+  wrap.className = "logo-sparks";
+  wrap.setAttribute("aria-hidden", "true");
+  for (let i = 0; i < 10; i++) {
+    const pt = document.createElement("span");
+    pt.className = "logo-spark";
+    const ang = (i / 10) * Math.PI * 2;
+    pt.style.setProperty("--sx", (Math.cos(ang) * 26).toFixed(1) + "px");
+    pt.style.setProperty("--sy", (Math.sin(ang) * 26).toFixed(1) + "px");
+    wrap.append(pt);
+  }
+  host.append(wrap);
+  setTimeout(() => wrap.remove(), 560);
+}
+
 /** Plays a radial fingerprint unlock ripple outward from the cheek whorl on click. */
 export function pulseLogo(logo) {
   if (!logo) return;
@@ -144,5 +163,6 @@ export function pulseLogo(logo) {
   logo.classList.remove("logo-pulse");
   void logo.offsetWidth;
   logo.classList.add("logo-pulse");
+  spawnSilverPoints(logo);
   pulseTimer = setTimeout(() => logo.classList.remove("logo-pulse"), 760);
 }
