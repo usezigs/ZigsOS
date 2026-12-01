@@ -11,7 +11,7 @@ const caseCollision = payer.slice(0, flipIndex) + flipped + payer.slice(flipInde
 const owner = { ownerId: "owner:example", sessionId: "session:one" };
 const other = { ownerId: "owner:second", sessionId: "session:two" };
 const now = 1_800_000_000_000;
-const initial = { user_id: payer.toLowerCase(), auth: { id_token: "sample.initial.signature",
+const initial = { user_id: payer, auth: { id_token: "sample.initial.signature",
   refresh_token: "synthetic-refresh-initial", expires_in: "3600" } };
 const rotated = { user_id: payer.toLowerCase(), id_token: "sample.rotation.signature",
   refresh_token: "synthetic-refresh-rotated", expires_in: 3600 };
@@ -57,6 +57,7 @@ test("credential pairs persist encrypted and can only be retrieved internally fo
   await assert.rejects(credentials.readForService(other, payer), /card wallet/);
   for (const response of [
     { ...initial, user_id: otherPayer.toLowerCase() },
+    { ...initial, user_id: caseCollision },
     { ...initial, auth: { ...initial.auth, id_token: "contains spaces" } },
     { ...initial, auth: { ...initial.auth, refresh_token: "" } },
     { ...initial, auth: { ...initial.auth, expires_in: -1 } },
@@ -93,6 +94,8 @@ test("case folding the issuer account identifier cannot make a second exact paye
   const { credentials } = await fixture(caseCollision);
   await credentials.save(owner, { payer, response: initial, expectedVersion: 0 });
   await assert.rejects(credentials.readForService(other, caseCollision), /protected Laso credentials/);
-  await assert.rejects(credentials.save(other, { payer: caseCollision, response: initial, expectedVersion: 0 }), /protected Laso credentials/);
+  await assert.rejects(credentials.save(other, { payer: caseCollision, response: initial, expectedVersion: 0 }), /card wallet/);
+  await assert.rejects(credentials.save(other, { payer: caseCollision,
+    response: { ...initial, user_id: caseCollision.toLowerCase() }, expectedVersion: 0 }), /protected Laso credentials/);
   assert.equal((await credentials.readForService(owner, payer)).version, 1);
 });

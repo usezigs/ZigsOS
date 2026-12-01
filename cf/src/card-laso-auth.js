@@ -199,7 +199,9 @@ export function createLasoCardAuth({ ownership, credentials, storage, codec, ver
 
       try {
         const result = await readBody(response);
-        if (result?.user_id !== account.payer.toLowerCase() || !result.auth) throw failure("credentials");
+        const userIdOk = result?.user_id === account.payer
+          || result?.user_id === account.payer.toLowerCase();
+        if (!userIdOk || !result.auth) throw failure("credentials");
         const { id_token, refresh_token, expires_in } = result.auth;
         const responsePair = { user_id: result.user_id, auth: { id_token, refresh_token, expires_in } };
         const saved = await credentials.save(session, { payer: account.payer, expectedVersion: version, response: responsePair });

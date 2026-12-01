@@ -11,8 +11,8 @@ const refreshToken = (value) => typeof value === "string" && value.length <= 409
   && /^[A-Za-z0-9._~+/-]+=*$/.test(value);
 const invalidPair = () => new Error("Laso did not return credentials for this card wallet.");
 
-function normalize(response, userId, instant) {
-  if (response?.user_id !== userId) throw invalidPair();
+function normalize(response, payer, userId, instant) {
+  if (response?.user_id !== payer && response?.user_id !== userId) throw invalidPair();
   const auth = response.auth ?? response;
   const { id_token, refresh_token, expires_in } = auth;
   const seconds = typeof expires_in === "string" && /^[1-9][0-9]{0,12}$/.test(expires_in)
@@ -60,7 +60,7 @@ export function createCardLasoCredentials({ storage, codec, ownership, now = Dat
     async save(session, { payer, expectedVersion, response } = {}) {
       if (!tokenVersion(expectedVersion) || expectedVersion >= Number.MAX_SAFE_INTEGER) throw invalidPair();
       const account = await scope(session, payer);
-      const pair = normalize(response, account.userId, now());
+      const pair = normalize(response, account.payer, account.userId, now());
       return storage.transaction(async (tx) => {
         const current = await read(tx, account);
         if ((current?.version ?? 0) !== expectedVersion) {
