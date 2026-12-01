@@ -22,6 +22,27 @@ export function walletOf(W, network) {
   };
 }
 
+/**
+ * The public side of a private wallet (docs/shared-public-solana.md): the group key of the pool
+ * ceremony as an ordinary address. `label` and `program` are those of the pool, which the
+ * documents of the ceremony carry. `signs` is the label of its signing rounds, which no
+ * ceremony and no pool digest takes.
+ */
+export function sharedWalletOf(W, cluster) {
+  if (!Object.values(CLUSTER_OF).includes(cluster)) return null;
+  const pool = JSON.parse(W.sol_pool_wallet(cluster));
+  return {
+    cluster,
+    mode: "shared",
+    label: pool.label,
+    program: pool.program,
+    signs: W.sol_wallet_label(cluster, "shared"),
+  };
+}
+
+/** The label that a signing round of a plain message carries. */
+export const signLabelOf = (c) => c.wallet?.signs ?? labelOf(c);
+
 /** The label that the ceremony and the documents of the controller carry. A pool wallet: devnet. */
 export const labelOf = (c) => c.wallet?.label ?? CLUSTER;
 

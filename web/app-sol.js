@@ -277,6 +277,8 @@ let startWatched = null;  // the wallet whose start document is watched
 let solStartRead = null;  // the wallet whose start documents arrived
 export function resetSolStart() {
   plainSol?.close();
+  sharedSol?.close();
+  sharedWatched = null;
   solStartDoc = null; solWatched = null; plainWatched = null; startWatched = null;
   solStartRead = null;
 }
@@ -292,7 +294,9 @@ export const solHost = () => ({
     ui.tab = "settings"; ui.solDetailsTarget = { gid: state.gid, surface: "settings" }; render();
   },
   paymentProposed: (id) => {
-    if (!["send", "solana"].includes(ui.tab)) return;
+    const fromMakePublic = ui.moveFunds?.gid === state.gid && ui.moveFunds.dir === "public";
+    if (!fromMakePublic && !["send", "solana"].includes(ui.tab)) return;
+    if (fromMakePublic) ui.moveFunds = null;
     ui.tab = "solana";
     const target = { gid: state.gid, plain: plainShown(), id, awaitingEchoUntil: Date.now() +
       10000 };
@@ -386,12 +390,17 @@ export const solSetup = () =>
 // A plain wallet counts the sends of its own part (plain/sends.js), a testnet wallet the pool.
 export const solPending = (gid = state.gid) => {
   if (plainHere(gid)) return fromPlain("approval count", (p) => p.pending(), 0);
-  return solOpenHere(gid) && pendingCount ? fromSol("approval count", pendingCount, 0) : 0;
+  const pub = gid === state.gid ? fromShared("approval count", (p) => p.pending(), 0) : 0;
+  return pub + (solOpenHere(gid) && pendingCount ? fromSol("approval count", pendingCount, 0) : 0);
 };
 // Those proposals of the open wallet as rows ({id, title, by}), by the same rule as the count.
 export const solPendingRows = () => {
   if (plainHere()) return fromPlain("approval list", (p) => p.pendingRows(), []);
-  return solOpenHere() && pendingRows ? fromSol("approval list", pendingRows, []) : [];
+  // The rows of the public side open the public send list, which holds their review.
+  const pub = fromShared("approval list", (p) => p.pendingRows(), [])
+    .map((row) => ({ ...row, pub: true }));
+  return [...(solOpenHere() && pendingRows ? fromSol("approval list", pendingRows, []) : []),
+    ...pub];
 };
 // The Solana rows of the Activity list of the open wallet (see activityRows of web/sol/view.js),
 // or null while the module or the Solana proposals of the wallet are not read.
@@ -517,8 +526,41 @@ function solComposerUnavailableText() {
     : "Loading this wallet’s Solana account…";
 }
 
+// A private wallet with an open public side chooses the balance that a Solana payment leaves.
+const fromSide = () => (sharedReady() && ui.solFrom?.gid === state.gid ? ui.solFrom.side
+  : "private");
+const reviewing = () => solOpenHere() && !!sol.ctl.compose?.review;
+function fromSwitch() {
+  if (!sharedReady() || reviewing()) return null;
+  const side = fromSide();
+  const choice = (id, text) => el("button", { class: "btn send-choice"
+    + (id === side ? " primary selected" : ""), type: "button", "aria-pressed": String(id === side),
+  "data-key": "sol-from-" + id, onclick: () => {
+    ui.solFrom = { gid: state.gid, side: id };
+    render();
+  } }, text);
+  return el("fieldset", { class: "send-choice-field" }, el("legend", {}, "Pay from"),
+    el("div", { class: "send-choice-buttons" }, choice("private", "Private balance"),
+      choice("public", "Public balance")));
+}
+/** Opens Send on the public balance, where the proposals of the public side are reviewed. */
+export function showPublicSide() {
+  ui.solFrom = { gid: state.gid, side: "public" };
+}
+
+// The composer of a private wallet whose public side is open, or null.
+function bothSides(asset) {
+  if (!sharedReady()) return null;
+  const body = fromSide() === "public" && !reviewing() ? sharedTools("send", asset)
+    : solOpenHere() && sol.sendComposer ? sol.sendComposer(asset) : null;
+  return body && el("div", { class: "send-inline" }, fromSwitch(), body);
+}
+
 export function solSendComposer(asset = "sol") {
   if (plainOn()) return publicSendEntry();
+  return bothSides(asset) ?? privateComposer(asset);
+}
+function privateComposer(asset) {
   if (solOpenHere() && sol.sendComposer) return sol.sendComposer(asset);
   if (solOn() && !sol && !solError) solLoad();
   const text = solComposerUnavailableText();
@@ -621,14 +663,121 @@ export function solReact() {
   if (globalThis.zigsTorWallet) return reactTorSetup();
   barredWatch();
   plainReact();
+  sharedReact();
   solPreload();
   if (!solOn()) return;
   solWatch();
   if (sol) sol.react();
   else if (!solLoading && solStartSigned()) solLoad();
 }
-// Only a plain wallet loads the plain controller: a private wallet never imports it, also not
-// through a caller outside this file (the swap check of app-swap-zec.js).
+// The public side of a private wallet (docs/shared-public-solana.md): the group key of its pool
+// ceremony as an ordinary address, on the cluster of the pool. A second controller of
+// web/sol/plain follows it in its own slot, beside the pool controller and never in place of it:
+// the mode of the wallet stays private. Null for a wallet that is not private.
+export const sharedCluster = (gid = state.gid) => {
+  if (!gid || globalThis.zigsTorWallet) return null;
+  if (solMode(gid) === "private") return "mainnet";
+  return testnetOn(gid) ? "devnet" : null;
+};
+export let sharedSol = null;
+let sharedLoading = null, sharedWatched = null;
+function sharedLoad() {
+  sharedLoading ||= import("./sol/plain/control.js")
+    .then((m) => m.attach({ ...solHost(), sharedCluster })).then((m) => {
+      sharedSol = m;
+      render(); react();
+    }, (e) => log("Solana public side did not load: " + said(e)));
+  return sharedLoading;
+}
+const sharedDue = (gid) => !!sharedCluster(gid) && sol?.ctl.gid === gid;
+function sharedLeave() {
+  if (!sharedWatched) return;
+  sharedSol?.close();
+  sharedWatched = null;
+}
+// It loads after the pool controller follows the wallet, so that it never runs before the wallet
+// is known to be private, and it leaves a wallet that is not private.
+function sharedReact() {
+  const gid = state.gid;
+  if (!sharedDue(gid)) return sharedLeave();
+  if (!sharedSol) return void sharedLoad();
+  if (sharedWatched !== gid || sharedSol.ctl.gid !== gid) {
+    sharedWatched = gid;
+    sharedSol.open(gid, "groups/" + gid);
+  }
+  sharedSol.react();
+}
+const sharedHere = (gid = state.gid) => !!sharedSol && !!sharedCluster(gid)
+  && sharedSol.ctl.gid === gid;
+/**
+ * The public balances of a private wallet (readTexts of web/sol/plain/view.js), or null while its
+ * public side is not open. Asking for them lets the controller read the chain.
+ */
+export function sharedRead() {
+  if (!sharedHere()) return null;
+  try {
+    sharedSol.observe(state.gid);
+    return sharedSol.setup()?.status === "ready" ? sharedSol.read() : null;
+  } catch (e) {
+    log("Solana public side: " + said(e));
+    return null;
+  }
+}
+function fromShared(what, read, none) {
+  if (!sharedHere()) return none;
+  try {
+    return read(sharedSol);
+  } catch (e) {
+    log("Solana public side " + what + ": " + said(e));
+    return none;
+  }
+}
+/** True when the public side of this private wallet is open and its keys are set up. */
+export const sharedReady = () =>
+  fromShared("setup", (p) => p.setup()?.status === "ready", false);
+let sharedAsset = null;
+function syncSharedAsset(what, asset) {
+  if (what !== "send" || (asset !== "sol" && asset !== "usdc") || asset === sharedAsset) return;
+  sharedAsset = asset;
+  if (sharedSol.ctl.form.asset !== asset) {
+    sharedSol.ctl.form.asset = asset;
+    sharedSol.ctl.form.error = null;
+  }
+}
+/**
+ * The tools of the public side: "send" (send public SOL or USDC) or "move" (make SOL private).
+ * A proposal made there is approved in the same list, under the approval rule of the wallet.
+ */
+export function sharedTools(what, asset = null) {
+  if (!sharedReady()) return el("p", { class: "small muted", role: "status" },
+    "The public Solana balance of this wallet is loading…");
+  sharedSol.observe(state.gid);
+  syncSharedAsset(what, asset);
+  return fromShared("tools", (p) => p.tools(what, act), null);
+}
+/**
+ * Make public: the existing private send of the wallet (web/sol/compose.js), with the public
+ * address of the same wallet as its recipient. The person still reviews and the devices approve.
+ */
+// The form of the private send keeps only a draft/review already aimed at `address`.
+function composeTo(address) {
+  const form = sol.ctl.compose;
+  if (form?.asset === "sol" && form.recipient === address) return;
+  sol.ctl.compose = { asset: "sol", recipient: address, amount: "", review: null, error: "",
+    busy: false };
+}
+export function sharedMakePublic() {
+  const address = fromShared("address", (p) => p.address(), null);
+  if (!address || !solOpenHere() || !sol.sendComposer) return null;
+  if (sol.ctl.compose?.busy && sol.ctl.compose.recipient !== address) {
+    return el("p", { class: "small muted", role: "status" },
+      "Another Solana payment is already in progress.");
+  }
+  composeTo(address);
+  return sol.sendComposer("sol", { fixedRecipient: address });
+}
+// The plain slot is for a plain wallet only: a private wallet never opens it, also not through a
+// caller outside this file (the swap check of app-swap-zec.js).
 const plainBarred = () => ![null, "plain"].includes(solMode());
 // The plain controller loads once. A failed load shows one banner and the reactor does not try
 // again: only a reload mends it.

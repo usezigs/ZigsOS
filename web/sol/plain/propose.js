@@ -12,7 +12,9 @@ import {
   BAD_ANSWER, NONCE_WINDOW, nonceAddress, payerSeat, settledBlock, sign, stillOpen,
 } from "./direct.js";
 import { base64Bytes } from "./guard.js";
-import { hexOfBytes, plainPins, sendSolIntent, sendTokenIntent } from "./intent.js";
+import {
+  hexOfBytes, plainPins, sendSolIntent, sendTokenIntent, shieldSolIntent,
+} from "./intent.js";
 import { DECIMALS, USDC, amountText } from "./reads.js";
 import { canApprove, reviewText, stopText } from "./review.js";
 import { heldIndexes, swapLate, swapMark, swapOf, writeProposal } from "./sessions.js";
@@ -61,13 +63,26 @@ export function unitsOf(text, decimals) {
 // The error of a typed value, with the field that holds it (a form shows the text next to it).
 const fieldError = (field, text) => Object.assign(new Error(text), { field });
 
+const NO_MOVE = "Only SOL can be made private from the public balance of this wallet.";
+// "Make private" (S6): `move` is "private" and the asset SOL. It has no recipient: every device
+// derives the private identity of the wallet from its own pins.
+function checkMove({ asset, amount, move }) {
+  if (move !== "private" || asset !== "sol") throw fieldError("asset", NO_MOVE);
+  const units = unitsOf(amount, DECIMALS.sol);
+  if (units === null) {
+    throw fieldError("amount", "Enter an amount of SOL with at most 9 decimals, for example 0.5.");
+  }
+  return { units, to: null, build: (k, nonce) => shieldSolIntent(k, nonce, units) };
+}
+
 /**
  * What the person typed, checked: { units, to, build }, where `units` are the whole base units (a
  * BigInt), `to` the recipient (hex) and build(k, nonce) makes the intent. A text that is no asset,
  * no address, or no amount in whole base units throws an error with `field` ("asset",
  * "recipient" or "amount"). Nothing is read or signed.
  */
-export function checkTyped({ asset, recipient, amount }) {
+export function checkTyped({ asset, recipient, amount, move }) {
+  if (move !== undefined) return checkMove({ asset, amount, move });
   if (!Object.hasOwn(ASSETS, asset)) throw fieldError("asset", NO_ASSET);
   const { symbol, example, build } = ASSETS[asset];
   const to = keyOfBase58(String(recipient ?? "").trim());

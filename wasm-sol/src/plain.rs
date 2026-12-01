@@ -33,6 +33,10 @@ pub enum Cluster {
 pub enum Mode {
     Plain,
     Pool,
+    /// The public side of a private wallet: the group key of a pool ceremony as an ordinary
+    /// System account, under the plain rules. It has no ceremony of its own, and its label
+    /// differs from the plain and the pool labels, so its digests equal neither.
+    Shared,
 }
 
 /// One row of the wallet table: the pair, the label that the ceremony and the digest hash, and
@@ -52,10 +56,14 @@ const PLAIN_MAINNET_LABEL: &str =
 11111111111111111111111111111111:TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA:\
 ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL:USDC=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v/6";
 
-/// The allowed pairs. Mainnet has plain mode only. The pool label is `frost::CLUSTER` and
+/// The label of the public side of a private wallet. No ceremony takes it (`frost::check_label`).
+const SHARED_DEVNET: &str = "devnet-private-public";
+const SHARED_MAINNET: &str = "mainnet-private-public";
+
+/// The allowed pairs. Mainnet has plain mode and the public side of a private wallet. The pool label is `frost::CLUSTER` and
 /// `frost::PROGRAM_LABEL`, as before, so the digest and the ceremony of a pool wallet keep their
 /// bytes.
-const WALLETS: [Row; 3] = [
+const WALLETS: [Row; 5] = [
     (Cluster::Devnet, Mode::Pool, "devnet", PROGRAM_LABEL),
     (
         Cluster::Devnet,
@@ -67,6 +75,19 @@ const WALLETS: [Row; 3] = [
         Cluster::Mainnet,
         Mode::Plain,
         "mainnet-plain",
+        PLAIN_MAINNET_LABEL,
+    ),
+    // The programs and the mints are those of the plain wallet of the cluster.
+    (
+        Cluster::Devnet,
+        Mode::Shared,
+        SHARED_DEVNET,
+        PLAIN_DEVNET_LABEL,
+    ),
+    (
+        Cluster::Mainnet,
+        Mode::Shared,
+        SHARED_MAINNET,
         PLAIN_MAINNET_LABEL,
     ),
 ];
@@ -97,9 +118,16 @@ impl Wallet {
         let mode = match mode {
             "plain" => Mode::Plain,
             "pool" => Mode::Pool,
+            "shared" => Mode::Shared,
             other => return Err(format!("unknown mode {other:?}")),
         };
         Self::new(cluster, mode)
+    }
+
+    /// True for a wallet whose group key signs under the plain rules: a plain wallet or the
+    /// public side of a private wallet.
+    pub fn signs_plain(&self) -> bool {
+        self.mode != Mode::Pool
     }
 
     fn row(&self) -> Option<&'static Row> {
@@ -153,7 +181,11 @@ impl Wallet {
         } else {
             2
         };
-        let mode = if self.mode == Mode::Plain { 1 } else { 2 };
+        let mode = match self.mode {
+            Mode::Plain => 1,
+            Mode::Pool => 2,
+            Mode::Shared => 3,
+        };
         [cluster, mode]
     }
 
@@ -166,7 +198,8 @@ impl Wallet {
         let mode = match mode {
             1 => Mode::Plain,
             2 => Mode::Pool,
-            other => return Err(format!("pins: mode byte {other} is not 1 or 2")),
+            3 => Mode::Shared,
+            other => return Err(format!("pins: mode byte {other} is not 1, 2 or 3")),
         };
         Self::new(cluster, mode)
     }
@@ -174,6 +207,8 @@ impl Wallet {
 
 /// The wire length of the plain pins: cluster, mode, group key, payer.
 pub const PINS_LEN: usize = 2 + 32 + 32;
+/// The wire length with the private pin of a `Mode::Shared` wallet after the payer.
+pub const PINS_PRIVATE_LEN: usize = PINS_LEN + 32;
 
 /// The pins of a plain wallet and one proposal: the group key and the fee key of the proposing
 /// seat, which is the payer of the message.
@@ -182,6 +217,10 @@ pub struct PlainPins {
     pub wallet: Wallet,
     pub group: Key,
     pub payer: Key,
+    /// The `nullifier_pk` of the private identity of the wallet (the PDA identity of the pool
+    /// wallet), from the device's own pins. Only a `Mode::Shared` wallet has it, and only
+    /// `ShieldSol` reads it: the deposit credits the `owner_hash` that follows from it.
+    pub private_nk: Option<Key>,
 }
 
 impl PlainPins {
@@ -191,18 +230,28 @@ impl PlainPins {
         let mut r = Reader::new(bytes);
         let (cluster, mode) = (r.u8().map_err(short)?, r.u8().map_err(short)?);
         let (group, payer) = (r.array().map_err(short)?, r.array().map_err(short)?);
+        let wallet = Wallet::from_wire(cluster, mode)?;
+        let private = wallet.mode == Mode::Shared && bytes.len() == PINS_PRIVATE_LEN;
+        let private_nk = private.then(|| r.array().map_err(short)).transpose()?;
         if !r.is_empty() {
             return Err(format!("pins: {} bytes, need {PINS_LEN}", bytes.len()));
         }
         Ok(Self {
-            wallet: Wallet::from_wire(cluster, mode)?,
+            wallet,
             group,
             payer,
+            private_nk,
         })
     }
 
+    /// The wire form. The private pin follows the payer for a `Mode::Shared` wallet only, so
+    /// `decode` reads back what `wire` wrote.
     pub fn wire(&self) -> Vec<u8> {
-        [&self.wallet.wire()[..], &self.group[..], &self.payer[..]].concat()
+        let mut out = [&self.wallet.wire()[..], &self.group[..], &self.payer[..]].concat();
+        if let Some(nk) = self.private_nk.filter(|_| self.wallet.mode == Mode::Shared) {
+            out.extend_from_slice(&nk);
+        }
+        out
     }
 }
 
@@ -212,6 +261,7 @@ pub const TAG_SEND_SOL: u8 = 14;
 pub const TAG_SEND_TOKEN: u8 = 15;
 pub const TAG_ENABLE_TOKEN: u8 = 16;
 pub const TAG_CANCEL: u8 = 17;
+pub const TAG_SHIELD_SOL: u8 = 18;
 
 /// What the group means to do. `k` counts the nonce accounts of the proposing seat: the account
 /// is `create_with_seed(payer, "zigs-n-<k>", System)`. A `token` is a position in the pinned mint
@@ -239,6 +289,9 @@ pub enum PlainIntent {
     EnableToken { token: u8, blockhash: Key },
     /// S5: advance the nonce, so that no earlier signature of it lands.
     Cancel { k: u32, nonce: Key },
+    /// S6, "make private": a pool deposit of SOL from the group key to the private identity of
+    /// the same wallet. Only a `Mode::Shared` wallet compiles it.
+    ShieldSol { k: u32, nonce: Key, lamports: u64 },
 }
 
 impl PlainIntent {
@@ -248,6 +301,7 @@ impl PlainIntent {
             Self::CreateNonce { blockhash, .. } | Self::EnableToken { blockhash, .. } => *blockhash,
             Self::SendSol { nonce, .. }
             | Self::SendToken { nonce, .. }
+            | Self::ShieldSol { nonce, .. }
             | Self::Cancel { nonce, .. } => *nonce,
         }
     }
@@ -278,6 +332,7 @@ impl PlainIntent {
             Self::SendToken { .. } => "send-token",
             Self::EnableToken { .. } => "enable-token",
             Self::Cancel { .. } => "cancel",
+            Self::ShieldSol { .. } => "shield-sol",
         }
     }
 
@@ -287,6 +342,7 @@ impl PlainIntent {
             Self::CreateNonce { k, .. }
             | Self::SendSol { k, .. }
             | Self::SendToken { k, .. }
+            | Self::ShieldSol { k, .. }
             | Self::Cancel { k, .. } => Some(*k),
             Self::EnableToken { .. } => None,
         }
@@ -337,6 +393,12 @@ impl PlainIntent {
                 out.extend_from_slice(&k.to_le_bytes());
                 out.extend_from_slice(nonce);
             }
+            Self::ShieldSol { k, nonce, lamports } => {
+                out.push(TAG_SHIELD_SOL);
+                out.extend_from_slice(&k.to_le_bytes());
+                out.extend_from_slice(nonce);
+                out.extend_from_slice(&lamports.to_le_bytes());
+            }
         }
         out
     }
@@ -370,6 +432,11 @@ impl PlainIntent {
             TAG_CANCEL => Self::Cancel {
                 k: r.u32().map_err(short)?,
                 nonce: r.array().map_err(short)?,
+            },
+            TAG_SHIELD_SOL => Self::ShieldSol {
+                k: r.u32().map_err(short)?,
+                nonce: r.array().map_err(short)?,
+                lamports: r.u64().map_err(short)?,
             },
             tag => return Err(format!("{tag} is not the tag of a plain intent")),
         };

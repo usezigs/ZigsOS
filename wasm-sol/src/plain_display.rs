@@ -5,7 +5,7 @@
 
 use crate::consts::{Key, Mint};
 use crate::plain::{Cluster, PlainIntent, PlainPins};
-use crate::plain_template::Compiled;
+use crate::plain_template::{private_identity, Compiled};
 
 const ALPHABET: &[u8; 58] = b"123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
@@ -84,6 +84,13 @@ pub fn lines(intent: &PlainIntent, pins: &PlainPins, compiled: &Compiled, rent: 
         out.push(format!("amount {}", decimal(amount, decimals)));
         out.push(format!("units {amount}"));
         out.push(format!("symbol {symbol}"));
+    }
+    if let PlainIntent::ShieldSol { lamports, .. } = intent {
+        let to = private_identity(pins).map_or_else(|why| why, |(pda, _)| base58(&pda));
+        out.push(format!("private-owner {to}"));
+        out.push(format!("amount {}", decimal(*lamports, 9)));
+        out.push(format!("units {lamports}"));
+        out.push("symbol SOL".to_string());
     }
     if let Some(mint) = compiled.addr.mint {
         out.push(format!("mint {}", base58(&mint.key)));

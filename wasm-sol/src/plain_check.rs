@@ -9,7 +9,7 @@
 
 use crate::check::{prefix_violation, verify_rewrite};
 use crate::consts::Key;
-use crate::plain::{Mode, PlainIntent, PlainPins};
+use crate::plain::{PlainIntent, PlainPins};
 use crate::plain_chain::PlainChain;
 use crate::plain_display::{base58, lines};
 use crate::plain_rules::{Ctx, Found};
@@ -62,7 +62,7 @@ fn fault(rule: PlainRule, detail: impl Into<String>) -> PlainViolation {
 /// The rules that need nothing but the pins and the intent. A violation here stops the check.
 fn wallet_rules(inp: &Inputs, signer: PlainSigner) -> Found {
     let (pins, mut out) = (inp.pins, Vec::new());
-    if pins.wallet.mode != Mode::Plain {
+    if !pins.wallet.signs_plain() {
         out.push(fault(PlainRule::PlainMode, "this is a pool wallet"));
     }
     if inp.chain.genesis != pins.wallet.genesis() {

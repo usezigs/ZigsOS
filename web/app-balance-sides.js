@@ -6,8 +6,11 @@ import { el } from "./app-dom.js";
 import { icon } from "./app-icons.js";
 import { render } from "./app-loop.js";
 import { portfolioSnapshot } from "./app-portfolio.js";
-import { plainRead, plainShown, solOn, solPortfolioHolding } from "./app-sol.js";
 import { openMakePublicZec } from "./app-send.js";
+import {
+  plainRead, plainShown, sharedMakePublic, sharedReady, sharedRead, sharedTools, solOn,
+  solPortfolioHolding,
+} from "./app-sol.js";
 import { state, ui } from "./app-state.js";
 import { sweepPart } from "./app-sweep.js";
 import { groupTaddress, readTaddressBalance, taddressBalance } from "./app-taddress.js";
@@ -63,8 +66,8 @@ function zecSides() {
     pub: pub.amount, note: pub.note };
 }
 
-function publicSolana(asset) {
-  const row = plainRead()?.rows?.[asset];
+function publicSolana(asset, read = plainRead()) {
+  const row = read?.rows?.[asset];
   if (row?.state === "ready") return Number(row.amount);
   return row?.state === "off" ? 0 : null;
 }
@@ -72,8 +75,11 @@ function publicSolana(asset) {
 function solanaSides(asset) {
   const unit = asset.toUpperCase();
   if (plainShown()) return { asset, unit, priv: 0, pub: publicSolana(asset), note: null };
-  return { asset, unit, priv: solOn() ? solPortfolioHolding(asset).amount : null, pub: 0,
-    note: null };
+  // The public side of a private wallet: 0 until it opens, so that the total stays the private
+  // amount, and unknown while a read of an open one has not come.
+  const shared = sharedRead();
+  return { asset, unit, priv: solOn() ? solPortfolioHolding(asset).amount : null,
+    pub: shared ? publicSolana(asset, shared) : 0, note: null };
 }
 
 /** The sides of one asset: {asset, unit, priv, pub, note}. An amount is null while unknown. */
@@ -82,7 +88,7 @@ export const assetSides = (asset) => (asset === "zec" ? zecSides() : solanaSides
 const shownAssets = () => (globalThis.zigsPrivateSession && !globalThis.zigsPrivateSession.solana
   ? ["zec"] : ["zec", "sol", "usdc"]);
 const amountText = (n, unit) => (n == null ? "—"
-  : n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 8 }) + " " + unit);
+  : n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 9 }) + " " + unit);
 const isPortfolio = () => netName(state.g) === "mainnet" && !globalThis.zigsPrivateSession;
 
 // The dollar value of one side of the wallet, or null when an amount or a price is unknown.
@@ -164,7 +170,8 @@ export function rowSplit(asset) {
  */
 export function rowAmount(asset, privateNode, unitAmount) {
   const s = assetSides(asset), side = balanceSide();
-  const fixed = (n) => String(Number(n.toFixed(8)));
+  // SOL has 9 decimals, the most of the three assets.
+  const fixed = (n) => String(Number(n.toFixed(9)));
   if (side === "public") return s.pub == null
     ? el("span", { class: "asset-balance unknown" }, "Unavailable") : unitAmount(fixed(s.pub), s.unit);
   if (side === "private" && s.priv === 0 && s.pub !== 0) return unitAmount("0", s.unit);
@@ -173,8 +180,16 @@ export function rowAmount(asset, privateNode, unitAmount) {
 }
 
 // What each move does today: the flow that runs it, or the sentence that says why it cannot run.
-const NO_SHARED_SOLANA = "This wallet has no shared public Solana balance yet, so there is "
-  + "nothing to move. It arrives in a later update.";
+const NO_SHARED_SOLANA = "The public Solana balance of this wallet is not open on this "
+  + "device yet, so there is nothing to move.";
+// SOL moves both ways through the public side of a private wallet. USDC has no deposit into the
+// private side and no withdrawal to a public address (docs/shared-public-solana.md).
+function solanaCapability(asset, dir) {
+  if (plainShown() || !sharedReady()) return { why: NO_SHARED_SOLANA };
+  if (asset !== "sol") return { why: "Only SOL can move between the private and the public "
+    + "balance today. USDC stays on the side that received it." };
+  return { flow: dir === "private" ? () => sharedTools("move") : sharedMakePublic };
+}
 function makePublicZecCapability() {
   if (globalThis.zigsPrivateSession) {
     return { why: "Make public for ZEC is not available in this session mode." };
@@ -192,9 +207,8 @@ function makePublicZecCapability() {
     }, "Continue to Make public")),
   };
 }
-
 function capability(asset, dir) {
-  if (asset !== "zec") return { why: NO_SHARED_SOLANA };
+  if (asset !== "zec") return solanaCapability(asset, dir);
   if (dir === "public") return makePublicZecCapability();
   const t = groupTaddress();
   if (!t.address) return { why: t.error || "The public ZEC address is ready when each device "
@@ -204,9 +218,12 @@ function capability(asset, dir) {
 }
 
 /** True when the wallet holds public funds that an existing flow can make private. */
-export const canMakePrivate = () => (assetSides("zec").pub ?? 0) > 0;
+const movable = (asset) => (assetSides(asset).pub ?? 0) > 0
+  && (asset === "zec" || (asset === "sol" && !plainShown() && sharedReady()));
+export const canMakePrivate = () => movable("zec") || movable("sol");
 
-export function openMove(asset = "zec", dir = canMakePrivate() ? "private" : "public") {
+export function openMove(asset = movable("zec") || !movable("sol") ? "zec" : "sol",
+  dir = canMakePrivate() ? "private" : "public") {
   ui.moveFunds = { gid: state.gid, asset, dir };
   render();
 }
@@ -225,7 +242,7 @@ export function moveAction() {
 
 /** The Make private button of an asset row, when an existing flow can run it. */
 export function rowMove(asset) {
-  if (asset !== "zec" || !canMakePrivate()) return null;
+  if (!movable(asset)) return null;
   return el("div", { class: "row-actions asset-side-actions" },
     el("button", { class: "btn sm", type: "button", "data-key": "asset-make-private-" + asset,
       "aria-haspopup": "dialog", onclick: () => openMove(asset, "private") },
@@ -257,7 +274,8 @@ function moveBody(m) {
       "The whole public ZEC balance moves in one step and needs " + state.g.t + " of "
       + state.g.n + " devices.") : null,
     part ?? el("p", { class: "callout move-why", role: "status" },
-      from ? "Nothing to move right now." : "No public " + s.unit + " to make private.")];
+      from ? "Nothing to move right now." : toPrivate ? "No public " + s.unit
+        + " to make private." : "No private " + s.unit + " to make public.")];
 }
 
 /** The dialog that moves funds between the private and the public side. */

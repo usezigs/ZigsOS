@@ -21,7 +21,7 @@ import { base58 } from "../docs.js";
 import { payerOf } from "../fee.js";
 import { clearPending, dropNonces, pendingShare, savedNonces, shareOnce } from "../nonces.js";
 import { holdsShare, solOf, stopOf } from "../secrets.js";
-import { labelOf } from "../wallet.js";
+import { signLabelOf } from "../wallet.js";
 import { readChain } from "./chain.js";
 import { BAD_ANSWER, DONE, LIMITS, REFUSED, blockNow, stillOpen } from "./direct.js";
 import { toBase64 } from "./guard.js";
@@ -239,7 +239,7 @@ function roundOf(c, ss, i, { entry, digest }) {
   if (verified[i] !== entry.commitments) throw new Error("The package has another commitment.");
   const keyPackage = solOf(c.host, c.gid, i).keyPackage;
   const now = Math.floor(Date.now() / 1000);
-  return { now, cluster: labelOf(c), keyPackage, commitments: verified };
+  return { now, cluster: signLabelOf(c), keyPackage, commitments: verified };
 }
 
 // The text of a refused share. A refusal of the checker shows its rules; no secret stays in a text.

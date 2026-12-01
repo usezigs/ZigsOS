@@ -8,10 +8,10 @@
 import { reactAborts } from "../abort.js";
 import { addSolana, agreement, reactCeremony } from "../ceremony.js";
 import { startSolWorker } from "../client.js";
-import { COLLECTIONS, filterSol } from "../docs.js";
+import { COLLECTIONS, base58, filterSol } from "../docs.js";
 import { pendingShare, savedNonces } from "../nonces.js";
 import * as W from "../wasm/sol_wasm.js";
-import { walletOf } from "../wallet.js";
+import { sharedWalletOf, walletOf } from "../wallet.js";
 import { PROPOSAL_UNCERTAIN } from "../../payment-model.js";
 import { approvePlain, reviewSession } from "./approve.js";
 import { closeDirect, confirmDirect, startDirect } from "./direct.js";
@@ -19,13 +19,17 @@ import { PLAIN_WORKER_POLICY } from "./guard.js";
 import { readHeld } from "./held.js";
 import { proposeSend, swapTyped, unitsOf } from "./propose.js";
 import { readBalances } from "./reads.js";
-import { ENDED, SESSIONS, feeShared, filterSessions, showable } from "./sessions.js";
+import {
+  ENDED, SESSIONS, feeShared, filterSessions, plainShaped, showable,
+} from "./sessions.js";
 import {
   NOTHING_PROPOSED, announceChanges, approveLooked, closeLook, depositPaid, pendingList,
   pendingRows, publicActivityRows, rowsOf, startLook, swapPayError,
 } from "./sends.js";
 import { limited, reactSessions } from "./sign.js";
-import { plainDetailsView, plainSetup, plainView, readTexts } from "./view.js";
+import {
+  plainDetailsView, plainSetup, plainView, publicTools, readTexts,
+} from "./view.js";
 import { prepareWebsiteTransfer, reviewWebsiteTransfer,
   proposeWebsiteTransfer } from "./website.js";
 
@@ -97,13 +101,25 @@ function logIgnored(c, rel) {
   c.host.log("ignored Solana data without a valid signature: " + rel);
 }
 
+const shared = (c) => c.wallet?.mode === "shared";
+// The public side of a private wallet reads only the sessions of plain intents.
+const mineOf = (c) => (shared(c) ? plainShaped : undefined);
+// The private identity that "make private" credits: the PDA identity that the pool ceremony
+// agreed on and that a key share of this browser was checked against (agreement of ceremony.js).
+function pinPrivate(c) {
+  if (!shared(c)) return;
+  const privateNk = agreement(c).done?.pdaNullifierPk;
+  if (privateNk !== c.wallet.privateNk) c.wallet = { ...c.wallet, privateNk };
+}
+
 /** Reads the stored documents again, with the signature checks of the page (memoised there). */
 function refresh(c) {
   const check = c.host.checkIn(c.gid);
   const onBad = (rel) => logIgnored(c, rel);
   const f = filterSol(c.raw, check, onBad);
-  const s = filterSessions(c.raw, check, onBad, (seat) => feeShared(f.docs, seat));
+  const s = filterSessions(c.raw, check, onBad, (seat) => feeShared(f.docs, seat), mineOf(c));
   Object.assign(c, { docs: f.docs, wait: f.wait, sessWait: s.wait });
+  pinPrivate(c);
   Object.assign(c, { sessions: s.sessions, commits: s.commits, shares: s.shares });
 }
 
@@ -178,13 +194,21 @@ function watchSessions(c, gid, base) {
   c.unsubs.push(c.host.sdb.collection(base + "/" + SESSIONS).onSnapshot(onDocs, onError));
 }
 
+// A controller of the public side (host.sharedCluster) opens only a private wallet, as its public
+// side; any other controller opens only a plain wallet. Neither opens the wallet of the other.
+function walletFor(c, gid) {
+  if (c.host.sharedCluster) return sharedWalletOf(c.W, c.host.sharedCluster(gid));
+  const wallet = walletOf(c.W, c.host.netConfirmed(gid));
+  return wallet?.mode === "plain" ? wallet : null;
+}
+
 // Opens only a version 3 wallet whose confirmed network gives a plain wallet. The network comes
 // from the confirmed number (netConfirmed) and never from the group document.
 function openGroup(c, gid, base) {
   teardown(c);
   if (!gid || c.host.groupVersion() !== 3) return;
-  const wallet = walletOf(c.W, c.host.netConfirmed(gid));
-  if (wallet?.mode !== "plain") return;
+  const wallet = walletFor(c, gid);
+  if (!wallet) return;
   Object.assign(c, { gid, base, wallet });
   if (!c.reads.has(gid)) c.reads.set(gid, unread());
   c.balances = c.reads.get(gid);
@@ -201,9 +225,14 @@ function openGroup(c, gid, base) {
   watchSessions(c, gid, base);
 }
 
-/** The Helius mainnet URL that the server gives. It is a secret: nothing keeps or logs it. */
-async function fetchMainnetUrl() {
-  const res = await fetch("/sol/config-mainnet.json", { cache: "no-store" }).catch(() => null);
+// Devnet is asked only for the public side of a testnet wallet. Both paths are literals.
+const fetchConfig = (cluster) => (cluster === "devnet"
+  ? fetch("/sol/config.json", { cache: "no-store" })
+  : fetch("/sol/config-mainnet.json", { cache: "no-store" }));
+
+/** The Helius URL that the server gives. It is a secret: nothing keeps or logs it. */
+async function fetchRpcUrl(cluster) {
+  const res = await fetchConfig(cluster).catch(() => null);
   if (NO_SOLANA.has(res?.status)) throw new Error(UNAVAILABLE);
   const url = res?.ok ? (await res.json().catch(() => null))?.rpcUrl : undefined;
   if (typeof url !== "string" || !url) throw new Error(NOT_LOADED);
@@ -230,7 +259,7 @@ const within = (promise) =>
 async function startWorker(c) {
   const { opened, wallet } = c;
   await within(requireWorkerPolicy());
-  const rpcUrl = await within(fetchMainnetUrl());
+  const rpcUrl = await within(fetchRpcUrl(wallet.cluster));
   if (c.opened !== opened) throw new Error(CLOSED);
   const worker = startSolWorker("/sol/plain/worker.js");
   c.worker = worker;
@@ -294,8 +323,11 @@ function react(c) {
   refresh(c);
   syncWatches(c);
   announceChanges(c);
-  reactCeremony(c);
-  reactAborts(c);
+  // The pool controller of a private wallet runs its ceremony: the public side only reads it.
+  if (c.wallet.mode === "plain") {
+    reactCeremony(c);
+    reactAborts(c);
+  }
   reactSessions(c, () => ensureWorker(c));
   readIfDue(c);
 }
@@ -454,10 +486,24 @@ const viewActions = (c, sessions) => {
   };
 };
 
+// The host of the public side of a private wallet keeps the pool mode, so that the ceremony
+// checks read the pool documents, and has its own keys of `once`: the pool controller of the same
+// wallet runs beside it.
+const hostOf = (host) => (host.sharedCluster
+  ? { ...host, mode: "pool", once: (key, job) => host.once("pub:" + key, job) }
+  : { ...host, mode: "plain" });
+
+const NO_CEREMONY = "The public side of a private wallet has no setup of its own.";
+// Only a plain wallet starts a ceremony here.
+function add(c) {
+  if (c.wallet?.mode !== "plain") throw new Error(NO_CEREMONY);
+  return addSolana(c);
+}
+
 /** Loads the wasm and returns the controller of the plain Solana wallet. */
 export async function attach(host) {
   await W.default();
-  const c = { host: { ...host, mode: "plain" }, W, reads: new Map(), ...blank() };
+  const c = { host: hostOf(host), W, reads: new Map(), ...blank() };
   c.refresh = () => refresh(c); // restoreSolana reads the documents again while it waits
   // A hidden tab reads nothing: a pass of the reactor runs the read that came due meanwhile.
   globalThis.document?.addEventListener("visibilitychange", () => host.refilter());
@@ -475,7 +521,7 @@ export async function attach(host) {
     open: (gid, base) => openGroup(c, gid, base),
     close: () => teardown(c),
     react: () => react(c),
-    add: () => addSolana(c),
+    add: () => add(c),
     ...sessions,
     ...swapActions(c),
     prepareWebsiteTransfer: (origin, typed) => prepareWebsiteTransfer(c, () => ensureWorker(c),
@@ -486,9 +532,14 @@ export async function attach(host) {
       origin, tx, rows),
     observe,
     view: (act, actions) => plainView(c, act,
-      { ...actions, add: () => addSolana(c), ...directActions(c), ...shown }),
+      { ...actions, add: () => add(c), ...directActions(c), ...shown }),
     details: (surface, act, actions) => plainDetailsView(c, act,
-      { ...actions, add: () => addSolana(c), ...directActions(c), ...shown }, surface),
+      { ...actions, add: () => add(c), ...directActions(c), ...shown }, surface),
+    tools: (what, act) => publicTools(c, act, { ...directActions(c), ...shown }, what),
+    address: () => fresh(c, (it) => {
+      const key = agreement(it).done?.groupKey;
+      return key ? base58(key) : null;
+    }, null),
     pick: shown.pick,
     pending: () => fresh(c, (it) => pendingList(it).length, 0),
     pendingRows: () => fresh(c, pendingRows, []),

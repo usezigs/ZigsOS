@@ -10,6 +10,9 @@
 //!   account), `TransferChecked` from the group token account with the pinned decimals.
 //! - S4 enable a token: one `CreateIdempotent` for the group wallet. One signature.
 //! - S5 cancel: `AdvanceNonceAccount` alone.
+//! - S6 make SOL private (`Mode::Shared` only): `AdvanceNonceAccount`, then the pool `deposit`
+//!   of the pool template (tag 15) with the group key as the source, to the private identity of
+//!   the same wallet. The payer pays the fee only.
 //!
 //! The payer is the fee key of the proposing seat. `encode` and `message_bytes` write the message
 //! format (v1 now). `parse` and `header_rules` in `plain_check.rs` read it, so a switch to legacy
@@ -19,14 +22,18 @@
 //! of `template_config` with a pinned cap, as the pool template has.
 
 use crate::consts::{
-    Key, Mint, ATA_CREATE_IDEMPOTENT, ATA_PROGRAM, NONCE_SEED_PREFIX, RECENT_BLOCKHASHES,
-    RENT_NONCE, RENT_SYSVAR, SYSTEM_PROGRAM, SYS_ADVANCE_NONCE, SYS_CREATE_WITH_SEED,
-    SYS_INIT_NONCE, SYS_TRANSFER, TOKEN_PROGRAM, TOKEN_TRANSFER_CHECKED,
+    Key, Mint, ATA_CREATE_IDEMPOTENT, ATA_PROGRAM, NONCE_SEED_PREFIX, POOL_DEVNET,
+    RECENT_BLOCKHASHES, RENT_NONCE, RENT_SYSVAR, SEED_SOL_INTERFACE, SEED_SOL_INTERFACE_INDEX,
+    SEED_TREE, SYSTEM_PROGRAM, SYS_ADVANCE_NONCE, SYS_CREATE_WITH_SEED, SYS_INIT_NONCE,
+    SYS_TRANSFER, TOKEN_PROGRAM, TOKEN_TRANSFER_CHECKED,
 };
+use crate::fixed::{AssetKind, Deposit, Entry};
+use crate::hashes::owner_hash;
 use crate::pda::{create_with_seed, find_program_address};
-use crate::plain::{Mode, PlainIntent, PlainPins};
+use crate::plain::{Cluster, Mode, PlainIntent, PlainPins};
+use crate::program::{owner_pda, Deployment, DEVNET, MAINNET};
 use crate::template::{
-    build, template_config, Acct, Data, Expected, ExpectedIx, Limits, LOADED_MAX,
+    build, template_config, Acct, Data, Expected, ExpectedIx, Limits, CU_CAP_SHIELD, LOADED_MAX,
 };
 use crate::v1::{self, Message};
 
@@ -281,6 +288,74 @@ fn enable_token(pins: &PlainPins, addr: &Addresses) -> Result<Parts, String> {
     Ok((ixs, create_units(&source)))
 }
 
+/// The pool row of the cluster of the wallet: its approvals program owns the private identity.
+fn pool_row(pins: &PlainPins) -> &'static Deployment {
+    match pins.wallet.cluster {
+        Cluster::Devnet => &DEVNET,
+        Cluster::Mainnet => &MAINNET,
+    }
+}
+
+/// The private identity that `ShieldSol` credits: the owner PDA of the group at the approvals
+/// program of the cluster, and its `owner_hash` under the pinned `nullifier_pk`. Both follow
+/// from the pins, never from the proposal. It is the identity of Add SOL (`Pins::for_pda`).
+pub fn private_identity(pins: &PlainPins) -> Result<(Key, Key), String> {
+    if pins.wallet.mode != Mode::Shared {
+        return Err("compile: only the public side of a private wallet makes SOL private".into());
+    }
+    let nk = pins
+        .private_nk
+        .ok_or("compile: the pins hold no private identity")?;
+    let row = pool_row(pins);
+    if row.cap.is_some() {
+        return Err("compile: this cluster caps the private balance".to_string());
+    }
+    let pda = owner_pda(row, &pins.group)?;
+    Ok((pda, owner_hash(&pda, &nk)?))
+}
+
+fn pool_address(seeds: &[&[u8]], what: &str) -> Result<Key, String> {
+    find_program_address(seeds, &POOL_DEVNET)
+        .map(|(address, _)| address)
+        .ok_or_else(|| format!("compile: no program address for {what}"))
+}
+
+/// The pool `deposit` of `template.rs`, with the group key in the place of the payer.
+fn deposit(pins: &PlainPins, lamports: u64) -> Result<ExpectedIx, String> {
+    let (pda, owner) = private_identity(pins)?;
+    let tree = pool_address(&[SEED_TREE, &0u16.to_le_bytes()], "tree 0")?;
+    let interface = pool_address(
+        &[SEED_SOL_INTERFACE, SEED_SOL_INTERFACE_INDEX],
+        "the SOL interface",
+    )?;
+    let accounts = vec![
+        acct(tree, false, true),
+        acct(pins.group, true, true),
+        acct(POOL_DEVNET, false, false),
+        acct(SYSTEM_PROGRAM, false, false),
+        acct(interface, false, true),
+    ];
+    let entry = Entry {
+        asset_index: 0,
+        view_tag: pda,
+        owner,
+        amount: lamports,
+        memo: None,
+    };
+    let data = Deposit {
+        assets: vec![AssetKind::Sol],
+        entries: vec![entry],
+    }
+    .write()?;
+    Ok(ix(POOL_DEVNET, accounts, data))
+}
+
+fn shield_sol(pins: &PlainPins, addr: &Addresses, lamports: u64) -> Result<Parts, String> {
+    let nonce = addr.nonce.ok_or_else(|| missing("nonce account"))?;
+    let ixs = vec![advance(&nonce, &pins.group), deposit(pins, lamports)?];
+    Ok((ixs, CU_SYSTEM + CU_CAP_SHIELD))
+}
+
 /// The instructions of an intent and the compute units of the instructions (without the margin).
 fn parts(intent: &PlainIntent, pins: &PlainPins, addr: &Addresses) -> Result<Parts, String> {
     match intent {
@@ -297,6 +372,7 @@ fn parts(intent: &PlainIntent, pins: &PlainPins, addr: &Addresses) -> Result<Par
             recipient, amount, ..
         } => send_token(pins, addr, recipient, *amount),
         PlainIntent::EnableToken { .. } => enable_token(pins, addr),
+        PlainIntent::ShieldSol { lamports, .. } => shield_sol(pins, addr, *lamports),
         PlainIntent::Cancel { .. } => {
             let nonce = addr.nonce.ok_or_else(|| missing("nonce account"))?;
             Ok((vec![advance(&nonce, &pins.group)], CU_SYSTEM))
@@ -324,7 +400,7 @@ pub fn message_bytes(message: &Message) -> Result<Vec<u8>, String> {
 
 /// Compiles the message of an intent. The group key never pays, and only a plain wallet compiles.
 pub fn compile(intent: &PlainIntent, pins: &PlainPins) -> Result<Compiled, String> {
-    if pins.wallet.mode != Mode::Plain {
+    if !pins.wallet.signs_plain() {
         return Err("compile: this wallet is not a plain wallet".to_string());
     }
     if pins.payer == pins.group {

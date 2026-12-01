@@ -3,11 +3,13 @@
 // and to check a message, so that no address comes from a document or from the network.
 const CLUSTER_BYTE = { devnet: 1, mainnet: 2 };
 const MODE_PLAIN = 1;
+const MODE_SHARED = 3;
 const TAG_CREATE_NONCE = 13;
 const TAG_SEND_SOL = 14;
 const TAG_SEND_TOKEN = 15;
 const TAG_ENABLE_TOKEN = 16;
 const TAG_CANCEL = 17;
+const TAG_SHIELD_SOL = 18;
 // The name that the checker gives each tag (plain_display.rs) and the byte length of its intent.
 const KINDS = {
   [TAG_CREATE_NONCE]: ["create-nonce", 37],
@@ -15,6 +17,7 @@ const KINDS = {
   [TAG_SEND_TOKEN]: ["send-token", 78],
   [TAG_ENABLE_TOKEN]: ["enable-token", 34],
   [TAG_CANCEL]: ["cancel", 37],
+  [TAG_SHIELD_SOL]: ["shield-sol", 45],
 };
 const KEY_HEX = /^[0-9a-f]{64}$/;
 const INT_TEXT = /^-?[0-9]+$/;
@@ -67,10 +70,22 @@ export function keyBytes(hex, what = "the key") {
   return bytesOfHex(hex);
 }
 
-/** The 66 bytes of the pins of a plain wallet: cluster, mode, group key and payer (both hex). */
+// The private pin of the public side of a private wallet: the nullifier_pk of the PDA identity
+// that its pool ceremony agreed on (control.js sets it from the agreement). Without it no pins
+// exist, so the public side signs nothing before the private identity is known.
+function privatePin(wallet) {
+  if (wallet.mode !== "shared") return [];
+  return keyBytes(wallet.privateNk, "the private identity of the wallet");
+}
+
+/**
+ * The pins of a plain wallet: cluster, mode, group key and payer (both hex), 66 bytes. The public
+ * side of a private wallet has mode 3 and its private pin after the payer, 98 bytes.
+ */
 export function plainPins(wallet, groupKey, payer) {
-  const head = [CLUSTER_BYTE[wallet.cluster], MODE_PLAIN];
-  return Uint8Array.from([...head, ...bytesOfHex(groupKey), ...bytesOfHex(payer)]);
+  const head = [CLUSTER_BYTE[wallet.cluster], wallet.mode === "shared" ? MODE_SHARED : MODE_PLAIN];
+  return Uint8Array.from([...head, ...bytesOfHex(groupKey), ...bytesOfHex(payer),
+    ...privatePin(wallet)]);
 }
 
 const nonceKey = (hex) => keyBytes(hex, "the nonce value");
@@ -106,6 +121,13 @@ export const sendTokenIntent = (k, nonce, token, recipient, amount) =>
 export const enableTokenIntent = (token, blockhash) =>
   join([TAG_ENABLE_TOKEN], uintLe(token, 1, "the token"), blockhashKey(blockhash));
 
+/**
+ * S6, "make private": the group pays `lamports` into the private balance of the same wallet.
+ * The intent names no owner: every device derives it from its pins.
+ */
+export const shieldSolIntent = (k, nonce, lamports) =>
+  join([TAG_SHIELD_SOL], u32le(k, "k"), nonceKey(nonce), u64le(lamports, "the amount"));
+
 /** S5: advance the nonce account `k`, so that no earlier signature of it lands. */
 export const cancelIntent = (k, nonce) => join([TAG_CANCEL], u32le(k, "k"), nonceKey(nonce));
 
@@ -119,8 +141,11 @@ export function kindOfIntent(hex) {
   return name !== undefined && hex.length === size * 2 ? name : null;
 }
 
-const SENDS = new Set(["send-sol", "send-token"]);
-/** True for the intent (hex) of a send: S2 or S3, from its tag and its length alone. */
+const SENDS = new Set(["send-sol", "send-token", "shield-sol"]);
+/**
+ * True for the intent (hex) of a payment of the group: S2, S3 or S6, from its tag and its length
+ * alone. Each has the index k and the nonce value after its tag.
+ */
 export const isSendIntent = (hex) => SENDS.has(kindOfIntent(hex));
 
 /**

@@ -1,4 +1,4 @@
-import { moveAction, rowAmount, rowMove, rowSplit, rowTitle, sideHero, sideSwitch, walletSplit }
+import { balanceSide, moveAction, rowAmount, rowMove, rowSplit, rowTitle, sideHero, sideSwitch, walletSplit }
   from "./app-balance-sides.js";
 import { Z } from "./app-engine.js";
 import { mainnetSetup } from "./tor-setup-policy.js";
@@ -49,7 +49,7 @@ import { labsSettings } from "./app-network-privacy.js";
 import { helpView } from "./app-help.js";
 import {
   sol, solActivity, solBackup, solBalance, solError, solFile, solLoad, solLoading, solMode,
-  solActivityWaits, solActivityFailed, solLoadingCount, solOlderCount, solOn, solPending, solPendingRows,
+  solActivityWaits, solActivityFailed, solLoadingCount, solOlderCount, solOn, solPending, solPendingRows, showPublicSide,
   solSetup,
   solNotAdded, solObserveOverview, solPartError, solPartSetup, solSync, solTab, solUsdcUnits,
   plainAdded, plainLoading, plainNotAdded, plainOn, plainProposalRead, plainRead, plainSetup, plainShown, plainSol,
@@ -976,7 +976,9 @@ function confidentialAsset(id) {
             }) : null),
         supported ? rowSplit(id) : null),
       el("div", { class: "asset-balance-block" },
-        exact ? rowAmount(id, isSol ? solAmount(row.text) : unitAmount(units, "USDC"), unitAmount)
+        // The Public position shows the public amount, which needs no private balance.
+        supported && balanceSide() === "public" ? rowAmount(id, null, unitAmount)
+          : exact ? rowAmount(id, isSol ? solAmount(row.text) : unitAmount(units, "USDC"), unitAmount)
           : el("p", { class: "asset-balance unknown" }, row?.text || "Unavailable"),
         status ? el("p", { class: "asset-row-status small muted" }, status) : null,
         !supported && isSol ? el("p", { class: "asset-row-status small asset-row-warning", role: "status" },
@@ -1468,10 +1470,15 @@ const openSolana = () => {
   focusAfter("panel-solana", true);
   render();
 };
-function openSolanaProposal(id) {
+function openSolanaProposal(id, pub = false) {
   const gid = state.gid, plain = plainShown();
   return () => {
     if (lockedVault || !gid || state.gid !== gid || plainShown() !== plain) return;
+    if (pub) {
+      // A proposal of the public side of a private wallet is reviewed in its send list.
+      showPublicSide(); openSendPage(); ui.sendAsset = "sol"; render();
+      return;
+    }
     ui.solanaProposal = { gid, plain, id };
     openSolana();
   };
@@ -1500,7 +1507,7 @@ function solExtra(line, id) {
 // Keep that summary intact and open the existing Solana review; do not infer missing facts.
 function solApprovalRequest(r) {
   return el("button", { class: "approval-request approval-request--review", type: "button",
-    "data-key": "sol-" + r.id, onclick: openSolanaProposal(r.id) },
+    "data-key": "sol-" + r.id, onclick: openSolanaProposal(r.id, r.pub) },
     el("span", { class: "approval-request-type" }, icon("send"), "Solana proposal"),
     el("span", { class: "approval-request-recipient" }, r.title),
     el("span", { class: "approval-request-meta" },
@@ -1511,7 +1518,7 @@ function solApprovalRequest(r) {
     el("span", { class: "approval-request-disclosure" }, "Open Solana to inspect the complete proposal before approving."));
 }
 const solInboxRow = (r) => el("button", {
-  class: "row-item", type: "button", "data-key": "sol-" + r.id, onclick: openSolanaProposal(r.id),
+  class: "row-item", type: "button", "data-key": "sol-" + r.id, onclick: openSolanaProposal(r.id, r.pub),
 },
 el("span", { class: "tx-ico out", "aria-hidden": "true" }, icon("send")),
 el("span", { class: "ri-main" }, el("span", { class: "ri-title" }, r.title),

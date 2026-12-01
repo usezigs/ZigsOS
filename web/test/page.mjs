@@ -46,7 +46,7 @@ export const NAMES = [
   "personalError", "personalPending", "plainAnswer", "plainLoad", "plainLoading", "plainOn",
   "plainServed",
   "plainNotAdded", "plainSol", "priorityTimes", "proposalFields", "proposeAgain", "proposer",
-  "proposeRequest", "proposeWallets", "putSec", "putSecHeld", "raw", "rawInbox",
+  "sharedSol", "proposeRequest", "proposeWallets", "putSec", "putSecHeld", "raw", "rawInbox",
   "reactSession", "readsMemos", "ready", "render",
   "recipientCheck", "refilter", "releaseHold",
   "removeAccount", "requestCard", "requestOf", "rereadPersonal", "resendTx",

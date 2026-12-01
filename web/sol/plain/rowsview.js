@@ -17,6 +17,7 @@ export const ACTION_WORDS = {
   "enable-token": "Enable USDC",
   "send-sol": "Send SOL",
   "send-token": "Send token",
+  "shield-sol": "Make SOL private",
   cancel: "Cancel a proposal",
 };
 const whole = (value) => typeof value === "string" && /^\d+$/.test(value);
