@@ -21,14 +21,7 @@ const KEY = "zf-balance-side";
 let remembered = false;
 
 export function balanceSide() {
-  if (!remembered) {
-    remembered = true;
-    try {
-      const saved = globalThis.localStorage.getItem(KEY);
-      if (SIDES.some(([id]) => id === saved)) ui.balanceSide = saved;
-    } catch { /* no storage */ }
-  }
-  return ui.balanceSide || "total";
+  return "total";
 }
 
 function chooseSide(id) {

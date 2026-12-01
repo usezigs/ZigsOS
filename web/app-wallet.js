@@ -1,4 +1,4 @@
-import { balanceSide, moveAction, rowAmount, rowMove, rowSplit, rowTitle, sideHero, sideSwitch, walletSplit }
+import { balanceSide, moveAction, rowAmount, rowMove, rowSplit, rowTitle, sideHero, walletSplit }
   from "./app-balance-sides.js";
 import { Z } from "./app-engine.js";
 import { mainnetSetup } from "./tor-setup-policy.js";
@@ -490,7 +490,6 @@ function balanceOverview(c = curChain()) {
   el("span", { class: "overview-action-label" }, "Send"));
   return el("section", { class: "overview-hero" + (portfolio ? " overview-portfolio" : ""),
     "aria-label": "Wallet balance and actions" },
-    sideSwitch(),
     side ?? (portfolio ? portfolioOverview() : el("div", { class: "overview-vault-face" },
       el("div", { class: "portfolio-summary" },
         el("div", { class: "balance-heading" },
