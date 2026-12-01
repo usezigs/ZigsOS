@@ -157,11 +157,9 @@ export function sideHero() {
 /** The Private / Public readout and two-segment split bar of one asset row. */
 export function rowSplit(asset) {
   const s = assetSides(asset);
-  const note = s.pub == null && s.note ? el("span", { class: "side-words" }, s.note) : null;
   return el("div", { class: "side-split asset-side-split", "data-key": "asset-side-" + asset },
     legend(shortNum(s.priv), shortNum(s.pub)),
-    splitBar(s.priv, s.pub),
-    note);
+    splitBar(s.priv, s.pub));
 }
 
 /**
