@@ -145,9 +145,26 @@ const surfaces = [
   ".swap-history", ".swap-history-row", ".swap-privacy-explainer", ".privacy-film",
   ".browser-status > summary", ".side.menu-open #side-nav", "#tab-bar",
   ".toast", "#toast", ".ws-toast",
+  ".seg", ".activity-filters", ".receive-tabs", ".swap-route-tabs", ".plans-billing-toggle",
 ].join(", ");
 
-const GLISSE_CHROME = 'dialog, [role="dialog"], .drawer, .surface-chrome, .overview-detail-popover, .asset-choices, .swap-settings-panel, #banner, #side-nav, #tab-bar, .wallet-context-header, [role="tablist"], .action-bar, .toast, #toast, .ws-toast';
+const GLISSE_CHROME = [
+  'dialog', '[role="dialog"]', '.drawer', '.surface-chrome', '.overview-detail-popover',
+  '.asset-choices', '.swap-settings-panel', '#banner', '#side-nav', '#tab-bar',
+  '.wallet-context-header', '[role="tablist"]', '.action-bar', '.toast', '#toast', '.ws-toast',
+  '.seg', '.activity-filters', '.receive-tabs', '.swap-route-tabs', '.plans-billing-toggle',
+  '.transaction-views', '.swap-composer', '.swap-privacy-explainer',
+  '.sol-review', '.approval-verify', '.transaction-receipt',
+  '.receive-surface', '.sol-receive-card',
+].join(', ');
+
+const GLISSE_FROSTED = [
+  'dialog', '[role="dialog"]', '.drawer', '.surface-chrome', '.overview-detail-popover',
+  '.asset-choices', '.swap-settings-panel', '#banner', '#side-nav', '#tab-bar',
+  '.wallet-context-header', '.toast', '#toast', '.ws-toast',
+  '.sol-review', '.approval-verify', '.transaction-receipt',
+  '.receive-surface', '.sol-receive-card',
+].join(', ');
 
 function addMaterial({ node, control, needsPosition }) {
   if (needsPosition) node.classList.add("openglass-positioned");
@@ -155,7 +172,7 @@ function addMaterial({ node, control, needsPosition }) {
   // Native top-layer dialogs (Swap) live under body, outside the React theme element.
   if (!node.closest(".zigs-openglass, .openglass-overlay")) node.classList.add("openglass-overlay");
   if (control) node.classList.add("openglass-control");
-  const frosted = node.matches('dialog, [role="dialog"], .drawer, .surface-chrome, .overview-detail-popover, .asset-choices, .swap-settings-panel, #banner, #side-nav, #tab-bar, .wallet-context-header, .toast, #toast, .ws-toast');
+  const frosted = node.matches(GLISSE_FROSTED);
   const glisse = !control && node.matches(GLISSE_CHROME);
   const slot = mount("backdrop", { class: "openglass-sheet-material" }, [],
     { material: frosted ? "frosted" : "regular", glisse });
