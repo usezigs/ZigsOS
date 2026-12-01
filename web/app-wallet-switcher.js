@@ -65,7 +65,7 @@ export function walletSwitcher(wallets, current, pick, { compact = false } = {})
       } }, walletMark(wallet, 32), el("span", { class: "wallet-picker-copy" },
     el("span", { class: "wallet-picker-title" }, wallet.name),
     plansFeatureEnabled() ? el("span", { class: "wallet-plan-type" }, effectiveWalletPlan(wallet).label) : null,
-    el("span", { class: "wallet-picker-meta" }, netBadge(wallet),
+    el("span", { class: "wallet-picker-meta" }, wallet.network === "mainnet" ? null : netBadge(wallet),
       el("span", { title: rule === "Approval rule unavailable" ? null : ruleText(wallet.t, wallet.n) }, rule))),
     selected ? el("span", { class: "wallet-picker-selected" },
       el("span", { "aria-hidden": "true" }, "✓ "), "Current") : null);
