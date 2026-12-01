@@ -41,13 +41,29 @@ const FUND_LOCATION = {
   credit: "Credited by Laso",
 };
 const FUNDING_OPTIONS = {
+  "public-usdc": {
+    label: "Use public USDC",
+    description: "Send public USDC directly to your card account on Solana.",
+    asset: "USDC",
+    decimals: 6,
+    network: "Solana",
+    action: "Public USDC to send",
+  },
   "shielded-usdc": {
     label: "Use private USDC",
-    description: "Withdraw USDC to your card account on Solana.",
+    description: "Make USDC public into your card account on Solana.",
     asset: "USDC",
     decimals: 6,
     network: "Solana",
     action: "Private USDC to make public",
+  },
+  "public-sol": {
+    label: "Use public SOL",
+    description: "Swap public SOL for USDC in your card account.",
+    asset: "SOL",
+    decimals: 9,
+    network: "Solana",
+    action: "Public SOL to swap",
   },
   "shielded-sol": {
     label: "Use private SOL",

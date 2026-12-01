@@ -547,6 +547,29 @@ function fromSwitch() {
 export function showPublicSide() {
   ui.solFrom = { gid: state.gid, side: "public" };
 }
+/** True when public USDC can be sent (either shared public side or a public-only Solana wallet). */
+export const publicUsdcReady = () =>
+  sharedReady() || (plainHere() && plainSetup()?.status === "ready");
+function prefillPlainUsdc(recipient, amount) {
+  if (!plainHere() || plainSol.ctl.form.uncertainDraft) return;
+  plainSol.ctl.form = { asset: "usdc", error: null, resumedDraft: { recipient, amount } };
+}
+function prefillPublicUsdc(recipient, amount) {
+  if (!sharedHere() || sharedSol.ctl.form.uncertainDraft) return;
+  sharedSol.ctl.form.asset = "usdc";
+  sharedSol.ctl.form.resumedDraft = { recipient, amount };
+  sharedSol.ctl.form.error = null;
+  sharedAsset = "usdc";
+}
+/** Prefills public Send USDC for funding a card account. Returns 'plain', 'shared', or null. */
+export function prefillCardUsdcSend(recipient, amount = "") {
+  if (!recipient) return null;
+  if (plainHere()) { prefillPlainUsdc(recipient, amount); return "plain"; }
+  if (!sharedHere()) return null;
+  ui.solFrom = { gid: state.gid, side: "public" };
+  prefillPublicUsdc(recipient, amount);
+  return "shared";
+}
 
 // The composer of a private wallet whose public side is open, or null.
 function bothSides(asset) {

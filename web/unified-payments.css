@@ -281,6 +281,19 @@
   background:var(--panel); color:var(--text);
   box-shadow:0 1px 3px rgb(0 0 0 / .22), inset 0 0.5px 0 var(--edge);
 }
+.cards-pay-with { display:grid; gap:10px; margin-top:16px; }
+.cards-pay-with-list { display:grid; gap:8px; }
+.cards-pay-with-row {
+  display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;
+  padding:10px 12px; border-radius:var(--r-control); background:var(--sunk);
+  border:1px solid var(--line);
+}
+.cards-pay-with-copy { display:grid; gap:2px; min-width:0; }
+.cards-pay-with-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.cards-pay-with-tag {
+  font-size:11px; line-height:14px; padding:2px 6px; border-radius:999px;
+  background:var(--panel); border:1px solid var(--line); color:var(--muted);
+}
 .receive-request-amount > summary { cursor:pointer; font-size:12px; line-height:16px; color:var(--muted); }
 .receive-request-amount > summary:hover { color:var(--text); }
 .receive-request-body { display:grid; gap:8px; margin-top:8px; justify-items:start; }
