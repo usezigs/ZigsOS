@@ -189,14 +189,15 @@ function modulePath(m, pad, clearR) {
 export function qrSvg(text, label = "QR code") {
   const bytes = new TextEncoder().encode(text);
   const brand = bytes.length * 8 + 20 <= dataCapacity(20, "H") * 8;
-  const m = qrMatrix(text, null, brand ? "H" : "M");
+  const level = bytes.length * 8 + 20 <= dataCapacity(10, "H") * 8 ? "H" : "M";
+  const m = qrMatrix(text, null, level);
   const pad = 4, size = m.length, n = size + pad * 2;
-  const clearR = brand ? badgeRadius(size) + 0.85 : 0;
+  const clearR = brand ? badgeRadius(size) + 0.55 : 0;
   const d = modulePath(m, pad, clearR);
   const mark = brand ? zebraMedallionSvg(size, pad) : "";
   return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + n + " " + n
     + '" role="img" aria-label="' + label.replace(/"/g, "") + '">'
     + '<rect width="' + n + '" height="' + n + '" fill="#fff"/>'
-    + '<path shape-rendering="crispEdges" fill="' + QR_INK + '" d="' + d + '"/>'
+    + '<path fill="' + QR_INK + '" d="' + d + '"/>'
     + finderEyesSvg(size, pad) + mark + "</svg>";
 }

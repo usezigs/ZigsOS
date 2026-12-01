@@ -61,7 +61,7 @@ export function isFinderCell(r, c, size) {
 }
 
 export function badgeRadius(size) {
-  return Math.max(2.6, Math.min(size * 0.115, 6.2));
+  return Math.max(2.4, Math.min(size * 0.09, 4.8));
 }
 
 export function inClearZone(r, c, size, clearR) {
@@ -77,9 +77,9 @@ export function finderEyesSvg(size, pad) {
     const x = c0 + pad;
     const y = r0 + pad;
     return '<rect x="' + (x + 0.5) + '" y="' + (y + 0.5)
-      + '" width="6" height="6" rx="1.45" fill="none" stroke="' + QR_INK + '" stroke-width="1"/>'
+      + '" width="6" height="6" rx="0.95" fill="none" stroke="' + QR_INK + '" stroke-width="1"/>'
       + '<rect x="' + (x + 2) + '" y="' + (y + 2)
-      + '" width="3" height="3" rx="0.8" fill="' + QR_INK + '"/>';
+      + '" width="3" height="3" rx="0.55" fill="' + QR_INK + '"/>';
   }).join("");
 }
 
