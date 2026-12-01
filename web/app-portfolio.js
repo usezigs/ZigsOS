@@ -34,6 +34,17 @@ function selectRange(next) {
   refreshPortfolio();
 }
 
+// The public amount that the total adds to a holding (publicExtra of app-balance-sides.js, which
+// imports this module and so gives the function here).
+// Both are function declarations: the two modules import each other, and that module may run
+// first.
+function publicExtra(asset) {
+  return publicExtra.read ? publicExtra.read(asset) : 0;
+}
+export function countPublic(read) {
+  publicExtra.read = read;
+}
+
 // Saved balances without an observation time never become a historical observation today.
 function liveHoldings() {
   const c = curChain(), b = c?.bal ? balanceNow(c.bal) : null;
@@ -43,7 +54,8 @@ function liveHoldings() {
   result.push(...solanaPortfolioHoldings({ mode: solMode(), plainVisible: plainShown(),
     plainAbsent: plainNotAdded(), publicRead: plainRead(), privateOn: solOn(),
     privateAbsent: solNotAdded(), privateHolding: solPortfolioHolding }));
-  return result;
+  // The total counts both sides. A public amount that is not read adds nothing.
+  return result.map((h) => (h.amount == null ? h : { ...h, amount: h.amount + publicExtra(h.asset) }));
 }
 
 function memoryHistory() {
