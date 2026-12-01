@@ -14,6 +14,7 @@ import { render } from "./app-loop.js";
 import { localSeats } from "./app-seats.js";
 import { log, state } from "./app-state.js";
 import { sweepPart, watchSweep } from "./app-sweep.js";
+import { watchP2shSend } from "./app-p2sh-send.js";
 import { netName, netOf, pickServer } from "./app-chain.js";
 import { pin } from "./chat.js";
 
@@ -92,7 +93,7 @@ export const publishTaddressKeys = () => publish(state.gid);
 export function watchTaddress(gid, db) {
   watched = gid; raw = {}; store = db; balance = null; readError = ""; tried = new Set();
   loaded = false;
-  if (!gid) { watchSweep(null); return () => {}; }
+  if (!gid) { watchSweep(null); watchP2shSend(null); return () => {}; }
   let live = true, stop = () => {};
   const received = (snap) => {
     if (!live || watched !== gid) return;
@@ -110,7 +111,8 @@ export function watchTaddress(gid, db) {
     stop = db.collection("groups/" + gid + "/p2sh").onSnapshot(received, failed);
   } catch { failed(); }
   const stopSweep = watchSweep(gid, db);
-  return () => { live = false; stop(); stopSweep(); };
+  const stopP2shSend = watchP2shSend(gid, db);
+  return () => { live = false; stop(); stopSweep(); stopP2shSend(); };
 }
 
 const NO_SEAT = "This browser holds no device of this wallet, so it cannot build the transparent "

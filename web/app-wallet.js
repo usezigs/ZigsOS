@@ -41,6 +41,8 @@ import { browserSettings, loadingView, protectThisDevice, walletSecuritySetting 
 import { focusAfter, react, render } from "./app-loop.js";
 import { openCommandMenu } from "./app-command-menu.js";
 import { openSendPage, sendWorkspace } from "./app-send.js";
+import { pendingP2shSendCard } from "./app-p2sh-send.js";
+import { groupTaddress } from "./app-taddress.js";
 import { deviceRosterKnown, deviceRosterReadNotice, guidedSetupView, setupView, solSetupCard, solUnfinished } from "./app-setup.js";
 import { generalSettings, planSettings, settingsDisclosure, settingsGroup, settingsLabel, settingsRow } from "./app-settings-ui.js";
 import { labsSettings } from "./app-network-privacy.js";
@@ -827,7 +829,7 @@ function zecAsset(c) {
       emptyNote(b, c), syncLine(c), shieldingBreakdown("zec"),
       el("p", { class: "asset-total" }, "Total private balance ", amount(zecTotal(b))),
       el("p", {}, "Includes available and incoming ZEC."),
-      el("p", { id: "zec-shielding-note" }, "Public ZEC sits at this wallet’s public address, where everyone can see it. Make public is not available for ZEC yet."),
+      el("p", { id: "zec-shielding-note" }, "Public ZEC sits at this wallet’s public address, where everyone can see it. Use Make private or Make public to move ZEC between sides."),
     ]));
 }
 
@@ -1342,9 +1344,11 @@ function approvalsTab() {
   }).filter(Boolean);
   const other = sol?.text && !["review", "attention"].includes(sol.kind)
     ? el("p", { class: "small muted row-actions" }, sol.text, " ", openSolanaButton()) : null;
+  const p2shCard = pendingP2shSendCard(groupTaddress().keys);
   return el("div", { class: "approvals-layout" },
-    el("div", { class: "approvals-queue" }, inboxNote(sections.length > 0 || !!handoff, !!c),
+    el("div", { class: "approvals-queue" }, inboxNote(sections.length > 0 || !!handoff || !!p2shCard, !!c),
       handoff ? approvalHandoffCard(handoff, session, bucket, flying) : null,
+      p2shCard,
       solApprovalReadNote(sol, sol?.kind === "unavailable"), approvalSyncControls(c), ...sections, other),
     sections.length || bucket ? el("aside", { class: "approvals-support", "aria-label": "Wallet shared control" },
       SharedControlVisual({ required: state.g.t, total: state.g.n, loaded: state.seatsLoaded,
