@@ -218,9 +218,38 @@ export function closeEnterpriseOverview() {
   enterpriseOpen = false;
   render();
 }
+const ENTERPRISE_OVERVIEW_GROUPS = [
+  {
+    title: "Organization & Treasury",
+    items: [
+      ["devices", "Team & roles", "Approval policies, roles, and spend limits."],
+      ["wallet", "Multi-wallet treasury", "Segregated wallets across entities and funds."],
+      ["approvals", "Payouts & payroll", "Scheduled team payroll and batch payouts."],
+      ["people", "Recipients", "Verified vendor and contractor directory."],
+      ["receive", "Expenses", "Team requests, approvals, and receipts."],
+      ["activity", "Accounting", "Audit-ready exports and ledger sync."],
+    ],
+  },
+  {
+    title: "Banking, Cards & Integrations",
+    items: [
+      ["wallet", "Virtual accounts", "USD and EUR accounts for incoming funds."],
+      ["send", "Bank payouts", "Employee and contractor bank transfers."],
+      ["cards", "Company cards", "Virtual cards, limits, and instant freeze."],
+      ["people", "Payee portal", "Private payout details and live tracking."],
+      ["sliders", "API & webhooks", "Payment status API and signed webhooks."],
+      ["chat", "Dedicated support", "Named account manager and direct channel."],
+    ],
+  },
+];
+const enterpriseGroupList = (items) => el("ul", { class: "enterprise-overview-list" },
+  items.map(([glyph, label, copy]) => el("li", { class: "enterprise-overview-item" },
+    el("span", { class: "plan-feature-ico", "aria-hidden": "true" }, icon(glyph)),
+    el("span", { class: "enterprise-overview-copy" },
+      el("span", { class: "enterprise-overview-name" }, label),
+      el("span", { class: "enterprise-overview-desc" }, copy)))));
+
 export function enterpriseOverviewDialog() {
-  const orgTools = ENTERPRISE_FEATURES.slice(0, 8);
-  const bankTools = ENTERPRISE_FEATURES.slice(8);
   return el("section", {
     class: "dialog enterprise-overview-dialog",
     role: "dialog", "aria-modal": "true", "aria-labelledby": "enterprise-overview-title",
@@ -228,25 +257,23 @@ export function enterpriseOverviewDialog() {
   el("header", { class: "card-head enterprise-overview-head" },
     el("div", { class: "enterprise-overview-title-row" },
       el("img", { class: "plan-3d-art plan-3d-art-card", src: "/assets/plan-3d-enterprise.png",
-        alt: "", width: "40", height: "40", decoding: "async" }),
+        alt: "", width: "36", height: "36", decoding: "async" }),
       el("div", {},
-        el("h2", { id: "enterprise-overview-title" }, "Zigs Enterprise"),
+        el("div", { class: "enterprise-overview-heading" },
+          el("h2", { id: "enterprise-overview-title" }, "Zigs Enterprise"),
+          el("span", { class: "enterprise-overview-badge" }, "Includes Individual & Pro")),
         el("p", { class: "small muted" },
-          "Multi-wallet treasury, team roles, banking rails, and company cards."))),
-    el("button", { class: "icon-btn", type: "button", "data-first-focus": "",
+          "Multi-wallet treasury, team controls, banking rails, and company cards."))),
+    el("button", { class: "icon-btn enterprise-overview-close", type: "button", "data-first-focus": "",
       "data-key": "enterprise-overview-close", "aria-label": "Close Enterprise features",
       onclick: closeEnterpriseOverview }, icon("close"))),
-  el("p", { class: "plan-plus-banner" }, "Everything in Individual & Pro +"),
   el("div", { class: "enterprise-overview-columns" },
-    el("div", { class: "enterprise-overview-col" },
-      el("h3", { class: "enterprise-overview-group" }, "Organization & Treasury"),
-      featureList(orgTools, { compact: true })),
-    el("div", { class: "enterprise-overview-col" },
-      el("h3", { class: "enterprise-overview-group" }, "Banking, Cards & Integrations"),
-      featureList(bankTools, { compact: false }))),
+    ENTERPRISE_OVERVIEW_GROUPS.map((group) => el("div", { class: "enterprise-overview-col" },
+      el("h3", { class: "enterprise-overview-group" }, group.title),
+      enterpriseGroupList(group.items)))),
   el("footer", { class: "enterprise-overview-foot" },
     el("p", { class: "small muted" },
-      "Enterprise is configured with our sales team. Signing rules stay enforced on your devices."),
+      "Configured with our sales team. Signing rules stay enforced on your devices."),
     el("div", { class: "row-actions" },
       el("a", { class: "btn", href: "/workspace.html#enterprise", target: "_blank",
         rel: "noopener noreferrer" }, "Open interactive preview"),
