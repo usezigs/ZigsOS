@@ -49,6 +49,8 @@ import { contextLessonDismissed, contextualLesson, dismissContextLesson } from "
 import { createPracticePayment } from "./practice-payment.js";
 import { closeSession } from "./app-groups.js";
 import { proToolAllowed } from "./app-plans-view.js";
+import { publicZecComposer } from "./app-p2sh-send.js";
+import { groupTaddress, readTaddressBalance, taddressBalance } from "./app-taddress.js";
 
 const MAX_PAYEES = 8;
 const TOO_MANY = "A payment can have at most " + MAX_PAYEES + " recipients.";
@@ -775,12 +777,15 @@ function payRow(r, i, rows, sumUp, simple = false) {
   const hint = el("span", { class: "hint", id: hintId, role: "status",
     style: "overflow-wrap:anywhere" });
   const chip = el("span", { class: "badge plain pay-net-chip", hidden: true });
+  const locked = !!r.locked;
   const to = el("input", {
     class: "input mono", id: "s-to-" + r.k, type: "text", placeholder: simple ? "Paste the recipient’s address" : toPlaceholder(),
-    required: true, autocomplete: "off", spellcheck: "false", autocapitalize: "off",
+    required: true, readonly: locked, autocomplete: "off", spellcheck: "false", autocapitalize: "off",
     autocorrect: "off", enterkeyhint: "next",
-    "aria-label": (simple ? "Recipient" : toLabel()) + n, "aria-describedby": hintId, value: r.to,
+    "aria-label": (locked ? "This wallet’s public ZEC address" : simple ? "Recipient" : toLabel()) + n,
+    "aria-describedby": hintId, value: r.to,
     oninput: (ev) => {
+      if (locked) { ev.target.value = r.to; return; }
       r.to = ev.target.value;
       r.name = null;   // text that the person typed has no name from an earlier proposal
       if (!fillFromRequest(r, rows, hint)) recipientHint(hint, r);
@@ -791,7 +796,7 @@ function payRow(r, i, rows, sumUp, simple = false) {
   syncChip();
   noteFor(hint, to);
   recipientHint(hint, r);
-  const remove = rows.length > 1 ? el("button", {
+  const remove = !locked && rows.length > 1 ? el("button", {
     class: "icon-btn", type: "button", "aria-label": "Remove recipient" + n,
     onclick: () => {
       rows.splice(i, 1);
@@ -801,7 +806,7 @@ function payRow(r, i, rows, sumUp, simple = false) {
     },
   }, icon("close")) : null;
   const [amount, amountNote] = amountField(r, n, rows, sumUp);
-  const saved = recipientSelect({ asset: "ZEC", network: netName(state.g), type: "shielded",
+  const saved = locked ? null : recipientSelect({ asset: "ZEC", network: netName(state.g), type: "shielded",
     id: "s-saved-" + r.k, onSelect: (address) => {
       // Start a fresh review run before changing the existing field. Its own input listener
       // clears any prior ZNS association; amounts, memos and all other payees stay intact.
@@ -812,8 +817,8 @@ function payRow(r, i, rows, sumUp, simple = false) {
       to.focus();
     } });
   const recipient = el("div", { class: "pay-recipient-field" },
-    labelled((simple ? "Recipient" : toLabel()) + n,
-      el("div", { class: "input-wrap pay-to-wrap" }, to, tools)),
+    labelled((locked ? "This wallet’s public ZEC address" : simple ? "Recipient" : toLabel()) + n,
+      el("div", { class: "input-wrap pay-to-wrap" }, to, locked ? null : tools)),
     chip, hint, saved);
   const value = el("div", { class: "pay-amount-field" }, amount, amountNote);
   return el("div", { class: "pay-row" }, recipient, value, remove,
@@ -1119,13 +1124,28 @@ export function dropReview() {
 /** Closes Send and drops its review: a review never comes back after its dialog closed. */
 export function endSend() {
   dropReview();
-  Object.assign(ui, { send: false, sendPage: false, draftFailed: false, manualBatch: false, businessPayment: null, requestPayment: null });
+  Object.assign(ui, {
+    send: false, sendPage: false, draftFailed: false, manualBatch: false,
+    businessPayment: null, requestPayment: null, zecMakePublic: null, sendZecSide: "private",
+  });
 }
 /** Opens Send with `fields`: a new run, so no review of an earlier Send comes back. */
 export function openSend(fields) {
   if (fields?.manualBatch && !proToolAllowed("batch.create")) return;
   dropReview();
-  Object.assign(ui, { sendPage: false, manualBatch: false, businessPayment: null, requestPayment: null, ...fields, send: true });
+  Object.assign(ui, {
+    sendPage: false, manualBatch: false, businessPayment: null, requestPayment: null,
+    zecMakePublic: null, sendZecSide: "private", ...fields, send: true,
+  });
+}
+
+/** Opens Send ZEC with the recipient locked to this wallet's own public P2SH address. */
+export function openMakePublicZec(address) {
+  openSend({
+    pay: [{ k: ++ui.payKey, to: address, amt: "", memo: "", locked: true }],
+    note: "Make public ZEC", priority: false, sendFor: null, after: null,
+    zecMakePublic: address, sendZecSide: "private",
+  });
 }
 
 /** Overview and the sidebar share one composer; existing request and recovery dialogs stay scoped. */
@@ -1173,6 +1193,19 @@ function sendChoices() {
     "aria-pressed": String(selected), onclick, ...attrs,
   }, text);
   const isSolana = asset === "sol" || asset === "usdc";
+  const publicZecReady = asset === "zec" && !ui.zecMakePublic && !globalThis.zigsPrivateSession
+    && !!groupTaddress().address;
+  const zecSide = publicZecReady && ui.sendZecSide === "public" ? "public" : "private";
+  const selectZecSide = (side) => {
+    if (side === zecSide) return;
+    dropReview();
+    ui.sendZecSide = side;
+    if (side === "public") {
+      const t = groupTaddress();
+      if (t.address && !taddressBalance()) void readTaddressBalance(t.address);
+    }
+    render();
+  };
   return el("div", { class: "send-choices" },
     el("fieldset", { class: "send-choice-field" }, el("legend", {}, "Asset"),
       el("div", { class: "send-choice-buttons" },
@@ -1181,7 +1214,14 @@ function sendChoices() {
           { disabled: !!ui.sendingSol }),
         publicSol ? null : choice([icon("usdc"), "USDC"], asset === "usdc", () => selectAsset("usdc"),
           { disabled: !!ui.sendingSol }))),
-    publicSol && asset === "sol" ? null : el("fieldset", { class: "send-choice-field" },
+    publicZecReady ? el("fieldset", { class: "send-choice-field" },
+      el("legend", {}, "Pay from"),
+      el("div", { class: "send-choice-buttons" },
+        choice("Private balance", zecSide === "private", () => selectZecSide("private"),
+          { "data-key": "send-zec-side-private" }),
+        choice("Public balance", zecSide === "public", () => selectZecSide("public"),
+          { "data-key": "send-zec-side-public" }))) : null,
+    publicSol && asset === "sol" || zecSide === "public" ? null : el("fieldset", { class: "send-choice-field" },
       el("legend", {}, "Recipients"),
       el("div", { class: "send-choice-buttons" },
         choice("One", !batch, selectBatch(false), { "data-key": "send-batch-no" }),
@@ -1206,9 +1246,13 @@ export function sendWorkspace() {
   if (!ui.sendPage || ui.sendPageGid !== state.gid) openSendPage();
   if (ui.sendAsset === "zec" && !ui.pay) freshForm();
   const isSolana = ui.sendAsset === "sol" || ui.sendAsset === "usdc";
+  const t = !isSolana && !ui.zecMakePublic && !globalThis.zigsPrivateSession ? groupTaddress() : null;
+  const publicZec = !isSolana && ui.sendZecSide === "public" && !!t?.address && !ui.sendReview;
   return el("div", { class: "send-workspace" },
     isSolana ? [ui.sendReview ? null : sendChoices(), solSendComposer(ui.sendAsset)]
-      : sendDialog({ inline: true }));
+      : publicZec ? [sendChoices(), publicZecComposer(t.keys, taddressBalance(),
+        () => readTaddressBalance(t.address))]
+        : sendDialog({ inline: true }));
 }
 
 const PRACTICE_PAYMENT = "send-zec-practice";
@@ -1345,6 +1389,9 @@ function inDialog(fn, requestedFocusKey = "review-title") {
 async function submitSend(rows, spendable, why, ev) {
   if (why) throw new UserFacingError(why);
   const run = sendRun, payees = readPayees(rows, await resolveNames(rows));
+  if (ui.zecMakePublic && (payees.length !== 1 || payees[0].to !== ui.zecMakePublic)) {
+    throw new UserFacingError("Make public ZEC can only send to this wallet’s public ZEC address.");
+  }
   const open = payees.filter((p) => transparentOnNetwork(p.to)).length;
   const need = payees.reduce((n, p) => n + p.amount, 0)
     + feeEstimate(payees.length, ui.priority, open);
@@ -1434,7 +1481,7 @@ export function sendDialog({ inline = false } = {}) {
       el("summary", {}, inline ? "Memo, wallet note and fee options" : "More options"),
       inline ? rows.map((r, i) => memoBox(r, rows.length > 1 ? " " + (i + 1) : "")) : null,
       el("div", { class: "row-actions" },
-        inline ? null : el("button", {
+        inline || ui.zecMakePublic ? null : el("button", {
           class: "btn sm", type: "button", disabled: rows.length >= MAX_PAYEES,
           onclick: () => {
             rows.push({ k: ++ui.payKey, to: "", amt: "", memo: "" });
@@ -1442,7 +1489,7 @@ export function sendDialog({ inline = false } = {}) {
             render();
           },
         }, "Add recipient"),
-        inline ? null : pasteList(net)),
+        inline || ui.zecMakePublic ? null : pasteList(net)),
     el("label", { class: "field" }, el("span", {}, "Wallet note (optional)"),
       el("input", {
         class: "input", id: "s-note", name: "note", type: "text", maxlength: "80",
@@ -1461,7 +1508,8 @@ export function sendDialog({ inline = false } = {}) {
     "aria-labelledby": inline ? null : "send-title", oninput: typed, onchange: typed, onclick: keepDraft,
     onsubmit: inDialog((ev) => submitSend(rows, spendable, why, ev)) },
     inline ? null
-      : el("div", { class: "card-head" }, dialogTitle("send-title", "Send ZEC"), closeX()),
+      : el("div", { class: "card-head" },
+        dialogTitle("send-title", ui.zecMakePublic ? "Make public ZEC" : "Send ZEC"), closeX()),
     inline ? null : paymentJourney(el, "send"),
     sendNotice(),
     inline ? null : el("p", { class: "small muted" }, "Enter a recipient and amount. Review the payment before requesting approvals."),

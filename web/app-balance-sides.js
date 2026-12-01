@@ -7,6 +7,7 @@ import { icon } from "./app-icons.js";
 import { render } from "./app-loop.js";
 import { portfolioSnapshot } from "./app-portfolio.js";
 import { plainRead, plainShown, solOn, solPortfolioHolding } from "./app-sol.js";
+import { openMakePublicZec } from "./app-send.js";
 import { state, ui } from "./app-state.js";
 import { sweepPart } from "./app-sweep.js";
 import { groupTaddress, readTaddressBalance, taddressBalance } from "./app-taddress.js";
@@ -174,10 +175,27 @@ export function rowAmount(asset, privateNode, unitAmount) {
 // What each move does today: the flow that runs it, or the sentence that says why it cannot run.
 const NO_SHARED_SOLANA = "This wallet has no shared public Solana balance yet, so there is "
   + "nothing to move. It arrives in a later update.";
+function makePublicZecCapability() {
+  if (globalThis.zigsPrivateSession) {
+    return { why: "Make public for ZEC is not available in this session mode." };
+  }
+  const t = groupTaddress();
+  if (!t.address) {
+    return { why: t.error || "The public ZEC address is ready when each device has opened this "
+      + "wallet once." };
+  }
+  if (!(zecSides().priv > 0)) return { why: "No private ZEC to make public." };
+  return {
+    flow: () => el("div", { class: "dialog-actions" }, el("button", {
+      class: "btn primary", type: "button", "data-key": "move-zec-make-public",
+      onclick: () => { closeMove(); openMakePublicZec(t.address); render(); },
+    }, "Continue to Make public")),
+  };
+}
+
 function capability(asset, dir) {
   if (asset !== "zec") return { why: NO_SHARED_SOLANA };
-  if (dir === "public") return { why: "Make public is not available for ZEC yet. It arrives in "
-    + "a later update." };
+  if (dir === "public") return makePublicZecCapability();
   const t = groupTaddress();
   if (!t.address) return { why: t.error || "The public ZEC address is ready when each device "
     + "has opened this wallet once." };

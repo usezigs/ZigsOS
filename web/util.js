@@ -309,6 +309,7 @@ const SLOW = {
     return out;
   },
   sweepFinish: (Z, pczt, signatures, t) => JSON.parse(Z.sweepFinish(pczt, signatures, t)),
+  p2shSendFinish: (Z, pczt, signatures, t) => JSON.parse(Z.p2shSendFinish(pczt, signatures, t)),
   backupSeal: (Z, pass, plain) => Z.backupSeal(passNormal(pass), plain),
   backupOpen: (Z, pass, sealed) => Z.backupOpen(passNormal(pass), sealed),
 };
