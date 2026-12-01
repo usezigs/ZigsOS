@@ -125,6 +125,38 @@ export function walletRevealPending(g) {
   return !reveals.get(JSON.stringify([facts.network, facts.address]))?.dismissed;
 }
 
+const RARITY_TIERS = [
+  ["common", "Common", "~71%", "Signature brushed zebra leather & stripe pattern."],
+  ["uncommon", "Uncommon", "~24%", "Distinct tonal stripe & contrast pairing."],
+  ["rare", "Rare", "4%", "Collector edition with signature ember inlay."],
+  ["elite", "Elite", "1%", "Rarest finish with bespoke collector inlay."],
+];
+
+function walletRarityDialog(activeTier) {
+  const close = () => dlg.close();
+  const dlg = el("dialog", {
+    class: "dialog wallet-rarity-dialog", "aria-labelledby": "wallet-rarity-title",
+    onclick: (ev) => { if (ev.target === dlg) close(); },
+  },
+    el("div", { class: "card-head" },
+      el("h3", { id: "wallet-rarity-title" }, "Wallet artwork & rarities"),
+      el("button", { class: "icon-btn wallet-rarity-close", type: "button",
+        "aria-label": "Close", onclick: close }, icon("close"))),
+    el("p", { class: "small muted" },
+      "Your verified public Zcash address and network deterministically set this wallet’s leather pattern and rarity tier. Both stay identical across devices and renames."),
+    el("ul", { class: "wallet-rarity-tiers" }, RARITY_TIERS.map(([id, name, odds, note]) =>
+      el("li", { class: "wallet-rarity-tier" + (activeTier === id ? " is-current" : ""),
+        "data-identity-rarity": id },
+        el("div", { class: "wallet-rarity-tier-head" },
+          el("strong", {}, name),
+          activeTier === id ? el("span", { class: "wallet-rarity-you" }, "Your wallet") : null,
+          el("span", { class: "wallet-rarity-odds" }, odds)),
+        el("span", { class: "small muted" }, note)))),
+    el("p", { class: "small muted wallet-rarity-note" },
+      "Artwork is visual only — use the full safety number or address when verifying your wallet."));
+  return dlg;
+}
+
 export function walletReveal(g, onContinue, completionMark = null, actionLabel = "Open wallet") {
   const facts = walletArtFacts(g);
   if (!facts) return null;
@@ -137,7 +169,19 @@ export function walletReveal(g, onContinue, completionMark = null, actionLabel =
   }
   const entry = walletArtEntry(facts);
   const dismiss = () => { visit.dismissed = true; onContinue(); };
-  const rarity = el("p", { class: "wallet-identity-rarity" });
+  let activeTier = "common";
+  const rarityText = el("span", {});
+  const infoBtn = el("button", {
+    class: "wallet-rarity-info-btn", type: "button",
+    "aria-label": "About wallet artwork and rarities",
+    onclick: () => {
+      const dlg = walletRarityDialog(activeTier);
+      document.body.append(dlg);
+      dlg.addEventListener("close", () => dlg.remove(), { once: true });
+      dlg.showModal();
+    },
+  }, icon("info"));
+  const rarity = el("p", { class: "wallet-identity-rarity" }, rarityText, infoBtn);
   const scene = el("div", { class: "wallet-reveal-scene" },
     completionMark,
     el("div", { class: "wallet-reveal-code", "aria-hidden": "true" },
@@ -151,17 +195,15 @@ export function walletReveal(g, onContinue, completionMark = null, actionLabel =
       el("p", { class: "wallet-reveal-name" }, g.name), rarity),
     el("div", { class: "wallet-reveal-actions" },
       el("button", { class: "btn primary", type: "button", "data-key": "wallet-reveal-continue", onclick: dismiss },
-        actionLabel)),
-    el("details", { class: "wallet-art-explanation" }, el("summary", {}, "How your wallet art is made"),
-      el("p", { class: "small muted" }, "Your verified public Zcash address and network set the stripe pattern and artwork tier. Both stay the same across devices and renames."),
-      el("p", { class: "small muted" }, "Use the full safety number or address when verifying your wallet.")));
+        actionLabel)));
   reveal._walletRevealVisit = visit;
   const describe = () => {
     const tier = entry?.descriptor?.traits.rarity;
     if (!tier) return;
     const label = tier === "Epic Identity" ? "Elite" : tier.split(" ")[0];
-    rarity.textContent = label + " artwork";
-    rarity.dataset.identityRarity = label.toLowerCase();
+    activeTier = label.toLowerCase();
+    rarityText.textContent = label + " artwork";
+    rarity.dataset.identityRarity = activeTier;
   };
   if (entry?.descriptor) describe(); else void entry?.ready.then(describe);
   return reveal;
