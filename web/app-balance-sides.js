@@ -1,0 +1,271 @@
+// The private and public side of each asset on Overview: the switch of the balance card, the split
+// line of each asset row and the dialog that moves funds between the sides. Presentation only:
+// each amount comes from the existing reads, and a move runs the existing flow of its asset.
+import { balanceNow, curChain, netName } from "./app-chain.js";
+import { el } from "./app-dom.js";
+import { icon } from "./app-icons.js";
+import { render } from "./app-loop.js";
+import { portfolioSnapshot } from "./app-portfolio.js";
+import { plainRead, plainShown, solOn, solPortfolioHolding } from "./app-sol.js";
+import { state, ui } from "./app-state.js";
+import { sweepPart } from "./app-sweep.js";
+import { groupTaddress, readTaddressBalance, taddressBalance } from "./app-taddress.js";
+import { portfolioMoney } from "./portfolio-model.js";
+
+const SIDES = [["total", "Total"], ["private", "Private"], ["public", "Public"]];
+const KEY = "zf-balance-side";
+let remembered = false;
+
+export function balanceSide() {
+  if (!remembered) {
+    remembered = true;
+    try {
+      const saved = globalThis.localStorage.getItem(KEY);
+      if (SIDES.some(([id]) => id === saved)) ui.balanceSide = saved;
+    } catch { /* no storage */ }
+  }
+  return ui.balanceSide || "total";
+}
+
+function chooseSide(id) {
+  ui.balanceSide = id;
+  try { globalThis.localStorage.setItem(KEY, id); } catch { /* no storage */ }
+  render();
+}
+
+const segment = (label, items, current, choose, key) => el("div", {
+  class: "receive-tabs side-switch", role: "group", "aria-label": label,
+}, items.map(([id, text]) => el("button", {
+  class: "receive-tab" + (current === id ? " is-active" : ""), type: "button",
+  "data-key": key + "-" + id, "aria-pressed": String(current === id), onclick: () => choose(id),
+}, text)));
+
+/** The Total / Private / Public switch of the balance card. */
+export const sideSwitch = () => segment("Balance shown", SIDES, balanceSide(), chooseSide,
+  "balance-side");
+
+// The public ZEC address is read once for each address; the dialog reads it again on request.
+const asked = new Set();
+function publicZec() {
+  const t = groupTaddress();
+  if (!t.address) return { amount: 0, note: t.error || null, ready: false };
+  const key = state.gid + ":" + t.address, b = taddressBalance();
+  if (!b && !asked.has(key)) { asked.add(key); void readTaddressBalance(t.address); }
+  if (!b) return { amount: null, note: "Reading the public ZEC balance", ready: true };
+  if (b.error) return { amount: null, note: "Public ZEC balance unavailable", ready: true };
+  return { amount: b.zat / 1e8, note: null, ready: true };
+}
+
+function zecSides() {
+  const c = curChain(), b = c?.bal ? balanceNow(c.bal) : null, pub = publicZec();
+  return { asset: "zec", unit: "ZEC", priv: b ? (b.spendable + b.pending) / 1e8 : null,
+    pub: pub.amount, note: pub.note };
+}
+
+function publicSolana(asset) {
+  const row = plainRead()?.rows?.[asset];
+  if (row?.state === "ready") return Number(row.amount);
+  return row?.state === "off" ? 0 : null;
+}
+
+function solanaSides(asset) {
+  const unit = asset.toUpperCase();
+  if (plainShown()) return { asset, unit, priv: 0, pub: publicSolana(asset), note: null };
+  return { asset, unit, priv: solOn() ? solPortfolioHolding(asset).amount : null, pub: 0,
+    note: null };
+}
+
+/** The sides of one asset: {asset, unit, priv, pub, note}. An amount is null while unknown. */
+export const assetSides = (asset) => (asset === "zec" ? zecSides() : solanaSides(asset));
+
+const shownAssets = () => (globalThis.zigsPrivateSession && !globalThis.zigsPrivateSession.solana
+  ? ["zec"] : ["zec", "sol", "usdc"]);
+const amountText = (n, unit) => (n == null ? "—"
+  : n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 8 }) + " " + unit);
+const isPortfolio = () => netName(state.g) === "mainnet" && !globalThis.zigsPrivateSession;
+
+// The dollar value of one side of the wallet, or null when an amount or a price is unknown.
+function sideValue(side) {
+  const prices = portfolioSnapshot().prices ?? {};
+  let value = 0;
+  for (const asset of shownAssets()) {
+    const amount = assetSides(asset)[side];
+    if (amount == null) return null;
+    if (amount === 0) continue;
+    const usd = prices[asset]?.usd;
+    if (!Number.isFinite(usd)) return null;
+    value += amount * usd;
+  }
+  return value;
+}
+
+const splitBar = (priv, pub) => el("span", { class: "side-bar", "aria-hidden": "true" },
+  el("span", { class: "side-bar-private", style: "flex-grow:" + Math.max(priv, 0) }),
+  el("span", { class: "side-bar-public", style: "flex-grow:" + Math.max(pub, 0) }));
+
+const legend = (priv, pub) => el("span", { class: "side-legend" },
+  el("span", { class: "side-dot side-dot-private", "aria-hidden": "true" }), "Private " + priv,
+  el("span", { class: "side-sep", "aria-hidden": "true" }, "·"),
+  el("span", { class: "side-dot side-dot-public", "aria-hidden": "true" }), "Public " + pub);
+
+// One sentence when a side holds nothing or is unknown, else null.
+function plainSplit(priv, pub, unknown) {
+  if (unknown) return unknown;
+  if (pub == null || priv == null) return "Balance split unavailable";
+  if (pub === 0) return priv === 0 ? "No funds yet" : "Everything is private";
+  return priv === 0 ? "Everything is public" : null;
+}
+
+/** The split of the whole wallet under the balance: a bar and a legend, or one sentence. */
+export function walletSplit() {
+  const zec = assetSides("zec"), dollars = isPortfolio();
+  const priv = dollars ? sideValue("priv") : zec.priv;
+  const pub = dollars ? sideValue("pub") : zec.pub;
+  const words = plainSplit(priv, pub, zec.pub == null ? zec.note : null);
+  const show = (n) => (dollars ? portfolioMoney(n) : amountText(n, "ZEC"));
+  return el("div", { class: "side-split wallet-side-split", "data-key": "wallet-side-split" },
+    words ? el("span", { class: "side-words" }, words)
+      : [splitBar(priv, pub), legend(show(priv), show(pub))]);
+}
+
+const SIDE_TITLE = { private: "Private balance", public: "Public balance" };
+
+/** The balance card content for the Private or Public position, or null for Total. */
+export function sideHero() {
+  const side = balanceSide();
+  if (side === "total") return null;
+  const key = side === "private" ? "priv" : "pub";
+  const value = isPortfolio() ? portfolioMoney(sideValue(key))
+    : amountText(assetSides("zec")[key], "ZEC");
+  const other = side === "private" ? "Public funds are not included."
+    : "Private funds are not included.";
+  return el("div", { class: "side-hero", "data-key": "side-hero" },
+    el("h2", { id: "total-balance-title", class: "label" }, SIDE_TITLE[side]),
+    el("p", { class: "portfolio-value fig", "data-valuation-state": value === "—" ? "unknown"
+      : "known" }, value),
+    el("p", { class: "portfolio-network-note" }, other));
+}
+
+/** The split line of one asset row. */
+export function rowSplit(asset) {
+  const s = assetSides(asset);
+  const words = plainSplit(s.priv, s.pub, s.pub == null ? s.note : null);
+  return el("div", { class: "side-split asset-side-split", "data-key": "asset-side-" + asset },
+    words ? el("span", { class: "side-words" }, words === "Everything is private" ? "All private"
+      : words === "Everything is public" ? "All public" : words)
+      : [splitBar(s.priv, s.pub),
+        legend(amountText(s.priv, ""), amountText(s.pub, ""))]);
+}
+
+/**
+ * The amount of one asset row for the chosen position. `privateNode` is the amount that the row
+ * already shows; `unitAmount(text, unit)` builds another one in the same size.
+ */
+export function rowAmount(asset, privateNode, unitAmount) {
+  const s = assetSides(asset), side = balanceSide();
+  const fixed = (n) => String(Number(n.toFixed(8)));
+  if (side === "public") return s.pub == null
+    ? el("span", { class: "asset-balance unknown" }, "Unavailable") : unitAmount(fixed(s.pub), s.unit);
+  if (side === "private" && s.priv === 0 && s.pub !== 0) return unitAmount("0", s.unit);
+  if (side === "total" && s.pub && s.priv != null) return unitAmount(fixed(s.priv + s.pub), s.unit);
+  return privateNode;
+}
+
+// What each move does today: the flow that runs it, or the sentence that says why it cannot run.
+const NO_SHARED_SOLANA = "This wallet has no shared public Solana balance yet, so there is "
+  + "nothing to move. It arrives in a later update.";
+function capability(asset, dir) {
+  if (asset !== "zec") return { why: NO_SHARED_SOLANA };
+  if (dir === "public") return { why: "Make public is not available for ZEC yet. It arrives in "
+    + "a later update." };
+  const t = groupTaddress();
+  if (!t.address) return { why: t.error || "The public ZEC address is ready when each device "
+    + "has opened this wallet once." };
+  return { flow: () => sweepPart(t.keys, taddressBalance(),
+    () => readTaddressBalance(t.address)) };
+}
+
+/** True when the wallet holds public funds that an existing flow can make private. */
+export const canMakePrivate = () => (assetSides("zec").pub ?? 0) > 0;
+
+export function openMove(asset = "zec", dir = canMakePrivate() ? "private" : "public") {
+  ui.moveFunds = { gid: state.gid, asset, dir };
+  render();
+}
+export const hasMove = () => !!ui.moveFunds && ui.moveFunds.gid === state.gid;
+export const closeMove = () => { ui.moveFunds = null; };
+
+/** The fourth action of the balance card. */
+export function moveAction() {
+  const on = canMakePrivate();
+  return el("button", { "data-glass": "button", class: "btn", type: "button",
+    "data-key": "overview-move", "data-motion-press": "", "aria-haspopup": "dialog",
+    "aria-label": on ? "Make private" : "Make public", title: on ? "Make private"
+      : "Make public", onclick: () => openMove() }, icon(on ? "security" : "unshield"),
+  el("span", { class: "overview-action-label" }, on ? "Make private" : "Make public"));
+}
+
+/** The Make private button of an asset row, when an existing flow can run it. */
+export function rowMove(asset) {
+  if (asset !== "zec" || !canMakePrivate()) return null;
+  return el("div", { class: "row-actions asset-side-actions" },
+    el("button", { class: "btn sm", type: "button", "data-key": "asset-make-private-" + asset,
+      "aria-haspopup": "dialog", onclick: () => openMove(asset, "private") },
+    icon("security"), "Make private"));
+}
+
+const DISCLOSURE = {
+  private: "This move is public. The chain shows the amount leaving your public address. "
+    + "After that, the funds are private.",
+  public: "This move is public. The chain shows the amount and the public address that "
+    + "receives it.",
+};
+
+const moveBox = (label, text) => el("div", { class: "move-box" },
+  el("span", { class: "label" }, label), el("strong", {}, text));
+
+function moveBody(m) {
+  const s = assetSides(m.asset), toPrivate = m.dir === "private";
+  const from = toPrivate ? s.pub : s.priv, cap = capability(m.asset, m.dir);
+  const boxes = el("div", { class: "move-boxes" },
+    moveBox("From " + (toPrivate ? "public" : "private"), amountText(from, s.unit)),
+    el("span", { class: "move-arrow", "aria-hidden": "true" }, icon("chevronRight")),
+    moveBox("To " + (toPrivate ? "private" : "public"),
+      amountText(toPrivate ? s.priv : s.pub, s.unit)));
+  if (cap.why) return [boxes, el("p", { class: "callout move-why", role: "status" }, cap.why)];
+  const part = cap.flow();
+  return [boxes, el("p", { class: "small muted move-disclosure" }, DISCLOSURE[m.dir]),
+    m.asset === "zec" && toPrivate ? el("p", { class: "small muted" },
+      "The whole public ZEC balance moves in one step and needs " + state.g.t + " of "
+      + state.g.n + " devices.") : null,
+    part ?? el("p", { class: "callout move-why", role: "status" },
+      from ? "Nothing to move right now." : "No public " + s.unit + " to make private.")];
+}
+
+/** The dialog that moves funds between the private and the public side. */
+export function moveDialog() {
+  const m = ui.moveFunds;
+  const set = (patch) => { ui.moveFunds = { ...m, ...patch }; render(); };
+  const close = el("button", { class: "icon-btn receive-close-btn", type: "button",
+    "aria-label": "Close", "data-first-focus": "", onclick: () => { closeMove(); render(); } },
+  icon("close"));
+  return el("div", { class: "dialog move-dialog", role: "dialog", "aria-modal": "true",
+    "aria-labelledby": "sides-move-title" },
+  el("div", { class: "card-head" },
+    el("h2", { id: "sides-move-title", "data-key": "sides-move-title", tabindex: "-1" },
+      m.dir === "private" ? "Make private" : "Make public"), close),
+  segment("Direction", [["private", "Make private"], ["public", "Make public"]], m.dir,
+    (dir) => set({ dir }), "move-dir"),
+  segment("Asset", shownAssets().map((a) => [a, a.toUpperCase()]), m.asset,
+    (asset) => set({ asset }), "move-asset"),
+  ...moveBody(m));
+}
+
+
+/** The name of an asset row: "Public ZEC" in the Public position, "ZEC" when the total mixes both
+ * sides, else "Private ZEC". */
+export function rowTitle(asset) {
+  const side = balanceSide(), name = asset.toUpperCase();
+  if (side === "public") return "Public " + name;
+  return side === "total" && assetSides(asset).pub ? name : "Private " + name;
+}
