@@ -188,7 +188,10 @@ export function p2shSendStatusPart(keys) {
   return el("div", { class: "card", "data-p2sh-send": "status", style: "display:grid;gap:8px" },
     el("strong", {}, "Public ZEC payment"),
     el("p", { class: "small", "data-p2sh-send": "state" }, statusLine(m)),
-    !m.ck.error ? el("code", { class: "mono break", "data-p2sh-send": "recipient" }, m.ck.to) : null,
+    !m.ck.error ? el("code", {
+      class: "mono break", "data-p2sh-send": "recipient",
+      style: "overflow-wrap:anywhere;word-break:break-all",
+    }, m.ck.to) : null,
     buttons.length ? el("div", { class: "dialog-actions" }, ...buttons) : null);
 }
 
