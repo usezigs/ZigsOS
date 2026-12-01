@@ -224,8 +224,9 @@ dialog::backdrop {
 /* Phase 2B: Liquid Glass segmented controls, tab rails, and sliding lens pills. */
 :is(.seg, .activity-filters, .receive-tabs, .swap-route-tabs, .plans-billing-toggle,
   [role="tablist"], .transaction-views, .asset-choices).openglass-sheet {
+  isolation: isolate;
   border-radius: 16px;
-  border-color: var(--lg-edge);
+  border: 0 !important;
   background: transparent !important;
 }
 
