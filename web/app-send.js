@@ -124,6 +124,7 @@ export function closeReceive() {
   ui.receive = false;
   ui.receiveQr = null;
   ui.receiveZecSide = "private";
+  ui.receiveReqAmt = {};
 }
 
 const firstReceiveScopeValid = () => !!state.gid && !state.g?.unreadable && validNet(state.g?.network)
@@ -208,6 +209,7 @@ function receiveZecPanel(moved) {
     receiveQrTarget = null;
     ui.receiveQr = null;
     ui.receiveZecSide = next;
+    ui.receiveReqAmt = {};
     render();
   };
   const toggle = pub ? el("div", {
@@ -505,23 +507,25 @@ function receiveAsset(asset, label, { network, address }, unavailable, first = n
 function receiveRequestAmount(asset, address) {
   const ticker = asset.toUpperCase();
   const scheme = asset === "zec" ? "zcash:" : "solana:";
-  const linkOut = el("code", { class: "receive-request-link", hidden: true });
-  let currentUri = "";
+  const saved = (ui.receiveReqAmt || {})[address] || "";
+  const uriOf = (v) => (/^\d+(\.\d+)?$/.test(v) && Number(v) > 0 ? scheme + address + "?amount=" + v : "");
+  let currentUri = uriOf(saved);
+  const linkOut = el("code", { class: "receive-request-link", hidden: !currentUri }, currentUri);
   const copyLink = copyBtn(() => currentUri, "Copy link", "btn sm");
-  copyLink.hidden = true;
+  copyLink.hidden = !currentUri;
   const amtInput = el("input", {
-    class: "input mono", type: "text", inputmode: "decimal",
-    placeholder: "0.00 " + ticker, "aria-label": "Request amount in " + ticker,
+    class: "input mono", id: "receive-req-" + asset, type: "text", inputmode: "decimal",
+    placeholder: "0.00 " + ticker, "aria-label": "Request amount in " + ticker, value: saved,
     oninput: (ev) => {
       const v = ev.target.value.trim();
-      const valid = /^\d+(\.\d+)?$/.test(v) && Number(v) > 0;
-      currentUri = valid ? scheme + address + "?amount=" + v : "";
+      ui.receiveReqAmt = { ...(ui.receiveReqAmt || {}), [address]: v };
+      currentUri = uriOf(v);
       linkOut.textContent = currentUri;
-      linkOut.hidden = !valid;
-      copyLink.hidden = !valid;
+      linkOut.hidden = !currentUri;
+      copyLink.hidden = !currentUri;
     },
   });
-  return el("details", { class: "receive-request-amount" },
+  return el("details", { class: "receive-request-amount", open: !!saved },
     el("summary", {}, "Request an amount"),
     el("div", { class: "receive-request-body" }, amtInput, linkOut, copyLink));
 }
