@@ -1,9 +1,8 @@
-import React from "react";
+import React, { memo } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { animate } from "motion/mini";
 import { Button, Glass, GlassSystemProvider, GlassThemeProvider, IconButton } from "open-glass-ui";
-import { Glass as GlisseGlass } from "glisse";
 import "open-glass-ui/styles.css";
 import "glisse/styles.css";
 import "./theme.css";
@@ -28,13 +27,15 @@ function ShellGlyph({ name }) {
   </span>;
 }
 
-function AppShell() {
+const SYSTEM_THEME = { appearance: "system" };
+const GLASS_THEME = { preset: "neutral", glass: { rim: .65, highlight: .75, lensing: .45, shadow: .7, brightness: 1.25 } };
+
+const AppShell = memo(function AppShell() {
   useButtonHover();
   return <>
     <a className="skip-link" href="#app">Skip to main content</a>
     <div className="shell">
       <Glass as="aside" material="frosted" className="side" aria-label="Wallets">
-        <GlisseGlass variant="regular" className="zigs-glisse-sidebar-lens" aria-hidden="true" />
         <a className="logo" href="#" aria-label="Zigs home">
           <span className="nav-zebra" aria-hidden="true" />
           <span className="logo-word">Zigs</span>
@@ -99,7 +100,7 @@ function AppShell() {
         data-motion-selection="" />
     </div>
   </>;
-}
+});
 
 const root = createRoot(document.getElementById("openglass-root"));
 const syncSidebarMotion = installSidebarMotion(document.getElementById("openglass-root"), animate);
@@ -123,8 +124,8 @@ function refresh() {
     if (signature === last) { syncOverlayThemes(); syncSidebarMotion(); syncSetupMotion(); motion.sync(); return; }
     last = signature;
     flushSync(() => root.render(
-      <GlassSystemProvider renderer="auto" theme={{ appearance: "system" }}>
-        <GlassThemeProvider appearance={appearance} theme={{ preset: "neutral", glass: { rim: .65, highlight: .75, lensing: .45, shadow: .7, brightness: 1.25 } }} className="zigs-openglass">
+      <GlassSystemProvider renderer="auto" theme={SYSTEM_THEME}>
+        <GlassThemeProvider appearance={appearance} theme={GLASS_THEME} className="zigs-openglass">
           <AppShell />
           {portals.map((entry) => entry.portal)}
         </GlassThemeProvider>

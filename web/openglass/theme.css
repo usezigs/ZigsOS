@@ -53,11 +53,9 @@
   backdrop-filter: none;
   box-shadow: none;
 }
-:is(.zigs-openglass, .openglass-overlay) .side[data-ogui-glass]:not(:has(.zigs-glisse-sidebar-lens)) {
-  background: var(--side) !important;
+:is(.zigs-openglass, .openglass-overlay) .side[data-ogui-glass] {
   border-radius: 0;
-  border-right: 1px solid var(--line) !important;
-  box-shadow: none !important;
+  border-right: 1px solid var(--line);
 }
 :is(.zigs-openglass, .openglass-overlay) .openglass-sheet {
   isolation: isolate;

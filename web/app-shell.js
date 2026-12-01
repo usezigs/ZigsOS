@@ -108,21 +108,35 @@ export function renderSide() {
   nav.dataset.sectionScope = (privateSession ? "private:" : setupOnly ? "setup:" : "wallet:")
     + (privateSession ? ui.tab : selected);
   const sameSection = previousRoute === nav.dataset.sectionScope;
-  nav.replaceChildren(
-    el("span", { class: "sidebar-active-marker", "aria-hidden": "true", hidden: true }),
-    ...(privateSession ? sectionNav([
-      ["overview","Overview"],["send","Send"],["approvals","Approvals"],["activity","Activity"],
-      ...(privateSession.solana ? [["solana","Private Solana"]] : []),
-      ["recovery","Security"],
-    ],ui.tab) : setupOnly ? [] : [...walletRail(sections, selected),
-      ...(anyWallet() ? businessNavigation() : [])]),
-    ...(state.gid && !privateSession ? [] : [
-      el("div", { class: "side-head" }, el("span", { class: "label" }, "Wallets"),
-        globalThis.zigsPrivateSession ? null : el("button", { class: "icon-btn", type: "button", title: "New wallet", "aria-label": "New wallet", onclick: () => { ui.tab = "overview"; newWallet(); } }, sidebarIcon("plus"))),
-      ...testWalletEntry("sidebar"),
-      ...(state.groups.length ? state.groups.map((g) => guard(sideItem, g))
-        : [el("p", { class: "side-empty" }, sideEmpty())]),
-    ]));
+  const sideKey = [
+    nav.dataset.sectionScope,
+    state.gid || "",
+    pending,
+    sections.map((s) => s.key + ":" + (s.badge || "") + ":" + (s.items?.length || 0)).join(","),
+    state.groups.map((g) => g.id + ":" + g.name).join(","),
+    anyWallet() ? "1" : "0",
+    hasBrowserBusinessProfile() ? "1" : "0",
+    plansFeatureEnabled() ? "1" : "0",
+  ].join("|");
+  const skipRebuild = nav.childElementCount > 0 && nav.dataset.sideKey === sideKey;
+  if (!skipRebuild) {
+    nav.dataset.sideKey = sideKey;
+    nav.replaceChildren(
+      el("span", { class: "sidebar-active-marker", "aria-hidden": "true", hidden: true }),
+      ...(privateSession ? sectionNav([
+        ["overview","Overview"],["send","Send"],["approvals","Approvals"],["activity","Activity"],
+        ...(privateSession.solana ? [["solana","Private Solana"]] : []),
+        ["recovery","Security"],
+      ],ui.tab) : setupOnly ? [] : [...walletRail(sections, selected),
+        ...(anyWallet() ? businessNavigation() : [])]),
+      ...(state.gid && !privateSession ? [] : [
+        el("div", { class: "side-head" }, el("span", { class: "label" }, "Wallets"),
+          globalThis.zigsPrivateSession ? null : el("button", { class: "icon-btn", type: "button", title: "New wallet", "aria-label": "New wallet", onclick: () => { ui.tab = "overview"; newWallet(); } }, sidebarIcon("plus"))),
+        ...testWalletEntry("sidebar"),
+        ...(state.groups.length ? state.groups.map((g) => guard(sideItem, g))
+          : [el("p", { class: "side-empty" }, sideEmpty())]),
+      ]));
+  }
   // Background redraws preserve disclosures and their scroll positions. Navigating to a
   // different section still reveals the new active group so its selected item is visible.
   if (sameSection) {
