@@ -133,13 +133,11 @@ h1 { letter-spacing:-.035em; }
   transition:transform 200ms cubic-bezier(.22,1,.36,1), width 200ms cubic-bezier(.22,1,.36,1);
 }
 dialog[open], .dialog {
-  transform-origin:center;
-  animation:zigs-modal-in 200ms cubic-bezier(.22,1,.36,1) 1;
-  transition:opacity 140ms ease-in, scale 140ms ease-in;
+  animation:zigs-modal-in 160ms cubic-bezier(.22,1,.36,1) 1;
 }
-@keyframes zigs-modal-in { from { opacity:0; scale:.97; } to { opacity:1; scale:1; } }
+@keyframes zigs-modal-in { from { opacity:0; } to { opacity:1; } }
 .command-menu[open] { animation:zigs-cmd-in 120ms cubic-bezier(.22,1,.36,1) 1; }
-@keyframes zigs-cmd-in { from { opacity:0; scale:.98; } to { opacity:1; scale:1; } }
+@keyframes zigs-cmd-in { from { opacity:0; } to { opacity:1; } }
 .command-menu-option {
   animation:zigs-cmd-opt 140ms cubic-bezier(.22,1,.36,1) calc(var(--stagger, 0) * 15ms) both;
 }

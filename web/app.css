@@ -412,7 +412,7 @@ a.row-item { text-decoration: none; }
 .drawer-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; padding-top: calc(16px + env(safe-area-inset-top, 0px)); border-bottom: 1px solid var(--line); }
 .drawer-body { overflow: auto; padding: var(--panel-pad); display: grid; gap: var(--section-gap); align-content: start; }
 .dialog {
-  position: fixed; z-index: var(--z-sheet); left: 50%; top: 50%; transform: translate(-50%, -50%);
+  position: fixed; z-index: var(--z-sheet); inset: 0; margin: auto; height: fit-content;
   width: min(520px, calc(100% - 40px)); max-height: calc(100dvh - 40px); overflow: auto;
   overscroll-behavior: contain; background: var(--sheet); border: 1px solid var(--line-2);
   border-radius: var(--r-sheet); box-shadow: var(--shadow), inset 0 1px 0 var(--edge);
@@ -675,7 +675,7 @@ body:has(.drawer-foot) #banner { bottom: calc(104px + env(safe-area-inset-bottom
   body:has(.drawer-foot) #banner { bottom: calc(156px + env(safe-area-inset-bottom, 0px)); }
   .row-item .btn { display: none; }
   .dialog {
-    top: auto; bottom: var(--keyboard-inset, 0px); left: 0; transform: none; width: 100%;
+    inset: auto 0 var(--keyboard-inset, 0px) 0; margin: 0; height: auto; transform: none; width: 100%;
     border-bottom: 0; scroll-padding-bottom: 96px;
     max-height: calc(var(--visual-height, 100dvh) - 24px - env(safe-area-inset-top, 0px));
     border-radius: var(--r-sheet) var(--r-sheet) 0 0;
@@ -1128,7 +1128,7 @@ body { margin:0; background:var(--bg); color:var(--text); font:var(--font-body);
 .guided-backup-chain .row-actions { gap:12px; }
 .device-protection { display:grid; gap:12px; padding:20px; border:1px solid var(--line); border-radius:var(--r); background:var(--panel); }
 .device-protection>.btn { justify-self:start; }
-.dialog.guided-plan { top:0; left:0; transform:none; width:100%; height:var(--visual-height,100dvh); max-height:var(--visual-height,100dvh); border-radius:0; padding:24px max(24px,calc((100vw - 840px)/2)); align-content:start; background:transparent; }
+.dialog.guided-plan { inset:0; margin:0; transform:none; width:100%; height:var(--visual-height,100dvh); max-height:var(--visual-height,100dvh); border-radius:0; padding:24px max(24px,calc((100vw - 840px)/2)); align-content:start; background:transparent; }
 .guided-plan>.dialog-form>.card-head { order:0; }
 .guided-plan .guide-step { gap:var(--space-5); padding:var(--panel-pad);
   background:var(--panel); border:1px solid var(--line); border-radius:var(--r); }
