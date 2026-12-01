@@ -37,7 +37,7 @@ function selectRange(next) {
 // Saved balances without an observation time never become a historical observation today.
 function liveHoldings() {
   const c = curChain(), b = c?.bal ? balanceNow(c.bal) : null;
-  const zecKnown = b && !c.error && !c.syncing && c.bal.height >= c.bal.tip;
+  const zecKnown = b && !c.error && c.bal.height >= c.bal.tip;
   const result = [{ asset: "zec", amount: zecKnown ? (b.spendable + b.pending) / 1e8 : null,
     at: zecKnown ? c.balAt ?? null : null }];
   result.push(...solanaPortfolioHoldings({ mode: solMode(), plainVisible: plainShown(),

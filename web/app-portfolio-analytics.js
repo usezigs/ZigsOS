@@ -36,7 +36,6 @@ function assetPrivacy(id, isPublic) {
 function assetStatus(id, holding, isPublic, chain) {
   if (id === "zec") {
     if (chain?.error) return "Sync failed";
-    if (chain?.syncing) return "Syncing";
     return holding?.amount == null ? "Not synced" : "Synced";
   }
   if (!isPublic && id === "usdc") return "Private sends";
