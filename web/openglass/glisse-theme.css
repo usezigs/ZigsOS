@@ -8,9 +8,11 @@
   --lg-destructive: var(--bad, #dc2626);
   --lg-glass: rgb(255 255 255 / 0.72);
   --lg-sidebar-glass: rgb(246 246 248 / 0.78);
-  --lg-glass-active: rgb(236 236 240 / 0.88);
+  --lg-chrome-glass: rgb(250 250 252 / 0.74);
+  --lg-glass-active: rgb(232 232 238 / 0.88);
   --lg-edge: rgb(0 0 0 / 0.1);
-  --lg-drop: rgb(0 0 0 / 0.08);
+  --lg-rim-top: rgb(255 255 255 / 0.75);
+  --lg-drop: rgb(0 0 0 / 0.12);
   --lg-blur: 18px;
   --lg-rim-shine: 0.34;
   --lg-glass-dispersion: 0.22;
@@ -25,9 +27,11 @@
   --lg-destructive: var(--bad, #ff453a);
   --lg-glass: rgb(28 28 32 / 0.68);
   --lg-sidebar-glass: rgb(18 18 22 / 0.78);
-  --lg-glass-active: rgb(52 52 58 / 0.8);
-  --lg-edge: rgb(255 255 255 / 0.12);
-  --lg-drop: rgb(0 0 0 / 0.36);
+  --lg-chrome-glass: rgb(24 24 28 / 0.72);
+  --lg-glass-active: rgb(54 54 62 / 0.82);
+  --lg-edge: rgb(255 255 255 / 0.13);
+  --lg-rim-top: rgb(255 255 255 / 0.16);
+  --lg-drop: rgb(0 0 0 / 0.42);
   --lg-blur: 20px;
   --lg-rim-shine: 0.22;
   --lg-glass-dispersion: 0.18;
@@ -43,9 +47,11 @@
     --lg-destructive: var(--bad, #ff453a);
     --lg-glass: rgb(28 28 32 / 0.68);
     --lg-sidebar-glass: rgb(18 18 22 / 0.78);
-    --lg-glass-active: rgb(52 52 58 / 0.8);
-    --lg-edge: rgb(255 255 255 / 0.12);
-    --lg-drop: rgb(0 0 0 / 0.36);
+    --lg-chrome-glass: rgb(24 24 28 / 0.72);
+    --lg-glass-active: rgb(54 54 62 / 0.82);
+    --lg-edge: rgb(255 255 255 / 0.13);
+    --lg-rim-top: rgb(255 255 255 / 0.16);
+    --lg-drop: rgb(0 0 0 / 0.42);
     --lg-blur: 20px;
     --lg-rim-shine: 0.22;
     --lg-glass-dispersion: 0.18;
@@ -69,7 +75,7 @@
   box-shadow: inset -1px 0 0 var(--lg-edge);
 }
 
-/* Floating chrome, dialogs, popovers, banners, tab bars, and interactive glass controls. */
+/* Floating chrome, dialogs, popovers, banners, tab bars, and toasts. */
 .openglass-sheet-material.zigs-glisse-material.lg-glass {
   position: absolute;
   inset: 0;
@@ -78,17 +84,134 @@
   border-radius: inherit;
   border: 0;
   background-color: var(--lg-glass);
-  box-shadow: inset 0 0 0 0.5px var(--lg-edge), 0 1px 3px var(--lg-drop);
+  box-shadow: inset 0 0.5px 0 var(--lg-rim-top), inset 0 0 0 0.5px var(--lg-edge),
+    0 4px 16px -4px var(--lg-drop);
 }
 
-:is(.zigs-openglass, .openglass-overlay) .tab-bar.openglass-sheet {
+/* Phase 2A: Sticky Liquid Glass wallet header bar with scroll-under refraction. */
+:is(.zigs-openglass, .openglass-overlay) .wallet-topbar.wallet-context-header.openglass-sheet {
+  top: 10px;
+  border: 0 !important;
+  border-radius: 20px !important;
+  padding: 10px 18px !important;
   background: transparent !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
+  overflow: visible;
 }
 
+:is(.zigs-openglass, .openglass-overlay)
+  .wallet-topbar.wallet-context-header.openglass-sheet
+  > .openglass-backdrop-slot
+  > .zigs-glisse-material.lg-glass {
+  background-color: var(--lg-chrome-glass);
+  box-shadow: inset 0 0.5px 0 var(--lg-rim-top), inset 0 0 0 0.5px var(--lg-edge),
+    0 10px 28px -12px var(--lg-drop);
+}
+
+/* Phase 2A: Floating Liquid Glass mobile capsule tab bar. */
+@media (max-width: 600px) {
+  :root[data-tab-bar] {
+    --tab-bar-height: calc(76px + env(safe-area-inset-bottom, 0px));
+  }
+
+  :root[data-tab-bar] .tab-bar.openglass-sheet {
+    left: 12px;
+    right: 12px;
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    height: 60px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 30px;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: 0 14px 36px -10px var(--lg-drop);
+  }
+
+  :root[data-tab-bar]
+    .tab-bar.openglass-sheet
+    > .openglass-backdrop-slot
+    > .zigs-glisse-material.lg-glass {
+    background-color: var(--lg-chrome-glass);
+    box-shadow: inset 0 1px 0 var(--lg-rim-top), inset 0 0 0 0.5px var(--lg-edge),
+      0 10px 28px -8px var(--lg-drop);
+  }
+
+  :root[data-tab-bar] .tab-bar.openglass-sheet .tab-marker {
+    display: none;
+  }
+
+  :root[data-tab-bar] .tab-bar.openglass-sheet .tab-item {
+    min-height: 50px;
+    border-radius: 24px;
+    margin: 5px 1px;
+  }
+
+  :root[data-tab-bar] .tab-bar.openglass-sheet .tab-item[aria-current="page"] {
+    background: var(--lg-glass-active);
+    box-shadow: inset 0 0.5px 0 var(--lg-rim-top), inset 0 0 0 0.5px var(--lg-edge);
+  }
+
+  :is(.zigs-openglass, .openglass-overlay) .wallet-topbar.wallet-context-header.openglass-sheet {
+    top: 8px;
+    border-radius: 18px !important;
+    padding: 8px 14px !important;
+  }
+}
+
+/* Phase 2A: Floating Liquid Glass Command Menu (Cmd/Ctrl+K). */
+dialog.command-menu.openglass-sheet {
+  border: 0;
+  border-radius: 22px;
+  overflow: hidden;
+  background: transparent !important;
+  box-shadow: 0 24px 64px -16px var(--lg-drop);
+}
+
+dialog.command-menu::backdrop {
+  background: rgb(0 0 0 / 0.34);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+dialog.command-menu.openglass-sheet .command-menu-input {
+  background: transparent;
+  border-bottom: 1px solid var(--lg-edge);
+}
+
+dialog.command-menu.openglass-sheet .command-menu-option {
+  border-radius: 12px;
+}
+
+dialog.command-menu.openglass-sheet .command-menu-option[aria-selected="true"] {
+  background: var(--lg-glass-active);
+  box-shadow: inset 0 0.5px 0 var(--lg-rim-top);
+}
+
+/* Phase 2A: Floating Liquid Glass banners and toasts. */
+:is(#banner, .toast, #toast, .ws-toast).openglass-sheet {
+  border: 0;
+  border-radius: 18px;
+  background: transparent !important;
+  box-shadow: 0 14px 36px -10px var(--lg-drop);
+}
+
+:is(#banner, .toast, #toast, .ws-toast).openglass-sheet
+  > .openglass-backdrop-slot
+  > .zigs-glisse-material.lg-glass {
+  background-color: var(--lg-chrome-glass);
+}
+
+/* Dialog and drawer sheets (Phase 2C: Send Review, Approvals, Receive QR, Enterprise). */
 :is(.zigs-openglass, .openglass-overlay) :is(dialog, [role="dialog"], .drawer).openglass-sheet {
   background: transparent !important;
+  border-color: var(--lg-edge);
+  box-shadow: 0 24px 64px -18px var(--lg-drop);
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.34);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
 }
 
 :is(.zigs-openglass, .openglass-overlay)
@@ -96,6 +219,53 @@
   > .openglass-backdrop-slot
   > .zigs-glisse-material.lg-glass {
   background-color: color-mix(in srgb, var(--sheet) 82%, transparent);
+}
+
+/* Phase 2B: Liquid Glass segmented controls, tab rails, and sliding lens pills. */
+:is(.seg, .activity-filters, .receive-tabs, .swap-route-tabs, .plans-billing-toggle,
+  [role="tablist"], .transaction-views, .asset-choices).openglass-sheet {
+  border-radius: 16px;
+  border-color: var(--lg-edge);
+  background: transparent !important;
+}
+
+:is(.seg, .activity-filters, .receive-tabs, .swap-route-tabs, .plans-billing-toggle,
+  [role="tablist"], .transaction-views, .asset-choices).openglass-sheet
+  :is([aria-selected="true"], [aria-pressed="true"], .active) {
+  background: var(--lg-glass-active);
+  box-shadow: inset 0 0.5px 0 var(--lg-rim-top), inset 0 0 0 0.5px var(--lg-edge),
+    0 2px 8px -3px var(--lg-drop);
+}
+
+.zigs-sliding-pill {
+  background: var(--lg-glass-active) !important;
+  box-shadow: inset 0 0.5px 0 var(--lg-rim-top), inset 0 0 0 0.5px var(--lg-edge),
+    0 2px 10px -3px var(--lg-drop);
+  backdrop-filter: blur(10px) saturate(1.3);
+  -webkit-backdrop-filter: blur(10px) saturate(1.3);
+}
+
+/* Phase 2B: Tactile Liquid Glass rim highlight on switches and primary CTAs. */
+:is(.toggle, input[type="checkbox"][role="switch"]) {
+  box-shadow: inset 0 0.5px 0 var(--lg-rim-top), inset 0 0 0 0.5px var(--lg-edge);
+}
+
+:is(.zigs-openglass, .openglass-overlay) .btn.primary:not(:disabled) {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), 0 6px 18px -8px var(--lg-drop);
+}
+
+/* Phase 2C: Focal Liquid Glass sheets for Swap composer, Review, Approvals, and Receive. */
+:is(.swap-composer, .swap-privacy-explainer, .sol-review, .approval-verify,
+  .transaction-receipt, .receive-surface, .sol-receive-card).openglass-sheet {
+  border-color: var(--lg-edge);
+  background: transparent !important;
+}
+
+:is(.swap-composer, .swap-privacy-explainer, .sol-review, .approval-verify,
+  .transaction-receipt, .receive-surface, .sol-receive-card).openglass-sheet
+  > .openglass-backdrop-slot
+  > .zigs-glisse-material.lg-glass {
+  background-color: color-mix(in srgb, var(--panel) 84%, transparent);
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -109,6 +279,12 @@
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
+  dialog::backdrop,
+  dialog.command-menu::backdrop,
+  .zigs-sliding-pill {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -121,5 +297,22 @@
     background-color: Canvas !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
+  }
+  :root[data-tab-bar] .tab-bar.openglass-sheet {
+    border: 1px solid CanvasText;
+  }
+  dialog.command-menu.openglass-sheet .command-menu-option[aria-selected="true"],
+  :is(.seg, .activity-filters, .receive-tabs, .swap-route-tabs, .plans-billing-toggle,
+    [role="tablist"], .transaction-views, .asset-choices).openglass-sheet
+    :is([aria-selected="true"], [aria-pressed="true"], .active) {
+    background: Highlight !important;
+    color: HighlightText !important;
+    box-shadow: none;
+  }
+  .zigs-sliding-pill {
+    background: Highlight !important;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 }
