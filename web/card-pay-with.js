@@ -32,8 +32,8 @@ function usdcCoverage(amount, shortfallUsdcAtomic) {
     : { covers: false, tag: 'Partial' };
 }
 
-function addUsdcOptions(out, usdc, shortfallUsdcAtomic, { hasSharedPublic, hasPrivateSol }) {
-  if (hasSharedPublic && typeof usdc?.pub === 'number' && usdc.pub > 0) {
+function addUsdcOptions(out, usdc, shortfallUsdcAtomic, { hasPublicUsdc, hasPrivateSol }) {
+  if (hasPublicUsdc && typeof usdc?.pub === 'number' && usdc.pub > 0) {
     const cov = usdcCoverage(usdc.pub, shortfallUsdcAtomic);
     out.push({
       id: 'public-usdc',
@@ -127,12 +127,12 @@ function addSwapOptions(out, sol, zec, { swapSolToUsdc }) {
 export function cardFundingSources({
   sides = {},
   shortfallUsdcAtomic = '0',
-  hasSharedPublic = false,
+  hasPublicUsdc = false,
   hasPrivateSol = false,
   swapSolToUsdc = false,
 } = {}) {
   const out = [];
-  addUsdcOptions(out, sides.usdc, shortfallUsdcAtomic, { hasSharedPublic, hasPrivateSol });
+  addUsdcOptions(out, sides.usdc, shortfallUsdcAtomic, { hasPublicUsdc, hasPrivateSol });
   addSwapOptions(out, sides.sol, sides.zec, { swapSolToUsdc });
   return out;
 }
@@ -157,7 +157,7 @@ export async function loadWalletPayWithHost() {
           zec: sidesMod.assetSides('zec'),
         },
         shortfallUsdcAtomic,
-        hasSharedPublic: solMod.sharedReady(),
+        hasPublicUsdc: solMod.publicUsdcReady(),
         hasPrivateSol: solMod.solOn(),
         swapSolToUsdc: canSwapPrivateSolToUsdc({
           solOn: solMod.solOn(),
@@ -169,7 +169,11 @@ export async function loadWalletPayWithHost() {
     choose(sourceId, { payer, shortfallUsdcAtomic }) {
       const amount = formatShortfallDecimal(shortfallUsdcAtomic);
       if (sourceId === 'public-usdc') {
-        solMod.prefillCardUsdcSend(payer, amount);
+        const target = solMod.prefillCardUsdcSend(payer, amount);
+        if (target === 'plain') {
+          solMod.openPublicSolana('send');
+          return;
+        }
         walletMod.openSendPage();
         stateMod.ui.sendAsset = 'usdc';
         loopMod.render();

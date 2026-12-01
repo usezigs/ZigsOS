@@ -50,7 +50,7 @@ assert.equal(
       zec: { priv: 2.0, pub: 0.4 },
     },
     shortfallUsdcAtomic: '50000000',
-    hasSharedPublic: true,
+    hasPublicUsdc: true,
     hasPrivateSol: true,
     swapSolToUsdc: false,
   });
@@ -80,7 +80,7 @@ assert.equal(
   const [opt] = cardFundingSources({
     sides: { sol: { priv: 1.5, pub: 0 } },
     shortfallUsdcAtomic: '50000000',
-    hasSharedPublic: false,
+    hasPublicUsdc: false,
     hasPrivateSol: true,
     swapSolToUsdc: true,
   });
@@ -99,7 +99,7 @@ assert.equal(
       zec: { priv: 0, pub: 0 },
     },
     shortfallUsdcAtomic: '50000000',
-    hasSharedPublic: false,
+    hasPublicUsdc: false,
     hasPrivateSol: false,
   });
   assert.deepEqual(options, []);
@@ -114,7 +114,7 @@ assert.equal(
       zec: { priv: 0, pub: 0 },
     },
     shortfallUsdcAtomic: '50000000',
-    hasSharedPublic: true,
+    hasPublicUsdc: true,
     hasPrivateSol: true,
   });
   assert.deepEqual(options, []);
@@ -125,7 +125,7 @@ assert.equal(
   const [opt] = cardFundingSources({
     sides: { usdc: { priv: 0, pub: 50 } },
     shortfallUsdcAtomic: '50000000',
-    hasSharedPublic: true,
+    hasPublicUsdc: true,
     hasPrivateSol: false,
   });
   assert.equal(opt.id, 'public-usdc');
