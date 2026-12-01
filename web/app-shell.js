@@ -302,16 +302,9 @@ const SECTION_ICONS = {
   settings: "settings", solana: "sol", recipients: "addressBook", swap: "swap", chats: "chat",
 };
 
+// Direct render avoids root startViewTransition bitmap snapshots colliding with
+// Glisse SVG backdrop-filter layers (which caused black flashes and dropped sidebar items).
 function withViewTransition(fn) {
-  if (typeof document !== "undefined" && typeof document.startViewTransition === "function"
-    && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    try {
-      const vt = document.startViewTransition(() => { fn(); });
-      const noop = () => {};
-      vt.ready.catch(noop); vt.updateCallbackDone.catch(noop); vt.finished.catch(noop);
-      return;
-    } catch { /* fallback */ }
-  }
   fn();
 }
 

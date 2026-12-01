@@ -121,23 +121,12 @@ h1 { letter-spacing:-.035em; }
   content:""; position:absolute; inset:0; pointer-events:none; opacity:.045;
   background:repeating-linear-gradient(var(--ridge-angle, 125deg), currentColor 0 1.5px, transparent 1.5px var(--ridge-gap, 11px));
 }
-/* 128–140: View Transitions, reverse back, iOS push, sliding pills, modals, ⌘K & Settings spring */
-@keyframes zigs-vt-out { from { opacity:1; } to { opacity:0; } }
-@keyframes zigs-vt-in { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
-@keyframes zigs-vt-back { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:none; } }
-@keyframes zigs-vt-push-in { from { opacity:0; transform:translateX(24px); } to { opacity:1; transform:none; } }
-@keyframes zigs-vt-push-out { from { opacity:1; } to { opacity:.8; transform:translateX(-10px); } }
-::view-transition-old(root) { animation:zigs-vt-out 180ms cubic-bezier(.22,1,.36,1) both; }
-::view-transition-new(root) { animation:zigs-vt-in 180ms cubic-bezier(.22,1,.36,1) both; }
-:root[data-nav-dir="back"]::view-transition-new(root) { animation:zigs-vt-back 180ms cubic-bezier(.22,1,.36,1) both; }
-:root[data-nav-dir="push"]::view-transition-old(root) { animation:zigs-vt-push-out 200ms cubic-bezier(.22,1,.36,1) both; }
-:root[data-nav-dir="push"]::view-transition-new(root) { animation:zigs-vt-push-in 200ms cubic-bezier(.22,1,.36,1) both; }
-.wallet-context-header .wallet-identity { view-transition-name:zigs-wallet-head; }
-.send-choice-buttons .selected { view-transition-name:zigs-send-asset; }
+/* 128–140: Smooth page transitions, sliding pills, modals, and ⌘K spring */
+@keyframes zigs-vt-in { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
 .drawer-panel, .detail-drawer { animation:zigs-drawer-expand 200ms cubic-bezier(.22,1,.36,1) 1; transform-origin:top center; }
 @keyframes zigs-drawer-expand { from { opacity:.6; transform:scaleY(.97); } to { opacity:1; transform:none; } }
-[data-pill-ready="1"] { position:relative; }
-[data-pill-ready="1"]::before {
+[data-pill-ready="1"]:not(.openglass-sheet) { position:relative; }
+[data-pill-ready="1"]:not(.openglass-sheet)::before {
   content:""; position:absolute; top:2px; bottom:2px; left:0; pointer-events:none;
   width:var(--pill-w, 0px); transform:translateX(var(--pill-x, 0px));
   border-radius:var(--r-sm, 8px); background:rgba(255,255,255,.06);
@@ -155,14 +144,6 @@ dialog[open], .dialog {
   animation:zigs-cmd-opt 140ms cubic-bezier(.22,1,.36,1) calc(var(--stagger, 0) * 15ms) both;
 }
 @keyframes zigs-cmd-opt { from { opacity:0; transform:translateY(3px); } to { opacity:1; transform:none; } }
-.live-nav-group[open] .side-section-items > * {
-  animation:zigs-settings-item 200ms cubic-bezier(.22,1,.36,1) both;
-}
-.live-nav-group[open] .side-section-items > :nth-child(2) { animation-delay:30ms; }
-.live-nav-group[open] .side-section-items > :nth-child(3) { animation-delay:60ms; }
-.live-nav-group[open] .side-section-items > :nth-child(4) { animation-delay:90ms; }
-.live-nav-group[open] .side-section-items > :nth-child(5) { animation-delay:120ms; }
-@keyframes zigs-settings-item { from { opacity:0; transform:translateY(-4px); } to { opacity:1; transform:none; } }
 /* 141–150: Home stagger, odometer roll, chart draw+area, KPI/allocation, Earn scroll, Plans */
 @keyframes zigs-rise-in { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
 @keyframes zigs-digit-roll { from { opacity:.6; transform:translateY(5px); } to { opacity:1; transform:none; } }
@@ -312,7 +293,7 @@ details[open] > :not(summary) { animation:zigs-vt-in 180ms var(--ease) 1; }
 .hint.bad, .field-error, .preference-error { animation:zigs-err-slide 180ms var(--ease) 1; }
 .spin-once { animation:zigs-spin-once 460ms cubic-bezier(.22,1,.36,1) 1; }
 :root[data-theme="dark"] body::before {
-  content:""; position:fixed; inset:0; pointer-events:none; z-index:9999; opacity:.02;
+  content:""; position:fixed; inset:0; pointer-events:none; z-index:0; opacity:.02;
   background-image:radial-gradient(rgba(255,255,255,.8) .6px, transparent .6px);
   background-size:3px 3px;
 }
