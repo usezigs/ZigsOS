@@ -266,7 +266,7 @@ function receivePublicZecAsset({ network, address }) {
       (shown ? "Hide " : "Show ") + "public ZEC QR code")));
   const foot = el("div", { class: "receive-asset-foot" },
     el("p", { class: "receive-only" }, "Only send ZEC on " + network + " to this address."),
-    receiveRequestAmount("zec", address));
+    receiveRequestAmount("zec", address, "public"));
   return el("section", { class: "receive-asset" + (shown ? " has-qr" : ""),
     "aria-labelledby": "receive-zec-title" },
   disclosure, el("div", { class: "receive-asset-stage" }, qrPanel, details), foot);
@@ -504,10 +504,11 @@ function receiveAsset(asset, label, { network, address }, unavailable, first = n
     foot);
 }
 
-function receiveRequestAmount(asset, address) {
+function receiveRequestAmount(asset, address, side = "private") {
   const ticker = asset.toUpperCase();
   const scheme = asset === "zec" ? "zcash:" : "solana:";
-  const saved = (ui.receiveReqAmt || {})[address] || "";
+  const reqKey = asset + ":" + side + ":" + address;
+  const saved = (ui.receiveReqAmt || {})[reqKey] || "";
   const pattern = asset === "zec" ? /^\d+(\.\d{1,8})?$/ : /^\d+(\.\d+)?$/;
   const uriOf = (v) => (pattern.test(v) && Number(v) > 0 ? scheme + address + "?amount=" + v : "");
   let currentUri = uriOf(saved);
@@ -515,11 +516,12 @@ function receiveRequestAmount(asset, address) {
   const copyLink = copyBtn(() => currentUri, "Copy link", "btn sm");
   copyLink.hidden = !currentUri;
   const amtInput = el("input", {
-    class: "input mono", id: "receive-req-" + asset, type: "text", inputmode: "decimal",
-    placeholder: "0.00 " + ticker, "aria-label": "Request amount in " + ticker, value: saved,
+    class: "input mono", id: "receive-req-" + asset + "-" + side, type: "text",
+    inputmode: "decimal", placeholder: "0.00 " + ticker,
+    "aria-label": "Request amount in " + ticker, value: saved,
     oninput: (ev) => {
       const v = ev.target.value.trim();
-      ui.receiveReqAmt = { ...(ui.receiveReqAmt || {}), [address]: v };
+      ui.receiveReqAmt = { ...(ui.receiveReqAmt || {}), [reqKey]: v };
       currentUri = uriOf(v);
       linkOut.textContent = currentUri;
       linkOut.hidden = !currentUri;
