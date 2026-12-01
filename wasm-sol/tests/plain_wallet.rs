@@ -29,6 +29,7 @@ fn pins(cluster: Cluster, mode: Mode) -> PlainPins {
         wallet: Wallet::new(cluster, mode).expect("wallet"),
         group: GROUP,
         payer: PAYER,
+        private_nk: None,
     }
 }
 

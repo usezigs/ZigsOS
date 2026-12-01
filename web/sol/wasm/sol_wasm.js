@@ -1118,8 +1118,9 @@ export function sol_usdc_withdrawal_version() {
 }
 
 /**
- * The label of a wallet (`devnet` or `mainnet`, `plain` or `pool`), which the ceremony hashes and
- * the signing round carries. A pool wallet exists on Devnet only.
+ * The label of a wallet (`devnet` or `mainnet`; `plain`, `pool` or `shared`), which the signing
+ * round carries. The ceremony hashes a plain or a pool label. A pool wallet exists on Devnet
+ * only, and `shared` is the public side of a private wallet.
  * @param {string} cluster
  * @param {string} mode
  * @returns {string}
