@@ -79,9 +79,10 @@ export function openP2shSend(keys) {
   const ck = checkOf(gid, p.pczt, keys);
   if (ck.error) return { ck };
   const tip = curChain()?.bal?.tip, approved = approvals(gid, ck.digest);
+  const count = new Set(approved.map((i) => docs[i].key)).size;
   return {
-    pczt: p.pczt, ck, approved, count: new Set(approved.map((i) => docs[i].key)).size,
-    sent: signed(gid, "sent", docs.sent?.by)?.txid === ck.txid,
+    pczt: p.pczt, ck, approved, count,
+    sent: count >= state.g.t && signed(gid, "sent", docs.sent?.by)?.txid === ck.txid,
     expired: Number.isInteger(tip) && tip >= ck.expiry_height,
   };
 }
