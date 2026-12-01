@@ -104,18 +104,16 @@ try {
     await dialog.evaluate(node => { node.scrollTop = 0; });
     await page.screenshot({ path: resolve(output, 'review-' + width + '-' + theme + '.png') });
     await page.keyboard.press('Escape');
-    await route('Confidential NEAR Intents').check();
-    assert.ok(await page.getByText('Pending final approval from NEAR',
-      { exact: true }).isVisible());
-    assert.ok(await page.locator('.swap-composer').evaluate(node => node.inert));
+    assert.ok(await route('Confidential NEAR Intents').isChecked());
+    assert.equal(await page.getByRole('radio', { name: 'NEAR Intents', exact: true }).count(), 0);
+    assert.ok(!(await page.locator('.swap-composer').evaluate(node => node.inert)));
     const called = await page.evaluate(() => window.swapFixture.requests);
     assert.equal(called.length, 0, 'browsing confidential privacy opens no routes');
     await page.locator('.swap-privacy-stop').nth(2).click();
-    await page.getByRole('heading', { name: 'Confidential routing is pending' }).waitFor();
-    assert.match(await story.innerText(), /NEAR would still see/);
+    await page.getByRole('heading', { name: 'Confidential routing inside NEAR Intents' }).waitFor();
+    assert.match(await story.innerText(), /NEAR still sees/);
     await capture('confidential-' + width + '-' + theme);
-    await route('NEAR Intents').check();
-    assert.ok(await review.isEnabled(), 'returning to NEAR Intents preserves the estimate');
+    assert.ok(await review.isEnabled(), 'confidential route preserves the estimate');
   }
 
   for (const side of ['receive', 'pay']) {

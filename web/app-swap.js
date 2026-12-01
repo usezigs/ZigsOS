@@ -22,7 +22,6 @@ import { nearRouteLabel } from './near-swap-policy.js';
 export const SWAP_TAG = 'Mainnet swap';
 const swapTag = () => el('span', { class: 'swap-context-tag' },
   interfaceIcon('swap'), el('span', { class: 'swap-tag-text' }, SWAP_TAG));
-const APPROVAL_PENDING = 'Pending final approval from NEAR';
 const [ZEC_ID, SOL_ID, USDC_ID] = SWAP_ASSETS.map(({ id }) => id);
 const isSolUsdc = (from, to) => from === SOL_ID && to === USDC_ID;
 const USDC_ESTIMATE_ONLY = 'SOL to USDC is available for estimates only.';
@@ -221,8 +220,7 @@ function proposalUncertainty(proposal, status) {
 /** The provider and clock arguments are for the isolated development harness and the tests. */
 export function createSwap(context = {}, provider = new NearIntentsSwapProvider(), clock) {
   let source = context, modal = null, observer = null, trigger = null, detailBlock = null;
-  // The pending route switches the explanation only. Execution stays public.
-  let routeView = 'public';
+  const routeView = 'basic';
   let pickerSide = null, searchText = '';
   let liveReview = null, shown = null, depositCopy = null, depositState = null, depositClose = null;
   let depositProposalNotice, depositNodes = null, depositZecOpenAction = null;
@@ -245,9 +243,8 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     && isSolUsdc(model.value.from, model.value.to);
   const liveUsdc = () => privateUsdcPair() && source.live && source.usdcLive === true
     && !source.feePlan && !source.planQuote && typeof journal?.claimWithdrawal === 'function';
-  const canReviewUsdcEstimate = () => routeView === 'public' && privateUsdcPair() && !liveUsdc();
+  const canReviewUsdcEstimate = () => privateUsdcPair() && !liveUsdc();
   const executionProblem = () => {
-    if (routeView === 'basic') return APPROVAL_PENDING;
     const { from, to } = model.value;
     if (from === to) return 'Choose two different assets to swap.';
     if (liveUsdc()) return '';
@@ -258,7 +255,7 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     if (source.feePlan && !source.planQuote) return 'Swap execution is unavailable until plan fee collection is active.';
     return '';
   };
-  const liveRoute = () => model.value.execution === 'public' && !executionProblem();
+  const liveRoute = () => model.value.execution === 'basic' && !executionProblem();
   const fromZec = () => model.value.from === ZEC_ID;
   // The payout of the live route: from SOL, the ZEC address of the wallet; from ZEC, its plain
   // Solana address.
@@ -323,16 +320,12 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
   const executionMessage = el('span', {});
   executionHelp.append(interfaceIcon('info'), executionMessage);
   const executionChoices = [
-    ['public', 'NEAR Intents', 'Public routing', 'swap'],
-    ['basic', 'Confidential NEAR Intents', 'Temporarily unavailable', 'security'],
+    ['basic', 'Confidential NEAR Intents', 'Confidential routing', 'security'],
   ].map(([value, label, caption, art]) => el('label', {
     class: 'swap-execution-option', 'data-mode': value, 'data-interface-control': '', 'data-button-surface': '' },
-    el('input', { type: 'radio', name: 'swap-execution', value, checked: value === routeView,
-      'aria-label': label, 'aria-describedby': 'swap-route-' + value, onchange: () => {
-        closeModal();
-        routeView = value;
-        update();
-      } }), el('span', { class: 'swap-execution-art', 'aria-hidden': 'true' }, sculptedIcon(art)),
+    el('input', { type: 'radio', name: 'swap-execution', value, checked: true,
+      'aria-label': label, 'aria-describedby': 'swap-route-' + value }),
+    el('span', { class: 'swap-execution-art', 'aria-hidden': 'true' }, sculptedIcon(art)),
     el('span', { class: 'swap-execution-copy' }, text('', label, 'strong'),
       el('span', { class: 'swap-caption', id: 'swap-route-' + value }, caption)),
     el('span', { class: 'swap-execution-indicator', 'aria-hidden': 'true' }, interfaceIcon('check'))));
@@ -455,24 +448,23 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     const s = model.value, from = swapAsset(s.from), to = swapAsset(s.to);
     solPayer = source.solGroup ? 'group' : 'outside';
     root.dataset.swapPhase = s.phase;
-    const pending = routeView === 'basic';
     root.dataset.route = routeView;
-    composer.inert = pending;
+    composer.inert = false;
     const problem = executionProblem();
-    composer.dataset.inactive = String(!pending && !!problem);
+    composer.dataset.inactive = String(!!problem);
     executionMessage.textContent = problem;
     executionHelp.hidden = !problem;
-    root.querySelector('#swap-route-public').textContent = source.live && source.network === 'mainnet'
-      ? 'Mainnet · Public routing' : 'Public routing';
+    root.querySelector('#swap-route-basic').textContent = source.live && source.network === 'mainnet'
+      ? 'Mainnet · Confidential routing' : 'Confidential routing';
     drawPair(from, to);
     if (pay.value !== s.amount) pay.value = s.amount;
     pay.setAttribute('aria-invalid', String(!!s.error));
-    const quote = pending ? null : s.quote;
+    const quote = s.quote;
     receive.value = quote ? swapDecimal(quote.amountOut, to) : '—';
     receive.setAttribute('aria-label', (canReviewUsdcEstimate()
       ? 'Estimated amount you receive: ' : 'Amount you receive: ') + receive.value + ' ' + to.symbol);
     error.textContent = recoveryBlocked ? recoveryError : s.error;
-    error.hidden = pending || !error.textContent;
+    error.hidden = !error.textContent;
     const ready = !!s.quote && ['QUOTE_READY', 'REVIEW_CANCELLED'].includes(s.phase);
     if (s.phase === 'REVIEW_CANCELLED') model.resume();
     const estimate = canReviewUsdcEstimate();
@@ -481,7 +473,7 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     review.disabled = !ready || (!estimate && !liveRoute()) || recoveryBlocked || !!s.live;
     publicLine.hidden = privateUsdcPair();
     const rateText = quote ? swapRate(quote, from, to) : '';
-    rateLine.hidden = pending || !rateText;
+    rateLine.hidden = !rateText;
     if (rateLine.hidden) rateLine.replaceChildren();
     else {
       const nextRate = rateText.replace('=', '≈');
@@ -492,9 +484,9 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
         el('span', { class: 'swap-refresh-ring', 'aria-hidden': 'true', title: 'Quote refreshes automatically' }));
     }
     quoteLine.textContent = s.quote ? '' : statusText(s);
-    quoteLine.hidden = pending || !quoteLine.textContent;
+    quoteLine.hidden = !quoteLine.textContent;
     quoteDetails.replaceChildren(...quoteRows(quote, from, to, source.feePlan, true));
-    quoteExpiry.hidden = pending || s.estimateValidUntil === null;
+    quoteExpiry.hidden = s.estimateValidUntil === null;
     if (quoteExpiry.hidden) quoteExpiry.replaceChildren();
     else quoteExpiry.replaceChildren(el('span', {}, 'Refresh estimate by '), estimateExpiry(s.estimateValidUntil));
     detailBlock?.replaceChildren(...quoteBlock(s, source.feePlan));

@@ -55,7 +55,7 @@ function providerArt(route) {
     el('div', { class: 'privacy-film-addresses' }, ['Deposit', 'Payout', 'Refund'].map((name) =>
       el('div', { class: 'privacy-film-address' }, interfaceIcon(name === 'Deposit' ? 'send' : name === 'Payout' ? 'receive' : 'restore'), word(name)))),
     el('div', { class: 'privacy-film-provider' }, word('NEAR'),
-      word(route.execution === 'basic' ? 'Basic · pending' : 'Public route')),
+      word(route.execution === 'basic' ? 'Basic · confidential' : 'Public route')),
     foot('The provider can connect all three'));
 }
 

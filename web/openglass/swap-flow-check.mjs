@@ -192,13 +192,12 @@ try {
         await page.screenshot({ path: resolve(output, `swap-review-${size}-${theme}-bottom.png`) });
       }
       await page.keyboard.press('Escape');
-      await route('Confidential NEAR Intents').check();
-      assert.ok(await page.getByText('Pending final approval from NEAR', { exact: true }).isVisible());
-      assert.ok(await page.locator('.swap-composer').evaluate(node => node.inert));
+      assert.ok(await route('Confidential NEAR Intents').isChecked());
+      assert.equal(await page.getByRole('radio', { name: 'NEAR Intents', exact: true }).count(), 0);
+      assert.ok(!(await page.locator('.swap-composer').evaluate(node => node.inert)));
       await page.locator('.swap-privacy-stop').nth(2).click();
-      assert.ok(await page.getByRole('heading', { name: 'Confidential routing is pending' }).isVisible());
+      assert.ok(await page.getByRole('heading', { name: 'Confidential routing inside NEAR Intents' }).isVisible());
       await page.screenshot({ path: resolve(output, `swap-confidential-${size}-${theme}.png`), fullPage: true });
-      await route('NEAR Intents').check();
     }
   }
   await button('Choose asset to receive').click();
