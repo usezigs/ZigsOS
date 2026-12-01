@@ -294,7 +294,9 @@ export const solHost = () => ({
     ui.tab = "settings"; ui.solDetailsTarget = { gid: state.gid, surface: "settings" }; render();
   },
   paymentProposed: (id) => {
-    if (!["send", "solana"].includes(ui.tab)) return;
+    const fromMakePublic = ui.moveFunds?.gid === state.gid && ui.moveFunds.dir === "public";
+    if (!fromMakePublic && !["send", "solana"].includes(ui.tab)) return;
+    if (fromMakePublic) ui.moveFunds = null;
     ui.tab = "solana";
     const target = { gid: state.gid, plain: plainShown(), id, awaitingEchoUntil: Date.now() +
       10000 };
