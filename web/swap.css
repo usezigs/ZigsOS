@@ -568,16 +568,7 @@ body:has(.swap-modal[open]) { overflow:hidden; }
   border-radius:var(--r-md); color:var(--text); background:var(--panel); font-size:13px; line-height:1.5; }
 .swap-execution-notice[hidden] { display:none; }
 .swap-execution-notice>.symbol { flex:none; width:16px; height:16px; color:var(--muted); }
-.swap-execution-option[data-mode=basic] { color:var(--muted); }
-.swap-execution-option[data-mode=basic] .swap-execution-art { filter:grayscale(1); opacity:.75; }
 #swap-route-basic { display:flex; align-items:center; gap:6px; }
-#swap-route-basic::before { content:""; width:11px; height:11px; flex:none; box-sizing:border-box;
-  border:1px solid var(--line-2); border-top-color:currentColor; border-radius:50%; }
-@media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
-  #swap-route-basic::before { animation:swap-unavailable-turn 1s linear 2; }
-}
-@keyframes swap-unavailable-turn { to { transform:rotate(1turn); } }
-.swap-page[data-route=basic] .swap-composer { filter:grayscale(1); opacity:.65; }
 @media (hover:hover) {
   .swap-execution-option:not(:has(input:disabled)):hover { transform:translateY(-1px);
     border-color:var(--control-line); }

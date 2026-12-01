@@ -252,7 +252,6 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     if (!swapExecutablePair(from, to)) return 'USDC swaps are currently available for estimates only.';
     if (source.network !== 'mainnet') return 'Open a mainnet wallet to swap.';
     if (!source.live) return 'Swap execution is unavailable on this server.';
-    if (source.feePlan && !source.planQuote) return 'Swap execution is unavailable until plan fee collection is active.';
     return '';
   };
   const liveRoute = () => model.value.execution === 'basic' && !executionProblem();
