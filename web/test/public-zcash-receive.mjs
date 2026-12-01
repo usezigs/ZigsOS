@@ -87,9 +87,15 @@ assert.match(dlg.textContent, /visible on the Zcash blockchain/i);
 assert.ok(byAttr(dlg, "data-key", "receive-qr-zec-public"), "QR toggle shown");
 const amtInput = byAttr(dlg, "inputmode", "decimal");
 assert.ok(amtInput, "Request an amount input present");
-amtInput.oninput({ target: { value: "1.25" } });
+amtInput.oninput({ target: { value: "1.250000000" } });
 const linkOut = byAttr(dlg, "class", "receive-request-link");
+assert.equal(linkOut.textContent, "", "rejects ZEC request amounts with >8 decimals");
+amtInput.oninput({ target: { value: "1.25" } });
 assert.equal(linkOut.textContent, `zcash:${taddr}?amount=1.25`);
+byAttr(dlg, "data-key", "receive-qr-zec-public").onclick();
+dlg = renderReceive();
+assert.equal(byAttr(dlg, "class", "receive-request-link").textContent, `zcash:${taddr}?amount=1.25`,
+  "QR toggle preserves request amount and link");
 
 // 3. Closing Receive resets back to Private.
 closeReceive();

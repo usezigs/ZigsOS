@@ -508,7 +508,8 @@ function receiveRequestAmount(asset, address) {
   const ticker = asset.toUpperCase();
   const scheme = asset === "zec" ? "zcash:" : "solana:";
   const saved = (ui.receiveReqAmt || {})[address] || "";
-  const uriOf = (v) => (/^\d+(\.\d+)?$/.test(v) && Number(v) > 0 ? scheme + address + "?amount=" + v : "");
+  const pattern = asset === "zec" ? /^\d+(\.\d{1,8})?$/ : /^\d+(\.\d+)?$/;
+  const uriOf = (v) => (pattern.test(v) && Number(v) > 0 ? scheme + address + "?amount=" + v : "");
   let currentUri = uriOf(saved);
   const linkOut = el("code", { class: "receive-request-link", hidden: !currentUri }, currentUri);
   const copyLink = copyBtn(() => currentUri, "Copy link", "btn sm");
