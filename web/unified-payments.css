@@ -735,15 +735,10 @@
 #panel-overview .overview-actions:has([data-key="overview-move"]) {
   grid-template-columns:repeat(4,minmax(0,1fr));
 }
-@media (max-width: 480px) {
-  #panel-overview .overview-actions:has([data-key="overview-move"]) {
-    grid-template-columns:repeat(2,minmax(0,1fr));
-  }
-  #panel-overview .overview-actions:has([data-key="overview-move"])
-    .btn:not(.primary) .overview-action-label {
-    display:inline;
-  }
+.swap-grid:has(> .swap-support[hidden]) {
+  grid-template-columns:minmax(0,560px);
 }
+.swap-support[hidden] { display:none !important; }
 .move-dialog .card-head {
   display:flex; align-items:center; justify-content:space-between; gap:12px;
   padding:0 0 12px; border-bottom:1px solid var(--line); background:transparent; box-shadow:none;

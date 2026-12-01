@@ -1,4 +1,4 @@
-import { balanceSide, moveAction, rowAmount, rowMove, rowSplit, rowTitle, sideHero, walletSplit }
+import { balanceSide, rowAmount, rowMove, rowSplit, rowTitle, sideHero, walletSplit }
   from "./app-balance-sides.js";
 import { Z } from "./app-engine.js";
 import { mainnetSetup } from "./tor-setup-policy.js";
@@ -505,8 +505,7 @@ function balanceOverview(c = curChain()) {
       globalThis.zigsPrivateSession ? null : el("button", { "data-glass": "button", class: "btn",
         type: "button", "data-key": "overview-swap", "data-motion-press": "", title: "Open Swap",
         "aria-label": "Swap", onclick: openWalletSection("swap") },
-      icon("swap"), el("span", { class: "overview-action-label" }, "Swap")),
-      globalThis.zigsPrivateSession ? null : moveAction()),
+      icon("swap"), el("span", { class: "overview-action-label" }, "Swap"))),
     fundCard(c));
 }
 const balanceRetry = (c) => el("button", { class: "btn sm", type: "button", "data-key": "balance-retry",

@@ -208,7 +208,7 @@ function walletDestinations(pending) {
     ["settings", "Settings"], ["feature-plans", "Plans"],
   ];
 }
-const PAYMENT_TABS = ["send", "recipients", "swap"];
+const PAYMENT_TABS = ["send", "swap"];
 const howItem = () => el("button", { "data-glass": "button", class: "side-item", type: "button",
   id: "side-how", "data-key": "side-how", "data-sidebar-nav": "how", "aria-haspopup": "dialog",
   onclick: openHowZigsWorks }, sidebarIcon("guide"),
@@ -249,13 +249,15 @@ function settingsDropdown(sections, selected) {
 }
 function walletRail(sections, selected) {
   const pick = (ids) => sectionNav(ids.map((id) => sections.find(([key]) => key === id)), selected);
-  if (!state.gid) return [howItem(), enterpriseItem()];
+  if (!state.gid) return [howItem()];
+  const hasApprovals = (state.g?.n ?? 1) > 1
+    || (toApprove(state.gid).length + solPending(state.gid)) > 0;
   const more = ["chats", ...(plansFeatureEnabled() ? ["feature-personal-cards", "feature-plans"] : [])];
   return [
-    ...pick(["overview", "portfolio", "earn"]),
+    ...pick(["overview", "earn"]),
     // The first group keeps its long-standing "wallet" id: redraw checks and restore logic key on it.
     sectionGroup("wallet", "Payments", PAYMENT_TABS, sections, selected),
-    ...pick(["approvals", "activity"]),
+    ...pick(hasApprovals ? ["approvals", "activity"] : ["activity"]),
     settingsDropdown(sections, selected),
     sectionGroup("more", "More", more, sections, selected),
     enterpriseItem(),
@@ -681,7 +683,19 @@ export function deviceProtection(context = "setup", onReady = null) {
       protectionMark(), cancelled ? RETRY_PASSKEY : preparingDevice ? "Protect this device" : "Protect this browser"),
       !skipped && skippable ? el("button", { class: "btn ghost", type: "button",
         "data-key": "skip-device-" + context,
-        onclick: () => {
+        onclick: (ev) => {
+          const solo = context === "create-first" && Number(ui.createDraft?.n) === 1
+            && Number(ui.createDraft?.t) === 1;
+          if (solo) {
+            try {
+              acknowledgeUnprotectedSetup();
+              skipProtectionAsk = null;
+              clearBadBanner(protectionError); protectionError = "";
+              if (ui.create && ui.createStep === 0) nextStep(ev);
+              else { onReady?.(); render(); }
+            } catch (e) { protectionError = e.message; render(); }
+            return;
+          }
           skipProtectionAsk = context;
           clearBadBanner(protectionError); protectionError = "";
           focusAfter("skip-back-" + context, true, { revealField: true, revealOpener: true }); render();
@@ -1698,7 +1712,7 @@ function ruleStep(lines) {
       personal ? approvalChoice(customRuleKey, "Custom configuration", null, d.custom, choose(d.n, d.t, true)) : null),
     personal ? [
       el("div", { class: "intent-rule-configuration" }, rulePreview(d.n, d.t),
-        el("div", { class: "intent-rule-counts" },
+        el("div", { class: "intent-rule-counts", hidden: !d.custom },
           ruleCounter("Devices", "g-n", "n", d.n, "Devices that can approve."),
           ruleCounter("Approvals needed", "g-t", "t", d.t, "Required for each payment."))),
       el("div", { class: "intent-rule-notice" }, lines.margin, lines.ack)]

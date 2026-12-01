@@ -295,16 +295,23 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
       else drawLiveReview();
     }, { disabled: true, 'data-key': 'swap-review', 'data-button-featured': '', 'aria-haspopup': 'dialog' });
   const privacyExplainer = createSwapPrivacyExplainer();
-  // One plain sentence above the action; the explainer beside the composer holds the detail.
+  const privacySupport = el('aside', {
+    class: 'swap-support', 'aria-label': 'Swap privacy explainer', hidden: true,
+  }, privacyExplainer.element);
+  // One plain sentence above the action; clicking expands the full route-privacy explainer.
+  const privacyLink = button('What stays private?', 'swap-public-link', () => {
+    const open = privacySupport.hidden;
+    privacySupport.hidden = !open;
+    privacyLink.setAttribute('aria-expanded', String(open));
+    if (!open) return;
+    const title = privacyExplainer.element.querySelector('#swap-privacy-title');
+    if (!title) return;
+    title.setAttribute('tabindex', '-1');
+    title.scrollIntoView({ block: 'nearest' });
+    title.focus({ preventScroll: true });
+  }, { 'data-key': 'swap-what-stays-private', 'aria-expanded': 'false' });
   const publicLine = el('p', { class: 'swap-public-line', hidden: true },
-    el('span', {}, 'This swap is public once it leaves your wallet.'), ' ',
-    button('What stays private?', 'swap-public-link', () => {
-      const title = privacyExplainer.element.querySelector('#swap-privacy-title');
-      if (!title) return;
-      title.setAttribute('tabindex', '-1');
-      title.scrollIntoView({ block: 'nearest' });
-      title.focus({ preventScroll: true });
-    }, { 'data-key': 'swap-what-stays-private' }));
+    el('span', {}, 'This swap is public once it leaves your wallet.'), ' ', privacyLink);
   const fundingNote = text('swap-caption swap-funding-note', '');
   const max = button('Max', 'swap-max', () => {
     const amount = source.solGroup?.balanceAtomic;
@@ -390,8 +397,7 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     el('div', { class: 'swap-titleline' }, el('h1', { id: 'swap-page-title' }, 'Swap'))),
   el('div', { class: 'swap-panel', id: 'swap-panel-private' },
     executionBox, deposit, executionHelp,
-    el('div', { class: 'swap-grid' }, composer,
-      el('aside', { class: 'swap-support', 'aria-label': 'Swap privacy explainer' }, privacyExplainer.element))),
+    el('div', { class: 'swap-grid' }, composer, privacySupport)),
   history);
   root.append(historyBlock);
   restoreRecovery();
