@@ -10,7 +10,7 @@ import { portfolioSnapshot, refreshPortfolioPrices } from "./app-portfolio.js";
 import { render } from "./app-loop.js";
 
 const ASSETS = [
-  { id: "zec", symbol: "ZEC", name: "Shielded Zcash", chain: "Zcash", unit: 4 },
+  { id: "zec", symbol: "ZEC", name: "Private Zcash", chain: "Zcash", unit: 4 },
   { id: "sol", symbol: "SOL", name: "Solana", chain: "Solana", unit: 4 },
   { id: "usdc", symbol: "USDC", name: "USD Coin", chain: "Solana", unit: 2 },
 ];
@@ -167,7 +167,7 @@ function portfolioKpis({ isMainnet, totalUsd, pendingNote, privateShare, chains,
     kpiCard("Total value", isMainnet ? portfolioMoney(totalUsd) : "—",
       isMainnet ? pendingNote : "USD on mainnet only"),
     kpiCard("Private share", fmtPct(privateShare),
-      privateShare == null ? "Shielded & confidential assets" : "Held in shielded pools"),
+      privateShare == null ? "Private assets" : "Held privately"),
     kpiCard("Active chains", String(chains.length), "Zcash · Solana"),
     kpiCard("Funded assets", fundedCount + " / " + rows.length, "Across all tracked chains"));
 }

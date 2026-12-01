@@ -250,7 +250,7 @@ function incomingRequestView(request) {
   const reading = requestReview?.request === request;
   return el("section", { class: "business-content", "aria-labelledby": "incoming-request-title" },
     el("h2", { id: "incoming-request-title", "data-key": "incoming-request-title", tabindex: "-1" }, "Received payment request"),
-    el("p", {}, formatAtomic(request.amountAtomic, "ZEC") + " ZEC · Shielded Zcash · " + netOf(request).label),
+    el("p", {}, formatAtomic(request.amountAtomic, "ZEC") + " ZEC · Private Zcash · " + netOf(request).label),
     el("p", { class: "hex" }, request.address),
     el("p", { class: "small muted" }, "Confirm the sender through a trusted channel. Reviewing opens Send or the existing proposal."),
     requestPayerView(request, canReview),

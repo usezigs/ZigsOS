@@ -26,7 +26,7 @@ const [ZEC_ID, SOL_ID, USDC_ID] = SWAP_ASSETS.map(({ id }) => id);
 const isSolUsdc = (from, to) => from === SOL_ID && to === USDC_ID;
 const USDC_ESTIMATE_ONLY = 'SOL to USDC is available for estimates only.';
 const privateRoute = (mode) => 'Private SOL balance → public SOL deposit → '
-  + (mode === 'basic' ? 'Confidential NEAR Intents' : 'public NEAR Intents') + ' → shielded ZEC address.';
+  + (mode === 'basic' ? 'Confidential NEAR Intents' : 'public NEAR Intents') + ' → private ZEC address.';
 const PRIVATE_REFUND = 'A refund returns to this device’s public fee address. This device alone '
   + 'controls that SOL until it adds it back to the wallet’s private balance.';
 export const UNTESTED = 'This Zigs route has not been verified with a funded shielded payout. '
@@ -93,7 +93,7 @@ const SWAP_STATES = Object.freeze({
   KNOWN_DEPOSIT_TX: 'Deposit seen. Waiting for its confirmation.',
   INCOMPLETE_DEPOSIT: 'NEAR Intents reports an incomplete deposit. Check the deposit and refund status before sending anything else.',
   PROCESSING: 'Swapping.',
-  SUCCESS: 'Provider reports payout sent. Waiting for your wallet to detect and confirm the shielded ZEC.',
+  SUCCESS: 'Provider reports payout sent. Waiting for your wallet to detect and confirm the private ZEC.',
   REFUNDED: 'NEAR Intents reports a SOL refund. Check the refund address on Solana.',
   FAILED: 'NEAR Intents reports that the swap failed. Check the existing deposit and contact NEAR Intents support with the quote ID before trying again.',
   other: 'NEAR Intents gives a state that Zigs does not know. Do not send another deposit. Contact '
@@ -582,7 +582,7 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     const confidentialFrom = from.key === 'zec' || privateSol;
     const confidentialTo = to.key === 'zec';
     payPrivacy.replaceChildren(interfaceIcon(confidentialFrom ? 'lock' : 'unshield'),
-      el('span', {}, from.key === 'zec' ? 'Shielded ZEC' : (confidentialFrom ? 'Private ' : 'Public ') + from.symbol));
+      el('span', {}, from.key === 'zec' ? 'Private ZEC' : (confidentialFrom ? 'Private ' : 'Public ') + from.symbol));
     receivePrivacy.replaceChildren(interfaceIcon(confidentialTo ? 'lock' : 'unshield'),
       el('span', {}, (confidentialTo ? 'Shielded ' : 'Public ') + to.symbol));
     const privateWallet = from.id === SOL_ID && source.solGroup?.mode === 'private';
@@ -592,12 +592,12 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
       ? 'Private SOL wallet option' : 'Private SOL wallet · setup required';
     fromNetwork.replaceChildren(...(privateSol ? [] : [
       el('span', { class: 'swap-network-label' }, from.key === 'zec'
-        ? 'Shielded Zcash balance' : 'Public ' + from.network + ' balance')]), walletProvider);
+        ? 'Private Zcash balance' : 'Public ' + from.network + ' balance')]), walletProvider);
   }
   function historyState(record) {
     const receipt = swapDestination(record) === 'zec'
       && source.receipt?.(record.swap, record.status?.destinationTxs);
-    if (receipt?.confirmed && receipt.meetsMinimum) return 'Shielded ZEC confirmed in wallet';
+    if (receipt?.confirmed && receipt.meetsMinimum) return 'Private ZEC confirmed in wallet';
     const status = record.status?.status;
     if (status === 'PENDING_DEPOSIT') return 'Provider was waiting for a deposit';
     if (status === 'SUCCESS') return 'Provider payout sent · check wallet receipt';
@@ -729,7 +729,7 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
   }
   function reviewPayout(payout) {
     if (!payout.address) return payoutText(payout);
-    return reviewAddress(payout.address, (source.name || 'This wallet') + (fromZec() ? ' · Solana' : ' · Shielded Zcash'));
+    return reviewAddress(payout.address, (source.name || 'This wallet') + (fromZec() ? ' · Solana' : ' · Private Zcash'));
   }
   // Keep the minimum, wallet and addresses above the longer estimate breakdown.
   function liveSummary(s, from, to, rows) {
@@ -891,7 +891,7 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
       ? 'Finish setting up Solana in this wallet to swap.'
       : typeof group.ready === 'function' ? group.ready(s.quote.amountIn)
         : 'Solana wallet readiness is unavailable. Reopen this wallet and retry.');
-    const consent = privateSource ? 'I understand that private SOL leaves through a public deposit, that the shielded ZEC payout is untested, and that this device alone controls any public SOL refund.' : SOL_GROUP_AGREE;
+    const consent = privateSource ? 'I understand that private SOL leaves through a public deposit, that the private ZEC payout is untested, and that this device alone controls any public SOL refund.' : SOL_GROUP_AGREE;
     const ctl = liveControls(consent, () => !!group.refundTo,
       () => ({ refundTo: group.refundTo, room: payout.room,
         wallet: source.name || 'Wallet', funding: group.mode || 'plain', group: true }), why);
@@ -919,7 +919,7 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
       () => ({ refundTo: zec.refundTo, wallet: source.name || 'Wallet', funding: 'plain' }));
     modal.querySelector('.swap-modal-content').replaceChildren(
       ...liveSummary(s, from, to, [detail('Your receiving wallet', reviewPayout(routePayout())),
-        detail('Pay from', (source.name || 'This wallet') + ' · Shielded Zcash balance'),
+        detail('Pay from', (source.name || 'This wallet') + ' · Private Zcash balance'),
         detail('Wallet approvals', source.threshold || 'Required before the wallet can pay'),
         detail('Refund address', zec.refundTo
           ? reviewAddress(zec.refundTo, 'Public Zcash address') : '—')]),
@@ -990,8 +990,8 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     const receipt = destination.key === 'zec' && source.id === live.walletId
       ? source.receipt?.(live.swap, live.status?.destinationTxs) : null;
     const receiptWord = receipt?.confirmed && receipt.meetsMinimum
-      ? 'Shielded ZEC received and confirmed in this wallet.'
-      : receipt ? 'Shielded ZEC detected in this wallet. Waiting for confirmation or the rest of the payout.' : '';
+      ? 'Private ZEC received and confirmed in this wallet.'
+      : receipt ? 'Private ZEC detected in this wallet. Waiting for confirmation or the rest of the payout.' : '';
     const statusText = expired ? 'The deposit window closed. Check the status of any payment you already sent.'
       : attention || !receiptWord ? swapState(live, uncertainProposal) : receiptWord;
     const routeIssue = swapPrivacyProblem(live, { tracking: historical });
@@ -1036,7 +1036,7 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
       nextState.push(setText(depositNodes.statusErr, live.statusError));
     }
     depositNodes.txDetails.replaceChildren(
-      ...(receipt ? [detail('Received in shielded wallet',
+      ...(receipt ? [detail('Received in private balance',
         swapDecimal(receipt.amount, swapAsset(ZEC_ID)) + ' ZEC')] : []),
       ...(live.status?.amountOut ? [detail('Provider reports paid',
         swapDecimal(live.status.amountOut, destination) + ' ' + destination.symbol)] : []),
@@ -1080,7 +1080,7 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     const walletPays = live.group || live.from === 'zec';
     const labels = [uncertainProposal ? 'Check wallet proposal' : walletPays ? 'Propose deposit' : 'Send deposit',
       walletPays ? 'Approvals and deposit confirmation' : 'Deposit confirmation', 'Provider processing',
-      ...(swapDestination(live) === 'zec' ? ['Shielded ZEC detection', 'Wallet confirmation']
+      ...(swapDestination(live) === 'zec' ? ['Private ZEC detection', 'Wallet confirmation']
         : ['Verify public ' + swapDestination(live).toUpperCase() + ' in recipient wallet'])];
     return labels.map((label, i) =>
       el('li', { class: i < step || confirmed ? 'is-complete' : i === step ? 'is-current' : '',
@@ -1214,7 +1214,7 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     deposit.replaceChildren(
       el('div', { class: 'swap-deposit-heading' },
         el('h2', { id: 'swap-deposit-title' }, live.funding === 'private' && got.key === 'zec'
-          ? 'Private SOL → shielded ZEC' : words.title), swapTag()),
+          ? 'Private SOL → private ZEC' : words.title), swapTag()),
       ...(usdc ? [] : [depositWarning]),
       el('dl', { class: 'swap-review-details' },
         depositTerm(words.pay, 'Quoted deposit', amount(w.amountIn, paid) + ' ('

@@ -393,11 +393,11 @@ console.log("ok  no call for a hidden tab or a closed wallet; the 30 s call asks
   t.setChain(mc);
   const details = () => textOf(findAll(page("overview"),
     (n) => n.attrs?.id === "zec-asset-details")[0]);
-  assert.match(details(), /No shielded ZEC at the last sync\. Share its address to receive ZEC\./);
+  assert.match(details(), /No private ZEC at the last sync\. Share its address to receive ZEC\./);
   mainCw.reply = [note(T1, 4e6)];
   await runMempool(mc);
   assert.match(details(), /A payment to this wallet is on its way: no block holds it yet\. Share/);
-  assert.doesNotMatch(details(), /No shielded ZEC at the last sync/);
+  assert.doesNotMatch(details(), /No private ZEC at the last sync/);
   console.log("ok  the empty note of a mainnet wallet says that a waiting payment is on its way");
   console.log("ok  mempool observations preserve the verified receiving address");
 }
@@ -586,7 +586,7 @@ console.log("ok  no call for a hidden tab or a closed wallet; the 30 s call asks
   t.setChain(c);
   const reread = () => readTaddressBalance(address);
   await reread();
-  assert.deepEqual(buttons(), ["Move to the shielded address"]);
+  assert.deepEqual(buttons(), ["Make private"]);
   assert.match(shown(), /moves the funds to the shielded address of this wallet when 2 devices/);
   listed = [];
   await assert.rejects(sweep.proposeSweep(keys, reread), /holds no payment now/,
@@ -647,18 +647,18 @@ console.log("ok  no call for a hidden tab or a closed wallet; the 30 s call asks
   await rig.db.doc(`groups/${sg}/sweep/proposal`).set(bad);
   await rig.waitFor("the refused move", () => /does not check/.test(shown()));
   assert.match(shown(), /not ours/);
-  assert.deepEqual(buttons(), ["Move to the shielded address"]);
+  assert.deepEqual(buttons(), ["Make private"]);
   await assert.rejects(sweep.approveSweep(1, keys, "dg1"), /changed or expired/);
   const again = await signedDoc(sg, "sweep/proposal", 1, { v: 1, pczt: PCZT });
   await rig.db.doc(`groups/${sg}/sweep/proposal`).set(again);
   c.bal.tip = 5000;
   await rig.waitFor("the sent move that expired", () => /It was sent/.test(shown()));
-  assert.deepEqual(buttons(), ["Move to the shielded address"], "a block did not hold the move");
+  assert.deepEqual(buttons(), ["Make private"], "a block did not hold the move");
   const other = await signedDoc(sg, "sweep/proposal", 1, { v: 1, pczt: PCZT2 });
   await rig.db.doc(`groups/${sg}/sweep/proposal`).set(other);
   await rig.waitFor("the expired move", () => /The proposed move expired/.test(shown()));
   await assert.rejects(sweep.sendSweep(keys, "dg2"), /changed or expired/);
-  assert.deepEqual(buttons(), ["Move to the shielded address"]);
+  assert.deepEqual(buttons(), ["Make private"]);
   t.setChain(null);
   t.setZ(before);
   console.log("ok  a move that does not check or that expired gets no approval");

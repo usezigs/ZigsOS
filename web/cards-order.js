@@ -72,8 +72,8 @@ export function createCardOrder(quote, { now, availableLamports, availableFeeLam
     }
   } else {
     if (source === 0n || !reference(fundingQuoteId)) throw new Error('The funding cost is invalid.');
-    if (source > atomic(availableLamports, 'Available shielded SOL')) {
-      throw new Error('The wallet does not have enough available shielded SOL.');
+    if (source > atomic(availableLamports, 'Available private SOL')) {
+      throw new Error('The wallet does not have enough available private SOL.');
     }
     if (networkFee > atomic(availableFeeLamports, 'Available fee balance')) {
       throw new Error('The fee wallet does not have enough public SOL.');

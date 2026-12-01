@@ -209,7 +209,7 @@ try {
   assert.ok(await proposeUsdc.isDisabled(), 'submitted proposal cannot be repeated');
   await page.evaluate(() => window.swapFixture.status('SUCCESS'));
   await tracker.getByText(/Provider reports USDC payout sent/).waitFor();
-  assert.doesNotMatch(await tracker.innerText(), /shielded ZEC/i);
+  assert.doesNotMatch(await tracker.innerText(), /private ZEC/i);
   await capture('usdc-live-payout');
   await page.reload();
   await page.waitForFunction(() => window.swapHarnessReady);
@@ -245,7 +245,7 @@ try {
   await tracker.getByText(/Waiting for your wallet to detect and confirm/).waitFor();
   await page.evaluate(() => window.swapFixture.receipt({ amount: '20000000', confirmed: true,
     meetsMinimum: true }));
-  await tracker.getByText(/Shielded ZEC received and confirmed in this wallet/).waitFor();
+  await tracker.getByText(/Private ZEC received and confirmed in this wallet/).waitFor();
   await capture('near-confirmed');
   await page.reload();
   await page.waitForFunction(() => window.swapHarnessReady);

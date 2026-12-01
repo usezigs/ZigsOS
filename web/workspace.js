@@ -162,9 +162,9 @@ function render() {
 }
 function overview() {
   const assets = [
-    ["zec", "Shielded Zcash", "Zcash · private balance", "36.00 ZEC", "$7,200.00"],
-    ["sol", "Shielded Solana", "Solana · private balance", "48.00 SOL", "$6,000.00"],
-    ["usdc", "Shielded USDC", "Solana · Helius Privacy Rings concept", "11,600.00 USDC", "$11,600.00"],
+    ["zec", "Private Zcash", "Zcash · private balance", "36.00 ZEC", "$7,200.00"],
+    ["sol", "Private Solana", "Solana · private balance", "48.00 SOL", "$6,000.00"],
+    ["usdc", "Private USDC", "Solana · Helius Privacy Rings concept", "11,600.00 USDC", "$11,600.00"],
   ];
   const activity = rowsByPage.get("activity").slice(0, 3);
   return node("div", { class: "ws-overview" },
@@ -440,7 +440,7 @@ function composer(batchPage) {
 function receive() {
   const section = node("section", { class: "ws-receive", "aria-label": "Receive" }, node("h2", {}, "Receive"),
     node("p", { class: "ws-help" }, "Example identifiers only. Do not send funds to these QR codes."));
-  for (const [asset, name] of [["zec", "Zcash shielded address"], ["sol", "Solana shielded address"]]) {
+  for (const [asset, name] of [["zec", "Private ZEC address"], ["sol", "Private SOL address"]]) {
     const identifier = "zigs-example:shielded/" + asset + "/operations";
     const code = node("div", { class: "ws-qr", hidden: "hidden" });
     // qrSvg is generated locally; this markup never contains user input.

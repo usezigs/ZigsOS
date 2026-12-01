@@ -319,7 +319,7 @@ console.log("ok  the faucet is the Valar testnet faucet; mainnet has no trial ca
 
 // Metadata names the actual networks; visible navigation omits repeated release boilerplate.
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8").replace(/\s+/g, " ");
-assert.match(html, /A wallet for private SOL and shielded Zcash/);
+assert.match(html, /A wallet for private SOL and private ZEC/);
 assert.doesNotMatch(html, /Beta:|>Beta<|Not audited\./,
   "visible navigation omits repeated release warnings");
 assert.doesNotMatch(html, /plain Solana account[^.]*(private|hides|shielded)/);

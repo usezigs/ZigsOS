@@ -741,8 +741,8 @@ async function receiveTexts() {
     const box = receiveDialog();
     assert.ok(byText(box, "Zcash Testnet"), "the badge names the network of the wallet");
     assert.match(textOf(box), /Zcash shielded address/);
-    assert.match(textOf(box), /Confidential SOL address/);
-    assert.match(textOf(box), /Confidential SOL addressSolana Devnet/);
+    assert.match(textOf(box), /Private SOL address/);
+    assert.match(textOf(box), /Private SOL addressSolana Devnet/);
     const destinations = findAll(box, n => n.attrs?.["data-receive-address"]);
     assert.equal(destinations.length, 2, "both verified shielded destinations are shown");
     assert.equal(textOf(destinations.find(n => n.attrs["data-receive-address"] === "zec")),
@@ -799,7 +799,7 @@ async function receiveTexts() {
     assert.ok(byText(main, "Zcash Mainnet"), "a mainnet wallet reads Mainnet");
     assert.doesNotMatch(textOf(main), /testnet|faucet/i, "and claims no testnet");
     assert.match(textOf(main), /Zcash shielded addressZcash Mainnet/);
-    assert.match(textOf(main), /compatible wallet|Use a wallet that supports shielded SOL/);
+    assert.match(textOf(main), /compatible wallet|Use a wallet that supports private SOL/);
     // At the cap of a mainnet wallet the dialog shows the cap note and no address.
     t.setChain({ gid: t.state.gid, cw: {}, bal: { spendable: 60000000, pending: 0,
       height: 4500100 }, sent: new Set(), received: [] });
@@ -1067,7 +1067,7 @@ function activityOverview(ctl, at, solRows) {
   });
   ctl.sessions = [privatePayment, ...solRows];
   assert.match(textOf(latest()), /Private SOL payment/,
-    "Overview previews a confidential SOL payment");
+    "Overview previews a private SOL payment");
   assert.equal(byText(latest(), "Private SOL payment").tag, "strong", "the preview is read-only");
   ctl.sessions = solRows;
   t.ui.tab = "activity";
@@ -2206,7 +2206,7 @@ async function walkSteps(fields, times, fresh = true) {
   t.sol.ctl.docs = null;
   const broken = pageText();
   t.sol.ctl.docs = docsKept;
-  assert.match(broken, /Total balance.*Shielded ZEC/s,
+  assert.match(broken, /Total balance.*Private ZEC/s,
     "the Overview still shows its Zcash asset");
   assert.doesNotMatch(broken, /cannot read/);
   assert.doesNotMatch(pageText(), /Solana is still setting up/,
@@ -2226,7 +2226,7 @@ async function walkSteps(fields, times, fresh = true) {
   const aborted = "Solana setup stopped: a test. Do not use the Solana part of this wallet.";
   await t.putSec(gidH, 1, { sol: { ...kept, aborted } });
   const NEXT = /The Zcash part of this wallet still works\. To use Solana, create a new wallet\./;
-  assert.match(pageText(), /Total balance.*Shielded ZEC/s);
+  assert.match(pageText(), /Total balance.*Private ZEC/s);
   assert.match(pageText(), /Solana setup stopped/);
   assert.doesNotMatch(pageText(), /Finish Solana setup|Add Solana/,
     "a stopped part offers no restart");

@@ -42,28 +42,28 @@ const FUND_LOCATION = {
 };
 const FUNDING_OPTIONS = {
   "shielded-usdc": {
-    label: "Use shielded USDC",
+    label: "Use private USDC",
     description: "Withdraw USDC to your card account on Solana.",
     asset: "USDC",
     decimals: 6,
     network: "Solana",
-    action: "Shielded USDC to withdraw",
+    action: "Private USDC to make public",
   },
   "shielded-sol": {
-    label: "Use shielded SOL",
+    label: "Use private SOL",
     description: "Withdraw and swap SOL for USDC in your card account.",
     asset: "SOL",
     decimals: 9,
     network: "Solana",
-    action: "Shielded SOL to convert",
+    action: "Private SOL to convert",
   },
   "shielded-zec": {
-    label: "Use shielded ZEC",
+    label: "Use private ZEC",
     description: "Swap ZEC for Solana USDC before approving the card payment.",
     asset: "ZEC",
     decimals: 8,
     network: "Zcash",
-    action: "Shielded ZEC to swap",
+    action: "Private ZEC to swap",
   },
   "receive-usdc": {
     label: "Receive Solana USDC",
@@ -200,7 +200,7 @@ function fundingCosts(order, minimum, minimumMatchesShortfall) {
   const fee = atomic(funding?.networkFeeAtomic ?? order.networkFeeLamports);
   const total = asset === feeAsset && decimals === feeDecimals && amount !== null && fee > 0n ? amount + fee : null;
   return terms(
-    term(fundingMethod?.action ?? "Shielded SOL to convert", units(amount, decimals, asset), false, true),
+    term(fundingMethod?.action ?? "Private SOL to convert", units(amount, decimals, asset), false, true),
     fee !== null && term(feeAsset === "SOL" ? "Network fee from public SOL" : "Network fee",
       units(fee, feeDecimals, feeAsset)),
     total !== null && term("Total " + asset + " cost", units(total, decimals, asset)),
@@ -500,7 +500,7 @@ export function mountCardsPreview(root, controller, { simulatedPilot = false } =
   function setupAccount() {
     return [title("Set up your card account"),
       p(simulatedPilot ? "Use a dedicated example account funded with simulated public Solana USDC."
-        : "Approve payments from your personal Solana card account. Shielded SOL withdrawals use your wallet’s approval rules."),
+        : "Approve payments from your personal Solana card account. Private SOL withdrawals use your wallet’s approval rules."),
       p("The example simulates passkey setup. You’ll check your backup before funding."),
       actions(button("Restore card account", "restore-account", () => {
         restoringAccount = true;

@@ -352,7 +352,7 @@ function treasuryView(w) {
           openBusinessTab(ui.tab);
         }))) : note("No pending Business payout reviews."))));
 }
-const routeOptions = [["zec-shielded", "Shielded Zcash"], ["zec-transparent", "Transparent Zcash"], ["sol-private", "Private Solana"], ["sol-public", "Public Solana"]];
+const routeOptions = [["zec-shielded", "Private Zcash"], ["zec-transparent", "Transparent Zcash"], ["sol-private", "Private Solana"], ["sol-public", "Public Solana"]];
 function routesFor(asset, privateOnly = false) {
   return routeOptions.filter(([key]) => key.startsWith(asset.toLowerCase() + "-")
     && (!privateOnly || key === "zec-shielded" || key === "sol-private"));

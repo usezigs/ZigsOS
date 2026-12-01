@@ -422,7 +422,7 @@ export const solOlderCount = () =>
 export const solBalance = (gid = state.gid) =>
   solOpenHere(gid) ? fromSol("balance", (c) => c.sync?.balance ?? null, null) : null;
 export const solUsdcUnits = () => solOpenHere()
-  ? fromSol("shielded USDC balance", c => c.sync?.usdcUnits ?? null, null) : null;
+  ? fromSol("private USDC balance", c => c.sync?.usdcUnits ?? null, null) : null;
 // Numeric, timestamped balance for portfolio observations. Saved or failed syncs keep their
 // original time; a redraw never makes an old balance into a fresh observation.
 export const solPortfolioHolding = (asset = "sol") => {
@@ -513,7 +513,7 @@ function publicSendEntry() {
 
 function solComposerUnavailableText() {
   return solError ? "Solana could not load. Check its connection in Settings."
-    : !solOn() ? "This wallet has no available shielded SOL account."
+    : !solOn() ? "This wallet has no available private SOL account."
     : "Loading this wallet’s Solana account…";
 }
 

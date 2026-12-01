@@ -11,12 +11,12 @@ import { securityExplanation } from "./app-tutorial.js";
 import { short } from "./app-kit.js";
 
 const destinations = [
-  ["ZEC:testnet:shielded", "Shielded ZEC · Zcash Testnet"],
-  ["ZEC:mainnet:shielded", "Shielded ZEC · Zcash Mainnet"],
-  ["SOL:devnet:shielded", "Shielded SOL · Solana Devnet"],
+  ["ZEC:testnet:shielded", "Private ZEC · Zcash Testnet"],
+  ["ZEC:mainnet:shielded", "Private ZEC · Zcash Mainnet"],
+  ["SOL:devnet:shielded", "Private SOL · Solana Devnet"],
   ["SOL:devnet:public", "Public SOL withdrawal · Solana Devnet"],
   ["SOL:mainnet:public", "Public SOL · Solana Mainnet"],
-  ["SOL:mainnet:shielded", "Shielded SOL · Solana Mainnet"],
+  ["SOL:mainnet:shielded", "Private SOL · Solana Mainnet"],
   ["USDC:mainnet:public", "Public USDC · Solana Mainnet"],
 ];
 const kindKey = (r) => [r.asset, r.network, r.type].join(":");

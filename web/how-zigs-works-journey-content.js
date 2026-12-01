@@ -27,7 +27,7 @@ export const flows = [
  {
   id:'zcash-zolana',label:'Zcash & Solana',summary:'How privacy differs on each',icon:'privacy',
   title:'Two chains. Different privacy.',
-  description:'Shielded Zcash and Zolana’s pool on Solana Devnet protect different information. Follow the boundaries of each.',
+  description:'Private Zcash and Zolana’s pool on Solana Devnet protect different information. Follow the boundaries of each.',
   steps:[
    {id:'shield',title:'Shield on Zcash',copy:'Supported Zcash recipients and amounts stay encrypted on the public chain. Wallet members can still read their shared activity. Timing, fees, expiry and action counts remain public.',caption:'Shielded payment details. A visible transaction footprint.',art:'zcash',docs:'privacy',link:'Explore Zcash privacy'},
    {id:'deposit',title:'Receive ZEC',copy:'Compare what the public chain can see when different sources send ZEC to the same shielded address.',caption:'The source changes what the chain can see.',art:'zcash',docs:'receiving-sync',link:'Understand receiving and sync'},

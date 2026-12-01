@@ -2355,7 +2355,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     assert.match(textOf(fund), /That site is not Zigs: it sees the address that you paste and/);
     assert.match(textOf(fund), /Try again later, or ask the Zigs team for test coins\.$/,
       "the card keeps the privacy and paused-faucet text");
-    assert.doesNotMatch(detailsText(), /faucet|No shielded ZEC at the last sync/,
+    assert.doesNotMatch(detailsText(), /faucet|No private ZEC at the last sync/,
       "the balance details do not repeat the faucet text");
     const copyBtn = named(fund, "button", "Copy address");
     assert.equal(copyBtn.className, "btn primary");
@@ -2416,7 +2416,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
       [k, k.startsWith(t.state.gid + ":") ? { ...v, checkedWallet: "another" } : v]));
     try {
       assert.equal(fundCardOf(), undefined, "no card before a seat here checked the address");
-      assert.match(detailsText(), /No shielded ZEC at the last sync\. .* from a faucet\. That site is not/,
+      assert.match(detailsText(), /No private ZEC at the last sync\. .* from a faucet\. That site is not/,
         "the empty note shows again, with the faucet text");
     } finally {
       t.secrets = secretsWere;
@@ -2424,7 +2424,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     const testnet = t.state.g;
     t.state.g = { ...testnet, network: "mainnet" };
     assert.equal(fundCardOf(), undefined, "a network with no faucet has no card");
-    assert.match(detailsText(), /No shielded ZEC at the last sync\. Share its address to receive ZEC\./,
+    assert.match(detailsText(), /No private ZEC at the last sync\. Share its address to receive ZEC\./,
       "the empty note stays for that network");
     assert.doesNotMatch(detailsText(), /faucet/);
     t.state.g = { ...testnet, movedTo: "MV1" };

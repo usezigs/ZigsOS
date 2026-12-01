@@ -160,7 +160,7 @@ export async function sendSweep(keys, digest) {
   showBanner("ok", "The move was submitted to the network. Wait for block confirmation.");
 }
 
-const MOVE = "Move to the shielded address";
+const MOVE = "Make private";
 const button = (text, fn) => el("button", { class: "btn", onclick: act(fn) }, text);
 
 // What the open move does, from the check of this device.

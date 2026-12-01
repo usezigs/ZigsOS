@@ -287,7 +287,7 @@ step("Devnet: the program address has Copy, and the move of the beta funds shows
   const got = networkTexts({ lamports: "300000000", oldBalance: "0" });
   assert.equal(got.status, "ready");
   assert.equal(got.head, "Solana Devnet");
-  const labels = ["Program address of the group (Devnet)", "Shielded SOL address · Devnet",
+  const labels = ["Program address of the group (Devnet)", "Private SOL address · Devnet",
     "Privacy on Solana Devnet", "Upgrade key of the pool (Devnet)"];
   for (const label of labels) assert.ok(got.labels.includes(label), label);
   assert.match(got.all, /Solana Devnet hides a private payment’s amount on chain/);
@@ -386,7 +386,7 @@ step("mainnet: the program address has no Copy and a warning, and no move card s
   assert.equal(got.status, "ready", "the start under mainnet-private counts");
   assert.equal(marked("add").length, 0, "no start card");
   assert.equal(got.head, "Solana Mainnet");
-  const labels = ["Program address of the group (Mainnet)", "Shielded SOL address · Mainnet",
+  const labels = ["Program address of the group (Mainnet)", "Private SOL address · Mainnet",
     "Privacy on Solana Mainnet", "Upgrade key of the pool (Mainnet)", "Zigs program (Mainnet)",
     "Upgrade key of the Zigs program (Mainnet)"];
   for (const label of labels) assert.ok(got.labels.includes(label), label);

@@ -910,7 +910,7 @@ try {
   const clock = fakeClock();
   const swap = createSwap(context, pro, clock);
   const root = swap.element, view = () => text(root);
-  assert.match(view(), /Shielded ZEC.*Public SOL/, 'the asset labels explain the active direction');
+  assert.match(view(), /Private ZEC.*Public SOL/, 'the asset labels explain the active direction');
   await swap.model.update({ to: usdcSol.id });
   assert.match(view(), /USDC swaps are currently available for estimates only/);
   await swap.model.update({ from: sol.id, to: zec.id, amount: '0.0175' });
@@ -929,7 +929,7 @@ try {
   const modal = walk(body, (n) => n.tag === 'dialog').at(-1);
   const review = text(modal);
   for (const part of [SWAP_TAG, UNTESTED, SWAP_PRIVACY, SWAP_AGREE,
-    'Your receiving walletSavings · Shielded Zcash', UA, 'Pay fromA Solana wallet outside Zigs',
+    'Your receiving walletSavings · Private Zcash', UA, 'Pay fromA Solana wallet outside Zigs',
     'Refund address: the Solana address that you pay from']) {
     assert.ok(review.includes(part), 'the live review shows ' + part.slice(0, 40));
   }
@@ -1053,7 +1053,7 @@ try {
   reviewSwap(root);
   const modal = walk(body, (n) => n.tag === 'dialog').at(-1);
   const review = text(modal);
-  for (const part of [ZEC_SWAP_PRIVACY, ZEC_REFUND, ZEC_AGREE, 'Your receiving walletSavings · Solana', 'Pay fromSavings · Shielded Zcash balance', 'Wallet approvalsAny 2 of 3 devices',
+  for (const part of [ZEC_SWAP_PRIVACY, ZEC_REFUND, ZEC_AGREE, 'Your receiving walletSavings · Solana', 'Pay fromSavings · Private Zcash balance', 'Wallet approvalsAny 2 of 3 devices',
     'Refund addressPublic Zcash address', T3]) {
     assert.ok(review.includes(part), 'the review from ZEC shows ' + part.slice(0, 40));
   }

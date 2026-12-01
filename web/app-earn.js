@@ -9,15 +9,15 @@ import { render } from "./app-loop.js";
 const OPPORTUNITIES = [
   {
     id: "zec",
-    title: "Shielded ZEC",
+    title: "Private ZEC",
     chain: "Zcash · Ironwood",
-    summary: "Earn on shielded Zcash without unshielding to a transparent address.",
+    summary: "Earn on private ZEC without making it public.",
   },
   {
     id: "sol",
     title: "Private SOL",
     chain: "Solana · Helius Privacy Rings",
-    summary: "Private staking and yield routes designed for confidential Solana balances.",
+    summary: "Private staking and yield routes designed for private Solana balances.",
   },
   {
     id: "usdc",
@@ -88,7 +88,7 @@ export function earnView() {
         "Coming soon"),
       el("h1", { id: "earn-page-title" }, "Earn on your private assets"),
       el("p", { class: "small muted" },
-        "Put idle shielded ZEC, Private SOL, and Private USDC to work without exposing your "
+        "Put idle private ZEC, Private SOL, and Private USDC to work without exposing your "
         + "wallet history. Curated, audited opportunities will appear here as they launch.")),
     el("div", { class: "earn-hero-actions" },
       el("button", { class: "btn sm", type: "button",
