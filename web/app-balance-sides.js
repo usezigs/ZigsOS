@@ -100,7 +100,7 @@ function sideValue(side) {
 }
 
 const shortNum = (n) => (n == null ? "—"
-  : n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 6 }));
+  : n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 9 }));
 
 const splitBar = (priv, pub) => {
   const p = Math.max(priv ?? 0, 0), u = Math.max(pub ?? 0, 0), empty = p === 0 && u === 0;
