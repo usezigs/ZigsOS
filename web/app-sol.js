@@ -554,19 +554,11 @@ function prefillPublicUsdc(recipient, amount) {
   sharedSol.ctl.form.error = null;
   sharedAsset = "usdc";
 }
-function prefillPrivateUsdc(recipient, amount) {
-  if (!solOpenHere() || sol.ctl.compose?.busy) return;
-  sol.ctl.compose = {
-    asset: "usdc", recipient, amount, review: null, error: "", busy: false,
-  };
-}
-/** Prefills Send USDC (public or private side) for funding a card account. Never auto-submits. */
-export function prefillCardUsdcSend(side, recipient, amount = "") {
+/** Prefills public Send USDC for funding a card account. Never auto-submits. */
+export function prefillCardUsdcSend(recipient, amount = "") {
   if (!recipient) return;
-  const pub = side === "public";
-  ui.solFrom = { gid: state.gid, side: pub ? "public" : "private" };
-  if (pub) prefillPublicUsdc(recipient, amount);
-  else prefillPrivateUsdc(recipient, amount);
+  ui.solFrom = { gid: state.gid, side: "public" };
+  prefillPublicUsdc(recipient, amount);
 }
 
 // The composer of a private wallet whose public side is open, or null.

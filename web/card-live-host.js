@@ -110,12 +110,15 @@ function renderPayWithRow(opt, onChoose, busy, signal) {
   head.append(el('strong', opt.label), el('span', opt.balance, { class: 'small muted' }));
   if (opt.tag) head.append(el('span', opt.tag, { class: 'cards-pay-with-tag' }));
   copy.append(head, el('span', opt.note, { class: 'small muted' }));
-  const act = el('button', opt.actionLabel, {
-    class: opt.covers ? 'btn pri' : 'btn', type: 'button', 'data-pay-with-action': opt.id,
-  });
-  act.disabled = busy;
-  act.addEventListener('click', () => onChoose(opt.id), { signal });
-  row.append(copy, act);
+  row.append(copy);
+  if (opt.available !== false && opt.actionLabel) {
+    const act = el('button', opt.actionLabel, {
+      class: opt.covers ? 'btn pri' : 'btn', type: 'button', 'data-pay-with-action': opt.id,
+    });
+    act.disabled = busy;
+    act.addEventListener('click', () => onChoose(opt.id), { signal });
+    row.append(act);
+  }
   return row;
 }
 

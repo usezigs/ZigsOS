@@ -41,20 +41,21 @@ function addUsdcOptions(out, usdc, shortfallUsdcAtomic, { hasSharedPublic, hasPr
       balance: formatAmount(usdc.pub, 'USDC', 2),
       tag: cov.tag,
       covers: cov.covers,
+      available: true,
       note: 'Send public USDC directly to your card account. Review and approvals apply.',
       actionLabel: 'Send public USDC',
     });
   }
   if (hasPrivateSol && typeof usdc?.priv === 'number' && usdc.priv > 0) {
-    const cov = usdcCoverage(usdc.priv, shortfallUsdcAtomic);
     out.push({
       id: 'private-usdc',
       label: 'Private USDC',
       balance: formatAmount(usdc.priv, 'USDC', 2),
-      tag: cov.tag,
-      covers: cov.covers,
-      note: 'Make USDC public into your card account. The destination and amount are public on Solana.',
-      actionLabel: 'Use private USDC',
+      tag: 'Not available yet',
+      covers: false,
+      available: false,
+      note: 'Private USDC cannot be made public yet. Use public USDC or another wallet.',
+      actionLabel: '',
     });
   }
 }
@@ -147,9 +148,8 @@ export async function loadWalletPayWithHost() {
     },
     choose(sourceId, { payer, shortfallUsdcAtomic }) {
       const amount = formatShortfallDecimal(shortfallUsdcAtomic);
-      if (sourceId === 'public-usdc' || sourceId === 'private-usdc') {
-        const side = sourceId === 'public-usdc' ? 'public' : 'private';
-        solMod.prefillCardUsdcSend(side, payer, amount);
+      if (sourceId === 'public-usdc') {
+        solMod.prefillCardUsdcSend(payer, amount);
         walletMod.openSendPage();
         stateMod.ui.sendAsset = 'usdc';
         loopMod.render();

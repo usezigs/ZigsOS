@@ -28,11 +28,13 @@ assert.equal(formatShortfallDecimal('not-a-number'), '');
     ['public-usdc', 'private-usdc', 'private-sol', 'public-sol', 'private-zec', 'public-zec'],
   );
   assert.equal(options[0].covers, true);
+  assert.equal(options[0].available, true);
   assert.equal(options[0].tag, 'Covers shortfall');
   assert.equal(options[0].actionLabel, 'Send public USDC');
   assert.equal(options[1].covers, false);
-  assert.equal(options[1].tag, 'Partial');
-  assert.equal(options[1].actionLabel, 'Use private USDC');
+  assert.equal(options[1].available, false);
+  assert.equal(options[1].tag, 'Not available yet');
+  assert.equal(options[1].actionLabel, '');
   assert.equal(options[2].actionLabel, 'Open Swap');
   assert.equal(options[3].actionLabel, 'Open Swap');
   assert.equal(options[4].actionLabel, 'Open Swap');
@@ -69,16 +71,17 @@ assert.equal(formatShortfallDecimal('not-a-number'), '');
   assert.deepEqual(options, []);
 }
 
-// Exact threshold boundary: 50.00 USDC covers 50_000_000 atomic USDC
+// Exact threshold boundary: 50.00 public USDC covers 50_000_000 atomic USDC
 {
   const [opt] = cardFundingSources({
-    sides: { usdc: { priv: 50, pub: 0 } },
+    sides: { usdc: { priv: 0, pub: 50 } },
     shortfallUsdcAtomic: '50000000',
-    hasSharedPublic: false,
-    hasPrivateSol: true,
+    hasSharedPublic: true,
+    hasPrivateSol: false,
   });
-  assert.equal(opt.id, 'private-usdc');
+  assert.equal(opt.id, 'public-usdc');
   assert.equal(opt.covers, true);
+  assert.equal(opt.available, true);
   assert.equal(opt.tag, 'Covers shortfall');
 }
 
