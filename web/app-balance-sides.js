@@ -6,7 +6,7 @@ import { el } from "./app-dom.js";
 import { icon } from "./app-icons.js";
 import { render } from "./app-loop.js";
 import { portfolioSnapshot } from "./app-portfolio.js";
-import { plainRead, plainShown, solOn, solPortfolioHolding } from "./app-sol.js";
+import { plainRead, plainShown, sharedRead, solOn, solPortfolioHolding } from "./app-sol.js";
 import { state, ui } from "./app-state.js";
 import { sweepPart } from "./app-sweep.js";
 import { groupTaddress, readTaddressBalance, taddressBalance } from "./app-taddress.js";
@@ -62,8 +62,8 @@ function zecSides() {
     pub: pub.amount, note: pub.note };
 }
 
-function publicSolana(asset) {
-  const row = plainRead()?.rows?.[asset];
+function publicSolana(asset, read = plainRead()) {
+  const row = read?.rows?.[asset];
   if (row?.state === "ready") return Number(row.amount);
   return row?.state === "off" ? 0 : null;
 }
@@ -71,8 +71,11 @@ function publicSolana(asset) {
 function solanaSides(asset) {
   const unit = asset.toUpperCase();
   if (plainShown()) return { asset, unit, priv: 0, pub: publicSolana(asset), note: null };
-  return { asset, unit, priv: solOn() ? solPortfolioHolding(asset).amount : null, pub: 0,
-    note: null };
+  // The public side of a private wallet: 0 until it opens, so that the total stays the private
+  // amount, and unknown while a read of an open one has not come.
+  const shared = sharedRead();
+  return { asset, unit, priv: solOn() ? solPortfolioHolding(asset).amount : null,
+    pub: shared ? publicSolana(asset, shared) : 0, note: null };
 }
 
 /** The sides of one asset: {asset, unit, priv, pub, note}. An amount is null while unknown. */

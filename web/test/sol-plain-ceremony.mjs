@@ -72,7 +72,9 @@ step("the wallet kind is derived from the confirmed network only");
     "addsol", "prepare", "store", "sessions", "gate", "intent", "backup", "rent"];
   const ALLOWED = {
     "sol/wasm/sol_wasm.js": ["fetch(module_or_path)"],
-    "sol/plain/control.js": ['fetch("/sol/config-mainnet.json",', 'fetch("/sol/plain/worker.js")',
+    // The Devnet config serves the public side of a testnet wallet (shared-public-solana.md).
+    "sol/plain/control.js": ['fetch("/sol/config-mainnet.json",', 'fetch("/sol/config.json",',
+      'fetch("/sol/plain/worker.js")',
       'startSolWorker("/sol/plain/worker.js")'],
     // client.js is shared with the pool: its default URL is the pool Worker. The plain controller
     // passes its own URL (the literal above), and a call with no URL would not match it.

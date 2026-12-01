@@ -433,10 +433,17 @@ const privateFile = JSON.parse(backupText(t.sol.ctl.host, made, 2));
 }
 step("a fresh browser restores a mainnet-private file, and a wrong wallet refuses it");
 
-// ── A browser with the pin never imported the plain controller ──
+// ── A browser with the pin never opened the plain slot ──
+// sol/plain/control.js may load, but only as the public side of the private wallet
+// (docs/shared-public-solana.md): the plain slot stays empty and the mode stays private.
 assert.equal(t.plainLoading, null, "the plain controller never loaded");
-assert.equal(plainImported(), false, "and sol/plain/control.js never loaded");
-step("a browser with the pin never imports sol/plain/control.js");
+assert.equal(t.plainSol, null, "and the plain slot is empty");
+if (plainImported()) {
+  await waitFor("the public side", () => t.sharedSol);
+  assert.ok(["shared", undefined].includes(t.sharedSol.ctl.wallet?.mode),
+    "sol/plain/control.js loaded for the public side only");
+}
+step("a browser with the pin never opens the plain slot");
 
 // ── Last: a signed plain start beats the pin, and the plain controller loads ──
 {
