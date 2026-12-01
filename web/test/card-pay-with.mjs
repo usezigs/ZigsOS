@@ -1,7 +1,11 @@
 // Cards "Pay with" funding-source planner (Phase 4).
 // Run: node web/test/card-pay-with.mjs   (Node 26)
 import assert from 'node:assert/strict';
-import { cardFundingSources, formatShortfallDecimal } from '../card-pay-with.js';
+import {
+  canSwapPrivateSolToUsdc,
+  cardFundingSources,
+  formatShortfallDecimal,
+} from '../card-pay-with.js';
 
 // Exact decimal formatting for shortfall prefill
 assert.equal(formatShortfallDecimal('50000000'), '50');
@@ -11,7 +15,33 @@ assert.equal(formatShortfallDecimal('1'), '0.000001');
 assert.equal(formatShortfallDecimal('0'), '0');
 assert.equal(formatShortfallDecimal('not-a-number'), '');
 
-// Full multi-asset wallet: Public USDC covers, Private USDC partial, SOL/ZEC route to Swap/Move
+// Executable private SOL -> USDC swap gate
+assert.equal(
+  canSwapPrivateSolToUsdc({
+    solOn: true,
+    network: 'mainnet',
+    dataset: { nearLive: '1', nearSolUsdc: '1', plans: '0', planSwaps: '0' },
+  }),
+  true,
+);
+assert.equal(
+  canSwapPrivateSolToUsdc({
+    solOn: true,
+    network: 'mainnet',
+    dataset: { nearLive: '1', nearSolUsdc: '1', plans: '1', planSwaps: '1' },
+  }),
+  false,
+);
+assert.equal(
+  canSwapPrivateSolToUsdc({
+    solOn: true,
+    network: 'testnet',
+    dataset: { nearLive: '1', nearSolUsdc: '1' },
+  }),
+  false,
+);
+
+// Full multi-asset wallet: only Public USDC is directly actionable when Swap is estimate-only
 {
   const options = cardFundingSources({
     sides: {
@@ -22,6 +52,7 @@ assert.equal(formatShortfallDecimal('not-a-number'), '');
     shortfallUsdcAtomic: '50000000',
     hasSharedPublic: true,
     hasPrivateSol: true,
+    swapSolToUsdc: false,
   });
   assert.deepEqual(
     options.map((o) => o.id),
@@ -31,14 +62,32 @@ assert.equal(formatShortfallDecimal('not-a-number'), '');
   assert.equal(options[0].available, true);
   assert.equal(options[0].tag, 'Covers shortfall');
   assert.equal(options[0].actionLabel, 'Send public USDC');
-  assert.equal(options[1].covers, false);
   assert.equal(options[1].available, false);
-  assert.equal(options[1].tag, 'Not available yet');
   assert.equal(options[1].actionLabel, '');
-  assert.equal(options[2].actionLabel, 'Open Swap');
-  assert.equal(options[3].actionLabel, 'Open Swap');
-  assert.equal(options[4].actionLabel, 'Open Swap');
-  assert.equal(options[5].actionLabel, 'Make ZEC private');
+  assert.equal(options[2].available, false);
+  assert.equal(options[2].tag, 'Estimates only');
+  assert.equal(options[2].actionLabel, '');
+  assert.equal(options[3].available, false);
+  assert.equal(options[3].actionLabel, '');
+  assert.equal(options[4].available, false);
+  assert.equal(options[4].actionLabel, '');
+  assert.equal(options[5].available, false);
+  assert.equal(options[5].actionLabel, '');
+}
+
+// When live private SOL -> USDC swap is enabled, Private SOL offers Open Swap
+{
+  const [opt] = cardFundingSources({
+    sides: { sol: { priv: 1.5, pub: 0 } },
+    shortfallUsdcAtomic: '50000000',
+    hasSharedPublic: false,
+    hasPrivateSol: true,
+    swapSolToUsdc: true,
+  });
+  assert.equal(opt.id, 'private-sol');
+  assert.equal(opt.available, true);
+  assert.equal(opt.tag, 'Swap to USDC');
+  assert.equal(opt.actionLabel, 'Open Swap');
 }
 
 // Unavailable capabilities suppress their USDC options even if numbers were non-zero
