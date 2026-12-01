@@ -94,15 +94,23 @@ export function playConfirmTick() {
 
 function confirmSoundControl() {
   const on = confirmSoundEnabled();
+  const toggle = (next) => {
+    try { localStorage.setItem(SOUND_KEY, next ? "1" : "0"); } catch {}
+    if (next) playConfirmTick();
+    render();
+  };
+  if (globalThis.zigsGlass?.switch) {
+    return el("div", { class: "preference-switch-wrap" },
+      el("span", { class: "preference-state" }, on ? "On" : "Off"),
+      globalThis.zigsGlass.switch(
+        { "data-key": "settings-confirm-sound", "aria-label": "Confirmation sound" },
+        { checked: on, onChange: toggle },
+      ));
+  }
   return el("button", {
     class: "btn sm", type: "button", "data-key": "settings-confirm-sound",
     "aria-pressed": String(on),
-    onclick: () => {
-      const next = !confirmSoundEnabled();
-      try { localStorage.setItem(SOUND_KEY, next ? "1" : "0"); } catch {}
-      if (next) playConfirmTick();
-      render();
-    },
+    onclick: () => toggle(!confirmSoundEnabled()),
   }, on ? "On" : "Off");
 }
 
