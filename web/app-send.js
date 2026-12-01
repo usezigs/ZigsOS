@@ -1041,7 +1041,7 @@ export function keepDraft() {
   const gid = state.gid, key = gkeys[gid], was = ui.draftFailed;
   const hadDraft = !!draftBook()[gid];
   // The form of another wallet (a link changed the wallet) is no draft of this one.
-  if (ui.after || ui.sendFor || ui.draftGid !== gid || !key || !Z) return;
+  if (ui.after || ui.sendFor || ui.zecMakePublic || ui.draftGid !== gid || !key || !Z) return;
   ui.draftFailed = !saveDraft(gid, key);
   const hasDraft = !!draftBook()[gid];
   if (ui.draftFailed !== was || hasDraft !== hadDraft) render();
@@ -1078,7 +1078,7 @@ function freshForm() {
   Object.assign(ui, { listError: "", draftFailed: false, draftGid: state.gid });
 }
 function draftLine() {
-  if (ui.after || ui.sendFor) return null;
+  if (ui.after || ui.sendFor || ui.zecMakePublic) return null;
   if (ui.draftFailed) return el("p", { class: "small faint" }, "This draft could not be saved in "
     + "this browser. Keep this page open to retain what you typed.");
   if (!readDraft(state.gid)) return null;
@@ -1126,7 +1126,8 @@ export function endSend() {
   dropReview();
   Object.assign(ui, {
     send: false, sendPage: false, draftFailed: false, manualBatch: false,
-    businessPayment: null, requestPayment: null, zecMakePublic: null, sendZecSide: "private",
+    businessPayment: null, requestPayment: null, zecMakePublic: null, zecMakePublicGid: null,
+    sendZecSide: "private",
   });
 }
 /** Opens Send with `fields`: a new run, so no review of an earlier Send comes back. */
@@ -1135,7 +1136,7 @@ export function openSend(fields) {
   dropReview();
   Object.assign(ui, {
     sendPage: false, manualBatch: false, businessPayment: null, requestPayment: null,
-    zecMakePublic: null, sendZecSide: "private", ...fields, send: true,
+    zecMakePublic: null, zecMakePublicGid: null, sendZecSide: "private", ...fields, send: true,
   });
 }
 
@@ -1144,7 +1145,7 @@ export function openMakePublicZec(address) {
   openSend({
     pay: [{ k: ++ui.payKey, to: address, amt: "", memo: "", locked: true }],
     note: "Make public ZEC", priority: false, sendFor: null, after: null,
-    zecMakePublic: address, sendZecSide: "private",
+    zecMakePublic: address, zecMakePublicGid: state.gid, sendZecSide: "private",
   });
 }
 
@@ -1389,8 +1390,13 @@ function inDialog(fn, requestedFocusKey = "review-title") {
 async function submitSend(rows, spendable, why, ev) {
   if (why) throw new UserFacingError(why);
   const run = sendRun, payees = readPayees(rows, await resolveNames(rows));
-  if (ui.zecMakePublic && (payees.length !== 1 || payees[0].to !== ui.zecMakePublic)) {
-    throw new UserFacingError("Make public ZEC can only send to this wallet’s public ZEC address.");
+  if (ui.zecMakePublic) {
+    if (ui.zecMakePublicGid !== state.gid || groupTaddress().address !== ui.zecMakePublic) {
+      throw new UserFacingError("Active wallet changed. Reopen Make public ZEC for this wallet.");
+    }
+    if (payees.length !== 1 || payees[0].to !== ui.zecMakePublic) {
+      throw new UserFacingError("Make public ZEC can only send to this wallet’s public ZEC address.");
+    }
   }
   const open = payees.filter((p) => transparentOnNetwork(p.to)).length;
   const need = payees.reduce((n, p) => n + p.amount, 0)
@@ -1435,6 +1441,7 @@ function sendLedger(total, feeLabel, fee, available = null, balance = null) {
 }
 
 export function sendDialog({ inline = false } = {}) {
+  if (ui.zecMakePublic && ui.zecMakePublicGid !== state.gid) endSend();
   if (ui.sendMove) return moveDialog();
   if (ui.sendReview) return reviewDialog(inline);
   const c = curChain(), bal = c && c.bal, spendable = bal ? bal.spendable : 0, net = curNet();
