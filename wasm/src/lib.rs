@@ -2611,7 +2611,7 @@ mod tests {
         .unwrap();
         let pczt = pczt_to_b64(pczt).unwrap();
         assert_eq!((n, fee, change), (1, 10_000, 390_000));
-        let check = v(&p2sh::p2sh_send_check(&pczt, &sweep_group(2, 2), "testnet").unwrap());
+        let check = v(&p2sh::p2sh_send_check(&pczt, &sweep_group(2, 2), &fvk_hex, "testnet").unwrap());
         assert_eq!(check["inputs"], 1);
         assert_eq!(check["total"], 1_000_000);
         assert_eq!(check["to"], recipient_str);
@@ -2623,7 +2623,7 @@ mod tests {
 
         // Sign with seats 1 and 3; verify bad/duplicate sets are rejected/skipped; finish without proving.
         let signs = |seat: usize| {
-            v(&p2sh::p2sh_send_sign(&pczt, &sweep_group(2, seat), "testnet", TIP).unwrap())
+            v(&p2sh::p2sh_send_sign(&pczt, &sweep_group(2, seat), &fvk_hex, "testnet", TIP).unwrap())
         };
         let (first, third) = (signs(1), signs(3));
         assert_eq!(first["digest"], check["digest"]);
@@ -2652,27 +2652,28 @@ mod tests {
         .unwrap();
         let exact_pczt = pczt_to_b64(exact_pczt).unwrap();
         assert_eq!((exact_n, exact_fee, exact_change), (1, 10_000, 0));
-        let exact_check = v(&p2sh::p2sh_send_check(&exact_pczt, &sweep_group(2, 1), "testnet").unwrap());
+        let exact_check = v(&p2sh::p2sh_send_check(&exact_pczt, &sweep_group(2, 1), &fvk_hex, "testnet").unwrap());
         assert_eq!((&exact_check["amount"], &exact_check["change"], &exact_check["fee"]),
             (&json!(490_000), &json!(0), &json!(10_000)));
 
         // Domain separation: sweep_check vs p2sh_send_check digests differ for the same PCZT bytes.
         let (sweep_pczt, ..) = sweep_of(&fvk, &[1_000_000]).unwrap();
         let sc = v(&p2sh::sweep_check(&sweep_pczt, &sweep_group(2, 1), &fvk_hex, "testnet").unwrap());
-        let pc = v(&p2sh::p2sh_send_check(&sweep_pczt, &sweep_group(2, 1), "testnet").unwrap());
+        let pc = v(&p2sh::p2sh_send_check(&sweep_pczt, &sweep_group(2, 1), &fvk_hex, "testnet").unwrap());
         assert_ne!(sc["digest"], pc["digest"]);
 
         // Pre-signed PCZT is refused.
         let mut signer = pczt::roles::signer::Signer::new(pczt_from_b64(&pczt).unwrap()).unwrap();
         p2sh::append_set(&mut signer, &first, 1).unwrap();
         let signed = pczt_to_b64(signer.finish()).unwrap();
-        let err = p2sh::p2sh_send_check(&signed, &sweep_group(2, 1), "testnet").unwrap_err();
+        let err = p2sh::p2sh_send_check(&signed, &sweep_group(2, 1), &fvk_hex, "testnet").unwrap_err();
         assert!(err.contains("carries signatures already"), "{err}");
     }
 
     #[test]
     fn p2sh_send_transparent_to_shielded_with_change() {
         let fvk = FullViewingKey::from(&random_sk());
+        let fvk_hex = hex::encode(fvk.to_bytes());
         let (_, anchor) = incoming_notes(&fvk, &[1], true).unwrap();
         let payee_fvk = FullViewingKey::from(&random_sk());
         let payee = payee_fvk.address_at(0u32, Scope::External);
@@ -2689,14 +2690,14 @@ mod tests {
         .unwrap();
         let pczt = pczt_to_b64(pczt).unwrap();
         assert_eq!((n, fee, change), (1, 20_000, 580_000));
-        let check = v(&p2sh::p2sh_send_check(&pczt, &sweep_group(2, 1), "testnet").unwrap());
+        let check = v(&p2sh::p2sh_send_check(&pczt, &sweep_group(2, 1), &fvk_hex, "testnet").unwrap());
         assert_eq!(check["to"], payee_ua);
         assert_eq!(check["amount"], 400_000);
         assert_eq!(check["change"], 580_000);
         assert_eq!(check["fee"], 20_000);
         assert_eq!(check["shielded"], true);
-        let s1 = v(&p2sh::p2sh_send_sign(&pczt, &sweep_group(2, 1), "testnet", TIP).unwrap());
-        let s2 = v(&p2sh::p2sh_send_sign(&pczt, &sweep_group(2, 2), "testnet", TIP).unwrap());
+        let s1 = v(&p2sh::p2sh_send_sign(&pczt, &sweep_group(2, 1), &fvk_hex, "testnet", TIP).unwrap());
+        let s2 = v(&p2sh::p2sh_send_sign(&pczt, &sweep_group(2, 2), &fvk_hex, "testnet", TIP).unwrap());
         let out = v(&p2sh::p2sh_send_finish(&pczt, &json!([s1, s2]).to_string(), 2).unwrap());
         assert_eq!(out["txid"], check["txid"]);
         let raw = hex::decode(out["tx_hex"].as_str().unwrap()).unwrap();
@@ -2706,6 +2707,7 @@ mod tests {
     #[test]
     fn p2sh_send_refuses_forged_and_invalid_proposals() {
         let fvk = FullViewingKey::from(&random_sk());
+        let fvk_hex = hex::encode(fvk.to_bytes());
         let recipient = TransparentAddress::PublicKeyHash([7; 20]);
         let stranger = TransparentAddress::PublicKeyHash([8; 20]);
         let z = Zatoshis::const_from_u64;
@@ -2726,7 +2728,7 @@ mod tests {
         ).unwrap_err().contains("not enough public ZEC"));
 
         // Checker rejections on forged PCZTs.
-        let check = |pczt: &str| p2sh::p2sh_send_check(pczt, &sweep_group(2, 1), "testnet");
+        let check = |pczt: &str| p2sh::p2sh_send_check(pczt, &sweep_group(2, 1), &fvk_hex, "testnet");
         let refused = |pczt: &str, why: &str| {
             let err = check(pczt).unwrap_err();
             assert!(err.contains(why), "{why}: {err}");
@@ -2738,10 +2740,18 @@ mod tests {
         });
         refused(&two_strangers, "at most one recipient plus change to this wallet");
 
-        // Shielded send with change to a stranger instead of group P2SH.
+        // Shielded send whose ciphertext cannot be recovered by the wallet's OVK (ovk: None).
         let payee = FullViewingKey::from(&random_sk()).address_at(0u32, Scope::External);
-        let bad_change = forged_sweep(&fvk, &standard, 1, |b, _| {
+        let unrecoverable = forged_sweep(&fvk, &standard, 1, |b, _| {
             b.add_ironwood_output::<zip317::FeeRule>(None, payee, z(500_000), MemoBytes::empty()).unwrap();
+            b.add_transparent_output(&sweep_script().0, z(480_000)).unwrap();
+        });
+        refused(&unrecoverable, "cannot be recovered");
+
+        // Shielded send with change to a stranger instead of group P2SH.
+        let ovk = Some(fvk.to_ovk(Scope::External));
+        let bad_change = forged_sweep(&fvk, &standard, 1, |b, _| {
+            b.add_ironwood_output::<zip317::FeeRule>(ovk.clone(), payee, z(500_000), MemoBytes::empty()).unwrap();
             b.add_transparent_output(&stranger, z(480_000)).unwrap();
         });
         refused(&bad_change, "change must return to this wallet");
@@ -2773,12 +2783,12 @@ mod tests {
         let main_keys: Vec<String> = main_pkgs.iter()
             .map(|kp| p2sh::p2sh_key(kp, "mainnet").unwrap()).collect();
         let main_group = p2sh::Group { t: 2, keys: main_keys, key_package: main_pkgs[0].clone() };
-        let net_err = p2sh::p2sh_send_check(&honest, &main_group, "mainnet").unwrap_err();
+        let net_err = p2sh::p2sh_send_check(&honest, &main_group, &fvk_hex, "mainnet").unwrap_err();
         assert!(net_err.contains("another network"), "{net_err}");
-        assert!(p2sh::p2sh_send_check(&honest, &sweep_group(3, 1), "testnet")
+        assert!(p2sh::p2sh_send_check(&honest, &sweep_group(3, 1), &fvk_hex, "testnet")
             .unwrap_err().contains("another address than the group address"));
         let late = u32::from(group_terms(1).expiry.unwrap());
-        assert!(p2sh::p2sh_send_sign(&honest, &sweep_group(2, 1), "testnet", late)
+        assert!(p2sh::p2sh_send_sign(&honest, &sweep_group(2, 1), &fvk_hex, "testnet", late)
             .unwrap_err().contains("expired"));
     }
 }

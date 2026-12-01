@@ -686,8 +686,8 @@ fn send_transparent_outputs(p: &Pczt) -> R<Vec<(TransparentAddress, u64, usize)>
 }
 
 /// Inspects any Ironwood actions in `p`: every spend must be a zero-value dummy, and returns
-/// `(non_zero_outputs, action_count)`.
-fn send_shielded_outputs(p: &Pczt) -> R<(Vec<(orchard::Address, u64)>, usize)> {
+/// `(non_zero_outputs_with_action_index, action_count)`.
+fn send_shielded_outputs(p: &Pczt) -> R<(Vec<(usize, orchard::Address, u64)>, usize)> {
     let (mut found, mut actions) = (vec![], 0usize);
     let check = |b: &orchard::pczt::Bundle| -> Result<(), OrchardError<Custom>> {
         for (i, a) in b.actions().iter().enumerate() {
@@ -704,7 +704,7 @@ fn send_shielded_outputs(p: &Pczt) -> R<(Vec<(orchard::Address, u64)>, usize)> {
             }
             o.verify_note_commitment(s)?;
             let recipient = o.recipient().ok_or_else(|| fail("has no recipient"))?;
-            found.push((recipient, ov.inner()));
+            found.push((i, recipient, ov.inner()));
         }
         Ok(())
     };
@@ -715,9 +715,9 @@ fn send_shielded_outputs(p: &Pczt) -> R<(Vec<(orchard::Address, u64)>, usize)> {
 
 /// Checks that `p` is a valid public ZEC send from the group P2SH address: 1 recipient output
 /// (transparent or shielded), optional transparent change strictly back to the group P2SH address,
-/// and exact ZIP 317 fee.
+/// recoverable ciphertext for shielded outputs, and exact ZIP 317 fee.
 fn check_p2sh_send(
-    p: &Pczt, script: &(TransparentAddress, Redeem), net: Network,
+    p: &Pczt, script: &(TransparentAddress, Redeem), fvk: &FullViewingKey, net: Network,
 ) -> R<CheckedSend> {
     ensure(super::sighash(p)?.0 == TxVersion::V6, "a public send is a version 6 transaction")?;
     ensure(super::pczt_network(p)? == net, "the public send is for another network")?;
@@ -734,9 +734,14 @@ fn check_p2sh_send(
     let (to, amount, change, shielded) = if actions > 0 {
         ensure(actions == SWEEP_ACTIONS, &format!(
             "a shielded public send has {SWEEP_ACTIONS} actions, not {actions}"))?;
-        let [(payee, amt)] = s_outs[..] else {
+        let [(action_idx, payee, amt)] = s_outs[..] else {
             return Err("a shielded public send pays exactly one shielded recipient".into());
         };
+        // Verify the encrypted note ciphertext can be recovered with this wallet's outgoing
+        // viewing key so approvers never sign an unreadable shielded payment.
+        let memos = super::memo::recover(p, fvk)?;
+        ensure(memos.contains_key(&("Ironwood".to_string(), action_idx)),
+            "the shielded output ciphertext cannot be recovered with this wallet's viewing key")?;
         let change = match t_outs[..] {
             [] => 0u64,
             [(addr, val, _)] => {
@@ -771,13 +776,14 @@ fn check_p2sh_send(
     Ok(CheckedSend { inputs, total, to, amount, change, fee, shielded })
 }
 
-/// Checks a public ZEC send PCZT against the group script and network.
+/// Checks a public ZEC send PCZT against the group script, viewing key, and network.
 /// Returns JSON {inputs, total, to, amount, change, fee, shielded, txid, digest, expiry_height}.
-pub fn p2sh_send_check(pczt: &str, group: &Group, net: &str) -> R<String> {
+pub fn p2sh_send_check(pczt: &str, group: &Group, fvk: &str, net: &str) -> R<String> {
     let net = network(net)?;
+    let fvk = parse_fvk(fvk)?;
     let script = group.script(&net)?;
     let p = pczt_from_b64(pczt)?;
-    let c = check_p2sh_send(&p, &script, net)?;
+    let c = check_p2sh_send(&p, &script, &fvk, net)?;
     Ok(json!({
         "inputs": c.inputs, "total": c.total, "to": c.to, "amount": c.amount,
         "change": c.change, "fee": c.fee, "shielded": c.shielded,
@@ -789,11 +795,12 @@ pub fn p2sh_send_check(pczt: &str, group: &Group, net: &str) -> R<String> {
 
 /// Checks a public ZEC send (`check_p2sh_send`) and its expiry against `tip`, then signs every
 /// input with the seat's ZIP-48 key. Returns JSON {digest, key, signatures}.
-pub fn p2sh_send_sign(pczt: &str, group: &Group, net: &str, tip: u32) -> R<String> {
+pub fn p2sh_send_sign(pczt: &str, group: &Group, fvk: &str, net: &str, tip: u32) -> R<String> {
     let net = network(net)?;
+    let fvk = parse_fvk(fvk)?;
     let script = group.script(&net)?;
     let p = pczt_from_b64(pczt)?;
-    let c = check_p2sh_send(&p, &script, net)?;
+    let c = check_p2sh_send(&p, &script, &fvk, net)?;
     super::expiry::check(&p, tip)?;
     let sk = account_key(&group.key_package, &net)?
         .derive_signing_key(zip32::Scope::External, NonHardenedChildIndex::ZERO);
@@ -851,13 +858,17 @@ pub fn p2sh_send_finish(pczt: &str, signatures: &str, t: usize) -> R<String> {
 }
 
 #[wasm_bindgen(js_name = p2shSendCheck)]
-pub fn js_p2sh_send_check(pczt: &str, group: &str, net: &str) -> Result<String, JsError> {
-    super::js(group_of(group).and_then(|g| p2sh_send_check(pczt, &g, net)))
+pub fn js_p2sh_send_check(
+    pczt: &str, group: &str, fvk: &str, net: &str,
+) -> Result<String, JsError> {
+    super::js(group_of(group).and_then(|g| p2sh_send_check(pczt, &g, fvk, net)))
 }
 
 #[wasm_bindgen(js_name = p2shSendSign)]
-pub fn js_p2sh_send_sign(pczt: &str, group: &str, net: &str, tip: u32) -> Result<String, JsError> {
-    super::js(group_of(group).and_then(|g| p2sh_send_sign(pczt, &g, net, tip)))
+pub fn js_p2sh_send_sign(
+    pczt: &str, group: &str, fvk: &str, net: &str, tip: u32,
+) -> Result<String, JsError> {
+    super::js(group_of(group).and_then(|g| p2sh_send_sign(pczt, &g, fvk, net, tip)))
 }
 
 #[wasm_bindgen(js_name = p2shSendFinish)]
