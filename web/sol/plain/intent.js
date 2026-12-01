@@ -3,6 +3,7 @@
 // and to check a message, so that no address comes from a document or from the network.
 const CLUSTER_BYTE = { devnet: 1, mainnet: 2 };
 const MODE_PLAIN = 1;
+const MODE_SHARED = 3;
 const TAG_CREATE_NONCE = 13;
 const TAG_SEND_SOL = 14;
 const TAG_SEND_TOKEN = 15;
@@ -67,9 +68,12 @@ export function keyBytes(hex, what = "the key") {
   return bytesOfHex(hex);
 }
 
-/** The 66 bytes of the pins of a plain wallet: cluster, mode, group key and payer (both hex). */
+/**
+ * The 66 bytes of the pins of a plain wallet: cluster, mode, group key and payer (both hex). The
+ * public side of a private wallet has mode 3.
+ */
 export function plainPins(wallet, groupKey, payer) {
-  const head = [CLUSTER_BYTE[wallet.cluster], MODE_PLAIN];
+  const head = [CLUSTER_BYTE[wallet.cluster], wallet.mode === "shared" ? MODE_SHARED : MODE_PLAIN];
   return Uint8Array.from([...head, ...bytesOfHex(groupKey), ...bytesOfHex(payer)]);
 }
 

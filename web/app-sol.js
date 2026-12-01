@@ -277,6 +277,8 @@ let startWatched = null;  // the wallet whose start document is watched
 let solStartRead = null;  // the wallet whose start documents arrived
 export function resetSolStart() {
   plainSol?.close();
+  sharedSol?.close();
+  sharedWatched = null;
   solStartDoc = null; solWatched = null; plainWatched = null; startWatched = null;
   solStartRead = null;
 }
@@ -621,14 +623,68 @@ export function solReact() {
   if (globalThis.zigsTorWallet) return reactTorSetup();
   barredWatch();
   plainReact();
+  sharedReact();
   solPreload();
   if (!solOn()) return;
   solWatch();
   if (sol) sol.react();
   else if (!solLoading && solStartSigned()) solLoad();
 }
-// Only a plain wallet loads the plain controller: a private wallet never imports it, also not
-// through a caller outside this file (the swap check of app-swap-zec.js).
+// The public side of a private wallet (docs/shared-public-solana.md): the group key of its pool
+// ceremony as an ordinary address, on the cluster of the pool. A second controller of
+// web/sol/plain follows it in its own slot, beside the pool controller and never in place of it:
+// the mode of the wallet stays private. Null for a wallet that is not private.
+export const sharedCluster = (gid = state.gid) => {
+  if (!gid || globalThis.zigsTorWallet) return null;
+  if (solMode(gid) === "private") return "mainnet";
+  return testnetOn(gid) ? "devnet" : null;
+};
+export let sharedSol = null;
+let sharedLoading = null, sharedWatched = null;
+function sharedLoad() {
+  sharedLoading ||= import("./sol/plain/control.js")
+    .then((m) => m.attach({ ...solHost(), sharedCluster })).then((m) => {
+      sharedSol = m;
+      render(); react();
+    }, (e) => log("Solana public side did not load: " + said(e)));
+  return sharedLoading;
+}
+const sharedDue = (gid) => !!sharedCluster(gid) && sol?.ctl.gid === gid;
+function sharedLeave() {
+  if (!sharedWatched) return;
+  sharedSol?.close();
+  sharedWatched = null;
+}
+// It loads after the pool controller follows the wallet, so that it never runs before the wallet
+// is known to be private, and it leaves a wallet that is not private.
+function sharedReact() {
+  const gid = state.gid;
+  if (!sharedDue(gid)) return sharedLeave();
+  if (!sharedSol) return void sharedLoad();
+  if (sharedWatched !== gid || sharedSol.ctl.gid !== gid) {
+    sharedWatched = gid;
+    sharedSol.open(gid, "groups/" + gid);
+  }
+  sharedSol.react();
+}
+const sharedHere = (gid = state.gid) => !!sharedSol && !!sharedCluster(gid)
+  && sharedSol.ctl.gid === gid;
+/**
+ * The public balances of a private wallet (readTexts of web/sol/plain/view.js), or null while its
+ * public side is not open. Asking for them lets the controller read the chain.
+ */
+export function sharedRead() {
+  if (!sharedHere()) return null;
+  try {
+    sharedSol.observe(state.gid);
+    return sharedSol.setup()?.status === "ready" ? sharedSol.read() : null;
+  } catch (e) {
+    log("Solana public side: " + said(e));
+    return null;
+  }
+}
+// The plain slot is for a plain wallet only: a private wallet never opens it, also not through a
+// caller outside this file (the swap check of app-swap-zec.js).
 const plainBarred = () => ![null, "plain"].includes(solMode());
 // The plain controller loads once. A failed load shows one banner and the reactor does not try
 // again: only a reload mends it.

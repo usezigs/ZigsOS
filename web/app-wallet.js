@@ -1,4 +1,4 @@
-import { moveAction, rowAmount, rowMove, rowSplit, rowTitle, sideHero, sideSwitch, walletSplit }
+import { balanceSide, moveAction, rowAmount, rowMove, rowSplit, rowTitle, sideHero, sideSwitch, walletSplit }
   from "./app-balance-sides.js";
 import { Z } from "./app-engine.js";
 import { mainnetSetup } from "./tor-setup-policy.js";
@@ -974,7 +974,9 @@ function confidentialAsset(id) {
             }) : null),
         supported ? rowSplit(id) : null),
       el("div", { class: "asset-balance-block" },
-        exact ? rowAmount(id, isSol ? solAmount(row.text) : unitAmount(units, "USDC"), unitAmount)
+        // The Public position shows the public amount, which needs no private balance.
+        supported && balanceSide() === "public" ? rowAmount(id, null, unitAmount)
+          : exact ? rowAmount(id, isSol ? solAmount(row.text) : unitAmount(units, "USDC"), unitAmount)
           : el("p", { class: "asset-balance unknown" }, row?.text || "Unavailable"),
         status ? el("p", { class: "asset-row-status small muted" }, status) : null,
         !supported && isSol ? el("p", { class: "asset-row-status small asset-row-warning", role: "status" },

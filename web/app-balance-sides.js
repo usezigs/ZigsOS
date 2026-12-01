@@ -6,7 +6,7 @@ import { el } from "./app-dom.js";
 import { icon } from "./app-icons.js";
 import { render } from "./app-loop.js";
 import { portfolioSnapshot } from "./app-portfolio.js";
-import { plainRead, plainShown, solOn, solPortfolioHolding } from "./app-sol.js";
+import { plainRead, plainShown, sharedRead, solOn, solPortfolioHolding } from "./app-sol.js";
 import { state, ui } from "./app-state.js";
 import { sweepPart } from "./app-sweep.js";
 import { groupTaddress, readTaddressBalance, taddressBalance } from "./app-taddress.js";
@@ -62,8 +62,8 @@ function zecSides() {
     pub: pub.amount, note: pub.note };
 }
 
-function publicSolana(asset) {
-  const row = plainRead()?.rows?.[asset];
+function publicSolana(asset, read = plainRead()) {
+  const row = read?.rows?.[asset];
   if (row?.state === "ready") return Number(row.amount);
   return row?.state === "off" ? 0 : null;
 }
@@ -71,8 +71,11 @@ function publicSolana(asset) {
 function solanaSides(asset) {
   const unit = asset.toUpperCase();
   if (plainShown()) return { asset, unit, priv: 0, pub: publicSolana(asset), note: null };
-  return { asset, unit, priv: solOn() ? solPortfolioHolding(asset).amount : null, pub: 0,
-    note: null };
+  // The public side of a private wallet: 0 until it opens, so that the total stays the private
+  // amount, and unknown while a read of an open one has not come.
+  const shared = sharedRead();
+  return { asset, unit, priv: solOn() ? solPortfolioHolding(asset).amount : null,
+    pub: shared ? publicSolana(asset, shared) : 0, note: null };
 }
 
 /** The sides of one asset: {asset, unit, priv, pub, note}. An amount is null while unknown. */
@@ -81,7 +84,7 @@ export const assetSides = (asset) => (asset === "zec" ? zecSides() : solanaSides
 const shownAssets = () => (globalThis.zigsPrivateSession && !globalThis.zigsPrivateSession.solana
   ? ["zec"] : ["zec", "sol", "usdc"]);
 const amountText = (n, unit) => (n == null ? "—"
-  : n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 8 }) + " " + unit);
+  : n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 9 }) + " " + unit);
 const isPortfolio = () => netName(state.g) === "mainnet" && !globalThis.zigsPrivateSession;
 
 // The dollar value of one side of the wallet, or null when an amount or a price is unknown.
@@ -163,7 +166,8 @@ export function rowSplit(asset) {
  */
 export function rowAmount(asset, privateNode, unitAmount) {
   const s = assetSides(asset), side = balanceSide();
-  const fixed = (n) => String(Number(n.toFixed(8)));
+  // SOL has 9 decimals, the most of the three assets.
+  const fixed = (n) => String(Number(n.toFixed(9)));
   if (side === "public") return s.pub == null
     ? el("span", { class: "asset-balance unknown" }, "Unavailable") : unitAmount(fixed(s.pub), s.unit);
   if (side === "private" && s.priv === 0 && s.pub !== 0) return unitAmount("0", s.unit);
