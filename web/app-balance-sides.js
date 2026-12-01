@@ -106,14 +106,22 @@ function sideValue(side) {
   return value;
 }
 
-const splitBar = (priv, pub) => el("span", { class: "side-bar", "aria-hidden": "true" },
-  el("span", { class: "side-bar-private", style: "flex-grow:" + Math.max(priv, 0) }),
-  el("span", { class: "side-bar-public", style: "flex-grow:" + Math.max(pub, 0) }));
+const shortNum = (n) => (n == null ? "—"
+  : n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 6 }));
+
+const splitBar = (priv, pub) => {
+  const p = Math.max(priv ?? 0, 0), u = Math.max(pub ?? 0, 0), empty = p === 0 && u === 0;
+  return el("span", { class: "side-bar" + (empty ? " is-empty" : ""), "aria-hidden": "true" },
+    empty ? el("span", { class: "side-bar-track" }) : [
+      p > 0 ? el("span", { class: "side-bar-private", style: "flex-grow:" + p }) : null,
+      u > 0 ? el("span", { class: "side-bar-public", style: "flex-grow:" + u }) : null,
+    ]);
+};
 
 const legend = (priv, pub) => el("span", { class: "side-legend" },
-  el("span", { class: "side-dot side-dot-private", "aria-hidden": "true" }), "Private " + priv,
+  "Private " + priv,
   el("span", { class: "side-sep", "aria-hidden": "true" }, "·"),
-  el("span", { class: "side-dot side-dot-public", "aria-hidden": "true" }), "Public " + pub);
+  "Public " + pub);
 
 // One sentence when a side holds nothing or is unknown, else null.
 function plainSplit(priv, pub, unknown) {
@@ -153,15 +161,14 @@ export function sideHero() {
     el("p", { class: "portfolio-network-note" }, other));
 }
 
-/** The split line of one asset row. */
+/** The Private / Public readout and two-segment split bar of one asset row. */
 export function rowSplit(asset) {
   const s = assetSides(asset);
-  const words = plainSplit(s.priv, s.pub, s.pub == null ? s.note : null);
+  const note = s.pub == null && s.note ? el("span", { class: "side-words" }, s.note) : null;
   return el("div", { class: "side-split asset-side-split", "data-key": "asset-side-" + asset },
-    words ? el("span", { class: "side-words" }, words === "Everything is private" ? "All private"
-      : words === "Everything is public" ? "All public" : words)
-      : [splitBar(s.priv, s.pub),
-        legend(amountText(s.priv, ""), amountText(s.pub, ""))]);
+    legend(shortNum(s.priv), shortNum(s.pub)),
+    splitBar(s.priv, s.pub),
+    note);
 }
 
 /**
@@ -240,13 +247,18 @@ export function moveAction() {
   el("span", { class: "overview-action-label" }, on ? "Make private" : "Make public"));
 }
 
-/** The Make private button of an asset row, when an existing flow can run it. */
+/** The inline Make private and Make public buttons of an asset row. */
 export function rowMove(asset) {
-  if (!movable(asset)) return null;
+  if (globalThis.zigsPrivateSession) return null;
   return el("div", { class: "row-actions asset-side-actions" },
-    el("button", { class: "btn sm", type: "button", "data-key": "asset-make-private-" + asset,
-      "aria-haspopup": "dialog", onclick: () => openMove(asset, "private") },
-    icon("security"), "Make private"));
+    el("button", { class: "btn sm asset-move-btn", type: "button",
+      "data-key": "asset-make-private-" + asset, "aria-haspopup": "dialog",
+      onclick: () => openMove(asset, "private") },
+    icon("security"), "Make private"),
+    el("button", { class: "btn sm asset-move-btn", type: "button",
+      "data-key": "asset-make-public-" + asset, "aria-haspopup": "dialog",
+      onclick: () => openMove(asset, "public") },
+    icon("unshield"), "Make public"));
 }
 
 const DISCLOSURE = {

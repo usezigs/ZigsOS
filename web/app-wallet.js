@@ -821,9 +821,9 @@ function zecAsset(c) {
       rowAmount("zec", amount(b?.spendable, "xl"), unitAmount),
       status ? el("div", { class: "asset-row-status small muted", role: "status" }, status) : null,
       b?.pending ? el("p", { class: "asset-incoming small muted" }, "Incoming ", amount(b.pending)) : null,
-      notInBlockLine(c))),
+      notInBlockLine(c)),
+    rowMove("zec")),
     b?.sending ? sendingLine(b.sending) : null,
-    rowMove("zec"),
     assetNote("zec", "Balance details", [
       el("p", {}, "Private ZEC is shielded by Ironwood, the Zcash shielded pool this wallet uses."),
       emptyNote(b, c), syncLine(c), shieldingBreakdown("zec"),
@@ -940,7 +940,8 @@ function plainAsset(id) {
       privacyBadge(el, "public"), rowSplit(id)),
     el("div", { class: "asset-balance-block" }, el("span", { class: "label" }, "Wallet balance"),
       row.amount ? rowAmount(id, value, unitAmount) : value, status ? el("p", { class: "asset-row-status small" + (bad ? " asset-row-warning" : " muted"),
-        role: "status" }, status) : null)),
+        role: "status" }, status) : null),
+    rowMove(id)),
   assetNote(id, "Solana details", [el("p", {}, PLAIN_EXPOSURE),
     id === "sol" ? el("div", { class: "row-actions" }, el("button", { class: "btn", type: "button",
       onclick: openSolana }, row.state === "none" ? "Add Solana" : "Open Solana")) : null,
@@ -982,7 +983,8 @@ function confidentialAsset(id) {
           : el("p", { class: "asset-balance unknown" }, row?.text || "Unavailable"),
         status ? el("p", { class: "asset-row-status small muted" }, status) : null,
         !supported && isSol ? el("p", { class: "asset-row-status small asset-row-warning", role: "status" },
-          "Do not send SOL to the Zcash address.") : null)),
+          "Do not send SOL to the Zcash address.") : null),
+      supported ? rowMove(id) : null),
     assetNote(id, isSol ? "Private SOL details" : "Private USDC details", [
       supported && globalThis.zigsPrivateSession?.payments !== false
         ? el("div", { class: "row-actions" },
