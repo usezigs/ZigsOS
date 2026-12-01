@@ -213,16 +213,16 @@ function receiveZecPanel(moved) {
     render();
   };
   const toggle = pub ? el("div", {
-    class: "seg receive-side-toggle", role: "group", "aria-label": "ZEC receive balance",
-    "data-key": "receive-zec-side",
+    class: "receive-tabs side-switch receive-side-toggle", role: "group",
+    "aria-label": "ZEC receive balance", "data-key": "receive-zec-side",
   },
   el("button", {
-    class: "btn sm" + (side === "private" ? " primary" : ""), type: "button",
+    class: "receive-tab" + (side === "private" ? " is-active" : ""), type: "button",
     "aria-pressed": String(side === "private"), "data-key": "receive-zec-private",
     onclick: pick("private"),
   }, "Private"),
   el("button", {
-    class: "btn sm" + (side === "public" ? " primary" : ""), type: "button",
+    class: "receive-tab" + (side === "public" ? " is-active" : ""), type: "button",
     "aria-pressed": String(side === "public"), "data-key": "receive-zec-public",
     onclick: pick("public"),
   }, "Public")) : null;
@@ -1301,9 +1301,9 @@ function sendChoices() {
     publicZecReady ? el("fieldset", { class: "send-choice-field" },
       el("legend", {}, "Pay from"),
       el("div", { class: "send-choice-buttons" },
-        choice("Private balance", zecSide === "private", () => selectZecSide("private"),
+        choice("Private", zecSide === "private", () => selectZecSide("private"),
           { "data-key": "send-zec-side-private" }),
-        choice("Public balance", zecSide === "public", () => selectZecSide("public"),
+        choice("Public", zecSide === "public", () => selectZecSide("public"),
           { "data-key": "send-zec-side-public" }))) : null,
     publicSol && asset === "sol" || zecSide === "public" ? null : el("fieldset", { class: "send-choice-field" },
       el("legend", {}, "Recipients"),

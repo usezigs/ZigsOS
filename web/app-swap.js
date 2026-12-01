@@ -584,7 +584,7 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     payPrivacy.replaceChildren(interfaceIcon(confidentialFrom ? 'lock' : 'unshield'),
       el('span', {}, from.key === 'zec' ? 'Private ZEC' : (confidentialFrom ? 'Private ' : 'Public ') + from.symbol));
     receivePrivacy.replaceChildren(interfaceIcon(confidentialTo ? 'lock' : 'unshield'),
-      el('span', {}, (confidentialTo ? 'Shielded ' : 'Public ') + to.symbol));
+      el('span', {}, (confidentialTo ? 'Private ' : 'Public ') + to.symbol));
     const privateWallet = from.id === SOL_ID && source.solGroup?.mode === 'private';
     walletProvider.hidden = !privateWallet;
     walletProviderNote.hidden = privateSol;

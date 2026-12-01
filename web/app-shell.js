@@ -442,7 +442,8 @@ function chatItem(cid) {
   el("span", { class: "side-tail" }, unreadChip(unreadIn(cid))));
 }
 
-const sideEmpty = () => lockedVault ? "Locked." : dbReady ? "No wallets yet." : "Connecting…";
+const sideEmpty = () => lockedVault ? "Locked."
+  : (dbReady || !Object.keys(gkeys).length) ? "No wallets yet." : "Connecting…";
 
 function sideItem(g) {
   const n = toApprove(g.id).length + solPending(g.id);
