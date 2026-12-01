@@ -3,7 +3,7 @@ import { PlanError, termsFingerprint } from "./wallet-plan-model.js";
 
 const ROUTES = Object.freeze({
   "zec-shielded": {
-    label: "Shielded Zcash", outside: ["Transaction timing, fees, action count, and expiry"],
+    label: "Private Zcash", outside: ["Transaction timing, fees, action count, and expiry"],
     recipient: ["Their received amount and any memo"], provider: ["Connection metadata and requested chain data"],
   },
   "zec-transparent": {

@@ -51,7 +51,7 @@ const TITLES = {
   transfer: "Move legacy funds to the program address",
   approve: "Private SOL payment",
   withdraw: "Public SOL withdrawal",
-  withdrawUsdc: "Shielded USDC withdrawal",
+  withdrawUsdc: "Private USDC withdrawal",
 };
 const USDC = SWAP_ASSETS.find((asset) => asset.key === "usdc");
 const isPrivateUsdc = (intent) =>
@@ -61,7 +61,7 @@ const isPrivateUsdc = (intent) =>
 export function titleOf(ss) {
   const swap = poolSwapOf(ss);
   if (swap) return swap.to === "usdc" ? "Private SOL to USDC · public withdrawal"
-    : "Private SOL to shielded ZEC · public withdrawal";
+    : "Private SOL to private ZEC · public withdrawal";
   const intent = decodeIntent(ss.intent);
   if (isPrivateUsdc(intent)) return "Private USDC payment";
   return TITLES[intent?.kind] ?? "Unknown proposal";

@@ -124,7 +124,7 @@ check(await page.locator("#overview-approvals").getByRole("heading", {
 check(await page.locator(".overview-transactions .recent-transactions").isVisible(),
   "mainnet dashboard shows approvals and recent transactions together");
 check(await page.locator(".wallet-topbar").getByText(/Zcash Mainnet/i).count() === 0
-  && await page.locator(".asset-row").filter({ hasText: "Shielded ZEC" }).getByText(
+  && await page.locator(".asset-row").filter({ hasText: "Private ZEC" }).getByText(
     /Zcash Mainnet/i).isVisible()
   && await page.getByRole("region", { name: "Wallet configuration" }).getByText("2 of 3",
     { exact: true }).isVisible(),

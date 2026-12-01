@@ -399,11 +399,11 @@ export function createEnterpriseWorkspace(api) {
       h("div", { class: "ent-portal-preview ws-panel" }, h("div", {}, h("h2", {}, "Let payees manage their own details"), h("p", { class: "ws-muted" }, "Invite a recipient, collect their preferred payout route, and review destination changes before the next run."),
         h("div", { class: "ws-actions" }, button("Preview payee experience", portalFlow, true), button("Invite payee", () => openEditor(page)))),
       h("div", { class: "ent-portal-paper" }, interfaceIcon("security"), h("strong", {}, "Your payout details"), h("small", {}, "Requested by Example company"),
-        h("span", {}, "Bank transfer"), h("span", {}, "Shielded ZEC"), h("span", {}, "Shielded SOL"))), ledger(page));
+        h("span", {}, "Bank transfer"), h("span", {}, "Private ZEC"), h("span", {}, "Private SOL"))), ledger(page));
   }
   function portalFlow() {
     wizard({ title: "Your payout details", description: "Example company invited you to choose how you get paid.", icon: "addressBook", submitLabel: "Submit payout preference", values: { label: "Research partner", method: "Bank transfer", account: "EXAMPLE · •••• 5720", reviewed: "Destination reviewed" },
-      steps: [{ label: "Preference", fields: [field("label", "Payee label"), field("method", "Payout method", { options: ["Bank transfer", "Shielded ZEC", "Shielded SOL"] })] },
+      steps: [{ label: "Preference", fields: [field("label", "Payee label"), field("method", "Payout method", { options: ["Bank transfer", "Private ZEC", "Private SOL"] })] },
       { label: "Destination", fields: [field("account", "Example destination", { hint: "Use non-fundable example details in this workspace." }), field("reviewed", "Confirmation", { options: ["Destination reviewed"] })], copy: "A live bank route would continue through the provider’s identity and bank-detail checks. Shielded routes have separate wallet address checks." },
       { label: "Review", content: draft => rows([["Payee", draft.label], ["Preferred route", draft.method], ["Destination", draft.account], ["Next step", "Company review before use in a payout"]]) }],
       finish: draft => { records.get("payee-portal").unshift([draft.label, draft.method, "—", "Needs review"]); localSaved("Payee preference submitted for review."); } });

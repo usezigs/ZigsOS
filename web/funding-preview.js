@@ -193,7 +193,7 @@ export function createFundingPreview({ el, icon, walletName = "Your wallet",
         el("li", {}, el("strong", {}, "Private payouts. "),
           "A relayer uses zero-knowledge proofs to pay new addresses without exposing the matching deposit."),
         el("li", {}, el("strong", {}, "Account funding. "),
-          "Zigs funds SOL fees and bridges messaging funds to shielded ZEC.")),
+          "Zigs funds SOL fees and bridges messaging funds to private ZEC.")),
       el("p", { class: "funding-privacy-limits" },
         "Deposits, public payouts and timing stay visible; patterns can suggest links. "
         + "Zigs knows your payment and destinations; providers see metadata. No anonymity guarantee. "

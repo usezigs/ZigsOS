@@ -138,7 +138,7 @@ const hashes = [1, 2, 3].map((i) => sha(solOf(gid, i).solSeed));
       && n.attrs?.id === "zec-asset-details");
     assert.equal(text(one(details, (n) => n.tag === "summary")), "Balance details");
     assert.equal(details.attrs.open, undefined);
-    assert.match(text(details), /Total shielded balance 1\.23456798ZEC/,
+    assert.match(text(details), /Total private balance 1\.23456798ZEC/,
       "the exact total including incoming remains available in balance details");
     const summaries = ["zec", "sol", "usdc"].map((id) => text(one(asset(tree, id),
       (n) => n.tag === "summary")));
@@ -160,7 +160,7 @@ const hashes = [1, 2, 3].map((i) => sha(solOf(gid, i).solSeed));
     const usdc = asset(tree, "usdc");
     assert.match(text(usdc), /Private USDC/);
     assert.match(text(usdc), /Not synced yet/,
-      "missing shielded USDC data is not displayed as a zero balance");
+      "missing private USDC data is not displayed as a zero balance");
     assert.doesNotMatch(text(usdc), /View only/, "private USDC sends are enabled");
     assert.match(text(usdc), /Private USDC can be sent to any shielded Solana address/);
     assert.ok(button(usdc, "Send Private USDC"), "private USDC exposes its shielded send action");
@@ -206,9 +206,9 @@ const hashes = [1, 2, 3].map((i) => sha(solOf(gid, i).solSeed));
     const off = draw();
     const unavailableReceive = receiveDialog();
     assert.equal(button(unavailableReceive, "Show SOL QR code"), undefined,
-      "an unavailable shielded SOL destination has no QR action");
+      "an unavailable private SOL destination has no QR action");
     assert.ok(button(unavailableReceive, "Set up Solana"),
-      "an unavailable shielded SOL destination offers the Solana setup route");
+      "an unavailable private SOL destination offers the Solana setup route");
     const solOff = one(asset(off, "sol"), (n) => n.className === "asset-balance-block");
     assert.match(text(solOff), /Unavailable/,
       "an ineligible confidential asset shows no balance");

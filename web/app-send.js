@@ -211,12 +211,12 @@ export function receiveDialog() {
       onclick: () => { ui.receiveTab = id; render(); },
     }, icon(id), label)));
   const activePanel = activeTab === "zec"
-    ? receiveAsset("zec", "Zcash shielded address", shieldedReceiveDestination("zec"),
+    ? receiveAsset("zec", "Private ZEC address", shieldedReceiveDestination("zec"),
       moved ? "Use the replacement wallet’s Zcash address."
         : "Your Zcash address is available after this device verifies the wallet.")
     : activeTab === "sol"
       ? (publicSol ? publicReceiveAsset(moved)
-        : receiveAsset("sol", "Confidential SOL address", shieldedReceiveDestination("sol"),
+        : receiveAsset("sol", "Private SOL address", shieldedReceiveDestination("sol"),
           moved ? "Solana does not move with Zcash. Check this wallet’s Solana status."
             : openSolanaSetup))
       : (publicSol ? publicReceiveAsset(moved)
@@ -244,7 +244,7 @@ function firstReceiveAssets(moved) {
     || ["private", "accept", "unserved"].includes(mode));
   const solNote = mode === "unserved" || ["unavailable", "stopped", "differs"].includes(status)
     ? "Private Solana is unavailable here."
-    : "A shielded SOL address appears when Solana setup is complete and verified.";
+    : "A private SOL address appears when Solana setup is complete and verified.";
   const scope = receiveScope();
   const change = (asset, focus) => () => {
     if (!currentFirstReceive(scope)) return;
@@ -260,7 +260,7 @@ function firstReceiveAssets(moved) {
   const back = (asset) => el("button", { class: "btn ghost sm first-receive-back", type: "button",
     onclick: change(null, solana.address && zcash.address ? "first-receive-asset-" + asset : "recv-title") },
     icon("back"), "Back to asset choices");
-  const zec = (selected = false) => receiveAsset("zec", "Shielded ZEC", zcash,
+  const zec = (selected = false) => receiveAsset("zec", "Private ZEC", zcash,
     "Your Zcash address is available after this device verifies the wallet and its network.", {
       primary: true, titleKey: selected ? "first-zec-title" : null,
       before: selected ? back("zec") : null,
@@ -282,7 +282,7 @@ function firstReceiveAssets(moved) {
       el("div", { class: "first-receive-sources" },
         firstReceiveOption("first-receive-asset-sol", "Receive private SOL", solana.network,
           "sol", change("sol", SOL_SOURCE_TITLE)),
-        firstReceiveOption("first-receive-asset-zec", "Receive shielded ZEC", zcash.network,
+        firstReceiveOption("first-receive-asset-zec", "Receive private ZEC", zcash.network,
           "zec", change("zec", "first-zec-title"))),
       confidentialOnramp());
   }
@@ -337,7 +337,7 @@ function firstSolReceive(destination, assetBack) {
     primary: true, titleKey: SOL_SOURCE_TITLE, copyLabel: "Copy private SOL address",
     before: back("private"),
     cue: ["private-sol-receive", "lock", "wallet"],
-    guidance: "Send from a wallet that supports shielded SOL on this network. This is not a standard Solana account address. The amount of a private payment stays hidden on chain. The recipient’s owner key is public.",
+    guidance: "Send from a wallet that supports private SOL on this network. This is not a standard Solana account address. The amount of a private payment stays hidden on chain. The recipient’s owner key is public.",
   });
   if (firstSolSource === "regular") {
     const available = canOpenPrivateAddSol();
@@ -363,8 +363,8 @@ function firstSolReceive(destination, assetBack) {
     el("p", { class: "first-receive-source-question" }, "Where is your SOL now?"),
     el("div", { class: "first-receive-sources" },
       firstReceiveOption("first-sol-source-private", "From a private wallet",
-        "Receive from a compatible shielded wallet.", "lock", choose("private")),
-      firstReceiveOption("first-sol-source-regular", "From a regular Solana wallet",
+        "Receive from a wallet that supports private SOL.", "lock", choose("private")),
+      firstReceiveOption("first-sol-source-regular", "From a public Solana wallet",
         "Add SOL moves it into your private balance. The source and deposit amount are public.", "wallet", choose("regular"))),
     confidentialOnramp());
 }
@@ -399,7 +399,7 @@ function receiveAsset(asset, label, { network, address }, unavailable, first = n
       el("summary", {}, "Show full address"),
       el("code", { class: "receive-full-address", "data-receive-address": asset }, address))) : null;
   const qrPanel = address ? el("div", { id: "receive-code-" + asset, class: "receive-asset-code", hidden: !shown },
-    shown ? qrBox(address, network + " shielded receive address QR code", 168) : null,
+    shown ? qrBox(address, network + " private receive address QR code", 168) : null,
     shown ? el("span", { class: "receive-qr-caption" }, network) : null) : null;
   const detailsCol = el("div", { class: "receive-asset-details" },
     receiveAssetHeading(asset, label, network, first?.titleKey, address ? first?.cue : null),
@@ -528,7 +528,7 @@ function receiveLead(hidden, moved) {
     return el("p", { class: "small muted" }, "The address shows here after your device checks it "
       + "against its own key.");
   }
-  return el("p", { class: "small muted" }, "Use this shielded address to receive "
+  return el("p", { class: "small muted" }, "Use this private address to receive "
     + receiveWhat() + ". Shielded payments hide recipient addresses and amounts on chain. "
     + "The devices of this wallet and anyone who has the invite link can see its balance and "
     + "history. A device that Change devices leaves out later can still see them.");
@@ -737,7 +737,7 @@ function amountField(r, n, rows, sumUp) {
 
 function addressChipText(value) {
   const s = (value || "").trim();
-  if (/^(u1|utest1|zs1|ztestsapling1)[0-9a-z]{20,}$/i.test(s)) return "Shielded ZEC";
+  if (/^(u1|utest1|zs1|ztestsapling1)[0-9a-z]{20,}$/i.test(s)) return "Private ZEC";
   if (/^(t1|t3|tm)[1-9A-HJ-NP-Za-km-z]{20,}$/.test(s)) return "Transparent ZEC";
   if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(s)) return "Solana";
   return "";

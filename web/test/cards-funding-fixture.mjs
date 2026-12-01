@@ -117,7 +117,7 @@ for (const source of [{ id: 'shielded-usdc', asset: 'USDC', amount: '15000000', 
   });
 }
 
-test('shielded ZEC requires the withdrawal and matching simulated swap payout before card payment review', async () => {
+test('private ZEC requires the withdrawal and matching simulated swap payout before card payment review', async () => {
   const { reload, records } = fixture('funding-journey-zec');
   let controller = reload();
   const plan = await controller.quote('25');

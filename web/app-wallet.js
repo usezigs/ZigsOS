@@ -511,7 +511,7 @@ function unknownTotal(c) {
     "Unavailable"), el("p", { class: "portfolio-network-note", role: "status" },
     "The balance could not be updated. ", balanceRetry(c))];
   return [el("p", { class: "portfolio-value fig", "data-valuation-state": "unknown" }, "—"),
-    el("p", { class: "portfolio-network-note" }, "Shielded ZEC · Zcash " + curNet().label
+    el("p", { class: "portfolio-network-note" }, "Private ZEC · Zcash " + curNet().label
       + " · Not synced yet")];
 }
 function testnetTotal(c = curChain()) {
@@ -520,7 +520,7 @@ function testnetTotal(c = curChain()) {
   const status = zecBalanceStatus(c), at = when(c.balAt);
   const split = balance?.pending
     ? `${fmtZec(balance.spendable)} available · ${fmtZec(balance.pending)} incoming` : null;
-  const note = ["Shielded ZEC · Zcash " + curNet().label, c.error ? null : status, split]
+  const note = ["Private ZEC · Zcash " + curNet().label, c.error ? null : status, split]
     .filter(Boolean).join(" · ");
   const failed = c.error ? el("p", { class: "portfolio-network-note balance-stale", role: "status" },
     at ? ["Last updated ", el("time", { datetime: new Date(c.balAt).toISOString() }, at), " "]
@@ -791,7 +791,7 @@ function zecRowStatus(c) {
   if (!status || (c?.syncing && !c.error)) return null;
   if (status !== "Not synced yet" || !c) return status;
   return el("button", { class: "btn sm", type: "button", "data-key": "asset-zec-update",
-    "aria-label": "Update shielded ZEC balance", onclick: act(() => runSync(c)) }, "Update");
+    "aria-label": "Update private ZEC balance", onclick: act(() => runSync(c)) }, "Update");
 }
 
 function zecAsset(c) {
@@ -804,7 +804,7 @@ function zecAsset(c) {
   return el("section", { class: "card card-pad asset-card asset-row", "aria-labelledby": "asset-zec" },
     el("div", { class: "asset-row-main" },
     el("div", { class: "asset-position" },
-      assetHead("zec", "Shielded ZEC", isMainnet() ? "" : "Zcash " + netName(state.g)),
+      assetHead("zec", "Private ZEC", isMainnet() ? "" : "Zcash " + netName(state.g)),
       el("div", { class: "balance-privacy-line" },
         el("span", { class: "privacy-badge privacy-shielded ironwood-credit" },
           icon("ironwood"), el("span", {}, "Shielded by Ironwood")),
@@ -816,11 +816,11 @@ function zecAsset(c) {
       notInBlockLine(c))),
     b?.sending ? sendingLine(b.sending) : null,
     assetNote("zec", "Balance details", [
-      el("p", {}, "Private means shielded in Ironwood, the Zcash shielded pool this wallet uses."),
+      el("p", {}, "Private ZEC is shielded by Ironwood, the Zcash shielded pool this wallet uses."),
       emptyNote(b, c), syncLine(c), shieldingBreakdown("zec"),
-      el("p", { class: "asset-total" }, "Total shielded balance ", amount(zecTotal(b))),
+      el("p", { class: "asset-total" }, "Total private balance ", amount(zecTotal(b))),
       el("p", {}, "Includes available and incoming ZEC."),
-      el("p", { id: "zec-shielding-note" }, "Percentages unavailable: this wallet tracks shielded ZEC only. Unshielded ZEC balances and shield/unshield transfers are not supported."),
+      el("p", { id: "zec-shielding-note" }, "Percentages unavailable: this wallet tracks private ZEC only. Unprivate ZEC balances and shield/unshield transfers are not supported."),
     ]));
 }
 
@@ -886,7 +886,7 @@ function fundCard(c) {
 
 function emptyNote(b, c) {
   if (zecBalanceStatus(c) || !noCoins(b) || fundShown(b)) return null;
-  const first = lead(c, "No shielded ZEC at the last sync.");
+  const first = lead(c, "No private ZEC at the last sync.");
   return el("div", { class: "callout" }, curNet().faucet
     ? el("span", {}, first + " Share its address to receive ZEC, or get free "
       + "testnet ZEC from a ", el("a", { href: curNet().faucet, target: "_blank",
@@ -894,18 +894,18 @@ function emptyNote(b, c) {
     : el("span", {}, first + " Share its address to receive ZEC."));
 }
 const SOL_NOTE = {
-  synced: "This is the confidential balance at the last sync.",
+  synced: "This is the private balance at the last sync.",
   saved: "This is an earlier saved balance.",
   stale: "The last sync failed. This balance comes from an earlier sync.",
-  syncing: "The confidential balance is syncing.",
+  syncing: "The private balance is syncing.",
   resync: "The wallet still shows the last balance while it syncs.",
   unsynced: "The balance updates after the wallet’s required checks finish.",
-  setup: "The confidential account is still setting up.",
-  stopped: "The confidential account stopped.",
-  loading: "The confidential account is loading.",
-  idle: "The confidential account has not loaded yet.",
-  none: "This wallet does not have a confidential account set up.",
-  unavailable: "The confidential account is unavailable.",
+  setup: "The private account is still setting up.",
+  stopped: "The private account stopped.",
+  loading: "The private account is loading.",
+  idle: "The private account has not loaded yet.",
+  none: "This wallet does not have a private account set up.",
+  unavailable: "The private account is unavailable.",
   differs: "The devices do not agree on the account key.",
 };
 // SOL_EXPOSURE (privacy-language.js) names Devnet. A mainnet wallet that is not plain says what its
@@ -948,8 +948,8 @@ function confidentialAsset(id) {
   const status = { saved: "Saved balance", stale: "Sync failed · saved balance",
     resync: "Syncing · saved balance" }[row?.state];
   const network = isMainnet() ? "" : "Solana Devnet";
-  const why = !supported ? "This wallet has no available confidential account for this asset."
-    : row?.state === "failed" ? "The confidential balance could not be read." : SOL_NOTE[row?.state];
+  const why = !supported ? "This wallet has no available private account for this asset."
+    : row?.state === "failed" ? "The private balance could not be read." : SOL_NOTE[row?.state];
   return el("section", { class: "card card-pad asset-card asset-row", "aria-labelledby": "asset-" + id },
     el("div", { class: "asset-row-main" },
       el("div", { class: "asset-position" },
@@ -981,7 +981,7 @@ function confidentialAsset(id) {
       el("p", { class: "asset-helius-credit" }, heliusSwapCredit("Helius Rings")),
       supported ? el("p", {}, solExposure()) : null,
       supported && !isSol ? el("p", {},
-        "Private USDC can be sent to any shielded Solana address. Public USDC withdrawals are not enabled.") : null,
+        "Private USDC can be sent to any private Solana address. Make public is not available for USDC yet.") : null,
     ]));
 }
 
@@ -1589,7 +1589,7 @@ function inboxReadState() {
 function inboxNote(rows, canRefresh = false) {
   const why = inboxReadState(), sync = INBOX_SYNC[why];
   const detail = why === "syncFailed" && !canRefresh
-    ? sync[1] + " On Overview, open Balance details (+) in Shielded ZEC, then choose Refresh." : sync?.[1] || INBOX_EMPTY[why];
+    ? sync[1] + " On Overview, open Balance details (+) in Private ZEC, then choose Refresh." : sync?.[1] || INBOX_EMPTY[why];
   if (ui.tab === "approvals" && approvalsLoading(state.gid, why === "loading")) {
     return stateSkeleton("approval", PROPOSAL_HISTORY.loading[0]);
   }

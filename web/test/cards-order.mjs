@@ -18,7 +18,7 @@ test('amount, balances, and fee-inclusive amount remain exact integers', () => {
   for (const amount of ['5.001', '4.99', '1000.01', '5e1', 'Infinity', '$5']) {
     assert.throws(() => parseCardCents(amount));
   }
-  assert.throws(() => createCardOrder(sample, { ...balances, availableLamports: '1' }), /shielded SOL/);
+  assert.throws(() => createCardOrder(sample, { ...balances, availableLamports: '1' }), /private SOL/);
   assert.throws(() => createCardOrder(sample, { ...balances, availableFeeLamports: '0' }), /public SOL/);
   assert.throws(() => createCardOrder({ ...sample, paymentUsdcAtomic: '5.01' }, balances), /invalid/);
   assert.throws(() => createCardOrder({ ...sample, paymentUsdcAtomic: '5000000' }, balances), /differs/);

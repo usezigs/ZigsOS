@@ -8,7 +8,7 @@ import { state, ui } from "./app-state.js";
 import { createBalancePrivacyExample } from "./balance-privacy-example.js";
 
 const labels = {
-  ironwood: "What’s private about shielded ZEC?",
+  ironwood: "What’s private about private ZEC?",
   rings: "What’s private about private SOL?",
 };
 

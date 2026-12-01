@@ -163,7 +163,7 @@ try {
         assert.equal(await page.locator("meter").evaluate((bar) => bar.value / bar.max), 0.6);
         const steps = page.getByRole("list", { name: "Approval steps" });
         assert.equal(await steps.getByRole("listitem").count(), 2);
-        assert.ok(await steps.getByText("Convert shielded SOL", { exact: true }).isVisible());
+        assert.ok(await steps.getByText("Convert private SOL", { exact: true }).isVisible());
         assert.ok(await steps.getByText("Approve card payment", { exact: true }).isVisible());
         assert.equal(await button("Approve card payment").count(), 0);
         assert.equal(await term("Card provider fee").count(), 0);
@@ -201,9 +201,9 @@ try {
         assert.equal(await term("Card payment").innerText(), "50 USDC");
         assert.equal(await term("Available in example card account").innerText(), "10 USDC");
         assert.equal(await term("Still needed").innerText(), "40 USDC");
-        const shieldedUsdc = page.getByRole("radio", { name: "Use shielded USDC", exact: true });
+        const shieldedUsdc = page.getByRole("radio", { name: "Use private USDC", exact: true });
         assert.ok(await shieldedUsdc.isChecked());
-        assert.equal(await page.getByRole("radio", { name: "Use shielded ZEC",
+        assert.equal(await page.getByRole("radio", { name: "Use private ZEC",
           exact: true }).count(), 0);
         assert.equal(await button("Approve card payment").count(), 0);
         await capture("funding-choices");
@@ -215,7 +215,7 @@ try {
         await shieldedUsdc.check();
         await button("Continue").press("Enter");
         await heading("Review funding").waitFor();
-        assert.equal(await term("Shielded USDC to withdraw").innerText(), "40 USDC");
+        assert.equal(await term("Private USDC to make public").innerText(), "40 USDC");
         assert.equal(await term("Network fee from public SOL").innerText(), "0.000005 SOL");
         await capture("shielded-usdc-review");
         await reviewDetails();
@@ -257,7 +257,7 @@ try {
         await button("$50").press("Enter");
         await heading("Choose how to fund your card").waitFor();
         assert.equal(await term("Still needed").innerText(), "40 USDC");
-        const zec = page.getByRole("radio", { name: "Use shielded ZEC", exact: true });
+        const zec = page.getByRole("radio", { name: "Use private ZEC", exact: true });
         assert.ok(await zec.isChecked());
         assert.ok(await page.getByText("1 ZEC available", { exact: true }).isVisible());
         assert.equal(await page.getByRole("radio", { name: /^Use shielded (SOL|USDC)$/ }).count(),
@@ -265,7 +265,7 @@ try {
         await capture("zec-funding-choice");
         await button("Continue").press("Enter");
         await heading("Review funding").waitFor();
-        assert.equal(await term("Shielded ZEC to swap").innerText(), "0.8 ZEC");
+        assert.equal(await term("Private ZEC to swap").innerText(), "0.8 ZEC");
         assert.equal(await term("Network fee").innerText(), "0.0001 ZEC");
         assert.equal(await term("Total ZEC cost").innerText(), "0.8001 ZEC");
         assert.equal(await term("USDC shortfall").innerText(), "40 USDC");
@@ -374,7 +374,7 @@ try {
     await button("Create card").click();
     await button("$50").click();
     await heading("Review funding").waitFor();
-    assert.ok(await page.getByText("Convert shielded SOL", { exact: true }).isVisible());
+    assert.ok(await page.getByText("Convert private SOL", { exact: true }).isVisible());
     const store = await page.evaluate(async () => {
       const { openCardAccountStore } = await import("/card-account-store.js");
       const first = openCardAccountStore(), second = openCardAccountStore();

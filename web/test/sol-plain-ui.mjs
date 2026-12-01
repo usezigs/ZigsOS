@@ -941,7 +941,7 @@ step("the reactor of the controller says a proposal of another device once");
   }
   const html = src("index.html").replace(/\s+/g, " ");
   assert.match(html,
-    /<meta name="description" content="A wallet for private SOL and shielded Zcash\./);
+    /<meta name="description" content="A wallet for private SOL and private ZEC\./);
   const other = await rig.wallet({ name: "No Solana", network: "mainnet" });
   await waitFor("the part is not added", () => t.plainSol.ctl.gid === other
     && t.plainSol.setup()?.status === "not started");

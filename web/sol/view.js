@@ -359,11 +359,11 @@ function keyBlock(c, done) {
       el("span", { class: "small muted" }, solanaOf(c))),
     el("div", { class: "sol-receive-body" },
       shielded && c.host.qrBox ? el("div", { class: "sol-receive-code", "data-sol": "receive-qr" },
-        c.host.qrBox(shielded, solanaOf(c) + " shielded receive address QR code", 208)) : null,
+        c.host.qrBox(shielded, solanaOf(c) + " private receive address QR code", 208)) : null,
       el("div", { class: "sol-receive-destination" },
         el("dl", { class: "kv sol-receive-address" },
           copyRow(c, { name: "shielded",
-            label: "Shielded SOL address · " + netOf(clusterOf(c)).badge,
+            label: "Private SOL address · " + netOf(clusterOf(c)).badge,
             value: shielded, mark: "copy-shielded", what: "shielded" })))),
     el("p", { class: "small sol-receive-note", "data-sol": "pay-to" },
       "Use a compatible shielded wallet. This is not a standard Solana account address. "
