@@ -5,6 +5,7 @@ import { renderFallback } from "./assets-3d/fallback.js";
 import { ZigsEmptyStateArt } from "./assets-3d/ZigsEmptyStateArt.jsx";
 import { createPortal } from "react-dom";
 import { Badge, Button, Card, Glass, IconButton, Select, Stat, TextField } from "open-glass-ui";
+import { Glass as GlisseGlass } from "glisse";
 import { EdgeShine } from "./material-motion.jsx";
 
 // The wallet deliberately keeps native input references and native event handlers. Only the
@@ -71,6 +72,11 @@ function Island({ entry }) {
     tone={/\bbad\b/.test(attrs.class) ? "danger" : /\bwarn\b/.test(attrs.class) ? "warning"
       : /\bok\b/.test(attrs.class) ? "positive" : /\binfo\b/.test(attrs.class) ? "accent" : "neutral"}
     >{content}</Badge>;
+  if (kind === "backdrop" && options.glisse) {
+    return <GlisseGlass ref={ref} variant={options.material === "frosted" ? "regular" : undefined}
+      interactive={!!options.interactive} data-ogui-glass=""
+      className={attrs.class + " zigs-glisse-material openglass-reflective"} aria-hidden="true" />;
+  }
   return <Glass ref={ref} material={options.material || "regular"} className={attrs.class + " openglass-reflective"}
     as={options.tag || "div"} aria-hidden={kind === "backdrop" ? "true" : undefined}>
     {shine}{kind === "backdrop" ? null : content}</Glass>;
@@ -137,8 +143,10 @@ const surfaces = [
   ".approval-visualization", ".welcome-returning .home-hero",
   ".swap-execution", ".swap-execution-option", ".swap-payer",
   ".swap-history", ".swap-history-row", ".swap-privacy-explainer", ".privacy-film",
-  ".browser-status > summary", ".side.menu-open #side-nav",
+  ".browser-status > summary", ".side.menu-open #side-nav", "#tab-bar",
 ].join(", ");
+
+const GLISSE_CHROME = 'dialog, [role="dialog"], .drawer, .surface-chrome, .overview-detail-popover, .asset-choices, .swap-settings-panel, #banner, #side-nav, #tab-bar, .wallet-context-header, [role="tablist"], .action-bar';
 
 function addMaterial({ node, control, needsPosition }) {
   if (needsPosition) node.classList.add("openglass-positioned");
@@ -146,9 +154,10 @@ function addMaterial({ node, control, needsPosition }) {
   // Native top-layer dialogs (Swap) live under body, outside the React theme element.
   if (!node.closest(".zigs-openglass, .openglass-overlay")) node.classList.add("openglass-overlay");
   if (control) node.classList.add("openglass-control");
-  const frosted = node.matches('dialog, [role="dialog"], .drawer, .surface-chrome, .overview-detail-popover, .asset-choices, .swap-settings-panel, #banner, #side-nav');
+  const frosted = node.matches('dialog, [role="dialog"], .drawer, .surface-chrome, .overview-detail-popover, .asset-choices, .swap-settings-panel, #banner, #side-nav, #tab-bar');
+  const glisse = !control && node.matches(GLISSE_CHROME);
   const slot = mount("backdrop", { class: "openglass-sheet-material" }, [],
-    { material: frosted ? "frosted" : "regular" });
+    { material: frosted ? "frosted" : "regular", glisse });
   slot.classList.add("openglass-backdrop-slot");
   slot.setAttribute("aria-hidden", "true");
   node.append(slot);
