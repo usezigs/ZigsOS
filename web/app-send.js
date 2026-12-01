@@ -123,6 +123,7 @@ export function closeReceive() {
   firstSolSource = null;
   ui.receive = false;
   ui.receiveQr = null;
+  ui.receiveZecSide = "private";
 }
 
 const firstReceiveScopeValid = () => !!state.gid && !state.g?.unreadable && validNet(state.g?.network)
@@ -192,6 +193,83 @@ function shieldedReceiveDestination(asset, first = false) {
 /** Verified destination for first receipt, scoped to the current wallet and network. */
 export const firstReceiveDestination = asset => shieldedReceiveDestination(asset, true);
 
+function publicZecReceiveDestination() {
+  if (globalThis.zigsPrivateSession || addrHidden() || !firstReceiveScopeValid()) return null;
+  const address = groupTaddress().address;
+  return typeof address === "string" && address ? { network: "Zcash " + curNet().label, address } : null;
+}
+
+function receiveZecPanel(moved) {
+  const pub = moved ? null : publicZecReceiveDestination();
+  const side = pub && ui.receiveZecSide === "public" ? "public" : "private";
+  const pick = (next) => () => {
+    if (side === next) return;
+    receiveGeneration++;
+    receiveQrTarget = null;
+    ui.receiveQr = null;
+    ui.receiveZecSide = next;
+    render();
+  };
+  const toggle = pub ? el("div", {
+    class: "seg receive-side-toggle", role: "group", "aria-label": "ZEC receive balance",
+    "data-key": "receive-zec-side",
+  },
+  el("button", {
+    class: "btn sm" + (side === "private" ? " primary" : ""), type: "button",
+    "aria-pressed": String(side === "private"), "data-key": "receive-zec-private",
+    onclick: pick("private"),
+  }, "Private"),
+  el("button", {
+    class: "btn sm" + (side === "public" ? " primary" : ""), type: "button",
+    "aria-pressed": String(side === "public"), "data-key": "receive-zec-public",
+    onclick: pick("public"),
+  }, "Public")) : null;
+  const body = side === "public" ? receivePublicZecAsset(pub) : receiveAsset(
+    "zec", "Private ZEC address", shieldedReceiveDestination("zec"),
+    moved ? "Use the replacement wallet’s Zcash address."
+      : "Your Zcash address is available after this device verifies the wallet.");
+  return toggle ? el("div", { class: "receive-zec-wrap" }, toggle, body) : body;
+}
+
+function receivePublicZecAsset({ network, address }) {
+  const wide = typeof window !== "undefined" && window.innerWidth >= 900;
+  const shown = ui.receiveQr === "zec-public" || (ui.receiveQr == null && wide);
+  const gid = state.gid, generation = receiveGeneration, scope = receiveScope();
+  const active = () => !lockedVault && ui.receive && state.gid === gid
+    && receiveGeneration === generation && ui.receiveZecSide === "public"
+    && publicZecReceiveDestination()?.address === address;
+  const toggle = () => {
+    if (!active()) return;
+    ui.receiveQr = shown ? "none" : "zec-public";
+    receiveQrTarget = { scope, asset: "zec-public" };
+    focusAfter("receive-qr-zec-public", true); render();
+  };
+  const copy = copyBtn(address, "Copy public ZEC address", "btn primary", () => {}, icon,
+    (button) => button.isConnected && active() ? (copied) => !copied || active() : null);
+  const qrPanel = el("div", { id: "receive-code-zec-public", class: "receive-asset-code",
+    hidden: !shown },
+  shown ? qrBox(address, network + " public receive address QR code", 168) : null,
+  shown ? el("span", { class: "receive-qr-caption" }, network + " · Public") : null);
+  const details = el("div", { class: "receive-asset-details" },
+    receiveAssetHeading("zec", "Public ZEC address", network),
+    el("p", { class: "small muted receive-public-disclosure" },
+      "This public ZEC address is visible on the Zcash blockchain. Anyone can see its balance and "
+      + "payments. You can make received ZEC private anytime from Move."),
+    el("code", { class: "receive-full-address", "data-receive-address": "zec-public" }, address),
+    el("div", { class: "receive-asset-actions", "data-receive-copy-actions": "zec-public" },
+      copy,
+      el("button", { class: "btn receive-qr-toggle", type: "button",
+        "data-key": "receive-qr-zec-public", "aria-expanded": String(shown),
+        "aria-controls": "receive-code-zec-public", onclick: toggle },
+      (shown ? "Hide " : "Show ") + "public ZEC QR code")));
+  const foot = el("div", { class: "receive-asset-foot" },
+    el("p", { class: "receive-only" }, "Only send ZEC on " + network + " to this address."),
+    receiveRequestAmount("zec", address));
+  return el("section", { class: "receive-asset" + (shown ? " has-qr" : ""),
+    "aria-labelledby": "receive-zec-title" },
+  el("div", { class: "receive-asset-stage" }, qrPanel, details), foot);
+}
+
 export function receiveDialog() {
   const hidden = addrHidden(), moved = !!state.g.movedTo;
   const publicSol = publicReceiveOn();
@@ -213,9 +291,7 @@ export function receiveDialog() {
       onclick: () => { ui.receiveTab = id; render(); },
     }, icon(id), label)));
   const activePanel = activeTab === "zec"
-    ? receiveAsset("zec", "Private ZEC address", shieldedReceiveDestination("zec"),
-      moved ? "Use the replacement wallet’s Zcash address."
-        : "Your Zcash address is available after this device verifies the wallet.")
+    ? receiveZecPanel(moved)
     : activeTab === "sol"
       ? (publicSol ? publicReceiveAsset(moved)
         : receiveAsset("sol", "Private SOL address", shieldedReceiveDestination("sol"),
