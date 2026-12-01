@@ -222,8 +222,8 @@ const movable = (asset) => (assetSides(asset).pub ?? 0) > 0
 export const canMakePrivate = () => movable("zec") || movable("sol");
 
 export function openMove(asset = movable("zec") || !movable("sol") ? "zec" : "sol",
-  dir = canMakePrivate() ? "private" : "public") {
-  ui.moveFunds = { gid: state.gid, asset, dir };
+  dir = canMakePrivate() ? "private" : "public", focused = false) {
+  ui.moveFunds = { gid: state.gid, asset, dir, focused };
   render();
 }
 export const hasMove = () => !!ui.moveFunds && ui.moveFunds.gid === state.gid;
@@ -242,14 +242,21 @@ export function moveAction() {
 /** The inline Make private and Make public buttons of an asset row. */
 export function rowMove(asset) {
   if (globalThis.zigsPrivateSession) return null;
+  const s = assetSides(asset);
+  const privWhy = (s.pub ?? 0) > 0 ? capability(asset, "private").why
+    : "No public " + s.unit + " to make private.";
+  const pubWhy = (s.priv ?? 0) > 0 ? capability(asset, "public").why
+    : "No private " + s.unit + " to make public.";
   return el("div", { class: "asset-side-actions" },
     el("button", { class: "btn sm asset-move-btn", type: "button",
       "data-key": "asset-make-private-" + asset, "aria-haspopup": "dialog",
-      onclick: () => openMove(asset, "private") },
+      disabled: !!privWhy, title: privWhy || "Make " + s.unit + " private",
+      onclick: () => openMove(asset, "private", true) },
     icon("security"), "Make private"),
     el("button", { class: "btn sm asset-move-btn", type: "button",
       "data-key": "asset-make-public-" + asset, "aria-haspopup": "dialog",
-      onclick: () => openMove(asset, "public") },
+      disabled: !!pubWhy, title: pubWhy || "Make " + s.unit + " public",
+      onclick: () => openMove(asset, "public", true) },
     icon("unshield"), "Make public"));
 }
 
@@ -289,14 +296,17 @@ export function moveDialog() {
   const close = el("button", { class: "icon-btn receive-close-btn", type: "button",
     "aria-label": "Close", "data-first-focus": "", onclick: () => { closeMove(); render(); } },
   icon("close"));
+  const title = m.focused
+    ? "Make " + m.asset.toUpperCase() + (m.dir === "private" ? " private" : " public")
+    : m.dir === "private" ? "Make private" : "Make public";
   return el("div", { class: "dialog move-dialog", role: "dialog", "aria-modal": "true",
     "aria-labelledby": "sides-move-title" },
   el("div", { class: "card-head" },
     el("h2", { id: "sides-move-title", "data-key": "sides-move-title", tabindex: "-1" },
-      m.dir === "private" ? "Make private" : "Make public"), close),
-  segment("Direction", [["private", "Make private"], ["public", "Make public"]], m.dir,
-    (dir) => set({ dir }), "move-dir"),
-  segment("Asset", shownAssets().map((a) => [a, a.toUpperCase()]), m.asset,
+      title), close),
+  m.focused ? null : segment("Direction", [["private", "Make private"], ["public", "Make public"]],
+    m.dir, (dir) => set({ dir }), "move-dir"),
+  m.focused ? null : segment("Asset", shownAssets().map((a) => [a, a.toUpperCase()]), m.asset,
     (asset) => set({ asset }), "move-asset"),
   ...moveBody(m));
 }
