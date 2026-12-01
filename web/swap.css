@@ -534,6 +534,7 @@ body:has(.swap-modal[open]) { overflow:hidden; }
 /* The mode selector uses the same sculpted objects and shallow material depth as Zigs. */
 .swap-execution { padding:8px; margin:0 0 12px; border:1px solid var(--line-2);
   border-radius:var(--r-hero); background:var(--sunk); box-shadow:inset 0 1px 3px #00000018; }
+.swap-execution:not(:has(.swap-execution-option:nth-child(2))) { display:none; }
 .swap-execution legend { padding:0 6px; }
 .swap-execution-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
 .swap-execution .swap-execution-option { position:relative; isolation:isolate; display:grid;
