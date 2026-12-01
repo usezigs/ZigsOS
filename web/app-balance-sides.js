@@ -5,7 +5,7 @@ import { balanceNow, curChain, netName } from "./app-chain.js";
 import { el } from "./app-dom.js";
 import { icon } from "./app-icons.js";
 import { render } from "./app-loop.js";
-import { portfolioSnapshot, countPublic } from "./app-portfolio.js";
+import { portfolioSnapshot } from "./app-portfolio.js";
 import { plainRead, plainShown, sharedRead, solOn, solPortfolioHolding } from "./app-sol.js";
 import { state, ui } from "./app-state.js";
 import { sweepPart } from "./app-sweep.js";
@@ -188,18 +188,6 @@ function capability(asset, dir) {
   return { flow: () => sweepPart(t.keys, taddressBalance(),
     () => readTaddressBalance(t.address)) };
 }
-
-/**
- * The public amount that the total of the wallet adds to the private holding of `asset`: a number
- * above 0 that is read. A wallet whose Solana is public only holds it as its holding already.
- */
-export function publicExtra(asset) {
-  if (asset !== "zec" && plainShown()) return 0;
-  const pub = assetSides(asset).pub;
-  return Number.isFinite(pub) && pub > 0 ? pub : 0;
-}
-
-countPublic(publicExtra);
 
 /** True when the wallet holds public funds that an existing flow can make private. */
 export const canMakePrivate = () => (assetSides("zec").pub ?? 0) > 0;
