@@ -10,7 +10,17 @@
 // the beta funds to the PDA (`createNonce` and `transfer`), which sign a v1 message with a nonce.
 import { base58, readDocs } from "./docs.js";
 import { PAYMENT_KINDS, decodeIntent } from "./intent.js";
-import { plainShaped } from "./plain/sessions.js";
+
+// Tag -> byte length of plain/shared intents (web/sol/plain/intent.js). Kept here so this module
+// does not import `/sol/plain/`, which Mainnet Tor setup does not serve (cf/src/index.js).
+const PLAIN_INTENT_BYTES = { 13: 37, 14: 77, 15: 78, 16: 34, 17: 37, 18: 45 };
+const HEX = /^([0-9a-f]{2})+$/;
+function plainShaped(d) {
+  const hex = d?.intent;
+  if (typeof hex !== "string" || !HEX.test(hex)) return false;
+  const size = PLAIN_INTENT_BYTES[parseInt(hex.slice(0, 2), 16)];
+  return size !== undefined && hex.length === size * 2;
+}
 
 export const SESSIONS = "solsessions";
 
