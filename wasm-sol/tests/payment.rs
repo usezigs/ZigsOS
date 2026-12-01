@@ -971,7 +971,6 @@ fn a_withdrawal_to_an_account_of_the_pool_the_program_or_the_group_is_refused() 
         .unwrap();
     let banned = [
         p.pda,
-        p.multisig,
         p.nonce_account,
         p.sol_interface,
         p.pool,
@@ -1007,6 +1006,14 @@ fn a_withdrawal_to_an_account_of_the_pool_the_program_or_the_group_is_refused() 
         rules(&f, &seen(&f)),
         vec![Rule::WithdrawalRecipient],
         "the second input"
+    );
+    // The wallet's own group key (`p.multisig`) is the shared public address (Make public), so a
+    // withdrawal to it passes the recipient ban.
+    let to_group = to(withdrawal(), p.multisig);
+    assert_eq!(
+        rules(&to_group, &seen(&to_group)),
+        Vec::<Rule>::new(),
+        "withdrawing to the wallet's own shared public group key is allowed"
     );
 }
 

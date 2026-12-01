@@ -337,15 +337,16 @@ pub enum Read<'a> {
     Checked,
 }
 
-/// The accounts that a withdrawal never pays: the SOL there is out of reach of the group (the beta
-/// signs no plain transfer from the group key, the PDA or the nonce account; the CPI authority of
-/// the pool signs only SPL transfers; the nullifier PDAs of the inputs become pool accounts in the
-/// same `transact`, before the pool pays the leg), or the pool and the program refuse it.
+/// The accounts that a withdrawal never pays: the SOL there is out of reach of the group (the PDA
+/// and the nonce account sign no plain transfer; the CPI authority of the pool signs only SPL
+/// transfers; the nullifier PDAs of the inputs become pool accounts in the same `transact`, before
+/// the pool pays the leg), or the pool and the program refuse it. The wallet's group key
+/// (`pins.multisig`) is allowed because the shared public side of a private wallet signs plain
+/// transfers from it (Make public).
 fn banned_recipients(pins: &Pins, tx: &Transact) -> Result<Vec<Key>, String> {
     let mut banned = vec![
         pins.pda,
         pins.group,
-        pins.multisig,
         pins.nonce_account,
         pins.sol_interface,
         pins.pool,
