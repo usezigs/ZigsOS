@@ -241,7 +241,7 @@ export function moveAction() {
 /** The inline Make private and Make public buttons of an asset row. */
 export function rowMove(asset) {
   if (globalThis.zigsPrivateSession) return null;
-  return el("div", { class: "row-actions asset-side-actions" },
+  return el("div", { class: "asset-side-actions" },
     el("button", { class: "btn sm asset-move-btn", type: "button",
       "data-key": "asset-make-private-" + asset, "aria-haspopup": "dialog",
       onclick: () => openMove(asset, "private") },
