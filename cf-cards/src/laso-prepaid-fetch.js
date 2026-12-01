@@ -3,9 +3,14 @@
 const LASO_ORIGIN = 'https://laso.finance';
 const ALLOWED_HEADERS = new Set(['accept', 'authorization', 'sign-in-with-x', 'payment-signature']);
 
+function safeInit(init) {
+  if (!init || init.redirect !== 'error') return init;
+  return { ...init, redirect: 'manual' };
+}
+
 export function createLasoPrepaidFetch(fetchFn = fetch) {
-  return (input, init) => {
-    const request = new Request(input, init);
+  return async (input, init) => {
+    const request = new Request(input, safeInit(init));
     const url = new URL(request.url);
     const isPricing = url.pathname === '/get-pricing' && url.search === '';
     const isAuth = url.pathname === '/auth' && url.search === '';
@@ -24,14 +29,19 @@ export function createLasoPrepaidFetch(fetchFn = fetch) {
       || !(isPricing || isAuth || isCardData || isGetCard) || !headersOk) {
       throw new Error('Blocked disallowed outbound Laso prepaid request.');
     }
-    return fetchFn(url.href, {
+    const response = await fetchFn(url.href, {
       method: 'GET',
       headers: request.headers,
       signal: request.signal,
-      redirect: 'error',
+      redirect: 'manual',
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
       cache: 'no-store',
     });
+    if (response.redirected || (response.status >= 300 && response.status < 400)) {
+      if (response.body) void response.body.cancel().catch(() => {});
+      throw new Error('Blocked outbound Laso redirect.');
+    }
+    return response;
   };
 }
