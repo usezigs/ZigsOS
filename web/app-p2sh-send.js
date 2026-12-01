@@ -217,7 +217,7 @@ async function submitPublicZec(keys, reread) {
 /** Inline composer for sending directly from the wallet's public ZEC balance. */
 export function publicZecComposer(keys, balance, reread) {
   if (form.gid !== state.gid) form = { gid: state.gid, to: "", amt: "", memo: "", error: "", busy: false };
-  const m = openP2shSend(keys), blocked = isOpen(m) || (m?.sent && !m.expired);
+  const m = openP2shSend(keys), blocked = isOpen(m);
   const avail = balance?.zat != null ? fmtZec(balance.zat) : "Unavailable";
   return el("div", { class: "send-entry-card", "data-p2sh-send": "composer" },
     el("p", { class: "small muted" }, "Sending from public ZEC is visible on chain. Any leftover "
