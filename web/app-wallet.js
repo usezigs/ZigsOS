@@ -47,7 +47,7 @@ import {
   sol, solActivity, solBackup, solBalance, solError, solFile, solLoad, solLoading, solMode,
   solActivityWaits, solActivityFailed, solLoadingCount, solOlderCount, solOn, solPending, solPendingRows,
   solSetup,
-  solNotAdded, solObserveOverview, solPartError, solPartSetup, solSync, solTab, solTabOn, solUsdcUnits,
+  solNotAdded, solObserveOverview, solPartError, solPartSetup, solSync, solTab, solUsdcUnits,
   plainAdded, plainLoading, plainNotAdded, plainOn, plainProposalRead, plainRead, plainSetup, plainShown, plainSol,
   plainTab, solDetails,
 } from "./app-sol.js";
@@ -231,12 +231,8 @@ export function walletSections() {
     ["messages", "Messages", countBadge(unreadIn(state.gid), "unread", "note")],
     ["members", "Devices"], ["recovery", "Security"], ["settings", "Settings"],
   ];
-  if (solTabOn() || plainShown()) {
-    sections.push(["solana", "Solana", countBadge(solPending(), "to approve", "attn")]);
-  }
   if (globalThis.zigsPrivateSession) return sections.filter(([id]) =>
-    ["overview","send","approvals","activity","recovery"].includes(id) ||
-      id === "solana" && globalThis.zigsPrivateSession.solana);
+    ["overview","send","approvals","activity","recovery"].includes(id));
   return sections;
 }
 
@@ -976,24 +972,14 @@ function confidentialAsset(id) {
         !supported && isSol ? el("p", { class: "asset-row-status small asset-row-warning", role: "status" },
           "Do not send SOL to the Zcash address.") : null)),
     assetNote(id, isSol ? "Private SOL details" : "Private USDC details", [
-      supported && isSol && globalThis.zigsPrivateSession?.payments !== false
-        ? el("div", { class: "row-actions shielding-actions" },
-          el("button", { class: "btn", type: "button", "aria-describedby": "sol-shielding-note",
-            onclick: () => openSolanaControl("sol-add-amount") }, icon("security"), "Shield"),
-          el("button", { class: "btn", type: "button", "aria-describedby": "sol-shielding-note",
-            onclick: () => openSolanaControl("sol-withdraw-to") }, icon("unshield"), "Unshield")) : null,
-      supported && !isSol && globalThis.zigsPrivateSession?.payments !== false
+      supported && globalThis.zigsPrivateSession?.payments !== false
         ? el("div", { class: "row-actions" },
           el("button", { class: "btn", type: "button", onclick: () => {
-            openSendPage(); ui.sendAsset = "usdc"; render();
-          } }, icon("send"), "Send Private USDC")) : null,
-      supported && isSol ? el("button", { class: "btn", type: "button", onclick: openSolana },
-        "Open Solana") : null,
+            openSendPage(); ui.sendAsset = isSol ? "sol" : "usdc"; render();
+          } }, icon("send"), isSol ? "Send Private SOL" : "Send Private USDC")) : null,
       why ? el("p", {}, why) : null,
       el("p", { class: "asset-helius-credit" }, heliusSwapCredit("Helius Rings")),
       supported ? el("p", {}, solExposure()) : null,
-      supported && isSol ? el("p", { id: "sol-shielding-note" },
-        "Shield uses public fee funds. Unshield is a public withdrawal that requires wallet approval.") : null,
       supported && !isSol ? el("p", {},
         "Private USDC can be sent to any shielded Solana address. Public USDC withdrawals are not enabled.") : null,
     ]));
@@ -1863,7 +1849,7 @@ function securityRecoveryTab(formed = true) {
     blocked: f.blocked || (muted ? "This browser has no signing key for device " + muted
       + ". Restore that device’s recovery file." : ""),
     storageIssue: f.storageIssue, reportIssue: f.reportIssue,
-    openSolana: solTabOn() || plainShown() ? openWalletSection("solana") : null };
+    openSolana: null };
   return securityDashboard(facts, {
     backup: (id, chain, ev) => chain === "sol" ? act(() => solBackup(id))(ev) : openBackup(id),
     check: (id, chain) => openBackupCheck(id, chain),
