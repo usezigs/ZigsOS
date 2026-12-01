@@ -788,17 +788,14 @@ const zecBal = (c) => c && c.bal ? balanceNow(c.bal) : null;
 
 function zecBalanceStatus(c) {
   if (c?.error) return c.bal ? "Sync failed · last known balance" : "Sync failed";
-  if (c?.syncing) return c.bal ? "Updating · last known balance" : "Syncing…";
   if (c?.bal?.height < c?.bal?.tip) return "Behind chain tip · last known balance";
   return c?.bal ? null : "Not synced yet";
 }
 
-// The row says what the real sync is doing; a wallet that has never read the chain offers one.
+// Keep background Zcash syncing silent visually; only show an explicit Update button if never synced.
 function zecRowStatus(c) {
   const status = zecBalanceStatus(c);
-  if (!status) return null;
-  if (c?.syncing && !c.error) return [el("span", { class: "row-spinner", "aria-hidden": "true" }),
-    c.bal ? "Updating · last known balance" : "Updating"];
+  if (!status || (c?.syncing && !c.error)) return null;
   if (status !== "Not synced yet" || !c) return status;
   return el("button", { class: "btn sm", type: "button", "data-key": "asset-zec-update",
     "aria-label": "Update shielded ZEC balance", onclick: act(() => runSync(c)) }, "Update");
