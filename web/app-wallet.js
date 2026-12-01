@@ -820,7 +820,7 @@ function zecAsset(c) {
       emptyNote(b, c), syncLine(c), shieldingBreakdown("zec"),
       el("p", { class: "asset-total" }, "Total private balance ", amount(zecTotal(b))),
       el("p", {}, "Includes available and incoming ZEC."),
-      el("p", { id: "zec-shielding-note" }, "Percentages unavailable: this wallet tracks private ZEC only. Unprivate ZEC balances and shield/unshield transfers are not supported."),
+      el("p", { id: "zec-shielding-note" }, "This wallet shows private ZEC only. Public ZEC and Make private / Make public are not available yet."),
     ]));
 }
 
