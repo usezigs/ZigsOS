@@ -125,7 +125,6 @@ export function renderSide() {
       el("span", { class: "sidebar-active-marker", "aria-hidden": "true", hidden: true }),
       ...(privateSession ? sectionNav([
         ["overview","Overview"],["send","Send"],["approvals","Approvals"],["activity","Activity"],
-        ...(privateSession.solana ? [["solana","Private Solana"]] : []),
         ["recovery","Security"],
       ],ui.tab) : setupOnly ? [] : [...walletRail(sections, selected),
         ...(anyWallet() ? businessNavigation() : [])]),
