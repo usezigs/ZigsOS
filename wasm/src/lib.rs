@@ -2726,6 +2726,14 @@ mod tests {
             regtest(true), &group_terms(1), (&fvk, None), &sweep_coins(&[50_000]),
             &sweep_script(), (To::Transparent(recipient), 50_000, MemoBytes::empty()),
         ).unwrap_err().contains("not enough public ZEC"));
+        assert!(p2sh::build_p2sh_send(
+            regtest(true), &group_terms(1), (&fvk, None), &sweep_coins(&[1_000_000]),
+            &sweep_script(), (To::Transparent(recipient), 100, MemoBytes::empty()),
+        ).unwrap_err().contains("dust limit"));
+        assert!(p2sh::build_p2sh_send(
+            regtest(true), &group_terms(1), (&fvk, None), &sweep_coins(&[500_000]),
+            &sweep_script(), (To::Transparent(recipient), 489_900, MemoBytes::empty()),
+        ).unwrap_err().contains("dust limit"));
 
         // Checker rejections on forged PCZTs.
         let check = |pczt: &str| p2sh::p2sh_send_check(pczt, &sweep_group(2, 1), &fvk_hex, "testnet");
@@ -2733,6 +2741,12 @@ mod tests {
             let err = check(pczt).unwrap_err();
             assert!(err.contains(why), "{why}: {err}");
         };
+        // Dust transparent change output is refused by the checker.
+        let dust_change = forged_sweep(&fvk, &standard, 1, |b, _| {
+            b.add_transparent_output(&recipient, z(989_900)).unwrap();
+            b.add_transparent_output(&sweep_script().0, z(100)).unwrap();
+        });
+        refused(&dust_change, "dust limit");
         // Change going to a stranger (two non-group transparent outputs).
         let two_strangers = forged_sweep(&fvk, &standard, 1, |b, _| {
             b.add_transparent_output(&recipient, z(500_000)).unwrap();

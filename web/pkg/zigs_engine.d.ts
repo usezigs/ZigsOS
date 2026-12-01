@@ -197,11 +197,11 @@ export function p2shAddress(t: number, keys: string[], key_package: string, net:
 
 export function p2shKey(key_package: string, net: string): string;
 
-export function p2shSendCheck(pczt: string, group: string, net: string): string;
+export function p2shSendCheck(pczt: string, group: string, fvk: string, net: string): string;
 
 export function p2shSendFinish(pczt: string, signatures: string, t: number): string;
 
-export function p2shSendSign(pczt: string, group: string, net: string, tip: number): string;
+export function p2shSendSign(pczt: string, group: string, fvk: string, net: string, tip: number): string;
 
 export function parseRequest(uri: string, net: string): string;
 
@@ -306,9 +306,9 @@ export interface InitOutput {
     readonly normalizeAddress: (a: number, b: number) => [number, number, number, number];
     readonly p2shAddress: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
     readonly p2shKey: (a: number, b: number, c: number, d: number) => [number, number, number, number];
-    readonly p2shSendCheck: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
+    readonly p2shSendCheck: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
     readonly p2shSendFinish: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
-    readonly p2shSendSign: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
+    readonly p2shSendSign: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
     readonly parseRequest: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly payeeAddress: (a: number, b: number) => [number, number, number, number];
     readonly safetyNumber: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];

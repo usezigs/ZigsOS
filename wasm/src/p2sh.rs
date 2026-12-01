@@ -524,6 +524,9 @@ pub fn js_sweep_finish(pczt: &str, signatures: &str, t: u32) -> Result<String, J
 // Uses a distinct digest personalization (`Zigs_P2shSend_01`) so approvals are domain-separated
 // from `sweep` (`Zigs_SweepMove01`). Pure transparent-to-transparent sends skip Halo2 proving.
 
+/// Standard transparent dust threshold (546 zatoshis covers both P2PKH and P2SH outputs).
+const DUST_THRESHOLD: u64 = 546;
+
 /// Serialized byte size of a transparent `TxOut` paying `addr`: 8-byte value + 1-byte varint +
 /// scriptPubKey bytes (34 for P2PKH, 32 for P2SH).
 fn txout_size(addr: &TransparentAddress) -> usize {
@@ -564,7 +567,7 @@ fn pick_send_coins(
     coins.sort_by(|a, b| b.value.cmp(&a.value));
     let mut with_change_sizes = base_out_sizes.to_vec();
     with_change_sizes.push(change_size);
-    let mut total = 0u64;
+    let (mut total, mut had_dust_change) = (0u64, false);
     for (k, c) in coins.iter().take(MAX_SWEEP_INPUTS).enumerate() {
         total = total.checked_add(c.value).ok_or("the payments add up to too much")?;
         let n = k + 1;
@@ -575,11 +578,19 @@ fn pick_send_coins(
         }
         let fee_change = p2sh_send_fee(n, in_size, &with_change_sizes, actions)?;
         if let Some(change) = total.checked_sub(amount).and_then(|r| r.checked_sub(fee_change)) {
-            if change > 0 {
+            if change >= DUST_THRESHOLD {
                 coins.truncate(n);
                 return Ok((coins, change, fee_change));
             }
+            if change > 0 {
+                had_dust_change = true;
+            }
         }
+    }
+    if had_dust_change {
+        return Err(format!(
+            "remaining change is below the dust limit ({DUST_THRESHOLD} zat); adjust the amount"
+        ));
     }
     Err("not enough public ZEC for this amount and network fee".into())
 }
@@ -598,6 +609,8 @@ pub(crate) fn build_p2sh_send<P: Parameters>(
     ensure(amount > 0, "amount must be greater than zero")?;
     let (base_out_sizes, actions) = match to {
         To::Transparent(t) => {
+            ensure(amount >= DUST_THRESHOLD, &format!(
+                "transparent amount is below the dust limit ({DUST_THRESHOLD} zat)"))?;
             ensure(memo == MemoBytes::empty(), "a transparent address cannot receive a memo")?;
             (vec![txout_size(&t)], 0)
         }
@@ -679,7 +692,8 @@ fn send_transparent_outputs(p: &Pczt) -> R<Vec<(TransparentAddress, u64, usize)>
             .and_then(TransparentAddress::from_script_from_chain)
             .ok_or_else(|| format!("transparent output {i} has an unknown script"))?;
         let val = *o.value();
-        ensure(val > 0, &format!("transparent output {i} has zero value"))?;
+        ensure(val >= DUST_THRESHOLD, &format!(
+            "transparent output {i} is below the dust limit ({DUST_THRESHOLD} zat)"))?;
         out.push((addr, val, txout_size(&addr)));
     }
     Ok(out)
