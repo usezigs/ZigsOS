@@ -1203,7 +1203,7 @@ function sendChoices() {
     ui.sendZecSide = side;
     if (side === "public") {
       const t = groupTaddress();
-      if (t.address && !taddressBalance()) void readTaddressBalance(t.address);
+      if (t.address) void readTaddressBalance(t.address);
     }
     render();
   };

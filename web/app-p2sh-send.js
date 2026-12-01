@@ -251,5 +251,9 @@ export function publicZecComposer(keys, balance, reread) {
       el("div", { class: "dialog-actions" },
         el("button", {
           class: "btn primary", type: "submit", disabled: form.busy || !(balance?.zat > 0),
-        }, form.busy ? "Building payment…" : "Request approvals"))));
+        }, form.busy ? "Building payment…" : "Request approvals"),
+        !(balance?.zat > 0) ? el("button", {
+          class: "btn ghost", type: "button", disabled: form.busy,
+          onclick: () => { void reread(); },
+        }, "Refresh balance") : null)));
 }
