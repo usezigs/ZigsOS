@@ -552,10 +552,7 @@ export const publicUsdcReady = () =>
   sharedReady() || (plainHere() && plainSetup()?.status === "ready");
 function prefillPlainUsdc(recipient, amount) {
   if (!plainHere() || plainSol.ctl.form.uncertainDraft) return;
-  plainSol.ctl.form.asset = "usdc";
-  plainSol.ctl.form.resumedDraft = { recipient, amount };
-  plainSol.ctl.form.error = null;
-  plainPick("usdc");
+  plainSol.ctl.form = { asset: "usdc", error: null, resumedDraft: { recipient, amount } };
 }
 function prefillPublicUsdc(recipient, amount) {
   if (!sharedHere() || sharedSol.ctl.form.uncertainDraft) return;
