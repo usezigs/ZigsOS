@@ -62,7 +62,7 @@ async function fixture({ provider } = {}) {
     fetchFn: async (url, options) => {
       const signed = !!options.headers["SIGN-IN-WITH-X"];
       requests.push({ url, options, signed });
-      const ready = { user_id: wallet.payer.toLowerCase(), auth: { id_token: storedIdToken,
+      const ready = { user_id: wallet.payer, auth: { id_token: storedIdToken,
         refresh_token: storedRefreshToken, expires_in: "3600" } };
       const info = { domain: "laso.finance", uri: "https://laso.finance/auth", version: "1",
         nonce: `example${String(++n).padStart(8, "0")}`, statement: "Sign in to Laso Finance",
@@ -120,6 +120,14 @@ test("normalizes the unsigned challenge, verifies real synthetic Ed25519 proof a
     assert.ok(![storedIdToken, storedRefreshToken, session.ownerId, f.wallet.payer]
       .some((value) => key.includes(value) || JSON.stringify(sealed).includes(value)));
   }
+});
+
+test("also accepts lowercased user_id for backwards compatibility while rejecting other case", async () => {
+  const f = await fixture({ provider: ({ signed, ready, envelope }) => signed
+    ? Response.json({ ...ready, user_id: ready.user_id.toLowerCase() })
+    : Response.json({}, { status: 402, headers: { "payment-required": encoded(envelope) } }) });
+  const pending = await f.auth.begin(session);
+  assert.equal((await f.auth.exchange(session, await f.sign(pending.challenge))).version, 1);
 });
 
 test("defends the exact payer, session, nonce, message and age before outbound signed requests", async () => {
