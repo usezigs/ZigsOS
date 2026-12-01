@@ -150,17 +150,20 @@ async function stateOf(c) {
   catch (e) { log("no usable wallet state: " + (e.message || e)); return null; }
 }
 
+const balKey = (b) => b ? `${b.spendable}:${b.pending}:${b.sending ?? 0}` : "";
+
 export async function runSync(c) {
   if (c.syncing) return;
-  const prevBal = c.bal ? JSON.stringify(c.bal) : null;
+  const prevBal = balKey(c.bal);
   const prevErr = c.error;
   const prevRecv = c.received?.length ?? 0;
   const prevSent = c.sent?.size ?? 0;
-  c.syncing = true; c.error = null;
+  c.syncing = true;
   const t0 = performance.now();
   try {
     await connect(c);
     c.bal = J(await syncOrStall(c, c.cw));
+    c.error = null;
     c.balAt = Date.now();
     c.received = J(c.cw.received());
     c.sent = new Set(J(c.cw.sent()));
@@ -174,7 +177,7 @@ export async function runSync(c) {
   finally {
     c.syncing = false;
     if (!current(c)) release(c.cw);
-    const nextBal = c.bal ? JSON.stringify(c.bal) : null;
+    const nextBal = balKey(c.bal);
     const changed = nextBal !== prevBal || c.error !== prevErr
       || (c.received?.length ?? 0) !== prevRecv || (c.sent?.size ?? 0) !== prevSent;
     if (changed) render();
@@ -358,8 +361,9 @@ function keepMempool(c, list) {
   c.mempool = { list, at: Date.now() };
   clearTimeout(c.mempoolTimer);
   c.mempoolTimer = setTimeout(() => {
+    const had = mempoolNow(c).length > 0;
     c.mempool = null;
-    render();
+    if (had) render();
   }, MEMPOOL_KEEP_MS);
   if (S(mempoolNow(c)) !== was) render();
 }
