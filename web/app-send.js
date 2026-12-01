@@ -195,12 +195,14 @@ export function receiveDialog() {
   const publicSol = publicReceiveOn();
   const first = !!firstReceiveWallet && firstReceiveWallet === state.gid;
   const close = el("button", {
-    class: "icon-btn", type: "button", "aria-label": "Close",
+    class: "icon-btn receive-close-btn", type: "button", "aria-label": "Close",
     "data-first-focus": "",
     onclick: () => { closeReceive(); render(); },
   }, icon("close"));
-  const title = el("div", { class: "receive-heading" }, el("h2", { id: "recv-title", "data-key": "recv-title", tabindex: "-1" }, first ? "Receive your first deposit" : "Receive"),
-    el("p", { class: "receive-network-label", id: "recv-wallet" }, state.g.name || groupName(state.gid)));
+  const title = el("div", { class: "receive-heading" },
+    el("div", { class: "receive-title-line" },
+      el("h2", { id: "recv-title", "data-key": "recv-title", tabindex: "-1" }, first ? "Receive your first deposit" : "Receive"),
+      el("span", { class: "receive-network-label", id: "recv-wallet" }, state.g.name || groupName(state.gid))));
   const activeTab = ui.receiveTab || "zec";
   const tabBar = first ? null : el("div", { class: "receive-tabs", role: "tablist", "aria-label": "Receive asset" },
     [["zec", "ZEC"], ["sol", "SOL"], ["usdc", "USDC"]].map(([id, label]) => el("button", {
@@ -377,7 +379,7 @@ function receiveAssetHeading(asset, label, network, titleKey = null, cue = null)
 
 function receiveAsset(asset, label, { network, address }, unavailable, first = null) {
   const wide = typeof window !== "undefined" && window.innerWidth >= 900;
-  const shown = !!address && (ui.receiveQr === asset || (ui.receiveQr == null && wide && asset === "zec"));
+  const shown = !!address && (ui.receiveQr === asset || (ui.receiveQr == null && wide));
   const toggleKey = "receive-qr-" + asset, scope = receiveScope();
   const guarded = !!first || !publicReceiveOn();
   const toggle = () => {
@@ -396,25 +398,30 @@ function receiveAsset(asset, label, { network, address }, unavailable, first = n
     el("details", { class: "receive-full-toggle" },
       el("summary", {}, "Show full address"),
       el("code", { class: "receive-full-address", "data-receive-address": asset }, address))) : null;
-  return el("section", { class: "receive-asset", "aria-labelledby": "receive-" + asset + "-title" },
+  const qrPanel = address ? el("div", { id: "receive-code-" + asset, class: "receive-asset-code", hidden: !shown },
+    shown ? qrBox(address, network + " shielded receive address QR code", 168) : null,
+    shown ? el("span", { class: "receive-qr-caption" }, network) : null) : null;
+  const detailsCol = el("div", { class: "receive-asset-details" },
     receiveAssetHeading(asset, label, network, first?.titleKey, address ? first?.cue : null),
     first?.before,
     first && address ? el("p", { class: "small muted first-receive-guidance" }, first.guidance) : null,
-    address && !first ? receiveLearnMore(asset, scope) : null,
     address ? first ? receiveAddress(address, { class: "receive-full-address", "data-receive-address": asset })
       : shortPreview || el("code", { class: "receive-full-address", "data-receive-address": asset }, address)
       : receiveUnavailable(unavailable, scope),
     controls?.manual,
     controls ? el("div", { class: "receive-asset-actions", "data-receive-copy-actions": asset },
       controls.copy,
-      el("button", { class: "btn", type: "button",
+      el("button", { class: "btn receive-qr-toggle", type: "button",
         "data-key": toggleKey, "aria-expanded": String(shown),
         "aria-controls": "receive-code-" + asset, onclick: toggle },
-      (shown ? "Hide " : "Show ") + asset.toUpperCase() + " QR code")) : null,
-    address ? el("div", { id: "receive-code-" + asset, class: "receive-asset-code", hidden: !shown },
-      shown ? el("span", { class: "small muted" }, network) : null,
-      shown ? qrBox(address, network + " shielded receive address QR code", 208) : null) : null,
-    address && !first ? receiveRequestAmount(asset, address) : null);
+      (shown ? "Hide " : "Show ") + asset.toUpperCase() + " QR code")) : null);
+  const foot = address && !first ? el("div", { class: "receive-asset-foot" },
+    receiveLearnMore(asset, scope),
+    receiveRequestAmount(asset, address)) : null;
+  return el("section", { class: "receive-asset" + (shown ? " has-qr" : ""),
+    "aria-labelledby": "receive-" + asset + "-title" },
+    el("div", { class: "receive-asset-stage" }, qrPanel, detailsCol),
+    foot);
 }
 
 function receiveRequestAmount(asset, address) {
