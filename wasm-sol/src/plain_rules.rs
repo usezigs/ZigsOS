@@ -132,7 +132,9 @@ impl Ctx<'_> {
 
     pub fn amount_rules(&self) -> Found {
         let (amount, balance) = match self.intent {
-            PlainIntent::SendSol { lamports, .. } => (*lamports, Some(self.lamports(Role::Group))),
+            PlainIntent::SendSol { lamports, .. } | PlainIntent::ShieldSol { lamports, .. } => {
+                (*lamports, Some(self.lamports(Role::Group)))
+            }
             PlainIntent::SendToken { amount, .. } => {
                 (*amount, self.source_state().map(|state| state.amount))
             }
@@ -284,10 +286,12 @@ impl Ctx<'_> {
         Some(fault(PlainRule::PlainRentPayer, why))
     }
 
-    /// After a SOL send the group holds 0 or the 0-byte minimum. A send over the balance is
-    /// refused by the amount rule.
+    /// After a SOL send or a deposit the group holds 0 or the 0-byte minimum. A send over the
+    /// balance is refused by the amount rule.
     fn group_rent(&self) -> Option<PlainViolation> {
-        let PlainIntent::SendSol { lamports, .. } = self.intent else {
+        let (PlainIntent::SendSol { lamports, .. } | PlainIntent::ShieldSol { lamports, .. }) =
+            self.intent
+        else {
             return None;
         };
         let end = self.lamports(Role::Group).checked_sub(*lamports)?;

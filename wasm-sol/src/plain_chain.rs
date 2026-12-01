@@ -189,7 +189,10 @@ fn read_seen(r: &mut Reader) -> Result<Seen, String> {
 /// addresses. The page reads these and no others.
 pub fn required(intent: &PlainIntent, pins: &PlainPins, addr: &Addresses) -> Vec<(Role, Key)> {
     let mut out = vec![(Role::Payer, pins.payer)];
-    if matches!(intent, PlainIntent::SendSol { .. }) {
+    if matches!(
+        intent,
+        PlainIntent::SendSol { .. } | PlainIntent::ShieldSol { .. }
+    ) {
         out.push((Role::Group, pins.group));
     }
     if let Some(nonce) = addr.nonce {

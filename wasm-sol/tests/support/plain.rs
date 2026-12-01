@@ -47,6 +47,7 @@ pub fn pins(cluster: Cluster) -> PlainPins {
         wallet: Wallet::new(cluster, Mode::Plain).expect("wallet"),
         group: group(),
         payer: PAYER,
+        private_nk: None,
     }
 }
 
