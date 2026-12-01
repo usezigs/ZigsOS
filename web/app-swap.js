@@ -340,8 +340,16 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
   const presets = SLIPPAGE_PRESETS.map((bps) => button(bps / 100 + '%', 'swap-preset', () => {
     void model.update({ slippageBps: bps });
   }, { 'aria-pressed': bps === 50 ? 'true' : 'false' }));
+  const slippageSlider = globalThis.zigsGlass?.slider?.(
+    { 'aria-label': 'Maximum slippage percentage' },
+    { value: 0.5, min: 0.1, max: 3, step: 0.1, onChange: (pct) => {
+      void model.update({ slippageBps: Math.round(pct * 100) });
+    } },
+  ) || null;
   const settingsPanel = el('div', { class: 'swap-settings-panel' }, text('', 'Maximum slippage', 'strong'),
-    text('swap-caption', 'Sets the minimum quoted amount you receive.'), el('div', { class: 'swap-presets' }, presets));
+    text('swap-caption', 'Sets the minimum quoted amount you receive.'),
+    slippageSlider ? el('div', { class: 'swap-slippage-slider' }, slippageSlider) : null,
+    el('div', { class: 'swap-presets' }, presets));
   settings.append(el('summary', { 'data-interface-control': '' }, interfaceIcon('sliders'), 'Slippage', settingValue),
     settingsPanel);
   presentUtilityDetails(settings, settingsPanel);
@@ -491,6 +499,7 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     else quoteExpiry.replaceChildren(el('span', {}, 'Refresh estimate by '), estimateExpiry(s.estimateValidUntil));
     detailBlock?.replaceChildren(...quoteBlock(s, source.feePlan));
     settingValue.textContent = s.slippageBps / 100 + '%';
+    slippageSlider?.setValue?.(s.slippageBps / 100);
     presets.forEach((b, i) => b.setAttribute('aria-pressed', String(SLIPPAGE_PRESETS[i] === s.slippageBps)));
     privacyExplainer.update({ from: from.key, to: to.key, execution: routeView, estimateOnly: estimate,
       privateSource: s.from === SOL_ID && source.solGroup?.mode === 'private'
@@ -940,8 +949,10 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     if (live.collapsed) {
       shown = null;
       const uncertainty = proposalUncertainty(live.proposal, live.status?.status);
-      deposit.replaceChildren(el('h2', { id: 'swap-deposit-title' },
-        uncertainty ? null : el('span', { class: 'ring-dots', 'aria-hidden': 'true' }), 'Swap in progress'),
+      const busyMark = uncertainty ? null
+        : globalThis.zigsGlass?.spinner?.({}, { size: 'sm' })
+          || el('span', { class: 'ring-dots', 'aria-hidden': 'true' });
+      deposit.replaceChildren(el('h2', { id: 'swap-deposit-title' }, busyMark, 'Swap in progress'),
         ...(uncertainty ? [text('swap-error', uncertainty)] : []),
         text('swap-caption', swapState(live, !!uncertainty)),
         button('View swap details', 'swap-secondary', () => { live.collapsed = false; update(); }));

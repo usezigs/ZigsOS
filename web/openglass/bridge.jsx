@@ -6,6 +6,7 @@ import { ZigsEmptyStateArt } from "./assets-3d/ZigsEmptyStateArt.jsx";
 import { createPortal } from "react-dom";
 import { Badge, Button, Card, Glass, IconButton, Select, Stat, TextField } from "open-glass-ui";
 import { Glass as GlisseGlass } from "glisse";
+import { GlisseIsland } from "./glisse-islands.jsx";
 import { EdgeShine } from "./material-motion.jsx";
 
 // The wallet deliberately keeps native input references and native event handlers. Only the
@@ -47,6 +48,7 @@ function Island({ entry }) {
   useLayoutEffect(() => nativeAttributes(ref.current, attrs), [attrs]);
   const content = <NativeContent nodes={nodes} slot={slot} />;
   if (kind === "empty-art") return <ZigsEmptyStateArt kind={options.art} />;
+  if (kind.startsWith("glisse-")) return <GlisseIsland entry={entry} />;
   const shine = <EdgeShine />;
   const heroFrame = /\bwelcome\b/.test(attrs.class);
   if (kind === "card") return <Card
@@ -119,6 +121,19 @@ export function installBridge(schedule) {
     emblem,
     emblemStill: renderFallback,
     emptyArt: (art) => mount("empty-art", {}, [], { art }),
+    switch: (attrs, options) => mount("glisse-switch", attrs, [], options),
+    slider: (attrs, options) => {
+      const slot = mount("glisse-slider", attrs, [], options);
+      slot.setValue = (value) => {
+        const entry = entries.get(slot);
+        if (!entry || entry.options.value === value) return;
+        entry.options = { ...entry.options, value };
+        notify();
+      };
+      return slot;
+    },
+    progress: (attrs, options) => mount("glisse-progress", attrs, [], options),
+    spinner: (attrs, options) => mount("glisse-spinner", attrs, [], options),
     flush: schedule,
   };
   globalThis.zigsGlass = api;
@@ -144,7 +159,8 @@ const surfaces = [
   ".swap-execution", ".swap-execution-option", ".swap-payer",
   ".swap-history", ".swap-history-row", ".swap-privacy-explainer", ".privacy-film",
   ".browser-status > summary", ".side.menu-open #side-nav", "#tab-bar",
-  ".toast", "#toast", ".ws-toast",
+  ".toast", "#toast", ".ws-toast", ".wallet-picker-panel", ".utility-popover",
+  ".row-menu", ".rule-counter-control",
   ".seg", ".activity-filters", ".receive-tabs", ".swap-route-tabs", ".plans-billing-toggle",
 ].join(", ");
 
@@ -152,6 +168,7 @@ const GLISSE_CHROME = [
   'dialog', '[role="dialog"]', '.drawer', '.surface-chrome', '.overview-detail-popover',
   '.asset-choices', '.swap-settings-panel', '#banner', '#side-nav', '#tab-bar',
   '.wallet-context-header', '[role="tablist"]', '.action-bar', '.toast', '#toast', '.ws-toast',
+  '.wallet-picker-panel', '.utility-popover', '.row-menu', '.rule-counter-control',
   '.seg', '.activity-filters', '.receive-tabs', '.swap-route-tabs', '.plans-billing-toggle',
   '.transaction-views', '.swap-composer', '.swap-privacy-explainer',
   '.sol-review', '.approval-verify', '.transaction-receipt',
@@ -162,6 +179,7 @@ const GLISSE_FROSTED = [
   'dialog', '[role="dialog"]', '.drawer', '.surface-chrome', '.overview-detail-popover',
   '.asset-choices', '.swap-settings-panel', '#banner', '#side-nav', '#tab-bar',
   '.wallet-context-header', '.toast', '#toast', '.ws-toast',
+  '.wallet-picker-panel', '.utility-popover', '.row-menu',
   '.sol-review', '.approval-verify', '.transaction-receipt',
   '.receive-surface', '.sol-receive-card',
 ].join(', ');

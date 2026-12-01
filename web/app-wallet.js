@@ -1072,10 +1072,17 @@ export function syncLine(c) {
   const span = p ? p.tip - c.birthday : 0;
   const pct = span > 0 ? Math.max(0, Math.min(100, ((p.height - c.birthday) / span) * 100)) : 0;
   const text = c.error ? "Sync failed" : c.syncing ? (c.prog ? "Syncing · " + Math.floor(pct) + "%" : "Connecting to the network…") : p ? "Up to date · block " + p.height.toLocaleString() : "Not synced";
+  const bar = c.syncing && c.prog
+    ? (globalThis.zigsGlass?.progress?.({ "aria-label": "Wallet sync progress" }, { value: pct, max: 100 })
+      || el("div", { class: "progress" }, el("i", { style: "width:" + pct.toFixed(1) + "%" })))
+    : null;
+  const indicator = c.syncing && globalThis.zigsGlass?.spinner
+    ? globalThis.zigsGlass.spinner({}, { size: "sm" })
+    : el("span", { class: "dot " + (c.error ? "bad" : c.syncing ? "busy" : "ok") });
   return el("div", { style: "display:grid;gap:8px" },
-    c.syncing && c.prog ? el("div", { class: "progress" }, el("i", { style: "width:" + pct.toFixed(1) + "%" })) : null,
+    bar,
     el("div", { class: "sync" },
-      el("span", {}, el("span", { class: "dot " + (c.error ? "bad" : c.syncing ? "busy" : "ok") }), text),
+      el("span", {}, indicator, text),
       el("button", { class: "btn ghost sm", type: "button", disabled: c.syncing, onclick: act(() => runSync(c)) }, c.syncing ? "Syncing…" : "Refresh")),
     c.error ? el("div", { class: "callout bad" }, c.error) : null);
 }
