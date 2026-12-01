@@ -1,3 +1,5 @@
+import { moveAction, rowAmount, rowMove, rowSplit, rowTitle, sideHero, sideSwitch, walletSplit }
+  from "./app-balance-sides.js";
 import { Z } from "./app-engine.js";
 import { mainnetSetup } from "./tor-setup-policy.js";
 import { fileRecoveryPaused, progress as fileSetupProgress } from "./file-setup-store.js";
@@ -472,7 +474,7 @@ function dashboardConfiguration() {
           })) : el("p", { class: "dashboard-configuration-empty" }, "This browser is view-only"))));
 }
 function balanceOverview(c = curChain()) {
-  const portfolio = isMainnet() && !globalThis.zigsPrivateSession;
+  const portfolio = isMainnet() && !globalThis.zigsPrivateSession, side = sideHero();
   // Send leads once there are funds to send; an empty wallet leads with Receive. This changes
   // emphasis only: the composer still owns the chain-specific send checks.
   const b = zecBal(c), funded = !zecBalanceStatus(c) && b?.spendable > 0;
@@ -486,20 +488,23 @@ function balanceOverview(c = curChain()) {
   el("span", { class: "overview-action-label" }, "Send"));
   return el("section", { class: "overview-hero" + (portfolio ? " overview-portfolio" : ""),
     "aria-label": "Wallet balance and actions" },
-    portfolio ? portfolioOverview() : el("div", { class: "overview-vault-face" },
+    sideSwitch(),
+    side ?? (portfolio ? portfolioOverview() : el("div", { class: "overview-vault-face" },
       el("div", { class: "portfolio-summary" },
         el("div", { class: "balance-heading" },
           el("h2", { id: "total-balance-title", class: "label" }, "Total balance")),
         testnetTotal(c)),
-      el("div", { class: "overview-vault-engraving", "aria-hidden": "true" })),
-    portfolio ? null : el("div", { class: "portfolio-chart-baseline", role: "img", "aria-disabled": "true",
+      el("div", { class: "overview-vault-engraving", "aria-hidden": "true" }))),
+    walletSplit(),
+    portfolio || side ? null : el("div", { class: "portfolio-chart-baseline", role: "img", "aria-disabled": "true",
       "aria-label": "Balance history is unavailable for this wallet" }),
     el("div", { class: "overview-actions" },
       funded ? [send, receive] : [receive, send],
       globalThis.zigsPrivateSession ? null : el("button", { "data-glass": "button", class: "btn",
         type: "button", "data-key": "overview-swap", "data-motion-press": "", title: "Open Swap",
         "aria-label": "Swap", onclick: openWalletSection("swap") },
-      icon("swap"), el("span", { class: "overview-action-label" }, "Swap"))),
+      icon("swap"), el("span", { class: "overview-action-label" }, "Swap")),
+      globalThis.zigsPrivateSession ? null : moveAction()),
     fundCard(c));
 }
 const balanceRetry = (c) => el("button", { class: "btn sm", type: "button", "data-key": "balance-retry",
@@ -804,23 +809,25 @@ function zecAsset(c) {
   return el("section", { class: "card card-pad asset-card asset-row", "aria-labelledby": "asset-zec" },
     el("div", { class: "asset-row-main" },
     el("div", { class: "asset-position" },
-      assetHead("zec", "Private ZEC", isMainnet() ? "" : "Zcash " + netName(state.g)),
+      assetHead("zec", rowTitle("zec"), isMainnet() ? "" : "Zcash " + netName(state.g)),
       el("div", { class: "balance-privacy-line" },
         el("span", { class: "privacy-badge privacy-shielded ironwood-credit" },
           icon("ironwood"), el("span", {}, "Shielded by Ironwood")),
-        balancePrivacyTrigger("ironwood"))),
+        balancePrivacyTrigger("ironwood")),
+      rowSplit("zec")),
     el("div", { class: "asset-balance-block" },
-      amount(b?.spendable, "xl"),
+      rowAmount("zec", amount(b?.spendable, "xl"), unitAmount),
       status ? el("div", { class: "asset-row-status small muted", role: "status" }, status) : null,
       b?.pending ? el("p", { class: "asset-incoming small muted" }, "Incoming ", amount(b.pending)) : null,
       notInBlockLine(c))),
     b?.sending ? sendingLine(b.sending) : null,
+    rowMove("zec"),
     assetNote("zec", "Balance details", [
       el("p", {}, "Private ZEC is shielded by Ironwood, the Zcash shielded pool this wallet uses."),
       emptyNote(b, c), syncLine(c), shieldingBreakdown("zec"),
       el("p", { class: "asset-total" }, "Total private balance ", amount(zecTotal(b))),
       el("p", {}, "Includes available and incoming ZEC."),
-      el("p", { id: "zec-shielding-note" }, "This wallet shows private ZEC only. Public ZEC and Make private / Make public are not available yet."),
+      el("p", { id: "zec-shielding-note" }, "Public ZEC sits at this wallet’s public address, where everyone can see it. Make public is not available for ZEC yet."),
     ]));
 }
 
@@ -928,9 +935,9 @@ function plainAsset(id) {
     "aria-labelledby": "asset-" + id },
   el("div", { class: "asset-row-main" },
     el("div", { class: "asset-position" }, assetHead(id, id.toUpperCase(), ""),
-      privacyBadge(el, "public")),
+      privacyBadge(el, "public"), rowSplit(id)),
     el("div", { class: "asset-balance-block" }, el("span", { class: "label" }, "Wallet balance"),
-      value, status ? el("p", { class: "asset-row-status small" + (bad ? " asset-row-warning" : " muted"),
+      row.amount ? rowAmount(id, value, unitAmount) : value, status ? el("p", { class: "asset-row-status small" + (bad ? " asset-row-warning" : " muted"),
         role: "status" }, status) : null)),
   assetNote(id, "Solana details", [el("p", {}, PLAIN_EXPOSURE),
     id === "sol" ? el("div", { class: "row-actions" }, el("button", { class: "btn", type: "button",
@@ -953,7 +960,7 @@ function confidentialAsset(id) {
   return el("section", { class: "card card-pad asset-card asset-row", "aria-labelledby": "asset-" + id },
     el("div", { class: "asset-row-main" },
       el("div", { class: "asset-position" },
-        assetHead(id, isSol ? "Private SOL" : "Private USDC", network),
+        assetHead(id, rowTitle(id), network),
         el("div", { class: "balance-privacy-line" },
           supported ? el("span", { class: "asset-privacy-meta" },
             el("span", { class: "privacy-badge privacy-confidential helius-rings-credit" },
@@ -964,9 +971,10 @@ function confidentialAsset(id) {
           isSol ? balancePrivacyTrigger("rings")
             : supported ? balancePrivacyTrigger("rings", {
               suffix: "-usdc", label: "What’s private about private USDC?",
-            }) : null)),
+            }) : null),
+        supported ? rowSplit(id) : null),
       el("div", { class: "asset-balance-block" },
-        exact ? isSol ? solAmount(row.text) : unitAmount(units, "USDC")
+        exact ? rowAmount(id, isSol ? solAmount(row.text) : unitAmount(units, "USDC"), unitAmount)
           : el("p", { class: "asset-balance unknown" }, row?.text || "Unavailable"),
         status ? el("p", { class: "asset-row-status small muted" }, status) : null,
         !supported && isSol ? el("p", { class: "asset-row-status small asset-row-warning", role: "status" },

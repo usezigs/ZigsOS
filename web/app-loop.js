@@ -1,3 +1,4 @@
+import { closeMove, hasMove, moveDialog } from "./app-balance-sides.js";
 import { mainnetSetup } from "./tor-setup-policy.js";
 import { fileRecoveryPaused } from "./file-setup-store.js";
 // Reactor, render loop, focus, layers and page listeners.
@@ -832,6 +833,7 @@ const DIALOGS = [
   [() => ui.create && !state.gid, endCreate, () => createDialog()],
   [() => ui.contactAdd && !!personal, () => ui.contactAdd = false, () => contactDialog()],
   [(open) => ui.move && open, endCreate, () => createDialog(state.g)],
+  [(open) => hasMove() && open, closeMove, () => moveDialog()],
   [hasNetworkPrivacy, closeNetworkPrivacy, networkPrivacyPanel],
   [hasBalancePrivacyExample, closeBalancePrivacyExample, balancePrivacyDialog],
   [hasHowZigsWorks, closeHowZigsWorks, howZigsWorksDialog],
