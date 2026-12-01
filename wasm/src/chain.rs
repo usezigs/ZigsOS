@@ -1015,6 +1015,44 @@ async fn create_sweep(state: &RefCell<Inner>, coins: &str, group: &str) -> R<Str
         .to_string())
 }
 
+/// A send from the group transparent P2SH address (`p2sh::build_p2sh_send`). `coins` is the list
+/// of `transparentUtxos`, `to` is a transparent or unified shielded address, `amount` is in
+/// zatoshis, and `memo` is optional UTF-8 text (shielded recipients only). Transparent change
+/// returns to the group P2SH address. Returns JSON {pczt, amount, change, fee, inputs}.
+async fn create_p2sh_send(
+    state: &RefCell<Inner>, coins: &str, group: &str, to: &str, amount: u64, memo: &str,
+) -> R<String> {
+    ensure(amount > 0, "amount must be greater than zero")?;
+    let coins: Vec<p2sh::Coin> = serde_json::from_str(coins).map_err(e("payment list"))?;
+    let group: p2sh::Group = serde_json::from_str(group).map_err(e("group"))?;
+    let net = state.borrow().net;
+    let script = group.script(&net)?;
+    let payee_to = parse_to(to, net)?;
+    let memo_bytes = if memo.is_empty() {
+        MemoBytes::empty()
+    } else {
+        ensure(matches!(payee_to, To::Shielded(_)), "a transparent address cannot receive a memo")?;
+        MemoBytes::from_bytes(memo.as_bytes()).map_err(|_| "memo is too long (at most 512 bytes)")?
+    };
+    let endpoint = state.borrow().endpoint.clone();
+    let tip = tip_of(&endpoint).await?;
+    let mut s = state.borrow_mut();
+    s.tip = tip;
+    let fvk = s.ufvk.orchard().ok_or("the viewing key has no Orchard component")?;
+    let target = BlockHeight::from_u32(tip + 1);
+    let terms = Terms { target, expiry: Some(expiry::expiry_for(&net, target)), fee_factor: 1 };
+    let shielded_anchor = match payee_to {
+        To::Shielded(_) => Some(anchor(&s)?),
+        To::Transparent(_) => None,
+    };
+    let (pczt, change, fee, inputs) = p2sh::build_p2sh_send(
+        net, &terms, (fvk, shielded_anchor), &coins, &script, (payee_to, amount, memo_bytes),
+    )?;
+    Ok(json!({"pczt": pczt_to_b64(pczt)?, "amount": amount, "change": change, "fee": fee,
+        "inputs": inputs})
+        .to_string())
+}
+
 /// A group payment: its approvals take hours, so it expires after the window of `expiry`.
 /// `priority` pays `PRIORITY_FACTOR` times the ZIP 317 fee. With `after`, the payment of an
 /// expired one, it also spends every note of that one (`notes_of`).
@@ -1300,6 +1338,28 @@ impl ChainWallet {
     #[wasm_bindgen(js_name = createSweep)]
     pub async fn create_sweep(&self, coins: String, group: String) -> Result<String, JsError> {
         super::js(create_sweep(&self.0, &coins, &group).await)
+    }
+
+    /// A send of `amount` zatoshis from `coins` of the group P2SH address to `to` (transparent or
+    /// shielded unified address), with transparent change returning to the group P2SH address.
+    /// Returns `{"pczt", "amount", "change", "fee", "inputs"}`. Each seat checks and signs it with
+    /// `p2shSendSign`, and one finishes it with `p2shSendFinish`.
+    #[wasm_bindgen(js_name = createP2shSend)]
+    pub async fn create_p2sh_send(
+        &self, coins: String, group: String, to: String, amount: f64, memo: String,
+    ) -> Result<String, JsError> {
+        let zat = if amount.is_finite() && amount >= 0.0 && amount <= (u64::MAX as f64)
+            && amount.fract() == 0.0
+        {
+            Ok(amount as u64)
+        } else {
+            Err("amount must be a whole number of zatoshis".to_string())
+        };
+        let out = match zat {
+            Ok(z) => create_p2sh_send(&self.0, &coins, &group, &to, z, &memo).await,
+            Err(err) => Err(err),
+        };
+        super::js(out)
     }
 
     pub async fn broadcast(&self, tx_hex: String) -> Result<String, JsError> {

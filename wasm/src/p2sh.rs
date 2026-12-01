@@ -39,7 +39,8 @@ use zcash_transparent::{
 };
 
 use super::{
-    e, ensure, network, parse_fvk, pczt_from_b64, pczt_to_b64, rng, Custom, Terms, R,
+    e, ensure, network, parse_fvk, pczt_from_b64, pczt_to_b64, receiver_address, rng, Custom,
+    Terms, To, R,
 };
 
 /// A standard P2SH multisig script holds at most 15 keys (ZIP 48).
@@ -515,6 +516,378 @@ pub fn js_sweep_sign(
 #[wasm_bindgen(js_name = sweepFinish)]
 pub fn js_sweep_finish(pczt: &str, signatures: &str, t: u32) -> Result<String, JsError> {
     super::js(sweep_finish(pczt, signatures, t as usize))
+}
+
+// ─────────────── Public ZEC send: from the group P2SH address to any recipient ───────────────
+//
+// Option A (docs/public-zcash.md): transparent change returns to the wallet's group P2SH address.
+// Uses a distinct digest personalization (`Zigs_P2shSend_01`) so approvals are domain-separated
+// from `sweep` (`Zigs_SweepMove01`). Pure transparent-to-transparent sends skip Halo2 proving.
+
+/// Standard transparent dust threshold (546 zatoshis covers both P2PKH and P2SH outputs).
+const DUST_THRESHOLD: u64 = 546;
+
+/// Serialized byte size of a transparent `TxOut` paying `addr`: 8-byte value + 1-byte varint +
+/// scriptPubKey bytes (34 for P2PKH, 32 for P2SH).
+fn txout_size(addr: &TransparentAddress) -> usize {
+    8 + 1 + addr.script().to_bytes().len()
+}
+
+/// The ZIP 317 fee of a public send with `inputs` P2SH inputs of `size` bytes, transparent output
+/// serialized sizes `out_sizes`, and `actions` Ironwood actions.
+pub(crate) fn p2sh_send_fee(
+    inputs: usize, size: usize, out_sizes: &[usize], actions: usize,
+) -> R<u64> {
+    let in_sizes = std::iter::repeat_n(InputSize::Known(size), inputs);
+    let fee = zip317::FeeRule::standard()
+        .fee_required(
+            &Network::MainNetwork,
+            BlockHeight::from_u32(0),
+            in_sizes,
+            out_sizes.iter().copied(),
+            0,
+            0,
+            0,
+            actions,
+        )
+        .map_err(e("fee"))?;
+    Ok(fee.into_u64())
+}
+
+/// Picks up to `MAX_SWEEP_INPUTS` coins (largest first) to pay `amount` plus exact ZIP 317 fee.
+/// Returns `(picked, change, fee)`.
+fn pick_send_coins(
+    mut coins: Vec<Coin>,
+    in_size: usize,
+    base_out_sizes: &[usize],
+    change_size: usize,
+    actions: usize,
+    amount: u64,
+) -> R<(Vec<Coin>, u64, u64)> {
+    coins.sort_by(|a, b| b.value.cmp(&a.value));
+    let mut with_change_sizes = base_out_sizes.to_vec();
+    with_change_sizes.push(change_size);
+    let (mut total, mut had_dust_change) = (0u64, false);
+    for (k, c) in coins.iter().take(MAX_SWEEP_INPUTS).enumerate() {
+        total = total.checked_add(c.value).ok_or("the payments add up to too much")?;
+        let n = k + 1;
+        let fee_exact = p2sh_send_fee(n, in_size, base_out_sizes, actions)?;
+        if total == amount.saturating_add(fee_exact) {
+            coins.truncate(n);
+            return Ok((coins, 0, fee_exact));
+        }
+        let fee_change = p2sh_send_fee(n, in_size, &with_change_sizes, actions)?;
+        if let Some(change) = total.checked_sub(amount).and_then(|r| r.checked_sub(fee_change)) {
+            if change >= DUST_THRESHOLD {
+                coins.truncate(n);
+                return Ok((coins, change, fee_change));
+            }
+            if change > 0 {
+                had_dust_change = true;
+            }
+        }
+    }
+    if had_dust_change {
+        return Err(format!(
+            "remaining change is below the dust limit ({DUST_THRESHOLD} zat); adjust the amount"
+        ));
+    }
+    Err("not enough public ZEC for this amount and network fee".into())
+}
+
+/// Builds an unsigned PCZT sending `amount` from the group P2SH address to `to` (transparent or
+/// shielded), with transparent change returning to the group P2SH address. Returns `(pczt, change,
+/// fee, inputs)`.
+pub(crate) fn build_p2sh_send<P: Parameters>(
+    params: P,
+    terms: &Terms,
+    (fvk, anchor): (&FullViewingKey, Option<orchard::Anchor>),
+    coins: &[Coin],
+    (address, redeem): &(TransparentAddress, Redeem),
+    (to, amount, memo): (To, u64, MemoBytes),
+) -> R<(Pczt, u64, u64, usize)> {
+    ensure(amount > 0, "amount must be greater than zero")?;
+    let (base_out_sizes, actions) = match to {
+        To::Transparent(t) => {
+            ensure(amount >= DUST_THRESHOLD, &format!(
+                "transparent amount is below the dust limit ({DUST_THRESHOLD} zat)"))?;
+            ensure(memo == MemoBytes::empty(), "a transparent address cannot receive a memo")?;
+            (vec![txout_size(&t)], 0)
+        }
+        To::Shielded(_) => {
+            ensure(anchor.is_some(), "a shielded send needs a synced wallet anchor")?;
+            (vec![], SWEEP_ACTIONS)
+        }
+    };
+    let (picked, change, fee) = pick_send_coins(
+        coins.to_vec(),
+        input_size(redeem)?,
+        &base_out_sizes,
+        txout_size(address),
+        actions,
+        amount,
+    )?;
+    let mut b = Builder::new(params, terms.target, BuildConfig::Standard {
+        sapling_anchor: None,
+        orchard_anchor: None,
+        ironwood_anchor: anchor,
+        orchard_padding: BundlePadding::DEFAULT,
+        ironwood_padding: BundlePadding::DEFAULT,
+    });
+    if let Some(expiry) = terms.expiry {
+        b = b.with_expiry_height(expiry);
+    }
+    let z = |v: u64| Zatoshis::from_u64(v).map_err(e("value"));
+    for c in &picked {
+        let coin = TxOut::new(z(c.value)?, address.script().into());
+        b.add_transparent_p2sh_input(redeem.clone().weaken(), c.outpoint()?, coin)
+            .map_err(e("builder"))?;
+    }
+    match to {
+        To::Transparent(t) => {
+            b.add_transparent_output(&t, z(amount)?).map_err(e("builder"))?;
+        }
+        To::Shielded(payee) => {
+            let ovk = fvk.to_ovk(Scope::External);
+            b.add_ironwood_output::<zip317::FeeRule>(Some(ovk), payee, z(amount)?, memo)
+                .map_err(e("builder"))?;
+        }
+    }
+    if change > 0 {
+        b.add_transparent_output(address, z(change)?).map_err(e("builder"))?;
+    }
+    let PcztResult { pczt_parts, .. } =
+        b.build_for_pczt(rng(), &zip317::FeeRule::standard()).map_err(e("build_for_pczt"))?;
+    let pczt = Creator::build_from_parts(pczt_parts).ok_or("creator failed")?;
+    let pczt = IoFinalizer::new(pczt).finalize_io(rng()).map_err(e("io finalizer"))?;
+    Ok((pczt, change, fee, picked.len()))
+}
+
+struct CheckedSend {
+    inputs: usize,
+    total: u64,
+    to: String,
+    amount: u64,
+    change: u64,
+    fee: u64,
+    shielded: bool,
+}
+
+fn send_digest(pczt: &str) -> String {
+    let h = blake2b_simd::Params::new().hash_length(32).personal(b"Zigs_P2shSend_01")
+        .hash(pczt.as_bytes());
+    hex::encode(h.as_bytes())
+}
+
+/// Parses every transparent output of `p` into `(TransparentAddress, value_zat, txout_size)`.
+fn send_transparent_outputs(p: &Pczt) -> R<Vec<(TransparentAddress, u64, usize)>> {
+    let mut out = vec![];
+    for (i, o) in p.transparent().outputs().iter().enumerate() {
+        let parsed = zcash_script::script::FromChain::parse(&zcash_script::script::Code(
+            o.script_pubkey().clone(),
+        ))
+        .ok();
+        let addr = parsed
+            .as_ref()
+            .and_then(TransparentAddress::from_script_from_chain)
+            .ok_or_else(|| format!("transparent output {i} has an unknown script"))?;
+        let val = *o.value();
+        ensure(val >= DUST_THRESHOLD, &format!(
+            "transparent output {i} is below the dust limit ({DUST_THRESHOLD} zat)"))?;
+        out.push((addr, val, txout_size(&addr)));
+    }
+    Ok(out)
+}
+
+/// Inspects any Ironwood actions in `p`: every spend must be a zero-value dummy, and returns
+/// `(non_zero_outputs_with_action_index, action_count)`.
+fn send_shielded_outputs(p: &Pczt) -> R<(Vec<(usize, orchard::Address, u64)>, usize)> {
+    let (mut found, mut actions) = (vec![], 0usize);
+    let check = |b: &orchard::pczt::Bundle| -> Result<(), OrchardError<Custom>> {
+        for (i, a) in b.actions().iter().enumerate() {
+            let fail = |m: &str| OrchardError::Custom(Custom(format!("action {i} {m}")));
+            a.verify_cv_net()?;
+            actions += 1;
+            let (s, o) = (a.spend(), a.output());
+            let (sv, ov) = s.value().zip(*o.value()).ok_or_else(|| fail("has no value"))?;
+            if sv.inner() != 0 {
+                return Err(fail("spends a shielded note"));
+            }
+            if ov.inner() == 0 {
+                continue;
+            }
+            o.verify_note_commitment(s)?;
+            let recipient = o.recipient().ok_or_else(|| fail("has no recipient"))?;
+            found.push((i, recipient, ov.inner()));
+        }
+        Ok(())
+    };
+    Verifier::new(p.clone()).with_ironwood(check)
+        .map_err(|x| format!("the shielded part of the send does not check: {x:?}"))?;
+    Ok((found, actions))
+}
+
+/// Checks that `p` is a valid public ZEC send from the group P2SH address: 1 recipient output
+/// (transparent or shielded), optional transparent change strictly back to the group P2SH address,
+/// recoverable ciphertext for shielded outputs, and exact ZIP 317 fee.
+fn check_p2sh_send(
+    p: &Pczt, script: &(TransparentAddress, Redeem), fvk: &FullViewingKey, net: Network,
+) -> R<CheckedSend> {
+    ensure(super::sighash(p)?.0 == TxVersion::V6, "a public send is a version 6 transaction")?;
+    ensure(super::pczt_network(p)? == net, "the public send is for another network")?;
+    ensure(*p.global().expiry_height() != 0, "the transaction never expires")?;
+    let s = p.sapling();
+    ensure(s.spends().is_empty() && s.outputs().is_empty(), "the transaction has a Sapling part")?;
+    ensure(p.orchard().actions().is_empty(), "a public send has no Orchard part")?;
+    let (inputs, total) = sweep_inputs(p, script)?;
+    ensure(inputs <= MAX_SWEEP_INPUTS, &format!(
+        "a public send spends at most {MAX_SWEEP_INPUTS} payments, not {inputs}"))?;
+    let t_outs = send_transparent_outputs(p)?;
+    let (s_outs, actions) = send_shielded_outputs(p)?;
+    let out_sizes: Vec<usize> = t_outs.iter().map(|(_, _, sz)| *sz).collect();
+    let (to, amount, change, shielded) = if actions > 0 {
+        ensure(actions == SWEEP_ACTIONS, &format!(
+            "a shielded public send has {SWEEP_ACTIONS} actions, not {actions}"))?;
+        let [(action_idx, payee, amt)] = s_outs[..] else {
+            return Err("a shielded public send pays exactly one shielded recipient".into());
+        };
+        // Verify the encrypted note ciphertext can be recovered with this wallet's outgoing
+        // viewing key so approvers never sign an unreadable shielded payment.
+        let memos = super::memo::recover(p, fvk)?;
+        ensure(memos.contains_key(&("Ironwood".to_string(), action_idx)),
+            "the shielded output ciphertext cannot be recovered with this wallet's viewing key")?;
+        let change = match t_outs[..] {
+            [] => 0u64,
+            [(addr, val, _)] => {
+                ensure(addr == script.0, "change must return to this wallet’s public ZEC address")?;
+                val
+            }
+            _ => return Err("a shielded public send can have at most one change output".into()),
+        };
+        (receiver_address(payee, net)?, amt, change, true)
+    } else {
+        ensure(s_outs.is_empty(), "unexpected shielded output without actions")?;
+        let encode = |a: TransparentAddress| zcash_keys::address::Address::Transparent(a).encode(&net);
+        match t_outs[..] {
+            [(addr, val, _)] => (encode(addr), val, 0u64, false),
+            [(a0, v0, _), (a1, v1, _)] => {
+                if a1 == script.0 {
+                    (encode(a0), v0, v1, false)
+                } else if a0 == script.0 {
+                    (encode(a1), v1, v0, false)
+                } else {
+                    return Err("a public send can have at most one recipient plus change to this wallet".into());
+                }
+            }
+            _ => return Err("a public send must have one recipient and at most one change output".into()),
+        }
+    };
+    let fee = p2sh_send_fee(inputs, input_size(&script.1)?, &out_sizes, actions)?;
+    let paid = total.checked_sub(amount).and_then(|r| r.checked_sub(change));
+    let paid_text = paid.map_or("less than 0".into(), |f| f.to_string());
+    ensure(paid == Some(fee), &format!(
+        "the public send pays a fee of {paid_text} zat, not the ZIP 317 fee of {fee} zat"))?;
+    Ok(CheckedSend { inputs, total, to, amount, change, fee, shielded })
+}
+
+/// Checks a public ZEC send PCZT against the group script, viewing key, and network.
+/// Returns JSON {inputs, total, to, amount, change, fee, shielded, txid, digest, expiry_height}.
+pub fn p2sh_send_check(pczt: &str, group: &Group, fvk: &str, net: &str) -> R<String> {
+    let net = network(net)?;
+    let fvk = parse_fvk(fvk)?;
+    let script = group.script(&net)?;
+    let p = pczt_from_b64(pczt)?;
+    let c = check_p2sh_send(&p, &script, &fvk, net)?;
+    Ok(json!({
+        "inputs": c.inputs, "total": c.total, "to": c.to, "amount": c.amount,
+        "change": c.change, "fee": c.fee, "shielded": c.shielded,
+        "txid": super::txid_of(&p)?, "digest": send_digest(pczt),
+        "expiry_height": p.global().expiry_height(),
+    })
+    .to_string())
+}
+
+/// Checks a public ZEC send (`check_p2sh_send`) and its expiry against `tip`, then signs every
+/// input with the seat's ZIP-48 key. Returns JSON {digest, key, signatures}.
+pub fn p2sh_send_sign(pczt: &str, group: &Group, fvk: &str, net: &str, tip: u32) -> R<String> {
+    let net = network(net)?;
+    let fvk = parse_fvk(fvk)?;
+    let script = group.script(&net)?;
+    let p = pczt_from_b64(pczt)?;
+    let c = check_p2sh_send(&p, &script, &fvk, net)?;
+    super::expiry::check(&p, tip)?;
+    let sk = account_key(&group.key_package, &net)?
+        .derive_signing_key(zip32::Scope::External, NonHardenedChildIndex::ZERO);
+    let key = sk.public_key().serialize();
+    let mut signer = Signer::new(p).map_err(e("signer"))?;
+    for i in 0..c.inputs {
+        signer.sign_transparent(i, &sk).map_err(e("sign"))?;
+    }
+    let mut sigs = vec![];
+    let read = |b: &zcash_transparent::pczt::Bundle| -> Result<(), TransparentError<String>> {
+        for input in b.inputs() {
+            let sig = input.partial_signatures().get(&key);
+            sigs.push(sig.map(hex::encode).ok_or(TransparentError::Custom("unsigned".into()))?);
+        }
+        Ok(())
+    };
+    Verifier::new(signer.finish()).with_transparent(read).map_err(e("signatures"))?;
+    Ok(json!({"digest": send_digest(pczt), "key": hex::encode(key), "signatures": sigs})
+        .to_string())
+}
+
+/// Finishes a public ZEC send with `t` verified distinct-key signature sets. Skips Halo2 proving
+/// when the transaction has no shielded outputs (instant finalize for transparent-to-transparent).
+pub fn p2sh_send_finish(pczt: &str, signatures: &str, t: usize) -> R<String> {
+    let sets: Vec<Value> =
+        serde_json::from_str(signatures).map_err(|_| "the signatures are no JSON")?;
+    let p = pczt_from_b64(pczt)?;
+    let inputs = p.transparent().inputs().len();
+    let (mut good, mut keys, mut bad) = (vec![], HashSet::new(), vec![]);
+    for set in sets.iter().filter(|set| set["key"].is_string()) {
+        if good.len() == t {
+            break;
+        }
+        match verified_set(&p, set, inputs) {
+            Ok(key) if keys.insert(key) => good.push(set),
+            Ok(_) => bad.push(format!("key {} signed twice", set["key"])),
+            Err(why) => bad.push(why),
+        }
+    }
+    if good.len() < t {
+        return Err(format!("{} of the {t} signature sets that the send needs verify. {}",
+            good.len(), bad.join("; ")));
+    }
+    let mut signer = Signer::new(p).map_err(e("signer"))?;
+    for set in good {
+        append_set(&mut signer, set, inputs)?;
+    }
+    let signed = signer.finish();
+    if signed.ironwood().actions().is_empty() {
+        let (v, _) = super::sighash(&signed)?;
+        super::extract_tx(signed, v)
+    } else {
+        super::finalize(&pczt_to_b64(signed)?)
+    }
+}
+
+#[wasm_bindgen(js_name = p2shSendCheck)]
+pub fn js_p2sh_send_check(
+    pczt: &str, group: &str, fvk: &str, net: &str,
+) -> Result<String, JsError> {
+    super::js(group_of(group).and_then(|g| p2sh_send_check(pczt, &g, fvk, net)))
+}
+
+#[wasm_bindgen(js_name = p2shSendSign)]
+pub fn js_p2sh_send_sign(
+    pczt: &str, group: &str, fvk: &str, net: &str, tip: u32,
+) -> Result<String, JsError> {
+    super::js(group_of(group).and_then(|g| p2sh_send_sign(pczt, &g, fvk, net, tip)))
+}
+
+#[wasm_bindgen(js_name = p2shSendFinish)]
+pub fn js_p2sh_send_finish(pczt: &str, signatures: &str, t: u32) -> Result<String, JsError> {
+    super::js(p2sh_send_finish(pczt, signatures, t as usize))
 }
 
 #[cfg(test)]

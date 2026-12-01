@@ -199,7 +199,7 @@ fn random_sk() -> SpendingKey {
     }
 }
 
-fn receiver_address(a: orchard::Address, net: Network) -> R<String> {
+pub(crate) fn receiver_address(a: orchard::Address, net: Network) -> R<String> {
     Ok(UnifiedAddress::from_receivers(Some(a), None, None, None, None)
         .ok_or("cannot build unified address")?
         .encode(&net))
@@ -766,6 +766,16 @@ pub fn sign_aggregate(pczt: &str, public_key_package: &str, package: &str, share
     Ok(json!({"signed_pczt": pczt_to_b64(signer.finish())?, "signatures": report}).to_string())
 }
 
+pub(crate) fn extract_tx(p: Pczt, v: TxVersion) -> R<String> {
+    let p = SpendFinalizer::new(p).finalize_spends().map_err(e("spend finalizer"))?;
+    let tx = TransactionExtractor::new(p).extract(rng()).map_err(e("extract"))?;
+    let mut raw = vec![];
+    tx.write(&mut raw).map_err(e("write"))?;
+    Ok(json!({"tx_hex": hex::encode(&raw), "txid": tx.txid().to_string(),
+        "size": raw.len(), "version": format!("{v:?}")})
+    .to_string())
+}
+
 /// Coordinator: create the Halo2 proof, then extract and fully verify the
 /// transaction (proof, every spend authorization signature, binding sig).
 pub fn finalize(signed_pczt: &str) -> R<String> {
@@ -778,13 +788,7 @@ pub fn finalize(signed_pczt: &str) -> R<String> {
         let pk = orchard::circuit::ProvingKey::build(orchard::circuit::OrchardCircuitVersion::FixedPostNu6_2);
         Prover::new(p).create_orchard_proof(rng(), &pk).map_err(e("prover"))?.finish()
     };
-    let p = SpendFinalizer::new(p).finalize_spends().map_err(e("spend finalizer"))?;
-    let tx = TransactionExtractor::new(p).extract(rng()).map_err(e("extract"))?;
-    let mut raw = vec![];
-    tx.write(&mut raw).map_err(e("write"))?;
-    Ok(json!({"tx_hex": hex::encode(&raw), "txid": tx.txid().to_string(),
-        "size": raw.len(), "version": format!("{v:?}")})
-    .to_string())
+    extract_tx(p, v)
 }
 
 // ──────────────── Sealed box for DKG round-2 messages ────────────────
@@ -2586,5 +2590,219 @@ mod tests {
         let err = p2sh::sweep_sign(&honest, &sweep_group(2, 1), &fvk_hex, "testnet", late)
             .unwrap_err();
         assert!(err.contains("expired"), "{err}");
+    }
+
+    #[test]
+    fn p2sh_send_transparent_to_transparent_with_change_and_exact() {
+        let fvk = FullViewingKey::from(&random_sk());
+        let fvk_hex = hex::encode(fvk.to_bytes());
+        let recipient = TransparentAddress::PublicKeyHash([9; 20]);
+        let recipient_str =
+            zcash_keys::address::Address::Transparent(recipient).encode(&Network::TestNetwork);
+        // Send 600,000 zat from [500,000, 1,000,000] -> picks 1,000,000 coin, transparent change to group P2SH.
+        let (pczt, change, fee, n) = p2sh::build_p2sh_send(
+            regtest(true),
+            &group_terms(1),
+            (&fvk, None),
+            &sweep_coins(&[500_000, 1_000_000]),
+            &sweep_script(),
+            (To::Transparent(recipient), 600_000, MemoBytes::empty()),
+        )
+        .unwrap();
+        let pczt = pczt_to_b64(pczt).unwrap();
+        assert_eq!((n, fee, change), (1, 10_000, 390_000));
+        let check = v(&p2sh::p2sh_send_check(&pczt, &sweep_group(2, 2), &fvk_hex, "testnet").unwrap());
+        assert_eq!(check["inputs"], 1);
+        assert_eq!(check["total"], 1_000_000);
+        assert_eq!(check["to"], recipient_str);
+        assert_eq!(check["amount"], 600_000);
+        assert_eq!(check["change"], 390_000);
+        assert_eq!(check["fee"], 10_000);
+        assert_eq!(check["shielded"], false);
+        assert_eq!(check["expiry_height"], u32::from(group_terms(1).expiry.unwrap()));
+
+        // Sign with seats 1 and 3; verify bad/duplicate sets are rejected/skipped; finish without proving.
+        let signs = |seat: usize| {
+            v(&p2sh::p2sh_send_sign(&pczt, &sweep_group(2, seat), &fvk_hex, "testnet", TIP).unwrap())
+        };
+        let (first, third) = (signs(1), signs(3));
+        assert_eq!(first["digest"], check["digest"]);
+        let mut weak = first.clone();
+        let sig = weak["signatures"][0].as_str().unwrap().to_string();
+        weak["signatures"][0] = json!(format!("{}02", &sig[..sig.len() - 2]));
+        let err = p2sh::p2sh_send_finish(&pczt, &json!([weak, third]).to_string(), 2).unwrap_err();
+        assert!(err.starts_with("1 of the 2 signature sets"), "{err}");
+        let err = p2sh::p2sh_send_finish(&pczt, &json!([first, first]).to_string(), 2).unwrap_err();
+        assert!(err.contains("signed twice"), "{err}");
+
+        let out = v(&p2sh::p2sh_send_finish(&pczt, &json!([weak, first, third]).to_string(), 2).unwrap());
+        assert_eq!(out["txid"], check["txid"]);
+        let raw = hex::decode(out["tx_hex"].as_str().unwrap()).unwrap();
+        scripts_verify(&pczt, &raw, &[1_000_000], sweep_script());
+
+        // Exact-amount send (no change output).
+        let (exact_pczt, exact_change, exact_fee, exact_n) = p2sh::build_p2sh_send(
+            regtest(true),
+            &group_terms(1),
+            (&fvk, None),
+            &sweep_coins(&[500_000]),
+            &sweep_script(),
+            (To::Transparent(recipient), 490_000, MemoBytes::empty()),
+        )
+        .unwrap();
+        let exact_pczt = pczt_to_b64(exact_pczt).unwrap();
+        assert_eq!((exact_n, exact_fee, exact_change), (1, 10_000, 0));
+        let exact_check = v(&p2sh::p2sh_send_check(&exact_pczt, &sweep_group(2, 1), &fvk_hex, "testnet").unwrap());
+        assert_eq!((&exact_check["amount"], &exact_check["change"], &exact_check["fee"]),
+            (&json!(490_000), &json!(0), &json!(10_000)));
+
+        // Domain separation: sweep_check vs p2sh_send_check digests differ for the same PCZT bytes.
+        let (sweep_pczt, ..) = sweep_of(&fvk, &[1_000_000]).unwrap();
+        let sc = v(&p2sh::sweep_check(&sweep_pczt, &sweep_group(2, 1), &fvk_hex, "testnet").unwrap());
+        let pc = v(&p2sh::p2sh_send_check(&sweep_pczt, &sweep_group(2, 1), &fvk_hex, "testnet").unwrap());
+        assert_ne!(sc["digest"], pc["digest"]);
+
+        // Pre-signed PCZT is refused.
+        let mut signer = pczt::roles::signer::Signer::new(pczt_from_b64(&pczt).unwrap()).unwrap();
+        p2sh::append_set(&mut signer, &first, 1).unwrap();
+        let signed = pczt_to_b64(signer.finish()).unwrap();
+        let err = p2sh::p2sh_send_check(&signed, &sweep_group(2, 1), &fvk_hex, "testnet").unwrap_err();
+        assert!(err.contains("carries signatures already"), "{err}");
+    }
+
+    #[test]
+    fn p2sh_send_transparent_to_shielded_with_change() {
+        let fvk = FullViewingKey::from(&random_sk());
+        let fvk_hex = hex::encode(fvk.to_bytes());
+        let (_, anchor) = incoming_notes(&fvk, &[1], true).unwrap();
+        let payee_fvk = FullViewingKey::from(&random_sk());
+        let payee = payee_fvk.address_at(0u32, Scope::External);
+        let payee_ua = receiver_address(payee, Network::TestNetwork).unwrap();
+        let memo = MemoBytes::from_bytes(b"public to shielded").unwrap();
+        let (pczt, change, fee, n) = p2sh::build_p2sh_send(
+            regtest(true),
+            &group_terms(1),
+            (&fvk, Some(anchor)),
+            &sweep_coins(&[1_000_000]),
+            &sweep_script(),
+            (To::Shielded(payee), 400_000, memo),
+        )
+        .unwrap();
+        let pczt = pczt_to_b64(pczt).unwrap();
+        assert_eq!((n, fee, change), (1, 20_000, 580_000));
+        let check = v(&p2sh::p2sh_send_check(&pczt, &sweep_group(2, 1), &fvk_hex, "testnet").unwrap());
+        assert_eq!(check["to"], payee_ua);
+        assert_eq!(check["amount"], 400_000);
+        assert_eq!(check["change"], 580_000);
+        assert_eq!(check["fee"], 20_000);
+        assert_eq!(check["shielded"], true);
+        let s1 = v(&p2sh::p2sh_send_sign(&pczt, &sweep_group(2, 1), &fvk_hex, "testnet", TIP).unwrap());
+        let s2 = v(&p2sh::p2sh_send_sign(&pczt, &sweep_group(2, 2), &fvk_hex, "testnet", TIP).unwrap());
+        let out = v(&p2sh::p2sh_send_finish(&pczt, &json!([s1, s2]).to_string(), 2).unwrap());
+        assert_eq!(out["txid"], check["txid"]);
+        let raw = hex::decode(out["tx_hex"].as_str().unwrap()).unwrap();
+        scripts_verify(&pczt, &raw, &[1_000_000], sweep_script());
+    }
+
+    #[test]
+    fn p2sh_send_refuses_forged_and_invalid_proposals() {
+        let fvk = FullViewingKey::from(&random_sk());
+        let fvk_hex = hex::encode(fvk.to_bytes());
+        let recipient = TransparentAddress::PublicKeyHash([7; 20]);
+        let stranger = TransparentAddress::PublicKeyHash([8; 20]);
+        let z = Zatoshis::const_from_u64;
+        let standard = zip317::FeeRule::standard();
+
+        // Builder rejections.
+        assert!(p2sh::build_p2sh_send(
+            regtest(true), &group_terms(1), (&fvk, None), &sweep_coins(&[1_000_000]),
+            &sweep_script(), (To::Transparent(recipient), 0, MemoBytes::empty()),
+        ).unwrap_err().contains("greater than zero"));
+        assert!(p2sh::build_p2sh_send(
+            regtest(true), &group_terms(1), (&fvk, None), &sweep_coins(&[1_000_000]),
+            &sweep_script(), (To::Transparent(recipient), 100_000, MemoBytes::from_bytes(b"hi").unwrap()),
+        ).unwrap_err().contains("cannot receive a memo"));
+        assert!(p2sh::build_p2sh_send(
+            regtest(true), &group_terms(1), (&fvk, None), &sweep_coins(&[50_000]),
+            &sweep_script(), (To::Transparent(recipient), 50_000, MemoBytes::empty()),
+        ).unwrap_err().contains("not enough public ZEC"));
+        assert!(p2sh::build_p2sh_send(
+            regtest(true), &group_terms(1), (&fvk, None), &sweep_coins(&[1_000_000]),
+            &sweep_script(), (To::Transparent(recipient), 100, MemoBytes::empty()),
+        ).unwrap_err().contains("dust limit"));
+        assert!(p2sh::build_p2sh_send(
+            regtest(true), &group_terms(1), (&fvk, None), &sweep_coins(&[500_000]),
+            &sweep_script(), (To::Transparent(recipient), 489_900, MemoBytes::empty()),
+        ).unwrap_err().contains("dust limit"));
+
+        // Checker rejections on forged PCZTs.
+        let check = |pczt: &str| p2sh::p2sh_send_check(pczt, &sweep_group(2, 1), &fvk_hex, "testnet");
+        let refused = |pczt: &str, why: &str| {
+            let err = check(pczt).unwrap_err();
+            assert!(err.contains(why), "{why}: {err}");
+        };
+        // Dust transparent change output is refused by the checker.
+        let dust_change = forged_sweep(&fvk, &standard, 1, |b, _| {
+            b.add_transparent_output(&recipient, z(989_900)).unwrap();
+            b.add_transparent_output(&sweep_script().0, z(100)).unwrap();
+        });
+        refused(&dust_change, "dust limit");
+        // Change going to a stranger (two non-group transparent outputs).
+        let two_strangers = forged_sweep(&fvk, &standard, 1, |b, _| {
+            b.add_transparent_output(&recipient, z(500_000)).unwrap();
+            b.add_transparent_output(&stranger, z(490_000)).unwrap();
+        });
+        refused(&two_strangers, "at most one recipient plus change to this wallet");
+
+        // Shielded send whose ciphertext cannot be recovered by the wallet's OVK (ovk: None).
+        let payee = FullViewingKey::from(&random_sk()).address_at(0u32, Scope::External);
+        let unrecoverable = forged_sweep(&fvk, &standard, 1, |b, _| {
+            b.add_ironwood_output::<zip317::FeeRule>(None, payee, z(500_000), MemoBytes::empty()).unwrap();
+            b.add_transparent_output(&sweep_script().0, z(480_000)).unwrap();
+        });
+        refused(&unrecoverable, "cannot be recovered");
+
+        // Shielded send with change to a stranger instead of group P2SH.
+        let ovk = Some(fvk.to_ovk(Scope::External));
+        let bad_change = forged_sweep(&fvk, &standard, 1, |b, _| {
+            b.add_ironwood_output::<zip317::FeeRule>(ovk.clone(), payee, z(500_000), MemoBytes::empty()).unwrap();
+            b.add_transparent_output(&stranger, z(480_000)).unwrap();
+        });
+        refused(&bad_change, "change must return to this wallet");
+
+        // Spends a shielded note inside a public send.
+        let spends = forged_sweep(&fvk, &standard, 1, |b, mut notes| {
+            let (note, path) = notes.remove(0);
+            b.add_ironwood_spend::<zip317::FeeRule>(fvk.clone(), note, path).unwrap();
+            b.add_ironwood_output::<zip317::FeeRule>(None, payee, z(1_030_000), MemoBytes::empty()).unwrap();
+        });
+        refused(&spends, "spends a shielded note");
+
+        // Wrong ZIP-317 fee.
+        let rule = |marginal| zip317::FeeRule::non_standard(z(marginal), zip317::GRACE_ACTIONS,
+            zip317::P2PKH_STANDARD_INPUT_SIZE, zip317::P2PKH_STANDARD_OUTPUT_SIZE).unwrap();
+        let dear = forged_sweep(&fvk, &rule(5_001), 1, |b, _| {
+            b.add_transparent_output(&recipient, z(989_998)).unwrap();
+        });
+        refused(&dear, "not the ZIP 317 fee");
+
+        // Wrong network & wrong group & expired proposal.
+        let (honest, ..) = p2sh::build_p2sh_send(
+            regtest(true), &group_terms(1), (&fvk, None), &sweep_coins(&[1_000_000]),
+            &sweep_script(), (To::Transparent(recipient), 600_000, MemoBytes::empty()),
+        ).unwrap();
+        let honest = pczt_to_b64(honest).unwrap();
+        let (main_fin, _) = dkg_for(3, 2, true);
+        let main_pkgs: Vec<String> = main_fin.iter().map(|f| f["key_package"].to_string()).collect();
+        let main_keys: Vec<String> = main_pkgs.iter()
+            .map(|kp| p2sh::p2sh_key(kp, "mainnet").unwrap()).collect();
+        let main_group = p2sh::Group { t: 2, keys: main_keys, key_package: main_pkgs[0].clone() };
+        let net_err = p2sh::p2sh_send_check(&honest, &main_group, &fvk_hex, "mainnet").unwrap_err();
+        assert!(net_err.contains("another network"), "{net_err}");
+        assert!(p2sh::p2sh_send_check(&honest, &sweep_group(3, 1), &fvk_hex, "testnet")
+            .unwrap_err().contains("another address than the group address"));
+        let late = u32::from(group_terms(1).expiry.unwrap());
+        assert!(p2sh::p2sh_send_sign(&honest, &sweep_group(2, 1), &fvk_hex, "testnet", late)
+            .unwrap_err().contains("expired"));
     }
 }

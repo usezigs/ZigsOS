@@ -90,6 +90,30 @@ export class ChainWallet {
         return ret;
     }
     /**
+     * A send of `amount` zatoshis from `coins` of the group P2SH address to `to` (transparent or
+     * shielded unified address), with transparent change returning to the group P2SH address.
+     * Returns `{"pczt", "amount", "change", "fee", "inputs"}`. Each seat checks and signs it with
+     * `p2shSendSign`, and one finishes it with `p2shSendFinish`.
+     * @param {string} coins
+     * @param {string} group
+     * @param {string} to
+     * @param {number} amount
+     * @param {string} memo
+     * @returns {Promise<string>}
+     */
+    createP2shSend(coins, group, to, amount, memo) {
+        const ptr0 = passStringToWasm0(coins, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(group, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passStringToWasm0(to, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passStringToWasm0(memo, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ret = wasm.chainwallet_createP2shSend(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2, amount, ptr3, len3);
+        return ret;
+    }
+    /**
      * `payees` is a JSON list: `[{"to": "<unified address>", "amount": <zat>, "memo": "<text>"},
      * …]`. The memo is optional: at most 512 UTF-8 bytes. `priority` pays 10 times the ZIP 317
      * fee. The payment expires one day after it is built (see `expiry`). `after` (optional) is
@@ -1098,6 +1122,104 @@ export function p2shKey(key_package, net) {
 }
 
 /**
+ * @param {string} pczt
+ * @param {string} group
+ * @param {string} fvk
+ * @param {string} net
+ * @returns {string}
+ */
+export function p2shSendCheck(pczt, group, fvk, net) {
+    let deferred6_0;
+    let deferred6_1;
+    try {
+        const ptr0 = passStringToWasm0(pczt, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(group, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passStringToWasm0(fvk, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passStringToWasm0(net, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ret = wasm.p2shSendCheck(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
+        var ptr5 = ret[0];
+        var len5 = ret[1];
+        if (ret[3]) {
+            ptr5 = 0; len5 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred6_0 = ptr5;
+        deferred6_1 = len5;
+        return getStringFromWasm0(ptr5, len5);
+    } finally {
+        wasm.__wbindgen_free(deferred6_0, deferred6_1, 1);
+    }
+}
+
+/**
+ * @param {string} pczt
+ * @param {string} signatures
+ * @param {number} t
+ * @returns {string}
+ */
+export function p2shSendFinish(pczt, signatures, t) {
+    let deferred4_0;
+    let deferred4_1;
+    try {
+        const ptr0 = passStringToWasm0(pczt, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(signatures, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.p2shSendFinish(ptr0, len0, ptr1, len1, t);
+        var ptr3 = ret[0];
+        var len3 = ret[1];
+        if (ret[3]) {
+            ptr3 = 0; len3 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred4_0 = ptr3;
+        deferred4_1 = len3;
+        return getStringFromWasm0(ptr3, len3);
+    } finally {
+        wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
+    }
+}
+
+/**
+ * @param {string} pczt
+ * @param {string} group
+ * @param {string} fvk
+ * @param {string} net
+ * @param {number} tip
+ * @returns {string}
+ */
+export function p2shSendSign(pczt, group, fvk, net, tip) {
+    let deferred6_0;
+    let deferred6_1;
+    try {
+        const ptr0 = passStringToWasm0(pczt, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(group, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passStringToWasm0(fvk, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passStringToWasm0(net, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ret = wasm.p2shSendSign(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, tip);
+        var ptr5 = ret[0];
+        var len5 = ret[1];
+        if (ret[3]) {
+            ptr5 = 0; len5 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred6_0 = ptr5;
+        deferred6_1 = len5;
+        return getStringFromWasm0(ptr5, len5);
+    } finally {
+        wasm.__wbindgen_free(deferred6_0, deferred6_1, 1);
+    }
+}
+
+/**
  * @param {string} uri
  * @param {string} net
  * @returns {string}
@@ -1922,7 +2044,7 @@ function __wbg_get_imports() {
                     const a = state0.a;
                     state0.a = 0;
                     try {
-                        return wasm_bindgen_c6db41a729432475___convert__closures_____invoke___js_sys_aae44504d3c886c3___Function_fn_wasm_bindgen_c6db41a729432475___JsValue_____wasm_bindgen_c6db41a729432475___sys__Undefined___js_sys_aae44504d3c886c3___Function_fn_wasm_bindgen_c6db41a729432475___JsValue_____wasm_bindgen_c6db41a729432475___sys__Undefined_______true_(a, state0.b, arg0, arg1);
+                        return wasm_bindgen_553951b642068460___convert__closures_____invoke___js_sys_e070dd0e3d0bd665___Function_fn_wasm_bindgen_553951b642068460___JsValue_____wasm_bindgen_553951b642068460___sys__Undefined___js_sys_e070dd0e3d0bd665___Function_fn_wasm_bindgen_553951b642068460___JsValue_____wasm_bindgen_553951b642068460___sys__Undefined_______true_(a, state0.b, arg0, arg1);
                     } finally {
                         state0.a = a;
                     }
@@ -2096,17 +2218,17 @@ function __wbg_get_imports() {
         },
         __wbindgen_generic_0000000000000001: function(arg0, arg1) {
             // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 1885, ret: Result(Unit), inner_ret: Some(Result(Unit)) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, wasm_bindgen_c6db41a729432475___convert__closures_____invoke___wasm_bindgen_c6db41a729432475___JsValue__core_d941ad8722425d2e___result__Result_____wasm_bindgen_c6db41a729432475___JsError___true_);
+            const ret = makeMutClosure(arg0, arg1, wasm_bindgen_553951b642068460___convert__closures_____invoke___wasm_bindgen_553951b642068460___JsValue__core_37ee0ce0c4cd57d5___result__Result_____wasm_bindgen_553951b642068460___JsError___true_);
             return ret;
         },
         __wbindgen_generic_0000000000000002: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 841, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, wasm_bindgen_c6db41a729432475___convert__closures_____invoke___wasm_bindgen_c6db41a729432475___JsValue______true_);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [Externref], shim_idx: 846, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, wasm_bindgen_553951b642068460___convert__closures_____invoke___wasm_bindgen_553951b642068460___JsValue______true_);
             return ret;
         },
         __wbindgen_generic_0000000000000003: function(arg0, arg1) {
-            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 809, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
-            const ret = makeMutClosure(arg0, arg1, wasm_bindgen_c6db41a729432475___convert__closures_____invoke_______true_);
+            // Cast intrinsic for `Closure(Closure { owned: true, function: Function { arguments: [], shim_idx: 814, ret: Unit, inner_ret: Some(Unit) }, mutable: true }) -> Externref`.
+            const ret = makeMutClosure(arg0, arg1, wasm_bindgen_553951b642068460___convert__closures_____invoke_______true_);
             return ret;
         },
         __wbindgen_generic_0000000000000004: function(arg0) {
@@ -2140,23 +2262,23 @@ function __wbg_get_imports() {
     };
 }
 
-function wasm_bindgen_c6db41a729432475___convert__closures_____invoke_______true_(arg0, arg1) {
-    wasm.wasm_bindgen_c6db41a729432475___convert__closures_____invoke_______true_(arg0, arg1);
+function wasm_bindgen_553951b642068460___convert__closures_____invoke_______true_(arg0, arg1) {
+    wasm.wasm_bindgen_553951b642068460___convert__closures_____invoke_______true_(arg0, arg1);
 }
 
-function wasm_bindgen_c6db41a729432475___convert__closures_____invoke___wasm_bindgen_c6db41a729432475___JsValue______true_(arg0, arg1, arg2) {
-    wasm.wasm_bindgen_c6db41a729432475___convert__closures_____invoke___wasm_bindgen_c6db41a729432475___JsValue______true_(arg0, arg1, arg2);
+function wasm_bindgen_553951b642068460___convert__closures_____invoke___wasm_bindgen_553951b642068460___JsValue______true_(arg0, arg1, arg2) {
+    wasm.wasm_bindgen_553951b642068460___convert__closures_____invoke___wasm_bindgen_553951b642068460___JsValue______true_(arg0, arg1, arg2);
 }
 
-function wasm_bindgen_c6db41a729432475___convert__closures_____invoke___wasm_bindgen_c6db41a729432475___JsValue__core_d941ad8722425d2e___result__Result_____wasm_bindgen_c6db41a729432475___JsError___true_(arg0, arg1, arg2) {
-    const ret = wasm.wasm_bindgen_c6db41a729432475___convert__closures_____invoke___wasm_bindgen_c6db41a729432475___JsValue__core_d941ad8722425d2e___result__Result_____wasm_bindgen_c6db41a729432475___JsError___true_(arg0, arg1, arg2);
+function wasm_bindgen_553951b642068460___convert__closures_____invoke___wasm_bindgen_553951b642068460___JsValue__core_37ee0ce0c4cd57d5___result__Result_____wasm_bindgen_553951b642068460___JsError___true_(arg0, arg1, arg2) {
+    const ret = wasm.wasm_bindgen_553951b642068460___convert__closures_____invoke___wasm_bindgen_553951b642068460___JsValue__core_37ee0ce0c4cd57d5___result__Result_____wasm_bindgen_553951b642068460___JsError___true_(arg0, arg1, arg2);
     if (ret[1]) {
         throw takeFromExternrefTable0(ret[0]);
     }
 }
 
-function wasm_bindgen_c6db41a729432475___convert__closures_____invoke___js_sys_aae44504d3c886c3___Function_fn_wasm_bindgen_c6db41a729432475___JsValue_____wasm_bindgen_c6db41a729432475___sys__Undefined___js_sys_aae44504d3c886c3___Function_fn_wasm_bindgen_c6db41a729432475___JsValue_____wasm_bindgen_c6db41a729432475___sys__Undefined_______true_(arg0, arg1, arg2, arg3) {
-    wasm.wasm_bindgen_c6db41a729432475___convert__closures_____invoke___js_sys_aae44504d3c886c3___Function_fn_wasm_bindgen_c6db41a729432475___JsValue_____wasm_bindgen_c6db41a729432475___sys__Undefined___js_sys_aae44504d3c886c3___Function_fn_wasm_bindgen_c6db41a729432475___JsValue_____wasm_bindgen_c6db41a729432475___sys__Undefined_______true_(arg0, arg1, arg2, arg3);
+function wasm_bindgen_553951b642068460___convert__closures_____invoke___js_sys_e070dd0e3d0bd665___Function_fn_wasm_bindgen_553951b642068460___JsValue_____wasm_bindgen_553951b642068460___sys__Undefined___js_sys_e070dd0e3d0bd665___Function_fn_wasm_bindgen_553951b642068460___JsValue_____wasm_bindgen_553951b642068460___sys__Undefined_______true_(arg0, arg1, arg2, arg3) {
+    wasm.wasm_bindgen_553951b642068460___convert__closures_____invoke___js_sys_e070dd0e3d0bd665___Function_fn_wasm_bindgen_553951b642068460___JsValue_____wasm_bindgen_553951b642068460___sys__Undefined___js_sys_e070dd0e3d0bd665___Function_fn_wasm_bindgen_553951b642068460___JsValue_____wasm_bindgen_553951b642068460___sys__Undefined_______true_(arg0, arg1, arg2, arg3);
 }
 
 

@@ -27,6 +27,13 @@ export class ChainWallet {
      */
     createMessage(to: string, text: string): Promise<string>;
     /**
+     * A send of `amount` zatoshis from `coins` of the group P2SH address to `to` (transparent or
+     * shielded unified address), with transparent change returning to the group P2SH address.
+     * Returns `{"pczt", "amount", "change", "fee", "inputs"}`. Each seat checks and signs it with
+     * `p2shSendSign`, and one finishes it with `p2shSendFinish`.
+     */
+    createP2shSend(coins: string, group: string, to: string, amount: number, memo: string): Promise<string>;
+    /**
      * `payees` is a JSON list: `[{"to": "<unified address>", "amount": <zat>, "memo": "<text>"},
      * …]`. The memo is optional: at most 512 UTF-8 bytes. `priority` pays 10 times the ZIP 317
      * fee. The payment expires one day after it is built (see `expiry`). `after` (optional) is
@@ -190,6 +197,12 @@ export function p2shAddress(t: number, keys: string[], key_package: string, net:
 
 export function p2shKey(key_package: string, net: string): string;
 
+export function p2shSendCheck(pczt: string, group: string, fvk: string, net: string): string;
+
+export function p2shSendFinish(pczt: string, signatures: string, t: number): string;
+
+export function p2shSendSign(pczt: string, group: string, fvk: string, net: string, tip: number): string;
+
 export function parseRequest(uri: string, net: string): string;
 
 export function payeeAddress(addr: string): string;
@@ -254,6 +267,7 @@ export interface InitOutput {
     readonly chainwallet_balance: (a: number) => [number, number];
     readonly chainwallet_broadcast: (a: number, b: number, c: number) => any;
     readonly chainwallet_createMessage: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly chainwallet_createP2shSend: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => any;
     readonly chainwallet_createSpend: (a: number, b: number, c: number, d: number, e: number, f: number) => any;
     readonly chainwallet_createSweep: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly chainwallet_memoNeeds: (a: number) => [number, number, number, number];
@@ -292,6 +306,9 @@ export interface InitOutput {
     readonly normalizeAddress: (a: number, b: number) => [number, number, number, number];
     readonly p2shAddress: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
     readonly p2shKey: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly p2shSendCheck: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
+    readonly p2shSendFinish: (a: number, b: number, c: number, d: number, e: number) => [number, number, number, number];
+    readonly p2shSendSign: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number, number, number];
     readonly parseRequest: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly payeeAddress: (a: number, b: number) => [number, number, number, number];
     readonly safetyNumber: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
@@ -317,10 +334,10 @@ export interface InitOutput {
     readonly rustsecp256k1_v0_14_default_illegal_callback_fn: (a: number, b: number) => void;
     readonly rustsecp256k1_v0_14_context_create: (a: number) => number;
     readonly rustsecp256k1_v0_14_context_destroy: (a: number) => void;
-    readonly wasm_bindgen_c6db41a729432475___convert__closures_____invoke___js_sys_aae44504d3c886c3___Function_fn_wasm_bindgen_c6db41a729432475___JsValue_____wasm_bindgen_c6db41a729432475___sys__Undefined___js_sys_aae44504d3c886c3___Function_fn_wasm_bindgen_c6db41a729432475___JsValue_____wasm_bindgen_c6db41a729432475___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
-    readonly wasm_bindgen_c6db41a729432475___convert__closures_____invoke___wasm_bindgen_c6db41a729432475___JsValue__core_d941ad8722425d2e___result__Result_____wasm_bindgen_c6db41a729432475___JsError___true_: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_c6db41a729432475___convert__closures_____invoke___wasm_bindgen_c6db41a729432475___JsValue______true_: (a: number, b: number, c: any) => void;
-    readonly wasm_bindgen_c6db41a729432475___convert__closures_____invoke_______true_: (a: number, b: number) => void;
+    readonly wasm_bindgen_553951b642068460___convert__closures_____invoke___js_sys_e070dd0e3d0bd665___Function_fn_wasm_bindgen_553951b642068460___JsValue_____wasm_bindgen_553951b642068460___sys__Undefined___js_sys_e070dd0e3d0bd665___Function_fn_wasm_bindgen_553951b642068460___JsValue_____wasm_bindgen_553951b642068460___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
+    readonly wasm_bindgen_553951b642068460___convert__closures_____invoke___wasm_bindgen_553951b642068460___JsValue__core_37ee0ce0c4cd57d5___result__Result_____wasm_bindgen_553951b642068460___JsError___true_: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_553951b642068460___convert__closures_____invoke___wasm_bindgen_553951b642068460___JsValue______true_: (a: number, b: number, c: any) => void;
+    readonly wasm_bindgen_553951b642068460___convert__closures_____invoke_______true_: (a: number, b: number) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_exn_store: (a: number) => void;
