@@ -111,6 +111,7 @@ export function renderSide() {
   const sideKey = [
     nav.dataset.sectionScope,
     state.gid || "",
+    String(state.g?.n ?? ""),
     pending,
     sections.map((s) => s.key + ":" + (s.badge || "") + ":" + (s.items?.length || 0)).join(","),
     state.groups.map((g) => g.id + ":" + g.name).join(","),
