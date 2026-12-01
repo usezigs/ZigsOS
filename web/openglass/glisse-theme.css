@@ -244,4 +244,9 @@ dialog.command-menu.openglass-sheet .command-menu-option[aria-selected="true"] {
   :root[data-tab-bar] .tab-bar.openglass-sheet {
     border: 1px solid CanvasText;
   }
+  dialog.command-menu.openglass-sheet .command-menu-option[aria-selected="true"] {
+    background: Highlight;
+    color: HighlightText;
+    box-shadow: none;
+  }
 }
