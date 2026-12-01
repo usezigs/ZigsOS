@@ -747,20 +747,22 @@ export function sharedTools(what) {
  * Make public: the existing private send of the wallet (web/sol/compose.js), with the public
  * address of the same wallet as its recipient. The person still reviews and the devices approve.
  */
-// The form of the private send keeps a review or a send that runs; else it gets `address`.
+// The form of the private send keeps only a draft/review already aimed at `address`.
 function composeTo(address) {
   const form = sol.ctl.compose;
-  const kept = form?.asset === "sol" && (form.review || form.busy || form.recipient === address);
-  if (!kept) {
-    sol.ctl.compose = { asset: "sol", recipient: address, amount: "", review: null, error: "",
-      busy: false };
-  }
+  if (form?.asset === "sol" && form.recipient === address) return;
+  sol.ctl.compose = { asset: "sol", recipient: address, amount: "", review: null, error: "",
+    busy: false };
 }
 export function sharedMakePublic() {
   const address = fromShared("address", (p) => p.address(), null);
   if (!address || !solOpenHere() || !sol.sendComposer) return null;
+  if (sol.ctl.compose?.busy && sol.ctl.compose.recipient !== address) {
+    return el("p", { class: "small muted", role: "status" },
+      "Another Solana payment is already in progress.");
+  }
   composeTo(address);
-  return sol.sendComposer("sol");
+  return sol.sendComposer("sol", { fixedRecipient: address });
 }
 // The plain slot is for a plain wallet only: a private wallet never opens it, also not through a
 // caller outside this file (the swap check of app-swap-zec.js).
