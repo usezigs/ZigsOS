@@ -8,7 +8,7 @@
 import { reactAborts } from "../abort.js";
 import { addSolana, agreement, reactCeremony } from "../ceremony.js";
 import { startSolWorker } from "../client.js";
-import { COLLECTIONS, filterSol } from "../docs.js";
+import { COLLECTIONS, base58, filterSol } from "../docs.js";
 import { pendingShare, savedNonces } from "../nonces.js";
 import * as W from "../wasm/sol_wasm.js";
 import { sharedWalletOf, walletOf } from "../wallet.js";
@@ -19,13 +19,17 @@ import { PLAIN_WORKER_POLICY } from "./guard.js";
 import { readHeld } from "./held.js";
 import { proposeSend, swapTyped, unitsOf } from "./propose.js";
 import { readBalances } from "./reads.js";
-import { ENDED, SESSIONS, feeShared, filterSessions, showable } from "./sessions.js";
+import {
+  ENDED, SESSIONS, feeShared, filterSessions, plainShaped, showable,
+} from "./sessions.js";
 import {
   NOTHING_PROPOSED, announceChanges, approveLooked, closeLook, depositPaid, pendingList,
   pendingRows, publicActivityRows, rowsOf, startLook, swapPayError,
 } from "./sends.js";
 import { limited, reactSessions } from "./sign.js";
-import { plainDetailsView, plainSetup, plainView, readTexts } from "./view.js";
+import {
+  plainDetailsView, plainSetup, plainView, publicTools, readTexts,
+} from "./view.js";
 import { prepareWebsiteTransfer, reviewWebsiteTransfer,
   proposeWebsiteTransfer } from "./website.js";
 
@@ -97,13 +101,25 @@ function logIgnored(c, rel) {
   c.host.log("ignored Solana data without a valid signature: " + rel);
 }
 
+const shared = (c) => c.wallet?.mode === "shared";
+// The public side of a private wallet reads only the sessions of plain intents.
+const mineOf = (c) => (shared(c) ? plainShaped : undefined);
+// The private identity that "make private" credits: the PDA identity that the pool ceremony
+// agreed on and that a key share of this browser was checked against (agreement of ceremony.js).
+function pinPrivate(c) {
+  if (!shared(c)) return;
+  const privateNk = agreement(c).done?.pdaNullifierPk;
+  if (privateNk !== c.wallet.privateNk) c.wallet = { ...c.wallet, privateNk };
+}
+
 /** Reads the stored documents again, with the signature checks of the page (memoised there). */
 function refresh(c) {
   const check = c.host.checkIn(c.gid);
   const onBad = (rel) => logIgnored(c, rel);
   const f = filterSol(c.raw, check, onBad);
-  const s = filterSessions(c.raw, check, onBad, (seat) => feeShared(f.docs, seat));
+  const s = filterSessions(c.raw, check, onBad, (seat) => feeShared(f.docs, seat), mineOf(c));
   Object.assign(c, { docs: f.docs, wait: f.wait, sessWait: s.wait });
+  pinPrivate(c);
   Object.assign(c, { sessions: s.sessions, commits: s.commits, shares: s.shares });
 }
 
@@ -308,12 +324,11 @@ function react(c) {
   syncWatches(c);
   announceChanges(c);
   // The pool controller of a private wallet runs its ceremony: the public side only reads it.
-  // Its sessions share the collection of the pool sessions, so it acts on none of them here.
   if (c.wallet.mode === "plain") {
     reactCeremony(c);
     reactAborts(c);
-    reactSessions(c, () => ensureWorker(c));
   }
+  reactSessions(c, () => ensureWorker(c));
   readIfDue(c);
 }
 
@@ -520,6 +535,11 @@ export async function attach(host) {
       { ...actions, add: () => add(c), ...directActions(c), ...shown }),
     details: (surface, act, actions) => plainDetailsView(c, act,
       { ...actions, add: () => add(c), ...directActions(c), ...shown }, surface),
+    tools: (what, act) => publicTools(c, act, { ...directActions(c), ...shown }, what),
+    address: () => fresh(c, (it) => {
+      const key = agreement(it).done?.groupKey;
+      return key ? base58(key) : null;
+    }, null),
     pick: shown.pick,
     pending: () => fresh(c, (it) => pendingList(it).length, 0),
     pendingRows: () => fresh(c, pendingRows, []),

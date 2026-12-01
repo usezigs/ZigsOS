@@ -29,6 +29,13 @@ export const PARTS = {
   failure: { by: "errorBy", sig: "errorSig", fields: ["error"] },
 };
 
+/**
+ * True for a document whose intent has the tag and the length of a plain intent. No pool intent
+ * has both (web/sol/intent.js), so the pool sessions and the sessions of the public side of one
+ * private wallet never read each other's documents.
+ */
+export const plainShaped = (d) => kindOfIntent(d?.intent) !== null;
+
 /** The id rule of the pool. A session with another id has commits that nobody can read. */
 export const SESSION_ID = /^[\w-]{1,64}$/;
 const HEX = /^([0-9a-f]{2})+$/;
@@ -40,7 +47,8 @@ export const SUPERSEDED =
   "Another send on the same nonce account landed first, so this one can never be sent. " +
   "Propose it again.";
 export const TWIN_FEE = "Two devices show one fee address, so this proposal cannot be used.";
-const TITLES = { "send-sol": "Send SOL", "send-token": "Send token" };
+const TITLES = { "send-sol": "Send SOL", "send-token": "Send token",
+  "shield-sol": "Make SOL private" };
 const SWAP_TITLE = "Swap deposit (SOL to ZEC)";
 const MARK_CHANGED = "The swap mark of this proposal is not the one that its approvals carry.";
 const num = (n) => (Number.isFinite(n) ? n : 0);
@@ -278,12 +286,16 @@ function tryAdd(out, entry, how) {
  * sig, fields, need)` is checkIn of app-filter.js. A session or document that is not valid is left
  * out, and `onBad(what)` hears it. `twin(seat)` says that another seat shows the fee key of
  * `seat`: its open sessions end. A document with an id that is a name of Object.prototype is
- * left out. Returns { sessions (newest first), commits, shares, bad, wait }.
+ * left out. `mine(document)` leaves a document out without a word: the public side of a private
+ * wallet shares the collection with the pool sessions of that wallet (plainShaped).
+ * Returns { sessions (newest first), commits, shares, bad, wait }.
  */
-export function filterSessions(raw, check, onBad, twin = () => false) {
+export function filterSessions(raw, check, onBad, twin = () => false, mine = () => true) {
   const out = { sessions: [], commits: {}, shares: {}, bad: 0, wait: 0 };
   const how = { raw, check, onBad, twin };
-  for (const entry of Object.entries(raw[SESSIONS] ?? {})) tryAdd(out, entry, how);
+  for (const entry of Object.entries(raw[SESSIONS] ?? {})) {
+    if (mine(entry[1])) tryAdd(out, entry, how);
+  }
   endSuperseded(out.sessions);
   endDuplicates(out.sessions);
   out.sessions.sort((a, b) => num(b.createdAt) - num(a.createdAt));

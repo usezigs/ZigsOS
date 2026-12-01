@@ -15,7 +15,7 @@ import {
 import { DECIMALS, amountText } from "./reads.js";
 import { refusalPart, rowList, txLink } from "./rowsview.js";
 import { screenRows } from "./review.js";
-import { sendForm, sendList } from "./sendview.js";
+import { moveForm, sendForm, sendList } from "./sendview.js";
 import { freeNonces } from "./sends.js";
 
 const NETWORK = "Solana Mainnet";
@@ -462,6 +462,20 @@ function ready(c, act, actions, done) {
         sendForm(c, act, actions), sendList(c, actions))),
     el("div", { class: "row-actions sol-detail-links" },
       target("settings", "Solana settings"), target("security", "Security & privacy"))];
+}
+
+/**
+ * The tools of the public side of a private wallet, with no address and no setup of its own:
+ * `what` is "send" (the send form) or "move" (make private). Both show the two steps that a
+ * device takes alone and the proposals of this side.
+ */
+export function publicTools(c, act, actions, what) {
+  const { el } = c.host;
+  if (agreement(c).state !== "agree" || stopOf(c)) return el("p", { class: "small" },
+    "The public side of this wallet opens when its Solana setup is complete.");
+  const form = what === "move" ? moveForm : sendForm;
+  return el("div", { class: "sol-detail-body", "data-sol": "public-" + what },
+    sendSetup(c, actions), form(c, act, actions), sendList(c, actions));
 }
 
 /** Account maintenance belongs in Settings; custody and provider disclosures in Security. */

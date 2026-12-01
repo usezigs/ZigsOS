@@ -73,21 +73,53 @@ function shieldedBalanceText(sync, usdc) {
   return sync.usdcUnits != null ? exactAmount(BigInt(sync.usdcUnits), 6, "USDC") : "Not synced yet";
 }
 
-function composeForm(c, asset) {
+function composeForm(c, asset, fixedRecipient) {
   const form = c.compose ||= {
     asset, recipient: "", amount: "", review: null, error: "", busy: false,
   };
   if (form.asset !== asset) {
     Object.assign(form, { asset, review: null, error: "", funding: null });
   }
+  if (fixedRecipient) form.recipient = fixedRecipient;
   return form;
 }
 
+function recipientInput(el, form, usdc, fixedRecipient, checkRecipient) {
+  return el("input", { class: "input", id: "sol-compose-recipient", type: "text",
+    required: true, readOnly: Boolean(fixedRecipient),
+    autocomplete: "off", spellcheck: "false", value: form.recipient,
+    "aria-describedby": "sol-compose-recipient-hint",
+    placeholder: usdc
+      ? "Paste the recipient’s shielded Solana address"
+      : "Paste the recipient’s address",
+    oninput: ev => {
+      if (fixedRecipient) { ev.target.value = fixedRecipient; return; }
+      form.recipient = ev.target.value; form.error = ""; checkRecipient();
+    } });
+}
+
+function submitCompose(c, form, fixedRecipient) {
+  return ev => {
+    ev.preventDefault();
+    try {
+      if (fixedRecipient) form.recipient = fixedRecipient;
+      const currentBlock = blocker(c);
+      if (currentBlock) throw new Error(currentBlock);
+      form.review = readPayment(c, form); form.error = "";
+      c.host.focusAfter("sol-compose-review", true);
+    } catch (error) { form.error = errorText(error); }
+    c.host.render();
+  };
+}
+
+const pickerOf = (c, form, to, checkRecipient, fixed) =>
+  (fixed ? null : savedRecipient(c, form, to, checkRecipient));
+
 /** A snapshot remains bound to its controller lifetime while a proposal is being prepared. */
-export function sendComposer(c, actions, asset = "sol") {
+export function sendComposer(c, actions, asset = "sol", { fixedRecipient = null } = {}) {
   const { el } = c.host;
   const usdc = asset === "usdc";
-  const form = composeForm(c, asset);
+  const form = composeForm(c, asset, fixedRecipient);
   const why = blocker(c);
   const message = notice(c, form);
   const funding = el("div", { "data-funding-assist": "" });
@@ -113,14 +145,7 @@ export function sendComposer(c, actions, asset = "sol") {
       to.setAttribute("aria-invalid", "true");
     }
   };
-  const to = el("input", { class: "input", id: "sol-compose-recipient", type: "text",
-    required: true,
-    autocomplete: "off", spellcheck: "false", value: form.recipient,
-    "aria-describedby": "sol-compose-recipient-hint",
-    placeholder: usdc
-      ? "Paste the recipient’s shielded Solana address"
-      : "Paste the recipient’s address",
-    oninput: ev => { form.recipient = ev.target.value; form.error = ""; checkRecipient(); } });
+  const to = recipientInput(el, form, usdc, fixedRecipient, checkRecipient);
   const amount = el("input", { class: "input", id: "sol-compose-amount", type: "text",
     required: true,
     inputmode: "decimal", autocomplete: "off", value: form.amount, placeholder: "0.00",
@@ -129,19 +154,10 @@ export function sendComposer(c, actions, asset = "sol") {
       drawFunding(); } });
   drawFunding();
   checkRecipient();
-  const submit = ev => {
-    ev.preventDefault();
-    try {
-      const currentBlock = blocker(c);
-      if (currentBlock) throw new Error(currentBlock);
-      form.review = readPayment(c, form); form.error = "";
-      c.host.focusAfter("sol-compose-review", true);
-    } catch (error) { form.error = errorText(error); }
-    c.host.render();
-  };
-  return el("form", { class: "send-inline sol-send-composer", onsubmit: submit }, message,
+  return el("form", { class: "send-inline sol-send-composer",
+    onsubmit: submitCompose(c, form, fixedRecipient) }, message,
     el("label", { class: "field" }, el("span", {}, "Recipient"), to), hint,
-    savedRecipient(c, form, to, checkRecipient),
+    pickerOf(c, form, to, checkRecipient, fixedRecipient),
     el("label", { class: "field" }, el("span", {}, usdc ? "Amount · USDC" : "Amount · SOL"),
       amount),
     funding,
