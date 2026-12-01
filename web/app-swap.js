@@ -506,7 +506,8 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     settingValue.textContent = s.slippageBps / 100 + '%';
     slippageSlider?.setValue?.(s.slippageBps / 100);
     presets.forEach((b, i) => b.setAttribute('aria-pressed', String(SLIPPAGE_PRESETS[i] === s.slippageBps)));
-    privacyExplainer.update({ from: from.key, to: to.key, execution: routeView, estimateOnly: estimate,
+    privacyExplainer.update({ from: from.key, to: to.key,
+      execution: privateUsdcPair() ? 'public' : routeView, estimateOnly: estimate,
       privateSource: s.from === SOL_ID && source.solGroup?.mode === 'private'
         && solPayer === 'group' });
     drawFunding(s);
