@@ -1184,8 +1184,8 @@ function sendChoices() {
     publicSol && asset === "sol" ? null : el("fieldset", { class: "send-choice-field" },
       el("legend", {}, "Recipients"),
       el("div", { class: "send-choice-buttons" },
-        choice("One recipient", !batch, selectBatch(false), { "data-key": "send-batch-no" }),
-        choice("Multiple recipients", batch, selectBatch(true), {
+        choice("One", !batch, selectBatch(false), { "data-key": "send-batch-no" }),
+        choice("Multiple", batch, selectBatch(true), {
           disabled: isSolana || !batch && !proToolAllowed("batch.create"), "data-key": "send-batch-yes",
           "aria-describedby": isSolana || !proToolAllowed("batch.create") ? "sol-batch-limit" : null })),
       isSolana ? el("p", { class: "small muted", id: "sol-batch-limit" },

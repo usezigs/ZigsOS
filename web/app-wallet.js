@@ -38,7 +38,7 @@ import { openBackup, openBackupCheck, restore, restoreProgressNote, staleRestore
 import { browserSettings, loadingView, protectThisDevice, walletSecuritySetting } from "./app-shell.js";
 import { focusAfter, react, render } from "./app-loop.js";
 import { openCommandMenu } from "./app-command-menu.js";
-import { openSendPage, sendPracticeOffer, sendWorkspace } from "./app-send.js";
+import { openSendPage, sendWorkspace } from "./app-send.js";
 import { deviceRosterKnown, deviceRosterReadNotice, guidedSetupView, setupView, solSetupCard, solUnfinished } from "./app-setup.js";
 import { generalSettings, planSettings, settingsDisclosure, settingsGroup, settingsLabel, settingsRow } from "./app-settings-ui.js";
 import { labsSettings } from "./app-network-privacy.js";
@@ -272,7 +272,7 @@ const pageHeading = (id, label) => id === "settings"
     el("p", { class: "muted" }, "Manage your wallet and preferences."))
   : id === "send" ? el("header", { class: "page-heading send-page-heading" },
     el("h2", { "data-key": "send-compose-heading", tabindex: "-1" }, "Send"),
-    sendPracticeOffer() || el("p", { class: "muted" }, "Choose an asset, enter the payment, and check the recipient."))
+    el("p", { class: "muted" }, "Choose an asset, enter the payment, and check the recipient."))
   : id === "approvals"
   ? el("div", { class: "page-heading approvals-heading" },
     el("div", {}, el("h2", {}, label),
