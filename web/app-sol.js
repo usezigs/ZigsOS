@@ -547,6 +547,27 @@ function fromSwitch() {
 export function showPublicSide() {
   ui.solFrom = { gid: state.gid, side: "public" };
 }
+function prefillPublicUsdc(recipient, amount) {
+  if (!sharedHere() || sharedSol.ctl.form.uncertainDraft) return;
+  sharedSol.ctl.form.asset = "usdc";
+  sharedSol.ctl.form.resumedDraft = { recipient, amount };
+  sharedSol.ctl.form.error = null;
+  sharedAsset = "usdc";
+}
+function prefillPrivateUsdc(recipient, amount) {
+  if (!solOpenHere() || sol.ctl.compose?.busy) return;
+  sol.ctl.compose = {
+    asset: "usdc", recipient, amount, review: null, error: "", busy: false,
+  };
+}
+/** Prefills Send USDC (public or private side) for funding a card account. Never auto-submits. */
+export function prefillCardUsdcSend(side, recipient, amount = "") {
+  if (!recipient) return;
+  const pub = side === "public";
+  ui.solFrom = { gid: state.gid, side: pub ? "public" : "private" };
+  if (pub) prefillPublicUsdc(recipient, amount);
+  else prefillPrivateUsdc(recipient, amount);
+}
 
 // The composer of a private wallet whose public side is open, or null.
 function bothSides(asset) {

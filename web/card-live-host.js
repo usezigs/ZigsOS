@@ -12,6 +12,7 @@ import {
   signInOwnerSession,
 } from './card-live-wallet.js';
 import { createCardPilotClient } from './card-pilot-client.js';
+import { loadWalletPayWithHost } from './card-pay-with.js';
 import { CARD_LIMITS, parseCardCents } from './cards-order.js';
 
 const PRESETS_USD = [50, 100, 250, 500, 1000];
@@ -102,12 +103,60 @@ function renderRestoreDisclosure(onRestore, busy) {
   return box;
 }
 
+function renderPayWithRow(opt, onChoose, busy, signal) {
+  const row = el('div', '', { class: 'cards-pay-with-row', 'data-pay-with': opt.id });
+  const copy = el('div', '', { class: 'cards-pay-with-copy' });
+  const head = el('div', '', { class: 'cards-pay-with-head' });
+  head.append(el('strong', opt.label), el('span', opt.balance, { class: 'small muted' }));
+  if (opt.tag) head.append(el('span', opt.tag, { class: 'cards-pay-with-tag' }));
+  copy.append(head, el('span', opt.note, { class: 'small muted' }));
+  const act = el('button', opt.actionLabel, {
+    class: opt.covers ? 'btn pri' : 'btn', type: 'button', 'data-pay-with-action': opt.id,
+  });
+  act.disabled = busy;
+  act.addEventListener('click', () => onChoose(opt.id), { signal });
+  row.append(copy, act);
+  return row;
+}
+
+function renderShortfallSection(shortfall, payWithHost, { onRecheck, busy, signal }) {
+  const section = el('section', '', { class: 'cards-pay-with', 'aria-label': 'Pay with' });
+  section.append(
+    el('h3', 'Pay with'),
+    el('p', `Card account: ${usdc(shortfall.availableUsdcAtomic)}`
+      + ` · Still needed: ${usdc(shortfall.shortfallUsdcAtomic)}`, { class: 'small muted' }),
+  );
+  const payer = shortfall.receive?.payer || '';
+  const sources = payWithHost?.listSources?.(shortfall.shortfallUsdcAtomic) ?? [];
+  if (sources.length) {
+    const list = el('div', '', { class: 'cards-pay-with-list' });
+    const choose = (id) => payWithHost.choose(id, {
+      payer, shortfallUsdcAtomic: shortfall.shortfallUsdcAtomic,
+    });
+    for (const opt of sources) list.append(renderPayWithRow(opt, choose, busy, signal));
+    section.append(list);
+  }
+  const ext = el('div', '', { class: 'cards-pay-with-row', 'data-pay-with': 'external-usdc' });
+  const extCopy = el('div', '', { class: 'cards-pay-with-copy' });
+  extCopy.append(
+    el('strong', 'Another wallet'),
+    el('span', `Send Solana Mainnet USDC to: ${payer}`, { class: 'mono small' }),
+  );
+  const recheck = el('button', 'Check balance again', { class: 'btn', type: 'button' });
+  recheck.disabled = busy;
+  recheck.addEventListener('click', onRecheck, { signal });
+  ext.append(extCopy, recheck);
+  section.append(ext);
+  return section;
+}
+
 export function mountLiveCards(root, {
   fetchFn = globalThis.fetch,
   origin = globalThis.location.origin,
   indexedDB = globalThis.indexedDB,
   config = {},
   now = Date.now,
+  payWith = null,
 } = {}) {
   const ac = new AbortController();
   const page = el('section', '', {
@@ -130,6 +179,14 @@ export function mountLiveCards(root, {
   let selectedCard = null;
   let creatingNew = false;
   let busy = false;
+  let payWithHost = payWith;
+  if (!payWithHost && typeof window !== 'undefined') {
+    void loadWalletPayWithHost().then((host) => {
+      if (ac.signal.aborted) return;
+      payWithHost = host;
+      if (shortfall) render();
+    }).catch(() => {});
+  }
   let chosenUsd = '50';
 
   async function ensureIdentity() {
@@ -414,12 +471,11 @@ export function mountLiveCards(root, {
     }
     work.append(presets, btn(`Continue with $${chosenUsd}`, requestOrder, true));
     if (shortfall) {
-      work.append(
-        el('h3', 'Add Solana Mainnet USDC'),
-        el('p', `Available: ${usdc(shortfall.availableUsdcAtomic)}`
-          + ` · Needed: ${usdc(shortfall.shortfallUsdcAtomic)}`),
-        el('p', `Send USDC to: ${shortfall.receive.payer}`, { class: 'mono small' }),
-      );
+      work.append(renderShortfallSection(shortfall, payWithHost, {
+        onRecheck: () => void run(requestOrder, 'Checking card account balance'),
+        busy,
+        signal: ac.signal,
+      }));
     }
     renderInventory();
   }
