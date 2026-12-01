@@ -152,7 +152,11 @@ async function stateOf(c) {
 
 export async function runSync(c) {
   if (c.syncing) return;
-  c.syncing = true; c.error = null; render();
+  const prevBal = c.bal ? JSON.stringify(c.bal) : null;
+  const prevErr = c.error;
+  const prevRecv = c.received?.length ?? 0;
+  const prevSent = c.sent?.size ?? 0;
+  c.syncing = true; c.error = null;
   const t0 = performance.now();
   try {
     await connect(c);
@@ -170,7 +174,10 @@ export async function runSync(c) {
   finally {
     c.syncing = false;
     if (!current(c)) release(c.cw);
-    render();
+    const nextBal = c.bal ? JSON.stringify(c.bal) : null;
+    const changed = nextBal !== prevBal || c.error !== prevErr
+      || (c.received?.length ?? 0) !== prevRecv || (c.sent?.size ?? 0) !== prevSent;
+    if (changed) render();
     const again = c.again && current(c);   // not for a wallet that closed meanwhile
     c.again = false;
     if (again) runSync(c);
@@ -211,15 +218,10 @@ async function syncOrStall(c, cw) {
       + "sending blocks. The page tries again by itself."), { stalled: true })), SYNC_STALL_MS);
   };
   wait();
-  let lastProgressDraw = 0;
   const progress = (p) => {
     wait();
     if (c.cw !== cw || c.stalled === cw) return;
     c.prog = J(p);
-    const now = performance.now();
-    if (now - lastProgressDraw < 400) return;
-    lastProgressDraw = now;
-    render();
   };
   const pace = pacer();
   const pause = () => {
