@@ -1,15 +1,6 @@
-// Presentation-only UI transitions (items 131-140): trigger-origin modal open,
-// sliding tab/segmented-control pill, and mobile bottom-sheet drag-to-dismiss.
+// Presentation-only UI transitions (items 131-140): sliding tab/segmented-control pill
+// and mobile bottom-sheet drag-to-dismiss.
 let mounted = false;
-
-function trackTriggerOrigin(ev) {
-  const btn = ev.target?.closest?.("button, a[href], [role='button']");
-  if (!btn) return;
-  const r = btn.getBoundingClientRect();
-  const root = document.documentElement.style;
-  root.setProperty("--modal-ox", Math.round(r.left + r.width / 2) + "px");
-  root.setProperty("--modal-oy", Math.round(r.top + r.height / 2) + "px");
-}
 
 function updatePill(bar) {
   const active = bar.querySelector("[aria-selected='true'], [aria-pressed='true'], .active, .selected");
@@ -173,7 +164,6 @@ function bindRetryAndMetalCard() {
 export function mountTransitions() {
   if (mounted || typeof document === "undefined") return;
   mounted = true;
-  document.addEventListener("click", trackTriggerOrigin, true);
   document.addEventListener("click", () => requestAnimationFrame(syncSlidingPills), false);
   window.addEventListener("resize", syncSlidingPills, { passive: true });
   bindSheetDrag();

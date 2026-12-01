@@ -133,7 +133,7 @@ h1 { letter-spacing:-.035em; }
   transition:transform 200ms cubic-bezier(.22,1,.36,1), width 200ms cubic-bezier(.22,1,.36,1);
 }
 dialog[open], .dialog {
-  transform-origin:var(--modal-ox, 50%) var(--modal-oy, 50%);
+  transform-origin:center;
   animation:zigs-modal-in 220ms cubic-bezier(.22,1,.36,1) 1;
   transition:opacity 140ms ease-in, transform 140ms ease-in;
 }
