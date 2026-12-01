@@ -2,6 +2,7 @@
 // Uses disposable Ed25519 keys, in-memory CardsStore DO, and synthetic Laso/Solana mocks.
 import assert from 'node:assert/strict';
 import { createCardsWorkerHandler, CardsStore } from '../src/index.js';
+import { createLasoPrepaidFetch } from '../src/laso-prepaid-fetch.js';
 import {
   buildLasoPrepaidMessage,
   deriveAssociatedTokenAddress,
@@ -444,5 +445,19 @@ assert.equal(cardBody.cvv, undefined);
 const logoutRes = await req(handler, '/api/cards/session/logout', { method: 'POST', cookie: cookieA });
 assert.equal(logoutRes.status, 200);
 assert.equal((await req(handler, '/api/cards/pilot')).status, 401);
+
+// Outbound Laso fetch uses redirect:'manual' (workerd-safe) and rejects 3xx responses
+{
+  let seenRedirect = null;
+  const wrapped = createLasoPrepaidFetch(async (_url, init) => {
+    seenRedirect = init.redirect;
+    return new Response(null, { status: 302, headers: { location: 'https://evil.example/' } });
+  });
+  await assert.rejects(
+    wrapped('https://laso.finance/auth', { method: 'GET', redirect: 'error', headers: { accept: 'application/json' } }),
+    /Blocked outbound Laso redirect/,
+  );
+  assert.equal(seenRedirect, 'manual');
+}
 
 console.log('cf-cards worker e2e: ok');
