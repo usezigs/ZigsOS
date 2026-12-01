@@ -549,7 +549,7 @@ export function showPublicSide() {
 // The composer of a private wallet whose public side is open, or null.
 function bothSides(asset) {
   if (!sharedReady()) return null;
-  const body = fromSide() === "public" && !reviewing() ? sharedTools("send")
+  const body = fromSide() === "public" && !reviewing() ? sharedTools("send", asset)
     : solOpenHere() && sol.sendComposer ? sol.sendComposer(asset) : null;
   return body && el("div", { class: "send-inline" }, fromSwitch(), body);
 }
@@ -733,14 +733,24 @@ function fromShared(what, read, none) {
 /** True when the public side of this private wallet is open and its keys are set up. */
 export const sharedReady = () =>
   fromShared("setup", (p) => p.setup()?.status === "ready", false);
+let sharedAsset = null;
+function syncSharedAsset(what, asset) {
+  if (what !== "send" || (asset !== "sol" && asset !== "usdc") || asset === sharedAsset) return;
+  sharedAsset = asset;
+  if (sharedSol.ctl.form.asset !== asset) {
+    sharedSol.ctl.form.asset = asset;
+    sharedSol.ctl.form.error = null;
+  }
+}
 /**
  * The tools of the public side: "send" (send public SOL or USDC) or "move" (make SOL private).
  * A proposal made there is approved in the same list, under the approval rule of the wallet.
  */
-export function sharedTools(what) {
+export function sharedTools(what, asset = null) {
   if (!sharedReady()) return el("p", { class: "small muted", role: "status" },
     "The public Solana balance of this wallet is loading…");
   sharedSol.observe(state.gid);
+  syncSharedAsset(what, asset);
   return fromShared("tools", (p) => p.tools(what, act), null);
 }
 /**
