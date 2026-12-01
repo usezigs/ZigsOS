@@ -36,7 +36,13 @@ const ceremonyDocs = (gid) => [...data.keys()].filter((k) => k.startsWith(path(g
   const plain = walletOf(W, "mainnet");
   assert.equal(signLabelOf({ wallet: plain }), labelOf({ wallet: plain }), "a plain wallet: one label");
   const key = "ab".repeat(32), payer = "cd".repeat(32);
-  assert.equal(plainPins(shared, key, payer)[1], 3, "the pins of the public side: mode byte 3");
+  assert.throws(() => plainPins(shared, key, payer), /private identity/,
+    "no pins of the public side before the private identity is known");
+  const pins = plainPins({ ...shared, privateNk: "ef".repeat(32) }, key, payer);
+  assert.equal(pins[1], 3, "the pins of the public side: mode byte 3");
+  assert.equal(pins.length, 98, "with the private pin after the payer");
+  assert.equal(Buffer.from(pins.slice(66)).toString("hex"), "ef".repeat(32));
+  assert.equal(plainPins(plain, key, payer).length, 66, "a plain wallet: 66 bytes as before");
   assert.equal(plainPins(plain, key, payer)[1], 1, "the pins of a plain wallet: mode byte 1");
 }
 step("the shared wallet keeps the pool label for documents and signs under its own");
@@ -63,6 +69,9 @@ for (let i = 0; i < 40 && shared.setup()?.status !== "ready"; i++) {
 assert.equal(shared.setup().status, "ready", "the setup is the one of the pool ceremony");
 assert.equal(agreement(c).done.groupKey, agreement(t.sol.ctl).done.groupKey,
   "the public address is the group key of the pool ceremony");
+assert.equal(c.wallet.privateNk, agreement(t.sol.ctl).done.pdaNullifierPk,
+  "its private pin is the PDA identity that the pool ceremony agreed on");
+assert.match(c.wallet.privateNk, /^[0-9a-f]{64}$/);
 await assert.rejects(async () => shared.add(), /no setup of its own/, "it starts no ceremony");
 for (let i = 0; i < 8; i++) {
   shared.react();

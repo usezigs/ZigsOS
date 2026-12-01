@@ -10,6 +10,7 @@
 // the beta funds to the PDA (`createNonce` and `transfer`), which sign a v1 message with a nonce.
 import { base58, readDocs } from "./docs.js";
 import { PAYMENT_KINDS, decodeIntent } from "./intent.js";
+import { plainShaped } from "./plain/sessions.js";
 
 export const SESSIONS = "solsessions";
 
@@ -249,6 +250,8 @@ function endSpent(sessions) {
 export function filterSessions(raw, check, onBad) {
   const out = { sessions: [], commits: {}, shares: {}, bad: 0, wait: 0 };
   for (const [id, d] of Object.entries(raw[SESSIONS] ?? {})) {
+    // A session of the public side of this wallet (plain/sessions.js) is not a pool session.
+    if (plainShaped(d)) continue;
     const rel = SESSIONS + "/" + id;
     const res = readSolSession(id, d, (_name, by, sig, fields) =>
       check(rel, by, sig, fields, null),

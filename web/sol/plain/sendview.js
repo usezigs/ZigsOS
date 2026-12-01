@@ -118,7 +118,8 @@ export function sendForm(c, act, actions) {
     "data-sol": "send-form", "data-key": SEND_KEY, tabindex: "-1" },
   el("h4", { id: "sol-send-title" }, "Send"),
   el("p", { class: "small muted", id: "sol-send-public" },
-    "Solana Mainnet. The recipient address and amount are public on chain."), ...children);
+    `Solana ${c.wallet?.cluster === "devnet" ? "Devnet" : "Mainnet"}. `
+    + "The recipient address and amount are public on chain."), ...children);
   if (c.form.uncertainDraft) return section(uncertainProposal(c, c.form.uncertainDraft, focusKey));
   const to = input(c, TO_KEY, { value: c.form.resumedDraft?.recipient ?? "",
     ...flagged(c, "recipient", "sol-plain-to-error") });
@@ -160,6 +161,37 @@ export function sendForm(c, act, actions) {
   failure(c),
   el("div", { class: "row-actions" }, el("button", { class: "btn primary", type: "button",
     "data-key": focusKey, "data-sol": "propose", onclick: act(propose) }, "Propose send")));
+}
+
+const MOVE_KEY = "sol-move-amount";
+const MOVE_NOTE = "This move is public. The chain shows the amount leaving the public address "
+  + "of this wallet. After that, the SOL is private.";
+/**
+ * "Make private": the amount of public SOL that goes to the private balance of this wallet, and
+ * Propose. It has no recipient field: each device derives the private side from its own keys.
+ */
+export function moveForm(c, act, actions) {
+  const { el } = c.host;
+  const amount = input(c, MOVE_KEY, { inputmode: "decimal",
+    ...flagged(c, "asset", "sol-move-asset-error"),
+    ...flagged(c, "amount", "sol-move-amount-error") });
+  const propose = async () => {
+    const typed = { asset: "sol", move: "private", amount: amount.value };
+    c.form.error = formError(c, typed);
+    if (c.form.error) return void amount.focus?.();
+    await actions.propose(typed);
+    const field = c.form.error ? null : document.getElementById(MOVE_KEY);
+    if (field) field.value = "";
+  };
+  return el("div", { class: "payment-inline-form", style: GRID, role: "group",
+    "aria-label": "Make SOL private", "data-sol": "move-form" },
+  el("p", { class: "small muted" }, MOVE_NOTE),
+  el("label", { class: "field" }, el("span", {}, "Amount (SOL)"), amount),
+  fieldError(c, "amount", "sol-move-amount-error"),
+  fieldError(c, "asset", "sol-move-asset-error"),
+  failure(c),
+  el("div", { class: "row-actions" }, el("button", { class: "btn primary", type: "button",
+    "data-sol": "propose-move", onclick: act(propose) }, "Propose make private")));
 }
 
 // ── The review of one proposal ──

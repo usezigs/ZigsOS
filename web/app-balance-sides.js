@@ -6,7 +6,10 @@ import { el } from "./app-dom.js";
 import { icon } from "./app-icons.js";
 import { render } from "./app-loop.js";
 import { portfolioSnapshot } from "./app-portfolio.js";
-import { plainRead, plainShown, sharedRead, solOn, solPortfolioHolding } from "./app-sol.js";
+import {
+  plainRead, plainShown, sharedMakePublic, sharedReady, sharedRead, sharedTools, solOn,
+  solPortfolioHolding,
+} from "./app-sol.js";
 import { state, ui } from "./app-state.js";
 import { sweepPart } from "./app-sweep.js";
 import { groupTaddress, readTaddressBalance, taddressBalance } from "./app-taddress.js";
@@ -176,10 +179,18 @@ export function rowAmount(asset, privateNode, unitAmount) {
 }
 
 // What each move does today: the flow that runs it, or the sentence that says why it cannot run.
-const NO_SHARED_SOLANA = "This wallet has no shared public Solana balance yet, so there is "
-  + "nothing to move. It arrives in a later update.";
+const NO_SHARED_SOLANA = "The public Solana balance of this wallet is not open on this "
+  + "device yet, so there is nothing to move.";
+// SOL moves both ways through the public side of a private wallet. USDC has no deposit into the
+// private side and no withdrawal to a public address (docs/shared-public-solana.md).
+function solanaCapability(asset, dir) {
+  if (plainShown() || !sharedReady()) return { why: NO_SHARED_SOLANA };
+  if (asset !== "sol") return { why: "Only SOL can move between the private and the public "
+    + "balance today. USDC stays on the side that received it." };
+  return { flow: dir === "private" ? () => sharedTools("move") : sharedMakePublic };
+}
 function capability(asset, dir) {
-  if (asset !== "zec") return { why: NO_SHARED_SOLANA };
+  if (asset !== "zec") return solanaCapability(asset, dir);
   if (dir === "public") return { why: "Make public is not available for ZEC yet. It arrives in "
     + "a later update." };
   const t = groupTaddress();
@@ -190,9 +201,12 @@ function capability(asset, dir) {
 }
 
 /** True when the wallet holds public funds that an existing flow can make private. */
-export const canMakePrivate = () => (assetSides("zec").pub ?? 0) > 0;
+const movable = (asset) => (assetSides(asset).pub ?? 0) > 0
+  && (asset === "zec" || (asset === "sol" && !plainShown() && sharedReady()));
+export const canMakePrivate = () => movable("zec") || movable("sol");
 
-export function openMove(asset = "zec", dir = canMakePrivate() ? "private" : "public") {
+export function openMove(asset = movable("zec") || !movable("sol") ? "zec" : "sol",
+  dir = canMakePrivate() ? "private" : "public") {
   ui.moveFunds = { gid: state.gid, asset, dir };
   render();
 }
@@ -211,7 +225,7 @@ export function moveAction() {
 
 /** The Make private button of an asset row, when an existing flow can run it. */
 export function rowMove(asset) {
-  if (asset !== "zec" || !canMakePrivate()) return null;
+  if (!movable(asset)) return null;
   return el("div", { class: "row-actions asset-side-actions" },
     el("button", { class: "btn sm", type: "button", "data-key": "asset-make-private-" + asset,
       "aria-haspopup": "dialog", onclick: () => openMove(asset, "private") },
@@ -243,7 +257,8 @@ function moveBody(m) {
       "The whole public ZEC balance moves in one step and needs " + state.g.t + " of "
       + state.g.n + " devices.") : null,
     part ?? el("p", { class: "callout move-why", role: "status" },
-      from ? "Nothing to move right now." : "No public " + s.unit + " to make private.")];
+      from ? "Nothing to move right now." : toPrivate ? "No public " + s.unit
+        + " to make private." : "No private " + s.unit + " to make public.")];
 }
 
 /** The dialog that moves funds between the private and the public side. */
