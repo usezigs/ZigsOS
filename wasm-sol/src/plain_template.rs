@@ -24,7 +24,7 @@ use crate::consts::{
     SYS_INIT_NONCE, SYS_TRANSFER, TOKEN_PROGRAM, TOKEN_TRANSFER_CHECKED,
 };
 use crate::pda::{create_with_seed, find_program_address};
-use crate::plain::{Mode, PlainIntent, PlainPins};
+use crate::plain::{PlainIntent, PlainPins};
 use crate::template::{
     build, template_config, Acct, Data, Expected, ExpectedIx, Limits, LOADED_MAX,
 };
@@ -324,7 +324,7 @@ pub fn message_bytes(message: &Message) -> Result<Vec<u8>, String> {
 
 /// Compiles the message of an intent. The group key never pays, and only a plain wallet compiles.
 pub fn compile(intent: &PlainIntent, pins: &PlainPins) -> Result<Compiled, String> {
-    if pins.wallet.mode != Mode::Plain {
+    if !pins.wallet.signs_plain() {
         return Err("compile: this wallet is not a plain wallet".to_string());
     }
     if pins.payer == pins.group {

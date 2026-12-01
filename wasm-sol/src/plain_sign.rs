@@ -14,7 +14,7 @@ use serde_json::json;
 use crate::bytes::hex;
 use crate::codec::{blake2b_256, push_len_prefixed};
 use crate::frost::{key_bytes, seat_of};
-use crate::plain::{Mode, Wallet};
+use crate::plain::Wallet;
 use crate::plain_check::{approved, PlainCheck, PlainSigner};
 use crate::sign::Round;
 
@@ -22,7 +22,7 @@ const DIGEST_PERSONAL: &[u8; 16] = b"Zigs_SolPlain_v1";
 
 /// The digest of the exact bytes that a plain wallet signs, as 32 bytes.
 pub fn digest_of(wallet: &Wallet, message: &[u8]) -> Result<[u8; 32], String> {
-    if wallet.mode != Mode::Plain {
+    if !wallet.signs_plain() {
         return Err("a pool wallet has no plain digest".to_string());
     }
     let mut label = Vec::new();

@@ -15,7 +15,7 @@ use ceremony::{map_json, unhex32, Group, WALLET};
 use ed25519_dalek::{Signature, VerifyingKey};
 use p3_check::bytes::hex;
 use p3_check::consts::*;
-use p3_check::plain::{Cluster, PlainIntent, PlainPins};
+use p3_check::plain::{Cluster, Mode, PlainIntent, PlainPins};
 use p3_check::plain_chain::{PlainChain, Role};
 use p3_check::plain_check::PlainCheck;
 use p3_check::plain_sign;
@@ -670,4 +670,73 @@ fn every_plain_entry_refuses_a_pool_wallet_and_every_pool_entry_refuses_a_plain_
     assert!(wasm::check_message(&message, &plain.intent, &plain.pins, &[], 0).starts_with("error"));
     assert!(sign::digest(case.pins.wallet.label(), &message).is_err());
     assert!(wasm::compile_proposal(&plain.intent, &plain.pins, &[]).is_err());
+}
+
+// ---- the public side of a private wallet (`Mode::Shared`) -----------------------------------
+
+fn shared_case(wallet: &Wallet, cluster: Cluster, intent: PlainIntent) -> Case {
+    let mut case = wallet.case(cluster, intent);
+    case.pins.wallet = p3_check::plain::Wallet::new(cluster, Mode::Shared).expect("shared");
+    case
+}
+
+#[test]
+fn the_public_side_of_a_private_wallet_signs_a_send_under_its_own_label_only() {
+    let wallet = wallet();
+    for (cluster, own, plain) in [
+        (Cluster::Devnet, "devnet-private-public", "devnet-plain"),
+        (Cluster::Mainnet, "mainnet-private-public", "mainnet-plain"),
+    ] {
+        let case = shared_case(&wallet, cluster, send_sol(recipient(), LAMPORTS));
+        assert_eq!(case.pins.wallet.label(), own);
+        let message = case.bytes();
+        let group = session(&wallet, &[1, 2], &message, &case).unwrap();
+        assert!(verifies(&wallet.group_key, &message, &hex_bytes(&group)));
+        // The same bytes of a plain wallet have another digest, and a plain round gets no share.
+        let twin = wallet.case(cluster, send_sol(recipient(), LAMPORTS));
+        assert_eq!(twin.bytes(), message, "the rules compile the same message");
+        assert_ne!(
+            plain_sign::digest(&twin.pins.wallet, &message).unwrap(),
+            plain_sign::digest(&case.pins.wallet, &message).unwrap()
+        );
+        let digest = plain_sign::digest(&case.pins.wallet, &message).unwrap();
+        let (mut nonces, mut commitments) = (BTreeMap::new(), BTreeMap::new());
+        for seat in [1u16, 2] {
+            let package = &wallet.group.done[usize::from(seat) - 1].key_package;
+            let made: Value =
+                serde_json::from_str(&sign::nonces(package, &digest).unwrap()).unwrap();
+            nonces.insert(seat, made["nonces"].as_str().unwrap().to_string());
+            commitments.insert(seat, made["commitments"].as_str().unwrap().to_string());
+        }
+        let wire = Wire::of(&case);
+        for label in [plain, "devnet", "mainnet", ""] {
+            let round = round(&wallet, 1, label, &nonces[&1], &commitments);
+            let why = plain_sign::sign_share(&message, &wire.check(), &round).unwrap_err();
+            assert_eq!(why, "the round is for another cluster or mode", "{label}");
+        }
+    }
+}
+
+#[test]
+fn no_ceremony_and_no_pool_signing_path_takes_the_label_of_the_public_side() {
+    for label in ["devnet-private-public", "mainnet-private-public"] {
+        assert!(p3_check::frost::check_label(label).is_err(), "{label}");
+        assert!(sign::digest(label, &[0x81u8; 8]).is_err(), "{label}");
+        let wallet = p3_check::plain::Wallet::from_label(label).expect("wallet");
+        assert_eq!(wallet.mode, Mode::Shared);
+        assert!(wallet.signs_plain());
+    }
+}
+
+#[test]
+fn the_pins_of_the_public_side_round_trip_with_their_own_mode_byte() {
+    let wallet = wallet();
+    for cluster in CLUSTERS {
+        let case = shared_case(&wallet, cluster, cancel());
+        let wire = case.pins.wire();
+        assert_eq!(wire[1], 3);
+        assert_eq!(PlainPins::decode(&wire).expect("decode"), case.pins);
+        let plain = wallet.case(cluster, cancel()).pins.wire();
+        assert_ne!(wire, plain);
+    }
 }

@@ -296,7 +296,7 @@ fn the_plain_pins_have_66_bytes_and_round_trip() {
 #[test]
 fn the_pins_wire_refuses_a_bad_cluster_or_mode_byte_and_mainnet_pool() {
     let mut wire = pins(Cluster::Devnet, Mode::Plain).wire();
-    for (at, value) in [(0, 0), (0, 3), (1, 0), (1, 3)] {
+    for (at, value) in [(0, 0), (0, 3), (1, 0), (1, 4)] {
         let mut bad = wire.clone();
         bad[at] = value;
         assert!(PlainPins::decode(&bad).is_err(), "byte {at} = {value}");

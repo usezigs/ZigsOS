@@ -16,7 +16,7 @@ use crate::fee;
 use crate::frost;
 use crate::pay::{approve_pay, Chain, Payment, Read};
 use crate::pins::Pins;
-use crate::plain::{Mode, PlainIntent, PlainPins, Wallet};
+use crate::plain::{PlainIntent, PlainPins, Wallet};
 use crate::plain_chain::required;
 use crate::plain_check::{self, PlainCheck, PlainSigner};
 use crate::plain_display::base58;
@@ -481,8 +481,9 @@ pub fn sol_aggregate(
 // genesis hash that the page read from its RPC, the three rent minimums and the accounts that
 // `plain_reads` names.
 
-/// The label of a wallet (`devnet` or `mainnet`, `plain` or `pool`), which the ceremony hashes and
-/// the signing round carries. A pool wallet exists on Devnet only.
+/// The label of a wallet (`devnet` or `mainnet`; `plain`, `pool` or `shared`), which the signing
+/// round carries. The ceremony hashes a plain or a pool label. A pool wallet exists on Devnet
+/// only, and `shared` is the public side of a private wallet.
 #[wasm_bindgen]
 pub fn sol_wallet_label(cluster: &str, mode: &str) -> Result<String, JsError> {
     js(Wallet::from_names(cluster, mode).map(|wallet| wallet.label().to_string()))
@@ -507,7 +508,7 @@ pub fn plain_rule_list() -> String {
 
 fn plain_reads_of(intent: &[u8], pins: &[u8]) -> Result<String, String> {
     let (intent, pins) = (PlainIntent::decode(intent)?, PlainPins::decode(pins)?);
-    if pins.wallet.mode != Mode::Plain {
+    if !pins.wallet.signs_plain() {
         return Err("this is a pool wallet, not a plain wallet".to_string());
     }
     let addr = plain_template::addresses(&intent, &pins)?;
