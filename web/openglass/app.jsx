@@ -3,7 +3,9 @@ import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { animate } from "motion/mini";
 import { Button, Glass, GlassSystemProvider, GlassThemeProvider, IconButton } from "open-glass-ui";
+import { Glass as GlisseGlass } from "glisse";
 import "open-glass-ui/styles.css";
+import "glisse/styles.css";
 import "./theme.css";
 import { collectPortals, installBridge, syncOverlayThemes } from "./bridge.jsx";
 import { installSidebarMotion } from "./sidebar-motion.js";
@@ -32,6 +34,7 @@ function AppShell() {
     <a className="skip-link" href="#app">Skip to main content</a>
     <div className="shell">
       <Glass as="aside" material="frosted" className="side" aria-label="Wallets">
+        <GlisseGlass variant="regular" className="zigs-glisse-sidebar-lens" aria-hidden="true" />
         <a className="logo" href="#" aria-label="Zigs home">
           <span className="nav-zebra" aria-hidden="true" />
           <span className="logo-word">Zigs</span>

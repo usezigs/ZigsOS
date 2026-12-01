@@ -1,0 +1,125 @@
+/* Glisse Liquid Glass theme tokens mapped to Zigs monochrome graphite and silver. */
+:root,
+[data-theme="light"] {
+  --lg-foreground: var(--text);
+  --lg-muted: var(--muted);
+  --lg-fill: #18181b;
+  --lg-on: var(--ok, #16a34a);
+  --lg-destructive: var(--bad, #dc2626);
+  --lg-glass: rgb(255 255 255 / 0.72);
+  --lg-sidebar-glass: rgb(246 246 248 / 0.78);
+  --lg-glass-active: rgb(236 236 240 / 0.88);
+  --lg-edge: rgb(0 0 0 / 0.1);
+  --lg-drop: rgb(0 0 0 / 0.08);
+  --lg-blur: 18px;
+  --lg-rim-shine: 0.34;
+  --lg-glass-dispersion: 0.22;
+  --lg-press-stretch: normal;
+}
+
+[data-theme="dark"] {
+  --lg-foreground: var(--text);
+  --lg-muted: var(--muted);
+  --lg-fill: #f4f4f5;
+  --lg-on: var(--ok, #30d158);
+  --lg-destructive: var(--bad, #ff453a);
+  --lg-glass: rgb(28 28 32 / 0.68);
+  --lg-sidebar-glass: rgb(18 18 22 / 0.78);
+  --lg-glass-active: rgb(52 52 58 / 0.8);
+  --lg-edge: rgb(255 255 255 / 0.12);
+  --lg-drop: rgb(0 0 0 / 0.36);
+  --lg-blur: 20px;
+  --lg-rim-shine: 0.22;
+  --lg-glass-dispersion: 0.18;
+  --lg-press-stretch: normal;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --lg-foreground: var(--text);
+    --lg-muted: var(--muted);
+    --lg-fill: #f4f4f5;
+    --lg-on: var(--ok, #30d158);
+    --lg-destructive: var(--bad, #ff453a);
+    --lg-glass: rgb(28 28 32 / 0.68);
+    --lg-sidebar-glass: rgb(18 18 22 / 0.78);
+    --lg-glass-active: rgb(52 52 58 / 0.8);
+    --lg-edge: rgb(255 255 255 / 0.12);
+    --lg-drop: rgb(0 0 0 / 0.36);
+    --lg-blur: 20px;
+    --lg-rim-shine: 0.22;
+    --lg-glass-dispersion: 0.18;
+  }
+}
+
+/* Sidebar Liquid Glass layer sits behind sidebar links without changing layout. */
+:is(.zigs-openglass, .openglass-overlay) .side[data-ogui-glass] {
+  position: relative;
+  isolation: isolate;
+  background: transparent !important;
+}
+
+.zigs-glisse-sidebar-lens.lg-glass {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 0;
+  pointer-events: none;
+  background-color: var(--lg-sidebar-glass);
+  box-shadow: inset -1px 0 0 var(--lg-edge);
+}
+
+/* Floating chrome, dialogs, popovers, banners, tab bars, and interactive glass controls. */
+.openglass-sheet-material.zigs-glisse-material.lg-glass {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  border: 0;
+  background-color: var(--lg-glass);
+  box-shadow: inset 0 0 0 0.5px var(--lg-edge), 0 1px 3px var(--lg-drop);
+}
+
+:is(.zigs-openglass, .openglass-overlay) .tab-bar.openglass-sheet {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+:is(.zigs-openglass, .openglass-overlay) :is(dialog, [role="dialog"], .drawer).openglass-sheet {
+  background: transparent !important;
+}
+
+:is(.zigs-openglass, .openglass-overlay)
+  :is(dialog, [role="dialog"], .drawer).openglass-sheet
+  > .openglass-backdrop-slot
+  > .zigs-glisse-material.lg-glass {
+  background-color: color-mix(in srgb, var(--sheet) 82%, transparent);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .zigs-glisse-sidebar-lens.lg-glass {
+    background-color: var(--side) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  .openglass-sheet-material.zigs-glisse-material.lg-glass {
+    background-color: var(--panel) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --lg-press-stretch: none; }
+}
+
+@media (forced-colors: active) {
+  .zigs-glisse-sidebar-lens.lg-glass,
+  .openglass-sheet-material.zigs-glisse-material.lg-glass {
+    background-color: Canvas !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}

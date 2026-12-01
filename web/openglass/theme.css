@@ -1,6 +1,7 @@
 @import "./motion/motion.css";
 @import "./icons/icons.css";
 @import "./assets-3d/emblem.css";
+@import "./glisse-theme.css";
 /* OpenGlass supplies the material; Zigs keeps its brand, content and layout contracts. */
 .zigs-openglass {
   --ogui-font-sans: var(--sans);
@@ -52,7 +53,7 @@
   backdrop-filter: none;
   box-shadow: none;
 }
-:is(.zigs-openglass, .openglass-overlay) .side[data-ogui-glass] {
+:is(.zigs-openglass, .openglass-overlay) .side[data-ogui-glass]:not(:has(.zigs-glisse-sidebar-lens)) {
   background: var(--side) !important;
   border-radius: 0;
   border-right: 1px solid var(--line) !important;
@@ -72,7 +73,7 @@
   pointer-events: none;
   border-radius: inherit;
 }
-.openglass-sheet-material[data-ogui-glass] {
+.openglass-sheet-material[data-ogui-glass]:not(.zigs-glisse-material) {
   width: 100%;
   height: 100%;
   border-radius: inherit;
@@ -82,7 +83,7 @@
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
-.openglass-sheet-material[data-ogui-material="frosted"] {
+.openglass-sheet-material[data-ogui-material="frosted"]:not(.zigs-glisse-material) {
   background: linear-gradient(145deg,
     color-mix(in srgb, var(--raised) 86%, transparent),
     color-mix(in srgb, var(--sheet) 94%, transparent)) !important;

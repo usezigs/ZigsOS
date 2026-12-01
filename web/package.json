@@ -78,6 +78,7 @@
   },
   "dependencies": {
     "@floating-ui/dom": "1.8.0",
+    "glisse": "^1.0.1",
     "motion": "14.14.0",
     "open-glass-ui": "^0.5.1",
     "react": "^19.3.1",
