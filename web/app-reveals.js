@@ -1,6 +1,6 @@
 // Presentation-only first-impression reveals (items 141-150).
 // Never gates or delays wallet state, actions, or numbers; respects reduced motion.
-const countedValues = new WeakMap();
+const countedValues = new Map();
 let homeRevealed = false;
 let scrollObs = null;
 
@@ -34,11 +34,13 @@ function countUp(node, parsed) {
 
 function syncNumbers() {
   const sel = ".balance-figure, .portfolio-total-value, .portfolio-kpi-value";
+  let idx = 0;
   for (const node of document.querySelectorAll(sel)) {
+    const key = (idx++) + ":" + node.className;
     const text = (node.textContent || "").trim();
-    const prev = countedValues.get(node);
+    const prev = countedValues.get(key);
     if (prev === text) continue;
-    countedValues.set(node, text);
+    countedValues.set(key, text);
     if (prev === undefined) {
       const parsed = parseNumber(text);
       if (parsed && parsed.val > 0) countUp(node, parsed);

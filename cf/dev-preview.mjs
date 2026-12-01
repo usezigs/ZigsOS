@@ -1,6 +1,6 @@
 // Local wallet preview. Fail before starting Wrangler if the Helius settings are missing.
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import { spawn } from "node:child_process";
@@ -68,11 +68,32 @@ function appArgs(port) {
   return args;
 }
 
+function loadCardsSecrets() {
+  const file = resolve(cardsRoot, ".dev.vars");
+  let existing = {};
+  try { existing = parseEnv(readFileSync(file, "utf8")); } catch {}
+  const storageKey = existing.CARDS_STORAGE_KEY?.trim() || randomBytes(32).toString("base64");
+  const sessionSecret = existing.CARDS_SESSION_SECRET?.trim()
+    || randomBytes(32).toString("base64");
+  if (!existing.CARDS_STORAGE_KEY?.trim() || !existing.CARDS_SESSION_SECRET?.trim()) {
+    const lines = [
+      ...Object.entries(existing)
+        .filter(([k]) => k !== "CARDS_STORAGE_KEY" && k !== "CARDS_SESSION_SECRET")
+        .map(([k, v]) => `${k}=${v}`),
+      `CARDS_STORAGE_KEY=${storageKey}`,
+      `CARDS_SESSION_SECRET=${sessionSecret}`,
+    ];
+    writeFileSync(file, lines.join("\n") + "\n", { mode: 0o600 });
+  }
+  return { storageKey, sessionSecret };
+}
+
 function cardsArgs(port, origin) {
+  const { storageKey, sessionSecret } = loadCardsSecrets();
   return ["dev", "--local", "--ip", "127.0.0.1", "--port", String(port),
     "--var", "CARDS_ENABLED:1", "--var", `CARDS_APP_ORIGIN:${origin}`,
-    "--var", `CARDS_STORAGE_KEY:${randomBytes(32).toString("base64")}`,
-    "--var", `CARDS_SESSION_SECRET:${randomBytes(32).toString("base64")}`,
+    "--var", `CARDS_STORAGE_KEY:${storageKey}`,
+    "--var", `CARDS_SESSION_SECRET:${sessionSecret}`,
     "--var", `HELIUS_MAINNET_URL:${env.HELIUS_MAINNET_URL}`];
 }
 

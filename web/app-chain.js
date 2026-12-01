@@ -211,9 +211,15 @@ async function syncOrStall(c, cw) {
       + "sending blocks. The page tries again by itself."), { stalled: true })), SYNC_STALL_MS);
   };
   wait();
+  let lastProgressDraw = 0;
   const progress = (p) => {
     wait();
-    if (c.cw === cw && c.stalled !== cw) { c.prog = J(p); render(); }
+    if (c.cw !== cw || c.stalled === cw) return;
+    c.prog = J(p);
+    const now = performance.now();
+    if (now - lastProgressDraw < 400) return;
+    lastProgressDraw = now;
+    render();
   };
   const pace = pacer();
   const pause = () => {

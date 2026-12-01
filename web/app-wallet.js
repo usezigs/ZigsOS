@@ -366,26 +366,7 @@ const cmdkButton = () => el("button", {
 
 const isMainnet = () => netName(state.g) === "mainnet";
 
-function overviewQuietCard() {
-  return el("section", { class: "overview-quiet-card card card-pad", id: "overview-approvals",
-    "data-key": "overview-approvals", tabindex: "-1", "aria-labelledby": "quiet-card-title" },
-    el("div", { class: "section-heading" },
-      el("h2", { id: "quiet-card-title" }, "Nothing needs you"),
-      el("div", { class: "row-actions" },
-        el("button", { class: "btn ghost sm", type: "button",
-          onclick: openWalletSection("approvals") }, "Approvals"),
-        el("button", { class: "btn ghost sm", type: "button",
-          onclick: openWalletSection("activity") }, "Activity"))),
-    el("p", { class: "small muted" }, "No approvals waiting and no recent transactions yet."));
-}
-
 function overviewRailItems(rows, sol, reviews, solAvailable) {
-  const noApprovals = !reviews && !rows.lost.length
-    && !BUCKETS.some(([id]) => rows[id].length) && emptyApprovalsRead(sol);
-  const noActivity = !activity(solAvailable).length;
-  if (noApprovals && noActivity) {
-    return [overviewQuietCard(), dashboardConfiguration()];
-  }
   return [reviews ? null : overviewApprovals(rows, sol),
     overviewTransactions(solAvailable), dashboardConfiguration()];
 }
@@ -1073,12 +1054,9 @@ export function syncLine(c) {
   const pct = span > 0 ? Math.max(0, Math.min(100, ((p.height - c.birthday) / span) * 100)) : 0;
   const text = c.error ? "Sync failed" : c.syncing ? (c.prog ? "Syncing · " + Math.floor(pct) + "%" : "Connecting to the network…") : p ? "Up to date · block " + p.height.toLocaleString() : "Not synced";
   const bar = c.syncing && c.prog
-    ? (globalThis.zigsGlass?.progress?.({ "aria-label": "Wallet sync progress" }, { value: pct, max: 100 })
-      || el("div", { class: "progress" }, el("i", { style: "width:" + pct.toFixed(1) + "%" })))
+    ? el("div", { class: "progress" }, el("i", { style: "width:" + pct.toFixed(1) + "%" }))
     : null;
-  const indicator = c.syncing && globalThis.zigsGlass?.spinner
-    ? globalThis.zigsGlass.spinner({}, { size: "sm" })
-    : el("span", { class: "dot " + (c.error ? "bad" : c.syncing ? "busy" : "ok") });
+  const indicator = el("span", { class: "dot " + (c.error ? "bad" : c.syncing ? "busy" : "ok") });
   return el("div", { style: "display:grid;gap:8px" },
     bar,
     el("div", { class: "sync" },
