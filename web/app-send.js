@@ -250,11 +250,11 @@ function receivePublicZecAsset({ network, address }) {
     hidden: !shown },
   shown ? qrBox(address, network + " public receive address QR code", 168) : null,
   shown ? el("span", { class: "receive-qr-caption" }, network + " · Public") : null);
+  const disclosure = el("p", { class: "small muted receive-public-disclosure" },
+    "This public ZEC address is visible on the Zcash blockchain. Anyone can see its balance and "
+    + "payments. You can make received ZEC private anytime from Move.");
   const details = el("div", { class: "receive-asset-details" },
     receiveAssetHeading("zec", "Public ZEC address", network),
-    el("p", { class: "small muted receive-public-disclosure" },
-      "This public ZEC address is visible on the Zcash blockchain. Anyone can see its balance and "
-      + "payments. You can make received ZEC private anytime from Move."),
     el("code", { class: "receive-full-address", "data-receive-address": "zec-public" }, address),
     el("div", { class: "receive-asset-actions", "data-receive-copy-actions": "zec-public" },
       copy,
@@ -267,7 +267,7 @@ function receivePublicZecAsset({ network, address }) {
     receiveRequestAmount("zec", address));
   return el("section", { class: "receive-asset" + (shown ? " has-qr" : ""),
     "aria-labelledby": "receive-zec-title" },
-  el("div", { class: "receive-asset-stage" }, qrPanel, details), foot);
+  disclosure, el("div", { class: "receive-asset-stage" }, qrPanel, details), foot);
 }
 
 export function receiveDialog() {
