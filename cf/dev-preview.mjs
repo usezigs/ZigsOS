@@ -15,6 +15,7 @@ const { values } = parseArgs({
     port: { type: "string", default: "8787" },
     plans: { type: "boolean", default: false },
     "no-cards": { type: "boolean", default: false },
+    "no-near-live": { type: "boolean", default: false },
   },
 });
 const envFile = resolve(root, values["credentials-file"] ?? ".dev.vars");
@@ -57,10 +58,12 @@ function spawnWrangler(bin, args, cwd) {
   });
 }
 
+const nearLive = !values["no-near-live"] && Boolean(env.NEAR_API_KEY?.trim());
+
 function appArgs(port) {
   const args = ["dev", "--env=", "--local", "--ip", "127.0.0.1", "--port", String(port),
     "--env-file", envFile, "--var", "SOL:1", "--var", "SOL_MAINNET:1", "--var", "SOL_POOL_MAINNET:1",
-    "--var", "DEV_NO_AUTH:1", "--var", "NEAR_LIVE:0"];
+    "--var", "DEV_NO_AUTH:1", "--var", nearLive ? "NEAR_LIVE:1" : "NEAR_LIVE:0"];
   if (values.plans) args.push("--var", "PLANS_ENABLED:1", "--var", "BUSINESS_FEATURES_READY:0");
   return args;
 }

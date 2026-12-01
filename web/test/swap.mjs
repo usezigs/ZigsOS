@@ -917,7 +917,7 @@ try {
   assert.doesNotMatch(text(root.querySelector('.swap-composer')), /Receive to|Your receiving wallet/,
     'the composer has no payout row');
   press(root, 'NEAR');
-  assert.match(view(), /NEAR receives the amount, deposit, payout and refund addresses/,
+  assert.match(view(), /This route requests Basic confidential routing inside NEAR Intents/,
     'the provider chapter explains its address visibility');
   press(root, 'Quote details');
   const details = walk(body, (n) => n.tag === 'dialog').at(-1);
@@ -947,7 +947,7 @@ try {
   fire(agree, 'change', { target: { checked: true } });
   fire(go, 'click'); await settle(); await settle();
   assert.deepEqual(pro.log.open, [{ from: 'sol', amountAtomic: '17500000', slippageBps: 50,
-    recipient: UA, refundTo: REFUND, confidentiality: 'public' }],
+    recipient: UA, refundTo: REFUND, confidentiality: 'basic' }],
   'the review asks with the payout and the trimmed refund address');
   assert.equal(modal.open, false, 'the review closes');
   const deposit = root.querySelector('#swap-deposit');
@@ -1048,7 +1048,7 @@ try {
   assert.doesNotMatch(text(root.querySelector('.swap-composer')), /Receive to|Your receiving wallet/,
     'the composer has no payout row in either direction');
   press(root, 'NEAR');
-  assert.match(text(root), /NEAR receives the amount, deposit, payout and refund addresses/,
+  assert.match(text(root), /This route requests Basic confidential routing inside NEAR Intents/,
     'the provider chapter explains the real execution addresses');
   reviewSwap(root);
   const modal = walk(body, (n) => n.tag === 'dialog').at(-1);
@@ -1064,7 +1064,7 @@ try {
   assert.equal(go.disabled, false);
   fire(go, 'click'); await settle(); await settle();
   assert.deepEqual(pro.log.open.at(-1), { from: 'zec', amountAtomic: '17500000', slippageBps: 50,
-    recipient: REFUND, refundTo: T3, confidentiality: 'public' }, 'the swap asks with the two addresses of the wallet');
+    recipient: REFUND, refundTo: T3, confidentiality: 'basic' }, 'the swap asks with the two addresses of the wallet');
   const deposit = root.querySelector('#swap-deposit');
   for (const row of ['Live swap: ZEC to SOL', 'Pay exactly0.175 ZEC (17,500,000 zatoshi)',
     'To this address' + T1, 'Refund address' + T3, 'PayoutAbout 0.000133 SOL, at least',
@@ -1073,7 +1073,7 @@ try {
   }
   assert.equal(named(deposit, 'Copy address'), undefined, 'the wallet pays: no copy button');
   press(deposit, 'Review deposit payment');
-  assert.deepEqual(paid, [{ ...zecSwap, confidentiality: 'public' }], 'the button opens Send with the deposit of the swap');
+  assert.deepEqual(paid, [{ ...zecSwap, confidentiality: 'basic' }], 'the button opens Send with the deposit of the swap');
   // Another wallet opens while the deposit shows: its addresses are not the ones of the swap.
   swap.setContext({ ...context, zec: { ...zecSource, recipient: DEPOSIT } });
   assert.equal(named(deposit, 'Review deposit payment').disabled, true,
@@ -1192,7 +1192,7 @@ try {
   assert.equal(go.disabled, false, 'a wallet that can pay turns the button on');
   fire(go, 'click'); await settle(); await settle();
   assert.deepEqual(pro.log.open, [{ from: 'sol', group: true, amountAtomic: '17500000',
-    slippageBps: 50, recipient: UA, refundTo: REFUND, confidentiality: 'public' }], 'the swap asks for the group route');
+    slippageBps: 50, recipient: UA, refundTo: REFUND, confidentiality: 'basic' }], 'the swap asks for the group route');
   const deposit = root.querySelector('#swap-deposit');
   for (const part of ['Live swap: SOL to ZEC', 'Send of this wallet',
     'Each device asks NEAR Intents for this swap before it approves',
@@ -1202,7 +1202,7 @@ try {
   }
   assert.equal(named(deposit, 'Copy address'), undefined, 'the wallet pays: no copy button');
   press(deposit, 'Propose the payment'); await settle();
-  assert.deepEqual(paid, [{ ...groupSwap, confidentiality: 'public' }], 'the button proposes the send of the swap');
+  assert.deepEqual(paid, [{ ...groupSwap, confidentiality: 'basic' }], 'the button proposes the send of the swap');
   assert.match(text(deposit), /Send of this wallet: Waiting for approvals/);
   assert.equal(named(deposit, 'Propose the payment').disabled, true, 'one send from this screen');
   row = { word: 'Failed', error: 'Not sent: the deposit address of this swap closes' };

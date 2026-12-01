@@ -39,9 +39,9 @@ function depositStage(route) {
 function providerStage(route) {
   const visibility = 'NEAR can link the route. Zigs’ status lookup can also expose route addresses to app users who know the deposit address.';
   return route.execution === 'basic'
-    ? stage('provider', 'Confidential routing is pending',
-      'The planned Basic route would request confidential routing inside NEAR Intents.',
-      'Basic would add protection inside the provider route. The deposit and public payouts would stay visible on chain.',
+    ? stage('provider', 'Confidential routing inside NEAR Intents',
+      'This route requests Basic confidential routing inside NEAR Intents.',
+      'Basic adds protection inside the provider route. The deposit and public payouts stay visible on chain.',
       visibility)
     : stage('provider', 'NEAR can connect the route',
       'NEAR receives the amount, deposit, payout and refund addresses. It can link both sides.',
@@ -80,7 +80,7 @@ function chapterSummary(route, index) {
     : 'The receiving address, amount and time are public. This payout goes to a public Solana balance.';
   return [source, deposit,
     route.execution === 'basic'
-      ? 'Basic would protect routing within NEAR Intents. NEAR would still see the deposit, payout and refund details.'
+      ? 'Basic protects routing within NEAR Intents. NEAR still sees the deposit, payout and refund details.'
       : 'NEAR links the deposit, payout and refund addresses. Status lookups can also reveal route addresses.',
     destination][index];
 }
@@ -186,8 +186,7 @@ export function createSwapPrivacyExplainer() {
     steps = [sourceStage(route), depositStage(route), providerStage(route),
       destinationStage(route)];
     film.route(route);
-    caption.textContent = route.estimateOnly ? 'Illustrative route · estimates only' : route.execution === 'basic'
-      ? 'Planned route · swapping is unavailable'
+    caption.textContent = route.estimateOnly ? 'Illustrative route · estimates only'
       : 'How visibility changes along the route';
     boundary.textContent = route.to === 'zec'
       ? 'The public deposit and provider visibility remain. Shielded delivery still needs a funded test.'

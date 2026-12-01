@@ -26,7 +26,8 @@ const model = new SwapModel(provider, () => {}, clock);
 model.journal = { save: async (record) => calls.saves.push(record) };
 const where = { walletId: 'example-wallet', wallet: 'Example', funding: 'private', group: true,
   recipient: 'u1' + 'q'.repeat(105), refundTo: '8'.repeat(43) };
-assert.equal(model.value.execution, 'public');
+assert.equal(model.value.execution, 'basic');
+await model.chooseExecution('public');
 await model.update({ from: SWAP_ASSETS[1].id, to: SWAP_ASSETS[0].id, amount: '0.1' });
 assert.equal(await model.openSwap(where), false, 'a quote alone cannot request a deposit');
 assert.equal(model.review(), true);

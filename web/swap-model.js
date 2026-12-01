@@ -252,7 +252,7 @@ export class SwapModel {
     this.provider = provider; this.changed = changed; this.clock = clock; this.revision = 0;
     this.timers = { typing: null, expiry: null };
     this.value = { from: SWAP_ASSETS[0].id, to: SWAP_ASSETS[1].id, amount: '',
-      execution: 'public',
+      execution: 'basic',
       slippageBps: 50, quote: null, estimateValidUntil: null, error: '',
       phase: 'IDLE', live: null, swapError: '' };
   }
