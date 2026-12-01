@@ -204,7 +204,7 @@ export function collectPortals() {
   // Their actual DOM nodes and native events remain stable across theme and material updates.
   // Rows within shared material already retain their native controls and do not need another portal.
   // A text link inside a sentence stays text: it takes no material of its own.
-  const controls = ["button:not(.wallet-picker-trigger,.wallet-picker-row,.wallet-picker-close,.utility-popover-close,.side-item[data-sidebar-nav],.wallet-context,.swap-public-link)",
+  const controls = ["button:not(.wallet-picker-trigger,.wallet-picker-row,.wallet-picker-close,.utility-popover-close,.side-item[data-sidebar-nav],.side-dropdown-toggle,.wallet-context,.swap-public-link)",
     "summary.btn", ".swap-settings > summary", "a.btn", "a.swap-secondary"];
   const candidates = new Map([...document.querySelectorAll(surfaces)].map((node) => [node, false]));
   for (const node of document.querySelectorAll(controls.join(", "))) {

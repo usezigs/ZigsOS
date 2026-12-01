@@ -58,20 +58,13 @@
   }
 }
 
-/* Sidebar Liquid Glass layer sits behind sidebar links without changing layout. */
+/* Sidebar Liquid Glass uses stable CSS backdrop blur (no full-height SVG displacement filter). */
 :is(.zigs-openglass, .openglass-overlay) .side[data-ogui-glass] {
   position: relative;
   isolation: isolate;
-  background: transparent !important;
-}
-
-.zigs-glisse-sidebar-lens.lg-glass {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: 0;
-  pointer-events: none;
-  background-color: var(--lg-sidebar-glass);
+  background-color: var(--lg-sidebar-glass) !important;
+  backdrop-filter: blur(var(--lg-blur)) saturate(1.35);
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(1.35);
   box-shadow: inset -1px 0 0 var(--lg-edge);
 }
 
