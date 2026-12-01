@@ -79,20 +79,21 @@
   padding:14px 18px; border:1px solid var(--line); border-radius:16px;
   background:var(--panel); box-shadow:var(--elev-1);
 }
-.send-choices { display:grid; grid-template-columns:1fr; align-items:start; gap:12px; }
+.send-choices { display:grid; grid-template-columns:1fr; align-items:start; gap:12px; min-width:0; }
 @media(min-width:680px) {
   .send-choices { grid-template-columns:minmax(0,1.45fr) minmax(0,1fr); gap:12px; }
 }
-.send-choice-field { display:grid; gap:0; padding:0; margin:0; border:0; min-width:0; }
+.send-choice-field { display:grid; gap:0; padding:0; margin:0; border:0; min-width:0; overflow:hidden; }
 .send-choice-field legend {
   padding:0; margin-bottom:6px; font:500 12px/15px var(--sans); color:var(--muted);
 }
 .send-choice-buttons {
-  display:flex; gap:3px; padding:3px; border-radius:12px; border:1px solid var(--line); background:var(--sunk);
+  display:flex; gap:3px; padding:3px; border-radius:12px; border:1px solid var(--line);
+  background:var(--sunk); min-width:0; overflow:hidden;
 }
 .send-choice-buttons .send-choice {
   flex:1 1 0; min-width:0; min-height:34px; padding:5px 8px; gap:5px; border-radius:9px;
-  font:500 12.5px/16px var(--sans); white-space:nowrap; overflow-wrap:normal; word-break:normal;
+  font:500 12.5px/16px var(--sans); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
   background:transparent; color:var(--muted); border:1px solid transparent; box-shadow:none;
   transition:background-color .15s ease,color .15s ease,border-color .15s ease,box-shadow .15s ease;
 }
@@ -475,6 +476,7 @@
 .send-entry-card {
   display:grid;
   min-width:0;
+  overflow:hidden;
   gap:14px;
   padding:18px 20px;
   border:1px solid var(--line);
@@ -566,9 +568,56 @@
   border-top:1px solid var(--line);
 }
 .send-inline.payment-review>.dialog-actions .btn:last-child { margin-inline-start:auto; }
+.sol-send-composer {
+  display:grid;
+  gap:12px;
+  padding:18px 20px;
+  border:1px solid var(--line);
+  border-radius:18px;
+  background:var(--panel);
+  box-shadow:var(--elev-1);
+}
+.sol-send-composer > .summary {
+  padding:0; border:0; gap:0; font-size:13px;
+}
+.sol-send-composer > .summary > div {
+  padding:9px 0; border-top:1px solid var(--line);
+}
+.sol-send-composer > .summary > div:first-child { border-top:0; padding-top:0; }
+.sol-send-composer > #sol-compose-blocker {
+  margin:0; padding:8px 12px; border-radius:10px;
+  border:1px solid var(--line); background:var(--sunk);
+  font-size:12px; line-height:16px; color:var(--muted);
+}
+.sol-send-composer > .dialog-actions,
+.send-inline.sol-send-composer > .dialog-actions {
+  display:grid; grid-template-columns:1fr; gap:8px; margin-top:4px;
+}
+.send-inline.sol-send-composer > .dialog-actions .btn.primary {
+  width:100%; margin:0; min-height:44px; border-radius:11px; font:600 13.5px/18px var(--sans);
+}
+.send-inline.sol-send-composer > .dialog-actions .btn.ghost {
+  width:100%; min-height:36px; font-size:12.5px; color:var(--muted);
+}
 @container send-workspace (min-width:48rem) {
   .send-composer-grid { grid-template-columns:minmax(0,1.38fr) minmax(290px,1fr); }
   .send-composer-summary { position:sticky; top:84px; }
+  .sol-send-composer {
+    grid-template-columns:minmax(0,1.38fr) minmax(280px,1fr);
+    column-gap:24px; row-gap:12px; align-items:start;
+  }
+  .sol-send-composer > :not(.summary):not(#sol-compose-blocker):not(.dialog-actions) {
+    grid-column:1;
+  }
+  .sol-send-composer > .summary {
+    grid-column:2; grid-row:1; padding-left:24px; border-left:1px solid var(--line);
+  }
+  .sol-send-composer > #sol-compose-blocker {
+    grid-column:2; grid-row:2; margin-left:24px;
+  }
+  .sol-send-composer > .dialog-actions {
+    grid-column:2; grid-row:3; padding-left:24px; border-left:1px solid var(--line);
+  }
   .payment-review-document.send-review-grid {
     grid-template-columns:minmax(0,1.38fr) minmax(290px,1fr);
     grid-template-areas:"recipient summary" "recipient effects";
