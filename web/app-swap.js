@@ -310,8 +310,8 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     title.scrollIntoView({ block: 'nearest' });
     title.focus({ preventScroll: true });
   }, { 'data-key': 'swap-what-stays-private', 'aria-expanded': 'false' });
-  const publicLine = el('p', { class: 'swap-public-line', hidden: true },
-    el('span', {}, 'This swap is public once it leaves your wallet.'), ' ', privacyLink);
+  const publicNotice = el('span', {}, 'This swap is public once it leaves your wallet. ');
+  const publicLine = el('p', { class: 'swap-public-line' }, publicNotice, privacyLink);
   const fundingNote = text('swap-caption swap-funding-note', '');
   const max = button('Max', 'swap-max', () => {
     const amount = source.solGroup?.balanceAtomic;
@@ -484,7 +484,7 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     const actionLabel = estimate ? 'Review estimate' : 'Review swap';
     if (reviewLabel.textContent !== actionLabel) reviewLabel.textContent = actionLabel;
     review.disabled = !ready || (!estimate && !liveRoute()) || recoveryBlocked || !!s.live;
-    publicLine.hidden = privateUsdcPair();
+    publicNotice.hidden = privateUsdcPair();
     const rateText = quote ? swapRate(quote, from, to) : '';
     rateLine.hidden = !rateText;
     if (rateLine.hidden) rateLine.replaceChildren();
@@ -506,7 +506,8 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     settingValue.textContent = s.slippageBps / 100 + '%';
     slippageSlider?.setValue?.(s.slippageBps / 100);
     presets.forEach((b, i) => b.setAttribute('aria-pressed', String(SLIPPAGE_PRESETS[i] === s.slippageBps)));
-    privacyExplainer.update({ from: from.key, to: to.key, execution: routeView, estimateOnly: estimate,
+    privacyExplainer.update({ from: from.key, to: to.key,
+      execution: privateUsdcPair() ? 'public' : routeView, estimateOnly: estimate,
       privateSource: s.from === SOL_ID && source.solGroup?.mode === 'private'
         && solPayer === 'group' });
     drawFunding(s);
