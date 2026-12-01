@@ -1,14 +1,26 @@
-// QR code encoder: byte mode, error correction level M, versions 1-20 (up to 666 bytes).
+// QR code encoder: byte mode, error correction levels M and H, versions 1-20.
 // Enough for addresses and invite links, with no third-party code. Checked against libqrencode
 // by web/test/qr.mjs.
+import {
+  badgeRadius, finderEyesSvg, inClearZone, isFinderCell, QR_INK, zebraMedallionSvg,
+} from "./qr-brand.js";
 
-// Per version: [data codewords per block, blocks] for group 1 and group 2, and EC codewords per block.
-const BLOCKS = [null,
-  [16, 1, 0, 0, 10], [28, 1, 0, 0, 16], [44, 1, 0, 0, 26], [32, 2, 0, 0, 18], [43, 2, 0, 0, 24],
-  [27, 4, 0, 0, 16], [31, 4, 0, 0, 18], [38, 2, 39, 2, 22], [36, 3, 37, 2, 22], [43, 4, 44, 1, 26],
-  [50, 1, 51, 4, 30], [36, 6, 37, 2, 22], [37, 8, 38, 1, 22], [40, 4, 41, 5, 24], [41, 5, 42, 5, 24],
-  [45, 7, 46, 3, 28], [46, 10, 47, 1, 28], [43, 9, 44, 4, 26], [44, 3, 45, 11, 26], [41, 3, 42, 13, 26],
-];
+// Per version: [data codewords per block, blocks] for group 1 and group 2, and EC codewords/block.
+const BLOCKS = {
+  M: [null,
+    [16, 1, 0, 0, 10], [28, 1, 0, 0, 16], [44, 1, 0, 0, 26], [32, 2, 0, 0, 18], [43, 2, 0, 0, 24],
+    [27, 4, 0, 0, 16], [31, 4, 0, 0, 18], [38, 2, 39, 2, 22], [36, 3, 37, 2, 22], [43, 4, 44, 1, 26],
+    [50, 1, 51, 4, 30], [36, 6, 37, 2, 22], [37, 8, 38, 1, 22], [40, 4, 41, 5, 24], [41, 5, 42, 5, 24],
+    [45, 7, 46, 3, 28], [46, 10, 47, 1, 28], [43, 9, 44, 4, 26], [44, 3, 45, 11, 26], [41, 3, 42, 13, 26],
+  ],
+  H: [null,
+    [9, 1, 0, 0, 17], [16, 1, 0, 0, 28], [13, 2, 0, 0, 22], [9, 4, 0, 0, 16], [11, 2, 12, 2, 22],
+    [15, 4, 0, 0, 28], [13, 4, 14, 1, 26], [14, 4, 15, 2, 26], [12, 4, 13, 4, 24], [15, 6, 16, 2, 28],
+    [12, 3, 13, 8, 24], [14, 7, 15, 4, 28], [11, 12, 12, 4, 22], [12, 11, 13, 5, 24], [12, 11, 13, 7, 24],
+    [15, 3, 16, 13, 30], [14, 2, 15, 17, 28], [14, 2, 15, 19, 28], [13, 9, 14, 16, 26], [15, 15, 16, 10, 28],
+  ],
+};
+const FMT_BITS = { M: 0, H: 16 };
 const ALIGN = [null, [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34], [6, 22, 38], [6, 24, 42], [6, 26, 46],
   [6, 28, 50], [6, 30, 54], [6, 32, 58], [6, 34, 62], [6, 26, 46, 66], [6, 26, 48, 70], [6, 26, 50, 74],
   [6, 30, 54, 78], [6, 30, 56, 82], [6, 30, 58, 86], [6, 34, 62, 90]];
@@ -33,14 +45,17 @@ function rsRemainder(data, ecLen) {
   return rem;
 }
 
-const dataCapacity = (v) => { const [a, na, b, nb] = BLOCKS[v]; return a * na + b * nb; };
+const dataCapacity = (v, level = "M") => {
+  const [a, na, b, nb] = BLOCKS[level][v];
+  return a * na + b * nb;
+};
 
-function codewords(bytes) {
+function codewords(bytes, level = "M") {
   let v = 1;
   const bitsFor = (ver) => 4 + (ver < 10 ? 8 : 16) + 8 * bytes.length;
-  while (v <= 20 && bitsFor(v) > dataCapacity(v) * 8) v++;
+  while (v <= 20 && bitsFor(v) > dataCapacity(v, level) * 8) v++;
   if (v > 20) throw new Error("Text is too long for a QR code.");
-  const cap = dataCapacity(v) * 8, bits = [];
+  const cap = dataCapacity(v, level) * 8, bits = [];
   const put = (val, n) => { for (let i = n - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
   put(4, 4); put(bytes.length, v < 10 ? 8 : 16);
   for (const b of bytes) put(b, 8);
@@ -49,7 +64,7 @@ function codewords(bytes) {
   const data = [];
   for (let i = 0; i < bits.length; i += 8) data.push(bits.slice(i, i + 8).reduce((n, b) => (n << 1) | b, 0));
   for (let pad = 0xec; data.length < cap / 8; pad ^= 0xec ^ 0x11) data.push(pad);
-  const [a, na, b, nb, ec] = BLOCKS[v], blocks = [];
+  const [a, na, b, nb, ec] = BLOCKS[level][v], blocks = [];
   let at = 0;
   for (const [len, count] of [[a, na], [b, nb]]) for (let i = 0; i < count; i++) { blocks.push(data.slice(at, at + len)); at += len; }
   const ecs = blocks.map((blk) => rsRemainder(blk, ec)), out = [];
@@ -100,7 +115,7 @@ const MASKS = [
   (i, j) => ((i * j) % 2 + (i * j) % 3) % 2 === 0, (i, j) => ((i + j) % 2 + (i * j) % 3) % 2 === 0,
 ];
 
-function place(v, cw, mask) {
+function place(v, cw, mask, level = "M") {
   const m = baseGrid(v), n = m.length, fixed = m.map((row) => row.map((x) => x !== null));
   let k = 0;
   for (let right = n - 1, up = true; right > 0; right -= 2, up = !up) {
@@ -115,7 +130,8 @@ function place(v, cw, mask) {
       }
     }
   }
-  const fmt = bch(mask, 0x537, 11) | (mask << 10), bits = fmt ^ 0x5412;
+  const fdata = FMT_BITS[level] | mask;
+  const fmt = bch(fdata, 0x537, 11) | (fdata << 10), bits = fmt ^ 0x5412;
   for (let i = 0; i < 15; i++) {
     const bit = ((bits >> i) & 1) === 1;
     if (i < 6) m[i][8] = bit; else if (i < 8) m[i + 1][8] = bit; else m[n - 15 + i][8] = bit;
@@ -145,19 +161,43 @@ function penalty(m) {
 }
 
 /** Returns the module matrix (true = dark) for `text`; `mask` forces a mask pattern 0-7. */
-export function qrMatrix(text, mask = null) {
-  const { v, out } = codewords(new TextEncoder().encode(text));
-  if (mask !== null) return place(v, out, mask);
+export function qrMatrix(text, mask = null, level = "M") {
+  const { v, out } = codewords(new TextEncoder().encode(text), level);
+  if (mask !== null) return place(v, out, mask, level);
   let best = null, bestP = Infinity;
-  for (let k = 0; k < 8; k++) { const m = place(v, out, k), p = penalty(m); if (p < bestP) { best = m; bestP = p; } }
+  for (let k = 0; k < 8; k++) {
+    const m = place(v, out, k, level), p = penalty(m);
+    if (p < bestP) { best = m; bestP = p; }
+  }
   return best;
 }
 
-/** Returns an SVG string of the QR code with a 4-module quiet zone. */
-export function qrSvg(text, label = "QR code") {
-  const m = qrMatrix(text), n = m.length + 8;
+function modulePath(m, pad, clearR) {
+  const size = m.length;
   let d = "";
-  m.forEach((row, r) => row.forEach((x, c) => { if (x) d += "M" + (c + 4) + " " + (r + 4) + "h1v1h-1z"; }));
-  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + n + " " + n + '" role="img" aria-label="' + label.replace(/"/g, "") + '" shape-rendering="crispEdges">'
-    + '<rect width="' + n + '" height="' + n + '" fill="#fff"/><path fill="#000" d="' + d + '"/></svg>';
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      if (!m[r][c] || isFinderCell(r, c, size)) continue;
+      if (clearR > 0 && inClearZone(r, c, size, clearR)) continue;
+      d += "M" + (c + pad) + " " + (r + pad) + "h1v1h-1z";
+    }
+  }
+  return d;
+}
+
+/** Returns a branded SVG string of the QR code with a 4-module quiet zone. */
+export function qrSvg(text, label = "QR code") {
+  const bytes = new TextEncoder().encode(text);
+  const brand = bytes.length * 8 + 20 <= dataCapacity(20, "H") * 8;
+  const level = bytes.length * 8 + 20 <= dataCapacity(10, "H") * 8 ? "H" : "M";
+  const m = qrMatrix(text, null, level);
+  const pad = 4, size = m.length, n = size + pad * 2;
+  const clearR = brand ? badgeRadius(size) + 0.55 : 0;
+  const d = modulePath(m, pad, clearR);
+  const mark = brand ? zebraMedallionSvg(size, pad) : "";
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + n + " " + n
+    + '" role="img" aria-label="' + label.replace(/"/g, "") + '">'
+    + '<rect width="' + n + '" height="' + n + '" fill="#fff"/>'
+    + '<path fill="' + QR_INK + '" d="' + d + '"/>'
+    + finderEyesSvg(size, pad) + mark + "</svg>";
 }
