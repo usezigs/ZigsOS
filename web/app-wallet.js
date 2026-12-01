@@ -464,7 +464,8 @@ function dashboardConfiguration() {
     el("div", { class: "wallet-works" },
       el("div", { class: "wallet-works-text" },
         el("p", { class: "wallet-works-rule" }, g.t + " of " + g.n + " devices approve each payment"),
-        el("p", { class: "wallet-works-note" }, "Shared between your devices"),
+        el("p", { class: "wallet-works-note" },
+          g.n === 1 ? "Single-device wallet on this browser" : "Shared between your devices"),
         seats.length ? el("ul", { class: "wallet-works-here", "aria-label": "In this browser" },
           seats.map(i => {
             const device = "Device " + i, label = state.seats[i]?.name;

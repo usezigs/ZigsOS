@@ -206,11 +206,6 @@ dialog[open], .dialog {
 .swap-amounts[data-flipping="1"] .swap-receive { transform:translateY(-6px); transition:transform 200ms var(--ease); }
 .swap-rate-text.rate-flash { animation:zigs-rate-flash 520ms var(--ease) 1; }
 .swap-privacy-steps { position:relative; }
-.swap-privacy-steps::after {
-  content:""; position:absolute; top:-3px; left:8%; width:6px; height:6px; border-radius:50%;
-  background:var(--accent-text, #f4f3f0); pointer-events:none;
-  animation:zigs-route-dot 4.5s ease-in-out infinite;
-}
 .qr:not([hidden]) svg { animation:zigs-qr-spiral 300ms cubic-bezier(.22,1,.36,1) 1; }
 .btn { transition:transform 180ms cubic-bezier(.22,1,.36,1), background-color 150ms var(--ease), border-color 150ms var(--ease); }
 .btn:active:not(:disabled) { transform:scale(.97); transition-duration:80ms; }
@@ -337,7 +332,7 @@ details[open] > :not(summary) { animation:zigs-vt-in 180ms var(--ease) 1; }
   .input[aria-invalid="true"], .send-network-chip, .addr-chip,
   .review-amount-hero, .send-review-total, .signing-bar, [data-status="signing"] .progress-bar,
   .receipt-card, .send-receipt, .outcome-failed, .receipt-card.bad,
-  .swap-rate-text.rate-flash, .swap-privacy-steps::after, .qr:not([hidden]) svg,
+  .swap-rate-text.rate-flash, .qr:not([hidden]) svg,
   .btn.primary:hover:not(:disabled)::after, details[open] > :not(summary), .toast, #toast,
   .dashboard-network[data-syncing="1"]::after,
   :root[data-net-state="offline"] .side-foot .status-dot,

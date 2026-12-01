@@ -120,7 +120,7 @@ const legend = (priv, pub) => el("span", { class: "side-legend" },
 function plainSplit(priv, pub, unknown) {
   if (unknown) return unknown;
   if (pub == null || priv == null) return "Balance split unavailable";
-  if (pub === 0) return priv === 0 ? "No funds yet" : "Everything is private";
+  if (pub === 0) return priv === 0 ? "" : "Everything is private";
   return priv === 0 ? "Everything is public" : null;
 }
 
@@ -130,6 +130,7 @@ export function walletSplit() {
   const priv = dollars ? sideValue("priv") : zec.priv;
   const pub = dollars ? sideValue("pub") : zec.pub;
   const words = plainSplit(priv, pub, zec.pub == null ? zec.note : null);
+  if (words === "") return null;
   const show = (n) => (dollars ? portfolioMoney(n) : amountText(n, "ZEC"));
   return el("div", { class: "side-split wallet-side-split", "data-key": "wallet-side-split" },
     words ? el("span", { class: "side-words" }, words)
@@ -301,10 +302,9 @@ export function moveDialog() {
 }
 
 
-/** The name of an asset row: "Public ZEC" in the Public position, "ZEC" when the total mixes both
- * sides, else "Private ZEC". */
+/** The name of an asset row: "ZEC", "SOL", or "USDC" (both sides are shown in the split bar). */
 export function rowTitle(asset) {
   const side = balanceSide(), name = asset.toUpperCase();
   if (side === "public") return "Public " + name;
-  return side === "total" && assetSides(asset).pub ? name : "Private " + name;
+  return side === "private" ? "Private " + name : name;
 }

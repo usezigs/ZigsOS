@@ -9,8 +9,8 @@
 .balance-privacy-trigger > .openglass-backdrop-slot { display:none; }
 .balance-privacy-trigger .symbol { inline-size:14px; block-size:14px; flex:none; }
 .balance-privacy-trigger:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
-.balance-privacy-line { display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; min-inline-size:0; }
-.asset-privacy-meta { display:inline-flex; flex-wrap:wrap; align-items:center; gap:4px 6px; min-inline-size:0; }
+.balance-privacy-line { display:flex; flex-wrap:nowrap; align-items:center; gap:4px 6px; min-inline-size:0; }
+.asset-privacy-meta { display:inline-flex; flex-wrap:nowrap; align-items:center; gap:4px 6px; min-inline-size:0; }
 @media (hover:hover) and (pointer:fine) {
   .balance-privacy-trigger:hover,
   .zigs-openglass .balance-privacy-trigger:hover { color:var(--text); }

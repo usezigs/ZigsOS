@@ -540,8 +540,8 @@ function fromSwitch() {
     render();
   } }, text);
   return el("fieldset", { class: "send-choice-field" }, el("legend", {}, "Pay from"),
-    el("div", { class: "send-choice-buttons" }, choice("private", "Private balance"),
-      choice("public", "Public balance")));
+    el("div", { class: "send-choice-buttons" }, choice("private", "Private"),
+      choice("public", "Public")));
 }
 /** Opens Send on the public balance, where the proposals of the public side are reviewed. */
 export function showPublicSide() {
