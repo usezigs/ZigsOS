@@ -226,11 +226,13 @@ function receiveZecPanel(moved) {
     "aria-pressed": String(side === "public"), "data-key": "receive-zec-public",
     onclick: pick("public"),
   }, "Public")) : null;
+  const sideNote = pub ? el("p", { class: "small muted receive-side-caption" },
+    side === "public" ? "Visible on the Zcash blockchain" : "Hidden on-chain") : null;
   const body = side === "public" ? receivePublicZecAsset(pub) : receiveAsset(
     "zec", "Private ZEC address", shieldedReceiveDestination("zec"),
     moved ? "Use the replacement wallet’s Zcash address."
       : "Your Zcash address is available after this device verifies the wallet.");
-  return toggle ? el("div", { class: "receive-zec-wrap" }, toggle, body) : body;
+  return toggle ? el("div", { class: "receive-zec-wrap" }, toggle, sideNote, body) : body;
 }
 
 function receivePublicZecAsset({ network, address }) {
@@ -252,9 +254,6 @@ function receivePublicZecAsset({ network, address }) {
     hidden: !shown },
   shown ? qrBox(address, network + " public receive address QR code", 168) : null,
   shown ? el("span", { class: "receive-qr-caption" }, network + " · Public") : null);
-  const disclosure = el("p", { class: "small muted receive-public-disclosure" },
-    "This public ZEC address is visible on the Zcash blockchain. Anyone can see its balance and "
-    + "payments. You can make received ZEC private anytime from Move.");
   const details = el("div", { class: "receive-asset-details" },
     receiveAssetHeading("zec", "Public ZEC address", network),
     el("code", { class: "receive-full-address", "data-receive-address": "zec-public" }, address),
@@ -269,7 +268,7 @@ function receivePublicZecAsset({ network, address }) {
     receiveRequestAmount("zec", address, "public"));
   return el("section", { class: "receive-asset" + (shown ? " has-qr" : ""),
     "aria-labelledby": "receive-zec-title" },
-  disclosure, el("div", { class: "receive-asset-stage" }, qrPanel, details), foot);
+  el("div", { class: "receive-asset-stage" }, qrPanel, details), foot);
 }
 
 export function receiveDialog() {
