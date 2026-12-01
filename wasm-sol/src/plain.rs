@@ -33,6 +33,10 @@ pub enum Cluster {
 pub enum Mode {
     Plain,
     Pool,
+    /// The public side of a private wallet: the group key of a pool ceremony as an ordinary
+    /// System account, under the plain rules. It has no ceremony of its own, and its label
+    /// differs from the plain and the pool labels, so its digests equal neither.
+    Shared,
 }
 
 /// One row of the wallet table: the pair, the label that the ceremony and the digest hash, and
@@ -52,10 +56,14 @@ const PLAIN_MAINNET_LABEL: &str =
 11111111111111111111111111111111:TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA:\
 ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL:USDC=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v/6";
 
-/// The allowed pairs. Mainnet has plain mode only. The pool label is `frost::CLUSTER` and
+/// The label of the public side of a private wallet. No ceremony takes it (`frost::check_label`).
+const SHARED_DEVNET: &str = "devnet-private-public";
+const SHARED_MAINNET: &str = "mainnet-private-public";
+
+/// The allowed pairs. Mainnet has plain mode and the public side of a private wallet. The pool label is `frost::CLUSTER` and
 /// `frost::PROGRAM_LABEL`, as before, so the digest and the ceremony of a pool wallet keep their
 /// bytes.
-const WALLETS: [Row; 3] = [
+const WALLETS: [Row; 5] = [
     (Cluster::Devnet, Mode::Pool, "devnet", PROGRAM_LABEL),
     (
         Cluster::Devnet,
@@ -67,6 +75,19 @@ const WALLETS: [Row; 3] = [
         Cluster::Mainnet,
         Mode::Plain,
         "mainnet-plain",
+        PLAIN_MAINNET_LABEL,
+    ),
+    // The programs and the mints are those of the plain wallet of the cluster.
+    (
+        Cluster::Devnet,
+        Mode::Shared,
+        SHARED_DEVNET,
+        PLAIN_DEVNET_LABEL,
+    ),
+    (
+        Cluster::Mainnet,
+        Mode::Shared,
+        SHARED_MAINNET,
         PLAIN_MAINNET_LABEL,
     ),
 ];
@@ -97,9 +118,16 @@ impl Wallet {
         let mode = match mode {
             "plain" => Mode::Plain,
             "pool" => Mode::Pool,
+            "shared" => Mode::Shared,
             other => return Err(format!("unknown mode {other:?}")),
         };
         Self::new(cluster, mode)
+    }
+
+    /// True for a wallet whose group key signs under the plain rules: a plain wallet or the
+    /// public side of a private wallet.
+    pub fn signs_plain(&self) -> bool {
+        self.mode != Mode::Pool
     }
 
     fn row(&self) -> Option<&'static Row> {
@@ -153,7 +181,11 @@ impl Wallet {
         } else {
             2
         };
-        let mode = if self.mode == Mode::Plain { 1 } else { 2 };
+        let mode = match self.mode {
+            Mode::Plain => 1,
+            Mode::Pool => 2,
+            Mode::Shared => 3,
+        };
         [cluster, mode]
     }
 
@@ -166,7 +198,8 @@ impl Wallet {
         let mode = match mode {
             1 => Mode::Plain,
             2 => Mode::Pool,
-            other => return Err(format!("pins: mode byte {other} is not 1 or 2")),
+            3 => Mode::Shared,
+            other => return Err(format!("pins: mode byte {other} is not 1, 2 or 3")),
         };
         Self::new(cluster, mode)
     }
