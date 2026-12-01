@@ -305,8 +305,8 @@ dialog::backdrop {
   :is(.seg, .activity-filters, .receive-tabs, .swap-route-tabs, .plans-billing-toggle,
     [role="tablist"], .transaction-views, .asset-choices).openglass-sheet
     :is([aria-selected="true"], [aria-pressed="true"], .active) {
-    background: Highlight;
-    color: HighlightText;
+    background: Highlight !important;
+    color: HighlightText !important;
     box-shadow: none;
   }
   .zigs-sliding-pill {
