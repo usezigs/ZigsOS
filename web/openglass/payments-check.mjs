@@ -28,7 +28,7 @@ try {
   });
   check(await page.locator(".overview-action-picker").count() === 0, "Overview has direct actions without an asset menu");
   const overview = page.getByRole("region", { name: "Wallet balance and actions", exact: true });
-  const shielded = page.getByRole("region", { name: "Shielded ZEC", exact: true });
+  const shielded = page.getByRole("region", { name: "ZEC", exact: true });
   const nativeBalance = async ({ spendable, syncing = false, failed = false }) => {
     await page.evaluate(async ({ spendable, syncing, failed }) => {
       const { ui } = await import("/app-state.js");
@@ -275,9 +275,12 @@ try {
       await page.setViewportSize({ width, height }); await settle();
       check(await page.locator(".asset-rows>[aria-labelledby]").count() === 3, "Overview has three primary assets");
       const usdc = page.locator('[aria-labelledby="asset-usdc"]');
-      check(await usdc.getByRole("heading", { name: "Private USDC", exact: true }).isVisible(), "USDC is a shielded primary holding");
-      check(await usdc.locator(".asset-network,.asset-network-other").textContent()
-        === (network === "mainnet" ? "Solana Mainnet" : "Solana Devnet"), "USDC keeps the wallet’s actual network");
+      check(await usdc.getByRole("heading", { name: "USDC", exact: true }).isVisible()
+        && (await usdc.locator(".privacy-confidential").innerText()).includes("Confidential"),
+      "USDC is a confidential primary holding");
+      const networkBadge = usdc.locator(".asset-network,.asset-network-other");
+      check(network === "mainnet" ? await networkBadge.count() === 0
+        : await networkBadge.textContent() === "Solana Devnet", "USDC labels Devnet holdings");
       await usdc.locator("summary").click();
       await usdc.locator(".asset-note-body:popover-open").waitFor();
       check(await usdc.locator(".asset-helius-credit").isVisible(), "USDC details include Helius Privacy Rings attribution");
