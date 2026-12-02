@@ -182,16 +182,9 @@ console.log("ok  a chat reads testnet and mainnet requests");
   await t.createGroup("Single browser", 3, 2, null, "mainnet");
   await waitFor("first mainnet device", () => t.state.seats[1]);
   const setup = () => drawn(() => t.groupView());
-  assert.ok(button(setup(), "Play device 2"), "mainnet exposes the existing local-device flow");
-  assert.equal(Object.hasOwn(button(setup(), "Play device 2").attrs, "disabled"), true,
-    "mainnet requires its own explicit local-device acknowledgement");
-  assert.match(textOf(setup()), /real mainnet payments by itself/);
-  assert.doesNotMatch(textOf(setup()), /For a demo or a review only/);
-  button(setup(), "Review single-browser mainnet setup").on.click(EV);
-  button(setup(), "Keep devices separate").on.click(EV);
-  assert.equal(Object.hasOwn(button(setup(), "Play device 2").attrs, "disabled"), true);
-  button(setup(), "Review single-browser mainnet setup").on.click(EV);
-  button(setup(), "Enable for this wallet").on.click(EV);
+  assert.equal(button(setup(), "Play device 2"), null, "test controls start collapsed");
+  button(setup(), "Test mode").on.click(EV);
+  assert.match(textOf(setup()), /Testing only · not secure/);
   assert.equal(button(setup(), "Play device 2").attrs.disabled, undefined);
   await button(setup(), "Play device 2").on.click(EV);
   await waitFor("second local mainnet device", () => t.state.seats[2]);
@@ -235,11 +228,11 @@ assert.equal(wallet.network, "mainnet");
   try {
     t.ui.tab = "overview";
     const head = textOf(drawn(() => walletHeader(wallet)));
-    assert.match(head, /Zcash Mainnet/, "the wallet header identifies the selected network");
+    assert.match(head, /Main/, "the wallet header identifies the selected wallet");
     assert.doesNotMatch(head, /beta|not audited/i, "the network label is not a release-warning gate");
     t.ui.tab = "settings";
-    assert.match(textOf(drawn(() => walletHeader(wallet))), /Mainnet/,
-      "the network badge remains in Settings");
+    assert.match(textOf(drawn(() => t.walletView(null, null))), /Network.*Mainnet/,
+      "Settings shows the wallet network");
   } finally {
     t.ui.tab = previousTab;
   }

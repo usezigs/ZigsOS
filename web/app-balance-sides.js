@@ -8,13 +8,15 @@ import { render } from "./app-loop.js";
 import { portfolioSnapshot } from "./app-portfolio.js";
 import { openMakePublicZec } from "./app-send.js";
 import {
-  plainRead, plainShown, sharedMakePublic, sharedReady, sharedRead, sharedTools, solOn,
+  plainRead, plainShown, sharedMakePublic, sharedReady, sharedRead, sharedTools, solBalance, solOn, solUsdcUnits,
   solPortfolioHolding,
 } from "./app-sol.js";
 import { state, ui } from "./app-state.js";
 import { sweepPart } from "./app-sweep.js";
 import { groupTaddress, readTaddressBalance, taddressBalance } from "./app-taddress.js";
 import { portfolioMoney } from "./portfolio-model.js";
+import { formatUsdcUnits } from "./shielded-assets.js";
+import { swapAtomic, swapDecimal } from "./swap-model.js";
 
 const SIDES = [["total", "Total"], ["private", "Private"], ["public", "Public"]];
 const KEY = "zf-balance-side";
@@ -59,20 +61,19 @@ function zecSides() {
     pub: pub.amount, note: pub.note };
 }
 
-function publicSolana(asset, read = plainRead()) {
+function publicSolana(asset, read) {
   const row = read?.rows?.[asset];
-  if (row?.state === "ready") return Number(row.amount);
-  return row?.state === "off" ? 0 : null;
+  return row?.state === "ready" ? row.amount : row?.state === "off" ? "0" : null;
 }
 
 function solanaSides(asset) {
-  const unit = asset.toUpperCase();
-  if (plainShown()) return { asset, unit, priv: 0, pub: publicSolana(asset), note: null };
-  // The public side of a private wallet: 0 until it opens, so that the total stays the private
-  // amount, and unknown while a read of an open one has not come.
-  const shared = sharedRead();
-  return { asset, unit, priv: solOn() ? solPortfolioHolding(asset).amount : null,
-    pub: shared ? publicSolana(asset, shared) : 0, note: null };
+  const unit = asset.toUpperCase(), plain = plainShown(), shared = plain ? null : sharedRead();
+  const pubText = plain ? publicSolana(asset, plainRead())
+    : shared ? publicSolana(asset, shared) : "0";
+  const privText = plain ? "0" : asset === "sol" ? solBalance()?.split(" ")[0]
+    : formatUsdcUnits(solUsdcUnits());
+  return { asset, unit, priv: plain ? 0 : solOn() ? solPortfolioHolding(asset).amount : null,
+    pub: pubText == null ? null : Number(pubText), privText, pubText, note: null };
 }
 
 /** The sides of one asset: {asset, unit, priv, pub, note}. An amount is null while unknown. */
@@ -99,8 +100,10 @@ function sideValue(side) {
   return value;
 }
 
-const shortNum = (n) => (n == null ? "—"
-  : n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 9 }));
+const shortNumber = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 2, maximumFractionDigits: 9,
+});
+const shortNum = (n) => (n == null ? "—" : shortNumber.format(n));
 
 const splitBar = (priv, pub) => {
   const p = Math.max(priv ?? 0, 0), u = Math.max(pub ?? 0, 0), empty = p === 0 && u === 0;
@@ -159,7 +162,7 @@ export function sideHero() {
 export function rowSplit(asset) {
   const s = assetSides(asset);
   return el("div", { class: "side-split asset-side-split", "data-key": "asset-side-" + asset },
-    legend(shortNum(s.priv), shortNum(s.pub)),
+    legend(shortNum(s.privText ?? s.priv), shortNum(s.pubText ?? s.pub)),
     splitBar(s.priv, s.pub));
 }
 
@@ -169,10 +172,15 @@ export function rowSplit(asset) {
  */
 export function rowAmount(asset, privateNode, unitAmount) {
   const s = assetSides(asset), side = balanceSide();
-  // SOL has 9 decimals, the most of the three assets.
+  if (asset !== "zec" && side === "total") {
+    if (plainShown() || !s.pub) return privateNode;
+    const scale = { decimals: asset === "sol" ? 9 : 6 };
+    const priv = swapAtomic(s.privText, scale), pub = swapAtomic(s.pubText, scale);
+    return priv == null || pub == null ? privateNode : unitAmount(swapDecimal(priv + pub, scale), s.unit);
+  }
   const fixed = (n) => String(Number(n.toFixed(9)));
   if (side === "public") return s.pub == null
-    ? el("span", { class: "asset-balance unknown" }, "Unavailable") : unitAmount(fixed(s.pub), s.unit);
+    ? el("span", { class: "asset-balance unknown" }, "Unavailable") : unitAmount(s.pubText ?? fixed(s.pub), s.unit);
   if (side === "private" && s.priv === 0 && s.pub !== 0) return unitAmount("0", s.unit);
   if (side === "total" && s.pub && s.priv != null) return unitAmount(fixed(s.priv + s.pub), s.unit);
   return privateNode;

@@ -177,7 +177,16 @@ import "./workspace.js";
 import "./app-integrated-workspace.js";
 import "./app-recovery-files.js";
 import "./app-cards-preview.js";
-import "./card-live-host.js";
+import "./app-balance-sides.js";
+import "./app-earn.js";
+import "./app-logo-motion.js";
+import "./app-p2sh-send.js";
+import "./app-portfolio-analytics.js";
+import "./app-reveals.js";
+import "./app-transitions.js";
+import "./app-plan-counter-motion.js";
+import "./qr-brand.js";
+import "./solana-asset-mints.js";
 import "./app-plan-navigation.js";
 import "./app-plan-upgrade.js";
 import "./app-business-workspace.js";
@@ -209,6 +218,7 @@ import { installSiteConnector } from "./app-connected-sites.js";
 
 showOffline();
 installSiteConnector();
+void import("./card-live-host.js").catch(() => {});
 if (globalThis.zigsFileSetup) await prepareFileInvite();
 adoptInviteKey();
 draw();   // the first paint does not wait for the engine

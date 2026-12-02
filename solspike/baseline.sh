@@ -94,7 +94,8 @@ TESTS=(device-backup wallet-upgrade private-wallet file-setup tor-transport
   sol-config sol-receive sol-docs sol-ceremony sol-one-signer sol-plain-ceremony
   sol-plain-app sol-plain-reads
   sol-plain-view sol-plain-load sol-plain-security sol-plain-review sol-plain-direct
-  sol-plain-sessions sol-plain-sign sol-plain-ui sol-mode sol-private sol-start-watch
+  sol-plain-sessions sol-plain-sign sol-shared-sign
+  sol-plain-ui sol-mode sol-private sol-start-watch
   sol-wallet-page unified-payments sol-app
   sol-wasm
   sol-sessions
@@ -109,7 +110,8 @@ TESTS=(device-backup wallet-upgrade private-wallet file-setup tor-transport
   contrast orientation overview portfolio setup-stage approvals recovery security-dashboard
   payment-model error-feedback proposal-history cf/test/plans cf/test/sol-execution-runtime
   card-account card-onboarding card-pilot-client card-reloadable-topup
-  cards-funding-fixture cards-order card-funding-quote
+  cards-funding-fixture cards-order card-funding-quote card-pay-with
+  public-zcash-send public-zcash-receive sol-private-usdc
   sol-submission-journal sol-submit-lease-delay sol-submit-reload sol-submit-seat-removal
   sol-submit-switch
   sol-usdc-gate sol-usdc-swap

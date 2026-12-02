@@ -187,24 +187,16 @@ try {
       preferredFrom: "sol" }, new MockSwapProvider()).element);
     globalThis.zigsGlass.flush();
   });
-  const route = page.locator('.swap-execution-option[data-mode="basic"]');
-  const routeBefore = await route.boundingBox();
-  await route.hover();
-  await ticks(16);
-  check(await route.locator(".button-hover-light").count() === 0,
-    "Ordinary routing cards do not allocate a light");
-  check(await route.evaluate(node => node.tagName === "LABEL" && node.querySelector('input[type="radio"]') !== null),
-    "Routing cards retain native radio semantics");
-  check(!await route.locator("input").isChecked(), "Hover does not change the selected routing mode");
-  const routeAfter = await route.boundingBox();
-  check(Math.hypot(routeAfter.x - routeBefore.x, routeAfter.y - routeBefore.y) < .01
-    && Math.abs(routeBefore.width - routeAfter.width) < .01
-    && Math.abs(routeBefore.height - routeAfter.height) < .01
-    && await route.evaluate(node => getComputedStyle(node).transform === "none"),
-    "Routing cards keep their position and dimensions throughout hover");
-  await route.locator("input").evaluate(node => { node.disabled = true; });
-  await page.waitForFunction(() => !document.querySelector('.swap-execution-option[data-mode="basic"] .button-hover-light'));
-  check(await route.locator("input").isDisabled(), "Disabling the native radio clears its parent surface interaction");
+  const settings = page.locator(".swap-settings summary");
+  const settingsPanel = page.locator(".swap-settings-panel");
+  await settings.hover();
+  await ticks(8);
+  check(await settingsPanel.isHidden(), "Hover leaves the slippage disclosure closed");
+  await settings.click();
+  await settingsPanel.waitFor({ state: "visible" });
+  await settings.click();
+  await settingsPanel.waitFor({ state: "hidden" });
+  check(await settingsPanel.isHidden(), "Clicking the slippage trigger twice closes the panel");
 
   const touchContext = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const touch = await touchContext.newPage(); touch.on("pageerror", error => errors.push(error.message));

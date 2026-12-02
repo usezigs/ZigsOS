@@ -26,7 +26,8 @@ FAST="wallet-upgrade private-wallet file-setup tor-transport optional-passkey de
   sol-plain-sessions sol-plain-ui
   smoke help contrast orientation overview portfolio setup-stage approvals recovery security-dashboard
   payment-model error-feedback proposal-history
-  card-account card-onboarding card-pilot-client card-reloadable-topup cards-funding-fixture cards-order card-funding-quote
+  card-account card-onboarding card-pilot-client card-reloadable-topup cards-funding-fixture cards-order card-funding-quote card-pay-with
+  public-zcash-send public-zcash-receive sol-private-usdc
   sol-submission-journal sol-submit-lease-delay sol-submit-reload sol-submit-seat-removal sol-submit-switch
   sol-usdc-gate sol-usdc-swap
   plain-worker
@@ -37,7 +38,7 @@ FAST="wallet-upgrade private-wallet file-setup tor-transport optional-passkey de
   solspike/test/worker.test solspike/test/worker-schema.test solspike/test/mainnet-proof.test"
 SLOW="device-backup app sol-fee sol-sessions sol-limits sol-ceremony sol-app sol-pay sol-pay-exec sol-pay-seats
   sol-pay-lease sol-pay-look sol-pay-end unified-setup sol-prove sol-plain-ceremony sol-shared
-  sol-plain-sign sol-swap-proposal sol-proposal-recovery sol-execution-recovery"
+  sol-plain-sign sol-shared-sign sol-swap-proposal sol-proposal-recovery sol-execution-recovery"
 HELPERS="sol-view-rig sol-receive-fixture passkey-fixture sol-rig sol-setup sol-chain sol-vector
   sol-fixture sol-pay-rig page closure"
 BROWSER="sol-journal-browser"

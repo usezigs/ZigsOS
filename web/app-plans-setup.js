@@ -9,7 +9,7 @@ import { onboardingCue } from "./onboarding-visuals.js";
 import { sidebarIcon } from "./sidebar-icons.js";
 import { BUSINESS_WALLET_LIMIT, FREE_INDIVIDUAL_LIMIT, INDIVIDUAL_PRICE_LAMPORTS, PlanError,
   planPrice as commercialPrice, promotionStatus, subscriptionActive } from "./wallet-plan-model.js";
-import { launchCounterCard } from "./plan-counter-motion.js";
+import { launchCounterCard } from "./app-plan-counter-motion.js";
 import { exactAmount } from "./payment-impact.js";
 import { createBusinessProfile, loadKnownBusinesses, planServiceClient, planState,
   plansFeatureEnabled, proServiceClient, refreshBusiness, refreshWalletPro, refreshPlanCampaign, savedIndividualPrice, warmPlanCampaign } from "./app-plan-state.js";

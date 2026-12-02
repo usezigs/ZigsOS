@@ -48,7 +48,8 @@ const activity = readFileSync("solspike/tools/activity_design_browser.mjs", "utf
 const patchSol = new Function("return (" + activity.slice(activity.indexOf("function fixtureSol("),
   activity.indexOf("\nconst server")) + ")")();
 await context.route("**/app-sol.js", (route) => route.fulfill({ contentType: "text/javascript",
-  body: patchSol(readFileSync("web/app-sol.js", "utf8")) }));
+  body: patchSol(readFileSync("web/app-sol.js", "utf8")
+    .replace("export function solLoad() {", "export function solLoad() { return Promise.resolve();")) }));
 await context.route("**/test/*.mjs", (route) => route.fulfill({ contentType: "text/javascript",
   body: readFileSync(resolve("web", new URL(route.request().url()).pathname.slice(1)), "utf8") }));
 
@@ -131,8 +132,13 @@ function facts() {
   }).map(name);
   const overflow = [...document.querySelectorAll("dialog[open],.dialog,.drawer")].filter(shown)
     .filter((node) => node.scrollWidth > node.clientWidth + 1).map(name);
-  const uncovered = surfaces.filter((node) => !painted(node)).map(name);
-  const untreated = controls.filter((node) => !node.matches(".ogui-button") && !painted(node)).map(name);
+  // These components have their own CSS finishes. Their labels and geometry are still audited.
+  const customSurfaces = ".home-hero,.wallet-vault-card";
+  const customControls = ".wallet-vault-card,.side-dropdown-toggle,.wallet-context,"
+    + ".swap-public-link,.utility-popover-close";
+  const uncovered = surfaces.filter(node => !node.matches(customSurfaces) && !painted(node)).map(name);
+  const untreated = controls.filter(node => !node.matches(".ogui-button," + customControls)
+    && !painted(node)).map(name);
   const nativeDialogs = [...document.querySelectorAll("dialog[open]")].map((node) => ({
     name: name(node), scoped: !!node.closest(".zigs-openglass,.openglass-overlay"),
     theme: node.closest(".openglass-overlay")?.dataset.oguiAppearance,
@@ -332,7 +338,7 @@ try {
     await matrix("messages-" + name, async () => {
       await installMessagingFixture(page, name, "after");
       if (name === "setup") {
-        await page.getByRole("tab", { name: "On-chain messages", exact: true }).click();
+        await page.getByRole("tab", { name: "Network messages", exact: true }).click();
         await page.evaluate(() => globalThis.__messagingFixture.loop.draw());
       }
     });
@@ -404,15 +410,16 @@ try {
       await matrix("swap-details", () => page.locator('[data-key="swap-details"]').click(), { fresh: false });
       await page.keyboard.press("Escape");
       await matrix("swap-slippage", () => page.locator(".swap-settings > summary").click(), { fresh: false });
-      if (await page.locator(".swap-settings > summary").count()) await page.locator(".swap-settings > summary").click();
       await matrix("swap-review", async () => {
+        await page.locator(".swap-settings[open] > summary").click();
+        await page.locator(".swap-settings-panel").waitFor({ state: "hidden" });
         await page.locator("#swap-amount").fill("1");
         await page.waitForFunction(() => !document.querySelector('[data-key="swap-review"]').disabled);
         await page.locator('[data-key="swap-review"]').click();
       }, { fresh: false });
       await page.keyboard.press("Escape");
       await matrix("swap-confidential-pending", async () => {
-        await page.getByRole("radio", { name: "Confidential NEAR Intents", exact: true }).check();
+        await page.getByRole("button", { name: "What stays private?", exact: true }).click();
         await page.locator(".swap-privacy-stop").nth(2).click();
       }, { fresh: false });
     }

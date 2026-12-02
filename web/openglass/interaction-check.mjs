@@ -35,7 +35,7 @@ try {
         globalThis.__auditCopyWrites = (globalThis.__auditCopyWrites || 0) + 1; } } });
   });
   const button = name => page.getByRole("button", { name, exact: true });
-  await button("New wallet").click();
+  await page.locator('[data-key="welcome-create"]').click();
   await button("Just Me").press("Enter");
   await button("Use this arrangement").press("Enter");
   await page.getByRole("heading", { name: "Get your devices ready", exact: true }).waitFor();
@@ -181,7 +181,7 @@ try {
   await page.locator("#app").waitFor({ state: "attached" });
   await installMessagingFixture(page, "setup", "after");
   const chat = page.getByRole("tab", { name: /^Chat(?:\s|$)/ });
-  const onChain = page.getByRole("tab", { name: "On-chain messages", exact: true });
+  const onChain = page.getByRole("tab", { name: "Network messages", exact: true });
   const tabPaint = (tab) => tab.evaluate(node => ({
     text: getComputedStyle(node).color,
     opacity: getComputedStyle(node.querySelector(".openglass-backdrop-slot")).opacity,

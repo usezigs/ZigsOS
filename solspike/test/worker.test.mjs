@@ -34,6 +34,9 @@ registerHooks({
     if (specifier === "/sol/zolana.bundle.js") return { url: STUB, shortCircuit: true };
     if (specifier === "/sol/transfer.js") return { url: STUB, shortCircuit: true };
     if (specifier === "/sol/prover/index.js") return { url: PROVER_STUB, shortCircuit: true };
+    if (specifier === "/solana-asset-mints.js") {
+      return { url: new URL("../solana-asset-mints.js", WEB_SOL).href, shortCircuit: true };
+    }
     if (!specifier.startsWith("/sol/")) return next(specifier, context);
     const { search } = new URL(context.parentURL);
     return { url: new URL(specifier.slice(5), WEB_SOL).href + search, shortCircuit: true };

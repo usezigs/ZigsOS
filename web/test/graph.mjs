@@ -153,6 +153,10 @@ function checkHost() {
   const keys = new Set();
   for (const ast of trees.values()) {
     walk(ast, (n) => {
+      if (n.type === "ObjectExpression" && n.properties.some(p => p.type === "SpreadElement"
+        && p.argument.type === "CallExpression" && p.argument.callee.name === "solHost")) {
+        n.properties.filter(p => p.type === "Property").forEach(p => keys.add(p.key.name));
+      }
       if (n.type === "VariableDeclarator" && n.id.name === "solHost") {
         n.init.body.properties.forEach((p) => keys.add(p.key.name));
       }
