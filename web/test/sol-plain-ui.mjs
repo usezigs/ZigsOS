@@ -615,7 +615,7 @@ step("Review shows the checker lines of the current proposal, and Approve needs 
   assert.deepEqual(t.solPendingRows(), [{ id: first.id, title: "Send SOL", by: 1 }],
     "the rows of the inbox");
   const labelled = built(() => t.walletSections()).find(([id]) => id === "solana");
-  assert.equal(labelled[2]?.attrs["aria-label"], "1 to approve", "the badge of the section");
+  assert.equal(labelled, undefined, "Solana proposals use the shared Approvals destination");
   assert.equal(built(() => t.walletSections()).find(([id]) => id === "approvals")[2]
     ?.attrs["aria-label"], "1 to approve", "and the badge of Approvals");
   await only([seat], async () => {
