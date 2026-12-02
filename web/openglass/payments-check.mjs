@@ -152,31 +152,35 @@ try {
   check(await page.locator("#tab-send").getAttribute("aria-current") === "page", "Send has an active sidebar destination");
   const panel = page.locator("#panel-send");
   const recipients = panel.getByRole("group", { name: "Recipients", exact: true });
-  check(await panel.getByRole("group", { name: "Asset", exact: true }).getByRole("button").count() === 2,
-    "Send offers only ZEC and SOL");
+  const assets = panel.getByRole("group", { name: "Asset", exact: true });
+  const asset = name => assets.getByRole("button", { name, exact: true });
+  check(await assets.getByRole("button").count() === 3 && await asset("ZEC").isVisible()
+    && await asset("SOL").isVisible() && await asset("USDC").isVisible(),
+  "Send offers ZEC, SOL, and USDC in the private wallet");
   check(await panel.locator(".pay-row").first().evaluate(row => {
     const recipient = row.querySelector('input[id^="s-to-"]'), amount = row.querySelector('input[id^="s-amt-"]');
     return Boolean(recipient.compareDocumentPosition(amount) & Node.DOCUMENT_POSITION_FOLLOWING);
   }), "The recipient precedes the amount in native reading order");
   await panel.locator('input[id^="s-to-"]').first().fill("utest1" + "r".repeat(180));
   await panel.locator('input[id^="s-amt-"]').first().fill("0.25");
-  await recipients.getByRole("button", { name: "Multiple recipients", exact: true }).click(); await settle();
+  await recipients.getByRole("button", { name: "Multiple", exact: true }).click(); await settle();
   await panel.getByRole("button", { name: "Add recipient", exact: true }).click(); await settle();
   check(await panel.locator(".pay-row").count() === 2, "Batch mode exposes additional payment rows");
   check(await panel.locator('input[id^="s-amt-"]').first().inputValue() === "0.25", "Batch changes retain the original amount");
   await panel.locator('input[id^="s-amt-"]').nth(1).fill("0.5");
-  await recipients.getByRole("button", { name: "One recipient", exact: true }).click(); await settle();
+  await recipients.getByRole("button", { name: "One", exact: true }).click(); await settle();
   check(await panel.getByRole("button", { name: "Use one recipient", exact: true }).isVisible(), "Leaving a populated batch asks before discarding payments");
   await panel.getByRole("button", { name: "Keep batch", exact: true }).click(); await settle();
-  await panel.getByRole("group", { name: "Asset", exact: true }).getByRole("button", { name: "SOL", exact: true }).click(); await settle();
+  await asset("SOL").click(); await settle();
   await page.keyboard.press("Escape"); await settle();
-  check(await panel.getByRole("button", { name: "SOL", exact: true }).getAttribute("aria-pressed") === "true",
+  check(await asset("SOL").getAttribute("aria-pressed") === "true",
     "Escape without a dialog preserves the selected asset in Send");
-  check(await panel.getByText("SOL supports one recipient per payment.", { exact: true }).isVisible(), "Unsupported SOL batching is explicit");
-  check(await recipients.getByRole("button", { name: "Multiple recipients", exact: true }).isDisabled(),
+  check(await panel.getByText("SOL and USDC support one recipient per payment.", { exact: true }).isVisible(),
+    "Unsupported Solana batching is explicit");
+  check(await recipients.getByRole("button", { name: "Multiple", exact: true }).isDisabled(),
     "The page cannot promise an unsupported SOL batch");
   check(!/Send and add SOL|Add SOL|Send SOL/.test(await panel.innerText()), "The unified page has no deposit or separate Send SOL tools");
-  await panel.getByRole("group", { name: "Asset", exact: true }).getByRole("button", { name: "ZEC", exact: true }).click(); await settle();
+  await asset("ZEC").click(); await settle();
   check(await panel.locator(".pay-row").count() === 2 && await panel.locator('input[id^="s-amt-"]').nth(1).inputValue() === "0.5",
     "Switching assets retains the complete ZEC batch");
   await capture("send-desktop-dark");
@@ -224,12 +228,11 @@ try {
   }
   await page.evaluate(async () => { (await import("/app-state.js")).ui.sendingSol = true; });
   await draw(); await settle();
-  const disabledAssets = panel.getByRole("group", { name: "Asset", exact: true }).locator(".send-choice");
-  check(await disabledAssets.count() === 2 && await disabledAssets.evaluateAll(nodes => nodes.every(node =>
+  const disabledAssets = assets.locator(".send-choice");
+  check(await disabledAssets.count() === 3 && await disabledAssets.evaluateAll(nodes => nodes.every(node =>
     node.disabled && Number(getComputedStyle(node).opacity) < 1)),
-  "In-progress sending visibly disables both asset choices");
-  check(await panel.getByRole("group", { name: "Asset", exact: true })
-    .locator('.send-choice[aria-pressed="true"]').count() === 1,
+  "In-progress sending visibly disables all asset choices");
+  check(await assets.locator('.send-choice[aria-pressed="true"]').count() === 1,
     "In-progress sending retains the selected asset");
   await capture("send-disabled-choices");
   await page.evaluate(async () => { (await import("/app-state.js")).ui.sendingSol = false; });

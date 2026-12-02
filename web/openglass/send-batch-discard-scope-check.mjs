@@ -88,8 +88,9 @@ try {
         await page.locator(`#tab-${tab}`).click();
       };
       const send = page.locator("#panel-send"), rows = send.locator(".pay-row");
-      const yes = send.getByRole("button", { name: "Multiple recipients", exact: true });
-      const no = send.getByRole("button", { name: "One recipient", exact: true });
+      const recipients = send.getByRole("group", { name: "Recipients", exact: true });
+      const yes = recipients.getByRole("button", { name: "Multiple", exact: true });
+      const no = recipients.getByRole("button", { name: "One", exact: true });
       const keep = send.getByRole("button", { name: "Keep batch", exact: true });
       const discard = send.getByRole("button", { name: "Use one recipient", exact: true });
       const warning = send.getByText("Keep only the first recipient? The other payments will be removed.", { exact: true });
