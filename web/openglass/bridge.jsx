@@ -100,6 +100,7 @@ export function installBridge(schedule) {
   notify = schedule;
   const api = {
     element(tag, attrs, kids) {
+      if (attrs["data-glass"] === "native") return null;
       const cls = attrs.class || "";
       const classes = new Set(cls.split(/\s+/));
       // Existing card layouts use direct-child selectors. Keep their native structure and

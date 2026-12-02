@@ -858,7 +858,7 @@ function payRow(r, i, rows, sumUp, simple = false) {
   const n = rows.length > 1 ? " " + (i + 1) : "", hintId = "s-hint-" + r.k;
   const hint = el("span", { class: "hint", id: hintId, role: "status",
     style: "overflow-wrap:anywhere" });
-  const chip = el("span", { class: "badge plain pay-net-chip", hidden: true });
+  const chip = el("span", { class: "badge plain pay-net-chip", "data-glass": "native", hidden: true });
   const locked = !!r.locked;
   const to = el("input", {
     class: "input mono", id: "s-to-" + r.k, type: "text", placeholder: simple ? "Paste the recipient’s address" : toPlaceholder(),
