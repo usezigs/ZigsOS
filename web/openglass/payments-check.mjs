@@ -44,27 +44,31 @@ try {
   for (const [width, height] of [[1440, 900], [390, 844], [320, 780]]) {
     await page.setViewportSize({ width, height });
     const loading = shielded.getByRole("img", { name: "Loading balance", exact: true });
+    const update = shielded.getByRole("button", { name: "Update private ZEC balance", exact: true });
+    const unavailable = shielded.getByText("Unavailable", { exact: true }).first();
+    const valuation = overview.locator("[data-valuation-state]");
     await nativeBalance({});
-    check((await overview.innerText()).includes("Not synced yet") && await loading.count() === 0,
-      `${width}px: an idle first read is visibly unsynced without a loading placeholder`);
+    check((await overview.innerText()).includes("Not synced yet") && await update.isVisible()
+      && await loading.count() === 0, `${width}px: an idle first read is unsynced and offers Update`);
     await nativeBalance({ syncing: true });
-    check((await overview.innerText()).includes("Updating balance…") && await loading.isVisible(),
-      `${width}px: actual first sync shows loading in the summary and asset row`);
+    check(await valuation.getAttribute("data-valuation-state") === "unknown" && await unavailable.isVisible()
+      && await update.count() === 0 && await loading.count() === 0,
+      `${width}px: first sync stays quiet and leaves the amount unknown`);
     await nativeBalance({ failed: true });
     check((await overview.innerText()).includes("The balance could not be updated.")
       && await overview.getByRole("button", { name: "Try again", exact: true }).isVisible()
       && (await shielded.innerText()).includes("Sync failed")
-      && await shielded.getByText("Unavailable", { exact: true }).first().isVisible() && await loading.count() === 0,
+      && await unavailable.isVisible() && await loading.count() === 0,
       `${width}px: a failed first read has no amount or loading placeholder`);
     for (const status of ["Syncing", "Sync failed"]) {
       await nativeBalance({ spendable: 500000000, syncing: status === "Syncing", failed: status === "Sync failed" });
       const failing = status === "Sync failed";
-      const labels = failing ? [/Last (updated|known balance)/, "Sync failed · last known balance"]
-        : ["Updating · last known balance", "Updating · last known balance"];
+      const failureLabels = [/Last (updated|known balance)/, /Sync failed · last known balance/];
       for (const [i, region] of [overview, shielded].entries()) {
         const content = await region.innerText();
-        check(content.match(labels[i]) && content.includes("5.00"),
-          `${width}px: ${status} qualifies the retained 5.00 ZEC amount`);
+        const statusMatches = failing ? failureLabels[i].test(content) : !/Updating|Sync failed/.test(content);
+        check(statusMatches && content.includes("5.00"),
+          `${width}px: ${status} keeps the 5.00 ZEC amount with the correct status`);
       }
       check(!failing || await overview.getByRole("button", { name: "Try again", exact: true }).isVisible(),
         `${width}px: ${status} offers the existing refresh beside the last known balance`);
@@ -72,8 +76,9 @@ try {
         .every(node => node.scrollWidth <= node.clientWidth + 1)), `${width}px: retained amount and status fit without horizontal scroll`);
     }
     await nativeBalance({ spendable: 0 });
-    check((await overview.innerText()).includes("0.00") && (await shielded.innerText()).includes("At last sync")
-      && !await shielded.getByText("Unavailable", { exact: true }).first().isVisible(), `${width}px: settled zero remains a real amount`);
+    check(await valuation.getAttribute("data-valuation-state") === "known"
+      && (await overview.innerText()).includes("0.00") && (await shielded.innerText()).includes("0.00")
+      && !await unavailable.isVisible(), `${width}px: settled zero remains a real amount`);
     check(await overview.locator('[data-key="overview-receive"]').evaluate(node => node.classList.contains("primary")),
       `${width}px: the zero-balance dashboard emphasizes Receive`);
     await overview.getByRole("button", { name: "Swap", exact: true }).press("Enter");
