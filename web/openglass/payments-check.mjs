@@ -99,7 +99,8 @@ try {
     && await receive.locator('[data-receive-address="sol"]').count() === 0,
   "Receive starts with only the verified ZEC address");
   const zecReceive = receive.getByRole("region", { name: "Private ZEC address", exact: true });
-  check(await zecReceive.getByText("Zcash Testnet", { exact: true }).isVisible()
+  check(await zecReceive.locator(".receive-asset-heading")
+    .getByText("Zcash Testnet", { exact: true }).isVisible()
     && await zecReceive.getByText("Only send ZEC to this address.", { exact: true }).isVisible(),
   "The ZEC destination shows its asset and network requirement");
   const zecDetails = zecReceive.locator('[data-key="receive-learn-zec"]');
@@ -121,7 +122,8 @@ try {
   await solTab.click(); await settle();
   const solReceive = receive.getByRole("region", { name: "Private SOL address", exact: true });
   check(await solTab.getAttribute("aria-selected") === "true"
-    && await solReceive.getByText("Solana Devnet", { exact: true }).isVisible()
+    && await solReceive.locator(".receive-asset-heading")
+      .getByText("Solana Devnet", { exact: true }).isVisible()
     && await solReceive.getByText("Only send SOL to this address.", { exact: true }).isVisible()
     && await receive.locator('[data-receive-address="sol"]').count() === 1
     && await receive.locator('[data-receive-address="zec"]').count() === 0,

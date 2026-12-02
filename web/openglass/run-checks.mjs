@@ -3,6 +3,10 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 const mode = process.argv[2] || "full";
 if (!["smoke", "full"].includes(mode)) throw new Error("Choose smoke or full");
+const shardCount = Number(process.env.CIRCLE_NODE_TOTAL ?? 1);
+const shardIndex = Number(process.env.CIRCLE_NODE_INDEX ?? 0);
+if (!Number.isInteger(shardCount) || shardCount < 1 || !Number.isInteger(shardIndex)
+  || shardIndex < 0 || shardIndex >= shardCount) throw new Error("Invalid CircleCI shard coordinates");
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const scripts = ["welcome-check.mjs", "local-devices-check.mjs", "security-text-check.mjs",
   "interaction-check.mjs", "payments-check.mjs", "receive-manual-copy-check.mjs", "receive-qr-scroll-check.mjs",
@@ -30,7 +34,9 @@ if (mode === "full") scripts.push("onboarding-intent-check.mjs", "onboarding-mot
   "lesson-check.mjs", "context-education-check.mjs", "practice-payment-check.mjs", "balance-privacy-check.mjs",
   "walkthrough-check.mjs", "product-language-check.mjs",
   "sol-proposal-costs-check.mjs", "device-verify-action-check.mjs", "flow-audit.mjs");
-for (const script of scripts) {
+const selected = scripts.filter((_, index) => index % shardCount === shardIndex);
+const failures = [];
+for (const script of selected) {
   const child = spawn(process.execPath, [fileURLToPath(new URL(script, import.meta.url))], {
     cwd: root, stdio: "inherit", env: { ...process.env,
       ZIGS_BROWSER_SMOKE: mode === "smoke" ? "1" : "0" },
@@ -38,5 +44,9 @@ for (const script of scripts) {
   const code = await new Promise((done, reject) => {
     child.once("error", reject); child.once("exit", (code) => done(code ?? 1));
   });
-  if (code) { process.exitCode = code; break; }
+  if (!code) continue;
+  failures.push(script);
+  process.exitCode ||= code;
+  if (shardCount === 1) break;
 }
+if (failures.length) console.error(`Browser checks failed: ${failures.join(", ")}`);
