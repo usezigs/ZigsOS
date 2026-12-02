@@ -92,38 +92,51 @@ try {
   const receive = page.getByRole("dialog", { name: "Receive", exact: true });
   await receive.waitFor();
   check(await receive.getByText("Everyday wallet", { exact: true }).isVisible(), "Receive names the selected wallet inside the dialog");
-  check(await receive.locator("[data-receive-address]").count() === 2, "Receive shows both verified shielded addresses");
-  const zecReceive = receive.getByRole("region", { name: "Zcash shielded address" });
+  const receiveTabs = receive.getByRole("tablist", { name: "Receive asset" });
+  const solTab = receiveTabs.getByRole("tab", { name: "SOL", exact: true });
+  check(await receiveTabs.getByRole("tab", { name: "ZEC", exact: true }).getAttribute("aria-selected") === "true"
+    && await receive.locator('[data-receive-address="zec"]').count() === 1
+    && await receive.locator('[data-receive-address="sol"]').count() === 0,
+  "Receive starts with only the verified ZEC address");
+  const zecReceive = receive.getByRole("region", { name: "Private ZEC address", exact: true });
   check(await zecReceive.getByText("Zcash Testnet", { exact: true }).isVisible()
     && await zecReceive.getByText("Only send ZEC to this address.", { exact: true }).isVisible(),
-    "The ZEC destination shows its asset and network requirement");
-  const wallets = zecReceive.locator('[data-key="receive-wallets-zec"]');
-  const orchard = zecReceive.getByText("Use an Orchard-compatible wallet.", { exact: true });
-  check(await wallets.innerText() === "Which wallets work?" && !await orchard.isVisible(),
-    "The compatible wallet requirement starts inside its disclosure");
-  await wallets.press("Enter");
-  check(await orchard.isVisible(), "Which wallets work? names the Orchard requirement");
-  await wallets.press("Enter");
-  const zecPrivacy = receive.locator('[data-key="receive-privacy-zec"]');
-  const solPrivacy = receive.locator('[data-key="receive-privacy-sol"]');
-  const zecExposure = receive.getByText(/Transparent senders expose their address and amount/);
-  const solExposure = receive.getByText(/The recipient’s owner key and paying fee addresses are public/);
-  check(!await zecExposure.isVisible() && !await solExposure.isVisible(), "Privacy details start collapsed");
-  await zecPrivacy.press("Enter");
-  check(await zecExposure.isVisible() && !await solExposure.isVisible(), "Zcash privacy describes transparent source exposure");
-  await solPrivacy.press("Enter");
-  check(await solExposure.isVisible(), "Solana privacy explains owner and fee address visibility");
-  await solPrivacy.press("Enter");
-  await zecPrivacy.press("Enter");
-  check(await receive.locator("svg[role=img]").count() === 0, "QR codes remain hidden until requested");
-  await receive.getByRole("button", { name: "Show ZEC QR code", exact: true }).click(); await settle();
-  check(await page.locator("#receive-code-zec").isVisible(), "ZEC QR button reveals its own code");
-  await receive.getByRole("button", { name: "Show SOL QR code", exact: true }).click(); await settle();
-  check(await page.locator("#receive-code-sol").isVisible() && !await page.locator("#receive-code-zec").isVisible(),
-    "SOL QR uses a separate disclosure and replaces the ZEC code");
-  await receive.getByRole("button", { name: "Copy ZEC address", exact: true }).click(); await settle();
+  "The ZEC destination shows its asset and network requirement");
+  const zecDetails = zecReceive.locator('[data-key="receive-learn-zec"]');
+  const zecExposure = zecReceive.getByText(/transparent senders expose their address and amount/);
+  check(!await zecExposure.isVisible(), "Zcash compatibility and privacy start collapsed");
+  await zecDetails.press("Enter");
+  check(await zecExposure.isVisible() && (await zecExposure.innerText()).includes("Orchard-compatible wallet"),
+    "Zcash guidance names the Orchard requirement and transparent sender exposure");
+  await zecDetails.press("Enter");
+  const zecCode = receive.locator("#receive-code-zec");
+  check(await zecCode.isVisible(), "The selected ZEC QR is visible on desktop");
+  await zecReceive.getByRole("button", { name: "Hide ZEC QR code", exact: true }).click(); await settle();
+  check(!await zecCode.isVisible(), "The ZEC QR can be hidden");
+  await zecReceive.getByRole("button", { name: "Show ZEC QR code", exact: true }).click(); await settle();
+  check(await zecCode.isVisible(), "The ZEC QR can be shown again");
+  await zecReceive.getByRole("button", { name: "Copy ZEC address", exact: true }).click(); await settle();
   check(await page.evaluate(() => globalThis.__copiedAddress === "utest1" + "q".repeat(180)), "ZEC copy preserves every address byte");
-  await receive.getByRole("button", { name: "Copy SOL address", exact: true }).click(); await settle();
+
+  await solTab.click(); await settle();
+  const solReceive = receive.getByRole("region", { name: "Private SOL address", exact: true });
+  check(await solTab.getAttribute("aria-selected") === "true"
+    && await solReceive.getByText("Solana Devnet", { exact: true }).isVisible()
+    && await solReceive.getByText("Only send SOL to this address.", { exact: true }).isVisible()
+    && await receive.locator('[data-receive-address="sol"]').count() === 1
+    && await receive.locator('[data-receive-address="zec"]').count() === 0,
+  "The SOL tab shows only the verified SOL address and its network");
+  const solDetails = solReceive.locator('[data-key="receive-learn-sol"]');
+  const solExposure = solReceive.getByText(/the recipient’s owner key and paying fee addresses are public/);
+  check(!await solExposure.isVisible(), "Solana compatibility and privacy start collapsed");
+  await solDetails.press("Enter");
+  check(await solExposure.isVisible() && (await solExposure.innerText()).includes("supports shielded Solana"),
+    "Solana guidance names compatible wallets and visible owner and fee addresses");
+  await solDetails.press("Enter");
+  await solReceive.getByRole("button", { name: "Show SOL QR code", exact: true }).click(); await settle();
+  check(await receive.locator("#receive-code-sol").isVisible() && await zecCode.count() === 0,
+    "The SOL QR is scoped to the selected asset");
+  await solReceive.getByRole("button", { name: "Copy SOL address", exact: true }).click(); await settle();
   check(await page.evaluate(() => globalThis.__copiedAddress === "01".repeat(99)), "SOL copy preserves every address byte");
   await capture("receive-desktop-dark");
   await page.keyboard.press("Escape");
@@ -243,14 +256,15 @@ try {
   check(await page.locator("#panel-send").isVisible(), "Sidebar Send opens the same workspace");
   await page.locator("#tab-overview").click(); await settle();
   await page.getByRole("button", { name: "Receive", exact: true }).click(); await settle();
+  await solTab.click(); await settle();
   await page.evaluate(async () => {
     (await import("/app-sol.js")).sol.receiveInfo = () => null;
     (await import("/app-loop.js")).draw();
   });
-  check(await receive.getByRole("button", { name: "Show SOL QR code", exact: true }).count() === 0
-    && await receive.locator('[data-receive-address="sol"]').count() === 0
-    && await receive.getByText("Shielded SOL address unavailable. Check Solana setup.", { exact: true }).count() === 0
-    && await receive.getByRole("button", { name: "Set up Solana", exact: true }).isVisible(),
+  check(await solReceive.locator(".receive-qr-toggle").count() === 0
+    && await solReceive.locator("[data-receive-address]").count() === 0
+    && await solReceive.getByRole("button", { name: "Copy SOL address", exact: true }).count() === 0
+    && await solReceive.getByRole("button", { name: "Set up Solana", exact: true }).isVisible(),
   "Missing verified SOL destinations offer Solana setup without a QR, substitute address or dead end");
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 }); await settle();
