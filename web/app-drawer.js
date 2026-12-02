@@ -382,7 +382,6 @@ function sessionDrawer(ss) {
     context),
       closeBtn()),
     el("div", { class: "drawer-body" },
-      record ? paymentJourney(el, paymentView) : null,
       localDevicesWarning(),
       el("div", { class: "review-warnings", "data-review": "warnings" },
         ...notes(ss, refused, rc, record ? null : guard(expiryLine, ss))),
