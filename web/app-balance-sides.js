@@ -243,9 +243,11 @@ export function moveAction() {
 export function rowMove(asset) {
   if (globalThis.zigsPrivateSession) return null;
   const s = assetSides(asset);
-  const privWhy = (s.pub ?? 0) > 0 ? capability(asset, "private").why
+  const privWhy = s.pub == null ? s.note || "Public balance unavailable."
+    : s.pub > 0 ? capability(asset, "private").why
     : "No public " + s.unit + " to make private.";
-  const pubWhy = (s.priv ?? 0) > 0 ? capability(asset, "public").why
+  const pubWhy = s.priv == null ? "Private balance unavailable."
+    : s.priv > 0 ? capability(asset, "public").why
     : "No private " + s.unit + " to make public.";
   return el("div", { class: "asset-side-actions" },
     el("button", { class: "btn sm asset-move-btn", type: "button",

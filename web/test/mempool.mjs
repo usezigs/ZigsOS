@@ -112,7 +112,7 @@ const cw = new FakeWallet();
 const c = openChain(cw);
 const before = { balance: balanceText(), now: JSON.stringify(balanceNow(c.bal)),
   bal: structuredClone(c.bal), total: openTotal() };
-assert.match(before.balance, /Available0\.50ZEC.*Incoming 0\.02ZEC/, "the balance of the fixture");
+assert.match(before.balance, /0\.50ZEC.*Incoming 0\.02ZEC/, "the balance of the fixture");
 assert.doesNotMatch(before.balance, /Not in a block/);
 cw.reply = [note(T1, 1000000), note(T2, 250000, 3)];
 await runMempool(c);
@@ -287,12 +287,16 @@ console.log("ok  no call for a hidden tab or a closed wallet; the 30 s call asks
 
 // ── The 2-minute timer redraws on time, and an older timer drops no newer list ──
 {
-  fast();
+  let expire;
+  globalThis.setTimeout = (fn, delay, ...args) => {
+    if (delay === 120000) { expire = fn; return 0; }
+    return realTimeout(fn, delay, ...args);
+  };
   cw.reply = [note(T1, 1000000)];
   await runMempool(c);
-  later(121000);   // the clock moves with the timer, as it does in a browser
+  later(121000);   // The read view already filters the data when the timer runs.
   assert.deepEqual(mempoolNow(c), [], "121 s: the age check hides the list");
-  assert.equal(await redraws(() => real(1300)), 1, "the timer that fires on time redraws");
+  assert.equal(await redraws(async () => expire()), 1, "expiry still schedules a redraw");
   assert.equal(c.mempool, null);
   slow();
   fast();

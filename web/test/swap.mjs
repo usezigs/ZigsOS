@@ -994,6 +994,28 @@ try {
   press(deposit, 'Hide details');
   assert.ok(swap.model.value.live, 'hiding details keeps pending swap tracking');
   swap.model.closeSwap(); // End this isolated test scenario, without a production discard action.
+  // The USDC composer sends exactly one public request after consent and supports retry.
+  const usdcProvider = swapPro({ open: () => { throw new NearQuoteError('too-low', '17392641'); } });
+  const usdcSwap = createSwap({ ...context, usdcLive: true,
+    journal: { load: async () => [], claimWithdrawal: async () => true },
+    solGroup: { mode: 'private', refundTo: REFUND } }, usdcProvider, fakeClock());
+  await usdcSwap.model.update({ from: sol.id, to: usdcSol.id, amount: '0.0175' });
+  reviewSwap(usdcSwap.element);
+  const usdcModal = walk(body, n => n.tag === 'dialog').at(-1);
+  const recipient = usdcModal.querySelector('#swap-estimate-recipient');
+  recipient.value = DEPOSIT;
+  fire(recipient, 'input', { target: recipient });
+  const request = named(usdcModal, 'Get live quote');
+  assert.equal(request.disabled, true);
+  fire(usdcModal.querySelector('#swap-agree'), 'change', { target: { checked: true } });
+  fire(request, 'click'); await settle();
+  assert.equal(usdcProvider.log.open.length, 1);
+  assert.equal(usdcProvider.log.open[0].confidentiality, 'public');
+  assert.match(text(usdcModal), /at least 0\.017392641 SOL/);
+  assert.equal(request.disabled, false);
+  press(usdcModal, 'Back to swap');
+  await usdcSwap.model.update({ to: zec.id });
+  assert.equal(usdcSwap.model.value.execution, 'basic');
   // An error of NEAR Intents stays in the review, which stays open.
   const failing = createSwap(context, swapPro({ open: () => {
     throw new NearQuoteError('too-low', '17392641'); } }), fakeClock());

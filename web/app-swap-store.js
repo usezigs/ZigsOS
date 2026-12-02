@@ -16,7 +16,7 @@ function secretOf(gid) {
 
 async function load(gid) {
   const sealed = await idb("readonly", (st) => st.get(keyOf(gid)));
-  if (!sealed) return [];
+  if (!sealed && !lockedVault && !lockedElsewhere()) return [];
   const secret = secretOf(gid);
   const data = JSON.parse(Z.secretOpen(secret, contextOf(gid), sealed));
   if (!Array.isArray(data) || data.length > 200) throw new Error("The saved swap journal is damaged. Its stored copy was kept.");

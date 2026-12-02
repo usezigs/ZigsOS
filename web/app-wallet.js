@@ -51,7 +51,7 @@ import {
   sol, solActivity, solBackup, solBalance, solError, solFile, solLoad, solLoading, solMode,
   solActivityWaits, solActivityFailed, solLoadingCount, solOlderCount, solOn, solPending, solPendingRows, showPublicSide,
   solSetup,
-  solNotAdded, solObserveOverview, solPartError, solPartSetup, solSync, solTab, solUsdcUnits,
+  solNotAdded, solObserveOverview, solPartError, solPartSetup, solSync, solTab, solTabOn, solUsdcUnits,
   plainAdded, plainLoading, plainNotAdded, plainOn, plainProposalRead, plainRead, plainSetup, plainShown, plainSol,
   plainTab, solDetails,
 } from "./app-sol.js";
@@ -222,8 +222,7 @@ export const walletReady = () => !!(state.wallet && state.wallet.birthday)
 
 /**
  * The sections of the open wallet: [id, label, count] each. currentSection picks the shown one
- * from them; the side menu does not list them. The Solana section exists only while the Solana
- * part is on, or while its tab says why it is not.
+ * from them. Wallet actions open the Solana tools as a contextual route.
  */
 export function walletSections() {
   const sections = [
@@ -240,8 +239,13 @@ export function walletSections() {
   return sections;
 }
 
+const canOpenSolanaTools = () =>
+  (!globalThis.zigsPrivateSession || !!globalThis.zigsPrivateSession.solana)
+  && (solTabOn() || plainShown());
+
 /** The section that the page shows: ui.tab when the wallet has it, else Overview. */
 export function currentSection(sections) {
+  if (ui.tab === "solana" && canOpenSolanaTools()) return ["solana", "Solana"];
   if (!sections.some(([id]) => id === ui.tab)) ui.tab = "overview";
   return sections.find(([id]) => id === ui.tab);
 }
@@ -1869,7 +1873,7 @@ function securityRecoveryTab(formed = true) {
     blocked: f.blocked || (muted ? "This browser has no signing key for device " + muted
       + ". Restore that device’s recovery file." : ""),
     storageIssue: f.storageIssue, reportIssue: f.reportIssue,
-    openSolana: null };
+    openSolana: canOpenSolanaTools() ? openWalletSection("solana") : null };
   return securityDashboard(facts, {
     backup: (id, chain, ev) => chain === "sol" ? act(() => solBackup(id))(ev) : openBackup(id),
     check: (id, chain) => openBackupCheck(id, chain),

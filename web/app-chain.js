@@ -361,9 +361,9 @@ function keepMempool(c, list) {
   c.mempool = { list, at: Date.now() };
   clearTimeout(c.mempoolTimer);
   c.mempoolTimer = setTimeout(() => {
-    const had = mempoolNow(c).length > 0;
+    const had = c.mempool?.list.length > 0;
     c.mempool = null;
-    if (had) render();
+    if (had && current(c)) render();
   }, MEMPOOL_KEEP_MS);
   if (S(mempoolNow(c)) !== was) render();
 }

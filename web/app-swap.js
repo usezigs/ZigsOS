@@ -239,9 +239,9 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     const next = await journal.save(record);
     if (source.id === record.walletId && historySeq === seq) { records = next; drawHistory(); }
   } } : null;
-  const privateUsdcPair = () => source.network === 'mainnet' && source.solGroup?.mode === 'private'
-    && isSolUsdc(model.value.from, model.value.to);
-  const liveUsdc = () => privateUsdcPair() && source.live && source.usdcLive === true
+  const privateUsdcPair = (from = model.value.from, to = model.value.to) =>
+    source.network === 'mainnet' && source.solGroup?.mode === 'private' && isSolUsdc(from, to);
+  const liveUsdc = (from, to) => privateUsdcPair(from, to) && source.live && source.usdcLive === true
     && !source.feePlan && !source.planQuote && typeof journal?.claimWithdrawal === 'function';
   const canReviewUsdcEstimate = () => privateUsdcPair() && !liveUsdc();
   const executionProblem = () => {
@@ -254,7 +254,7 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     if (!source.live) return 'Swap execution is unavailable on this server.';
     return '';
   };
-  const liveRoute = () => model.value.execution === 'basic' && !executionProblem();
+  const liveRoute = () => model.value.execution === (liveUsdc() ? 'public' : 'basic') && !executionProblem();
   const fromZec = () => model.value.from === ZEC_ID;
   // The payout of the live route: from SOL, the ZEC address of the wallet; from ZEC, its plain
   // Solana address.
@@ -467,8 +467,15 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     composer.dataset.inactive = String(!!problem);
     executionMessage.textContent = problem;
     executionHelp.hidden = !problem;
-    root.querySelector('#swap-route-basic').textContent = source.live && source.network === 'mainnet'
-      ? 'Mainnet · Confidential routing' : 'Confidential routing';
+    const publicRoute = s.execution === 'public';
+    const routeName = publicRoute ? 'Public NEAR Intents' : 'Confidential NEAR Intents';
+    const routeControl = executionChoices[0].querySelector('input');
+    routeControl.value = s.execution;
+    routeControl.setAttribute('aria-label', routeName);
+    executionChoices[0].querySelector('strong').textContent = routeName;
+    const prefix = source.live && source.network === 'mainnet' ? 'Mainnet · ' : '';
+    root.querySelector('#swap-route-basic').textContent = prefix
+      + (publicRoute ? 'Public routing' : 'Confidential routing');
     drawPair(from, to);
     if (pay.value !== s.amount) pay.value = s.amount;
     pay.setAttribute('aria-invalid', String(!!s.error));
@@ -507,7 +514,7 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     slippageSlider?.setValue?.(s.slippageBps / 100);
     presets.forEach((b, i) => b.setAttribute('aria-pressed', String(SLIPPAGE_PRESETS[i] === s.slippageBps)));
     privacyExplainer.update({ from: from.key, to: to.key,
-      execution: privateUsdcPair() ? 'public' : routeView, estimateOnly: estimate,
+      execution: s.execution, estimateOnly: estimate,
       privateSource: s.from === SOL_ID && source.solGroup?.mode === 'private'
         && solPayer === 'group' });
     drawFunding(s);
@@ -692,7 +699,8 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     modal.querySelector('.swap-asset-list').replaceChildren(...(matches.length ? matches.map((asset) => {
       const switches = from !== to && asset.id === opposite;
       const label = asset.symbol + ' on ' + asset.network;
-      const caption = switches ? switchLabel : asset.key === 'usdc' ? asset.name + ' · Estimates only' : asset.name;
+      const estimateOnly = asset.key === 'usdc' && (pickerSide !== 'to' || !liveUsdc(from, asset.id));
+      const caption = switches ? switchLabel : asset.name + (estimateOnly ? ' · Estimates only' : '');
       return button([
         token(asset), el('span', {}, text('', asset.symbol + ' · ' + asset.network, 'strong'),
           text('swap-caption', caption, 'span')),
@@ -705,7 +713,7 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
         else void model.update({ [side]: asset.id });
       }, {
         'aria-label': switches ? label + ' · ' + switchLabel : label,
-        ...(asset.key === 'usdc' ? { 'aria-description': 'Estimates only' } : {}),
+        'aria-description': estimateOnly ? 'Estimates only' : null,
       });
     }) : [text('swap-picker-empty', 'No assets match your search.')]));
   }
@@ -819,7 +827,7 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
   // addresses allow a swap, and `where()` gives them to openSwap. `why()` gives the reason that the
   // payer cannot pay now, which the error line shows.
   function liveControls(agreeText, ready, where, why = () => '', custom) {
-    let agreed = false;
+    let agreed = false, declined = '';
     // The review pins the active wallet and its payout. Refund inputs never choose the recipient.
     const walletId = source.id, fixedRecipient = routePayout().address;
     const readRecipient = custom?.readRecipient || (() => fixedRecipient);
@@ -832,7 +840,12 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
       const details = { ...where(), recipient: readRecipient(), walletId };
       if (source.planQuote) Object.assign(details, { planQuote: source.planQuote,
         expectedFeeBps: feeBasisPoints(source.feePlan.kind, "swap") });
+      declined = '';
       if (await model.openSwap(details)) deposit.focus();
+      else if (liveReview === review) {
+        declined = 'The quote could not be opened. Check the swap details and try again.';
+        review.update(model.value);
+      }
     }, { disabled: true, 'data-key': 'swap-open' });
     const agree = el('input', { id: 'swap-agree', type: 'checkbox', onchange: (ev) => {
       agreed = ev.target.checked; review.update(model.value);
@@ -844,11 +857,12 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
       go.disabled = !now.quote || !!now.live || !liveRoute() || !samePayout() || !ready()
         || !!block || !agreed || recoveryBlocked;
       errorLine.textContent = now.live?.swap ? 'Finish tracking the current swap before starting another.'
-        : recoveryError || now.swapError || block;
+        : recoveryError || now.swapError || block || declined;
       errorLine.hidden = !errorLine.textContent;
     } };
     liveReview = review;
-    const routingConsent = ' I choose public NEAR Intents routing. NEAR Intents can link the deposit, recipient and refund addresses.';
+    const routingConsent = model.value.execution === 'basic'
+      ? ' I choose confidential NEAR Intents routing.' : ' I choose public NEAR Intents routing. NEAR Intents can link the deposit, recipient and refund addresses.';
     return { review, resetConsent() {
       agreed = false;
       agree.checked = false;

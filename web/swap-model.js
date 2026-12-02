@@ -258,9 +258,11 @@ export class SwapModel {
   }
   emit() { this.changed(this.value); }
   applyInput(patch = {}) {
+    const wasUsdc = isUsdcPair(this.value);
     for (const key of ['from', 'to', 'amount', 'slippageBps'])
       if (Object.hasOwn(patch, key)) this.value[key] = patch[key];
     const s = this.value;
+    if (wasUsdc !== isUsdcPair(s)) s.execution = wasUsdc ? 'basic' : 'public';
     s.quote = null; s.estimateValidUntil = null; s.error = swapInputError(s, this.provider.fixture);
     s.phase = s.error ? 'QUOTE_ERROR' : s.amount ? 'INPUT_VALID' : 'IDLE';
     this.emit();

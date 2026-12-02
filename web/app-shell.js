@@ -64,7 +64,7 @@ import { labsSettings, networkPrivacyRows } from "./app-network-privacy.js";
 import { openHowZigsWorks } from "./app-how-zigs-works.js";
 import { FREE_INDIVIDUAL_LIMIT, PLAN_REVISION, promotionStatus } from "./wallet-plan-model.js";
 import { ensureBusinessProfile, effectiveWalletPlan, finalizePlanCreation, plansFeatureEnabled, planServiceClient, planState, preparePlanCreation, refreshPlanCampaign, resumePlanCreation, warmBusinessProfile, warmPlanCampaign } from "./app-plan-state.js";
-import { launchCounterPill } from "./plan-counter-motion.js";
+import { launchCounterPill } from "./app-plan-counter-motion.js";
 import { businessNavigation, isBusinessTab } from "./app-plan-navigation.js";
 import { openEnterpriseOverview, openProAfterSetup } from "./app-plans-view.js";
 import { individualPlanNameLocked, planCheckoutInvoice, planInvoiceReview, planReviewState, requestBusinessCheckout,
@@ -240,7 +240,7 @@ function settingsDropdown(sections, selected) {
     el("div", { class: "side-dropdown-row" }, btn,
       el("button", {
         class: "side-dropdown-toggle", type: "button",
-        "aria-expanded": String(open), "aria-controls": "side-settings-sub",
+        "aria-expanded": String(open), "aria-controls": open ? "side-settings-sub" : null,
         "aria-label": open ? "Hide Security and Recovery" : "Show Security and Recovery",
         title: open ? "Hide Security and Recovery" : "Show Security and Recovery",
         onclick: toggle,
@@ -743,7 +743,6 @@ export function lobby() {
   });
   const restoreBtn = (cls) => el("button", {
     class: cls, type: "button", onclick: () => restoreInput.click(),
-    "aria-describedby": "welcome-restore-guidance",
   }, icon("restore"), "Restore from a recovery file");
   const listed = state.groups.length > 0;
   const joins = joinLinks.size ? [el("div", { class: "callout", role: "status" },
