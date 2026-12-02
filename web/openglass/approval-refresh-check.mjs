@@ -77,6 +77,7 @@ try {
     const proposal = panel.locator('button[data-key="sol-fixture-sol-review"]');
     const counts = panel.locator(".approval-section-count");
     const timestamp = panel.locator(".sync time");
+    const status = panel.locator(".approval-checked-status");
     const mount = (known, other = false) => page.evaluate(([known, other]) =>
       globalThis.approvalRefreshFixture.mount(known, other), [known, other]);
     const complete = error => page.evaluate(error => globalThis.approvalRefreshFixture.complete(error), error);
@@ -95,7 +96,8 @@ try {
       await settleOverview(page);
       assert.equal(await retry.getAttribute("aria-disabled"), "true");
       assert.equal(await focus(retry), true, "a busy refresh keeps keyboard focus");
-      assert.match(await retry.innerText(), /Refreshing Zcash/);
+      assert.equal(await retry.innerText(), "Checking…");
+      assert.equal(await status.innerText(), "Checking Zcash…");
     };
 
     await mount(false);

@@ -105,7 +105,9 @@ try {
     await page.setViewportSize({ width, height });
     await overviewFixture(context, page, { messaging: true });
     await show("recovery-files", theme);
-    const recovery = page.getByRole("button", { name: "Restore from a recovery file", exact: true });
+    const recovery = page.getByRole("button", {
+      name: baseline ? "Restore a device" : "Restore from a file", exact: true,
+    });
     await verifyNoSelection(recovery);
     await verify(recovery, "restore-recovery-page", "recovery", width, {
       moveFocus: page.getByRole("button", { name: "View recovery status in Security", exact: true }),

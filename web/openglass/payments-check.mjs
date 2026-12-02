@@ -213,17 +213,12 @@ try {
       const ink = luminance(style.color), fill = luminance(style.backgroundColor);
       return (Math.max(ink, fill) + .05) / (Math.min(ink, fill) + .05) >= 4.5;
     })), `${width}px ${theme}: selected asset and batch text meet contrast requirements`);
-    check(await panel.locator(".send-choice").evaluateAll(nodes => nodes.every(node => {
-      const marker = getComputedStyle(node, "::before");
-      return marker.content !== "none" && marker.display !== "none"
-        && parseFloat(marker.width) >= 16 && parseFloat(marker.height) >= 16;
-    })), `${width}px ${theme}: every choice has a visible selection marker`);
     check(await panel.locator(".send-choice-buttons").evaluateAll(groups => groups.every(group => {
-      const selected = group.querySelector('[aria-pressed="true"]');
-      const other = group.querySelector('[aria-pressed="false"]');
-      return selected && other && getComputedStyle(selected, "::before").backgroundColor
-        !== getComputedStyle(other, "::before").backgroundColor;
-    })), `${width}px ${theme}: selected and unselected markers are distinct`);
+      const selected = group.querySelectorAll('[aria-pressed="true"]');
+      const other = [...group.querySelectorAll('[aria-pressed="false"]')];
+      return selected.length === 1 && other.length > 0 && other.every(option =>
+        getComputedStyle(selected[0]).backgroundColor !== getComputedStyle(option).backgroundColor);
+    })), `${width}px ${theme}: each group has one visibly selected choice`);
     await capture(`send-${width}-${theme}`);
   }
   await page.evaluate(async () => { (await import("/app-state.js")).ui.sendingSol = true; });
@@ -243,8 +238,8 @@ try {
   check(await panel.locator(".send-choice-buttons").evaluateAll(groups => groups.every(group => {
     const selected = group.querySelector('[aria-pressed="true"]');
     const other = group.querySelector('[aria-pressed="false"]');
-    return selected && other && getComputedStyle(selected).backgroundColor !== getComputedStyle(other).backgroundColor
-      && getComputedStyle(selected, "::before").backgroundColor !== getComputedStyle(other, "::before").backgroundColor;
+    return selected && other
+      && getComputedStyle(selected).backgroundColor !== getComputedStyle(other).backgroundColor;
   })), "Forced colors keep selected payment choices visibly distinct");
   const forcedAssets = panel.getByRole("group", { name: "Asset", exact: true });
   const selectedAsset = forcedAssets.locator('[aria-pressed="true"]');

@@ -77,8 +77,9 @@ try {
       const menu = page.locator(":is(#wallet-menu,#tabbar-more):visible");
       const showMenu = async () => { if (await menu.isVisible()) await menu.click(); };
       const chooseWallet = async (index, name) => {
-        await showMenu();
-        await page.locator(".side .wallet-context").filter({ hasText: name }).click();
+        await page.getByRole("button", { name: "Switch wallet", exact: true }).click();
+        await page.getByRole("menu", { name: "Your wallets", exact: true })
+          .getByRole("menuitemradio").filter({ hasText: name }).click();
         await page.evaluate(index => globalThis.batchDiscardFixture.hydrate(index), index);
       };
       const chooseSection = async tab => {
@@ -133,10 +134,10 @@ try {
       await openSend();
       assert.equal(await warning.count(), 0, "A previous confirmation cannot revive on returning to its wallet");
       await confirm();
-      await chooseWallet(0, "Everyday wallet");
+      await chooseSection("overview");
       await page.locator("#panel-overview").waitFor();
       await openSend();
-      assert.equal(await warning.count(), 0, "Selecting the same wallet still leaves the Send route");
+      assert.equal(await warning.count(), 0, "Leaving Send dismisses the confirmation in the same wallet");
 
       await confirm();
       await keep.press("Enter");
