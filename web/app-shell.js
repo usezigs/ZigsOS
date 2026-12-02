@@ -743,6 +743,7 @@ export function lobby() {
   });
   const restoreBtn = (cls) => el("button", {
     class: cls, type: "button", onclick: () => restoreInput.click(),
+    "data-key": "welcome-restore-file", "aria-describedby": "welcome-restore-guidance",
   }, icon("restore"), "Restore from a recovery file");
   const listed = state.groups.length > 0;
   const joins = joinLinks.size ? [el("div", { class: "callout", role: "status" },
@@ -888,6 +889,7 @@ export function browserSettings(...extra) {
     settingsRow("Recover access", el("span", { id: "settings-restore-guidance" },
       "Restore the device share or account in a recovery file. " + RECOVERY_FILE_TIMING),
       el("button", { class: "btn sm", type: "button", "aria-describedby": "settings-restore-guidance",
+        "data-key": "settings-restore-file",
         onclick: () => restoreInput.click() }, "Choose recovery file")),
     restoreInput, account);
 }
@@ -1008,7 +1010,6 @@ const welcomeArt = () => el("img", { class: "home-hero-art",
 
 function welcome(off, restoreLink) {
   const wallets = state.groups.length;
-  if (restoreLink && !restoreLink.title) restoreLink.title = RECOVERY_FILE_TIMING;
   const create = welcomeCreate(off, wallets);
   const join = el("button", {
     class: "btn lg", type: "button", "data-key": "welcome-join", "aria-expanded": ui.joinOpen ? "true" : "false",
@@ -1024,7 +1025,9 @@ function welcome(off, restoreLink) {
       }),
       newWalletTile(state.groups.length))) : null;
   const actions = el("div", { class: "welcome-actions welcome-start-actions" }, create, welcomeBlocked(off),
-    el("div", { class: "welcome-existing-access" }, join, restoreLink));
+    el("div", { class: "welcome-existing-access" }, join, restoreLink),
+    restoreLink ? el("p", { class: "small muted", id: "welcome-restore-guidance" },
+      RECOVERY_FILE_TIMING) : null);
   const entryPaths = el("div", { class: "welcome-entry-paths" }, actions,
     ui.joinOpen ? joinWallet() : null,
     el("div", { class: "welcome-entry-meta" },

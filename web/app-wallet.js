@@ -1419,9 +1419,15 @@ function approvalSyncControls(c) {
       "data-key": "approvals-refresh-zcash:" + c.gid,
       "aria-disabled": c.syncing ? "true" : null, onclick: async () => {
         if (!current() || c.syncing) return;
-        try { await runSync(c); }
+        try {
+          const refresh = runSync(c);
+          render();
+          await refresh;
+        }
         catch (error) { if (current() && !error?.shown) showError(error); }
-        finally { if (current()) react(); }
+        finally {
+          if (current()) { render(); react(); }
+        }
       } }, c.syncing ? "Checking…" : "Refresh"));
 }
 
