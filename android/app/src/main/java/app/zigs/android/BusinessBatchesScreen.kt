@@ -121,12 +121,14 @@ internal fun BusinessBatchEditor(editor: BatchEditor, recipients: List<BusinessR
                         }
                         require(bytes.size <= maximumBusinessBatchCsv) { "Split this CSV into smaller files." }
                         parseBusinessBatchCsv(bytes.decodeToString(throwOnInvalidSequence = true))
+                            .also { input.copy(rows = it).encode(editor.kind) }
                     }
                 }
                 result.onSuccess {
                     change(editor.copy(input = input.copy(rows = it)))
                     index = 0
                     csvError = null
+                    error = null
                 }.onFailure { csvError = it.message ?: "The batch CSV could not be opened." }
                 importing = false
             }
@@ -166,11 +168,12 @@ internal fun BusinessBatchEditor(editor: BatchEditor, recipients: List<BusinessR
         WalletAction("Check CSV content", enabled = !locked && pasted.isNotBlank(), primary = false) {
             runCatching {
                 require(pasted.encodeToByteArray().size <= maximumBusinessBatchCsv) { "Split this CSV into smaller files." }
-                parseBusinessBatchCsv(pasted)
+                parseBusinessBatchCsv(pasted).also { input.copy(rows = it).encode(editor.kind) }
             }.onSuccess {
                 change(editor.copy(input = input.copy(rows = it)))
                 index = 0
                 csvError = null
+                error = null
                 pasted = ""
             }.onFailure { csvError = it.message ?: "The CSV content could not be read." }
         }

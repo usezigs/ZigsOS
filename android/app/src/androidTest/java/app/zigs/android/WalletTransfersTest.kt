@@ -1167,6 +1167,16 @@ class WalletTransfersTest {
         field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, oversized)
         waitFor("Split this CSV into smaller files.")
         waitFor("Example supplier")
+        val route = BusinessPaymentRoute.ZecShielded
+        val zero = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
+                "$businessBatchCsvHeader\nImported supplier,${route.asset.symbol},${route.wire},not-an-address,0,")
+        }
+        assertTrue(waitFor("CSV content (optional)", action = AccessibilityNodeInfo.ACTION_SET_TEXT)
+            .performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, zero))
+        press("Check CSV content")
+        waitFor("Row 1. Enter a positive amount within the supported range.")
+        waitFor("Example supplier")
     }
 
     @Test
