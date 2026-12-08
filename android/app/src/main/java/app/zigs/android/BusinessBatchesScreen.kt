@@ -28,7 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private data class BatchEditor(val previous: BusinessBatch?, val kind: BusinessBatchKind, val input: BusinessBatchInput)
+internal data class BatchEditor(val previous: BusinessBatch?, val kind: BusinessBatchKind, val input: BusinessBatchInput)
 
 @Composable
 internal fun BusinessBatchesScreen(page: WalletPage, workspace: BusinessPage, scope: BusinessSnapshot,
@@ -101,12 +101,13 @@ internal fun BusinessBatchesScreen(page: WalletPage, workspace: BusinessPage, sc
 }
 
 @Composable
-private fun BusinessBatchEditor(editor: BatchEditor, recipients: List<BusinessRecipientRecord>, busy: Boolean,
+internal fun BusinessBatchEditor(editor: BatchEditor, recipients: List<BusinessRecipientRecord>, busy: Boolean,
     change: (BatchEditor) -> Unit, cancel: () -> Unit, save: () -> Unit) {
     val input = editor.input
     var index by remember { mutableStateOf(0) }
     var error by remember { mutableStateOf<String?>(null) }
     var importing by remember { mutableStateOf(false) }
+    var csvError by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val job = rememberCoroutineScope()
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -125,8 +126,8 @@ private fun BusinessBatchEditor(editor: BatchEditor, recipients: List<BusinessRe
                 result.onSuccess {
                     change(editor.copy(input = input.copy(rows = it)))
                     index = 0
-                    error = null
-                }.onFailure { error = it.message ?: "The batch CSV could not be opened." }
+                    csvError = null
+                }.onFailure { csvError = it.message ?: "The batch CSV could not be opened." }
                 importing = false
             }
         }
@@ -143,7 +144,7 @@ private fun BusinessBatchEditor(editor: BatchEditor, recipients: List<BusinessRe
                         }
                     }
                 }
-                error = if (saved.isSuccess) null else "The CSV template could not be saved."
+                csvError = if (saved.isSuccess) null else "The CSV template could not be saved."
                 importing = false
             }
         }
@@ -154,8 +155,14 @@ private fun BusinessBatchEditor(editor: BatchEditor, recipients: List<BusinessRe
         WalletAction("Import batch CSV", enabled = !locked, primary = false) { open.launch(arrayOf("text/*", "application/csv", "*/*")) }
         CopyAction(businessBatchCsvHeader, "Copy CSV column names", sensitive = false, enabled = !locked)
         WalletAction("Save CSV template", enabled = !locked, primary = false) { template.launch("payout-template.csv") }
-        WalletField(pasted, { if (it.length <= maximumBusinessBatchCsv) pasted = it }, "CSV content (optional)", locked,
-            singleLine = false, maxLines = 4)
+        WalletField(pasted, {
+            if (it.length <= maximumBusinessBatchCsv) {
+                pasted = it
+                csvError = null
+            } else {
+                csvError = "Split this CSV into smaller files."
+            }
+        }, "CSV content (optional)", locked, singleLine = false, maxLines = 4)
         WalletAction("Check CSV content", enabled = !locked && pasted.isNotBlank(), primary = false) {
             runCatching {
                 require(pasted.encodeToByteArray().size <= maximumBusinessBatchCsv) { "Split this CSV into smaller files." }
@@ -163,10 +170,11 @@ private fun BusinessBatchEditor(editor: BatchEditor, recipients: List<BusinessRe
             }.onSuccess {
                 change(editor.copy(input = input.copy(rows = it)))
                 index = 0
-                error = null
+                csvError = null
                 pasted = ""
-            }.onFailure { error = it.message ?: "The CSV content could not be read." }
+            }.onFailure { csvError = it.message ?: "The CSV content could not be read." }
         }
+        csvError?.let { StatusText(it) }
         val position = index.coerceIn(input.rows.indices)
         val row = input.rows[position]
         QuietText("Payment ${position + 1} of ${input.rows.size}")

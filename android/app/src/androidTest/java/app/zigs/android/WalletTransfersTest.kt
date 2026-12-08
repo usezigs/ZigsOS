@@ -1150,6 +1150,26 @@ class WalletTransfersTest {
     }
 
     @Test
+    fun businessCsvPasteShowsItsErrorsBesideTheCheckAction() = withActivity { activity ->
+        val rows = listOf(BusinessBatchEntry(label = "Example supplier"))
+        val editor = BatchEditor(null, BusinessBatchKind.Payout, BusinessBatchInput("Example suppliers", rows))
+        show(activity, "Business CSV paste") {
+            BusinessBatchEditor(editor, emptyList(), false, {}, {}, {})
+        }
+        setText("CSV content (optional)", "name,amount")
+        press("Check CSV content")
+        waitFor("Use the batch CSV column names and order.")
+        waitFor("Example supplier")
+        val field = waitFor("CSV content (optional)", action = AccessibilityNodeInfo.ACTION_SET_TEXT)
+        val oversized = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "a".repeat(maximumBusinessBatchCsv + 1))
+        }
+        field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, oversized)
+        waitFor("Split this CSV into smaller files.")
+        waitFor("Example supplier")
+    }
+
+    @Test
     fun businessPreviewAndVerifiedTreasuryUseDistinctStates() = withActivity { activity ->
         lateinit var wallet: WalletViewModel
         test.runOnMainSync { wallet = ViewModelProvider(activity)[WalletViewModel::class.java] }
