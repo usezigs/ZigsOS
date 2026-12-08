@@ -106,7 +106,10 @@ internal fun BusinessScreen(
             WalletAction("Back up Business access", enabled = !page.busy, primary = false, action = backup)
             WalletAction("Explore Enterprise", enabled = !page.busy, primary = false, action = enterprise)
         }
-        BusinessSection.Treasury -> BusinessTreasuryScreen(workspace.treasury, current, page.busy, wallet::openTreasuryBusinessBatch)
+        BusinessSection.Treasury -> {
+            BusinessTreasuryScreen(workspace.treasury, current, page.busy, wallet::openTreasuryBusinessBatch)
+            BusinessTorAccessPanel(current.id, page.busy, wallet::businessTorReaderOffered, wallet::businessTorAccessRequest)
+        }
         BusinessSection.Team -> if (current.member.canManage && workspace.team != null) {
             key(current.id) { BusinessTeamScreen(page, workspace, current, wallet) }
         } else StatusText("Team access requires a Business admin.")

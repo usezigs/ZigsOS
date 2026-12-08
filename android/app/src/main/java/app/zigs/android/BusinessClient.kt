@@ -189,6 +189,23 @@ internal class BusinessClient(client: OkHttpClient, server: HttpUrl, private val
         }
     }
 
+    // A devnet service rejects any other method on its read-only access route before checking
+    // a signature. Other services answer that the route is disabled. The probe carries no gate
+    // password, like the Tor read, so a password-gated service does not offer the reader.
+    suspend fun torAccessOffered(scope: String): Boolean {
+        require(businessIdPattern.matches(scope))
+        val request = Request.Builder().url(checkNotNull(root.resolve("/api/business/$scope/access-count")))
+            .cacheControl(uncached).head().build()
+        return suspendCancellableCoroutine { continuation ->
+            val call = client.newCall(request)
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) = continuation.resume(false)
+                override fun onResponse(call: Call, response: Response) = response.use { continuation.resume(it.code == 405) }
+            })
+        }
+    }
+
     suspend fun campaign(): JSONObject = response(gated("/api/plans/campaign").get().build())
 
     suspend fun command(identity: BusinessIdentity, businessId: String, fields: JSONObject): JSONObject {

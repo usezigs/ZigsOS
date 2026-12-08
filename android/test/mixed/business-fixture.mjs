@@ -17,7 +17,10 @@ const directory = mkdtempSync(join(tmpdir(), "zigs-android-business-"));
 const bundle = join(directory, "worker.mjs");
 const workerOrigin = "http://127.0.0.1:18791";
 const walletA = "1".repeat(20), walletB = "2".repeat(20);
-const billingReceiver = "solana-mainnet:" + "00".repeat(99);
+// BUSINESS_FIXTURE_NETWORK=devnet runs the devnet plans namespace with its read-only access route.
+const fixtureNetwork = process.env.BUSINESS_FIXTURE_NETWORK === "devnet" ? "devnet" : "mainnet";
+const plansBinding = fixtureNetwork === "devnet" ? "DEVNET_WALLET_PLANS" : "WALLET_PLANS";
+const billingReceiver = "solana-" + fixtureNetwork + ":" + "00".repeat(99);
 const billingHash = await termsFingerprint(billingReceiver);
 const billingAttempts = new Map();
 const proofIds = new Map();
@@ -184,8 +187,8 @@ const options = convertV4MiniflareOptions({
   script: readFileSync(bundle, "utf8") + fixture, modules: true, host: "127.0.0.1", port: 18791,
   compatibilityDate: "2026-09-15", log: new Log(LogLevel.NONE),
   bindings: { PLANS_ENABLED: "1", DEV_NO_AUTH: "1", BUSINESS_FEATURES_READY: "1",
-    ZOLANA_BILLING_RECEIVER: billingReceiver },
-  durableObjects: { WALLET_PLANS: { className: "AndroidBusinessProbe", useSQLite: true },
+    ZOLANA_BILLING_RECEIVER: billingReceiver, ...(fixtureNetwork === "devnet" ? { PLANS_TEST_NETWORK: "devnet" } : {}) },
+  durableObjects: { [plansBinding]: { className: "AndroidBusinessProbe", useSQLite: true },
     STORE: { className: "Store", useSQLite: true } },
   serviceBindings: { ZOLANA_BILLING_VERIFIER: verifyBilling, WALLET_QUORUM_VERIFIER: verifyConversion,
     BUSINESS_CHAIN_READER: async (req) => {
@@ -209,7 +212,7 @@ const options = convertV4MiniflareOptions({
 options.telemetry = { enabled: false };
 const mf = new Miniflare(options);
 await mf.ready;
-const ns = await mf.getDurableObjectNamespace("WALLET_PLANS");
+const ns = await mf.getDurableObjectNamespace(plansBinding);
 const browser = await newBusinessIdentity();
 const browserSigner = await newSignKey();
 Z.initSync({ module: readFileSync(new URL("../../../web/pkg/zigs_engine_bg.wasm", import.meta.url)) });
@@ -282,7 +285,7 @@ async function web(scope, fields) {
 async function verifyBilling(req) {
   const body = await req.json(), route = new URL(req.url).pathname;
   const { receiver, network, invoiceId, bindingHash, amountLamports, notBefore, payBefore } = body;
-  if (receiver !== billingReceiver || network !== "mainnet" ||
+  if (receiver !== billingReceiver || network !== fixtureNetwork ||
       !["1000000000", "200000000", "100000000"].includes(amountLamports)) {
     return Response.json({ error: "Unexpected synthetic billing terms" }, { status: 400 });
   }

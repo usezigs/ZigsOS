@@ -92,6 +92,22 @@ internal class TorReader(context: Context) : Closeable {
         }
     }
 
+    // One signed Business read. Signing waits for the verified exit, so the signature's time
+    // window starts once Tor is ready. The connection closes after the answer.
+    suspend fun readBusinessAccess(request: () -> Request, progress: (TorCheckStep?) -> Unit): Int {
+        try {
+            return withTimeout(125_000) {
+                val client = connect(progress)
+                verifyTorExit(client, progress)
+                progress(null)
+                val signed = request()
+                withContext(Dispatchers.IO) { readBusinessAccessCount(client, signed) }
+            }
+        } finally {
+            close()
+        }
+    }
+
     suspend fun openWallet(
         relay: HttpUrl, mode: TorWalletMode, password: String, progress: (TorCheckStep) -> Unit,
     ): TorWalletRoute {

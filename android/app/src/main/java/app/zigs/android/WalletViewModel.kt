@@ -29,6 +29,7 @@ import kotlinx.coroutines.withTimeout
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.json.JSONObject
 
 internal data class WalletForm(
@@ -1183,7 +1184,22 @@ internal class WalletViewModel(
         state.value = state.value.copy(business = null, businessShare = null, businessBackup = null, error = null)
     }
 
+    suspend fun businessTorReaderOffered(scope: String): Boolean {
+        val controller = business ?: return false
+        if (tor != null || businessTorReaderOrigin(controller.client.origin) == null) return false
+        return controller.client.torAccessOffered(scope)
+    }
+
+    fun businessTorAccessRequest(scope: String): Request {
+        val controller = business
+        if (tor != null || controller == null || state.value.business?.snapshot?.id != scope) {
+            throw WalletFlowError("Reopen the reader from the unlocked Business treasury.")
+        }
+        return controller.torAccessRequest(scope)
+    }
+
     private suspend fun openBusinessWorkspace(form: WalletForm, recovery: JSONObject? = null) {
+        require(tor == null) { "Open the standard wallet to use Business services." }
         val session = device
         require(session?.fileSetup == null) { "Open an online wallet session to use Business services." }
         val server = endpoint(session?.relayAddress ?: form.relayUrl.ifBlank { WalletNetwork.defaultRelay })

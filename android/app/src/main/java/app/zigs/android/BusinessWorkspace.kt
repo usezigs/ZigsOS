@@ -2,6 +2,7 @@ package app.zigs.android
 
 import java.math.BigInteger
 import org.json.JSONArray
+import okhttp3.Request
 import org.json.JSONObject
 
 internal enum class BusinessDuty(val wire: String, val label: String) {
@@ -802,6 +803,14 @@ internal class BusinessWorkspace(
                 BusinessDuty.entries.filter { it.wire in names }.toSet()
             })
         }
+
+    fun torAccessRequest(scope: String): Request {
+        val profile = profile()
+        if (scope !in profile.businesses) throw WalletFlowError("Reopen the reader from the unlocked Business treasury.")
+        val origin = businessTorReaderOrigin(client.origin)
+            ?: throw WalletFlowError("This service does not offer Business reads through Tor.")
+        return businessAccessCountRequest(origin, profile.identity, scope)
+    }
 
     private fun profile() = loadProfile() ?: throw WalletFlowError("Create or restore a Business identity first.")
 
