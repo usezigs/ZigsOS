@@ -72,8 +72,8 @@ internal fun MobileWalletMore(
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val deviceSettings by preferences.settings.collectAsState()
         ZigsTheme(deviceSettings.appearance) {
+            Box(Modifier.fillMaxSize().pointerInput(dismiss) { detectTapGestures { dismiss() } })
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-                Box(Modifier.matchParentSize().pointerInput(dismiss) { detectTapGestures { dismiss() } })
                 val colors = MaterialTheme.colorScheme
                 val menuHeight = (maxHeight - 148.dp).coerceIn(100.dp, 600.dp)
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().semantics { paneTitle = "Wallet menu" }) {
