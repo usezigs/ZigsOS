@@ -7,7 +7,15 @@
 
 use std::ffi::{c_char, CStr, CString};
 
+use prost::Message as _;
 use serde_json::{json, Value};
+use zcash_client_backend::proto::{
+    compact_formats::CompactBlock,
+    service::{GetAddressUtxosReplyList, RawTransaction, TreeState},
+};
+use zcash_keys::address::Address;
+use zcash_protocol::value::MAX_MONEY;
+use zcash_script::script::Evaluable as _;
 
 use crate::account;
 use crate::backup;
@@ -16,6 +24,8 @@ use crate::chain::native;
 use crate::request;
 
 use super::*;
+
+mod mempool;
 
 type Method = fn(&[Value]) -> R<String>;
 
@@ -40,6 +50,150 @@ fn list(a: &[Value], i: usize) -> R<&[Value]> {
     a.get(i).and_then(Value::as_array).map(Vec::as_slice).ok_or(format!("argument {i} must be a list"))
 }
 
+fn public_zec_balance(a: &[Value]) -> R<String> {
+    let net = network(s(a, 0)?)?;
+    let target = s(a, 1)?;
+    let Some(Address::Transparent(address @ TransparentAddress::ScriptHash(_))) =
+        Address::decode(&net, target)
+    else {
+        return Err("The public ZEC address does not match this network.".into());
+    };
+    let response = B64.decode(s(a, 2)?).map_err(e("public ZEC response"))?;
+    let decoded = GetAddressUtxosReplyList::decode(response.as_slice()).map_err(e("public ZEC outputs"))?;
+    let outputs = decoded.address_utxos.len();
+    ensure(outputs <= 100, "The chain service exceeded the public ZEC response limit.")?;
+    let script = address.script().to_bytes();
+    let mut outpoints = std::collections::HashSet::with_capacity(outputs);
+    let mut utxos = Vec::with_capacity(outputs);
+    let mut total = 0u64;
+    for coin in decoded.address_utxos {
+        ensure(coin.address == target && coin.script == script, "A public ZEC output did not match the wallet address.")?;
+        ensure(coin.txid.len() == 32 && coin.index >= 0 && coin.height <= u64::from(u32::MAX),
+            "The chain service returned an invalid public ZEC output.")?;
+        let txid = hex::encode(coin.txid.iter().rev().copied().collect::<Vec<_>>());
+        ensure(outpoints.insert((txid.clone(), coin.index)), "The chain service repeated a public ZEC output.")?;
+        let value = u64::try_from(coin.value_zat).map_err(|_| "The public ZEC output has a negative value.")?;
+        total = total.checked_add(value).filter(|sum| *sum <= MAX_MONEY)
+            .ok_or("The public ZEC total exceeds the money supply.")?;
+        utxos.push(json!({"txid": txid, "index": coin.index, "value": value, "height": coin.height}));
+    }
+    Ok(json!({ "total": total, "outputs": outputs, "more": outputs == 100, "utxos": utxos }).to_string())
+}
+
+fn confirmed_anchor(snapshot: &Value, tip: u32, encoded: &str) -> R<orchard::Anchor> {
+    let confirmed = tip.checked_sub(2).ok_or("missing confirmed block")?;
+    let blocks = snapshot["blocks"].as_array().ok_or("missing synced blocks")?;
+    let block = blocks.iter().find(|row| row["h"].as_u64() == Some(u64::from(confirmed)))
+        .ok_or("missing confirmed block")?;
+    let wire = B64.decode(encoded).map_err(e("public ZEC tree state"))?;
+    let tree = TreeState::decode(wire.as_slice()).map_err(e("public ZEC tree state"))?;
+    let mut hash = hex::decode(&tree.hash).map_err(e("block hash"))?;
+    hash.reverse();
+    let hash = hex::encode(hash);
+    ensure(tree.height == u64::from(confirmed) && block["hash"].as_str() == Some(hash.as_str()),
+        "The public ZEC tree state did not match the scanned block.")?;
+    let frontier = tree.ironwood_tree().map_err(e("Ironwood tree state"))?;
+    if let Some(size) = block["i"].as_u64() {
+        ensure(frontier.size() as u64 == size, "The public ZEC tree size did not match the scanned block.")?;
+    }
+    Ok(orchard::Anchor::from(frontier.root()))
+}
+
+fn native_create_public_zec(a: &[Value], send: bool) -> R<String> {
+    let snapshot: Value = from_json(&native::snapshot(s(a, 0)?)?, "wallet snapshot")?;
+    let coins: Vec<p2sh::Coin> = from_json(s(a, 1)?, "public ZEC outputs")?;
+    let group: p2sh::Group = from_json(s(a, 2)?, "public ZEC group")?;
+    let net = network(s(a, 3)?)?;
+    let fvk = parse_fvk(s(a, 4)?)?;
+    let tip = h(a, 5)?;
+    ensure(snapshot["synced"].as_u64() == Some(u64::from(tip)), "Sync the wallet before spending public ZEC.")?;
+    let target = BlockHeight::from_u32(tip.checked_add(1).ok_or("invalid chain height")?);
+    let terms = Terms { target, expiry: Some(expiry::expiry_for(&net, target)), fee_factor: 1 };
+    let script = group.script(&net)?;
+    if send {
+        let recipient = chain::parse_to(s(a, 7)?, net)?;
+        let amount = u(a, 8)?;
+        let note = s(a, 9)?;
+        ensure(amount > 0, "Enter a positive ZEC amount.")?;
+        let anchor = if matches!(recipient, To::Shielded(_)) {
+            Some(confirmed_anchor(&snapshot, tip, s(a, 6)?)?)
+        } else {
+            ensure(note.is_empty(), "A public Zcash address cannot receive a memo.")?;
+            None
+        };
+        let memo = memo::parse_memo(&json!(note))?;
+        let (pczt, _, _, _) = p2sh::build_p2sh_send(
+            net, &terms, (&fvk, anchor), &coins, &script, (recipient, amount, memo),
+        )?;
+        return pczt_to_b64(pczt);
+    }
+    let anchor = confirmed_anchor(&snapshot, tip, s(a, 6)?)?;
+    let (pczt, _, _, _) = p2sh::build_sweep(net, &terms, (&fvk, anchor), &coins, &script)?;
+    pczt_to_b64(pczt)
+}
+
+fn native_p2sh_send_check(a: &[Value]) -> R<String> {
+    let encoded = s(a, 0)?;
+    let group = from_json(s(a, 1)?, "public ZEC group")?;
+    let fvk = s(a, 2)?;
+    let mut checked: Value = from_json(&p2sh::p2sh_send_check(encoded, &group, fvk, s(a, 3)?)?, "payment terms")?;
+    if checked["shielded"].as_bool() == Some(true) {
+        let pczt = pczt_from_b64(encoded)?;
+        let index = pczt.ironwood().actions().iter().position(|action| {
+            action.output().value().is_some_and(|value| value != 0)
+        }).ok_or("The private recipient is missing.")?;
+        let mut memos = memo::recover(&pczt, &parse_fvk(fvk)?)?;
+        let memo = memos.remove(&("Ironwood".to_string(), index)).ok_or("The payment memo could not be verified.")?;
+        checked["memo"] = memo.to_json();
+    }
+    Ok(checked.to_string())
+}
+
+fn native_transaction_id(mut bytes: &[u8]) -> R<String> {
+    let tx = zcash_primitives::transaction::Transaction::read(
+        &mut bytes, zcash_protocol::consensus::BranchId::Nu7,
+    ).map_err(e("transaction bytes"))?;
+    ensure(bytes.is_empty(), "unexpected bytes after transaction")?;
+    Ok(tx.txid().to_string())
+}
+
+fn public_zec_transaction_height(a: &[Value]) -> R<String> {
+    let raw = B64.decode(s(a, 0)?).map_err(e("public ZEC transaction"))?;
+    let tx = RawTransaction::decode(raw.as_slice()).map_err(e("public ZEC transaction"))?;
+    ensure(native_transaction_id(&tx.data)? == s(a, 1)?, "The chain service returned a different transaction.")?;
+    Ok(u32::try_from(tx.height).unwrap_or_default().to_string())
+}
+
+fn public_zec_in_scanned_block(a: &[Value]) -> R<String> {
+    let snapshot: Value = from_json(&native::snapshot(s(a, 0)?)?, "wallet snapshot")?;
+    let height = u(a, 1)?;
+    let id = s(a, 2)?;
+    let bytes = B64.decode(s(a, 3)?).map_err(e("public ZEC block"))?;
+    let block = CompactBlock::decode(bytes.as_slice()).map_err(e("public ZEC block"))?;
+    ensure(block.height == height, "The chain service returned a different block height.")?;
+    let expected = snapshot["blocks"].as_array().and_then(|blocks| blocks.iter().find(|row| row["h"].as_u64() == Some(height)));
+    let hash = hex::encode(block.hash);
+    let mut wire_id = hex::decode(id).map_err(e("public ZEC transaction ID"))?;
+    wire_id.reverse();
+    let checked = expected.and_then(|row| row["hash"].as_str()) == Some(hash.as_str()) &&
+        block.vtx.iter().any(|tx| tx.txid == wire_id);
+    Ok(checked.to_string())
+}
+
+fn public_zec_inputs_available(a: &[Value]) -> R<String> {
+    let pczt = pczt_from_b64(s(a, 0)?)?;
+    let coins: Vec<Value> = from_json(s(a, 1)?, "public ZEC outputs")?;
+    let valid = pczt.transparent().inputs().iter().all(|input| {
+        let mut id = *input.prevout_txid();
+        id.reverse();
+        let id = hex::encode(id);
+        coins.iter().any(|coin| coin["txid"].as_str() == Some(id.as_str()) &&
+            coin["index"].as_u64() == Some(u64::from(*input.prevout_index())) &&
+            coin["value"].as_u64() == Some(*input.value()))
+    });
+    Ok(valid.to_string())
+}
+
 const METHODS: &[(&str, Method)] = &[
     ("dkgPart1", |a| dkg_part1(n(a, 0)?, n(a, 1)?, n(a, 2)?)),
     ("dkgPart2", |a| dkg_part2(s(a, 0)?, s(a, 1)?)),
@@ -54,6 +208,27 @@ const METHODS: &[(&str, Method)] = &[
             .map_err(|_| "argument 1 must be a list of keys".to_string())?;
         p2sh::p2sh_address(h(a, 0)?, &keys, s(a, 2)?, s(a, 3)?)
     }),
+    ("publicZecBalance", public_zec_balance),
+    ("walletCreateSweep", |a| native_create_public_zec(a, false)),
+    ("walletCreateP2shSend", |a| native_create_public_zec(a, true)),
+    ("p2shSendCheck", native_p2sh_send_check),
+    ("p2shSendSign", |a| {
+        let group = from_json(s(a, 1)?, "public ZEC group")?;
+        p2sh::p2sh_send_sign(s(a, 0)?, &group, s(a, 2)?, s(a, 3)?, h(a, 4)?)
+    }),
+    ("p2shSendFinish", |a| p2sh::p2sh_send_finish(s(a, 0)?, s(a, 1)?, usize::from(n(a, 2)?))),
+    ("publicZecTransactionHeight", public_zec_transaction_height),
+    ("publicZecInScannedBlock", public_zec_in_scanned_block),
+    ("publicZecInputsAvailable", public_zec_inputs_available),
+    ("sweepCheck", |a| {
+        let group = from_json(s(a, 1)?, "public ZEC group")?;
+        p2sh::sweep_check(s(a, 0)?, &group, s(a, 2)?, s(a, 3)?)
+    }),
+    ("sweepSign", |a| {
+        let group = from_json(s(a, 1)?, "public ZEC group")?;
+        p2sh::sweep_sign(s(a, 0)?, &group, s(a, 2)?, s(a, 3)?, h(a, 4)?)
+    }),
+    ("sweepFinish", |a| p2sh::sweep_finish(s(a, 0)?, s(a, 1)?, usize::from(n(a, 2)?))),
     ("skCommit", |a| ceremony::sk_commit(s(a, 0)?, n(a, 1)?, s(a, 2)?, s(a, 3)?)),
     ("dkgEcho", |a| ceremony::dkg_echo(s(a, 0)?, s(a, 1)?)),
     ("vaultSk", |a| ceremony::vault_sk(s(a, 0)?, s(a, 1)?, s(a, 2)?)),
@@ -65,6 +240,22 @@ const METHODS: &[(&str, Method)] = &[
     ("inspect", |a| inspect(s(a, 0)?, s(a, 1)?)),
     // The iPhone and Mac apps pass no chain height yet (TICKETS.md, ZEC-8).
     ("signCommit", |a| sign_commit(s(a, 0)?, s(a, 1)?, s(a, 2)?, None)),
+    ("signCommitAtHeight", |a| {
+        let pczt = s(a, 0)?;
+        let p = pczt_from_b64(pczt)?;
+        ensure(pczt_network(&p)? == network(s(a, 4)?)?, "payment is for another network")?;
+        sign_commit(pczt, s(a, 1)?, s(a, 2)?, Some(h(a, 3)?))
+    }),
+    ("inspectOnNetwork", |a| {
+        let pczt = s(a, 0)?;
+        let p = pczt_from_b64(pczt)?;
+        ensure(pczt_network(&p)? == network(s(a, 2)?)?, "payment is for another network")?;
+        inspect(pczt, s(a, 1)?)
+    }),
+    ("nativeTransactionId", |a| {
+        let raw = hex::decode(s(a, 0)?).map_err(e("transaction bytes"))?;
+        native_transaction_id(&raw)
+    }),
     ("signPackage", |a| sign_package(s(a, 0)?, s(a, 1)?, s(a, 2)?, n(a, 3)?)),
     ("signShare", |a| {
         sign_share(s(a, 0)?, s(a, 1)?, s(a, 2)?, s(a, 3)?, s(a, 4)?, n(a, 5)?)
@@ -77,6 +268,30 @@ const METHODS: &[(&str, Method)] = &[
     ("secretSeal", |a| secret_seal(s(a, 0)?, s(a, 1)?, s(a, 2)?)),
     ("secretOpen", |a| secret_open(s(a, 0)?, s(a, 1)?, s(a, 2)?)),
     ("docPayload", |a| doc_payload(s(a, 0)?, s(a, 1)?, n(a, 2)?, s(a, 3)?)),
+    ("walletMessagePayload", |a| {
+        let seat = n(a, 3)?;
+        let at = u(a, 5)?;
+        Ok(json!([
+            "zigs-msg-v1", s(a, 0)?, s(a, 1)?, s(a, 2)?, seat, s(a, 4)?, at, s(a, 6)?
+        ]).to_string())
+    }),
+    ("contactMessagePayload", |a| {
+        Ok(json!([
+            "zigs-dm-v1", s(a, 0)?, s(a, 1)?, s(a, 2)?, u(a, 3)?, s(a, 4)?
+        ]).to_string())
+    }),
+    ("validateNativeShare", |a| {
+        let local: KeyPackage = from_json(s(a, 0)?, "key share")?;
+        let published: PublicKeyPackage = from_json(s(a, 1)?, "public key package")?;
+        let seat = ident(n(a, 2)?)?;
+        let share = frost::keys::VerifyingShare::from(*local.signing_share());
+        ensure(*local.identifier() == seat, "key share belongs to another device")?;
+        ensure(share == *local.verifying_share(), "key share is damaged")?;
+        ensure(published.verifying_shares().get(&seat) == Some(&share), "key share does not fit this wallet")?;
+        ensure(local.verifying_key() == published.verifying_key(), "key share names another wallet")?;
+        ensure(*local.min_signers() == n(a, 3)?, "key share has another approval rule")?;
+        Ok("true".into())
+    }),
     ("backupSeal", |a| backup::seal(s(a, 0)?, s(a, 1)?)),
     ("backupOpen", |a| backup::open(s(a, 0)?, s(a, 1)?)),
     ("walletOpen", |a| native::open(s(a, 0)?, s(a, 1)?, h(a, 2)?, a.get(3).and_then(Value::as_str))),
@@ -85,11 +300,35 @@ const METHODS: &[(&str, Method)] = &[
     ("walletStart", |a| native::start(s(a, 0)?, s(a, 1)?)),
     ("walletBlocks", |a| native::blocks(s(a, 0)?, list(a, 1)?, h(a, 2)?)),
     ("walletBalance", |a| native::balance(s(a, 0)?)),
+    ("walletMempoolRequest", mempool::request),
+    ("walletMempoolInspect", mempool::inspect),
+    ("walletMempoolUnmined", mempool::unmined),
+    ("blockSpanSeconds", |a| {
+        let net = network(s(a, 0)?)?;
+        Ok(expiry::span_seconds(&net, h(a, 1)?, h(a, 2)?).to_string())
+    }),
+    ("expiryState", |a| {
+        let net = network(s(a, 0)?)?;
+        expiry::state(&net, h(a, 1)?, h(a, 2)?)
+    }),
     ("walletReceived", |a| native::received(s(a, 0)?)),
     ("walletSent", |a| native::sent(s(a, 0)?)),
     ("walletSessionState", |a| native::session_state(s(a, 0)?, s(a, 1)?, s(a, 2)?, s(a, 3)?)),
     ("walletSnapshot", |a| native::snapshot(s(a, 0)?)),
-    ("walletSpend", |a| native::spend(s(a, 0)?, list(a, 1)?, h(a, 2)?)),
+    ("walletSpend", |a| {
+        let priority = match a.get(3) {
+            None => false,
+            Some(Value::Bool(value)) => *value,
+            _ => return Err("priority fee must be a boolean".into()),
+        };
+        let after = match a.get(4) {
+            None | Some(Value::Null) => None,
+            Some(Value::String(value)) => Some(value.as_str()),
+            _ => return Err("original payment must be a string".into()),
+        };
+        native::spend(s(a, 0)?, list(a, 1)?, h(a, 2)?, priority, after)
+    }),
+    ("walletRetainsSpendInputs", |a| native::retains_spend_inputs(s(a, 0)?, s(a, 1)?, s(a, 2)?)),
     ("walletMemoNeeds", |a| native::memo_needs(s(a, 0)?)),
     ("walletTransaction", |a| native::transaction(s(a, 0)?, s(a, 1)?, s(a, 2)?)),
     ("isDeepReorg", |a| Ok(crate::chain::is_deep_reorg(s(a, 0)?).to_string())),

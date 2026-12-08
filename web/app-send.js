@@ -1693,6 +1693,15 @@ function zcashReviewLesson(review, inline, ok, swapDeposit, details) {
   });
 }
 
+function reviewedZecVisibility(payees) {
+  const shielded = payees.filter(({ to }) => onNetwork(to)).length;
+  const transparent = payees.filter(({ to }) => transparentOnNetwork(to)).length;
+  if (!payees.length || shielded + transparent !== payees.length) return null;
+  if (transparent === 0) return "zec-shielded";
+  if (shielded === 0) return "zec-transparent";
+  return "zec-mixed";
+}
+
 function reviewDialog(inline = false) {
   const review = ui.sendReview, { prep, note, outcomeUncertain } = review, t = prep.t;
   if (prep.gid !== state.gid) { ui.sendReview = null; return sendDialog({ inline }); }
@@ -1702,14 +1711,15 @@ function reviewDialog(inline = false) {
   const extraTerms = inline && ok
     ? note && el("dl", { class: "kv" }, el("dt", {}, "Wallet note"), el("dd", {}, note))
     : reviewFacts(ins, note);
-  const visibilityRoute = publicPayee ? "zec-transparent" : "zec-shielded";
+  const visibilityRoute = ok ? reviewedZecVisibility(prep.payees) : null;
+  const visibility = () => visibilityRoute ? routeVisibilityPanel(visibilityRoute) : null;
   const routeNotice = () => privacyNotice(el, ok ? (publicPayee ? "partial" : "shielded") : "unknown",
     ok ? (publicPayee ? "Public recipient" : "Shielded · Zcash " + curNet().label) : "Privacy not verified",
     publicPayee ? "The recipient address and amount are public on chain." : ZEC_EXPOSURE);
   const privacyDetails = () => [securityExplanation("payment-review"), el("p", { class: "small muted" }, publicPayee
     ? "Wallet devices and anyone with the private invite link can read the payment and wallet note." : REVIEW_NOW)];
   const lesson = zcashReviewLesson(review, inline, ok, swapDeposit, () => [
-    inline ? routeVisibilityPanel(visibilityRoute) : null, publicPayee ? null : routeNotice(), ...privacyDetails(),
+    inline ? visibility() : null, publicPayee ? null : routeNotice(), ...privacyDetails(),
   ]);
   return el("section", { class: (inline ? "send-inline" : "dialog") + " payment-flow payment-review payment-surface", "data-payment-view": "review",
     role: inline ? null : "dialog", "aria-modal": inline ? null : "true",
@@ -1738,9 +1748,9 @@ function reviewDialog(inline = false) {
   ok ? paymentImpactView(el, { amount: t.amount, fee: ins.fee, balance: curChain()?.bal?.spendable,
     observedAt: !curChain()?.error && !curChain()?.syncing ? curChain()?.balAt : null,
     decimals: 8, symbol: "ZEC", swapDeposit, summarizeBalance: inline }) : null,
-  inline ? null : routeVisibilityPanel(visibilityRoute),
+  inline ? null : visibility(),
   !lesson ? el("details", { class: "workflow-details" }, el("summary", {}, "Payment privacy details"),
-    inline ? routeVisibilityPanel(visibilityRoute) : null, routeNotice(), privacyDetails()) : null,
+    inline ? visibility() : null, routeNotice(), privacyDetails()) : null,
   lesson,
   el("p", { class: "small faint" }, EXPIRY_NOTE),
   ok && !outcomeUncertain ? el("section", { class: "payment-next-step", "aria-labelledby": "payment-next-title" },

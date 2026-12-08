@@ -202,14 +202,15 @@ function walletDestinations(pending) {
     ["overview", "Home"], ["portfolio", "Portfolio"], ["earn", "Earn"],
     approvalsEntry(pending), ["activity", "Activity"],
     ["feature-personal-cards", "Cards"],
-    ["send", "Send"], ["swap", "Swap"], ["recipients", "Address book"],
+    ["send", "Send"], ["requests", "Payment requests"], ["swap", "Swap"],
+    ["recipients", "Address book"],
     ["chats", "Messages", newBadge(state.groups.reduce((n, g) => n + unreadIn(g.id), 0)
       + Object.keys(chats.list).reduce((n, cid) => n + unreadIn(cid), 0))],
     ["recovery", "Security"], ["recovery-files", "Recovery"],
     ["settings", "Settings"], ["feature-plans", "Plans"],
   ];
 }
-const PAYMENT_TABS = ["send", "swap"];
+const PAYMENT_TABS = ["send", "requests", "swap"];
 const howItem = () => el("button", { "data-glass": "button", class: "side-item", type: "button",
   id: "side-how", "data-key": "side-how", "data-sidebar-nav": "how", "aria-haspopup": "dialog",
   onclick: openHowZigsWorks }, sidebarIcon("guide"),

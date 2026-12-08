@@ -1487,12 +1487,31 @@ pub(crate) mod native {
         })
     }
 
-    /// The native apps offer no priority fee yet (TICKETS.md, ZEC-8).
-    pub(crate) fn spend(key: &str, payees: &[Value], tip: u32) -> R<String> {
+    /// Builds a group spend using the same fee and input selection as `ChainWallet.createSpend`.
+    pub(crate) fn spend(
+        key: &str, payees: &[Value], tip: u32, priority: bool, after: Option<&str>,
+    ) -> R<String> {
         with(key, |w| {
             let payees = parse_payees(payees, w.net)?;
+            let after = after.map(|original| -> R<Pczt> {
+                let pczt = pczt_from_b64(original)?;
+                let (_, hash) = crate::sighash(&pczt)?;
+                let verdict = super::session_state(w, original, "", &hex::encode(hash))?;
+                let checked: Value = serde_json::from_str(&verdict).map_err(e("payment expiry"))?;
+                ensure(checked["state"] == "expired", "the original payment's expiry or unspent notes could not be verified")?;
+                Ok(pczt)
+            }).transpose()?;
             w.tip = w.tip.max(tip);
-            spend_pczt(w, &payees, tip, false, None)
+            spend_pczt(w, &payees, tip, priority, after.as_ref())
+        })
+    }
+
+    /// Both PCZTs must still spend wallet notes, and the new one must spend every original note.
+    pub(crate) fn retains_spend_inputs(key: &str, original: &str, proposed: &str) -> R<String> {
+        with(key, |w| {
+            let original = notes_of(w, &pczt_from_b64(original)?)?;
+            let proposed = notes_of(w, &pczt_from_b64(proposed)?)?;
+            Ok(original.iter().all(|input| proposed.contains(input)).to_string())
         })
     }
 }
@@ -1601,7 +1620,7 @@ mod tests {
         let snap = native::snapshot(k).unwrap();
         assert_eq!(native::open(k, &ufvk, 500, Some(&snap)).unwrap(), r#"{"restored":true}"#);
         assert_eq!(native::needs(k).unwrap(), r#"{"from":500}"#);
-        let err = native::spend(k, &[json!({"to": "nope", "amount": 1})], 600).unwrap_err();
+        let err = native::spend(k, &[json!({"to": "nope", "amount": 1})], 600, false, None).unwrap_err();
         assert!(err.contains("recipient 1"), "{err}");
         native::close(k).unwrap();
         assert!(native::needs(k).is_err());
@@ -1618,7 +1637,7 @@ mod tests {
         let ua = |net| zcash_keys::address::UnifiedAddress::from_receivers(
             Some(fvk.address_at(0u32, Scope::External)), None, None, None, None).unwrap().encode(&net);
         let rows = [json!({"to": ua(Network::TestNetwork), "amount": 1000})];
-        let err = native::spend(k, &rows, 3_500_100).unwrap_err();
+        let err = native::spend(k, &rows, 3_500_100, false, None).unwrap_err();
         assert!(err.contains("mainnet unified address"), "{err}");
         assert!(super::super::normalize_address(&ua(Network::MainNetwork)).unwrap().starts_with("u1"));
         assert!(super::super::normalize_address(&ua(Network::TestNetwork)).unwrap().starts_with("utest1"));

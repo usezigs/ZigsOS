@@ -4,6 +4,13 @@ export function encodePaymentRequest(request) {
   const compact = [request.id, request.network === "mainnet" ? "m" : "t", request.address, request.amountAtomic];
   return btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(compact)))).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 }
+export function androidPaymentRequestIntent(request, page) {
+  const encoded = encodePaymentRequest(request);
+  const { origin, pathname } = new URL(page);
+  const fallback = encodeURIComponent(origin + pathname + "#request/" + encoded);
+  return "intent://pay/request/" + encoded + "#Intent;scheme=zigs;package=app.zigs.android;"
+    + "S.browser_fallback_url=" + fallback + ";end";
+}
 export function decodePaymentRequest(encoded) {
   if (typeof encoded !== "string" || encoded.length > 1800 || !/^[A-Za-z0-9_-]+$/.test(encoded)) throw new PlanError("invalid_request", "This payment request is invalid.");
   let value;
