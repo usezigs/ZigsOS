@@ -68,7 +68,7 @@ internal fun WalletPlanScreen(page: WalletPage, wallet: WalletViewModel, openBus
         }
         else -> PlanCards(individual = {
             PlanCard("Individual", R.drawable.plan_3d_individual, status != null && !status.active(clock)) {
-                Text("First 10,000 wallets free. Then 0.2 SOL once per wallet.", style = MaterialTheme.typography.titleMedium)
+                Text("First 10,000 wallets free. Then 0.1 SOL once per wallet.", style = MaterialTheme.typography.titleMedium)
                 PlanBenefits(listOf("Send, receive and swap", "Approval rule and devices", "Backup and recovery",
                     "Activity and transaction status", "Chat with your devices and contacts"))
             }
@@ -128,7 +128,7 @@ private fun PlanBenefits(labels: List<String>) {
 private fun WalletProPlanCard(status: WalletProStatus?, now: Long, available: Boolean, busy: Boolean, wallet: WalletViewModel) {
     val active = status?.active(now) == true
     PlanCard("Pro", R.drawable.plan_3d_pro, active) {
-        Text("0.5 SOL per month for up to 10 wallets", style = MaterialTheme.typography.titleMedium)
+        Text("0.2 SOL per wallet per month", style = MaterialTheme.typography.titleMedium)
         val period = status?.period
         if (period != null) {
             val label = when {
@@ -195,7 +195,7 @@ internal fun PrivatePlanInvoiceDetails(invoice: WalletPlanInvoice, billingReady:
 
     BusinessPanel("Private SOL invoice") {
         Text(amount, style = MaterialTheme.typography.headlineSmall)
-        QuietText(if (terms.creation == null && terms.amount == walletProPrice) "One month of Pro for up to 10 wallets"
+        QuietText(if (terms.creation == null && terms.amount == walletProPrice) "One month of Pro for this wallet"
             else if (terms.creation == null) "One month of Pro" else "One-time setup payment for this wallet")
         WalletFact("Network", terms.network.label)
         WalletFact("Pay by", businessDate(terms.expiresAt))

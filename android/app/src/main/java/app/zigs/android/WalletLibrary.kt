@@ -5,9 +5,14 @@ import org.json.JSONObject
 
 internal data class SavedWallet(val id: String, val name: String, val rules: WalletRules,
     val businessCreation: BusinessWalletCreation? = null, val individualPending: Boolean = false,
-    val artwork: WalletArtIdentity? = null) {
+    val artwork: WalletArtIdentity? = null, val signer: Boolean = false) {
     val canSwitchDirectly get() = !individualPending && businessCreation?.attached != false
+    val canSignBusinessPayments get() = canSwitchDirectly && signer
 }
+
+internal fun JSONObject.businessSigner(): Boolean = optJSONObject("local")?.let {
+    it.has("keyPackage") && !it.has(FileWalletSetup.storage)
+} == true
 
 internal class WalletLibrary(private val vault: WalletVault) {
     fun wallets(): List<SavedWallet> = wallets(catalog())
@@ -21,7 +26,7 @@ internal class WalletLibrary(private val vault: WalletVault) {
             val pending = individual != null && (!individual.started ||
                 individual.claim == IndividualClaim.Reserved && wallet.opt("creating") == true)
             SavedWallet(id, wallet.getString("walletName"), rules, wallet.businessWalletCreation(), pending,
-                savedWalletArtIdentity(id, wallet.optJSONObject("local"), rules.network))
+                savedWalletArtIdentity(id, wallet.optJSONObject("local"), rules.network), wallet.businessSigner())
         }.sortedWith(compareBy(SavedWallet::name, SavedWallet::id)).toList()
         val order = snapshot.optJSONArray("walletOrder") ?: return sorted
         val rank = (0 until order.length()).mapNotNull { order.opt(it) as? String }

@@ -131,11 +131,42 @@ private fun BusinessBatchEditor(editor: BatchEditor, recipients: List<BusinessRe
             }
         }
     }
+    var pasted by remember { mutableStateOf("") }
+    val template = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) {
+            importing = true
+            job.launch {
+                val saved = withContext(Dispatchers.IO) {
+                    runCatching {
+                        checkNotNull(context.contentResolver.openOutputStream(uri, "wt")).use {
+                            it.write((businessBatchCsvHeader + "\r\n").encodeToByteArray())
+                        }
+                    }
+                }
+                error = if (saved.isSuccess) null else "The CSV template could not be saved."
+                importing = false
+            }
+        }
+    }
     val locked = busy || importing
     BusinessPanel(editor.kind.label) {
         WalletField(input.label, { if (it.length <= 80) change(editor.copy(input = input.copy(label = it))) }, "Batch label", locked)
         WalletAction("Import batch CSV", enabled = !locked, primary = false) { open.launch(arrayOf("text/*", "application/csv", "*/*")) }
         CopyAction(businessBatchCsvHeader, "Copy CSV column names", sensitive = false, enabled = !locked)
+        WalletAction("Save CSV template", enabled = !locked, primary = false) { template.launch("payout-template.csv") }
+        WalletField(pasted, { if (it.length <= maximumBusinessBatchCsv) pasted = it }, "CSV content (optional)", locked,
+            singleLine = false, maxLines = 4)
+        WalletAction("Check CSV content", enabled = !locked && pasted.isNotBlank(), primary = false) {
+            runCatching {
+                require(pasted.encodeToByteArray().size <= maximumBusinessBatchCsv) { "Split this CSV into smaller files." }
+                parseBusinessBatchCsv(pasted)
+            }.onSuccess {
+                change(editor.copy(input = input.copy(rows = it)))
+                index = 0
+                error = null
+                pasted = ""
+            }.onFailure { error = it.message ?: "The CSV content could not be read." }
+        }
         val position = index.coerceIn(input.rows.indices)
         val row = input.rows[position]
         QuietText("Payment ${position + 1} of ${input.rows.size}")
@@ -247,7 +278,7 @@ private fun BusinessBatchDetail(page: WalletPage, scope: BusinessSnapshot, batch
             row.settledAt?.let { WalletFact("Settled", businessDate(it)) }
             row.settlementId?.let { QuietText("Settlement reference"); ExactText(it) }
             row.reversalOf?.let { QuietText("Original settlement reference"); ExactText(it) }
-            if (row.status in setOf("awaiting-wallet-proposal", "approval-pending")) {
+            if (row.awaitingWallet) {
                 val permitted = scope.active() && (canPrepare || scope.member.can(batch.wallet, BusinessDuty.ReviewPayment))
                 BusinessBatchWalletAction(page, batch, row, permitted, wallet)
             }
@@ -270,18 +301,31 @@ private fun BusinessBatchDetail(page: WalletPage, scope: BusinessSnapshot, batch
 }
 
 @Composable
-private fun BusinessBatchWalletAction(page: WalletPage, batch: BusinessBatch, row: BusinessBatchRow,
+internal fun BusinessBatchWalletAction(page: WalletPage, batch: BusinessBatch, row: BusinessBatchRow,
     permitted: Boolean, wallet: WalletViewModel) {
     when {
         !row.route.privateBatchRoute() -> QuietText("This payment is waiting for a signing client that supports its Business route.")
         !permitted -> QuietText("A reviewer assigned to this wallet can prepare its payment proposal.")
-        page.walletGroup != batch.wallet || page.walletSigningSeat == null ->
+        page.walletGroup != batch.wallet -> BusinessSourceWalletAction(page, batch, row, wallet)
+        page.walletSigningSeat == null ->
             QuietText("Open the source wallet on one of its signing devices to review this payment.")
         row.route == BusinessPaymentRoute.ZecShielded ->
             WalletAction("Review in signing wallet", enabled = !page.busy) { wallet.openBusinessZecItem(batch, row) }
         page.privateSolana?.privateIdentity == null -> QuietText("Finish setting up private Solana in the source wallet.")
         else -> BusinessPrivateSolanaAction(page, batch, row, wallet)
     }
+}
+
+@Composable
+private fun BusinessSourceWalletAction(page: WalletPage, batch: BusinessBatch, row: BusinessBatchRow, wallet: WalletViewModel) {
+    val source = page.wallets.firstOrNull { it.id == batch.wallet && it.canSignBusinessPayments }
+    if (source == null) {
+        QuietText("Open the source wallet on one of its signing devices to review this payment.")
+        return
+    }
+    QuietText(if (page.walletGroup == null) "This payment is reviewed in ${source.name}."
+        else "This payment is reviewed in ${source.name}. Opening it closes ${page.walletName}.")
+    WalletAction("Open ${source.name}", enabled = !page.busy) { wallet.openBusinessSourceWallet(batch, row) }
 }
 
 @Composable

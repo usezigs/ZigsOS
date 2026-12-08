@@ -283,7 +283,7 @@ async function verifyBilling(req) {
   const body = await req.json(), route = new URL(req.url).pathname;
   const { receiver, network, invoiceId, bindingHash, amountLamports, notBefore, payBefore } = body;
   if (receiver !== billingReceiver || network !== "mainnet" ||
-      !["1000000000", "500000000", "200000000"].includes(amountLamports)) {
+      !["1000000000", "200000000", "100000000"].includes(amountLamports)) {
     return Response.json({ error: "Unexpected synthetic billing terms" }, { status: 400 });
   }
   const bound = { invoiceId, bindingHash, receiverHash: billingHash, private: true, network };
