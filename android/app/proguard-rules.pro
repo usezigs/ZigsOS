@@ -4,3 +4,9 @@
 -keepclasseswithmembernames,includedescriptorclasses class app.zigs.android.** {
     native <methods>;
 }
+
+# libtor.so reads and writes these TorService fields by name via JNI.
+-keepclassmembers class org.torproject.jni.TorService {
+    long torConfiguration;
+    int torControlFd;
+}
