@@ -394,17 +394,20 @@ fn decode(input: &CStr) -> BridgeResult<&str> {
 
 /// # Safety
 /// Both pointers must reference readable NUL-terminated UTF-8 strings for the duration of this call.
+/// Never unwinds across the FFI boundary: a panic becomes an `err` result.
 #[no_mangle]
 pub unsafe extern "C" fn zigs_sol_call(method: *const c_char, args: *const c_char) -> *mut c_char {
-    let result = if method.is_null() || args.is_null() {
-        Err("Missing Solana engine input.".into())
-    } else {
-        (|| {
+    let result = std::panic::catch_unwind(|| {
+        if method.is_null() || args.is_null() {
+            Err("Missing Solana engine input.".into())
+        } else {
             let method = decode(unsafe { CStr::from_ptr(method) })?;
-            let args: Vec<Value> = from_json(decode(unsafe { CStr::from_ptr(args) })?, "arguments")?;
+            let args: Vec<Value> =
+                from_json(decode(unsafe { CStr::from_ptr(args) })?, "arguments")?;
             invoke(method, &args)
-        })()
-    };
+        }
+    })
+    .unwrap_or_else(|_| Err("Solana engine panicked.".into()));
     let result = match result {
         Ok(value) => json!({ "ok": value }),
         Err(error) => json!({ "err": error }),
@@ -418,5 +421,36 @@ pub unsafe extern "C" fn zigs_sol_call(method: *const c_char, args: *const c_cha
 pub unsafe extern "C" fn zigs_sol_free(result: *mut c_char) {
     if !result.is_null() {
         drop(unsafe { CString::from_raw(result) });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn call(method: &str, args: Value) -> Value {
+        let m = CString::new(method).unwrap();
+        let a = CString::new(args.to_string()).unwrap();
+        let p = unsafe { zigs_sol_call(m.as_ptr(), a.as_ptr()) };
+        let out = unsafe { CStr::from_ptr(p) }.to_str().unwrap().to_owned();
+        unsafe { zigs_sol_free(p) };
+        serde_json::from_str(&out).unwrap()
+    }
+
+    #[test]
+    fn null_pointers_return_error() {
+        let p = unsafe { zigs_sol_call(std::ptr::null(), std::ptr::null()) };
+        let out = unsafe { CStr::from_ptr(p) }.to_str().unwrap().to_owned();
+        unsafe { zigs_sol_free(p) };
+        let parsed: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(parsed["err"], "Missing Solana engine input.");
+    }
+
+    #[test]
+    fn unknown_method_and_public_config_round_trip() {
+        assert_eq!(call("noSuchMethod", json!([]))["err"], "Unknown Solana engine method.");
+        let ok = call("publicConfig", json!(["mainnet"]))["ok"].as_str().unwrap().to_owned();
+        let cfg: Value = serde_json::from_str(&ok).unwrap();
+        assert!(cfg["genesis"].as_str().is_some_and(|s| !s.is_empty()));
     }
 }
