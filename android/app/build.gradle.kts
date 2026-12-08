@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application") version "8.13.2"
     id("org.jetbrains.kotlin.android") version "2.2.21"
@@ -14,6 +16,32 @@ if (websiteConnectionEnabled) {
     }
 }
 
+val releaseSigningFile = rootProject.file("keystore.properties")
+val releaseSigningProperties = Properties().apply {
+    if (releaseSigningFile.isFile) releaseSigningFile.inputStream().use { load(it) }
+}
+fun releaseSigning(env: String, key: String): String? =
+    providers.environmentVariable(env).orNull?.takeIf { it.isNotBlank() }
+        ?: releaseSigningProperties.getProperty(key)?.takeIf { it.isNotBlank() }
+val releaseStoreFile = releaseSigning("ZIGS_UPLOAD_STORE_FILE", "storeFile")
+val releaseStorePassword = releaseSigning("ZIGS_UPLOAD_STORE_PASSWORD", "storePassword")
+val releaseKeyAlias = releaseSigning("ZIGS_UPLOAD_KEY_ALIAS", "keyAlias")
+val releaseKeyPassword = releaseSigning("ZIGS_UPLOAD_KEY_PASSWORD", "keyPassword")
+val releaseSigningValues = listOf(releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword)
+val releaseSigningConfigured = releaseSigningValues.all { it != null }
+require(releaseSigningConfigured || releaseSigningValues.all { it == null }) {
+    "Set all four upload key values (store file, store password, key alias, key password) or none."
+}
+
+val zigsVersionCode = (providers.gradleProperty("zigsVersionCode").orNull
+    ?: providers.environmentVariable("ZIGS_VERSION_CODE").orNull ?: "1").toInt()
+val zigsVersionName = providers.gradleProperty("zigsVersionName").orNull
+    ?: providers.environmentVariable("ZIGS_VERSION_NAME").orNull ?: "0.1.0"
+require(zigsVersionCode in 1..2_100_000_000) { "zigsVersionCode must be between 1 and 2100000000." }
+require(zigsVersionName.matches(Regex("\\d+\\.\\d+\\.\\d+([-.][0-9A-Za-z.]+)?"))) {
+    "zigsVersionName must look like 1.2.3 or 1.2.3-beta.1."
+}
+
 android {
     namespace = "app.zigs.android"
     compileSdk {
@@ -26,14 +54,39 @@ android {
         applicationId = "app.zigs.android"
         minSdk = 33
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = zigsVersionCode
+        versionName = zigsVersionName
         ndk { abiFilters.addAll(listOf("arm64-v8a", "x86_64")) }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["websiteConnectionEnabled"] = websiteConnectionEnabled.toString()
         manifestPlaceholders["websiteBrowserPackage"] = websiteBrowserPackage.ifEmpty { "com.android.chrome" }
         buildConfigField("String", "WEBSITE_BROWSER_PACKAGE", "\"$websiteBrowserPackage\"")
         buildConfigField("String", "WEBSITE_BROWSER_CERTIFICATE", "\"${websiteBrowserCertificate.lowercase()}\"")
+    }
+
+    signingConfigs {
+        if (releaseSigningConfigured) {
+            create("release") {
+                storeFile = rootProject.file(releaseStoreFile!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            ndk { debugSymbolLevel = "SYMBOL_TABLE" }
+            if (releaseSigningConfigured) signingConfig = signingConfigs.getByName("release")
+        }
+    }
+
+    packaging {
+        jniLibs { useLegacyPackaging = false }
     }
 
     externalNativeBuild {

@@ -17,6 +17,8 @@ rustup target add aarch64-linux-android x86_64-linux-android
 ./android/gradlew -p android :app:assembleDebug
 ```
 
+Release signing, versioning and Play Store requirements are in `android/RELEASE.md`.
+
 The app runs on Android 13 and later. **Create wallet** starts with device protection,
 then asks about ownership and approvals. Mainnet is selected for new wallets, as on web.
 Choose the network when naming the wallet, then

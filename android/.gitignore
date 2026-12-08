@@ -3,3 +3,7 @@
 local.properties
 **/.cxx/
 **/build/
+# Upload key for Play release builds. Never commit this file or the keystore.
+keystore.properties
+*.jks
+*.keystore
