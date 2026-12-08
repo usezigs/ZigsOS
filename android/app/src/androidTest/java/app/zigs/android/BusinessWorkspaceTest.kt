@@ -18,6 +18,7 @@ import org.json.JSONObject
 import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -1208,6 +1209,62 @@ class BusinessWorkspaceTest {
                 delay(120)
             }
         }
+    }
+
+    @Test
+    fun businessTorReaderStaysHiddenWhenTheServiceDisablesIt(): Unit = runBlocking(Dispatchers.IO) {
+        val arguments = InstrumentationRegistry.getArguments()
+        assumeTrue(arguments.getString("syntheticBusiness") == "1" && arguments.getString("businessFixtureNetwork") != "devnet")
+        val (admin, scope, identity, alias) = torFixtureBusiness()
+        try {
+            assertFalse(admin.client.torAccessOffered(scope))
+            assertNull(businessTorReaderOrigin(admin.client.origin))
+            assertThrows(WalletFlowError::class.java) { admin.torAccessRequest(scope) }
+            val disabled = assertThrows(BusinessTorReadError::class.java) {
+                client.newCall(businessAccessCountRequest(worker, identity, scope)).execute().use(::businessAccessCount)
+            }
+            assertEquals("This service does not offer Business reads through Tor.", disabled.message)
+        } finally {
+            KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry(alias) }
+        }
+    }
+
+    @Test
+    fun devnetBusinessTorReaderReturnsTheSignedAssignedWalletCount(): Unit = runBlocking(Dispatchers.IO) {
+        val arguments = InstrumentationRegistry.getArguments()
+        assumeTrue(arguments.getString("syntheticBusiness") == "1" && arguments.getString("businessFixtureNetwork") == "devnet")
+        val (admin, scope, identity, alias) = torFixtureBusiness()
+        try {
+            assertTrue(admin.client.torAccessOffered(scope))
+            val signed = businessAccessCountRequest(worker, identity, scope)
+            assertEquals(2, client.newCall(signed).execute().use(::businessAccessCount))
+            assertThrows(BusinessTorReadError::class.java) { client.newCall(signed).execute().use(::businessAccessCount) }
+            val altered = signed.newBuilder().header("x-zigs-nonce", randomBytes(16).hex()).build()
+            assertThrows(BusinessTorReadError::class.java) { client.newCall(altered).execute().use(::businessAccessCount) }
+            val outsider = businessAccessCountRequest(worker, BusinessIdentity.create(), scope)
+            assertThrows(BusinessTorReadError::class.java) { client.newCall(outsider).execute().use(::businessAccessCount) }
+            val write = signed.newBuilder().post(doc("type" to "business.snapshot").toString().toRequestBody()).build()
+            client.newCall(write).execute().use { assertEquals(405, it.code) }
+            assertThrows(WalletFlowError::class.java) { admin.torAccessRequest(scope) }
+        } finally {
+            KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry(alias) }
+        }
+    }
+
+    private data class TorFixtureBusiness(val admin: BusinessWorkspace, val scope: String,
+        val identity: BusinessIdentity, val alias: String)
+
+    private suspend fun torFixtureBusiness(): TorFixtureBusiness {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val alias = "zigs-business-tor-fixture-" + randomBytes(8).hex()
+        val bridge = BusinessClient(client, worker)
+        val library = WalletLibrary(WalletVault(context, alias))
+        val admin = BusinessWorkspace(bridge, { library.businessProfile(bridge.origin) },
+            { library.saveBusinessProfile(bridge.origin, it) })
+        val scope = checkNotNull(admin.create(admin.open(), "Example Tor treasury").snapshot).id
+        val identity = checkNotNull(library.businessProfile(bridge.origin)).identity
+        control("seed", doc("scope" to scope, "actor" to identity.publicKey))
+        return TorFixtureBusiness(admin, scope, identity, alias)
     }
 
     private fun control(path: String, data: JSONObject, expected: Int = 200): JSONObject {
