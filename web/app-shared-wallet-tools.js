@@ -9,7 +9,10 @@ import { reopenIntentProposal } from "./app-payments.js";
 import { lockedVault } from "./app-keystore.js";
 import { myVerified } from "./app-dkg.js";
 import { displayToAtomic, formatAtomic } from "./business-operations-model.js";
-import { decodePaymentRequest, encodePaymentRequest, paymentRequestStatus, requestProposalId } from "./payment-request-model.js";
+import {
+  androidPaymentRequestIntent, decodePaymentRequest, encodePaymentRequest, paymentRequestStatus,
+  requestProposalId,
+} from "./payment-request-model.js";
 import { visibilityPreview } from "./visibility-model.js";
 import { planRandomId } from "./app-plan-state.js";
 import { proNotice, proToolAllowed } from "./app-plans-view.js";
@@ -257,6 +260,13 @@ function incomingRequestView(request) {
     el("button", { class: "btn primary", type: "button", disabled: !canReview,
       "data-key": "request-review-" + state.gid + "-" + request.id,
       "aria-disabled": reading ? "true" : null, onclick: () => reviewIncomingRequest(request) }, "Review request in Send"),
+    androidRequestLink(request),
     reading ? el("p", { class: "small muted" }, REQUEST_READING) : null,
     routeVisibilityPanel(request.route, "request", "incoming-request-" + request.network + "-" + request.id));
+}
+
+function androidRequestLink(request) {
+  if (!/\bAndroid\b/i.test(navigator.userAgent)) return null;
+  return el("a", { class: "btn", "data-key": "request-open-android-" + request.id,
+    href: androidPaymentRequestIntent(request, location.href) }, "Open in Zigs");
 }

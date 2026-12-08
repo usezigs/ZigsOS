@@ -1,0 +1,562 @@
+package app.zigs.android
+
+import android.content.Intent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+
+internal data class OverviewDetailsActions(
+    val approvals: () -> Unit,
+    val solanaApproval: (String) -> Unit,
+    val publicZecApproval: (PublicZecKind) -> Unit,
+    val showActivity: () -> Unit,
+    val activity: (WalletActivityRecord) -> Unit,
+    val manageDevices: () -> Unit,
+)
+
+internal data class OverviewReviewQueue(
+    val zcash: List<PaymentState>,
+    val privateSolana: List<PrivateSolanaPaymentRow>,
+    val publicZec: List<PublicZecPaymentState>,
+    val publicSolana: List<SolanaPaymentRow>,
+) {
+    val count get() = zcash.size + privateSolana.size + publicZec.size + publicSolana.size
+}
+
+internal fun WalletPage.overviewReviewQueue() = OverviewReviewQueue(
+    payments.filter { it.canApprove },
+    privateSolanaPayments.filter { payment ->
+        payment.state == PrivateSolanaApprovalState.Review && privateSolanaReceipts.none {
+            it.id == payment.id && it.status != PrivateSolanaSettlement.Failed
+        }
+    },
+    listOfNotNull(zecMove, publicZecSend).filter { it.canApprove },
+    solanaPayments.filter { it.needsApproval && it.canReview },
+)
+
+@Composable
+internal fun Overview(
+    page: WalletPage, receive: () -> Unit, send: () -> Unit, open: (String) -> Unit, solana: () -> Unit,
+    privateSolana: () -> Unit, openPrivatePayment: (String) -> Unit, swap: (() -> Unit)? = null,
+    moveSolana: ((BalanceMoveDirection, String) -> Unit)? = null, makeZecPrivate: (() -> Unit)? = null,
+    refreshPublicBalances: (() -> Unit)? = null,
+    makeZecPublic: ((String, String) -> Unit)? = null,
+    retryPortfolio: (() -> Unit)? = null,
+    openPortfolio: (() -> Unit)? = null,
+    zcashOnly: Boolean = false,
+    details: OverviewDetailsActions? = null,
+    replacementActions: ReplacementWalletActions? = null,
+) {
+    val assets = overviewAssets(page).let { if (zcashOnly) it.take(1) else it }
+    val website = page.websiteAccess.reservedOrigin
+    if (website != null && page.publicSolana?.identity == null) {
+        SettingsPanel("Finish website wallet setup") {
+            ExactText(website)
+            QuietText(page.publicSolana?.status ?: "Checking public Solana device setup.")
+            WalletAction("Open Solana setup", enabled = !page.busy, primary = false, action = solana)
+        }
+    }
+    if (!zcashOnly && replacementActions != null) ReplacementWalletPanels(page, open, replacementActions)
+    val zec = assets.first()
+    val pending = page.balance?.whole("pending") ?: 0L
+    val canSend = page.zcashHistoryCurrent && (page.balance?.whole("spendable") ?: 0L) > 0L
+    val showPortfolio = page.rules.network == WalletNetwork.Mainnet && (page.portfolio != null || retryPortfolio != null)
+    WalletPanel(Modifier.fillMaxWidth()) {
+        Box {
+            BrandImage("portfolio-fluted-zebra.png", Modifier.matchParentSize().alpha(.18f), ContentScale.Crop)
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (showPortfolio) key(page.walletGroup, page.solanaMode == SolanaSetupMode.Public) {
+                    PortfolioOverview(page.portfolio, retryPortfolio ?: {}, engraved = false)
+                    OverviewWalletSplit(overviewWalletSplit(page))
+                } else Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    QuietText(if (zec.total == null) "Private ZEC balance" else "Total ZEC balance")
+                    Text((zec.totalText ?: zec.privateText)?.removeSuffix(" ZEC") ?: "—",
+                        style = MaterialTheme.typography.displaySmall)
+                    QuietText(page.rules.network.label)
+                    OverviewBalanceSplit(zec)
+                    if (zec.privateSaved) QuietText("Saved private balance")
+                    if (pending > 0) QuietText("${formatZec(pending)} awaiting confirmation")
+                }
+                IncomingZcashPreview(page)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                OverviewPaymentActions(canSend, !page.busy, send, receive, swap)
+            }
+        }
+    }
+    val queue = page.overviewReviewQueue()
+    val needsApproval = if (details != null) queue.count > 0 else queue.zcash.isNotEmpty() || queue.privateSolana.isNotEmpty()
+    if (needsApproval) {
+        OverviewHeading("Needs your approval", "View all approvals", details?.approvals)
+        if (queue.zcash.isNotEmpty()) PaymentRows(page, queue.zcash.take(1), open)
+        if (queue.privateSolana.isNotEmpty()) {
+            PrivateSolanaApprovalRows(page, queue.privateSolana.take(1), openPrivatePayment)
+        }
+        if (details != null) OverviewPublicApprovals(page, queue.publicZec.take(1), queue.publicSolana.take(1), details)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OverviewHeading("Your assets", "Portfolio", openPortfolio)
+        OverviewAssetRows(page, assets, moveSolana, makeZecPrivate, makeZecPublic)
+        if (refreshPublicBalances != null && (page.publicZecFunds == PublicZecFunds.Unavailable ||
+                page.publicSolanaBalanceRead == PublicSolanaBalanceRead.Unavailable)) {
+            WalletAction("Refresh public balances", primary = false, enabled = !page.busy, action = refreshPublicBalances)
+        }
+        val shared = page.privateSolana?.privateIdentity != null
+        if (shared || (page.rules.network == WalletNetwork.Mainnet && page.solanaMode?.isPrivate != true)) {
+            WalletAction("Public Solana", primary = false, enabled = !page.busy, action = solana)
+        }
+        if (!zcashOnly && (shared || (page.solanaMode != SolanaSetupMode.Public && page.publicSolana?.identity == null))) {
+            WalletAction("Private Solana", primary = false, enabled = !page.busy, action = privateSolana)
+        }
+    }
+    if (details != null) {
+        if (!needsApproval) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OverviewHeading("Approvals", "View all approvals", details.approvals)
+            val unavailable = page.connectionError != null || page.solanaPaymentError != null ||
+                page.privateSolanaApprovalError != null || page.publicZecSendError != null || page.zecMoveError != null
+            if (unavailable) OverviewNotice("Approval status is unavailable", "Open Approvals to check your wallet.",
+                R.drawable.zigs_approvals)
+            else OverviewNotice("No approvals waiting", "Payments that need approval will appear here.", R.drawable.zigs_approvals)
+        }
+        OverviewRecentActivity(page, 5, details.showActivity, details.activity)
+        OverviewDevices(page, details.manageDevices)
+    }
+}
+
+@Composable
+private fun ReplacementWalletPanels(page: WalletPage, openPayment: (String) -> Unit, actions: ReplacementWalletActions) {
+    page.pendingReplacement?.let { pending ->
+        SettingsPanel("Replacement setup pending") {
+            WalletFact("Replacement wallet", pending.name)
+            if (page.replacement == null || page.replacement.id == pending.id) {
+                QuietText("Resume setup to finish linking this saved wallet.")
+                WalletAction("Resume replacement setup", enabled = !page.busy) { actions.resume(pending.id) }
+            } else QuietText("The original wallet is linked to a different replacement.")
+            WalletAction("Cancel pending link", primary = false, enabled = !page.busy) {
+                actions.cancel(pending.id, pending.name)
+            }
+        }
+    }
+    page.replacement?.let { target -> ReplacementWalletPanel(page, target, openPayment, actions) }
+    page.replacementSource?.let { original ->
+        SettingsPanel("Original wallet") {
+            if (original.name == null) QuietText("This wallet was created as a replacement. Open the original wallet to review the ZEC move.")
+            else {
+                WalletFact("Created to replace", original.name)
+                WalletAction("Open original wallet", primary = false, enabled = !page.busy) { actions.open(original.id) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReplacementWalletPanel(page: WalletPage, target: WalletReplacement,
+    openPayment: (String) -> Unit, actions: ReplacementWalletActions,
+) {
+    val current = page.payments.lastOrNull { it.review.replacementId == target.id && it.pending }
+    val ready = target.checkedAddress != null && page.zcashHistoryCurrent && page.connectionError == null
+    val movable = page.balance?.whole("max_send") ?: 0L
+    val pending = page.balance?.whole("pending") ?: 0L
+    val complete = page.payments.lastOrNull { it.review.replacementId == target.id && it.status == "Confirmed on chain" }
+        .takeIf { ready && movable <= 0L && pending <= 0L }
+    val expired = page.payments.filter { it.review.replacementId == target.id && it.canProposeAgain }
+        .maxByOrNull { it.createdAt ?: 0L }
+    SettingsPanel("Replacement wallet") {
+        target.name?.let { WalletFact("To", it) }
+        QuietText(when {
+            current != null -> current.status
+            target.checkedAddress == null -> "Open and verify the replacement wallet before moving ZEC."
+            !ready -> "Waiting for this wallet’s ZEC balance to sync."
+            complete != null -> "The ZEC move is confirmed."
+            movable <= 0 -> "No confirmed ZEC is available to move."
+            expired != null -> "The earlier ZEC move expired. Review it to propose the move again."
+            else -> "Review a move of the confirmed shielded ZEC."
+        })
+        if (current != null) WalletAction("Review wallet move", enabled = !page.busy) { openPayment(current.review.id) }
+        else if (complete != null) WalletAction("View move receipt", enabled = !page.busy) { openPayment(complete.review.id) }
+        else if (ready && movable > 0) {
+            if (expired != null) WalletAction("Review expired move", enabled = !page.busy) {
+                openPayment(expired.review.id)
+            }
+            else WalletAction("Review ZEC move", enabled = !page.busy, action = actions.review)
+        }
+        if (target.name != null) {
+            WalletAction("Open replacement wallet", primary = false, enabled = !page.busy) { actions.open(target.id) }
+        }
+        if (current == null && page.pendingReplacement?.id != target.id) {
+            WalletAction("Cancel replacement link", primary = false, enabled = !page.busy) {
+                actions.cancel(target.id, target.name)
+            }
+        }
+    }
+}
+
+@Composable
+private fun OverviewPaymentActions(canSend: Boolean, enabled: Boolean, send: () -> Unit, receive: () -> Unit,
+    swap: (() -> Unit)?,
+) {
+    val labels = if (canSend) listOf("Send", "Receive") else listOf("Receive", "Send")
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val compact = maxWidth < 306.dp || LocalDensity.current.fontScale > 1.25f
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                labels.forEachIndexed { index, label ->
+                    val isSend = label == "Send"
+                    WalletAction(label, Modifier.weight(1f), primary = index == 0, enabled = enabled,
+                        icon = if (isSend) R.drawable.zigs_send else R.drawable.zigs_receive,
+                        contentPadding = overviewActionPadding, action = if (isSend) send else receive)
+                }
+                if (swap != null && !compact) WalletAction("Swap", Modifier.weight(1f), primary = false,
+                    enabled = enabled, icon = R.drawable.zigs_swap, contentPadding = overviewActionPadding, action = swap)
+            }
+            if (swap != null && compact) WalletAction("Swap", primary = false,
+                enabled = enabled, icon = R.drawable.zigs_swap, action = swap)
+        }
+    }
+}
+
+@Composable
+private fun OverviewPublicApprovals(page: WalletPage, zec: List<PublicZecPaymentState>, solana: List<SolanaPaymentRow>,
+    details: OverviewDetailsActions,
+) {
+    if (zec.isEmpty() && solana.isEmpty()) return
+    WalletPanel(Modifier.fillMaxWidth()) {
+        Column {
+            zec.forEachIndexed { index, payment ->
+                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                PaymentListRow(payment.review.kind.title, formatZec(payment.review.value), enabled = !page.busy) {
+                    details.publicZecApproval(payment.review.kind)
+                }
+            }
+            solana.forEachIndexed { index, payment ->
+                if (index > 0 || zec.isNotEmpty()) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                PaymentListRow(payment.title, "${payment.amount} · ${payment.status}", enabled = !page.busy) {
+                    details.solanaApproval(payment.id)
+                }
+            }
+        }
+    }
+}
+
+internal data class PairedOverviewActions(
+    val receive: () -> Unit,
+    val send: () -> Unit,
+    val zcashPayment: (String) -> Unit,
+    val solanaPayment: (String) -> Unit,
+    val privateSolana: () -> Unit,
+    val approvals: () -> Unit,
+    val showActivity: () -> Unit,
+    val activity: (WalletActivityRecord) -> Unit,
+    val manageDevices: () -> Unit,
+)
+
+@Composable
+internal fun PairedWalletContext(page: WalletPage) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(8.dp)) {
+            WalletArtwork(page.setupArtIdentity(), WalletArtworkSize.Mark, Modifier.size(42.dp))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(page.walletName, style = MaterialTheme.typography.titleMedium, maxLines = 2,
+                overflow = TextOverflow.Ellipsis)
+            QuietText("Mainnet · Tor")
+        }
+    }
+}
+
+@Composable
+internal fun PairedWalletOverview(page: WalletPage, actions: PairedOverviewActions) {
+    val assets = overviewAssets(page).let { if (page.privateSolana?.privateIdentity == null) it.take(1) else it }
+    PairedBalance(page, assets.first(), actions)
+
+    val zcashApprovals = page.payments.filter { it.canApprove }
+    val solanaApprovals = page.privateSolanaPayments.filter { it.state == PrivateSolanaApprovalState.Review }
+    val needsApproval = zcashApprovals.isNotEmpty() || solanaApprovals.isNotEmpty()
+    if (needsApproval) {
+        OverviewHeading("Needs your approval", "View all approvals", actions.approvals)
+        if (zcashApprovals.isNotEmpty()) PaymentRows(page, zcashApprovals.take(2), actions.zcashPayment)
+        if (solanaApprovals.isNotEmpty()) {
+            PrivateSolanaApprovalRows(page, solanaApprovals.take(2), actions.solanaPayment)
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OverviewHeading("Your assets")
+        WalletPanel(Modifier.fillMaxWidth()) {
+            Column {
+                assets.forEachIndexed { index, asset ->
+                    if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    if (asset.asset == OverviewAsset.Zec) PairedAssetRow(asset)
+                    else Surface(onClick = actions.privateSolana, enabled = !page.busy) { PairedAssetRow(asset, true) }
+                }
+            }
+        }
+    }
+
+    if (!needsApproval) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OverviewHeading("Approvals", "View all approvals", actions.approvals)
+        OverviewNotice("No approvals waiting here", "Import the other device’s wallet update to check for new approvals.",
+            R.drawable.zigs_approvals)
+    }
+
+    OverviewRecentActivity(page, 2, actions.showActivity, actions.activity)
+    OverviewDevices(page, actions.manageDevices)
+}
+
+@Composable
+private fun OverviewRecentActivity(page: WalletPage, limit: Int, showAll: () -> Unit, open: (WalletActivityRecord) -> Unit) {
+    val hasPublicSolana = page.publicSolana?.identity != null || page.solanaPayments.isNotEmpty()
+    val incomplete = !page.zcashHistoryCurrent || hasPublicSolana && !page.solanaHistoryRead
+    val failed = page.connectionError != null || page.solanaPaymentError != null
+    val activity = walletActivity(page).take(limit)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OverviewHeading("Recent activity", "View all activity", showAll)
+        if (activity.isNotEmpty()) WalletPanel(Modifier.fillMaxWidth()) {
+            Column {
+                activity.forEachIndexed { index, record ->
+                    if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    ActivityLedgerRow(record, enabled = !page.busy) { open(record) }
+                }
+            }
+        } else {
+            val label = when {
+                failed -> "Activity is unavailable"
+                incomplete -> "Checking activity…"
+                else -> "No recent transactions"
+            }
+            OverviewNotice(label, if (!failed && !incomplete) "Your wallet’s transactions will appear here." else null,
+                R.drawable.zigs_activity)
+        }
+        if (activity.isNotEmpty() && (incomplete || failed)) QuietText("Some activity may still be missing.")
+    }
+}
+
+@Composable
+private fun OverviewDevices(page: WalletPage, manage: () -> Unit) {
+    WalletPanel(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OverviewHeading("How this wallet works", "Manage devices", manage)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            val rule = when {
+                page.rules.devices == 1 -> "This device approves each payment"
+                page.rules.approvals == 1 -> "Any one device approves each payment"
+                else -> "${page.rules.summary} approve each payment"
+            }
+            Text(rule, style = MaterialTheme.typography.titleMedium)
+            QuietText(if (page.rules.devices == 1) "Signing access is on this device" else "Shared between your devices")
+            page.walletSigningSeat?.let { device ->
+                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Text("Device $device", Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PairedBalance(page: WalletPage, zec: OverviewAssetBalance, actions: PairedOverviewActions) {
+    val colors = MaterialTheme.colorScheme
+    val funded = page.walletSigningSeat == 1 && page.zcashHistoryCurrent &&
+        (page.balance?.whole("spendable") ?: 0L) > 0L
+    val pending = page.balance?.whole("pending") ?: 0L
+    WalletPanel(Modifier.fillMaxWidth()) {
+        Column {
+            Box(Modifier.fillMaxWidth()) {
+                BrandImage("portfolio-fluted-zebra.png", Modifier.matchParentSize().alpha(.2f), ContentScale.Crop)
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    QuietText("Total balance")
+                    Text(zec.privateText ?: "—", style = MaterialTheme.typography.displaySmall)
+                    QuietText("Private ZEC · ${zec.network}")
+                    if (zec.privateAmount?.signum() == 1) QuietText("Everything is private")
+                    if (zec.privateSaved) QuietText("Saved private balance")
+                    if (!page.zcashHistoryCurrent && page.connectionError == null) QuietText("Syncing private ZEC…")
+                    if (pending > 0) QuietText("${formatZec(pending)} awaiting confirmation")
+                    IncomingZcashPreview(page)
+                }
+            }
+            HorizontalDivider(color = colors.outlineVariant)
+            Box(Modifier.padding(12.dp)) { OverviewPaymentActions(funded, !page.busy, actions.send, actions.receive, null) }
+        }
+    }
+}
+
+private val overviewActionPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+
+@Composable
+private fun IncomingZcashPreview(page: WalletPage) {
+    val amount = page.pendingZcashReceipts().sumOf { it.amount }
+    if (amount > 0) StatusText("Not in a block yet: ${formatZec(amount)}")
+}
+
+@Composable
+private fun PairedAssetRow(balance: OverviewAssetBalance, opensDetails: Boolean = false) {
+    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+            Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                Glyph(balance.asset.drawable, tint = Color.Unspecified)
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(balance.asset.symbol, style = MaterialTheme.typography.titleMedium)
+            QuietText(balance.network)
+        }
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+            Text(balance.privateText ?: "—", textAlign = TextAlign.End, style = MaterialTheme.typography.titleMedium)
+            QuietText(if (balance.privateSaved) "Saved private balance" else "Private")
+        }
+        if (opensDetails) Glyph(R.drawable.zigs_chevronright)
+    }
+}
+
+@Composable
+private fun OverviewHeading(title: String, actionLabel: String? = null, action: (() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+        if (actionLabel != null && action != null) {
+            TextButton(onClick = action, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(actionLabel, style = MaterialTheme.typography.labelMedium)
+                    Glyph(R.drawable.zigs_chevronright)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OverviewNotice(title: String, description: String?, icon: Int) {
+    WalletPanel(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Glyph(icon, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                description?.let { QuietText(it) }
+            }
+        }
+    }
+}
+
+internal data class RecipientForm(val address: String = "", val amount: String = "", val memo: String = "", val name: String? = null)
+
+@Composable
+internal fun FullReceivingAddress(address: String, preview: Boolean, showLabel: String = "View full address") {
+    val long = preview && address.length > 64
+    var expanded by rememberSaveable(address) { mutableStateOf(false) }
+    if (!long || expanded) {
+        ExactText(address)
+    } else {
+        Text(address.take(22) + "…" + address.takeLast(10), fontFamily = FontFamily.Monospace,
+            style = MaterialTheme.typography.bodySmall)
+    }
+    if (long) TextButton(onClick = { expanded = !expanded }) {
+        Text(if (expanded) "Hide full address" else showLabel)
+    }
+}
+
+@Composable
+internal fun ReceivingAddress(address: String, label: String) {
+    WalletPanel {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(label, style = MaterialTheme.typography.titleMedium)
+            FullReceivingAddress(address, preview = true)
+        }
+    }
+    var showQr by remember(address) { mutableStateOf(false) }
+    WalletAction(if (showQr) "Hide QR code" else "Show QR code", primary = false) { showQr = !showQr }
+    if (showQr) ReceiveQr(address)
+    CopyAction(address, "Copy ${label.replaceFirstChar { it.lowercase() }}", sensitive = false)
+    val context = LocalContext.current
+    WalletAction("Share address", primary = false) {
+        val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, address)
+        context.startActivity(Intent.createChooser(share, null))
+    }
+}
+
+@Composable
+private fun PrivateSolanaApprovalRows(
+    page: WalletPage, rows: List<PrivateSolanaPaymentRow>, open: (String) -> Unit,
+) {
+    WalletPanel {
+        Column {
+            rows.forEachIndexed { index, payment ->
+                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                PaymentListRow(payment.title, page.privateSolanaStatus(payment.id) ?: payment.state.label,
+                    enabled = !page.busy) {
+                    open(payment.id)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PaymentRows(page: WalletPage, items: List<PaymentState>, open: (String) -> Unit) {
+    WalletPanel {
+        Column {
+            items.forEachIndexed { index, payment ->
+                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                val amount = formatZec(payment.review.amount)
+                val move = page.isZecWalletMove(payment.review)
+                val title = if (move) BalanceMoveDirection.ToPublic.title("ZEC") else payment.walletNote ?: amount
+                val detail = if (move || payment.walletNote != null) "$amount · ${payment.status}" else payment.status
+                val unread = page.activeWalletUnread.payments[payment.review.id] ?: 0
+                PaymentListRow(title, if (unread > 0) "$detail · ${unreadMessagesLabel(unread)}" else detail) {
+                    open(payment.review.id)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PaymentListRow(title: String, detail: String, enabled: Boolean = true, open: () -> Unit) {
+    Surface(onClick = open, enabled = enabled, modifier = Modifier.fillMaxWidth().semantics { role = Role.Button }) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                if (detail.isNotEmpty()) QuietText(detail)
+            }
+            Glyph(R.drawable.zigs_chevronright)
+        }
+    }
+}

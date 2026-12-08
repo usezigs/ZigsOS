@@ -206,8 +206,8 @@ async function checkReviewScope(width) {
 
   await review.click();
   await page.waitForFunction(() => typeof globalThis.requestFixture.finishLookup === "function");
-  if (hasMobileMenu) await mobileMenu.click();
-  await page.locator(".side button.wallet-context").filter({ hasText: "Mainnet wallet" }).click();
+  await page.getByRole("button", { name: "Switch wallet", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: /^Mainnet wallet/ }).click();
   await page.evaluate(() => {
     globalThis.requestFixture.finishOpening();
     globalThis.requestFixture.finishReviewRead(false);

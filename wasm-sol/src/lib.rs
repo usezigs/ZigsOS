@@ -39,6 +39,8 @@ pub mod check;
 pub mod codec;
 pub mod consts;
 pub mod fee;
+#[cfg(not(target_arch = "wasm32"))]
+mod ffi;
 pub mod fixed;
 pub mod frost;
 pub mod hashes;
