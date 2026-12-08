@@ -97,6 +97,7 @@ internal data class WalletPage(
     val businessZecDraft: BusinessZecDraft? = null,
     val openedBusinessPayment: String? = null,
     val openedBusinessSolanaPayment: Boolean = false,
+    val openedBusinessSourceWallet: Boolean = false,
     val invite: String? = null,
     val address: String? = null,
     val balance: JSONObject? = null,
@@ -1048,6 +1049,31 @@ internal class WalletViewModel(
 
     fun acknowledgeBusinessSolanaPayment() {
         state.value = state.value.copy(openedBusinessSolanaPayment = false)
+    }
+
+    fun openBusinessSourceWallet(batch: BusinessBatch, row: BusinessBatchRow) = businessAction {
+        val page = checkNotNull(state.value.business)
+        val scope = checkNotNull(page.snapshot)
+        require(tor == null && page.batches?.selected == batch && row in batch.rows && page.walletId == batch.wallet) {
+            "Open the current batch before switching wallets."
+        }
+        val record = library.record(batch.wallet)?.takeIf { saved ->
+            saved.businessSigner() && connectedWallets().any { it.id == batch.wallet && it.canSwitchDirectly } &&
+                BusinessClient(client, endpoint(saved.getString("relayUrl"))).origin == page.origin
+        } ?: throw WalletFlowError("Open the source wallet on one of its signing devices.")
+        val target = BusinessSigningHandoff(scope.id, page.section, batch.wallet, batch.id, batch.kind, row.id)
+        checkNotNull(business).resumeSigningHandoff(page, target)
+        if (state.value.started) closeToLibrary() else closeSession()
+        openSession(record)
+        payoutWallet(batch, page)
+        openBusinessWorkspace(WalletForm())
+        val reopened = checkNotNull(state.value.business)
+        state.value = state.value.copy(business = checkNotNull(business).resumeSigningHandoff(reopened, target),
+            openedBusinessSourceWallet = true)
+    }
+
+    fun acknowledgeBusinessSourceWallet() {
+        state.value = state.value.copy(openedBusinessSourceWallet = false)
     }
 
     private fun payoutWallet(batch: BusinessBatch, page: BusinessPage): SharedWallet {

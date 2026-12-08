@@ -2,7 +2,7 @@ package app.zigs.android
 
 import org.json.JSONObject
 
-internal const val individualWalletPrice = "200000000"
+internal const val individualWalletPrice = "100000000"
 internal const val individualCreationField = "individualWalletSetup"
 private const val freeWalletLimit = 10_000L
 
@@ -43,7 +43,7 @@ internal data class IndividualSetup(
     companion object {
         fun read(row: JSONObject): IndividualSetup {
             val id = row.text("id")?.takeIf(businessIdPattern::matches) ?: mismatch()
-            val price = row.text("price")?.takeIf { it == "0" || it == individualWalletPrice || it == "100000000" } ?: mismatch()
+            val price = row.text("price")?.takeIf { it == "0" || it == individualWalletPrice || it == "200000000" } ?: mismatch()
             val claim = IndividualClaim.entries.firstOrNull { it.wire == row.text("claim") } ?: mismatch()
             val started = row.opt("started") == true
             if (started && !claim.canOpen) mismatch()

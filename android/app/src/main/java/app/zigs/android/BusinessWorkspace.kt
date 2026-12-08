@@ -112,6 +112,8 @@ internal data class BusinessSnapshot(
 }
 
 internal data class BusinessBalance(val asset: SwapAsset, val amount: String?, val status: String)
+internal data class BusinessSigningHandoff(val scope: String, val section: BusinessSection, val wallet: String,
+    val batch: String, val kind: BusinessBatchKind, val row: String)
 internal data class BusinessPendingReview(val id: String, val kind: BusinessBatchKind, val status: String, val amounts: List<String>) {
     val section get() = if (kind == BusinessBatchKind.Payroll) BusinessSection.Payroll else BusinessSection.Payouts
 }
@@ -538,6 +540,26 @@ internal class BusinessWorkspace(
         val opened = batches.detail(profile, scope, wallet, pending.section, checkNotNull(next.batches), pending.id)
         require(opened.selected?.kind == pending.kind) { "Refresh Treasury to check the original batch." }
         return next.copy(batches = opened, notice = null)
+    }
+
+    suspend fun resumeSigningHandoff(page: BusinessPage, target: BusinessSigningHandoff): BusinessPage {
+        val profile = profile()
+        require(target.scope in profile.businesses) { "Choose a saved Business workspace." }
+        val scope = snapshot(profile, target.scope)
+        require(scope.active() && scope.canOpen(target.section, target.wallet) &&
+            (scope.member.can(target.wallet, target.kind.prepare) || scope.member.can(target.wallet, BusinessDuty.ReviewPayment))) {
+            "Ask a Business admin for access to review this wallet’s payments."
+        }
+        val base = page.copy(hasProfile = true, available = true, unavailable = false, pendingCreation = profile.creation,
+            known = page.known + (scope.id to scope.label), notice = null)
+        val next = section(base, scope, target.section, target.wallet)
+        val opened = batches.detail(profile, scope, target.wallet, target.section, checkNotNull(next.batches), target.batch)
+        val batch = opened.selected
+        require(batch?.wallet == target.wallet && batch.kind == target.kind &&
+            batch.rows.any { it.id == target.row && it.awaitingWallet }) {
+            "This payment is no longer waiting for wallet review."
+        }
+        return next.copy(batches = opened)
     }
 
     suspend fun saveBatch(page: BusinessPage, previous: BusinessBatch?, kind: BusinessBatchKind, input: BusinessBatchInput): BusinessPage {

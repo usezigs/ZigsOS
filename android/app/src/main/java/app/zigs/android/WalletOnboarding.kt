@@ -146,7 +146,7 @@ internal fun CreateReview(form: WalletForm, busy: Boolean, protection: DevicePro
             }
             setupOffer?.price?.let { WalletFact("Individual wallet", individualSetupPrice(it)) }
             if (form.addPro && setupOffer?.billingReady == true) {
-                WalletFact("Optional Pro", "0.5 SOL per month for up to 10 wallets")
+                WalletFact("Optional Pro", "0.2 SOL per wallet per month")
             }
             WalletFact("Network", if (websiteOrigin == null) form.rules.network.label else "Public Solana Mainnet")
             WalletFact("Payment approvals", form.rules.summary)

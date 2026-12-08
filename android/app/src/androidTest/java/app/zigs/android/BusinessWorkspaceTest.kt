@@ -151,7 +151,7 @@ class BusinessWorkspaceTest {
             assertEquals(503, lost.status)
             val invoice = checkNotNull(checkout.request(null).invoice)
             assertEquals(wallet, invoice.terms.wallet)
-            assertEquals("500000000", invoice.store().text("amountLamports"))
+            assertEquals("200000000", invoice.store().text("amountLamports"))
             assertEquals(invoice, WalletPro(service, library, wallet).open().invoice)
             runCatching { WalletPlanInvoice.read(invoice.store().put("receiver", "solana-mainnet:" + "ff".repeat(99)),
                 wallet, library.messagingPlanIdentity().publicKey) }.onSuccess { error("Destination change accepted") }
@@ -217,7 +217,7 @@ class BusinessWorkspaceTest {
                 wallet.balances.filter { it.asset == SwapAsset.Zec }.all { it.status == "stale" && it.amount == null }
             })
             assertEquals(setOf("payout", "payroll"), opened.treasury.wallets.first { it.wallet.id == firstWallet }
-                .pending.map { it.kind }.toSet())
+                .pending.map { it.kind.wire }.toSet())
 
             val (team, invite) = admin.saveMember(opened, BusinessMemberDraft("Android bookkeeper", BusinessRole.Bookkeeper,
                 mapOf(firstWallet to setOf(BusinessDuty.Treasury, BusinessDuty.Payouts, BusinessDuty.Export))))
@@ -231,7 +231,7 @@ class BusinessWorkspaceTest {
             assertEquals("Android bookkeeper", membership.member.label)
             assertEquals(listOf(firstWallet), membership.wallets.map { it.id })
             assertEquals("1250000001", memberArea.treasury?.totals?.single()?.amount)
-            assertEquals("payout", memberArea.treasury?.wallets?.single()?.pending?.single()?.kind)
+            assertEquals("payout", memberArea.treasury?.wallets?.single()?.pending?.single()?.kind?.wire)
             val records = reader.select(memberArea, scope.id, BusinessSection.Payouts)
             assertEquals("Synthetic supplies", records.batches?.entries?.single()?.label)
             assertEquals(null, reader.select(memberArea, scope.id, BusinessSection.Payroll).batches)
@@ -842,6 +842,16 @@ class BusinessWorkspaceTest {
             assertTrue(runCatching {
                 reopened.openTreasuryBatch(treasury, firstWallet, payoutLink.copy(id = "f".repeat(32)))
             }.isFailure)
+            val handoff = BusinessSigningHandoff(scope.id, BusinessSection.Payroll, firstWallet, payRun.id, payRun.kind, payee.id)
+            val switched = workspace(WalletLibrary(WalletVault(context, alias)))
+            val resumed = switched.resumeSigningHandoff(switched.open(), handoff)
+            assertEquals(BusinessSection.Payroll, resumed.section)
+            assertEquals(firstWallet, resumed.walletId)
+            assertEquals(payRun, resumed.batches?.selected)
+            listOf(handoff.copy(wallet = otherWallet), handoff.copy(row = "f".repeat(32)), handoff.copy(batch = batch.id),
+                handoff.copy(kind = BusinessBatchKind.Payout), handoff.copy(scope = "f".repeat(32))).forEach { changed ->
+                assertTrue(runCatching { switched.resumeSigningHandoff(switched.open(), changed) }.isFailure)
+            }
             val authorization = reopened.authorizeBatchItem(queuedPayroll, payRun, payee)
             val payout = BusinessSolanaPayout(payRun, authorization.row, authorization.proposalId)
             val wrongAmount = runCatching { service.command(identity, scope.id, doc("type" to "batch.claimPrivateProposal",

@@ -58,6 +58,8 @@ internal data class BusinessBatchRow(
     val intent: String?, val proposalId: String?, val settlementId: String?, val reversalOf: String?,
     val failureConfirmed: Boolean, val settledAt: Long?,
 ) {
+    val awaitingWallet get() = status in setOf("awaiting-wallet-proposal", "approval-pending")
+
     fun draft() = BusinessBatchEntry(label, route, address, route.asset.decimal(amount).stripTrailingZeros().toPlainString(), recipientId)
 
     fun terms(): JSONObject = doc("address" to address, "amountAtomic" to amount, "asset" to route.asset.symbol,

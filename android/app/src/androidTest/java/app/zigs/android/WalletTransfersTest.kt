@@ -1156,6 +1156,64 @@ class WalletTransfersTest {
     }
 
     @Test
+    fun businessPaymentOffersTheSavedSourceWalletBeforeReview() = withActivity { activity ->
+        lateinit var wallet: WalletViewModel
+        test.runOnMainSync { wallet = ViewModelProvider(activity)[WalletViewModel::class.java] }
+        val source = "3".repeat(20)
+        val row = BusinessBatchRow("5".repeat(32), "Example supplier", BusinessPaymentRoute.ZecShielded, "u1" + "r".repeat(70),
+            "100001", null, null, "awaiting-wallet-proposal", 1, null, null, null, null, false, null)
+        val batch = BusinessBatch("1".repeat(32), source, "6".repeat(32), "Example suppliers", BusinessBatchKind.Payout,
+            listOf(row), 2, "approval-pending", mapOf(SwapAsset.Zec to "100001"), null, null, null, null)
+        val signer = SavedWallet(source, "Example operating wallet", page.rules, signer = true)
+        val other = page.copy(walletGroup = "4".repeat(20), walletName = "Example personal wallet")
+        show(activity, "Business source wallet") {
+            Column { BusinessBatchWalletAction(other.copy(wallets = listOf(signer)), batch, row, true, wallet) }
+        }
+        waitFor("This payment is reviewed in Example operating wallet. Opening it closes Example personal wallet.")
+        waitFor("Open Example operating wallet")
+        show(activity, "Business source wallet unavailable") {
+            Column { BusinessBatchWalletAction(other.copy(wallets = listOf(signer.copy(signer = false))), batch, row, true, wallet) }
+        }
+        waitFor("Open the source wallet on one of its signing devices to review this payment.")
+        assertFalse(has("Open Example operating wallet"))
+        show(activity, "Business source wallet not permitted") {
+            Column { BusinessBatchWalletAction(other.copy(wallets = listOf(signer)), batch, row, false, wallet) }
+        }
+        waitFor("A reviewer assigned to this wallet can prepare its payment proposal.")
+        assertFalse(has("Open Example operating wallet"))
+    }
+
+    @Test
+    fun businessCsvPasteShowsItsErrorsBesideTheCheckAction() = withActivity { activity ->
+        val rows = listOf(BusinessBatchEntry(label = "Example supplier"))
+        val editor = BatchEditor(null, BusinessBatchKind.Payout, BusinessBatchInput("Example suppliers", rows))
+        show(activity, "Business CSV paste") {
+            BusinessBatchEditor(editor, emptyList(), false, {}, {}, {})
+        }
+        setText("CSV content (optional)", "name,amount")
+        press("Check CSV content")
+        waitFor("Use the batch CSV column names and order.")
+        waitFor("Example supplier")
+        val field = waitFor("CSV content (optional)", action = AccessibilityNodeInfo.ACTION_SET_TEXT)
+        val oversized = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "a".repeat(maximumBusinessBatchCsv + 1))
+        }
+        field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, oversized)
+        waitFor("Split this CSV into smaller files.")
+        waitFor("Example supplier")
+        val route = BusinessPaymentRoute.ZecShielded
+        val zero = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
+                "$businessBatchCsvHeader\nImported supplier,${route.asset.symbol},${route.wire},not-an-address,0,")
+        }
+        assertTrue(waitFor("CSV content (optional)", action = AccessibilityNodeInfo.ACTION_SET_TEXT)
+            .performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, zero))
+        press("Check CSV content")
+        waitFor("Row 1. Enter a positive amount within the supported range.")
+        waitFor("Example supplier")
+    }
+
+    @Test
     fun businessPreviewAndVerifiedTreasuryUseDistinctStates() = withActivity { activity ->
         lateinit var wallet: WalletViewModel
         test.runOnMainSync { wallet = ViewModelProvider(activity)[WalletViewModel::class.java] }
@@ -1270,7 +1328,7 @@ class WalletTransfersTest {
                 { review.value = true }, {})
         }
         waitFor("Choose your wallet plan")
-        waitFor("0.2 SOL one time")
+        waitFor("0.1 SOL one time")
         revealSwapTerm("Add Pro after setup")
         press("Add Pro after setup")
         assertTrue(chosen.value)
@@ -1280,8 +1338,8 @@ class WalletTransfersTest {
         press("Use this plan")
         runBlocking(Dispatchers.Main) { scroll.get().scrollTo(0) }
         waitFor("Review your wallet")
-        revealSwapTerm("0.2 SOL one time")
-        revealSwapTerm("0.5 SOL per month for up to 10 wallets")
+        revealSwapTerm("0.1 SOL one time")
+        revealSwapTerm("0.2 SOL per wallet per month")
         revealSwapTerm("Review private payment")
     }
 
@@ -1299,7 +1357,7 @@ class WalletTransfersTest {
             IndividualWalletCheckoutScreen(shown.value, false, {}, {}, {})
         }
         waitFor("Plan checkout")
-        revealSwapTerm("0.2 SOL")
+        revealSwapTerm("0.1 SOL")
         revealSwapTerm("Solana Mainnet")
         revealSwapTerm("Show destination")
         press("Show destination")
@@ -1348,7 +1406,7 @@ class WalletTransfersTest {
         show(activity, "Example plans") { WalletPlanScreen(display.value, wallet, {}, {}) }
         waitFor("Wallet plan")
         waitFor("Individual")
-        revealSwapTerm("0.5 SOL per month for up to 10 wallets")
+        revealSwapTerm("0.2 SOL per wallet per month")
         revealSwapTerm("Upgrade to Pro")
         automation.waitForIdle(300, 2_000)
         capture(activity, "wallet-pro-plans")
@@ -1358,7 +1416,7 @@ class WalletTransfersTest {
         val invoice = WalletPlanInvoice(terms, BusinessInvoiceStatus.Pending)
         test.runOnMainSync { display.value = standard.copy(walletPro = standard.walletPro?.copy(invoice = invoice)) }
         revealSwapTerm("Private SOL invoice")
-        revealSwapTerm("0.5 SOL")
+        revealSwapTerm("0.2 SOL")
         revealSwapTerm("Solana Mainnet")
         revealSwapTerm("Show destination")
         press("Show destination")

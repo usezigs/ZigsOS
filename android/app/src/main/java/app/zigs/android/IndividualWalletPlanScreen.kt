@@ -34,7 +34,7 @@ internal fun ChooseWalletSetupPlan(offer: WalletSetupOffer?, busy: Boolean, addP
     }
     if (offer?.legacy != true) {
         PlanCard("Add Pro", R.drawable.plan_3d_pro) {
-            WalletFact("One month", "0.5 SOL for up to 10 wallets")
+            WalletFact("One month", "0.2 SOL per wallet")
             QuietText("On-chain messages, batch payments, and a Tor connection.")
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 .toggleable(addPro, enabled = !busy && offer?.billingReady == true,

@@ -609,6 +609,14 @@ internal fun WalletScreen(
             route = privateSolanaDraftReturn
         }
     }
+    LaunchedEffect(page.openedBusinessSourceWallet, page.walletGroup, page.busy, walletOpen, page.started) {
+        if (page.openedBusinessSourceWallet && !page.busy) {
+            if (walletOpen) {
+                wallet.acknowledgeBusinessSourceWallet()
+                route = Route.Business
+            } else if (!page.started) wallet.acknowledgeBusinessSourceWallet()
+        }
+    }
     LaunchedEffect(route, page.openedBusinessSolanaPayment, page.busy) {
         if (route == Route.Business && page.openedBusinessSolanaPayment && !page.busy) {
             privateSolanaApprovalReturn = Route.Business
