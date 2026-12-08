@@ -97,6 +97,7 @@ internal data class WalletPage(
     val businessZecDraft: BusinessZecDraft? = null,
     val openedBusinessPayment: String? = null,
     val openedBusinessSolanaPayment: Boolean = false,
+    val openedBusinessSourceWallet: Boolean = false,
     val invite: String? = null,
     val address: String? = null,
     val balance: JSONObject? = null,
@@ -1067,7 +1068,12 @@ internal class WalletViewModel(
         payoutWallet(batch, page)
         openBusinessWorkspace(WalletForm())
         val reopened = checkNotNull(state.value.business)
-        state.value = state.value.copy(business = checkNotNull(business).resumeSigningHandoff(reopened, target))
+        state.value = state.value.copy(business = checkNotNull(business).resumeSigningHandoff(reopened, target),
+            openedBusinessSourceWallet = true)
+    }
+
+    fun acknowledgeBusinessSourceWallet() {
+        state.value = state.value.copy(openedBusinessSourceWallet = false)
     }
 
     private fun payoutWallet(batch: BusinessBatch, page: BusinessPage): SharedWallet {
