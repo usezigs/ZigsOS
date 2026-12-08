@@ -74,7 +74,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
-private enum class Route {
+internal enum class Route {
     Welcome, Menu, ProtectDuringSetup, Ownership, CreatePlan, Rule, Create, CreateReview, IndividualCheckout,
     Join, InviteReview, Connection, Restore, Help,
     GuideLesson, Diagnostics, TorNetwork, FileSetupStart,
@@ -2154,22 +2154,24 @@ private fun appearance(route: Route) = when (route) {
 }
 
 @Composable
-private fun WalletNavigation(route: Route, rail: Boolean, compact: Boolean, unread: Int, select: (Route) -> Unit,
+internal fun WalletNavigation(route: Route, rail: Boolean, compact: Boolean, unread: Int, select: (Route) -> Unit,
     zcashOnly: Boolean, moreExpanded: Boolean? = null, approvalsWaiting: Int = 0, enabled: Boolean = true,
 ) {
     val scheme = MaterialTheme.colorScheme
     if (rail) NavigationRail(containerColor = scheme.surfaceContainer, modifier = Modifier.padding(end = 1.dp)) {
-        (if (zcashOnly) sections else railSections).forEach { section ->
-            val item = appearance(section)
-            NavigationRailItem(selected = route == section, onClick = { select(section) },
-                enabled = enabled,
-                modifier = badgeState(section, unread, approvalsWaiting),
-                icon = { SectionGlyph(item.icon, section, unread, approvalsWaiting) },
-                label = { Text(item.label, sectionLabelSemantics(section, approvalsWaiting).padding(horizontal = 8.dp),
-                    textAlign = TextAlign.Center) },
-                colors = NavigationRailItemDefaults.colors(indicatorColor = scheme.secondaryContainer,
-                    selectedIconColor = scheme.onSurface, selectedTextColor = scheme.onSurface,
-                    unselectedIconColor = scheme.onSurfaceVariant, unselectedTextColor = scheme.onSurfaceVariant))
+        Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+            (if (zcashOnly) sections else railSections).forEach { section ->
+                val item = appearance(section)
+                NavigationRailItem(selected = route == section, onClick = { select(section) },
+                    enabled = enabled,
+                    modifier = badgeState(section, unread, approvalsWaiting),
+                    icon = { SectionGlyph(item.icon, section, unread, approvalsWaiting) },
+                    label = { Text(item.label, sectionLabelSemantics(section, approvalsWaiting).padding(horizontal = 8.dp),
+                        textAlign = TextAlign.Center) },
+                    colors = NavigationRailItemDefaults.colors(indicatorColor = scheme.secondaryContainer,
+                        selectedIconColor = scheme.onSurface, selectedTextColor = scheme.onSurface,
+                        unselectedIconColor = scheme.onSurfaceVariant, unselectedTextColor = scheme.onSurfaceVariant))
+            }
         }
     } else {
         val typography = MaterialTheme.typography.labelSmall

@@ -23,7 +23,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -37,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
@@ -84,6 +87,37 @@ class WalletTransfersTest {
         rules = WalletRules(3, 2, WalletNetwork.Mainnet), setup = SetupState("Wallet ready"),
         address = zecAddress, publicSolana = SolanaSetupState("Public Solana address ready",
             identity = PublicSolanaIdentity("synthetic-key", solAddress, "synthetic-token", "synthetic-fee")))
+
+    @Test
+    fun shortTabletRailScrollsToEveryDestination() = withActivity { activity ->
+        test.runOnMainSync {
+            activity.setContent {
+                ZigsTheme {
+                    Surface(Modifier.fillMaxSize()) {
+                        androidx.compose.foundation.layout.Box(
+                            Modifier.safeDrawingPadding().wrapContentSize(Alignment.TopStart).height(320.dp)
+                        ) {
+                            WalletNavigation(Route.Overview, rail = true, compact = false, unread = 0, select = {},
+                                zcashOnly = false)
+                        }
+                    }
+                }
+            }
+        }
+        waitFor("Home")
+        val readable = (activity.resources.displayMetrics.density * 12).toInt()
+        fun moreHeight() = find("More", null)?.let { Rect().also(it::getBoundsInScreen).height() } ?: 0
+        repeat(6) {
+            automation.clearCache()
+            if (moreHeight() >= readable) return@withActivity
+            val window = automation.rootInActiveWindow ?: return@repeat
+            nodes(window).firstOrNull { node ->
+                node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD }
+            }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+            automation.waitForIdle(150, 2_000)
+        }
+        assertTrue("More stays clipped in a short rail", moreHeight() >= readable)
+    }
 
     @Test
     fun newWalletReviewDefaultsToMainnet() = withActivity { activity ->
