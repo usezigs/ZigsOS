@@ -46,8 +46,8 @@ internal fun WalletModalSheet(
 ) {
     Dialog(onDismissRequest = dismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        if (!busy) Box(Modifier.fillMaxSize().pointerInput(dismiss) { detectTapGestures { dismiss() } })
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-            if (!busy) Box(Modifier.matchParentSize().pointerInput(dismiss) { detectTapGestures { dismiss() } })
             val colors = MaterialTheme.colorScheme
             val centered = centerOnWide && maxWidth >= 900.dp && maxHeight >= 480.dp
             val placement = when {

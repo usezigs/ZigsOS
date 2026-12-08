@@ -2,7 +2,10 @@ package app.zigs.android
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +47,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -214,12 +218,19 @@ private fun WalletMenuRow(wallet: SavedWallet, selected: Boolean, state: WalletM
                 if (selected) Text("Current", style = MaterialTheme.typography.labelSmall)
             }
             if (state.order.size > 1) Box(Modifier.size(48.dp).pointerInput(id, busy) {
-                if (!busy) detectVerticalDragGestures(
-                    onDragStart = { state.begin(id) },
-                    onDragEnd = { if (state.release(id)) latestFinish() },
-                    onDragCancel = { state.cancel(id) },
-                    onVerticalDrag = { change, amount -> change.consume(); state.move(amount) },
-                )
+                if (!busy) awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val start = awaitVerticalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
+                        ?: return@awaitEachGesture
+                    state.begin(id)
+                    // Include the touch slop so the row stays under the finger from where it was grabbed.
+                    state.move(start.position.y - down.position.y)
+                    val ended = verticalDrag(start.id) { change ->
+                        state.move(change.positionChange().y)
+                        change.consume()
+                    }
+                    if (!ended) state.cancel(id) else if (state.release(id)) latestFinish()
+                }
             }, contentAlignment = Alignment.Center) {
                 Glyph(R.drawable.zigs_grip, "Reorder ${wallet.name}", tint = colors.onSurfaceVariant)
             }

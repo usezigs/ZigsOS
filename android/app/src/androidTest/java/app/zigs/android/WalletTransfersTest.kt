@@ -387,7 +387,7 @@ class WalletTransfersTest {
         revealBySwiping(activity, "Other messages")
         press("Other messages")
         revealBySwiping(activity, "Example incoming message")
-        waitFor("Unverified sender · Block 4500001")
+        revealBySwiping(activity, "Unverified sender · Block 4500001")
         capture(activity, "network-messages-inbox")
     }
 
@@ -2262,7 +2262,7 @@ class WalletTransfersTest {
         revealOnHome(activity, "Synthetic delivery memo")
         revealOnHome(activity, "Synthetic wallet note")
         revealOnHome(activity, "Priority fee (estimate)")
-        waitFor("0.001 ZEC")
+        revealOnHome(activity, "0.001 ZEC")
         revealOnHome(activity, "Check payment")
         if (mode == ZecRenewalMode.SameInputs) capture(activity, "zec-renewed-send")
     }
@@ -2330,7 +2330,7 @@ class WalletTransfersTest {
         press("Recent wallet transactions")
         val label = "${observed.txid.take(12)}…${observed.txid.takeLast(8)}"
         revealSignerTerm(activity, label)
-        waitFor("Block ${observed.block}")
+        revealSignerTerm(activity, "Block ${observed.block}")
         press(label)
         revealSignerTerm(activity, observed.txid)
         revealSignerTerm(activity, "zecblock.com can see this transaction ID and your IP address when you open it.")
@@ -5399,6 +5399,8 @@ class WalletTransfersTest {
     }
 
     private fun tapWalletControl(label: String) {
+        // A closing sheet can still take the tap, so let the screen settle before tapping by coordinates.
+        automation.waitForIdle(250, 3_000)
         val bounds = Rect().also(waitFor(label, AccessibilityNodeInfo.ACTION_CLICK)::getBoundsInScreen)
         val tap = automation.executeShellCommand("input tap ${bounds.centerX()} ${bounds.centerY()}")
         ParcelFileDescriptor.AutoCloseInputStream(tap).use { it.readBytes() }
@@ -5453,10 +5455,36 @@ class WalletTransfersTest {
         val property = automation.executeShellCommand("getprop ro.kernel.qemu")
         assumeTrue(ParcelFileDescriptor.AutoCloseInputStream(property).bufferedReader().use { it.readText().trim() } == "1")
         val activity = test.startActivitySync(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        // Start with the new window focused and end with it destroyed, so taps never reach a window in transition.
+        awaitOnMain { activity.hasWindowFocus() }
         try {
             run(activity)
         } finally {
             test.runOnMainSync { activity.finish() }
+            awaitOnMain { activity.isDestroyed }
+            awaitClipboardOverlayClosed()
+        }
+    }
+
+    // After a copy, the system clipboard preview covers the bottom of the screen for several seconds and would take
+    // the next test's taps on the wallet navigation.
+    private fun awaitClipboardOverlayClosed() {
+        val until = SystemClock.elapsedRealtime() + 15_000
+        while (SystemClock.elapsedRealtime() < until) {
+            val windows = ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand("dumpsys window windows"))
+                .bufferedReader().use { it.readText() }
+            if (!windows.contains("ClipboardOverlay")) return
+            SystemClock.sleep(250)
+        }
+    }
+
+    private fun awaitOnMain(timeoutMs: Long = 5_000, ready: () -> Boolean) {
+        val until = SystemClock.elapsedRealtime() + timeoutMs
+        while (SystemClock.elapsedRealtime() < until) {
+            var done = false
+            test.runOnMainSync { done = ready() }
+            if (done) return
+            SystemClock.sleep(50)
         }
     }
 
@@ -5495,9 +5523,24 @@ class WalletTransfersTest {
     }
 
     private fun assertReceivingQr(address: String) {
-        automation.waitForIdle(300, 2_000)
-        val qr = waitFor("Receiving address QR code")
-        val bounds = Rect().also(qr::getBoundsInScreen)
+        // The sheet can still be settling after its layout is idle, so read fresh bounds and pixels until the QR decodes.
+        val until = SystemClock.elapsedRealtime() + 4_000
+        while (true) {
+            automation.waitForIdle(300, 2_000)
+            automation.clearCache()
+            val bounds = Rect().also(waitFor("Receiving address QR code")::getBoundsInScreen)
+            val decoded = try {
+                readQr(bounds)
+            } catch (unreadable: com.google.zxing.ReaderException) {
+                if (SystemClock.elapsedRealtime() < until) continue
+                throw unreadable
+            }
+            assertEquals(address, decoded)
+            return
+        }
+    }
+
+    private fun readQr(bounds: Rect): String {
         val screen = checkNotNull(automation.takeScreenshot())
         try {
             val width = bounds.width()
@@ -5506,7 +5549,7 @@ class WalletTransfersTest {
             val pixels = IntArray(width * height)
             screen.getPixels(pixels, 0, width, bounds.left, bounds.top, width, height)
             val bitmap = BinaryBitmap(HybridBinarizer(RGBLuminanceSource(width, height, pixels)))
-            assertEquals(address, QRCodeReader().decode(bitmap).text)
+            return QRCodeReader().decode(bitmap).text
         } finally {
             screen.recycle()
         }
@@ -5520,8 +5563,13 @@ class WalletTransfersTest {
     }
 
     private fun press(label: String) {
-        val button = waitFor(label, action = AccessibilityNodeInfo.ACTION_CLICK)
-        assertTrue("Could not activate $label", button.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        val until = SystemClock.elapsedRealtime() + 6_000
+        // A cached node that Compose has since replaced rejects the click, so retry with a fresh node.
+        while (!waitFor(label, action = AccessibilityNodeInfo.ACTION_CLICK).performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+            assertTrue("Could not activate $label", SystemClock.elapsedRealtime() < until)
+            SystemClock.sleep(80)
+            automation.clearCache()
+        }
         test.waitForIdleSync()
     }
 
@@ -5560,6 +5608,8 @@ class WalletTransfersTest {
         while (SystemClock.elapsedRealtime() < until) {
             find(label, action)?.let { return it }
             SystemClock.sleep(80)
+            // UiAutomation can keep a stale node after Compose changes its semantics without a matching event.
+            automation.clearCache()
         }
         val missing = find(label, action)
         assertNotNull("Missing accessible element $label", missing)
@@ -5568,6 +5618,7 @@ class WalletTransfersTest {
 
     private fun reveal(label: String, scrolls: Int = 3) {
         repeat(scrolls) {
+            automation.clearCache()
             if (has(label)) return
             val window = automation.rootInActiveWindow ?: return@repeat
             val scroll = nodes(window).firstOrNull { node ->
@@ -5604,6 +5655,7 @@ class WalletTransfersTest {
         val bottom = screen.heightPixels * 4 / 5
         val top = screen.heightPixels / 3
         repeat(8) {
+            automation.clearCache()
             val bounds = find(label, null)?.let { Rect().also(it::getBoundsInScreen) }
             if (bounds != null && bounds.centerY() in 36..(screen.heightPixels - 36)) return
             val swipe = automation.executeShellCommand("input swipe $middle $bottom $middle $top 300")
@@ -5615,6 +5667,7 @@ class WalletTransfersTest {
 
     private fun revealSwapTerm(label: String) {
         repeat(5) {
+            automation.clearCache()
             if (has(label)) return
             val root = automation.rootInActiveWindow ?: return@repeat
             val backwards = AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
@@ -5629,7 +5682,10 @@ class WalletTransfersTest {
 
     private fun waitUntilHidden(label: String) {
         val until = SystemClock.elapsedRealtime() + 6_000
-        while (has(label) && SystemClock.elapsedRealtime() < until) SystemClock.sleep(80)
+        while (has(label) && SystemClock.elapsedRealtime() < until) {
+            SystemClock.sleep(80)
+            automation.clearCache()
+        }
         assertFalse("Unexpected accessible element $label", has(label))
     }
 
