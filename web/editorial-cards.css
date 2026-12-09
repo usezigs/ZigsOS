@@ -26,6 +26,8 @@
   background-repeat: no-repeat;
   background-position: right center;
   background-size: cover;
+  filter: var(--editorial-art-filter);
+  mix-blend-mode: var(--editorial-art-blend);
   mask-image: linear-gradient(90deg, transparent 22%, rgba(0, 0, 0, 0.92) 78%);
   -webkit-mask-image: linear-gradient(90deg, transparent 22%, rgba(0, 0, 0, 0.92) 78%);
 }
