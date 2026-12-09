@@ -66,3 +66,14 @@
   backdrop-filter: blur(20px) saturate(120%);
   border-right-color: var(--line);
 }
+
+/* Update #5: Natural body letter-spacing & relaxed balance display tracking */
+body {
+  letter-spacing: 0.006em;
+  font-kerning: normal;
+}
+
+.portfolio-chart-value,
+.premium-overview-grid .portfolio-value {
+  letter-spacing: -0.02em;
+}
