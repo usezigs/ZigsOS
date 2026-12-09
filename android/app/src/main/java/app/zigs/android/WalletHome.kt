@@ -170,7 +170,7 @@ internal fun Overview(
                     if (zec.privateSaved) QuietText("Saved private balance")
                     if (pending > 0) QuietText("${formatZec(pending)} awaiting confirmation")
                 }
-                IncomingZcashPreview(page)
+                if (!hideBalances) IncomingZcashPreview(page)
                 ZigsEdgeDivider()
                 OverviewPaymentActions(canSend, !page.busy, send, receive, swap)
             }
@@ -188,7 +188,32 @@ internal fun Overview(
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OverviewHeading("Your assets", "Portfolio", openPortfolio)
-        OverviewAssetRows(page, assets, moveSolana, makeZecPrivate, makeZecPublic)
+        if (hideBalances) {
+            WalletPanel(Modifier.fillMaxWidth()) {
+                Column {
+                    assets.forEachIndexed { index, asset ->
+                        if (index > 0) ZigsEdgeDivider()
+                        Row(
+                            Modifier.fillMaxWidth().padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            TokenMedallion(asset.asset.symbol, size = 38.dp)
+                            Column(Modifier.weight(1f)) {
+                                Text(asset.asset.symbol, style = MaterialTheme.typography.titleMedium)
+                                QuietText(asset.network)
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text("••••••", style = MaterialTheme.typography.titleMedium)
+                                QuietText("Masked")
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            OverviewAssetRows(page, assets, moveSolana, makeZecPrivate, makeZecPublic)
+        }
         if (refreshPublicBalances != null && (page.publicZecFunds == PublicZecFunds.Unavailable ||
                 page.publicSolanaBalanceRead == PublicSolanaBalanceRead.Unavailable)) {
             WalletAction("Refresh public balances", primary = false, enabled = !page.busy, action = refreshPublicBalances)

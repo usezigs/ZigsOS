@@ -143,42 +143,8 @@ struct ZigsEdgeDivider: View {
 struct BalancePanel<Content: View>: View {
     @ViewBuilder let content: Content
     @Environment(\.colorScheme) private var scheme
-    @AppStorage("zf-hide-balances") private var hideBalances = false
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 8) {
-                Circle().fill(Color.zigsMint).frame(width: 7, height: 7)
-                Text("PRIVATE VAULT")
-                    .font(.system(size: 10, weight: .medium, design: .monospaced))
-                    .tracking(1.4)
-                    .foregroundStyle(Color.zigsMint)
-                Spacer(minLength: 0)
-                Button {
-                    withAnimation(Instrument.motion) { hideBalances.toggle() }
-                } label: {
-                    Text(hideBalances ? "SHOW" : "HIDE")
-                        .font(.system(size: 10, weight: .medium, design: .monospaced))
-                        .tracking(1.0)
-                        .foregroundStyle(Color.zigsLavender)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(Color.white.opacity(0.06), in: Capsule())
-                        .overlay(Capsule().strokeBorder(Color.zigsLavender.opacity(0.32), lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(hideBalances ? "Show balances" : "Hide balances")
-            }
-            if hideBalances {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Private vault balance").font(.subheadline).foregroundStyle(Color.mist)
-                    Text("••••••").font(.system(size: 36, weight: .semibold, design: .rounded))
-                    Text("Balances masked for privacy · tap SHOW to reveal")
-                        .font(.caption).foregroundStyle(Color.mist)
-                }
-            } else {
-                content
-            }
-        }
+        VStack(alignment: .leading, spacing: 18) { content }
             .padding(22).frame(maxWidth: .infinity, alignment: .leading)
             .background {
                 RoundedRectangle(cornerRadius: Instrument.cardRadius, style: .continuous)

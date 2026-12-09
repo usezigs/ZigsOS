@@ -382,6 +382,7 @@ struct Step: View {
 
 struct OverviewTab: View {
     @Environment(GroupModel.self) private var model
+    @AppStorage("zf-hide-balances") private var hideBalances = false
     let showSigners: () -> Void
     let showActivity: () -> Void
     let showApprovals: () -> Void
@@ -392,7 +393,38 @@ struct OverviewTab: View {
         VStack(alignment: .leading, spacing: 20) {
             if model.state.movedTo != nil { MoveCard() }
             BalancePanel {
-                NativePortfolioSummary()
+                HStack(spacing: 8) {
+                    Circle().fill(Color.zigsMint).frame(width: 7, height: 7)
+                    Text("PRIVATE VAULT")
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .tracking(1.4)
+                        .foregroundStyle(Color.zigsMint)
+                    Spacer(minLength: 0)
+                    Button {
+                        withAnimation(Instrument.motion) { hideBalances.toggle() }
+                    } label: {
+                        Text(hideBalances ? "SHOW" : "HIDE")
+                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            .tracking(1.0)
+                            .foregroundStyle(Color.zigsLavender)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(Color.white.opacity(0.06), in: Capsule())
+                            .overlay(Capsule().strokeBorder(Color.zigsLavender.opacity(0.32), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(hideBalances ? "Show balances" : "Hide balances")
+                }
+                if hideBalances {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Private vault balance").font(.subheadline).foregroundStyle(Color.mist)
+                        Text("••••••").font(.system(size: 36, weight: .semibold, design: .rounded))
+                        Text("Balances masked for privacy · tap SHOW to reveal")
+                            .font(.caption).foregroundStyle(Color.mist)
+                    }
+                } else {
+                    NativePortfolioSummary()
+                }
                 AdaptiveRow {
                     Button("Receive", systemImage: "arrow.down", action: deposit)
                     Button("Send", systemImage: "arrow.up", action: send)
@@ -423,7 +455,7 @@ struct OverviewTab: View {
     }
     private var assets: some View {
         VStack(spacing: 16) {
-            BalanceCard()
+            BalanceCard(hideBalances: hideBalances)
             NativeUnavailableAsset(symbol: "◎", name: "Solana", detail: "Native Zigs supports Zcash. Solana setup, fees and shielded SOL are not implemented in this app.")
             NativeUnavailableAsset(symbol: "$", name: "Shielded USDC", detail: "Shielded USDC payments are unsupported. No USDC balance or conversion rate is available.")
         }.frame(maxWidth: .infinity)
@@ -469,6 +501,7 @@ struct ApprovalsCard: View {
 
 struct BalanceCard: View {
     @Environment(GroupModel.self) private var model
+    var hideBalances = false
     @State private var expanded = false
     var body: some View {
         let b = model.balanceNow()
@@ -478,14 +511,22 @@ struct BalanceCard: View {
                 Badge(text: model.state.net.label)
                 Badge(text: "Shielded", kind: .ok)
             }
-            if let b { Money(zat: b.spendable + b.pending, size: 30) }
-            else { Text("Balance unavailable").font(.title3).foregroundStyle(Color.mist) }
-            if let b, b.pending > 0 { Text("Incoming · " + zec(b.pending)).font(.nativeCaption).foregroundStyle(Color.mist) }
-            if let b, b.sending > 0 { Text("Sending · " + zec(b.sending) + " · waiting for a block").font(.nativeCaption).foregroundStyle(Color.mist) }
+            if hideBalances {
+                Text("••••••").font(.title2.weight(.semibold))
+                Text("Balance masked for privacy").font(.nativeCaption).foregroundStyle(Color.mist)
+            } else {
+                if let b { Money(zat: b.spendable + b.pending, size: 30) }
+                else { Text("Balance unavailable").font(.title3).foregroundStyle(Color.mist) }
+                if let b, b.pending > 0 { Text("Incoming · " + zec(b.pending)).font(.nativeCaption).foregroundStyle(Color.mist) }
+                if let b, b.sending > 0 { Text("Sending · " + zec(b.sending) + " · waiting for a block").font(.nativeCaption).foregroundStyle(Color.mist) }
+            }
             SyncLine()
             DisclosureGroup("Balance and privacy details", isExpanded: $expanded) {
                 VStack(alignment: .leading, spacing: 12) {
-                    if let b {
+                    if hideBalances {
+                        Text("Tap SHOW in the vault header to view available and incoming balances.")
+                            .font(.nativeCaption).foregroundStyle(Color.mist)
+                    } else if let b {
                         Detail(label: "Available") { Money(zat: b.spendable, size: 17) }
                         Detail(label: "Incoming") { Money(zat: b.pending, size: 17) }
                     } else { Text("Sync the wallet to read its balance. An unavailable balance is not zero.") }
