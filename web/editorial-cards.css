@@ -365,15 +365,16 @@ body {
 @media (max-width: 720px) {
   #wallet-asset-rows.asset-rows .asset-row .asset-row-main {
     grid-template-columns: minmax(0, 1fr) auto !important;
-    row-gap: 8px !important;
-  }
-  #wallet-asset-rows.asset-rows .asset-row .asset-side-actions {
-    grid-column: 1;
-    grid-row: 3;
-    justify-content: flex-start !important;
+    row-gap: 6px !important;
   }
   #wallet-asset-rows.asset-rows .asset-row .asset-side-split {
-    grid-column: 2 !important;
-    grid-row: 3 !important;
+    grid-column: 1 / -1 !important;
+    grid-row: 2 !important;
+    justify-content: flex-end !important;
+  }
+  #wallet-asset-rows.asset-rows .asset-row .asset-side-actions {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    justify-content: flex-end !important;
   }
 }
