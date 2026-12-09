@@ -1665,8 +1665,29 @@ function activityResume(hasRecords) {
     "aria-label": "Continue wallet operations" }, ...actions) : null;
 }
 
+function matchesActivityQuery(a, q) {
+  if (!q) return true;
+  const hay = [
+    a.sol ? "solana sol" : "zcash zec",
+    a.r ? "received incoming" : "sent outgoing",
+    a.label || a.s?.memo || a.s?.status || "",
+    a.v ?? a.s?.amount ?? a.amount ?? "",
+  ].join(" ").toLowerCase();
+  return hay.includes(q);
+}
+
+function activitySearchBox() {
+  return el("label", { class: "activity-search-pill", "aria-label": "Filter activity" },
+    el("input", {
+      class: "activity-search-input", type: "search", placeholder: "Filter activity…",
+      value: ui.activityQuery || "", "data-key": "activity-search",
+      oninput: (e) => { ui.activityQuery = e.target.value; render(); },
+    }));
+}
+
 function activityTab() {
-  const pick = chainPick(), all = activity(), list = all.filter(KEEP[pick]);
+  const pick = chainPick(), all = activity(), q = (ui.activityQuery || "").trim().toLowerCase();
+  const list = all.filter(KEEP[pick]).filter((row) => matchesActivityQuery(row, q));
   const { proposals, receipts } = zcashHistoryLimits(pick);
   const incomplete = proposals || receipts || solModuleUnread(pick) || solReading(pick)
     || (pick !== "zec" && solActivityFailed());
@@ -1677,6 +1698,7 @@ function activityTab() {
     el("div", { class: "activity-toolbar" },
       solPart() ? chainSelect(pick, all) : el("span", { class: "activity-network small muted" },
         "Zcash", el("span", { class: "activity-filter-badge" }, String(list.length))),
+      activitySearchBox(),
       el("div", { class: "activity-toolbar-end" },
         incomplete ? el("span", { class: "activity-record-count small muted", role: "status" },
           summary) : null,

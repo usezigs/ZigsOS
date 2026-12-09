@@ -992,3 +992,151 @@ dialog::backdrop {
     padding: 0;
   }
 }
+
+/* ==========================================================================
+   Batch 6 — Activity & Approvals Single-Rail Toolbar (Aave Pro × Zigs)
+   1. Unified 36px pill toolbar (segmented network pills + inline search + actions)
+   2. Crisp tabular day headers & whisper-quiet hover rows
+   3. Matching pill rhythm on Approvals workspace
+   ========================================================================== */
+
+#panel-activity .activity-toolbar {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px !important;
+  padding: 6px 0 14px;
+}
+
+#panel-activity .activity-filters {
+  display: inline-flex !important;
+  width: auto !important;
+  padding: 3px !important;
+  gap: 2px !important;
+  border-radius: 999px !important;
+  background: var(--zigs-sunken-bg) !important;
+  border: 1px solid var(--line) !important;
+  box-shadow: var(--zigs-sunken-shadow) !important;
+}
+
+#panel-activity .activity-filter-chip {
+  height: 30px !important;
+  min-height: 30px !important;
+  padding: 0 12px !important;
+  border-radius: 999px !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--quiet) !important;
+  font: 500 12px/1 var(--sans) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  white-space: nowrap !important;
+  transition:
+    color var(--zigs-duration-snappy) var(--zigs-ease-snappy),
+    background-color var(--zigs-duration-snappy) var(--zigs-ease-snappy) !important;
+}
+
+#panel-activity .activity-filter-chip:hover {
+  color: var(--text) !important;
+}
+
+#panel-activity .activity-filter-chip[aria-pressed="true"] {
+  color: var(--text) !important;
+  background: rgba(255, 255, 255, 0.10) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+}
+
+:root[data-theme="light"] #panel-activity .activity-filter-chip[aria-pressed="true"] {
+  background: #ffffff !important;
+  box-shadow: 0 1px 3px rgba(15, 17, 21, 0.08) !important;
+}
+
+#panel-activity .activity-filter-badge {
+  font: 500 10.5px/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.72;
+}
+
+.activity-search-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: 1 1 180px;
+  max-width: 260px;
+}
+
+.activity-search-pill::before {
+  content: "";
+  position: absolute;
+  left: 12px;
+  width: 13px;
+  height: 13px;
+  opacity: 0.58;
+  pointer-events: none;
+  background-color: var(--quiet);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='7.2' cy='7.2' r='4.7'/%3E%3Cpath d='M10.8 10.8 14 14'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='7.2' cy='7.2' r='4.7'/%3E%3Cpath d='M10.8 10.8 14 14'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.activity-search-input {
+  width: 100%;
+  height: 36px !important;
+  min-height: 36px !important;
+  padding: 0 12px 0 32px !important;
+  border-radius: 999px !important;
+  border: 1px solid var(--line) !important;
+  background: var(--zigs-sunken-bg) !important;
+  box-shadow: var(--zigs-sunken-shadow) !important;
+  color: var(--text) !important;
+  font: 400 12.5px/1 var(--sans) !important;
+  transition:
+    border-color var(--zigs-duration-snappy) var(--zigs-ease-snappy),
+    background-color var(--zigs-duration-snappy) var(--zigs-ease-snappy);
+}
+
+.activity-search-input::placeholder {
+  color: var(--quiet);
+}
+
+.activity-search-input:focus {
+  outline: none;
+  border-color: rgba(255, 255, 255, 0.24) !important;
+  background: var(--zigs-hover-fill) !important;
+}
+
+:root[data-theme="light"] .activity-search-input:focus {
+  border-color: rgba(15, 17, 21, 0.28) !important;
+}
+
+#panel-activity .activity-toolbar-end {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#panel-activity .activity-csv-btn,
+#panel-activity .activity-history-help > summary {
+  height: 36px !important;
+  min-height: 36px !important;
+  padding: 0 13px !important;
+  border-radius: 999px !important;
+  border: 1px solid var(--line) !important;
+  background: var(--zigs-sunken-bg) !important;
+  font: 500 12px/1 var(--sans) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+
+#panel-activity .activity-day-heading {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--quiet);
+}
+
+#panel-approvals .btn {
+  border-radius: 999px;
+}
