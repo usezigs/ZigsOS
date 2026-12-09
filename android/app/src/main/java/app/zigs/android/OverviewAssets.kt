@@ -99,6 +99,7 @@ internal fun OverviewAssetRows(
     moveSolana: ((BalanceMoveDirection, String) -> Unit)?,
     makeZecPrivate: (() -> Unit)?,
     makeZecPublic: ((String, String) -> Unit)?,
+    hideBalances: Boolean = false,
 ) {
     var direction by remember(page.walletGroup) { mutableStateOf<BalanceMoveDirection?>(null) }
     var zecAddress by remember(page.walletGroup) { mutableStateOf<String?>(null) }
@@ -112,7 +113,7 @@ internal fun OverviewAssetRows(
                 val publicFunded = (balance.publicAmount?.signum() ?: 0) > 0
                 val privateFunded = (balance.privateAmount?.signum() ?: 0) > 0
                 val showPrivacy = balance.asset in privacyAssets
-                OverviewAssetCard(balance, if (showPrivacy) ({ privacyAsset = balance.asset }) else null) {
+                OverviewAssetCard(balance, if (showPrivacy) ({ privacyAsset = balance.asset }) else null, hideBalances) {
                     when (balance.asset) {
                         OverviewAsset.Zec -> page.publicZec?.identity?.let { identity ->
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -179,24 +180,27 @@ internal fun OverviewAssetRows(
 }
 
 @Composable
-private fun OverviewAssetCard(balance: OverviewAssetBalance, privacy: (() -> Unit)?, actions: @Composable () -> Unit) {
+private fun OverviewAssetCard(
+    balance: OverviewAssetBalance,
+    privacy: (() -> Unit)?,
+    hideBalances: Boolean = false,
+    actions: @Composable () -> Unit,
+) {
     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = CircleShape) {
-                Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                    Glyph(balance.asset.drawable, tint = Color.Unspecified)
-                }
-            }
+            TokenMedallion(balance.asset.symbol, size = 36.dp)
             Column(Modifier.weight(1f)) {
                 Text(balance.asset.symbol, style = MaterialTheme.typography.titleMedium)
                 QuietText(balance.network)
             }
-            Text(balance.totalText ?: "—", Modifier.weight(1.05f), fontFamily = FontFamily.Monospace,
-                style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.End)
+            Text(if (hideBalances) "••••••" else (balance.totalText ?: "—"), Modifier.weight(1.05f),
+                fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.End)
         }
         if (privacy != null) BalancePrivacyEntry(balance.asset, privacy)
-        OverviewBalanceSplit(balance, compact = true)
-        if (balance.privateSaved) QuietText("Saved private balance")
+        if (!hideBalances) {
+            OverviewBalanceSplit(balance, compact = true)
+            if (balance.privateSaved) QuietText("Saved private balance")
+        }
         actions()
     }
 }
