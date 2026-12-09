@@ -862,3 +862,133 @@ dialog::backdrop {
   background: #ffffff;
   border-color: rgba(15, 17, 21, 0.32);
 }
+
+/* ==========================================================================
+   Batch 5 — Sidebar Polish & Collapsible Rail (Aave Pro × Zigs)
+   1. Desktop [|] sidebar collapse toggle to sleek 72px icon-only rail
+   2. Diagonal ↗ external-link indicators on footer links
+   3. Refined micro-tracked sidebar section labels
+   ========================================================================== */
+
+.side-brand-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.side-brand-row .logo {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.side-collapse-btn {
+  appearance: none;
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--quiet);
+  cursor: pointer;
+  transition:
+    color var(--zigs-duration-snappy) var(--zigs-ease-snappy),
+    background-color var(--zigs-duration-snappy) var(--zigs-ease-snappy),
+    border-color var(--zigs-duration-snappy) var(--zigs-ease-snappy);
+}
+
+.side-collapse-btn:hover {
+  color: var(--text);
+  background: var(--zigs-hover-fill);
+  border-color: var(--line);
+}
+
+@media (max-width: 760px) {
+  .side-collapse-btn {
+    display: none;
+  }
+}
+
+.side-links a:not(:has(svg))::after {
+  content: " ↗";
+  font-size: 10px;
+  opacity: 0.55;
+  transition: opacity var(--zigs-duration-snappy) var(--zigs-ease-snappy);
+}
+
+.side-links a:not(:has(svg)):hover::after {
+  opacity: 0.95;
+}
+
+#side-nav .nav-group-label,
+#side-nav .side-section-label {
+  font-size: 10.5px;
+  letter-spacing: 0.085em;
+  opacity: 0.72;
+}
+
+@media (min-width: 761px) {
+  .shell {
+    transition: grid-template-columns var(--zigs-duration-smooth) var(--zigs-ease-smooth);
+  }
+
+  :root[data-sidebar-collapsed="1"] {
+    --sidebar-width: 74px;
+  }
+
+  :root[data-sidebar-collapsed="1"] .side {
+    padding-inline: 10px;
+    align-items: center;
+  }
+
+  :root[data-sidebar-collapsed="1"] .side-brand-row {
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+  }
+
+  :root[data-sidebar-collapsed="1"] .logo {
+    justify-content: center;
+    padding: 4px 0;
+  }
+
+  :root[data-sidebar-collapsed="1"] .logo-word,
+  :root[data-sidebar-collapsed="1"] #side-nav .side-name,
+  :root[data-sidebar-collapsed="1"] #side-nav .side-tail,
+  :root[data-sidebar-collapsed="1"] #side-nav .nav-group-label,
+  :root[data-sidebar-collapsed="1"] #side-nav .side-section-label,
+  :root[data-sidebar-collapsed="1"] .side-foot .side-note,
+  :root[data-sidebar-collapsed="1"] .side-foot .browser-status,
+  :root[data-sidebar-collapsed="1"] .side-foot .side-theme-slot {
+    display: none !important;
+  }
+
+  :root[data-sidebar-collapsed="1"] #side-nav {
+    width: 100%;
+    justify-items: center;
+  }
+
+  :root[data-sidebar-collapsed="1"] #side-nav .side-item {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
+    grid-template-columns: 1fr !important;
+    justify-items: center;
+    gap: 0;
+  }
+
+  :root[data-sidebar-collapsed="1"] #side-nav .side-item > :not(:first-child) {
+    display: none !important;
+  }
+
+  :root[data-sidebar-collapsed="1"] .side-foot {
+    border-top: 0;
+    padding: 0;
+  }
+}
