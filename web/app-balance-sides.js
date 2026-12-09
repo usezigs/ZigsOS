@@ -161,9 +161,15 @@ export function sideHero() {
 /** The Private / Public readout and two-segment split bar of one asset row. */
 export function rowSplit(asset) {
   const s = assetSides(asset);
-  return el("div", { class: "side-split asset-side-split", "data-key": "asset-side-" + asset },
-    legend(shortNum(s.privText ?? s.priv), shortNum(s.pubText ?? s.pub)),
-    splitBar(s.priv, s.pub));
+  const pub = s.pub ?? 0, priv = s.priv ?? 0;
+  const state = pub > 0 && priv > 0 ? "mixed" : pub > 0 ? "all-public" : "all-private";
+  return el("div", {
+    class: "side-split asset-side-split",
+    "data-key": "asset-side-" + asset,
+    "data-privacy-state": state,
+  },
+  legend(shortNum(s.privText ?? s.priv), shortNum(s.pubText ?? s.pub)),
+  splitBar(s.priv, s.pub));
 }
 
 /**
@@ -260,14 +266,16 @@ export function rowMove(asset) {
   return el("div", { class: "asset-side-actions" },
     el("button", { class: "btn sm asset-move-btn", type: "button",
       "data-key": "asset-make-private-" + asset, "aria-haspopup": "dialog",
+      "aria-label": "Make private",
       disabled: !!privWhy, title: privWhy || "Make " + s.unit + " private",
       onclick: () => openMove(asset, "private", true) },
-    icon("security"), "Make private"),
+    icon("security"), el("span", { class: "asset-move-label" }, "Make private")),
     el("button", { class: "btn sm asset-move-btn", type: "button",
       "data-key": "asset-make-public-" + asset, "aria-haspopup": "dialog",
+      "aria-label": "Make public",
       disabled: !!pubWhy, title: pubWhy || "Make " + s.unit + " public",
       onclick: () => openMove(asset, "public", true) },
-    icon("unshield"), "Make public"));
+    icon("unshield"), el("span", { class: "asset-move-label" }, "Make public")));
 }
 
 const DISCLOSURE = {
