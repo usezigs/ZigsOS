@@ -43,6 +43,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -214,6 +215,9 @@ private fun OnboardingChoiceCard(
     onClick: () -> Unit,
 ) {
     val view = LocalView.current
+    val scheme = MaterialTheme.colorScheme
+    val isDark = scheme.background.luminance() < 0.25f
+    val cardAccent = if (isDark) accent else scheme.primary
     Surface(
         onClick = {
             ZigsHaptics.tick(view)
@@ -221,10 +225,11 @@ private fun OnboardingChoiceCard(
         },
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        color = Color(0xFF0E0E14),
+        color = if (isDark) Color(0xFF0E0E14) else scheme.surface,
         border = BorderStroke(
             1.dp,
-            Brush.verticalGradient(listOf(accent.copy(alpha = 0.45f), Color(0xFF242430))),
+            if (isDark) Brush.verticalGradient(listOf(accent.copy(alpha = 0.45f), Color(0xFF242430)))
+            else Brush.verticalGradient(listOf(scheme.outlineVariant, scheme.outlineVariant)),
         ),
     ) {
         Row(
@@ -236,17 +241,17 @@ private fun OnboardingChoiceCard(
                 Modifier
                     .size(44.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(accent.copy(alpha = 0.14f))
-                    .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(14.dp)),
+                    .background(cardAccent.copy(alpha = if (isDark) 0.14f else 0.08f))
+                    .border(1.dp, cardAccent.copy(alpha = if (isDark) 0.35f else 0.2f), RoundedCornerShape(14.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                Glyph(icon, tint = accent)
+                Glyph(icon, tint = cardAccent)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text(title, style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
                 QuietText(subtitle)
             }
-            Glyph(R.drawable.zigs_chevronright, tint = accent.copy(alpha = 0.8f))
+            Glyph(R.drawable.zigs_chevronright, tint = cardAccent.copy(alpha = 0.8f))
         }
     }
 }
@@ -675,9 +680,21 @@ private fun CustomRules(rules: WalletRules, minimumApprovals: Int, change: (Wall
 @Composable
 private fun RuleOption(label: String, selected: Boolean, change: () -> Unit) {
     val view = LocalView.current
+    val scheme = MaterialTheme.colorScheme
+    val isDark = scheme.background.luminance() < 0.25f
     val shape = RoundedCornerShape(14.dp)
-    val bg = if (selected) Color(0xFF151520) else Color(0xFF0C0C11)
-    val borderColor = if (selected) Color(0x88CFE6E4) else Color(0xFF23232E)
+    val bg = when {
+        isDark && selected -> Color(0xFF151520)
+        isDark -> Color(0xFF0C0C11)
+        selected -> scheme.surfaceContainer
+        else -> scheme.surface
+    }
+    val borderColor = when {
+        isDark && selected -> Color(0x88CFE6E4)
+        isDark -> Color(0xFF23232E)
+        selected -> scheme.primary
+        else -> scheme.outlineVariant
+    }
     androidx.compose.foundation.layout.Row(
         Modifier
             .fillMaxWidth()
@@ -696,6 +713,7 @@ private fun RuleOption(label: String, selected: Boolean, change: () -> Unit) {
         Text(
             label,
             style = MaterialTheme.typography.bodyLarge,
+            color = scheme.onSurface,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             modifier = Modifier.padding(vertical = 10.dp),
         )
@@ -719,6 +737,8 @@ private fun RuleCounter(
 @Composable
 internal fun ChooseNetwork(network: WalletNetwork, change: (WalletNetwork) -> Unit) {
     val view = LocalView.current
+    val scheme = MaterialTheme.colorScheme
+    val isDark = scheme.background.luminance() < 0.25f
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Network", style = MaterialTheme.typography.titleMedium)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -735,13 +755,31 @@ internal fun ChooseNetwork(network: WalletNetwork, change: (WalletNetwork) -> Un
                     },
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(14.dp),
-                    color = if (selected) Color(0xFF161622) else Color(0xFF0C0C11),
-                    border = BorderStroke(1.dp, if (selected) dot.copy(alpha = 0.75f) else Color(0xFF23232E)),
+                    color = when {
+                        isDark && selected -> Color(0xFF161622)
+                        isDark -> Color(0xFF0C0C11)
+                        selected -> scheme.surfaceContainer
+                        else -> scheme.surface
+                    },
+                    border = BorderStroke(
+                        1.dp,
+                        when {
+                            isDark && selected -> dot.copy(alpha = 0.75f)
+                            isDark -> Color(0xFF23232E)
+                            selected -> scheme.primary
+                            else -> scheme.outlineVariant
+                        },
+                    ),
                 ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(7.dp).clip(CircleShape).background(if (selected) dot else Color(0xFF5D5D66)))
-                            Text(title, style = MaterialTheme.typography.titleSmall, color = Color(0xFFF4F3F0))
+                            Box(
+                                Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(if (selected) (if (isDark) dot else scheme.primary) else scheme.outline),
+                            )
+                            Text(title, style = MaterialTheme.typography.titleSmall, color = scheme.onSurface)
                         }
                         QuietText(sub)
                     }
