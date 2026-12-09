@@ -77,3 +77,104 @@ body {
 .premium-overview-grid .portfolio-value {
   letter-spacing: -0.02em;
 }
+
+/* Update #6: Top-bar Privacy Mode toggle (Hide · H) & scoped balance masking */
+.wallet-topbar:has(> .privacy-mode-toggle) {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto auto !important;
+  align-items: center;
+  column-gap: 10px;
+}
+
+.wallet-topbar:has(> .privacy-mode-toggle) > .privacy-mode-toggle {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+}
+
+.wallet-topbar:has(> .privacy-mode-toggle) > .wallet-header-warnings {
+  grid-column: 3 !important;
+  grid-row: 1 !important;
+  margin-inline-start: 0 !important;
+}
+
+.privacy-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  font: var(--font-control);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+}
+
+.privacy-mode-toggle:hover,
+.privacy-mode-toggle[aria-pressed="true"] {
+  color: var(--text);
+  border-color: var(--line-2);
+  background: var(--raised);
+}
+
+.privacy-mode-toggle:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.privacy-toggle-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--sunk);
+  color: var(--quiet);
+  font: 500 11px/1 var(--mono);
+}
+
+.wallet-topbar > .privacy-mode-toggle + .wallet-header-warnings {
+  margin-inline-start: 0 !important;
+}
+
+:root[data-privacy-mode="hidden"] #panel-overview :is(
+  .portfolio-chart-value,
+  .portfolio-chart-change,
+  .portfolio-value,
+  .portfolio-usd,
+  .asset-balance-block,
+  .asset-side-split,
+  .asset-split-label,
+  .asset-privacy-meter,
+  .asset-privacy-split,
+  .asset-split,
+  .asset-row small,
+  .asset-row .balance-split,
+  .asset-row .shield-split,
+  .ogui-stat,
+  .openglass-balance-stat,
+  .incoming-note-amount,
+  .incoming-amount
+),
+:root[data-privacy-mode="hidden"] :is(
+  .wallet-card-balance,
+  .wallet-switcher-balance
+) {
+  filter: blur(10px) !important;
+  user-select: none;
+  transition: filter 160ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .privacy-mode-toggle,
+  :root[data-privacy-mode="hidden"] #panel-overview * {
+    transition: none;
+  }
+}
