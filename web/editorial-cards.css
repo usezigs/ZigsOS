@@ -377,3 +377,121 @@ body {
     justify-content: flex-end !important;
   }
 }
+
+/* ==========================================================================
+   Batch 1 — Overview Chart & Typography Craft (Aave Pro × Zigs)
+   1. Borderless compact timeframe tabs with whisper-soft active pill
+   2. Luminous chart stroke, subtle area glow & radiant live endpoint dot
+   3. Dual-tone Asset + full name headers (preserves h3 accessible name)
+   4. Light-mode variable weight compensation + Display-P3 primary figures
+   ========================================================================== */
+
+#panel-overview .portfolio-chart-baseline {
+  stroke-opacity: 0.22;
+  stroke-dasharray: 2 5;
+}
+
+#panel-overview .portfolio-chart-line {
+  stroke-width: 2;
+  filter: drop-shadow(0 0 5px color-mix(in srgb, currentColor 32%, transparent));
+}
+
+#panel-overview .portfolio-chart-end {
+  filter: drop-shadow(0 0 5px color-mix(in srgb, currentColor 65%, transparent));
+}
+
+#panel-overview .portfolio-chart-ranges {
+  padding: 2px !important;
+  margin-top: 6px !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+#panel-overview .portfolio-chart-ranges > button {
+  min-height: 32px !important;
+  height: 32px !important;
+  padding: 0 8px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: var(--quiet) !important;
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.02em;
+  transition: color 180ms ease, background-color 180ms ease !important;
+}
+
+#panel-overview .portfolio-chart-ranges > button:hover {
+  color: var(--text) !important;
+}
+
+#panel-overview .portfolio-chart-ranges > button[aria-pressed="true"] {
+  color: var(--text) !important;
+  font-weight: 600 !important;
+}
+
+#panel-overview .portfolio-chart-ranges > button[aria-pressed="true"]::after {
+  display: none !important;
+}
+
+#panel-overview .portfolio-range-indicator {
+  top: 2px !important;
+  bottom: 2px !important;
+  border-radius: 999px !important;
+  background: rgba(255, 255, 255, 0.09) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+}
+
+:root[data-theme="light"] #panel-overview .portfolio-range-indicator {
+  background: rgba(15, 17, 21, 0.065) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65) !important;
+}
+
+@media (max-width: 720px) {
+  #panel-overview .portfolio-chart-ranges > button {
+    min-height: 44px !important;
+    height: 44px !important;
+  }
+}
+
+#wallet-asset-rows.asset-rows .asset-row .asset-title > div:has(#asset-zec)::after,
+#wallet-asset-rows.asset-rows .asset-row .asset-title > div:has(#asset-sol)::after,
+#wallet-asset-rows.asset-rows .asset-row .asset-title > div:has(#asset-usdc)::after {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 20px;
+  color: var(--quiet);
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+#wallet-asset-rows.asset-rows .asset-row .asset-title > div:has(#asset-zec)::after {
+  content: "Zcash";
+}
+
+#wallet-asset-rows.asset-rows .asset-row .asset-title > div:has(#asset-sol)::after {
+  content: "Solana";
+}
+
+#wallet-asset-rows.asset-rows .asset-row .asset-title > div:has(#asset-usdc)::after {
+  content: "USD Coin";
+}
+
+:root[data-theme="light"] body {
+  font-weight: 440;
+}
+
+:root[data-theme="light"] #wallet-asset-rows.asset-rows .asset-row .asset-title > div::after,
+:root[data-theme="light"] #wallet-asset-rows.asset-rows .asset-row .balance-privacy-line .privacy-badge,
+:root[data-theme="light"] #wallet-asset-rows.asset-rows .asset-row .asset-side-split .side-legend {
+  font-weight: 450;
+}
+
+@supports (color: color(display-p3 1 1 1)) {
+  :root[data-theme="dark"] #panel-overview .portfolio-chart-value,
+  :root[data-theme="dark"] #wallet-asset-rows.asset-rows .asset-row .asset-balance-block > .money.xl,
+  :root[data-theme="dark"] #wallet-asset-rows.asset-rows .asset-row .asset-title h3 {
+    color: color(display-p3 1 1 1);
+  }
+}
