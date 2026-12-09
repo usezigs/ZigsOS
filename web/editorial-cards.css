@@ -146,18 +146,24 @@ body {
   margin-inline-start: 0 !important;
 }
 
-:root[data-privacy-mode="hidden"] #panel-overview :is(
+:root[data-privacy-mode="hidden"] #panel-overview .portfolio-chart:not([data-value-status="unavailable"]):not([data-failed="true"]) :is(
   .portfolio-chart-value,
-  .portfolio-chart-change,
+  .portfolio-chart-change
+),
+:root[data-privacy-mode="hidden"] #panel-overview :is(
   .portfolio-value,
   .portfolio-usd,
-  .asset-balance-block,
+  .asset-balance,
+  .asset-incoming,
+  .asset-sending,
+  .asset-total,
+  .wallet-side-split,
+  .side-split,
   .asset-side-split,
   .asset-split-label,
   .asset-privacy-meter,
   .asset-privacy-split,
   .asset-split,
-  .asset-row small,
   .asset-row .balance-split,
   .asset-row .shield-split,
   .ogui-stat,
