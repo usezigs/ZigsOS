@@ -1,4 +1,4 @@
-import React, { memo, useState } from "react";
+import React, { memo, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { animate } from "motion/mini";
@@ -32,6 +32,10 @@ const GLASS_THEME = { preset: "neutral", glass: { rim: .65, highlight: .75, lens
 
 const SIDEBAR_KEY = "zigs.sidebarCollapsed";
 
+function openCollapsedNavGroups() {
+  document.querySelectorAll("#side-nav details:not([open])").forEach(d => { d.open = true; });
+}
+
 function initSidebarCollapsed() {
   try {
     const on = window.localStorage.getItem(SIDEBAR_KEY) === "1";
@@ -44,11 +48,18 @@ function initSidebarCollapsed() {
 
 function SidebarCollapseButton() {
   const [collapsed, setCollapsed] = useState(initSidebarCollapsed);
+  useEffect(() => {
+    if (collapsed) openCollapsedNavGroups();
+  }, [collapsed]);
   const toggle = () => {
     setCollapsed(prev => {
       const next = !prev;
-      if (next) document.documentElement.dataset.sidebarCollapsed = "1";
-      else delete document.documentElement.dataset.sidebarCollapsed;
+      if (next) {
+        document.documentElement.dataset.sidebarCollapsed = "1";
+        openCollapsedNavGroups();
+      } else {
+        delete document.documentElement.dataset.sidebarCollapsed;
+      }
       try { window.localStorage.setItem(SIDEBAR_KEY, next ? "1" : "0"); } catch { /* ignore */ }
       return next;
     });

@@ -45,12 +45,14 @@ function quickActions() {
       find: () => doc.querySelector("#zigs-privacy-mode-toggle"),
     });
   }
-  const themeBtn = doc.querySelector('.theme-switch button[aria-pressed="false"]');
+  const themeSel = '.side-theme-segmented button[aria-pressed="false"], '
+    + '.theme-switch button[aria-pressed="false"]';
+  const themeBtn = doc.querySelector(themeSel);
   if (themeBtn && usable(themeBtn)) {
     actions.push({
       label: "Switch color theme",
       group: "Actions", current: false,
-      find: () => doc.querySelector('.theme-switch button[aria-pressed="false"]'),
+      find: () => doc.querySelector(themeSel),
     });
   }
   return actions;
@@ -105,7 +107,12 @@ function renderTabs() {
     btn.className = "command-menu-tab";
     btn.textContent = name;
     btn.setAttribute("aria-pressed", name === activeGroup ? "true" : "false");
-    btn.addEventListener("click", () => { activeGroup = name; renderTabs(); draw(); });
+    btn.addEventListener("click", () => {
+      activeGroup = name;
+      renderTabs();
+      draw();
+      input.focus();
+    });
     return btn;
   }));
 }

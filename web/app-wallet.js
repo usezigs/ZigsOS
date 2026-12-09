@@ -1665,15 +1665,24 @@ function activityResume(hasRecords) {
     "aria-label": "Continue wallet operations" }, ...actions) : null;
 }
 
+function activityRowFields(a) {
+  if (a.sol) {
+    const s = a.sol;
+    return ["solana sol", s.asset, s.dir, s.label, s.title, s.memo, s.amount, s.status];
+  }
+  if (a.r || a.m) {
+    const rec = a.r || a.m;
+    return ["zcash zec received incoming", a.m ? "pending" : "confirmed",
+      rec.memo, rec.value != null ? String(rec.value / 1e8) : "", rec.txid];
+  }
+  const ss = a.ss || {};
+  return ["zcash zec sent outgoing", payTitle(ss), ss.memo, ss.status,
+    ss.amount != null ? String(ss.amount) : "", ss.txid];
+}
+
 function matchesActivityQuery(a, q) {
   if (!q) return true;
-  const hay = [
-    a.sol ? "solana sol" : "zcash zec",
-    a.r ? "received incoming" : "sent outgoing",
-    a.label || a.s?.memo || a.s?.status || "",
-    a.v ?? a.s?.amount ?? a.amount ?? "",
-  ].join(" ").toLowerCase();
-  return hay.includes(q);
+  return activityRowFields(a).filter(Boolean).join(" ").toLowerCase().includes(q);
 }
 
 function activitySearchBox() {
@@ -1742,12 +1751,20 @@ function activityEmpty(pick, filtered, loading) {
     }
     return el("div", { class: "callout", role: "status" }, title, el("p", {}, help));
   }
-  if (filtered) return emptyPanel({ art: "activity",
-    title: 'No results for "' + (pick === "sol" ? "Solana" : "Zcash") + '"',
-    help: "Check the spelling or clear the filter.",
-    action: el("button", { class: "btn sm", type: "button", "data-key": "activity-reset",
-      onclick: () => { focusAfter("activity-filter-all", true); chooseChain("all"); } }, "Clear filter"),
-  });
+  if (filtered) {
+    const q = (ui.activityQuery || "").trim();
+    const label = q || (pick === "sol" ? "Solana" : "Zcash");
+    return emptyPanel({ art: "activity",
+      title: 'No results for "' + label + '"',
+      help: "Check the spelling or clear the filter.",
+      action: el("button", { class: "btn sm", type: "button", "data-key": "activity-reset",
+        onclick: () => {
+          ui.activityQuery = "";
+          focusAfter("activity-filter-all", true);
+          chooseChain("all");
+        } }, "Clear filter"),
+    });
+  }
   return emptyPanel({ art: "activity", title: "No payments yet",
     help: "Payments you send and receive will appear here.",
     action: el("button", { class: "btn sm", type: "button", "data-key": "activity-receive",

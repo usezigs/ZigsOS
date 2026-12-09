@@ -933,19 +933,14 @@ dialog::backdrop {
     transition: grid-template-columns var(--zigs-duration-smooth) var(--zigs-ease-smooth);
   }
 
-  :root[data-sidebar-collapsed="1"] {
-    --sidebar-width: 74px;
+  :root[data-sidebar-collapsed="1"],
+  :root[data-sidebar-collapsed="1"] .shell {
+    --sidebar-width: 74px !important;
   }
 
   :root[data-sidebar-collapsed="1"] .side {
     padding-inline: 10px;
     align-items: center;
-  }
-
-  :root[data-sidebar-collapsed="1"] .side-brand-row {
-    flex-direction: column;
-    gap: 8px;
-    width: 100%;
   }
 
   :root[data-sidebar-collapsed="1"] .logo {
@@ -954,14 +949,26 @@ dialog::backdrop {
   }
 
   :root[data-sidebar-collapsed="1"] .logo-word,
-  :root[data-sidebar-collapsed="1"] #side-nav .side-name,
   :root[data-sidebar-collapsed="1"] #side-nav .side-tail,
   :root[data-sidebar-collapsed="1"] #side-nav .nav-group-label,
   :root[data-sidebar-collapsed="1"] #side-nav .side-section-label,
+  :root[data-sidebar-collapsed="1"] #side-nav details > summary,
   :root[data-sidebar-collapsed="1"] .side-foot .side-note,
   :root[data-sidebar-collapsed="1"] .side-foot .browser-status,
   :root[data-sidebar-collapsed="1"] .side-foot .side-theme-slot {
     display: none !important;
+  }
+
+  :root[data-sidebar-collapsed="1"] #side-nav .side-name {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip: rect(0, 0, 0, 0) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
   }
 
   :root[data-sidebar-collapsed="1"] #side-nav {
@@ -970,6 +977,7 @@ dialog::backdrop {
   }
 
   :root[data-sidebar-collapsed="1"] #side-nav .side-item {
+    position: relative;
     width: 44px;
     height: 44px;
     min-height: 44px;
@@ -979,7 +987,7 @@ dialog::backdrop {
     gap: 0;
   }
 
-  :root[data-sidebar-collapsed="1"] #side-nav .side-item > :not(:first-child) {
+  :root[data-sidebar-collapsed="1"] #side-nav .side-item > :not(:first-child):not(.side-name) {
     display: none !important;
   }
 
