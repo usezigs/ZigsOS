@@ -2,11 +2,14 @@
 // activates the chosen control. It holds no wallet state and performs no action of its
 // own: each command is a click on the existing control, so that control's own rules apply.
 const doc = document;
-let dialog = null, input = null, list = null, commands = [], shown = [], active = 0;
+let dialog = null, input = null, list = null, tabs = null;
+let commands = [], shown = [], active = 0, activeGroup = "All";
 
 const usable = node => !node.disabled && node.getAttribute("aria-disabled") !== "true";
 const words = node => node.replace(/\s+/g, " ").trim();
 const parts = text => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+const isEditable = target => Boolean(target && typeof target.closest === "function"
+  && target.closest("input, textarea, select, [contenteditable='true'], [role='textbox']"));
 // The page may rebuild a control while the menu is open, so each command finds it again.
 const finder = (scope, attribute, value) => () =>
   doc.querySelector(`${scope} [${attribute}="${globalThis.CSS.escape(value)}"]`);
@@ -29,6 +32,28 @@ function wallets() {
     .map(node => ({ label: words(node.dataset.name ?? ""),
       group: "Switch wallet", current: node.getAttribute("aria-checked") === "true",
       find: finder("#wallet-switch-menu", "data-key", node.dataset.key ?? "") }));
+}
+
+function quickActions() {
+  const actions = [];
+  const priv = doc.querySelector("#zigs-privacy-mode-toggle");
+  if (priv && usable(priv)) {
+    const hidden = doc.documentElement.dataset.privacyMode === "hidden";
+    actions.push({
+      label: hidden ? "Show balances (H)" : "Hide balances (H)",
+      group: "Actions", current: false,
+      find: () => doc.querySelector("#zigs-privacy-mode-toggle"),
+    });
+  }
+  const themeBtn = doc.querySelector('.theme-switch button[aria-pressed="false"]');
+  if (themeBtn && usable(themeBtn)) {
+    actions.push({
+      label: "Switch color theme",
+      group: "Actions", current: false,
+      find: () => doc.querySelector('.theme-switch button[aria-pressed="false"]'),
+    });
+  }
+  return actions;
 }
 
 // Every typed word must begin a word of the label; earlier matches rank first.
@@ -70,9 +95,26 @@ function option(command, index) {
   return row;
 }
 
+function renderTabs() {
+  if (!tabs) return;
+  const groups = ["All", ...new Set(commands.map(c => c.group))];
+  if (!groups.includes(activeGroup)) activeGroup = "All";
+  tabs.replaceChildren(...groups.map(name => {
+    const btn = doc.createElement("button");
+    btn.type = "button";
+    btn.className = "command-menu-tab";
+    btn.textContent = name;
+    btn.setAttribute("aria-pressed", name === activeGroup ? "true" : "false");
+    btn.addEventListener("click", () => { activeGroup = name; renderTabs(); draw(); });
+    return btn;
+  }));
+}
+
 function draw() {
   const query = input.value.trim();
-  shown = commands.map(command => ({ command, rank: score(command.label, query) }))
+  const pool = activeGroup === "All"
+    ? commands : commands.filter(command => command.group === activeGroup);
+  shown = pool.map(command => ({ command, rank: score(command.label, query) }))
     .filter(entry => entry.rank >= 0).sort((a, b) => a.rank - b.rank)
     .map(entry => entry.command);
   active = 0;
@@ -139,7 +181,15 @@ function build() {
   empty.className = "command-menu-empty";
   empty.setAttribute("role", "status");
   empty.textContent = "Nothing matches.";
-  dialog.append(input, list, empty);
+  tabs = doc.createElement("div");
+  tabs.className = "command-menu-tabs";
+  tabs.setAttribute("role", "group");
+  tabs.setAttribute("aria-label", "Filter command categories");
+  const foot = doc.createElement("div");
+  foot.className = "command-menu-foot";
+  foot.setAttribute("aria-hidden", "true");
+  foot.textContent = "↑↓ Navigate  ·  ↵ Open  ·  Esc Close";
+  dialog.append(input, tabs, list, empty, foot);
   input.addEventListener("input", draw);
   input.addEventListener("keydown", key);
   // A press on the backdrop lands on the dialog itself.
@@ -148,12 +198,14 @@ function build() {
 }
 
 function open() {
-  commands = [...places(), ...wallets()].filter(command => command.label);
+  commands = [...places(), ...quickActions(), ...wallets()].filter(command => command.label);
   if (!commands.length) return false;
   if (!dialog) build();
+  activeGroup = "All";
   input.value = "";
   doc.body.append(dialog);
   dialog.showModal();
+  renderTabs();
   draw();
   return true;
 }
@@ -164,9 +216,16 @@ export function openCommandMenu() {
   return open();
 }
 
+function isCommandShortcut(event) {
+  if (event.repeat || event.altKey) return false;
+  if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey) && !event.shiftKey) {
+    return true;
+  }
+  return event.key === "/" && !event.metaKey && !event.ctrlKey && !isEditable(event.target);
+}
+
 doc.addEventListener("keydown", (event) => {
-  if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey)
-    || event.altKey || event.shiftKey) return;
+  if (!isCommandShortcut(event)) return;
   if (dialog?.open) { event.preventDefault(); dialog.close(); return; }
   // Another open dialog, such as a payment review, keeps the keyboard.
   if (doc.querySelector("dialog[open], [aria-modal=true]")) return;
