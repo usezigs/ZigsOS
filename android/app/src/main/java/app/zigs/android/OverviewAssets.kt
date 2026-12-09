@@ -186,48 +186,42 @@ private fun OverviewAssetCard(
     hideBalances: Boolean = false,
     actions: @Composable () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TokenMedallion(balance.asset.symbol, size = 36.dp)
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(balance.asset.symbol, style = MaterialTheme.typography.titleMedium)
-                QuietText(balance.network)
+                if (privacy != null) BalancePrivacyEntry(balance.asset, privacy) else QuietText(balance.network)
             }
-            Text(if (hideBalances) "••••••" else (balance.totalText ?: "—"), Modifier.weight(1.05f),
-                fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.End)
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(if (hideBalances) "••••••" else (balance.totalText ?: "—"),
+                    fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.End)
+                if (!hideBalances) {
+                    val priv = balance.privateText?.removeSuffix(" ${balance.asset.symbol}") ?: "—"
+                    val pub = balance.publicText?.removeSuffix(" ${balance.asset.symbol}") ?: "—"
+                    Text("Private $priv · Public $pub",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.End)
+                }
+            }
         }
-        if (privacy != null) BalancePrivacyEntry(balance.asset, privacy)
-        if (!hideBalances) {
-            OverviewBalanceSplit(balance, compact = true)
-            if (balance.privateSaved) QuietText("Saved private balance")
-        }
-        actions()
+        if (!hideBalances && balance.privateSaved) QuietText("Saved private balance")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { actions() }
     }
 }
 
 @Composable
 internal fun OverviewBalanceSplit(balance: OverviewAssetBalance, compact: Boolean = false) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.weight(1f)) {
-                if (!compact) QuietText("Private")
-                BalanceSideAmount(balance.privateText, balance.asset.symbol, "Private", compact)
-            }
-            Column(Modifier.weight(1f)) {
-                if (!compact) QuietText("Public")
-                BalanceSideAmount(balance.publicText, balance.asset.symbol, "Public", compact)
-            }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            if (!compact) QuietText("Private")
+            BalanceSideAmount(balance.privateText, balance.asset.symbol, "Private", compact)
         }
-        val scheme = MaterialTheme.colorScheme
-        val total = balance.total
-        if (total != null && total.signum() > 0 && !balance.publicMinimum) {
-            Row(Modifier.fillMaxWidth().height(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                val private = checkNotNull(balance.privateAmount).divide(total, MathContext.DECIMAL32).toFloat()
-                val public = checkNotNull(balance.publicAmount).divide(total, MathContext.DECIMAL32).toFloat()
-                if (private > 0) Box(Modifier.weight(private).height(4.dp).clip(CircleShape).background(scheme.primary))
-                if (public > 0) Box(Modifier.weight(public).height(4.dp).border(1.dp, scheme.outline, CircleShape))
-            }
-        } else Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(scheme.outlineVariant))
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+            if (!compact) QuietText("Public")
+            BalanceSideAmount(balance.publicText, balance.asset.symbol, "Public", compact)
+        }
     }
 }
 
@@ -246,9 +240,11 @@ private fun OverviewMoveAction(direction: String, asset: String, enabled: Boolea
     action: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    OutlinedButton(onClick = action, enabled = enabled, contentPadding = PaddingValues(horizontal = 8.dp),
-        shape = CircleShape, border = BorderStroke(1.dp, if (enabled) scheme.outline else scheme.outlineVariant),
-        modifier = modifier.heightIn(min = 48.dp).semantics { contentDescription = "Make $asset $direction" }) {
-        Text("Make $direction", style = MaterialTheme.typography.labelMedium)
+    val iconRes = if (direction == "private") R.drawable.zigs_security else R.drawable.zigs_unshield
+    OutlinedButton(onClick = action, enabled = enabled, contentPadding = PaddingValues(0.dp),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, if (enabled) scheme.outline else scheme.outlineVariant),
+        modifier = Modifier.size(48.dp, 36.dp).semantics { contentDescription = "Make $asset $direction" }) {
+        Glyph(iconRes, tint = if (enabled) scheme.onSurface else scheme.onSurfaceVariant.copy(alpha = 0.36f))
     }
 }

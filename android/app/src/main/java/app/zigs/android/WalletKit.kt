@@ -85,14 +85,14 @@ private val light = lightColorScheme(
     error = Color(0xFFA52D37),
 )
 private val dark = darkColorScheme(
-    background = Color(0xFF000000), onBackground = Color(0xFFF4F3F0),
-    surface = Color(0xFF09090B), onSurface = Color(0xFFF4F3F0),
-    surfaceVariant = Color(0xFF0E0E12), onSurfaceVariant = Color(0xFFB5B4B1),
-    surfaceContainer = Color(0xFF0B0B0F), surfaceContainerHigh = Color(0xFF17171D),
-    outline = Color(0xFF5D5D66), outlineVariant = Color(0xFF23232B),
+    background = Color(0xFF050508), onBackground = Color(0xFFF4F3F0),
+    surface = Color(0xFF0D0D14), onSurface = Color(0xFFF4F3F0),
+    surfaceVariant = Color(0xFF0E0E16), onSurfaceVariant = Color(0xFFA9A9B8),
+    surfaceContainer = Color(0xFF08080D), surfaceContainerHigh = Color(0xFF151520),
+    outline = Color(0x24FFFFFF), outlineVariant = Color(0x13FFFFFF),
     primary = Color(0xFFF3F2EE), onPrimary = Color(0xFF09090B),
     secondary = Color(0xFFECE4FD), onSecondary = Color(0xFF09090B),
-    secondaryContainer = Color(0xFF1E1D26), onSecondaryContainer = Color(0xFFF4F3F0),
+    secondaryContainer = Color(0xFF191A26), onSecondaryContainer = Color(0xFFF4F3F0),
     tertiary = Color(0xFFCFE6E4), onTertiary = Color(0xFF09090B),
     error = Color(0xFFF5A1A9),
 )
@@ -109,17 +109,17 @@ private fun type(size: Int, line: Int, weight: FontWeight = FontWeight.Normal, t
         fontFeatureSettings = "tnum")
 
 private val typography = Typography(
-    displayMedium = type(42, 46, tracking = -1.35),
-    displaySmall = type(38, 44, tracking = -1.1),
-    headlineMedium = type(28, 36, FontWeight.Medium, -0.75),
-    titleLarge = type(20, 28, FontWeight.SemiBold),
-    titleMedium = type(17, 24, FontWeight.SemiBold),
-    bodyLarge = type(15, 24),
-    bodyMedium = type(14, 22),
-    bodySmall = type(13, 20),
-    labelLarge = type(14, 20, FontWeight.SemiBold),
-    labelMedium = type(13, 18, FontWeight.Medium),
-    labelSmall = type(12, 16, FontWeight.Medium),
+    displayMedium = type(42, 46, FontWeight.SemiBold, tracking = -0.84),
+    displaySmall = type(38, 44, FontWeight.SemiBold, tracking = -0.76),
+    headlineMedium = type(28, 36, FontWeight.Medium, -0.45),
+    titleLarge = type(20, 28, FontWeight.SemiBold, -0.2),
+    titleMedium = type(17, 24, FontWeight.SemiBold, -0.1),
+    bodyLarge = type(15, 24, tracking = 0.09),
+    bodyMedium = type(14, 22, tracking = 0.08),
+    bodySmall = type(13, 20, tracking = 0.08),
+    labelLarge = type(14, 20, FontWeight.SemiBold, 0.05),
+    labelMedium = type(13, 18, FontWeight.Medium, 0.05),
+    labelSmall = type(12, 16, FontWeight.Medium, 0.05),
 )
 
 @Composable
