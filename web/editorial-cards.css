@@ -1140,3 +1140,109 @@ dialog::backdrop {
 #panel-approvals .btn {
   border-radius: 999px;
 }
+
+/* ==========================================================================
+   Batch 7 — Detail Views & Onboarding Modal Rhythm (Aave Pro × Zigs)
+   1. Centered frosted dialogs with 16px architectural radius + 999px pill CTAs
+   2. Recessed 999px segmented switchers inside Receive & Move dialogs
+   3. Uniform tactile option rows & frosted sticky drawer/detail headers
+   ========================================================================== */
+
+.dialog:not(.guided-plan) {
+  border-radius: 16px !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+  background: rgba(14, 16, 22, 0.90) !important;
+  backdrop-filter: blur(16px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(150%) !important;
+  box-shadow: var(--zigs-overlay-shadow) !important;
+}
+
+:root[data-theme="light"] .dialog:not(.guided-plan) {
+  background: rgba(255, 255, 255, 0.92) !important;
+  border-color: rgba(15, 17, 21, 0.10) !important;
+}
+
+:is(.dialog, .dialog-form) > .card-head .icon-btn {
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  border-radius: 999px !important;
+  border: 1px solid transparent;
+  background: transparent;
+  transition:
+    background-color var(--zigs-duration-snappy) var(--zigs-ease-snappy),
+    border-color var(--zigs-duration-snappy) var(--zigs-ease-snappy);
+}
+
+:is(.dialog, .dialog-form) > .card-head .icon-btn:hover {
+  background: var(--zigs-hover-fill-strong);
+  border-color: var(--line);
+}
+
+.dialog .receive-tabs,
+.drawer .receive-tabs {
+  padding: 3px !important;
+  gap: 2px !important;
+  border-radius: 999px !important;
+  background: var(--zigs-sunken-bg) !important;
+  border: 1px solid var(--line) !important;
+  box-shadow: var(--zigs-sunken-shadow) !important;
+}
+
+.dialog .receive-tab,
+.drawer .receive-tab {
+  min-height: 32px !important;
+  height: 32px !important;
+  border-radius: 999px !important;
+  border: 0 !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+}
+
+.dialog .receive-tab.is-active,
+.drawer .receive-tab.is-active {
+  background: rgba(255, 255, 255, 0.11) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+}
+
+:root[data-theme="light"] .dialog .receive-tab.is-active,
+:root[data-theme="light"] .drawer .receive-tab.is-active {
+  background: #ffffff !important;
+  box-shadow: 0 1px 3px rgba(15, 17, 21, 0.08) !important;
+}
+
+.dialog .dialog-actions .btn,
+.drawer .drawer-foot .btn {
+  border-radius: 999px !important;
+}
+
+.drawer-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+}
+
+.dialog .choice-row,
+.guided-setup .setup-choice,
+.guided-plan .setup-choice {
+  min-height: 52px;
+  border-radius: 12px;
+  transition:
+    background-color var(--zigs-duration-snappy) var(--zigs-ease-snappy),
+    border-color var(--zigs-duration-snappy) var(--zigs-ease-snappy),
+    transform var(--zigs-duration-snappy) var(--zigs-ease-snappy);
+}
+
+.dialog .choice-row:hover,
+.guided-setup .setup-choice:hover,
+.guided-plan .setup-choice:hover {
+  background-color: var(--zigs-hover-fill);
+}
+
+.dialog .choice-row:active,
+.guided-setup .setup-choice:active,
+.guided-plan .setup-choice:active {
+  transform: scale(0.99);
+}
