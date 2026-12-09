@@ -495,3 +495,141 @@ body {
     color: color(display-p3 1 1 1);
   }
 }
+
+/* ==========================================================================
+   Batch 2 — Tactile Motion & Surface Depth (Aave Pro × Zigs)
+   1. 2-tier spring easing tokens (snappy 220ms / smooth 300ms)
+   2. Soft +4–6% hover luminance (no harsh border jumps)
+   3. Recessed sunken top-bar controls & theme track
+   4. Dual-layer overlay shadows + frosted blur(12px) modals/popovers
+   5. Multi-stop eased scroll scrim on sidebar nav
+   ========================================================================== */
+
+:root {
+  --zigs-duration-snappy: 220ms;
+  --zigs-ease-snappy: cubic-bezier(0.175, 0.885, 0.32, 1.1);
+  --zigs-duration-smooth: 300ms;
+  --zigs-ease-smooth: cubic-bezier(0.19, 1, 0.22, 1);
+  --zigs-hover-fill: rgba(255, 255, 255, 0.05);
+  --zigs-hover-fill-strong: rgba(255, 255, 255, 0.085);
+  --zigs-sunken-bg: rgba(255, 255, 255, 0.032);
+  --zigs-sunken-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.42);
+  --zigs-overlay-shadow: 0 0 0 1px rgba(255, 255, 255, 0.10), 0 12px 36px rgba(0, 0, 0, 0.56);
+  --zigs-backdrop-bg: rgba(4, 6, 10, 0.56);
+}
+
+:root[data-theme="light"] {
+  --zigs-hover-fill: rgba(15, 17, 21, 0.038);
+  --zigs-hover-fill-strong: rgba(15, 17, 21, 0.065);
+  --zigs-sunken-bg: rgba(15, 17, 21, 0.035);
+  --zigs-sunken-shadow: inset 0 1px 2px rgba(15, 17, 21, 0.07);
+  --zigs-overlay-shadow: 0 0 0 1px rgba(15, 17, 21, 0.09), 0 12px 32px rgba(15, 17, 21, 0.14);
+  --zigs-backdrop-bg: rgba(15, 17, 21, 0.28);
+}
+
+/* Soft hover luminance & spring response on rows, cards, nav & secondary actions */
+#wallet-asset-rows.asset-rows .asset-row,
+.overview-rail .card,
+.overview-rail .panel,
+.sidebar nav a,
+.sidebar nav button,
+.premium-overview-grid .overview-portfolio .overview-actions .btn,
+.privacy-mode-btn,
+.command-trigger,
+#wallet-asset-rows.asset-rows .asset-row .asset-side-actions .asset-move-btn {
+  transition:
+    background-color var(--zigs-duration-snappy) var(--zigs-ease-snappy),
+    color var(--zigs-duration-snappy) var(--zigs-ease-snappy),
+    box-shadow var(--zigs-duration-snappy) var(--zigs-ease-snappy),
+    transform var(--zigs-duration-snappy) var(--zigs-ease-snappy);
+}
+
+#wallet-asset-rows.asset-rows .asset-row:hover {
+  background-color: var(--zigs-hover-fill) !important;
+}
+
+.premium-overview-grid .overview-portfolio .overview-actions .btn:not(.primary):hover,
+#wallet-asset-rows.asset-rows .asset-row .asset-side-actions .asset-move-btn:not(:disabled):hover {
+  background-color: var(--zigs-hover-fill-strong) !important;
+  border-color: var(--line) !important;
+}
+
+.premium-overview-grid .overview-portfolio .overview-actions .btn:active,
+.privacy-mode-btn:active,
+#wallet-asset-rows.asset-rows .asset-row .asset-side-actions .asset-move-btn:not(:disabled):active {
+  transform: scale(0.98);
+}
+
+/* Recessed sunken top-bar pills & theme switcher track */
+.privacy-mode-btn,
+.command-trigger,
+.theme-switch,
+.theme-toggle-group {
+  background: var(--zigs-sunken-bg) !important;
+  box-shadow: var(--zigs-sunken-shadow) !important;
+  border-radius: 999px !important;
+}
+
+.privacy-mode-btn:hover,
+.command-trigger:hover {
+  background: var(--zigs-hover-fill-strong) !important;
+}
+
+/* Dual-layer elevation + frosted blur(12px) on modals, dialogs & popovers */
+dialog,
+.overview-detail-popover,
+.command-palette,
+.command-menu-dialog {
+  box-shadow: var(--zigs-overlay-shadow) !important;
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  transition:
+    opacity var(--zigs-duration-smooth) var(--zigs-ease-smooth),
+    transform var(--zigs-duration-smooth) var(--zigs-ease-smooth);
+}
+
+dialog::backdrop {
+  background: var(--zigs-backdrop-bg);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+/* Smooth eased bottom scroll scrim on scrollable sidebar nav */
+.sidebar-scroll,
+.sidebar nav {
+  mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 91%,
+    rgba(0, 0, 0, 0.72) 94.5%,
+    rgba(0, 0, 0, 0.34) 97.5%,
+    rgba(0, 0, 0, 0) 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 0%,
+    #000 91%,
+    rgba(0, 0, 0, 0.72) 94.5%,
+    rgba(0, 0, 0, 0.34) 97.5%,
+    rgba(0, 0, 0, 0) 100%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #wallet-asset-rows.asset-rows .asset-row,
+  .overview-rail .card,
+  .overview-rail .panel,
+  .sidebar nav a,
+  .sidebar nav button,
+  .premium-overview-grid .overview-portfolio .overview-actions .btn,
+  .privacy-mode-btn,
+  .command-trigger,
+  #wallet-asset-rows.asset-rows .asset-row .asset-side-actions .asset-move-btn,
+  dialog,
+  .overview-detail-popover,
+  .command-palette,
+  .command-menu-dialog {
+    transition: none !important;
+    transform: none !important;
+  }
+}
