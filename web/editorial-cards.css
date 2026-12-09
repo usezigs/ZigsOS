@@ -1,0 +1,47 @@
+/* Subtle monochrome chiaroscuro zebra editorial art on right-hand Overview cards (dark mode). */
+
+#overview-approvals > :is(.card, .ogui-card, .ds-empty),
+.overview-transactions > :is(.card, .ogui-card, .ds-empty),
+.dashboard-configuration {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+#overview-approvals > :is(.card, .ogui-card, .ds-empty) > *,
+.overview-transactions > :is(.card, .ogui-card, .ds-empty) > *,
+.dashboard-configuration > * {
+  position: relative;
+  z-index: 1;
+}
+
+#overview-approvals > :is(.card, .ogui-card, .ds-empty)::after,
+.overview-transactions > :is(.card, .ogui-card, .ds-empty)::after,
+.dashboard-configuration::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  background-position: right center;
+  background-size: cover;
+  mask-image: linear-gradient(90deg, transparent 22%, rgba(0, 0, 0, 0.92) 78%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 22%, rgba(0, 0, 0, 0.92) 78%);
+}
+
+#overview-approvals > :is(.card, .ogui-card, .ds-empty)::after {
+  background-image: url("/assets/editorial/zebra-quorum.webp");
+  opacity: calc(var(--editorial-art-opacity) * 0.24);
+}
+
+.overview-transactions > :is(.card, .ogui-card, .ds-empty)::after {
+  background-image: url("/assets/editorial/zebra-empty.webp");
+  background-position: right bottom;
+  opacity: calc(var(--editorial-art-opacity) * 0.34);
+}
+
+.dashboard-configuration::after {
+  background-image: url("/assets/editorial/zebra-privacy.webp");
+  opacity: calc(var(--editorial-art-opacity) * 0.28);
+}

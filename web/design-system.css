@@ -46,6 +46,7 @@
   --floating-glass:rgba(18,19,29,.95); --rail-glass:rgba(8,9,14,.9);
   --glass-rim:#242433; --floating-rim:#39394d; --glass-blur:18px; --glass-saturation:115%;
   --nav-selected:#191a26;
+  --editorial-art-opacity:1;
   --shadow:0 24px 80px -24px rgba(0,0,0,.4);
   --shadow-floating:0 12px 32px -12px rgba(0,0,0,.4);
   --shadow-raised:0 4px 12px -8px rgba(0,0,0,.4),0 24px 48px -32px rgba(0,0,0,.5);
@@ -142,6 +143,7 @@
   --floating-glass:rgba(255,255,255,.97); --rail-glass:rgba(239,238,233,.9);
   --glass-rim:#dcdad6; --floating-rim:#c6c9c2;
   --nav-selected:#dfdedb;
+  --editorial-art-opacity:0;
   --portfolio-bg:#ffffff; --portfolio-decor:#f4f6f2; --portfolio-line:#d7ded9;
   --on-portfolio:#202020; --on-portfolio-muted:#565654;
   --portfolio-control:#f1f4ef; --portfolio-control-hover:#e6ece6;
@@ -185,6 +187,7 @@
   --floating-glass:rgba(255,255,255,.97); --rail-glass:rgba(239,238,233,.9);
   --glass-rim:#dcdad6; --floating-rim:#c6c9c2;
   --nav-selected:#dfdedb;
+  --editorial-art-opacity:0;
   --portfolio-bg:#ffffff; --portfolio-decor:#f4f6f2; --portfolio-line:#d7ded9;
   --on-portfolio:#202020; --on-portfolio-muted:#565654;
   --portfolio-control:#f1f4ef; --portfolio-control-hover:#e6ece6;
