@@ -445,11 +445,65 @@ private fun OverviewRecentActivity(page: WalletPage, limit: Int, showAll: () -> 
 }
 
 @Composable
+private fun QuorumAvatarCluster(approvals: Int, devices: Int, localSeat: Int?) {
+    val shown = minOf(devices, 4)
+    val extra = devices - shown
+    val scheme = MaterialTheme.colorScheme
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+            for (idx in 1..shown) {
+                val req = idx <= approvals
+                val local = idx == localSeat
+                val border = when {
+                    local -> Color(0xFF66C399)
+                    req -> scheme.onSurface.copy(alpha = 0.34f)
+                    else -> scheme.outline
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = if (req) scheme.surfaceContainerHighest else scheme.surfaceContainerHigh,
+                    border = BorderStroke(1.5.dp, border),
+                    modifier = Modifier.size(24.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(idx.toString(), style = MaterialTheme.typography.labelSmall,
+                            color = if (req) scheme.onSurface else scheme.onSurfaceVariant)
+                    }
+                }
+            }
+            if (extra > 0) {
+                Surface(
+                    shape = CircleShape,
+                    color = scheme.surfaceContainerHigh,
+                    border = BorderStroke(1.5.dp, scheme.outline),
+                    modifier = Modifier.size(24.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text("+$extra", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        Surface(
+            shape = CircleShape,
+            color = scheme.surfaceContainerHigh,
+            border = BorderStroke(1.dp, scheme.outlineVariant),
+        ) {
+            Text("$approvals-of-$devices quorum",
+                Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = scheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
 private fun OverviewDevices(page: WalletPage, manage: () -> Unit) {
     WalletPanel(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OverviewHeading("How this wallet works", "Manage devices", manage)
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            QuorumAvatarCluster(page.rules.approvals, page.rules.devices, page.walletSigningSeat)
             val rule = when {
                 page.rules.devices == 1 -> "This device approves each payment"
                 page.rules.approvals == 1 -> "Any one device approves each payment"

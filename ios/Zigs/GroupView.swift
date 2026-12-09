@@ -499,6 +499,61 @@ struct ApprovalsCard: View {
     }
 }
 
+private struct PrivacyRatioDonut: View {
+    var ratio: Double = 1.0
+    var body: some View {
+        ZStack {
+            Circle().stroke(Color.mist.opacity(0.25), lineWidth: 2.2)
+            Circle()
+                .trim(from: 0, to: min(max(ratio, 0), 1))
+                .stroke(Color.ok, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
+        .frame(width: 12, height: 12)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct QuorumAvatarCluster: View {
+    let required: Int
+    let total: Int
+    let localSeats: [Int]
+    var body: some View {
+        let shown = min(total, 4)
+        let extra = max(0, total - shown)
+        HStack(spacing: 10) {
+            HStack(spacing: -6) {
+                ForEach(1...max(shown, 1), id: \.self) { idx in
+                    let isReq = idx <= required
+                    let isLocal = localSeats.contains(idx)
+                    Text("\(idx)")
+                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(isReq ? Color.primary : Color.mist)
+                        .frame(width: 24, height: 24)
+                        .background(Circle().fill(isReq ? Color.night.opacity(0.95) : Color.night.opacity(0.72)))
+                        .overlay(Circle().stroke(isLocal ? Color.ok : Color.white.opacity(isReq ? 0.32 : 0.14), lineWidth: 1.5))
+                }
+                if extra > 0 {
+                    Text("+\(extra)")
+                        .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(Color.mist)
+                        .frame(width: 24, height: 24)
+                        .background(Circle().fill(Color.night.opacity(0.78)))
+                        .overlay(Circle().stroke(Color.white.opacity(0.14), lineWidth: 1.5))
+                }
+            }
+            Text("\(required)-of-\(total) quorum")
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(Color.mist)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Capsule().fill(Color.white.opacity(0.05)))
+                .overlay(Capsule().stroke(Color.white.opacity(0.10), lineWidth: 1))
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 struct BalanceCard: View {
     @Environment(GroupModel.self) private var model
     var hideBalances = false
@@ -507,10 +562,17 @@ struct BalanceCard: View {
         let b = model.balanceNow()
         Card {
             AdaptiveRow {
-                Label("Zcash", systemImage: "shield.lefthalf.filled").font(.nativeHeadline)
+                HStack(spacing: 6) {
+                    Label("ZEC", systemImage: "shield.lefthalf.filled").font(.nativeHeadline)
+                    Text("Zcash").font(.nativeSubheadline).foregroundStyle(Color.mist)
+                }
                 Badge(text: model.state.net.label)
-                Badge(text: "Shielded", kind: .ok)
+                HStack(spacing: 5) {
+                    PrivacyRatioDonut(ratio: 1.0)
+                    Badge(text: "Shielded", kind: .ok)
+                }
             }
+            QuorumAvatarCluster(required: model.state.t, total: model.state.n, localSeats: model.localSeats)
             if hideBalances {
                 Text("••••••").font(.title2.weight(.semibold))
                 Text("Balance masked for privacy").font(.nativeCaption).foregroundStyle(Color.mist)

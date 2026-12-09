@@ -1,8 +1,11 @@
 package app.zigs.android
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,8 +40,10 @@ import androidx.compose.ui.unit.dp
 import java.math.BigDecimal
 import java.math.MathContext
 
-internal enum class OverviewAsset(val symbol: String, val drawable: Int) {
-    Zec("ZEC", R.drawable.zigs_zec), Sol("SOL", R.drawable.zigs_sol), Usdc("USDC", R.drawable.zigs_usdc),
+internal enum class OverviewAsset(val symbol: String, val fullName: String, val drawable: Int) {
+    Zec("ZEC", "Zcash", R.drawable.zigs_zec),
+    Sol("SOL", "Solana", R.drawable.zigs_sol),
+    Usdc("USDC", "USD Coin", R.drawable.zigs_usdc),
 }
 
 internal data class OverviewAssetBalance(
@@ -190,7 +195,11 @@ private fun OverviewAssetCard(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TokenMedallion(balance.asset.symbol, size = 36.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(balance.asset.symbol, style = MaterialTheme.typography.titleMedium)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(balance.asset.symbol, style = MaterialTheme.typography.titleMedium)
+                    Text(balance.asset.fullName, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 QuietText(balance.network)
             }
             Text(if (hideBalances) "••••••" else (balance.totalText ?: "—"), Modifier.weight(1.05f),
@@ -203,9 +212,15 @@ private fun OverviewAssetCard(
                 if (!hideBalances) {
                     val priv = balance.privateText?.removeSuffix(" ${balance.asset.symbol}") ?: "—"
                     val pub = balance.publicText?.removeSuffix(" ${balance.asset.symbol}") ?: "—"
-                    Text("Private $priv · Public $pub",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val privNum = balance.privateAmount?.toFloat()?.coerceAtLeast(0f) ?: 0f
+                    val pubNum = balance.publicAmount?.toFloat()?.coerceAtLeast(0f) ?: 0f
+                    val ratio = if (privNum + pubNum > 0f) (privNum / (privNum + pubNum)).coerceIn(0f, 1f) else 1f
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PrivacyRatioDonut(ratio = ratio, mixed = privNum > 0f && pubNum > 0f)
+                        Text("Private $priv · Public $pub",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
             actions()
@@ -238,15 +253,28 @@ private fun BalanceSideAmount(value: String?, symbol: String, side: String, inli
 }
 
 @Composable
+private fun PrivacyRatioDonut(ratio: Float, mixed: Boolean) {
+    val active = Color(0xFF66C399)
+    val track = if (mixed) Color(0x8CF5A800) else MaterialTheme.colorScheme.outlineVariant
+    Canvas(Modifier.size(12.dp)) {
+        val stroke = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round)
+        drawArc(color = track, startAngle = 0f, sweepAngle = 360f, useCenter = false, style = stroke)
+        if (ratio > 0f) {
+            drawArc(color = active, startAngle = -90f, sweepAngle = 360f * ratio, useCenter = false, style = stroke)
+        }
+    }
+}
+
+@Composable
 private fun OverviewMoveAction(direction: String, asset: String, enabled: Boolean, modifier: Modifier = Modifier,
     action: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val iconRes = if (direction == "private") R.drawable.zigs_security else R.drawable.zigs_unshield
     OutlinedButton(onClick = action, enabled = enabled, contentPadding = PaddingValues(0.dp),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+        shape = CircleShape,
         border = BorderStroke(1.dp, if (enabled) scheme.outline else scheme.outlineVariant),
-        modifier = Modifier.size(48.dp, 36.dp).semantics { contentDescription = "Make $asset $direction" }) {
+        modifier = Modifier.size(44.dp, 34.dp).semantics { contentDescription = "Make $asset $direction" }) {
         Glyph(iconRes, tint = if (enabled) scheme.onSurface else scheme.onSurfaceVariant.copy(alpha = 0.36f))
     }
 }
