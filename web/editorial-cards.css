@@ -146,13 +146,12 @@ body {
   margin-inline-start: 0 !important;
 }
 
-:root[data-privacy-mode="hidden"] #panel-overview .portfolio-chart:not([data-value-status="unavailable"]):not([data-failed="true"]) :is(
-  .portfolio-chart-value,
-  .portfolio-chart-change
-),
+:root[data-privacy-mode="hidden"] #panel-overview .portfolio-chart:not([data-value-status="unavailable"]) .portfolio-chart-value,
+:root[data-privacy-mode="hidden"] #panel-overview .portfolio-chart[data-price-error=""] .portfolio-chart-change,
 :root[data-privacy-mode="hidden"] #panel-overview :is(
   .portfolio-value,
   .portfolio-usd,
+  .asset-balance-block .money,
   .asset-balance,
   .asset-incoming,
   .asset-sending,
@@ -369,12 +368,12 @@ body {
   }
   #wallet-asset-rows.asset-rows .asset-row .asset-side-split {
     grid-column: 1 / -1 !important;
-    grid-row: 2 !important;
+    grid-row: 3 !important;
     justify-content: flex-end !important;
   }
   #wallet-asset-rows.asset-rows .asset-row .asset-side-actions {
     grid-column: 1 / -1;
-    grid-row: 3;
+    grid-row: 4;
     justify-content: flex-end !important;
   }
 }
