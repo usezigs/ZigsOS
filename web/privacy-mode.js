@@ -62,7 +62,7 @@ function mountButton() {
 }
 
 function onKeydown(event) {
-  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
   if (event.key !== "h" && event.key !== "H") return;
   if (isEditableTarget(event.target)) return;
   event.preventDefault();
