@@ -10,7 +10,7 @@
         android:dataExtractionRules="@xml/zigs_data_extraction"
         android:icon="@drawable/zigs_launcher"
         android:label="@string/app_name"
-        android:theme="@android:style/Theme.Material.NoActionBar"
+        android:theme="@style/Theme.Zigs"
         android:usesCleartextTraffic="false">
         <service android:name="org.torproject.jni.TorService" android:exported="false" />
         <service android:name="androidx.browser.customtabs.PostMessageService"

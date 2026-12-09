@@ -117,24 +117,30 @@ struct NativeWelcome: View {
     let learn: () -> Void
     var returning = false
     var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: 22) {
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 40) { introduction; ZebraEmblem(size: 160) }
-                VStack(alignment: .leading, spacing: 24) { ZebraEmblem(); introduction }
+                HStack(spacing: 36) { introduction; ZebraEmblem(size: 148) }
+                VStack(alignment: .leading, spacing: 20) { ZebraEmblem(size: 96); introduction }
             }
+            ZigsEdgeDivider()
             AdaptiveRow {
                 Button("Create wallet", systemImage: "plus", action: create).primaryButton()
                 Button("Join wallet", systemImage: "link", action: join)
                 Button("Recover", systemImage: "arrow.down.doc", action: restore)
             }
             Button("How Zigs works", systemImage: "arrow.up.right", action: learn)
-                .buttonStyle(.plain).foregroundStyle(Color.signal).frame(minHeight: 44)
-        }.padding(.vertical, 16)
+                .buttonStyle(.plain).foregroundStyle(Color.zigsMint).frame(minHeight: 44)
+        }
+        .padding(24)
+        .modifier(SatinSurface(radius: 24, highlight: true))
     }
     private var introduction: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SectionLabel(text: "Private. Shared. Yours.")
-            Text(returning ? "Your wallets.\nShared control." : "Your money.\nYour people.")
+            Text("PRIVATE MULTISIG NEOBANK")
+                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .tracking(1.4)
+                .foregroundStyle(Color.zigsMint)
+            Text(returning ? "Your wallets.\nShared control." : "Private by design.\nSecured together.")
                 .font(.system(.largeTitle, design: .default).weight(.semibold)).tracking(-1)
                 .fixedSize(horizontal: false, vertical: true)
             Text("A private wallet, controlled together. Each device keeps a key share. Every payment needs your agreed approvals.")

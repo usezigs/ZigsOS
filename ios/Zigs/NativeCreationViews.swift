@@ -9,10 +9,33 @@ struct NativeCreationStepContent: View {
     @Binding var n: Int
     @Binding var t: Int
 
+    private var stepLabel: String {
+        switch step {
+        case 0: "IDENTITY"
+        case 1: "APPROVAL RULE"
+        case 2: "NETWORK"
+        default: "REVIEW & LAUNCH"
+        }
+    }
+
     var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            NativeStepRail(step: step + 1, total: 4, label: stepLabel)
+            stepCard
+        }
+    }
+
+    @ViewBuilder
+    private var stepCard: some View {
         switch step {
         case 0:
             Card {
+                NativeLiveVaultPreview(
+                    name: walletName.trimmingCharacters(in: .whitespaces).isEmpty
+                        ? (from?.name ?? "My Private Vault")
+                        : walletName,
+                    summary: "\(t) of \(n) approvals · \(from?.net.label ?? ZcashNetwork.testnet.label)"
+                )
                 Text("Your name").font(.nativeHeadline)
                 TextField("Nickname shown to your signers", text: $nickname)
                     .accessibilityLabel("Your nickname")
@@ -62,5 +85,57 @@ struct NativeCreationStepContent: View {
                     .font(.nativeFootnote).foregroundStyle(Color.mist)
             }
         }
+    }
+}
+
+private struct NativeStepRail: View {
+    let step: Int
+    let total: Int
+    let label: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("0\(step) / 0\(total) · \(label)")
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .tracking(1.4)
+                .foregroundStyle(Color.zigsMint)
+            HStack(spacing: 6) {
+                ForEach(1...total, id: \.self) { index in
+                    Capsule()
+                        .fill(index <= step
+                            ? AnyShapeStyle(LinearGradient(colors: [Color.zigsLavender, Color.zigsMint], startPoint: .leading, endPoint: .trailing))
+                            : AnyShapeStyle(Color.line))
+                        .frame(height: 4)
+                }
+            }
+        }
+    }
+}
+
+private struct NativeLiveVaultPreview: View {
+    let name: String
+    let summary: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text("LIVE VAULT PREVIEW")
+                .font(.system(size: 9, weight: .medium, design: .monospaced))
+                .tracking(1.4)
+                .foregroundStyle(Color.zigsMint)
+            Text(name).font(.title3.weight(.semibold)).foregroundStyle(Color.white)
+            Text(summary).font(.caption).foregroundStyle(Color.mist)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            LinearGradient(
+                colors: [Color.zigsLavender.opacity(0.14), Color.zigsMint.opacity(0.08), Color(red: 0.05, green: 0.05, blue: 0.08)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            ),
+            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(LinearGradient(colors: [Color.zigsLavender.opacity(0.4), Color.zigsMint.opacity(0.35)], startPoint: .leading, endPoint: .trailing), lineWidth: 1)
+        )
     }
 }

@@ -2184,23 +2184,52 @@ internal fun WalletNavigation(route: Route, rail: Boolean, compact: Boolean, unr
     } else {
         val typography = MaterialTheme.typography.labelSmall
         val labelStyle = typography.copy(fontSize = if (compact) 10.sp else typography.fontSize, letterSpacing = 0.sp)
-        Surface(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
-            shape = CircleShape, color = scheme.surface, border = BorderStroke(1.dp, scheme.outlineVariant)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp).selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        val view = androidx.compose.ui.platform.LocalView.current
+        Surface(
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+            shape = CircleShape,
+            color = androidx.compose.ui.graphics.Color(0xEB0C0C12),
+            border = BorderStroke(
+                1.dp,
+                androidx.compose.ui.graphics.Brush.horizontalGradient(
+                    listOf(
+                        androidx.compose.ui.graphics.Color(0x33ECE4FD),
+                        androidx.compose.ui.graphics.Color(0x44CFE6E4),
+                        androidx.compose.ui.graphics.Color(0x33ECE4FD),
+                    ),
+                ),
+            ),
+        ) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 5.dp).selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 sections.forEach { section ->
                     val item = appearance(section)
                     val selected = route == section || section == Route.More && (route in portfolioRoutes || route == Route.Cards)
                     val shape = RoundedCornerShape(24.dp)
-                    val state = if (selected) Modifier.background(scheme.surfaceContainer, shape)
-                        .border(1.dp, scheme.outlineVariant, shape) else Modifier
-                    val tint = if (selected) scheme.onSurface else scheme.onSurfaceVariant
+                    val state = if (selected) {
+                        Modifier
+                            .background(
+                                androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                    listOf(
+                                        androidx.compose.ui.graphics.Color(0x2AECE4FD),
+                                        androidx.compose.ui.graphics.Color(0x2ACFE6E4),
+                                    ),
+                                ),
+                                shape,
+                            )
+                            .border(1.dp, androidx.compose.ui.graphics.Color(0x66CFE6E4), shape)
+                    } else Modifier
+                    val tint = if (selected) androidx.compose.ui.graphics.Color(0xFFF4F3F0) else scheme.onSurfaceVariant
+                    val onTap = {
+                        ZigsHaptics.tick(view)
+                        select(section)
+                    }
                     val action = if (section == Route.More && moreExpanded != null) {
-                        Modifier.clickable(enabled = enabled, role = Role.Button, onClick = { select(section) }).semantics {
+                        Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onTap).semantics {
                             val expanded = if (moreExpanded) "Expanded" else "Collapsed"
                             stateDescription = if (unread > 0) "$expanded · ${unreadMessagesLabel(unread)}" else expanded
                         }
-                    } else Modifier.selectable(selected, enabled = enabled, role = Role.Tab, onClick = { select(section) })
+                    } else Modifier.selectable(selected, enabled = enabled, role = Role.Tab, onClick = onTap)
                         .then(badgeState(section, unread, approvalsWaiting))
                     val weight = when (section) {
                         Route.Send, Route.Approvals -> 1.2f

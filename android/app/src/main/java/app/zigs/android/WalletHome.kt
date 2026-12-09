@@ -1,6 +1,8 @@
 package app.zigs.android
 
 import android.content.Intent
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -26,10 +29,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
@@ -38,6 +44,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 internal data class OverviewDetailsActions(
     val approvals: () -> Unit,
@@ -95,11 +102,63 @@ internal fun Overview(
     val pending = page.balance?.whole("pending") ?: 0L
     val canSend = page.zcashHistoryCurrent && (page.balance?.whole("spendable") ?: 0L) > 0L
     val showPortfolio = page.rules.network == WalletNetwork.Mainnet && (page.portfolio != null || retryPortfolio != null)
+    var hideBalances by rememberSaveable { mutableStateOf(false) }
     WalletPanel(Modifier.fillMaxWidth()) {
         Box {
-            BrandImage("portfolio-fluted-zebra.png", Modifier.matchParentSize().alpha(.18f), ContentScale.Crop)
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (showPortfolio) key(page.walletGroup, page.solanaMode == SolanaSetupMode.Public) {
+            BrandImage("portfolio-fluted-zebra.png", Modifier.matchParentSize().alpha(.22f), ContentScale.Crop)
+            PebbledLeatherGrain(Modifier.matchParentSize(), alpha = 0.06f)
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color(0x22ECE4FD), Color(0x14CFE6E4), Color(0xCC0A0A0E)),
+                        ),
+                    ),
+            )
+            ZebraShimmerSweepOverlay(page.balance, Modifier.matchParentSize())
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFFCFE6E4)))
+                        Text(
+                            "PRIVATE VAULT · ${page.rules.summary.uppercase()}",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            letterSpacing = 1.2.sp,
+                            color = Color(0xFFCFE6E4),
+                        )
+                    }
+                    Surface(
+                        onClick = { hideBalances = !hideBalances },
+                        shape = CircleShape,
+                        color = Color(0xFF161622),
+                        border = BorderStroke(1.dp, Color(0x44ECE4FD)),
+                    ) {
+                        Text(
+                            if (hideBalances) "SHOW" else "HIDE",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            letterSpacing = 1.sp,
+                            color = Color(0xFFECE4FD),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+                if (hideBalances) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        QuietText("Private vault balance")
+                        Text("••••••", style = MaterialTheme.typography.displaySmall, color = Color(0xFFF4F3F0))
+                        QuietText("Balances masked for privacy · tap SHOW to reveal")
+                    }
+                } else if (showPortfolio) key(page.walletGroup, page.solanaMode == SolanaSetupMode.Public) {
                     PortfolioOverview(page.portfolio, retryPortfolio ?: {}, engraved = false)
                     OverviewWalletSplit(overviewWalletSplit(page))
                 } else Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -112,7 +171,7 @@ internal fun Overview(
                     if (pending > 0) QuietText("${formatZec(pending)} awaiting confirmation")
                 }
                 IncomingZcashPreview(page)
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                ZigsEdgeDivider()
                 OverviewPaymentActions(canSend, !page.busy, send, receive, swap)
             }
         }
@@ -228,22 +287,41 @@ private fun ReplacementWalletPanel(page: WalletPage, target: WalletReplacement,
 private fun OverviewPaymentActions(canSend: Boolean, enabled: Boolean, send: () -> Unit, receive: () -> Unit,
     swap: (() -> Unit)?,
 ) {
-    val labels = if (canSend) listOf("Send", "Receive") else listOf("Receive", "Send")
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val compact = maxWidth < 306.dp || LocalDensity.current.fontScale > 1.25f
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                labels.forEachIndexed { index, label ->
-                    val isSend = label == "Send"
-                    WalletAction(label, Modifier.weight(1f), primary = index == 0, enabled = enabled,
-                        icon = if (isSend) R.drawable.zigs_send else R.drawable.zigs_receive,
-                        contentPadding = overviewActionPadding, action = if (isSend) send else receive)
+    val view = LocalView.current
+    val actions = buildList {
+        if (canSend) {
+            add(Triple("Send", R.drawable.zigs_send, send))
+            add(Triple("Receive", R.drawable.zigs_receive, receive))
+        } else {
+            add(Triple("Receive", R.drawable.zigs_receive, receive))
+            add(Triple("Send", R.drawable.zigs_send, send))
+        }
+        if (swap != null) add(Triple("Swap", R.drawable.zigs_swap, swap))
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+        actions.forEachIndexed { index, (label, icon, onClick) ->
+            val primary = index == 0
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Surface(
+                    onClick = {
+                        ZigsHaptics.tick(view)
+                        onClick()
+                    },
+                    enabled = enabled,
+                    shape = CircleShape,
+                    color = if (primary) Color(0xFFF4F3F0) else Color(0xFF161620),
+                    border = if (primary) null else BorderStroke(1.dp, Color(0x44ECE4FD)),
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Glyph(icon, tint = if (primary) Color(0xFF09090B) else Color(0xFFF4F3F0))
+                    }
                 }
-                if (swap != null && !compact) WalletAction("Swap", Modifier.weight(1f), primary = false,
-                    enabled = enabled, icon = R.drawable.zigs_swap, contentPadding = overviewActionPadding, action = swap)
+                Text(label, style = MaterialTheme.typography.labelSmall, color = Color(0xFFD5D4DC))
             }
-            if (swap != null && compact) WalletAction("Swap", primary = false,
-                enabled = enabled, icon = R.drawable.zigs_swap, action = swap)
         }
     }
 }
@@ -427,18 +505,19 @@ private fun IncomingZcashPreview(page: WalletPage) {
 @Composable
 private fun PairedAssetRow(balance: OverviewAssetBalance, opensDetails: Boolean = false) {
     Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-            Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                Glyph(balance.asset.drawable, tint = Color.Unspecified)
-            }
-        }
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        TokenMedallion(balance.asset.symbol, size = 38.dp)
         Column(Modifier.weight(1f)) {
             Text(balance.asset.symbol, style = MaterialTheme.typography.titleMedium)
             QuietText(balance.network)
         }
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-            Text(balance.privateText ?: "—", textAlign = TextAlign.End, style = MaterialTheme.typography.titleMedium)
+            val privateLabel = balance.privateText
+            if (privateLabel != null) {
+                Text(privateLabel, textAlign = TextAlign.End, style = MaterialTheme.typography.titleMedium)
+            } else {
+                ZigsShimmerBar(Modifier.size(width = 76.dp, height = 18.dp))
+            }
             QuietText(if (balance.privateSaved) "Saved private balance" else "Private")
         }
         if (opensDetails) Glyph(R.drawable.zigs_chevronright)
@@ -464,12 +543,20 @@ private fun OverviewHeading(title: String, actionLabel: String? = null, action: 
 @Composable
 private fun OverviewNotice(title: String, description: String?, icon: Int) {
     WalletPanel(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Glyph(icon, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                description?.let { QuietText(it) }
+        Box(Modifier.fillMaxWidth()) {
+            BrandImage(
+                "rail-zebra.png",
+                Modifier.size(110.dp).align(Alignment.CenterEnd).alpha(0.05f),
+                ContentScale.Fit,
+                tint = Color.White,
+            )
+            Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Glyph(icon, tint = Color(0xFFCFE6E4))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    description?.let { QuietText(it) }
+                }
             }
         }
     }

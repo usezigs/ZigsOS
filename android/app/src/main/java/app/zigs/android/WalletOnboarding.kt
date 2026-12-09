@@ -4,19 +4,25 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.PersistableBundle
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -33,14 +39,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 @Composable
 internal fun Welcome(
@@ -66,38 +80,286 @@ internal fun Welcome(
 
 @Composable
 private fun HostedWelcomeCard(create: () -> Unit, join: () -> Unit, restore: () -> Unit, help: () -> Unit) {
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = Color(0xFF101214),
-        contentColor = Color(0xFFF4F4F4), border = BorderStroke(1.dp, Color(0xFF2A3035))) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Column(Modifier.semantics(mergeDescendants = true) { heading() }) {
-                Text("Private by design.", style = MaterialTheme.typography.headlineMedium)
-                Text("Secured together.", style = MaterialTheme.typography.headlineMedium, color = Color(0xFFACB0B5))
+    Surface(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = Color(0xFF0B0B10),
+        contentColor = Color(0xFFF4F3F0),
+        border = BorderStroke(
+            1.dp,
+            Brush.verticalGradient(listOf(Color(0x55ECE4FD), Color(0x33CFE6E4), Color(0xFF23232E))),
+        ),
+    ) {
+        Box(Modifier.fillMaxWidth()) {
+            BrandImage("portfolio-fluted-zebra.png", Modifier.matchParentSize().alpha(0.18f), ContentScale.Crop)
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(listOf(Color(0x24ECE4FD), Color(0x14CFE6E4), Color(0xE609090D))),
+                    ),
+            )
+            Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(
+                    "PRIVATE MULTISIG NEOBANK · ZCASH + SOLANA",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    letterSpacing = 1.4.sp,
+                    color = Color(0xFFCFE6E4),
+                )
+                Column(Modifier.semantics(mergeDescendants = true) { heading() }) {
+                    Text("Private by design.", style = MaterialTheme.typography.headlineMedium)
+                    Text("Secured together.", style = MaterialTheme.typography.headlineMedium, color = Color(0xFFCEC8E4))
+                }
+                Text(
+                    "Hold shielded Zcash and private Solana together. Protect them with the people and devices you trust.",
+                    color = Color(0xFFC4C3CC),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = create,
+                        modifier = Modifier.weight(1f).heightIn(min = 50.dp),
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFF4F3F0),
+                            contentColor = Color(0xFF09090B),
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
+                        Text("Create wallet", fontWeight = FontWeight.SemiBold)
+                    }
+                    OutlinedButton(
+                        onClick = join,
+                        modifier = Modifier.weight(1f).heightIn(min = 50.dp),
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, Color(0x66ECE4FD)),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color(0x33161622),
+                            contentColor = Color(0xFFF4F3F0),
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
+                        Text("Join a wallet")
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TextButton(
+                        onClick = restore,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFCFE6E4)),
+                    ) {
+                        Text("Recover access")
+                    }
+                    TextButton(
+                        onClick = help,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFB8B7C2)),
+                    ) {
+                        Text("How Zigs works")
+                    }
+                }
             }
-            Text("Hold your assets privately. Protect them with the people and devices you trust.",
-                color = Color(0xFFC0C3C7), style = MaterialTheme.typography.bodyMedium)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = create, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    shape = CircleShape, colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFA8C9E9), contentColor = Color(0xFF101214)),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)) {
-                    Text("Create wallet")
-                }
-                OutlinedButton(onClick = join, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    shape = CircleShape, border = BorderStroke(1.dp, Color(0xFF797D81)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFF4F4F4)),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)) {
-                    Text("Join a wallet")
+        }
+    }
+}
+
+@Composable
+internal fun OnboardingStepRail(step: Int, total: Int = 4, label: String) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "0$step / 0$total · $label",
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                letterSpacing = 1.4.sp,
+                color = Color(0xFFCFE6E4),
+            )
+            Text(
+                "ZCASH + PRIVATE SOLANA",
+                fontFamily = FontFamily.Monospace,
+                fontSize = 10.sp,
+                letterSpacing = 1.sp,
+                color = Color(0xFF9F9EB0),
+            )
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (i in 1..total) {
+                val active = i <= step
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (active) Brush.horizontalGradient(listOf(Color(0xFFECE4FD), Color(0xFFCFE6E4)))
+                            else Brush.horizontalGradient(listOf(Color(0xFF22222C), Color(0xFF22222C))),
+                        ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnboardingChoiceCard(
+    title: String,
+    subtitle: String,
+    @DrawableRes icon: Int,
+    accent: Color,
+    onClick: () -> Unit,
+) {
+    val view = LocalView.current
+    Surface(
+        onClick = {
+            ZigsHaptics.tick(view)
+            onClick()
+        },
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = Color(0xFF0E0E14),
+        border = BorderStroke(
+            1.dp,
+            Brush.verticalGradient(listOf(accent.copy(alpha = 0.45f), Color(0xFF242430))),
+        ),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(accent.copy(alpha = 0.14f))
+                    .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(14.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Glyph(icon, tint = accent)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                QuietText(subtitle)
+            }
+            Glyph(R.drawable.zigs_chevronright, tint = accent.copy(alpha = 0.8f))
+        }
+    }
+}
+
+@Composable
+private fun QuorumNodeVisual(approvals: Int, devices: Int) {
+    WalletPanel(Modifier.fillMaxWidth()) {
+        Column(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "THRESHOLD QUORUM",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    letterSpacing = 1.4.sp,
+                    color = Color(0xFFECE4FD),
+                )
+                Text(
+                    "$approvals of $devices required",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    color = Color(0xFFCFE6E4),
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                for (i in 1..devices) {
+                    val active = i <= approvals
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(38.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (active) Brush.horizontalGradient(listOf(Color(0x2EECE4FD), Color(0x2ECFE6E4)))
+                                else Brush.horizontalGradient(listOf(Color(0xFF16161F), Color(0xFF16161F))),
+                            )
+                            .border(
+                                1.dp,
+                                if (active) Color(0x88CFE6E4) else Color(0xFF282836),
+                                RoundedCornerShape(12.dp),
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "Key $i",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (active) Color(0xFFF4F3F0) else Color(0xFF8C8B99),
+                        )
+                    }
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextButton(onClick = restore, modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFC0C3C7))) {
-                    Text("Recover access")
-                }
-                TextButton(onClick = help, modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFC0C3C7))) {
-                    Text("How Zigs works")
-                }
+        }
+    }
+}
+
+@Composable
+private fun LiveVaultCardPreview(walletName: String, summary: String) {
+    val (tx, _) = rememberTiltOffset()
+    Surface(
+        Modifier.fillMaxWidth().height(112.dp),
+        shape = RoundedCornerShape(18.dp),
+        color = Color(0xFF111118),
+        border = BorderStroke(
+            1.dp,
+            Brush.horizontalGradient(listOf(Color(0x55ECE4FD), Color(0x55CFE6E4), Color(0x33ECE4FD))),
+        ),
+    ) {
+        Box(Modifier.fillMaxWidth()) {
+            PebbledLeatherGrain(Modifier.matchParentSize(), alpha = 0.14f)
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                Color(0xCC0C0C12),
+                                Color(0x22ECE4FD).copy(alpha = (0.14f + tx * 0.06f).coerceIn(0.06f, 0.24f)),
+                                Color(0xAA0C0C12),
+                            ),
+                        ),
+                    ),
+            )
+            BrandImage(
+                "rail-zebra.png",
+                Modifier.size(72.dp).align(Alignment.CenterEnd).padding(end = 14.dp).alpha(0.22f),
+                ContentScale.Fit,
+                tint = Color.White,
+            )
+            Column(
+                Modifier.align(Alignment.CenterStart).padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    "LIVE VAULT PREVIEW",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 9.sp,
+                    letterSpacing = 1.4.sp,
+                    color = Color(0xFFCFE6E4),
+                )
+                Text(walletName, style = MaterialTheme.typography.titleLarge, color = Color(0xFFF4F3F0))
+                Text(summary, style = MaterialTheme.typography.labelMedium, color = Color(0xFFB5B4C2))
             }
         }
     }
@@ -122,7 +384,12 @@ private fun HelpEntry(open: () -> Unit) {
 internal fun CreateFields(form: WalletForm, busy: Boolean, update: (WalletForm) -> Unit, fixedNetwork: Boolean = false,
     websiteOrigin: String? = null, next: () -> Unit,
 ) {
+    OnboardingStepRail(step = 3, label = "IDENTITY & NETWORK")
     ScreenTitle("Name your devices", "Give your wallet a name and choose how the other signers will see you.")
+    LiveVaultCardPreview(
+        walletName = form.walletName.ifBlank { "My Private Vault" },
+        summary = "${form.rules.network.label} · ${form.rules.summary}",
+    )
     WalletField(form.walletName, { update(form.copy(walletName = it)) }, "Wallet name", busy)
     WalletField(form.signerName, { update(form.copy(signerName = it)) }, "Your name", busy)
     if (websiteOrigin != null) WalletFact("Network", "Public Solana Mainnet")
@@ -135,6 +402,7 @@ internal fun CreateFields(form: WalletForm, busy: Boolean, update: (WalletForm) 
 internal fun CreateReview(form: WalletForm, busy: Boolean, protection: DeviceProtection, business: BusinessSnapshot? = null,
     mainnetTor: Boolean = false, setupOffer: WalletSetupOffer? = null, websiteOrigin: String? = null,
     create: () -> Unit) {
+    OnboardingStepRail(step = 4, label = "REVIEW & LAUNCH")
     ScreenTitle("Review your wallet")
     WalletPanel {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -310,11 +578,22 @@ private fun SavedWallets(
 
 @Composable
 internal fun WalletOwnership(select: (Boolean) -> Unit) {
-    ScreenTitle("Who is this wallet for?")
-    WalletAction("Just me") { select(false) }
-    QuietText("Share control across your own devices.")
-    WalletAction("Me and other people", primary = false) { select(true) }
-    QuietText("Share control with people you trust.")
+    OnboardingStepRail(step = 1, label = "OWNERSHIP")
+    ScreenTitle("Who is this wallet for?", "Zigs secures both shielded Zcash and Private Solana.")
+    OnboardingChoiceCard(
+        title = "Just me",
+        subtitle = "Share control across your own devices.",
+        icon = R.drawable.zigs_phone,
+        accent = Color(0xFFCFE6E4),
+        onClick = { select(false) },
+    )
+    OnboardingChoiceCard(
+        title = "Me and other people",
+        subtitle = "Share control with people you trust.",
+        icon = R.drawable.zigs_people,
+        accent = Color(0xFFECE4FD),
+        onClick = { select(true) },
+    )
 }
 
 @Composable
@@ -327,13 +606,15 @@ internal fun ChooseRule(rules: WalletRules, shared: Boolean, change: (WalletRule
         mutableStateOf(!shared && rules !in listOf(single, both, reserve))
     }
     var acknowledged by rememberSaveable(rules.devices, rules.approvals) { mutableStateOf(false) }
+    OnboardingStepRail(step = 2, label = "APPROVAL RULE")
     ScreenTitle("Choose how payments are approved",
         if (shared) "Choose the number of people and the approvals needed."
         else "Choose how many of your devices approve each payment.")
+    QuorumNodeVisual(approvals = rules.approvals, devices = rules.devices)
     if (shared) {
         SharedRules(rules, minimumApprovals, change)
     } else {
-        Column(Modifier.fillMaxWidth().selectableGroup()) {
+        Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             fun choose(value: WalletRules) {
                 custom = false
                 change(value)
@@ -393,13 +674,31 @@ private fun CustomRules(rules: WalletRules, minimumApprovals: Int, change: (Wall
 
 @Composable
 private fun RuleOption(label: String, selected: Boolean, change: () -> Unit) {
+    val view = LocalView.current
+    val shape = RoundedCornerShape(14.dp)
+    val bg = if (selected) Color(0xFF151520) else Color(0xFF0C0C11)
+    val borderColor = if (selected) Color(0x88CFE6E4) else Color(0xFF23232E)
     androidx.compose.foundation.layout.Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp)
-            .selectable(selected, role = Role.RadioButton, onClick = change),
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 54.dp)
+            .clip(shape)
+            .background(bg)
+            .border(1.dp, borderColor, shape)
+            .selectable(selected, role = Role.RadioButton, onClick = {
+                ZigsHaptics.tick(view)
+                change()
+            })
+            .padding(end = 14.dp),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
     ) {
         androidx.compose.material3.RadioButton(selected, onClick = null, modifier = Modifier.padding(horizontal = 12.dp))
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(vertical = 10.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            modifier = Modifier.padding(vertical = 10.dp),
+        )
     }
 }
 
@@ -419,9 +718,35 @@ private fun RuleCounter(
 
 @Composable
 internal fun ChooseNetwork(network: WalletNetwork, change: (WalletNetwork) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    val view = LocalView.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Network", style = MaterialTheme.typography.titleMedium)
-        RuleOption("Mainnet · real funds", network == WalletNetwork.Mainnet) { change(WalletNetwork.Mainnet) }
-        RuleOption("Testnet · test funds", network == WalletNetwork.Testnet) { change(WalletNetwork.Testnet) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOf(
+                Triple(WalletNetwork.Mainnet, "Mainnet", "Real funds" to Color(0xFFCFE6E4)),
+                Triple(WalletNetwork.Testnet, "Testnet", "Test funds" to Color(0xFFECE4FD)),
+            ).forEach { (value, title, meta) ->
+                val selected = network == value
+                val (sub, dot) = meta
+                Surface(
+                    onClick = {
+                        ZigsHaptics.tick(view)
+                        change(value)
+                    },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (selected) Color(0xFF161622) else Color(0xFF0C0C11),
+                    border = BorderStroke(1.dp, if (selected) dot.copy(alpha = 0.75f) else Color(0xFF23232E)),
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(7.dp).clip(CircleShape).background(if (selected) dot else Color(0xFF5D5D66)))
+                            Text(title, style = MaterialTheme.typography.titleSmall, color = Color(0xFFF4F3F0))
+                        }
+                        QuietText(sub)
+                    }
+                }
+            }
+        }
     }
 }
