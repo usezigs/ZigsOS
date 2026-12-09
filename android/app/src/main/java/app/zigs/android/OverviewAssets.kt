@@ -212,11 +212,19 @@ private fun OverviewAssetCard(
                 if (!hideBalances) {
                     val priv = balance.privateText?.removeSuffix(" ${balance.asset.symbol}") ?: "—"
                     val pub = balance.publicText?.removeSuffix(" ${balance.asset.symbol}") ?: "—"
-                    val privNum = balance.privateAmount?.toFloat()?.coerceAtLeast(0f) ?: 0f
-                    val pubNum = balance.publicAmount?.toFloat()?.coerceAtLeast(0f) ?: 0f
-                    val ratio = if (privNum + pubNum > 0f) (privNum / (privNum + pubNum)).coerceIn(0f, 1f) else 1f
+                    val privAmt = balance.privateAmount
+                    val pubAmt = balance.publicAmount
+                    val knownExact = privAmt != null && pubAmt != null && !balance.publicMinimum
+                    val privNum = privAmt?.toFloat()?.coerceAtLeast(0f) ?: 0f
+                    val pubNum = pubAmt?.toFloat()?.coerceAtLeast(0f) ?: 0f
+                    val totalNum = privNum + pubNum
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        PrivacyRatioDonut(ratio = ratio, mixed = privNum > 0f && pubNum > 0f)
+                        if (knownExact && totalNum > 0f) {
+                            PrivacyRatioDonut(
+                                ratio = (privNum / totalNum).coerceIn(0f, 1f),
+                                mixed = privNum > 0f && pubNum > 0f,
+                            )
+                        }
                         Text("Private $priv · Public $pub",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
