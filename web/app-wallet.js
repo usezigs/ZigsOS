@@ -457,6 +457,20 @@ function overviewAssets(c) {
         : [confidentialAsset("sol"), confidentialAsset("usdc")]) : null));
 }
 
+function quorumCluster(t, n, seats) {
+  const shown = Math.min(n, 4), extra = n - shown;
+  const items = Array.from({ length: shown }, (_, i) => {
+    const idx = i + 1, here = seats.includes(idx), req = idx <= t;
+    return el("span", {
+      class: "quorum-avatar" + (req ? " is-required" : "") + (here ? " is-local" : ""),
+    }, String(idx));
+  });
+  if (extra > 0) items.push(el("span", { class: "quorum-avatar is-overflow" }, "+" + extra));
+  return el("div", { class: "quorum-cluster", "aria-hidden": "true" },
+    el("span", { class: "quorum-avatars" }, items),
+    el("span", { class: "quorum-pill" }, t + "-of-" + n + " quorum"));
+}
+
 function dashboardConfiguration() {
   const g = state.g, seats = localSeats();
   return el("section", { class: "dashboard-configuration", "aria-labelledby": "wallet-configuration-title" },
@@ -467,6 +481,7 @@ function dashboardConfiguration() {
       "Manage devices", icon("chevronRight"))),
     el("div", { class: "wallet-works" },
       el("div", { class: "wallet-works-text" },
+        quorumCluster(g.t, g.n, seats),
         el("p", { class: "wallet-works-rule" }, g.t + " of " + g.n + " devices approve each payment"),
         el("p", { class: "wallet-works-note" },
           g.n === 1 ? "Single-device wallet on this browser" : "Shared between your devices"),

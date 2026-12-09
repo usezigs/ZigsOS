@@ -764,3 +764,101 @@ dialog::backdrop {
     min-width: 0 !important;
   }
 }
+
+/* ==========================================================================
+   Batch 4 — Visual Micro-Components on Assets & Wallets (Aave Pro × Zigs)
+   1. 12px circular Privacy Ratio micro-donut beside Private · Public readout
+   2. Overlapping quorum device avatar cluster + pill in How this wallet works
+   ========================================================================== */
+
+#wallet-asset-rows.asset-rows .asset-row .asset-side-split {
+  gap: 6px !important;
+}
+
+.privacy-donut {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border-radius: 50%;
+  background: conic-gradient(
+    var(--ok, #66c399) 0 var(--privacy-pct, 100%),
+    rgba(255, 255, 255, 0.14) var(--privacy-pct, 100%) 100%
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+}
+
+:root[data-theme="light"] .privacy-donut {
+  background: conic-gradient(
+    var(--ok, #0b8a62) 0 var(--privacy-pct, 100%),
+    rgba(15, 17, 21, 0.14) var(--privacy-pct, 100%) 100%
+  );
+}
+
+.asset-side-split[data-privacy-state="mixed"] .privacy-donut {
+  background: conic-gradient(
+    var(--ok, #66c399) 0 var(--privacy-pct, 60%),
+    rgba(245, 168, 0, 0.55) var(--privacy-pct, 60%) 100%
+  );
+}
+
+.quorum-cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.quorum-avatars {
+  display: inline-flex;
+  align-items: center;
+}
+
+.quorum-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  font: 600 10.5px/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--quiet);
+  background: rgba(18, 20, 26, 0.92);
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.quorum-avatar + .quorum-avatar {
+  margin-left: -6px;
+}
+
+.quorum-avatar.is-required {
+  color: var(--text);
+  background: rgba(30, 34, 44, 0.96);
+  border-color: rgba(255, 255, 255, 0.32);
+}
+
+.quorum-avatar.is-local {
+  border-color: var(--ok, #66c399);
+}
+
+.quorum-pill {
+  font: 500 11px/16px var(--sans);
+  color: var(--quiet);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--zigs-sunken-bg);
+  border: 1px solid var(--line);
+  letter-spacing: 0.01em;
+}
+
+:root[data-theme="light"] .quorum-avatar {
+  background: #f4f5f7;
+  border-color: rgba(15, 17, 21, 0.14);
+  box-shadow: 0 1px 4px rgba(15, 17, 21, 0.08);
+}
+
+:root[data-theme="light"] .quorum-avatar.is-required {
+  background: #ffffff;
+  border-color: rgba(15, 17, 21, 0.32);
+}

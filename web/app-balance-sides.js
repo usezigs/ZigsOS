@@ -158,6 +158,16 @@ export function sideHero() {
     el("p", { class: "portfolio-network-note" }, other));
 }
 
+const privacyDonut = (priv, pub) => {
+  const p = Math.max(priv ?? 0, 0), u = Math.max(pub ?? 0, 0), tot = p + u;
+  const pct = tot > 0 ? Math.round((p / tot) * 100) : 100;
+  return el("span", {
+    class: "privacy-donut",
+    "aria-hidden": "true",
+    style: "--privacy-pct:" + pct + "%",
+  });
+};
+
 /** The Private / Public readout and two-segment split bar of one asset row. */
 export function rowSplit(asset) {
   const s = assetSides(asset);
@@ -168,6 +178,7 @@ export function rowSplit(asset) {
     "data-key": "asset-side-" + asset,
     "data-privacy-state": state,
   },
+  privacyDonut(priv, pub),
   legend(shortNum(s.privText ?? s.priv), shortNum(s.pubText ?? s.pub)),
   splitBar(s.priv, s.pub));
 }
