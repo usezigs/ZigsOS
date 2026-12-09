@@ -191,23 +191,25 @@ private fun OverviewAssetCard(
             TokenMedallion(balance.asset.symbol, size = 36.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(balance.asset.symbol, style = MaterialTheme.typography.titleMedium)
-                if (privacy != null) BalancePrivacyEntry(balance.asset, privacy) else QuietText(balance.network)
+                QuietText(balance.network)
             }
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(if (hideBalances) "••••••" else (balance.totalText ?: "—"),
-                    fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.End)
+            Text(if (hideBalances) "••••••" else (balance.totalText ?: "—"), Modifier.weight(1.05f),
+                fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.End)
+        }
+        if (privacy != null) BalancePrivacyEntry(balance.asset, privacy)
+        if (!hideBalances && balance.privateSaved) QuietText("Saved private balance")
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f)) {
                 if (!hideBalances) {
                     val priv = balance.privateText?.removeSuffix(" ${balance.asset.symbol}") ?: "—"
                     val pub = balance.publicText?.removeSuffix(" ${balance.asset.symbol}") ?: "—"
                     Text("Private $priv · Public $pub",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.End)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            actions()
         }
-        if (!hideBalances && balance.privateSaved) QuietText("Saved private balance")
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { actions() }
     }
 }
 
