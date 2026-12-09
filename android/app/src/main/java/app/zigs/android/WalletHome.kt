@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -339,10 +340,10 @@ private fun OverviewPaymentActions(canSend: Boolean, enabled: Boolean, send: () 
                     shape = CircleShape,
                     color = if (primary) Color(0xFFF4F3F0) else Color(0xFF161620),
                     border = if (primary) null else BorderStroke(1.dp, Color(0x44ECE4FD)),
-                    modifier = Modifier.size(48.dp),
+                    modifier = Modifier.size(48.dp).semantics { contentDescription = label },
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Glyph(icon, tint = if (primary) Color(0xFF09090B) else Color(0xFFF4F3F0))
+                        Glyph(icon, description = label, tint = if (primary) Color(0xFF09090B) else Color(0xFFF4F3F0))
                     }
                 }
                 Text(label, style = MaterialTheme.typography.labelSmall, color = Color(0xFFD5D4DC))
