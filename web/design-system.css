@@ -6,8 +6,9 @@
   color-scheme:dark;
   --bg:#050508; --side:#08080d; --panel:#0d0d14;
   --raised:#151520; --sunk:#09090f; --sheet:#0e0e16;
-  --line:#242433; --line-2:#39394d;
-  --control-line:#7a7a92; --line-field:#7a7a92; --button-line:#7a7a92;
+  --line:rgba(255,255,255,.075); --line-2:rgba(255,255,255,.14);
+  --control-line:rgba(255,255,255,.13); --line-field:rgba(255,255,255,.14);
+  --button-line:rgba(255,255,255,.13);
   --edge:rgba(230,234,255,.09); --edge-quiet:rgba(230,234,255,.04);
   --text:#f4f3f0; --muted:#a9a9b8; --quiet:#8c8c9e;
   --accent:#e2e1dd; --accent-text:#e2e1dd; --on-accent:#0d0d14;
@@ -32,11 +33,12 @@
   --brand-face-hi:#252525; --brand-face-lo:#252525;
   /* Balance surfaces and their controls follow the selected theme. */
   --portfolio-control:#171824; --portfolio-control-hover:#222436;
-  --portfolio-control-line:#7a7a92; --portfolio-disabled-line:#3b3c50;
+  --portfolio-control-line:rgba(255,255,255,.14);
+  --portfolio-disabled-line:rgba(255,255,255,.06);
   --portfolio-focus:#e2e1dd;
-  --hero-hi:#0d0e16; --hero-lo:#0b0c12; --hero-edge:#282a3b;
+  --hero-hi:#0d0e16; --hero-lo:#0b0c12; --hero-edge:rgba(255,255,255,.09);
   --on-portfolio:#f4f3f0; --on-portfolio-muted:#a9a9b8;
-  --portfolio-bg:#0c0d14; --portfolio-line:#282a3b; --portfolio-decor:#0c0d14;
+  --portfolio-bg:#0c0d14; --portfolio-line:rgba(255,255,255,.08); --portfolio-decor:#0c0d14;
   --shielded:#8bd5b5; --unshielded:#d1d1cd; --shielding-unknown:#828282;
   --chrome-hi:rgba(230,234,255,.04); --chrome-lo:rgba(230,234,255,0);
   --ambient:transparent; --scrim:rgba(2,3,8,.72);
@@ -44,7 +46,8 @@
   --portfolio-rim:rgba(224,228,255,.12); --surface-rim:var(--line);
   --glass:rgba(14,15,23,.92); --glass-fallback:#0d0d14;
   --floating-glass:rgba(18,19,29,.95); --rail-glass:rgba(8,9,14,.9);
-  --glass-rim:#242433; --floating-rim:#39394d; --glass-blur:18px; --glass-saturation:115%;
+  --glass-rim:rgba(255,255,255,.08); --floating-rim:rgba(255,255,255,.13);
+  --glass-blur:18px; --glass-saturation:115%;
   --nav-selected:#191a26;
   --editorial-art-opacity:1;
   --editorial-art-filter:none;
