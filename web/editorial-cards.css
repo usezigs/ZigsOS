@@ -45,3 +45,24 @@
   background-image: url("/assets/editorial/zebra-privacy.webp");
   opacity: calc(var(--editorial-art-opacity) * 0.28);
 }
+
+/* Update #3: 1px specular top-edge rims & frosted sidebar glass */
+.zigs-openglass .ogui-card:not(.welcome):not(.overview-hero),
+.zigs-openglass .card:not(.overview-hero),
+.zigs-openglass .panel:not(.overview-hero),
+#overview-approvals > :is(.card, .ogui-card, .ds-empty),
+.overview-transactions > :is(.card, .ogui-card, .ds-empty),
+.dashboard-configuration {
+  box-shadow: var(--card-rim);
+}
+
+#panel-overview .overview-hero {
+  box-shadow: var(--hero-rim);
+}
+
+.zigs-openglass .side[data-ogui-glass] {
+  background: var(--rail-glass) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(120%);
+  backdrop-filter: blur(20px) saturate(120%);
+  border-right-color: var(--line);
+}
