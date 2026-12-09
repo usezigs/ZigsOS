@@ -72,13 +72,11 @@ const AppShell = memo(function AppShell() {
     <a className="skip-link" href="#app">Skip to main content</a>
     <div className="shell">
       <Glass as="aside" material="frosted" className="side" aria-label="Wallets">
-        <div className="side-brand-row">
-          <a className="logo" href="#" aria-label="Zigs home">
-            <span className="nav-zebra" aria-hidden="true" />
-            <span className="logo-word">Zigs</span>
-          </a>
-          <SidebarCollapseButton />
-        </div>
+        <a className="logo" href="#" aria-label="Zigs home">
+          <span className="nav-zebra" aria-hidden="true" />
+          <span className="logo-word">Zigs</span>
+        </a>
+        <SidebarCollapseButton />
         <Button className="btn wallet-menu" id="wallet-menu" type="button" data-key="menu"
           aria-controls="side-nav" aria-expanded="false"><ShellGlyph name="menu" />Menu</Button>
         <nav id="side-nav" aria-label="Sections" />

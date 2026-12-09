@@ -870,20 +870,11 @@ dialog::backdrop {
    3. Refined micro-tracked sidebar section labels
    ========================================================================== */
 
-.side-brand-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-.side-brand-row .logo {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
 .side-collapse-btn {
   appearance: none;
+  position: absolute;
+  top: 22px;
+  right: 12px;
   width: 30px;
   height: 30px;
   min-height: 30px;
@@ -896,10 +887,15 @@ dialog::backdrop {
   background: transparent;
   color: var(--quiet);
   cursor: pointer;
+  z-index: 2;
   transition:
     color var(--zigs-duration-snappy) var(--zigs-ease-snappy),
     background-color var(--zigs-duration-snappy) var(--zigs-ease-snappy),
     border-color var(--zigs-duration-snappy) var(--zigs-ease-snappy);
+}
+
+:root[data-sidebar-collapsed="1"] .side-collapse-btn {
+  position: static;
 }
 
 .side-collapse-btn:hover {
@@ -1245,4 +1241,98 @@ dialog::backdrop {
 .guided-setup .setup-choice:active,
 .guided-plan .setup-choice:active {
   transform: scale(0.99);
+}
+
+/* ==========================================================================
+   Batch 8 — Mobile Card Polish (< 720px, Aave Pro × Zigs)
+   1. Compact non-overlapping mobile header (icon-only search pill, no kbd hints)
+   2. Clean mobile asset cards with full-width privacy labels & balanced footer
+   3. Horizontally scrollable Activity filter rail on narrow viewports
+   ========================================================================== */
+
+@media (max-width: 720px) {
+  .wallet-cmdk-trigger .kbd-hint,
+  #zigs-privacy-mode-toggle .privacy-toggle-kbd,
+  #zigs-privacy-mode-toggle kbd {
+    display: none !important;
+  }
+
+  .wallet-cmdk-trigger {
+    width: 36px !important;
+    min-width: 36px !important;
+    height: 36px !important;
+    padding: 0 !important;
+    justify-content: center !important;
+  }
+
+  .wallet-cmdk-trigger .wallet-cmdk-label {
+    font-size: 0 !important;
+    gap: 0 !important;
+  }
+
+  .wallet-cmdk-trigger .wallet-cmdk-label::before {
+    width: 15px !important;
+    height: 15px !important;
+    opacity: 0.85 !important;
+  }
+
+  #zigs-privacy-mode-toggle {
+    height: 36px !important;
+    min-height: 36px !important;
+    padding: 0 11px !important;
+    font-size: 12px !important;
+  }
+
+  .side-brand-row {
+    width: auto;
+  }
+
+  .wallet-header,
+  .wallet-bar {
+    gap: 8px !important;
+  }
+
+  #wallet-asset-rows.asset-rows .asset-row {
+    padding: 14px 14px !important;
+    gap: 8px !important;
+  }
+
+  #wallet-asset-rows.asset-rows .asset-row .balance-privacy-line {
+    grid-column: 1 / -1 !important;
+    flex-wrap: nowrap !important;
+    max-width: 100% !important;
+  }
+
+  #wallet-asset-rows.asset-rows .asset-row .privacy-badge,
+  #wallet-asset-rows.asset-rows .asset-row .privacy-badge > span {
+    font-size: 11px !important;
+    white-space: nowrap !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+  }
+
+  #panel-activity .activity-toolbar {
+    gap: 8px !important;
+  }
+
+  #panel-activity .activity-filters {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  #panel-activity .activity-filters::-webkit-scrollbar {
+    display: none;
+  }
+
+  .activity-search-pill {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  #panel-activity .activity-toolbar-end {
+    margin-left: 0;
+    width: 100%;
+    justify-content: flex-end;
+  }
 }
