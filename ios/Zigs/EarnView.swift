@@ -163,6 +163,16 @@ struct NativeEarnView: View {
     private var horizon: (id: String, label: String, days: Double) {
         earnHorizons.first { $0.id == horizonId } ?? earnHorizons[2]
     }
+    @State private var scrubIdx: Int? = nil
+
+    private var compoundingCurve: [Double] {
+        guard ratePct > 0, amount > 0 else { return [] }
+        return (0..<24).map { idx in
+            let day = horizon.days * (Double(idx) / 23.0)
+            return amount * pow(1.0 + ratePct / 100.0, day / 365.0)
+        }
+    }
+
     private var projectedGain: Double {
         amount * (pow(1.0 + ratePct / 100.0, horizon.days / 365.0) - 1.0)
     }
@@ -178,34 +188,39 @@ struct NativeEarnView: View {
                     .font(.nativeSubheadline).foregroundStyle(Color.mist)
             }
 
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 155), spacing: 10)], spacing: 10) {
-                ForEach(vaults) { v in
-                    let isOn = v.id == active.id
-                    Button {
-                        activeId = v.id
-                        strategyId = v.strategies.first?.id
-                        amount = v.presets.count > 1 ? v.presets[1] : (v.presets.first ?? 10)
-                        routeNotice = nil
-                    } label: {
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                Text(v.title).font(.caption.weight(.semibold)).lineLimit(1)
-                                Spacer(minLength: 4)
-                                Circle().fill(v.accent).frame(width: 7, height: 7)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(vaults) { v in
+                        let isOn = v.id == active.id
+                        Button {
+                            ZigsHaptics.select()
+                            activeId = v.id
+                            strategyId = v.strategies.first?.id
+                            amount = v.presets.count > 1 ? v.presets[1] : (v.presets.first ?? 10)
+                            routeNotice = nil
+                            scrubIdx = nil
+                        } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text(v.title).font(.caption.weight(.semibold)).lineLimit(1)
+                                    Spacer(minLength: 4)
+                                    Circle().fill(v.accent).frame(width: 7, height: 7)
+                                }
+                                HStack(alignment: .firstTextBaseline) {
+                                    Text(String(format: "%.2f%%", v.ratePct)).font(.headline.monospacedDigit())
+                                    Spacer()
+                                    Text(v.status == "preview" ? "Audit Gate" : "Live")
+                                        .font(.caption2).foregroundStyle(Color.mist)
+                                }
                             }
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(String(format: "%.2f%%", v.ratePct)).font(.headline.monospacedDigit())
-                                Spacer()
-                                Text(v.status == "preview" ? "Audit Gate" : "Live")
-                                    .font(.caption2).foregroundStyle(Color.mist)
-                            }
+                            .frame(width: 164)
+                            .padding(12)
+                            .background(Color.white.opacity(isOn ? 0.09 : 0.04), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .strokeBorder(isOn ? v.accent : Color.white.opacity(0.1), lineWidth: isOn ? 1.5 : 1))
                         }
-                        .padding(12)
-                        .background(Color.white.opacity(isOn ? 0.09 : 0.04), in: RoundedRectangle(cornerRadius: 12))
-                        .overlay(RoundedRectangle(cornerRadius: 12)
-                            .strokeBorder(isOn ? v.accent : Color.white.opacity(0.1), lineWidth: isOn ? 1.5 : 1))
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
             }
 
@@ -226,9 +241,32 @@ struct NativeEarnView: View {
                             .foregroundStyle(active.accent)
                     }
 
+                    if compoundingCurve.count >= 2 {
+                        let idx = min(max(scrubIdx ?? (compoundingCurve.count - 1), 0), compoundingCurve.count - 1)
+                        let dayAt = Int((horizon.days * Double(idx)) / Double(compoundingCurve.count - 1))
+                        let valAt = compoundingCurve[idx]
+                        let gainAt = max(valAt - amount, 0)
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text("Projected balance · Day \(dayAt)").font(.caption).foregroundStyle(Color.mist)
+                                Spacer()
+                                Text(unit == "USDC"
+                                     ? String(format: "$%.2f (+$%.2f)", valAt, gainAt)
+                                     : String(format: "%.4f %@ (+%.4f)", valAt, unit, gainAt))
+                                    .font(.caption.weight(.semibold).monospacedDigit())
+                                    .foregroundStyle(active.accent)
+                            }
+                            ZigsScrubChart(values: compoundingCurve, accent: active.accent, scrubIndex: $scrubIdx)
+                        }
+                    }
+
                     HStack(spacing: 8) {
                         ForEach(earnHorizons, id: \.id) { h in
-                            Button(h.label) { horizonId = h.id }
+                            Button(h.label) {
+                                ZigsHaptics.tick()
+                                horizonId = h.id
+                                scrubIdx = nil
+                            }
                                 .font(.caption.weight(.semibold))
                                 .frame(maxWidth: .infinity).padding(.vertical, 7)
                                 .background(horizonId == h.id ? active.accent.opacity(0.2) : Color.white.opacity(0.05),

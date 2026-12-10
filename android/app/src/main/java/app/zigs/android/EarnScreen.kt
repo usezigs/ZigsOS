@@ -13,7 +13,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -192,17 +196,15 @@ private fun EarnVaultGrid(
     activeId: String,
     onSelect: (EarnVaultMarket) -> Unit,
 ) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val cols = if (maxWidth >= 640.dp) 3 else 2
-        val rows = markets.chunked(cols)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            rows.forEach { rowItems ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    rowItems.forEach { m ->
-                        EarnVaultTile(m, m.id == activeId, Modifier.weight(1f)) { onSelect(m) }
-                    }
-                    repeat(cols - rowItems.size) { Box(Modifier.weight(1f)) }
-                }
+    val view = LocalView.current
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        items(markets, key = { it.id }) { m ->
+            EarnVaultTile(m, m.id == activeId, Modifier.width(168.dp)) {
+                ZigsHapticGrammar.select(view)
+                onSelect(m)
             }
         }
     }
@@ -274,12 +276,22 @@ private fun EarnCockpitPanel(
     onVerifyRoute: () -> Unit,
     onToggleAuditAlert: () -> Unit,
 ) {
+    val view = LocalView.current
     val accent = accentForVault(market.id)
     val earned = estimateEarnReturn(simAmount, ratePct, horizon.days)
     val fmtAmt: (Double) -> String = { v ->
         if (unitSymbol == "USDC") String.format(Locale.US, "$%,.2f", v)
         else String.format(Locale.US, "%.4f %s", v, unitSymbol)
     }
+    val curve = remember(simAmount, ratePct, horizon.days) {
+        val r = ratePct ?: return@remember emptyList()
+        if (r <= 0.0 || simAmount <= 0.0) emptyList()
+        else List(24) { idx ->
+            val day = ((horizon.days * idx) / 23)
+            simAmount + (estimateEarnReturn(simAmount, r, day) ?: 0.0)
+        }
+    }
+    var scrubIdx by remember(market.id, horizon.id, simAmount, ratePct) { mutableStateOf<Int?>(null) }
     WalletPanel(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
@@ -302,11 +314,38 @@ private fun EarnCockpitPanel(
                 }
             }
 
+            if (curve.size >= 2) {
+                val activeIdx = (scrubIdx ?: curve.lastIndex).coerceIn(0, curve.lastIndex)
+                val dayAt = ((horizon.days * activeIdx) / (curve.size - 1)).toInt()
+                val valAt = curve[activeIdx]
+                val gainAt = (valAt - simAmount).coerceAtLeast(0.0)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        QuietText("Projected balance · Day $dayAt")
+                        Text(
+                            "${fmtAmt(valAt)} (+${fmtAmt(gainAt)})",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = accent,
+                        )
+                    }
+                    ZigsScrubChart(
+                        values = curve,
+                        accentColor = accent,
+                        scrubIndex = scrubIdx,
+                        onScrubIndex = { scrubIdx = it },
+                    )
+                }
+            }
+
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 earnHorizons.forEach { h ->
                     val on = h.id == horizon.id
                     Surface(
-                        Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { onHorizon(h) },
+                        Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable {
+                            ZigsHapticGrammar.tick(view)
+                            onHorizon(h)
+                        },
                         shape = RoundedCornerShape(10.dp),
                         color = if (on) accent.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surface,
                         border = BorderStroke(1.dp, if (on) accent else MaterialTheme.colorScheme.outlineVariant),
