@@ -128,7 +128,7 @@ private fun PlanBenefits(labels: List<String>) {
 private fun WalletProPlanCard(status: WalletProStatus?, now: Long, available: Boolean, busy: Boolean, wallet: WalletViewModel) {
     val active = status?.active(now) == true
     PlanCard("Pro", R.drawable.plan_3d_pro, active) {
-        Text("1 SOL / month · up to 10 wallets · Free on Seeker", style = MaterialTheme.typography.titleMedium)
+        Text("1 SOL one-time · up to 10 wallets · Free on Seeker", style = MaterialTheme.typography.titleMedium)
         val period = status?.period
         if (period != null) {
             val label = when {
@@ -144,7 +144,7 @@ private fun WalletProPlanCard(status: WalletProStatus?, now: Long, available: Bo
             busy && status == null -> StatusText("Checking wallet plan…")
             !available -> StatusText("Wallet plans are unavailable on this connection.")
             status?.canAttach == true -> {
-                QuietText("Included in your monthly payment. Your billing profile will link these wallets.")
+                QuietText("Included in your 1 SOL one-time Pro unlock. Your billing profile links up to 10 wallets.")
                 WalletAction("Add wallet to my Pro subscription", enabled = !busy) { wallet.requestWalletPro(attachOnly = true) }
             }
             status?.atWalletLimit == true -> StatusText("Your Pro subscription already covers 10 wallets.")
