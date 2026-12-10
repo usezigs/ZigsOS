@@ -192,11 +192,11 @@ internal fun OverviewAssetRows(
     inspectedAsset?.let { selected ->
         val quote = page.portfolio?.prices?.get(selected.asset)?.usd?.toDouble()
         val historyPrices = page.portfolio?.history?.mapNotNull { obs ->
-            obs.positions.firstOrNull { it.asset == selected.asset }?.usd?.toDouble()
+            obs.positions.firstOrNull { it.asset == selected.asset }?.usd?.toDouble()?.takeIf { it > 0.0 }
         } ?: emptyList()
         val canShieldZec = makeZecPrivate != null && !page.busy && page.zcashHistoryCurrent &&
             page.zecMove?.canReplace != false && page.zecMoveError == null
-        val canShieldSol = moveSolana != null && !page.busy && page.solanaMode.isPrivate
+        val canShieldSol = moveSolana != null && !page.busy && page.solanaMode?.isPrivate == true
         AssetDetailSheet(
             balance = selected,
             spotPriceUsd = quote,
