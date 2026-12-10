@@ -1344,3 +1344,40 @@ dialog::backdrop {
     justify-content: flex-end;
   }
 }
+
+.card-seed-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 8px;
+}
+
+.card-seed-word {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+:root[data-theme="light"] .card-seed-word {
+  border-color: rgba(15, 17, 21, 0.09);
+  background: rgba(15, 17, 21, 0.03);
+}
+
+.card-seed-index {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.5;
+  min-width: 16px;
+}
+
+.card-seed-text {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}

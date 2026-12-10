@@ -40,7 +40,7 @@ const messages = {
   request_rejected: 'Cards could not complete this request. Check the current step.',
   review_required: 'Review the current USDC payment before approving it.',
   insufficient_usdc: 'The card wallet needs more USDC. Check its balance before reviewing the payment.',
-  issuer_connection_required: 'Reconnect the card account to Laso to continue.',
+  issuer_connection_required: 'Reconnect the card account to continue.',
   approval_in_progress: 'A card payment approval is already in progress.',
   approval_failed: 'The wallet could not approve this card payment. Review the payment again.',
   payment_unknown: 'The card payment outcome is still unknown. Check this order before taking another action.',
