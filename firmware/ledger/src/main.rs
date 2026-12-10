@@ -7,6 +7,7 @@ extern crate alloc;
 compile_error!("Zigs Test firmware targets Ledger Flex");
 
 mod curves;
+mod ledger_dkg_crypto;
 mod ledger_pairing;
 mod ledger_public_crypto;
 mod storage;

@@ -1,6 +1,7 @@
 #![no_std]
 
 pub mod attempt;
+pub mod dkg_box;
 pub mod pairing;
 pub mod proposal;
 pub mod roster;

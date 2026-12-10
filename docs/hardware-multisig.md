@@ -44,6 +44,16 @@ check these objects locally before signing a chain receipt. Three authenticated 
 each chain are required before showing the receiving addresses. A recovery rehearsal precedes
 the funding step. An interrupted or unverifiable setup stays incomplete.
 
+The hardware ceremony encrypts peer contributions with separate per-chain X25519 keys,
+HKDF-SHA-256 and AES-256-GCM. This packet format is scoped to the hardware protocol. Its context
+starts with Zigs_HardwareDkgBox_v1 and a NUL byte, then one-byte suite, sender, and recipient
+values, a four-byte big-endian sequence number, and the 32-byte roster, ceremony and transcript
+identifiers. The SHA-256 context hash is the HKDF salt. The complete context is the HKDF info
+and the cipher's associated data. A packet holds a fresh 12-byte nonce, bounded ciphertext,
+and a 16-byte tag. Signing identities authenticate the surrounding ceremony records. The
+browser path uses non-extractable software key handles. Device holders must use their native
+protected implementation before any real DKG peer contribution can be exchanged.
+
 The proposal writer authenticates the scope and the device computes the transaction digest
 and group-key hash from its reviewed bytes and enrolled state. The signed round messages must
 also bind the scope, selected commitments, firmware-required generation and signing package.

@@ -94,7 +94,7 @@ pub fn confirm(command: Command, active: &mut Option<Pending>, home: &mut NbglHo
 }
 
 fn make_pair(request: PairingRequest) -> Result<(Pending, [u8; KEY_SIZE]), ()> {
-    if !x25519_reference_matches() {
+    if !x25519_reference_matches() || !crate::ledger_dkg_crypto::known_answer() {
         return Err(());
     }
     let identity = Ed25519::from(random_key()?.as_ref());

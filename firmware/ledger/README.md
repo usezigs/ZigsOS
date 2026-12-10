@@ -3,7 +3,9 @@
 Zigs Test is the Flex feasibility firmware. It exposes app information, fixed public Pallas and
 Ed25519 vectors, a Solana program-address vector, an entropy source smoke test, and an isolated
 nonvolatile test counter. It also exercises physical comparison of a fresh pairing code and
-Ed25519 proof of possession. The capability bitmap is zero. Wallet enrollment and payment signing require a separate build that
+Ed25519 proof of possession. Before the pairing prompt, the device verifies fixed public X25519
+and HKDF-SHA-256/AES-256-GCM vectors, including rejection of a bad authentication tag. The
+capability bitmap is zero. Wallet enrollment and payment signing require a separate build that
 implements the signer protocol and passes the physical-device gates.
 
 ## Build and verify
@@ -21,7 +23,7 @@ From firmware/ledger, with LEDGER_SDK_PATH set to the pinned public C SDK checko
 
     cargo ledger setup --sys-version 1.20.0
     cargo test --locked --no-default-features --features zcash-review --lib
-    cargo ledger build flex -- --locked -Z build-std=core,alloc -Z build-std-features=compiler-builtins-mem
+    cargo ledger build flex -- --locked --features zcash-review -Z build-std=core,alloc -Z build-std-features=compiler-builtins-mem
 
 The ELF, hex file, and local installer are generated under target/flex/release. Compare the
 application full hash from the packager across clean builds. Keep installer credentials and
