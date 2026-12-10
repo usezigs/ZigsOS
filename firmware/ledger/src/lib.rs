@@ -2,6 +2,7 @@
 
 pub mod attempt;
 pub mod dkg_box;
+pub mod dkg_records;
 #[cfg(feature = "frost-reference")]
 pub mod frost_dkg;
 #[cfg(feature = "frost-reference")]

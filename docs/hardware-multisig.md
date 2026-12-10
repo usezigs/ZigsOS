@@ -54,6 +54,16 @@ and a 16-byte tag. Signing identities authenticate the surrounding ceremony reco
 browser path uses non-extractable software key handles. Device holders must use their native
 protected implementation before any real DKG peer contribution can be exchanged.
 
+Round-one records use the Zigs_HardwareDkgRecord_v1 domain and a NUL byte, followed by the
+roster and ceremony identifiers, suite, round, sender, and recipient bytes, a zero
+transcript field, and the canonical FROST broadcast. The recipient byte is zero for a broadcast.
+Each seat verifies all three identity signatures and hashes the broadcast packages in seat order
+under Zigs_HardwareDkgTranscript_v1 with the roster, ceremony and suite. Round two signs the
+same record header with the common transcript and the encrypted recipient-specific packet.
+Verify the expected sender, recipient and transcript before opening the packet. A participant
+that sees a different broadcast for a seat computes a different transcript and refuses
+contributions bound to the other view.
+
 The proposal writer authenticates the scope and the device computes the transaction digest
 and group-key hash from its reviewed bytes and enrolled state. The signed round messages must
 also bind the scope, selected commitments, firmware-required generation and signing package.
