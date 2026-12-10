@@ -619,3 +619,23 @@ struct ZigsTactileNumpad: View {
         }
     }
 }
+
+/// Phase 16: Lightweight pulsing skeleton placeholder honoring iOS Reduce Motion.
+struct ZigsSkeleton: View {
+    var height: CGFloat = 16
+    var cornerRadius: CGFloat = 8
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pulse = false
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            .fill(Color.primary.opacity(reduceMotion ? 0.10 : (pulse ? 0.16 : 0.07)))
+            .frame(height: height)
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
+                    pulse = true
+                }
+            }
+    }
+}

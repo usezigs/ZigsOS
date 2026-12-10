@@ -101,7 +101,10 @@ internal fun CardsAvailabilityPanel(availability: CardsAvailability, busy: Boole
         CardsAvailability.Unavailable -> SettingsPanel("Cards availability could not be checked") {
             WalletAction("Try again", primary = false, enabled = !busy, action = retry)
         }
-        CardsAvailability.Reading -> StatusText("Checking Cards availability…")
+        CardsAvailability.Reading -> {
+            ZigsSkeletonCard(lines = 3)
+            StatusText("Checking Cards availability…")
+        }
         CardsAvailability.Enabled -> Unit
     }
 }

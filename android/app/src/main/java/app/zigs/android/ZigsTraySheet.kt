@@ -1,12 +1,19 @@
 package app.zigs.android
 
 import android.os.Build
+import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
@@ -255,6 +262,59 @@ internal fun ZigsSlideToConfirm(
                 Glyph(
                     if (confirmed) R.drawable.zigs_approvals else R.drawable.zigs_chevronright,
                     tint = Color(0xFF09090B),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Phase 16: Lightweight pulsing skeleton placeholder that honors system reduced-motion settings.
+ */
+@Composable
+internal fun ZigsSkeletonBox(
+    modifier: Modifier = Modifier,
+    height: androidx.compose.ui.unit.Dp = 16.dp,
+    cornerRadius: androidx.compose.ui.unit.Dp = 8.dp,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val reducedMotion = remember(context) {
+        runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        }.getOrDefault(false)
+    }
+    val alpha = if (reducedMotion) {
+        0.38f
+    } else {
+        val pulse = rememberInfiniteTransition(label = "zigs-skeleton")
+        pulse.animateFloat(
+            initialValue = 0.25f,
+            targetValue = 0.58f,
+            animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse),
+            label = "zigs-skeleton-alpha",
+        ).value
+    }
+    Box(
+        modifier = modifier
+            .height(height)
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = alpha)),
+    )
+}
+
+@Composable
+internal fun ZigsSkeletonCard(lines: Int = 3) {
+    WalletPanel(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            for (i in 0 until lines) {
+                val frac = when (i) {
+                    0 -> 0.45f
+                    lines - 1 -> 0.7f
+                    else -> 1f
+                }
+                ZigsSkeletonBox(
+                    modifier = Modifier.fillMaxWidth(frac),
+                    height = if (i == 0) 18.dp else 14.dp,
                 )
             }
         }
