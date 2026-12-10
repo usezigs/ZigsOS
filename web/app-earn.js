@@ -171,7 +171,7 @@ function rheaDepositDrawer(market, balanceZec) {
 
 function liveRheaCard(market, balanceZec) {
   const m = market.metrics;
-  return el("article", { class: "earn-card earn-card-live" },
+  return el("article", { class: "earn-card earn-card-live", "data-in-view": "1" },
     el("div", { class: "earn-card-top" },
       el("span", { class: "pa-coin" }, icon("zec")),
       el("div", { class: "earn-card-title" },
@@ -201,7 +201,7 @@ function liveRheaCard(market, balanceZec) {
 }
 
 function upcomingCard(market, notified) {
-  return el("article", { class: "earn-card" },
+  return el("article", { class: "earn-card", "data-in-view": "1" },
     el("div", { class: "earn-card-top" },
       el("span", { class: "pa-coin" }, icon("zec")),
       el("div", { class: "earn-card-title" },
