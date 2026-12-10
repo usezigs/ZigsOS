@@ -9,7 +9,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -183,12 +183,11 @@ private fun ZigsVirtualCardHero(statusLabel: String) {
             }
             .clip(RoundedCornerShape(22.dp))
             .pointerInput(Unit) {
-                detectDragGestures(
-                    onDragEnd = { dragX = 0f; dragY = 0f },
-                    onDragCancel = { dragX = 0f; dragY = 0f },
-                ) { _, delta ->
-                    dragX = (dragX + delta.x).coerceIn(-220f, 220f)
-                    dragY = (dragY + delta.y).coerceIn(-180f, 180f)
+                detectHorizontalDragGestures(
+                    onDragEnd = { dragX = 0f },
+                    onDragCancel = { dragX = 0f },
+                ) { _, dragAmount ->
+                    dragX = (dragX + dragAmount).coerceIn(-220f, 220f)
                 }
             }
             .clickable {
