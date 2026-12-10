@@ -161,7 +161,7 @@ struct RootView: View {
                 .animation(.snappy(duration: 0.24), value: workspace)
             }
             .refreshable {
-                if let gid = model.gid { model.select(gid) }
+                model.refresh()
                 try? await Task.sleep(for: .milliseconds(350))
             }
             .instrumentScreen()

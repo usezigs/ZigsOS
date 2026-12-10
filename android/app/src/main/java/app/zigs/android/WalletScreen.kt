@@ -103,7 +103,7 @@ internal enum class Route {
 
 private val sections = listOf(Route.Overview, Route.Send, Route.Approvals, Route.Activity, Route.More)
 private val mobileTabs = listOf(Route.Overview, Route.Earn, Route.Swap, Route.Activity, Route.Cards)
-private val refreshableRoutes = setOf(Route.Overview, Route.Portfolio, Route.Earn, Route.Approvals, Route.Activity, Route.Cards)
+private val refreshableRoutes = setOf(Route.Overview, Route.Portfolio)
 
 private fun routeTransition(from: Route, to: Route): ContentTransform {
     val fromTab = mobileTabs.indexOf(from).takeIf { it >= 0 } ?: sections.indexOf(from)
