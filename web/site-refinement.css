@@ -449,6 +449,9 @@ details[open] > :not(summary) { animation:zigs-vt-in 180ms var(--ease) 1; }
 .side-proofs { display:inline-flex; align-items:center; gap:5px; margin:0;
   color:var(--muted); font-size:12px; font-weight:500; line-height:18px; }
 .side-proofs-check { width:13px; height:13px; flex:none; color:var(--ok); }
+.side-proofs-cross { width:13px; height:13px; flex:none; color:var(--bad, #e05252); }
+.side-proofs[data-status="ok"] .side-tor-off { display:none; }
+.side-proofs[data-status="off"] .side-tor-on { display:none; }
 .side-proofs[data-status="warn"] .side-proofs-check { color:var(--warning, #d99b26); }
 .side-proofs[data-status="busy"] .side-proofs-check { color:var(--muted); opacity:.65; }
 .wallet-cmdk-trigger {

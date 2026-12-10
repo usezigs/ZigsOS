@@ -3,22 +3,23 @@ import CryptoKit
 
 /// Presentation destinations. Selecting one never changes a wallet's permission gates.
 enum NativeWorkspace: String, CaseIterable, Identifiable {
-    case overview = "Overview", earn = "Earn", spend = "Spend", approvals = "Approvals", activity = "Activity"
-    case addressBook = "Address book", swap = "Swap", chats = "Chats"
-    case security = "Security", settings = "Settings", help = "How Zigs works"
+    case overview = "Home", swap = "Swap", earn = "Earn", spend = "Spend"
+    case approvals = "Approvals", activity = "History"
+    case chats = "Messaging", settings = "Settings"
+    case security = "Security", addressBook = "Address book", help = "How Zigs works"
     var id: String { rawValue }
     var symbol: String {
         switch self {
         case .overview: "square.grid.2x2"
+        case .swap: "arrow.triangle.swap"
         case .earn: "chart.line.uptrend.xyaxis"
         case .spend: "creditcard"
         case .approvals: "checkmark.seal"
         case .activity: "clock.arrow.circlepath"
-        case .addressBook: "person.crop.rectangle.stack"
-        case .swap: "arrow.triangle.swap"
         case .chats: "bubble.left.and.bubble.right"
-        case .security: "shield.lefthalf.filled"
         case .settings: "slider.horizontal.3"
+        case .security: "shield.lefthalf.filled"
+        case .addressBook: "person.crop.rectangle.stack"
         case .help: "questionmark.circle"
         }
     }
@@ -29,17 +30,26 @@ struct NativeNavigation: View {
     let selected: NativeWorkspace
     var approvals = 0
     let choose: (NativeWorkspace) -> Void
+    private static let sidebarItems: [NativeWorkspace] = [
+        .overview, .swap, .earn, .spend, .activity, .chats, .settings,
+        .security, .addressBook, .help,
+    ]
+
     var body: some View {
-        VStack(spacing: 4) {
-            ForEach(NativeWorkspace.allCases) { item in
-                Button { choose(item) } label: {
-                    WalletNavigationItem(title: item.rawValue, symbol: item.symbol,
-                        selected: selected == item, count: item == .approvals ? approvals : 0)
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected == item ? .isSelected : [])
-            }
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(Self.sidebarItems) { item in navRow(item) }
         }
+    }
+
+    private func navRow(_ item: NativeWorkspace) -> some View {
+        let isSelected = selected == item || (item == .activity && selected == .approvals)
+        let title = item == .activity ? "Activity" : item.rawValue
+        return Button { choose(item) } label: {
+            WalletNavigationItem(title: title, symbol: item.symbol,
+                selected: isSelected, count: item == .activity ? approvals : 0)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 

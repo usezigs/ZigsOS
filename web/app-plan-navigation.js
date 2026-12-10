@@ -110,23 +110,68 @@ function flexaSpendView() {
         "Pay a Flexa link via Send"))));
 }
 
+const SPEND_OPTIONS = [
+  { id: "cards", label: "Cards", icon: "cards",
+    sub: "Prepaid virtual cards · Online & Apple Pay" },
+  { id: "flexa", label: "Flexa", icon: "wallet",
+    sub: "Instant retail & online · ZEC, SOL & USDC" },
+  { id: "giftcards", label: "Gift cards", icon: "cards",
+    sub: "White-label anonymous codes · 170+ countries" },
+];
+
+function cardsFallbackPanel() {
+  return el("div", { class: "card card-pad", role: "note" },
+    el("h2", {}, "Cards are not available yet"),
+    el("p", {}, "The prepaid card experience is in development. Card account setup, "
+      + "funding and card issuance are not available in this wallet."),
+    el("p", { class: "small muted" }, "Personal cards are planned for Pro and company cards "
+      + "for Enterprise. Neither plan includes a working card today."));
+}
+
+function spendOptionCard(opt, active) {
+  const choose = () => { ui.spendOption = opt.id; ui.tab = "feature-spend"; render(); };
+  return el("button", {
+    type: "button",
+    class: "card card-pad" + (active ? " active" : ""),
+    "aria-pressed": String(active),
+    style: "text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:6px;"
+      + (active ? "border-color:rgba(207,230,228,.75);background:rgba(207,230,228,.07);" : ""),
+    onclick: choose,
+  },
+  el("div", { style: "display:flex;align-items:center;justify-content:space-between;gap:8px;" },
+    el("span", { style: "display:inline-flex;align-items:center;gap:8px;font-weight:600;" },
+      sidebarIcon(opt.icon), opt.label),
+    active ? el("span", { class: "pill", style: "font-size:11px;" }, "Selected") : null),
+  el("span", { class: "small muted" }, opt.sub));
+}
+
+function spendHubView(forced) {
+  const active = forced || ui.spendOption || "cards";
+  if (ui.spendOption !== active) ui.spendOption = active;
+  const content = active === "flexa" ? flexaSpendView()
+    : active === "giftcards" ? giftCardsView()
+    : (cardsPilotView() ?? cardsFallbackPanel());
+  return el("section", {
+    class: "page", id: "panel-feature-spend", "data-key": "panel-feature-spend",
+    tabindex: "-1", "aria-labelledby": "spend-hub-title",
+  },
+  el("header", { class: "business-page-title" }, sculptedIcon("cards"),
+    el("div", {}, el("h1", { id: "spend-hub-title" }, "Spend"),
+      el("p", { class: "small muted" },
+        "Virtual cards, Flexa in-store checkout, and private white-label gift cards"))),
+  el("div", {
+    style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));"
+      + "gap:12px;margin-bottom:16px;",
+  }, ...SPEND_OPTIONS.map((opt) => spendOptionCard(opt, active === opt.id))),
+  content);
+}
+
 export function planFeatureView() {
   if (ui.tab === PLANS_TAB) return plansView();
-  if (ui.tab === "feature-spend-flexa") return flexaSpendView();
-  if (ui.tab === "feature-spend-giftcards") return giftCardsView();
-  if (ui.tab === "feature-personal-cards") {
-    return cardsPilotView() ?? el("section", { class: "page", id: "panel-feature-personal-cards",
-      "data-key": "panel-feature-personal-cards", tabindex: "-1", "aria-labelledby": "personal-cards-title" },
-      el("header", { class: "business-page-title" }, sculptedIcon("cards"),
-        el("div", {}, el("h1", { id: "personal-cards-title" }, "Cards"),
-          el("p", { class: "small muted" }, "Consumer cards"))),
-      el("div", { class: "card card-pad", role: "note" },
-        el("h2", {}, "Cards are not available yet"),
-        el("p", {}, "The prepaid card experience is in development. Card account setup, "
-          + "funding and card issuance are not available in this wallet."),
-        el("p", { class: "small muted" }, "Personal cards are planned for Pro and company cards "
-          + "for Enterprise. Neither plan includes a working card today.")));
-  }
+  if (ui.tab === "feature-spend") return spendHubView();
+  if (ui.tab === "feature-personal-cards") return spendHubView("cards");
+  if (ui.tab === "feature-spend-flexa") return spendHubView("flexa");
+  if (ui.tab === "feature-spend-giftcards") return spendHubView("giftcards");
   return features.has(ui.tab) ? integratedWorkspaceView(ui.tab) : null;
 }
 

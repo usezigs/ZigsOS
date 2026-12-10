@@ -482,11 +482,12 @@ function placeWalletHeader(app, header) {
 
 // The tab names the drawn page. The lock, loading and home views have no panel: "Zigs".
 const PANEL = '[data-key^="panel-"]';
-const PAGE_NAMES = { overview: "Overview", send: "Send", approvals: "Approvals", activity: "Activity",
+const PAGE_NAMES = { overview: "Overview", send: "Send", approvals: "Approvals", activity: "History",
   recipients: "Address book", swap: "Swap", messages: "Messages", members: "Devices",
   recovery: "Security", settings: "Settings", solana: "Solana", "recovery-files": "Recovery",
   "connected-sites": "Connected sites", "manual-batch": "Manual batch payments", requests: "Payment requests",
-  "business-invitation": "Business invitation", "feature-personal-cards": "Cards",
+  "business-invitation": "Business invitation", "feature-spend": "Spend",
+  "feature-personal-cards": "Spend",
   "feature-spend-flexa": "Flexa", "feature-spend-giftcards": "Gift cards", "feature-plans": "Plans" };
 export function pageTitle(view, pending) {
   const panel = view.matches(PANEL) ? view : view.querySelector(PANEL);

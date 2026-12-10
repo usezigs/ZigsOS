@@ -79,6 +79,8 @@ function SidebarCollapseButton() {
 
 const AppShell = memo(function AppShell() {
   useButtonHover();
+  const torOn = document.documentElement.dataset.torWallet === "active"
+    || new window.URLSearchParams(window.location.search).get("session") === "tor";
   return <>
     <a className="skip-link" href="#app">Skip to main content</a>
     <div className="shell">
@@ -102,6 +104,15 @@ const AppShell = memo(function AppShell() {
           </details>
           <div className="side-theme-slot" id="side-theme-slot" />
           <div className="side-note">
+            <p className="side-proofs" id="side-tor-status" data-status={torOn ? "ok" : "off"}>
+              <span>TOR Private Connection</span>
+              <svg className="side-proofs-check side-tor-on" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
+              </svg>
+              <svg className="side-proofs-cross side-tor-off" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4.2 4.2 11.8 11.8M11.8 4.2 4.2 11.8" />
+              </svg>
+            </p>
             <p className="side-proofs" id="side-proofs-status" data-status="busy">
               <span>Client-side proofs</span>
               <svg className="side-proofs-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

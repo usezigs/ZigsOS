@@ -48,10 +48,11 @@ import androidx.compose.ui.unit.sp
 
 internal enum class MoreDestination(val label: String, val icon: Int) {
     Approvals("Approvals", R.drawable.zigs_approvals),
+    History("History", R.drawable.zigs_activity),
     Send("Send", R.drawable.zigs_send),
     Earn("Earn", R.drawable.zigs_earn),
     Portfolio("Portfolio", R.drawable.zigs_portfolio),
-    Cards("Cards", R.drawable.zigs_cards),
+    Cards("Spend", R.drawable.zigs_cards),
     Flexa("Flexa", R.drawable.zigs_wallet),
     GiftCards("Gift cards", R.drawable.zigs_cards),
     Swap("Swap", R.drawable.zigs_swap),
@@ -62,7 +63,7 @@ internal enum class MoreDestination(val label: String, val icon: Int) {
     Protection("Device protection", R.drawable.zigs_security),
     Recipients("Address book", R.drawable.zigs_people),
     Wallets("Your wallets", R.drawable.zigs_wallet),
-    Messages("Messages", R.drawable.zigs_people),
+    Messages("Messaging", R.drawable.zigs_people),
     Business("Business", R.drawable.zigs_wallet),
     Plans("Wallet plan", R.drawable.zigs_wallet),
     Enterprise("Upgrade to Business", R.drawable.zigs_wallet),
@@ -178,10 +179,12 @@ internal fun MobileWalletMore(
 
             HubGroupCard("Spend") {
                 MoreMenuRow(MoreDestination.Cards, busy, open)
+            }
+
+            HubGroupCard("Activity") {
+                MoreMenuRow(MoreDestination.Approvals, busy, open)
                 HubDivider()
-                MoreMenuRow(MoreDestination.Flexa, busy, open)
-                HubDivider()
-                MoreMenuRow(MoreDestination.GiftCards, busy, open)
+                MoreMenuRow(MoreDestination.History, busy, open)
             }
 
             HubGroupCard("Security & Vault") {

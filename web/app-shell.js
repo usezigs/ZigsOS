@@ -101,7 +101,10 @@ export function renderSide() {
   ]));
   const pending = state.groups.reduce((n, g) => n + toApprove(g.id).length + solPending(g.id), 0);
   const sections = walletDestinations(pending);
-  const selected = ui.tab === "connected-sites" ? "settings" : isBusinessTab(ui.tab) ? ui.tab : ["portfolio", "earn", "recipients", "swap", "settings", "chats", "approvals", "recovery"].includes(ui.tab) ? ui.tab
+  const selected = ui.tab === "connected-sites" ? "settings"
+    : ["feature-spend", "feature-personal-cards", "feature-spend-flexa", "feature-spend-giftcards"].includes(ui.tab) ? "feature-spend"
+    : ["approvals", "activity"].includes(ui.tab) ? "activity"
+    : isBusinessTab(ui.tab) ? ui.tab : ["portfolio", "earn", "recipients", "swap", "settings", "chats", "recovery"].includes(ui.tab) ? ui.tab
     : state.cid || state.contact != null || ui.tab === "messages" ? "chats"
     : ui.tab === "members" ? "recovery"
     : ui.tab === "solana" ? "overview" : ui.tab;
@@ -200,19 +203,21 @@ const approvalsEntry = (pending) => ["approvals", "Approvals",
 function walletDestinations(pending) {
   return [
     ["overview", "Home"], ["portfolio", "Portfolio"], ["earn", "Earn"],
-    approvalsEntry(pending), ["activity", "Activity"],
+    approvalsEntry(pending), ["activity", "Activity",
+      countBadge(pending, "known requests to approve", "attn"),
+      pending ? "Activity, " + pending + " waiting for approval" : null],
+    ["feature-spend", "Spend"],
     ["feature-personal-cards", "Cards"], ["feature-spend-flexa", "Flexa"],
     ["feature-spend-giftcards", "Gift cards"],
     ["send", "Send"], ["requests", "Payment requests"], ["swap", "Swap"],
     ["recipients", "Address book"],
-    ["chats", "Messages", newBadge(state.groups.reduce((n, g) => n + unreadIn(g.id), 0)
+    ["chats", "Messaging", newBadge(state.groups.reduce((n, g) => n + unreadIn(g.id), 0)
       + Object.keys(chats.list).reduce((n, cid) => n + unreadIn(cid), 0))],
     ["recovery", "Security"], ["recovery-files", "Recovery"],
     ["settings", "Settings"], ["feature-plans", "Plans"],
   ];
 }
-const PAYMENT_TABS = ["send", "swap"];
-const SPEND_TABS = ["feature-personal-cards", "feature-spend-flexa", "feature-spend-giftcards"];
+const ACTIVITY_TABS = ["approvals", "activity"];
 const howItem = () => el("button", { "data-glass": "button", class: "side-item", type: "button",
   id: "side-how", "data-key": "side-how", "data-sidebar-nav": "how", "aria-haspopup": "dialog",
   onclick: openHowZigsWorks }, sidebarIcon("guide"),
@@ -230,8 +235,10 @@ const anyWallet = () => state.groups.length > 0 || !!state.gid;
 const SETTINGS_SUB_TABS = ["recovery", "recovery-files"];
 function settingsDropdown(sections, selected) {
   const entry = sections.find(([key]) => key === "settings");
-  const sub = SETTINGS_SUB_TABS.map((id) => sections.find(([key]) => key === id)).filter(Boolean);
-  const childActive = SETTINGS_SUB_TABS.includes(selected);
+  const subIds = plansFeatureEnabled()
+    ? [...SETTINGS_SUB_TABS, "feature-plans"] : SETTINGS_SUB_TABS;
+  const sub = subIds.map((id) => sections.find(([key]) => key === id)).filter(Boolean);
+  const childActive = subIds.includes(selected);
   const open = !!ui.settingsNavOpen || childActive;
   const toggle = () => { ui.settingsNavOpen = !open; render(); };
   const btn = sectionNav([entry], selected)[0];
@@ -254,19 +261,9 @@ function settingsDropdown(sections, selected) {
 function walletRail(sections, selected) {
   const pick = (ids) => sectionNav(ids.map((id) => sections.find(([key]) => key === id)), selected);
   if (!state.gid) return [howItem()];
-  const hasApprovals = (state.g?.n ?? 1) > 1
-    || (toApprove(state.gid).length + solPending(state.gid)) > 0;
-  const more = [
-    "chats", ...(plansFeatureEnabled() ? ["feature-plans"] : []),
-  ];
   return [
-    ...pick(["overview", "earn"]),
-    // The first group keeps its long-standing "wallet" id: redraw checks and restore logic key on it.
-    sectionGroup("wallet", "Payments", PAYMENT_TABS, sections, selected),
-    sectionGroup("spend", "Spend", SPEND_TABS, sections, selected),
-    ...pick(hasApprovals ? ["approvals", "activity"] : ["activity"]),
+    ...pick(["overview", "swap", "send", "earn", "feature-spend", "activity", "chats"]),
     settingsDropdown(sections, selected),
-    sectionGroup("more", "More", more, sections, selected),
     enterpriseItem(),
   ].filter(Boolean);
 }
@@ -319,6 +316,7 @@ const SECTION_ICONS = {
   "manual-batch": "batch", requests: "wallet", "recovery-files": "restore",
   overview: "home", portfolio: "portfolio", earn: "earn",
   send: "send", approvals: "approvals", activity: "activity", messages: "chat",
+  "feature-spend": "cards",
   "feature-personal-cards": "cards", "feature-spend-flexa": "wallet",
   "feature-spend-giftcards": "cards", "feature-plans": "wallet",
   members: "devices", recovery: "security",
@@ -806,7 +804,7 @@ const workspacePage = (key, cls = "page") => ({ class: cls, id: "panel-" + key,
 
 export function activityWorkspace() {
   return el("div", workspacePage("activity"),
-    workspaceHeading("activity", "Activity", "Wallet history",
+    workspaceHeading("activity", "History", "Wallet history",
       "Choose a wallet to view its transaction history."),
     state.groups.length ? el("section", { class: "card" }, el("div", { class: "list" },
       state.groups.map((g) => guard(walletRow, g, "activity"))))

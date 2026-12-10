@@ -137,8 +137,8 @@ private val pairedRoutes = sections + setOf(Route.Receive, Route.Draft, Route.Pa
     Route.PrivateSolanaDeposit, Route.PrivateSolanaDepositReceipt, Route.PrivateSolanaApproval,
     Route.PrivateSolanaDraft, Route.PrivateSolanaExecution)
 private val portfolioRoutes = setOf(Route.Portfolio, Route.Earn)
-private val railSections = listOf(Route.Overview, Route.Portfolio, Route.Earn, Route.Send, Route.Approvals,
-    Route.Activity, Route.Cards, Route.More)
+private val railSections = listOf(Route.Overview, Route.Swap, Route.Send, Route.Earn,
+    Route.Cards, Route.Activity, Route.More)
 private val contactRoutes = setOf(Route.Contacts, Route.ContactCreate, Route.ContactJoin, Route.DirectChat)
 private val businessSetupRoutes = setOf(Route.BusinessWalletOwnership, Route.BusinessWalletRule,
     Route.BusinessWalletDetails, Route.BusinessWalletReview)
@@ -1079,7 +1079,7 @@ internal fun WalletScreen(
                 )
             }
         }
-        requestReturn = Route.Flexa
+        requestReturn = Route.Cards
         route = Route.Send
     }
 
@@ -1194,9 +1194,10 @@ internal fun WalletScreen(
         if (route == Route.Cards && destination == MoreDestination.Cards) return
         if (route == Route.Flexa && destination == MoreDestination.Flexa) return
         if (route == Route.GiftCards && destination == MoreDestination.GiftCards) return
-        if (destination !in setOf(MoreDestination.Wallets, MoreDestination.Approvals, MoreDestination.Send)) route = Route.More
+        if (destination !in setOf(MoreDestination.Wallets, MoreDestination.Approvals, MoreDestination.History, MoreDestination.Send)) route = Route.More
         when (destination) {
             MoreDestination.Approvals -> selectSection(Route.Approvals)
+            MoreDestination.History -> selectSection(Route.Activity)
             MoreDestination.Send -> selectSection(Route.Send)
             MoreDestination.Portfolio -> openPortfolio()
             MoreDestination.Earn -> openEarn()
@@ -1813,10 +1814,36 @@ internal fun WalletScreen(
                                         Route.Portfolio -> PortfolioScreen(page, refreshingPortfolio, ::refreshPrices,
                                             ::openEarn, { openPortfolioTransfer(Route.Send) }, { openPortfolioTransfer(Route.Swap) })
                                         Route.Earn -> EarnScreen(page, ::openPortfolio)
-                                        Route.Cards -> if (!zcashOnly) CardsScreen(page, wallet, ::openProtection, ::fundCards) {
-                                            swapReturn = Route.Cards
-                                            route = Route.Swap
-                                        }
+                                        Route.Cards -> SpendHubScreen(
+                                            page = page,
+                                            wallet = wallet,
+                                            zcashOnly = zcashOnly,
+                                            openProtection = ::openProtection,
+                                            fundCards = ::fundCards,
+                                            openSwapFromCards = {
+                                                swapReturn = Route.Cards
+                                                route = Route.Swap
+                                            },
+                                            onFlexaTransactionRequest = ::handleFlexaRequest,
+                                            onFlexaPayViaSend = {
+                                                requestReturn = Route.Cards
+                                                route = Route.Send
+                                            },
+                                            onGiftCardPaySolanaUsdc = { address, amount ->
+                                                solanaFields = solanaFields.copy(
+                                                    asset = SolanaPaymentKind.Usdc,
+                                                    usdc = SolanaPaymentInput(SolanaPaymentKind.Usdc, address, amount),
+                                                )
+                                                sendSolana = true
+                                                sendFromPublicSolana = true
+                                                requestReturn = Route.Cards
+                                                route = Route.Send
+                                            },
+                                            onGiftCardSettleViaSwap = {
+                                                swapReturn = Route.Cards
+                                                route = Route.Swap
+                                            },
+                                        )
                                         Route.Flexa -> FlexaSpendScreen(
                                             page = page,
                                             onTransactionRequest = ::handleFlexaRequest,
@@ -2016,6 +2043,7 @@ internal fun WalletScreen(
                                             privateSolanaContents(visibleRoute)
                                         Route.Recipients -> addressBookContents()
                                         Route.Approvals -> {
+                                            ActivityModeToggle(Route.Approvals, approvalsWaiting, ::selectSection)
                                             WalletApprovals(page, ApprovalActions(::openPayment, ::openSolanaApproval,
                                                 ::openSolanaActivity, ::openPublicZec, ::openPrivateSolanaApproval,
                                                 wallet::refreshActivity) { selectSection(Route.Activity) },
@@ -2024,14 +2052,17 @@ internal fun WalletScreen(
                                         }
                                         Route.PrivateSolanaApproval, Route.PrivateSolanaExecution,
                                         Route.SolanaApproval, Route.SolanaActivity -> solanaContents(visibleRoute)
-                                        Route.Activity -> WalletActivity(page, activityFilter, activityExport,
-                                            WalletActivityActions({ activityFilter = it }, ::openActivity, { selected ->
-                                                page.walletGroup?.let { exportCsv(it, selected) }
-                                            }, wallet::refreshActivity, ::openReceive, { route = Route.Approvals },
-                                                ::openPublicSolana, {
-                                                    swapReturn = Route.Activity
-                                                    route = Route.Swap
-                                                }))
+                                        Route.Activity -> {
+                                            ActivityModeToggle(Route.Activity, approvalsWaiting, ::selectSection)
+                                            WalletActivity(page, activityFilter, activityExport,
+                                                WalletActivityActions({ activityFilter = it }, ::openActivity, { selected ->
+                                                    page.walletGroup?.let { exportCsv(it, selected) }
+                                                }, wallet::refreshActivity, ::openReceive, { route = Route.Approvals },
+                                                    ::openPublicSolana, {
+                                                        swapReturn = Route.Activity
+                                                        route = Route.Swap
+                                                    }))
+                                        }
                                         Route.ZcashReceipt -> {
                                             val verified = page.received.firstOrNull { it.txid == paymentId }
                                             val pending = page.pendingZcashReceipts().firstOrNull { it.txId == paymentId }
@@ -2351,7 +2382,8 @@ private fun appearance(route: Route) = when (route) {
     Route.TrackedRequests -> SectionAppearance("Payment requests", R.drawable.zigs_wallet)
     Route.Approvals -> SectionAppearance("Approvals", R.drawable.zigs_approvals)
     Route.Activity -> SectionAppearance("Activity", R.drawable.zigs_activity)
-    Route.Cards -> SectionAppearance("Cards", R.drawable.zigs_cards)
+    Route.Contacts -> SectionAppearance("Messaging", R.drawable.zigs_people)
+    Route.Cards -> SectionAppearance("Spend", R.drawable.zigs_cards)
     Route.Flexa -> SectionAppearance("Flexa", R.drawable.zigs_wallet)
     Route.GiftCards -> SectionAppearance("Gift cards", R.drawable.zigs_cards)
     else -> SectionAppearance("More", R.drawable.zigs_menu)

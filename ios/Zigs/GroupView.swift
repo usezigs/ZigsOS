@@ -103,9 +103,12 @@ struct GroupView: View {
                     OverviewTab(showSigners: { workspace = .security },
                         showActivity: { workspace = .activity }, showApprovals: { workspace = .approvals },
                         deposit: { sheet = .receive }, send: { sheet = .send })
-                case .approvals: NativeApprovalsView()
+                case .approvals:
+                    activityModeToggle
+                    NativeApprovalsView()
                 case .activity:
                     InstrumentHeading(title: "Activity", detail: "Payments proposed by your signers and Zcash received by this wallet.")
+                    activityModeToggle
                     ActivityList(limit: nil)
                     Text("Received payments open the network explorer, which sees your IP address and the requested transaction ID. Received entries have block heights; ordering against proposals uses estimated times.")
                         .font(.nativeFootnote).foregroundStyle(Color.mist)
@@ -114,6 +117,31 @@ struct GroupView: View {
                 }
             }
         }
+    }
+
+    private var activityModeToggle: some View {
+        HStack(spacing: 8) {
+            Button("Approvals") { workspace = .approvals }
+                .buttonStyle(NativePillButtonStyle(selected: workspace == .approvals))
+                .accessibilityAddTraits(workspace == .approvals ? .isSelected : [])
+            Button("History") { workspace = .activity }
+                .buttonStyle(NativePillButtonStyle(selected: workspace == .activity))
+                .accessibilityAddTraits(workspace == .activity ? .isSelected : [])
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+private struct NativePillButtonStyle: ButtonStyle {
+    let selected: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(selected ? .semibold : .medium))
+            .padding(.horizontal, 14)
+            .padding(.vertical, 7)
+            .background(selected ? Color.primary.opacity(0.16) : Color.primary.opacity(0.06), in: Capsule())
+            .overlay(Capsule().stroke(selected ? Color.primary.opacity(0.5) : Color.primary.opacity(0.14), lineWidth: 1))
+            .opacity(configuration.isPressed ? 0.8 : 1)
     }
 }
 

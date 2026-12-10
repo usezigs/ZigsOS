@@ -291,11 +291,38 @@ const pageHeading = (id, label) => id === "settings"
   el("span", { class: "label" }, leadOf(id)), el("h2", {}, label),
   securityExplanation(EXPLANATION[id] ?? id));
 
+function activityToggleBar(id) {
+  if (id !== "approvals" && id !== "activity") return null;
+  const pending = toApprove(state.gid).length + solPending();
+  const pill = (tab, text, badge) => {
+    const active = id === tab;
+    return el("button", {
+      type: "button",
+      class: "btn sm ghost",
+      "aria-pressed": String(active),
+      style: active
+        ? "border:1px solid rgba(207,230,228,.75);background:rgba(207,230,228,.14);"
+          + "color:inherit;font-weight:600;border-radius:999px;"
+        : "border:1px solid rgba(255,255,255,.12);border-radius:999px;opacity:.75;",
+      onclick: () => { ui.tab = tab; focusAfter("panel-" + tab, true); render(); },
+    }, text, badge || null);
+  };
+  return el("div", {
+    class: "row", role: "group", "aria-label": "Activity view",
+    style: "gap:8px;margin-bottom:14px;",
+  },
+  pill("approvals", "Approvals", countBadge(pending, "waiting", "attn")),
+  pill("activity", "History"));
+}
+
 export function walletView(head, why) {
   const [id, label] = currentSection(walletSections());
   return el("div", { class: "page wallet-page" }, head,
     el("section", { id: "panel-" + id, "data-key": "panel-" + id, tabindex: "-1",
-      "aria-label": label, class: "panel" }, id === "overview" ? null : pageHeading(id, label), BODIES[id]()));
+      "aria-label": label, class: "panel" },
+    id === "overview" ? null : pageHeading(id, id === "approvals" || id === "activity" ? "Activity" : label),
+    activityToggleBar(id),
+    BODIES[id]()));
 }
 
 export const walletHeader = (g = state.g) => groupHead(g, true, null, true);

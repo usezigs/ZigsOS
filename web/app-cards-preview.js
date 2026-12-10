@@ -290,7 +290,7 @@ export function cardsPilotView() {
 }
 
 export function disposeInactiveCardsPilot(view) {
-  if (pilotView && view !== pilotView.element) {
+  if (pilotView && view !== pilotView.element && !view?.contains?.(pilotView.element)) {
     pilotView.dispose();
     pilotView = null;
   }

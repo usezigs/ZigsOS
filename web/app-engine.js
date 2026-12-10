@@ -12,7 +12,15 @@ function syncProofStatus(state) {
   if (!row) return;
   row.dataset.status = state === "ok" ? "ok" : state === "bad" ? "warn" : "busy";
 }
+function syncTorStatus() {
+  const row = document.getElementById("side-tor-status");
+  if (!row) return;
+  const torOn = document.documentElement.dataset.torWallet === "active"
+    || new globalThis.URLSearchParams(globalThis.location?.search || "").get("session") === "tor";
+  row.dataset.status = torOn ? "ok" : "off";
+}
 function syncNetStatus(s) {
+  syncTorStatus();
   const row = document.getElementById("side-net-status");
   if (!row) return;
   const offline = globalThis.navigator?.onLine === false;
