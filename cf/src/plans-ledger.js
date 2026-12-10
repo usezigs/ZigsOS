@@ -3,7 +3,7 @@ import {
   PRO_PRICE_LAMPORTS, PlanError, ROLE_PERMISSIONS, WALLET_PERMISSIONS, nextMonthlyBoundary,
   requireBusinessMember, requireWalletPermission, subscriptionActive, termsFingerprint,
 } from "../../web/wallet-plan-model.js";
-import { PRO_PRICE_LAMPORTS as WALLET_PRO_PRICE_LAMPORTS } from "../../web/plan-tier-model.js";
+import { PRO_PRICE_LAMPORTS as WALLET_PRO_PRICE_LAMPORTS, PRO_WALLET_LIMIT } from "../../web/plan-tier-model.js";
 import { billingNetwork, privateBillingReady, preparePrivateInvoice, verifyPrivateInvoice } from "./private-billing.js";
 import { planSwapQuote } from "./near.js";
 import { BusinessOperations } from "./business-operations.js";
@@ -98,8 +98,10 @@ export class PlansLedger {
     if (command.type === "creation.reserve") return this.reserveCreation(command, actor);
     if (command.type === "creation.confirm") return this.confirmCreation(command, actor);
     if (command.type === "billing.confirm") return this.confirmInvoice(command, actor);
-    if (command.type === "pro.status") return this.proStatus(command);
+    if (command.type === "pro.status") return this.proStatus(command, actor);
     if (command.type === "pro.invoice") return this.createWalletProInvoice(command, actor);
+    if (command.type === "pro.attach") return this.attachWalletPro(command, actor);
+    if (command.type === "pro.detach") return this.detachWalletPro(command, actor);
     if (command.type === "pro.cancel") return this.cancelWalletPro(command, actor);
     if (command.type === "creation.release") {
       return this.storage.transaction(async (tx) => {
@@ -127,16 +129,68 @@ export class PlansLedger {
     const claim = await tx.get("creation:" + walletId);
     check(claim ? claim.status === "confirmed" : await this.walletExists(walletId) === true,
       "access_denied", "The wallet is unavailable.", 403);
-    return await tx.get("pro:" + walletId) || null;
+    const rec = await tx.get("pro:" + walletId) || null;
+    if (!rec?.subscriptionActor) return rec;
+    const sub = await tx.get("pro-sub:" + rec.subscriptionActor);
+    if (!sub || !sub.wallets?.includes(walletId)) return rec;
+    return { ...rec, status: sub.status, periodStart: sub.periodStart,
+      periodEnd: sub.periodEnd, anchorDay: sub.anchorDay, actor: sub.actor };
   }
-  publicPro(record) {
+  publicPro(record, extra = {}) {
     const pro = record?.periodEnd ? { status: record.status, periodStart: record.periodStart,
       periodEnd: record.periodEnd, revision: record.revision } : null;
-    return { pro, priceLamports: WALLET_PRO_PRICE_LAMPORTS, serverTime: this.now(),
-      billingReady: privateBillingReady(this.env), automaticDebits: false };
+    return { pro, priceLamports: WALLET_PRO_PRICE_LAMPORTS, walletLimit: PRO_WALLET_LIMIT,
+      serverTime: this.now(), billingReady: privateBillingReady(this.env),
+      automaticDebits: false, ...extra };
   }
-  async proStatus(c) {
-    return this.publicPro(await this.proWallet(this.storage, c.walletId));
+  async proFlags(tx, walletId, record, actor) {
+    const sub = await tx.get("pro-sub:" + actor);
+    const subActive = Boolean(sub?.periodEnd > this.now());
+    const covered = subActive && Boolean(sub.wallets?.includes(walletId));
+    const walletActive = Boolean(record?.periodEnd > this.now());
+    const used = sub?.wallets?.length || 0;
+    return {
+      canAttach: subActive && !covered && !walletActive && used < PRO_WALLET_LIMIT,
+      atWalletLimit: subActive && !covered && !walletActive && used >= PRO_WALLET_LIMIT,
+      canDetach: covered && used > 1,
+    };
+  }
+  async proStatus(c, actor) {
+    const record = await this.proWallet(this.storage, c.walletId);
+    return this.publicPro(record, await this.proFlags(this.storage, c.walletId, record, actor));
+  }
+  async attachWalletPro(c, actor) {
+    return this.storage.transaction(async (tx) => {
+      const old = await this.proWallet(tx, c.walletId) || { revision: 0 };
+      const sub = await tx.get("pro-sub:" + actor);
+      check(sub?.periodEnd > this.now(), "pro_inactive", "Start Pro first to include wallets.", 409);
+      const wallets = sub.wallets || [];
+      if (!wallets.includes(c.walletId)) {
+        check(!(old.periodEnd > this.now()), "pro_active", "Pro is already active on this wallet.", 409);
+        check(wallets.length < PRO_WALLET_LIMIT, "wallet_limit",
+          `Pro covers up to ${PRO_WALLET_LIMIT} wallets. Detach one to add another.`, 409);
+        sub.wallets = [...wallets, c.walletId];
+        await tx.put("pro-sub:" + actor, sub);
+      }
+      const next = { status: sub.status, periodStart: sub.periodStart, periodEnd: sub.periodEnd,
+        anchorDay: sub.anchorDay, invoiceId: sub.invoiceId, actor, subscriptionActor: actor,
+        revision: old.revision + 1 };
+      await tx.put("pro:" + c.walletId, next);
+      return this.publicPro(next, await this.proFlags(tx, c.walletId, next, actor));
+    });
+  }
+  async detachWalletPro(c, actor) {
+    return this.storage.transaction(async (tx) => {
+      const old = await this.proWallet(tx, c.walletId);
+      const sub = await tx.get("pro-sub:" + actor);
+      check(sub?.wallets?.includes(c.walletId), "not_attached", "This wallet is not attached to your Pro plan.", 409);
+      check(sub.wallets.length > 1, "last_wallet", "Keep at least one wallet on your Pro plan.", 409);
+      sub.wallets = sub.wallets.filter((id) => id !== c.walletId);
+      await tx.put("pro-sub:" + actor, sub);
+      const next = { revision: (old?.revision || 0) + 1 };
+      await tx.put("pro:" + c.walletId, next);
+      return this.publicPro(next, await this.proFlags(tx, c.walletId, next, actor));
+    });
   }
   async createWalletProInvoice(c, actor) {
     check(privateBillingReady(this.env), "billing_unavailable", "Private billing is not configured. No payment was requested.", 503);
@@ -167,17 +221,29 @@ export class PlansLedger {
       check(record?.periodEnd > this.now(), "pro_inactive", "Pro is not active for this wallet.", 409);
       check(record.actor === actor, "access_denied", "Only the device that paid for Pro can stop it.", 403);
       record.status = "cancelled"; await tx.put("pro:" + c.walletId, record);
+      const sub = await tx.get("pro-sub:" + actor);
+      if (sub?.wallets?.includes(c.walletId)) {
+        sub.status = "cancelled"; await tx.put("pro-sub:" + actor, sub);
+      }
       return { ...this.publicPro(record), custodyPreserved: true };
     });
   }
   async applyWalletProPayment(tx, invoice, paidAt) {
-    const key = "pro:" + invoice.binding.walletId, old = await tx.get(key) || { revision: 0 };
+    const wid = invoice.binding.walletId, key = "pro:" + wid;
+    const old = await this.proWallet(tx, wid) || { revision: 0 };
+    const subKey = "pro-sub:" + invoice.actor, oldSub = await tx.get(subKey);
     // Every verified payment adds one period, even if another was confirmed first.
-    const contiguous = old.periodEnd > paidAt, start = contiguous ? old.periodEnd : paidAt;
-    const anchorDay = contiguous ? old.anchorDay : new Date(start).getUTCDate();
-    await tx.put(key, { status: "active", periodStart: contiguous ? old.periodStart : start,
-      periodEnd: nextMonthlyBoundary(start, anchorDay), anchorDay, invoiceId: invoice.id,
-      actor: invoice.actor, revision: old.revision + 1 });
+    const baseEnd = Math.max(old.periodEnd || 0, oldSub?.periodEnd || 0);
+    const contiguous = baseEnd > paidAt, start = contiguous ? baseEnd : paidAt;
+    const anchorDay = contiguous ? (old.anchorDay || oldSub?.anchorDay) : new Date(start).getUTCDate();
+    const periodStart = contiguous ? (old.periodStart || oldSub?.periodStart || start) : start;
+    const periodEnd = nextMonthlyBoundary(start, anchorDay);
+    const prevWallets = contiguous && oldSub?.wallets ? oldSub.wallets : [];
+    const wallets = prevWallets.includes(wid) ? prevWallets : [...prevWallets, wid].slice(0, PRO_WALLET_LIMIT);
+    await tx.put(subKey, { status: "active", periodStart, periodEnd, anchorDay,
+      invoiceId: invoice.id, actor: invoice.actor, wallets });
+    await tx.put(key, { status: "active", periodStart, periodEnd, anchorDay, invoiceId: invoice.id,
+      actor: invoice.actor, subscriptionActor: invoice.actor, revision: old.revision + 1 });
   }
   async reserveCreation(c, actor) {
     check(WALLET.test(c.walletId || "") && ID.test(c.creationId || ""), "invalid_creation", "The wallet creation reference is invalid.");

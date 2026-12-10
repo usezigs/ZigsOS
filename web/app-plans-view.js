@@ -107,6 +107,11 @@ async function startProCheckout({ replaceExpired = false, walletId = state.g?.id
   planState.working = true; planState.proError = ""; render();
   try {
     const status = await refreshWalletPro(walletId);
+    if (status?.canAttach) {
+      await proServiceClient().command("campaign", { type: "pro.attach", walletId });
+      await refreshWalletPro(walletId);
+      return;
+    }
     const result = await proServiceClient().command("campaign", { type: "pro.invoice", walletId,
       expectedPriceLamports: PRO_PRICE_LAMPORTS, expectedRevision: status.pro?.revision || 0, replaceExpired });
     // The service clock decides whether the window is over; this browser's clock may be behind.

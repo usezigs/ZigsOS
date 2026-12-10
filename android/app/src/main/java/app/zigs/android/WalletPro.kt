@@ -3,7 +3,7 @@ package app.zigs.android
 import android.os.SystemClock
 import org.json.JSONObject
 
-internal const val walletProPrice = "200000000"
+internal const val walletProPrice = "1000000000"
 private const val walletProNotice = 7 * 24 * 60 * 60_000L
 private const val jsonMaxWhole = 9_007_199_254_740_991L
 
