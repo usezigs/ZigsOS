@@ -3,6 +3,7 @@ package app.zigs.android
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -110,6 +111,7 @@ internal fun OverviewAssetRows(
     var zecAddress by remember(page.walletGroup) { mutableStateOf<String?>(null) }
     var reviewing by remember(page.walletGroup) { mutableStateOf(false) }
     var privacyAsset by remember(page.walletGroup, page.rules.network) { mutableStateOf<OverviewAsset?>(null) }
+    var inspectedAsset by remember(page.walletGroup, page.rules.network) { mutableStateOf<OverviewAssetBalance?>(null) }
     val privacyAssets = assets.map { it.asset }.filter { overviewPrivacyAvailable(page, it) }
     WalletPanel(Modifier.fillMaxWidth()) {
         Column {
@@ -118,7 +120,12 @@ internal fun OverviewAssetRows(
                 val publicFunded = (balance.publicAmount?.signum() ?: 0) > 0
                 val privateFunded = (balance.privateAmount?.signum() ?: 0) > 0
                 val showPrivacy = balance.asset in privacyAssets
-                OverviewAssetCard(balance, if (showPrivacy) ({ privacyAsset = balance.asset }) else null, hideBalances) {
+                OverviewAssetCard(
+                    balance = balance,
+                    privacy = if (showPrivacy) ({ privacyAsset = balance.asset }) else null,
+                    hideBalances = hideBalances,
+                    onInspect = { inspectedAsset = balance },
+                ) {
                     when (balance.asset) {
                         OverviewAsset.Zec -> page.publicZec?.identity?.let { identity ->
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -182,6 +189,19 @@ internal fun OverviewAssetRows(
             makeZecPublic(amount, receivingAddress)
         }
     }
+    inspectedAsset?.let { selected ->
+        val quote = page.portfolio?.prices?.get(selected.asset)?.usd?.toDouble()
+        AssetDetailSheet(
+            balance = selected,
+            spotPriceUsd = quote,
+            hideBalances = hideBalances,
+            onDismiss = { inspectedAsset = null },
+            onMakePrivate = when (selected.asset) {
+                OverviewAsset.Zec -> makeZecPrivate
+                else -> moveSolana?.let { move -> { move(BalanceMoveDirection.ToPrivate, selected.asset.symbol) } }
+            },
+        )
+    }
 }
 
 @Composable
@@ -189,9 +209,22 @@ private fun OverviewAssetCard(
     balance: OverviewAssetBalance,
     privacy: (() -> Unit)?,
     hideBalances: Boolean = false,
+    onInspect: (() -> Unit)? = null,
     actions: @Composable () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    val cardView = androidx.compose.ui.platform.LocalView.current
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .then(
+                if (onInspect != null) Modifier.clickable {
+                    ZigsHapticGrammar.select(cardView)
+                    onInspect()
+                } else Modifier,
+            )
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TokenMedallion(balance.asset.symbol, size = 36.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

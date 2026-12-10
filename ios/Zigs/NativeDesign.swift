@@ -488,3 +488,77 @@ struct ZigsSlideToConfirm: View {
         }
     }
 }
+
+/// Finger-scrubbable interactive price/yield chart with haptic tick per data point on iOS.
+struct ZigsScrubChart: View {
+    let values: [Double]
+    var accent: Color = .zigsMint
+    @Binding var scrubIndex: Int?
+    @State private var lastHapticIndex = -1
+
+    var body: some View {
+        GeometryReader { geo in
+            Canvas { context, size in
+                guard values.count >= 2, let minV = values.min(), let maxV = values.max() else { return }
+                let span = max(maxV - minV, 1e-9)
+                let padY: CGFloat = 12
+                let usableH = max(1, size.height - padY * 2)
+                let stepX = size.width / CGFloat(values.count - 1)
+
+                let pts = values.enumerated().map { i, v in
+                    CGPoint(x: CGFloat(i) * stepX, y: padY + CGFloat(1 - (v - minV) / span) * usableH)
+                }
+
+                var line = Path()
+                line.move(to: pts[0])
+                for i in 1..<pts.count {
+                    let prev = pts[i - 1]
+                    let curr = pts[i]
+                    let midX = (prev.x + curr.x) / 2
+                    line.addCurve(to: curr, control1: CGPoint(x: midX, y: prev.y), control2: CGPoint(x: midX, y: curr.y))
+                }
+
+                var fill = line
+                fill.addLine(to: CGPoint(x: pts.last!.x, y: size.height))
+                fill.addLine(to: CGPoint(x: pts.first!.x, y: size.height))
+                fill.closeSubpath()
+
+                context.fill(fill, with: .linearGradient(
+                    Gradient(colors: [accent.opacity(0.28), accent.opacity(0.0)]),
+                    startPoint: .zero,
+                    endPoint: CGPoint(x: 0, y: size.height)
+                ))
+                context.stroke(line, with: .color(accent), style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+
+                if let idx = scrubIndex, pts.indices.contains(idx) {
+                    let p = pts[idx]
+                    var rule = Path()
+                    rule.move(to: CGPoint(x: p.x, y: 0))
+                    rule.addLine(to: CGPoint(x: p.x, y: size.height))
+                    context.stroke(rule, with: .color(accent.opacity(0.45)), lineWidth: 1.2)
+                    context.fill(Path(ellipseIn: CGRect(x: p.x - 9, y: p.y - 9, width: 18, height: 18)), with: .color(accent.opacity(0.24)))
+                    context.fill(Path(ellipseIn: CGRect(x: p.x - 4.5, y: p.y - 4.5, width: 9, height: 9)), with: .color(accent))
+                }
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        guard values.count >= 2, geo.size.width > 1 else { return }
+                        let frac = min(1, max(0, value.location.x / geo.size.width))
+                        let idx = min(values.count - 1, max(0, Int((frac * CGFloat(values.count - 1)).rounded())))
+                        if idx != lastHapticIndex {
+                            lastHapticIndex = idx
+                            scrubIndex = idx
+                            ZigsHaptics.tick()
+                        }
+                    }
+                    .onEnded { _ in
+                        scrubIndex = nil
+                        lastHapticIndex = -1
+                    }
+            )
+        }
+        .frame(height: 148)
+    }
+}
