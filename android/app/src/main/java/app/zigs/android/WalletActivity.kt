@@ -33,6 +33,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -67,7 +69,25 @@ internal fun WalletActivity(
     val all = remember(page.rules.network, page.payments, page.received, page.zcashMempool, page.solanaPayments, page.publicZecSend,
         page.zecMove, page.privateSolanaDeposits, page.privateSolanaReceipts, page.publicSolana?.identity,
         page.publicZec?.identity, page.privateSolanaPayments, page.privateSolanaSendProgress) { walletActivity(page) }
-    val rows = all.filter { filter == ActivityFilter.All || it.type.chain == filter }
+    var direction by rememberSaveable { mutableStateOf("All") }
+    var search by rememberSaveable { mutableStateOf("") }
+    val chainRows = all.filter { filter == ActivityFilter.All || it.type.chain == filter }
+    val q = search.trim()
+    val rows = chainRows.filter { rec ->
+        val dirOk = when (direction) {
+            "Sent" -> rec.type.direction == "Outgoing"
+            "Received" -> rec.type.direction == "Received" || rec.type.direction == "Incoming preview" || rec.type.direction == "Deposit"
+            "Moves" -> rec.type.direction == "Move"
+            else -> true
+        }
+        val queryOk = q.isEmpty() ||
+            rec.title.contains(q, ignoreCase = true) ||
+            rec.amount.contains(q, ignoreCase = true) ||
+            rec.status.contains(q, ignoreCase = true) ||
+            (rec.walletNote?.contains(q, ignoreCase = true) == true)
+        dirOk && queryOk
+    }
+    val localFiltered = direction != "All" || q.isNotEmpty()
     val zcashIncomplete = filter != ActivityFilter.Solana && !page.zcashHistoryCurrent
     val publicSolanaIncomplete = filter != ActivityFilter.Zcash && hasPublicSolana &&
         (!page.solanaHistoryRead || page.solanaPaymentError != null || page.connectionError != null)
@@ -77,10 +97,35 @@ internal fun WalletActivity(
 
     ScreenTitle("Activity")
     ActivityFilters(all, filter, hasSolana, actions.select)
+    if (all.isNotEmpty()) {
+        val view = LocalView.current
+        WalletChoices(
+            labels = listOf("All", "Sent", "Received", "Moves"),
+            selected = listOf("All", "Sent", "Received", "Moves").indexOf(direction).coerceAtLeast(0),
+            enabled = true,
+        ) { idx ->
+            ZigsHapticGrammar.tick(view)
+            direction = listOf("All", "Sent", "Received", "Moves")[idx]
+        }
+        WalletField(search, { search = it }, "Search activity (amount, note, status)", busy = false)
+    }
     ActivityToolbar(page, rows, filter, export, incomplete, actions.export)
     ActivityHealth(page, zcashIncomplete, publicSolanaIncomplete, privateSolanaIncomplete, actions.refresh)
     if (rows.isEmpty() && !incomplete) {
-        EmptyActivity(all.isEmpty(), filter, actions)
+        if (localFiltered && chainRows.isNotEmpty()) {
+            WalletPanel(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("No matching activity", style = MaterialTheme.typography.titleMedium)
+                    QuietText("Try clearing your search or switching back to All.")
+                    WalletAction("Clear filters", primary = false) {
+                        direction = "All"
+                        search = ""
+                    }
+                }
+            }
+        } else {
+            EmptyActivity(all.isEmpty(), filter, actions)
+        }
     }
     groupActivityDates(rows).forEach { group ->
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,

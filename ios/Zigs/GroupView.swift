@@ -784,14 +784,46 @@ struct ActivityList: View {
     @Environment(GroupModel.self) private var model
     let limit: Int?
     var bare = false
+    @State private var filter = "All"
+    @State private var query = ""
 
     var body: some View {
         let items = activity()
-        let shown = limit.map { Array(items.prefix($0)) } ?? items
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let filtered = limit != nil ? items : items.filter { a in
+            let dirOk = filter == "All" || (filter == "Sent" && a.ss != nil) || (filter == "Received" && a.r != nil)
+            let qOk = q.isEmpty ||
+                (a.ss.map { payTitle($0).localizedCaseInsensitiveContains(q) || $0.status.localizedCaseInsensitiveContains(q) } ?? false) ||
+                (a.r?.str("txid")?.localizedCaseInsensitiveContains(q) ?? false)
+            return dirOk && qOk
+        }
+        let shown = limit.map { Array(filtered.prefix($0)) } ?? filtered
         let list = VStack(spacing: 10) {
+            if limit == nil && !items.isEmpty {
+                HStack(spacing: 8) {
+                    ForEach(["All", "Sent", "Received"], id: \.self) { opt in
+                        let on = filter == opt
+                        Button(opt) {
+                            ZigsHaptics.tick()
+                            filter = opt
+                        }
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(on ? Color.zigsMint.opacity(0.2) : Color.primary.opacity(0.06), in: Capsule())
+                        .foregroundStyle(on ? Color.zigsMint : Color.primary)
+                        .buttonStyle(.plain)
+                    }
+                    Spacer()
+                }
+                TextField("Search activity…", text: $query)
+                    .textFieldStyle(.roundedBorder)
+            }
             if shown.isEmpty {
-                InstrumentEmptyState(symbol: "arrow.down.left.arrow.up.right", title: "No activity yet",
-                    detail: "Money you receive and payments that signers propose show up here.")
+                InstrumentEmptyState(symbol: "arrow.down.left.arrow.up.right",
+                    title: items.isEmpty ? "No activity yet" : "No matching activity",
+                    detail: items.isEmpty
+                        ? "Money you receive and payments that signers propose show up here."
+                        : "Try clearing your search or switching back to All.")
             }
             ForEach(shown, id: \.id) { a in
                 if let ss = a.ss { SentRow(ss: ss) } else if let r = a.r { ReceivedRow(r: r) }
