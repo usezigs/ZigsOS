@@ -1,5 +1,9 @@
 //! Bounds-checked byte reader. No slice index can panic.
 
+extern crate alloc;
+
+use alloc::{format, string::String};
+
 /// The input ended before the field did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Short;

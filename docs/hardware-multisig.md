@@ -62,13 +62,23 @@ tokens and has no access to wallet state.
 Zcash review derives the ZIP-244 signing target, pool and action ordering, recipient, value,
 fee, memo, change and ZIP-312 randomizer binding from the approved PCZT. Keep proof generation
 on the software proposer and verify signed bytes before submission. The initial payment is
-shielded with one external recipient and same-wallet change.
+shielded with one external recipient and same-wallet change. The embedded review currently
+accepts one pool and the standard ZIP 317 fee. It recovers a bounded text memo from the note
+ciphertext and verifies each spend target. Orchard and Ironwood input fixtures match the
+software engine's signing digest. The device still needs the authenticated chain height and
+its enrolled viewing key before enabling review.
 
 The public Solana checker uses the shared public side on Devnet and the existing SOL and
-explicit SPL token transfer templates. The private SOL checker independently recomputes the
+explicit SPL token transfer templates. The embedded public checker uses the shared v1 wire codec and existing Rust-generated SOL
+and USDC vectors. It accepts a bounded message, compares the program and account roles,
+derives exact fee and amount terms from the pinned template, and checks nonce evidence.
+Its chain context still requires a device-authenticated source before signing is available.
+The private SOL checker independently recomputes the
 payment commitment and proposal approval digest. It verifies the authenticated statement and
 its binding to the transaction accepted by the pinned approval program, including the owner
-PDA, external data, recipients, values, fees and proof statement. If the device cannot
+PDA, external data, recipients, values, fees and proof statement. The binding module recomputes
+the proposal address and approval digest from a device-validated private and external hash.
+It rejects statement substitution and allows proof refresh within the same statement. If the device cannot
 establish required freshness or transaction evidence, the operation fails closed. Devices
 submit approved transactions to chain infrastructure. The coordination relay carries encrypted
 records and authenticated recovery evidence.

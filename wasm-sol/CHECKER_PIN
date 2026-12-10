@@ -865,3 +865,8 @@ ad45a75f3ea407548ed798824b6cab8d5c78e133e7a847be48aa45f8682e8bc0  vendor/spr-has
 e665d36d25566bc605432f7b6e4d771cb15fe3388c4f60bda13f8f057a54313f  vendor/spr-hasher/src/zero_bytes/sha256.rs  new
 04d6d0ae33ba6a364cdf7a6ed5a0c45cbb7a82a1d1f06fbd07ab2f6663df7373  vendor/spr-hasher/src/zero_bytes/sha256_be.rs  new
 5b84ec50a13b3242a299fc53ce35c7a200a3a7709429cf6be6cddb6bda8c73c7  vendor/spr-hasher/src/zero_suffix_hash_chain.rs  new
+
+Hardware wallet codec build (new, outside the signed tree).
+- src/bytes.rs, src/rule.rs, src/transact.rs and src/v1.rs import allocation types through alloc.
+  The Ledger app builds the same byte reader, rule types and message codecs without std.
+  The imports do not change message encoding, validation rules or rule order.

@@ -5,6 +5,10 @@
 //! Only the default circuit (`ConfidentialSigner`, wire tag 0, not cached) is parsed; any other
 //! circuit tag has a different payload, so the parser stops there and the rule refuses it.
 
+extern crate alloc;
+
+use alloc::{format, string::String, vec, vec::Vec};
+
 use crate::bytes::{Reader, Short};
 use crate::consts::{Key, TAG_TRANSACT};
 

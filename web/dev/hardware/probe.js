@@ -46,7 +46,8 @@ function showDisconnected() {
   connect.hidden = false;
   disconnect.hidden = true;
   checks.hidden = true;
-  for (const result of ["pallas", "ed25519", "entropy"]) get(result).textContent = "Not run";
+  const testNames = ["pallas", "ed25519", "entropy", "solana"];
+  for (const result of testNames) get(result).textContent = "Not run";
   get("counter").textContent = "Not read";
 }
 
@@ -124,6 +125,7 @@ function showVectorResults(results) {
   get("pallas").textContent = results.pallas ? "Passed" : "Failed";
   get("ed25519").textContent = results.ed25519 ? "Passed" : "Failed";
   get("entropy").textContent = results.entropySource ? "Passed" : "Failed";
+  get("solana").textContent = results.solanaAddress ? "Passed" : "Failed";
 }
 
 connect.addEventListener("click", start);

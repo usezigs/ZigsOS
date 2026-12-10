@@ -4,9 +4,10 @@ const RUN_FIXED_VECTORS = 0x02;
 const STORAGE_STATUS = 0x03;
 const ADVANCE_STORAGE = 0x04;
 const PROTOCOL_MAJOR = 1;
+const MIN_PROTOCOL_MINOR = 1;
 const MAGIC = Uint8Array.of(0x5a, 0x49, 0x47, 0x53);
 const APP_INFO_SIZE = 12;
-const FIXED_VECTOR_SIZE = 3;
+const FIXED_VECTOR_SIZE = 4;
 const STORAGE_COUNTER_SIZE = 8;
 
 const APP_STATUS = new Map([
@@ -49,7 +50,9 @@ export async function readLedgerAppInfo(transport) {
   if (bytes.length !== APP_INFO_SIZE || !MAGIC.every((byte, i) => byte === bytes[i])) {
     throw new LedgerAppError("wrong-app");
   }
-  if (bytes[4] !== PROTOCOL_MAJOR) throw new LedgerAppError("unsupported-app-version");
+  if (bytes[4] !== PROTOCOL_MAJOR || bytes[5] < MIN_PROTOCOL_MINOR) {
+    throw new LedgerAppError("unsupported-app-version");
+  }
   const info = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   return Object.freeze({
     protocolMajor: bytes[4],
@@ -66,7 +69,12 @@ export async function runLedgerFixedVectors(transport) {
   if (bytes.length !== FIXED_VECTOR_SIZE || bytes.some(byte => byte > 1)) {
     throw new LedgerAppError("invalid-response");
   }
-  return { pallas: bytes[0] === 1, ed25519: bytes[1] === 1, entropySource: bytes[2] === 1 };
+  return {
+    pallas: bytes[0] === 1,
+    ed25519: bytes[1] === 1,
+    entropySource: bytes[2] === 1,
+    solanaAddress: bytes[3] === 1,
+  };
 }
 
 function storageCounter(bytes) {

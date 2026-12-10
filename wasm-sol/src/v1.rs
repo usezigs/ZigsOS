@@ -4,7 +4,15 @@
 //! address count, addresses, config values, instruction headers, instruction payloads.
 //! `tests/cross.rs` compares this code with `solana-message` 5.1.0.
 
-use std::collections::BTreeSet;
+extern crate alloc;
+
+use alloc::{
+    collections::BTreeSet,
+    format,
+    string::{String, ToString},
+    vec,
+    vec::Vec,
+};
 
 use crate::bytes::{Reader, Short};
 use crate::consts::Key;

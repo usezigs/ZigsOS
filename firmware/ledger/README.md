@@ -1,7 +1,8 @@
 # Zigs Ledger firmware
 
 Zigs Test is the Flex feasibility firmware. It exposes app information, fixed public Pallas and
-Ed25519 vectors, an entropy source smoke test, and an isolated nonvolatile test counter. The
+Ed25519 vectors, a Solana program-address vector, an entropy source smoke test, and an isolated
+nonvolatile test counter. The
 capability bitmap is zero. Wallet enrollment and payment signing require a separate build that
 implements the signer protocol and passes the physical-device gates.
 
@@ -19,19 +20,20 @@ implements the signer protocol and passes the physical-device gates.
 From firmware/ledger, with LEDGER_SDK_PATH set to the pinned public C SDK checkout:
 
     cargo ledger setup --sys-version 1.20.0
-    cargo test --locked --no-default-features --lib
+    cargo test --locked --no-default-features --features zcash-review --lib
     cargo ledger build flex -- --locked -Z build-std=core,alloc -Z build-std-features=compiler-builtins-mem
 
 The ELF, hex file, and local installer are generated under target/flex/release. Compare the
 application full hash from the packager across clean builds. Keep installer credentials and
 local device identifiers out of the evidence record.
 
-The two point vectors are independently checked in the Rust host test against the curve
+The two point vectors are independently checked in the Rust host tests against the curve
 libraries pinned in the Zigs engines. On Flex API level 27, the SDK exposes
 cx_ecpoint_rnd_scalarmul. The fixed-length variant is declared in the C header but its wrapper
 is compiled out in the pinned app SDK. The public probes use the supported operation. Its
 runtime availability for both suites, side-channel guarantees for secret operations, and
-resource consumption require physical and security evidence before signer use.
+resource consumption require physical and security evidence before signer use. The loader
+metadata restricts derivation to an unused test path. The probe never derives a wallet seed key.
 
 ## Physical feasibility
 

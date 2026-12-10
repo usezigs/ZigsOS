@@ -3,12 +3,32 @@
 pub mod attempt;
 pub mod proposal;
 pub mod roster;
+pub mod solana_private;
+pub mod solana_public;
+#[cfg(feature = "zcash-review")]
+pub mod zcash_review;
+
+#[allow(dead_code)]
+#[path = "../../../wasm-sol/src/bytes.rs"]
+mod bytes;
+#[allow(dead_code)]
+#[path = "../../../wasm-sol/src/consts.rs"]
+mod consts;
+#[allow(dead_code)]
+#[path = "../../../wasm-sol/src/rule.rs"]
+mod rule;
+#[allow(dead_code)]
+#[path = "../../../wasm-sol/src/transact.rs"]
+mod transact;
+#[allow(dead_code)]
+#[path = "../../../wasm-sol/src/v1.rs"]
+mod v1;
 
 #[cfg(test)]
 mod vectors;
 
 pub const CLASS: u8 = 0xe7;
-pub const APP_INFO: [u8; 12] = [b'Z', b'I', b'G', b'S', 1, 0, 0, 1, 0, 1, 0, 0];
+pub const APP_INFO: [u8; 12] = [b'Z', b'I', b'G', b'S', 1, 1, 0, 2, 0, 1, 0, 0];
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Instruction {
@@ -74,9 +94,9 @@ mod tests {
 
     #[test]
     fn probe_firmware_does_not_claim_signing_capabilities() {
-        assert_eq!(&APP_INFO[..6], b"ZIGS\x01\x00");
-        assert_eq!(&APP_INFO[6..9], &[0, 1, 0]);
-        assert_eq!(env!("CARGO_PKG_VERSION"), "0.1.0");
+        assert_eq!(&APP_INFO[..6], b"ZIGS\x01\x01");
+        assert_eq!(&APP_INFO[6..9], &[0, 2, 0]);
+        assert_eq!(env!("CARGO_PKG_VERSION"), "0.2.0");
         assert_eq!(&APP_INFO[9..], &[1, 0, 0]);
     }
 }

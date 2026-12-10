@@ -7,7 +7,7 @@ import {
   runLedgerFixedVectors,
 } from "../hardware/ledger-app.js";
 
-const appInfo = Uint8Array.of(0x5a, 0x49, 0x47, 0x53, 1, 0, 0, 1, 0, 1, 0, 0, 0x90, 0);
+const appInfo = Uint8Array.of(0x5a, 0x49, 0x47, 0x53, 1, 1, 0, 2, 0, 1, 0, 0, 0x90, 0);
 const transport = (instruction, response, timeout) => ({
   async exchange(request, timeoutMs) {
     assert.deepEqual(request, Uint8Array.of(0xe7, instruction, 0, 0, 0));
@@ -20,8 +20,8 @@ test("decodes the app info response without inferring identity or signing suppor
   const result = await readLedgerAppInfo(transport(1, appInfo));
   assert.deepEqual(result, {
     protocolMajor: 1,
-    protocolMinor: 0,
-    appVersion: "0.1.0",
+    protocolMinor: 1,
+    appVersion: "0.2.0",
     deviceClass: 1,
     capabilities: 0,
   });
@@ -41,10 +41,12 @@ test("reports the wrong application or unsupported app protocol", async () => {
 
 test("the fixed-vector command accepts no host payload and verifies response shape", async () => {
   assert.deepEqual(await runLedgerFixedVectors(transport(
-    2, Uint8Array.of(1, 0, 1, 0x90, 0), 60_000,
-  )), { pallas: true, ed25519: false, entropySource: true });
+    2, Uint8Array.of(1, 0, 1, 1, 0x90, 0), 60_000,
+  )), {
+    pallas: true, ed25519: false, entropySource: true, solanaAddress: true,
+  });
   await assert.rejects(runLedgerFixedVectors(transport(
-    2, Uint8Array.of(2, 1, 1, 0x90, 0), 60_000,
+    2, Uint8Array.of(2, 1, 1, 1, 0x90, 0), 60_000,
   )), { code: "invalid-response" });
 });
 

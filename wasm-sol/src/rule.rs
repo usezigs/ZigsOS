@@ -1,6 +1,10 @@
 //! The rule that refuses a message. Every refusal names exactly one rule. The order of the
 //! enum is the order in which the checker evaluates the rules.
 
+extern crate alloc;
+
+use alloc::string::String;
+
 /// The part of the message that a rule guards. Used by the template-fit table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Group {

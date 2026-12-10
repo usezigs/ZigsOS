@@ -5,12 +5,13 @@
 compile_error!("Zigs Test firmware targets Ledger Flex");
 
 mod curves;
+mod ledger_public_crypto;
 mod storage;
 mod vectors;
 
 use ledger_device_sdk::io::{init_comm, ApduHeader, Command, Reply, StatusWords};
 use ledger_device_sdk::nbgl::{NbglChoice, NbglHomeAndSettings};
-use zigs_ledger::{Instruction, Refusal, APP_INFO, CLASS};
+use zigs_ledger::{solana_private::program_address_probe, Instruction, Refusal, APP_INFO, CLASS};
 
 ledger_device_sdk::set_panic!(ledger_device_sdk::exiting_panic);
 ledger_device_sdk::define_comm!(COMM);
@@ -79,7 +80,12 @@ fn run_probe(command: Command, home: &mut NbglHomeAndSettings, instruction: Inst
     } else {
         let [pallas, ed25519] = curves::check();
         let _ = comm.send(
-            &[pallas, ed25519, storage::check_entropy_source()],
+            &[
+                pallas,
+                ed25519,
+                storage::check_entropy_source(),
+                program_address_probe(&ledger_public_crypto::LedgerPublicCrypto) as u8,
+            ],
             StatusWords::Ok,
         );
     }

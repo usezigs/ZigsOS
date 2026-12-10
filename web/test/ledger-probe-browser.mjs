@@ -23,8 +23,8 @@ function installFixture() {
       const instruction = command[8];
       commands.push(instruction);
       const data = {
-        1: [0x5a, 0x49, 0x47, 0x53, 1, 0, 0, 1, 0, 1, 0, 0],
-        2: [1, 1, 1],
+        1: [0x5a, 0x49, 0x47, 0x53, 1, 1, 0, 2, 0, 1, 0, 0],
+        2: [1, 1, 1, 1],
         3: [0, 0, 0, 0, 0, 0, 0, 1],
       }[instruction];
       const status = instruction === 4 ? [0x69, 0x85] : [0x90, 0];
@@ -72,7 +72,7 @@ async function exercise(page, screenshot) {
   await page.goto(origin + "/" + dir + "/index.html");
   await page.getByRole("button", { name: "Connect Ledger" }).focus();
   await page.keyboard.press("Enter");
-  await page.getByRole("status").getByText("Zigs Test 0.1.0 responding over USB.").waitFor();
+  await page.getByRole("status").getByText("Zigs Test 0.2.0 responding over USB.").waitFor();
   assert.equal(await page.evaluate(() => document.activeElement.id), "probe-vectors");
 
   await page.keyboard.press("Enter");
@@ -97,7 +97,7 @@ async function exercise(page, screenshot) {
 
 try {
   const screens = [
-    { width: 375, height: 667, colorScheme: "dark" },
+    { width: 320, height: 568, colorScheme: "dark" },
     { width: 1024, height: 768, colorScheme: "light" },
   ];
   for (const { width, height, colorScheme } of screens) {
