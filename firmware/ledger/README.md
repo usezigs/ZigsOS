@@ -2,8 +2,8 @@
 
 Zigs Test is the Flex feasibility firmware. It exposes app information, fixed public Pallas and
 Ed25519 vectors, a Solana program-address vector, an entropy source smoke test, and an isolated
-nonvolatile test counter. The
-capability bitmap is zero. Wallet enrollment and payment signing require a separate build that
+nonvolatile test counter. It also exercises physical comparison of a fresh pairing code and
+Ed25519 proof of possession. The capability bitmap is zero. Wallet enrollment and payment signing require a separate build that
 implements the signer protocol and passes the physical-device gates.
 
 ## Build and verify
@@ -46,7 +46,9 @@ confirmation. From the repository root, serve the developer panel:
 In desktop Chrome, open http://127.0.0.1:8809/dev/hardware/. Use Connect Ledger to choose the
 Flex after opening Zigs Test on the device. Run the fixed vectors and confirm the prompt on
 the device. Record the boolean outcomes, OS and build hash, and measured latency. Confirm the
-write test on the device. Read the counter after normal reopen, a cable disconnect during the
+write test on the device. Run the pairing check, compare the code on both screens, and confirm
+it on the Flex. Repeat with device rejection and with a disconnect before confirmation. Read
+the counter after normal reopen, a cable disconnect during the
 write, and power loss before and after the write. After one uncertain write the counter must
 read either its original value or that value plus one. Reconnect and read the counter before
 issuing a new write. Rehearse deletion, reset, and app update on the dedicated test device.

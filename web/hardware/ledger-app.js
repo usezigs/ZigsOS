@@ -3,8 +3,10 @@ const APP_INFO = 0x01;
 const RUN_FIXED_VECTORS = 0x02;
 const STORAGE_STATUS = 0x03;
 const ADVANCE_STORAGE = 0x04;
+const PAIR_PREPARE = 0x10;
+const PAIR_CONFIRM = 0x11;
 const PROTOCOL_MAJOR = 1;
-const MIN_PROTOCOL_MINOR = 1;
+const MIN_PROTOCOL_MINOR = 2;
 const MAGIC = Uint8Array.of(0x5a, 0x49, 0x47, 0x53);
 const APP_INFO_SIZE = 12;
 const FIXED_VECTOR_SIZE = 4;
@@ -13,6 +15,7 @@ const STORAGE_COUNTER_SIZE = 8;
 const APP_STATUS = new Map([
   [0x5515, "device-locked"],
   [0x6700, "invalid-request"],
+  [0x6982, "pairing-restart"],
   [0x6985, "device-rejected"],
   [0x6a80, "invalid-request"],
   [0x6a86, "invalid-request"],
@@ -31,8 +34,16 @@ export class LedgerAppError extends Error {
   }
 }
 
-async function exchange(transport, instruction, timeoutMs) {
-  const request = Uint8Array.of(APP_CLASS, instruction, 0, 0, 0);
+function apdu(instruction, payload = new Uint8Array()) {
+  if (payload.length > 255) throw new LedgerAppError("invalid-request");
+  const request = new Uint8Array(5 + payload.length);
+  request.set([APP_CLASS, instruction, 0, 0, payload.length]);
+  request.set(payload, 5);
+  return request;
+}
+
+async function exchange(transport, instruction, { timeoutMs, payload } = {}) {
+  const request = apdu(instruction, payload);
   const bytes = await transport.exchange(request, timeoutMs);
   if (!(bytes instanceof Uint8Array) || bytes.length < 2) {
     throw new LedgerAppError("invalid-response");
@@ -65,7 +76,7 @@ export async function readLedgerAppInfo(transport) {
 
 /** Bring-up only. Firmware selects the public inputs. There is no host scalar or point input. */
 export async function runLedgerFixedVectors(transport) {
-  const bytes = await exchange(transport, RUN_FIXED_VECTORS, 60_000);
+  const bytes = await exchange(transport, RUN_FIXED_VECTORS, { timeoutMs: 60_000 });
   if (bytes.length !== FIXED_VECTOR_SIZE || bytes.some(byte => byte > 1)) {
     throw new LedgerAppError("invalid-response");
   }
@@ -87,5 +98,72 @@ export async function readLedgerTestCounter(transport) {
 }
 
 export async function advanceLedgerTestCounter(transport) {
-  return storageCounter(await exchange(transport, ADVANCE_STORAGE, 60_000));
+  return storageCounter(await exchange(transport, ADVANCE_STORAGE, { timeoutMs: 60_000 }));
+}
+
+const pairingDomain = new TextEncoder().encode("Zigs_HardwarePair_v1\0");
+const hardwarePairingWallet = /^[0-9a-f]{20}$/;
+
+function pairingRequest(walletId, seat) {
+  if (typeof walletId !== "string" || !hardwarePairingWallet.test(walletId)
+    || walletId === "0".repeat(20) || ![1, 2, 3].includes(seat)) {
+    throw new LedgerAppError("invalid-request");
+  }
+  const bytes = new Uint8Array(46);
+  bytes.set([1, 2, 3]);
+  bytes.set(Uint8Array.fromHex(walletId), 3);
+  bytes[13] = seat;
+  bytes.set(crypto.getRandomValues(new Uint8Array(32)), 14);
+  return bytes;
+}
+
+function peerKeys(encoded) {
+  if (encoded.length !== 96) throw new LedgerAppError("invalid-response");
+  const [identity, zcashBox, solanaBox] = [0, 32, 64].map(offset =>
+    encoded.subarray(offset, offset + 32).toHex());
+  if ([identity, zcashBox, solanaBox].includes("0".repeat(64))
+    || new Set([identity, zcashBox, solanaBox]).size !== 3) {
+    throw new LedgerAppError("invalid-response");
+  }
+  return Object.freeze({ identity, zcashBox, solanaBox });
+}
+
+async function verifyPairing(identity, signature, transcript) {
+  if (signature.length !== 64) return false;
+  try {
+    const key = await crypto.subtle.importKey("raw", Uint8Array.fromHex(identity),
+      "Ed25519", false, ["verify"]);
+    return await crypto.subtle.verify("Ed25519", key, signature, transcript);
+  } catch {
+    return false;
+  }
+}
+
+/** Feasibility flow. Verify the app's provenance separately before using any candidate. */
+export async function beginLedgerTestPairing(transport, walletId, seat) {
+  const request = pairingRequest(walletId, seat);
+  const encoded = await exchange(transport, PAIR_PREPARE, { payload: request });
+  const keys = peerKeys(encoded);
+  const transcript = new Uint8Array(pairingDomain.length + request.length + encoded.length);
+  transcript.set(pairingDomain);
+  transcript.set(request, pairingDomain.length);
+  transcript.set(encoded, pairingDomain.length + request.length);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", transcript));
+  const code = hash.subarray(0, 16).toHex().toUpperCase().match(/.{4}/g).join(" ");
+  let used = false;
+  return Object.freeze({
+    code,
+    async confirm() {
+      if (used) throw new LedgerAppError("pairing-restart");
+      used = true;
+      const signature = await exchange(transport, PAIR_CONFIRM, {
+        payload: hash, timeoutMs: 120_000,
+      });
+      if (!await verifyPairing(keys.identity, signature, transcript)) {
+        await transport.close();
+        throw new LedgerAppError("pairing-proof-failed");
+      }
+      return keys;
+    },
+  });
 }

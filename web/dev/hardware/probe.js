@@ -1,5 +1,6 @@
 import {
-  advanceLedgerTestCounter, readLedgerAppInfo, readLedgerTestCounter, runLedgerFixedVectors,
+  advanceLedgerTestCounter, beginLedgerTestPairing, readLedgerAppInfo, readLedgerTestCounter,
+  runLedgerFixedVectors,
 } from "../../hardware/ledger-app.js";
 import { connectLedgerHid, ledgerHidAvailable } from "../../hardware/ledger-hid.js";
 
@@ -9,7 +10,9 @@ const disconnect = get("disconnect");
 const checks = get("checks");
 const status = get("status");
 const error = get("error");
-const buttons = ["vectors", "read", "write"].map(get);
+const buttons = ["vectors", "read", "write", "pair", "confirm", "cancel"].map(get);
+const pairingCode = get("pairing-code");
+const pairingStatus = get("pair-status");
 const problems = new Map([
   ["device-not-selected", "Choose the Flex in Chrome’s device picker to connect."],
   ["device-locked", "Unlock the Ledger, open Zigs Test, and reconnect."],
@@ -18,10 +21,13 @@ const problems = new Map([
   ["permission-denied", "Allow device access in Chrome, then reconnect."],
   ["device-unavailable", "Close any other app using the Ledger, then reconnect."],
   ["device-rejected", "The test was cancelled on the Ledger."],
+  ["pairing-restart", "Start a new pairing check on this device."],
+  ["pairing-proof-failed", "The device could not prove control of the test identity."],
   ["disconnected", "The Ledger disconnected. Check the cable and reconnect."],
   ["timeout", "The device stopped responding. Check its screen before reconnecting."],
 ]);
 let transport;
+let pairing;
 let working = false;
 
 function sayProblem(code) {
@@ -49,6 +55,7 @@ function showDisconnected() {
   const testNames = ["pallas", "ed25519", "entropy", "solana"];
   for (const result of testNames) get(result).textContent = "Not run";
   get("counter").textContent = "Not read";
+  clearPairing();
 }
 
 async function start() {
@@ -108,17 +115,49 @@ async function run(button, message, action) {
   try {
     await action(selection);
   } catch (failure) {
-    if (transport === selection) sayProblem(failure.code);
+    if (transport === selection || failure.code === "pairing-proof-failed") {
+      sayProblem(failure.code);
+    }
   } finally {
     if (transport === selection) {
       status.textContent = readyText;
       setBusy(false);
-      button.focus();
+      if (!button.hidden) button.focus();
     } else {
       setBusy(false);
       connect.focus();
     }
   }
+}
+
+function clearPairing() {
+  pairing = undefined;
+  pairingCode.hidden = true;
+  pairingStatus.hidden = true;
+  get("code").textContent = "";
+  get("pair").hidden = false;
+  get("confirm").hidden = true;
+  get("cancel").hidden = true;
+}
+
+function showPairing(candidate) {
+  pairing = candidate;
+  const words = candidate.code.split(" ").map(word => {
+    const group = document.createElement("span");
+    group.textContent = word;
+    return group;
+  });
+  get("code").replaceChildren(...words.flatMap((word, i) => i ? [" ", word] : [word]));
+  pairingCode.hidden = false;
+  pairingStatus.hidden = true;
+  get("pair").hidden = true;
+  get("confirm").hidden = false;
+  get("cancel").hidden = false;
+}
+
+function showPairingStatus(message) {
+  pairingStatus.textContent = message;
+  pairingStatus.hidden = false;
 }
 
 function showVectorResults(results) {
@@ -132,16 +171,46 @@ connect.addEventListener("click", start);
 disconnect.addEventListener("click", () => transport?.close());
 get("vectors").addEventListener("click", event => run(event.currentTarget,
   "Confirm Run test on the Ledger.", async selection => {
+    clearPairing();
     showVectorResults(await runLedgerFixedVectors(selection));
   }));
 get("read").addEventListener("click", event => run(event.currentTarget, "Reading the test record.",
   async selection => {
+    clearPairing();
     get("counter").textContent = String(await readLedgerTestCounter(selection));
   }));
 get("write").addEventListener("click", event => run(event.currentTarget,
   "Confirm Run test on the Ledger to write the record.", async selection => {
+    clearPairing();
     get("counter").textContent = String(await advanceLedgerTestCounter(selection));
   }));
+
+get("pair").addEventListener("click", async event => {
+  await run(event.currentTarget, "Preparing a test identity.", async selection => {
+    const candidate = await beginLedgerTestPairing(selection, "42".repeat(10), 3);
+    showPairing(candidate);
+  });
+  if (pairing) get("confirm").focus();
+});
+get("confirm").addEventListener("click", async event => {
+  const candidate = pairing;
+  if (!candidate) return;
+  await run(event.currentTarget, "Compare the pairing code on the Ledger.", async () => {
+    try {
+      await candidate.confirm();
+      clearPairing();
+      showPairingStatus("The Ledger proved control of the test identity.");
+    } catch (failure) {
+      clearPairing();
+      throw failure;
+    }
+  });
+  if (transport) get("pair").focus();
+});
+get("cancel").addEventListener("click", () => {
+  clearPairing();
+  get("pair").focus();
+});
 
 if (!ledgerHidAvailable()) {
   connect.disabled = true;

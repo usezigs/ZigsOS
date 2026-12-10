@@ -1,10 +1,13 @@
 #![no_std]
 #![no_main]
 
+extern crate alloc;
+
 #[cfg(not(ledger_device = "flex"))]
 compile_error!("Zigs Test firmware targets Ledger Flex");
 
 mod curves;
+mod ledger_pairing;
 mod ledger_public_crypto;
 mod storage;
 mod vectors;
@@ -32,19 +35,30 @@ fn reply(error: Refusal) -> Reply {
     Reply(error as u16)
 }
 
-fn handle(command: Command, home: &mut NbglHomeAndSettings) {
+fn handle(
+    command: Command,
+    home: &mut NbglHomeAndSettings,
+    pairing: &mut Option<ledger_pairing::Pending>,
+) {
     let LedgerInstruction(instruction) = match command.decode::<LedgerInstruction>() {
         Ok(decoded) => decoded,
         Err(status) => {
+            *pairing = None;
             let _ = command.reply(&[], status);
             return;
         }
     };
     if let Err(error) = instruction.check_payload(command.get_data()) {
+        *pairing = None;
         let _ = command.reply(&[], reply(error));
         return;
     }
+    if instruction != Instruction::PairConfirm {
+        *pairing = None;
+    }
     match instruction {
+        Instruction::PairPrepare => ledger_pairing::prepare(command, pairing),
+        Instruction::PairConfirm => ledger_pairing::confirm(command, pairing, home),
         Instruction::AppInfo => {
             let _ = command.reply(&APP_INFO, StatusWords::Ok);
         }
@@ -100,7 +114,8 @@ extern "C" fn sample_main(_arg: u32) {
         .app_name("Zigs Test")
         .tagline("Hardware compatibility");
     home.show_and_return();
+    let mut pairing = None;
     loop {
-        handle(comm.next_command(), &mut home);
+        handle(comm.next_command(), &mut home, &mut pairing);
     }
 }

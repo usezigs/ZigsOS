@@ -1906,7 +1906,7 @@ dependencies = [
 
 [[package]]
 name = "zigs-ledger"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.22.1",
  "curve25519-dalek",

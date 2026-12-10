@@ -43,6 +43,20 @@
         <button id="probe-read" class="btn" type="button">Read counter</button>
         <button id="probe-write" class="btn" type="button">Write test record</button>
       </div>
+      <section class="probe-pairing" aria-labelledby="probe-pairing-title">
+        <h2 id="probe-pairing-title">Pairing check</h2>
+        <p>Verify that the device controls the keys for a fresh test identity.</p>
+        <div id="probe-pairing-code" class="probe-code" hidden>
+          <p>Compare this code with the Ledger before confirming on its screen.</p>
+          <output id="probe-code" aria-label="Pairing code"></output>
+        </div>
+        <p id="probe-pair-status" class="probe-pair-status" role="status" hidden></p>
+        <div class="probe-actions">
+          <button id="probe-pair" class="btn" type="button">Start pairing check</button>
+          <button id="probe-confirm" class="btn primary" type="button" hidden>Review on Ledger</button>
+          <button id="probe-cancel" class="btn" type="button" hidden>Cancel pairing</button>
+        </div>
+      </section>
     </section>
   </main>
 </body>

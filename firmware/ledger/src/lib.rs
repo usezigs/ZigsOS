@@ -1,6 +1,7 @@
 #![no_std]
 
 pub mod attempt;
+pub mod pairing;
 pub mod proposal;
 pub mod roster;
 pub mod solana_private;
@@ -28,7 +29,7 @@ mod v1;
 mod vectors;
 
 pub const CLASS: u8 = 0xe7;
-pub const APP_INFO: [u8; 12] = [b'Z', b'I', b'G', b'S', 1, 1, 0, 2, 0, 1, 0, 0];
+pub const APP_INFO: [u8; 12] = [b'Z', b'I', b'G', b'S', 1, 2, 0, 3, 0, 1, 0, 0];
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Instruction {
@@ -36,6 +37,8 @@ pub enum Instruction {
     FixedVectors,
     StorageStatus,
     AdvanceStorage,
+    PairPrepare,
+    PairConfirm,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -53,13 +56,20 @@ impl Instruction {
             (2, 0, 0) => Ok(Self::FixedVectors),
             (3, 0, 0) => Ok(Self::StorageStatus),
             (4, 0, 0) => Ok(Self::AdvanceStorage),
-            (1..=4, _, _) => Err(Refusal::WrongParameter),
+            (0x10, 0, 0) => Ok(Self::PairPrepare),
+            (0x11, 0, 0) => Ok(Self::PairConfirm),
+            (1..=4 | 0x10 | 0x11, _, _) => Err(Refusal::WrongParameter),
             _ => Err(Refusal::UnsupportedInstruction),
         }
     }
 
     pub fn check_payload(&self, payload: &[u8]) -> Result<(), Refusal> {
-        if payload.is_empty() {
+        let expected = match self {
+            Self::PairPrepare => pairing::REQUEST_SIZE,
+            Self::PairConfirm => 32,
+            _ => 0,
+        };
+        if payload.len() == expected {
             Ok(())
         } else {
             Err(Refusal::WrongLength)
@@ -94,9 +104,9 @@ mod tests {
 
     #[test]
     fn probe_firmware_does_not_claim_signing_capabilities() {
-        assert_eq!(&APP_INFO[..6], b"ZIGS\x01\x01");
-        assert_eq!(&APP_INFO[6..9], &[0, 2, 0]);
-        assert_eq!(env!("CARGO_PKG_VERSION"), "0.2.0");
+        assert_eq!(&APP_INFO[..6], b"ZIGS\x01\x02");
+        assert_eq!(&APP_INFO[6..9], &[0, 3, 0]);
+        assert_eq!(env!("CARGO_PKG_VERSION"), "0.3.0");
         assert_eq!(&APP_INFO[9..], &[1, 0, 0]);
     }
 }

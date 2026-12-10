@@ -12,31 +12,78 @@ const requests = [];
 
 function installFixture() {
   const commands = [];
+
+  async function prepare(request) {
+    const key = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]);
+    const identity = new Uint8Array(await crypto.subtle.exportKey("raw", key.publicKey));
+    const keys = new Uint8Array(96);
+    keys.set(identity);
+    keys.fill(2, 32, 64);
+    keys.fill(3, 64);
+    const domain = new TextEncoder().encode("Zigs_HardwarePair_v1\0");
+    const transcript = Uint8Array.of(...domain, ...request, ...keys);
+    return { keys, transcript, signingKey: key.privateKey };
+  }
+
+  function sendReply(device, command, body) {
+    let offset = 0;
+    let sequence = 0;
+    while (offset < body.length) {
+      const first = sequence === 0;
+      const frame = new Uint8Array(64);
+      frame.set(command.subarray(0, 3));
+      const header = new DataView(frame.buffer);
+      header.setUint16(3, sequence);
+      if (first) header.setUint16(5, body.length);
+      const start = first ? 7 : 5;
+      const part = body.subarray(offset, offset + 64 - start);
+      frame.set(part, start);
+      device.dispatchEvent(Object.assign(new Event("inputreport"), { data: header, reportId: 0 }));
+      sequence += 1;
+      offset += part.length;
+    }
+  }
+
   class Device extends EventTarget {
     vendorId = 0x2c97;
     opened = false;
+    #pending;
 
     async open() { this.opened = true; }
     async close() { this.opened = false; }
 
+    async #pair(instruction, payload) {
+      if (instruction === 0x10) {
+        this.#pending = await prepare(payload);
+        return Uint8Array.of(...this.#pending.keys, 0x90, 0);
+      }
+      const pending = this.#pending;
+      this.#pending = undefined;
+      const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", pending.transcript));
+      if (!hash.every((byte, i) => payload[i] === byte)) return Uint8Array.of(0x6a, 0x80);
+      const signature = new Uint8Array(
+        await crypto.subtle.sign("Ed25519", pending.signingKey, pending.transcript),
+      );
+      return Uint8Array.of(...signature, 0x90, 0);
+    }
+
     async sendReport(_, command) {
       const instruction = command[8];
       commands.push(instruction);
+      if (instruction === 0x10 || instruction === 0x11) {
+        const payload = command.subarray(12, 12 + command[11]);
+        sendReply(this, command, await this.#pair(instruction, payload));
+        return;
+      }
+      this.#pending = undefined;
       const data = {
-        1: [0x5a, 0x49, 0x47, 0x53, 1, 1, 0, 2, 0, 1, 0, 0],
+        1: [0x5a, 0x49, 0x47, 0x53, 1, 2, 0, 3, 0, 1, 0, 0],
         2: [1, 1, 1, 1],
         3: [0, 0, 0, 0, 0, 0, 0, 1],
       }[instruction];
       const status = instruction === 4 ? [0x69, 0x85] : [0x90, 0];
       if (instruction === 2) await new Promise(resolve => setTimeout(resolve, 150));
-      const body = [...(data ?? []), ...status];
-      const frame = new Uint8Array(64);
-      frame.set(command.subarray(0, 5));
-      frame[6] = body.length;
-      frame.set(body, 7);
-      this.dispatchEvent(Object.assign(new Event("inputreport"), {
-        data: new DataView(frame.buffer), reportId: 0,
-      }));
+      sendReply(this, command, Uint8Array.of(...(data ?? []), ...status));
     }
   }
 
@@ -72,7 +119,7 @@ async function exercise(page, screenshot) {
   await page.goto(origin + "/" + dir + "/index.html");
   await page.getByRole("button", { name: "Connect Ledger" }).focus();
   await page.keyboard.press("Enter");
-  await page.getByRole("status").getByText("Zigs Test 0.2.0 responding over USB.").waitFor();
+  await page.getByRole("status").getByText("Zigs Test 0.3.0 responding over USB.").waitFor();
   assert.equal(await page.evaluate(() => document.activeElement.id), "probe-vectors");
 
   await page.keyboard.press("Enter");
@@ -82,11 +129,17 @@ async function exercise(page, screenshot) {
   await page.locator("#probe-counter").getByText("1", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Write test record" }).click();
   await page.getByRole("alert").getByText("The test was cancelled on the Ledger.").waitFor();
-  assert.deepEqual(await page.evaluate(() => window.probeCommands), [1, 2, 3, 4]);
+  await page.getByRole("button", { name: "Start pairing check" }).click();
+  const code = page.getByLabel("Pairing code");
+  await code.waitFor();
+  assert.match(await code.textContent(), /^([0-9A-F]{4} ){7}[0-9A-F]{4}$/);
+  if (screenshot) await page.screenshot({ path: screenshot, fullPage: true });
+
+  await page.getByRole("button", { name: "Review on Ledger" }).click();
+  await page.getByText("The Ledger proved control of the test identity.").waitFor();
+  assert.deepEqual(await page.evaluate(() => window.probeCommands), [1, 2, 3, 4, 16, 17]);
   assert.equal(await page.evaluate(() =>
     document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
-
-  if (screenshot) await page.screenshot({ path: screenshot, fullPage: true });
 
   await page.evaluate(() => window.unplugProbe());
   await page.getByRole("status").getByText("No device connected.").waitFor();

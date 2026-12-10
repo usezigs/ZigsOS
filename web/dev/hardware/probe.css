@@ -87,6 +87,37 @@ body {
 .probe-results dt { color: var(--muted); }
 .probe-results dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
 .probe-actions { display: flex; flex-wrap: wrap; gap: .65rem; }
+
+.probe-pairing {
+  margin-top: 2rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--line);
+}
+
+.probe-pairing .probe-actions { margin-top: 1rem; }
+
+.probe-code {
+  display: grid;
+  gap: .6rem;
+  margin-top: 1rem;
+  padding: .875rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+}
+
+.probe-code output {
+  display: grid;
+  grid-template-columns: repeat(8, max-content);
+  gap: .15rem .6rem;
+  font: 600 1rem/1.6 var(--mono);
+}
+
+@media (max-width: 32rem) {
+  .probe-code output { grid-template-columns: repeat(4, max-content); }
+}
+
+.probe .probe-pair-status { margin-top: .75rem; }
 .probe button:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
 
 @media (max-width: 32rem) {

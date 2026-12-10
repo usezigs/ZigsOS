@@ -26,8 +26,16 @@ domain strings include the trailing NUL. The tables list fields in wire order.
 | --- | --- | --- |
 | Roster | Zigs_HardwareRoster_v1 | One byte each for network profile, threshold, and seat count. Values 1, 2, 3. Ten wallet ID bytes. Separate 32-byte Zcash and Solana ceremony IDs. Three seat records in ascending order. |
 | Seat | Included in roster | One-byte seat number, one-byte kind, and three 32-byte public keys in this order. Ed25519 identity, Zcash box key, Solana box key. Kind 1 is software and 2 is hardware. |
+| Pairing proof | Zigs_HardwarePair_v1 | Network profile, threshold and seat count bytes. Ten wallet ID bytes, one seat byte and a fresh 32-byte challenge. Device Ed25519 identity key and two 32-byte X25519 peer keys in Zcash then Solana order. |
 | Chain receipt | Zigs_HardwareChainReady_v1 | 32-byte SHA-256 roster hash. One-byte chain ID. 32-byte public package hash, 32-byte ordered receiving-address hash, and one-byte seat number. Chain IDs are 1 for Zcash and 2 for Solana. |
 | Proposal scope | Zigs_HardwareProposal_v1 | 32-byte roster hash, one-byte signing path, 32-byte proposal ID, 32-byte attempt ID, 32-byte group-key hash, 32-byte transaction digest, and two seat bytes in ascending order. Paths 1, 2, and 3 are shielded Zcash, public Solana, and private Solana. |
+
+The browser derives the pairing code from the first 16 bytes of the SHA-256 transcript hash.
+The device shows the same code, both network names and the signing rule before allowing an
+Ed25519 identity signature over the transcript. The browser verifies the proof against the
+candidate's wallet-scoped identity. A pairing proof establishes key possession. The test
+firmware keeps candidate keys in volatile memory and generates fresh keys for another check.
+Enrollment and device provenance verification require their own gates.
 
 Use the pinned suite's canonical public-package encoding before hashing. The receiving-address
 hash covers an ordered list of canonical address strings, each prefixed by its two-byte
