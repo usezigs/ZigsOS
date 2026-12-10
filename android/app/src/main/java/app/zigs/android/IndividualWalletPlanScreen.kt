@@ -53,9 +53,9 @@ internal fun ChooseWalletSetupPlan(offer: WalletSetupOffer?, busy: Boolean, addP
             QuietText(if (offer?.billingReady == true) "After setup, use a place on your existing Pro subscription or review the payment to start one."
                 else "Pro is unavailable on this connection. You can add it later from Wallet plan.")
         }
-        PlanCard("Enterprise", R.drawable.plan_3d_enterprise) {
-            QuietText("Contact sales · Organization wallets, teams, treasury, and payroll.")
-            WalletAction("Open Enterprise", primary = false, enabled = !busy, action = openBusiness)
+        PlanCard("Business", R.drawable.plan_3d_enterprise) {
+            QuietText("Contact sales · Organization wallets, teams, treasury, payroll, banking, and API.")
+            WalletAction("Open Business", primary = false, enabled = !busy, action = openBusiness)
         }
     }
     val ready = offer?.legacy == true || offer?.price != null

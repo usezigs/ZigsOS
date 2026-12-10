@@ -1561,7 +1561,7 @@ internal fun WalletScreen(
                                                 WalletAction("Return to standard wallet", primary = false, action = it)
                                             }
                                             if (!torWallet) {
-                                                WalletAction("Business and Enterprise", primary = false, action = ::openBusiness)
+                                                WalletAction("Business", primary = false, action = ::openBusiness)
                                             }
                                         }
                                         Route.SetupArtwork -> Unit
@@ -1722,7 +1722,7 @@ internal fun WalletScreen(
                                                 page.unreadMessageCount, zcashOnly = torWallet)
                                             WalletAction("Payment requests", primary = false, action = ::openTrackedRequests)
                                             if (!torWallet) {
-                                                WalletAction("Business and Enterprise", primary = false, action = ::openBusiness)
+                                                WalletAction("Business", primary = false, action = ::openBusiness)
                                                 WalletAction("Wallet plan", primary = false, action = ::openWalletPlan)
                                                 WalletAction("Cards", primary = false, icon = R.drawable.zigs_cards, action = ::openCards)
                                             }

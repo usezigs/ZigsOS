@@ -56,9 +56,9 @@ internal enum class MoreDestination(val label: String, val icon: Int) {
     Recipients("Address book", R.drawable.zigs_people),
     Wallets("Your wallets", R.drawable.zigs_wallet),
     Messages("Messages", R.drawable.zigs_people),
-    Business("Business and Enterprise", R.drawable.zigs_wallet),
+    Business("Business", R.drawable.zigs_wallet),
     Plans("Wallet plan", R.drawable.zigs_wallet),
-    Enterprise("Upgrade to Enterprise", R.drawable.zigs_wallet),
+    Enterprise("Upgrade to Business", R.drawable.zigs_wallet),
 }
 
 @Composable

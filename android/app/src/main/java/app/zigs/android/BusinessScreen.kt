@@ -52,7 +52,7 @@ internal fun BusinessScreen(
     if (current == null) {
         ScreenTitle("Business", "Treasury and team access for shared wallets.")
         BusinessAccess(page, wallet, invitation, changeInvitation, protect, restore, refresh)
-        WalletAction("Explore Enterprise", enabled = !page.busy, primary = false, action = enterprise)
+        WalletAction("Business banking & API", enabled = !page.busy, primary = false, action = enterprise)
         return
     }
 
@@ -104,7 +104,7 @@ internal fun BusinessScreen(
             JoinBusinessAccess(page, wallet, invitation, changeInvitation, protect)
             WalletAction("Restore Business access", enabled = !page.busy, primary = false, action = restore)
             WalletAction("Back up Business access", enabled = !page.busy, primary = false, action = backup)
-            WalletAction("Explore Enterprise", enabled = !page.busy, primary = false, action = enterprise)
+            WalletAction("Business banking & API", enabled = !page.busy, primary = false, action = enterprise)
         }
         BusinessSection.Treasury -> {
             BusinessTreasuryScreen(workspace.treasury, current, page.busy, wallet::openTreasuryBusinessBatch)
@@ -397,13 +397,13 @@ private fun BusinessCheck(label: String, checked: Boolean, enabled: Boolean, cha
 
 @Composable
 internal fun EnterpriseScreen() {
-    ScreenTitle("Enterprise", "Treasury controls and support for larger teams.")
-    BusinessPanel("Enterprise preview") {
+    ScreenTitle("Business", "Treasury controls, banking, company cards, and API for teams.")
+    BusinessPanel("Business banking & API") {
         QuietText("Contact Zigs to discuss access for your organisation.")
         listOf("Custom wallet limits", "Advanced roles", "Approval policies", "Accounting integrations",
             "Onboarding support", "Service agreements").forEach { QuietText(it) }
     }
-    EnterpriseContact("Contact sales", "Zigs Enterprise access")
+    EnterpriseContact("Contact sales", "Zigs Business access")
 }
 
 @Composable
