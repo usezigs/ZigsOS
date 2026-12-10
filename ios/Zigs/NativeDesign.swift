@@ -117,31 +117,103 @@ struct NativeWelcome: View {
     let restore: () -> Void
     let learn: () -> Void
     var returning = false
+    @State private var slide = 0
+    @ScaledMetric(relativeTo: .body) private var pagerHeight: CGFloat = 196
+
+    private let slides: [(eyebrow: String, title: String, body: String)] = [
+        ("PRIVATE BY DEFAULT · ZCASH + SOLANA", "Private by design.\nSecured together.", "Hold shielded Zcash and private Solana together — designed like a private neobank with zero public balance trail."),
+        ("THRESHOLD PROTECTION", "No single phone\ncan be drained.", "Approve payments across your own devices or team. No seed phrase lying around and no single device holds the full key."),
+        ("PRIVATE EARN · 6 VERIFIED VAULTS", "Put private cash\nto work.", "Earn privately on shielded ZEC, SOL, and USDC with quantized privacy buckets and transparent exit liquidity.")
+    ]
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 36) { introduction; ZebraEmblem(size: 148) }
-                VStack(alignment: .leading, spacing: 20) { ZebraEmblem(size: 96); introduction }
+        VStack(alignment: .leading, spacing: 20) {
+            if returning {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 36) { returningIntro; ZebraEmblem(size: 148) }
+                    VStack(alignment: .leading, spacing: 20) { ZebraEmblem(size: 96); returningIntro }
+                }
+            } else {
+                onboardingPager
             }
             ZigsEdgeDivider()
             AdaptiveRow {
-                Button("Create wallet", systemImage: "plus", action: create).primaryButton()
-                Button("Join wallet", systemImage: "link", action: join)
+                Button("Create wallet", systemImage: "plus") {
+                    ZigsHaptics.select()
+                    create()
+                }.primaryButton()
+                Button("Join wallet", systemImage: "link") {
+                    ZigsHaptics.select()
+                    join()
+                }
                 Button("Recover", systemImage: "arrow.down.doc", action: restore)
             }
             Button("How Zigs works", systemImage: "arrow.up.right", action: learn)
                 .buttonStyle(.plain).foregroundStyle(Color.zigsMint).frame(minHeight: 44)
         }
         .padding(24)
-        .modifier(SatinSurface(radius: 24, highlight: true))
+        .modifier(SatinSurface(radius: 28, highlight: true))
     }
-    private var introduction: some View {
+
+    private var onboardingPager: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            #if os(iOS)
+            TabView(selection: $slide) {
+                ForEach(slides.indices, id: \.self) { index in
+                    slideCard(slides[index]).tag(index)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .frame(minHeight: pagerHeight)
+            .onChange(of: slide) { _, _ in ZigsHaptics.tick() }
+            #else
+            slideCard(slides[slide])
+            #endif
+
+            HStack(spacing: 8) {
+                ForEach(slides.indices, id: \.self) { i in
+                    Button {
+                        slide = i
+                        ZigsHaptics.tick()
+                    } label: {
+                        Capsule()
+                            .fill(slide == i ? Color.zigsMint : Color.primary.opacity(0.22))
+                            .frame(width: slide == i ? 24 : 6, height: 6)
+                            .animation(.spring(response: 0.28, dampingFraction: 0.8), value: slide)
+                            .padding(.vertical, 8)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Slide \(i + 1) of \(slides.count)")
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .center)
+        }
+    }
+
+    private func slideCard(_ item: (eyebrow: String, title: String, body: String)) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(item.eyebrow)
+                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .tracking(1.3)
+                .foregroundStyle(Color.zigsMint)
+            Text(item.title)
+                .font(.system(.title, design: .default).weight(.semibold)).tracking(-0.8)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(item.body)
+                .font(.nativeBody).foregroundStyle(Color.mist)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var returningIntro: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("PRIVATE MULTISIG NEOBANK")
                 .font(.system(size: 10, weight: .medium, design: .monospaced))
                 .tracking(1.4)
                 .foregroundStyle(Color.zigsMint)
-            Text(returning ? "Your wallets.\nShared control." : "Private by design.\nSecured together.")
+            Text("Your wallets.\nShared control.")
                 .font(.system(.largeTitle, design: .default).weight(.semibold)).tracking(-1)
                 .fixedSize(horizontal: false, vertical: true)
             Text("A private wallet, controlled together. Each device keeps a key share. Every payment needs your agreed approvals.")
@@ -291,5 +363,279 @@ struct NativeSavedWalletSummary: View {
             }
         }.padding(16).frame(maxWidth: .infinity, minHeight: 80, alignment: .leading)
             .contentShape(Rectangle())
+    }
+}
+
+/// Standardized 5-level mobile haptic grammar across Zigs iOS.
+enum ZigsHaptics {
+    static func tick() {
+        #if os(iOS)
+        UISelectionFeedbackGenerator().selectionChanged()
+        #endif
+    }
+
+    static func select() {
+        #if os(iOS)
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        #endif
+    }
+
+    static func confirm() {
+        #if os(iOS)
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        #endif
+    }
+
+    static func success() {
+        #if os(iOS)
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        #endif
+    }
+
+    static func warning() {
+        #if os(iOS)
+        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        #endif
+    }
+}
+
+/// Physical Slide-to-Confirm gesture pill for irreversible financial actions on iOS.
+struct ZigsSlideToConfirm: View {
+    let label: String
+    var confirmedLabel = "Confirmed"
+    var enabled = true
+    var accent: Color = .signal
+    let onConfirm: () -> Void
+
+    @State private var dragX: CGFloat = 0
+    @State private var confirmed = false
+    @State private var crossedMidpoint = false
+
+    private let trackHeight: CGFloat = 56
+    private let thumbSize: CGFloat = 48
+    private let pad: CGFloat = 4
+
+    var body: some View {
+        GeometryReader { geo in
+            let maxDrag = max(1, geo.size.width - thumbSize - pad * 2)
+            let progress = min(1, max(0, dragX / maxDrag))
+
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(confirmed ? accent.opacity(0.22) : Color.secondary.opacity(0.14))
+
+                Capsule()
+                    .fill(accent.opacity(0.28))
+                    .frame(width: thumbSize + pad * 2 + dragX)
+
+                Text(confirmed ? confirmedLabel : label)
+                    .font(.nativeHeadline)
+                    .foregroundStyle(confirmed ? accent : Color.primary)
+                    .opacity(confirmed ? 1 : max(0.15, 1 - progress * 1.15))
+                    .frame(maxWidth: .infinity)
+
+                Circle()
+                    .fill(enabled ? accent : Color.gray.opacity(0.4))
+                    .frame(width: thumbSize, height: thumbSize)
+                    .overlay(
+                        Image(systemName: confirmed ? "checkmark" : "chevron.right")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(Color.black)
+                    )
+                    .offset(x: pad + dragX)
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { value in
+                                guard enabled, !confirmed else { return }
+                                let next = min(maxDrag, max(0, value.translation.width))
+                                dragX = next
+                                let ratio = next / maxDrag
+                                if ratio >= 0.5 && !crossedMidpoint {
+                                    crossedMidpoint = true
+                                    ZigsHaptics.tick()
+                                } else if ratio < 0.45 && crossedMidpoint {
+                                    crossedMidpoint = false
+                                }
+                            }
+                            .onEnded { _ in
+                                guard enabled, !confirmed else { return }
+                                if dragX / maxDrag >= 0.86 {
+                                    confirmed = true
+                                    ZigsHaptics.confirm()
+                                    withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
+                                        dragX = maxDrag
+                                    }
+                                    onConfirm()
+                                } else {
+                                    crossedMidpoint = false
+                                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                                        dragX = 0
+                                    }
+                                }
+                            }
+                    )
+            }
+        }
+        .frame(height: trackHeight)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction {
+            guard enabled, !confirmed else { return }
+            confirmed = true
+            ZigsHaptics.confirm()
+            onConfirm()
+        }
+    }
+}
+
+/// Finger-scrubbable interactive price/yield chart with haptic tick per data point on iOS.
+struct ZigsScrubChart: View {
+    let values: [Double]
+    var accent: Color = .zigsMint
+    @Binding var scrubIndex: Int?
+    @State private var lastHapticIndex = -1
+
+    var body: some View {
+        GeometryReader { geo in
+            Canvas { context, size in
+                guard values.count >= 2, let minV = values.min(), let maxV = values.max() else { return }
+                let span = max(maxV - minV, 1e-9)
+                let padY: CGFloat = 12
+                let usableH = max(1, size.height - padY * 2)
+                let stepX = size.width / CGFloat(values.count - 1)
+
+                let pts = values.enumerated().map { i, v in
+                    CGPoint(x: CGFloat(i) * stepX, y: padY + CGFloat(1 - (v - minV) / span) * usableH)
+                }
+
+                var line = Path()
+                line.move(to: pts[0])
+                for i in 1..<pts.count {
+                    let prev = pts[i - 1]
+                    let curr = pts[i]
+                    let midX = (prev.x + curr.x) / 2
+                    line.addCurve(to: curr, control1: CGPoint(x: midX, y: prev.y), control2: CGPoint(x: midX, y: curr.y))
+                }
+
+                var fill = line
+                fill.addLine(to: CGPoint(x: pts.last!.x, y: size.height))
+                fill.addLine(to: CGPoint(x: pts.first!.x, y: size.height))
+                fill.closeSubpath()
+
+                context.fill(fill, with: .linearGradient(
+                    Gradient(colors: [accent.opacity(0.28), accent.opacity(0.0)]),
+                    startPoint: .zero,
+                    endPoint: CGPoint(x: 0, y: size.height)
+                ))
+                context.stroke(line, with: .color(accent), style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+
+                if let idx = scrubIndex, pts.indices.contains(idx) {
+                    let p = pts[idx]
+                    var rule = Path()
+                    rule.move(to: CGPoint(x: p.x, y: 0))
+                    rule.addLine(to: CGPoint(x: p.x, y: size.height))
+                    context.stroke(rule, with: .color(accent.opacity(0.45)), lineWidth: 1.2)
+                    context.fill(Path(ellipseIn: CGRect(x: p.x - 9, y: p.y - 9, width: 18, height: 18)), with: .color(accent.opacity(0.24)))
+                    context.fill(Path(ellipseIn: CGRect(x: p.x - 4.5, y: p.y - 4.5, width: 9, height: 9)), with: .color(accent))
+                }
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        guard values.count >= 2, geo.size.width > 1 else { return }
+                        let frac = min(1, max(0, value.location.x / geo.size.width))
+                        let idx = min(values.count - 1, max(0, Int((frac * CGFloat(values.count - 1)).rounded())))
+                        if idx != lastHapticIndex {
+                            lastHapticIndex = idx
+                            scrubIndex = idx
+                            ZigsHaptics.tick()
+                        }
+                    }
+                    .onEnded { _ in
+                        scrubIndex = nil
+                        lastHapticIndex = -1
+                    }
+            )
+        }
+        .frame(height: 148)
+    }
+}
+
+/// Tactile mobile numpad with haptic ticks per key press on iOS.
+struct ZigsTactileNumpad: View {
+    @Binding var value: String
+    let symbol: String
+    var maxDecimals: Int = 8
+    var enabled: Bool = true
+
+    private let grid: [[String]] = [
+        ["1", "2", "3"],
+        ["4", "5", "6"],
+        ["7", "8", "9"],
+        [".", "0", "⌫"],
+    ]
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Text("\(value.isEmpty ? "0" : value) \(symbol)")
+                .font(.system(size: 32, weight: .semibold, design: .monospaced))
+                .monospacedDigit()
+                .frame(maxWidth: .infinity)
+            ForEach(grid, id: \.self) { row in
+                HStack(spacing: 8) {
+                    ForEach(row, id: \.self) { key in
+                        Button {
+                            press(key)
+                        } label: {
+                            Text(key)
+                                .font(.system(size: 20, weight: .medium, design: .monospaced))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 48)
+                                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!enabled)
+                    }
+                }
+            }
+        }
+    }
+
+    private func press(_ key: String) {
+        guard enabled else { return }
+        ZigsHaptics.tick()
+        let cur = value.trimmingCharacters(in: .whitespaces)
+        switch key {
+        case "⌫":
+            if !cur.isEmpty { value = String(cur.dropLast()) }
+        case ".":
+            if !cur.contains(".") { value = cur.isEmpty ? "0." : cur + "." }
+        default:
+            if let dot = cur.firstIndex(of: "."),
+               cur.distance(from: dot, to: cur.endIndex) - 1 >= maxDecimals { return }
+            value = cur == "0" ? key : cur + key
+        }
+    }
+}
+
+/// Phase 16: Lightweight pulsing skeleton placeholder honoring iOS Reduce Motion.
+struct ZigsSkeleton: View {
+    var height: CGFloat = 16
+    var cornerRadius: CGFloat = 8
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pulse = false
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            .fill(Color.primary.opacity(reduceMotion ? 0.10 : (pulse ? 0.16 : 0.07)))
+            .frame(height: height)
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
+                    pulse = true
+                }
+            }
     }
 }

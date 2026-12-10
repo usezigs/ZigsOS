@@ -158,6 +158,11 @@ struct RootView: View {
                     else { tabPlaceholderContent(tab) }
                 }
                 .padding(20).frame(maxWidth: .infinity)
+                .animation(.snappy(duration: 0.24), value: workspace)
+            }
+            .refreshable {
+                model.refresh()
+                try? await Task.sleep(for: .milliseconds(350))
             }
             .instrumentScreen()
             .navigationTitle(workspace == .overview ? "Zigs" : workspace.rawValue)

@@ -163,6 +163,25 @@ internal fun ZcashSendForm(
                     } else null)
                 if (index < rows.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
+            if (rows.size == 1 && !multiple) {
+                val singleRow = rows.single()
+                val maxZat = limit?.amount?.takeIf { it > 0L }
+                val presets = if (maxZat != null) {
+                    listOf(
+                        "25%" to formatZec(maxZat / 4).removeSuffix(" ZEC"),
+                        "50%" to formatZec(maxZat / 2).removeSuffix(" ZEC"),
+                        "75%" to formatZec((maxZat * 3) / 4).removeSuffix(" ZEC"),
+                        "MAX" to formatZec(maxZat).removeSuffix(" ZEC"),
+                    )
+                } else emptyList()
+                ZigsTactileNumpad(
+                    value = singleRow.amount,
+                    symbol = "ZEC",
+                    onValueChange = { next -> change(listOf(singleRow.copy(amount = next))) },
+                    enabled = !page.busy,
+                    quickFractions = presets,
+                )
+            }
             if (multiple) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 WalletAction("Add recipient", Modifier.weight(1f), primary = false, enabled = !page.busy && rows.size < maxRecipients) {
                     change(rows + RecipientForm())
@@ -207,9 +226,20 @@ internal fun ZcashSendForm(
     val complete = aliases.all(displayedNames::containsKey) && rows.isNotEmpty() && amounts.all { it != null } && rows.all {
         it.address.isNotBlank() && !looksLikeZcashPaymentRequest(it.address)
     }
-    WalletAction(if (page.busy) "Checking…" else "Check payment",
-        enabled = !page.busy && !syncing && sendBlock == null && maximum != null && maximum > 0 && complete &&
-            !exceedsLimit && !feeExhaustsBalance && walletNote.trim().length <= walletNoteLimit) { check(displayedNames) }
+    val readyToCheck = !page.busy && !syncing && sendBlock == null && maximum != null && maximum > 0 && complete &&
+        !exceedsLimit && !feeExhaustsBalance && walletNote.trim().length <= walletNoteLimit
+    if (readyToCheck) {
+        ZigsSlideToConfirm(
+            label = "Slide to review payment",
+            enabled = true,
+            onConfirm = { check(displayedNames) },
+        )
+        TextButton(onClick = { check(displayedNames) }, modifier = Modifier.fillMaxWidth()) {
+            Text("Check payment")
+        }
+    } else {
+        WalletAction(if (page.busy) "Checking…" else "Check payment", enabled = false) { check(displayedNames) }
+    }
 
     if (confirmSingle) AlertDialog(onDismissRequest = { confirmSingle = false }, title = { Text("Keep only the first recipient?") },
         text = { Text("The other recipients and their amounts and memos will be removed.") },

@@ -81,20 +81,12 @@ internal fun MobileWalletMore(
     @Suppress("UNUSED_PARAMETER") navigation: @Composable () -> Unit = {},
 ) {
     val deviceSettings by preferences.settings.collectAsState()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val view = LocalView.current
 
-    ModalBottomSheet(
-        onDismissRequest = dismiss,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
-        dragHandle = { BottomSheetDefaults.DragHandle() },
-    ) {
+    ZigsTraySheet(onDismiss = dismiss) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .semantics { paneTitle = "Vault hub" },
