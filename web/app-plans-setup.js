@@ -73,12 +73,12 @@ function addProChoice() {
       onchange: (ev) => { ui.addPro = ev.target.checked; render(); } }),
     planArt3d("pro"),
     el("span", { class: "wallet-plan-choice-copy" }, el("strong", {}, "Add Pro"),
-      el("span", { class: "small muted" }, "On-chain messages, batch payments and Tor connection"),
+      el("span", { class: "small muted" }, "On-chain messages and Tor routing"),
       el("span", { class: "wallet-plan-choice-price plan-price-stack" },
-        el("span", { class: "plan-price-row" }, PRO_PRICE_DISPLAY + " / wallet"),
-        el("span", { class: "plan-price-sub" }, "or 1 SOL for up to 10 wallets")),
+        el("span", { class: "plan-price-row" }, "1 SOL / " + PRO_INTERVAL),
+        el("span", { class: "plan-price-sub" }, "Up to 10 wallets · Free on Seeker")),
       el("span", { class: "small muted plan-addon-note", id: "wallet-plan-add-pro-note" },
-        "Up to 10 wallets for 1 SOL / " + PRO_INTERVAL + ". Optional and never auto-charged.")));
+        "Covers up to 10 wallets for 1 SOL / " + PRO_INTERVAL + ". Optional and never auto-charged.")));
 }
 
 export function walletTypeChoices() {
@@ -98,8 +98,11 @@ export function walletTypeChoices() {
           if (business) void loadKnownBusinesses();
         } }),
       planArt3d(business ? "pro" : "individual"),
-      el("span", { class: "wallet-plan-choice-copy" }, el("strong", {}, business ? "Business wallet" : "Individual wallet"),
-        el("span", { class: "small muted" }, business ? "Up to 10 wallets · unlimited members" : "Personal or shared use"),
+      el("span", { class: "wallet-plan-choice-copy" },
+        el("strong", {}, business ? "Enterprise wallet" : "Personal wallet"),
+        el("span", { class: "small muted" },
+          business ? "Up to 10 wallets · unlimited members"
+            : "Shielded Zcash, private Solana, swaps & cards"),
         priceNode));
   };
   // Enterprise is arranged with sales; it cannot be created here.
