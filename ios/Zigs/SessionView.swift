@@ -427,8 +427,15 @@ struct NextAction: View {
             VStack(spacing: 8) {
                 if approve {
                     ForEach(mine, id: \.self) { i in
-                        Button(mine.count > 1 || model.localSeats.count > 1 ? "Approve as seat \(i)" : "Approve payment") { model.approve(ss, i) }
-                            .primaryButton()
+                        let label = mine.count > 1 || model.localSeats.count > 1 ? "Approve as seat \(i)" : "Approve payment"
+                        ZigsSlideToConfirm(label: "Slide to \(label.lowercased())") {
+                            model.approve(ss, i)
+                        }
+                        Button(label) {
+                            ZigsHaptics.confirm()
+                            model.approve(ss, i)
+                        }
+                        .primaryButton()
                     }
                 } else if model.canProve(ss) {
                     Button("Build proof") { model.prove(ss) }.primaryButton()
