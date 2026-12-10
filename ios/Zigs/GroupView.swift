@@ -76,6 +76,7 @@ struct GroupView: View {
 
     @ViewBuilder private func content(_ st: GroupState) -> some View {
         switch workspace {
+        case .earn: NativeEarnView()
         case .addressBook: RecipientBookView()
         case .swap: UnavailableSwap()
         case .chats: ChatsWorkspace()
