@@ -448,7 +448,7 @@ struct OverviewTab: View {
                 }
                 if let why = model.sendBlocker { Text(why).font(.nativeCaption).foregroundStyle(Color.mist) }
             }
-            if (model.chain?.balance?.spendable ?? 0) == 0 && (model.chain?.balance?.pending ?? 0) == 0 {
+            if let bal = model.chain?.balance, bal.spendable == 0 && bal.pending == 0 {
                 Card {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("GET STARTED · PRIVATE VAULT")
@@ -605,14 +605,25 @@ struct BalanceCard: View {
                 }
             }
             QuorumAvatarCluster(required: model.state.t, total: model.state.n, localSeats: model.localSeats)
-            if hideBalances {
-                Text("••••••").font(.title2.weight(.semibold))
-                Text("Balance masked for privacy").font(.nativeCaption).foregroundStyle(Color.mist)
-            } else {
-                if let b { Money(zat: b.spendable + b.pending, size: 30) }
-                else { Text("Balance unavailable").font(.title3).foregroundStyle(Color.mist) }
-                if let b, b.pending > 0 { Text("Incoming · " + zec(b.pending)).font(.nativeCaption).foregroundStyle(Color.mist) }
-                if let b, b.sending > 0 { Text("Sending · " + zec(b.sending) + " · waiting for a block").font(.nativeCaption).foregroundStyle(Color.mist) }
+            Group {
+                if hideBalances {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("••••••").font(.title2.weight(.semibold))
+                        Text("Balance masked for privacy · tap to reveal").font(.nativeCaption).foregroundStyle(Color.mist)
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let b { Money(zat: b.spendable + b.pending, size: 30) }
+                        else { Text("Balance unavailable").font(.title3).foregroundStyle(Color.mist) }
+                        if let b, b.pending > 0 { Text("Incoming · " + zec(b.pending)).font(.nativeCaption).foregroundStyle(Color.mist) }
+                        if let b, b.sending > 0 { Text("Sending · " + zec(b.sending) + " · waiting for a block").font(.nativeCaption).foregroundStyle(Color.mist) }
+                    }
+                }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                ZigsHaptics.tick()
+                withAnimation(Instrument.motion) { hideBalances.toggle() }
             }
             SyncLine()
             DisclosureGroup("Balance and privacy details", isExpanded: $expanded) {
