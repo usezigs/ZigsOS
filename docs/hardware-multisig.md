@@ -1,0 +1,95 @@
+# Hardware multisig protocol and verification
+
+Hardware multisig adds a new 2-of-3 wallet with two software signer seats and one Ledger Flex.
+A hardware seat uses its own share in two independent ceremonies for Zcash and Solana. The
+initial test configuration is Zcash Testnet and Solana Devnet. The public and private
+Solana routes use the same enrolled Ed25519 key group with distinct signing contexts.
+
+The snapshot’s lockfiles and shipped engine
+interfaces govern compatibility. Zcash uses PCZT 0.10.0, Orchard 0.16.0 and the pinned RedPallas
+implementation at ed49e9ca0699a6450f6d4a9fe62ff168f5ea1ead, with frost-rerandomized 2.1.0.
+Solana uses frost-ed25519 2.2.0. Both use the repository's existing frost-core 2.2.0 patch. Freeze real DKG and signing vectors separately
+from the curve-operation smoke vectors.
+
+## Shared state and canonical bytes
+
+Every protocol reader verifies the complete authenticated roster before using its keys. Wallet
+identity, wallet-scoped Ed25519 seat identity, per-chain X25519 DKG recipient keys, FROST share
+identities, and transport connection are separate. Device challenge keys prove continuity with
+the paired seat. App provenance and a user check on the trusted display bind the enrollment
+to the intended hardware app. USB presence and app metadata are connection observations.
+
+Hardware protocol v1 uses fixed byte layouts and binds the network profile to every roster. The
+domain strings include the trailing NUL. The tables list fields in wire order.
+
+| Record | Domain | Fields following the domain |
+| --- | --- | --- |
+| Roster | Zigs_HardwareRoster_v1 | One byte each for network profile, threshold, and seat count. Values 1, 2, 3. Ten wallet ID bytes. Separate 32-byte Zcash and Solana ceremony IDs. Three seat records in ascending order. |
+| Seat | Included in roster | One-byte seat number, one-byte kind, and three 32-byte public keys in this order. Ed25519 identity, Zcash box key, Solana box key. Kind 1 is software and 2 is hardware. |
+| Chain receipt | Zigs_HardwareChainReady_v1 | 32-byte SHA-256 roster hash. One-byte chain ID. 32-byte public package hash, 32-byte ordered receiving-address hash, and one-byte seat number. Chain IDs are 1 for Zcash and 2 for Solana. |
+| Proposal scope | Zigs_HardwareProposal_v1 | 32-byte roster hash, one-byte signing path, 32-byte proposal ID, 32-byte attempt ID, 32-byte group-key hash, 32-byte transaction digest, and two seat bytes in ascending order. Paths 1, 2, and 3 are shielded Zcash, public Solana, and private Solana. |
+
+Use the pinned suite's canonical public-package encoding before hashing. The receiving-address
+hash covers an ordered list of canonical address strings, each prefixed by its two-byte
+big-endian length. Order is shielded for Zcash and public then private for Solana. Derive and
+check these objects locally before signing a chain receipt. Three authenticated receipts for
+each chain are required before showing the receiving addresses. A recovery rehearsal precedes
+the funding step. An interrupted or unverifiable setup stays incomplete.
+
+The proposal writer authenticates the scope and the device computes the transaction digest
+and group-key hash from its reviewed bytes and enrolled state. The signed round messages must
+also bind the scope, selected commitments, firmware-required generation and signing package.
+Changing the pair starts a new proposal. Selected participants and verified contribution are
+displayed separately. Each chain and each live signing attempt uses separate nonce state.
+
+The Rust attempt journal models one in-flight attempt for a wallet and chain. It persists and
+reads back the authenticated generation and scope before publishing a commitment. The active
+nonce and its non-copyable ticket are volatile. A reboot abandons an interrupted attempt. Before
+any share leaves the device, the ticket is consumed and the durable journal is read back. An
+uncertain storage result releases no share. Hardware persistence, SDK behavior across upgrades
+and actual fault injection remain separate from host tests of the journal.
+
+## Wallet and trusted review
+
+The wallet creation sequence is Create, Connect, Verify, Prepare both networks, and Check recovery.
+Use the workspace's native forms, Zigs device marks, Manrope text and graphite surfaces. Keep the
+current action above the roster. A phone software signer sees the same chain, role and verification
+state in a narrow layout. Show exact financial details at their final geometry, and base the approval
+status on protocol evidence. Live announcements, focus restoration, light and dark modes, and
+reduced motion follow the existing design system. The developer-only connection panel reuses these
+tokens and has no access to wallet state.
+
+Zcash review derives the ZIP-244 signing target, pool and action ordering, recipient, value,
+fee, memo, change and ZIP-312 randomizer binding from the approved PCZT. Keep proof generation
+on the software proposer and verify signed bytes before submission. The initial payment is
+shielded with one external recipient and same-wallet change.
+
+The public Solana checker uses the shared public side on Devnet and the existing SOL and
+explicit SPL token transfer templates. The private SOL checker independently recomputes the
+payment commitment and proposal approval digest. It verifies the authenticated statement and
+its binding to the transaction accepted by the pinned approval program, including the owner
+PDA, external data, recipients, values, fees and proof statement. If the device cannot
+establish required freshness or transaction evidence, the operation fails closed. Devices
+submit approved transactions to chain infrastructure. The coordination relay carries encrypted
+records and authenticated recovery evidence.
+
+## Evidence required before release
+
+1. Confirm fixed curve operations, entropy, state persistence and resource limits on a retail
+   Flex with the pinned OS. Verify the isolated test counter under interruption.
+2. Run reference DKG, partial-share and aggregate vectors through both engines and the firmware.
+   Exercise encrypted peer exchange, device-held shares, randomized Zcash action targets,
+   pair substitution, and private Solana approval and proof binding.
+3. Exercise real setup, receive and spend with each of the three signer pairs and the third seat
+   offline. Include public SOL, the supported SPL transfer and private SOL on Devnet, and a
+   funded shielded Zcash Testnet payment. Reconcile balances and final chain confirmations.
+4. Rehearse hardware loss, app deletion, reset and update with disposable wallets. A replacement
+   wallet receives reconciled assets authorized by the two remaining seats on both chains.
+   A hardware seed and a software backup have different recovery scopes.
+5. Collect independent audit results, app provenance and distribution approval, verified
+   platform coverage, incident procedures, and exact-revision release authorization before
+   activating Mainnet. Plan Android USB and iOS hardware transport against physical evidence.
+
+The current feasibility image reports zero signing capabilities. Browser and host tests cover
+its transport and wire checks. Use [the firmware build and physical procedure](../firmware/ledger/README.md)
+to gather device evidence.

@@ -1,0 +1,114 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+
+const origin = "http://127.0.0.1:8809";
+const root = new URL("../", import.meta.url);
+const dir = "dev/hardware";
+const executablePath = process.env.CHROME_EXECUTABLE;
+const browser = await chromium.launch({ executablePath, headless: true });
+const requests = [];
+
+function installFixture() {
+  const commands = [];
+  class Device extends EventTarget {
+    vendorId = 0x2c97;
+    opened = false;
+
+    async open() { this.opened = true; }
+    async close() { this.opened = false; }
+
+    async sendReport(_, command) {
+      const instruction = command[8];
+      commands.push(instruction);
+      const data = {
+        1: [0x5a, 0x49, 0x47, 0x53, 1, 0, 0, 1, 0, 1, 0, 0],
+        2: [1, 1, 1],
+        3: [0, 0, 0, 0, 0, 0, 0, 1],
+      }[instruction];
+      const status = instruction === 4 ? [0x69, 0x85] : [0x90, 0];
+      if (instruction === 2) await new Promise(resolve => setTimeout(resolve, 150));
+      const body = [...(data ?? []), ...status];
+      const frame = new Uint8Array(64);
+      frame.set(command.subarray(0, 5));
+      frame[6] = body.length;
+      frame.set(body, 7);
+      this.dispatchEvent(Object.assign(new Event("inputreport"), {
+        data: new DataView(frame.buffer), reportId: 0,
+      }));
+    }
+  }
+
+  const device = new Device();
+  const hid = new EventTarget();
+  hid.requestDevice = async () => [device];
+  Object.defineProperty(navigator, "hid", { value: hid, configurable: true });
+  Object.assign(window, {
+    probeCommands: commands,
+    unplugProbe: () => hid.dispatchEvent(Object.assign(new Event("disconnect"), { device })),
+  });
+}
+
+async function routeProbe(route) {
+  const url = new URL(route.request().url());
+  if (url.origin !== origin || url.pathname.includes("..")) return route.abort();
+  const type = {
+    js: "text/javascript",
+    html: "text/html",
+    css: "text/css",
+    png: "image/png",
+    woff2: "font/woff2",
+  }[url.pathname.split(".").at(-1)];
+  if (!type) return route.abort();
+  requests.push(url.pathname);
+  const bytes = await readFile(fileURLToPath(new URL("." + url.pathname, root)));
+  return route.fulfill({ contentType: type, body: bytes });
+}
+
+async function exercise(page, screenshot) {
+  await page.addInitScript(installFixture);
+  await page.route("**/*", routeProbe);
+  await page.goto(origin + "/" + dir + "/index.html");
+  await page.getByRole("button", { name: "Connect Ledger" }).focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("status").getByText("Zigs Test 0.1.0 responding over USB.").waitFor();
+  assert.equal(await page.evaluate(() => document.activeElement.id), "probe-vectors");
+
+  await page.keyboard.press("Enter");
+  await page.getByRole("status").getByText("Confirm Run test on the Ledger.").waitFor();
+  await page.locator("#probe-ed25519").getByText("Passed").waitFor();
+  await page.getByRole("button", { name: "Read counter" }).click();
+  await page.locator("#probe-counter").getByText("1", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Write test record" }).click();
+  await page.getByRole("alert").getByText("The test was cancelled on the Ledger.").waitFor();
+  assert.deepEqual(await page.evaluate(() => window.probeCommands), [1, 2, 3, 4]);
+  assert.equal(await page.evaluate(() =>
+    document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
+
+  if (screenshot) await page.screenshot({ path: screenshot, fullPage: true });
+
+  await page.evaluate(() => window.unplugProbe());
+  await page.getByRole("status").getByText("No device connected.").waitFor();
+  await page.getByRole("alert").getByText("The Ledger disconnected.").waitFor();
+  assert.equal(await page.locator("#probe-pallas").textContent(), "Not run");
+  assert.ok(requests.some(url => url.endsWith("/hardware/ledger-hid.js")));
+}
+
+try {
+  const screens = [
+    { width: 375, height: 667, colorScheme: "dark" },
+    { width: 1024, height: 768, colorScheme: "light" },
+  ];
+  for (const { width, height, colorScheme } of screens) {
+    const page = await browser.newPage({
+      viewport: { width, height }, colorScheme, reducedMotion: "reduce",
+    });
+    const output = process.env.ZIGS_LEDGER_SCREENSHOT_DIR;
+    await exercise(page, output && output + "/ledger-probe-" + colorScheme + ".png");
+    await page.close();
+  }
+  process.stdout.write("Ledger probe passed on narrow dark and wide light layouts.\n");
+} finally {
+  await browser.close();
+}

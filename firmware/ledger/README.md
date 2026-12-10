@@ -1,0 +1,57 @@
+# Zigs Ledger firmware
+
+Zigs Test is the Flex feasibility firmware. It exposes app information, fixed public Pallas and
+Ed25519 vectors, an entropy source smoke test, and an isolated nonvolatile test counter. The
+capability bitmap is zero. Wallet enrollment and payment signing require a separate build that
+implements the signer protocol and passes the physical-device gates.
+
+## Build and verify
+
+- Device OS and Secure SDK target: Ledger Flex OS 1.7.0, API level 27.
+- Ledger Secure SDK: tag flex_1.7.0, commit ffe166c598ed0a8149989e92d0d884e6c82d4fe0.
+- Ledger Rust SDK and system crate: versions 1.48.0 and 1.20.0 in Cargo.lock.
+- Rust: nightly-2026-09-15 with rust-src and llvm-tools. Ledger cargo helper: 1.18.0,
+  commit e13a217b9be9afb0b5edce448422c856a1b24e63.
+- Use the Ledger development environment with Clang, GNU Arm Embedded tooling, Pillow, and
+  Ledger's ledgerblue loader. The first local build used Arm GNU Toolchain 14.3.Rel1,
+  Pillow 11.3.0, and ledgerblue 0.1.58. The SDK linker wrapper uses GNU stat.
+
+From firmware/ledger, with LEDGER_SDK_PATH set to the pinned public C SDK checkout:
+
+    cargo ledger setup --sys-version 1.20.0
+    cargo test --locked --no-default-features --lib
+    cargo ledger build flex -- --locked -Z build-std=core,alloc -Z build-std-features=compiler-builtins-mem
+
+The ELF, hex file, and local installer are generated under target/flex/release. Compare the
+application full hash from the packager across clean builds. Keep installer credentials and
+local device identifiers out of the evidence record.
+
+The two point vectors are independently checked in the Rust host test against the curve
+libraries pinned in the Zigs engines. On Flex API level 27, the SDK exposes
+cx_ecpoint_rnd_scalarmul. The fixed-length variant is declared in the C header but its wrapper
+is compiled out in the pinned app SDK. The public probes use the supported operation. Its
+runtime availability for both suites, side-channel guarantees for secret operations, and
+resource consumption require physical and security evidence before signer use.
+
+## Physical feasibility
+
+Use a dedicated retail Flex initialized for testing. Match the OS to the build target. Install
+the reviewed test image locally using Ledger's development flow and the physical device's
+confirmation. From the repository root, serve the developer panel:
+
+    python3 -m http.server 8809 --bind 127.0.0.1 --directory web
+
+In desktop Chrome, open http://127.0.0.1:8809/dev/hardware/. Use Connect Ledger to choose the
+Flex after opening Zigs Test on the device. Run the fixed vectors and confirm the prompt on
+the device. Record the boolean outcomes, OS and build hash, and measured latency. Confirm the
+write test on the device. Read the counter after normal reopen, a cable disconnect during the
+write, and power loss before and after the write. After one uncertain write the counter must
+read either its original value or that value plus one. Reconnect and read the counter before
+issuing a new write. Rehearse deletion, reset, and app update on the dedicated test device.
+
+The app never returns entropy bytes or accepts host-supplied scalar data. The test counter is
+public, holds no key material, and is for the feasibility image only. Count a device connection,
+a valid computation, and a durable write as separate pieces of evidence.
+
+See [the Ledger development framework](https://developers.ledger.com/docs/device-app/references/framework)
+and [device app cryptography requirements](https://developers.ledger.com/docs/device-app/integration/requirements/cryptography).

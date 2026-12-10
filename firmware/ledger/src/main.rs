@@ -1,0 +1,100 @@
+#![no_std]
+#![no_main]
+
+#[cfg(not(ledger_device = "flex"))]
+compile_error!("Zigs Test firmware targets Ledger Flex");
+
+mod curves;
+mod storage;
+mod vectors;
+
+use ledger_device_sdk::io::{init_comm, ApduHeader, Command, Reply, StatusWords};
+use ledger_device_sdk::nbgl::{NbglChoice, NbglHomeAndSettings};
+use zigs_ledger::{Instruction, Refusal, APP_INFO, CLASS};
+
+ledger_device_sdk::set_panic!(ledger_device_sdk::exiting_panic);
+ledger_device_sdk::define_comm!(COMM);
+
+struct LedgerInstruction(Instruction);
+
+impl TryFrom<ApduHeader> for LedgerInstruction {
+    type Error = Reply;
+
+    fn try_from(header: ApduHeader) -> Result<Self, Self::Error> {
+        Instruction::from_header(header.ins, header.p1, header.p2)
+            .map(LedgerInstruction)
+            .map_err(reply)
+    }
+}
+
+fn reply(error: Refusal) -> Reply {
+    Reply(error as u16)
+}
+
+fn handle(command: Command, home: &mut NbglHomeAndSettings) {
+    let LedgerInstruction(instruction) = match command.decode::<LedgerInstruction>() {
+        Ok(decoded) => decoded,
+        Err(status) => {
+            let _ = command.reply(&[], status);
+            return;
+        }
+    };
+    if let Err(error) = instruction.check_payload(command.get_data()) {
+        let _ = command.reply(&[], reply(error));
+        return;
+    }
+    match instruction {
+        Instruction::AppInfo => {
+            let _ = command.reply(&APP_INFO, StatusWords::Ok);
+        }
+        Instruction::StorageStatus => {
+            let _ = command.reply(&storage::status(), StatusWords::Ok);
+        }
+        Instruction::FixedVectors | Instruction::AdvanceStorage => {
+            run_probe(command, home, instruction)
+        }
+    }
+}
+
+fn run_probe(command: Command, home: &mut NbglHomeAndSettings, instruction: Instruction) {
+    let comm = command.into_comm();
+    let (title, detail) = match instruction {
+        Instruction::FixedVectors => ("Run Zigs device test?", "Uses fixed public test data."),
+        Instruction::AdvanceStorage => {
+            ("Write a test record?", "Changes a counter on this device.")
+        }
+        _ => return,
+    };
+    if !NbglChoice::new().show(comm, title, detail, "Run test", "Cancel") {
+        let _ = comm.send(&[], StatusWords::UserCancelled);
+    } else if instruction == Instruction::AdvanceStorage {
+        match storage::advance() {
+            Some(counter) => {
+                let _ = comm.send(&counter, StatusWords::Ok);
+            }
+            None => {
+                let _ = comm.send(&[], Reply(0x6f00));
+            }
+        }
+    } else {
+        let [pallas, ed25519] = curves::check();
+        let _ = comm.send(
+            &[pallas, ed25519, storage::check_entropy_source()],
+            StatusWords::Ok,
+        );
+    }
+    home.show_and_return();
+}
+
+#[no_mangle]
+extern "C" fn sample_main(_arg: u32) {
+    let comm = init_comm(&COMM);
+    comm.set_expected_cla(CLASS);
+    let mut home = NbglHomeAndSettings::new()
+        .app_name("Zigs Test")
+        .tagline("Hardware compatibility");
+    home.show_and_return();
+    loop {
+        handle(comm.next_command(), &mut home);
+    }
+}

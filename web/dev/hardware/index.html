@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ledger Flex checks · Zigs</title>
+  <link rel="icon" href="/favicon.png">
+  <link rel="stylesheet" href="/design-system.css">
+  <link rel="stylesheet" href="./probe.css">
+  <script type="module" src="./probe.js"></script>
+</head>
+<body>
+  <main class="probe">
+    <header class="probe-header">
+      <img src="/favicon.png" alt="" width="32" height="32">
+      <p>Zigs hardware test</p>
+    </header>
+    <section class="probe-intro" aria-labelledby="probe-title">
+      <h1 id="probe-title">Check a Ledger Flex</h1>
+      <p>Connect an unlocked Flex by USB and open Zigs Test on the device.</p>
+    </section>
+    <section class="probe-connection" aria-label="Device connection">
+      <div>
+        <h2>Connection</h2>
+        <p id="probe-status" role="status">No device connected.</p>
+        <p id="probe-error" role="alert" hidden></p>
+      </div>
+      <button id="probe-connect" class="btn primary" type="button">Connect Ledger</button>
+      <button id="probe-disconnect" class="btn" type="button" hidden>Disconnect</button>
+    </section>
+    <section id="probe-checks" class="probe-checks" aria-labelledby="probe-checks-title" hidden>
+      <h2 id="probe-checks-title">Device checks</h2>
+      <p>Run these checks with a dedicated test device and public test data.</p>
+      <dl class="probe-results">
+        <div><dt>Pallas point multiplication</dt><dd id="probe-pallas">Not run</dd></div>
+        <div><dt>Ed25519 point multiplication</dt><dd id="probe-ed25519">Not run</dd></div>
+        <div><dt>Device randomness smoke test</dt><dd id="probe-entropy">Not run</dd></div>
+        <div><dt>Saved test counter</dt><dd id="probe-counter">Not read</dd></div>
+      </dl>
+      <div class="probe-actions">
+        <button id="probe-vectors" class="btn primary" type="button">Run device checks</button>
+        <button id="probe-read" class="btn" type="button">Read counter</button>
+        <button id="probe-write" class="btn" type="button">Write test record</button>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

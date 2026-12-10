@@ -4,6 +4,7 @@ bundle.mjs
 .assetsignore
 test
 dev/stageshow
+dev/hardware
 node_modules
 openglass
 package.json
