@@ -487,7 +487,7 @@ struct OverviewTab: View {
     }
     private var assets: some View {
         VStack(spacing: 16) {
-            BalanceCard(hideBalances: hideBalances)
+            BalanceCard()
             NativeUnavailableAsset(symbol: "◎", name: "Solana", detail: "Native Zigs supports Zcash. Solana setup, fees and shielded SOL are not implemented in this app.")
             NativeUnavailableAsset(symbol: "$", name: "Shielded USDC", detail: "Shielded USDC payments are unsupported. No USDC balance or conversion rate is available.")
         }.frame(maxWidth: .infinity)
@@ -588,7 +588,7 @@ private struct QuorumAvatarCluster: View {
 
 struct BalanceCard: View {
     @Environment(GroupModel.self) private var model
-    var hideBalances = false
+    @AppStorage("zf-hide-balances") private var hideBalances = false
     @State private var expanded = false
     var body: some View {
         let b = model.balanceNow()

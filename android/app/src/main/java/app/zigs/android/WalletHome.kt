@@ -193,7 +193,8 @@ internal fun Overview(
         }
     }
     val knownZec = zec.total ?: zec.privateAmount
-    val isZeroBalance = knownZec != null && knownZec.signum() == 0 && pending == 0L && !canSend
+    val anyFunded = assets.any { (it.total?.signum() ?: 0) > 0 || (it.privateAmount?.signum() ?: 0) > 0 || (it.publicAmount?.signum() ?: 0) > 0 }
+    val isZeroBalance = knownZec != null && knownZec.signum() == 0 && pending == 0L && !canSend && !anyFunded
     if (isZeroBalance && !page.loading) {
         GuidedZeroBalanceCard(
             onFund = receive,
