@@ -195,7 +195,9 @@ internal class WalletPro(private val client: BusinessClient, private val library
 
     private fun saved(): WalletPlanInvoice? = library.walletProInvoice(client.origin, wallet)?.let { row ->
         val receipt = BusinessReceiptStatus.entries.firstOrNull { it.name == row.text("receiptCheck") }
-        val amount = row.text("amountLamports")?.takeIf { it == walletProPrice || it == "500000000" } ?: unverifiedPlan()
+        val amount = row.text("amountLamports")?.takeIf {
+            it == walletProPrice || it == "200000000" || it == "500000000"
+        } ?: unverifiedPlan()
         WalletPlanInvoice.read(row, wallet, actor.publicKey, expectedAmount = amount).copy(receipt = receipt)
     }
 
