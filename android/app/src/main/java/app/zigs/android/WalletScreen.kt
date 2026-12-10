@@ -1100,9 +1100,9 @@ internal fun WalletScreen(
     fun openMoreDestination(destination: MoreDestination) {
         moreOpen = false
         if (route == Route.TrackedRequests && destination == MoreDestination.Requests) return
-        if (destination != MoreDestination.Wallets) route = Route.More
+        if (destination !in setOf(MoreDestination.Wallets, MoreDestination.Approvals, MoreDestination.Send)) route = Route.More
         when (destination) {
-            MoreDestination.Approvals -> route = Route.Approvals
+            MoreDestination.Approvals -> selectSection(Route.Approvals)
             MoreDestination.Send -> selectSection(Route.Send)
             MoreDestination.Portfolio -> openPortfolio()
             MoreDestination.Earn -> openEarn()
@@ -1226,7 +1226,7 @@ internal fun WalletScreen(
     val showingTrackedRequests = visibleRoute == Route.TrackedRequests && !zcashOnly
     val navigationRoute = if (reviewingSend || showingTrackedRequests) Route.Send else visibleRoute
     val showNavigation = !locked && ((walletOpen && (navigationRoute in sections || navigationRoute in portfolioRoutes ||
-        navigationRoute == Route.Cards && !zcashOnly)) ||
+        (navigationRoute == Route.Cards || navigationRoute == Route.Swap) && !zcashOnly)) ||
         (paired && visibleRoute in sections))
     val approvalsWaiting = if (showNavigation && !paired) page.overviewReviewQueue().count else 0
     var pairedMenuOpen by remember(visibleRoute, page.walletGroup, paired, locked) { mutableStateOf(false) }
@@ -1480,7 +1480,7 @@ internal fun WalletScreen(
                             visibleRoute == Route.Send && requestReturn != null || reviewingSend || showingTrackedRequests)
                     if (paired && !locked) PairedWalletBar(page, visibleRoute, pairedMenuWidth, showBack, ::goBack,
                         ::selectSection, wallet::showWallets, pairedMenuOpen, { pairedMenuOpen = it })
-                    else if (mobileMore && (navigationRoute in mobileTabs || navigationRoute in sections && navigationRoute != Route.More)) {
+                    else if (mobileMore && (navigationRoute in mobileTabs || navigationRoute == Route.Portfolio || navigationRoute in sections && navigationRoute != Route.More)) {
                         StandardWalletBar(
                             page, showBack, ::goBack, wallet::showWallets, switchWallet,
                             hubBadge = approvalsWaiting + page.unreadMessageCount,

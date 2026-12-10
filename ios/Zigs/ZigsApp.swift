@@ -166,9 +166,24 @@ struct RootView: View {
                 else {
                     GroupView(workspace: $workspace, home: home)
                         .onAppear { model.select(id) }
+                        .toolbar {
+                            ToolbarItem(placement: .primaryAction) {
+                                Button { sheet = .hub } label: {
+                                    Image(systemName: "slider.horizontal.3")
+                                }
+                                .accessibilityLabel("Vault hub and settings")
+                            }
+                        }
                 }
             }
             .toolbar {
+                if tab == .overview && !isPrimaryCompactTab(workspace) {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Back", systemImage: "chevron.left") {
+                            workspace = .overview
+                        }
+                    }
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         sheet = .hub
@@ -178,6 +193,13 @@ struct RootView: View {
                     .accessibilityLabel("Vault hub and settings")
                 }
             }
+        }
+    }
+
+    private func isPrimaryCompactTab(_ item: NativeWorkspace) -> Bool {
+        switch item {
+        case .overview, .earn, .approvals, .activity, .chats: true
+        default: false
         }
     }
 
