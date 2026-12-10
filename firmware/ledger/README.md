@@ -52,7 +52,10 @@ It creates temporary 2-of-3 groups for both chains and verifies fixed-message si
 The device returns two results and retains no test keys. Record pass or fail and elapsed
 time for the check. Confirm the
 write test on the device. Run the pairing check, compare the code on both screens, and confirm
-it on the Flex. Repeat with device rejection and with a disconnect before confirmation. Read
+it on the Flex. Compare the next roster code and use Review test roster. The browser
+creates two temporary software identities and the device verifies all three roster signatures
+against the exact roster it displayed. Repeat with device rejection and with a disconnect
+before confirmation. Read
 the counter after normal reopen, a cable disconnect during the
 write, and power loss before and after the write. After one uncertain write the counter must
 read either its original value or that value plus one. Reconnect and read the counter before

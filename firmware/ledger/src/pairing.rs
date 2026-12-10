@@ -27,6 +27,14 @@ impl PairingRequest {
         Ok(Self { encoded })
     }
 
+    pub fn wallet_id(&self) -> &[u8; 10] {
+        self.encoded[3..13].try_into().unwrap()
+    }
+
+    pub fn seat(&self) -> u8 {
+        self.encoded[13]
+    }
+
     pub fn transcript(&self, keys: &[[u8; 32]; 3]) -> Result<[u8; TRANSCRIPT_SIZE], PairingError> {
         let mut encoded = [0; TRANSCRIPT_SIZE];
         encoded[..DOMAIN.len()].copy_from_slice(DOMAIN);

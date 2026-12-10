@@ -38,12 +38,13 @@ mod v1;
 mod vectors;
 
 pub const CLASS: u8 = 0xe7;
+pub const ROSTER_PREFIX_BYTES: usize = 224;
 const PROTOCOL_MINOR: u8 = if cfg!(feature = "frost-reference") {
-    3
+    4
 } else {
     2
 };
-pub const APP_INFO: [u8; 12] = [b'Z', b'I', b'G', b'S', 1, PROTOCOL_MINOR, 0, 4, 0, 1, 0, 0];
+pub const APP_INFO: [u8; 12] = [b'Z', b'I', b'G', b'S', 1, PROTOCOL_MINOR, 0, 5, 0, 1, 0, 0];
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Instruction {
@@ -55,6 +56,12 @@ pub enum Instruction {
     AdvanceStorage,
     PairPrepare,
     PairConfirm,
+    #[cfg(feature = "frost-reference")]
+    RosterStart,
+    #[cfg(feature = "frost-reference")]
+    RosterReview,
+    #[cfg(feature = "frost-reference")]
+    RosterVerify,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -78,6 +85,14 @@ impl Instruction {
             (5, _, _) => Err(Refusal::WrongParameter),
             (0x10, 0, 0) => Ok(Self::PairPrepare),
             (0x11, 0, 0) => Ok(Self::PairConfirm),
+            #[cfg(feature = "frost-reference")]
+            (0x20, 0, 0) => Ok(Self::RosterStart),
+            #[cfg(feature = "frost-reference")]
+            (0x21, 0, 0) => Ok(Self::RosterReview),
+            #[cfg(feature = "frost-reference")]
+            (0x22, 0, 0) => Ok(Self::RosterVerify),
+            #[cfg(feature = "frost-reference")]
+            (0x20..=0x22, _, _) => Err(Refusal::WrongParameter),
             (1..=4 | 0x10 | 0x11, _, _) => Err(Refusal::WrongParameter),
             _ => Err(Refusal::UnsupportedInstruction),
         }
@@ -87,6 +102,12 @@ impl Instruction {
         let expected = match self {
             Self::PairPrepare => pairing::REQUEST_SIZE,
             Self::PairConfirm => 32,
+            #[cfg(feature = "frost-reference")]
+            Self::RosterStart => ROSTER_PREFIX_BYTES,
+            #[cfg(feature = "frost-reference")]
+            Self::RosterReview => roster::ROSTER_SIZE - ROSTER_PREFIX_BYTES,
+            #[cfg(feature = "frost-reference")]
+            Self::RosterVerify => 3 * 64,
             _ => 0,
         };
         if payload.len() == expected {
@@ -137,8 +158,8 @@ mod tests {
     fn probe_firmware_does_not_claim_signing_capabilities() {
         assert_eq!(&APP_INFO[..5], b"ZIGS\x01");
         assert_eq!(APP_INFO[5], PROTOCOL_MINOR);
-        assert_eq!(&APP_INFO[6..9], &[0, 4, 0]);
-        assert_eq!(env!("CARGO_PKG_VERSION"), "0.4.0");
+        assert_eq!(&APP_INFO[6..9], &[0, 5, 0]);
+        assert_eq!(env!("CARGO_PKG_VERSION"), "0.5.0");
         assert_eq!(&APP_INFO[9..], &[1, 0, 0]);
     }
 }

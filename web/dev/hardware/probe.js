@@ -3,6 +3,7 @@ import {
   runLedgerFixedVectors, runLedgerFrostProbe,
 } from "../../hardware/ledger-app.js";
 import { connectLedgerHid, ledgerHidAvailable } from "../../hardware/ledger-hid.js";
+import { makeTestRoster } from "./test-roster.js";
 
 const get = id => document.getElementById("probe-" + id);
 const connect = get("connect");
@@ -10,7 +11,8 @@ const disconnect = get("disconnect");
 const checks = get("checks");
 const status = get("status");
 const error = get("error");
-const buttons = ["vectors", "read", "write", "frost", "pair", "confirm", "cancel"].map(get);
+const buttons = ["vectors", "read", "write", "frost", "pair", "confirm", "cancel",
+  "review-roster"].map(get);
 const pairingCode = get("pairing-code");
 const pairingStatus = get("pair-status");
 const problems = new Map([
@@ -28,6 +30,8 @@ const problems = new Map([
 ]);
 let transport;
 let pairing;
+let roster;
+let rosterSupported = false;
 let working = false;
 
 function sayProblem(code) {
@@ -80,6 +84,7 @@ async function start() {
     connect.hidden = true;
     disconnect.hidden = false;
     get("frost-section").hidden = app.protocolMinor < 3;
+    rosterSupported = app.protocolMinor >= 4;
     checks.hidden = false;
   } catch (failure) {
     await selection?.close();
@@ -131,7 +136,16 @@ async function run(button, message, action) {
   }
 }
 
+function clearRoster() {
+  roster = undefined;
+  get("roster-code").hidden = true;
+  get("roster-status").hidden = true;
+  get("roster-fingerprint").textContent = "";
+  get("review-roster").hidden = true;
+}
+
 function clearPairing() {
+  clearRoster();
   pairing = undefined;
   pairingCode.hidden = true;
   pairingStatus.hidden = true;
@@ -141,19 +155,31 @@ function clearPairing() {
   get("cancel").hidden = true;
 }
 
-function showPairing(candidate) {
-  pairing = candidate;
-  const words = candidate.code.split(" ").map(word => {
+function showCode(output, code) {
+  const words = code.split(" ").map(word => {
     const group = document.createElement("span");
     group.textContent = word;
     return group;
   });
-  get("code").replaceChildren(...words.flatMap((word, i) => i ? [" ", word] : [word]));
+  output.replaceChildren(...words.flatMap((word, i) => i ? [" ", word] : [word]));
+}
+
+function showPairing(candidate) {
+  clearRoster();
+  pairing = candidate;
+  showCode(get("code"), candidate.code);
   pairingCode.hidden = false;
   pairingStatus.hidden = true;
   get("pair").hidden = true;
   get("confirm").hidden = false;
   get("cancel").hidden = false;
+}
+
+function showRoster(draft) {
+  roster = draft;
+  showCode(get("roster-fingerprint"), draft.code);
+  get("roster-code").hidden = false;
+  get("review-roster").hidden = false;
 }
 
 function showPairingStatus(message) {
@@ -197,6 +223,7 @@ get("write").addEventListener("click", event => run(event.currentTarget,
 
 get("pair").addEventListener("click", async event => {
   await run(event.currentTarget, "Preparing a test identity.", async selection => {
+    clearRoster();
     const candidate = await beginLedgerTestPairing(selection, "42".repeat(10), 3);
     showPairing(candidate);
   });
@@ -205,13 +232,33 @@ get("pair").addEventListener("click", async event => {
 get("confirm").addEventListener("click", async event => {
   const candidate = pairing;
   if (!candidate) return;
-  await run(event.currentTarget, "Compare the pairing code on the Ledger.", async () => {
+  await run(event.currentTarget, "Compare the pairing code on the Ledger.", async selection => {
     try {
-      await candidate.confirm();
+      const paired = await candidate.confirm();
       clearPairing();
       showPairingStatus("The Ledger proved control of the test identity.");
+      if (rosterSupported) {
+        const draft = await makeTestRoster(selection, paired);
+        if (transport === selection) showRoster(draft);
+      }
     } catch (failure) {
       clearPairing();
+      throw failure;
+    }
+  });
+  if (transport) get(roster ? "review-roster" : "pair").focus();
+});
+get("review-roster").addEventListener("click", async event => {
+  const draft = roster;
+  if (!draft) return;
+  await run(event.currentTarget, "Compare the roster code on the Ledger.", async () => {
+    try {
+      await draft.confirm();
+      clearRoster();
+      get("roster-status").textContent = "The Ledger verified all three test roster signatures.";
+      get("roster-status").hidden = false;
+    } catch (failure) {
+      clearRoster();
       throw failure;
     }
   });

@@ -10,6 +10,8 @@ mod curves;
 mod ledger_dkg_crypto;
 mod ledger_pairing;
 mod ledger_public_crypto;
+#[cfg(feature = "frost-reference")]
+mod ledger_roster;
 mod storage;
 mod vectors;
 
@@ -36,30 +38,55 @@ fn reply(error: Refusal) -> Reply {
     Reply(error as u16)
 }
 
-fn handle(
-    command: Command,
-    home: &mut NbglHomeAndSettings,
-    pairing: &mut Option<ledger_pairing::Pending>,
-) {
+#[derive(Default)]
+struct AppState {
+    pairing: Option<ledger_pairing::Pending>,
+    #[cfg(feature = "frost-reference")]
+    enrollment: Option<ledger_roster::Enrollment>,
+}
+
+fn handle(command: Command, home: &mut NbglHomeAndSettings, state: &mut AppState) {
     let LedgerInstruction(instruction) = match command.decode::<LedgerInstruction>() {
         Ok(decoded) => decoded,
         Err(status) => {
-            *pairing = None;
+            *state = AppState::default();
             let _ = command.reply(&[], status);
             return;
         }
     };
     if let Err(error) = instruction.check_payload(command.get_data()) {
-        *pairing = None;
+        *state = AppState::default();
         let _ = command.reply(&[], reply(error));
         return;
     }
     if instruction != Instruction::PairConfirm {
-        *pairing = None;
+        state.pairing = None;
+    }
+    #[cfg(feature = "frost-reference")]
+    if !matches!(
+        instruction,
+        Instruction::PairConfirm
+            | Instruction::RosterStart
+            | Instruction::RosterReview
+            | Instruction::RosterVerify
+    ) {
+        state.enrollment = None;
     }
     match instruction {
-        Instruction::PairPrepare => ledger_pairing::prepare(command, pairing),
-        Instruction::PairConfirm => ledger_pairing::confirm(command, pairing, home),
+        Instruction::PairPrepare => ledger_pairing::prepare(command, &mut state.pairing),
+        Instruction::PairConfirm => {
+            let confirmed = ledger_pairing::confirm(command, &mut state.pairing, home);
+            #[cfg(feature = "frost-reference")]
+            {
+                state.enrollment = confirmed.map(ledger_roster::Enrollment::Paired);
+            }
+            #[cfg(not(feature = "frost-reference"))]
+            drop(confirmed);
+        }
+        #[cfg(feature = "frost-reference")]
+        Instruction::RosterStart | Instruction::RosterReview | Instruction::RosterVerify => {
+            ledger_roster::Enrollment::handle(&mut state.enrollment, instruction, command, home);
+        }
         Instruction::AppInfo => {
             let _ = command.reply(&APP_INFO, StatusWords::Ok);
         }
@@ -136,8 +163,8 @@ extern "C" fn sample_main(_arg: u32) {
         .app_name("Zigs Test")
         .tagline("Hardware compatibility");
     home.show_and_return();
-    let mut pairing = None;
+    let mut state = AppState::default();
     loop {
-        handle(comm.next_command(), &mut home, &mut pairing);
+        handle(comm.next_command(), &mut home, &mut state);
     }
 }

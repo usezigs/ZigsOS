@@ -22,6 +22,10 @@ pub struct Pending {
     transcript: [u8; TRANSCRIPT_SIZE],
     digest: [u8; 32],
     identity: ECPrivateKey<32, 'E'>,
+    #[cfg(feature = "frost-reference")]
+    pub(crate) request: PairingRequest,
+    #[cfg(feature = "frost-reference")]
+    pub(crate) public_keys: [[u8; 32]; 3],
     _peer_keys: [Secret<32>; 2],
 }
 
@@ -44,14 +48,18 @@ pub fn prepare(command: Command, active: &mut Option<Pending>) {
     }
 }
 
-pub fn confirm(command: Command, active: &mut Option<Pending>, home: &mut NbglHomeAndSettings) {
+pub fn confirm(
+    command: Command,
+    active: &mut Option<Pending>,
+    home: &mut NbglHomeAndSettings,
+) -> Option<Pending> {
     let Some(candidate) = active.take() else {
         let _ = command.reply(&[], MISSING);
-        return;
+        return None;
     };
     if command.get_data() != candidate.digest {
         let _ = command.reply(&[], BAD_DATA);
-        return;
+        return None;
     }
     let comm = command.into_comm();
     let code = fingerprint(&candidate.digest);
@@ -78,19 +86,32 @@ pub fn confirm(command: Command, active: &mut Option<Pending>, home: &mut NbglHo
                 },
             ],
         );
-    if allowed {
+    let confirmed = if allowed {
         match candidate.identity.sign(&candidate.transcript) {
-            Ok((signature, 64)) => {
-                let _ = comm.send(&signature, StatusWords::Ok);
-            }
+            Ok((signature, 64)) => comm.send(&signature, StatusWords::Ok).is_ok(),
             _ => {
                 let _ = comm.send(&[], FAILED);
+                false
             }
         }
     } else {
         let _ = comm.send(&[], StatusWords::UserCancelled);
-    }
+        false
+    };
     home.show_and_return();
+    confirmed.then_some(candidate)
+}
+
+#[cfg(feature = "frost-reference")]
+impl Pending {
+    pub fn consent(&self, hash: &[u8; 32]) -> Result<[u8; 64], ()> {
+        let bytes = zigs_ledger::roster_consent::consent_bytes(hash, self.request.seat());
+        let (signature, length) = self.identity.sign(&bytes).map_err(|_| ())?;
+        if length != 64 {
+            return Err(());
+        }
+        Ok(signature)
+    }
 }
 
 fn make_pair(request: PairingRequest) -> Result<(Pending, [u8; KEY_SIZE]), ()> {
@@ -115,6 +136,10 @@ fn make_pair(request: PairingRequest) -> Result<(Pending, [u8; KEY_SIZE]), ()> {
             transcript,
             digest,
             identity,
+            #[cfg(feature = "frost-reference")]
+            request,
+            #[cfg(feature = "frost-reference")]
+            public_keys: keys,
             _peer_keys: peer,
         },
         public,
@@ -172,7 +197,7 @@ fn x25519_bytes(key: &[u8]) -> Result<[u8; 32], ()> {
     Ok(public)
 }
 
-fn fingerprint(digest: &[u8; 32]) -> alloc::string::String {
+pub(crate) fn fingerprint(digest: &[u8; 32]) -> alloc::string::String {
     use core::fmt::Write;
 
     let mut text = alloc::string::String::with_capacity(39);

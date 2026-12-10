@@ -62,10 +62,18 @@
           <output id="probe-code" aria-label="Pairing code"></output>
         </div>
         <p id="probe-pair-status" class="probe-pair-status" role="status" hidden></p>
+        <div id="probe-roster-code" class="probe-code" hidden>
+          <p>Compare the roster code on the Ledger before confirming.</p>
+          <output id="probe-roster-fingerprint" aria-label="Roster code"></output>
+        </div>
+        <p id="probe-roster-status" class="probe-pair-status" role="status" hidden></p>
         <div class="probe-actions">
           <button id="probe-pair" class="btn" type="button">Start pairing check</button>
           <button id="probe-confirm" class="btn primary" type="button" hidden>Review on Ledger</button>
           <button id="probe-cancel" class="btn" type="button" hidden>Cancel pairing</button>
+          <button id="probe-review-roster" class="btn primary" type="button" hidden>
+            Review test roster
+          </button>
         </div>
       </section>
     </section>

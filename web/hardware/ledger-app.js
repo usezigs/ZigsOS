@@ -1,3 +1,7 @@
+import {
+  hardwareRosterBytes, hardwareRosterCode, hardwareRosterConsentBytes, verifyHardwareEnrollment,
+} from "./roster.js";
+
 const APP_CLASS = 0xe7;
 const APP_INFO = 0x01;
 const RUN_FIXED_VECTORS = 0x02;
@@ -110,6 +114,7 @@ export async function advanceLedgerTestCounter(transport) {
   return storageCounter(await exchange(transport, ADVANCE_STORAGE, { timeoutMs: 60_000 }));
 }
 
+const verifiedTestPairings = new WeakMap();
 const pairingDomain = new TextEncoder().encode("Zigs_HardwarePair_v1\0");
 const hardwarePairingWallet = /^[0-9a-f]{20}$/;
 
@@ -172,7 +177,68 @@ export async function beginLedgerTestPairing(transport, walletId, seat) {
         await transport.close();
         throw new LedgerAppError("pairing-proof-failed");
       }
-      return keys;
+      const verified = Object.freeze({ ...keys, walletId, seat });
+      verifiedTestPairings.set(verified, transport);
+      return verified;
+    },
+  });
+}
+
+const ROSTER_PREFIX_BYTES = 224;
+
+/** Local enrollment test. The firmware retains the verified candidate only in this app session. */
+export async function beginLedgerTestRoster(transport, roster, paired) {
+  if (verifiedTestPairings.get(paired) !== transport) throw new LedgerAppError("pairing-restart");
+  const snapshot = structuredClone(roster);
+  const bytes = hardwareRosterBytes(snapshot);
+  const wallet = snapshot.walletId;
+  const device = snapshot.seats[paired.seat - 1];
+  if (wallet !== paired.walletId || device?.identity !== paired.identity
+    || device.kind !== "hardware" || device.zcashBox !== paired.zcashBox
+    || device.solanaBox !== paired.solanaBox) {
+    throw new LedgerAppError("pairing-proof-failed");
+  }
+  const code = await hardwareRosterCode(snapshot);
+  let requested = false;
+  let consent;
+  return Object.freeze({
+    code,
+    async review() {
+      if (requested) throw new LedgerAppError("pairing-restart");
+      requested = true;
+      const response = await exchange(transport, 0x20, {
+        payload: bytes.subarray(0, ROSTER_PREFIX_BYTES),
+      });
+      if (response.length !== 0) {
+        await transport.close();
+        throw new LedgerAppError("invalid-response");
+      }
+      const signature = await exchange(transport, 0x21, {
+        payload: bytes.subarray(ROSTER_PREFIX_BYTES), timeoutMs: 120_000,
+      });
+      const signed = await hardwareRosterConsentBytes(snapshot, paired.seat);
+      if (signature.length !== 64 || !await verifyPairing(paired.identity, signature, signed)) {
+        await transport.close();
+        throw new LedgerAppError("pairing-proof-failed");
+      }
+      consent = Object.freeze({ seat: paired.seat, signature: signature.toHex() });
+      return consent;
+    },
+    async verify(signatures) {
+      if (!consent || signatures?.[consent.seat - 1]?.signature !== consent.signature) {
+        throw new LedgerAppError("pairing-restart");
+      }
+      consent = undefined;
+      const snapshotSignatures = signatures.map(entry => ({ ...entry }));
+      const verified = await verifyHardwareEnrollment(snapshot, snapshotSignatures, paired);
+      const encoded = Uint8Array.of(...snapshotSignatures.flatMap(entry =>
+        Array.from(Uint8Array.fromHex(entry.signature))));
+      const hash = await exchange(transport, 0x22, { payload: encoded });
+      if (hash.length !== 32 || hash.toHex() !== verified.rosterHash) {
+        await transport.close();
+        throw new LedgerAppError("pairing-proof-failed");
+      }
+      return verified;
     },
   });
 }

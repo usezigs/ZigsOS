@@ -10,7 +10,7 @@ const executablePath = process.env.CHROME_EXECUTABLE;
 const browser = await chromium.launch({ executablePath, headless: true });
 const requests = [];
 
-function installFixture() {
+function installFixture(createDevice) {
   const commands = [];
 
   async function prepare(request) {
@@ -44,10 +44,26 @@ function installFixture() {
     }
   }
 
+
+  const device = createDevice(commands, prepare, sendReply);
+  const hid = new EventTarget();
+  hid.requestDevice = async () => [device];
+  Object.defineProperty(navigator, "hid", { value: hid, configurable: true });
+  Object.assign(window, {
+    probeCommands: commands,
+    unplugProbe: () => hid.dispatchEvent(Object.assign(new Event("disconnect"), { device })),
+  });
+}
+
+function createDevice(commands, prepare, sendReply) {
   class Device extends EventTarget {
     vendorId = 0x2c97;
     opened = false;
     #pending;
+    #batch;
+    #paired;
+    #rosterPrefix;
+    #rosterHash;
 
     async open() { this.opened = true; }
     async close() { this.opened = false; }
@@ -64,38 +80,76 @@ function installFixture() {
       const signature = new Uint8Array(
         await crypto.subtle.sign("Ed25519", pending.signingKey, pending.transcript),
       );
+      this.#paired = pending.signingKey;
       return Uint8Array.of(...signature, 0x90, 0);
     }
 
-    async sendReport(_, command) {
-      const instruction = command[8];
+    async #roster(instruction, payload) {
+      if (instruction === 0x20 && payload.length === 224) {
+        this.#rosterPrefix = payload.slice();
+        return Uint8Array.of(0x90, 0);
+      }
+      if (instruction === 0x21) return this.#approveRoster(payload);
+      if (instruction === 0x22 && this.#rosterHash && payload.length === 192) {
+        return Uint8Array.of(...this.#rosterHash, 0x90, 0);
+      }
+      return Uint8Array.of(0x69, 0x82);
+    }
+
+    async #approveRoster(payload) {
+      if (!this.#paired || !this.#rosterPrefix) return Uint8Array.of(0x69, 0x82);
+      const roster = Uint8Array.of(...this.#rosterPrefix, ...payload);
+      this.#rosterHash = new Uint8Array(await crypto.subtle.digest("SHA-256", roster));
+      const domain = new TextEncoder().encode("Zigs_HardwareRosterConsent_v1\0");
+      const message = Uint8Array.of(...domain, ...this.#rosterHash, 3);
+      const signature = await crypto.subtle.sign("Ed25519", this.#paired, message);
+      return Uint8Array.of(...new Uint8Array(signature), 0x90, 0);
+    }
+
+    #command(frame) {
+      const header = new DataView(frame.buffer, frame.byteOffset, frame.byteLength);
+      const first = header.getUint16(3) === 0;
+      if (first) this.#batch = { bytes: new Uint8Array(header.getUint16(5)), count: 0 };
+      const batch = this.#batch;
+      const start = first ? 7 : 5;
+      const addition = frame.subarray(start, start + batch.bytes.length - batch.count);
+      batch.bytes.set(addition, batch.count);
+      batch.count += addition.length;
+      return batch.count === batch.bytes.length ? batch.bytes : undefined;
+    }
+
+    async sendReport(_, frame) {
+      const command = this.#command(frame);
+      if (!command) return;
+      const instruction = command[1];
       commands.push(instruction);
+      const payload = command.subarray(5);
       if (instruction === 0x10 || instruction === 0x11) {
-        const payload = command.subarray(12, 12 + command[11]);
-        sendReply(this, command, await this.#pair(instruction, payload));
+        sendReply(this, frame, await this.#pair(instruction, payload));
+        return;
+      }
+      if (instruction >= 0x20 && instruction <= 0x22) {
+        sendReply(this, frame, await this.#roster(instruction, payload));
         return;
       }
       this.#pending = undefined;
+      await this.#sendProbe(frame, instruction);
+    }
+
+    async #sendProbe(frame, instruction) {
       const data = {
-        1: [0x5a, 0x49, 0x47, 0x53, 1, 3, 0, 4, 0, 1, 0, 0],
+        1: [0x5a, 0x49, 0x47, 0x53, 1, 4, 0, 5, 0, 1, 0, 0],
         2: [1, 1, 1, 1],
         3: [0, 0, 0, 0, 0, 0, 0, 1],
         5: [1, 0],
       }[instruction];
       const status = instruction === 4 ? [0x69, 0x85] : [0x90, 0];
       if (instruction === 2) await new Promise(resolve => setTimeout(resolve, 150));
-      sendReply(this, command, Uint8Array.of(...(data ?? []), ...status));
+      sendReply(this, frame, Uint8Array.of(...(data ?? []), ...status));
     }
   }
 
-  const device = new Device();
-  const hid = new EventTarget();
-  hid.requestDevice = async () => [device];
-  Object.defineProperty(navigator, "hid", { value: hid, configurable: true });
-  Object.assign(window, {
-    probeCommands: commands,
-    unplugProbe: () => hid.dispatchEvent(Object.assign(new Event("disconnect"), { device })),
-  });
+  return new Device();
 }
 
 async function routeProbe(route) {
@@ -115,12 +169,12 @@ async function routeProbe(route) {
 }
 
 async function exercise(page, screenshot) {
-  await page.addInitScript(installFixture);
+  await page.addInitScript({ content: `(${installFixture})(${createDevice})` });
   await page.route("**/*", routeProbe);
   await page.goto(origin + "/" + dir + "/index.html");
   await page.getByRole("button", { name: "Connect Ledger" }).focus();
   await page.keyboard.press("Enter");
-  await page.getByRole("status").getByText("Zigs Test 0.4.0 responding over USB.").waitFor();
+  await page.getByRole("status").getByText("Zigs Test 0.5.0 responding over USB.").waitFor();
   assert.equal(await page.evaluate(() => document.activeElement.id), "probe-vectors");
 
   await page.keyboard.press("Enter");
@@ -141,7 +195,13 @@ async function exercise(page, screenshot) {
 
   await page.getByRole("button", { name: "Review on Ledger" }).click();
   await page.getByText("The Ledger proved control of the test identity.").waitFor();
-  assert.deepEqual(await page.evaluate(() => window.probeCommands), [1, 2, 5, 3, 4, 16, 17]);
+  const rosterCode = page.getByLabel("Roster code");
+  await rosterCode.waitFor();
+  assert.match(await rosterCode.textContent(), /^([0-9A-F]{4} ){7}[0-9A-F]{4}$/);
+  await page.getByRole("button", { name: "Review test roster" }).click();
+  await page.getByText("The Ledger verified all three test roster signatures.").waitFor();
+  const phases = await page.evaluate(() => window.probeCommands);
+  assert.deepEqual(phases, [1, 2, 5, 3, 4, 16, 17, 32, 33, 34]);
   assert.equal(await page.evaluate(() =>
     document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
 

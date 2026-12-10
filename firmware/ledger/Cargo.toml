@@ -1,6 +1,6 @@
 [package]
 name = "zigs-ledger"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
 publish = false
 
@@ -9,13 +9,14 @@ default = ["device"]
 device = ["dep:ledger_device_sdk", "dep:ledger_secure_sdk_sys"]
 zcash-review = ["dep:ff", "dep:orchard", "dep:pczt", "dep:zcash_keys", "dep:zcash_primitives", "dep:zcash_protocol"]
 frost-reference = [
-    "dep:frost-core", "dep:frost-ed25519", "dep:frost-rerandomized",
+    "dep:ed25519-dalek", "dep:frost-core", "dep:frost-ed25519", "dep:frost-rerandomized",
     "dep:rand_core", "dep:reddsa", "dep:zeroize",
 ]
 
 [dependencies]
 ledger_device_sdk = { version = "=1.48.0", features = ["io_new"], optional = true }
 ledger_secure_sdk_sys = { version = "=1.20.0", optional = true }
+ed25519-dalek = { version = "=2.2.0", default-features = false, optional = true }
 ff = { version = "=0.14.0", default-features = false, optional = true }
 frost-core = { version = "=2.2.0", default-features = false, features = ["serialization"], optional = true }
 frost-ed25519 = { version = "=2.2.0", default-features = false, features = ["serialization", "cheater-detection"], optional = true }

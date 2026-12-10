@@ -39,7 +39,9 @@ firmware keeps candidate keys in volatile memory and generates fresh keys for an
 Enrollment and device provenance verification require their own gates. Each seat confirms
 the roster code before its identity signs the roster hash. The device checks its own candidate
 keys and wallet ID against that roster and checks all three identity signatures. A software
-seat generates its chain share only for the confirmed roster.
+seat generates its chain share only for the confirmed roster. Zigs Test accepts the roster
+in two bounded commands, signs it after physical approval, and discards its temporary pairing keys. A final command
+checks all three identity signatures against the displayed roster hash.
 
 The software ceremony adapter uses the existing wallet engines. The cross-engine checks run
 two software seats and a synthetic third seat over signed and encrypted records in both
