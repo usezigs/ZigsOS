@@ -2,6 +2,7 @@
 // Queries live on-chain ZEC lending & isolated credit liquidity with zero user
 // headers or credentials sent upstream. Cached in memory for 60 seconds.
 import { fetchLiveCreditMetrics } from "./earn-credit.js";
+import { fetchLiveComposableMetrics } from "./earn-composable.js";
 
 const NEAR_RPCS = [
   "https://free.rpc.fastnear.com",
@@ -94,9 +95,15 @@ async function fetchLiveZecMetrics(fetchImpl) {
   return null;
 }
 
-export function buildEarnPayload(zecMetrics, creditMetrics = null, nowMs = Date.now()) {
+export function buildEarnPayload(
+  zecMetrics,
+  creditMetrics = null,
+  composableMetrics = null,
+  nowMs = Date.now(),
+) {
   const liveYield = Boolean(zecMetrics);
   const liveCredit = Boolean(creditMetrics);
+  const liveComposable = Boolean(composableMetrics);
   return {
     updatedAt: new Date(nowMs).toISOString(),
     markets: [
@@ -134,7 +141,7 @@ export function buildEarnPayload(zecMetrics, creditMetrics = null, nowMs = Date.
       {
         id: "zigs-zec-composable",
         phase: 3,
-        status: "upcoming",
+        status: liveComposable ? "live" : "degraded",
         title: "Composable Yield Vault",
         subtitle: "Automated Multi-Strategy · Isolated",
         asset: "zec",
@@ -144,8 +151,8 @@ export function buildEarnPayload(zecMetrics, creditMetrics = null, nowMs = Date.
           + "isolated disposable sub-account.",
         privacyNote: "Each position runs in a disposable sub-account so your main Zigs "
           + "wallet stays completely unlinked.",
-        live: false,
-        metrics: null,
+        live: liveComposable,
+        metrics: composableMetrics,
       },
     ],
   };
@@ -167,16 +174,18 @@ export async function earnMarkets(req, _env, opts = {}) {
       headers: { "cache-control": "public, max-age=60" },
     });
   }
-  const [metrics, creditMetrics] = await Promise.all([
+  const [metrics, creditMetrics, compMetrics] = await Promise.all([
     fetchLiveZecMetrics(fetchImpl),
     fetchLiveCreditMetrics(NEAR_RPCS, fetchImpl),
+    fetchLiveComposableMetrics(fetchImpl, _env),
   ]);
-  const payload = buildEarnPayload(metrics, creditMetrics, now);
-  if (metrics || creditMetrics) {
+  const payload = buildEarnPayload(metrics, creditMetrics, compMetrics, now);
+  const anyLive = Boolean(metrics || creditMetrics || compMetrics);
+  if (anyLive) {
     cached = payload;
     cachedAt = now;
   }
   return Response.json(payload, {
-    headers: { "cache-control": (metrics || creditMetrics) ? "public, max-age=60" : "no-store" },
+    headers: { "cache-control": anyLive ? "public, max-age=60" : "no-store" },
   });
 }

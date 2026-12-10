@@ -9,8 +9,10 @@ import { render } from "./app-loop.js";
 import { openSend } from "./app-send.js";
 import { netName } from "./app-chain.js";
 import { creditCockpitView } from "./app-earn-credit.js";
+import { composableCockpitView } from "./app-earn-composable.js";
 import {
   EARN_HORIZONS,
+  EARN_OPTION_PROFILES,
   EARN_STATUS_LABELS,
   buildProjectionPaths,
   estimateYieldZec,
@@ -27,7 +29,6 @@ import {
 } from "./earn-model.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
-const NOTIFY_KEY = "zigs.earn.notify";
 const PRESETS = [5, 25, 100];
 
 const ROUTE_STEPS = [
@@ -53,18 +54,6 @@ function svgEl(tag, attrs = {}, children = []) {
   for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
   for (const child of children) node.appendChild(child);
   return node;
-}
-
-function loadNotify() {
-  try { return new Set(JSON.parse(localStorage.getItem(NOTIFY_KEY) || "[]")); }
-  catch { return new Set(); }
-}
-
-function toggleNotify(id) {
-  const set = loadNotify();
-  if (set.has(id)) set.delete(id); else set.add(id);
-  try { localStorage.setItem(NOTIFY_KEY, JSON.stringify([...set])); } catch {}
-  render();
 }
 
 function refreshMarkets(force = false) {
@@ -101,7 +90,8 @@ function submitVaultDeposit(market, balanceZec) {
     return;
   }
   earnState.error = "";
-  saveEarnPosition(state.gid, {
+  const gid = state.gid;
+  const pos = {
     id: "zigs-earn-" + Date.now(),
     title: market.title,
     asset: "zec",
@@ -110,24 +100,55 @@ function submitVaultDeposit(market, balanceZec) {
     apyAtDeposit: market.metrics?.supplyApyPct ?? null,
     status: "pending_approval",
     createdAt: Date.now(),
-  });
+  };
   openSend({
     pay: [{ k: ++ui.payKey, to: check.address, amt: String(check.amountZec), memo: "" }],
     note: "Zigs Earn · Shielded ZEC Yield deposit",
     priority: false,
     sendFor: null,
-    after: null,
+    after: () => { saveEarnPosition(gid, pos); render(); },
     sendZecSide: "private",
   });
   earnState.confirmOpen = false;
   render();
 }
 
+function riskMeter(score) {
+  return el("div", { class: "earn-risk-meter", "aria-hidden": "true" },
+    [1, 2, 3, 4, 5].map((i) => el("span", {
+      class: "earn-risk-seg" + (i <= score ? " is-on is-lvl-" + score : ""),
+    })));
+}
+
+function optionIntelSection(market) {
+  const p = EARN_OPTION_PROFILES[market.id];
+  if (!p) return null;
+  return el("section", { class: "earn-intel-grid", "aria-label": "Yield, risk, and privacy" },
+    el("article", { class: "earn-intel-card card", "data-in-view": "1" },
+      el("div", { class: "earn-intel-top" },
+        el("span", { class: "earn-bal-label" }, "EXPECTED YIELD"),
+        el("span", { class: "earn-pill is-live" }, "Live Model")),
+      el("strong", {}, p.yieldTitle),
+      el("p", { class: "small muted" }, p.yieldNote)),
+    el("article", { class: "earn-intel-card card", "data-in-view": "1" },
+      el("div", { class: "earn-intel-top" },
+        el("span", { class: "earn-bal-label" }, "RISK PROFILE"),
+        riskMeter(p.riskScore)),
+      el("strong", {}, p.riskLabel),
+      el("p", { class: "small muted" }, p.riskNote)),
+    el("article", { class: "earn-intel-card card", "data-in-view": "1" },
+      el("div", { class: "earn-intel-top" },
+        el("span", { class: "earn-bal-label" }, "PRIVACY BOUNDARY"),
+        el("span", { class: "earn-pill" }, p.privacyTier)),
+      el("strong", {}, "Zero Main-Wallet Linkage"),
+      el("p", { class: "small muted" }, p.privacyNote)));
+}
+
 function vaultTabs(markets) {
   return el("div", { class: "earn-tabs", role: "tablist", "aria-label": "Yield vaults" },
     markets.map((m) => {
       const selected = m.id === earnState.activeId;
-      const badge = m.status === "live" ? "Live" : m.phase === 2 ? "Phase 2" : "Phase 3";
+      const badge = m.status === "live" ? "Live" : "Syncing";
       return el("button", {
         class: "earn-tab" + (selected ? " is-active" : ""),
         type: "button",
@@ -291,22 +312,6 @@ function depositCockpit(market, balanceZec) {
       }, "Deposit " + earnState.simAmount + " ZEC Privately"));
 }
 
-function upcomingStage(market, notified) {
-  return el("div", { class: "earn-upcoming-stage" },
-    el("div", { class: "earn-upcoming-copy" },
-      el("span", { class: "earn-pill" }, "Phase " + market.phase + " · Rolling out"),
-      el("h2", {}, market.title),
-      el("p", { class: "muted" }, market.summary),
-      el("p", { class: "small muted" }, market.privacyNote)),
-    el("div", { class: "earn-upcoming-act" },
-      el("button", {
-        class: "btn sm earn-cta-btn",
-        type: "button",
-        "aria-pressed": String(notified),
-        onclick: () => toggleNotify(market.id),
-      }, notified ? "Early Access Saved ✓" : "Notify Me When Live")));
-}
-
 function privacyPipeline() {
   return el("section", { class: "earn-pipeline card", "aria-label": "How private yield works" },
     el("div", { class: "pa-card-head" },
@@ -355,15 +360,12 @@ function positionsSection() {
 
 export function earnView() {
   refreshMarkets(false);
-  const snap = state.g ? portfolioSnapshot() : { holdings: [] };
+  const snap = state.g ? portfolioSnapshot() : { holdings: [], prices: {} };
   const byId = new Map(snap.holdings.map((h) => [h.asset, h.amount]));
   const zecBal = byId.get("zec") ?? null;
-  const notified = loadNotify();
   const markets = earnState.data?.markets || [];
   const active = markets.find((m) => m.id === earnState.activeId) || markets[0];
-
-  const zecHolding = snap.holdings.find((h) => h.asset === "zec");
-  const zecPrice = zecHolding?.usdPrice ?? 50;
+  const zecPrice = snap.prices?.zec?.usd ?? 50;
   return el("section", {
     class: "pa-page earn-page", id: "panel-earn", "data-key": "panel-earn",
     tabindex: "-1", "aria-labelledby": "earn-page-title",
@@ -396,7 +398,8 @@ export function earnView() {
         depositCockpit(active, zecBal))
       : active.id === "zigs-zec-credit"
         ? creditCockpitView(active, zecBal, zecPrice)
-        : upcomingStage(active, notified.has(active.id))) : null,
+        : composableCockpitView(active, zecBal)) : null,
+  active ? optionIntelSection(active) : null,
   positionsSection(),
   privacyPipeline());
 }

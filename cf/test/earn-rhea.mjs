@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { earnMarkets, parseRheaZecAsset, resetEarnCache } from "../src/earn-rhea.js";
 import { parseCreditMarket } from "../src/earn-credit.js";
+import { parseComposableSupply } from "../src/earn-composable.js";
 
 const sampleAsset = {
   token_id: "zec.omft.near",
@@ -36,10 +37,20 @@ assert.equal(parsedCredit.liquidationLtvPct, 71.4);
 assert.equal(parsedCredit.availableUsdc, 130000);
 assert.equal(parsedCredit.collateralZec, 50);
 
+const parsedComp = parseComposableSupply({ result: { value: { uiAmount: 494.5043 } } });
+assert.equal(parsedComp.backedSupplyZec, 494.5);
+assert.equal(parsedComp.strategies.length, 3);
+
 resetEarnCache();
 const enc = (obj) => Array.from(new TextEncoder().encode(JSON.stringify(obj)));
 const mockFetch = async (_url, init) => {
   const req = JSON.parse(init.body);
+  if (req.method === "getTokenSupply") {
+    return new Response(JSON.stringify({ result: { value: { uiAmount: 494.5043 } } }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  }
   const method = req.params.method_name;
   const payload = method === "get_asset" ? sampleAsset
     : method === "get_configuration" ? sampleCreditCfg : sampleCreditSnap;
@@ -63,6 +74,8 @@ assert.equal(body.markets[1].id, "zigs-zec-credit");
 assert.equal(body.markets[1].status, "live");
 assert.equal(body.markets[1].metrics.borrowAprPct, 8.5);
 assert.equal(body.markets[2].id, "zigs-zec-composable");
+assert.equal(body.markets[2].status, "live");
+assert.equal(body.markets[2].metrics.backedSupplyZec, 494.5);
 
 const bad = await earnMarkets(new Request("https://app.zigs.app/earn/markets", { method: "POST" }));
 assert.equal(bad.status, 405);

@@ -63,6 +63,7 @@ import "./business-store.js";
 import "./swap-model.js";
 import "./earn-model.js";
 import "./app-earn-credit.js";
+import "./app-earn-composable.js";
 import "./swap-recovery.js";
 import "./swap-records.js";
 import "./near-intents-swap-provider.js";

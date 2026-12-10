@@ -96,7 +96,8 @@ function submitCreditLock(market, balanceZec, calc) {
     return;
   }
   creditState.error = "";
-  saveEarnPosition(state.gid, {
+  const gid = state.gid;
+  const pos = {
     id: "zigs-credit-" + Date.now(),
     title: market.title + " (" + formatUsd(calc.borrowUsdc) + ")",
     asset: "zec",
@@ -104,13 +105,13 @@ function submitCreditLock(market, balanceZec, calc) {
     depositAddress: check.address,
     status: "pending_approval",
     createdAt: Date.now(),
-  });
+  };
   openSend({
     pay: [{ k: ++ui.payKey, to: check.address, amt: String(check.amountZec), memo: "" }],
     note: "Zigs Private Credit · ZEC collateral lock",
     priority: false,
     sendFor: null,
-    after: null,
+    after: () => { saveEarnPosition(gid, pos); render(); },
     sendZecSide: "private",
   });
   creditState.confirmOpen = false;

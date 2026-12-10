@@ -131,6 +131,45 @@ export function healthGaugeOffset(healthFactor, circumference = 251.3) {
   return Math.round(circumference * (1 - clamped) * 10) / 10;
 }
 
+export const EARN_OPTION_PROFILES = {
+  "zigs-zec-yield": {
+    yieldTitle: "Variable Native ZEC Yield",
+    yieldNote: "Accrues continuously from live borrowing demand with instant withdrawal "
+      + "whenever pool liquidity is available.",
+    riskScore: 2,
+    riskLabel: "Low–Moderate Risk",
+    riskNote: "Smart-contract & pool utilization risk. High utilization can briefly delay "
+      + "instant exits until borrowers repay.",
+    privacyTier: "Strong Isolation",
+    privacyNote: "Your shielded wallet and spending history stay private; only the isolated "
+      + "vault deposit size and rate are observable on-chain.",
+  },
+  "zigs-zec-credit": {
+    yieldTitle: "0% Origination Private Liquidity",
+    yieldNote: "Borrow private dollars against ZEC without selling; interest accrues "
+      + "dynamically with pool utilization.",
+    riskScore: 3,
+    riskLabel: "Moderate Risk",
+    riskNote: "Liquidation risk if ZEC price drops below your liquidation threshold, plus "
+      + "variable borrow rate & oracle risk.",
+    privacyTier: "Isolated Collateral",
+    privacyNote: "Each credit line is isolated per position with zero pooled contagion; "
+      + "borrowed dollars settle into your private balance or card.",
+  },
+  "zigs-zec-composable": {
+    yieldTitle: "4.2% – 9.8% Est. Multi-Strategy",
+    yieldNote: "Higher target returns from automated lending and liquidity-pair fee "
+      + "compounding inside an isolated vault.",
+    riskScore: 4,
+    riskLabel: "Elevated Risk",
+    riskNote: "Includes multi-hop smart-contract, 1:1 custody peg, and impermanent-loss "
+      + "exposure on paired liquidity pools.",
+    privacyTier: "Disposable Sub-Account",
+    privacyNote: "Zigs spins up a fresh single-purpose sub-account per deposit and retires "
+      + "it on unwind so your main wallet is never linked.",
+  },
+};
+
 export function fallbackEarnMarkets() {
   return {
     updatedAt: null,
