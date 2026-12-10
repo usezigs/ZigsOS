@@ -506,7 +506,7 @@ private struct PrivacyRatioDonut: View {
             Circle().stroke(Color.mist.opacity(0.25), lineWidth: 2.2)
             Circle()
                 .trim(from: 0, to: min(max(ratio, 0), 1))
-                .stroke(Color.ok, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+                .stroke(Color.good, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
                 .rotationEffect(.degrees(-90))
         }
         .frame(width: 12, height: 12)
@@ -531,7 +531,7 @@ private struct QuorumAvatarCluster: View {
                         .foregroundStyle(isReq ? Color.primary : Color.mist)
                         .frame(width: 24, height: 24)
                         .background(Circle().fill(isReq ? Color.night.opacity(0.95) : Color.night.opacity(0.72)))
-                        .overlay(Circle().stroke(isLocal ? Color.ok : Color.white.opacity(isReq ? 0.32 : 0.14), lineWidth: 1.5))
+                        .overlay(Circle().stroke(isLocal ? Color.good : Color.white.opacity(isReq ? 0.32 : 0.14), lineWidth: 1.5))
                 }
                 if extra > 0 {
                     Text("+\(extra)")
