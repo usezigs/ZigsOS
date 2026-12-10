@@ -4,11 +4,13 @@ import {
   computeCreditHealth,
   estimateYieldZec,
   formatApy,
+  formatCompactUsd,
   formatSolTvl,
   formatUsd,
   formatZecTvl,
   healthGaugeOffset,
   isQuantizedSolBucket,
+  isQuantizedUsdBucket,
   isValidZecDepositAddress,
   loadEarnPositions,
   projectionSeries,
@@ -174,6 +176,10 @@ assert.equal(okCreditRoute.route.quoteId, "credit-q1");
 
 assert.equal(isQuantizedSolBucket(10), true);
 assert.equal(isQuantizedSolBucket(13.48), false);
+assert.equal(isQuantizedUsdBucket(1000), true);
+assert.equal(isQuantizedUsdBucket(1234), false);
+assert.equal(formatCompactUsd(12_146_524), "$12.15M");
+assert.equal(formatCompactUsd(98_662), "$98.7K");
 assert.equal(formatSolTvl(10_416_036.2), "10.42M SOL");
 assert.equal(formatSolTvl(642_275.5), "642.3K SOL");
 const solOk = validateSolVaultRoute({

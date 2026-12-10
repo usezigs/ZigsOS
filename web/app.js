@@ -66,6 +66,8 @@ import "./app-earn-fx.js";
 import "./app-earn-credit.js";
 import "./app-earn-composable.js";
 import "./app-earn-sol.js";
+import "./app-earn-sol-usd.js";
+import "./app-earn-confidential.js";
 import "./swap-recovery.js";
 import "./swap-records.js";
 import "./near-intents-swap-provider.js";

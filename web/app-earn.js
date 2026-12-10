@@ -11,6 +11,8 @@ import { netName } from "./app-chain.js";
 import { creditCockpitView } from "./app-earn-credit.js";
 import { composableCockpitView } from "./app-earn-composable.js";
 import { solCockpitView } from "./app-earn-sol.js";
+import { solUsdCockpitView } from "./app-earn-sol-usd.js";
+import { confidentialCockpitView } from "./app-earn-confidential.js";
 import { capacityRing, hapticTap, miniSparkline, scrubbableChart } from "./app-earn-fx.js";
 import {
   EARN_HORIZONS,
@@ -36,6 +38,8 @@ const SPARKS = {
   "zigs-zec-credit": { pts: [7.8, 8.1, 8.0, 8.4, 8.6, 8.5], color: "#a78bfa" },
   "zigs-zec-composable": { pts: [5.4, 5.9, 6.2, 6.1, 6.6, 6.8], color: "#38bdf8" },
   "zigs-sol-yield": { pts: [5.7, 5.9, 6.0, 6.1, 6.3, 6.52], color: "#f59e0b" },
+  "zigs-sol-usd": { pts: [3.8, 4.0, 4.1, 4.2, 4.3, 4.34], color: "#14b8a6" },
+  "zigs-sol-confidential": { pts: [5.2, 5.5, 5.8, 6.0, 6.2, 6.52], color: "#818cf8" },
 };
 
 const ROUTE_STEPS = [
@@ -47,6 +51,16 @@ const SOL_ROUTE_STEPS = [
   ["01", "lock", "Private Ring Exit", "Quantized SOL leaves via disposable keypair"],
   ["02", "approvals", "Atomic Staking", "Converts in one tx with zero claim pings"],
   ["03", "key", "Re-Shielded Accrual", "Yield-bearing token compounds inside your Ring"],
+];
+const USD_ROUTE_STEPS = [
+  ["01", "lock", "Quantized Dollar Exit", "Standard USDC bucket exits via disposable account"],
+  ["02", "approvals", "Vault Share Mint", "Mints appreciating dollar vault shares in one tx"],
+  ["03", "key", "Ring-Shielded Shares", "Vault shares re-enter encrypted with live liquidity"],
+];
+const CONF_ROUTE_STEPS = [
+  ["01", "lock", "Local ZK Proof", "Devices prove balance without revealing amount"],
+  ["02", "approvals", "Encrypted Vault State", "Yield accrues inside ciphertext with 0 public hops"],
+  ["03", "key", "Silent Private Exit", "Principal and yield return inside your Private Ring"],
 ];
 
 const earnState = {
@@ -175,6 +189,8 @@ function tabRate(m) {
   if (m.id === "zigs-zec-yield") return formatApy(m.metrics?.supplyApyPct);
   if (m.id === "zigs-zec-credit") return formatApy(m.metrics?.borrowAprPct);
   if (m.id === "zigs-sol-yield") return formatApy(m.metrics?.defaultApyPct ?? 6.52);
+  if (m.id === "zigs-sol-usd") return formatApy(m.metrics?.defaultApyPct ?? 4.34);
+  if (m.id === "zigs-sol-confidential") return formatApy(m.metrics?.defaultApyPct ?? 6.52);
   return formatApy(m.metrics?.defaultApyPct ?? 6.8);
 }
 
@@ -182,7 +198,8 @@ function vaultTabs(markets) {
   return el("div", { class: "earn-tabs", role: "tablist", "aria-label": "Yield vaults" },
     markets.map((m) => {
       const selected = m.id === earnState.activeId;
-      const badge = m.status === "live" ? "Live" : "Syncing";
+      const badge = m.status === "live" ? "Live"
+        : m.status === "preview" ? "Audit Gate" : "Syncing";
       const sp = SPARKS[m.id] || SPARKS["zigs-zec-yield"];
       return el("button", {
         class: "earn-tab" + (selected ? " is-active" : ""),
@@ -365,15 +382,20 @@ function depositCockpit(market, balanceZec) {
       }, "Deposit " + earnState.simAmount + " ZEC Privately"));
 }
 
+const PIPELINE_MAP = {
+  "zigs-sol-yield": { heading: "Ring-to-Ring private staking flow", steps: SOL_ROUTE_STEPS },
+  "zigs-sol-usd": { heading: "Ring-shielded dollar vault flow", steps: USD_ROUTE_STEPS },
+  "zigs-sol-confidential": { heading: "End-to-end encrypted vault flow", steps: CONF_ROUTE_STEPS },
+};
+
 function privacyPipeline(active) {
-  const isSol = active?.id === "zigs-sol-yield";
-  const steps = isSol ? SOL_ROUTE_STEPS : ROUTE_STEPS;
+  const cfg = PIPELINE_MAP[active?.id] || { heading: "Confidential yield flow", steps: ROUTE_STEPS };
   return el("section", { class: "earn-pipeline card", "aria-label": "How private yield works" },
     el("div", { class: "pa-card-head" },
-      el("h2", {}, isSol ? "Ring-to-Ring private staking flow" : "Confidential yield flow"),
+      el("h2", {}, cfg.heading),
       el("span", { class: "small muted" }, "Zero custody · Zero wallet linkage")),
     el("div", { class: "earn-pipe-grid" },
-      steps.map(([num, glyph, title, body]) => el("div", { class: "earn-pipe-node" },
+      cfg.steps.map(([num, glyph, title, body]) => el("div", { class: "earn-pipe-node" },
         el("div", { class: "earn-pipe-top" },
           el("span", { class: "earn-pipe-num fig" }, num),
           el("span", { class: "earn-principle-icon", "aria-hidden": "true" }, icon(glyph))),
@@ -393,7 +415,7 @@ function positionsSection() {
         : pos.status === "deposited" ? "settled" : null;
       const lbl = pos.status === "pending_approval" ? "Mark earning"
         : pos.status === "deposited" ? "Mark withdrawn" : null;
-      const unit = pos.asset === "sol" ? " SOL" : " ZEC";
+      const unit = pos.asset === "sol" ? " SOL" : pos.asset === "usdc" ? " USDC" : " ZEC";
       return el("div", { class: "earn-pos-row" },
         el("div", {},
           el("strong", {}, pos.amountZec + unit + " · " + (pos.title || "Shielded ZEC Yield")),
@@ -414,12 +436,26 @@ function positionsSection() {
     })));
 }
 
+function activeCockpit(active, { zecBal, solBal, usdcBal, zecPrice }) {
+  if (active.id === "zigs-zec-yield") {
+    return el("div", { class: "earn-cockpit-grid" },
+      visualizerPane(active),
+      depositCockpit(active, zecBal));
+  }
+  if (active.id === "zigs-zec-credit") return creditCockpitView(active, zecBal, zecPrice);
+  if (active.id === "zigs-sol-yield") return solCockpitView(active, solBal);
+  if (active.id === "zigs-sol-usd") return solUsdCockpitView(active, usdcBal);
+  if (active.id === "zigs-sol-confidential") return confidentialCockpitView(active);
+  return composableCockpitView(active, zecBal);
+}
+
 export function earnView() {
   refreshMarkets(false);
   const snap = state.g ? portfolioSnapshot() : { holdings: [], prices: {} };
   const byId = new Map(snap.holdings.map((h) => [h.asset, h.amount]));
   const zecBal = byId.get("zec") ?? null;
   const solBal = byId.get("sol") ?? null;
+  const usdcBal = byId.get("usdc") ?? null;
   const markets = earnState.data?.markets || [];
   const active = markets.find((m) => m.id === earnState.activeId) || markets[0];
   const zecPrice = snap.prices?.zec?.usd ?? 50;
@@ -456,15 +492,7 @@ export function earnView() {
         }, icon("portfolio"), "Portfolio")))),
   vaultTabs(markets),
   active ? el("section", { class: "earn-cockpit card", "data-in-view": "1" },
-    active.id === "zigs-zec-yield"
-      ? el("div", { class: "earn-cockpit-grid" },
-        visualizerPane(active),
-        depositCockpit(active, zecBal))
-      : active.id === "zigs-zec-credit"
-        ? creditCockpitView(active, zecBal, zecPrice)
-        : active.id === "zigs-sol-yield"
-          ? solCockpitView(active, solBal)
-          : composableCockpitView(active, zecBal)) : null,
+    activeCockpit(active, { zecBal, solBal, usdcBal, zecPrice })) : null,
   active ? optionIntelSection(active) : null,
   positionsSection(),
   privacyPipeline(active));

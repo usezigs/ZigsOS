@@ -58,6 +58,14 @@ const mockFetch = async (url, init) => {
       },
     }), { status: 200, headers: { "content-type": "application/json" } });
   }
+  if (typeof url === "string" && url.includes("kvaults/vaults")) {
+    return new Response(JSON.stringify({
+      apy30d: "0.0434",
+      tokensInvestedUsd: "12146524",
+      tokensAvailableUsd: "1450000",
+      sharePrice: "1.0694",
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  }
   const req = JSON.parse(init.body);
   if (req.method === "getTokenSupply") {
     return new Response(JSON.stringify({ result: { value: { uiAmount: 494.5043 } } }), {
@@ -80,7 +88,7 @@ const res = await earnMarkets(new Request("https://app.zigs.app/earn/markets"), 
 });
 assert.equal(res.status, 200);
 const body = await res.json();
-assert.equal(body.markets.length, 4);
+assert.equal(body.markets.length, 6);
 assert.equal(body.markets[0].id, "zigs-zec-yield");
 assert.equal(body.markets[0].status, "live");
 assert.equal(body.markets[0].metrics.supplyApyPct, 1.85);
@@ -94,6 +102,13 @@ assert.equal(body.markets[3].id, "zigs-sol-yield");
 assert.equal(body.markets[3].live, true);
 assert.equal(body.markets[3].metrics.defaultApyPct, 6.52);
 assert.equal(body.markets[3].metrics.strategies.length, 3);
+assert.equal(body.markets[4].id, "zigs-sol-usd");
+assert.equal(body.markets[4].live, true);
+assert.equal(body.markets[4].metrics.defaultApyPct, 4.34);
+assert.equal(body.markets[4].metrics.strategies.length, 3);
+assert.equal(body.markets[5].id, "zigs-sol-confidential");
+assert.equal(body.markets[5].status, "preview");
+assert.equal(body.markets[5].metrics.strategies.length, 3);
 
 const bad = await earnMarkets(new Request("https://app.zigs.app/earn/markets", { method: "POST" }));
 assert.equal(bad.status, 405);

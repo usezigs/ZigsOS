@@ -45,10 +45,23 @@ export function validateEarnDeposit({ address, amount, balanceZec, network = "ma
 }
 
 export const SOL_PRIVACY_BUCKETS = [1, 5, 10, 25];
+export const USD_PRIVACY_BUCKETS = [100, 500, 1000, 5000];
 const SOL_BASE58_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
 export function isQuantizedSolBucket(amount) {
   return SOL_PRIVACY_BUCKETS.includes(Number(amount));
+}
+
+export function isQuantizedUsdBucket(amount) {
+  return USD_PRIVACY_BUCKETS.includes(Number(amount));
+}
+
+export function formatCompactUsd(usd) {
+  if (usd == null || !Number.isFinite(Number(usd))) return "—";
+  const n = Number(usd);
+  if (n >= 1_000_000) return "$" + (n / 1_000_000).toFixed(2) + "M";
+  if (n >= 1_000) return "$" + (n / 1_000).toFixed(1) + "K";
+  return "$" + Math.round(n).toLocaleString("en-US");
 }
 
 export function isValidSolRouteAddress(address) {
@@ -82,8 +95,8 @@ export function validateSolVaultRoute({
   if (route.strategyId !== strategyId) {
     return { ok: false, error: "Selected staking pool changed; verify a fresh route." };
   }
-  if (Number(route.amountZec ?? route.amountSol) !== Number(amountSol)) {
-    return { ok: false, error: "SOL amount changed; verify a fresh route." };
+  if (Number(route.amountZec ?? route.amountSol ?? route.amountUsd) !== Number(amountSol)) {
+    return { ok: false, error: "Deposit amount changed; verify a fresh route." };
   }
   if (!Number.isFinite(Number(route.expiresAtMs)) || Number(route.expiresAtMs) <= nowMs) {
     return { ok: false, error: "Staking route quote expired; verify a fresh route." };
@@ -287,6 +300,30 @@ export const EARN_OPTION_PROFILES = {
     privacyNote: "Quantized SOL exits your Private Ring via a disposable keypair, converts "
       + "atomically, and re-enters your Private Ring encrypted.",
   },
+  "zigs-sol-usd": {
+    yieldTitle: "4.3% – 5.4% Private Dollar Yield",
+    yieldNote: "Overcollateralized USDC vaults compound continuously into an appreciating "
+      + "receipt share with zero ongoing reward claims.",
+    riskScore: 2,
+    riskLabel: "Low–Moderate Risk",
+    riskNote: "Borrower utilization can temporarily cap instant withdrawals; check the live "
+      + "instant-liquidity ring before committing short-term cash.",
+    privacyTier: "Ring-Shielded Shares",
+    privacyNote: "Quantized USDC deposits via a disposable account and re-enters your Private "
+      + "Ring as encrypted vault shares once Private USDC Ring exits activate.",
+  },
+  "zigs-sol-confidential": {
+    yieldTitle: "4.3% – 6.5% Encrypted Benchmark",
+    yieldNote: "Targets native staking and dollar yield rates directly inside encrypted "
+      + "on-chain vaults without exposing plaintext deposit size.",
+    riskScore: 3,
+    riskLabel: "Audit-Gated Preview",
+    riskNote: "Emerging zero-knowledge and MPC vault contracts carry novel cryptography risk; "
+      + "Zigs blocks mainnet deposits until formal audits close.",
+    privacyTier: "Zero Public Hop",
+    privacyNote: "No plaintext conversion step: balance, share count, and accrued yield stay "
+      + "encrypted on-chain from entry to exit.",
+  },
 };
 
 export function fallbackEarnMarkets() {
@@ -353,6 +390,37 @@ export function fallbackEarnMarkets() {
           + "Private Ring balance via quantized disposable conversion.",
         privacyNote: "Quantized SOL exits your Private Ring via a disposable account and "
           + "re-enters encrypted as an appreciating staking balance.",
+        live: false,
+        metrics: null,
+      },
+      {
+        id: "zigs-sol-usd",
+        phase: 5,
+        status: "live",
+        title: "Private Dollar Yield",
+        subtitle: "Solana USDC Vaults · Live Exit Liquidity",
+        asset: "usdc",
+        assetLabel: "Private USDC",
+        kind: "vault",
+        summary: "Earn variable dollar yield inside overcollateralized USDC vaults with "
+          + "live exit-liquidity monitoring and shielded receipt shares.",
+        privacyNote: "Quantized USDC deposits via a disposable account and re-enters your "
+          + "Private Ring as appreciating vault shares.",
+        live: false,
+        metrics: null,
+      },
+      {
+        id: "zigs-sol-confidential",
+        phase: 6,
+        status: "preview",
+        title: "Confidential Vaults",
+        subtitle: "Encrypted State · Zero Public Hop",
+        asset: "sol",
+        assetLabel: "Encrypted Vault",
+        kind: "confidential",
+        summary: "On-chain encrypted yield with zero public conversion hop, locked until "
+          + "mainnet cryptographic audits complete.",
+        privacyNote: "Deposit size, share count, and yield accrual stay encrypted end-to-end.",
         live: false,
         metrics: null,
       },
@@ -501,6 +569,49 @@ export async function requestSolRoute({
     return {
       ok: false,
       error: "Could not verify a Private Ring staking route. Unverified transfers are blocked.",
+    };
+  }
+}
+
+export async function requestSolUsdRoute({
+  strategyId,
+  amountUsd,
+  network = "mainnet",
+  fetchImpl = globalThis.fetch,
+}) {
+  if (typeof fetchImpl !== "function") {
+    return { ok: false, error: "Could not verify a Private Dollar vault route." };
+  }
+  try {
+    const res = await fetchImpl("/earn/sol-usd/route", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        strategyId,
+        amountUsd,
+        quantized: isQuantizedUsdBucket(amountUsd),
+        network,
+      }),
+    });
+    if (!res.ok) {
+      return {
+        ok: false,
+        error: "Verified Private USDC Ring routing unlocks automatically once staging "
+          + "verification completes. Unverified transfers remain blocked.",
+      };
+    }
+    const route = await res.json();
+    const check = validateSolVaultRoute({
+      route,
+      strategyId,
+      amountSol: amountUsd,
+      balanceSol: null,
+    });
+    return check.ok ? { ok: true, route } : { ok: false, error: check.error };
+  } catch {
+    return {
+      ok: false,
+      error: "Could not verify a Private Dollar vault route. Unverified transfers are blocked.",
     };
   }
 }
