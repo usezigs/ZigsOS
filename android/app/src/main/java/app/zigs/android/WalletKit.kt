@@ -2,8 +2,20 @@ package app.zigs.android
 
 import android.graphics.BitmapFactory
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,6 +23,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,12 +43,17 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -67,13 +85,15 @@ private val light = lightColorScheme(
     error = Color(0xFFA52D37),
 )
 private val dark = darkColorScheme(
-    background = Color(0xFF0C0C0C), onBackground = Color(0xFFF4F3F0),
-    surface = Color(0xFF191919), onSurface = Color(0xFFF4F3F0),
-    surfaceVariant = Color(0xFF131313), onSurfaceVariant = Color(0xFFB5B4B1),
-    surfaceContainer = Color(0xFF101010), surfaceContainerHigh = Color(0xFF252525),
-    outline = Color(0xFF828282), outlineVariant = Color(0xFF343434),
-    primary = Color(0xFFF3F2EE), onPrimary = Color(0xFF171717),
-    secondaryContainer = Color(0xFF343434), onSecondaryContainer = Color(0xFFF4F3F0),
+    background = Color(0xFF050508), onBackground = Color(0xFFF4F3F0),
+    surface = Color(0xFF0D0D14), onSurface = Color(0xFFF4F3F0),
+    surfaceVariant = Color(0xFF0E0E16), onSurfaceVariant = Color(0xFFA9A9B8),
+    surfaceContainer = Color(0xFF08080D), surfaceContainerHigh = Color(0xFF151520),
+    outline = Color(0x24FFFFFF), outlineVariant = Color(0x13FFFFFF),
+    primary = Color(0xFFF3F2EE), onPrimary = Color(0xFF09090B),
+    secondary = Color(0xFFECE4FD), onSecondary = Color(0xFF09090B),
+    secondaryContainer = Color(0xFF191A26), onSecondaryContainer = Color(0xFFF4F3F0),
+    tertiary = Color(0xFFCFE6E4), onTertiary = Color(0xFF09090B),
     error = Color(0xFFF5A1A9),
 )
 
@@ -89,17 +109,17 @@ private fun type(size: Int, line: Int, weight: FontWeight = FontWeight.Normal, t
         fontFeatureSettings = "tnum")
 
 private val typography = Typography(
-    displayMedium = type(42, 46, tracking = -1.35),
-    displaySmall = type(38, 44, tracking = -1.1),
-    headlineMedium = type(28, 36, FontWeight.Medium, -0.75),
-    titleLarge = type(20, 28, FontWeight.SemiBold),
-    titleMedium = type(17, 24, FontWeight.SemiBold),
-    bodyLarge = type(15, 24),
-    bodyMedium = type(14, 22),
-    bodySmall = type(13, 20),
-    labelLarge = type(14, 20, FontWeight.SemiBold),
-    labelMedium = type(13, 18, FontWeight.Medium),
-    labelSmall = type(12, 16, FontWeight.Medium),
+    displayMedium = type(42, 46, FontWeight.SemiBold, tracking = -0.84),
+    displaySmall = type(38, 44, FontWeight.SemiBold, tracking = -0.76),
+    headlineMedium = type(28, 36, FontWeight.Medium, -0.45),
+    titleLarge = type(20, 28, FontWeight.SemiBold, -0.2),
+    titleMedium = type(17, 24, FontWeight.SemiBold, -0.1),
+    bodyLarge = type(15, 24, tracking = 0.09),
+    bodyMedium = type(14, 22, tracking = 0.08),
+    bodySmall = type(13, 20, tracking = 0.08),
+    labelLarge = type(14, 20, FontWeight.SemiBold, 0.05),
+    labelMedium = type(13, 18, FontWeight.Medium, 0.05),
+    labelSmall = type(12, 16, FontWeight.Medium, 0.05),
 )
 
 @Composable
@@ -157,8 +177,67 @@ internal fun StatusText(text: String) {
 
 @Composable
 internal fun WalletPanel(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Surface(modifier, shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), content = content)
+    val scheme = MaterialTheme.colorScheme
+    val isDark = scheme.background.luminance() < 0.25f
+    val shape = RoundedCornerShape(20.dp)
+    val border = if (isDark) {
+        BorderStroke(
+            1.dp,
+            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color(0xFF282834), Color(0xFF1A1A22))),
+        )
+    } else BorderStroke(1.dp, scheme.outlineVariant)
+    Surface(
+        modifier = modifier,
+        shape = shape,
+        color = if (isDark) Color(0xFF0C0C10) else scheme.surface,
+        border = border,
+    ) {
+        Box(
+            Modifier.background(
+                if (isDark) Brush.verticalGradient(listOf(Color(0xFF13131A), Color(0xFF0B0B0F)))
+                else Brush.verticalGradient(listOf(scheme.surface, scheme.surface)),
+            ),
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+internal fun ZigsEdgeDivider(modifier: Modifier = Modifier) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.25f
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(
+                Brush.horizontalGradient(
+                    listOf(
+                        Color.Transparent,
+                        if (isDark) Color.White.copy(alpha = 0.14f) else MaterialTheme.colorScheme.outlineVariant,
+                        Color.Transparent,
+                    ),
+                ),
+            ),
+    )
+}
+
+@Composable
+internal fun ZigsShimmerBar(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "zigs-shimmer")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1300, easing = LinearEasing), RepeatMode.Reverse),
+        label = "shimmer-phase",
+    )
+    val base = MaterialTheme.colorScheme.surfaceContainerHigh
+    val highlight = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.22f)
+    Box(
+        modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(Brush.horizontalGradient(listOf(base, highlight.copy(alpha = 0.14f + 0.18f * phase), base))),
+    )
 }
 
 @Composable
@@ -171,22 +250,63 @@ internal fun WalletAction(
     contentPadding: PaddingValues? = null,
     action: () -> Unit,
 ) {
-    val target = modifier.heightIn(min = 48.dp)
-    val shape = RoundedCornerShape(8.dp)
+    val scheme = MaterialTheme.colorScheme
+    val isDark = scheme.background.luminance() < 0.25f
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.975f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = Spring.DampingRatioNoBouncy),
+        label = "wallet-action-scale",
+    )
+    val target = modifier
+        .heightIn(min = 50.dp)
+        .graphicsLayer { scaleX = scale; scaleY = scale }
+    val shape = RoundedCornerShape(14.dp)
     val label: @Composable () -> Unit = {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             icon?.let { Glyph(it) }
             Text(text, style = MaterialTheme.typography.labelLarge)
         }
     }
-    if (primary) Button(onClick = action, modifier = target, enabled = enabled, shape = shape,
-        contentPadding = contentPadding ?: ButtonDefaults.ButtonWithIconContentPadding) { label() }
-    else OutlinedButton(onClick = action, modifier = target, enabled = enabled, shape = shape,
-        border = BorderStroke(1.dp, if (enabled) MaterialTheme.colorScheme.outline
-            else MaterialTheme.colorScheme.outlineVariant),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-        contentPadding = contentPadding ?: ButtonDefaults.ContentPadding,
-    ) { label() }
+    if (primary) {
+        Button(
+            onClick = action,
+            modifier = target,
+            enabled = enabled,
+            shape = shape,
+            interactionSource = interaction,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (isDark) Color(0xFFF4F3F0) else scheme.primary,
+                contentColor = if (isDark) Color(0xFF09090B) else scheme.onPrimary,
+            ),
+            contentPadding = contentPadding ?: ButtonDefaults.ButtonWithIconContentPadding,
+        ) { label() }
+    } else {
+        OutlinedButton(
+            onClick = action,
+            modifier = target,
+            enabled = enabled,
+            shape = shape,
+            interactionSource = interaction,
+            border = if (isDark) {
+                BorderStroke(
+                    1.dp,
+                    Brush.verticalGradient(
+                        if (enabled) listOf(Color.White.copy(alpha = 0.22f), Color(0xFF2B2B36))
+                        else listOf(Color(0xFF22222A), Color(0xFF1A1A22)),
+                    ),
+                )
+            } else {
+                BorderStroke(1.dp, if (enabled) scheme.outline else scheme.outlineVariant)
+            },
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = if (isDark) Color(0xFF13131A) else Color.Transparent,
+                contentColor = scheme.onSurface,
+            ),
+            contentPadding = contentPadding ?: ButtonDefaults.ContentPadding,
+        ) { label() }
+    }
 }
 
 @Composable
@@ -202,12 +322,19 @@ internal fun WalletField(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
-    OutlinedTextField(value, change, Modifier.fillMaxWidth(), enabled = !busy, singleLine = singleLine,
-        maxLines = maxLines,
-        label = { Text(label) }, shape = RoundedCornerShape(8.dp), keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+    val isDark = scheme.background.luminance() < 0.25f
+    OutlinedTextField(
+        value, change, Modifier.fillMaxWidth(),
+        enabled = !busy, singleLine = singleLine, maxLines = maxLines,
+        label = { Text(label) }, shape = RoundedCornerShape(14.dp),
+        keyboardOptions = KeyboardOptions(keyboardType = keyboard),
         trailingIcon = trailing,
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-        colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = scheme.outline,
-            focusedBorderColor = scheme.primary, unfocusedContainerColor = scheme.surfaceVariant,
-            focusedContainerColor = scheme.surfaceVariant))
+        colors = OutlinedTextFieldDefaults.colors(
+            unfocusedBorderColor = if (isDark) Color(0xFF292935) else scheme.outline,
+            focusedBorderColor = if (isDark) Color(0xFFECE4FD) else scheme.primary,
+            unfocusedContainerColor = if (isDark) Color(0xFF0A0A0E) else scheme.surfaceVariant,
+            focusedContainerColor = if (isDark) Color(0xFF101016) else scheme.surfaceVariant,
+        ),
+    )
 }

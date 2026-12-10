@@ -1,8 +1,11 @@
 package app.zigs.android
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,8 +40,10 @@ import androidx.compose.ui.unit.dp
 import java.math.BigDecimal
 import java.math.MathContext
 
-internal enum class OverviewAsset(val symbol: String, val drawable: Int) {
-    Zec("ZEC", R.drawable.zigs_zec), Sol("SOL", R.drawable.zigs_sol), Usdc("USDC", R.drawable.zigs_usdc),
+internal enum class OverviewAsset(val symbol: String, val fullName: String, val drawable: Int) {
+    Zec("ZEC", "Zcash", R.drawable.zigs_zec),
+    Sol("SOL", "Solana", R.drawable.zigs_sol),
+    Usdc("USDC", "USD Coin", R.drawable.zigs_usdc),
 }
 
 internal data class OverviewAssetBalance(
@@ -99,6 +104,7 @@ internal fun OverviewAssetRows(
     moveSolana: ((BalanceMoveDirection, String) -> Unit)?,
     makeZecPrivate: (() -> Unit)?,
     makeZecPublic: ((String, String) -> Unit)?,
+    hideBalances: Boolean = false,
 ) {
     var direction by remember(page.walletGroup) { mutableStateOf<BalanceMoveDirection?>(null) }
     var zecAddress by remember(page.walletGroup) { mutableStateOf<String?>(null) }
@@ -112,7 +118,7 @@ internal fun OverviewAssetRows(
                 val publicFunded = (balance.publicAmount?.signum() ?: 0) > 0
                 val privateFunded = (balance.privateAmount?.signum() ?: 0) > 0
                 val showPrivacy = balance.asset in privacyAssets
-                OverviewAssetCard(balance, if (showPrivacy) ({ privacyAsset = balance.asset }) else null) {
+                OverviewAssetCard(balance, if (showPrivacy) ({ privacyAsset = balance.asset }) else null, hideBalances) {
                     when (balance.asset) {
                         OverviewAsset.Zec -> page.publicZec?.identity?.let { identity ->
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -179,51 +185,68 @@ internal fun OverviewAssetRows(
 }
 
 @Composable
-private fun OverviewAssetCard(balance: OverviewAssetBalance, privacy: (() -> Unit)?, actions: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun OverviewAssetCard(
+    balance: OverviewAssetBalance,
+    privacy: (() -> Unit)?,
+    hideBalances: Boolean = false,
+    actions: @Composable () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = CircleShape) {
-                Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                    Glyph(balance.asset.drawable, tint = Color.Unspecified)
+            TokenMedallion(balance.asset.symbol, size = 36.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(balance.asset.symbol, style = MaterialTheme.typography.titleMedium)
+                    Text(balance.asset.fullName, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-            }
-            Column(Modifier.weight(1f)) {
-                Text(balance.asset.symbol, style = MaterialTheme.typography.titleMedium)
                 QuietText(balance.network)
             }
-            Text(balance.totalText ?: "—", Modifier.weight(1.05f), fontFamily = FontFamily.Monospace,
-                style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.End)
+            Text(if (hideBalances) "••••••" else (balance.totalText ?: "—"), Modifier.weight(1.05f),
+                fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.End)
         }
         if (privacy != null) BalancePrivacyEntry(balance.asset, privacy)
-        OverviewBalanceSplit(balance, compact = true)
-        if (balance.privateSaved) QuietText("Saved private balance")
-        actions()
+        if (!hideBalances && balance.privateSaved) QuietText("Saved private balance")
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f)) {
+                if (!hideBalances) {
+                    val priv = balance.privateText?.removeSuffix(" ${balance.asset.symbol}") ?: "—"
+                    val pub = balance.publicText?.removeSuffix(" ${balance.asset.symbol}") ?: "—"
+                    val privAmt = balance.privateAmount
+                    val pubAmt = balance.publicAmount
+                    val knownExact = privAmt != null && pubAmt != null && !balance.publicMinimum
+                    val privNum = privAmt?.toFloat()?.coerceAtLeast(0f) ?: 0f
+                    val pubNum = pubAmt?.toFloat()?.coerceAtLeast(0f) ?: 0f
+                    val totalNum = privNum + pubNum
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (knownExact && totalNum > 0f) {
+                            PrivacyRatioDonut(
+                                ratio = (privNum / totalNum).coerceIn(0f, 1f),
+                                mixed = privNum > 0f && pubNum > 0f,
+                            )
+                        }
+                        Text("Private $priv · Public $pub",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            actions()
+        }
     }
 }
 
 @Composable
 internal fun OverviewBalanceSplit(balance: OverviewAssetBalance, compact: Boolean = false) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.weight(1f)) {
-                if (!compact) QuietText("Private")
-                BalanceSideAmount(balance.privateText, balance.asset.symbol, "Private", compact)
-            }
-            Column(Modifier.weight(1f)) {
-                if (!compact) QuietText("Public")
-                BalanceSideAmount(balance.publicText, balance.asset.symbol, "Public", compact)
-            }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            if (!compact) QuietText("Private")
+            BalanceSideAmount(balance.privateText, balance.asset.symbol, "Private", compact)
         }
-        val scheme = MaterialTheme.colorScheme
-        val total = balance.total
-        if (total != null && total.signum() > 0 && !balance.publicMinimum) {
-            Row(Modifier.fillMaxWidth().height(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                val private = checkNotNull(balance.privateAmount).divide(total, MathContext.DECIMAL32).toFloat()
-                val public = checkNotNull(balance.publicAmount).divide(total, MathContext.DECIMAL32).toFloat()
-                if (private > 0) Box(Modifier.weight(private).height(4.dp).clip(CircleShape).background(scheme.primary))
-                if (public > 0) Box(Modifier.weight(public).height(4.dp).border(1.dp, scheme.outline, CircleShape))
-            }
-        } else Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(scheme.outlineVariant))
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+            if (!compact) QuietText("Public")
+            BalanceSideAmount(balance.publicText, balance.asset.symbol, "Public", compact)
+        }
     }
 }
 
@@ -238,13 +261,28 @@ private fun BalanceSideAmount(value: String?, symbol: String, side: String, inli
 }
 
 @Composable
+private fun PrivacyRatioDonut(ratio: Float, mixed: Boolean) {
+    val active = Color(0xFF66C399)
+    val track = if (mixed) Color(0x8CF5A800) else MaterialTheme.colorScheme.outlineVariant
+    Canvas(Modifier.size(12.dp)) {
+        val stroke = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round)
+        drawArc(color = track, startAngle = 0f, sweepAngle = 360f, useCenter = false, style = stroke)
+        if (ratio > 0f) {
+            drawArc(color = active, startAngle = -90f, sweepAngle = 360f * ratio, useCenter = false, style = stroke)
+        }
+    }
+}
+
+@Composable
 private fun OverviewMoveAction(direction: String, asset: String, enabled: Boolean, modifier: Modifier = Modifier,
     action: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    OutlinedButton(onClick = action, enabled = enabled, contentPadding = PaddingValues(horizontal = 8.dp),
-        shape = CircleShape, border = BorderStroke(1.dp, if (enabled) scheme.outline else scheme.outlineVariant),
-        modifier = modifier.heightIn(min = 48.dp).semantics { contentDescription = "Make $asset $direction" }) {
-        Text("Make $direction", style = MaterialTheme.typography.labelMedium)
+    val iconRes = if (direction == "private") R.drawable.zigs_security else R.drawable.zigs_unshield
+    OutlinedButton(onClick = action, enabled = enabled, contentPadding = PaddingValues(0.dp),
+        shape = CircleShape,
+        border = BorderStroke(1.dp, if (enabled) scheme.outline else scheme.outlineVariant),
+        modifier = Modifier.size(44.dp, 34.dp).semantics { contentDescription = "Make $asset $direction" }) {
+        Glyph(iconRes, tint = if (enabled) scheme.onSurface else scheme.onSurfaceVariant.copy(alpha = 0.36f))
     }
 }
