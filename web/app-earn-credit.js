@@ -8,14 +8,16 @@ import { icon } from "./app-icons.js";
 import { render } from "./app-loop.js";
 import { openSend } from "./app-send.js";
 import { netName } from "./app-chain.js";
+import { hapticTap } from "./app-earn-fx.js";
 import {
   computeCreditHealth,
   formatApy,
   formatUsd,
   formatZecTvl,
   healthGaugeOffset,
+  requestVaultRoute,
   saveEarnPosition,
-  validateEarnDeposit,
+  validateBoundVaultRoute,
 } from "./earn-model.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -30,9 +32,14 @@ const creditState = {
   ltvPct: 38,
   settleMode: "private-sol",
   confirmOpen: false,
-  address: "",
+  requestingRoute: false,
+  boundRoute: null,
   error: "",
 };
+
+function creditStrategyId() {
+  return "zigs-zec-credit:" + creditState.settleMode + ":" + creditState.ltvPct;
+}
 
 function svgEl(tag, attrs = {}, children = []) {
   const node = document.createElementNS(SVG_NS, tag);
@@ -82,11 +89,35 @@ function healthGauge(calc, maxLtvPct, liqLtvPct) {
         el("strong", { class: "fig" }, maxLtvPct + "% / " + liqLtvPct + "%"))));
 }
 
+async function requestCreditRoute(calc) {
+  if (creditState.requestingRoute) return;
+  creditState.requestingRoute = true;
+  creditState.boundRoute = null;
+  creditState.error = "";
+  render();
+  const out = await requestVaultRoute({
+    endpoint: "/earn/credit/route",
+    strategyId: creditStrategyId(),
+    amountZec: creditState.collateralZec,
+    network: state.g ? netName(state.g) : "mainnet",
+    extra: {
+      ltvPct: creditState.ltvPct,
+      borrowUsdc: calc.borrowUsdc,
+      settleMode: creditState.settleMode,
+    },
+  });
+  if (out.ok) creditState.boundRoute = out.route;
+  else creditState.error = out.error;
+  creditState.requestingRoute = false;
+  render();
+}
+
 function submitCreditLock(market, balanceZec, calc) {
   const network = state.g ? netName(state.g) : "mainnet";
-  const check = validateEarnDeposit({
-    address: creditState.address,
-    amount: creditState.collateralZec,
+  const check = validateBoundVaultRoute({
+    route: creditState.boundRoute,
+    strategyId: creditStrategyId(),
+    amountZec: creditState.collateralZec,
     balanceZec,
     network,
   });
@@ -98,7 +129,7 @@ function submitCreditLock(market, balanceZec, calc) {
   creditState.error = "";
   const gid = state.gid;
   const pos = {
-    id: "zigs-credit-" + Date.now(),
+    id: "zigs-credit-" + check.quoteId,
     title: market.title + " (" + formatUsd(calc.borrowUsdc) + ")",
     asset: "zec",
     amountZec: check.amountZec,
@@ -109,12 +140,13 @@ function submitCreditLock(market, balanceZec, calc) {
   saveEarnPosition(gid, pos);
   openSend({
     pay: [{ k: ++ui.payKey, to: check.address, amt: String(check.amountZec), memo: "" }],
-    note: "Zigs Private Credit · ZEC collateral lock",
+    note: "Zigs Private Credit · #" + check.quoteId.slice(0, 8),
     priority: false,
     sendFor: null,
     after: null,
     sendZecSide: "private",
   });
+  creditState.boundRoute = null;
   creditState.confirmOpen = false;
   render();
 }
@@ -152,11 +184,14 @@ function creditControls(market, balanceZec, calc) {
   const maxLtv = Math.floor(market.metrics?.maxLtvPct ?? 66);
   const setCollat = (v) => {
     creditState.collateralZec = Math.max(0, Number(v) || 0);
+    creditState.boundRoute = null;
     creditState.error = "";
     render();
   };
   const setLtv = (v) => {
     creditState.ltvPct = Math.min(maxLtv, Math.max(10, Number(v) || 10));
+    creditState.boundRoute = null;
+    creditState.error = "";
     render();
   };
   return el("div", { class: "earn-cockpit-pane" },
@@ -208,36 +243,59 @@ function creditControls(market, balanceZec, calc) {
       SETTLE_MODES.map(([id, lbl]) => el("button", {
         class: "earn-preset" + (creditState.settleMode === id ? " is-active" : ""),
         type: "button",
-        onclick: () => { creditState.settleMode = id; render(); },
+        onclick: () => {
+          hapticTap(8);
+          creditState.settleMode = id;
+          creditState.boundRoute = null;
+          creditState.error = "";
+          render();
+        },
       }, lbl))),
     creditState.confirmOpen ? el("div", { class: "earn-inline-route" },
-      el("label", { class: "earn-field" },
-        el("span", { class: "small muted" }, "Isolated collateral vault address"),
-        el("input", {
-          "data-key": "credit-route-address",
-          type: "text",
-          value: creditState.address,
-          placeholder: "u1… or t1… Zigs credit vault",
-          oninput: (e) => { creditState.address = e.target.value; creditState.error = ""; },
-        })),
+      creditState.boundRoute ? el("div", { class: "earn-summary-list" },
+        el("div", { class: "earn-sum-row" },
+          el("span", { class: "muted" }, "Verified credit line"),
+          el("strong", {}, formatUsd(calc.borrowUsdc) + " @ " + creditState.ltvPct + "% LTV")),
+        el("div", { class: "earn-sum-row" },
+          el("span", { class: "muted" }, "Bound route quote"),
+          el("strong", { class: "fig" }, "#" + creditState.boundRoute.quoteId.slice(0, 10))))
+        : el("p", { class: "small muted" },
+          creditState.requestingRoute
+            ? "Verifying isolated collateral vault route and loan quote…"
+            : "Collateral locks require a server-verified loan route bound to your LTV and payout target."),
       creditState.error ? el("p", { class: "small earn-error", role: "alert" }, creditState.error)
         : null,
       el("div", { class: "earn-drawer-actions" },
-        el("button", {
+        creditState.boundRoute ? el("button", {
           class: "btn sm earn-cta-btn earn-cta-full",
           type: "button",
           disabled: !state.g,
           onclick: () => submitCreditLock(market, balanceZec, calc),
-        }, state.g ? "Approve Collateral Lock" : "Open a wallet to borrow"),
+        }, state.g ? "Approve Verified Collateral Lock" : "Open a wallet to borrow")
+          : el("button", {
+            class: "btn sm earn-cta-btn earn-cta-full",
+            type: "button",
+            disabled: creditState.requestingRoute,
+            onclick: () => requestCreditRoute(calc),
+          }, creditState.requestingRoute ? "Verifying Route…" : "Verify Credit Route"),
         el("button", {
           class: "btn sm",
           type: "button",
-          onclick: () => { creditState.confirmOpen = false; creditState.error = ""; render(); },
+          onclick: () => {
+            creditState.confirmOpen = false;
+            creditState.boundRoute = null;
+            creditState.error = "";
+            render();
+          },
         }, "Back")))
       : el("button", {
         class: "btn sm earn-cta-btn earn-cta-full",
         type: "button",
-        onclick: () => { creditState.confirmOpen = true; render(); },
+        onclick: () => {
+          hapticTap(10);
+          creditState.confirmOpen = true;
+          requestCreditRoute(calc);
+        },
       }, "Unlock " + formatUsd(calc.borrowUsdc) + " Privately"));
 }
 

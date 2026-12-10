@@ -44,6 +44,49 @@ export function validateEarnDeposit({ address, amount, balanceZec, network = "ma
   return { ok: true, address: cleanAddr, amountZec: num };
 }
 
+export function validateBoundVaultRoute({
+  route,
+  strategyId,
+  amountZec,
+  balanceZec,
+  network = "mainnet",
+  nowMs = Date.now(),
+}) {
+  if (!route || typeof route !== "object" || route.verified !== true) {
+    return {
+      ok: false,
+      error: "Verified strategy route required before deploying funds.",
+    };
+  }
+  if (typeof route.quoteId !== "string" || !route.quoteId.trim()) {
+    return { ok: false, error: "Route quote identifier is missing." };
+  }
+  if (route.strategyId !== strategyId) {
+    return { ok: false, error: "Selected strategy changed; request a fresh vault route." };
+  }
+  if (Number(route.amountZec) !== Number(amountZec)) {
+    return { ok: false, error: "Deposit amount changed; request a fresh vault route." };
+  }
+  if (!Number.isFinite(Number(route.expiresAtMs)) || Number(route.expiresAtMs) <= nowMs) {
+    return { ok: false, error: "Vault route quote expired; request a fresh route." };
+  }
+  const base = validateEarnDeposit({
+    address: route.depositAddress,
+    amount: route.amountZec,
+    balanceZec,
+    network,
+  });
+  if (!base.ok) return base;
+  return {
+    ok: true,
+    quoteId: route.quoteId.trim(),
+    strategyId: route.strategyId,
+    address: base.address,
+    amountZec: base.amountZec,
+    expiresAtMs: Number(route.expiresAtMs),
+  };
+}
+
 export function estimateYieldZec(amountZec, supplyApyPct, days = 365) {
   const amt = Number(amountZec);
   const apy = Number(supplyApyPct);
@@ -284,4 +327,60 @@ export function removeEarnPosition(gid, id, storage = globalThis.localStorage) {
   const next = loadEarnPositions(gid, storage).filter((p) => p.id !== id);
   try { storage.setItem(posKey(gid), JSON.stringify(next)); } catch {}
   return next;
+}
+
+export async function requestVaultRoute({
+  endpoint,
+  strategyId,
+  amountZec,
+  network = "mainnet",
+  extra = {},
+  fetchImpl = globalThis.fetch,
+}) {
+  if (typeof fetchImpl !== "function") {
+    return { ok: false, error: "Could not verify an isolated vault route." };
+  }
+  try {
+    const res = await fetchImpl(endpoint, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ strategyId, amountZec, network, ...extra }),
+    });
+    if (!res.ok) {
+      return {
+        ok: false,
+        error: "Verified vault routing is not enabled on this deployment yet. "
+          + "Zigs blocks unverified transfers so funds cannot leave without a bound position.",
+      };
+    }
+    const route = await res.json();
+    const check = validateBoundVaultRoute({
+      route,
+      strategyId,
+      amountZec,
+      balanceZec: null,
+      network,
+    });
+    return check.ok ? { ok: true, route } : { ok: false, error: check.error };
+  } catch {
+    return {
+      ok: false,
+      error: "Could not verify an isolated vault route. Unverified transfers are blocked.",
+    };
+  }
+}
+
+export function requestComposableRoute({
+  strategyId,
+  amountZec,
+  network = "mainnet",
+  fetchImpl = globalThis.fetch,
+}) {
+  return requestVaultRoute({
+    endpoint: "/earn/composable/route",
+    strategyId,
+    amountZec,
+    network,
+    fetchImpl,
+  });
 }

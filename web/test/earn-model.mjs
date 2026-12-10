@@ -11,8 +11,10 @@ import {
   loadEarnPositions,
   projectionSeries,
   removeEarnPosition,
+  requestVaultRoute,
   saveEarnPosition,
   updateEarnPositionStatus,
+  validateBoundVaultRoute,
   validateEarnDeposit,
 } from "../earn-model.js";
 
@@ -88,5 +90,83 @@ for (let i = 0; i < 26; i += 1) {
 assert.equal(loadEarnPositions("gid1", storage).some((p) => p.id === "zigs-1"), true);
 removeEarnPosition("gid1", "zigs-1", storage);
 assert.equal(loadEarnPositions("gid1", storage).some((p) => p.id === "zigs-1"), false);
+
+assert.equal(validateBoundVaultRoute({
+  route: null,
+  strategyId: "balanced-lp",
+  amountZec: 25,
+  balanceZec: 50,
+}).ok, false);
+assert.equal(validateBoundVaultRoute({
+  route: {
+    verified: true,
+    quoteId: "q-123456",
+    strategyId: "conservative-lend",
+    amountZec: 25,
+    depositAddress: SAMPLE_UA,
+    expiresAtMs: 5000,
+  },
+  strategyId: "balanced-lp",
+  amountZec: 25,
+  balanceZec: 50,
+  nowMs: 1000,
+}).ok, false);
+assert.equal(validateBoundVaultRoute({
+  route: {
+    verified: true,
+    quoteId: "q-123456",
+    strategyId: "balanced-lp",
+    amountZec: 25,
+    depositAddress: SAMPLE_UA,
+    expiresAtMs: 500,
+  },
+  strategyId: "balanced-lp",
+  amountZec: 25,
+  balanceZec: 50,
+  nowMs: 1000,
+}).ok, false);
+const boundOk = validateBoundVaultRoute({
+  route: {
+    verified: true,
+    quoteId: "q-123456",
+    strategyId: "balanced-lp",
+    amountZec: 25,
+    depositAddress: SAMPLE_UA,
+    expiresAtMs: 5000,
+  },
+  strategyId: "balanced-lp",
+  amountZec: 25,
+  balanceZec: 50,
+  nowMs: 1000,
+});
+assert.equal(boundOk.ok, true);
+assert.equal(boundOk.quoteId, "q-123456");
+
+const blockedRoute = await requestVaultRoute({
+  endpoint: "/earn/yield/route",
+  strategyId: "zigs-zec-yield",
+  amountZec: 25,
+  fetchImpl: async () => ({ ok: false, status: 501 }),
+});
+assert.equal(blockedRoute.ok, false);
+
+const okCreditRoute = await requestVaultRoute({
+  endpoint: "/earn/credit/route",
+  strategyId: "zigs-zec-credit:private-sol:38",
+  amountZec: 25,
+  fetchImpl: async () => ({
+    ok: true,
+    json: async () => ({
+      verified: true,
+      quoteId: "credit-q1",
+      strategyId: "zigs-zec-credit:private-sol:38",
+      amountZec: 25,
+      depositAddress: SAMPLE_UA,
+      expiresAtMs: Date.now() + 60_000,
+    }),
+  }),
+});
+assert.equal(okCreditRoute.ok, true);
+assert.equal(okCreditRoute.route.quoteId, "credit-q1");
 
 console.log("web/test/earn-model.mjs passed");

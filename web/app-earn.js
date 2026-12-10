@@ -23,9 +23,10 @@ import {
   loadEarnPositions,
   projectionSeries,
   removeEarnPosition,
+  requestVaultRoute,
   saveEarnPosition,
   updateEarnPositionStatus,
-  validateEarnDeposit,
+  validateBoundVaultRoute,
 } from "./earn-model.js";
 
 const PRESETS = [5, 25, 100];
@@ -49,7 +50,8 @@ const earnState = {
   horizonId: "1y",
   simAmount: 25,
   confirmOpen: false,
-  address: "",
+  requestingRoute: false,
+  boundRoute: null,
   error: "",
 };
 
@@ -73,11 +75,30 @@ function activeHorizon() {
   return EARN_HORIZONS.find((h) => h.id === earnState.horizonId) || EARN_HORIZONS[2];
 }
 
+async function requestYieldRoute() {
+  if (earnState.requestingRoute) return;
+  earnState.requestingRoute = true;
+  earnState.boundRoute = null;
+  earnState.error = "";
+  render();
+  const out = await requestVaultRoute({
+    endpoint: "/earn/yield/route",
+    strategyId: "zigs-zec-yield",
+    amountZec: earnState.simAmount,
+    network: state.g ? netName(state.g) : "mainnet",
+  });
+  if (out.ok) earnState.boundRoute = out.route;
+  else earnState.error = out.error;
+  earnState.requestingRoute = false;
+  render();
+}
+
 function submitVaultDeposit(market, balanceZec) {
   const network = state.g ? netName(state.g) : "mainnet";
-  const check = validateEarnDeposit({
-    address: earnState.address,
-    amount: earnState.simAmount,
+  const check = validateBoundVaultRoute({
+    route: earnState.boundRoute,
+    strategyId: "zigs-zec-yield",
+    amountZec: earnState.simAmount,
     balanceZec,
     network,
   });
@@ -89,7 +110,7 @@ function submitVaultDeposit(market, balanceZec) {
   earnState.error = "";
   const gid = state.gid;
   const pos = {
-    id: "zigs-earn-" + Date.now(),
+    id: "zigs-earn-" + check.quoteId,
     title: market.title,
     asset: "zec",
     amountZec: check.amountZec,
@@ -101,12 +122,13 @@ function submitVaultDeposit(market, balanceZec) {
   saveEarnPosition(gid, pos);
   openSend({
     pay: [{ k: ++ui.payKey, to: check.address, amt: String(check.amountZec), memo: "" }],
-    note: "Zigs Earn · Shielded ZEC Yield deposit",
+    note: "Zigs Earn · Shielded ZEC Yield · #" + check.quoteId.slice(0, 8),
     priority: false,
     sendFor: null,
     after: null,
     sendZecSide: "private",
   });
+  earnState.boundRoute = null;
   earnState.confirmOpen = false;
   render();
 }
@@ -234,6 +256,7 @@ function depositCockpit(market, balanceZec) {
   const maxSlider = Math.max(250, Math.ceil(balanceZec || 0));
   const setAmt = (val) => {
     earnState.simAmount = Math.max(0, Number(val) || 0);
+    earnState.boundRoute = null;
     earnState.error = "";
     render();
   };
@@ -288,32 +311,49 @@ function depositCockpit(market, balanceZec) {
         el("span", { class: "muted" }, "Withdrawals"),
         el("strong", {}, "Instant to shielded ZEC"))),
     earnState.confirmOpen ? el("div", { class: "earn-inline-route" },
-      el("label", { class: "earn-field" },
-        el("span", { class: "small muted" }, "Isolated vault destination address"),
-        el("input", {
-          "data-key": "earn-route-address",
-          type: "text",
-          value: earnState.address,
-          placeholder: "u1… or t1… Zigs vault route",
-          oninput: (e) => { earnState.address = e.target.value; earnState.error = ""; },
-        })),
+      earnState.boundRoute ? el("div", { class: "earn-summary-list" },
+        el("div", { class: "earn-sum-row" },
+          el("span", { class: "muted" }, "Verified vault"),
+          el("strong", {}, market.title)),
+        el("div", { class: "earn-sum-row" },
+          el("span", { class: "muted" }, "Bound route quote"),
+          el("strong", { class: "fig" }, "#" + earnState.boundRoute.quoteId.slice(0, 10))))
+        : el("p", { class: "small muted" },
+          earnState.requestingRoute
+            ? "Verifying isolated yield vault route and quote deadline…"
+            : "Deposits require a server-verified route bound to your exact ZEC amount."),
       earnState.error ? el("p", { class: "small earn-error", role: "alert" }, earnState.error) : null,
       el("div", { class: "earn-drawer-actions" },
-        el("button", {
+        earnState.boundRoute ? el("button", {
           class: "btn sm earn-cta-btn earn-cta-full",
           type: "button",
           disabled: !state.g,
           onclick: () => submitVaultDeposit(market, balanceZec),
-        }, state.g ? "Continue to Device Approval" : "Open a wallet to deposit"),
+        }, state.g ? "Approve Verified Deposit" : "Open a wallet to deposit")
+          : el("button", {
+            class: "btn sm earn-cta-btn earn-cta-full",
+            type: "button",
+            disabled: earnState.requestingRoute,
+            onclick: () => requestYieldRoute(),
+          }, earnState.requestingRoute ? "Verifying Route…" : "Verify Vault Route"),
         el("button", {
           class: "btn sm",
           type: "button",
-          onclick: () => { earnState.confirmOpen = false; earnState.error = ""; render(); },
+          onclick: () => {
+            earnState.confirmOpen = false;
+            earnState.boundRoute = null;
+            earnState.error = "";
+            render();
+          },
         }, "Back")))
       : el("button", {
         class: "btn sm earn-cta-btn earn-cta-full",
         type: "button",
-        onclick: () => { earnState.confirmOpen = true; render(); },
+        onclick: () => {
+          hapticTap(10);
+          earnState.confirmOpen = true;
+          requestYieldRoute();
+        },
       }, "Deposit " + earnState.simAmount + " ZEC Privately"));
 }
 

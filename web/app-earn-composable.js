@@ -15,8 +15,9 @@ import {
   formatApy,
   formatZecTvl,
   projectionSeries,
+  requestComposableRoute,
   saveEarnPosition,
-  validateEarnDeposit,
+  validateBoundVaultRoute,
 } from "./earn-model.js";
 
 const PRESETS = [10, 25, 100];
@@ -49,7 +50,8 @@ const compState = {
   horizonId: "1y",
   amountZec: 25,
   confirmOpen: false,
-  address: "",
+  requestingRoute: false,
+  boundRoute: null,
   error: "",
 };
 
@@ -79,11 +81,29 @@ function projectionSvg(amountZec, apyPct, horizon) {
   });
 }
 
+async function requestStrategyRoute(strategy) {
+  if (compState.requestingRoute) return;
+  compState.requestingRoute = true;
+  compState.boundRoute = null;
+  compState.error = "";
+  render();
+  const out = await requestComposableRoute({
+    strategyId: strategy.id,
+    amountZec: compState.amountZec,
+    network: state.g ? netName(state.g) : "mainnet",
+  });
+  if (out.ok) compState.boundRoute = out.route;
+  else compState.error = out.error;
+  compState.requestingRoute = false;
+  render();
+}
+
 function submitComposableDeposit(market, strategy, balanceZec) {
   const network = state.g ? netName(state.g) : "mainnet";
-  const check = validateEarnDeposit({
-    address: compState.address,
-    amount: compState.amountZec,
+  const check = validateBoundVaultRoute({
+    route: compState.boundRoute,
+    strategyId: strategy.id,
+    amountZec: compState.amountZec,
     balanceZec,
     network,
   });
@@ -95,7 +115,7 @@ function submitComposableDeposit(market, strategy, balanceZec) {
   compState.error = "";
   const gid = state.gid;
   const pos = {
-    id: "zigs-comp-" + Date.now(),
+    id: "zigs-comp-" + check.quoteId,
     title: market.title + " · " + strategy.label,
     asset: "zec",
     amountZec: check.amountZec,
@@ -107,12 +127,13 @@ function submitComposableDeposit(market, strategy, balanceZec) {
   saveEarnPosition(gid, pos);
   openSend({
     pay: [{ k: ++ui.payKey, to: check.address, amt: String(check.amountZec), memo: "" }],
-    note: "Zigs Composable Vault · " + strategy.label,
+    note: "Zigs Composable Vault · " + strategy.label + " · #" + check.quoteId.slice(0, 8),
     priority: false,
     sendFor: null,
     after: null,
     sendZecSide: "private",
   });
+  compState.boundRoute = null;
   compState.confirmOpen = false;
   render();
 }
@@ -156,6 +177,7 @@ function compControls(market, strategy, balanceZec) {
   const list = market.metrics?.strategies || DEFAULT_STRATEGIES;
   const setAmt = (v) => {
     compState.amountZec = Math.max(0, Number(v) || 0);
+    compState.boundRoute = null;
     compState.error = "";
     render();
   };
@@ -167,7 +189,13 @@ function compControls(market, strategy, balanceZec) {
       list.map((s) => el("button", {
         class: "earn-strat-btn" + (s.id === strategy.id ? " is-active" : ""),
         type: "button",
-        onclick: () => { hapticTap(10); compState.strategyId = s.id; render(); },
+        onclick: () => {
+          hapticTap(10);
+          compState.strategyId = s.id;
+          compState.boundRoute = null;
+          compState.error = "";
+          render();
+        },
       },
       el("div", { class: "earn-strat-top" },
         el("strong", {}, s.label),
@@ -199,33 +227,50 @@ function compControls(market, strategy, balanceZec) {
         onclick: () => setAmt(Math.floor((balanceZec || 0) * 9900) / 10000),
       }, "Max")),
     compState.confirmOpen ? el("div", { class: "earn-inline-route" },
-      el("label", { class: "earn-field" },
-        el("span", { class: "small muted" }, "Isolated vault route address"),
-        el("input", {
-          "data-key": "comp-route-address",
-          type: "text",
-          value: compState.address,
-          placeholder: "u1… or t1… Zigs vault route",
-          oninput: (e) => { compState.address = e.target.value; compState.error = ""; },
-        })),
+      compState.boundRoute ? el("div", { class: "earn-summary-list" },
+        el("div", { class: "earn-summary-row" },
+          el("span", { class: "muted" }, "Verified strategy"),
+          el("strong", {}, strategy.label)),
+        el("div", { class: "earn-summary-row" },
+          el("span", { class: "muted" }, "Bound route quote"),
+          el("strong", { class: "fig" }, "#" + compState.boundRoute.quoteId.slice(0, 10))))
+        : el("p", { class: "small muted" },
+          compState.requestingRoute
+            ? "Verifying isolated strategy route and quote deadline…"
+            : "Every deployment requires a server-verified route bound to your exact strategy and amount."),
       compState.error ? el("p", { class: "small earn-error", role: "alert" }, compState.error)
         : null,
       el("div", { class: "earn-drawer-actions" },
-        el("button", {
+        compState.boundRoute ? el("button", {
           class: "btn sm earn-cta-btn earn-cta-full",
           type: "button",
           disabled: !state.g,
           onclick: () => submitComposableDeposit(market, strategy, balanceZec),
-        }, state.g ? "Approve Isolated Allocation" : "Open a wallet to deploy"),
+        }, state.g ? "Approve Verified Allocation" : "Open a wallet to deploy")
+          : el("button", {
+            class: "btn sm earn-cta-btn earn-cta-full",
+            type: "button",
+            disabled: compState.requestingRoute,
+            onclick: () => requestStrategyRoute(strategy),
+          }, compState.requestingRoute ? "Verifying Route…" : "Verify Strategy Route"),
         el("button", {
           class: "btn sm",
           type: "button",
-          onclick: () => { compState.confirmOpen = false; compState.error = ""; render(); },
+          onclick: () => {
+            compState.confirmOpen = false;
+            compState.boundRoute = null;
+            compState.error = "";
+            render();
+          },
         }, "Back")))
       : el("button", {
         class: "btn sm earn-cta-btn earn-cta-full",
         type: "button",
-        onclick: () => { compState.confirmOpen = true; render(); },
+        onclick: () => {
+          hapticTap(10);
+          compState.confirmOpen = true;
+          requestStrategyRoute(strategy);
+        },
       }, "Deploy " + compState.amountZec + " ZEC to Isolated Vault"));
 }
 
