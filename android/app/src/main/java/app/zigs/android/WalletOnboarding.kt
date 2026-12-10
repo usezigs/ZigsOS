@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.PersistableBundle
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,6 +19,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
@@ -79,11 +85,49 @@ internal fun Welcome(
     twoPhones?.let { WalletAction("Set up with two phones", primary = false, action = it) }
 }
 
+private data class OnboardingSlide(
+    val eyebrow: String,
+    val title: String,
+    val accent: String,
+    val body: String,
+)
+
+private val onboardingSlides = listOf(
+    OnboardingSlide(
+        eyebrow = "PRIVATE BY DEFAULT · ZCASH + SOLANA",
+        title = "Private by design.",
+        accent = "Secured together.",
+        body = "Hold shielded Zcash and private Solana together — designed like a private neobank with zero public balance trail.",
+    ),
+    OnboardingSlide(
+        eyebrow = "THRESHOLD PROTECTION · NO SINGLE POINT OF FAILURE",
+        title = "No single phone",
+        accent = "can be drained.",
+        body = "Approve payments across your own devices or team. No seed phrase lying around and no single device holds the full key.",
+    ),
+    OnboardingSlide(
+        eyebrow = "PRIVATE EARN · 6 VERIFIED VAULTS",
+        title = "Put private cash",
+        accent = "to work.",
+        body = "Earn privately on shielded ZEC, SOL, and USDC with quantized privacy buckets and transparent exit liquidity.",
+    ),
+)
+
 @Composable
 private fun HostedWelcomeCard(create: () -> Unit, join: () -> Unit, restore: () -> Unit, help: () -> Unit) {
+    val pagerState = rememberPagerState(pageCount = { onboardingSlides.size })
+    val view = androidx.compose.ui.platform.LocalView.current
+
+    LaunchedEffect(pagerState) {
+        var first = true
+        snapshotFlow { pagerState.currentPage }.collect {
+            if (first) first = false else ZigsHapticGrammar.tick(view)
+        }
+    }
+
     Surface(
         Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(28.dp),
         color = Color(0xFF0B0B10),
         contentColor = Color(0xFFF4F3F0),
         border = BorderStroke(
@@ -100,27 +144,61 @@ private fun HostedWelcomeCard(create: () -> Unit, join: () -> Unit, restore: () 
                         Brush.verticalGradient(listOf(Color(0x24ECE4FD), Color(0x14CFE6E4), Color(0xE609090D))),
                     ),
             )
-            Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text(
-                    "PRIVATE MULTISIG NEOBANK · ZCASH + SOLANA",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
-                    letterSpacing = 1.4.sp,
-                    color = Color(0xFFCFE6E4),
-                )
-                Column(Modifier.semantics(mergeDescendants = true) { heading() }) {
-                    Text("Private by design.", style = MaterialTheme.typography.headlineMedium)
-                    Text("Secured together.", style = MaterialTheme.typography.headlineMedium, color = Color(0xFFCEC8E4))
+            Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxWidth(),
+                    pageSpacing = 16.dp,
+                ) { index ->
+                    val slide = onboardingSlides[index]
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(min = 152.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            slide.eyebrow,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            letterSpacing = 1.3.sp,
+                            color = Color(0xFFCFE6E4),
+                        )
+                        Column(Modifier.semantics(mergeDescendants = true) { heading() }) {
+                            Text(slide.title, style = MaterialTheme.typography.headlineMedium)
+                            Text(slide.accent, style = MaterialTheme.typography.headlineMedium, color = Color(0xFFCEC8E4))
+                        }
+                        Text(
+                            slide.body,
+                            color = Color(0xFFC4C3CC),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
                 }
-                Text(
-                    "Hold shielded Zcash and private Solana together. Protect them with the people and devices you trust.",
-                    color = Color(0xFFC4C3CC),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    repeat(onboardingSlides.size) { i ->
+                        val active = pagerState.currentPage == i
+                        val width by animateDpAsState(if (active) 24.dp else 6.dp, label = "onboarding-dot")
+                        Box(
+                            Modifier
+                                .width(width)
+                                .height(6.dp)
+                                .clip(CircleShape)
+                                .background(if (active) Color(0xFFCFE6E4) else Color(0x44F4F3F0)),
+                        )
+                    }
+                }
+
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
-                        onClick = create,
-                        modifier = Modifier.weight(1f).heightIn(min = 50.dp),
+                        onClick = {
+                            ZigsHapticGrammar.select(view)
+                            create()
+                        },
+                        modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = Color(0xFFF4F3F0),
@@ -131,8 +209,11 @@ private fun HostedWelcomeCard(create: () -> Unit, join: () -> Unit, restore: () 
                         Text("Create wallet", fontWeight = FontWeight.SemiBold)
                     }
                     OutlinedButton(
-                        onClick = join,
-                        modifier = Modifier.weight(1f).heightIn(min = 50.dp),
+                        onClick = {
+                            ZigsHapticGrammar.select(view)
+                            join()
+                        },
+                        modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                         shape = CircleShape,
                         border = BorderStroke(1.dp, Color(0x66ECE4FD)),
                         colors = ButtonDefaults.outlinedButtonColors(

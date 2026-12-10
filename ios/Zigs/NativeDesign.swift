@@ -117,31 +117,97 @@ struct NativeWelcome: View {
     let restore: () -> Void
     let learn: () -> Void
     var returning = false
+    @State private var slide = 0
+
+    private let slides: [(eyebrow: String, title: String, body: String)] = [
+        ("PRIVATE BY DEFAULT · ZCASH + SOLANA", "Private by design.\nSecured together.", "Hold shielded Zcash and private Solana together — designed like a private neobank with zero public balance trail."),
+        ("THRESHOLD PROTECTION", "No single phone\ncan be drained.", "Approve payments across your own devices or team. No seed phrase lying around and no single device holds the full key."),
+        ("PRIVATE EARN · 6 VERIFIED VAULTS", "Put private cash\nto work.", "Earn privately on shielded ZEC, SOL, and USDC with quantized privacy buckets and transparent exit liquidity.")
+    ]
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 36) { introduction; ZebraEmblem(size: 148) }
-                VStack(alignment: .leading, spacing: 20) { ZebraEmblem(size: 96); introduction }
+        VStack(alignment: .leading, spacing: 20) {
+            if returning {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 36) { returningIntro; ZebraEmblem(size: 148) }
+                    VStack(alignment: .leading, spacing: 20) { ZebraEmblem(size: 96); returningIntro }
+                }
+            } else {
+                onboardingPager
             }
             ZigsEdgeDivider()
             AdaptiveRow {
-                Button("Create wallet", systemImage: "plus", action: create).primaryButton()
-                Button("Join wallet", systemImage: "link", action: join)
+                Button("Create wallet", systemImage: "plus") {
+                    ZigsHaptics.select()
+                    create()
+                }.primaryButton()
+                Button("Join wallet", systemImage: "link") {
+                    ZigsHaptics.select()
+                    join()
+                }
                 Button("Recover", systemImage: "arrow.down.doc", action: restore)
             }
             Button("How Zigs works", systemImage: "arrow.up.right", action: learn)
                 .buttonStyle(.plain).foregroundStyle(Color.zigsMint).frame(minHeight: 44)
         }
         .padding(24)
-        .modifier(SatinSurface(radius: 24, highlight: true))
+        .modifier(SatinSurface(radius: 28, highlight: true))
     }
-    private var introduction: some View {
+
+    private var onboardingPager: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            #if os(iOS)
+            TabView(selection: $slide) {
+                ForEach(slides.indices, id: \.self) { index in
+                    slideCard(slides[index]).tag(index)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .frame(minHeight: 176)
+            .onChange(of: slide) { _, _ in ZigsHaptics.tick() }
+            #else
+            slideCard(slides[slide])
+            #endif
+
+            HStack(spacing: 6) {
+                ForEach(slides.indices, id: \.self) { i in
+                    Capsule()
+                        .fill(slide == i ? Color.zigsMint : Color.primary.opacity(0.22))
+                        .frame(width: slide == i ? 24 : 6, height: 6)
+                        .animation(.spring(response: 0.28, dampingFraction: 0.8), value: slide)
+                        .onTapGesture {
+                            slide = i
+                            ZigsHaptics.tick()
+                        }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .center)
+        }
+    }
+
+    private func slideCard(_ item: (eyebrow: String, title: String, body: String)) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(item.eyebrow)
+                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .tracking(1.3)
+                .foregroundStyle(Color.zigsMint)
+            Text(item.title)
+                .font(.system(.title, design: .default).weight(.semibold)).tracking(-0.8)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(item.body)
+                .font(.nativeBody).foregroundStyle(Color.mist)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var returningIntro: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("PRIVATE MULTISIG NEOBANK")
                 .font(.system(size: 10, weight: .medium, design: .monospaced))
                 .tracking(1.4)
                 .foregroundStyle(Color.zigsMint)
-            Text(returning ? "Your wallets.\nShared control." : "Private by design.\nSecured together.")
+            Text("Your wallets.\nShared control.")
                 .font(.system(.largeTitle, design: .default).weight(.semibold)).tracking(-1)
                 .fixedSize(horizontal: false, vertical: true)
             Text("A private wallet, controlled together. Each device keeps a key share. Every payment needs your agreed approvals.")
