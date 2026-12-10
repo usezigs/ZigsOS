@@ -30,7 +30,8 @@ const good = validateEarnDeposit({ address: SAMPLE_UA, amount: "1.5", balanceZec
 assert.equal(good.ok, true);
 assert.equal(good.amountZec, 1.5);
 
-assert.ok(estimateYieldZec(100, 2, 365) > 2);
+assert.equal(estimateYieldZec(100, 2, 365), 2);
+assert.equal(estimateYieldZec(100, 6.8, 365), 6.8);
 assert.equal(estimateYieldZec(0, 2, 365), null);
 assert.equal(formatApy(1.85), "1.85%");
 assert.equal(formatApy(0.002), "<0.01%");

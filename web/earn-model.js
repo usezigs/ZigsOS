@@ -49,7 +49,7 @@ export function estimateYieldZec(amountZec, supplyApyPct, days = 365) {
   const apy = Number(supplyApyPct);
   if (!Number.isFinite(amt) || amt <= 0 || !Number.isFinite(apy) || apy < 0) return null;
   const rate = apy / 100;
-  const earned = amt * (Math.pow(1 + rate / 365, days) - 1);
+  const earned = amt * (Math.pow(1 + rate, days / 365) - 1);
   return Math.round(earned * 1e6) / 1e6;
 }
 
@@ -60,8 +60,8 @@ export function projectionSeries(amountZec, supplyApyPct, days = 365, steps = 16
   for (let i = 0; i <= steps; i += 1) {
     const frac = i / steps;
     const d = days * frac;
-    const value = principal * Math.pow(1 + rate / 365, d);
-    out.push({ step: i, frac, value, earned: value - principal });
+    const value = principal * Math.pow(1 + rate, d / 365);
+    out.push({ step: i, frac, day: d, value, total: value, earned: value - principal });
   }
   return out;
 }

@@ -8,9 +8,9 @@ import { icon } from "./app-icons.js";
 import { render } from "./app-loop.js";
 import { openSend } from "./app-send.js";
 import { netName } from "./app-chain.js";
+import { hapticTap, scrubbableChart } from "./app-earn-fx.js";
 import {
   EARN_HORIZONS,
-  buildProjectionPaths,
   estimateYieldZec,
   formatApy,
   formatZecTvl,
@@ -19,7 +19,6 @@ import {
   validateEarnDeposit,
 } from "./earn-model.js";
 
-const SVG_NS = "http://www.w3.org/2000/svg";
 const PRESETS = [10, 25, 100];
 const DEFAULT_STRATEGIES = [
   {
@@ -54,13 +53,6 @@ const compState = {
   error: "",
 };
 
-function svgEl(tag, attrs = {}, children = []) {
-  const node = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
-  for (const child of children) node.appendChild(child);
-  return node;
-}
-
 function fmtBalance(amount) {
   if (amount == null) return "—";
   return fmtZec(Math.round(amount * 1e8));
@@ -76,27 +68,15 @@ function activeStrategy(market) {
 }
 
 function projectionSvg(amountZec, apyPct, horizon) {
-  const series = projectionSeries(amountZec, apyPct, horizon.days, 18);
-  const paths = buildProjectionPaths(series, 460, 132);
-  const grad = svgEl("linearGradient", { id: "earnCompGrad", x1: "0", y1: "0", x2: "0", y2: "1" }, [
-    svgEl("stop", { offset: "0%", "stop-color": "#38bdf8", "stop-opacity": "0.32" }),
-    svgEl("stop", { offset: "100%", "stop-color": "#38bdf8", "stop-opacity": "0.0" }),
-  ]);
-  const svg = svgEl("svg", {
-    class: "earn-chart-svg",
-    viewBox: "0 0 460 132",
-    preserveAspectRatio: "none",
-    role: "img",
-    "aria-label": "Projected composable vault growth over " + horizon.label,
-  }, [
-    svgEl("defs", {}, [grad]),
-    svgEl("line", { class: "earn-grid-line", x1: "14", y1: "36", x2: "446", y2: "36" }),
-    svgEl("line", { class: "earn-grid-line", x1: "14", y1: "84", x2: "446", y2: "84" }),
-    svgEl("path", { d: paths.area, fill: "url(#earnCompGrad)" }),
-    svgEl("path", { class: "earn-line-path is-comp", d: paths.line }),
-    svgEl("circle", { cx: paths.endX, cy: paths.endY, r: "4.5", fill: "#38bdf8" }),
-  ]);
-  return el("div", { class: "earn-chart-wrap" }, svg);
+  const series = projectionSeries(amountZec, apyPct, horizon.days, 24);
+  return scrubbableChart({
+    series,
+    width: 460,
+    height: 140,
+    stroke: "#38bdf8",
+    gradId: "earnCompGrad",
+    horizonLabel: horizon.label,
+  });
 }
 
 function submitComposableDeposit(market, strategy, balanceZec) {
@@ -124,12 +104,13 @@ function submitComposableDeposit(market, strategy, balanceZec) {
     status: "pending_approval",
     createdAt: Date.now(),
   };
+  saveEarnPosition(gid, pos);
   openSend({
     pay: [{ k: ++ui.payKey, to: check.address, amt: String(check.amountZec), memo: "" }],
     note: "Zigs Composable Vault · " + strategy.label,
     priority: false,
     sendFor: null,
-    after: () => { saveEarnPosition(gid, pos); render(); },
+    after: null,
     sendZecSide: "private",
   });
   compState.confirmOpen = false;
@@ -186,7 +167,7 @@ function compControls(market, strategy, balanceZec) {
       list.map((s) => el("button", {
         class: "earn-strat-btn" + (s.id === strategy.id ? " is-active" : ""),
         type: "button",
-        onclick: () => { compState.strategyId = s.id; render(); },
+        onclick: () => { hapticTap(10); compState.strategyId = s.id; render(); },
       },
       el("div", { class: "earn-strat-top" },
         el("strong", {}, s.label),

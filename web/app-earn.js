@@ -10,11 +10,11 @@ import { openSend } from "./app-send.js";
 import { netName } from "./app-chain.js";
 import { creditCockpitView } from "./app-earn-credit.js";
 import { composableCockpitView } from "./app-earn-composable.js";
+import { capacityRing, hapticTap, miniSparkline, scrubbableChart } from "./app-earn-fx.js";
 import {
   EARN_HORIZONS,
   EARN_OPTION_PROFILES,
   EARN_STATUS_LABELS,
-  buildProjectionPaths,
   estimateYieldZec,
   fallbackEarnMarkets,
   fetchEarnMarkets,
@@ -28,8 +28,12 @@ import {
   validateEarnDeposit,
 } from "./earn-model.js";
 
-const SVG_NS = "http://www.w3.org/2000/svg";
 const PRESETS = [5, 25, 100];
+const SPARKS = {
+  "zigs-zec-yield": { pts: [1.4, 1.5, 1.55, 1.7, 1.65, 1.85], color: "#34d399" },
+  "zigs-zec-credit": { pts: [7.8, 8.1, 8.0, 8.4, 8.6, 8.5], color: "#a78bfa" },
+  "zigs-zec-composable": { pts: [5.4, 5.9, 6.2, 6.1, 6.6, 6.8], color: "#38bdf8" },
+};
 
 const ROUTE_STEPS = [
   ["01", "approvals", "Shielded Wallet", "Approved locally by your devices"],
@@ -48,13 +52,6 @@ const earnState = {
   address: "",
   error: "",
 };
-
-function svgEl(tag, attrs = {}, children = []) {
-  const node = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
-  for (const child of children) node.appendChild(child);
-  return node;
-}
 
 function refreshMarkets(force = false) {
   if (earnState.loading || (earnState.loaded && !force)) return;
@@ -101,12 +98,13 @@ function submitVaultDeposit(market, balanceZec) {
     status: "pending_approval",
     createdAt: Date.now(),
   };
+  saveEarnPosition(gid, pos);
   openSend({
     pay: [{ k: ++ui.payKey, to: check.address, amt: String(check.amountZec), memo: "" }],
     note: "Zigs Earn · Shielded ZEC Yield deposit",
     priority: false,
     sendFor: null,
-    after: () => { saveEarnPosition(gid, pos); render(); },
+    after: null,
     sendZecSide: "private",
   });
   earnState.confirmOpen = false;
@@ -144,46 +142,49 @@ function optionIntelSection(market) {
       el("p", { class: "small muted" }, p.privacyNote)));
 }
 
+function tabRate(m) {
+  if (m.id === "zigs-zec-yield") return formatApy(m.metrics?.supplyApyPct);
+  if (m.id === "zigs-zec-credit") return formatApy(m.metrics?.borrowAprPct);
+  return formatApy(m.metrics?.defaultApyPct ?? 6.8);
+}
+
 function vaultTabs(markets) {
   return el("div", { class: "earn-tabs", role: "tablist", "aria-label": "Yield vaults" },
     markets.map((m) => {
       const selected = m.id === earnState.activeId;
       const badge = m.status === "live" ? "Live" : "Syncing";
+      const sp = SPARKS[m.id] || SPARKS["zigs-zec-yield"];
       return el("button", {
         class: "earn-tab" + (selected ? " is-active" : ""),
         type: "button",
         role: "tab",
         "aria-selected": String(selected),
-        onclick: () => { earnState.activeId = m.id; earnState.error = ""; render(); },
+        onclick: () => {
+          hapticTap(10);
+          earnState.activeId = m.id;
+          earnState.error = "";
+          render();
+        },
       },
-      el("span", { class: "earn-tab-title" }, m.title),
-      el("span", { class: "earn-tab-badge " + (m.status === "live" ? "is-live" : "") }, badge));
+      el("div", { class: "earn-tab-top" },
+        el("span", { class: "earn-tab-title" }, m.title),
+        el("span", { class: "earn-tab-badge " + (m.status === "live" ? "is-live" : "") }, badge)),
+      el("div", { class: "earn-tab-bot" },
+        el("strong", { class: "earn-tab-rate fig" }, tabRate(m)),
+        miniSparkline(sp.pts, sp.color)));
     }));
 }
 
 function projectionChart(amountZec, apyPct, horizon) {
-  const series = projectionSeries(amountZec, apyPct ?? 0, horizon.days, 18);
-  const paths = buildProjectionPaths(series, 460, 144);
-  const grad = svgEl("linearGradient", { id: "earnAreaGrad", x1: "0", y1: "0", x2: "0", y2: "1" }, [
-    svgEl("stop", { offset: "0%", "stop-color": "#34d399", "stop-opacity": "0.34" }),
-    svgEl("stop", { offset: "100%", "stop-color": "#34d399", "stop-opacity": "0" }),
-  ]);
-  const svg = svgEl("svg", {
-    class: "earn-chart-svg",
-    viewBox: "0 0 460 144",
-    role: "img",
-    "aria-label": "Projected ZEC yield curve over " + horizon.label,
-  }, [
-    svgEl("defs", {}, [grad]),
-    svgEl("line", { class: "earn-grid-line", x1: "12", y1: "36", x2: "448", y2: "36" }),
-    svgEl("line", { class: "earn-grid-line", x1: "12", y1: "84", x2: "448", y2: "84" }),
-    svgEl("line", { class: "earn-grid-line", x1: "12", y1: "130", x2: "448", y2: "130" }),
-    svgEl("path", { class: "earn-area-path", d: paths.area, fill: "url(#earnAreaGrad)" }),
-    svgEl("path", { class: "earn-line-path", d: paths.line }),
-    svgEl("circle", { class: "earn-dot-glow", cx: paths.endX, cy: paths.endY, r: "8" }),
-    svgEl("circle", { class: "earn-dot-core", cx: paths.endX, cy: paths.endY, r: "3.5" }),
-  ]);
-  return el("div", { class: "earn-chart-wrap" }, svg);
+  const series = projectionSeries(amountZec, apyPct ?? 0, horizon.days, 24);
+  return scrubbableChart({
+    series,
+    width: 460,
+    height: 148,
+    stroke: "#34d399",
+    gradId: "earnAreaGrad",
+    horizonLabel: horizon.label,
+  });
 }
 
 function visualizerPane(market) {
@@ -219,10 +220,14 @@ function visualizerPane(market) {
         el("strong", { class: "fig" }, earned != null ? totalOut + " ZEC" : "—")),
       el("div", { class: "earn-stat" },
         el("span", { class: "earn-bal-label" }, "Available Liquidity"),
-        el("strong", { class: "fig" }, formatZecTvl(availZec))),
+        el("div", { class: "earn-ring-val" },
+          capacityRing(100 - (m?.utilizationPct ?? 5), "#34d399"),
+          el("strong", { class: "fig" }, formatZecTvl(availZec)))),
       el("div", { class: "earn-stat" },
         el("span", { class: "earn-bal-label" }, "Collateral Capacity"),
-        el("strong", { class: "fig" }, (m?.maxLtvPct ?? 70) + "% LTV"))));
+        el("div", { class: "earn-ring-val" },
+          capacityRing(m?.maxLtvPct ?? 70, "#a78bfa"),
+          el("strong", { class: "fig" }, (m?.maxLtvPct ?? 70) + "% LTV")))));
 }
 
 function depositCockpit(market, balanceZec) {
@@ -366,6 +371,9 @@ export function earnView() {
   const markets = earnState.data?.markets || [];
   const active = markets.find((m) => m.id === earnState.activeId) || markets[0];
   const zecPrice = snap.prices?.zec?.usd ?? 50;
+  const totalVaultZec = (markets[0]?.metrics?.suppliedZec ?? 0)
+    + (markets[1]?.metrics?.collateralZec ?? 0)
+    + (markets[2]?.metrics?.backedSupplyZec ?? 0);
   return el("section", {
     class: "pa-page earn-page", id: "panel-earn", "data-key": "panel-earn",
     tabindex: "-1", "aria-labelledby": "earn-page-title",
@@ -379,17 +387,21 @@ export function earnView() {
       el("p", { class: "small muted" },
         "Simulate yield or private dollar credit, verify your privacy boundary, and "
         + "approve directly with your devices.")),
-    el("div", { class: "earn-hero-actions" },
-      el("button", {
-        class: "btn sm",
-        type: "button",
-        onclick: () => refreshMarkets(true),
-      }, earnState.loading ? "Syncing…" : "Refresh rate"),
-      el("button", {
-        class: "btn sm",
-        type: "button",
-        onclick: () => { ui.tab = "portfolio"; render(); },
-      }, icon("portfolio"), "Portfolio"))),
+    el("div", { class: "earn-hero-right" },
+      totalVaultZec > 0 ? el("div", { class: "earn-tvl-kpi" },
+        el("span", { class: "earn-bal-label" }, "POOLED VAULT LIQUIDITY"),
+        el("strong", { class: "earn-tvl-num fig" }, formatZecTvl(totalVaultZec))) : null,
+      el("div", { class: "earn-hero-actions" },
+        el("button", {
+          class: "btn sm",
+          type: "button",
+          onclick: () => { hapticTap(8); refreshMarkets(true); },
+        }, earnState.loading ? "Syncing…" : "Refresh"),
+        el("button", {
+          class: "btn sm",
+          type: "button",
+          onclick: () => { hapticTap(8); ui.tab = "portfolio"; render(); },
+        }, icon("portfolio"), "Portfolio")))),
   vaultTabs(markets),
   active ? el("section", { class: "earn-cockpit card", "data-in-view": "1" },
     active.id === "zigs-zec-yield"

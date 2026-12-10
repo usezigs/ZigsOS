@@ -106,12 +106,13 @@ function submitCreditLock(market, balanceZec, calc) {
     status: "pending_approval",
     createdAt: Date.now(),
   };
+  saveEarnPosition(gid, pos);
   openSend({
     pay: [{ k: ++ui.payKey, to: check.address, amt: String(check.amountZec), memo: "" }],
     note: "Zigs Private Credit · ZEC collateral lock",
     priority: false,
     sendFor: null,
-    after: () => { saveEarnPosition(gid, pos); render(); },
+    after: null,
     sendZecSide: "private",
   });
   creditState.confirmOpen = false;
