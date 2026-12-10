@@ -1,4 +1,4 @@
-import React, { memo } from "react";
+import React, { memo, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { animate } from "motion/mini";
@@ -30,6 +30,53 @@ function ShellGlyph({ name }) {
 const SYSTEM_THEME = { appearance: "system" };
 const GLASS_THEME = { preset: "neutral", glass: { rim: .65, highlight: .75, lensing: .45, shadow: .7, brightness: 1.25 } };
 
+const SIDEBAR_KEY = "zigs.sidebarCollapsed";
+
+function openCollapsedNavGroups() {
+  document.querySelectorAll("#side-nav details:not([open])").forEach(d => { d.open = true; });
+}
+
+function initSidebarCollapsed() {
+  try {
+    const on = window.localStorage.getItem(SIDEBAR_KEY) === "1";
+    if (on) document.documentElement.dataset.sidebarCollapsed = "1";
+    return on;
+  } catch {
+    return false;
+  }
+}
+
+function SidebarCollapseButton() {
+  const [collapsed, setCollapsed] = useState(initSidebarCollapsed);
+  useEffect(() => {
+    if (collapsed) openCollapsedNavGroups();
+  }, [collapsed]);
+  const toggle = () => {
+    setCollapsed(prev => {
+      const next = !prev;
+      if (next) {
+        document.documentElement.dataset.sidebarCollapsed = "1";
+        openCollapsedNavGroups();
+      } else {
+        delete document.documentElement.dataset.sidebarCollapsed;
+      }
+      try { window.localStorage.setItem(SIDEBAR_KEY, next ? "1" : "0"); } catch { /* ignore */ }
+      return next;
+    });
+  };
+  return <button className="side-collapse-btn" type="button"
+    aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+    aria-pressed={collapsed ? "true" : "false"}
+    title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+    onClick={toggle}>
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+      strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="2" y="2.5" width="12" height="11" rx="2.2" />
+      <path d="M6.2 2.5v11" />
+    </svg>
+  </button>;
+}
+
 const AppShell = memo(function AppShell() {
   useButtonHover();
   return <>
@@ -40,6 +87,7 @@ const AppShell = memo(function AppShell() {
           <span className="nav-zebra" aria-hidden="true" />
           <span className="logo-word">Zigs</span>
         </a>
+        <SidebarCollapseButton />
         <Button className="btn wallet-menu" id="wallet-menu" type="button" data-key="menu"
           aria-controls="side-nav" aria-expanded="false"><ShellGlyph name="menu" />Menu</Button>
         <nav id="side-nav" aria-label="Sections" />

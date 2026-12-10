@@ -4,15 +4,16 @@
    Design process: unslop by Damir Sokolovsky, https://github.com/heydamir/unslop (CC BY 4.0). */
 :root {
   color-scheme:dark;
-  --bg:#0c0c0c; --side:#101010; --panel:#191919;
-  --raised:#252525; --sunk:#131313; --sheet:#191919;
-  --line:#343434; --line-2:#535353;
-  --control-line:#828282; --line-field:#828282; --button-line:#828282;
-  --edge:rgba(242,243,238,.06); --edge-quiet:rgba(242,243,238,.025);
-  --text:#f4f3f0; --muted:#b5b4b1; --quiet:#a09f9c;
-  --accent:#e2e1dd; --accent-text:#e2e1dd; --on-accent:#191919;
+  --bg:#050508; --side:#08080d; --panel:#0d0d14;
+  --raised:#151520; --sunk:#09090f; --sheet:#0e0e16;
+  --line:rgba(255,255,255,.075); --line-2:rgba(255,255,255,.14);
+  --control-line:rgba(255,255,255,.13); --line-field:rgba(255,255,255,.14);
+  --button-line:rgba(255,255,255,.13);
+  --edge:rgba(230,234,255,.09); --edge-quiet:rgba(230,234,255,.04);
+  --text:#f4f3f0; --muted:#a9a9b8; --quiet:#8c8c9e;
+  --accent:#e2e1dd; --accent-text:#e2e1dd; --on-accent:#0d0d14;
   --accent-hi:#f3f2ef; --accent-pressed:#c9c8c4; --accent-border:#e2e1dd;
-  --accent-soft:rgba(224,223,219,.07); --accent-edge:rgba(224,223,219,.24);
+  --accent-soft:rgba(224,228,255,.08); --accent-edge:rgba(224,228,255,.24);
   /* Ember marks attention that needs the user: pending-approval count, active approval step,
      not-backed-up mark or emblem inlay. Pair each mark with text. Never use for buttons,
      links, focus, warnings, success, charts, gradients or hover. */
@@ -31,21 +32,28 @@
   --pending:var(--silver-mid); --pending-soft:var(--info-soft); --unverified:var(--warning);
   --brand-face-hi:#252525; --brand-face-lo:#252525;
   /* Balance surfaces and their controls follow the selected theme. */
-  --portfolio-control:#292e30; --portfolio-control-hover:#353b3e;
-  --portfolio-control-line:#828282; --portfolio-disabled-line:#535353;
+  --portfolio-control:#171824; --portfolio-control-hover:#222436;
+  --portfolio-control-line:rgba(255,255,255,.14);
+  --portfolio-disabled-line:rgba(255,255,255,.06);
   --portfolio-focus:#e2e1dd;
-  --hero-hi:#141414; --hero-lo:#141414; --hero-edge:#353535;
-  --on-portfolio:#f4f3f0; --on-portfolio-muted:#b5b4b1;
-  --portfolio-bg:#141414; --portfolio-line:#353535; --portfolio-decor:#141414;
+  --hero-hi:#0d0e16; --hero-lo:#0b0c12; --hero-edge:rgba(255,255,255,.09);
+  --on-portfolio:#f4f3f0; --on-portfolio-muted:#a9a9b8;
+  --portfolio-bg:#0c0d14; --portfolio-line:rgba(255,255,255,.08); --portfolio-decor:#0c0d14;
   --shielded:#8bd5b5; --unshielded:#d1d1cd; --shielding-unknown:#828282;
-  --chrome-hi:rgba(242,243,238,.03); --chrome-lo:rgba(242,243,238,0);
-  --ambient:transparent; --scrim:rgba(3,5,5,.64);
+  --chrome-hi:rgba(230,234,255,.04); --chrome-lo:rgba(230,234,255,0);
+  --ambient:transparent; --scrim:rgba(2,3,8,.72);
   --light-rail:transparent; --light-surface:transparent; --light-portfolio:transparent;
-  --portfolio-rim:transparent; --surface-rim:var(--line);
-  --glass:rgba(28,31,32,.94); --glass-fallback:#191919;
-  --floating-glass:rgba(36,40,42,.96); --rail-glass:rgba(16,18,19,.9);
-  --glass-rim:#343434; --floating-rim:#535353; --glass-blur:16px; --glass-saturation:105%;
-  --nav-selected:#292929;
+  --portfolio-rim:rgba(224,228,255,.12); --surface-rim:var(--line);
+  --glass:rgba(14,15,23,.92); --glass-fallback:#0d0d14;
+  --floating-glass:rgba(18,19,29,.95); --rail-glass:rgba(8,9,14,.9);
+  --glass-rim:rgba(255,255,255,.08); --floating-rim:rgba(255,255,255,.13);
+  --glass-blur:18px; --glass-saturation:115%;
+  --nav-selected:#191a26;
+  --editorial-art-opacity:1;
+  --editorial-art-filter:none;
+  --editorial-art-blend:normal;
+  --card-rim:inset 0 1px 0 rgba(230,234,255,.11),0 14px 36px -22px rgba(0,0,0,.72);
+  --hero-rim:inset 0 1px 0 rgba(230,234,255,.16),0 24px 56px -28px rgba(0,0,0,.85);
   --shadow:0 24px 80px -24px rgba(0,0,0,.4);
   --shadow-floating:0 12px 32px -12px rgba(0,0,0,.4);
   --shadow-raised:0 4px 12px -8px rgba(0,0,0,.4),0 24px 48px -32px rgba(0,0,0,.5);
@@ -59,12 +67,12 @@
   --z-raised:20; --z-sticky:30; --z-menu-scrim:34; --z-side:35; --z-bar:36;
   --z-scrim:40; --z-sheet:41; --z-toast:60; --z-toast-top:65; --z-skip:100;
   --button-sheen:rgba(255,255,255,0); --button-shade:rgba(0,0,0,0);
-  --sans:"Manrope",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --sans:"IBM Plex Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
   --mono:"Geist Mono",ui-monospace,"SF Mono",Menlo,monospace;
   --font-body:400 .9375rem/1.5rem var(--sans);
   --font-page:500 1.75rem/2.25rem var(--sans);
-  --font-welcome:400 3.5rem/1.1 var(--sans);
-  --font-balance:400 3rem/3.5rem var(--sans);
+  --font-welcome:500 3.5rem/1.08 var(--sans);
+  --font-balance:600 3rem/3.4rem var(--sans);
   --font-asset:500 1.5rem/2rem var(--sans);
   --font-section:500 1.125rem/1.75rem var(--sans);
   --font-subsection:500 1.25rem/1.75rem var(--sans);
@@ -142,6 +150,11 @@
   --floating-glass:rgba(255,255,255,.97); --rail-glass:rgba(239,238,233,.9);
   --glass-rim:#dcdad6; --floating-rim:#c6c9c2;
   --nav-selected:#dfdedb;
+  --editorial-art-opacity:0.5;
+  --editorial-art-filter:invert(1) contrast(0.88);
+  --editorial-art-blend:multiply;
+  --card-rim:0 1px 2px rgba(32,43,37,.04),inset 0 1px 0 rgba(255,255,255,.9);
+  --hero-rim:0 1px 2px rgba(32,43,37,.05),inset 0 1px 0 rgba(255,255,255,.95);
   --portfolio-bg:#ffffff; --portfolio-decor:#f4f6f2; --portfolio-line:#d7ded9;
   --on-portfolio:#202020; --on-portfolio-muted:#565654;
   --portfolio-control:#f1f4ef; --portfolio-control-hover:#e6ece6;
@@ -185,6 +198,11 @@
   --floating-glass:rgba(255,255,255,.97); --rail-glass:rgba(239,238,233,.9);
   --glass-rim:#dcdad6; --floating-rim:#c6c9c2;
   --nav-selected:#dfdedb;
+  --editorial-art-opacity:0.5;
+  --editorial-art-filter:invert(1) contrast(0.88);
+  --editorial-art-blend:multiply;
+  --card-rim:0 1px 2px rgba(32,43,37,.04),inset 0 1px 0 rgba(255,255,255,.9);
+  --hero-rim:0 1px 2px rgba(32,43,37,.05),inset 0 1px 0 rgba(255,255,255,.95);
   --portfolio-bg:#ffffff; --portfolio-decor:#f4f6f2; --portfolio-line:#d7ded9;
   --on-portfolio:#202020; --on-portfolio-muted:#565654;
   --portfolio-control:#f1f4ef; --portfolio-control-hover:#e6ece6;

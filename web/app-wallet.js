@@ -457,6 +457,20 @@ function overviewAssets(c) {
         : [confidentialAsset("sol"), confidentialAsset("usdc")]) : null));
 }
 
+function quorumCluster(t, n, seats) {
+  const shown = Math.min(n, 4), extra = n - shown;
+  const items = Array.from({ length: shown }, (_, i) => {
+    const idx = i + 1, here = seats.includes(idx), req = idx <= t;
+    return el("span", {
+      class: "quorum-avatar" + (req ? " is-required" : "") + (here ? " is-local" : ""),
+    }, String(idx));
+  });
+  if (extra > 0) items.push(el("span", { class: "quorum-avatar is-overflow" }, "+" + extra));
+  return el("div", { class: "quorum-cluster", "aria-hidden": "true" },
+    el("span", { class: "quorum-avatars" }, items),
+    el("span", { class: "quorum-pill" }, t + "-of-" + n + " quorum"));
+}
+
 function dashboardConfiguration() {
   const g = state.g, seats = localSeats();
   return el("section", { class: "dashboard-configuration", "aria-labelledby": "wallet-configuration-title" },
@@ -467,6 +481,7 @@ function dashboardConfiguration() {
       "Manage devices", icon("chevronRight"))),
     el("div", { class: "wallet-works" },
       el("div", { class: "wallet-works-text" },
+        quorumCluster(g.t, g.n, seats),
         el("p", { class: "wallet-works-rule" }, g.t + " of " + g.n + " devices approve each payment"),
         el("p", { class: "wallet-works-note" },
           g.n === 1 ? "Single-device wallet on this browser" : "Shared between your devices"),
@@ -1650,8 +1665,38 @@ function activityResume(hasRecords) {
     "aria-label": "Continue wallet operations" }, ...actions) : null;
 }
 
+function activityRowFields(a) {
+  if (a.sol) {
+    const s = a.sol;
+    return ["solana sol", s.asset, s.dir, s.label, s.title, s.memo, s.amount, s.status];
+  }
+  if (a.r || a.m) {
+    const rec = a.r || a.m;
+    return ["zcash zec received incoming", a.m ? "pending" : "confirmed",
+      rec.memo, rec.value != null ? String(rec.value / 1e8) : "", rec.txid];
+  }
+  const ss = a.ss || {};
+  return ["zcash zec sent outgoing", payTitle(ss), ss.memo, ss.status,
+    ss.amount != null ? String(ss.amount) : "", ss.txid];
+}
+
+function matchesActivityQuery(a, q) {
+  if (!q) return true;
+  return activityRowFields(a).filter(Boolean).join(" ").toLowerCase().includes(q);
+}
+
+function activitySearchBox() {
+  return el("label", { class: "activity-search-pill", "aria-label": "Filter activity" },
+    el("input", {
+      class: "activity-search-input", type: "search", placeholder: "Filter activity…",
+      value: ui.activityQuery || "", "data-key": "activity-search",
+      oninput: (e) => { ui.activityQuery = e.target.value; render(); },
+    }));
+}
+
 function activityTab() {
-  const pick = chainPick(), all = activity(), list = all.filter(KEEP[pick]);
+  const pick = chainPick(), all = activity(), q = (ui.activityQuery || "").trim().toLowerCase();
+  const list = all.filter(KEEP[pick]).filter((row) => matchesActivityQuery(row, q));
   const { proposals, receipts } = zcashHistoryLimits(pick);
   const incomplete = proposals || receipts || solModuleUnread(pick) || solReading(pick)
     || (pick !== "zec" && solActivityFailed());
@@ -1662,6 +1707,7 @@ function activityTab() {
     el("div", { class: "activity-toolbar" },
       solPart() ? chainSelect(pick, all) : el("span", { class: "activity-network small muted" },
         "Zcash", el("span", { class: "activity-filter-badge" }, String(list.length))),
+      activitySearchBox(),
       el("div", { class: "activity-toolbar-end" },
         incomplete ? el("span", { class: "activity-record-count small muted", role: "status" },
           summary) : null,
@@ -1705,12 +1751,20 @@ function activityEmpty(pick, filtered, loading) {
     }
     return el("div", { class: "callout", role: "status" }, title, el("p", {}, help));
   }
-  if (filtered) return emptyPanel({ art: "activity",
-    title: 'No results for "' + (pick === "sol" ? "Solana" : "Zcash") + '"',
-    help: "Check the spelling or clear the filter.",
-    action: el("button", { class: "btn sm", type: "button", "data-key": "activity-reset",
-      onclick: () => { focusAfter("activity-filter-all", true); chooseChain("all"); } }, "Clear filter"),
-  });
+  if (filtered) {
+    const q = (ui.activityQuery || "").trim();
+    const label = q || (pick === "sol" ? "Solana" : "Zcash");
+    return emptyPanel({ art: "activity",
+      title: 'No results for "' + label + '"',
+      help: "Check the spelling or clear the filter.",
+      action: el("button", { class: "btn sm", type: "button", "data-key": "activity-reset",
+        onclick: () => {
+          ui.activityQuery = "";
+          focusAfter("activity-filter-all", true);
+          chooseChain("all");
+        } }, "Clear filter"),
+    });
+  }
   return emptyPanel({ art: "activity", title: "No payments yet",
     help: "Payments you send and receive will appear here.",
     action: el("button", { class: "btn sm", type: "button", "data-key": "activity-receive",

@@ -2,6 +2,15 @@
    Process: unslop by Damir Sokolovsky — https://github.com/heydamir/unslop (CC BY 4.0).
    Colours and geometry live in design-system.css; this sheet applies them across the app. */
 @font-face {
+  font-family:"IBM Plex Sans"; src:url('/fonts/ibm-plex-sans-latin.woff2') format('woff2');
+  font-style:normal; font-weight:100 700; font-display:swap;
+}
+@font-face {
+  font-family:"IBM Plex Sans"; src:url('/fonts/ibm-plex-sans-latin-ext.woff2') format('woff2');
+  font-style:normal; font-weight:100 700; font-display:swap;
+  unicode-range:U+0100-02FF,U+0304,U+0308,U+0329,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
   font-family:Manrope; src:url('/fonts/manrope-latin.woff2') format('woff2');
   font-style:normal; font-weight:200 800; font-display:swap;
 }
