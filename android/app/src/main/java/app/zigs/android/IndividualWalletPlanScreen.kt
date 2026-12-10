@@ -24,8 +24,8 @@ internal fun ChooseWalletSetupPlan(offer: WalletSetupOffer?, busy: Boolean, addP
     password: String, updatePassword: (String) -> Unit,
     choosePro: (Boolean) -> Unit, refresh: () -> Unit, next: () -> Unit, openBusiness: () -> Unit) {
     ScreenTitle("Choose your wallet plan")
-    PlanCard("Individual wallet", R.drawable.plan_3d_individual, current = true, currentLabel = "Selected") {
-        QuietText("Personal or shared use")
+    PlanCard("Personal", R.drawable.plan_3d_individual, current = true, currentLabel = "Selected") {
+        QuietText("Shielded Zcash, private Solana, swaps, cards, multisig, recovery, and chat.")
         when {
             offer?.legacy == true -> QuietText("Included with wallet setup")
             offer?.price != null -> WalletFact("Setup price", individualSetupPrice(offer.price))
@@ -41,8 +41,8 @@ internal fun ChooseWalletSetupPlan(offer: WalletSetupOffer?, busy: Boolean, addP
     }
     if (offer?.legacy != true) {
         PlanCard("Add Pro", R.drawable.plan_3d_pro) {
-            WalletFact("One month", "0.2 SOL per wallet")
-            QuietText("On-chain messages, batch payments, and a Tor connection.")
+            WalletFact("One month", "1 SOL · up to 10 wallets · Free on Seeker")
+            QuietText("On-chain messages and Tor routing.")
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 .toggleable(addPro, enabled = !busy && offer?.billingReady == true,
                     role = Role.Checkbox, onValueChange = choosePro), verticalAlignment = Alignment.CenterVertically,
@@ -53,9 +53,9 @@ internal fun ChooseWalletSetupPlan(offer: WalletSetupOffer?, busy: Boolean, addP
             QuietText(if (offer?.billingReady == true) "After setup, use a place on your existing Pro subscription or review the payment to start one."
                 else "Pro is unavailable on this connection. You can add it later from Wallet plan.")
         }
-        PlanCard("Business wallet", R.drawable.plan_3d_enterprise) {
-            QuietText("Up to 10 wallets and unlimited members.")
-            WalletAction("Open Business setup", primary = false, enabled = !busy, action = openBusiness)
+        PlanCard("Enterprise", R.drawable.plan_3d_enterprise) {
+            QuietText("Contact sales · Organization wallets, teams, treasury, and payroll.")
+            WalletAction("Open Enterprise", primary = false, enabled = !busy, action = openBusiness)
         }
     }
     val ready = offer?.legacy == true || offer?.price != null

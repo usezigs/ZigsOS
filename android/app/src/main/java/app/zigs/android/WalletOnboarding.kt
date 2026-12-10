@@ -417,9 +417,9 @@ internal fun CreateReview(form: WalletForm, busy: Boolean, protection: DevicePro
                 WalletFact("Business wallet slots", "${it.walletCount} of ${it.walletLimit} in use")
                 QuietText("Included with active Business Pro.")
             }
-            setupOffer?.price?.let { WalletFact("Individual wallet", individualSetupPrice(it)) }
+            setupOffer?.price?.let { WalletFact("Personal wallet", individualSetupPrice(it)) }
             if (form.addPro && setupOffer?.billingReady == true) {
-                WalletFact("Optional Pro", "0.2 SOL per wallet per month")
+                WalletFact("Optional Pro", "1 SOL / month · up to 10 wallets · Free on Seeker")
             }
             WalletFact("Network", if (websiteOrigin == null) form.rules.network.label else "Public Solana Mainnet")
             WalletFact("Payment approvals", form.rules.summary)

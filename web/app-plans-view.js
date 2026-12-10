@@ -154,8 +154,8 @@ function proActions(access, tier) {
       onclick: startProCheckout }, planState.working ? "Preparing invoice…" : label) : null,
     buy && !ready ? el("p", { id: "pro-checkout-why", class: "small muted" },
       "Pro cannot be purchased yet. Nothing is charged and nothing changes in this wallet.") : null,
-    buy && ready ? el("p", { id: "pro-checkout-terms", class: "small muted" }, "One private SOL payment of "
-      + PRO_PRICE_DISPLAY + " adds one month. Nothing is charged automatically.") : null,
+    buy && ready ? el("p", { id: "pro-checkout-terms", class: "small muted" },
+      "1 SOL / month covers up to 10 wallets (free on Seeker). Never auto-charged.") : null,
     tier === "pro" && access.renews ? el("button", { class: "btn ghost sm", type: "button",
       disabled: planState.working, "data-key": "pro-stop", onclick: stopPro }, "Stop Pro at period end") : null,
     planState.proError ? el("p", { class: "callout bad", role: "alert" }, planState.proError) : null,
@@ -167,23 +167,26 @@ function proActions(access, tier) {
 
 function proCard(plan, tier) {
   const access = proAccess(plan), status = proStatusText(plan);
+  const proVisible = PRO_FEATURES.filter((item) => item.key === "messages.onchain"
+    || item.key === "connection.tor");
   return planCard({ tier: "pro", title: "Pro", current: tier === "pro",
-    promise: "More powerful tools for managing your money.",
-    price: PRO_PRICE_DISPLAY + " / " + PRO_INTERVAL + " per wallet",
+    promise: "On-chain messaging and Tor routing across up to 10 wallets.",
+    price: "1 SOL / " + PRO_INTERVAL + " · up to 10 wallets · Free on Seeker",
     body: [
       status ? el("p", { class: "callout" + (access.state === "expired" ? " warn" : ""),
         role: "status" }, status) : null,
-      el("p", { class: "plan-plus-banner" }, "Everything in Individual +"),
-      featureList(PRO_FEATURES, { compact: true }),
+      el("p", { class: "plan-plus-banner" }, "Everything in Personal +"),
+      featureList(proVisible, { compact: true }),
       el("div", { class: "plan-card-foot" },
         lapseTerms(),
         el("div", { class: "plan-card-actions" }, ...proActions(access, tier))),
     ] });
 }
 
-const individualCard = (tier) => planCard({ tier: "individual", title: "Individual",
-  current: tier === "individual", promise: "A secure wallet for you and the people you trust.",
-  price: "Included with every wallet",
+const individualCard = (tier) => planCard({ tier: "individual", title: "Personal",
+  current: tier === "individual",
+  promise: "Shielded Zcash, private Solana, swaps, cards, multisig, recovery, and chat.",
+  price: "First 10,000 wallets free · then 0.1 SOL once",
   body: [
     essentialList(),
     el("div", { class: "plan-card-foot" },
@@ -191,8 +194,8 @@ const individualCard = (tier) => planCard({ tier: "individual", title: "Individu
   ] });
 
 const enterpriseCard = (tier) => planCard({ tier: "enterprise", title: "Enterprise",
-  current: tier === "enterprise", promise: "Manage wallets, teams and payments across your organization.",
-  price: "Through our sales team",
+  current: tier === "enterprise", promise: "Organization wallets, teams, treasury, payroll, and banking.",
+  price: "Contact sales",
   body: [
     el("p", { class: "plan-plus-banner" }, "Everything in Pro +"),
     featureList(ENTERPRISE_FEATURES, { compact: true, grid: true }),

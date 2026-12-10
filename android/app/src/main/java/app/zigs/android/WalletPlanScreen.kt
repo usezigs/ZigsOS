@@ -67,19 +67,19 @@ internal fun WalletPlanScreen(page: WalletPage, wallet: WalletViewModel, openBus
             WalletAction("Open Business and Enterprise", enabled = !page.busy, action = openBusiness)
         }
         else -> PlanCards(individual = {
-            PlanCard("Individual", R.drawable.plan_3d_individual, status != null && !status.active(clock)) {
+            PlanCard("Personal", R.drawable.plan_3d_individual, status != null && !status.active(clock)) {
                 Text("First 10,000 wallets free. Then 0.1 SOL once per wallet.", style = MaterialTheme.typography.titleMedium)
-                PlanBenefits(listOf("Send, receive and swap", "Approval rule and devices", "Backup and recovery",
-                    "Activity and transaction status", "Chat with your devices and contacts"))
+                PlanBenefits(listOf("Shielded Zcash and private Solana", "Send, receive, swap, and cards",
+                    "Multisig approvals and devices", "Backup and recovery", "Chat with your devices and contacts"))
             }
         }, pro = {
             WalletProPlanCard(status, clock, plan?.available == true, page.busy, wallet)
         }, enterprise = {
             PlanCard("Enterprise", R.drawable.plan_3d_enterprise) {
-                Text("Through our sales team", style = MaterialTheme.typography.titleMedium)
-                QuietText("Manage wallets, teams and payments across your organization.")
-                WalletAction("Open Business and Enterprise", enabled = !page.busy, primary = false, action = openBusiness)
-                WalletAction("Convert to Business", enabled = !page.busy, primary = false, action = convert)
+                Text("Contact sales", style = MaterialTheme.typography.titleMedium)
+                QuietText("Organization wallets, teams, treasury, payroll, and banking.")
+                WalletAction("Open Enterprise", enabled = !page.busy, primary = false, action = openBusiness)
+                WalletAction("Convert to Enterprise", enabled = !page.busy, primary = false, action = convert)
             }
         })
     }
@@ -128,7 +128,7 @@ private fun PlanBenefits(labels: List<String>) {
 private fun WalletProPlanCard(status: WalletProStatus?, now: Long, available: Boolean, busy: Boolean, wallet: WalletViewModel) {
     val active = status?.active(now) == true
     PlanCard("Pro", R.drawable.plan_3d_pro, active) {
-        Text("0.2 SOL per wallet per month", style = MaterialTheme.typography.titleMedium)
+        Text("1 SOL / month · up to 10 wallets · Free on Seeker", style = MaterialTheme.typography.titleMedium)
         val period = status?.period
         if (period != null) {
             val label = when {
@@ -139,7 +139,7 @@ private fun WalletProPlanCard(status: WalletProStatus?, now: Long, available: Bo
             WalletFact(label, businessDate(period.end))
             if (active && !period.renews) QuietText("It will not renew.")
         }
-        PlanBenefits(listOf("On-chain messages", "Batch payments", "Tor connection"))
+        PlanBenefits(listOf("On-chain messages", "Tor routing"))
         when {
             busy && status == null -> StatusText("Checking wallet plan…")
             !available -> StatusText("Wallet plans are unavailable on this connection.")
