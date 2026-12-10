@@ -1,49 +1,54 @@
 package app.zigs.android
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 
 internal enum class MoreDestination(val label: String, val icon: Int) {
+    Approvals("Approvals", R.drawable.zigs_approvals),
+    Send("Send", R.drawable.zigs_send),
     Earn("Earn", R.drawable.zigs_earn),
     Portfolio("Portfolio", R.drawable.zigs_portfolio),
     Cards("Cards", R.drawable.zigs_cards),
@@ -61,125 +66,268 @@ internal enum class MoreDestination(val label: String, val icon: Int) {
     Enterprise("Upgrade to Business", R.drawable.zigs_wallet),
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MobileWalletMore(
     busy: Boolean, unread: Int, preferences: WalletDevicePreferences,
-    settingsOpen: Boolean, setSettingsOpen: (Boolean) -> Unit, open: (MoreDestination) -> Unit,
-    paymentsOpen: Boolean, setPaymentsOpen: (Boolean) -> Unit,
-    dismiss: () -> Unit, navigation: @Composable () -> Unit,
+    @Suppress("UNUSED_PARAMETER") settingsOpen: Boolean,
+    @Suppress("UNUSED_PARAMETER") setSettingsOpen: (Boolean) -> Unit,
+    open: (MoreDestination) -> Unit,
+    @Suppress("UNUSED_PARAMETER") paymentsOpen: Boolean,
+    @Suppress("UNUSED_PARAMETER") setPaymentsOpen: (Boolean) -> Unit,
+    dismiss: () -> Unit,
+    approvalsWaiting: Int = 0,
+    walletName: String = "Vault Hub",
+    @Suppress("UNUSED_PARAMETER") navigation: @Composable () -> Unit = {},
 ) {
-    Dialog(onDismissRequest = dismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        val deviceSettings by preferences.settings.collectAsState()
-        ZigsTheme(deviceSettings.appearance) {
-            Box(Modifier.fillMaxSize().pointerInput(dismiss) { detectTapGestures { dismiss() } })
-            BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-                val colors = MaterialTheme.colorScheme
-                val menuHeight = (maxHeight - 148.dp).coerceIn(100.dp, 600.dp)
-                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().semantics { paneTitle = "Wallet menu" }) {
-                    Surface(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
-                        .heightIn(max = menuHeight), shape = RoundedCornerShape(16.dp),
-                        color = colors.surface, border = BorderStroke(1.dp, colors.outlineVariant),
-                        shadowElevation = 12.dp) {
-                        Column(Modifier.fillMaxWidth()) {
-                            MoreMenuDestinations(busy, unread, settingsOpen, setSettingsOpen, open,
-                                paymentsOpen, setPaymentsOpen, Modifier.weight(1f, fill = false))
-                            MoreAppearance(deviceSettings.appearance, preferences::setAppearance)
-                        }
+    val deviceSettings by preferences.settings.collectAsState()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val view = LocalView.current
+
+    ModalBottomSheet(
+        onDismissRequest = dismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        dragHandle = { BottomSheetDefaults.DragHandle() },
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .semantics { paneTitle = "Vault hub" },
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        walletName,
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    QuietText("Quick actions, security & vault controls")
+                }
+                Surface(
+                    onClick = {
+                        ZigsHaptics.tick(view)
+                        open(MoreDestination.Wallets)
+                    },
+                    enabled = !busy,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                ) {
+                    Text(
+                        "Switch",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HubQuickTile(
+                        destination = MoreDestination.Approvals,
+                        badge = approvalsWaiting.takeIf { it > 0 }?.let { "$it waiting" },
+                        accent = approvalsWaiting > 0,
+                        busy = busy,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            ZigsHaptics.tick(view)
+                            open(MoreDestination.Approvals)
+                        },
+                    )
+                    HubQuickTile(
+                        destination = MoreDestination.Send,
+                        badge = null,
+                        accent = false,
+                        busy = busy,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            ZigsHaptics.tick(view)
+                            open(MoreDestination.Send)
+                        },
+                    )
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HubQuickTile(
+                        destination = MoreDestination.Portfolio,
+                        badge = null,
+                        accent = false,
+                        busy = busy,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            ZigsHaptics.tick(view)
+                            open(MoreDestination.Portfolio)
+                        },
+                    )
+                    HubQuickTile(
+                        destination = MoreDestination.Messages,
+                        badge = unread.takeIf { it > 0 }?.let { "$it new" },
+                        accent = unread > 0,
+                        busy = busy,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            ZigsHaptics.tick(view)
+                            open(MoreDestination.Messages)
+                        },
+                    )
+                }
+            }
+
+            HubGroupCard("Security & Vault") {
+                MoreMenuRow(MoreDestination.Security, busy, open)
+                HubDivider()
+                MoreMenuRow(MoreDestination.Recovery, busy, open)
+                HubDivider()
+                MoreMenuRow(MoreDestination.Protection, busy, open)
+                HubDivider()
+                MoreMenuRow(MoreDestination.Recipients, busy, open)
+                HubDivider()
+                MoreMenuRow(MoreDestination.Requests, busy, open)
+            }
+
+            HubGroupCard("Account & Plans") {
+                MoreMenuRow(MoreDestination.Plans, busy, open)
+                HubDivider()
+                MoreMenuRow(MoreDestination.Business, busy, open)
+                HubDivider()
+                MoreMenuRow(MoreDestination.Settings, busy, open)
+            }
+
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MoreHeadingText("Appearance")
+                MoreAppearance(deviceSettings.appearance, preferences::setAppearance)
+            }
+
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+}
+
+@Composable
+private fun HubQuickTile(
+    destination: MoreDestination,
+    badge: String?,
+    accent: Boolean,
+    busy: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val border = if (accent) BorderStroke(1.dp, Color(0x88CFE6E4)) else BorderStroke(1.dp, colors.outlineVariant)
+    val bg = if (accent) Color(0x1ACFE6E4) else colors.surfaceContainerHigh
+    Surface(
+        onClick = onClick,
+        enabled = !busy,
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        color = bg,
+        border = border,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Glyph(destination.icon, tint = if (accent) Color(0xFFCFE6E4) else colors.onSurface)
+                if (badge != null) {
+                    Box(
+                        Modifier
+                            .clip(CircleShape)
+                            .background(Color(0xFFCFE6E4))
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            badge,
+                            color = Color(0xFF09090B),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 10.sp),
+                        )
                     }
-                    navigation()
                 }
             }
-    }
-    }
-}
-
-@Composable
-private fun MoreMenuDestinations(busy: Boolean, unread: Int, settingsOpen: Boolean, setSettingsOpen: (Boolean) -> Unit,
-    open: (MoreDestination) -> Unit, paymentsOpen: Boolean, setPaymentsOpen: (Boolean) -> Unit, modifier: Modifier,
-) {
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
-        MoreMenuRow(MoreDestination.Earn, busy, open)
-        MoreMenuRow(MoreDestination.Portfolio, busy, open)
-        MorePaymentsHeading(paymentsOpen, setPaymentsOpen)
-        if (paymentsOpen) {
-            MoreMenuRow(MoreDestination.Requests, busy, open)
-            MoreMenuRow(MoreDestination.Swap, busy, open)
+            Text(destination.label, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            MoreMenuRow(MoreDestination.Settings, busy, open, Modifier.weight(1f))
-            IconButton(onClick = { setSettingsOpen(!settingsOpen) },
-                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                    .semantics { stateDescription = if (settingsOpen) "Expanded" else "Collapsed" }) {
-                Box(Modifier.rotate(if (settingsOpen) -90f else 90f)) {
-                    Glyph(R.drawable.zigs_chevronright, if (settingsOpen) "Hide wallet settings links"
-                        else "Show wallet settings links")
-                }
-            }
-        }
-        if (settingsOpen) Column(Modifier.padding(start = 16.dp)) {
-            MoreMenuRow(MoreDestination.Security, busy, open)
-            MoreMenuRow(MoreDestination.Recovery, busy, open)
-            MoreMenuRow(MoreDestination.Protection, busy, open)
-            MoreMenuRow(MoreDestination.Recipients, busy, open)
-            MoreMenuRow(MoreDestination.Wallets, busy, open)
-        }
-        MoreMenuHeading("More")
-        MoreMenuRow(MoreDestination.Messages, busy, open,
-            detail = unread.takeIf { it > 0 }?.let(::unreadMessagesLabel))
-        MoreMenuRow(MoreDestination.Cards, busy, open)
-        MoreMenuRow(MoreDestination.Plans, busy, open)
-        MoreMenuRow(MoreDestination.Business, busy, open)
-        MoreMenuRow(MoreDestination.Enterprise, busy, open)
     }
 }
 
 @Composable
-private fun MorePaymentsHeading(open: Boolean, setOpen: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = if (open) "Hide payment links"
-        else "Show payment links") { setOpen(!open) }
-        .semantics {
-            contentDescription = "Payment links"
-            stateDescription = if (open) "Expanded" else "Collapsed"
+private fun HubGroupCard(title: String, content: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.padding(horizontal = 4.dp)) { MoreHeadingText(title) }
+        Surface(
+            Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = colors.surfaceContainerHigh,
+            border = BorderStroke(1.dp, colors.outlineVariant),
+        ) {
+            Column(Modifier.fillMaxWidth()) { content() }
         }
-        .heightIn(min = 48.dp).padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        MoreHeadingText("Payments")
-        Box(Modifier.rotate(if (open) -90f else 90f)) { Glyph(R.drawable.zigs_chevronright) }
     }
 }
 
 @Composable
-private fun MoreMenuHeading(title: String) {
-    Box(Modifier.padding(start = 12.dp, top = 14.dp, bottom = 4.dp)) { MoreHeadingText(title) }
+private fun HubDivider() {
+    HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
 }
 
 @Composable
 private fun MoreHeadingText(title: String) {
-    Text(title.uppercase(), Modifier.semantics { heading() }, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, letterSpacing = 0.88.sp))
+    Text(
+        title.uppercase(),
+        Modifier.semantics { heading() },
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, letterSpacing = 0.88.sp),
+    )
 }
 
 @Composable
 private fun MoreAppearance(appearance: WalletAppearance, setAppearance: (WalletAppearance) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Surface(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 8.dp),
-        shape = RoundedCornerShape(8.dp), color = colors.surfaceVariant,
-        border = BorderStroke(1.dp, colors.outlineVariant)) {
-        Row(Modifier.selectableGroup()) {
+    Surface(
+        shape = CircleShape,
+        color = colors.surfaceContainerHigh,
+        border = BorderStroke(1.dp, colors.outlineVariant),
+    ) {
+        Row(Modifier.selectableGroup().padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             for ((option, icon) in listOf(
                 WalletAppearance.Light to R.drawable.zigs_appearance_light,
                 WalletAppearance.Dark to R.drawable.zigs_appearance_dark,
                 WalletAppearance.System to R.drawable.zigs_appearance_system,
             )) {
                 val active = option == appearance
-                Box(Modifier.size(48.dp).selectable(active, role = Role.RadioButton) { setAppearance(option) }
-                    .semantics {
-                        contentDescription = "${option.label} appearance"
-                        if (active) stateDescription = "Selected"
-                    }, contentAlignment = Alignment.Center) {
-                    Surface(shape = RoundedCornerShape(6.dp), color = if (active) colors.surface else colors.surfaceVariant,
-                        border = if (active) BorderStroke(1.dp, colors.outline) else null) {
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .selectable(active, role = Role.RadioButton) { setAppearance(option) }
+                        .semantics {
+                            contentDescription = "${option.label} appearance"
+                            if (active) stateDescription = "Selected"
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (active) colors.surface else Color.Transparent,
+                        border = if (active) BorderStroke(1.dp, colors.outline) else null,
+                    ) {
                         Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
                             Glyph(icon, tint = if (active) colors.onSurface else colors.onSurfaceVariant)
                         }
@@ -191,19 +339,27 @@ private fun MoreAppearance(appearance: WalletAppearance, setAppearance: (WalletA
 }
 
 @Composable
-private fun MoreMenuRow(destination: MoreDestination, busy: Boolean, open: (MoreDestination) -> Unit,
+private fun MoreMenuRow(
+    destination: MoreDestination, busy: Boolean, open: (MoreDestination) -> Unit,
     modifier: Modifier = Modifier, detail: String? = null,
 ) {
-    Surface(onClick = { open(destination) }, enabled = !busy, modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(8.dp)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Surface(
+        onClick = { open(destination) },
+        enabled = !busy,
+        modifier = modifier.fillMaxWidth(),
+        color = Color.Transparent,
+    ) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = 14.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Glyph(destination.icon, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Column(Modifier.weight(1f)) {
                 Text(destination.label, style = MaterialTheme.typography.bodyMedium)
                 detail?.let { QuietText(it) }
             }
-            if (destination == MoreDestination.Enterprise) Glyph(R.drawable.zigs_chevronright)
+            Glyph(R.drawable.zigs_chevronright, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
         }
     }
 }

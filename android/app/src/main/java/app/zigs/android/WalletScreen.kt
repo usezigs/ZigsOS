@@ -89,6 +89,7 @@ internal enum class Route {
 }
 
 private val sections = listOf(Route.Overview, Route.Send, Route.Approvals, Route.Activity, Route.More)
+private val mobileTabs = listOf(Route.Overview, Route.Earn, Route.Swap, Route.Activity, Route.Cards)
 private val pairedRoutes = sections + setOf(Route.Receive, Route.Draft, Route.Payment, Route.Recipients,
     Route.ZcashReceipt, Route.Recovery, Route.RecoveryCheck, Route.PrivateSolana,
     Route.PrivateSolanaDeposit, Route.PrivateSolanaDepositReceipt, Route.PrivateSolanaApproval,
@@ -1101,6 +1102,8 @@ internal fun WalletScreen(
         if (route == Route.TrackedRequests && destination == MoreDestination.Requests) return
         if (destination != MoreDestination.Wallets) route = Route.More
         when (destination) {
+            MoreDestination.Approvals -> route = Route.Approvals
+            MoreDestination.Send -> selectSection(Route.Send)
             MoreDestination.Portfolio -> openPortfolio()
             MoreDestination.Earn -> openEarn()
             MoreDestination.Cards -> openCards()
@@ -1473,12 +1476,20 @@ internal fun WalletScreen(
                     val switchWallet = if (walletOpen && !locked && !torWallet && !paired) WalletSwitchActions(
                         wallet::openSaved, wallet::reorderSavedWallets, wallet::showWallets) else null
                     val showBack = !locked && visibleRoute !in listOf(Route.Welcome, Route.Overview) &&
-                        (!showNavigation || !wide && visibleRoute in portfolioRoutes ||
+                        (!showNavigation || !wide && visibleRoute == Route.Portfolio ||
                             visibleRoute == Route.Send && requestReturn != null || reviewingSend || showingTrackedRequests)
                     if (paired && !locked) PairedWalletBar(page, visibleRoute, pairedMenuWidth, showBack, ::goBack,
                         ::selectSection, wallet::showWallets, pairedMenuOpen, { pairedMenuOpen = it })
-                    else if (mobileMore && (navigationRoute == Route.Cards || navigationRoute in sections && navigationRoute != Route.More)) {
-                        StandardWalletBar(page, showBack, ::goBack, wallet::showWallets, switchWallet)
+                    else if (mobileMore && (navigationRoute in mobileTabs || navigationRoute in sections && navigationRoute != Route.More)) {
+                        StandardWalletBar(
+                            page, showBack, ::goBack, wallet::showWallets, switchWallet,
+                            hubBadge = approvalsWaiting + page.unreadMessageCount,
+                            openHub = {
+                                keyboard?.hide()
+                                moreOrigin = route
+                                moreOpen = true
+                            },
+                        )
                     }
                     else TopBar(page, visibleRoute, showBack, ::goBack,
                         { route = Route.Menu }, wallet::showWallets,
@@ -1964,11 +1975,8 @@ internal fun WalletScreen(
             if (mobileMore && moreOpen && showNavigation && !showReceiveSheet && !showPaymentSheet && !showSolanaSheet) {
                 MobileWalletMore(page.busy, page.unreadMessageCount, wallet.devicePreferences,
                     moreSettingsOpen, { moreSettingsOpen = it },
-                    ::openMoreDestination, morePaymentsOpen, { morePaymentsOpen = it }, { moreOpen = false }) {
-                    WalletNavigation(Route.More, rail = false, compact = compactNavigation,
-                        page.unreadMessageCount, ::selectSection, zcashOnly = false, moreExpanded = true,
-                        approvalsWaiting = approvalsWaiting)
-                }
+                    ::openMoreDestination, morePaymentsOpen, { morePaymentsOpen = it }, { moreOpen = false },
+                    approvalsWaiting = approvalsWaiting, walletName = page.walletName)
             }
         }
     }
@@ -2070,13 +2078,42 @@ private fun TopBar(
 }
 
 @Composable
-private fun StandardWalletBar(page: WalletPage, showBack: Boolean, back: () -> Unit, showWallets: () -> Unit,
-    switchWallet: WalletSwitchActions?,
+private fun StandardWalletBar(
+    page: WalletPage, showBack: Boolean, back: () -> Unit, showWallets: () -> Unit,
+    switchWallet: WalletSwitchActions?, hubBadge: Int = 0, openHub: (() -> Unit)? = null,
 ) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+    val scheme = MaterialTheme.colorScheme
+    val view = androidx.compose.ui.platform.LocalView.current
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (showBack) IconButton(onClick = back, enabled = !page.busy) { Glyph(R.drawable.zigs_back, "Back") }
         WalletSwitchTrigger(page, switchWallet, showWallets, Modifier.weight(1f))
+        if (openHub != null) {
+            Surface(
+                onClick = {
+                    ZigsHaptics.tick(view)
+                    openHub()
+                },
+                enabled = !page.busy,
+                shape = CircleShape,
+                color = scheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, if (hubBadge > 0) androidx.compose.ui.graphics.Color(0x88CFE6E4) else scheme.outlineVariant),
+                modifier = Modifier.size(42.dp).semantics {
+                    contentDescription = if (hubBadge > 0) "Vault hub, $hubBadge notifications" else "Vault hub"
+                },
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    BadgedBox(badge = {
+                        if (hubBadge > 0) Badge(containerColor = androidx.compose.ui.graphics.Color(0xFFCFE6E4),
+                            contentColor = androidx.compose.ui.graphics.Color(0xFF09090B)) {
+                            Text(if (hubBadge <= 9) hubBadge.toString() else "9+")
+                        }
+                    }) {
+                        Glyph(R.drawable.zigs_settings, tint = scheme.onSurface)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -2154,6 +2191,7 @@ private fun appearance(route: Route) = when (route) {
     Route.Overview -> SectionAppearance("Home", R.drawable.zigs_home)
     Route.Portfolio -> SectionAppearance("Portfolio", R.drawable.zigs_portfolio)
     Route.Earn -> SectionAppearance("Earn", R.drawable.zigs_earn)
+    Route.Swap -> SectionAppearance("Swap", R.drawable.zigs_swap)
     Route.Send -> SectionAppearance("Send", R.drawable.zigs_send)
     Route.TrackedRequests -> SectionAppearance("Payment requests", R.drawable.zigs_wallet)
     Route.Approvals -> SectionAppearance("Approvals", R.drawable.zigs_approvals)
@@ -2201,9 +2239,10 @@ internal fun WalletNavigation(route: Route, rail: Boolean, compact: Boolean, unr
                 ),
             ),
         ) {
+            val barTabs = if (zcashOnly) sections else mobileTabs
             Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 5.dp).selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                sections.forEach { section ->
+                barTabs.forEach { section ->
                     val item = appearance(section)
                     val selected = route == section || section == Route.More && (route in portfolioRoutes || route == Route.Cards)
                     val shape = RoundedCornerShape(24.dp)
@@ -2232,17 +2271,12 @@ internal fun WalletNavigation(route: Route, rail: Boolean, compact: Boolean, unr
                         }
                     } else Modifier.selectable(selected, enabled = enabled, role = Role.Tab, onClick = onTap)
                         .then(badgeState(section, unread, approvalsWaiting))
-                    val weight = when (section) {
-                        Route.Send, Route.Approvals -> 1.2f
-                        Route.Activity -> 1f
-                        else -> 0.8f
-                    }
-                    Column(Modifier.weight(weight).heightIn(min = 52.dp).clip(shape).then(state)
-                        .then(action).padding(horizontal = 1.dp, vertical = 4.dp),
+                    Column(Modifier.weight(1f).heightIn(min = 52.dp).clip(shape).then(state)
+                        .then(action).padding(horizontal = 2.dp, vertical = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
                         SectionGlyph(item.icon, section, unread, approvalsWaiting, tint)
-                        Text(if (section == Route.Send) "Payments" else item.label,
+                        Text(if (section == Route.Send) "Pay" else item.label,
                             sectionLabelSemantics(section, approvalsWaiting), style = labelStyle,
                             textAlign = TextAlign.Center, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
