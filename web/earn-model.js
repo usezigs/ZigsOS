@@ -100,6 +100,37 @@ export function formatZecTvl(zec) {
   return zec.toLocaleString("en-US", { maximumFractionDigits: 1 }) + " ZEC";
 }
 
+export function formatUsd(usd) {
+  if (typeof usd !== "number" || !Number.isFinite(usd)) return "—";
+  return "$" + usd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+export function computeCreditHealth({
+  collateralZec,
+  zecPriceUsd = 50,
+  ltvPct = 40,
+  liquidationLtvPct = 71.4,
+  borrowAprPct = 0,
+}) {
+  const zec = Math.max(0, Number(collateralZec) || 0);
+  const price = Math.max(1, Number(zecPriceUsd) || 50);
+  const ltv = Math.min(Math.max(1, Number(ltvPct) || 1), 95);
+  const liqLtv = Math.max(ltv + 1, Number(liquidationLtvPct) || 71.4);
+  const collateralUsd = Math.round(zec * price * 100) / 100;
+  const borrowUsdc = Math.round(collateralUsd * (ltv / 100) * 100) / 100;
+  const healthFactor = Math.round((liqLtv / ltv) * 100) / 100;
+  const liquidationPriceUsd = zec > 0
+    ? Math.round((borrowUsdc / (zec * (liqLtv / 100))) * 100) / 100 : 0;
+  const yearlyInterestUsd = Math.round(borrowUsdc * ((Number(borrowAprPct) || 0) / 100) * 100) / 100;
+  const status = healthFactor >= 1.6 ? "safe" : healthFactor >= 1.25 ? "caution" : "risk";
+  return { collateralUsd, borrowUsdc, healthFactor, liquidationPriceUsd, yearlyInterestUsd, status };
+}
+
+export function healthGaugeOffset(healthFactor, circumference = 251.3) {
+  const clamped = Math.min(Math.max((Number(healthFactor) || 1) - 1, 0), 2) / 2;
+  return Math.round(circumference * (1 - clamped) * 10) / 10;
+}
+
 export function fallbackEarnMarkets() {
   return {
     updatedAt: null,
@@ -123,7 +154,7 @@ export function fallbackEarnMarkets() {
       {
         id: "zigs-zec-credit",
         phase: 2,
-        status: "upcoming",
+        status: "degraded",
         title: "Private Dollar Credit",
         subtitle: "ZEC Collateral · Isolated Line",
         asset: "zec",

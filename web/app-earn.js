@@ -8,6 +8,7 @@ import { portfolioSnapshot } from "./app-portfolio.js";
 import { render } from "./app-loop.js";
 import { openSend } from "./app-send.js";
 import { netName } from "./app-chain.js";
+import { creditCockpitView } from "./app-earn-credit.js";
 import {
   EARN_HORIZONS,
   EARN_STATUS_LABELS,
@@ -167,9 +168,11 @@ function projectionChart(amountZec, apyPct, horizon) {
 function visualizerPane(market) {
   const m = market.metrics;
   const horizon = activeHorizon();
-  const apy = m?.supplyApyPct ?? 0;
-  const earned = estimateYieldZec(earnState.simAmount, apy, horizon.days);
+  const apy = m?.supplyApyPct ?? null;
+  const earned = apy != null ? estimateYieldZec(earnState.simAmount, apy, horizon.days) : null;
   const totalOut = earned != null ? (earnState.simAmount + earned).toFixed(4) : "—";
+  const availZec = m?.suppliedZec != null && m?.borrowedZec != null
+    ? Math.max(0, m.suppliedZec - m.borrowedZec) : m?.suppliedZec;
   return el("div", { class: "earn-viz-pane" },
     el("div", { class: "earn-viz-head" },
       el("div", {},
@@ -184,7 +187,7 @@ function visualizerPane(market) {
           type: "button",
           onclick: () => { earnState.horizonId = h.id; render(); },
         }, h.label)))),
-    projectionChart(earnState.simAmount, apy, horizon),
+    projectionChart(earnState.simAmount, apy ?? 0, horizon),
     el("div", { class: "earn-viz-stats" },
       el("div", { class: "earn-stat" },
         el("span", { class: "earn-bal-label" }, "Projected (" + horizon.label + ")"),
@@ -192,10 +195,10 @@ function visualizerPane(market) {
           earned != null ? "+" + earned.toFixed(6) + " ZEC" : "—")),
       el("div", { class: "earn-stat" },
         el("span", { class: "earn-bal-label" }, "Est. Ending Balance"),
-        el("strong", { class: "fig" }, totalOut + " ZEC")),
+        el("strong", { class: "fig" }, earned != null ? totalOut + " ZEC" : "—")),
       el("div", { class: "earn-stat" },
-        el("span", { class: "earn-bal-label" }, "Vault Liquidity"),
-        el("strong", { class: "fig" }, formatZecTvl(m?.suppliedZec))),
+        el("span", { class: "earn-bal-label" }, "Available Liquidity"),
+        el("strong", { class: "fig" }, formatZecTvl(availZec))),
       el("div", { class: "earn-stat" },
         el("span", { class: "earn-bal-label" }, "Collateral Capacity"),
         el("strong", { class: "fig" }, (m?.maxLtvPct ?? 70) + "% LTV"))));
@@ -359,6 +362,8 @@ export function earnView() {
   const markets = earnState.data?.markets || [];
   const active = markets.find((m) => m.id === earnState.activeId) || markets[0];
 
+  const zecHolding = snap.holdings.find((h) => h.asset === "zec");
+  const zecPrice = zecHolding?.usdPrice ?? 50;
   return el("section", {
     class: "pa-page earn-page", id: "panel-earn", "data-key": "panel-earn",
     tabindex: "-1", "aria-labelledby": "earn-page-title",
@@ -367,11 +372,11 @@ export function earnView() {
     el("div", { class: "earn-hero-copy" },
       el("span", { class: "earn-eyebrow" },
         el("span", { class: "earn-dot", "aria-hidden": "true" }),
-        "Zigs Private Yield"),
+        "Zigs Private Yield & Credit"),
       el("h1", { id: "earn-page-title" }, "Put private Zcash to work"),
       el("p", { class: "small muted" },
-        "Simulate returns, verify your privacy boundary, and deposit directly under "
-        + "your wallet's device approval rule.")),
+        "Simulate yield or private dollar credit, verify your privacy boundary, and "
+        + "approve directly with your devices.")),
     el("div", { class: "earn-hero-actions" },
       el("button", {
         class: "btn sm",
@@ -389,7 +394,9 @@ export function earnView() {
       ? el("div", { class: "earn-cockpit-grid" },
         visualizerPane(active),
         depositCockpit(active, zecBal))
-      : upcomingStage(active, notified.has(active.id))) : null,
+      : active.id === "zigs-zec-credit"
+        ? creditCockpitView(active, zecBal, zecPrice)
+        : upcomingStage(active, notified.has(active.id))) : null,
   positionsSection(),
   privacyPipeline());
 }

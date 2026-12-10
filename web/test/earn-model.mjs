@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import {
   buildProjectionPaths,
+  computeCreditHealth,
   estimateYieldZec,
   formatApy,
+  formatUsd,
   formatZecTvl,
+  healthGaugeOffset,
   isValidZecDepositAddress,
   loadEarnPositions,
   projectionSeries,
@@ -39,6 +42,20 @@ assert.equal(series.length, 13);
 const paths = buildProjectionPaths(series);
 assert.ok(paths.line.startsWith("M"));
 assert.ok(paths.area.endsWith("Z"));
+
+const credit = computeCreditHealth({
+  collateralZec: 25,
+  zecPriceUsd: 50,
+  ltvPct: 40,
+  liquidationLtvPct: 71.4,
+  borrowAprPct: 8.5,
+});
+assert.equal(credit.collateralUsd, 1250);
+assert.equal(credit.borrowUsdc, 500);
+assert.equal(credit.status, "safe");
+assert.ok(credit.healthFactor > 1.7);
+assert.equal(formatUsd(1250), "$1,250.00");
+assert.ok(healthGaugeOffset(2.0) < healthGaugeOffset(1.2));
 
 const store = new Map();
 const storage = {

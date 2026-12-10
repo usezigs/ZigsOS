@@ -1,6 +1,7 @@
-// GET /earn/markets: read-only live Zcash yield market feed for Zigs Earn.
-// Queries live on-chain ZEC lending liquidity with zero user headers or
-// credentials sent upstream. Cached in memory for 60 seconds.
+// GET /earn/markets: read-only live Zcash yield & credit market feed for Zigs Earn.
+// Queries live on-chain ZEC lending & isolated credit liquidity with zero user
+// headers or credentials sent upstream. Cached in memory for 60 seconds.
+import { fetchLiveCreditMetrics } from "./earn-credit.js";
 
 const NEAR_RPCS = [
   "https://free.rpc.fastnear.com",
@@ -93,15 +94,16 @@ async function fetchLiveZecMetrics(fetchImpl) {
   return null;
 }
 
-export function buildEarnPayload(zecMetrics, nowMs = Date.now()) {
-  const live = Boolean(zecMetrics);
+export function buildEarnPayload(zecMetrics, creditMetrics = null, nowMs = Date.now()) {
+  const liveYield = Boolean(zecMetrics);
+  const liveCredit = Boolean(creditMetrics);
   return {
     updatedAt: new Date(nowMs).toISOString(),
     markets: [
       {
         id: "zigs-zec-yield",
         phase: 1,
-        status: live && zecMetrics.canDeposit ? "live" : "degraded",
+        status: liveYield && zecMetrics.canDeposit ? "live" : "degraded",
         title: "Shielded ZEC Yield",
         subtitle: "Native Zcash Vault · Instant Exit",
         asset: "zec",
@@ -111,13 +113,13 @@ export function buildEarnPayload(zecMetrics, nowMs = Date.now()) {
           + "with zero bridging and full device approval.",
         privacyNote: "Funds leave your shielded balance through your normal device approval "
           + "rule into an isolated vault—never linked to your Zigs spending history.",
-        live,
+        live: liveYield,
         metrics: zecMetrics,
       },
       {
         id: "zigs-zec-credit",
         phase: 2,
-        status: "upcoming",
+        status: liveCredit ? "live" : "degraded",
         title: "Private Dollar Credit",
         subtitle: "ZEC Collateral · Isolated Line",
         asset: "zec",
@@ -126,8 +128,8 @@ export function buildEarnPayload(zecMetrics, nowMs = Date.now()) {
         summary: "Unlock private dollars against your Zcash without selling, ready to "
           + "hold privately or spend on Zigs Cards.",
         privacyNote: "Collateral stays isolated per position with zero pooled contagion.",
-        live: false,
-        metrics: null,
+        live: liveCredit,
+        metrics: creditMetrics,
       },
       {
         id: "zigs-zec-composable",
@@ -165,13 +167,16 @@ export async function earnMarkets(req, _env, opts = {}) {
       headers: { "cache-control": "public, max-age=60" },
     });
   }
-  const metrics = await fetchLiveZecMetrics(fetchImpl);
-  const payload = buildEarnPayload(metrics, now);
-  if (metrics) {
+  const [metrics, creditMetrics] = await Promise.all([
+    fetchLiveZecMetrics(fetchImpl),
+    fetchLiveCreditMetrics(NEAR_RPCS, fetchImpl),
+  ]);
+  const payload = buildEarnPayload(metrics, creditMetrics, now);
+  if (metrics || creditMetrics) {
     cached = payload;
     cachedAt = now;
   }
   return Response.json(payload, {
-    headers: { "cache-control": metrics ? "public, max-age=60" : "no-store" },
+    headers: { "cache-control": (metrics || creditMetrics) ? "public, max-age=60" : "no-store" },
   });
 }

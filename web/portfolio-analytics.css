@@ -694,6 +694,49 @@
   letter-spacing:0.08em;
   color:#34d399;
 }
+.earn-gauge-card {
+  display:grid;
+  grid-template-columns:220px minmax(0, 1fr);
+  gap:16px;
+  align-items:center;
+  padding:14px 16px;
+  border-radius:var(--r-control);
+  border:1px solid var(--line);
+  background:rgba(0, 0, 0, 0.24);
+}
+.earn-gauge-box { position:relative; width:220px; height:124px; }
+.earn-gauge-svg { display:block; width:220px; height:124px; }
+.earn-gauge-track {
+  fill:none;
+  stroke:rgba(255, 255, 255, 0.09);
+  stroke-width:12;
+  stroke-linecap:round;
+}
+.earn-gauge-arc {
+  fill:none;
+  stroke-width:12;
+  stroke-linecap:round;
+  transition:stroke-dashoffset 220ms var(--ease), stroke 220ms var(--ease);
+}
+.earn-gauge-readout {
+  position:absolute;
+  inset:auto 0 8px 0;
+  display:grid;
+  justify-items:center;
+  gap:2px;
+}
+.earn-gauge-num { font:600 28px/32px var(--sans); letter-spacing:-0.03em; color:var(--ink); }
+.earn-gauge-tag { font:500 11px/14px var(--sans); }
+.earn-gauge-tag.is-safe { color:#34d399; }
+.earn-gauge-tag.is-caution { color:#fbbf24; }
+.earn-gauge-tag.is-risk { color:#f87171; }
+.earn-gauge-meta { display:grid; gap:10px; }
+.earn-ltv-box { display:grid; gap:8px; padding-top:6px; border-top:1px solid var(--line); }
+.earn-settle-row { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px; }
+
+@media(max-width:960px) {
+  .earn-gauge-card { grid-template-columns:minmax(0, 1fr); justify-items:center; }
+}
 
 @media(max-width:960px) {
   .earn-tabs,
