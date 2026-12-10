@@ -3,7 +3,12 @@
 import { cardAccountLinkMessage } from './card-account-link.js';
 import { lasoCardSignIn, lasoCardSignInHeader } from './card-laso-signin.js';
 import { createCardPaymentSigner } from './card-payment-signer.js';
-import { mnemonicToSeed, seedToMnemonic } from './card-seed-phrase.js';
+import {
+  deriveCardSeed,
+  entropyToMnemonic,
+  mnemonicToSeed,
+  seedToMnemonic,
+} from './card-seed-phrase.js';
 import {
   buildLasoPrepaidMessage,
   decodeMessage,
@@ -81,22 +86,31 @@ function makeIdentity(payer, privateKey, backupVerified = false) {
   });
 }
 
+async function createEntropyRecord() {
+  const entropy = crypto.getRandomValues(new Uint8Array(16));
+  const seed = await deriveCardSeed(entropy);
+  try {
+    const pair = await importFromSeed(seed);
+    return { ...pair, entropy, backupVerified: false };
+  } finally {
+    seed.fill(0);
+  }
+}
+
 export async function openLiveCardIdentity({ indexedDB = globalThis.indexedDB } = {}) {
   const db = await openDb(indexedDB);
   try {
     const existing = await idbRead(db, KEY_ID);
-    if (existing && isAddress(existing.payer) && existing.privateKey) {
+    const hasEntropy = existing?.entropy instanceof Uint8Array && existing.entropy.length === 16;
+    if (existing && isAddress(existing.payer) && existing.privateKey
+      && (existing.backupVerified === true || hasEntropy)) {
       return makeIdentity(existing.payer, existing.privateKey, existing.backupVerified === true);
     }
-    const pair = await crypto.subtle.generateKey('Ed25519', true, ['sign', 'verify']);
-    const rawPub = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey));
-    const payer = base58(toHex(rawPub));
-    const record = {
-      payer,
-      publicKey: pair.publicKey,
-      privateKey: pair.privateKey,
-      backupVerified: false,
-    };
+    const record = await createEntropyRecord();
+    if (existing) {
+      await idbPut(db, KEY_ID, record);
+      return makeIdentity(record.payer, record.privateKey, false);
+    }
     const inserted = await idbAddIfAbsent(db, KEY_ID, record);
     if (!inserted) {
       const winner = await idbRead(db, KEY_ID);
@@ -105,7 +119,7 @@ export async function openLiveCardIdentity({ indexedDB = globalThis.indexedDB } 
       }
       throw new Error('Could not load Cards identity after concurrent setup.');
     }
-    return makeIdentity(payer, pair.privateKey, false);
+    return makeIdentity(record.payer, record.privateKey, false);
   } finally {
     db.close();
   }
@@ -250,6 +264,10 @@ export async function readCardRecoveryPhrase({ indexedDB = globalThis.indexedDB 
     const rec = await idbRead(db, KEY_ID);
     if (!rec || !isAddress(rec.payer) || !rec.privateKey) {
       throw new Error('No card wallet found to back up.');
+    }
+    if (rec.entropy instanceof Uint8Array && rec.entropy.length === 16) {
+      const words = await entropyToMnemonic(rec.entropy);
+      return { payer: rec.payer, words, phrase: words.join(' ') };
     }
     const pkcs8 = new Uint8Array(await crypto.subtle.exportKey('pkcs8', rec.privateKey));
     const seed = pkcs8.slice(16, 48);

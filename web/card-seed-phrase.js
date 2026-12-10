@@ -162,17 +162,11 @@ const WORDS = (
   ' youth zebra zero zone zoo'
 ).split(' ');
 const INDEX = new Map(WORDS.map((word, idx) => [word, idx]));
+const SEED_DOMAIN = new TextEncoder().encode('zigs-card-ed25519-v1:');
 
-export async function seedToMnemonic(seed) {
-  if (!(seed instanceof Uint8Array) || seed.length !== 32) {
-    throw new Error('Card seed must be 32 bytes.');
-  }
-  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', seed));
-  const bytes = new Uint8Array(33);
-  bytes.set(seed, 0);
-  bytes[32] = hash[0];
+function readWordBits(bytes, count) {
   const out = [];
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < count; i++) {
     let val = 0;
     for (let b = 0; b < 11; b++) {
       const bit = i * 11 + b;
@@ -180,13 +174,12 @@ export async function seedToMnemonic(seed) {
     }
     out.push(WORDS[val]);
   }
-  bytes.fill(0);
   return out;
 }
 
-function decodeWordBits(words) {
-  const bytes = new Uint8Array(33);
-  for (let i = 0; i < 24; i++) {
+function decodeWordBits(words, byteLen) {
+  const bytes = new Uint8Array(byteLen);
+  for (let i = 0; i < words.length; i++) {
     const val = INDEX.get(words[i]);
     if (val === undefined) throw new Error('Invalid word in recovery phrase.');
     for (let b = 0; b < 11; b++) {
@@ -197,11 +190,69 @@ function decodeWordBits(words) {
   return bytes;
 }
 
-export async function mnemonicToSeed(phrase) {
-  if (typeof phrase !== 'string') throw new Error('Enter your 24-word recovery phrase.');
-  const words = phrase.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  if (words.length !== 24) throw new Error('Recovery phrase must be 24 words.');
-  const bytes = decodeWordBits(words);
+export async function deriveCardSeed(entropy) {
+  if (!(entropy instanceof Uint8Array) || entropy.length !== 16) {
+    throw new Error('Card entropy must be 16 bytes.');
+  }
+  const input = new Uint8Array(SEED_DOMAIN.length + 16);
+  input.set(SEED_DOMAIN, 0);
+  input.set(entropy, SEED_DOMAIN.length);
+  try {
+    return new Uint8Array(await crypto.subtle.digest('SHA-256', input));
+  } finally {
+    input.fill(0);
+  }
+}
+
+export async function entropyToMnemonic(entropy) {
+  if (!(entropy instanceof Uint8Array) || entropy.length !== 16) {
+    throw new Error('Card entropy must be 16 bytes.');
+  }
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', entropy));
+  const bytes = new Uint8Array(17);
+  bytes.set(entropy, 0);
+  bytes[16] = hash[0] & 0xf0;
+  try {
+    return readWordBits(bytes, 12);
+  } finally {
+    bytes.fill(0);
+  }
+}
+
+export async function seedToMnemonic(seed) {
+  if (!(seed instanceof Uint8Array) || seed.length !== 32) {
+    throw new Error('Card seed must be 32 bytes.');
+  }
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', seed));
+  const bytes = new Uint8Array(33);
+  bytes.set(seed, 0);
+  bytes[32] = hash[0];
+  try {
+    return readWordBits(bytes, 24);
+  } finally {
+    bytes.fill(0);
+  }
+}
+
+async function decode12Words(words) {
+  const bytes = decodeWordBits(words, 17);
+  const entropy = bytes.slice(0, 16);
+  const check = bytes[16] & 0xf0;
+  bytes.fill(0);
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', entropy));
+  if ((hash[0] & 0xf0) !== check) {
+    entropy.fill(0);
+    throw new Error('Recovery phrase checksum did not match.');
+  }
+  try {
+    return await deriveCardSeed(entropy);
+  } finally {
+    entropy.fill(0);
+  }
+}
+
+async function decode24Words(words) {
+  const bytes = decodeWordBits(words, 33);
   const seed = bytes.slice(0, 32);
   const check = bytes[32];
   bytes.fill(0);
@@ -211,4 +262,12 @@ export async function mnemonicToSeed(phrase) {
     throw new Error('Recovery phrase checksum did not match.');
   }
   return seed;
+}
+
+export async function mnemonicToSeed(phrase) {
+  if (typeof phrase !== 'string') throw new Error('Enter your 12-word recovery phrase.');
+  const words = phrase.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 12) return decode12Words(words);
+  if (words.length === 24) return decode24Words(words);
+  throw new Error('Recovery phrase must be 12 or 24 words.');
 }
