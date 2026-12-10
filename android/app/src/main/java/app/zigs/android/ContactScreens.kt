@@ -186,7 +186,7 @@ private fun ContactMessages(page: WalletPage, messages: List<ContactMessage>, re
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         messages.forEach { message ->
-            val mine = !message.incoming
+            val mine = !message.incoming && message.verified
             val shape = if (mine) {
                 RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 4.dp)
             } else {
