@@ -69,6 +69,8 @@ fn handle(
         Instruction::FixedVectors | Instruction::AdvanceStorage => {
             run_probe(command, home, instruction)
         }
+        #[cfg(feature = "frost-reference")]
+        Instruction::FixedFrost => run_frost_probe(command, home),
     }
 }
 
@@ -103,6 +105,25 @@ fn run_probe(command: Command, home: &mut NbglHomeAndSettings, instruction: Inst
             ],
             StatusWords::Ok,
         );
+    }
+    home.show_and_return();
+}
+
+#[cfg(feature = "frost-reference")]
+fn run_frost_probe(command: Command, home: &mut NbglHomeAndSettings) {
+    let comm = command.into_comm();
+    if NbglChoice::new().show(
+        comm,
+        "Run multisig test?",
+        "Uses temporary keys created for this test.",
+        "Run test",
+        "Cancel",
+    ) {
+        let rng = ledger_device_sdk::random::LedgerRng;
+        let result = zigs_ledger::frost_probe::fixed_frost_probe(rng);
+        let _ = comm.send(&result, StatusWords::Ok);
+    } else {
+        let _ = comm.send(&[], StatusWords::UserCancelled);
     }
     home.show_and_return();
 }

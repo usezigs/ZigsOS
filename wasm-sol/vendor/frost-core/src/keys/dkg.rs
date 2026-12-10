@@ -58,7 +58,6 @@ pub mod round1 {
 
     use super::*;
 
-    use crate::serialization::SerializableScalar;
     #[cfg(feature = "serialization")]
     use crate::serialization::{Deserialize, Serialize};
 
@@ -127,7 +126,7 @@ pub mod round1 {
         /// Coefficients of the temporary secret polynomial for the participant.
         /// These are (a_{i0}, ..., a_{i(t−1)})) which define the polynomial f_i(x)
         #[getter(skip)]
-        pub(crate) coefficients: Vec<SerializableScalar<C>>,
+        pub(crate) coefficients: Vec<SigningShare<C>>,
         /// The public commitment for the participant (C_i)
         pub(crate) commitment: VerifiableSecretSharingCommitment<C>,
         /// The minimum number of signers.
@@ -152,7 +151,7 @@ pub mod round1 {
         ) -> Self {
             Self {
                 identifier,
-                coefficients: coefficients.into_iter().map(SerializableScalar).collect(),
+                coefficients: coefficients.into_iter().map(SigningShare::new).collect(),
                 commitment,
                 min_signers,
                 max_signers,
@@ -162,7 +161,7 @@ pub mod round1 {
         /// Returns the secret coefficients.
         #[cfg_attr(feature = "internals", visibility::make(pub))]
         pub(crate) fn coefficients(&self) -> Vec<Scalar<C>> {
-            self.coefficients.iter().map(|s| s.0).collect()
+            self.coefficients.iter().map(SigningShare::to_scalar).collect()
         }
     }
 
@@ -203,8 +202,14 @@ pub mod round1 {
     {
         fn zeroize(&mut self) {
             for c in self.coefficients.iter_mut() {
-                *c = SerializableScalar(<<C::Group as Group>::Field>::zero());
+                c.zeroize();
             }
+        }
+    }
+
+    impl<C: Ciphersuite> Drop for SecretPackage<C> {
+        fn drop(&mut self) {
+            self.zeroize();
         }
     }
 }
@@ -216,8 +221,6 @@ pub mod round2 {
 
     #[cfg(feature = "serialization")]
     use alloc::vec::Vec;
-
-    use crate::serialization::SerializableScalar;
 
     use super::*;
 
@@ -269,6 +272,12 @@ pub mod round2 {
         }
     }
 
+    impl<C: Ciphersuite> Drop for Package<C> {
+        fn drop(&mut self) {
+            self.signing_share.zeroize();
+        }
+    }
+
     /// The secret package that must be kept in memory by the participant
     /// between the second and third parts of the DKG protocol (round 2).
     ///
@@ -286,7 +295,7 @@ pub mod round2 {
         pub(crate) commitment: VerifiableSecretSharingCommitment<C>,
         /// The participant's own secret share (f_i(i)).
         #[getter(skip)]
-        pub(crate) secret_share: SerializableScalar<C>,
+        pub(crate) secret_share: SigningShare<C>,
         /// The minimum number of signers.
         pub(crate) min_signers: u16,
         /// The total number of signers.
@@ -309,7 +318,7 @@ pub mod round2 {
             Self {
                 identifier,
                 commitment,
-                secret_share: SerializableScalar(secret_share),
+                secret_share: SigningShare::new(secret_share),
                 min_signers,
                 max_signers,
             }
@@ -317,7 +326,7 @@ pub mod round2 {
 
         /// Return the SecretShare.
         pub fn secret_share(&self) -> Scalar<C> {
-            self.secret_share.0
+            self.secret_share.to_scalar()
         }
     }
 
@@ -357,7 +366,13 @@ pub mod round2 {
         C: Ciphersuite,
     {
         fn zeroize(&mut self) {
-            self.secret_share = SerializableScalar(<<C::Group as Group>::Field>::zero());
+            self.secret_share.zeroize();
+        }
+    }
+
+    impl<C: Ciphersuite> Drop for SecretPackage<C> {
+        fn drop(&mut self) {
+            self.zeroize();
         }
     }
 }
@@ -550,7 +565,7 @@ pub fn part2<C: Ciphersuite>(
     Ok((
         round2::SecretPackage::new(
             secret_package.identifier,
-            secret_package.commitment,
+            secret_package.commitment.clone(),
             fii,
             secret_package.min_signers,
             secret_package.max_signers,

@@ -6,6 +6,7 @@ import {
   readLedgerAppInfo,
   readLedgerTestCounter,
   runLedgerFixedVectors,
+  runLedgerFrostProbe,
 } from "../hardware/ledger-app.js";
 
 const appInfo = Uint8Array.of(0x5a, 0x49, 0x47, 0x53, 1, 2, 0, 3, 0, 1, 0, 0, 0x90, 0);
@@ -48,6 +49,15 @@ test("the fixed-vector command accepts no host payload and verifies response sha
   });
   await assert.rejects(runLedgerFixedVectors(transport(
     2, Uint8Array.of(2, 1, 1, 1, 0x90, 0), 60_000,
+  )), { code: "invalid-response" });
+});
+
+test("multisig probe accepts no host payload and returns neither keys nor signatures", async () => {
+  assert.deepEqual(await runLedgerFrostProbe(transport(
+    5, Uint8Array.of(1, 0, 0x90, 0), 90_000,
+  )), { zcash: true, solana: false });
+  await assert.rejects(runLedgerFrostProbe(transport(
+    5, Uint8Array.of(1, 1, 0, 0x90, 0), 90_000,
   )), { code: "invalid-response" });
 });
 

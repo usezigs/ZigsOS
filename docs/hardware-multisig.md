@@ -121,3 +121,19 @@ records and authenticated recovery evidence.
 The current feasibility image reports zero signing capabilities. Browser and host tests cover
 its transport and wire checks. Use [the firmware build and physical procedure](../firmware/ledger/README.md)
 to gather device evidence.
+
+## Dual-chain FROST compatibility
+
+The hardware reference feature decodes the canonical FROST packages for a 2-of-3 ceremony.
+It holds the accepted round-one packages through finalization and invokes the same RedPallas
+normalization as the Zcash engine. Host tests use two reference software seats and one seat
+using the bounded hardware interface. For each suite they derive the same public package and
+verify one aggregate from each possible pair. Solana aggregates pass strict Ed25519 verification.
+
+The Solana dependency requires frost-rerandomized 2.2.0 in the Flex compilation. The pinned Zcash
+engine still uses 2.1.0. In the upstream library source, the change between these versions is
+the unconditional no_std attribute. The RedPallas implementation and patched frost-core
+are shared with the Zcash engine. The Flex test image confirms the reference exchange on the
+device screen and returns two boolean results for temporary groups. Production use of the
+reference curve backend requires a separate security decision. The test image retains no
+wallet keys.

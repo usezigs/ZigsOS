@@ -77,9 +77,10 @@ function installFixture() {
       }
       this.#pending = undefined;
       const data = {
-        1: [0x5a, 0x49, 0x47, 0x53, 1, 2, 0, 3, 0, 1, 0, 0],
+        1: [0x5a, 0x49, 0x47, 0x53, 1, 3, 0, 4, 0, 1, 0, 0],
         2: [1, 1, 1, 1],
         3: [0, 0, 0, 0, 0, 0, 0, 1],
+        5: [1, 0],
       }[instruction];
       const status = instruction === 4 ? [0x69, 0x85] : [0x90, 0];
       if (instruction === 2) await new Promise(resolve => setTimeout(resolve, 150));
@@ -119,12 +120,15 @@ async function exercise(page, screenshot) {
   await page.goto(origin + "/" + dir + "/index.html");
   await page.getByRole("button", { name: "Connect Ledger" }).focus();
   await page.keyboard.press("Enter");
-  await page.getByRole("status").getByText("Zigs Test 0.3.0 responding over USB.").waitFor();
+  await page.getByRole("status").getByText("Zigs Test 0.4.0 responding over USB.").waitFor();
   assert.equal(await page.evaluate(() => document.activeElement.id), "probe-vectors");
 
   await page.keyboard.press("Enter");
   await page.getByRole("status").getByText("Confirm Run test on the Ledger.").waitFor();
   await page.locator("#probe-ed25519").getByText("Passed").waitFor();
+  await page.getByRole("button", { name: "Run multisig check" }).click();
+  await page.locator("#probe-frost-zcash").getByText("Passed").waitFor();
+  await page.locator("#probe-frost-solana").getByText("Failed").waitFor();
   await page.getByRole("button", { name: "Read counter" }).click();
   await page.locator("#probe-counter").getByText("1", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Write test record" }).click();
@@ -137,7 +141,7 @@ async function exercise(page, screenshot) {
 
   await page.getByRole("button", { name: "Review on Ledger" }).click();
   await page.getByText("The Ledger proved control of the test identity.").waitFor();
-  assert.deepEqual(await page.evaluate(() => window.probeCommands), [1, 2, 3, 4, 16, 17]);
+  assert.deepEqual(await page.evaluate(() => window.probeCommands), [1, 2, 5, 3, 4, 16, 17]);
   assert.equal(await page.evaluate(() =>
     document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
 

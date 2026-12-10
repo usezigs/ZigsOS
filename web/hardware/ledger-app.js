@@ -88,6 +88,15 @@ export async function runLedgerFixedVectors(transport) {
   };
 }
 
+/** Test firmware supplies its own temporary keys and returns only the outcome. */
+export async function runLedgerFrostProbe(transport) {
+  const bytes = await exchange(transport, 0x05, { timeoutMs: 90_000 });
+  if (bytes.length !== 2 || bytes.some(byte => byte > 1)) {
+    throw new LedgerAppError("invalid-response");
+  }
+  return { zcash: bytes[0] === 1, solana: bytes[1] === 1 };
+}
+
 function storageCounter(bytes) {
   if (bytes.length !== STORAGE_COUNTER_SIZE) throw new LedgerAppError("invalid-response");
   return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getBigUint64(0);

@@ -2,6 +2,10 @@
 
 pub mod attempt;
 pub mod dkg_box;
+#[cfg(feature = "frost-reference")]
+pub mod frost_dkg;
+#[cfg(feature = "frost-reference")]
+pub mod frost_probe;
 pub mod pairing;
 pub mod proposal;
 pub mod roster;
@@ -30,12 +34,19 @@ mod v1;
 mod vectors;
 
 pub const CLASS: u8 = 0xe7;
-pub const APP_INFO: [u8; 12] = [b'Z', b'I', b'G', b'S', 1, 2, 0, 3, 0, 1, 0, 0];
+const PROTOCOL_MINOR: u8 = if cfg!(feature = "frost-reference") {
+    3
+} else {
+    2
+};
+pub const APP_INFO: [u8; 12] = [b'Z', b'I', b'G', b'S', 1, PROTOCOL_MINOR, 0, 4, 0, 1, 0, 0];
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Instruction {
     AppInfo,
     FixedVectors,
+    #[cfg(feature = "frost-reference")]
+    FixedFrost,
     StorageStatus,
     AdvanceStorage,
     PairPrepare,
@@ -57,6 +68,10 @@ impl Instruction {
             (2, 0, 0) => Ok(Self::FixedVectors),
             (3, 0, 0) => Ok(Self::StorageStatus),
             (4, 0, 0) => Ok(Self::AdvanceStorage),
+            #[cfg(feature = "frost-reference")]
+            (5, 0, 0) => Ok(Self::FixedFrost),
+            #[cfg(feature = "frost-reference")]
+            (5, _, _) => Err(Refusal::WrongParameter),
             (0x10, 0, 0) => Ok(Self::PairPrepare),
             (0x11, 0, 0) => Ok(Self::PairConfirm),
             (1..=4 | 0x10 | 0x11, _, _) => Err(Refusal::WrongParameter),
@@ -94,9 +109,20 @@ mod tests {
             Err(Refusal::WrongParameter)
         );
         assert_eq!(
-            Instruction::from_header(5, 0, 0),
+            Instruction::from_header(6, 0, 0),
             Err(Refusal::UnsupportedInstruction)
         );
+        #[cfg(feature = "frost-reference")]
+        {
+            assert_eq!(
+                Instruction::from_header(5, 0, 0),
+                Ok(Instruction::FixedFrost)
+            );
+            assert_eq!(
+                Instruction::FixedFrost.check_payload(&[1]),
+                Err(Refusal::WrongLength)
+            );
+        }
         assert_eq!(
             Instruction::FixedVectors.check_payload(&[1]),
             Err(Refusal::WrongLength)
@@ -105,9 +131,10 @@ mod tests {
 
     #[test]
     fn probe_firmware_does_not_claim_signing_capabilities() {
-        assert_eq!(&APP_INFO[..6], b"ZIGS\x01\x02");
-        assert_eq!(&APP_INFO[6..9], &[0, 3, 0]);
-        assert_eq!(env!("CARGO_PKG_VERSION"), "0.3.0");
+        assert_eq!(&APP_INFO[..5], b"ZIGS\x01");
+        assert_eq!(APP_INFO[5], PROTOCOL_MINOR);
+        assert_eq!(&APP_INFO[6..9], &[0, 4, 0]);
+        assert_eq!(env!("CARGO_PKG_VERSION"), "0.4.0");
         assert_eq!(&APP_INFO[9..], &[1, 0, 0]);
     }
 }

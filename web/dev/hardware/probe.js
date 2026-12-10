@@ -1,6 +1,6 @@
 import {
   advanceLedgerTestCounter, beginLedgerTestPairing, readLedgerAppInfo, readLedgerTestCounter,
-  runLedgerFixedVectors,
+  runLedgerFixedVectors, runLedgerFrostProbe,
 } from "../../hardware/ledger-app.js";
 import { connectLedgerHid, ledgerHidAvailable } from "../../hardware/ledger-hid.js";
 
@@ -10,7 +10,7 @@ const disconnect = get("disconnect");
 const checks = get("checks");
 const status = get("status");
 const error = get("error");
-const buttons = ["vectors", "read", "write", "pair", "confirm", "cancel"].map(get);
+const buttons = ["vectors", "read", "write", "frost", "pair", "confirm", "cancel"].map(get);
 const pairingCode = get("pairing-code");
 const pairingStatus = get("pair-status");
 const problems = new Map([
@@ -52,7 +52,7 @@ function showDisconnected() {
   connect.hidden = false;
   disconnect.hidden = true;
   checks.hidden = true;
-  const testNames = ["pallas", "ed25519", "entropy", "solana"];
+  const testNames = ["pallas", "ed25519", "entropy", "solana", "frost-zcash", "frost-solana"];
   for (const result of testNames) get(result).textContent = "Not run";
   get("counter").textContent = "Not read";
   clearPairing();
@@ -79,6 +79,7 @@ async function start() {
     status.textContent = "Zigs Test " + app.appVersion + " responding over USB.";
     connect.hidden = true;
     disconnect.hidden = false;
+    get("frost-section").hidden = app.protocolMinor < 3;
     checks.hidden = false;
   } catch (failure) {
     await selection?.close();
@@ -173,6 +174,15 @@ get("vectors").addEventListener("click", event => run(event.currentTarget,
   "Confirm Run test on the Ledger.", async selection => {
     clearPairing();
     showVectorResults(await runLedgerFixedVectors(selection));
+  }));
+get("frost").addEventListener("click", event => run(event.currentTarget,
+  "Confirm the multisig check on the Ledger.", async selection => {
+    clearPairing();
+    get("frost-zcash").textContent = "Not run";
+    get("frost-solana").textContent = "Not run";
+    const results = await runLedgerFrostProbe(selection);
+    get("frost-zcash").textContent = results.zcash ? "Passed" : "Failed";
+    get("frost-solana").textContent = results.solana ? "Passed" : "Failed";
   }));
 get("read").addEventListener("click", event => run(event.currentTarget, "Reading the test record.",
   async selection => {

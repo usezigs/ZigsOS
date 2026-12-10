@@ -14,6 +14,11 @@ hold the complete group signing scalar. The existing DKG, signing, dealer,
 refresh and repair operations retain their algorithms. The dealer, refresh and
 repair paths retain their existing threshold restrictions.
 
-The changes are in `src/keys.rs` and `src/keys/dkg.rs`. Upstream audit statements
-in the README describe upstream code. The local patch needs independent review
-before release.
+Round-one and round-two DKG secret packages also overwrite their held scalars on
+drop. Round-two peer packages overwrite their signing-share scalar on drop. These
+changes cover the owning package buffers on success and early exit. A separate
+review must evaluate compiler copies and arithmetic temporaries for secure-device use.
+
+The changes are in `src/keys.rs`, `src/keys/dkg.rs`, and `src/keys/refresh.rs`. Upstream
+audit statements in the README describe upstream code. The local patch needs
+independent review before release.

@@ -43,6 +43,17 @@
         <button id="probe-read" class="btn" type="button">Read counter</button>
         <button id="probe-write" class="btn" type="button">Write test record</button>
       </div>
+      <section id="probe-frost-section" class="probe-pairing"
+        aria-labelledby="probe-frost-title" hidden>
+        <h2 id="probe-frost-title">Multisig check</h2>
+        <dl class="probe-results" aria-live="polite">
+          <div><dt>Zcash multisig round</dt><dd id="probe-frost-zcash">Not run</dd></div>
+          <div><dt>Solana multisig round</dt><dd id="probe-frost-solana">Not run</dd></div>
+        </dl>
+        <div class="probe-actions">
+          <button id="probe-frost" class="btn" type="button">Run multisig check</button>
+        </div>
+      </section>
       <section class="probe-pairing" aria-labelledby="probe-pairing-title">
         <h2 id="probe-pairing-title">Pairing check</h2>
         <p>Verify that the device controls the keys for a fresh test identity.</p>

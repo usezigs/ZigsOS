@@ -1,6 +1,6 @@
 [package]
 name = "zigs-ledger"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2021"
 publish = false
 
@@ -8,11 +8,21 @@ publish = false
 default = ["device"]
 device = ["dep:ledger_device_sdk", "dep:ledger_secure_sdk_sys"]
 zcash-review = ["dep:ff", "dep:orchard", "dep:pczt", "dep:zcash_keys", "dep:zcash_primitives", "dep:zcash_protocol"]
+frost-reference = [
+    "dep:frost-core", "dep:frost-ed25519", "dep:frost-rerandomized",
+    "dep:rand_core", "dep:reddsa", "dep:zeroize",
+]
 
 [dependencies]
 ledger_device_sdk = { version = "=1.48.0", features = ["io_new"], optional = true }
 ledger_secure_sdk_sys = { version = "=1.20.0", optional = true }
 ff = { version = "=0.14.0", default-features = false, optional = true }
+frost-core = { version = "=2.2.0", default-features = false, features = ["serialization"], optional = true }
+frost-ed25519 = { version = "=2.2.0", default-features = false, features = ["serialization", "cheater-detection"], optional = true }
+frost-rerandomized = { version = "=2.2.0", default-features = false, features = ["serialization", "cheater-detection"], optional = true }
+rand_core = { version = "=0.6.4", default-features = false, optional = true }
+reddsa = { git = "https://github.com/ZcashFoundation/reddsa.git", rev = "ed49e9ca0699a6450f6d4a9fe62ff168f5ea1ead", default-features = false, features = ["frost"], optional = true }
+zeroize = { version = "1", default-features = false, features = ["alloc"], optional = true }
 orchard = { version = "=0.16.0", default-features = false, optional = true }
 pczt = { version = "=0.10.0", default-features = false, features = ["signer"], optional = true }
 zcash_keys = { version = "=0.17.0", default-features = false, features = ["orchard"], optional = true }
@@ -23,7 +33,9 @@ zcash_protocol = { version = "=0.11.0", default-features = false, optional = tru
 base64 = "=0.22.1"
 serde_json = "1"
 curve25519-dalek = "=4.1.3"
+ed25519-dalek = { version = "=2.2.0", default-features = false }
 pasta_curves = "=0.5.2"
+rand_chacha = { version = "=0.3.1", default-features = false }
 sha2 = "=0.10.9"
 
 [[bin]]
@@ -41,3 +53,6 @@ flex = { icon = "../../web/favicon.png" }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(ledger_device, values("flex"))'] }
+
+[patch.crates-io]
+frost-core = { path = "../../wasm-sol/vendor/frost-core" }
