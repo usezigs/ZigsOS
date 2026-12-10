@@ -3,6 +3,7 @@ package app.zigs.android
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -137,8 +138,12 @@ internal fun Overview(
                             color = Color(0xFFCFE6E4),
                         )
                     }
+                    val homeView = androidx.compose.ui.platform.LocalView.current
                     Surface(
-                        onClick = { hideBalances = !hideBalances },
+                        onClick = {
+                            ZigsHapticGrammar.tick(homeView)
+                            hideBalances = !hideBalances
+                        },
                         shape = CircleShape,
                         color = Color(0xFF161622),
                         border = BorderStroke(1.dp, Color(0x44ECE4FD)),
@@ -153,29 +158,46 @@ internal fun Overview(
                         )
                     }
                 }
-                if (hideBalances) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val balanceTapView = androidx.compose.ui.platform.LocalView.current
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable {
+                            ZigsHapticGrammar.tick(balanceTapView)
+                            hideBalances = !hideBalances
+                        },
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    if (hideBalances) {
                         QuietText("Private vault balance")
                         Text("••••••", style = MaterialTheme.typography.displaySmall, color = Color(0xFFF4F3F0))
-                        QuietText("Balances masked for privacy · tap SHOW to reveal")
+                        QuietText("Balances masked for privacy · tap to reveal")
+                    } else if (showPortfolio) key(page.walletGroup, page.solanaMode == SolanaSetupMode.Public) {
+                        PortfolioOverview(page.portfolio, retryPortfolio ?: {}, engraved = false)
+                        OverviewWalletSplit(overviewWalletSplit(page))
+                    } else {
+                        QuietText(if (zec.total == null) "Private ZEC balance" else "Total ZEC balance")
+                        Text((zec.totalText ?: zec.privateText)?.removeSuffix(" ZEC") ?: "—",
+                            style = MaterialTheme.typography.displaySmall)
+                        QuietText(page.rules.network.label)
+                        OverviewBalanceSplit(zec)
+                        if (zec.privateSaved) QuietText("Saved private balance")
+                        if (pending > 0) QuietText("${formatZec(pending)} awaiting confirmation")
                     }
-                } else if (showPortfolio) key(page.walletGroup, page.solanaMode == SolanaSetupMode.Public) {
-                    PortfolioOverview(page.portfolio, retryPortfolio ?: {}, engraved = false)
-                    OverviewWalletSplit(overviewWalletSplit(page))
-                } else Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    QuietText(if (zec.total == null) "Private ZEC balance" else "Total ZEC balance")
-                    Text((zec.totalText ?: zec.privateText)?.removeSuffix(" ZEC") ?: "—",
-                        style = MaterialTheme.typography.displaySmall)
-                    QuietText(page.rules.network.label)
-                    OverviewBalanceSplit(zec)
-                    if (zec.privateSaved) QuietText("Saved private balance")
-                    if (pending > 0) QuietText("${formatZec(pending)} awaiting confirmation")
                 }
                 if (!hideBalances) IncomingZcashPreview(page)
                 ZigsEdgeDivider()
                 OverviewPaymentActions(canSend, !page.busy, send, receive, swap)
             }
         }
+    }
+    val isZeroBalance = (zec.total ?: zec.privateAmount ?: 0L) == 0L && pending == 0L && !canSend
+    if (isZeroBalance && !page.loading) {
+        GuidedZeroBalanceCard(
+            onFund = receive,
+            onExplore = openPortfolio,
+        )
     }
     val queue = page.overviewReviewQueue()
     val needsApproval = if (details != null) queue.count > 0 else queue.zcash.isNotEmpty() || queue.privateSolana.isNotEmpty()
@@ -203,16 +225,53 @@ internal fun Overview(
         }
     }
     if (details != null) {
-        if (!needsApproval) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val unavailable = page.connectionError != null || page.solanaPaymentError != null ||
+            page.privateSolanaApprovalError != null || page.publicZecSendError != null || page.zecMoveError != null
+        if (!needsApproval && unavailable) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OverviewHeading("Approvals", "View all approvals", details.approvals)
-            val unavailable = page.connectionError != null || page.solanaPaymentError != null ||
-                page.privateSolanaApprovalError != null || page.publicZecSendError != null || page.zecMoveError != null
-            if (unavailable) OverviewNotice("Approval status is unavailable", "Open Approvals to check your wallet.",
+            OverviewNotice("Approval status is unavailable", "Open Approvals to check your wallet.",
                 R.drawable.zigs_approvals)
-            else OverviewNotice("No approvals waiting", "Payments that need approval will appear here.", R.drawable.zigs_approvals)
         }
         OverviewRecentActivity(page, 5, details.showActivity, details.activity)
         OverviewDevices(page, details.manageDevices)
+    }
+}
+
+@Composable
+private fun GuidedZeroBalanceCard(
+    onFund: () -> Unit,
+    onExplore: (() -> Unit)?,
+) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    Surface(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                "GET STARTED · PRIVATE VAULT",
+                fontFamily = FontFamily.Monospace,
+                fontSize = 10.sp,
+                letterSpacing = 1.2.sp,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text("Your vault is ready", style = MaterialTheme.typography.titleMedium)
+            QuietText("Fund with shielded ZEC or private SOL to unlock instant private transfers, swaps, and yield.")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                WalletAction("Add funds", modifier = Modifier.weight(1f)) {
+                    ZigsHapticGrammar.select(view)
+                    onFund()
+                }
+                if (onExplore != null) {
+                    WalletAction("Portfolio", primary = false, modifier = Modifier.weight(1f)) {
+                        ZigsHapticGrammar.select(view)
+                        onExplore()
+                    }
+                }
+            }
+        }
     }
 }
 

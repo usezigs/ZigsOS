@@ -402,6 +402,7 @@ struct OverviewTab: View {
                         .foregroundStyle(Color.zigsMint)
                     Spacer(minLength: 0)
                     Button {
+                        ZigsHaptics.tick()
                         withAnimation(Instrument.motion) { hideBalances.toggle() }
                     } label: {
                         Text(hideBalances ? "SHOW" : "HIDE")
@@ -416,23 +417,53 @@ struct OverviewTab: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(hideBalances ? "Show balances" : "Hide balances")
                 }
-                if hideBalances {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Private vault balance").font(.subheadline).foregroundStyle(Color.mist)
-                        Text("••••••").font(.system(size: 36, weight: .semibold, design: .rounded))
-                        Text("Balances masked for privacy · tap SHOW to reveal")
-                            .font(.caption).foregroundStyle(Color.mist)
+                Group {
+                    if hideBalances {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Private vault balance").font(.subheadline).foregroundStyle(Color.mist)
+                            Text("••••••").font(.system(size: 36, weight: .semibold, design: .rounded))
+                            Text("Balances masked for privacy · tap to reveal")
+                                .font(.caption).foregroundStyle(Color.mist)
+                        }
+                    } else {
+                        NativePortfolioSummary()
                     }
-                } else {
-                    NativePortfolioSummary()
+                }
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    ZigsHaptics.tick()
+                    withAnimation(Instrument.motion) { hideBalances.toggle() }
                 }
                 AdaptiveRow {
-                    Button("Receive", systemImage: "arrow.down", action: deposit)
-                    Button("Send", systemImage: "arrow.up", action: send)
-                        .primaryButton().disabled(model.sendBlocker != nil)
+                    Button("Receive", systemImage: "arrow.down") {
+                        ZigsHaptics.select()
+                        deposit()
+                    }
+                    Button("Send", systemImage: "arrow.up") {
+                        ZigsHaptics.select()
+                        send()
+                    }
+                    .primaryButton().disabled(model.sendBlocker != nil)
                     Button("Swap", systemImage: "arrow.triangle.swap") {}.disabled(true)
                 }
                 if let why = model.sendBlocker { Text(why).font(.nativeCaption).foregroundStyle(Color.mist) }
+            }
+            if (model.chain?.balance?.spendable ?? 0) == 0 && (model.chain?.balance?.pending ?? 0) == 0 {
+                Card {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("GET STARTED · PRIVATE VAULT")
+                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            .tracking(1.2)
+                            .foregroundStyle(Color.zigsMint)
+                        Text("Your vault is ready").font(.nativeHeadline)
+                        Text("Fund with shielded ZEC to unlock private transfers, approvals, and Private Earn.")
+                            .font(.nativeSubheadline).foregroundStyle(Color.mist)
+                        Button("Add funds", systemImage: "arrow.down") {
+                            ZigsHaptics.select()
+                            deposit()
+                        }.primaryButton()
+                    }
+                }
             }
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: 20) {
