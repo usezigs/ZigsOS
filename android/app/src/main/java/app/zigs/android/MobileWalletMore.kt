@@ -52,6 +52,8 @@ internal enum class MoreDestination(val label: String, val icon: Int) {
     Earn("Earn", R.drawable.zigs_earn),
     Portfolio("Portfolio", R.drawable.zigs_portfolio),
     Cards("Cards", R.drawable.zigs_cards),
+    Flexa("Flexa", R.drawable.zigs_wallet),
+    GiftCards("Gift cards", R.drawable.zigs_cards),
     Swap("Swap", R.drawable.zigs_swap),
     Requests("Payment requests", R.drawable.zigs_wallet),
     Settings("Settings", R.drawable.zigs_settings),
@@ -174,6 +176,14 @@ internal fun MobileWalletMore(
                 }
             }
 
+            HubGroupCard("Spend") {
+                MoreMenuRow(MoreDestination.Cards, busy, open)
+                HubDivider()
+                MoreMenuRow(MoreDestination.Flexa, busy, open)
+                HubDivider()
+                MoreMenuRow(MoreDestination.GiftCards, busy, open)
+            }
+
             HubGroupCard("Security & Vault") {
                 MoreMenuRow(MoreDestination.Security, busy, open)
                 HubDivider()
@@ -182,8 +192,6 @@ internal fun MobileWalletMore(
                 MoreMenuRow(MoreDestination.Protection, busy, open)
                 HubDivider()
                 MoreMenuRow(MoreDestination.Recipients, busy, open)
-                HubDivider()
-                MoreMenuRow(MoreDestination.Requests, busy, open)
             }
 
             HubGroupCard("Account & Plans") {

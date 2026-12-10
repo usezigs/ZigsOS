@@ -12,6 +12,7 @@ import { invalidateBusinessWorkspace } from "./app-business-workspace.js";
 import { openPlanUpgrade } from "./app-plan-upgrade.js";
 import { integratedWorkspaceView } from "./app-integrated-workspace.js";
 import { cardsPilotView } from "./app-cards-preview.js";
+import { giftCardsView } from "./app-giftcards.js";
 import { PLANS_TAB, plansView } from "./app-plans-view.js";
 
 export const isBusinessTab = (tab) => tab === "business-overview" || BUSINESS_TOOLS.some(([key]) => key === tab);
@@ -85,8 +86,34 @@ function featureEntry(tab) {
       el("span", { class: "plan-tier" }, feature.tier)));
 }
 
+function flexaSpendView() {
+  const openSend = () => { ui.tab = "send"; focusAfter("panel-send", true); render(); };
+  return el("section", {
+    class: "page", id: "panel-feature-spend-flexa", "data-key": "panel-feature-spend-flexa",
+    tabindex: "-1", "aria-labelledby": "spend-flexa-title",
+  },
+  el("header", { class: "business-page-title" }, sculptedIcon("wallet"),
+    el("div", {}, el("h1", { id: "spend-flexa-title" }, "Flexa"),
+      el("p", { class: "small muted" }, "Instant retail & online spending · ZEC, SOL & USDC"))),
+  el("div", { class: "card card-pad" },
+    el("h2", {}, "Spend privately at thousands of merchants"),
+    el("p", {}, "Flexa lets you pay in store with a live flexcode or online via QR without cards, "
+      + "pre-funded balances, or sharing private keys. Your device signs and broadcasts directly."),
+    el("p", { class: "small muted" }, "Supported Zigs assets: Shielded Zcash (ZEC), Solana (SOL), "
+      + "and Solana USDC. Paying with ZEC sends a shielded-to-transparent transfer to Flexa.")),
+  el("div", { class: "card card-pad", role: "note" },
+    el("h2", {}, "Mobile Spend SDK & Web checkout"),
+    el("p", {}, "In-store Flexa flexcodes run natively in Zigs Android and Seeker via the Flexa "
+      + "Spend SDK. From Web, use Send to pay any Flexa online payment link or QR."),
+    el("div", { class: "row", style: "margin-top:12px" },
+      el("button", { class: "btn primary", type: "button", onclick: openSend },
+        "Pay a Flexa link via Send"))));
+}
+
 export function planFeatureView() {
   if (ui.tab === PLANS_TAB) return plansView();
+  if (ui.tab === "feature-spend-flexa") return flexaSpendView();
+  if (ui.tab === "feature-spend-giftcards") return giftCardsView();
   if (ui.tab === "feature-personal-cards") {
     return cardsPilotView() ?? el("section", { class: "page", id: "panel-feature-personal-cards",
       "data-key": "panel-feature-personal-cards", tabindex: "-1", "aria-labelledby": "personal-cards-title" },

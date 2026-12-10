@@ -119,7 +119,7 @@ struct RootView: View {
         Binding(
             get: {
                 switch workspace {
-                case .overview, .earn, .approvals, .activity, .chats: workspace
+                case .overview, .earn, .spend, .approvals, .activity: workspace
                 default: .overview
                 }
             },
@@ -135,6 +135,9 @@ struct RootView: View {
             compactTabRoot(for: .earn)
                 .tabItem { Label("Earn", systemImage: NativeWorkspace.earn.symbol) }
                 .tag(NativeWorkspace.earn)
+            compactTabRoot(for: .spend)
+                .tabItem { Label("Spend", systemImage: NativeWorkspace.spend.symbol) }
+                .tag(NativeWorkspace.spend)
             compactTabRoot(for: .approvals)
                 .tabItem { Label("Approvals", systemImage: NativeWorkspace.approvals.symbol) }
                 .badge(approvalsCount)
@@ -142,9 +145,6 @@ struct RootView: View {
             compactTabRoot(for: .activity)
                 .tabItem { Label("Activity", systemImage: NativeWorkspace.activity.symbol) }
                 .tag(NativeWorkspace.activity)
-            compactTabRoot(for: .chats)
-                .tabItem { Label("Chats", systemImage: NativeWorkspace.chats.symbol) }
-                .tag(NativeWorkspace.chats)
         }
         .environment(\.nativeHome, { home() })
     }
@@ -203,7 +203,7 @@ struct RootView: View {
 
     private func isPrimaryCompactTab(_ item: NativeWorkspace) -> Bool {
         switch item {
-        case .overview, .earn, .approvals, .activity, .chats: true
+        case .overview, .earn, .spend, .approvals, .activity: true
         default: false
         }
     }
@@ -211,6 +211,7 @@ struct RootView: View {
     @ViewBuilder private func tabPlaceholderContent(_ tab: NativeWorkspace) -> some View {
         switch tab {
         case .earn: NativeEarnView()
+        case .spend: NativeSpendView()
         case .chats: ChatsWorkspace()
         default: workspaceContent
         }
@@ -336,6 +337,7 @@ struct RootView: View {
                 }.modifier(SatinSurface())
             }
         case .earn: NativeEarnView()
+        case .spend: NativeSpendView()
         case .addressBook: RecipientBookView()
         case .chats: ChatsWorkspace()
         case .swap: UnavailableSwap()

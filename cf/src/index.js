@@ -7,6 +7,7 @@ import { nearSolUsdcConfigured, planSwapConfigured, nearQuote, nearStatus, nearS
   nearSwapSolGroup, nearSwapSolUsdc, nearSwapZec } from "./near.js";
 import { portfolioPrices } from "./portfolio.js";
 import { earnMarkets } from "./earn-rhea.js";
+import { giftcardsRoute } from "./giftcards.js";
 import { bindWalletAssignment, plansRoute, PlansService } from "./plans.js";
 import { RelayWriteAuth } from "./relay-write-auth.js";
 import { SolExecutionRelay } from "./sol-execution.js";
@@ -615,6 +616,7 @@ async function route(req, env, ctx) {
   }
   if (url.pathname === "/portfolio/prices") return portfolioPrices(req, env);
   if (url.pathname === "/earn/markets") return earnMarkets(req, env);
+  if (url.pathname.startsWith("/api/giftcards/")) return giftcardsRoute(req, env, url);
   if (url.pathname === "/api/tor-devnet/relay") return torRelay(req, env, clientKey(req));
   if (url.pathname === "/ws") return groupSocket(req, env, url);
   if (url.pathname.startsWith("/lwd/")) return lwd(req, env, url);

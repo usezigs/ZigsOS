@@ -201,7 +201,8 @@ function walletDestinations(pending) {
   return [
     ["overview", "Home"], ["portfolio", "Portfolio"], ["earn", "Earn"],
     approvalsEntry(pending), ["activity", "Activity"],
-    ["feature-personal-cards", "Cards"],
+    ["feature-personal-cards", "Cards"], ["feature-spend-flexa", "Flexa"],
+    ["feature-spend-giftcards", "Gift cards"],
     ["send", "Send"], ["requests", "Payment requests"], ["swap", "Swap"],
     ["recipients", "Address book"],
     ["chats", "Messages", newBadge(state.groups.reduce((n, g) => n + unreadIn(g.id), 0)
@@ -210,7 +211,8 @@ function walletDestinations(pending) {
     ["settings", "Settings"], ["feature-plans", "Plans"],
   ];
 }
-const PAYMENT_TABS = ["send", "requests", "swap"];
+const PAYMENT_TABS = ["send", "swap"];
+const SPEND_TABS = ["feature-personal-cards", "feature-spend-flexa", "feature-spend-giftcards"];
 const howItem = () => el("button", { "data-glass": "button", class: "side-item", type: "button",
   id: "side-how", "data-key": "side-how", "data-sidebar-nav": "how", "aria-haspopup": "dialog",
   onclick: openHowZigsWorks }, sidebarIcon("guide"),
@@ -255,12 +257,13 @@ function walletRail(sections, selected) {
   const hasApprovals = (state.g?.n ?? 1) > 1
     || (toApprove(state.gid).length + solPending(state.gid)) > 0;
   const more = [
-    "chats", "feature-personal-cards", ...(plansFeatureEnabled() ? ["feature-plans"] : []),
+    "chats", ...(plansFeatureEnabled() ? ["feature-plans"] : []),
   ];
   return [
     ...pick(["overview", "earn"]),
     // The first group keeps its long-standing "wallet" id: redraw checks and restore logic key on it.
     sectionGroup("wallet", "Payments", PAYMENT_TABS, sections, selected),
+    sectionGroup("spend", "Spend", SPEND_TABS, sections, selected),
     ...pick(hasApprovals ? ["approvals", "activity"] : ["activity"]),
     settingsDropdown(sections, selected),
     sectionGroup("more", "More", more, sections, selected),
@@ -316,7 +319,8 @@ const SECTION_ICONS = {
   "manual-batch": "batch", requests: "wallet", "recovery-files": "restore",
   overview: "home", portfolio: "portfolio", earn: "earn",
   send: "send", approvals: "approvals", activity: "activity", messages: "chat",
-  "feature-personal-cards": "cards", "feature-plans": "wallet",
+  "feature-personal-cards": "cards", "feature-spend-flexa": "wallet",
+  "feature-spend-giftcards": "cards", "feature-plans": "wallet",
   members: "devices", recovery: "security",
   settings: "settings", solana: "sol", recipients: "addressBook", swap: "swap", chats: "chat",
 };

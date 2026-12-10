@@ -3,7 +3,7 @@ import CryptoKit
 
 /// Presentation destinations. Selecting one never changes a wallet's permission gates.
 enum NativeWorkspace: String, CaseIterable, Identifiable {
-    case overview = "Overview", earn = "Earn", approvals = "Approvals", activity = "Activity"
+    case overview = "Overview", earn = "Earn", spend = "Spend", approvals = "Approvals", activity = "Activity"
     case addressBook = "Address book", swap = "Swap", chats = "Chats"
     case security = "Security", settings = "Settings", help = "How Zigs works"
     var id: String { rawValue }
@@ -11,6 +11,7 @@ enum NativeWorkspace: String, CaseIterable, Identifiable {
         switch self {
         case .overview: "square.grid.2x2"
         case .earn: "chart.line.uptrend.xyaxis"
+        case .spend: "creditcard"
         case .approvals: "checkmark.seal"
         case .activity: "clock.arrow.circlepath"
         case .addressBook: "person.crop.rectangle.stack"

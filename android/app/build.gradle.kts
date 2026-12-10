@@ -37,6 +37,11 @@ val zigsVersionCode = (providers.gradleProperty("zigsVersionCode").orNull
     ?: providers.environmentVariable("ZIGS_VERSION_CODE").orNull ?: "1").toInt()
 val zigsVersionName = providers.gradleProperty("zigsVersionName").orNull
     ?: providers.environmentVariable("ZIGS_VERSION_NAME").orNull ?: "0.1.0"
+val flexaPublishableKey = (providers.gradleProperty("zigsFlexaPublishableKey").orNull
+    ?: providers.environmentVariable("ZIGS_FLEXA_PUBLISHABLE_KEY").orNull ?: "").trim()
+require(flexaPublishableKey.isEmpty() || flexaPublishableKey.matches(Regex("[A-Za-z0-9_\\-]{8,128}"))) {
+    "zigsFlexaPublishableKey must be empty or an alphanumeric Flexa publishable key."
+}
 require(zigsVersionCode in 1..2_100_000_000) { "zigsVersionCode must be between 1 and 2100000000." }
 require(zigsVersionName.matches(Regex("\\d+\\.\\d+\\.\\d+([-.][0-9A-Za-z.]+)?"))) {
     "zigsVersionName must look like 1.2.3 or 1.2.3-beta.1."
@@ -61,6 +66,7 @@ android {
         manifestPlaceholders["websiteConnectionEnabled"] = websiteConnectionEnabled.toString()
         manifestPlaceholders["websiteBrowserPackage"] = websiteBrowserPackage.ifEmpty { "com.android.chrome" }
         buildConfigField("String", "WEBSITE_BROWSER_PACKAGE", "\"$websiteBrowserPackage\"")
+        buildConfigField("String", "FLEXA_PUBLISHABLE_KEY", "\"$flexaPublishableKey\"")
         buildConfigField("String", "WEBSITE_BROWSER_CERTIFICATE", "\"${websiteBrowserCertificate.lowercase()}\"")
     }
 
@@ -161,6 +167,7 @@ dependencies {
     implementation("info.guardianproject:tor-android:0.4.9.17")
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
     implementation("com.google.zxing:core:3.5.4")
+    implementation("co.flexa:spend:1.1.3")
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
 }
