@@ -4105,11 +4105,17 @@ internal class WalletViewModel(
         val public = session.local.optJSONObject(SolanaSetupMode.Public.storage)?.opt("enabled") == true
         val signed = SolanaSetupMode.fromLabel(records.read("solstart/1", 1)?.text("cluster"))
             ?.takeIf { it.network == session.rules.network }
+        val autoPrivate = checkedWallet != null && !public &&
+            state.value.websiteAccess.reservedOrigin == null &&
+            session.local.optJSONObject(mode.storage)?.text("stopped") == null &&
+            ((signed == null && !records.hasDocument("solstart/1") && session.index == 1) ||
+                (signed == mode && !local))
         val selected = when {
             local -> mode
             public -> SolanaSetupMode.Public
             signed != null -> signed
             state.value.websiteAccess.reservedOrigin != null -> SolanaSetupMode.Public
+            autoPrivate -> mode
             else -> null
         }
         state.value = state.value.copy(solanaMode = selected,
@@ -4130,7 +4136,8 @@ internal class WalletViewModel(
         if (privateSolana == null && selected == mode) privateSolana = SolanaSetup(session, mode)
         val setup = privateSolana ?: return
         val status = try {
-            setup.advance(records)
+            if (autoPrivate) setup.enable(records)
+            setup.advance(session.records())
         } catch (error: CancellationException) {
             if (error !is TimeoutCancellationException) throw error
             SolanaSetupState("Waiting for the Solana setup relay.")
