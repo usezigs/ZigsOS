@@ -116,7 +116,7 @@ internal class CardsClient(client: OkHttpClient, private val base: HttpUrl = pro
 
     fun connectIssuer(identity: CardsIdentity): CardsAccount {
         requireAuthenticated(identity)
-        require(identity.backupVerified) { "Verify your card wallet backup before connecting to Laso." }
+        require(identity.backupVerified) { "Verify your card wallet backup before activating your card account." }
         val result = request("pilot/issuer/connect/begin", JSONObject())
         val challenge = result.getJSONObject("challenge")
         val info = challenge.getJSONObject("info")
@@ -294,7 +294,7 @@ internal class CardsClient(client: OkHttpClient, private val base: HttpUrl = pro
         val message = when (code) {
             "insufficient_usdc" -> "The card account needs more USDC. Check the balance before reviewing the payment."
             "review_required" -> "Review the current USDC payment again."
-            "issuer_connection_required" -> "Reconnect your card account to Laso."
+            "issuer_connection_required" -> "Reconnect your card account to continue."
             "order_locked" -> "Check the existing card order before starting another."
             else -> null
         }
