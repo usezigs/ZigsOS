@@ -267,6 +267,7 @@ private fun zecReviewTitle(review: PaymentReview, status: String?, moveWallet: S
     else -> "Review payment"
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FrostQuorumTheater(received: Int, required: Int) {
     val safeRequired = required.coerceAtLeast(1)
@@ -278,40 +279,46 @@ private fun FrostQuorumTheater(received: Int, required: Int) {
         color = colors.surfaceContainerLow,
         border = BorderStroke(1.dp, colors.outlineVariant),
     ) {
-        Row(
+        Column(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "$safeReceived of $safeRequired approved",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (safeReceived >= safeRequired) colors.primary else colors.onSurface,
+                )
+                QuietText(if (safeReceived >= safeRequired) "Threshold met" else "Approval quorum")
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 for (slot in 1..safeRequired) {
-                    val signed = slot <= safeReceived
+                    val approved = slot <= safeReceived
                     Surface(
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(30.dp),
                         shape = CircleShape,
-                        color = if (signed) colors.primary.copy(alpha = 0.22f) else colors.surfaceContainerHigh,
+                        color = if (approved) colors.primary.copy(alpha = 0.22f) else colors.surfaceContainerHigh,
                         border = BorderStroke(
-                            width = if (signed) 1.5.dp else 1.dp,
-                            color = if (signed) colors.primary else colors.outlineVariant,
+                            width = if (approved) 1.5.dp else 1.dp,
+                            color = if (approved) colors.primary else colors.outlineVariant,
                         ),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(
-                                text = if (signed) "✓" else "$slot",
+                                text = if (approved) "✓" else "$slot",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (signed) colors.primary else colors.onSurfaceVariant,
+                                color = if (approved) colors.primary else colors.onSurfaceVariant,
                             )
                         }
                     }
                 }
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    "$safeReceived of $safeRequired signed",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (safeReceived >= safeRequired) colors.primary else colors.onSurface,
-                )
-                QuietText(if (safeReceived >= safeRequired) "Threshold met" else "FROST quorum")
             }
         }
     }
