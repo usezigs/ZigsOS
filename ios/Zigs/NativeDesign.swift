@@ -118,6 +118,7 @@ struct NativeWelcome: View {
     let learn: () -> Void
     var returning = false
     @State private var slide = 0
+    @ScaledMetric(relativeTo: .body) private var pagerHeight: CGFloat = 196
 
     private let slides: [(eyebrow: String, title: String, body: String)] = [
         ("PRIVATE BY DEFAULT · ZCASH + SOLANA", "Private by design.\nSecured together.", "Hold shielded Zcash and private Solana together — designed like a private neobank with zero public balance trail."),
@@ -163,22 +164,27 @@ struct NativeWelcome: View {
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
-            .frame(minHeight: 176)
+            .frame(minHeight: pagerHeight)
             .onChange(of: slide) { _, _ in ZigsHaptics.tick() }
             #else
             slideCard(slides[slide])
             #endif
 
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 ForEach(slides.indices, id: \.self) { i in
-                    Capsule()
-                        .fill(slide == i ? Color.zigsMint : Color.primary.opacity(0.22))
-                        .frame(width: slide == i ? 24 : 6, height: 6)
-                        .animation(.spring(response: 0.28, dampingFraction: 0.8), value: slide)
-                        .onTapGesture {
-                            slide = i
-                            ZigsHaptics.tick()
-                        }
+                    Button {
+                        slide = i
+                        ZigsHaptics.tick()
+                    } label: {
+                        Capsule()
+                            .fill(slide == i ? Color.zigsMint : Color.primary.opacity(0.22))
+                            .frame(width: slide == i ? 24 : 6, height: 6)
+                            .animation(.spring(response: 0.28, dampingFraction: 0.8), value: slide)
+                            .padding(.vertical, 8)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Slide \(i + 1) of \(slides.count)")
                 }
             }
             .frame(maxWidth: .infinity, alignment: .center)
