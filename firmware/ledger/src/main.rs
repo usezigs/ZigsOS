@@ -7,6 +7,8 @@ extern crate alloc;
 compile_error!("Zigs Test firmware targets Ledger Flex");
 
 mod curves;
+#[cfg(feature = "frost-reference")]
+mod ledger_ceremony;
 mod ledger_dkg_crypto;
 mod ledger_pairing;
 mod ledger_public_crypto;
@@ -69,6 +71,11 @@ fn handle(command: Command, home: &mut NbglHomeAndSettings, state: &mut AppState
             | Instruction::RosterStart
             | Instruction::RosterReview
             | Instruction::RosterVerify
+            | Instruction::DkgBegin
+            | Instruction::DkgBroadcast
+            | Instruction::DkgRead
+            | Instruction::DkgContribution
+            | Instruction::DkgFinish
     ) {
         state.enrollment = None;
     }
@@ -84,7 +91,14 @@ fn handle(command: Command, home: &mut NbglHomeAndSettings, state: &mut AppState
             drop(confirmed);
         }
         #[cfg(feature = "frost-reference")]
-        Instruction::RosterStart | Instruction::RosterReview | Instruction::RosterVerify => {
+        Instruction::RosterStart
+        | Instruction::RosterReview
+        | Instruction::RosterVerify
+        | Instruction::DkgBegin
+        | Instruction::DkgBroadcast
+        | Instruction::DkgRead
+        | Instruction::DkgContribution
+        | Instruction::DkgFinish => {
             ledger_roster::Enrollment::handle(&mut state.enrollment, instruction, command, home);
         }
         Instruction::AppInfo => {

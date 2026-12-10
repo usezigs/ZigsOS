@@ -3,7 +3,7 @@ use crate::{dkg_box::Suite, roster::Roster};
 const RECORD: &[u8] = b"Zigs_HardwareDkgRecord_v1\0";
 pub const TRANSCRIPT: &[u8] = b"Zigs_HardwareDkgTranscript_v1\0";
 const FIELDS_BYTES: usize = 32 + 32 + 4 + 32;
-const HEADER_BYTES: usize = RECORD.len() + FIELDS_BYTES;
+pub const HEADER_BYTES: usize = RECORD.len() + FIELDS_BYTES;
 pub const ROUND_ONE_BYTES: usize = 135;
 pub const ROUND_TWO_BYTES: usize = 65;
 
@@ -36,6 +36,43 @@ impl<'a> Ceremony<'a> {
             suite,
             ceremony_id: roster.ceremonies()[suite as usize - 1],
         }
+    }
+
+    pub fn encode_broadcast(
+        &self,
+        seat: u8,
+        payload: &[u8; ROUND_ONE_BYTES],
+    ) -> [u8; HEADER_BYTES + ROUND_ONE_BYTES] {
+        self.encode([self.suite as u8, 1, seat, 0], &[0; 32], payload)
+    }
+
+    pub fn encode_contribution(
+        &self,
+        route: &Contribution<'_>,
+        payload: &[u8; ROUND_TWO_BYTES],
+    ) -> [u8; HEADER_BYTES + ROUND_TWO_BYTES] {
+        self.encode(
+            [self.suite as u8, 2, route.sender, route.recipient],
+            route.transcript,
+            payload,
+        )
+    }
+
+    fn encode<const N: usize>(
+        &self,
+        route: [u8; 4],
+        transcript: &[u8; 32],
+        payload: &[u8],
+    ) -> [u8; N] {
+        let mut bytes = [0; N];
+        bytes[..RECORD.len()].copy_from_slice(RECORD);
+        let fields = &mut bytes[RECORD.len()..];
+        fields[..32].copy_from_slice(self.roster_hash);
+        fields[32..64].copy_from_slice(self.ceremony_id);
+        fields[64..68].copy_from_slice(&route);
+        fields[68..100].copy_from_slice(transcript);
+        fields[100..].copy_from_slice(payload);
+        bytes
     }
 
     pub fn broadcast<'bytes>(
@@ -242,9 +279,8 @@ mod tests {
         let roster_hash = Sha256::digest(bytes).into();
         let zcash = Ceremony::from_roster(&roster, &roster_hash, Suite::Zcash);
         let solana = Ceremony::from_roster(&roster, &roster_hash, Suite::Solana);
-        let records = [1, 2, 3].map(|seat| {
-            record::<{ HEADER_BYTES + ROUND_ONE_BYTES }>(zcash, [1, seat, 0], [0; 32], 0x41 + seat)
-        });
+        let records =
+            [1, 2, 3].map(|seat| zcash.encode_broadcast(seat, &[0x41 + seat; ROUND_ONE_BYTES]));
         let broadcasts = [0, 1, 2].map(|index| {
             let signature = keys[index].sign(&records[index]).to_bytes();
             zcash

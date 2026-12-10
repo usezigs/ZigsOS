@@ -1,4 +1,7 @@
 import {
+  hardwareDkgTranscript, ROUND_ONE_BYTES, ROUND_TWO_BYTES, verifyHardwareDkgContribution,
+} from "./dkg-records.js";
+import {
   hardwareRosterBytes, hardwareRosterCode, hardwareRosterConsentBytes, verifyHardwareEnrollment,
 } from "./roster.js";
 
@@ -185,6 +188,7 @@ export async function beginLedgerTestPairing(transport, walletId, seat) {
 }
 
 const ROSTER_PREFIX_BYTES = 224;
+const verifiedTestRosters = new WeakMap();
 
 /** Local enrollment test. The firmware retains the verified candidate only in this app session. */
 export async function beginLedgerTestRoster(transport, roster, paired) {
@@ -238,7 +242,116 @@ export async function beginLedgerTestRoster(transport, roster, paired) {
         await transport.close();
         throw new LedgerAppError("pairing-proof-failed");
       }
+      verifiedTestRosters.set(verified, transport);
       return verified;
     },
   });
+}
+
+const DKG_CHAIN_ID = new Map([["zcash", 1], ["solana", 2]]);
+
+function dkgRecordBytes(record, payloadBytes) {
+  const { sender, payload, signature } = record;
+  if (payload?.length !== payloadBytes * 2 || signature?.length !== 128) {
+    throw new LedgerAppError("invalid-request");
+  }
+  return Uint8Array.of(sender, ...Uint8Array.fromHex(payload), ...Uint8Array.fromHex(signature));
+}
+
+function dkgReply(wire, size) {
+  if (wire.length !== size + 64) throw new LedgerAppError("invalid-response");
+  return { payload: wire.subarray(0, size).toHex(), signature: wire.subarray(size).toHex() };
+}
+
+function dkgRecordsSnapshot(records, count) {
+  if (!Array.isArray(records) || records.length !== count) {
+    throw new LedgerAppError("invalid-request");
+  }
+  return records.map(record => ({ ...record }));
+}
+
+/** For the reserved test roster. These commands return public or encrypted artifacts only. */
+export function createLedgerTestDkg(transport, enrollment, chain) {
+  if (verifiedTestRosters.get(enrollment) !== transport) {
+    throw new LedgerAppError("pairing-restart");
+  }
+  const suite = DKG_CHAIN_ID.get(chain);
+  if (!suite) throw new LedgerAppError("invalid-request");
+  const { roster } = enrollment;
+  if (roster.walletId !== "42".repeat(10)) throw new LedgerAppError("invalid-request");
+  const seat = roster.seats.find(item => item.kind === "hardware").number;
+  const others = roster.seats.map(item => item.number).filter(number => number !== seat);
+  let phase = 1;
+  let ownBroadcast;
+  let transcriptHash;
+
+  function take(expected) {
+    if (phase !== expected) throw new LedgerAppError("pairing-restart");
+    phase = 0;
+  }
+
+  async function begin() {
+    take(1);
+    const wire = await exchange(transport, 0x23, {
+      payload: Uint8Array.of(suite), timeoutMs: 90_000,
+    });
+    ownBroadcast = Object.freeze({
+      ...dkgReply(wire, ROUND_ONE_BYTES), sender: seat, recipient: 0, round: 1,
+    });
+    phase = 2;
+    return ownBroadcast;
+  }
+
+  async function readContribution(recipient) {
+    const wire = await exchange(transport, 0x25, { payload: Uint8Array.of(recipient) });
+    const record = Object.freeze({
+      ...dkgReply(wire, ROUND_TWO_BYTES), sender: seat, recipient, transcriptHash, round: 2,
+    });
+    await verifyHardwareDkgContribution(roster, chain, {
+      sender: seat, seat: recipient, transcriptHash,
+    }, record);
+    return record;
+  }
+
+  async function advance(records) {
+    take(2);
+    const snapshot = dkgRecordsSnapshot(records, 3);
+    const own = snapshot[seat - 1];
+    if (own?.payload !== ownBroadcast.payload || own.signature !== ownBroadcast.signature) {
+      throw new LedgerAppError("pairing-proof-failed");
+    }
+    transcriptHash = await hardwareDkgTranscript(roster, chain, snapshot);
+    for (const [index, sender] of others.entries()) {
+      const result = await exchange(transport, 0x24, {
+        payload: dkgRecordBytes(snapshot[sender - 1], ROUND_ONE_BYTES), timeoutMs: 90_000,
+      });
+      if (result.length !== 1 || result[0] !== index) {
+        throw new LedgerAppError("invalid-response");
+      }
+    }
+    const outgoing = [];
+    for (const recipient of others) outgoing.push(await readContribution(recipient));
+    phase = 3;
+    return outgoing;
+  }
+
+  async function finish(records) {
+    take(3);
+    const snapshot = dkgRecordsSnapshot(records, 2);
+    for (const [index, sender] of others.entries()) {
+      const incoming = snapshot[index];
+      await verifyHardwareDkgContribution(
+        roster, chain, { sender, seat, transcriptHash }, incoming,
+      );
+      const result = await exchange(transport, 0x26, {
+        payload: dkgRecordBytes(incoming, ROUND_TWO_BYTES),
+      });
+      if (result.length !== 0) throw new LedgerAppError("invalid-response");
+    }
+    const hash = await exchange(transport, 0x27, { timeoutMs: 90_000 });
+    if (hash.length !== 32) throw new LedgerAppError("invalid-response");
+    return Object.freeze({ publicPackageHash: hash.toHex() });
+  }
+
+  return Object.freeze({ begin, advance, finish });
 }

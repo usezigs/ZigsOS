@@ -5,8 +5,8 @@ const RECORD = text.encode("Zigs_HardwareDkgRecord_v1\0");
 const TRANSCRIPT = text.encode("Zigs_HardwareDkgTranscript_v1\0");
 const CHAIN = new Map([["zcash", [1, "zcashCeremony"]], ["solana", [2, "solanaCeremony"]]]);
 const SEATS = [1, 2, 3];
-const ROUND_ONE_BYTES = 135;
-const ROUND_TWO_BYTES = 65;
+export const ROUND_ONE_BYTES = 135;
+export const ROUND_TWO_BYTES = 65;
 
 function fromHex(value, size) {
   if (typeof value !== "string" || value.length !== size * 2 || !/^[0-9a-f]+$/.test(value)) {

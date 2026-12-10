@@ -54,7 +54,9 @@ time for the check. Confirm the
 write test on the device. Run the pairing check, compare the code on both screens, and confirm
 it on the Flex. Compare the next roster code and use Review test roster. The browser
 creates two temporary software identities and the device verifies all three roster signatures
-against the exact roster it displayed. Repeat with device rejection and with a disconnect
+against the exact roster it displayed. Run the test key exchange to compare the Zcash and
+Solana public package hashes across the browser engines and the Ledger. The app drops its
+temporary signing shares when each exchange ends. Repeat with device rejection and with a disconnect
 before confirmation. Read
 the counter after normal reopen, a cable disconnect during the
 write, and power loss before and after the write. After one uncertain write the counter must

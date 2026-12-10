@@ -106,16 +106,28 @@ pub fn confirm(
 impl Pending {
     pub fn consent(&self, hash: &[u8; 32]) -> Result<[u8; 64], ()> {
         let bytes = zigs_ledger::roster_consent::consent_bytes(hash, self.request.seat());
-        let (signature, length) = self.identity.sign(&bytes).map_err(|_| ())?;
+        self.sign_record(&bytes)
+    }
+
+    pub(crate) fn sign_record(&self, local_record: &[u8]) -> Result<[u8; 64], ()> {
+        let (signature, length) = self.identity.sign(local_record).map_err(|_| ())?;
         if length != 64 {
             return Err(());
         }
         Ok(signature)
     }
+
+    pub(crate) fn peer_key(&self, suite: zigs_ledger::dkg_box::Suite) -> &Secret<32> {
+        &self._peer_keys[suite as usize - 1]
+    }
 }
 
 fn make_pair(request: PairingRequest) -> Result<(Pending, [u8; KEY_SIZE]), ()> {
     if !x25519_reference_matches() || !crate::ledger_dkg_crypto::known_answer() {
+        return Err(());
+    }
+    #[cfg(feature = "frost-reference")]
+    if !crate::ledger_dkg_crypto::peer::shared_key_reference() {
         return Err(());
     }
     let identity = Ed25519::from(random_key()?.as_ref());

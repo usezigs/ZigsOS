@@ -12,7 +12,7 @@ const checks = get("checks");
 const status = get("status");
 const error = get("error");
 const buttons = ["vectors", "read", "write", "frost", "pair", "confirm", "cancel",
-  "review-roster"].map(get);
+  "review-roster", "exchange"].map(get);
 const pairingCode = get("pairing-code");
 const pairingStatus = get("pair-status");
 const problems = new Map([
@@ -32,6 +32,8 @@ let transport;
 let pairing;
 let roster;
 let rosterSupported = false;
+let exchangeSupported = false;
+let exchangeTest;
 let working = false;
 
 function sayProblem(code) {
@@ -85,6 +87,7 @@ async function start() {
     disconnect.hidden = false;
     get("frost-section").hidden = app.protocolMinor < 3;
     rosterSupported = app.protocolMinor >= 4;
+    exchangeSupported = app.protocolMinor >= 5;
     checks.hidden = false;
   } catch (failure) {
     await selection?.close();
@@ -138,6 +141,11 @@ async function run(button, message, action) {
 
 function clearRoster() {
   roster = undefined;
+  exchangeTest = undefined;
+  get("exchange").hidden = true;
+  get("exchange-results").hidden = true;
+  get("exchange-zcash").textContent = "Not run";
+  get("exchange-solana").textContent = "Not run";
   get("roster-code").hidden = true;
   get("roster-status").hidden = true;
   get("roster-fingerprint").textContent = "";
@@ -253,14 +261,31 @@ get("review-roster").addEventListener("click", async event => {
   if (!draft) return;
   await run(event.currentTarget, "Compare the roster code on the Ledger.", async () => {
     try {
-      await draft.confirm();
+      const enrollment = await draft.confirm();
       clearRoster();
+      if (exchangeSupported) {
+        exchangeTest = progress => draft.exchange(enrollment, progress);
+        get("exchange").hidden = false;
+        get("exchange-results").hidden = false;
+      }
       get("roster-status").textContent = "The Ledger verified all three test roster signatures.";
       get("roster-status").hidden = false;
     } catch (failure) {
       clearRoster();
       throw failure;
     }
+  });
+  if (transport) get(exchangeTest ? "exchange" : "pair").focus();
+});
+get("exchange").addEventListener("click", async event => {
+  const execute = exchangeTest;
+  if (!execute) return;
+  await run(event.currentTarget, "Exchanging encrypted test contributions.", async () => {
+    exchangeTest = undefined;
+    get("exchange").hidden = true;
+    await execute((chain, result) => {
+      if (transport) get("exchange-" + chain).textContent = result;
+    });
   });
   if (transport) get("pair").focus();
 });

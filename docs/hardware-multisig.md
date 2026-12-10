@@ -40,8 +40,12 @@ Enrollment and device provenance verification require their own gates. Each seat
 the roster code before its identity signs the roster hash. The device checks its own candidate
 keys and wallet ID against that roster and checks all three identity signatures. A software
 seat generates its chain share only for the confirmed roster. Zigs Test accepts the roster
-in two bounded commands, signs it after physical approval, and discards its temporary pairing keys. A final command
-checks all three identity signatures against the displayed roster hash.
+in two bounded commands, signs it after physical approval, and checks all three identity signatures against the
+displayed roster hash. The reserved test roster enables a one-session encrypted exchange
+for Zcash followed by Solana. The device verifies each peer signature before opening its
+contribution and returns only the public key package hash. It discards the temporary
+signing shares and identity after the test. The browser independently computes the same
+public package with each software engine and compares the results.
 
 The software ceremony adapter uses the existing wallet engines. The cross-engine checks run
 two software seats and a synthetic third seat over signed and encrypted records in both

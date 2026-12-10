@@ -67,12 +67,19 @@
           <output id="probe-roster-fingerprint" aria-label="Roster code"></output>
         </div>
         <p id="probe-roster-status" class="probe-pair-status" role="status" hidden></p>
+        <dl id="probe-exchange-results" class="probe-results" aria-live="polite" hidden>
+          <div><dt>Zcash test key exchange</dt><dd id="probe-exchange-zcash">Not run</dd></div>
+          <div><dt>Solana test key exchange</dt><dd id="probe-exchange-solana">Not run</dd></div>
+        </dl>
         <div class="probe-actions">
           <button id="probe-pair" class="btn" type="button">Start pairing check</button>
           <button id="probe-confirm" class="btn primary" type="button" hidden>Review on Ledger</button>
           <button id="probe-cancel" class="btn" type="button" hidden>Cancel pairing</button>
           <button id="probe-review-roster" class="btn primary" type="button" hidden>
             Review test roster
+          </button>
+          <button id="probe-exchange" class="btn primary" type="button" hidden>
+            Run test key exchange
           </button>
         </div>
       </section>

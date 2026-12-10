@@ -138,12 +138,12 @@ function createDevice(commands, prepare, sendReply) {
 
     async #sendProbe(frame, instruction) {
       const data = {
-        1: [0x5a, 0x49, 0x47, 0x53, 1, 4, 0, 5, 0, 1, 0, 0],
+        1: [0x5a, 0x49, 0x47, 0x53, 1, 5, 0, 6, 0, 1, 0, 0],
         2: [1, 1, 1, 1],
         3: [0, 0, 0, 0, 0, 0, 0, 1],
         5: [1, 0],
       }[instruction];
-      const status = instruction === 4 ? [0x69, 0x85] : [0x90, 0];
+      const status = [4, 0x23].includes(instruction) ? [0x69, 0x85] : [0x90, 0];
       if (instruction === 2) await new Promise(resolve => setTimeout(resolve, 150));
       sendReply(this, frame, Uint8Array.of(...(data ?? []), ...status));
     }
@@ -161,6 +161,7 @@ async function routeProbe(route) {
     css: "text/css",
     png: "image/png",
     woff2: "font/woff2",
+    wasm: "application/wasm",
   }[url.pathname.split(".").at(-1)];
   if (!type) return route.abort();
   requests.push(url.pathname);
@@ -174,7 +175,7 @@ async function exercise(page, screenshot) {
   await page.goto(origin + "/" + dir + "/index.html");
   await page.getByRole("button", { name: "Connect Ledger" }).focus();
   await page.keyboard.press("Enter");
-  await page.getByRole("status").getByText("Zigs Test 0.5.0 responding over USB.").waitFor();
+  await page.getByRole("status").getByText("Zigs Test 0.6.0 responding over USB.").waitFor();
   assert.equal(await page.evaluate(() => document.activeElement.id), "probe-vectors");
 
   await page.keyboard.press("Enter");
@@ -200,8 +201,12 @@ async function exercise(page, screenshot) {
   assert.match(await rosterCode.textContent(), /^([0-9A-F]{4} ){7}[0-9A-F]{4}$/);
   await page.getByRole("button", { name: "Review test roster" }).click();
   await page.getByText("The Ledger verified all three test roster signatures.").waitFor();
+  await page.getByRole("button", { name: "Run test key exchange" }).click();
+  await page.locator("#probe-exchange-zcash").getByText("Failed").waitFor();
+  await page.getByRole("alert").getByText("The test was cancelled on the Ledger.").waitFor();
+  assert.equal(await page.locator("#probe-exchange-solana").textContent(), "Not run");
   const phases = await page.evaluate(() => window.probeCommands);
-  assert.deepEqual(phases, [1, 2, 5, 3, 4, 16, 17, 32, 33, 34]);
+  assert.deepEqual(phases, [1, 2, 5, 3, 4, 16, 17, 32, 33, 34, 35]);
   assert.equal(await page.evaluate(() =>
     document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
 

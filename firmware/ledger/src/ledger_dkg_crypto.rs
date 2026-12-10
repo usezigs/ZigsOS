@@ -187,3 +187,111 @@ fn known_answer_result() -> Result<(), ()> {
     .is_err();
     (failed && output == [0; 17]).then_some(()).ok_or(())
 }
+
+#[cfg(feature = "frost-reference")]
+pub(crate) mod peer {
+    use super::*;
+    use ledger_device_sdk::random;
+    use ledger_secure_sdk_sys::cx_x25519;
+    use zigs_ledger::{dkg_box::Packet, dkg_records::ROUND_TWO_BYTES};
+
+    pub const PLAINTEXT_BYTES: usize = ROUND_TWO_BYTES - NONCE_BYTES - TAG_BYTES;
+
+    const FIELD: [u8; 32] = {
+        let mut upper = [0xff; 32];
+        upper[0] = 0x7f;
+        upper[31] = 0xed;
+        upper
+    };
+
+    fn shared_key(local: &Secret<32>, peer: &[u8; 32]) -> Result<Secret<32>, ()> {
+        let mut secret = Secret::new();
+        secret.as_mut().copy_from_slice(peer);
+        // RFC 7748 encodes u little-endian. The SDK operates on big-endian coordinates.
+        secret.as_mut().reverse();
+        if secret.as_ref() >= FIELD.as_slice()
+            || unsafe { cx_x25519(secret.as_mut().as_mut_ptr(), local.as_ref().as_ptr(), 32) }
+                != CX_OK
+        {
+            return Err(());
+        }
+        secret.as_mut().reverse();
+        if secret.as_ref().iter().all(|byte| *byte == 0) {
+            return Err(());
+        }
+        Ok(secret)
+    }
+
+    pub fn wrap(
+        scope: &Scope,
+        local: &Secret<32>,
+        peer: &[u8; 32],
+        plain: &mut [u8; PLAINTEXT_BYTES],
+    ) -> Result<[u8; ROUND_TWO_BYTES], ()> {
+        let shared = shared_key(local, peer)?;
+        let context = scope.context().map_err(|_| ())?;
+        let mut nonce = [0; NONCE_BYTES];
+        random::rand_bytes(&mut nonce);
+        if nonce == [0; NONCE_BYTES] {
+            return Err(());
+        }
+        let mut ciphertext = [0; PLAINTEXT_BYTES];
+        let mut tag = [0; TAG_BYTES];
+        seal(
+            shared.as_ref().try_into().map_err(|_| ())?,
+            &context,
+            &nonce,
+            plain,
+            &mut ciphertext,
+            &mut tag,
+        )?;
+        let mut packet = [0; ROUND_TWO_BYTES];
+        packet[..NONCE_BYTES].copy_from_slice(&nonce);
+        packet[NONCE_BYTES..NONCE_BYTES + PLAINTEXT_BYTES].copy_from_slice(&ciphertext);
+        packet[NONCE_BYTES + PLAINTEXT_BYTES..].copy_from_slice(&tag);
+        Ok(packet)
+    }
+
+    pub fn unwrap(
+        scope: &Scope,
+        local: &Secret<32>,
+        peer: &[u8; 32],
+        bytes: &[u8; ROUND_TWO_BYTES],
+    ) -> Result<Secret<PLAINTEXT_BYTES>, ()> {
+        let shared = shared_key(local, peer)?;
+        let context = scope.context().map_err(|_| ())?;
+        let packet = Packet::parse(bytes).map_err(|_| ())?;
+        let mut ciphertext: [u8; PLAINTEXT_BYTES] = packet.ciphertext.try_into().map_err(|_| ())?;
+        let mut plain = Secret::new();
+        open(
+            shared.as_ref().try_into().map_err(|_| ())?,
+            &context,
+            packet.nonce,
+            &mut ciphertext,
+            packet.tag,
+            plain.as_mut(),
+        )?;
+        Ok(plain)
+    }
+
+    pub fn shared_key_reference() -> bool {
+        // RFC 7748 section 6.1. All inputs are published test data.
+        let mut alice = Secret::new();
+        alice.as_mut().copy_from_slice(&[
+            0x77, 0x07, 0x6d, 0x0a, 0x73, 0x18, 0xa5, 0x7d, 0x3c, 0x16, 0xc1, 0x72, 0x51, 0xb2,
+            0x66, 0x45, 0xdf, 0x4c, 0x2f, 0x87, 0xeb, 0xc0, 0x99, 0x2a, 0xb1, 0x77, 0xfb, 0xa5,
+            0x1d, 0xb9, 0x2c, 0x2a,
+        ]);
+        let bob = [
+            0xde, 0x9e, 0xdb, 0x7d, 0x7b, 0x7d, 0xc1, 0xb4, 0xd3, 0x5b, 0x61, 0xc2, 0xec, 0xe4,
+            0x35, 0x37, 0x3f, 0x83, 0x43, 0xc8, 0x5b, 0x78, 0x67, 0x4d, 0xad, 0xfc, 0x7e, 0x14,
+            0x6f, 0x88, 0x2b, 0x4f,
+        ];
+        let expected = [
+            0x4a, 0x5d, 0x9d, 0x5b, 0xa4, 0xce, 0x2d, 0xe1, 0x72, 0x8e, 0x3b, 0xf4, 0x80, 0x35,
+            0x0f, 0x25, 0xe0, 0x7e, 0x21, 0xc9, 0x47, 0xd1, 0x9e, 0x33, 0x76, 0xf0, 0x9b, 0x3c,
+            0x1e, 0x16, 0x17, 0x42,
+        ];
+        shared_key(&alice, &bob).is_ok_and(|computed| computed.as_ref() == expected)
+    }
+}

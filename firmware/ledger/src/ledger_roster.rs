@@ -12,6 +12,7 @@ use zigs_ledger::{
 };
 
 use crate::{
+    ledger_ceremony::TestCeremony,
     ledger_pairing::{self, Pending},
     ledger_public_crypto::LedgerPublicCrypto,
 };
@@ -23,7 +24,8 @@ const FAILED: Reply = Reply(0x6f00);
 pub enum Enrollment {
     Paired(Pending),
     Receiving(Pending, [u8; ROSTER_PREFIX_BYTES]),
-    Consented([u8; ROSTER_SIZE], [u8; 32]),
+    Consented(Pending, [u8; ROSTER_SIZE], [u8; 32]),
+    Dkg(TestCeremony),
 }
 
 impl Enrollment {
@@ -46,8 +48,21 @@ impl Enrollment {
             (Instruction::RosterReview, Some(Self::Receiving(candidate, part))) => {
                 *active = Self::review(candidate, part, command, home);
             }
-            (Instruction::RosterVerify, Some(Self::Consented(bytes, hash))) => {
-                Self::verify(bytes, hash, command);
+            (Instruction::RosterVerify, Some(Self::Consented(candidate, bytes, hash))) => {
+                *active = Self::verify(candidate, bytes, hash, command);
+            }
+            (operation, Some(Self::Dkg(mut ceremony))) => {
+                match ceremony.handle(operation, command.get_data()) {
+                    Ok(response) => {
+                        if command.reply(&response, StatusWords::Ok).is_ok() && !ceremony.complete()
+                        {
+                            *active = Some(Self::Dkg(ceremony));
+                        }
+                    }
+                    Err(()) => {
+                        let _ = command.reply(&[], BAD_DATA);
+                    }
+                }
             }
             _ => {
                 let _ = command.reply(&[], BAD_STATE);
@@ -97,7 +112,7 @@ impl Enrollment {
         let next = if accepted {
             match candidate.consent(&hash) {
                 Ok(signature) if comm.send(&signature, StatusWords::Ok).is_ok() => {
-                    Some(Self::Consented(bytes, hash))
+                    Some(Self::Consented(candidate, bytes, hash))
                 }
                 Ok(_) => None,
                 Err(()) => {
@@ -113,10 +128,15 @@ impl Enrollment {
         next
     }
 
-    fn verify(bytes: [u8; ROSTER_SIZE], hash: [u8; 32], command: Command) {
+    fn verify(
+        candidate: Pending,
+        bytes: [u8; ROSTER_SIZE],
+        hash: [u8; 32],
+        command: Command,
+    ) -> Option<Self> {
         let Ok(roster) = Roster::decode(&bytes) else {
             let _ = command.reply(&[], BAD_DATA);
-            return;
+            return None;
         };
         let mut signatures = [[0; 64]; 3];
         for (signature, received) in signatures
@@ -127,9 +147,12 @@ impl Enrollment {
         }
         if roster_consent::verify_all(&roster, &hash, &signatures, &TestIdentityVerifier).is_err() {
             let _ = command.reply(&[], BAD_DATA);
-            return;
+            return None;
         }
-        let _ = command.reply(&hash, StatusWords::Ok);
+        command.reply(&hash, StatusWords::Ok).ok()?;
+        TestCeremony::new(candidate, bytes, hash)
+            .ok()
+            .map(Self::Dkg)
     }
 }
 
@@ -148,7 +171,7 @@ fn roster_hash(candidate: &Pending, bytes: &[u8]) -> Result<[u8; 32], ()> {
 }
 
 /// Reference verification of public identity signatures in Zigs Test.
-struct TestIdentityVerifier;
+pub(crate) struct TestIdentityVerifier;
 
 impl VerifyIdentity for TestIdentityVerifier {
     fn verify(&self, identity: &[u8], message: &[u8], signature: &[u8; 64]) -> bool {

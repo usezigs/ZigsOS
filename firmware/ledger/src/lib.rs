@@ -40,11 +40,11 @@ mod vectors;
 pub const CLASS: u8 = 0xe7;
 pub const ROSTER_PREFIX_BYTES: usize = 224;
 const PROTOCOL_MINOR: u8 = if cfg!(feature = "frost-reference") {
-    4
+    5
 } else {
     2
 };
-pub const APP_INFO: [u8; 12] = [b'Z', b'I', b'G', b'S', 1, PROTOCOL_MINOR, 0, 5, 0, 1, 0, 0];
+pub const APP_INFO: [u8; 12] = [b'Z', b'I', b'G', b'S', 1, PROTOCOL_MINOR, 0, 6, 0, 1, 0, 0];
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Instruction {
@@ -62,6 +62,16 @@ pub enum Instruction {
     RosterReview,
     #[cfg(feature = "frost-reference")]
     RosterVerify,
+    #[cfg(feature = "frost-reference")]
+    DkgBegin,
+    #[cfg(feature = "frost-reference")]
+    DkgBroadcast,
+    #[cfg(feature = "frost-reference")]
+    DkgRead,
+    #[cfg(feature = "frost-reference")]
+    DkgContribution,
+    #[cfg(feature = "frost-reference")]
+    DkgFinish,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -92,7 +102,17 @@ impl Instruction {
             #[cfg(feature = "frost-reference")]
             (0x22, 0, 0) => Ok(Self::RosterVerify),
             #[cfg(feature = "frost-reference")]
-            (0x20..=0x22, _, _) => Err(Refusal::WrongParameter),
+            (0x23, 0, 0) => Ok(Self::DkgBegin),
+            #[cfg(feature = "frost-reference")]
+            (0x24, 0, 0) => Ok(Self::DkgBroadcast),
+            #[cfg(feature = "frost-reference")]
+            (0x25, 0, 0) => Ok(Self::DkgRead),
+            #[cfg(feature = "frost-reference")]
+            (0x26, 0, 0) => Ok(Self::DkgContribution),
+            #[cfg(feature = "frost-reference")]
+            (0x27, 0, 0) => Ok(Self::DkgFinish),
+            #[cfg(feature = "frost-reference")]
+            (0x20..=0x27, _, _) => Err(Refusal::WrongParameter),
             (1..=4 | 0x10 | 0x11, _, _) => Err(Refusal::WrongParameter),
             _ => Err(Refusal::UnsupportedInstruction),
         }
@@ -108,6 +128,12 @@ impl Instruction {
             Self::RosterReview => roster::ROSTER_SIZE - ROSTER_PREFIX_BYTES,
             #[cfg(feature = "frost-reference")]
             Self::RosterVerify => 3 * 64,
+            #[cfg(feature = "frost-reference")]
+            Self::DkgBegin | Self::DkgRead => 1,
+            #[cfg(feature = "frost-reference")]
+            Self::DkgBroadcast => 1 + dkg_records::ROUND_ONE_BYTES + 64,
+            #[cfg(feature = "frost-reference")]
+            Self::DkgContribution => 1 + dkg_records::ROUND_TWO_BYTES + 64,
             _ => 0,
         };
         if payload.len() == expected {
@@ -158,8 +184,8 @@ mod tests {
     fn probe_firmware_does_not_claim_signing_capabilities() {
         assert_eq!(&APP_INFO[..5], b"ZIGS\x01");
         assert_eq!(APP_INFO[5], PROTOCOL_MINOR);
-        assert_eq!(&APP_INFO[6..9], &[0, 5, 0]);
-        assert_eq!(env!("CARGO_PKG_VERSION"), "0.5.0");
+        assert_eq!(&APP_INFO[6..9], &[0, 6, 0]);
+        assert_eq!(env!("CARGO_PKG_VERSION"), "0.6.0");
         assert_eq!(&APP_INFO[9..], &[1, 0, 0]);
     }
 }
