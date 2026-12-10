@@ -1038,6 +1038,7 @@ struct Detail<Content: View>: View {
 struct ReceiveSheet: View {
     @Environment(GroupModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @State private var copiedBanner = false
 
     var body: some View {
         let address = model.state.wallet?.str("address") ?? ""
@@ -1060,7 +1061,28 @@ struct ReceiveSheet: View {
                         Text("Send \(net.cap.map { "ZEC (the app warns at \(capText($0)))" } ?? "testnet ZEC") to this shielded address. Senders and the network cannot see the balance or who controls it.")
                             .font(.nativeSubheadline).foregroundStyle(Color.mist)
                         QRCode(text: address).frame(maxWidth: 260)
-                        Text(grouped(address)).font(.nativeCaption.monospaced())
+                        Button {
+                            copyToClipboard(address, sensitive: true)
+                            ZigsHaptics.success()
+                            withAnimation(.snappy) { copiedBanner = true }
+                            Task {
+                                try? await Task.sleep(for: .seconds(2))
+                                withAnimation(.snappy) { copiedBanner = false }
+                            }
+                        } label: {
+                            VStack(spacing: 6) {
+                                Text(grouped(address))
+                                    .font(.nativeCaption.monospaced())
+                                    .multilineTextAlignment(.center)
+                                Text(copiedBanner ? "Copied to clipboard ✓" : "Tap address to copy")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(copiedBanner ? Color.zigsMint : Color.mist)
+                            }
+                            .padding(12)
+                            .frame(maxWidth: .infinity)
+                            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
                         AdaptiveRow {
                             CopyButton(text: address, label: "Copy address").primaryButton()
                             ShareLink(item: address) { Label("Share", systemImage: "square.and.arrow.up") }.buttonStyle(InstrumentButtonStyle())

@@ -76,10 +76,19 @@ internal fun ReceiveAddressPanel(
     WalletPanel(Modifier.fillMaxWidth()) {
         BoxWithConstraints(Modifier.padding(16.dp)) {
             val wide = maxWidth >= 600.dp && LocalDensity.current.fontScale <= 1.3f
-            val showQr = qrOverride ?: wide
+            val showQr = qrOverride ?: true
+            val view = androidx.compose.ui.platform.LocalView.current
+            val shareAddress: () -> Unit = {
+                ZigsHapticGrammar.select(view)
+                val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, address)
+                context.startActivity(Intent.createChooser(share, null))
+            }
             val details: @Composable () -> Unit = {
                 ReceiveAddressDetails(asset, title, network, address, copyLabel, busy, showQr,
-                    preview = wide, toggleQr = { qrOverride = !showQr })
+                    preview = wide, toggleQr = {
+                        ZigsHapticGrammar.tick(view)
+                        qrOverride = !showQr
+                    }, onShare = shareAddress)
             }
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (wide && showQr) {
@@ -111,15 +120,18 @@ internal fun ReceiveAddressPanel(
 @Composable
 private fun ReceiveAddressDetails(
     asset: ReceiveAsset, title: String, network: String, address: String, copyLabel: String,
-    busy: Boolean, showQr: Boolean, preview: Boolean, toggleQr: () -> Unit,
+    busy: Boolean, showQr: Boolean, preview: Boolean, toggleQr: () -> Unit, onShare: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Glyph(asset.icon, tint = Color.Unspecified)
-            Column {
+            Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleMedium)
                 QuietText(network)
+            }
+            TextButton(enabled = !busy, onClick = toggleQr) {
+                Text(if (showQr) "Hide QR" else "Show QR")
             }
         }
         Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), color = colors.background,
@@ -132,8 +144,8 @@ private fun ReceiveAddressDetails(
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             CopyAction(address, copyLabel, sensitive = true, enabled = !busy, primary = true,
                 modifier = Modifier.weight(1.25f), contentPadding = actionPadding)
-            WalletAction(if (showQr) "Hide QR code" else "Show QR code", Modifier.weight(1f),
-                primary = false, enabled = !busy, contentPadding = actionPadding, action = toggleQr)
+            WalletAction("Share", Modifier.weight(0.9f),
+                primary = false, enabled = !busy, contentPadding = actionPadding, action = onShare)
         }
     }
 }
@@ -163,13 +175,20 @@ private fun ReceiveRequestAmount(asset: ReceiveAsset, address: String, network: 
                     }
                 }
             }
+            val decimals = when (asset) {
+                ReceiveAsset.Zec -> 8
+                ReceiveAsset.Sol -> 9
+                ReceiveAsset.Usdc -> 6
+            }
+            ZigsTactileNumpad(
+                value = amount,
+                symbol = asset.label,
+                onValueChange = { amount = it },
+                enabled = !busy,
+                maxDecimals = decimals,
+            )
             WalletField(amount, { amount = it }, "Request amount in ${asset.label}", busy, KeyboardType.Decimal)
             if (link?.isFailure == true) {
-                val decimals = when (asset) {
-                    ReceiveAsset.Zec -> 8
-                    ReceiveAsset.Sol -> 9
-                    ReceiveAsset.Usdc -> 6
-                }
                 StatusText("Enter a valid ${asset.label} amount with up to $decimals decimal places.")
             }
             link?.getOrNull()?.let {
