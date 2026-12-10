@@ -46,11 +46,29 @@ const storage = {
   setItem: (k, v) => store.set(k, v),
 };
 
-saveEarnPosition("gid1", { id: "zigs-1", amountZec: 1.5, status: "pending_approval" }, storage);
-assert.equal(loadEarnPositions("gid1", storage).length, 1);
+saveEarnPosition("gid1", {
+  id: "zigs-1",
+  amountZec: 1.5,
+  depositAddress: SAMPLE_UA,
+  status: "pending_approval",
+}, storage);
+const saved = loadEarnPositions("gid1", storage);
+assert.equal(saved.length, 1);
+assert.equal(saved[0].depositAddress.includes("…"), true);
+assert.equal(saved[0].depositAddress, SAMPLE_UA.slice(0, 8) + "…" + SAMPLE_UA.slice(-6));
+assert.equal(store.has("zigs.vault.earn.gid1"), true);
 updateEarnPositionStatus("gid1", "zigs-1", "deposited", storage);
 assert.equal(loadEarnPositions("gid1", storage)[0].status, "deposited");
+for (let i = 0; i < 26; i += 1) {
+  saveEarnPosition("gid1", {
+    id: "settled-" + i,
+    amountZec: 1,
+    depositAddress: SAMPLE_T,
+    status: "settled",
+  }, storage);
+}
+assert.equal(loadEarnPositions("gid1", storage).some((p) => p.id === "zigs-1"), true);
 removeEarnPosition("gid1", "zigs-1", storage);
-assert.equal(loadEarnPositions("gid1", storage).length, 0);
+assert.equal(loadEarnPositions("gid1", storage).some((p) => p.id === "zigs-1"), false);
 
 console.log("web/test/earn-model.mjs passed");

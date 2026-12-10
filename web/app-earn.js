@@ -216,6 +216,7 @@ function depositCockpit(market, balanceZec) {
       el("span", { class: "pa-coin" }, icon("zec")),
       el("input", {
         class: "earn-amount-input fig",
+        "data-key": "earn-amount-input",
         type: "number",
         step: "any",
         min: "0",
@@ -226,6 +227,7 @@ function depositCockpit(market, balanceZec) {
       el("span", { class: "earn-unit" }, "ZEC")),
     el("input", {
       class: "earn-slider",
+      "data-key": "earn-amount-slider",
       type: "range",
       min: "1",
       max: String(maxSlider),
@@ -260,6 +262,7 @@ function depositCockpit(market, balanceZec) {
       el("label", { class: "earn-field" },
         el("span", { class: "small muted" }, "Isolated vault destination address"),
         el("input", {
+          "data-key": "earn-route-address",
           type: "text",
           value: earnState.address,
           placeholder: "u1… or t1… Zigs vault route",
@@ -332,7 +335,7 @@ function positionsSection() {
           el("strong", {}, pos.amountZec + " ZEC · " + (pos.title || "Shielded ZEC Yield")),
           el("p", { class: "small muted" },
             (EARN_STATUS_LABELS[pos.status] || pos.status)
-            + " · " + pos.depositAddress.slice(0, 12) + "…" + pos.depositAddress.slice(-6))),
+            + " · " + pos.depositAddress)),
         el("div", { class: "earn-pos-actions" },
           next ? el("button", {
             class: "btn sm",

@@ -4,7 +4,7 @@
 const ZEC_MAINNET_UA = /^u1[02-9ac-hj-np-z]{60,400}$/;
 const ZEC_MAINNET_T = /^t[13][1-9A-HJ-NP-Za-km-z]{33}$/;
 const ZEC_TESTNET = /^(?:utest1[02-9ac-hj-np-z]{60,400}|tm[1-9A-HJ-NP-Za-km-z]{33})$/;
-const POSITIONS_PREFIX = "zigs.earn.positions.";
+const POSITIONS_PREFIX = "zigs.vault.earn.";
 const MAX_POSITIONS = 24;
 
 export const EARN_HORIZONS = [
@@ -181,9 +181,21 @@ export function loadEarnPositions(gid, storage = globalThis.localStorage) {
   }
 }
 
+function maskAddress(addr) {
+  if (typeof addr !== "string" || addr.length < 16) return "vault";
+  return addr.slice(0, 8) + "…" + addr.slice(-6);
+}
+
 export function saveEarnPosition(gid, position, storage = globalThis.localStorage) {
   if (!storage) return [];
-  const next = [position, ...loadEarnPositions(gid, storage)].slice(0, MAX_POSITIONS);
+  const clean = {
+    ...position,
+    depositAddress: maskAddress(position.depositAddress),
+  };
+  const all = [clean, ...loadEarnPositions(gid, storage)];
+  const active = all.filter((p) => p.status !== "settled");
+  const settled = all.filter((p) => p.status === "settled").slice(0, MAX_POSITIONS);
+  const next = [...active, ...settled];
   try { storage.setItem(posKey(gid), JSON.stringify(next)); } catch {}
   return next;
 }
