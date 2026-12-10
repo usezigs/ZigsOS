@@ -324,11 +324,6 @@ export function mountLiveCards(root, {
   async function loadSession() {
     session = await client.bootstrap();
     try { await ensureIdentity(); } catch { /* identity optional when only reading */ }
-    if (identity?.rotated) {
-      await signInOwnerSession(identity, { fetchFn, origin });
-      identity = await openLiveCardIdentity({ indexedDB });
-      session = await client.bootstrap();
-    }
     const latest = session.order ?? null;
     const keepNewForm = creatingNew && (!latest || TERMINAL_STATES.has(latest.state));
     order = keepNewForm ? null : latest;
