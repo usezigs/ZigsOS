@@ -793,8 +793,20 @@ struct ActivityList: View {
         let filtered = limit != nil ? items : items.filter { a in
             let dirOk = filter == "All" || (filter == "Sent" && a.ss != nil) || (filter == "Received" && a.r != nil)
             let qOk = q.isEmpty ||
-                (a.ss.map { payTitle($0).localizedCaseInsensitiveContains(q) || $0.status.localizedCaseInsensitiveContains(q) } ?? false) ||
-                (a.r?.str("txid")?.localizedCaseInsensitiveContains(q) ?? false)
+                (a.ss.map { ss in
+                    let label = statusLabels[ss.status]?.0 ?? ss.status
+                    let amt = zec(ss.doc.int("amount") ?? 0)
+                    return payTitle(ss).localizedCaseInsensitiveContains(q) ||
+                        label.localizedCaseInsensitiveContains(q) ||
+                        ss.status.localizedCaseInsensitiveContains(q) ||
+                        amt.localizedCaseInsensitiveContains(q)
+                } ?? false) ||
+                (a.r.map { r in
+                    let amt = zec(r.int("amount") ?? 0)
+                    return (r.str("txid")?.localizedCaseInsensitiveContains(q) ?? false) ||
+                        amt.localizedCaseInsensitiveContains(q) ||
+                        "received confirmed".localizedCaseInsensitiveContains(q)
+                } ?? false)
             return dirOk && qOk
         }
         let shown = limit.map { Array(filtered.prefix($0)) } ?? filtered
@@ -812,6 +824,7 @@ struct ActivityList: View {
                         .background(on ? Color.zigsMint.opacity(0.2) : Color.primary.opacity(0.06), in: Capsule())
                         .foregroundStyle(on ? Color.zigsMint : Color.primary)
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(on ? .isSelected : [])
                     }
                     Spacer()
                 }
