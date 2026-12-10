@@ -154,7 +154,7 @@ internal fun SwapScreen(
                 value = amount,
                 symbol = from.symbol,
                 onValueChange = { amount = it },
-                maxDecimals = 8,
+                maxDecimals = from.decimals,
             )
         }
     }
