@@ -157,7 +157,7 @@ function rheaDepositDrawer(market, balanceZec) {
     el("p", { class: "small muted" }, market.privacyNote),
     el("div", { class: "earn-drawer-actions" },
       el("button", {
-        class: "btn primary sm",
+        class: "btn sm earn-cta-btn",
         type: "button",
         disabled: !state.g,
         onclick: () => startRheaDeposit(market, balanceZec),
@@ -187,7 +187,7 @@ function liveRheaCard(market, balanceZec) {
       metricCell("Your Shielded ZEC", fmtBalance(balanceZec))),
     el("div", { class: "earn-card-foot" },
       el("button", {
-        class: "btn primary sm",
+        class: "btn sm earn-cta-btn",
         type: "button",
         onclick: () => { earnState.drawerOpen = !earnState.drawerOpen; render(); },
       }, earnState.drawerOpen ? "Hide Deposit Form" : "Supply Shielded ZEC"),
@@ -297,7 +297,7 @@ export function earnView() {
     el("div", { class: "pa-card-head" },
       el("h2", { id: "earn-roadmap-heading" }, "Next Zcash Earn phases"),
       el("span", { class: "small muted" }, "Saved locally in this browser")),
-    el("div", { class: "earn-grid" },
+    el("div", { class: "earn-grid earn-grid-two" },
       upcoming.map((item) => upcomingCard(item, notified.has(item.id))))),
   el("section", { class: "card pa-card earn-principles", "aria-labelledby": "earn-rules-heading" },
     el("h2", { id: "earn-rules-heading" }, "How Zigs Earn protects your assets"),
