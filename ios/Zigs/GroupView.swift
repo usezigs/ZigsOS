@@ -1131,6 +1131,15 @@ struct SendSheet: View {
                     LabeledContent("Total leaving the wallet") { Money(zat: sum + feeEstimate(rows.count), size: 15) }
                     LabeledContent("Approvals needed", value: "\(model.state.t) of \(model.state.n)")
                 }
+                if ready && !working {
+                    Section {
+                        ZigsSlideToConfirm(label: "Slide to propose payment", enabled: !working) {
+                            propose()
+                        }
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
+                    }
+                }
             }
             .instrumentScreen().nativeSheetSizing()
             .navigationTitle("Send ZEC")

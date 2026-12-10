@@ -562,3 +562,60 @@ struct ZigsScrubChart: View {
         .frame(height: 148)
     }
 }
+
+/// Tactile mobile numpad with haptic ticks per key press on iOS.
+struct ZigsTactileNumpad: View {
+    @Binding var value: String
+    let symbol: String
+    var maxDecimals: Int = 8
+    var enabled: Bool = true
+
+    private let grid: [[String]] = [
+        ["1", "2", "3"],
+        ["4", "5", "6"],
+        ["7", "8", "9"],
+        [".", "0", "⌫"],
+    ]
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Text("\(value.isEmpty ? "0" : value) \(symbol)")
+                .font(.system(size: 32, weight: .semibold, design: .monospaced))
+                .monospacedDigit()
+                .frame(maxWidth: .infinity)
+            ForEach(grid, id: \.self) { row in
+                HStack(spacing: 8) {
+                    ForEach(row, id: \.self) { key in
+                        Button {
+                            press(key)
+                        } label: {
+                            Text(key)
+                                .font(.system(size: 20, weight: .medium, design: .monospaced))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 48)
+                                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!enabled)
+                    }
+                }
+            }
+        }
+    }
+
+    private func press(_ key: String) {
+        guard enabled else { return }
+        ZigsHaptics.tick()
+        let cur = value.trimmingCharacters(in: .whitespaces)
+        switch key {
+        case "⌫":
+            if !cur.isEmpty { value = String(cur.dropLast()) }
+        case ".":
+            if !cur.contains(".") { value = cur.isEmpty ? "0." : cur + "." }
+        default:
+            if let dot = cur.firstIndex(of: "."),
+               cur.distance(from: dot, to: cur.endIndex) - 1 >= maxDecimals { return }
+            value = cur == "0" ? key : cur + key
+        }
+    }
+}
