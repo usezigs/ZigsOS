@@ -77,18 +77,16 @@ function attachCopyHandler(copyBtn, words, warnEl) {
     const phrase = words.join(' ');
     try {
       await navigator.clipboard.writeText(phrase);
-      copyBtn.textContent = 'Copied · clears in 30s';
-      warnEl.textContent = 'Copied to clipboard — paste somewhere safe. '
-        + 'Clipboard clears automatically in 30 seconds.';
+      copyBtn.textContent = 'Copied';
+      warnEl.textContent = 'Copied to clipboard — paste somewhere safe and clear your '
+        + 'clipboard afterward. Apps with clipboard access can read copied phrases.';
       setTimeout(async () => {
         copyBtn.textContent = 'Copy phrase';
         try {
           if (await navigator.clipboard.readText() === phrase) {
             await navigator.clipboard.writeText('');
           }
-        } catch {
-          try { await navigator.clipboard.writeText(''); } catch { /* ignore */ }
-        }
+        } catch { /* clipboard read denied; avoid erasing newer clipboard content */ }
       }, 30_000);
     } catch { /* clipboard unavailable */ }
   });
@@ -326,9 +324,9 @@ export function mountLiveCards(root, {
   async function loadSession() {
     session = await client.bootstrap();
     try { await ensureIdentity(); } catch { /* identity optional when only reading */ }
-    if (session?.ownerId && identity?.ownerId && session.ownerId !== identity.ownerId
-      && !identity.backupVerified) {
+    if (identity?.rotated) {
       await signInOwnerSession(identity, { fetchFn, origin });
+      identity = await openLiveCardIdentity({ indexedDB });
       session = await client.bootstrap();
     }
     const latest = session.order ?? null;

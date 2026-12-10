@@ -73,12 +73,13 @@ function idbAddIfAbsent(db, key, value) {
   });
 }
 
-function makeIdentity(payer, privateKey, backupVerified = false) {
+function makeIdentity(payer, privateKey, backupVerified = false, rotated = false) {
   const ownerId = `ed25519:${payer}`;
   return Object.freeze({
     ownerId,
     payer,
     backupVerified,
+    rotated,
     async sign(bytes) {
       const sig = await crypto.subtle.sign('Ed25519', privateKey, bytes);
       return new Uint8Array(sig);
@@ -109,7 +110,7 @@ export async function openLiveCardIdentity({ indexedDB = globalThis.indexedDB } 
     const record = await createEntropyRecord();
     if (existing) {
       await idbPut(db, KEY_ID, record);
-      return makeIdentity(record.payer, record.privateKey, false);
+      return makeIdentity(record.payer, record.privateKey, false, true);
     }
     const inserted = await idbAddIfAbsent(db, KEY_ID, record);
     if (!inserted) {
