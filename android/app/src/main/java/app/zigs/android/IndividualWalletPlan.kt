@@ -7,7 +7,7 @@ internal const val individualCreationField = "individualWalletSetup"
 private const val freeWalletLimit = 10_000L
 
 internal data class WalletSetupOffer(val price: String? = null, val billingReady: Boolean = false,
-    val legacy: Boolean = false, val error: String? = null) {
+    val legacy: Boolean = false, val error: String? = null, val needsPassword: Boolean = false) {
     companion object {
         fun read(data: JSONObject): WalletSetupOffer {
             val claimed = data.whole("claimed") ?: invalidSetupOffer()

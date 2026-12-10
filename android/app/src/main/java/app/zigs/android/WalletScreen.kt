@@ -275,7 +275,7 @@ internal fun WalletScreen(
             wallet.openWalletPro()
         }
     }
-    LaunchedEffect(route, form.relayUrl, form.password) {
+    LaunchedEffect(route, form.relayUrl) {
         if (route == Route.CreatePlan && !torWallet) {
             wallet.page.first { !it.busy }
             wallet.loadWalletSetupOffer(form)
@@ -1335,6 +1335,7 @@ internal fun WalletScreen(
     val walletPlanSetup: @Composable (Route) -> Unit = { current ->
         when (current) {
             Route.CreatePlan -> ChooseWalletSetupPlan(page.setupOffer, page.busy, form.addPro,
+                form.password, { form = form.copy(password = it) },
                 { form = form.copy(addPro = it) }, { wallet.loadWalletSetupOffer(form) }, { route = Route.Rule }) {
                 if (page.websiteWalletSetup != null) {
                     wallet.cancelWebsiteWalletSetup()
