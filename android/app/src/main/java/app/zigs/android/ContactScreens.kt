@@ -1,14 +1,19 @@
 package app.zigs.android
 
 import android.content.Intent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -18,8 +23,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -136,9 +143,13 @@ internal fun ContactConversation(
         if (chat.messages.size > shown) WalletAction("Show earlier messages", primary = false) { shown += 100 }
         ContactMessages(page, chat.messages.takeLast(shown), review)
     }
+    val view = LocalView.current
     WalletField(text, { text = it }, "Message", page.busy || !chat.canSend)
     WalletAction("Send message", enabled = !page.busy && chat.canSend && page.directError == null &&
-        text.isNotBlank() && text.length <= conversationTextLimit) { send(text) }
+        text.isNotBlank() && text.length <= conversationTextLimit) {
+        ZigsHapticGrammar.tick(view)
+        send(text)
+    }
     if (text.length > conversationTextLimit) StatusText("Enter a message up to 2,000 characters.")
     ZcashRequestAction(page, enabled = !page.busy && chat.canSend && page.directError == null,
         page.directMessagesSent, send)
@@ -172,14 +183,48 @@ private fun ShareContact(invitation: String) {
 @Composable
 private fun ContactMessages(page: WalletPage, messages: List<ContactMessage>, review: (ZcashPaymentRequest.Ready) -> Unit) {
     val timestamps = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
-    WalletPanel {
-        Column {
-            messages.forEachIndexed { index, message ->
-                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(message.sender, style = MaterialTheme.typography.labelLarge)
-                    RequestMessageBody(message.text, page, message.verified, review)
-                    QuietText(timestamps.format(Date(message.at)))
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        messages.forEach { message ->
+            val mine = !message.incoming
+            val shape = if (mine) {
+                RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 4.dp)
+            } else {
+                RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 4.dp, bottomEnd = 18.dp)
+            }
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart,
+            ) {
+                Surface(
+                    modifier = Modifier.widthIn(max = 310.dp),
+                    shape = shape,
+                    color = if (mine) colors.primaryContainer.copy(alpha = 0.55f) else colors.surfaceContainerHigh,
+                    border = BorderStroke(
+                        1.dp,
+                        if (mine) colors.primary.copy(alpha = 0.35f) else colors.outlineVariant,
+                    ),
+                ) {
+                    Column(
+                        Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(message.sender, style = MaterialTheme.typography.labelLarge)
+                            if (message.verified) {
+                                Text(
+                                    "✓ Verified",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.primary,
+                                )
+                            }
+                        }
+                        RequestMessageBody(message.text, page, message.verified, review)
+                        QuietText(timestamps.format(Date(message.at)))
+                    }
                 }
             }
         }
