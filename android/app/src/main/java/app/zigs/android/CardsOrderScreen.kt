@@ -160,7 +160,7 @@ private fun CardPaymentReview(review: CardsReview, busy: Boolean, wide: Boolean,
             WalletFact("Quote expires", expires.format(Instant.ofEpochMilli(review.validUntil)))
         }
         SolanaReviewRecipient("Your card account", review.payer)
-        SolanaReviewRecipient("Laso payment address", review.payTo)
+        SolanaReviewRecipient("Card issuer payment address", review.payTo)
         SolanaReviewRecipient("Network fee payer", review.feePayer)
         QuietText("This public USDC payment uses your dedicated card account.")
     }

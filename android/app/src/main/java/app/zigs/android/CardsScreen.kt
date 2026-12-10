@@ -17,7 +17,7 @@ internal fun CardsScreen(
 ) {
     val cards = page.cards
     val closed = cards.availability != CardsAvailability.Enabled
-    ScreenTitle("Cards", if (closed) "Consumer cards" else "Laso U.S. Prepaid · Solana Mainnet USDC")
+    ScreenTitle("Cards", if (closed) "Consumer cards" else "Zigs U.S. Prepaid · Solana Mainnet USDC")
     if (closed) {
         CardsAvailabilityPanel(cards.availability, page.busy, wallet::openCards)
     } else if (page.protection != DeviceProtection.Unlocked) {
@@ -35,9 +35,9 @@ internal fun CardsScreen(
                 WalletAction("Link Solana card account", enabled = !page.busy, action = wallet::linkCardsAccount)
             }
             else -> {
-                if (!account.issuerConnected) SettingsPanel("Connect to Laso") {
-                    QuietText("Laso receives your Solana card account address to connect you to its card service.")
-                    WalletAction("Connect to Laso", enabled = !page.busy, action = wallet::connectCardsIssuer)
+                if (!account.issuerConnected) SettingsPanel("Activate card account") {
+                    QuietText("Activate your linked Solana card account to request quotes and issue cards.")
+                    WalletAction("Activate card account", enabled = !page.busy, action = wallet::connectCardsIssuer)
                 }
                 if (account.issuerConnected || account.order != null || cards.pending != null) {
                     CardsOrderScreen(page, CardsActions(wallet::quoteCard, wallet::reviewCardOrder,

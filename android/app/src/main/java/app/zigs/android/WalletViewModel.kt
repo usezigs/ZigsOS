@@ -594,7 +594,7 @@ internal class WalletViewModel(
     }
 
     private fun cardsPurchase(): Pair<CardsIdentity, CardsPage> = linkedCards().also { (_, page) ->
-        require(page.account?.issuerConnected == true) { "Connect your card account to Laso first." }
+        require(page.account?.issuerConnected == true) { "Activate your card account first." }
     }
 
     private fun linkedCards(): Pair<CardsIdentity, CardsPage> {
