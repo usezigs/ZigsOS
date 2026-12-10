@@ -10,6 +10,7 @@ import { openSend } from "./app-send.js";
 import { netName } from "./app-chain.js";
 import { creditCockpitView } from "./app-earn-credit.js";
 import { composableCockpitView } from "./app-earn-composable.js";
+import { solCockpitView } from "./app-earn-sol.js";
 import { capacityRing, hapticTap, miniSparkline, scrubbableChart } from "./app-earn-fx.js";
 import {
   EARN_HORIZONS,
@@ -34,12 +35,18 @@ const SPARKS = {
   "zigs-zec-yield": { pts: [1.4, 1.5, 1.55, 1.7, 1.65, 1.85], color: "#34d399" },
   "zigs-zec-credit": { pts: [7.8, 8.1, 8.0, 8.4, 8.6, 8.5], color: "#a78bfa" },
   "zigs-zec-composable": { pts: [5.4, 5.9, 6.2, 6.1, 6.6, 6.8], color: "#38bdf8" },
+  "zigs-sol-yield": { pts: [5.7, 5.9, 6.0, 6.1, 6.3, 6.52], color: "#f59e0b" },
 };
 
 const ROUTE_STEPS = [
   ["01", "approvals", "Shielded Wallet", "Approved locally by your devices"],
   ["02", "lock", "Private Routing", "Breaks link to your main wallet"],
   ["03", "key", "Isolated Vault", "Earns native ZEC with instant exit"],
+];
+const SOL_ROUTE_STEPS = [
+  ["01", "lock", "Private Ring Exit", "Quantized SOL leaves via disposable keypair"],
+  ["02", "approvals", "Atomic Staking", "Converts in one tx with zero claim pings"],
+  ["03", "key", "Re-Shielded Accrual", "Yield-bearing token compounds inside your Ring"],
 ];
 
 const earnState = {
@@ -167,6 +174,7 @@ function optionIntelSection(market) {
 function tabRate(m) {
   if (m.id === "zigs-zec-yield") return formatApy(m.metrics?.supplyApyPct);
   if (m.id === "zigs-zec-credit") return formatApy(m.metrics?.borrowAprPct);
+  if (m.id === "zigs-sol-yield") return formatApy(m.metrics?.defaultApyPct ?? 6.52);
   return formatApy(m.metrics?.defaultApyPct ?? 6.8);
 }
 
@@ -357,13 +365,15 @@ function depositCockpit(market, balanceZec) {
       }, "Deposit " + earnState.simAmount + " ZEC Privately"));
 }
 
-function privacyPipeline() {
+function privacyPipeline(active) {
+  const isSol = active?.id === "zigs-sol-yield";
+  const steps = isSol ? SOL_ROUTE_STEPS : ROUTE_STEPS;
   return el("section", { class: "earn-pipeline card", "aria-label": "How private yield works" },
     el("div", { class: "pa-card-head" },
-      el("h2", {}, "Confidential yield flow"),
+      el("h2", {}, isSol ? "Ring-to-Ring private staking flow" : "Confidential yield flow"),
       el("span", { class: "small muted" }, "Zero custody · Zero wallet linkage")),
     el("div", { class: "earn-pipe-grid" },
-      ROUTE_STEPS.map(([num, glyph, title, body]) => el("div", { class: "earn-pipe-node" },
+      steps.map(([num, glyph, title, body]) => el("div", { class: "earn-pipe-node" },
         el("div", { class: "earn-pipe-top" },
           el("span", { class: "earn-pipe-num fig" }, num),
           el("span", { class: "earn-principle-icon", "aria-hidden": "true" }, icon(glyph))),
@@ -383,9 +393,10 @@ function positionsSection() {
         : pos.status === "deposited" ? "settled" : null;
       const lbl = pos.status === "pending_approval" ? "Mark earning"
         : pos.status === "deposited" ? "Mark withdrawn" : null;
+      const unit = pos.asset === "sol" ? " SOL" : " ZEC";
       return el("div", { class: "earn-pos-row" },
         el("div", {},
-          el("strong", {}, pos.amountZec + " ZEC · " + (pos.title || "Shielded ZEC Yield")),
+          el("strong", {}, pos.amountZec + unit + " · " + (pos.title || "Shielded ZEC Yield")),
           el("p", { class: "small muted" },
             (EARN_STATUS_LABELS[pos.status] || pos.status)
             + " · " + pos.depositAddress)),
@@ -408,6 +419,7 @@ export function earnView() {
   const snap = state.g ? portfolioSnapshot() : { holdings: [], prices: {} };
   const byId = new Map(snap.holdings.map((h) => [h.asset, h.amount]));
   const zecBal = byId.get("zec") ?? null;
+  const solBal = byId.get("sol") ?? null;
   const markets = earnState.data?.markets || [];
   const active = markets.find((m) => m.id === earnState.activeId) || markets[0];
   const zecPrice = snap.prices?.zec?.usd ?? 50;
@@ -423,10 +435,10 @@ export function earnView() {
       el("span", { class: "earn-eyebrow" },
         el("span", { class: "earn-dot", "aria-hidden": "true" }),
         "Zigs Private Yield & Credit"),
-      el("h1", { id: "earn-page-title" }, "Put private Zcash to work"),
+      el("h1", { id: "earn-page-title" }, "Put private Zcash & Solana to work"),
       el("p", { class: "small muted" },
-        "Simulate yield or private dollar credit, verify your privacy boundary, and "
-        + "approve directly with your devices.")),
+        "Simulate shielded yield or private dollar credit, verify your privacy boundary, "
+        + "and approve directly with your devices.")),
     el("div", { class: "earn-hero-right" },
       totalVaultZec > 0 ? el("div", { class: "earn-tvl-kpi" },
         el("span", { class: "earn-bal-label" }, "POOLED VAULT LIQUIDITY"),
@@ -450,8 +462,10 @@ export function earnView() {
         depositCockpit(active, zecBal))
       : active.id === "zigs-zec-credit"
         ? creditCockpitView(active, zecBal, zecPrice)
-        : composableCockpitView(active, zecBal)) : null,
+        : active.id === "zigs-sol-yield"
+          ? solCockpitView(active, solBal)
+          : composableCockpitView(active, zecBal)) : null,
   active ? optionIntelSection(active) : null,
   positionsSection(),
-  privacyPipeline());
+  privacyPipeline(active));
 }

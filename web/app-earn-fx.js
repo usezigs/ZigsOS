@@ -69,6 +69,7 @@ export function scrubbableChart({
   stroke = "#34d399",
   gradId = "earnScrubGrad",
   horizonLabel = "1Y",
+  unit = "ZEC",
 }) {
   const paths = buildProjectionPaths(series, width, height);
   const pad = 14;
@@ -119,8 +120,8 @@ export function scrubbableChart({
     hoverDot.setAttribute("cx", x.toFixed(1));
     hoverDot.setAttribute("cy", y.toFixed(1));
     const gain = Math.max(0, p.total - baseAmt);
-    badge.textContent = "Day " + Math.round(p.day) + "  ·  +" + gain.toFixed(5) + " ZEC  ("
-      + p.total.toFixed(4) + " ZEC)";
+    badge.textContent = "Day " + Math.round(p.day) + "  ·  +" + gain.toFixed(5) + " " + unit
+      + "  (" + p.total.toFixed(4) + " " + unit + ")";
     badge.classList.add("is-active");
   };
   wrap.addEventListener("pointermove", (e) => updateAt(e.clientX));

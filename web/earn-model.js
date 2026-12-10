@@ -44,6 +44,70 @@ export function validateEarnDeposit({ address, amount, balanceZec, network = "ma
   return { ok: true, address: cleanAddr, amountZec: num };
 }
 
+export const SOL_PRIVACY_BUCKETS = [1, 5, 10, 25];
+const SOL_BASE58_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+
+export function isQuantizedSolBucket(amount) {
+  return SOL_PRIVACY_BUCKETS.includes(Number(amount));
+}
+
+export function isValidSolRouteAddress(address) {
+  return typeof address === "string" && SOL_BASE58_RE.test(address.trim());
+}
+
+export function formatSolTvl(sol) {
+  if (sol == null || !Number.isFinite(Number(sol))) return "—";
+  const n = Number(sol);
+  if (n >= 1_000_000) return (n / 1_000_000).toFixed(2) + "M SOL";
+  if (n >= 1_000) return (n / 1_000).toFixed(1) + "K SOL";
+  return n.toLocaleString("en-US", { maximumFractionDigits: 1 }) + " SOL";
+}
+
+export function validateSolVaultRoute({
+  route,
+  strategyId,
+  amountSol,
+  balanceSol,
+  nowMs = Date.now(),
+}) {
+  if (!route || typeof route !== "object" || route.verified !== true) {
+    return {
+      ok: false,
+      error: "Verified Private Ring staking route required before deploying SOL.",
+    };
+  }
+  if (typeof route.quoteId !== "string" || !route.quoteId.trim()) {
+    return { ok: false, error: "Route quote identifier is missing." };
+  }
+  if (route.strategyId !== strategyId) {
+    return { ok: false, error: "Selected staking pool changed; verify a fresh route." };
+  }
+  if (Number(route.amountZec ?? route.amountSol) !== Number(amountSol)) {
+    return { ok: false, error: "SOL amount changed; verify a fresh route." };
+  }
+  if (!Number.isFinite(Number(route.expiresAtMs)) || Number(route.expiresAtMs) <= nowMs) {
+    return { ok: false, error: "Staking route quote expired; verify a fresh route." };
+  }
+  if (!isValidSolRouteAddress(route.depositAddress)) {
+    return { ok: false, error: "Verified Solana route address is invalid." };
+  }
+  const num = Number(amountSol);
+  if (!Number.isFinite(num) || num <= 0) {
+    return { ok: false, error: "Enter a positive SOL amount." };
+  }
+  if (balanceSol != null && num > balanceSol) {
+    return { ok: false, error: "Amount exceeds your available Private Solana balance." };
+  }
+  return {
+    ok: true,
+    quoteId: route.quoteId.trim(),
+    strategyId: route.strategyId,
+    address: route.depositAddress.trim(),
+    amountSol: num,
+    expiresAtMs: Number(route.expiresAtMs),
+  };
+}
+
 export function validateBoundVaultRoute({
   route,
   strategyId,
@@ -211,6 +275,18 @@ export const EARN_OPTION_PROFILES = {
     privacyNote: "Zigs spins up a fresh single-purpose sub-account per deposit and retires "
       + "it on unwind so your main wallet is never linked.",
   },
+  "zigs-sol-yield": {
+    yieldTitle: "5.9% – 6.5% Native SOL Staking",
+    yieldNote: "Appreciating liquid-staking balance compounds validator and MEV rewards "
+      + "automatically with zero reward-claim transactions.",
+    riskScore: 2,
+    riskLabel: "Low–Moderate Risk",
+    riskNote: "Validator slashing, staking pool smart-contract, and brief secondary-market "
+      + "exit-spread risk during extreme volatility.",
+    privacyTier: "Ring-Shielded Accrual",
+    privacyNote: "Quantized SOL exits your Private Ring via a disposable keypair, converts "
+      + "atomically, and re-enters your Private Ring encrypted.",
+  },
 };
 
 export function fallbackEarnMarkets() {
@@ -261,6 +337,22 @@ export function fallbackEarnMarkets() {
           + "isolated disposable sub-account.",
         privacyNote: "Each position runs in a disposable sub-account so your main Zigs "
           + "wallet stays completely unlinked.",
+        live: false,
+        metrics: null,
+      },
+      {
+        id: "zigs-sol-yield",
+        phase: 4,
+        status: "live",
+        title: "Shielded SOL Yield",
+        subtitle: "Private Ring Staking · Zero Claim Pings",
+        asset: "sol",
+        assetLabel: "Private SOL",
+        kind: "stake",
+        summary: "Earn native Solana staking yield that compounds silently inside your "
+          + "Private Ring balance via quantized disposable conversion.",
+        privacyNote: "Quantized SOL exits your Private Ring via a disposable account and "
+          + "re-enters encrypted as an appreciating staking balance.",
         live: false,
         metrics: null,
       },
@@ -366,6 +458,49 @@ export async function requestVaultRoute({
     return {
       ok: false,
       error: "Could not verify an isolated vault route. Unverified transfers are blocked.",
+    };
+  }
+}
+
+export async function requestSolRoute({
+  strategyId,
+  amountSol,
+  network = "mainnet",
+  fetchImpl = globalThis.fetch,
+}) {
+  if (typeof fetchImpl !== "function") {
+    return { ok: false, error: "Could not verify a Private Ring staking route." };
+  }
+  try {
+    const res = await fetchImpl("/earn/sol/route", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        strategyId,
+        amountSol,
+        quantized: isQuantizedSolBucket(amountSol),
+        network,
+      }),
+    });
+    if (!res.ok) {
+      return {
+        ok: false,
+        error: "Verified Private Ring staking routing is not enabled on this deployment yet. "
+          + "Zigs blocks unverified SOL transfers so funds cannot leave without a bound route.",
+      };
+    }
+    const route = await res.json();
+    const check = validateSolVaultRoute({
+      route,
+      strategyId,
+      amountSol,
+      balanceSol: null,
+    });
+    return check.ok ? { ok: true, route } : { ok: false, error: check.error };
+  } catch {
+    return {
+      ok: false,
+      error: "Could not verify a Private Ring staking route. Unverified transfers are blocked.",
     };
   }
 }

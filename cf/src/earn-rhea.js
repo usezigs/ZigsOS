@@ -3,6 +3,7 @@
 // headers or credentials sent upstream. Cached in memory for 60 seconds.
 import { fetchLiveCreditMetrics } from "./earn-credit.js";
 import { fetchLiveComposableMetrics } from "./earn-composable.js";
+import { buildSolYieldMarket, fetchSolYieldMarket } from "./earn-sol.js";
 
 const NEAR_RPCS = [
   "https://free.rpc.fastnear.com",
@@ -100,6 +101,7 @@ export function buildEarnPayload(
   creditMetrics = null,
   composableMetrics = null,
   nowMs = Date.now(),
+  solMetrics = null,
 ) {
   const liveYield = Boolean(zecMetrics);
   const liveCredit = Boolean(creditMetrics);
@@ -154,6 +156,7 @@ export function buildEarnPayload(
         live: liveComposable,
         metrics: composableMetrics,
       },
+      buildSolYieldMarket(solMetrics),
     ],
   };
 }
@@ -174,13 +177,14 @@ export async function earnMarkets(req, _env, opts = {}) {
       headers: { "cache-control": "public, max-age=60" },
     });
   }
-  const [metrics, creditMetrics, compMetrics] = await Promise.all([
+  const [metrics, creditMetrics, compMetrics, solMetrics] = await Promise.all([
     fetchLiveZecMetrics(fetchImpl),
     fetchLiveCreditMetrics(NEAR_RPCS, fetchImpl),
     fetchLiveComposableMetrics(fetchImpl, _env),
+    fetchSolYieldMarket(fetchImpl).catch(() => null),
   ]);
-  const payload = buildEarnPayload(metrics, creditMetrics, compMetrics, now);
-  const anyLive = Boolean(metrics || creditMetrics || compMetrics);
+  const payload = buildEarnPayload(metrics, creditMetrics, compMetrics, now, solMetrics);
+  const anyLive = Boolean(metrics || creditMetrics || compMetrics || solMetrics?.live);
   if (anyLive) {
     cached = payload;
     cachedAt = now;

@@ -4,9 +4,11 @@ import {
   computeCreditHealth,
   estimateYieldZec,
   formatApy,
+  formatSolTvl,
   formatUsd,
   formatZecTvl,
   healthGaugeOffset,
+  isQuantizedSolBucket,
   isValidZecDepositAddress,
   loadEarnPositions,
   projectionSeries,
@@ -16,6 +18,7 @@ import {
   updateEarnPositionStatus,
   validateBoundVaultRoute,
   validateEarnDeposit,
+  validateSolVaultRoute,
 } from "../earn-model.js";
 
 const SAMPLE_UA = "u1ddnjsdcpm36r6aq79n3s68shjweksnmwtdltrh046s8m6xcws9ygyawalxx8n6hg6vegk0wh8zjnafxgh6msppjsljvyt0ynece3lvm0";
@@ -168,5 +171,31 @@ const okCreditRoute = await requestVaultRoute({
 });
 assert.equal(okCreditRoute.ok, true);
 assert.equal(okCreditRoute.route.quoteId, "credit-q1");
+
+assert.equal(isQuantizedSolBucket(10), true);
+assert.equal(isQuantizedSolBucket(13.48), false);
+assert.equal(formatSolTvl(10_416_036.2), "10.42M SOL");
+assert.equal(formatSolTvl(642_275.5), "642.3K SOL");
+const solOk = validateSolVaultRoute({
+  route: {
+    verified: true,
+    quoteId: "sol-q1",
+    strategyId: "sol-basket",
+    amountSol: 10,
+    depositAddress: "5oVNBeEEQvYi1cX3ir8Dx5n1P7pdxydbGF2X4TxVusJm",
+    expiresAtMs: 5000,
+  },
+  strategyId: "sol-basket",
+  amountSol: 10,
+  balanceSol: 20,
+  nowMs: 1000,
+});
+assert.equal(solOk.ok, true);
+assert.equal(validateSolVaultRoute({
+  route: null,
+  strategyId: "sol-basket",
+  amountSol: 10,
+  balanceSol: 20,
+}).ok, false);
 
 console.log("web/test/earn-model.mjs passed");

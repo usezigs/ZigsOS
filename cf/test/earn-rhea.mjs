@@ -43,7 +43,21 @@ assert.equal(parsedComp.strategies.length, 3);
 
 resetEarnCache();
 const enc = (obj) => Array.from(new TextEncoder().encode(JSON.stringify(obj)));
-const mockFetch = async (_url, init) => {
+const mockFetch = async (url, init) => {
+  if (typeof url === "string" && url.includes("apy/inception")) {
+    return new Response(JSON.stringify({
+      apys: { INF: 0.0652, JitoSOL: 0.061, hSOL: 0.0588 },
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  }
+  if (typeof url === "string" && url.includes("tvl/current")) {
+    return new Response(JSON.stringify({
+      tvls: {
+        INF: "2312392791041439",
+        JitoSOL: "10416036201379766",
+        hSOL: "642275547277320",
+      },
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  }
   const req = JSON.parse(init.body);
   if (req.method === "getTokenSupply") {
     return new Response(JSON.stringify({ result: { value: { uiAmount: 494.5043 } } }), {
@@ -66,7 +80,7 @@ const res = await earnMarkets(new Request("https://app.zigs.app/earn/markets"), 
 });
 assert.equal(res.status, 200);
 const body = await res.json();
-assert.equal(body.markets.length, 3);
+assert.equal(body.markets.length, 4);
 assert.equal(body.markets[0].id, "zigs-zec-yield");
 assert.equal(body.markets[0].status, "live");
 assert.equal(body.markets[0].metrics.supplyApyPct, 1.85);
@@ -76,6 +90,10 @@ assert.equal(body.markets[1].metrics.borrowAprPct, 8.5);
 assert.equal(body.markets[2].id, "zigs-zec-composable");
 assert.equal(body.markets[2].status, "live");
 assert.equal(body.markets[2].metrics.backedSupplyZec, 494.5);
+assert.equal(body.markets[3].id, "zigs-sol-yield");
+assert.equal(body.markets[3].live, true);
+assert.equal(body.markets[3].metrics.defaultApyPct, 6.52);
+assert.equal(body.markets[3].metrics.strategies.length, 3);
 
 const bad = await earnMarkets(new Request("https://app.zigs.app/earn/markets", { method: "POST" }));
 assert.equal(bad.status, 405);
