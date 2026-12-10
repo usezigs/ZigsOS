@@ -42,7 +42,10 @@ blake2b_simd = "=1.0.5"
 ctr = { version = "0.9", default-features = false }
 curve25519-dalek = { version = "4.1", default-features = false }
 ed25519-dalek = { version = "=2.2.0", default-features = false }
+frost-core = { version = "=2.2.0", default-features = false, features = ["serialization"] }
 frost-ed25519 = "=2.2.0"
+hex = { version = "0.4.3", default-features = false, features = ["alloc"] }
+zeroize = { version = "1", default-features = false, features = ["alloc"] }
 hkdf = { version = "0.12", default-features = false }
 rand_core = { version = "0.6", features = ["getrandom"] }
 serde = "1"
@@ -64,7 +67,6 @@ getrandom = { version = "0.2", features = ["js"] }
 #   hex: reads the hex of the vector files.
 [dev-dependencies]
 frost-core = { version = "=2.2.0", features = ["test-impl"] }
-hex = "0.4"
 solana-address = { version = "2.9", features = ["std", "sha2", "curve25519", "decode"] }
 solana-hash = { version = "4.7", features = ["decode", "copy"] }
 solana-instruction = "4"

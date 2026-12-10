@@ -7,9 +7,12 @@ pub mod dkg_records;
 pub mod frost_dkg;
 #[cfg(feature = "frost-reference")]
 pub mod frost_probe;
+#[cfg(feature = "frost-reference")]
+pub mod frost_signing;
 pub mod pairing;
 pub mod proposal;
 pub mod roster;
+pub mod roster_consent;
 pub mod solana_private;
 pub mod solana_public;
 #[cfg(feature = "zcash-review")]

@@ -39,6 +39,7 @@ export const docPayload: (a: number, b: number, c: number, d: number, e: number,
 export const expiryState: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const fetchTransaction: (a: number, b: number, c: number, d: number) => any;
 export const finalize: (a: number, b: number) => [number, number, number, number];
+export const hardwareDkgWire: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const inspect: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const intounderlyingbytesource_autoAllocateChunkSize: (a: number) => number;
 export const intounderlyingbytesource_cancel: (a: number) => void;
@@ -86,10 +87,10 @@ export const rustsecp256k1_v0_14_default_error_callback_fn: (a: number, b: numbe
 export const rustsecp256k1_v0_14_default_illegal_callback_fn: (a: number, b: number) => void;
 export const rustsecp256k1_v0_14_context_create: (a: number) => number;
 export const rustsecp256k1_v0_14_context_destroy: (a: number) => void;
-export const wasm_bindgen_553951b642068460___convert__closures_____invoke___js_sys_e070dd0e3d0bd665___Function_fn_wasm_bindgen_553951b642068460___JsValue_____wasm_bindgen_553951b642068460___sys__Undefined___js_sys_e070dd0e3d0bd665___Function_fn_wasm_bindgen_553951b642068460___JsValue_____wasm_bindgen_553951b642068460___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
-export const wasm_bindgen_553951b642068460___convert__closures_____invoke___wasm_bindgen_553951b642068460___JsValue__core_37ee0ce0c4cd57d5___result__Result_____wasm_bindgen_553951b642068460___JsError___true_: (a: number, b: number, c: any) => [number, number];
-export const wasm_bindgen_553951b642068460___convert__closures_____invoke___wasm_bindgen_553951b642068460___JsValue______true_: (a: number, b: number, c: any) => void;
-export const wasm_bindgen_553951b642068460___convert__closures_____invoke_______true_: (a: number, b: number) => void;
+export const wasm_bindgen_fc1cde3b7444f624___convert__closures_____invoke___js_sys_c2441f1087ea5690___Function_fn_wasm_bindgen_fc1cde3b7444f624___JsValue_____wasm_bindgen_fc1cde3b7444f624___sys__Undefined___js_sys_c2441f1087ea5690___Function_fn_wasm_bindgen_fc1cde3b7444f624___JsValue_____wasm_bindgen_fc1cde3b7444f624___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
+export const wasm_bindgen_fc1cde3b7444f624___convert__closures_____invoke___wasm_bindgen_fc1cde3b7444f624___JsValue__core_879b8a6401fb5fbf___result__Result_____wasm_bindgen_fc1cde3b7444f624___JsError___true_: (a: number, b: number, c: any) => [number, number];
+export const wasm_bindgen_fc1cde3b7444f624___convert__closures_____invoke___wasm_bindgen_fc1cde3b7444f624___JsValue______true_: (a: number, b: number, c: any) => void;
+export const wasm_bindgen_fc1cde3b7444f624___convert__closures_____invoke_______true_: (a: number, b: number) => void;
 export const __wbindgen_malloc: (a: number, b: number) => number;
 export const __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
 export const __wbindgen_exn_store: (a: number) => void;

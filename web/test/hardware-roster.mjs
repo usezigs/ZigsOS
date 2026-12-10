@@ -3,7 +3,8 @@ import { test } from "node:test";
 import {
   hardwareChainReceiptBytes,
   hardwareProposalScopeBytes,
-  hardwareRosterBytes,
+  hardwareRosterBytes, hardwareRosterCode, hardwareRosterConsentBytes,
+  verifyHardwareEnrollment,
   verifyHardwareChainReceipts,
 } from "../hardware/roster.js";
 
@@ -36,6 +37,33 @@ test("roster bytes have a fixed network profile and seat order", () => {
   const reused = structuredClone(roster);
   reused.seats[0].zcashBox = reused.seats[2].solanaBox;
   assert.throws(() => hardwareRosterBytes(reused));
+});
+
+test("all three seats confirm the exact roster and the paired device matches it", async () => {
+  const keys = await Promise.all(roster.seats.map(() =>
+    crypto.subtle.generateKey("Ed25519", false, ["sign", "verify"])));
+  const enrolled = structuredClone(roster);
+  for (const [index, key] of keys.entries()) {
+    const raw = await crypto.subtle.exportKey("raw", key.publicKey);
+    enrolled.seats[index].identity = new Uint8Array(raw).toHex();
+  }
+  const signatures = await Promise.all(keys.map(async (key, index) => {
+    const seat = index + 1;
+    const message = await hardwareRosterConsentBytes(enrolled, seat);
+    const signed = await crypto.subtle.sign("Ed25519", key.privateKey, message);
+    return { seat, signature: new Uint8Array(signed).toHex() };
+  }));
+  const paired = { ...enrolled.seats[2], seat: 3, walletId: enrolled.walletId };
+  const authorized = await verifyHardwareEnrollment(enrolled, signatures, paired);
+  const code = await hardwareRosterCode(enrolled);
+  assert.equal(code.replaceAll(" ", "").toLowerCase(), authorized.rosterHash.slice(0, 32));
+  await assert.rejects(verifyHardwareEnrollment(enrolled, signatures.slice(0, 2), paired));
+  await assert.rejects(verifyHardwareEnrollment(enrolled, signatures, {
+    ...paired, zcashBox: enrolled.seats[1].zcashBox,
+  }));
+  enrolled.solanaCeremony = word(0x71);
+  assert.notEqual(enrolled.solanaCeremony, authorized.roster.solanaCeremony);
+  await assert.rejects(verifyHardwareEnrollment(enrolled, signatures, paired));
 });
 
 test("each identity attests the same chain, public package and receiving addresses", async () => {

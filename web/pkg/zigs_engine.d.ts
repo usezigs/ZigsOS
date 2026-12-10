@@ -173,6 +173,8 @@ export function fetchTransaction(endpoint: string, hash: string): Promise<string
 
 export function finalize(signed: string): string;
 
+export function hardwareDkgWire(operation: string, input: string): string;
+
 export function inspect(pczt: string, fvk: string): string;
 
 /**
@@ -287,6 +289,7 @@ export interface InitOutput {
     readonly expiryState: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly fetchTransaction: (a: number, b: number, c: number, d: number) => any;
     readonly finalize: (a: number, b: number) => [number, number, number, number];
+    readonly hardwareDkgWire: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly inspect: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly intounderlyingbytesource_autoAllocateChunkSize: (a: number) => number;
     readonly intounderlyingbytesource_cancel: (a: number) => void;
@@ -334,10 +337,10 @@ export interface InitOutput {
     readonly rustsecp256k1_v0_14_default_illegal_callback_fn: (a: number, b: number) => void;
     readonly rustsecp256k1_v0_14_context_create: (a: number) => number;
     readonly rustsecp256k1_v0_14_context_destroy: (a: number) => void;
-    readonly wasm_bindgen_553951b642068460___convert__closures_____invoke___js_sys_e070dd0e3d0bd665___Function_fn_wasm_bindgen_553951b642068460___JsValue_____wasm_bindgen_553951b642068460___sys__Undefined___js_sys_e070dd0e3d0bd665___Function_fn_wasm_bindgen_553951b642068460___JsValue_____wasm_bindgen_553951b642068460___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
-    readonly wasm_bindgen_553951b642068460___convert__closures_____invoke___wasm_bindgen_553951b642068460___JsValue__core_37ee0ce0c4cd57d5___result__Result_____wasm_bindgen_553951b642068460___JsError___true_: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_553951b642068460___convert__closures_____invoke___wasm_bindgen_553951b642068460___JsValue______true_: (a: number, b: number, c: any) => void;
-    readonly wasm_bindgen_553951b642068460___convert__closures_____invoke_______true_: (a: number, b: number) => void;
+    readonly wasm_bindgen_fc1cde3b7444f624___convert__closures_____invoke___js_sys_c2441f1087ea5690___Function_fn_wasm_bindgen_fc1cde3b7444f624___JsValue_____wasm_bindgen_fc1cde3b7444f624___sys__Undefined___js_sys_c2441f1087ea5690___Function_fn_wasm_bindgen_fc1cde3b7444f624___JsValue_____wasm_bindgen_fc1cde3b7444f624___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
+    readonly wasm_bindgen_fc1cde3b7444f624___convert__closures_____invoke___wasm_bindgen_fc1cde3b7444f624___JsValue__core_879b8a6401fb5fbf___result__Result_____wasm_bindgen_fc1cde3b7444f624___JsError___true_: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_fc1cde3b7444f624___convert__closures_____invoke___wasm_bindgen_fc1cde3b7444f624___JsValue______true_: (a: number, b: number, c: any) => void;
+    readonly wasm_bindgen_fc1cde3b7444f624___convert__closures_____invoke_______true_: (a: number, b: number) => void;
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_exn_store: (a: number) => void;

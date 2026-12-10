@@ -1,11 +1,13 @@
 const text = new TextEncoder();
 const ROSTER_DOMAIN = text.encode("Zigs_HardwareRoster_v1\0");
+const CONSENT_DOMAIN = text.encode("Zigs_HardwareRosterConsent_v1\0");
 const RECEIPT_DOMAIN = text.encode("Zigs_HardwareChainReady_v1\0");
 const PROPOSAL_DOMAIN = text.encode("Zigs_HardwareProposal_v1\0");
 const HEX = /^[0-9a-f]+$/;
 const CHAIN = new Map([["zcash", 1], ["solana", 2]]);
 const PATH = new Map([["shielded-zcash", 1], ["public-solana", 2], ["private-solana", 3]]);
 const KIND = new Map([["software", 1], ["hardware", 2]]);
+const verifiedEnrollments = new WeakSet();
 const PROFILE = Uint8Array.of(1, 2, 3); // Testnet/Devnet, threshold, seat count.
 
 function bytes(value, length) {
@@ -63,6 +65,66 @@ export function hardwareRosterBytes(roster) {
 }
 
 const digest = async data => new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+
+function rosterConsent(hash, seat) {
+  if (seat !== 1 && seat !== 2 && seat !== 3) throw new Error("Invalid roster signer");
+  return concatenate(CONSENT_DOMAIN, hash, Uint8Array.of(seat));
+}
+
+/** The signer compares the displayed roster code before signing these bytes. */
+export async function hardwareRosterConsentBytes(roster, seat) {
+  return rosterConsent(await digest(hardwareRosterBytes(roster)), seat);
+}
+
+export async function hardwareRosterCode(roster) {
+  const hash = await digest(hardwareRosterBytes(roster));
+  return hash.subarray(0, 16).toHex().toUpperCase().match(/.{4}/g).join(" ");
+}
+
+async function verifiedRosterConsent(roster, signatures) {
+  const encoded = hardwareRosterBytes(roster);
+  if (!Array.isArray(signatures) || signatures.length !== 3) {
+    throw new Error("Every signing seat must confirm the same roster");
+  }
+  const normalized = signatures.map((signed, index) => {
+    if (signed?.seat !== index + 1) throw new Error("Missing hardware roster consent");
+    return bytes(signed.signature, 64);
+  });
+  const hash = await digest(encoded);
+  const verified = await Promise.all(roster.seats.map(async ({ identity, number }, index) => {
+    const key = await crypto.subtle.importKey("raw", bytes(identity, 32), "Ed25519", false,
+      ["verify"]);
+    return crypto.subtle.verify("Ed25519", key, normalized[index], rosterConsent(hash, number));
+  }));
+  if (!verified.every(Boolean)) throw new Error("Hardware roster consent failed verification");
+  return hash.toHex();
+}
+
+/** The proof handle must come from the local trusted-screen pairing verification. */
+export async function verifyHardwareEnrollment(roster, signatures, paired) {
+  checkRoster(roster);
+  const { walletId, zcashCeremony, solanaCeremony } = roster;
+  const seats = roster.seats.map(seat => Object.freeze({
+    number: seat.number, kind: seat.kind, identity: seat.identity,
+    zcashBox: seat.zcashBox, solanaBox: seat.solanaBox,
+  }));
+  const enrolled = Object.freeze({ walletId, zcashCeremony, solanaCeremony,
+    seats: Object.freeze(seats) });
+  const seat = enrolled.seats.find(item => item.number === paired?.seat);
+  if (!seat || seat.kind !== "hardware" || enrolled.walletId !== paired.walletId
+    || seat.identity !== paired.identity || seat.zcashBox !== paired.zcashBox
+    || seat.solanaBox !== paired.solanaBox) {
+    throw new Error("The confirmed device does not match the hardware roster");
+  }
+  const rosterHash = await verifiedRosterConsent(enrolled, signatures);
+  const authorization = Object.freeze({ roster: enrolled, rosterHash });
+  verifiedEnrollments.add(authorization);
+  return authorization;
+}
+
+export function isAuthorizedHardwareEnrollment(value) {
+  return verifiedEnrollments.has(value);
+}
 
 function chainReceipt(chain, receipt) {
   const code = CHAIN.get(chain);

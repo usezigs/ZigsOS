@@ -328,6 +328,16 @@ pub fn compile_message(proposal: &[u8], pins: &[u8], transact: &[u8]) -> Result<
 
 /// Round 1 of the second DKG: `{"secret", "package"}`.
 #[wasm_bindgen]
+pub fn sol_hardware_dkg_wire(operation: &str, input: &str) -> Result<String, JsError> {
+    js(crate::hardware_dkg_wire::convert::<frost_ed25519::Ed25519Sha512>(operation, input))
+}
+
+#[wasm_bindgen]
+pub fn sol_hardware_dkg3(secret: &str, round1: &str, round2: &str) -> Result<String, JsError> {
+    js(frost::hardware_dkg3(secret, round1, round2))
+}
+
+#[wasm_bindgen]
 pub fn sol_dkg1(id: u16, n: u16, t: u16) -> Result<String, JsError> {
     js(frost::dkg1(id, n, t))
 }

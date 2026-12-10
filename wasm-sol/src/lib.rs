@@ -41,6 +41,9 @@ pub mod consts;
 pub mod fee;
 pub mod fixed;
 pub mod frost;
+use frost_core as hardware_frost_core;
+#[path = "../../wasm/src/hardware_dkg_wire.rs"]
+mod hardware_dkg_wire;
 pub mod hashes;
 pub mod intent;
 pub mod pay;

@@ -1,0 +1,563 @@
+//! Reference signing state. Device code must authenticate the proposal and obtain on-screen
+//! approval before opening an attempt.
+extern crate alloc;
+
+use alloc::{collections::BTreeMap, vec::Vec};
+use frost_core::{
+    keys::KeyPackage,
+    round1::{self, SigningCommitments, SigningNonces},
+    round2::SignatureShare,
+    Ciphersuite, Identifier, SigningPackage,
+};
+use rand_core::{CryptoRng, RngCore};
+use zeroize::Zeroizing;
+
+use crate::{
+    attempt::{Attempt, AttemptError, Journal},
+    dkg_records::VerifyIdentity,
+    frost_dkg::Solana,
+    proposal::{Path, ProposalScope, TrustedReview},
+    roster::Roster,
+    solana_private::PublicCrypto,
+};
+
+const DOMAIN: &[u8] = b"Zigs_HardwareFrostRound_v1\0";
+const COMMITMENT_BYTES: usize = 69;
+const SIGNATURE_BYTES: usize = 32;
+const MAX_ACTIONS: usize = 4;
+const MAX_MESSAGE: usize = 512;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    Scope,
+    Package,
+    Journal(AttemptError),
+    Authentication,
+    Signing,
+}
+
+impl From<AttemptError> for Refusal {
+    fn from(error: AttemptError) -> Self {
+        Self::Journal(error)
+    }
+}
+
+pub struct AuthenticatedProposal<'a> {
+    pub scope: &'a ProposalScope<'a>,
+    pub review: TrustedReview<'a>,
+    pub roster: &'a Roster<'a>,
+    pub generation: u64,
+}
+
+pub struct SignedCommitments<'a> {
+    pub seat: u8,
+    pub generation: u64,
+    pub items: &'a [[u8; COMMITMENT_BYTES]],
+    pub signature: &'a [u8; 64],
+}
+
+fn round_message(kind: u8, seat: u8, generation: u64, scope_hash: &[u8; 32]) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    bytes.extend_from_slice(DOMAIN);
+    bytes.extend_from_slice(scope_hash);
+    bytes.extend_from_slice(&[kind, seat]);
+    bytes.extend_from_slice(&generation.to_be_bytes());
+    bytes
+}
+
+/// The order of commitments is the verified action order. Solana has exactly one item.
+pub fn commitment_message(
+    scope_hash: &[u8; 32],
+    seat: u8,
+    generation: u64,
+    commitments: &[[u8; COMMITMENT_BYTES]],
+) -> Result<Vec<u8>, Refusal> {
+    if !(1..=MAX_ACTIONS).contains(&commitments.len()) || generation == 0 {
+        return Err(Refusal::Scope);
+    }
+    let mut bytes = round_message(1, seat, generation, scope_hash);
+    bytes.push(commitments.len() as u8);
+    for commitments in commitments {
+        bytes.extend_from_slice(commitments);
+    }
+    Ok(bytes)
+}
+
+struct Session<'a, C: Ciphersuite> {
+    scope_hash: [u8; 32],
+    local_seat: u8,
+    peer_seat: u8,
+    peer_identity: [u8; 32],
+    key: &'a KeyPackage<C>,
+    ticket: Attempt,
+    message: Zeroizing<Vec<u8>>,
+    nonces: Vec<Zeroizing<SigningNonces<C>>>,
+}
+
+impl<'a, C: Ciphersuite> Session<'a, C> {
+    fn start<R: CryptoRng + RngCore>(
+        proposal: &AuthenticatedProposal<'_>,
+        key: &'a KeyPackage<C>,
+        message: &[u8],
+        actions: usize,
+        crypto: &impl PublicCrypto,
+        journal: &mut impl Journal,
+        rng: &mut R,
+    ) -> Result<Self, Refusal> {
+        proposal
+            .scope
+            .verify_review(&proposal.review)
+            .map_err(|_| Refusal::Scope)?;
+        let local_seat = proposal.review.local_seat;
+        let local_id = Identifier::try_from(u16::from(local_seat)).map_err(|_| Refusal::Scope)?;
+        if *key.identifier() != local_id || *key.min_signers() != 2 {
+            return Err(Refusal::Scope);
+        }
+        let peer_seat = proposal
+            .scope
+            .selected_pair()
+            .into_iter()
+            .find(|seat| *seat != local_seat)
+            .ok_or(Refusal::Scope)?;
+        let group = key
+            .verifying_key()
+            .serialize()
+            .map_err(|_| Refusal::Scope)?;
+        let group_hash = crypto.sha256(&[&group]).map_err(|_| Refusal::Scope)?;
+        let roster_hash = crypto
+            .sha256(&[proposal.roster.encoded()])
+            .map_err(|_| Refusal::Scope)?;
+        if &group_hash != proposal.review.group_key_hash
+            || &roster_hash != proposal.review.roster_hash
+        {
+            return Err(Refusal::Scope);
+        }
+        let peer_identity = proposal
+            .roster
+            .seats()
+            .find(|member| member.number == peer_seat)
+            .ok_or(Refusal::Scope)?
+            .identity
+            .try_into()
+            .map_err(|_| Refusal::Scope)?;
+        let scope_hash = crypto
+            .sha256(&[proposal.scope.encoded()])
+            .map_err(|_| Refusal::Scope)?;
+        let ticket = Attempt::begin(journal, proposal.generation, scope_hash)?;
+        let mut nonces = Vec::with_capacity(actions);
+        for _ in 0..actions {
+            let (secret, _) = round1::commit(key.signing_share(), rng);
+            nonces.push(Zeroizing::new(secret));
+        }
+        Ok(Self {
+            scope_hash,
+            local_seat,
+            peer_seat,
+            peer_identity,
+            key,
+            ticket,
+            nonces,
+            message: Zeroizing::new(message.to_vec()),
+        })
+    }
+
+    fn commitments(&self) -> Result<Vec<[u8; COMMITMENT_BYTES]>, Refusal> {
+        self.nonces
+            .iter()
+            .map(|nonce| {
+                nonce
+                    .commitments()
+                    .serialize()
+                    .map_err(|_| Refusal::Package)?
+                    .try_into()
+                    .map_err(|_| Refusal::Package)
+            })
+            .collect()
+    }
+
+    fn make_packages(
+        &self,
+        peer: SignedCommitments<'_>,
+        crypto: &impl VerifyIdentity,
+    ) -> Result<Vec<SigningPackage<C>>, Refusal> {
+        if peer.seat != self.peer_seat || peer.items.len() != self.nonces.len() {
+            return Err(Refusal::Scope);
+        }
+        let bytes = commitment_message(&self.scope_hash, peer.seat, peer.generation, peer.items)?;
+        if !crypto.verify(&self.peer_identity, &bytes, peer.signature) {
+            return Err(Refusal::Authentication);
+        }
+        let own = Identifier::try_from(u16::from(self.local_seat)).map_err(|_| Refusal::Scope)?;
+        let other = Identifier::try_from(u16::from(peer.seat)).map_err(|_| Refusal::Scope)?;
+        self.nonces
+            .iter()
+            .zip(peer.items)
+            .map(|(nonce, commitment)| {
+                let remote =
+                    SigningCommitments::deserialize(commitment).map_err(|_| Refusal::Package)?;
+                let commitments = BTreeMap::from([(own, *nonce.commitments()), (other, remote)]);
+                Ok(SigningPackage::new(commitments, &self.message))
+            })
+            .collect()
+    }
+
+    fn consume(
+        self,
+        journal: &mut impl Journal,
+        peer: SignedCommitments<'_>,
+        crypto: &impl VerifyIdentity,
+        mut sign: impl FnMut(
+            usize,
+            &SigningPackage<C>,
+            &SigningNonces<C>,
+        ) -> Result<SignatureShare<C>, Refusal>,
+    ) -> Result<Vec<[u8; SIGNATURE_BYTES]>, Refusal> {
+        let packages = self.make_packages(peer, crypto);
+        // Any finish request consumes this attempt. Ambiguous writes never allow share release.
+        self.ticket.burn(journal)?;
+        packages?
+            .iter()
+            .zip(&self.nonces)
+            .enumerate()
+            .map(|(index, (package, nonce))| {
+                sign(index, package, nonce)?
+                    .serialize()
+                    .try_into()
+                    .map_err(|_| Refusal::Signing)
+            })
+            .collect()
+    }
+}
+
+pub struct SolanaAttempt<'a>(Session<'a, Solana>);
+
+impl<'a> SolanaAttempt<'a> {
+    /// Public signing takes the reviewed canonical message. Private signing takes the verified
+    /// program approval digest. The caller must enforce their distinct chain verification paths.
+    pub fn start<R: CryptoRng + RngCore>(
+        proposal: &AuthenticatedProposal<'_>,
+        key: &'a KeyPackage<Solana>,
+        message: &[u8],
+        crypto: &impl PublicCrypto,
+        journal: &mut impl Journal,
+        rng: &mut R,
+    ) -> Result<Self, Refusal> {
+        let valid_size = match proposal.scope.path {
+            Path::PublicSolana => {
+                (1..=MAX_MESSAGE).contains(&message.len())
+                    && crypto.sha256(&[message]).as_ref() == Ok(proposal.review.transaction_digest)
+            }
+            Path::PrivateSolana => message == proposal.review.transaction_digest,
+            _ => false,
+        };
+        if !valid_size {
+            return Err(Refusal::Scope);
+        }
+        Ok(Self(Session::start(
+            proposal, key, message, 1, crypto, journal, rng,
+        )?))
+    }
+
+    pub fn commitments(&self) -> Result<Vec<[u8; COMMITMENT_BYTES]>, Refusal> {
+        self.0.commitments()
+    }
+
+    pub fn finish(
+        self,
+        journal: &mut impl Journal,
+        peer: SignedCommitments<'_>,
+        crypto: &impl VerifyIdentity,
+    ) -> Result<Vec<[u8; SIGNATURE_BYTES]>, Refusal> {
+        let key = self.0.key;
+        self.0.consume(journal, peer, crypto, |_, package, nonce| {
+            frost_ed25519::round2::sign(package, nonce, key).map_err(|_| Refusal::Signing)
+        })
+    }
+}
+
+#[cfg(feature = "zcash-review")]
+pub use zcash::OrchardAttempt;
+
+#[cfg(feature = "zcash-review")]
+mod zcash {
+    use super::*;
+    use crate::{
+        frost_dkg::Orchard,
+        zcash_review::{Review, SpendTarget},
+    };
+    use reddsa::frost::redpallas::{self, RandomizedParams, Randomizer};
+
+    pub struct OrchardAttempt<'a> {
+        session: Session<'a, Orchard>,
+        randomizers: Vec<Randomizer>,
+    }
+
+    impl<'a> OrchardAttempt<'a> {
+        pub fn start<R: CryptoRng + RngCore>(
+            proposal: &AuthenticatedProposal<'_>,
+            key: &'a KeyPackage<Orchard>,
+            reviewed: &Review,
+            crypto: &impl PublicCrypto,
+            journal: &mut impl Journal,
+            rng: &mut R,
+        ) -> Result<Self, Refusal> {
+            if proposal.scope.path != Path::ShieldedZcash
+                || &reviewed.sighash != proposal.review.transaction_digest
+                || !(1..=MAX_ACTIONS).contains(&reviewed.spends.len())
+                || reviewed
+                    .spends
+                    .iter()
+                    .any(|spend| spend.action >= MAX_ACTIONS)
+                || reviewed
+                    .spends
+                    .windows(2)
+                    .any(|spends| spends[0].action >= spends[1].action)
+            {
+                return Err(Refusal::Scope);
+            }
+            let randomizers = reviewed
+                .spends
+                .iter()
+                .map(|spend| checked_randomizer(key, spend))
+                .collect::<Result<Vec<_>, _>>()?;
+            let session = Session::start(
+                proposal,
+                key,
+                &reviewed.sighash,
+                randomizers.len(),
+                crypto,
+                journal,
+                rng,
+            )?;
+            Ok(Self {
+                session,
+                randomizers,
+            })
+        }
+
+        pub fn commitments(&self) -> Result<Vec<[u8; COMMITMENT_BYTES]>, Refusal> {
+            self.session.commitments()
+        }
+
+        pub fn finish(
+            self,
+            journal: &mut impl Journal,
+            peer: SignedCommitments<'_>,
+            crypto: &impl VerifyIdentity,
+        ) -> Result<Vec<[u8; SIGNATURE_BYTES]>, Refusal> {
+            let key = self.session.key;
+            let randomizers = self.randomizers;
+            self.session
+                .consume(journal, peer, crypto, |index, package, nonce| {
+                    redpallas::round2::sign(package, nonce, key, randomizers[index])
+                        .map_err(|_| Refusal::Signing)
+                })
+        }
+    }
+
+    fn checked_randomizer(
+        key: &KeyPackage<Orchard>,
+        spend: &SpendTarget,
+    ) -> Result<Randomizer, Refusal> {
+        let randomizer = Randomizer::deserialize(&spend.alpha).map_err(|_| Refusal::Scope)?;
+        let binding = RandomizedParams::from_randomizer(key.verifying_key(), randomizer);
+        if binding.randomized_verifying_key().serialize().as_deref() != Ok(&spend.randomized_key) {
+            return Err(Refusal::Scope);
+        }
+        Ok(randomizer)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        attempt::{Record, Status, JOURNAL_SIZE},
+        proposal::PROPOSAL_SCOPE_SIZE,
+        roster::ROSTER_SIZE,
+    };
+    use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
+    use frost_ed25519::keys::{generate_with_dealer, IdentifierList};
+    use rand_chacha::{rand_core::SeedableRng, ChaCha20Rng};
+    use sha2::{Digest, Sha256};
+
+    struct HostCrypto;
+
+    impl PublicCrypto for HostCrypto {
+        fn sha256(&self, parts: &[&[u8]]) -> Result<[u8; 32], crate::solana_private::Refusal> {
+            let mut hash = Sha256::new();
+            for bytes in parts {
+                hash.update(bytes);
+            }
+            Ok(hash.finalize().into())
+        }
+
+        fn program_address(
+            &self,
+            _: &[u8; 32],
+            _: &[&[u8]],
+        ) -> Result<([u8; 32], u8), crate::solana_private::Refusal> {
+            Err(crate::solana_private::Refusal::Crypto)
+        }
+    }
+
+    impl VerifyIdentity for HostCrypto {
+        fn verify(&self, identity: &[u8], message: &[u8], signature: &[u8; 64]) -> bool {
+            let Ok(key_bytes) = identity.try_into() else {
+                return false;
+            };
+            VerifyingKey::from_bytes(key_bytes).is_ok_and(|key| {
+                key.verify_strict(message, &Signature::from_bytes(signature))
+                    .is_ok()
+            })
+        }
+    }
+
+    struct Memory {
+        bytes: [u8; JOURNAL_SIZE],
+        uncertain: bool,
+    }
+
+    impl Journal for Memory {
+        fn read(&self) -> Result<[u8; JOURNAL_SIZE], AttemptError> {
+            Ok(self.bytes)
+        }
+
+        fn write(&mut self, next: &[u8; JOURNAL_SIZE]) -> Result<(), AttemptError> {
+            self.bytes = *next;
+            if self.uncertain {
+                return Err(AttemptError::Storage);
+            }
+            Ok(())
+        }
+    }
+
+    fn roster(identities: &[SigningKey; 3]) -> [u8; ROSTER_SIZE] {
+        let domain = b"Zigs_HardwareRoster_v1\0";
+        let mut bytes = [0; ROSTER_SIZE];
+        bytes[..domain.len()].copy_from_slice(domain);
+        let fields = &mut bytes[domain.len()..];
+        fields[..3].copy_from_slice(&[1, 2, 3]);
+        fields[3..13].fill(0x20);
+        fields[13..45].fill(0x21);
+        fields[45..77].fill(0x22);
+        for (index, seat) in fields[77..].chunks_exact_mut(98).enumerate() {
+            seat[0] = index as u8 + 1;
+            seat[1] = if index == 2 { 2 } else { 1 };
+            seat[2..34].copy_from_slice(identities[index].verifying_key().as_bytes());
+            seat[34..66].fill(4 + index as u8);
+            seat[66..98].fill(7 + index as u8);
+        }
+        bytes
+    }
+
+    fn proposal(review: &TrustedReview<'_>, attempt: u8) -> [u8; PROPOSAL_SCOPE_SIZE] {
+        let domain = b"Zigs_HardwareProposal_v1\0";
+        let mut bytes = [0; PROPOSAL_SCOPE_SIZE];
+        bytes[..domain.len()].copy_from_slice(domain);
+        let fields = &mut bytes[domain.len()..];
+        fields[..32].copy_from_slice(review.roster_hash);
+        fields[32] = review.path as u8;
+        fields[33..65].fill(0x43);
+        fields[65..97].fill(attempt);
+        fields[97..129].copy_from_slice(review.group_key_hash);
+        fields[129..161].copy_from_slice(review.transaction_digest);
+        fields[161..].copy_from_slice(&[1, 3]);
+        bytes
+    }
+
+    #[test]
+    fn commits_to_the_reviewed_message_and_releases_a_share_only_after_burn() {
+        let identities = [1, 2, 3].map(|seat| SigningKey::from_bytes(&[seat; 32]));
+        let bytes = roster(&identities);
+        let roster = Roster::decode(&bytes).unwrap();
+        let roster_hash = HostCrypto.sha256(&[&bytes]).unwrap();
+        let own = Identifier::try_from(3u16).unwrap();
+        let other = Identifier::try_from(1u16).unwrap();
+        let mut rng = ChaCha20Rng::from_seed([42; 32]);
+        let (shares, public) =
+            generate_with_dealer(3, 2, IdentifierList::Default, &mut rng).unwrap();
+        let own_key = KeyPackage::try_from(shares[&own].clone()).unwrap();
+        let remote_key = KeyPackage::try_from(shares[&other].clone()).unwrap();
+        let group = public.verifying_key().serialize().unwrap();
+        let group_hash = HostCrypto.sha256(&[&group]).unwrap();
+        let message = b"fixed reviewed software-side fixture";
+        let digest = HostCrypto.sha256(&[message]).unwrap();
+        let mut journal = Memory {
+            bytes: [0; JOURNAL_SIZE],
+            uncertain: false,
+        };
+        for generation in 1..=3 {
+            let review = TrustedReview {
+                path: Path::PublicSolana,
+                local_seat: 3,
+                roster_hash: &roster_hash,
+                group_key_hash: &group_hash,
+                transaction_digest: &digest,
+            };
+            let encoded = proposal(&review, generation as u8);
+            let scope = ProposalScope::decode(&encoded).unwrap();
+            let request = AuthenticatedProposal {
+                scope: &scope,
+                review,
+                roster: &roster,
+                generation,
+            };
+            assert_eq!(
+                SolanaAttempt::start(
+                    &request,
+                    &own_key,
+                    b"different fixture",
+                    &HostCrypto,
+                    &mut journal,
+                    &mut rng,
+                )
+                .err(),
+                Some(Refusal::Scope)
+            );
+            let session = SolanaAttempt::start(
+                &request,
+                &own_key,
+                message,
+                &HostCrypto,
+                &mut journal,
+                &mut rng,
+            )
+            .unwrap();
+            let own_commitment =
+                SigningCommitments::deserialize(&session.commitments().unwrap()[0]).unwrap();
+            let (nonce, commitment) = round1::commit(remote_key.signing_share(), &mut rng);
+            let items = [commitment.serialize().unwrap().try_into().unwrap()];
+            let sender = if generation == 2 { 2 } else { 1 };
+            let scope_hash = HostCrypto.sha256(&[&encoded]).unwrap();
+            let record = commitment_message(&scope_hash, sender, 8, &items).unwrap();
+            let signature = identities[sender as usize - 1].sign(&record).to_bytes();
+            let commitments = SignedCommitments {
+                seat: sender,
+                generation: 8,
+                items: &items,
+                signature: &signature,
+            };
+            journal.uncertain = generation == 3;
+            let share = session.finish(&mut journal, commitments, &HostCrypto);
+            assert_eq!(Record::read(&journal).unwrap().status, Status::Consumed);
+            if generation == 2 {
+                assert_eq!(share, Err(Refusal::Scope));
+                continue;
+            }
+            if generation == 3 {
+                assert_eq!(share, Err(Refusal::Journal(AttemptError::Storage)));
+                continue;
+            }
+            let package = SigningPackage::new(
+                BTreeMap::from([(own, own_commitment), (other, commitment)]),
+                message,
+            );
+            let remote = frost_ed25519::round2::sign(&package, &nonce, &remote_key).unwrap();
+            let own_share = SignatureShare::deserialize(&share.unwrap()[0]).unwrap();
+            let shares = BTreeMap::from([(own, own_share), (other, remote)]);
+            let signature = frost_ed25519::aggregate(&package, &shares, &public).unwrap();
+            public.verifying_key().verify(message, &signature).unwrap();
+        }
+    }
+}

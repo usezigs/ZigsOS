@@ -73,6 +73,7 @@
     "test:browser": "node openglass/run-checks.mjs full",
     "test:sol-journal-browser": "node test/sol-journal-browser.mjs",
     "test:hardware": "node --test test/ledger-hid.mjs test/ledger-app.mjs test/hardware-roster.mjs test/hardware-dkg-box.mjs test/hardware-dkg-records.mjs",
+    "test:hardware:engine": "node --test test/hardware-software-dkg.mjs",
     "test:hardware:browser": "node test/ledger-probe-browser.mjs",
     "test:browser:smoke": "node openglass/run-checks.mjs smoke",
     "test:browser:ceremonies": "node openglass/ceremony-check.mjs",

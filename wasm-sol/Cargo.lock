@@ -2037,6 +2037,7 @@ dependencies = [
  "solana-system-interface",
  "spr-hasher",
  "wasm-bindgen",
+ "zeroize",
 ]
 
 [[package]]

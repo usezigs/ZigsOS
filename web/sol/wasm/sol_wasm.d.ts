@@ -110,9 +110,6 @@ export function sol_commit(wallet_id: string, seat: number, box_pk: string, clus
  */
 export function sol_digest(cluster: string, message: Uint8Array): string;
 
-/**
- * Round 1 of the second DKG: `{"secret", "package"}`.
- */
 export function sol_dkg1(id: number, n: number, t: number): string;
 
 /**
@@ -156,6 +153,13 @@ export function sol_fee_sign(message: Uint8Array, intent: Uint8Array, pins: Uint
  * `public` (hex). False for anything else, never an error.
  */
 export function sol_fee_verify(_public: string, message: Uint8Array, signature: string): boolean;
+
+export function sol_hardware_dkg3(secret: string, round1: string, round2: string): string;
+
+/**
+ * Round 1 of the second DKG: `{"secret", "package"}`.
+ */
+export function sol_hardware_dkg_wire(operation: string, input: string): string;
 
 /**
  * Fresh nonces and the commitment of a seat for a digest: `{"nonces", "commitments"}`.
@@ -261,6 +265,8 @@ export interface InitOutput {
     readonly sol_fee_public: (a: number, b: number, c: number) => void;
     readonly sol_fee_sign: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => void;
     readonly sol_fee_verify: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
+    readonly sol_hardware_dkg3: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly sol_hardware_dkg_wire: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly sol_nonces: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly sol_pda_roles: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly sol_plain_digest: (a: number, b: number, c: number, d: number, e: number) => void;

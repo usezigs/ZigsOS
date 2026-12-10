@@ -396,6 +396,30 @@ pub fn dkg3(secret2: &str, round1: &str, round2: &str, ctx: &str) -> Result<Stri
     .to_string())
 }
 
+/// Completes the key exchange of a software seat with authenticated mixed-device records.
+pub fn hardware_dkg3(secret: &str, round1: &str, round2: &str) -> Result<String, String> {
+    let secret: dkg::round2::SecretPackage = from_json(secret, "round-2 secret")?;
+    let round1 = id_map::<dkg::round1::Package>(round1, "round-1 packages")?;
+    let round2 = id_map::<dkg::round2::Package>(round2, "round-2 packages")?;
+    let seat = seat_of(secret.identifier())?;
+    if *secret.min_signers() != 2 || *secret.max_signers() != 3 || !(1..=3).contains(&seat) {
+        return Err("The hardware ceremony requires a 2-of-3 software seat".to_string());
+    }
+    let peers = (1..=3).filter(|other| *other != seat).map(ident)
+        .collect::<Result<Vec<_>, _>>()?;
+    if round1.len() != 2 || round2.len() != 2
+        || !peers.iter().all(|other| round1.contains_key(other) && round2.contains_key(other))
+    {
+        return Err("The hardware ceremony requires both enrolled peer packages".to_string());
+    }
+    let (keys, public) = dkg::part3(&secret, &round1, &round2).map_err(frost_err("dkg part3"))?;
+    Ok(json!({
+        "key_package": to_value(&keys, "key package")?,
+        "public_key_package": to_value(&public, "public key package")?,
+        "group_key": hex(&key_bytes(public.verifying_key())?),
+    }).to_string())
+}
+
 /// True when the signing share of a key package, times the base point, is its verifying share.
 /// frost reads the share as a canonical scalar (below the group order L) and refuses the identity
 /// as a verifying share, so a share that is zero, L or more, or damaged gives false, and so does

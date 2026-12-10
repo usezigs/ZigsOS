@@ -53,6 +53,8 @@ mod backup;
 mod ceremony;
 mod chain;
 mod expiry;
+use frost_rerandomized::frost_core as hardware_frost_core;
+mod hardware_dkg_wire;
 mod memo;
 mod p2sh;
 mod request;
@@ -931,6 +933,11 @@ fn js<T>(r: R<T>) -> Result<T, JsError> {
 #[wasm_bindgen(start)]
 pub fn start() {
     console_error_panic_hook::set_once();
+}
+
+#[wasm_bindgen(js_name = hardwareDkgWire)]
+pub fn js_hardware_dkg_wire(operation: &str, input: &str) -> Result<String, JsError> {
+    js(hardware_dkg_wire::convert::<frost::PallasBlake2b512>(operation, input))
 }
 
 #[wasm_bindgen(js_name = dkgPart1)]
