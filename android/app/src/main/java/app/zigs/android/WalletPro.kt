@@ -3,7 +3,7 @@ package app.zigs.android
 import android.os.SystemClock
 import org.json.JSONObject
 
-internal const val walletProPrice = "200000000"
+internal const val walletProPrice = "1000000000"
 private const val walletProNotice = 7 * 24 * 60 * 60_000L
 private const val jsonMaxWhole = 9_007_199_254_740_991L
 
@@ -195,7 +195,9 @@ internal class WalletPro(private val client: BusinessClient, private val library
 
     private fun saved(): WalletPlanInvoice? = library.walletProInvoice(client.origin, wallet)?.let { row ->
         val receipt = BusinessReceiptStatus.entries.firstOrNull { it.name == row.text("receiptCheck") }
-        val amount = row.text("amountLamports")?.takeIf { it == walletProPrice || it == "500000000" } ?: unverifiedPlan()
+        val amount = row.text("amountLamports")?.takeIf {
+            it == walletProPrice || it == "200000000" || it == "500000000"
+        } ?: unverifiedPlan()
         WalletPlanInvoice.read(row, wallet, actor.publicKey, expectedAmount = amount).copy(receipt = receipt)
     }
 

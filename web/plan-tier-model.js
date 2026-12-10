@@ -3,8 +3,9 @@
 // and it never removes custody, approvals, recovery, history or safety checks.
 import { BUSINESS_TOOLS, ENTERPRISE_TOOLS } from "./wallet-plan-model.js";
 
-export const PRO_PRICE_LAMPORTS = "200000000";
-export const PRO_PRICE_DISPLAY = "0.2 SOL";
+export const PRO_PRICE_LAMPORTS = "1000000000";
+export const PRO_PRICE_DISPLAY = "1 SOL";
+export const PRO_WALLET_LIMIT = 10;
 export const PRO_INTERVAL = "month";
 export const PRO_RENEWAL_NOTICE_MS = 7 * 24 * 60 * 60 * 1000;
 export const PLAN_TIERS = Object.freeze(["individual", "pro", "enterprise"]);
