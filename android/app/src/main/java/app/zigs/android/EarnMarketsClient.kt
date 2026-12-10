@@ -269,7 +269,7 @@ internal class EarnMarketsClient(
     fun fetchMarkets(): List<EarnVaultMarket> {
         val defaults = defaultEarnMarkets()
         return try {
-            val req = Request.Builder().url(endpoint).get().build()
+            val req = Request.Builder().url(endpoint).header("X-Zigs-Client", "mobile").get().build()
             http.newCall(req).execute().use { res ->
                 if (!res.isSuccessful) return defaults
                 val body = res.body?.string() ?: return defaults

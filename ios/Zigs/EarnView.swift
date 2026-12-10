@@ -342,7 +342,9 @@ struct NativeEarnView: View {
 
     private func loadLiveMarkets() async {
         guard let url = URL(string: "https://app.zigs.app/earn/markets") else { return }
-        guard let (data, resp) = try? await URLSession.shared.data(from: url),
+        var req = URLRequest(url: url)
+        req.setValue("mobile", forHTTPHeaderField: "X-Zigs-Client")
+        guard let (data, resp) = try? await URLSession.shared.data(for: req),
               (resp as? HTTPURLResponse)?.statusCode == 200,
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let list = root["markets"] as? [[String: Any]] else { return }

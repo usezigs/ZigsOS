@@ -158,6 +158,23 @@ function httpsRedirect(req) {
   return Response.redirect(to.toString(), 301);
 }
 
+const MOBILE_EXACT = new Set([
+  "/ws", "/earn/markets", "/sol/config.json", "/sol/config-mainnet.json",
+  "/portfolio/prices", "/zns",
+]);
+const MOBILE_PREFIX = /^\/(api|near|lwd|zns)\//;
+
+function mobileClientOk(req, env) {
+  if (env.MOBILE_NO_AUTH !== "1") return false;
+  if (req.headers.get("x-zigs-client") !== "mobile") return false;
+  if (req.headers.get("sec-fetch-mode") || req.headers.get("sec-fetch-site")
+    || req.headers.get("origin")) return false;
+  const { pathname } = new URL(req.url);
+  return MOBILE_EXACT.has(pathname) || MOBILE_PREFIX.test(pathname);
+}
+
+const openWithoutPassword = (req, env) => env.DEV_NO_AUTH === "1" || mobileClientOk(req, env);
+
 /**
  * The gate of one request: { refused } is the Response to send, else the request goes on, and
  * { cookie } is a Set-Cookie value for its response. The https redirect comes first, so a
@@ -167,7 +184,7 @@ function httpsRedirect(req) {
 export async function gate(req, env, now = Date.now(), allowTorRelay = false) {
   const redirect = httpsRedirect(req);
   if (redirect) return { refused: redirect };
-  if (env.DEV_NO_AUTH === "1") return {};
+  if (openWithoutPassword(req, env)) return {};
   const password = env.APP_PASSWORD;
   if (!password) return { refused: refusal(req) };
   if (await sessionOk(req, password, now, allowTorRelay)) return {};

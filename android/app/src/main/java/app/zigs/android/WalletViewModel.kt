@@ -234,7 +234,16 @@ internal class WalletViewModel(
     private var sendDraftWrite: Job? = null
     private val client = tor?.walletClient ?: OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
         .connectTimeout(10, TimeUnit.SECONDS).readTimeout(45, TimeUnit.SECONDS)
-        .pingInterval(20, TimeUnit.SECONDS).build()
+        .pingInterval(20, TimeUnit.SECONDS)
+        .addInterceptor { chain ->
+            val req = chain.request()
+            val host = req.url.host
+            if (host == "app.zigs.app" || host == "staging.zigs.app") {
+                chain.proceed(req.newBuilder().header("X-Zigs-Client", "mobile").build())
+            } else {
+                chain.proceed(req)
+            }
+        }.build()
     private val cardsClient by lazy { CardsClient(client) }
     private val contacts = ContactChats(library, client)
     private val networkMessageAccount = NetworkMessages(library) { network ->

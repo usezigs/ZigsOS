@@ -66,6 +66,9 @@ final class Store {
         parts.queryItems = [URLQueryItem(name: "g", value: gid)]
         guard let url = parts.url else { return }
         var req = URLRequest(url: url)
+        if let host = url.host, host == "app.zigs.app" || host == "staging.zigs.app" {
+            req.setValue("mobile", forHTTPHeaderField: "X-Zigs-Client")
+        }
         if !password.isEmpty {
             let basic = Data("zigs:\(password)".utf8).base64EncodedString()
             req.setValue("Basic \(basic)", forHTTPHeaderField: "Authorization")

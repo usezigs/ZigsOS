@@ -25,7 +25,9 @@ const index = readFileSync(new URL("../src/index.js", import.meta.url), "utf8")
       `from "${new URL("../src/tor-relay.js", import.meta.url).href}";`)
     .replace('from "./plans.js";', `from "${new URL("../src/plans.js", import.meta.url).href}";`)
     .replace('from "./portfolio.js";',
-    `from "${new URL("../src/portfolio.js", import.meta.url).href}";`);
+    `from "${new URL("../src/portfolio.js", import.meta.url).href}";`)
+    .replace('from "./earn-rhea.js";',
+    `from "${new URL("../src/earn-rhea.js", import.meta.url).href}";`);
 const { default: worker } = await import(
   `data:text/javascript;base64,${Buffer.from(index).toString("base64")}`);
 
@@ -521,6 +523,26 @@ let session = null;
     assert.equal((await ask("/app.js", off)).status, 200, "other paths still reach the assets");
   }
   console.log("ok  with both switches off, no /sol path answers");
+}
+// Mobile client bypass (when MOBILE_NO_AUTH=1) allows native app API/relay calls without auth,
+// while still blocking web documents and browser-originated requests.
+{
+  const mobileEnv = { ...ENV, MOBILE_NO_AUTH: "1" };
+  const mob = { "X-Zigs-Client": "mobile" };
+  const paths = ["/api/plans/individual", "/ws", "/earn/markets", "/sol/config-mainnet.json",
+    "/portfolio/prices", "/zns"];
+  for (const path of paths) {
+    assert.deepEqual(await gate(request(path, mob), mobileEnv, NOW), {}, path);
+    assert.equal((await gate(request(path, mob), ENV, NOW)).refused?.status, 401, "off by default");
+  }
+  for (const blocked of ["/", "/index.html", "/app.js", "/tor-check"]) {
+    assert.equal((await gate(request(blocked, mob), mobileEnv, NOW)).refused?.status, 401, blocked);
+  }
+  assert.equal((await gate(request("/earn/markets", { ...mob, "Sec-Fetch-Mode": "cors" }),
+    mobileEnv, NOW)).refused?.status, 401, "browser fetch metadata still gated");
+  assert.equal((await gate(request("/earn/markets", { ...mob, Origin: BASE }),
+    mobileEnv, NOW)).refused?.status, 401, "Origin header still gated");
+  console.log("ok  MOBILE_NO_AUTH allows native mobile API/relay calls while keeping web gated");
 }
 console.log("gate: ok");
 
