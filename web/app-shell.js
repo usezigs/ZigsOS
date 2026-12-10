@@ -254,7 +254,9 @@ function walletRail(sections, selected) {
   if (!state.gid) return [howItem()];
   const hasApprovals = (state.g?.n ?? 1) > 1
     || (toApprove(state.gid).length + solPending(state.gid)) > 0;
-  const more = ["chats", ...(plansFeatureEnabled() ? ["feature-personal-cards", "feature-plans"] : [])];
+  const more = [
+    "chats", "feature-personal-cards", ...(plansFeatureEnabled() ? ["feature-plans"] : []),
+  ];
   return [
     ...pick(["overview", "earn"]),
     // The first group keeps its long-standing "wallet" id: redraw checks and restore logic key on it.

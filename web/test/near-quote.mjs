@@ -571,8 +571,8 @@ const status = async (label, address = DEPOSIT, e = LIVE, init = {}) => {
     "utf8").replace(/^\s*\/\/.*$/gm, ""));
   assert.equal(config.vars.NEAR_LIVE, "1", "Standard mainnet is available");
   assert.equal(config.env.staging.vars.NEAR_LIVE, "1", "staging is on");
-  assert.deepEqual([config.vars.SOL_MAINNET, config.env.staging.vars.SOL_MAINNET], ["0", "1"],
-    "SOL_MAINNET is off in production and on in staging");
+  assert.deepEqual([config.vars.SOL_MAINNET, config.env.staging.vars.SOL_MAINNET], ["1", "1"],
+    "SOL_MAINNET is on in production and staging");
   assert.ok(!JSON.stringify(config).includes("NEAR_API_KEY\":"), "the key is no var");
   step("the live routes answer 404 unless NEAR_LIVE is \"1\"; Standard mainnet is enabled");
 }
