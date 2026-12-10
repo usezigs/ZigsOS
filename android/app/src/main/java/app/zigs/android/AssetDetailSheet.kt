@@ -175,41 +175,21 @@ internal fun ZigsScrubChart(
 internal fun AssetDetailSheet(
     balance: OverviewAssetBalance,
     spotPriceUsd: Double?,
+    historyPrices: List<Double>,
     hideBalances: Boolean,
     onDismiss: () -> Unit,
     onMakePrivate: (() -> Unit)? = null,
 ) {
     val view = LocalView.current
-    var timeframe by remember(balance.asset) { mutableStateOf(AssetTimeframe.Month) }
-    var scrubIdx by remember(balance.asset, timeframe) { mutableStateOf<Int?>(null) }
+    var scrubIdx by remember(balance.asset, historyPrices) { mutableStateOf<Int?>(null) }
     val accent = when (balance.asset) {
         OverviewAsset.Zec -> Color(0xFFF4B728)
         OverviewAsset.Sol -> Color(0xFFCFE6E4)
         OverviewAsset.Usdc -> Color(0xFF4DA3FF)
     }
 
-    val series = remember(balance.asset, spotPriceUsd, timeframe) {
-        val anchor = spotPriceUsd?.takeIf { it > 0.0 } ?: when (balance.asset) {
-            OverviewAsset.Zec -> 42.0
-            OverviewAsset.Sol -> 165.0
-            OverviewAsset.Usdc -> 1.0
-        }
-        val seed = balance.asset.ordinal * 1.7 + timeframe.ordinal * 0.9
-        List(timeframe.points) { i ->
-            val t = i.toDouble() / (timeframe.points - 1).coerceAtLeast(1)
-            if (balance.asset == OverviewAsset.Usdc) {
-                anchor + sin(i * 0.6 + seed) * 0.0012
-            } else {
-                val wave = sin(t * 7.2 + seed) * 0.55 + sin(t * 15.0 + seed * 1.3) * 0.25
-                val drift = (t - 0.35) * timeframe.swing * 0.8
-                (anchor * (1.0 + drift + wave * timeframe.swing * 0.45)).coerceAtLeast(0.01)
-            }
-        }
-    }
-
-    val activePrice = scrubIdx?.let { series.getOrNull(it) } ?: spotPriceUsd ?: series.last()
-    val priceText = if (spotPriceUsd == null && scrubIdx == null) "Price unavailable"
-    else String.format(Locale.US, "$%,.2f", activePrice)
+    val activePrice = scrubIdx?.let { historyPrices.getOrNull(it) } ?: spotPriceUsd
+    val priceText = activePrice?.let { String.format(Locale.US, "$%,.2f", it) } ?: "Price unavailable"
 
     ZigsTraySheet(onDismiss = onDismiss) {
         Column(
@@ -226,7 +206,10 @@ internal fun AssetDetailSheet(
                         "${balance.asset.symbol} · ${balance.asset.fullName}",
                         style = MaterialTheme.typography.titleLarge,
                     )
-                    QuietText("${balance.network} · Drag chart to scrub")
+                    QuietText(
+                        if (historyPrices.size >= 2) "${balance.network} · Drag chart to scrub"
+                        else balance.network,
+                    )
                 }
                 Text(
                     priceText,
@@ -236,38 +219,23 @@ internal fun AssetDetailSheet(
                 )
             }
 
-            ZigsScrubChart(
-                values = series,
-                accentColor = accent,
-                scrubIndex = scrubIdx,
-                onScrubIndex = { scrubIdx = it },
-            )
-
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AssetTimeframe.entries.forEach { tf ->
-                    val selected = tf == timeframe
-                    Surface(
-                        onClick = {
-                            ZigsHapticGrammar.select(view)
-                            timeframe = tf
-                        },
-                        modifier = Modifier.weight(1f),
-                        shape = CircleShape,
-                        color = if (selected) accent.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(
-                            1.dp,
-                            if (selected) accent.copy(alpha = 0.7f) else MaterialTheme.colorScheme.outlineVariant,
-                        ),
-                    ) {
-                        Box(Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                            Text(
-                                tf.label,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+            if (historyPrices.size >= 2) {
+                ZigsScrubChart(
+                    values = historyPrices,
+                    accentColor = accent,
+                    scrubIndex = scrubIdx,
+                    onScrubIndex = { scrubIdx = it },
+                )
+            } else {
+                Surface(
+                    Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Observed price history", style = MaterialTheme.typography.labelLarge)
+                        QuietText("Scrubbable history appears as verified ${balance.asset.symbol} market observations accumulate on this device.")
                     }
                 }
             }

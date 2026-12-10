@@ -191,14 +191,27 @@ internal fun OverviewAssetRows(
     }
     inspectedAsset?.let { selected ->
         val quote = page.portfolio?.prices?.get(selected.asset)?.usd?.toDouble()
+        val historyPrices = page.portfolio?.history?.mapNotNull { obs ->
+            obs.positions.firstOrNull { it.asset == selected.asset }?.usd?.toDouble()
+        } ?: emptyList()
+        val canShieldZec = makeZecPrivate != null && !page.busy && page.zcashHistoryCurrent &&
+            page.zecMove?.canReplace != false && page.zecMoveError == null
+        val canShieldSol = moveSolana != null && !page.busy && page.solanaMode.isPrivate
         AssetDetailSheet(
             balance = selected,
             spotPriceUsd = quote,
+            historyPrices = historyPrices,
             hideBalances = hideBalances,
             onDismiss = { inspectedAsset = null },
             onMakePrivate = when (selected.asset) {
-                OverviewAsset.Zec -> makeZecPrivate
-                else -> moveSolana?.let { move -> { move(BalanceMoveDirection.ToPrivate, selected.asset.symbol) } }
+                OverviewAsset.Zec -> if (canShieldZec) makeZecPrivate else null
+                OverviewAsset.Sol -> if (canShieldSol) {
+                    {
+                        reviewing = false
+                        direction = BalanceMoveDirection.ToPrivate
+                    }
+                } else null
+                OverviewAsset.Usdc -> null
             },
         )
     }

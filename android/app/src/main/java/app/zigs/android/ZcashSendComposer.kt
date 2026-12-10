@@ -234,6 +234,9 @@ internal fun ZcashSendForm(
             enabled = true,
             onConfirm = { check(displayedNames) },
         )
+        TextButton(onClick = { check(displayedNames) }, modifier = Modifier.fillMaxWidth()) {
+            Text("Check payment")
+        }
     } else {
         WalletAction(if (page.busy) "Checking…" else "Check payment", enabled = false) { check(displayedNames) }
     }
