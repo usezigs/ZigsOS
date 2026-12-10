@@ -1,18 +1,27 @@
 package app.zigs.android
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,6 +29,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import java.time.Instant
@@ -87,10 +98,19 @@ internal fun SwapScreen(
         return
     }
 
+    val swapView = LocalView.current
+    var flipTarget by remember { mutableFloatStateOf(0f) }
+    val flipAngle by animateFloatAsState(
+        targetValue = flipTarget,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMediumLow),
+        label = "swap-flip",
+    )
+
     ScreenTitle("Swap", if (network == WalletNetwork.Testnet) "Estimates use Mainnet prices." else null)
     WalletPanel {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             SwapSide("You send", from) { selected ->
+                ZigsHapticGrammar.tick(swapView)
                 if (selected == to) to = from
                 from = selected
             }
@@ -98,14 +118,27 @@ internal fun SwapScreen(
             validated?.exceptionOrNull()?.message?.let { StatusText(it) }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
-                IconButton(onClick = {
-                    val previous = from
-                    from = to
-                    to = previous
-                }) { Glyph(R.drawable.zigs_swap, "Reverse pair") }
+                Surface(
+                    onClick = {
+                        ZigsHapticGrammar.select(swapView)
+                        flipTarget += 180f
+                        val previous = from
+                        from = to
+                        to = previous
+                    },
+                    modifier = Modifier.padding(horizontal = 12.dp).size(44.dp),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.graphicsLayer { rotationZ = flipAngle }) {
+                        Glyph(R.drawable.zigs_swap, "Reverse pair")
+                    }
+                }
                 HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
             }
             SwapSide("You receive", to) { selected ->
+                ZigsHapticGrammar.tick(swapView)
                 if (selected == from) from = to
                 to = selected
             }
@@ -117,15 +150,32 @@ internal fun SwapScreen(
             } else {
                 SwapEstimateMessage(state, retry)
             }
+            ZigsTactileNumpad(
+                value = amount,
+                symbol = from.symbol,
+                onValueChange = { amount = it },
+                maxDecimals = 8,
+            )
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Slippage tolerance", style = MaterialTheme.typography.titleMedium)
         WalletChoices(swapSlippage.map(::slippageText), swapSlippage.indexOf(slippage), enabled = true) {
+            ZigsHapticGrammar.tick(swapView)
             slippage = swapSlippage[it]
         }
     }
-    if (current != null) WalletAction(if (route == null) "Review estimate" else "Review swap") { reviewing = true }
+    if (current != null) {
+        val reviewLabel = if (route == null) "Review estimate" else "Review swap"
+        ZigsSlideToConfirm(
+            label = if (route == null) "Slide to review estimate" else "Slide to review swap",
+            enabled = true,
+            onConfirm = { reviewing = true },
+        )
+        TextButton(onClick = { reviewing = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(reviewLabel)
+        }
+    }
     QuietText("NEAR Intents receives the trading pair, amount, and slippage for an estimate.")
     if (live != null) LiveSwapHistory(live)
 }
