@@ -15,11 +15,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
 @Composable
 internal fun ChooseWalletSetupPlan(offer: WalletSetupOffer?, busy: Boolean, addPro: Boolean,
+    password: String, updatePassword: (String) -> Unit,
     choosePro: (Boolean) -> Unit, refresh: () -> Unit, next: () -> Unit, openBusiness: () -> Unit) {
     ScreenTitle("Choose your wallet plan")
     PlanCard("Individual wallet", R.drawable.plan_3d_individual, current = true, currentLabel = "Selected") {
@@ -30,7 +32,12 @@ internal fun ChooseWalletSetupPlan(offer: WalletSetupOffer?, busy: Boolean, addP
             offer?.error != null -> StatusText(offer.error)
             else -> StatusText("Checking wallet price…")
         }
-        if (offer?.error != null) WalletAction("Check again", enabled = !busy, primary = false, action = refresh)
+        if (offer?.needsPassword == true) {
+            WalletField(password, updatePassword, "Server access password", false, KeyboardType.Password, secret = true)
+            WalletAction("Unlock & continue", enabled = !busy && password.isNotBlank(), action = refresh)
+        } else if (offer?.error != null) {
+            WalletAction("Check again", enabled = !busy, primary = false, action = refresh)
+        }
     }
     if (offer?.legacy != true) {
         PlanCard("Add Pro", R.drawable.plan_3d_pro) {

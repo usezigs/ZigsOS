@@ -1412,7 +1412,10 @@ internal class WalletViewModel(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            WalletSetupOffer(error = if (error is BusinessServiceError) error.message else message(error))
+            val needsPassword = error is BusinessServiceError && error.status == 401
+            val text = if (needsPassword) "Enter the preview password for this server to continue."
+                else if (error is BusinessServiceError) error.message else message(error)
+            WalletSetupOffer(error = text, needsPassword = needsPassword)
         }
         state.value = state.value.copy(setupOffer = offer)
     }
