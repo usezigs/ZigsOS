@@ -398,8 +398,79 @@
 }
 .earn-principle > p { margin:0; }
 
+.earn-card-live {
+  border-color:rgba(16, 185, 129, 0.34);
+  background:linear-gradient(180deg, rgba(16, 185, 129, 0.06), transparent 62%);
+}
+.earn-pill {
+  margin-left:auto;
+  padding:4px 10px;
+  border-radius:999px;
+  border:1px solid var(--line);
+  font:500 11px/14px var(--sans);
+  color:var(--muted);
+  white-space:nowrap;
+}
+.earn-pill.is-live {
+  border-color:rgba(16, 185, 129, 0.45);
+  background:rgba(16, 185, 129, 0.12);
+  color:var(--ok, #4ade80);
+}
+.earn-metrics-grid {
+  display:grid;
+  grid-template-columns:repeat(4, minmax(0, 1fr));
+  gap:12px;
+  padding:12px;
+  border-radius:var(--r-control);
+  border:1px solid var(--line);
+  background:var(--sunk);
+}
+.earn-metric { display:grid; gap:3px; }
+.earn-metric > strong { font:500 15px/20px var(--sans); font-variant-numeric:tabular-nums; }
+.earn-drawer {
+  display:grid;
+  gap:12px;
+  padding:16px;
+  border-radius:var(--r-control);
+  border:1px solid var(--line);
+  background:var(--sunk);
+}
+.earn-drawer p { margin:0; }
+.earn-field { display:grid; gap:6px; }
+.earn-field input {
+  width:100%;
+  padding:9px 12px;
+  border-radius:var(--r-control);
+  border:1px solid var(--line);
+  background:var(--bg);
+  color:var(--ink);
+  font:400 13px/18px var(--sans);
+}
+.earn-amt-row {
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.earn-amt-row input { flex:1; }
+.earn-drawer-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.earn-error { color:var(--danger, #f87171); }
+.earn-pos-list { display:grid; gap:10px; }
+.earn-pos-row {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding:12px;
+  border-radius:var(--r-control);
+  border:1px solid var(--line);
+  background:var(--sunk);
+}
+.earn-pos-row p { margin:3px 0 0; }
+.earn-pos-actions { display:flex; flex-wrap:wrap; gap:8px; }
+
 @media(max-width:960px) {
-  .pa-kpis { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+  .pa-kpis,
+  .earn-metrics-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
   .earn-grid,
   .earn-principles-grid { grid-template-columns:minmax(0, 1fr); }
 }
