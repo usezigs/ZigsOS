@@ -166,9 +166,9 @@ struct NativeEarnView: View {
     @State private var scrubIdx: Int? = nil
 
     private var compoundingCurve: [Double] {
-        guard ratePct > 0, amount > 0 else { return [] }
+        guard active.id != "zigs-zec-credit", ratePct > 0, amount > 0 else { return [] }
         return (0..<24).map { idx in
-            let day = horizon.days * (Double(idx) / 23.0)
+            let day = Double(Int((horizon.days * Double(idx)) / 23.0))
             return amount * pow(1.0 + ratePct / 100.0, day / 365.0)
         }
     }

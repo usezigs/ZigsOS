@@ -283,15 +283,16 @@ private fun EarnCockpitPanel(
         if (unitSymbol == "USDC") String.format(Locale.US, "$%,.2f", v)
         else String.format(Locale.US, "%.4f %s", v, unitSymbol)
     }
-    val curve = remember(simAmount, ratePct, horizon.days) {
+    val curve = remember(market.id, simAmount, ratePct, horizon.days) {
         val r = ratePct ?: return@remember emptyList()
-        if (r <= 0.0 || simAmount <= 0.0) emptyList()
+        if (market.id == "zigs-zec-credit" || r <= 0.0 || simAmount <= 0.0) emptyList()
         else List(24) { idx ->
             val day = ((horizon.days * idx) / 23)
             simAmount + (estimateEarnReturn(simAmount, r, day) ?: 0.0)
         }
     }
-    var scrubIdx by remember(market.id, horizon.id, simAmount, ratePct) { mutableStateOf<Int?>(null) }
+    var scrubIdx by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(market.id, horizon.id, simAmount, ratePct) { scrubIdx = null }
     WalletPanel(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
