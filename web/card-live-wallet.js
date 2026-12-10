@@ -4,6 +4,12 @@ import { cardAccountLinkMessage } from './card-account-link.js';
 import { lasoCardSignIn, lasoCardSignInHeader } from './card-laso-signin.js';
 import { createCardPaymentSigner } from './card-payment-signer.js';
 import {
+  deriveCardSeed,
+  entropyToMnemonic,
+  mnemonicToSeed,
+  seedToMnemonic,
+} from './card-seed-phrase.js';
+import {
   buildLasoPrepaidMessage,
   decodeMessage,
   deriveAssociatedTokenAddress,
@@ -20,6 +26,10 @@ const PBKDF2_ITERS = 600_000;
 const encode = new TextEncoder();
 const decode = new TextDecoder('utf-8', { fatal: true });
 const KEY_CHECK = encode.encode('Zigs live card backup key check v1');
+const ED25519_PKCS8_PREFIX = new Uint8Array([
+  0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06,
+  0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20,
+]);
 
 const toHex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 const toBase64Url = (bytes) => toBase64(bytes)
@@ -76,6 +86,17 @@ function makeIdentity(payer, privateKey, backupVerified = false) {
   });
 }
 
+async function createEntropyRecord() {
+  const entropy = crypto.getRandomValues(new Uint8Array(16));
+  const seed = await deriveCardSeed(entropy);
+  try {
+    const pair = await importFromSeed(seed);
+    return { ...pair, entropy, backupVerified: false };
+  } finally {
+    seed.fill(0);
+  }
+}
+
 export async function openLiveCardIdentity({ indexedDB = globalThis.indexedDB } = {}) {
   const db = await openDb(indexedDB);
   try {
@@ -83,15 +104,7 @@ export async function openLiveCardIdentity({ indexedDB = globalThis.indexedDB } 
     if (existing && isAddress(existing.payer) && existing.privateKey) {
       return makeIdentity(existing.payer, existing.privateKey, existing.backupVerified === true);
     }
-    const pair = await crypto.subtle.generateKey('Ed25519', true, ['sign', 'verify']);
-    const rawPub = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey));
-    const payer = base58(toHex(rawPub));
-    const record = {
-      payer,
-      publicKey: pair.publicKey,
-      privateKey: pair.privateKey,
-      backupVerified: false,
-    };
+    const record = await createEntropyRecord();
     const inserted = await idbAddIfAbsent(db, KEY_ID, record);
     if (!inserted) {
       const winner = await idbRead(db, KEY_ID);
@@ -100,7 +113,7 @@ export async function openLiveCardIdentity({ indexedDB = globalThis.indexedDB } 
       }
       throw new Error('Could not load Cards identity after concurrent setup.');
     }
-    return makeIdentity(payer, pair.privateKey, false);
+    return makeIdentity(record.payer, record.privateKey, false);
   } finally {
     db.close();
   }
@@ -234,6 +247,86 @@ export async function restoreCardIdentityBackup(fileText, passphrase, {
       payer: data.payer, publicKey, privateKey, backupVerified: true,
     });
     return makeIdentity(data.payer, privateKey, true);
+  } finally {
+    db.close();
+  }
+}
+
+export async function readCardRecoveryPhrase({ indexedDB = globalThis.indexedDB } = {}) {
+  const db = await openDb(indexedDB);
+  try {
+    const rec = await idbRead(db, KEY_ID);
+    if (!rec || !isAddress(rec.payer) || !rec.privateKey) {
+      throw new Error('No card wallet found to back up.');
+    }
+    if (rec.entropy instanceof Uint8Array && rec.entropy.length === 16) {
+      const words = await entropyToMnemonic(rec.entropy);
+      return { payer: rec.payer, words, phrase: words.join(' ') };
+    }
+    const pkcs8 = new Uint8Array(await crypto.subtle.exportKey('pkcs8', rec.privateKey));
+    const seed = pkcs8.slice(16, 48);
+    pkcs8.fill(0);
+    try {
+      const words = await seedToMnemonic(seed);
+      return { payer: rec.payer, words, phrase: words.join(' ') };
+    } finally {
+      seed.fill(0);
+    }
+  } finally {
+    db.close();
+  }
+}
+
+export async function confirmCardRecoveryPhrase({ indexedDB = globalThis.indexedDB } = {}) {
+  const db = await openDb(indexedDB);
+  try {
+    const rec = await idbRead(db, KEY_ID);
+    if (!rec || !isAddress(rec.payer) || !rec.privateKey) {
+      throw new Error('No card wallet found.');
+    }
+    await idbPut(db, KEY_ID, { ...rec, backupVerified: true });
+    return makeIdentity(rec.payer, rec.privateKey, true);
+  } finally {
+    db.close();
+  }
+}
+
+async function importFromSeed(seed) {
+  const pkcs8 = new Uint8Array(48);
+  pkcs8.set(ED25519_PKCS8_PREFIX, 0);
+  pkcs8.set(seed, 16);
+  let privateKey;
+  try {
+    privateKey = await crypto.subtle.importKey('pkcs8', pkcs8, 'Ed25519', true, ['sign']);
+  } finally {
+    pkcs8.fill(0);
+  }
+  const jwk = await crypto.subtle.exportKey('jwk', privateKey);
+  const b64 = (jwk.x || '').replaceAll('-', '+').replaceAll('_', '/');
+  const rawPub = base64Bytes(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
+  if (rawPub?.length !== 32) throw new Error('Could not derive card public key.');
+  const payer = base58(toHex(rawPub));
+  const publicKey = await crypto.subtle.importKey('raw', rawPub, 'Ed25519', true, ['verify']);
+  const sig = await crypto.subtle.sign('Ed25519', privateKey, KEY_CHECK);
+  const ok = await crypto.subtle.verify('Ed25519', publicKey, sig, KEY_CHECK);
+  if (!ok) throw new Error('Recovery phrase key verification failed.');
+  return { payer, publicKey, privateKey };
+}
+
+export async function restoreCardRecoveryPhrase(phrase, {
+  indexedDB = globalThis.indexedDB,
+} = {}) {
+  const seed = await mnemonicToSeed(phrase);
+  let pair;
+  try {
+    pair = await importFromSeed(seed);
+  } finally {
+    seed.fill(0);
+  }
+  const db = await openDb(indexedDB);
+  try {
+    await idbPut(db, KEY_ID, { ...pair, backupVerified: true });
+    return makeIdentity(pair.payer, pair.privateKey, true);
   } finally {
     db.close();
   }

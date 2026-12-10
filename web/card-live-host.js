@@ -1,14 +1,16 @@
-// Live host connector for the standalone Laso U.S. Prepaid Cards Worker (cf-cards/).
+// Live host connector for the standalone Zigs U.S. Prepaid Cards Worker (cf-cards/).
 // Keeps the regular Cards tab default-off unless /api/cards/config reports enabled: true.
 import { installLiveCardsHost } from './app-cards-preview.js';
 import {
+  confirmCardRecoveryPhrase,
   connectLasoIssuer,
   createLiveCardAccounts,
   createLivePaymentBuilder,
-  exportCardIdentityBackup,
   linkCardAccount,
   openLiveCardIdentity,
+  readCardRecoveryPhrase,
   restoreCardIdentityBackup,
+  restoreCardRecoveryPhrase,
   signInOwnerSession,
 } from './card-live-wallet.js';
 import { createCardPilotClient } from './card-pilot-client.js';
@@ -51,55 +53,104 @@ function createHeader() {
   const wrap = el('div', '', {});
   wrap.append(
     el('h1', 'Cards', { id: 'personal-cards-title' }),
-    el('p', 'Laso U.S. Prepaid · Solana Mainnet USDC', { class: 'small muted' }),
+    el('p', 'Zigs U.S. Prepaid · Solana Mainnet USDC', { class: 'small muted' }),
   );
   header.append(wrap);
   return header;
 }
 
-function triggerDownload(filename, content) {
-  const blob = new Blob([content], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const link = el('a', '', { href: url, download: filename });
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+function buildWordGrid(words) {
+  const grid = el('ol', '', { class: 'card-seed-grid', 'aria-label': 'Recovery phrase words' });
+  for (let i = 0; i < words.length; i++) {
+    const item = el('li', '', { class: 'card-seed-word' });
+    item.append(
+      el('span', String(i + 1).padStart(2, '0'), { class: 'card-seed-index' }),
+      el('code', words[i], { class: 'card-seed-text' }),
+    );
+    grid.append(item);
+  }
+  return grid;
 }
 
-function renderBackupForm(onSave, busy) {
-  const wrap = el('div', '', { class: 'stack' });
-  const pass = el('input', '', {
-    class: 'input', type: 'password', autocomplete: 'new-password',
-    placeholder: 'Backup passphrase (16+ characters)',
+function attachCopyHandler(copyBtn, words, warnEl) {
+  copyBtn.addEventListener('click', async () => {
+    const phrase = words.join(' ');
+    try {
+      await navigator.clipboard.writeText(phrase);
+      copyBtn.textContent = 'Copied';
+      warnEl.textContent = 'Copied to clipboard — paste somewhere safe and clear your '
+        + 'clipboard afterward. Apps with clipboard access can read copied phrases.';
+      setTimeout(async () => {
+        copyBtn.textContent = 'Copy phrase';
+        try {
+          if (await navigator.clipboard.readText() === phrase) {
+            await navigator.clipboard.writeText('');
+          }
+        } catch { /* clipboard read denied; avoid erasing newer clipboard content */ }
+      }, 30_000);
+    } catch { /* clipboard unavailable */ }
   });
-  const confirm = el('input', '', {
-    class: 'input', type: 'password', autocomplete: 'new-password',
-    placeholder: 'Confirm backup passphrase',
+}
+
+function renderSeedPhraseBox(words, onConfirm, busy) {
+  const wrap = el('div', '', { class: 'card-seed-vault' });
+  const top = el('div', '', { class: 'card-seed-top' });
+  const meta = el('div', '', { class: 'card-seed-meta' });
+  meta.append(
+    el('span', `${words.length || 12}-word recovery phrase`, { class: 'card-seed-badge' }),
+    el('span', 'Stored only on this device', { class: 'small muted' }),
+  );
+  const toggleBtn = el('button', 'Hide words', { class: 'btn sm', type: 'button' });
+  top.append(meta, toggleBtn);
+  const grid = buildWordGrid(words);
+  let hidden = false;
+  toggleBtn.addEventListener('click', () => {
+    hidden = !hidden;
+    grid.classList.toggle('is-hidden', hidden);
+    toggleBtn.textContent = hidden ? 'Reveal words' : 'Hide words';
   });
-  const submit = el('button', 'Download encrypted backup', { class: 'btn pri', type: 'button' });
-  submit.disabled = busy;
-  submit.addEventListener('click', () => onSave(pass.value, confirm.value));
-  wrap.append(pass, confirm, submit);
+  const warnEl = el('p', 'Write these words down offline. Apps with clipboard access '
+    + 'can read copied phrases.', { class: 'card-seed-warn small muted' });
+  const actions = el('div', '', { class: 'card-seed-actions' });
+  const copyBtn = el('button', 'Copy phrase', { class: 'btn', type: 'button' });
+  copyBtn.disabled = busy || !words.length;
+  attachCopyHandler(copyBtn, words, warnEl);
+  const confirm = el('button', `I saved these ${words.length || 12} words · Continue`, {
+    class: 'btn pri', type: 'button',
+  });
+  confirm.disabled = busy || !words.length;
+  confirm.addEventListener('click', () => onConfirm());
+  actions.append(copyBtn, confirm);
+  wrap.append(top, grid, warnEl, actions);
   return wrap;
 }
 
-function renderRestoreDisclosure(onRestore, busy) {
+function renderRestoreDisclosure(onRestorePhrase, onRestoreFile, busy) {
   const box = el('details', '', { class: 'stack' });
-  box.append(el('summary', 'Restore from encrypted backup'));
+  box.append(el('summary', 'Restore existing card wallet'));
+  const phrase = el('textarea', '', {
+    class: 'input', rows: '3', autocomplete: 'off', spellcheck: 'false',
+    placeholder: 'Paste your 12-word (or 24-word) card recovery phrase',
+  });
+  const submit = el('button', 'Restore & sign in', { class: 'btn', type: 'button' });
+  submit.disabled = busy;
+  submit.addEventListener('click', () => onRestorePhrase(phrase.value));
+  const legacy = el('details', '', { class: 'stack' });
+  legacy.append(el('summary', 'Restore from legacy encrypted backup file (.json)'));
   const fileInput = el('input', '', { class: 'input', type: 'file', accept: '.json' });
   const pass = el('input', '', {
     class: 'input', type: 'password', autocomplete: 'current-password',
     placeholder: 'Backup passphrase',
   });
-  const submit = el('button', 'Restore & sign in', { class: 'btn', type: 'button' });
-  submit.disabled = busy;
-  submit.addEventListener('click', async () => {
+  const legacyBtn = el('button', 'Restore backup file', { class: 'btn', type: 'button' });
+  legacyBtn.disabled = busy;
+  legacyBtn.addEventListener('click', async () => {
     const file = fileInput.files?.[0];
     const text = file ? await file.text() : '';
-    onRestore(text, pass.value);
+    onRestoreFile(text, pass.value);
   });
-  box.append(fileInput, pass, submit);
+  legacy.append(fileInput, pass, legacyBtn);
+  box.append(phrase, submit, legacy);
   return box;
 }
 
@@ -172,6 +223,7 @@ export function mountLiveCards(root, {
   root.replaceChildren(page);
 
   let identity = null;
+  let recoveryWords = [];
   let session = null;
   let order = null;
   let currentReview = null;
@@ -194,6 +246,10 @@ export function mountLiveCards(root, {
 
   async function ensureIdentity() {
     if (!identity) identity = await openLiveCardIdentity({ indexedDB });
+    if (!identity.backupVerified && !recoveryWords.length) {
+      const rec = await readCardRecoveryPhrase({ indexedDB });
+      recoveryWords = rec.words;
+    }
     return identity;
   }
 
@@ -287,15 +343,22 @@ export function mountLiveCards(root, {
     await loadSession();
   }
 
-  async function saveBackup(passphrase, confirmation) {
+  async function confirmSeedPhrase() {
     await ensureIdentity();
-    const file = await exportCardIdentityBackup(passphrase, confirmation, { indexedDB });
-    triggerDownload(file.filename, file.content);
-    identity = await openLiveCardIdentity({ indexedDB });
+    identity = await confirmCardRecoveryPhrase({ indexedDB });
+    recoveryWords = [];
   }
 
-  async function restoreAndSignIn(fileText, passphrase) {
+  async function restoreAndSignIn(phrase) {
+    identity = await restoreCardRecoveryPhrase(phrase, { indexedDB });
+    recoveryWords = [];
+    await signInOwnerSession(identity, { fetchFn, origin });
+    await loadSession();
+  }
+
+  async function restoreLegacyAndSignIn(fileText, passphrase) {
     identity = await restoreCardIdentityBackup(fileText, passphrase, { indexedDB });
+    recoveryWords = [];
     await signInOwnerSession(identity, { fetchFn, origin });
     await loadSession();
   }
@@ -370,21 +433,25 @@ export function mountLiveCards(root, {
     if (!session) {
       work.append(
         el('h2', 'Sign in to Cards'),
-        el('p', 'Sign in with this device or restore a backed-up card wallet.'),
+        el('p', 'Sign in with this device or restore a card wallet with your recovery phrase.'),
         btn('Sign in to Cards', signIn, true),
-        renderRestoreDisclosure((text, pass) => void run(
-          () => restoreAndSignIn(text, pass), 'Restoring card wallet',
-        ), busy),
+        renderRestoreDisclosure(
+          (phrase) => void run(() => restoreAndSignIn(phrase), 'Restoring card wallet'),
+          (text, pass) => void run(
+            () => restoreLegacyAndSignIn(text, pass), 'Restoring encrypted backup',
+          ),
+          busy,
+        ),
       );
       return true;
     }
     if (identity && !identity.backupVerified) {
       work.append(
-        el('h2', 'Back up your card wallet'),
-        el('p', 'Save an encrypted backup before funding this wallet so you never lose'
-          + ' USDC if browser data is cleared.'),
-        renderBackupForm((pass, conf) => void run(
-          () => saveBackup(pass, conf), 'Saving encrypted backup',
+        el('h2', 'Save your card recovery phrase'),
+        el('p', 'Keep these 12 words somewhere private before funding your card wallet so '
+          + 'you can recover USDC on any device if browser data is cleared.'),
+        renderSeedPhraseBox(recoveryWords, () => void run(
+          () => confirmSeedPhrase(), 'Confirming recovery phrase',
         ), busy),
       );
       return true;
@@ -399,9 +466,9 @@ export function mountLiveCards(root, {
     }
     if (!session.issuerConnected) {
       work.append(
-        el('h2', 'Connect to Laso'),
-        el('p', 'Connect your linked card account to Laso to request quotes and issue cards.'),
-        btn('Connect to Laso', connectIssuer, true),
+        el('h2', 'Activate card account'),
+        el('p', 'Activate your linked card account to request quotes and issue cards.'),
+        btn('Activate card account', connectIssuer, true),
       );
       return true;
     }
