@@ -198,8 +198,8 @@ const individualCard = (tier) => planCard({ tier: "individual", title: "Personal
       el("p", { class: "small muted plan-foot-note" }, "Included forever — never depends on a paid plan.")),
   ] });
 
-const enterpriseCard = (tier) => planCard({ tier: "enterprise", title: "Enterprise",
-  current: tier === "enterprise", promise: "Organization wallets, teams, treasury, payroll, and banking.",
+const enterpriseCard = (tier) => planCard({ tier: "enterprise", title: "Business",
+  current: tier === "enterprise", promise: "Organization wallets, teams, treasury, payroll, banking, and API.",
   price: "Contact sales",
   body: [
     el("p", { class: "plan-plus-banner" }, "Everything in Pro +"),
@@ -208,10 +208,10 @@ const enterpriseCard = (tier) => planCard({ tier: "enterprise", title: "Enterpri
       el("p", { class: "small muted plan-foot-note" },
         "Set up with our sales team. Example workspace uses local preview data only."),
       el("div", { class: "plan-card-actions" },
-        el("a", { class: "btn primary", href: "mailto:contact@zigs.app?subject=Zigs%20Enterprise%20access",
+        el("a", { class: "btn primary", href: "mailto:contact@zigs.app?subject=Zigs%20Business%20access",
           "data-key": "enterprise-contact-sales" }, "Contact sales"),
         el("a", { class: "btn", href: "/workspace.html#enterprise", target: "_blank",
-          rel: "noopener noreferrer" }, "Open Enterprise preview"))),
+          rel: "noopener noreferrer" }, "Open Business preview"))),
   ] });
 
 let enterpriseOpen = false;
@@ -268,12 +268,12 @@ export function enterpriseOverviewDialog() {
         alt: "", width: "36", height: "36", decoding: "async" }),
       el("div", {},
         el("div", { class: "enterprise-overview-heading" },
-          el("h2", { id: "enterprise-overview-title" }, "Zigs Enterprise"),
-          el("span", { class: "enterprise-overview-badge" }, "Includes Individual & Pro")),
+          el("h2", { id: "enterprise-overview-title" }, "Zigs Business"),
+          el("span", { class: "enterprise-overview-badge" }, "Includes Personal & Pro")),
         el("p", { class: "small muted" },
-          "Multi-wallet treasury, team controls, banking rails, and company cards."))),
+          "Multi-wallet treasury, team controls, banking rails, company cards, and API."))),
     el("button", { class: "icon-btn enterprise-overview-close", type: "button", "data-first-focus": "",
-      "data-key": "enterprise-overview-close", "aria-label": "Close Enterprise features",
+      "data-key": "enterprise-overview-close", "aria-label": "Close Business features",
       onclick: closeEnterpriseOverview }, icon("close"))),
   el("div", { class: "enterprise-overview-columns" },
     ENTERPRISE_OVERVIEW_GROUPS.map((group) => el("div", { class: "enterprise-overview-col" },
@@ -286,7 +286,7 @@ export function enterpriseOverviewDialog() {
       el("a", { class: "btn", href: "/workspace.html#enterprise", target: "_blank",
         rel: "noopener noreferrer" }, "Open interactive preview"),
       el("a", { class: "btn primary",
-        href: "mailto:contact@zigs.app?subject=Zigs%20Enterprise%20access" }, "Contact sales"))));
+        href: "mailto:contact@zigs.app?subject=Zigs%20Business%20access" }, "Contact sales"))));
 }
 
 export function plansView() {

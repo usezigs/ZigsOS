@@ -37,7 +37,7 @@ internal fun BusinessConversionScreen(
                 }
             }
         }
-        WalletAction("Open Business and Enterprise", enabled = !page.busy, primary = false, action = openBusiness)
+        WalletAction("Open Business", enabled = !page.busy, primary = false, action = openBusiness)
         return
     }
 
@@ -77,7 +77,7 @@ private fun ConversionDestination(conversion: BusinessConversionPage, busy: Bool
     BusinessPanel(if (draft == null) "Choose a Business" else "Saved conversion") {
         if (choices.isEmpty()) {
             QuietText("A Business admin can start a conversion. Signing devices can review requests below.")
-            WalletAction("Open Business and Enterprise", enabled = !busy, primary = false, action = openBusiness)
+            WalletAction("Open Business", enabled = !busy, primary = false, action = openBusiness)
         } else {
             choices.forEach { scope ->
                 if (scope.id == current?.id) WalletFact("Selected Business", scope.label)

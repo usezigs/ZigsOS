@@ -99,7 +99,7 @@ export function walletTypeChoices() {
         } }),
       planArt3d(business ? "pro" : "individual"),
       el("span", { class: "wallet-plan-choice-copy" },
-        el("strong", {}, business ? "Enterprise wallet" : "Personal wallet"),
+        el("strong", {}, business ? "Business wallet" : "Personal wallet"),
         el("span", { class: "small muted" },
           business ? "Up to 10 wallets · unlimited members"
             : "Shielded Zcash, private Solana, swaps & cards"),
@@ -113,11 +113,11 @@ export function walletTypeChoices() {
     el("fieldset", { class: "wallet-plan-choices" }, el("legend", { class: "sr-only" }, "Wallet type"),
       option("individual"), selected === "business" ? option("business") : null),
     selected === "individual" ? addProChoice() : null,
-    later("Enterprise", "For organizations. Set up with our sales team.",
+    later("Business", "For organizations. Set up with our sales team.",
       el("span", { class: "wallet-plan-links" },
-        el("a", { href: "mailto:contact@zigs.app?subject=Zigs%20Enterprise%20access" }, "Contact sales"),
+        el("a", { href: "mailto:contact@zigs.app?subject=Zigs%20Business%20access" }, "Contact sales"),
         el("a", { href: "/workspace.html#enterprise", target: "_blank", rel: "noopener noreferrer" },
-          "Explore Enterprise example"))),
+          "Explore Business example"))),
     freeWalletCounter());
 }
 export function businessSetupSelector({ review = false } = {}) {

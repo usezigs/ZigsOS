@@ -62,9 +62,9 @@ internal fun WalletPlanScreen(page: WalletPage, wallet: WalletViewModel, openBus
     plan?.error?.let { StatusText(it) }
     when {
         invoice != null -> WalletPlanInvoiceReview(invoice, status, clock, page.busy, wallet)
-        plan?.business == true || page.businessWalletAssigned -> PlanCard("Enterprise", R.drawable.plan_3d_enterprise, true) {
+        plan?.business == true || page.businessWalletAssigned -> PlanCard("Business", R.drawable.plan_3d_enterprise, true) {
             QuietText("Business wallet")
-            WalletAction("Open Business and Enterprise", enabled = !page.busy, action = openBusiness)
+            WalletAction("Open Business", enabled = !page.busy, action = openBusiness)
         }
         else -> PlanCards(individual = {
             PlanCard("Personal", R.drawable.plan_3d_individual, status != null && !status.active(clock)) {
@@ -75,11 +75,11 @@ internal fun WalletPlanScreen(page: WalletPage, wallet: WalletViewModel, openBus
         }, pro = {
             WalletProPlanCard(status, clock, plan?.available == true, page.busy, wallet)
         }, enterprise = {
-            PlanCard("Enterprise", R.drawable.plan_3d_enterprise) {
+            PlanCard("Business", R.drawable.plan_3d_enterprise) {
                 Text("Contact sales", style = MaterialTheme.typography.titleMedium)
-                QuietText("Organization wallets, teams, treasury, payroll, and banking.")
-                WalletAction("Open Enterprise", enabled = !page.busy, primary = false, action = openBusiness)
-                WalletAction("Convert to Enterprise", enabled = !page.busy, primary = false, action = convert)
+                QuietText("Organization wallets, teams, treasury, payroll, banking, and API.")
+                WalletAction("Open Business", enabled = !page.busy, primary = false, action = openBusiness)
+                WalletAction("Convert to Business", enabled = !page.busy, primary = false, action = convert)
             }
         })
     }

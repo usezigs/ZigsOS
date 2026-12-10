@@ -219,7 +219,7 @@ const enterpriseItem = () => el("button", {
   "data-glass": "button", class: "side-item side-enterprise-cta", type: "button",
   id: "side-enterprise", "data-key": "side-enterprise", "data-sidebar-nav": "enterprise",
   "aria-haspopup": "dialog", onclick: openEnterpriseOverview,
-}, sidebarIcon("wallet"), el("span", { class: "side-name" }, "Upgrade to Enterprise"),
+}, sidebarIcon("wallet"), el("span", { class: "side-name" }, "Upgrade to Business"),
 el("span", { class: "side-tail" }, sidebarIcon("chevronRight")));
 // The grouped rail. Before this browser has a wallet it offers no wallet destination: the
 // routes stay, their entries wait for a wallet.

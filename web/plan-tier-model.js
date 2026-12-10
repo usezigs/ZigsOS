@@ -76,7 +76,7 @@ export function planTier(plan, now = Date.now()) {
   if (plan?.kind === "business") return "enterprise";
   return proActive(plan, now) ? "pro" : "individual";
 }
-export const tierLabel = (tier) => ({ individual: "Individual", pro: "Pro", enterprise: "Enterprise" })[tier];
+export const tierLabel = (tier) => ({ individual: "Personal", pro: "Pro", enterprise: "Business" })[tier];
 
 // Whether a Pro tool may start new work. `plansEnabled` false means this deployment has
 // no plans at all, so nothing is held back. Organization wallets keep the tools they have.
