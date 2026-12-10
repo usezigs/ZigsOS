@@ -1,5 +1,5 @@
-// Pure model for Zigs Earn: live market formatting, ZEC deposit validation,
-// and per-wallet local position receipts (zero external keys or custody).
+// Pure model for Zigs Earn: white-labeled vault formatting, compounding
+// projection geometry, ZEC deposit validation, and local position receipts.
 
 const ZEC_MAINNET_UA = /^u1[02-9ac-hj-np-z]{60,400}$/;
 const ZEC_MAINNET_T = /^t[13][1-9A-HJ-NP-Za-km-z]{33}$/;
@@ -7,10 +7,17 @@ const ZEC_TESTNET = /^(?:utest1[02-9ac-hj-np-z]{60,400}|tm[1-9A-HJ-NP-Za-km-z]{3
 const POSITIONS_PREFIX = "zigs.earn.positions.";
 const MAX_POSITIONS = 24;
 
+export const EARN_HORIZONS = [
+  { id: "30d", label: "30D", days: 30 },
+  { id: "90d", label: "90D", days: 90 },
+  { id: "1y", label: "1Y", days: 365 },
+  { id: "3y", label: "3Y", days: 1095 },
+];
+
 export const EARN_STATUS_LABELS = {
-  pending_approval: "Pending FROST approval",
-  deposited: "Earning on RHEA",
-  withdrawing: "Withdrawing to shielded ZEC",
+  pending_approval: "Waiting for device approval",
+  deposited: "Earning in vault",
+  withdrawing: "Returning to shielded ZEC",
   settled: "Withdrawn",
 };
 
@@ -23,9 +30,9 @@ export function isValidZecDepositAddress(addr, network = "mainnet") {
 
 export function validateEarnDeposit({ address, amount, balanceZec, network = "mainnet" }) {
   const cleanAddr = typeof address === "string" ? address.trim() : "";
-  if (!cleanAddr) return { ok: false, error: "Paste your RHEA ZcashFi ZEC deposit address." };
+  if (!cleanAddr) return { ok: false, error: "Enter a vault deposit address to continue." };
   if (!isValidZecDepositAddress(cleanAddr, network)) {
-    return { ok: false, error: "Enter a valid Zcash deposit address (u1… or t1…)." };
+    return { ok: false, error: "Enter a valid Zcash vault address (u1… or t1…)." };
   }
   const num = Number(amount);
   if (!Number.isFinite(num) || num <= 0) {
@@ -37,17 +44,55 @@ export function validateEarnDeposit({ address, amount, balanceZec, network = "ma
   return { ok: true, address: cleanAddr, amountZec: num };
 }
 
-export function estimateYearlyZec(amountZec, supplyApyPct) {
+export function estimateYieldZec(amountZec, supplyApyPct, days = 365) {
   const amt = Number(amountZec);
   const apy = Number(supplyApyPct);
   if (!Number.isFinite(amt) || amt <= 0 || !Number.isFinite(apy) || apy < 0) return null;
-  return Math.round(amt * (apy / 100) * 1e6) / 1e6;
+  const rate = apy / 100;
+  const earned = amt * (Math.pow(1 + rate / 365, days) - 1);
+  return Math.round(earned * 1e6) / 1e6;
+}
+
+export function projectionSeries(amountZec, supplyApyPct, days = 365, steps = 16) {
+  const principal = Math.max(0.01, Number(amountZec) || 0);
+  const rate = Math.max(0, Number(supplyApyPct) || 0) / 100;
+  const out = [];
+  for (let i = 0; i <= steps; i += 1) {
+    const frac = i / steps;
+    const d = days * frac;
+    const value = principal * Math.pow(1 + rate / 365, d);
+    out.push({ step: i, frac, value, earned: value - principal });
+  }
+  return out;
+}
+
+export function buildProjectionPaths(series, width = 460, height = 132) {
+  const padX = 12;
+  const padTop = 16;
+  const padBot = 14;
+  const innerW = width - padX * 2;
+  const innerH = height - padTop - padBot;
+  const min = series[0]?.value ?? 0;
+  const max = series[series.length - 1]?.value ?? min;
+  const span = Math.max(max - min, min * 0.002, 1e-6);
+  const coords = series.map((pt) => {
+    const x = Math.round((padX + pt.frac * innerW) * 10) / 10;
+    const norm = (pt.value - min) / span;
+    const curve = norm === 0 ? pt.frac * 0.12 : norm;
+    const y = Math.round((padTop + (1 - curve) * innerH) * 10) / 10;
+    return [x, y];
+  });
+  const line = coords.map(([x, y], i) => (i === 0 ? `M${x} ${y}` : `L${x} ${y}`)).join(" ");
+  const last = coords[coords.length - 1] || [padX, height - padBot];
+  const first = coords[0] || [padX, height - padBot];
+  const area = `${line} L${last[0]} ${height - padBot} L${first[0]} ${height - padBot} Z`;
+  return { line, area, endX: last[0], endY: last[1] };
 }
 
 export function formatApy(pct) {
-  if (typeof pct !== "number" || !Number.isFinite(pct)) return "Live rate —";
-  if (pct > 0 && pct < 0.01) return "<0.01% APY";
-  return pct.toFixed(2) + "% APY";
+  if (typeof pct !== "number" || !Number.isFinite(pct)) return "Live —";
+  if (pct > 0 && pct < 0.01) return "<0.01%";
+  return pct.toFixed(2) + "%";
 }
 
 export function formatZecTvl(zec) {
@@ -60,52 +105,49 @@ export function fallbackEarnMarkets() {
     updatedAt: null,
     markets: [
       {
-        id: "rhea-zec",
+        id: "zigs-zec-yield",
         phase: 1,
         status: "degraded",
-        protocol: "RHEA Finance · ZcashFi",
+        title: "Shielded ZEC Yield",
+        subtitle: "Native Zcash Vault · Instant Exit",
         asset: "zec",
         assetLabel: "Private ZEC",
-        rail: "NEAR Confidential Intents · Passkey MCA",
         kind: "supply",
-        summary: "Supply native ZEC into an isolated RHEA Multi-Chain Lending Account "
-          + "without wrapping or bridging.",
-        privacyNote: "Fund from your shielded ZEC balance with 2-of-3 FROST approval. "
-          + "The lending contract sees only your isolated MCA deposit, not your Zigs history.",
-        launchUrl: "https://x.rhea.finance",
+        summary: "Earn variable yield on idle private Zcash inside an isolated vault "
+          + "with zero bridging and full device approval.",
+        privacyNote: "Funds leave your shielded balance through your normal device approval "
+          + "rule into an isolated vault—never linked to your Zigs spending history.",
         live: false,
         metrics: null,
       },
       {
-        id: "templar-zec",
+        id: "zigs-zec-credit",
         phase: 2,
         status: "upcoming",
-        protocol: "Templar Protocol · Zypher",
+        title: "Private Dollar Credit",
+        subtitle: "ZEC Collateral · Isolated Line",
         asset: "zec",
-        assetLabel: "ZEC → Private USDC",
-        rail: "NEAR MPC Isolated Market",
+        assetLabel: "ZEC → Private USD",
         kind: "borrow",
-        summary: "Post native ZEC as isolated collateral and borrow USDC directly on "
-          + "Solana—ready for Helius Privacy Rings or Zigs Cards.",
-        privacyNote: "Collateral stays on Zcash under NEAR MPC; no pooled contagion.",
-        launchUrl: "https://example.invalid",
+        summary: "Unlock private dollars against your Zcash without selling, ready to "
+          + "hold privately or spend on Zigs Cards.",
+        privacyNote: "Collateral stays isolated per position with zero pooled contagion.",
         live: false,
         metrics: null,
       },
       {
-        id: "zenrock-zenzec",
+        id: "zigs-zec-composable",
         phase: 3,
         status: "upcoming",
-        protocol: "Zenrock zenZEC · Loopscale",
+        title: "Composable Yield Vault",
+        subtitle: "Automated Multi-Strategy · Isolated",
         asset: "zec",
-        assetLabel: "Composable zenZEC",
-        rail: "Solana DeFi · Disposable Sub-Account",
+        assetLabel: "Private ZEC",
         kind: "vault",
-        summary: "Mint 1:1 dMPC-backed zenZEC into a disposable Solana yield sub-account "
-          + "for Loopscale and Orca vaults.",
-        privacyNote: "Isolated disposable Solana sub-account keeps your main Zigs wallet "
-          + "unlinked from public Solana DeFi positions.",
-        launchUrl: "https://example.invalid",
+        summary: "Capture higher cross-chain liquidity returns through an automatically "
+          + "isolated disposable sub-account.",
+        privacyNote: "Each position runs in a disposable sub-account so your main Zigs "
+          + "wallet stays completely unlinked.",
         live: false,
         metrics: null,
       },

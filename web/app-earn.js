@@ -1,5 +1,5 @@
-// Private-asset Earn workspace: Phase 1 live RHEA Finance (ZcashFi) ZEC supply
-// with 2-of-3 FROST approval handoff, plus Phase 2 (Templar) & Phase 3 (Zenrock).
+// White-labeled Zigs Earn workspace: interactive SVG yield simulator, segmented
+// vault stage, visual confidential routing diagram, and native FROST handoff.
 import { el } from "./app-dom.js";
 import { fmtZec } from "./app-kit.js";
 import { state, ui } from "./app-state.js";
@@ -9,38 +9,50 @@ import { render } from "./app-loop.js";
 import { openSend } from "./app-send.js";
 import { netName } from "./app-chain.js";
 import {
+  EARN_HORIZONS,
   EARN_STATUS_LABELS,
-  estimateYearlyZec,
+  buildProjectionPaths,
+  estimateYieldZec,
   fallbackEarnMarkets,
   fetchEarnMarkets,
   formatApy,
   formatZecTvl,
   loadEarnPositions,
+  projectionSeries,
   removeEarnPosition,
   saveEarnPosition,
   updateEarnPositionStatus,
   validateEarnDeposit,
 } from "./earn-model.js";
 
-const PRINCIPLES = [
-  ["approvals", "Multi-device approval",
-    "Every deposit goes through your wallet's FROST approval rule."],
-  ["key", "Keys stay on your devices",
-    "Zigs never holds your funds or your RHEA Multi-Chain Lending Account."],
-  ["lock", "Isolated privacy boundary",
-    "Shielded ZEC funds an isolated lending account—never linked to your Zigs history."],
+const SVG_NS = "http://www.w3.org/2000/svg";
+const NOTIFY_KEY = "zigs.earn.notify";
+const PRESETS = [5, 25, 100];
+
+const ROUTE_STEPS = [
+  ["01", "approvals", "Shielded Wallet", "Approved locally by your devices"],
+  ["02", "lock", "Private Routing", "Breaks link to your main wallet"],
+  ["03", "key", "Isolated Vault", "Earns native ZEC with instant exit"],
 ];
 
-const NOTIFY_KEY = "zigs.earn.notify";
 const earnState = {
   data: fallbackEarnMarkets(),
   loaded: false,
   loading: false,
-  drawerOpen: false,
+  activeId: "zigs-zec-yield",
+  horizonId: "1y",
+  simAmount: 25,
+  confirmOpen: false,
   address: "",
-  amount: "",
   error: "",
 };
+
+function svgEl(tag, attrs = {}, children = []) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+  for (const child of children) node.appendChild(child);
+  return node;
+}
 
 function loadNotify() {
   try { return new Set(JSON.parse(localStorage.getItem(NOTIFY_KEY) || "[]")); }
@@ -70,11 +82,15 @@ function fmtBalance(amount) {
   return fmtZec(Math.round(amount * 1e8));
 }
 
-function startRheaDeposit(market, balanceZec) {
+function activeHorizon() {
+  return EARN_HORIZONS.find((h) => h.id === earnState.horizonId) || EARN_HORIZONS[2];
+}
+
+function submitVaultDeposit(market, balanceZec) {
   const network = state.g ? netName(state.g) : "mainnet";
   const check = validateEarnDeposit({
     address: earnState.address,
-    amount: earnState.amount,
+    amount: earnState.simAmount,
     balanceZec,
     network,
   });
@@ -85,8 +101,8 @@ function startRheaDeposit(market, balanceZec) {
   }
   earnState.error = "";
   saveEarnPosition(state.gid, {
-    id: "rhea-" + Date.now(),
-    protocol: market.protocol,
+    id: "zigs-earn-" + Date.now(),
+    title: market.title,
     asset: "zec",
     amountZec: check.amountZec,
     depositAddress: check.address,
@@ -96,161 +112,239 @@ function startRheaDeposit(market, balanceZec) {
   });
   openSend({
     pay: [{ k: ++ui.payKey, to: check.address, amt: String(check.amountZec), memo: "" }],
-    note: "Zigs Earn · RHEA ZcashFi deposit",
+    note: "Zigs Earn · Shielded ZEC Yield deposit",
     priority: false,
     sendFor: null,
     after: null,
     sendZecSide: "private",
   });
-  earnState.drawerOpen = false;
-  earnState.amount = "";
+  earnState.confirmOpen = false;
   render();
 }
 
-function metricCell(label, value) {
-  return el("div", { class: "earn-metric" },
-    el("span", { class: "earn-bal-label" }, label),
-    el("strong", { class: "fig" }, value));
+function vaultTabs(markets) {
+  return el("div", { class: "earn-tabs", role: "tablist", "aria-label": "Yield vaults" },
+    markets.map((m) => {
+      const selected = m.id === earnState.activeId;
+      const badge = m.status === "live" ? "Live" : m.phase === 2 ? "Phase 2" : "Phase 3";
+      return el("button", {
+        class: "earn-tab" + (selected ? " is-active" : ""),
+        type: "button",
+        role: "tab",
+        "aria-selected": String(selected),
+        onclick: () => { earnState.activeId = m.id; earnState.error = ""; render(); },
+      },
+      el("span", { class: "earn-tab-title" }, m.title),
+      el("span", { class: "earn-tab-badge " + (m.status === "live" ? "is-live" : "") }, badge));
+    }));
 }
 
-function rheaDepositDrawer(market, balanceZec) {
-  if (!earnState.drawerOpen) return null;
-  const est = estimateYearlyZec(earnState.amount, market.metrics?.supplyApyPct);
-  const setPct = (ratio) => {
-    if (balanceZec == null || balanceZec <= 0) return;
-    earnState.amount = (Math.floor(balanceZec * ratio * 1e4) / 1e4).toString();
+function projectionChart(amountZec, apyPct, horizon) {
+  const series = projectionSeries(amountZec, apyPct ?? 0, horizon.days, 18);
+  const paths = buildProjectionPaths(series, 460, 144);
+  const grad = svgEl("linearGradient", { id: "earnAreaGrad", x1: "0", y1: "0", x2: "0", y2: "1" }, [
+    svgEl("stop", { offset: "0%", "stop-color": "#34d399", "stop-opacity": "0.34" }),
+    svgEl("stop", { offset: "100%", "stop-color": "#34d399", "stop-opacity": "0" }),
+  ]);
+  const svg = svgEl("svg", {
+    class: "earn-chart-svg",
+    viewBox: "0 0 460 144",
+    role: "img",
+    "aria-label": "Projected ZEC yield curve over " + horizon.label,
+  }, [
+    svgEl("defs", {}, [grad]),
+    svgEl("line", { class: "earn-grid-line", x1: "12", y1: "36", x2: "448", y2: "36" }),
+    svgEl("line", { class: "earn-grid-line", x1: "12", y1: "84", x2: "448", y2: "84" }),
+    svgEl("line", { class: "earn-grid-line", x1: "12", y1: "130", x2: "448", y2: "130" }),
+    svgEl("path", { class: "earn-area-path", d: paths.area, fill: "url(#earnAreaGrad)" }),
+    svgEl("path", { class: "earn-line-path", d: paths.line }),
+    svgEl("circle", { class: "earn-dot-glow", cx: paths.endX, cy: paths.endY, r: "8" }),
+    svgEl("circle", { class: "earn-dot-core", cx: paths.endX, cy: paths.endY, r: "3.5" }),
+  ]);
+  return el("div", { class: "earn-chart-wrap" }, svg);
+}
+
+function visualizerPane(market) {
+  const m = market.metrics;
+  const horizon = activeHorizon();
+  const apy = m?.supplyApyPct ?? 0;
+  const earned = estimateYieldZec(earnState.simAmount, apy, horizon.days);
+  const totalOut = earned != null ? (earnState.simAmount + earned).toFixed(4) : "—";
+  return el("div", { class: "earn-viz-pane" },
+    el("div", { class: "earn-viz-head" },
+      el("div", {},
+        el("span", { class: "earn-bal-label" }, "LIVE VARIABLE YIELD"),
+        el("div", { class: "earn-apy-row" },
+          el("strong", { class: "earn-apy-big fig" }, formatApy(m?.supplyApyPct)),
+          el("span", { class: "earn-pill " + (market.live ? "is-live" : "") },
+            market.live ? "Live Vault" : "Syncing"))),
+      el("div", { class: "earn-horizon-pills" },
+        EARN_HORIZONS.map((h) => el("button", {
+          class: "earn-h-pill" + (h.id === horizon.id ? " is-active" : ""),
+          type: "button",
+          onclick: () => { earnState.horizonId = h.id; render(); },
+        }, h.label)))),
+    projectionChart(earnState.simAmount, apy, horizon),
+    el("div", { class: "earn-viz-stats" },
+      el("div", { class: "earn-stat" },
+        el("span", { class: "earn-bal-label" }, "Projected (" + horizon.label + ")"),
+        el("strong", { class: "fig earn-accent" },
+          earned != null ? "+" + earned.toFixed(6) + " ZEC" : "—")),
+      el("div", { class: "earn-stat" },
+        el("span", { class: "earn-bal-label" }, "Est. Ending Balance"),
+        el("strong", { class: "fig" }, totalOut + " ZEC")),
+      el("div", { class: "earn-stat" },
+        el("span", { class: "earn-bal-label" }, "Vault Liquidity"),
+        el("strong", { class: "fig" }, formatZecTvl(m?.suppliedZec))),
+      el("div", { class: "earn-stat" },
+        el("span", { class: "earn-bal-label" }, "Collateral Capacity"),
+        el("strong", { class: "fig" }, (m?.maxLtvPct ?? 70) + "% LTV"))));
+}
+
+function depositCockpit(market, balanceZec) {
+  const maxSlider = Math.max(250, Math.ceil(balanceZec || 0));
+  const setAmt = (val) => {
+    earnState.simAmount = Math.max(0, Number(val) || 0);
     earnState.error = "";
     render();
   };
-  return el("div", { class: "earn-drawer" },
-    el("p", { class: "small muted" },
-      "1. Open ",
-      el("a", { href: market.launchUrl, target: "_blank", rel: "noopener noreferrer" },
-        "x.rhea.finance ↗"),
-      " with a passkey to get your RHEA ZcashFi deposit address. 2. Paste it below to "
-      + "approve a shielded ZEC deposit with your devices."),
-    el("label", { class: "earn-field" },
-      el("span", { class: "small" }, "RHEA ZcashFi ZEC deposit address"),
+  return el("div", { class: "earn-cockpit-pane" },
+    el("div", { class: "earn-cockpit-head" },
+      el("span", { class: "earn-bal-label" }, "DEPOSIT AMOUNT"),
+      el("span", { class: "small muted" }, "Available: " + fmtBalance(balanceZec))),
+    el("div", { class: "earn-amount-box" },
+      el("span", { class: "pa-coin" }, icon("zec")),
       el("input", {
-        type: "text",
-        value: earnState.address,
-        placeholder: "u1… or t1… deposit address from x.rhea.finance",
-        oninput: (e) => { earnState.address = e.target.value; earnState.error = ""; },
-      })),
-    el("label", { class: "earn-field" },
-      el("span", { class: "small" }, "Amount (ZEC)"),
-      el("div", { class: "earn-amt-row" },
+        class: "earn-amount-input fig",
+        type: "number",
+        step: "any",
+        min: "0",
+        value: String(earnState.simAmount),
+        "aria-label": "ZEC deposit amount",
+        oninput: (e) => setAmt(e.target.value),
+      }),
+      el("span", { class: "earn-unit" }, "ZEC")),
+    el("input", {
+      class: "earn-slider",
+      type: "range",
+      min: "1",
+      max: String(maxSlider),
+      step: "1",
+      value: String(Math.min(maxSlider, Math.max(1, earnState.simAmount))),
+      "aria-label": "Adjust ZEC deposit amount",
+      oninput: (e) => setAmt(e.target.value),
+    }),
+    el("div", { class: "earn-preset-row" },
+      PRESETS.map((n) => el("button", {
+        class: "earn-preset" + (earnState.simAmount === n ? " is-active" : ""),
+        type: "button",
+        onclick: () => setAmt(n),
+      }, n + " ZEC")),
+      el("button", {
+        class: "earn-preset",
+        type: "button",
+        disabled: balanceZec == null || balanceZec <= 0,
+        onclick: () => setAmt(Math.floor((balanceZec || 0) * 9900) / 10000),
+      }, "Max")),
+    el("div", { class: "earn-summary-list" },
+      el("div", { class: "earn-sum-row" },
+        el("span", { class: "muted" }, "Privacy isolation"),
+        el("strong", {}, "Isolated Vault")),
+      el("div", { class: "earn-sum-row" },
+        el("span", { class: "muted" }, "Authorization"),
+        el("strong", {}, "Your device approval rule")),
+      el("div", { class: "earn-sum-row" },
+        el("span", { class: "muted" }, "Withdrawals"),
+        el("strong", {}, "Instant to shielded ZEC"))),
+    earnState.confirmOpen ? el("div", { class: "earn-inline-route" },
+      el("label", { class: "earn-field" },
+        el("span", { class: "small muted" }, "Isolated vault destination address"),
         el("input", {
-          type: "number",
-          step: "any",
-          min: "0",
-          value: earnState.amount,
-          placeholder: "0.00",
-          oninput: (e) => { earnState.amount = e.target.value; earnState.error = ""; render(); },
-        }),
-        el("button", { class: "btn sm", type: "button", onclick: () => setPct(0.25) }, "25%"),
-        el("button", { class: "btn sm", type: "button", onclick: () => setPct(0.5) }, "50%"),
-        el("button", { class: "btn sm", type: "button", onclick: () => setPct(0.99) }, "Max"))),
-    est != null ? el("p", { class: "small muted" },
-      "Est. base yield at current rate: ~", est.toFixed(6), " ZEC / year (variable).") : null,
-    earnState.error ? el("p", { class: "small earn-error", role: "alert" }, earnState.error) : null,
-    el("p", { class: "small muted" }, market.privacyNote),
-    el("div", { class: "earn-drawer-actions" },
-      el("button", {
-        class: "btn sm earn-cta-btn",
+          type: "text",
+          value: earnState.address,
+          placeholder: "u1… or t1… Zigs vault route",
+          oninput: (e) => { earnState.address = e.target.value; earnState.error = ""; },
+        })),
+      earnState.error ? el("p", { class: "small earn-error", role: "alert" }, earnState.error) : null,
+      el("div", { class: "earn-drawer-actions" },
+        el("button", {
+          class: "btn sm earn-cta-btn earn-cta-full",
+          type: "button",
+          disabled: !state.g,
+          onclick: () => submitVaultDeposit(market, balanceZec),
+        }, state.g ? "Continue to Device Approval" : "Open a wallet to deposit"),
+        el("button", {
+          class: "btn sm",
+          type: "button",
+          onclick: () => { earnState.confirmOpen = false; earnState.error = ""; render(); },
+        }, "Back")))
+      : el("button", {
+        class: "btn sm earn-cta-btn earn-cta-full",
         type: "button",
-        disabled: !state.g,
-        onclick: () => startRheaDeposit(market, balanceZec),
-      }, state.g ? "Review & Approve with FROST" : "Open a wallet first"),
-      el("button", {
-        class: "btn sm",
-        type: "button",
-        onclick: () => { earnState.drawerOpen = false; earnState.error = ""; render(); },
-      }, "Cancel")));
+        onclick: () => { earnState.confirmOpen = true; render(); },
+      }, "Deposit " + earnState.simAmount + " ZEC Privately"));
 }
 
-function liveRheaCard(market, balanceZec) {
-  const m = market.metrics;
-  return el("article", { class: "earn-card earn-card-live", "data-in-view": "1" },
-    el("div", { class: "earn-card-top" },
-      el("span", { class: "pa-coin" }, icon("zec")),
-      el("div", { class: "earn-card-title" },
-        el("h3", {}, market.protocol),
-        el("span", { class: "small muted" }, market.rail)),
-      el("span", { class: "earn-pill " + (market.live ? "is-live" : "") },
-        market.live ? "Phase 1 · Live" : "Connecting…")),
-    el("p", { class: "small muted earn-card-copy" }, market.summary),
-    el("div", { class: "earn-metrics-grid" },
-      metricCell("Base Supply Rate", formatApy(m?.supplyApyPct)),
-      metricCell("Total Supplied", formatZecTvl(m?.suppliedZec)),
-      metricCell("Max Borrow LTV", m ? m.maxLtvPct + "%" : "70%"),
-      metricCell("Your Shielded ZEC", fmtBalance(balanceZec))),
-    el("div", { class: "earn-card-foot" },
+function upcomingStage(market, notified) {
+  return el("div", { class: "earn-upcoming-stage" },
+    el("div", { class: "earn-upcoming-copy" },
+      el("span", { class: "earn-pill" }, "Phase " + market.phase + " · Rolling out"),
+      el("h2", {}, market.title),
+      el("p", { class: "muted" }, market.summary),
+      el("p", { class: "small muted" }, market.privacyNote)),
+    el("div", { class: "earn-upcoming-act" },
       el("button", {
         class: "btn sm earn-cta-btn",
-        type: "button",
-        onclick: () => { earnState.drawerOpen = !earnState.drawerOpen; render(); },
-      }, earnState.drawerOpen ? "Hide Deposit Form" : "Supply Shielded ZEC"),
-      el("a", {
-        class: "btn sm",
-        href: market.launchUrl,
-        target: "_blank",
-        rel: "noopener noreferrer",
-      }, "Open x.rhea.finance ↗")),
-    rheaDepositDrawer(market, balanceZec));
-}
-
-function upcomingCard(market, notified) {
-  return el("article", { class: "earn-card", "data-in-view": "1" },
-    el("div", { class: "earn-card-top" },
-      el("span", { class: "pa-coin" }, icon("zec")),
-      el("div", { class: "earn-card-title" },
-        el("h3", {}, market.protocol),
-        el("span", { class: "small muted" }, "Phase " + market.phase + " · " + market.rail))),
-    el("p", { class: "small muted earn-card-copy" }, market.summary),
-    el("p", { class: "small muted" }, market.privacyNote),
-    el("div", { class: "earn-card-foot" },
-      el("span", { class: "small muted" }, market.assetLabel),
-      el("button", {
-        class: "btn sm earn-notify-btn" + (notified ? " is-notified" : ""),
         type: "button",
         "aria-pressed": String(notified),
         onclick: () => toggleNotify(market.id),
-      }, notified ? "Notified ✓" : "Notify me")));
+      }, notified ? "Early Access Saved ✓" : "Notify Me When Live")));
 }
 
-function positionRow(pos) {
-  const nextStatus = pos.status === "pending_approval" ? "deposited"
-    : pos.status === "deposited" ? "settled" : null;
-  const nextLabel = pos.status === "pending_approval" ? "Mark earning"
-    : pos.status === "deposited" ? "Mark withdrawn" : null;
-  return el("div", { class: "earn-pos-row" },
-    el("div", {},
-      el("strong", {}, pos.amountZec + " ZEC · " + pos.protocol),
-      el("p", { class: "small muted" },
-        (EARN_STATUS_LABELS[pos.status] || pos.status)
-        + " · " + pos.depositAddress.slice(0, 12) + "…" + pos.depositAddress.slice(-6))),
-    el("div", { class: "earn-pos-actions" },
-      nextStatus ? el("button", {
-        class: "btn sm",
-        type: "button",
-        onclick: () => { updateEarnPositionStatus(state.gid, pos.id, nextStatus); render(); },
-      }, nextLabel) : null,
-      el("button", {
-        class: "btn sm",
-        type: "button",
-        onclick: () => { removeEarnPosition(state.gid, pos.id); render(); },
-      }, "Dismiss")));
+function privacyPipeline() {
+  return el("section", { class: "earn-pipeline card", "aria-label": "How private yield works" },
+    el("div", { class: "pa-card-head" },
+      el("h2", {}, "Confidential yield flow"),
+      el("span", { class: "small muted" }, "Zero custody · Zero wallet linkage")),
+    el("div", { class: "earn-pipe-grid" },
+      ROUTE_STEPS.map(([num, glyph, title, body]) => el("div", { class: "earn-pipe-node" },
+        el("div", { class: "earn-pipe-top" },
+          el("span", { class: "earn-pipe-num fig" }, num),
+          el("span", { class: "earn-principle-icon", "aria-hidden": "true" }, icon(glyph))),
+        el("strong", {}, title),
+        el("p", { class: "small muted" }, body)))));
 }
 
 function positionsSection() {
   const positions = loadEarnPositions(state.gid);
   if (!positions.length) return null;
-  return el("section", { class: "card pa-card earn-positions", "aria-label": "Tracked Earn deposits" },
+  return el("section", { class: "card pa-card earn-positions", "aria-label": "Active positions" },
     el("div", { class: "pa-card-head" },
-      el("h2", {}, "Your tracked Earn positions"),
-      el("span", { class: "small muted" }, "Stored locally in this browser")),
-    el("div", { class: "earn-pos-list" }, positions.map(positionRow)));
+      el("h2", {}, "Active yield positions"),
+      el("span", { class: "small muted" }, "Saved locally on this device")),
+    el("div", { class: "earn-pos-list" }, positions.map((pos) => {
+      const next = pos.status === "pending_approval" ? "deposited"
+        : pos.status === "deposited" ? "settled" : null;
+      const lbl = pos.status === "pending_approval" ? "Mark earning"
+        : pos.status === "deposited" ? "Mark withdrawn" : null;
+      return el("div", { class: "earn-pos-row" },
+        el("div", {},
+          el("strong", {}, pos.amountZec + " ZEC · " + (pos.title || "Shielded ZEC Yield")),
+          el("p", { class: "small muted" },
+            (EARN_STATUS_LABELS[pos.status] || pos.status)
+            + " · " + pos.depositAddress.slice(0, 12) + "…" + pos.depositAddress.slice(-6))),
+        el("div", { class: "earn-pos-actions" },
+          next ? el("button", {
+            class: "btn sm",
+            type: "button",
+            onclick: () => { updateEarnPositionStatus(state.gid, pos.id, next); render(); },
+          }, lbl) : null,
+          el("button", {
+            class: "btn sm",
+            type: "button",
+            onclick: () => { removeEarnPosition(state.gid, pos.id); render(); },
+          }, "Dismiss")));
+    })));
 }
 
 export function earnView() {
@@ -260,50 +354,39 @@ export function earnView() {
   const zecBal = byId.get("zec") ?? null;
   const notified = loadNotify();
   const markets = earnState.data?.markets || [];
-  const rhea = markets.find((m) => m.id === "rhea-zec");
-  const upcoming = markets.filter((m) => m.id !== "rhea-zec");
+  const active = markets.find((m) => m.id === earnState.activeId) || markets[0];
 
   return el("section", {
     class: "pa-page earn-page", id: "panel-earn", "data-key": "panel-earn",
     tabindex: "-1", "aria-labelledby": "earn-page-title",
   },
-  el("header", { class: "earn-hero card" },
+  el("header", { class: "earn-stage-head" },
     el("div", { class: "earn-hero-copy" },
       el("span", { class: "earn-eyebrow" },
         el("span", { class: "earn-dot", "aria-hidden": "true" }),
-        "Phase 1 Live · Zcash Yield"),
-      el("h1", { id: "earn-page-title" }, "Earn on your private Zcash"),
+        "Zigs Private Yield"),
+      el("h1", { id: "earn-page-title" }, "Put private Zcash to work"),
       el("p", { class: "small muted" },
-        "Supply shielded ZEC via RHEA Finance (ZcashFi) under your normal 2-of-3 FROST "
-        + "approval rule—with Templar isolated borrowing and Zenrock zenZEC next.")),
+        "Simulate returns, verify your privacy boundary, and deposit directly under "
+        + "your wallet's device approval rule.")),
     el("div", { class: "earn-hero-actions" },
       el("button", {
         class: "btn sm",
         type: "button",
         onclick: () => refreshMarkets(true),
-      }, earnState.loading ? "Refreshing…" : "Refresh rates"),
+      }, earnState.loading ? "Syncing…" : "Refresh rate"),
       el("button", {
         class: "btn sm",
         type: "button",
         onclick: () => { ui.tab = "portfolio"; render(); },
-      }, icon("portfolio"), "View Portfolio"))),
-  rhea ? el("section", { class: "earn-section", "aria-labelledby": "earn-live-heading" },
-    el("div", { class: "pa-card-head" },
-      el("h2", { id: "earn-live-heading" }, "Live Zcash Yield"),
-      el("span", { class: "small muted" }, "On-chain rate from NEAR mainnet")),
-    liveRheaCard(rhea, zecBal)) : null,
+      }, icon("portfolio"), "Portfolio"))),
+  vaultTabs(markets),
+  active ? el("section", { class: "earn-cockpit card", "data-in-view": "1" },
+    active.id === "zigs-zec-yield"
+      ? el("div", { class: "earn-cockpit-grid" },
+        visualizerPane(active),
+        depositCockpit(active, zecBal))
+      : upcomingStage(active, notified.has(active.id))) : null,
   positionsSection(),
-  el("section", { class: "earn-section", "aria-labelledby": "earn-roadmap-heading" },
-    el("div", { class: "pa-card-head" },
-      el("h2", { id: "earn-roadmap-heading" }, "Next Zcash Earn phases"),
-      el("span", { class: "small muted" }, "Saved locally in this browser")),
-    el("div", { class: "earn-grid earn-grid-two" },
-      upcoming.map((item) => upcomingCard(item, notified.has(item.id))))),
-  el("section", { class: "card pa-card earn-principles", "aria-labelledby": "earn-rules-heading" },
-    el("h2", { id: "earn-rules-heading" }, "How Zigs Earn protects your assets"),
-    el("div", { class: "earn-principles-grid" },
-      PRINCIPLES.map(([glyph, title, body]) => el("div", { class: "earn-principle-col" },
-        el("span", { class: "earn-principle-icon", "aria-hidden": "true" }, icon(glyph)),
-        el("strong", {}, title),
-        el("p", { class: "small muted" }, body))))));
+  privacyPipeline());
 }

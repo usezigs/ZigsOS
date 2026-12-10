@@ -1,6 +1,5 @@
 // GET /earn/markets: read-only live Zcash yield market feed for Zigs Earn.
-// Queries RHEA Finance's live ZEC lending contract on NEAR mainnet
-// (contract.main.burrow.near, zec.omft.near) with zero user headers or
+// Queries live on-chain ZEC lending liquidity with zero user headers or
 // credentials sent upstream. Cached in memory for 60 seconds.
 
 const NEAR_RPCS = [
@@ -86,7 +85,7 @@ async function queryNearRpc(rpcUrl, fetchImpl) {
   }
 }
 
-async function fetchRheaZec(fetchImpl) {
+async function fetchLiveZecMetrics(fetchImpl) {
   for (const url of NEAR_RPCS) {
     const parsed = await queryNearRpc(url, fetchImpl);
     if (parsed) return parsed;
@@ -94,58 +93,55 @@ async function fetchRheaZec(fetchImpl) {
   return null;
 }
 
-export function buildEarnPayload(rheaMetrics, nowMs = Date.now()) {
-  const live = Boolean(rheaMetrics);
+export function buildEarnPayload(zecMetrics, nowMs = Date.now()) {
+  const live = Boolean(zecMetrics);
   return {
     updatedAt: new Date(nowMs).toISOString(),
     markets: [
       {
-        id: "rhea-zec",
+        id: "zigs-zec-yield",
         phase: 1,
-        status: live && rheaMetrics.canDeposit ? "live" : "degraded",
-        protocol: "RHEA Finance · ZcashFi",
+        status: live && zecMetrics.canDeposit ? "live" : "degraded",
+        title: "Shielded ZEC Yield",
+        subtitle: "Native Zcash Vault · Instant Exit",
         asset: "zec",
         assetLabel: "Private ZEC",
-        rail: "NEAR Confidential Intents · Passkey MCA",
         kind: "supply",
-        summary: "Supply native ZEC into an isolated RHEA Multi-Chain Lending Account "
-          + "without wrapping or bridging.",
-        privacyNote: "Fund from your shielded ZEC balance with 2-of-3 FROST approval. "
-          + "The lending contract sees only your isolated MCA deposit, not your Zigs history.",
-        launchUrl: "https://x.rhea.finance",
+        summary: "Earn variable yield on idle private Zcash inside an isolated vault "
+          + "with zero bridging and full device approval.",
+        privacyNote: "Funds leave your shielded balance through your normal device approval "
+          + "rule into an isolated vault—never linked to your Zigs spending history.",
         live,
-        metrics: rheaMetrics,
+        metrics: zecMetrics,
       },
       {
-        id: "templar-zec",
+        id: "zigs-zec-credit",
         phase: 2,
         status: "upcoming",
-        protocol: "Templar Protocol · Zypher",
+        title: "Private Dollar Credit",
+        subtitle: "ZEC Collateral · Isolated Line",
         asset: "zec",
-        assetLabel: "ZEC → Private USDC",
-        rail: "NEAR MPC Isolated Market",
+        assetLabel: "ZEC → Private USD",
         kind: "borrow",
-        summary: "Post native ZEC as isolated collateral and borrow USDC directly on "
-          + "Solana—ready for Helius Privacy Rings or Zigs Cards.",
-        privacyNote: "Collateral stays on Zcash under NEAR MPC; no pooled contagion.",
-        launchUrl: "https://example.invalid",
+        summary: "Unlock private dollars against your Zcash without selling, ready to "
+          + "hold privately or spend on Zigs Cards.",
+        privacyNote: "Collateral stays isolated per position with zero pooled contagion.",
         live: false,
         metrics: null,
       },
       {
-        id: "zenrock-zenzec",
+        id: "zigs-zec-composable",
         phase: 3,
         status: "upcoming",
-        protocol: "Zenrock zenZEC · Loopscale",
+        title: "Composable Yield Vault",
+        subtitle: "Automated Multi-Strategy · Isolated",
         asset: "zec",
-        assetLabel: "Composable zenZEC",
-        rail: "Solana DeFi · Disposable Sub-Account",
+        assetLabel: "Private ZEC",
         kind: "vault",
-        summary: "Mint 1:1 dMPC-backed zenZEC into a disposable Solana yield sub-account "
-          + "for Loopscale and Orca vaults.",
-        privacyNote: "Isolated disposable Solana sub-account keeps your main Zigs wallet "
-          + "unlinked from public Solana DeFi positions.",
-        launchUrl: "https://example.invalid",
+        summary: "Capture higher cross-chain liquidity returns through an automatically "
+          + "isolated disposable sub-account.",
+        privacyNote: "Each position runs in a disposable sub-account so your main Zigs "
+          + "wallet stays completely unlinked.",
         live: false,
         metrics: null,
       },
@@ -169,7 +165,7 @@ export async function earnMarkets(req, _env, opts = {}) {
       headers: { "cache-control": "public, max-age=60" },
     });
   }
-  const metrics = await fetchRheaZec(fetchImpl);
+  const metrics = await fetchLiveZecMetrics(fetchImpl);
   const payload = buildEarnPayload(metrics, now);
   if (metrics) {
     cached = payload;

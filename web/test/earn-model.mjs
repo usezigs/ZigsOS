@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import {
-  estimateYearlyZec,
+  buildProjectionPaths,
+  estimateYieldZec,
   formatApy,
   formatZecTvl,
   isValidZecDepositAddress,
   loadEarnPositions,
+  projectionSeries,
   removeEarnPosition,
   saveEarnPosition,
   updateEarnPositionStatus,
@@ -25,12 +27,18 @@ const good = validateEarnDeposit({ address: SAMPLE_UA, amount: "1.5", balanceZec
 assert.equal(good.ok, true);
 assert.equal(good.amountZec, 1.5);
 
-assert.equal(estimateYearlyZec(100, 2), 2);
-assert.equal(estimateYearlyZec(0, 2), null);
-assert.equal(formatApy(1.85), "1.85% APY");
-assert.equal(formatApy(0.002), "<0.01% APY");
-assert.equal(formatApy(null), "Live rate —");
+assert.ok(estimateYieldZec(100, 2, 365) > 2);
+assert.equal(estimateYieldZec(0, 2, 365), null);
+assert.equal(formatApy(1.85), "1.85%");
+assert.equal(formatApy(0.002), "<0.01%");
+assert.equal(formatApy(null), "Live —");
 assert.equal(formatZecTvl(4410.75), "4,410.8 ZEC");
+
+const series = projectionSeries(25, 2.5, 365, 12);
+assert.equal(series.length, 13);
+const paths = buildProjectionPaths(series);
+assert.ok(paths.line.startsWith("M"));
+assert.ok(paths.area.endsWith("Z"));
 
 const store = new Map();
 const storage = {
@@ -38,11 +46,11 @@ const storage = {
   setItem: (k, v) => store.set(k, v),
 };
 
-saveEarnPosition("gid1", { id: "rhea-1", amountZec: 1.5, status: "pending_approval" }, storage);
+saveEarnPosition("gid1", { id: "zigs-1", amountZec: 1.5, status: "pending_approval" }, storage);
 assert.equal(loadEarnPositions("gid1", storage).length, 1);
-updateEarnPositionStatus("gid1", "rhea-1", "deposited", storage);
+updateEarnPositionStatus("gid1", "zigs-1", "deposited", storage);
 assert.equal(loadEarnPositions("gid1", storage)[0].status, "deposited");
-removeEarnPosition("gid1", "rhea-1", storage);
+removeEarnPosition("gid1", "zigs-1", storage);
 assert.equal(loadEarnPositions("gid1", storage).length, 0);
 
 console.log("web/test/earn-model.mjs passed");

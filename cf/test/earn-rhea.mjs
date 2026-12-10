@@ -31,11 +31,11 @@ const res = await earnMarkets(new Request("https://app.zigs.app/earn/markets"), 
 assert.equal(res.status, 200);
 const body = await res.json();
 assert.equal(body.markets.length, 3);
-assert.equal(body.markets[0].id, "rhea-zec");
+assert.equal(body.markets[0].id, "zigs-zec-yield");
 assert.equal(body.markets[0].status, "live");
 assert.equal(body.markets[0].metrics.supplyApyPct, 1.85);
-assert.equal(body.markets[1].id, "templar-zec");
-assert.equal(body.markets[2].id, "zenrock-zenzec");
+assert.equal(body.markets[1].id, "zigs-zec-credit");
+assert.equal(body.markets[2].id, "zigs-zec-composable");
 
 const bad = await earnMarkets(new Request("https://app.zigs.app/earn/markets", { method: "POST" }));
 assert.equal(bad.status, 405);
