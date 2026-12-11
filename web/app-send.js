@@ -158,12 +158,16 @@ function revealReceiveQr(layer, asset) {
   const toggle = layer.querySelector('[data-key="receive-qr-' + asset + '"]');
   if (!toggle || toggle.disabled) return;
   const button = toggle.getBoundingClientRect();
-  const code = layer.querySelector("#receive-code-" + asset + ":not([hidden]) .qr")?.getBoundingClientRect();
+  const code = layer.querySelector("#receive-code-" + asset + ":not([hidden])")?.getBoundingClientRect();
   const top = layer.querySelector(".card-head").getBoundingClientRect().bottom + 8;
   const bottom = layer.getBoundingClientRect().bottom - 8;
-  // Extremely short sheets may only fit the toggle. Keep the focused control reachable.
-  const end = code && code.bottom - button.top <= bottom - top ? code.bottom : button.bottom;
-  if (button.top < top) layer.scrollTop += button.top - top;
+  // The QR panel can sit above or alongside the toggle. Give the toggle priority when space is tight.
+  const panelStart = Math.min(button.top, code?.top ?? button.top);
+  const panelEnd = Math.max(button.bottom, code?.bottom ?? button.bottom);
+  const fits = panelEnd - panelStart <= bottom - top;
+  const start = fits ? panelStart : button.top;
+  const end = fits ? panelEnd : button.bottom;
+  if (start < top) layer.scrollTop += start - top;
   else if (end > bottom) layer.scrollTop += end - bottom;
 }
 
