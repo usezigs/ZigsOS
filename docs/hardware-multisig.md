@@ -170,11 +170,17 @@ tokens and has no access to wallet state.
 Zcash review derives the ZIP-244 signing target, pool and action ordering, recipient, value,
 fee, memo, change and ZIP-312 randomizer binding from the approved PCZT. Keep proof generation
 on the software proposer and verify signed bytes before submission. The initial payment is
-shielded with one external recipient and same-wallet change. The embedded review currently
-accepts one pool and the standard ZIP 317 fee. It recovers a bounded text memo from the note
-ciphertext and verifies each spend target. Orchard and Ironwood input fixtures match the
-software engine's signing digest. The device still needs the authenticated chain height and
-its enrolled viewing key before enabling review.
+shielded with one external recipient and same-wallet change. The embedded review accepts one
+pool, up to four ordered actions, and the standard ZIP 317 fee. It recovers up to 96 printable
+ASCII memo characters from the authenticated note ciphertext. The native parser uses a bounded
+projection of the PCZT to stay within the Flex stack. It reconstructs the effects from their
+serialized fields, checks the note and amount commitments, verifies a wallet spend's nullifier
+and randomized key, and checks dummy signatures over the same ZIP-244 digest. The standalone
+test image accepts an empty command and checks its compiled-in Ironwood fixture against the
+browser engine's signing digest before showing the network, recipient, amount, fee, change and
+memo on the Flex. The hardware still needs the device-enrolled viewing key and authenticated
+chain height before enabling payment review. The host reference separately checks both Orchard
+and Ironwood engine vectors.
 
 The public Solana checker uses the shared public side on Devnet and the existing SOL and
 explicit SPL token transfer templates. The embedded public checker uses the shared v1 wire codec and existing Rust-generated SOL

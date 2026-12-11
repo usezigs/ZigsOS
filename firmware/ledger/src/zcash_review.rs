@@ -11,12 +11,12 @@ use orchard::{
 };
 use pczt::{
     roles::verifier::{OrchardError, Verifier},
-    Pczt,
+    EffectsOnly, Pczt,
 };
 use zcash_keys::address::UnifiedAddress;
 use zcash_primitives::transaction::{
     sighash::{PrecomputedSighashData, SignableInput},
-    TxVersion,
+    TransactionData, TxVersion,
 };
 use zcash_protocol::{
     consensus::{BlockHeight, BranchId, Network},
@@ -24,10 +24,10 @@ use zcash_protocol::{
 };
 
 const MAX_BYTES: usize = 8_192;
-const MAX_ACTIONS: usize = 4;
+pub(crate) const MAX_ACTIONS: usize = 4;
 const MAX_MEMO_BYTES: usize = 96;
-const ZIP_317_MARGINAL_FEE: u64 = 5_000;
-const MINIMUM_ACTIONS: usize = 2;
+pub(crate) const ZIP_317_MARGINAL_FEE: u64 = 5_000;
+pub(crate) const MINIMUM_ACTIONS: usize = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
@@ -66,10 +66,10 @@ pub struct Review {
     pub spends: Vec<SpendTarget>,
 }
 
-struct Output {
-    index: usize,
-    address: Address,
-    value: u64,
+pub(crate) struct Output {
+    pub(crate) index: usize,
+    pub(crate) address: Address,
+    pub(crate) value: u64,
 }
 
 #[derive(Default)]
@@ -158,14 +158,20 @@ fn shielded_pczt(bytes: &[u8]) -> Result<(Pczt, Pool), Refusal> {
 
 fn check_expiry(pczt: &Pczt, tip: u32) -> Result<(), Refusal> {
     let expiry = *pczt.global().expiry_height();
+    let branch =
+        BranchId::try_from(*pczt.global().consensus_branch_id()).map_err(|_| Refusal::Network)?;
+    check_review_height(branch, expiry, tip)
+}
+
+pub(crate) fn check_review_height(branch: BranchId, expiry: u32, tip: u32) -> Result<(), Refusal> {
     let next = tip.checked_add(1).ok_or(Refusal::Expiry)?;
     if expiry < next.saturating_add(3) {
         return Err(Refusal::Expiry);
     }
     let network = Network::TestNetwork;
-    let branch = BranchId::for_height(&network, BlockHeight::from_u32(next));
+    let start_branch = BranchId::for_height(&network, BlockHeight::from_u32(next));
     let end_branch = BranchId::for_height(&network, BlockHeight::from_u32(expiry));
-    if u32::from(branch) != *pczt.global().consensus_branch_id() || branch != end_branch {
+    if branch != start_branch || branch != end_branch {
         return Err(Refusal::Expiry);
     }
     // Maximum two days from the authenticated tip, as in the software approval window.
@@ -175,6 +181,12 @@ fn check_expiry(pczt: &Pczt, tip: u32) -> Result<(), Refusal> {
         return Err(Refusal::Expiry);
     }
     Ok(())
+}
+
+#[inline(never)]
+pub(crate) fn shielded_sighash(tx: TransactionData<EffectsOnly>) -> Result<[u8; 32], Refusal> {
+    let pre = PrecomputedSighashData::new_zip244(tx).map_err(|_| Refusal::Encoding)?;
+    Ok(*pre.signature_hash(&SignableInput::Shielded).as_ref())
 }
 
 fn inspect_verified_profile(
@@ -208,19 +220,19 @@ fn inspect_verified_profile(
         Pool::Ironwood => tx.ironwood_bundle(),
     }
     .ok_or(Refusal::Unsupported)?;
-    let (payment, change, memo) = recover_outputs(bundle, fvk, &checked)?;
+    let (payment, change, memo) = recover_outputs(bundle, fvk, &checked.outputs)?;
     let fee = checked
         .inputs
         .checked_sub(payment.value.checked_add(change).ok_or(Refusal::Fee)?)
         .ok_or(Refusal::Fee)?;
     let standard = ZIP_317_MARGINAL_FEE * checked.actions.max(MINIMUM_ACTIONS) as u64;
-    if fee != standard {
+    if fee != standard || i64::from(*bundle.value_balance()) != fee as i64 {
         return Err(Refusal::Fee);
     }
     let address = UnifiedAddress::from_receivers(Some(payment.address), None, None, None)
         .ok_or(Refusal::Output)?
         .encode(&Network::TestNetwork);
-    let pre = PrecomputedSighashData::new_zip244(tx).map_err(|_| Refusal::Encoding)?;
+    let sighash = shielded_sighash(tx)?;
     Ok(Review {
         pool,
         recipient: address,
@@ -229,7 +241,7 @@ fn inspect_verified_profile(
         fee,
         expiry,
         memo,
-        sighash: *pre.signature_hash(&SignableInput::Shielded).as_ref(),
+        sighash,
         spends: checked.spends,
     })
 }
@@ -286,26 +298,26 @@ fn check_actions(
     Ok(())
 }
 
-fn recover_outputs<'a, A: orchard::bundle::Authorization, V>(
+#[inline(never)]
+pub(crate) fn recover_outputs<'a, A: orchard::bundle::Authorization, V>(
     bundle: &orchard::Bundle<A, V>,
     fvk: &FullViewingKey,
-    checked: &'a Checked,
+    outputs: &'a [Output],
 ) -> Result<(&'a Output, u64, Option<String>), Refusal> {
     let external = fvk.address_at(0u32, Scope::External);
     let change_address = fvk.address_at(0u32, Scope::Internal);
     let ovks = [fvk.to_ovk(Scope::External), fvk.to_ovk(Scope::Internal)];
-    let found = bundle.recover_outputs_with_ovks(&ovks);
     let mut payment = None;
     let mut change = 0;
-    for output in &checked.outputs {
-        let (_, _, note, address, field) = found
+    for output in outputs.iter().filter(|output| output.value != 0) {
+        let (note, address, field) = ovks
             .iter()
-            .find(|(index, ..)| *index == output.index)
+            .find_map(|key| bundle.recover_output_with_ovk(output.index, key))
             .ok_or(Refusal::Output)?;
-        if *address != output.address || note.value().inner() != output.value {
+        if address != output.address || note.value().inner() != output.value {
             return Err(Refusal::Output);
         }
-        let memo = decode_memo(field)?;
+        let memo = decode_memo(&field)?;
         if output.address == change_address && change == 0 && memo.is_none() {
             change = output.value;
         } else if output.address != external
@@ -326,7 +338,12 @@ fn decode_memo(field: &[u8; 512]) -> Result<Option<String>, Refusal> {
     match Memo::try_from(&field).map_err(|_| Refusal::Memo)? {
         Memo::Empty => Ok(None),
         Memo::Text(text) if text.is_empty() => Ok(None),
-        Memo::Text(text) if text.len() <= MAX_MEMO_BYTES => Ok(Some(String::from(text))),
+        Memo::Text(text)
+            if text.len() <= MAX_MEMO_BYTES
+                && text.bytes().all(|byte| matches!(byte, b' '..=b'~')) =>
+        {
+            Ok(Some(String::from(text)))
+        }
         _ => Err(Refusal::Memo),
     }
 }
@@ -398,6 +415,17 @@ mod tests {
         let review = inspect_verified_profile(pczt, pool, &fvk).unwrap_or_else(|e| panic!("{e:?}"));
         assert_eq!(review.sighash, hex32(&vector["sighash"]));
         assert_eq!(review.pool, Pool::Orchard);
+    }
+
+    #[test]
+    fn memo_text_must_be_safe_to_read_on_the_device() {
+        let mut field = [0; 512];
+        field[..10].copy_from_slice(b"Rent split");
+        assert_eq!(decode_memo(&field).unwrap().as_deref(), Some("Rent split"));
+        field[4] = 0;
+        assert_eq!(decode_memo(&field), Err(Refusal::Memo));
+        field[4] = b'\n';
+        assert_eq!(decode_memo(&field), Err(Refusal::Memo));
     }
 
     #[test]

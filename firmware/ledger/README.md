@@ -80,6 +80,15 @@ The review image recomputes the amounts, output commitments and ciphertexts in t
 proposal-account authentication remain prerequisites to applying the same checks to payment data.
 
 
+For the standalone Zcash review image, build with `zcash-review-fixture` as the sole firmware
+feature argument and use that ELF in a fresh emulator. Then run:
+
+    npm run test:hardware:speculos --prefix web -- --zcash-review
+
+The image reconstructs the payment from the compiled-in Ironwood PCZT projection, verifies
+the ZIP-244 digest and renders the reviewed details on the Flex. The APDU accepts no payload
+and returns a one-byte result after device confirmation.
+
 ## Physical feasibility
 
 Use a dedicated retail Flex initialized for testing. Match the OS to the build target. Install

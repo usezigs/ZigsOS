@@ -20,6 +20,8 @@ mod ledger_roster;
 mod ledger_test_sign;
 #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
 mod ledger_test_store;
+#[cfg(feature = "zcash-review-fixture")]
+mod ledger_zcash_review;
 mod storage;
 mod vectors;
 
@@ -157,6 +159,8 @@ fn handle(command: Command, home: &mut NbglHomeAndSettings, state: &mut AppState
         }
         #[cfg(all(feature = "solana-payment-review", not(feature = "zcash-review")))]
         Instruction::FixedPrivateReview => run_private_review_vector(command, home),
+        #[cfg(feature = "zcash-review-fixture")]
+        Instruction::FixedZcashReview => ledger_zcash_review::show_fixture(command, home),
         Instruction::AppInfo => {
             let _ = command.reply(&APP_INFO, StatusWords::Ok);
         }

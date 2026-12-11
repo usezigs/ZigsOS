@@ -43,6 +43,10 @@ mod viewing;
 pub mod viewing_seed;
 #[cfg(feature = "zcash-review")]
 pub mod zcash_review;
+#[cfg(feature = "zcash-compact-review")]
+pub mod zcash_review_compact;
+#[cfg(feature = "zcash-review-fixture")]
+pub mod zcash_review_vector;
 #[cfg(feature = "zcash-review")]
 #[path = "../../../wasm/src/zip2005.rs"]
 mod zip2005;
@@ -83,6 +87,8 @@ pub enum Instruction {
     FixedVectors,
     #[cfg(all(feature = "solana-payment-review", not(feature = "zcash-review")))]
     FixedPrivateReview,
+    #[cfg(feature = "zcash-review-fixture")]
+    FixedZcashReview,
     #[cfg(all(
         feature = "frost-reference",
         not(all(feature = "zcash-review", feature = "solana-viewing"))
@@ -151,6 +157,10 @@ impl Instruction {
             (8, 0, 0) => Ok(Self::FixedPrivateReview),
             #[cfg(all(feature = "solana-payment-review", not(feature = "zcash-review")))]
             (8, _, _) => Err(Refusal::WrongParameter),
+            #[cfg(feature = "zcash-review-fixture")]
+            (9, 0, 0) => Ok(Self::FixedZcashReview),
+            #[cfg(feature = "zcash-review-fixture")]
+            (9, _, _) => Err(Refusal::WrongParameter),
             #[cfg(all(
                 feature = "frost-reference",
                 not(all(feature = "zcash-review", feature = "solana-viewing"))
