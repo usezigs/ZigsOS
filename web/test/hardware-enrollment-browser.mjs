@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,6 +13,7 @@ import { exchange } from "./ledger-speculos-fixture.mjs";
 
 const useFlex = process.env.ZIGS_BROWSER_LEDGER_SPECULOS === "1";
 const root = new URL("../../", import.meta.url);
+const flexStatus = new WeakMap();
 
 async function localPort() {
   const server = createServer();
@@ -78,8 +79,15 @@ async function readyBrowser(browser, origin, viewport, role) {
     navigator.credentials.get = async () => credential;
   });
   if (role === "desktop") {
-    if (useFlex) await page.exposeFunction("exchangeWithFlexEmulator", async command =>
-      Array.from(await exchange(Uint8Array.from(command), 120_000)));
+    if (useFlex) {
+      const statuses = new Map();
+      flexStatus.set(page, statuses);
+      await page.exposeFunction("exchangeWithFlexEmulator", async command => {
+        const reply = await exchange(Uint8Array.from(command), 120_000);
+        statuses.set(command[1].toString(16), reply.slice(-2).toHex());
+        return Array.from(reply);
+      });
+    }
     await page.addInitScript({ content: `(${installFixture})(${createDevice}, 9)` });
   }
   return page;
@@ -123,9 +131,9 @@ async function prepareBothNetworks(desktop, phone) {
     header(page, "Test wallet verified").waitFor({ timeout: 110_000 }),
     page.locator(".hardware-setup-body [role=alert]").waitFor({ timeout: 110_000 }).then(async () => {
       const status = await page.locator(".hardware-setup-body [role=status]").textContent();
-      const commands = await desktop.evaluate(() => Array.from(globalThis.probeCommands));
+      const codes = [...flexStatus.get(desktop)].map(([apdu, code]) => apdu + "/" + code);
       throw new Error("Hardware preview stopped on " + (index === 0 ? "desktop" : "phone")
-        + " at " + status + ". USB commands " + commands.map(value => value.toString(16)).join(","));
+        + " at " + status + ". USB results " + codes.join(","));
     }),
   ])));
   const [desktopReceipt, phoneReceipt] = await Promise.all([
@@ -138,6 +146,42 @@ async function prepareBothNetworks(desktop, phone) {
   assert.equal(device.length, 35);
   assert.equal(device[0], 1);
   assert.equal(device.slice(-2).toHex(), "9000");
+}
+
+async function saveRecovery(page, passphrase, role) {
+  await button(page, "Set up recovery").click();
+  await header(page, "Save your recovery file").waitFor();
+  await page.getByLabel("Recovery passphrase", { exact: true }).fill(passphrase);
+  await page.getByLabel("Confirm passphrase", { exact: true }).fill(passphrase);
+  const downloading = page.waitForEvent("download");
+  await button(page, "Save recovery file").click();
+  const download = await downloading;
+  await header(page, "Check your saved file").waitFor();
+  assert.equal(download.suggestedFilename(), "zigs-test-" + role + ".zigsbackup");
+  const buffer = await readFile(await download.path());
+  assert.equal(JSON.parse(buffer).kind, "zigs-backup");
+  assert.doesNotMatch(buffer.toString(), /keyPackage|receivingAddressesHash|software-seat/);
+  return { name: download.suggestedFilename(), mimeType: "application/json", buffer };
+}
+
+async function submitSavedFile(page, file, passphrase) {
+  await page.getByLabel("Saved recovery file").setInputFiles(file);
+  await page.getByLabel("Recovery passphrase", { exact: true }).fill(passphrase);
+  await button(page, "Check recovery file").click();
+}
+
+async function verifyRecoveryFiles(desktop, phone) {
+  const desktopPhrase = "Example copper chair 42";
+  const phonePhrase = "Example cobalt book 57";
+  const desktopFile = await saveRecovery(desktop, desktopPhrase, "desktop");
+  const phoneFile = await saveRecovery(phone, phonePhrase, "phone");
+  await submitSavedFile(phone, desktopFile, desktopPhrase);
+  await phone.getByRole("alert").filter({ hasText: "could not be opened for this wallet" }).waitFor();
+  assert.equal(await phone.getByLabel("Recovery passphrase", { exact: true }).inputValue(), "");
+  await submitSavedFile(phone, phoneFile, phonePhrase);
+  await header(phone, "This device’s file is verified").waitFor();
+  await submitSavedFile(desktop, desktopFile, desktopPhrase);
+  await header(desktop, "This device’s file is verified").waitFor();
 }
 
 async function checkEnrollment(browser, origin) {
@@ -171,7 +215,10 @@ async function checkEnrollment(browser, origin) {
   await header(desktop, "Signing roster verified").waitFor();
   await button(phone, "Check confirmations").click();
   await header(phone, "Signing roster verified").waitFor();
-  if (useFlex) await prepareBothNetworks(desktop, phone);
+  if (useFlex) {
+    await prepareBothNetworks(desktop, phone);
+    await verifyRecoveryFiles(desktop, phone);
+  }
   for (const page of [phone, desktop]) {
     assert.equal(await page.getByRole("button", { name: /Receive|Send payment/ }).count(), 0);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -179,7 +226,7 @@ async function checkEnrollment(browser, origin) {
     await page.getByRole("dialog").waitFor({ state: "hidden" });
   }
   console.log(useFlex
-    ? "Both browser profiles and the Flex emulator verified and saved the dual-chain test wallet."
+    ? "Both browser profiles saved and reopened their recovery files after Flex wallet verification."
     : "The Zigs preview enrolled two browser profiles through the local encrypted relay.");
 }
 

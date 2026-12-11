@@ -7,6 +7,9 @@ import { resetCreate, ui } from "./app-state.js";
 import { icon } from "./app-icons.js";
 import { makeHardwareDkgBoxKey } from "./hardware/dkg-box.js";
 import { makeRestorableSoftwareIdentity } from "./hardware/software-identity.js";
+import {
+  checkHardwareRecoveryFile, hardwareRecoveryForm, saveHardwareRecoveryFile,
+} from "./app-hardware-recovery.js";
 import { prepareHardwareTestWallet } from "./app-hardware-wallet-setup.js";
 import { beginHardwareDesktopEnrollment, joinHardwarePhoneEnrollment } from "./hardware/enrollment.js";
 import {
@@ -210,7 +213,36 @@ async function prepareWallet(setup) {
   setup.flow.close();
   setup.local = null;
   await setup.transport?.close();
+  setup.recoveryScope = { walletId: testId, seat: context.seat,
+    engines: context.engines, rosterHash: setup.enrollment.rosterHash };
   updateStage(setup, "saved");
+}
+
+function startRecovery(setup) {
+  requirePasskeyProtection();
+  updateStage(setup, "recovery-save");
+}
+
+async function submitRecovery(setup, passphrase, file, issue) {
+  if (issue) {
+    setup.error = issue;
+    focusAfter("hardware-recovery-phrase", true, { revealField: true });
+    return;
+  }
+  const scope = setup.recoveryScope;
+  if (setup.stage === "recovery-save") {
+    const saved = await saveHardwareRecoveryFile(scope, passphrase, setup.abort.signal);
+    if (saved) updateStage(setup, "recovery-check");
+  } else {
+    try {
+      await checkHardwareRecoveryFile(scope, file, passphrase);
+    } catch {
+      setup.error = "The file could not be opened for this wallet and device. Check both fields.";
+      focusAfter("hardware-recovery-phrase", true, { revealField: true });
+      return;
+    }
+    updateStage(setup, "recovery-checked");
+  }
 }
 
 const stages = {
@@ -223,7 +255,10 @@ const stages = {
   "waiting-consent": ["Confirm all three devices", "Check confirmations", finishRoster],
   verified: ["Signing roster verified", "Prepare test keys", prepareWallet],
   ceremony: ["Preparing test wallet", null, null],
-  saved: ["Test wallet verified", null, null],
+  saved: ["Test wallet verified", "Set up recovery", startRecovery],
+  "recovery-save": ["Save your recovery file", null, null],
+  "recovery-check": ["Check your saved file", null, null],
+  "recovery-checked": ["This device’s file is verified", null, null],
 };
 
 function deviceList(role) {
@@ -288,7 +323,16 @@ function stageContent(setup) {
         progressNotes.get(setup.progress) || "Getting both networks ready.");
     case "saved":
       return el("p", { class: "muted" },
-        "This test wallet’s Zcash and Solana records were verified. Payment signing is unavailable in this preview.");
+        "Both networks are ready for a recovery check on each software device.");
+    case "recovery-save":
+      return el("p", { class: "muted" },
+        "This encrypted file restores this device’s Zcash and Solana keys. Keep its passphrase separately.");
+    case "recovery-check":
+      return el("p", { class: "muted" },
+        "Choose the downloaded file and enter its passphrase to check it here.");
+    case "recovery-checked":
+      return el("p", { class: "muted", role: "status" },
+        "The file opened and matched this device’s keys on both test networks.");
     default:
       return null;
   }
@@ -299,11 +343,17 @@ export function hardwareSetupPreviewBody(protection, protectedBrowser) {
   if (!setup) return null;
   const [title, label, action] = stages[setup.stage];
   const canAct = protectedBrowser && (setup.stage !== "connect" || ledgerHidAvailable());
+  const recovery = setup.stage === "recovery-save" || setup.stage === "recovery-check";
   return el("div", { class: "hardware-setup-body", "data-hardware-stage": setup.stage,
     "aria-busy": setup.busy ? "true" : null },
   el("h3", { tabindex: "-1", "data-key": "hardware-step-title", "data-first-focus": "" }, title),
   stageContent(setup), setup.stage === "start" ? protection : null,
   setup.error ? el("p", { class: "callout bad", role: "alert" }, setup.error) : null,
+  recovery ? hardwareRecoveryForm({ verify: setup.stage === "recovery-check",
+    busy: setup.busy, disabled: !protectedBrowser,
+    submit: (passphrase, file, issue) => run(setup,
+      current => submitRecovery(current, passphrase, file, issue))(),
+  }) : null,
   label ? el("div", { class: "row-actions" }, el("button", { class: "btn primary", type: "button",
     "data-key": "hardware-continue", disabled: !canAct || setup.busy, onclick: run(setup, action) },
   setup.busy ? "Working…" : label)) : null);

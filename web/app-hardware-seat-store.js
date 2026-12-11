@@ -1,9 +1,10 @@
+import { engineOffThread } from "./app-engine.js";
 import { exclusive } from "./app-kit.js";
 import {
   protectedHardwareSeatHeld, putProtectedHardwareSeatHeld, requirePasskeyProtection, takeStored,
 } from "./app-keystore.js";
 import {
-  prepareHardwareSoftwareSeat, verifyHardwareSoftwareSeatPayload,
+  prepareHardwareSoftwareSeat, sealVerifiedHardwareSeatPayload, verifyHardwareSoftwareSeatPayload,
 } from "./hardware/software-seat-backup.js";
 
 function withProtectedStorage(work) {
@@ -43,5 +44,21 @@ export function loadHardwareSoftwareSeat({ walletId, seat, engines }) {
     if (!saved) return null;
     return verifyHardwareSoftwareSeatPayload(saved.payload,
       { walletId, seat, engines, rosterHash: saved.rosterHash });
+  });
+}
+
+/** Export only the encrypted recovery envelope for this protected local seat. */
+export function exportHardwareSoftwareSeat(scope, passphrase) {
+  const { walletId, seat, rosterHash } = scope;
+  return withProtectedStorage(async stored => {
+    const saved = protectedHardwareSeatHeld(walletId, seat, stored);
+    if (!saved || saved.rosterHash !== rosterHash) {
+      throw new Error("Open the browser’s saved hardware wallet before exporting its recovery file.");
+    }
+    await verifyHardwareSoftwareSeatPayload(saved.payload, scope);
+    requirePasskeyProtection();
+    const sealed = await sealVerifiedHardwareSeatPayload(saved.payload, engineOffThread, passphrase);
+    requirePasskeyProtection();
+    return sealed;
   });
 }

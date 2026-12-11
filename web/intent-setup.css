@@ -775,3 +775,10 @@ section.intent-approval-example > ul {
   font-family:var(--mono,monospace); font-size:clamp(1rem,3vw,1.35rem);
   font-variant-numeric:tabular-nums; letter-spacing:.11em; line-height:1.45;
 }
+
+.hardware-recovery-form {
+  display:grid; gap:1rem; min-width:0;
+}
+.hardware-recovery-form input {
+  min-width:0; max-width:100%;
+}

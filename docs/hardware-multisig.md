@@ -192,6 +192,9 @@ unlock. A damaged record stays intact, and storage outside the passkey vault can
 a hardware software seat. The isolated emulator test verifies both software saves before
 writing the test wallet to the device. The device signs the saved wallet digest and a fresh
 challenge under its enrolled identity. The phone verifies that signature independently.
+Both browsers can generate their own encrypted recovery file after the saved wallet verifies.
+Each browser reopens the file the user selects and checks the restored identity and both chain
+packages against its enrolled seat. Checking a file leaves the saved wallet record intact.
 The funded recovery and replacement-wallet exercise remains part of the retail checklist.
 
 ## Wallet and trusted review

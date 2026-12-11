@@ -7,7 +7,7 @@ import { restoreSoftwareIdentity } from "./software-identity.js";
 
 const kind = "zigs-hardware-software-seat";
 const chains = ["zcash", "solana"];
-const maxBackup = 64_000;
+export const HARDWARE_BACKUP_MAX_BYTES = 64_000;
 const seedPattern = /^[0-9a-f]{64}$/;
 
 function softwareMember(enrollment, seat) {
@@ -17,7 +17,7 @@ function softwareMember(enrollment, seat) {
 }
 
 function readPayload(text) {
-  if (typeof text !== "string" || text.length > maxBackup) {
+  if (typeof text !== "string" || text.length > HARDWARE_BACKUP_MAX_BYTES) {
     throw new Error("The software seat backup is too large");
   }
   return JSON.parse(text);
@@ -114,16 +114,20 @@ export function verifyHardwareSoftwareSeatPayload(payload, context) {
   return validate(payload, context);
 }
 
-/** Seal one software seat with the existing Zigs backup cipher and confirm exact readback. */
-export async function sealHardwareSoftwareSeat(input, context, passphrase) {
-  const payload = await prepareHardwareSoftwareSeat(input, context);
-  const { cipher } = context;
+/** Encrypt a locally verified seat record and confirm exact readback. */
+export async function sealVerifiedHardwareSeatPayload(payload, cipher, passphrase) {
   const password = passphrase.normalize("NFC");
   const sealed = await cipher("backupSeal", password, payload);
-  if (sealed.length > maxBackup || await cipher("backupOpen", password, sealed) !== payload) {
+  const reopened = await cipher("backupOpen", password, sealed);
+  if (sealed.length > HARDWARE_BACKUP_MAX_BYTES || reopened !== payload) {
     throw new Error("The software seat backup could not be verified");
   }
   return sealed;
+}
+
+export async function sealHardwareSoftwareSeat(input, context, passphrase) {
+  const payload = await prepareHardwareSoftwareSeat(input, context);
+  return sealVerifiedHardwareSeatPayload(payload, context.cipher, passphrase);
 }
 
 /** Release restored material only after both chain packages and roster receipts verify. */
@@ -133,7 +137,7 @@ export async function openHardwareSoftwareSeat(file, context, passphrase) {
   if (typeof expected !== "string" || !seedPattern.test(expected)) {
     throw new Error("Confirm the saved wallet roster before opening a software backup");
   }
-  if (typeof file !== "string" || file.length > maxBackup) {
+  if (typeof file !== "string" || file.length > HARDWARE_BACKUP_MAX_BYTES) {
     throw new Error("The software seat backup is too large");
   }
   const plaintext = await context.cipher("backupOpen", passphrase.normalize("NFC"), file);
