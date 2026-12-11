@@ -62,6 +62,7 @@ const errors = new Map([
   ["device-locked", "Unlock the Ledger and try again."],
   ["wrong-app", "Open Zigs Test on the Ledger before connecting."],
   ["unsupported-app-version", "This preview requires the dual-chain Zigs Test app 0.9.0."],
+  ["disconnected", "The Ledger disconnected. Reconnect it to continue."],
   ["device-rejected", "The Ledger declined this step. Close setup and start again."],
 ]);
 
@@ -137,6 +138,7 @@ async function connectLedger(setup) {
   const transport = await connectLedgerHid();
   if (active !== setup) { await transport.close(); return; }
   setup.transport = transport;
+  render();
   try {
     const info = await readLedgerAppInfo(transport);
     checkActive(setup);
@@ -145,12 +147,35 @@ async function connectLedger(setup) {
         code: "unsupported-app-version",
       });
     }
+    setup.appVersion = info.appVersion;
+    updateStage(setup, "app-checked");
+    transport.disconnected.addEventListener("abort", () => {
+      if (active !== setup || setup.transport !== transport || setup.stage !== "app-checked"
+        || setup.busy) return;
+      setup.transport = undefined;
+      setup.error = errors.get("disconnected");
+      updateStage(setup, "connect");
+      render();
+    }, { once: true });
+  } catch (error) {
+    await transport.close();
+    if (active === setup) setup.transport = undefined;
+    throw error;
+  }
+}
+
+async function preparePairing(setup) {
+  const { transport } = setup;
+  try {
     setup.pair = await beginLedgerTestPairing(transport, testId, 3,
       { challenge: setup.challenge });
     updateStage(setup, "pair");
   } catch (error) {
     await transport.close();
-    if (active === setup) setup.transport = undefined;
+    if (active === setup) {
+      setup.transport = undefined;
+      updateStage(setup, "connect");
+    }
     throw error;
   }
 }
@@ -282,6 +307,7 @@ const stages = {
   start: ["Set up a hardware wallet", "Start setup", start],
   invite: ["Invite your phone", "Check for phone", checkPhone],
   connect: ["Connect your Ledger", "Connect Ledger", connectLedger],
+  "app-checked": ["Test app compatibility checked", "Start pairing", preparePairing],
   pair: ["Match the pairing code", "Show code on Ledger", reviewPair],
   "waiting-roster": ["Waiting for your desktop", "Check for roster", readRoster],
   roster: ["Match the roster code", "Confirm signing devices", confirmRoster],
@@ -335,16 +361,22 @@ function stageContent(setup) {
       return [el("p", { class: "muted" }, "Open this private invitation on the second software device."),
         inviteControls(setup.invite)];
     case "connect":
+      if (setup.transport) return el("p", { class: "muted", role: "status" },
+        "Ledger connected by USB. Checking the Zigs Test app.");
       return el("p", { class: "muted" }, ledgerHidAvailable()
         ? "Unlock the Flex, connect it by USB, and open Zigs Test."
         : "Connect from a desktop browser that supports WebHID, such as Chrome.");
+    case "app-checked":
+      return el("p", { class: "muted" }, "Zigs Test " + setup.appVersion
+        + " is compatible with this preview. Start pairing to verify the Ledger’s identity.");
     case "pair":
       return [el("p", { class: "muted" }, "Compare this code with the Ledger screen before confirming."),
         codeToCompare(setup.pair.code, "Ledger pairing code")];
     case "waiting-roster":
       return el("p", { class: "muted" }, "Your phone joined. Pair the Ledger on your desktop next.");
     case "roster":
-      return [el("p", { class: "muted" }, "Confirm only if all three screens show this code."),
+      return [el("p", { class: "muted" },
+        "Ledger identity verified. Confirm only if all three screens show this roster code."),
         codeToCompare(setup.code, "Signing roster code"), deviceList(setup.role)];
     case "waiting-consent":
       return el("p", { class: "muted" }, setup.role === "desktop"

@@ -68,7 +68,10 @@ desktop's verified Ledger acknowledgement before advancing to the key exchange. 
 keeps its existing consents when it retries publishing that acknowledgement.
 
 The Zigs wallet chooser exposes this preview on loopback with `?hardware=1`. Both participants
-protect their browser with a passkey, compare the roster code, and complete both key exchanges
+protect their browser with a passkey. The desktop connects by USB and checks the test app
+version and protocol before the user starts the Ledger identity check. A disconnect at the
+compatibility step returns to Connect Ledger. The roster confirmation follows the identity
+check. Both participants compare the roster code and complete both key exchanges
 with the Flex. The phone signs a receipt for its protected save before the desktop requests
 the Ledger save. The desktop checks the device's stored wallet digest with a separate read.
 The browser test runs two profiles against a local Worker and can connect WebHID reports to

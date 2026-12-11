@@ -106,11 +106,24 @@ async function protect(page) {
 
 async function pair(page) {
   await button(page, "Check for phone").click();
+  assert.deepEqual(await page.evaluate(() => Array.from(globalThis.probeCommands)), []);
   await button(page, "Connect Ledger").click();
+  await header(page, "Test app compatibility checked").waitFor();
+  await page.getByText("Zigs Test 0.9.0 is compatible with this preview.", { exact: false }).waitFor();
+  assert.deepEqual(await page.evaluate(() => Array.from(globalThis.probeCommands)), [1]);
+  assert.equal(await page.getByLabel("Ledger pairing code").count(), 0);
+
+  await page.evaluate(() => globalThis.unplugProbe());
+  await page.getByRole("alert").filter({ hasText: "The Ledger disconnected" }).waitFor();
+  await header(page, "Connect your Ledger").waitFor();
+  await button(page, "Connect Ledger").click();
+  await header(page, "Test app compatibility checked").waitFor();
+  await button(page, "Start pairing").click();
   const code = await page.getByLabel("Ledger pairing code").textContent();
   assert.match(code, /^([0-9A-F]{4} ){7}[0-9A-F]{4}$/);
   await button(page, "Show code on Ledger").click();
   await header(page, "Match the roster code").waitFor();
+  await page.getByText("Ledger identity verified.", { exact: false }).waitFor();
 }
 
 async function readSavedBrowserWallet(page, seat) {
