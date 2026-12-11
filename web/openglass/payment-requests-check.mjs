@@ -152,10 +152,9 @@ async function checkReviewScope(width) {
     if (hasMobileMenu && !hasTabBar) await mobileMenu.click();
     await page.locator(hasTabBar ? "#tabbar-activity" : '[data-sidebar-nav="activity"]').click();
     await activity.waitFor();
-    // Returning to Requests may start a new review. It must not reopen the old one.
+    // Reopening the link may start a new review. It must not reopen the old one.
     if (found && !reviewBaseline) {
-      if (hasMobileMenu) await mobileMenu.click();
-      await page.locator('[data-sidebar-nav="requests"]').click();
+      await page.evaluate(() => { location.hash = new URL(globalThis.requestFixture.link).hash; });
       await review.waitFor();
       assert.equal(await review.getAttribute("aria-disabled"), null);
     }
@@ -179,7 +178,7 @@ async function checkReviewScope(width) {
     await review.click();
     await page.waitForFunction(() => typeof globalThis.requestFixture.finishLookup === "function");
     await mobileMenu.click();
-    const walletNav = page.locator(hasTabBar ? '[data-sidebar-nav="requests"]' : '[data-sidebar-nav="activity"]');
+    const walletNav = page.locator(".side.menu-open #side-nav");
     await walletNav.waitFor();
     await page.evaluate(() => globalThis.requestFixture.finishReviewRead(false));
     await settleOverview(page);
@@ -206,8 +205,8 @@ async function checkReviewScope(width) {
 
   await review.click();
   await page.waitForFunction(() => typeof globalThis.requestFixture.finishLookup === "function");
-  if (hasMobileMenu) await mobileMenu.click();
-  await page.locator(".side button.wallet-context").filter({ hasText: "Mainnet wallet" }).click();
+  await page.getByRole("button", { name: "Switch wallet", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: /^Mainnet wallet/ }).click();
   await page.evaluate(() => {
     globalThis.requestFixture.finishOpening();
     globalThis.requestFixture.finishReviewRead(false);

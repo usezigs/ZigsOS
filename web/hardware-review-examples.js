@@ -142,20 +142,23 @@ function showSamplePayment(view, payment, pair) {
 
 function paymentExamples(nested) {
   const view = hardwarePaymentView({ nested });
-  let pair = signingPairExamples[0], payment = payments.zcash;
-  const example = exampleSelect("payment-example", "Example payment", payments, selected => {
-    payment = selected;
-    showSamplePayment(view, payment, pair);
-  });
+  let pair = signingPairExamples[0], payment;
   const status = exampleSelect("payment-state", "Example status", paymentStates, view.showStatus);
   const statusSelect = status.querySelector("select");
   const disconnected = statusSelect.querySelector('option[value="disconnected"]');
+  const startReview = (initialStatus = paymentStates.pending) => {
+    statusSelect.value = "pending";
+    showSamplePayment(view, payment, pair);
+    view.showStatus(initialStatus);
+  };
+  const example = exampleSelect("payment-example", "Example payment", payments, selected => {
+    payment = selected;
+    startReview();
+  });
   const chooser = samplePairChooser(selected => {
     pair = selected;
     disconnected.disabled = pair.second !== "Ledger Flex";
-    statusSelect.value = "pending";
-    showSamplePayment(view, payment, pair);
-    view.showStatus({ ...paymentStates.pending,
+    startReview({ ...paymentStates.pending,
       note: "New sample review. Waiting for the devices." });
   });
   return reviewSection("payment", view, [example, status], chooser);
@@ -163,9 +166,7 @@ function paymentExamples(nested) {
 
 function replacementExamples(nested) {
   const view = hardwareReplacementView({ nested });
-  const reason = exampleSelect("replacement-reason", "Example device issue", replacementReasons,
-    device => view.showDevice(device.detail));
-  const status = exampleSelect("replacement-state", "Example status", replacementStates, state => {
+  const showReplacement = state => {
     view.showWallets({ old: "Studio test wallet", replacement: state.wallet, networks: [
       { id: "replacement-zcash", name: "Zcash Testnet", amount: "0.00890000 ZEC",
         state: state.zcash },
@@ -173,7 +174,16 @@ function replacementExamples(nested) {
         state: state.solana },
     ] });
     view.showStatus(state);
-  });
+  };
+  const status = exampleSelect("replacement-state", "Example status", replacementStates,
+    showReplacement);
+  const statusSelect = status.querySelector("select");
+  const reason = exampleSelect("replacement-reason", "Example device issue", replacementReasons,
+    device => {
+      view.showDevice(device.detail);
+      statusSelect.value = "setup";
+      showReplacement(replacementStates.setup);
+    });
   return reviewSection("replacement", view, [reason, status]);
 }
 

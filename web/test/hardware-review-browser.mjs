@@ -54,11 +54,19 @@ async function checkPayment(page) {
     assert.equal(await page.locator("#second-device-status").isVisible(), value === "disconnected");
   }
 
+  await state.selectOption("confirmed");
+  await payment.focus();
   await payment.selectOption("public-sol");
+  assert.ok(await focused(payment));
+  assert.equal(await state.inputValue(), "pending");
+  assert.equal(await text(page, "payment-status-label"), "Pending");
   assert.equal(await text(page, "payment-network"), "Solana Devnet");
   assert.equal(await text(page, "payment-amount"), "0.012345678 SOL");
   assert.equal(await text(page, "payment-fee"), "0.000005000 SOL");
+  await state.selectOption("disconnected");
   await payment.selectOption("spl");
+  assert.equal(await state.inputValue(), "pending");
+  assert.ok(!await page.locator("#second-device-status").isVisible());
   assert.equal(await text(page, "payment-amount"), "12.340000 USDC");
   assert.ok(await page.locator("#fee-payer-row").isVisible());
   await payment.selectOption("private-sol");
@@ -103,7 +111,8 @@ async function checkPairChoices(page) {
 
 async function checkReplacement(page) {
   const state = page.locator("#replacement-state");
-  await page.locator("#replacement-reason").selectOption("reset");
+  const reason = page.locator("#replacement-reason");
+  await reason.selectOption("reset");
   assert.equal(await text(page, "replacement-device"), "Ledger Flex was reset");
   assert.equal(await text(page, "replacement-wallet-name"), "Setting up");
   assert.equal(await text(page, "replacement-zcash"), "Waiting for setup");
@@ -117,6 +126,14 @@ async function checkReplacement(page) {
   await state.selectOption("complete");
   assert.equal(await text(page, "replacement-solana"), "Reconciled");
   assert.ok(await focused(state));
+  await reason.focus();
+  await reason.selectOption("app-deleted");
+  assert.ok(await focused(reason));
+  assert.equal(await state.inputValue(), "setup");
+  assert.equal(await text(page, "replacement-device"), "The Ledger app was deleted");
+  assert.equal(await text(page, "replacement-wallet-name"), "Setting up");
+  assert.equal(await text(page, "replacement-zcash"), "Waiting for setup");
+  assert.equal(await text(page, "replacement-solana"), "Waiting for setup");
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 }
 
