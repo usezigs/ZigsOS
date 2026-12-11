@@ -383,7 +383,8 @@ function stageContent(setup) {
         "Any two devices will approve payments. This preview verifies the setup with test keys."),
       deviceList(setup.role), el("p", { class: "small muted" }, "Zcash Testnet and Solana Devnet")];
     case "invite":
-      return [el("p", { class: "muted" }, "Open this private invitation on the second software device."),
+      return [el("p", { class: "muted" },
+        "Open this invitation on your phone, then return here and select Check for phone."),
         inviteControls(setup.invite)];
     case "connect":
       if (setup.transport) return el("p", { class: "muted", role: "status" },
@@ -398,15 +399,16 @@ function stageContent(setup) {
       return [el("p", { class: "muted" }, "Compare this code with the Ledger screen before confirming."),
         codeToCompare(setup.pair.code, "Ledger pairing code")];
     case "waiting-roster":
-      return el("p", { class: "muted" }, "Your phone joined. Pair the Ledger on your desktop next.");
+      return el("p", { class: "muted" },
+        "Your phone joined. Keep this page open while you pair the Ledger on your desktop.");
     case "roster":
       return [el("p", { class: "muted" },
         "Ledger identity verified. Confirm only if all three screens show this roster code."),
         codeToCompare(setup.code, "Signing roster code"), deviceList(setup.role)];
     case "waiting-consent":
       return el("p", { class: "muted" }, setup.role === "desktop"
-        ? "Confirm the same roster on your phone to continue."
-        : "Your phone has confirmed. Wait for the desktop and Ledger.");
+        ? "Confirm on your phone, then return here and check confirmations."
+        : "Your phone has confirmed. Once the desktop and Ledger confirm, check again here.");
     case "verified":
       return el("p", { class: "muted" },
         "Continue on both software devices to verify each network and save the test keys.");

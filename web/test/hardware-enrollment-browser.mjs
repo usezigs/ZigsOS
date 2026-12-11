@@ -65,9 +65,8 @@ async function waitForWorker({ origin, worker }) {
   throw new Error("The isolated Worker did not become ready.");
 }
 
-async function readyBrowser(browser, origin, viewport, role) {
-  const page = await browser.newPage({ viewport, colorScheme: role === "desktop" ? "light" : "dark",
-    reducedMotion: "reduce" });
+async function readyBrowser(browser, origin, role, options) {
+  const page = await browser.newPage(options);
   await page.context().route("**/*", route => new URL(route.request().url()).origin === origin
     ? route.continue() : route.abort());
   await page.addInitScript(() => {
@@ -103,6 +102,14 @@ async function checkSetupStep(page, expected) {
     ["Devices", "Pairing", "Wallet", "Recovery"]);
   assert.deepEqual(await progress.locator('[aria-current="step"]').allTextContents(), [expected]);
   assert.ok(await progress.evaluate(list => list.scrollWidth <= list.clientWidth));
+  const dialog = page.getByRole("dialog", { name: "Hardware wallet preview" });
+  assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+}
+
+async function checkStageFocus(page, name) {
+  const title = header(page, name);
+  await title.waitFor();
+  assert.ok(await title.evaluate(el => el === document.activeElement), `Focus on ${name}`);
 }
 
 async function protect(page) {
@@ -125,7 +132,7 @@ async function pair(page) {
 
   await page.evaluate(() => globalThis.unplugProbe());
   await page.getByRole("alert").filter({ hasText: "The Ledger disconnected" }).waitFor();
-  await header(page, "Connect your Ledger").waitFor();
+  await checkStageFocus(page, "Connect your Ledger");
   await checkSetupStep(page, "Devices");
   await button(page, "Connect Ledger").click();
   await header(page, "Test app compatibility checked").waitFor();
@@ -222,9 +229,16 @@ async function verifyRecoveryFiles(desktop, phone) {
   assert.deepEqual(await desktop.evaluate(() => Array.from(globalThis.probeCommands)), commands);
 }
 
-async function checkEnrollment(browser, origin) {
-  const desktop = await readyBrowser(browser, origin, { width: 1200, height: 800 }, "desktop");
-  const phone = await readyBrowser(browser, origin, { width: 320, height: 568 }, "phone");
+async function checkEnrollment(browser, origin, alternate = false) {
+  const desktopTheme = alternate ? "dark" : "light";
+  const phoneTheme = alternate ? "light" : "dark";
+  const reducedMotion = alternate ? "no-preference" : "reduce";
+  const desktop = await readyBrowser(browser, origin, "desktop", {
+    viewport: { width: 1200, height: 800 }, colorScheme: desktopTheme, reducedMotion,
+  });
+  const phone = await readyBrowser(browser, origin, "phone", {
+    viewport: { width: 320, height: 568 }, colorScheme: phoneTheme, reducedMotion,
+  });
   await desktop.goto(origin);
   await desktop.locator('[data-key="welcome-create"]').click();
   assert.equal(await desktop.locator('[data-key="ownership-hardware"]').count(), 0);
@@ -233,15 +247,21 @@ async function checkEnrollment(browser, origin) {
   await button(desktop, /Hardware wallet preview/).click();
   await checkSetupStep(desktop, "Devices");
   await protect(desktop);
-  await header(desktop, "Invite your phone").waitFor();
-  await desktop.getByText("Show QR code and link", { exact: true }).click();
+  await checkStageFocus(desktop, "Invite your phone");
+  await desktop.keyboard.press("Tab");
+  const copy = button(desktop, "Copy phone invite");
+  assert.ok(await copy.evaluate(el => el === document.activeElement));
+  await desktop.keyboard.press("Tab");
+  const disclosure = desktop.getByText("Show QR code and link", { exact: true });
+  assert.ok(await disclosure.evaluate(el => el === document.activeElement));
+  await desktop.keyboard.press("Enter");
   const invite = await desktop.getByLabel("Phone setup link").inputValue();
   await phone.goto(invite);
   await header(phone, "Set up a hardware wallet").waitFor();
   await checkSetupStep(phone, "Devices");
   assert.equal(new URL(phone.url()).hash.length, 0);
   await protect(phone);
-  await header(phone, "Waiting for your desktop").waitFor();
+  await checkStageFocus(phone, "Waiting for your desktop");
   await checkSetupStep(phone, "Pairing");
   await pair(desktop);
   await button(phone, "Check for roster").click();
@@ -261,15 +281,14 @@ async function checkEnrollment(browser, origin) {
     await prepareBothNetworks(desktop, phone);
     await verifyRecoveryFiles(desktop, phone);
   }
-  for (const page of [phone, desktop]) {
+  for (const [page, theme] of [[phone, phoneTheme], [desktop, desktopTheme]]) {
+    assert.equal(await page.locator("html").evaluate(el => getComputedStyle(el).colorScheme), theme);
     assert.equal(await page.getByRole("button", { name: /Receive|Send payment/ }).count(), 0);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.keyboard.press("Escape");
     await page.getByRole("dialog").waitFor({ state: "hidden" });
   }
-  console.log(useFlex
-    ? "The recovered desktop and phone keys signed both network tests with no Ledger connection."
-    : "The Zigs preview enrolled two browser profiles through the local encrypted relay.");
+  await Promise.all([desktop.context().close(), phone.context().close()]);
 }
 
 const runtime = await startWorker();
@@ -278,6 +297,10 @@ try {
   await waitForWorker(runtime);
   browser = await chromium.launch({ executablePath: process.env.CHROME_EXECUTABLE, headless: true });
   await checkEnrollment(browser, runtime.origin);
+  if (!useFlex) await checkEnrollment(browser, runtime.origin, true);
+  console.log(useFlex
+    ? "The recovered desktop and phone keys signed both network tests with no Ledger connection."
+    : "Enrollment passed on desktop and phone in both themes and motion preferences.");
 } finally {
   await browser?.close();
   await runtime.close();

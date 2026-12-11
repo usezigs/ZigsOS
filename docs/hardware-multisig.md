@@ -77,6 +77,8 @@ the Ledger save. The desktop checks the device's stored wallet digest with a sep
 The browser test runs two profiles against a local Worker and can connect WebHID reports to
 the compiled Flex app in Speculos. This preview uses disposable keys and leaves funding and
 payments unavailable.
+See the [hardware wallet preview handoff](hardware-preview-handoff.md) for the enrollment browser
+check and verified platform coverage.
 
 Each software participant manages its private chain share and viewing seed locally. The
 coordinator exchanges public records and recipient-encrypted packets and receives both sets
