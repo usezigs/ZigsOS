@@ -210,8 +210,9 @@ transaction viewing key, and output ciphertext bytes. It builds the private and 
 hashes and compares the resulting approval digest to the account owned by the pinned Devnet
 approval program. The account and clock still need a device-authenticated source. The program
 checks the submitted Groth16 proof. Witness and proof refresh can preserve the reviewed statement.
-The standalone Flex review image verifies a fixed SDK fixture. The combined test wallet reports
-zero transaction-signing capabilities. Devices
+The standalone Flex image verifies a fixed SDK fixture and displays the full private recipient
+in three numbered parts, with the amount and change. The combined test wallet reports zero
+transaction-signing capabilities. Devices
 submit approved transactions to chain infrastructure. The coordination relay carries encrypted
 records and authenticated recovery evidence.
 

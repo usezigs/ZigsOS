@@ -16,6 +16,13 @@ mod ledger_pairing;
 mod ledger_public_crypto;
 #[cfg(feature = "frost-reference")]
 mod ledger_roster;
+#[cfg(any(
+    feature = "solana-public-review-fixture",
+    all(feature = "solana-payment-review", not(feature = "zcash-review"))
+))]
+mod ledger_solana_amount;
+#[cfg(all(feature = "solana-payment-review", not(feature = "zcash-review")))]
+mod ledger_solana_private_review;
 #[cfg(feature = "solana-public-review-fixture")]
 mod ledger_solana_public_review;
 #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
@@ -169,7 +176,9 @@ fn handle(command: Command, home: &mut NbglHomeAndSettings, state: &mut AppState
             let _ = command.reply(&[], reply(Refusal::UnsupportedInstruction));
         }
         #[cfg(all(feature = "solana-payment-review", not(feature = "zcash-review")))]
-        Instruction::FixedPrivateReview => run_private_review_vector(command, home),
+        Instruction::FixedPrivateReview => {
+            ledger_solana_private_review::show_fixture(command, home)
+        }
         #[cfg(feature = "solana-public-review-fixture")]
         Instruction::FixedPublicReview => ledger_solana_public_review::show_fixture(command, home),
         #[cfg(feature = "zcash-review-fixture")]
@@ -249,26 +258,6 @@ fn run_frost_probe(command: Command, home: &mut NbglHomeAndSettings) {
         let result =
             zigs_ledger::frost_probe::fixed_frost_probe(ledger_device_sdk::random::LedgerRng);
         let _ = comm.send(&result, StatusWords::Ok);
-    } else {
-        let _ = comm.send(&[], StatusWords::UserCancelled);
-    }
-    home.show_and_return();
-}
-
-#[cfg(all(feature = "solana-payment-review", not(feature = "zcash-review")))]
-fn run_private_review_vector(command: Command, home: &mut NbglHomeAndSettings) {
-    let comm = command.into_comm();
-    if NbglChoice::new().show(
-        comm,
-        "Check private SOL review?",
-        "Uses a fixed public test fixture.",
-        "Run test",
-        "Cancel",
-    ) {
-        let passed = zigs_ledger::solana_private_vector::fixed_private_vector(
-            &ledger_public_crypto::LedgerPublicCrypto,
-        );
-        let _ = comm.send(&[passed as u8], StatusWords::Ok);
     } else {
         let _ = comm.send(&[], StatusWords::UserCancelled);
     }

@@ -1,5 +1,7 @@
 //! Recompute the full private SOL proof statement and ciphertexts before approval binding.
 
+extern crate alloc;
+
 pub use crate::address::Address as ShieldedRecipient;
 use crate::{
     consts::{
@@ -70,6 +72,14 @@ pub struct Statement {
     pub expiry: u64,
     pub private_hash: Key,
     pub external_hash: Key,
+}
+
+impl Statement {
+    pub fn recipient_hex(&self) -> alloc::string::String {
+        let mut bytes = alloc::vec::Vec::with_capacity(crate::address::ADDRESS_LEN);
+        self.recipient.write(&mut bytes);
+        crate::bytes::hex(&bytes)
+    }
 }
 
 pub fn inspect(

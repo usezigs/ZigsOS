@@ -1,25 +1,12 @@
 //! Trusted display for the compiled-in public Solana review fixtures.
 
-use alloc::{format, string::String};
 use ledger_device_sdk::{
     io::{Command, Reply, StatusWords},
     nbgl::{Field, NbglHomeAndSettings, NbglReview},
 };
 use zigs_ledger::solana_public::{base58, review_fixture, Asset, Review};
 
-fn units(value: u64, asset: Asset) -> String {
-    let (decimals, symbol) = match asset {
-        Asset::Sol => (9, "SOL"),
-        Asset::Usdc => (6, "USDC"),
-    };
-    let scale = 10u64.pow(decimals);
-    let whole = value / scale;
-    let fraction = value % scale;
-    format!(
-        "{whole}.{fraction:0width$} {symbol}",
-        width = decimals as usize
-    )
-}
+use crate::ledger_solana_amount::units;
 
 #[inline(never)]
 pub fn show_fixture(command: Command, home: &mut NbglHomeAndSettings) {

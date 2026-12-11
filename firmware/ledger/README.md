@@ -94,9 +94,9 @@ firmware feature argument and use that ELF in a fresh emulator. Then run:
     npm run test:hardware:speculos --prefix web -- --private-review
 
 The review image recomputes the amounts, output commitments and ciphertexts in the public
-`pay-change` SDK fixture. The test command accepts an empty request. Local note, clock and
-proposal-account authentication remain prerequisites to applying the same checks to payment data.
-
+`pay-change` SDK fixture. Its empty test command displays the full private address in three
+parts and shows the amount and change. The app needs authenticated local notes, clock, and
+proposal-account state before applying the same checks to live payment data.
 
 For the standalone Zcash review image, build with `zcash-review-fixture` as the sole firmware
 feature argument and use that ELF in a fresh emulator. Then run:

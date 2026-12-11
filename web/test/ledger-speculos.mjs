@@ -16,7 +16,7 @@ const origin = "http://127.0.0.1:8898";
 const prompts = new Map([
   [0x02, { choice: "Run test" }],
   [0x04, { choice: "Run test" }],
-  [0x08, { choice: "Run test" }],
+  [0x08, { review: "Review private SOL" }],
   [0x09, { review: "Review test payment" }],
   [0x0a, { review: "Review test payment" }],
   [0x42, { review: "Review test payment" }],
@@ -149,8 +149,18 @@ async function testPrivateReview() {
   assert.equal(app.protocolMinor, 5);
   assert.equal(app.capabilities, 0);
   assert.equal((await exchange(Uint8Array.of(0xe7, 0x08, 0, 0, 1, 0))).toHex(), "6700");
-  assert.equal((await exchange(Uint8Array.of(0xe7, 0x08, 0, 0, 0))).toHex(), "019000");
-  console.log("The native Flex private SOL fixture verified its statement and ciphertexts.");
+  const observed = new Set();
+  const request = Uint8Array.of(0xe7, 0x08, 0, 0, 0);
+  assert.equal((await exchange(request, 30_000, observed)).toHex(), "019000");
+  for (const text of ["Solana Devnet", "0.002000000 SOL", "0.003000000 SOL"]) {
+    assert.ok(observed.has(text), "Missing trusted display value: " + text);
+  }
+  const fixture = await readFile(new URL("../../firmware/ledger/vectors/private-sol-change.bin",
+    import.meta.url));
+  const recipient = fixture.subarray(95, 194).toString("hex");
+  const displayed = [...observed].filter(line => /^[0-9a-f]+$/.test(line)).join("");
+  assert.equal(displayed, recipient, "The complete recipient must be displayed in order");
+  console.log("The Flex verified and displayed the private SOL fixture and exact change.");
 }
 
 async function rejectBadZcashTransfer(projection) {
