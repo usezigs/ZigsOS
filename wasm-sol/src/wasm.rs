@@ -332,6 +332,13 @@ pub fn sol_hardware_dkg_wire(operation: &str, input: &str) -> Result<String, JsE
     js(crate::hardware_dkg_wire::convert::<frost_ed25519::Ed25519Sha512>(operation, input))
 }
 
+#[wasm_bindgen(js_name = hardwareSigningWire)]
+pub fn sol_hardware_signing_wire(operation: &str, input: &str) -> Result<String, JsError> {
+    js(crate::hardware_signing_wire::convert::<frost_ed25519::Ed25519Sha512>(
+        operation, input,
+    ))
+}
+
 #[wasm_bindgen]
 pub fn sol_hardware_dkg3(secret: &str, round1: &str, round2: &str) -> Result<String, JsError> {
     js(frost::hardware_dkg3(secret, round1, round2))

@@ -5,6 +5,7 @@ export const __wbg_hardwaretestsigner_free: (a: number, b: number) => void;
 export const check_message: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: bigint) => void;
 export const check_payment: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: bigint) => void;
 export const compile_message: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+export const hardwareSigningWire: (a: number, b: number, c: number, d: number, e: number) => void;
 export const hardwareTestAggregate: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
 export const hardwaretestsigner_commitment: (a: number, b: number) => void;
 export const hardwaretestsigner_finish: (a: number, b: number, c: number, d: number) => void;

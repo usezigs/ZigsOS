@@ -132,6 +132,9 @@ The software proposal writer authenticates the scope and journal generation. The
 the transaction digest and group-key hash from its reviewed bytes and enrolled state.
 The signed round messages also bind the scope, selected commitments, firmware-required
 generation and signing package.
+Payment share records authenticate both selected seats' complete commitments and the signer's
+partial shares in the reviewed action order. The software engines convert the fixed hardware
+records to the same commitment and share structures used by the wallet's chain signers.
 Changing the pair starts a new proposal. The browser proposal verifier checks the author's
 signature, selected pair and generation against the participant's independently reviewed payment
 before starting its round. Selected participants and verified contribution are

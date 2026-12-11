@@ -140,6 +140,41 @@ pub fn commitment_message(
     Ok(bytes)
 }
 
+/// A payment share record covers the full two-seat signing package in action order.
+pub fn payment_share_message(
+    scope_hash: &[u8; 32],
+    seat: u8,
+    generation: u64,
+    commitments: [(u8, &[[u8; COMMITMENT_BYTES]]); 2],
+    shares: &[[u8; SIGNATURE_BYTES]],
+) -> Result<Vec<u8>, Refusal> {
+    let [(first, left), (second, right)] = commitments;
+    let count = shares.len();
+    if !(1..=MAX_ACTIONS).contains(&count)
+        || generation == 0
+        || first < 1
+        || first >= second
+        || second > 3
+        || ![first, second].contains(&seat)
+        || left.len() != count
+        || right.len() != count
+    {
+        return Err(Refusal::Scope);
+    }
+    let mut bytes = round_message(2, seat, generation, scope_hash);
+    bytes.push(count as u8);
+    for (member, items) in commitments {
+        bytes.push(member);
+        for item in items {
+            bytes.extend_from_slice(item);
+        }
+    }
+    for share in shares {
+        bytes.extend_from_slice(share);
+    }
+    Ok(bytes)
+}
+
 struct Session<C: Ciphersuite> {
     scope_hash: [u8; 32],
     local_seat: u8,
@@ -545,6 +580,47 @@ mod tests {
         fields[129..161].copy_from_slice(review.transaction_digest);
         fields[161..].copy_from_slice(&[1, 3]);
         bytes
+    }
+
+    #[test]
+    fn payment_shares_bind_every_commitment_in_action_and_seat_order() {
+        let scope_hash = [0x11; 32];
+        let generation = (1 << 53) + 1;
+        let one = [[0x22; 69], [0x33; 69]];
+        let three = [[0x44; 69], [0x55; 69]];
+        let shares = [[0x66; 32], [0x77; 32]];
+        let bytes = payment_share_message(
+            &scope_hash,
+            3,
+            generation,
+            [(1, &one), (3, &three)],
+            &shares,
+        )
+        .unwrap();
+        assert_eq!(
+            hex::encode(HostCrypto.sha256(&[&bytes]).unwrap()),
+            "abaf138b5858981a974e620d0918b4dfa3dc8db0919b66d958eb48a971335afd"
+        );
+        assert_eq!(
+            payment_share_message(
+                &scope_hash,
+                3,
+                generation,
+                [(3, &three), (1, &one)],
+                &shares
+            ),
+            Err(Refusal::Scope)
+        );
+        assert_eq!(
+            payment_share_message(
+                &scope_hash,
+                3,
+                generation,
+                [(1, &one), (3, &three)],
+                &shares[..1]
+            ),
+            Err(Refusal::Scope)
+        );
     }
 
     #[cfg(feature = "zcash-review-fixture")]

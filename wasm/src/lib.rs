@@ -55,6 +55,7 @@ mod chain;
 mod expiry;
 use frost_rerandomized::frost_core as hardware_frost_core;
 mod hardware_dkg_wire;
+mod hardware_signing_wire;
 mod hardware_test_sign;
 mod hardware_zcash_review;
 mod memo;
@@ -941,6 +942,11 @@ pub fn start() {
 #[wasm_bindgen(js_name = hardwareDkgWire)]
 pub fn js_hardware_dkg_wire(operation: &str, input: &str) -> Result<String, JsError> {
     js(hardware_dkg_wire::convert::<frost::PallasBlake2b512>(operation, input))
+}
+
+#[wasm_bindgen(js_name = hardwareSigningWire)]
+pub fn js_hardware_signing_wire(operation: &str, input: &str) -> Result<String, JsError> {
+    js(hardware_signing_wire::convert::<frost::PallasBlake2b512>(operation, input))
 }
 
 /// Encode the bounded Flex review from a canonical Zcash Testnet PCZT.

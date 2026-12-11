@@ -44,6 +44,8 @@ pub mod frost;
 use frost_core as hardware_frost_core;
 #[path = "../../wasm/src/hardware_dkg_wire.rs"]
 mod hardware_dkg_wire;
+#[path = "../../wasm/src/hardware_signing_wire.rs"]
+mod hardware_signing_wire;
 #[path = "../../wasm/src/hardware_test_sign.rs"]
 mod hardware_test_sign;
 pub mod hashes;

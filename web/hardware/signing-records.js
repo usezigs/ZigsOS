@@ -63,6 +63,27 @@ export function hardwareCommitmentBytes(scopeHash, seat, generation, commitments
     ...commitments.map(value => field(value, 69)));
 }
 
+/** The packet authenticates both selected commitments and the shares in action order. */
+export function hardwarePaymentShareBytes(scope, seat, generation, commitments, shares) {
+  const count = Array.isArray(shares) ? shares.length : 0;
+  if (![1, 2, 3, 4].includes(count) || !Array.isArray(commitments) || commitments.length !== 2) {
+    throw new Error("The payment signing package is incomplete");
+  }
+  const [first, second] = commitments;
+  if (!(first.seat < second.seat) || ![first.seat, second.seat].includes(seat)) {
+    throw new Error("The payment signing pair does not match");
+  }
+  const packageBytes = commitments.map(({ seat: member, items }) => {
+    if (!Array.isArray(items) || items.length !== count) {
+      throw new Error("The payment signing package is incomplete");
+    }
+    return append(seatByte(member), ...items.map(value => field(value, 69)));
+  });
+  return append(roundDomain, field(scope, 32), Uint8Array.of(2), seatByte(seat),
+    hardwareGenerationBytes(generation), Uint8Array.of(count), ...packageBytes,
+    ...shares.map(value => field(value, 32)));
+}
+
 export function hardwareTestShareBytes(scope, seat, generation, commitments, share) {
   if (!Array.isArray(commitments) || commitments.length !== 2) {
     throw new Error("The selected signing pair is incomplete");

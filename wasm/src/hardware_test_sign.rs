@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use crate::hardware_frost_core::{
     keys::{KeyPackage, PublicKeyPackage, VerifyingShare},
-    round1::{SigningCommitments, SigningNonces},
+    round1::SigningNonces,
     round2::SignatureShare,
     verify_signature_share, Ciphersuite, Identifier, Signature, SigningPackage, VerifyingKey,
 };
@@ -53,10 +53,7 @@ impl<C: Ciphersuite> Pair<C> {
         ];
         for (id, bytes) in ids.into_iter().zip(wire.chunks_exact(1 + COMMITMENT_BYTES)) {
             let raw = &bytes[1..];
-            let commitment = SigningCommitments::deserialize(raw).map_err(|_| invalid())?;
-            if commitment.serialize().as_deref() != Ok(raw) {
-                return Err(invalid());
-            }
+            let commitment = crate::hardware_signing_wire::commitment(raw).map_err(|_| invalid())?;
             commitments.insert(id, commitment);
         }
         Ok(Self {

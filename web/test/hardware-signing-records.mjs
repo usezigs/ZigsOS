@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   hardwareGenerationBytes, hardwarePaymentAuthorBytes, hardwareProposalAuthorBytes,
-  hardwareTestShareBytes,
-  hardwareTestSigningScope,
+  hardwarePaymentShareBytes, hardwareTestShareBytes, hardwareTestSigningScope,
 } from "../hardware/signing-records.js";
 
 const repeat = byte => byte.toString(16).padStart(2, "0").repeat(32);
@@ -51,4 +50,21 @@ test("saved signing authorization and share records match the device scope vecto
   for (const invalid of [0n, 1, (1n << 64n)]) {
     assert.throws(() => hardwareGenerationBytes(invalid), /generation/);
   }
+});
+
+test("hardware payment shares bind every commitment in action and seat order", async () => {
+  const scope = repeat(0x11);
+  const generation = 9_007_199_254_740_993n;
+  const pair = [
+    { seat: 1, items: ["22".repeat(69), "33".repeat(69)] },
+    { seat: 3, items: ["44".repeat(69), "55".repeat(69)] },
+  ];
+  const shares = [repeat(0x66), repeat(0x77)];
+  const wire = hardwarePaymentShareBytes(scope, 3, generation, pair, shares);
+  assert.equal(await digest(wire), "abaf138b5858981a974e620d0918b4dfa3dc8db0919b66d958eb48a971335afd");
+  assert.notDeepEqual(wire, hardwarePaymentShareBytes(scope, 3, generation, pair,
+    [shares[1], shares[0]]));
+  assert.throws(() => hardwarePaymentShareBytes(scope, 2, generation, pair, shares));
+  assert.throws(() => hardwarePaymentShareBytes(scope, 3, generation, pair, [shares[0]]));
+  assert.throws(() => hardwarePaymentShareBytes(scope, 3, generation, [pair[1], pair[0]], shares));
 });

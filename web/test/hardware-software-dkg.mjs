@@ -402,6 +402,19 @@ function offsetShare(bytes, delta, modulus) {
   return Uint8Array.fromHex(changed.toString(16).padStart(64, "0")).reverse();
 }
 
+function verifyHardwareWire(wasm, kind, records) {
+  const convert = wasm.hardwareSigningWire;
+  const wire = records.join("");
+  const decoded = convert("decode-" + kind, wire);
+  assert.equal(JSON.parse(decoded).length, records.length);
+  assert.equal(convert("encode-" + kind, decoded), wire);
+  const five = records[0].repeat(5);
+  for (const invalid of ["", wire.slice(0, -2), five, "ff".repeat(wire.length / 2)]) {
+    assert.throws(() => convert("decode-" + kind, invalid), /hardware signing contribution/);
+  }
+  assert.throws(() => convert("encode-" + kind, "[]"), /hardware signing contribution/);
+}
+
 function verifySeparateShares(wasm, chain, stages) {
   const [a, b] = stages.map(item =>
     new wasm.HardwareTestSigner(JSON.stringify(item.keyPackage), item.seat));
@@ -409,6 +422,8 @@ function verifySeparateShares(wasm, chain, stages) {
   const commitments = [a.commitment().toHex(), b.commitment().toHex()];
   const encoded = hardwareTestCommitmentPair(pair, commitments);
   const shares = [a.finish(encoded), b.finish(encoded)];
+  verifyHardwareWire(wasm, "commitments", [...commitments, ...commitments]);
+  verifyHardwareWire(wasm, "shares", shares.map(value => value.toHex()));
   const group = JSON.stringify(stages[0].publicKeyPackage);
   assert.equal(wasm.hardwareTestAggregate(group, encoded, Uint8Array.of(...shares[0],
     ...shares[1])).length, 64);

@@ -58,6 +58,8 @@ export function check_payment(proposal: Uint8Array, pins: Uint8Array, snapshot: 
  */
 export function compile_message(proposal: Uint8Array, pins: Uint8Array, transact: Uint8Array): Uint8Array;
 
+export function hardwareSigningWire(operation: string, input: string): string;
+
 export function hardwareTestAggregate(_public: string, pair: Uint8Array, shares: Uint8Array): Uint8Array;
 
 /**
@@ -261,6 +263,7 @@ export interface InitOutput {
     readonly check_message: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: bigint) => void;
     readonly check_payment: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: bigint) => void;
     readonly compile_message: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly hardwareSigningWire: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly hardwareTestAggregate: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly hardwaretestsigner_commitment: (a: number, b: number) => void;
     readonly hardwaretestsigner_finish: (a: number, b: number, c: number, d: number) => void;

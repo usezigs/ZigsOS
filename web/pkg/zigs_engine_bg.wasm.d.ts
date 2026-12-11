@@ -41,6 +41,7 @@ export const expiryState: (a: number, b: number, c: number, d: number) => [numbe
 export const fetchTransaction: (a: number, b: number, c: number, d: number) => any;
 export const finalize: (a: number, b: number) => [number, number, number, number];
 export const hardwareDkgWire: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+export const hardwareSigningWire: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const hardwareTestAggregate: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
 export const hardwareZcashReviewProjection: (a: number, b: number) => [number, number, number];
 export const hardwaretestsigner_commitment: (a: number) => [number, number, number, number];
