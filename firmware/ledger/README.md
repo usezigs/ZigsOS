@@ -63,6 +63,13 @@ keeps Rust app NVM for one emulator process. Use a dedicated retail Flex to gath
 and interrupted-write evidence.
 
 
+To simulate a host losing its response after the Ledger saves the test record, start another
+fresh instance and run:
+
+    npm run test:hardware:speculos --prefix web -- --uncertain-save
+
+The test verifies the recovered state against the expected public record by reading it back.
+
 For the standalone private SOL review image, build with `solana-payment-review` as the sole
 firmware feature argument and use that ELF in a fresh emulator. Then run:
 

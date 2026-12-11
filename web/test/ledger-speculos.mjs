@@ -122,20 +122,40 @@ async function testPrivateReview() {
   console.log("The native Flex private SOL fixture verified its statement and ciphertexts.");
 }
 
-async function testSavedSigning() {
+async function saveVerifiedWallet(roster, enrollment, loseSaveReply) {
+  assert.equal(roster.snapshot().phase, "SOL_DKG_VERIFIED");
+  assert.equal(roster.snapshot().walletHash, undefined);
+  if (!loseSaveReply) return roster.save(enrollment);
+  await assert.rejects(roster.save(enrollment), /Simulated lost save response/);
+  assert.equal(roster.snapshot().phase, "RECOVERY_REQUIRED");
+  assert.equal(roster.snapshot().walletHash, undefined);
+  return roster.reconcile(transport);
+}
+
+async function testSavedSigning(loseSaveReply) {
   const app = await readLedgerAppInfo(transport);
   assert.equal(app.protocolMinor, 8);
   assert.equal(app.capabilities, 0);
   assert.ok(Object.values(await runLedgerFixedVectors(transport)).every(Boolean));
   assert.equal(await advanceLedgerTestCounter(transport), 1n);
   assert.equal(await readLedgerTestWallet(transport), null);
-  const pairing = await beginLedgerTestPairing(transport, "42".repeat(10), 3);
-  const roster = await makeTestRoster(transport, await pairing.confirm());
+  const setupTransport = {
+    ...transport,
+    async exchange(request, timeout) {
+      const result = await transport.exchange(request, timeout);
+      if (loseSaveReply && request[1] === 0x2e) throw new Error("Simulated lost save response");
+      return result;
+    },
+  };
+  const pairing = await beginLedgerTestPairing(setupTransport, "42".repeat(10), 3);
+  const roster = await makeTestRoster(setupTransport, await pairing.confirm());
   const enrollment = await roster.confirm();
   await initializeEngines();
   const progress = (chain, status) => console.log(chain, status);
   await roster.exchange(enrollment, progress, app.protocolMinor);
-  const walletHash = await roster.save(enrollment);
+  const walletHash = await saveVerifiedWallet(roster, enrollment, loseSaveReply);
+  assert.equal(roster.snapshot().phase, "BOTH_VERIFIED");
+  if (loseSaveReply) console.log("The saved test wallet was verified after the save reply was lost.");
   assert.equal(await readLedgerTestWallet(transport), walletHash);
   await verifyInterruptedAttempt(roster, enrollment, walletHash);
   await roster.sign(transport, enrollment, walletHash, progress);
@@ -153,4 +173,4 @@ async function testSavedSigning() {
 }
 
 if (process.argv[2] === "--private-review") await testPrivateReview();
-else await testSavedSigning();
+else await testSavedSigning(process.argv[2] === "--uncertain-save");

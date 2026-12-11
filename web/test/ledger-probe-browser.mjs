@@ -208,8 +208,10 @@ async function exercise(page, screenshot) {
   await page.locator("#probe-exchange-zcash").getByText("Failed").waitFor();
   await page.getByRole("alert").getByText("The test was cancelled on the Ledger.").waitFor();
   assert.equal(await page.locator("#probe-exchange-solana").textContent(), "Not run");
+  await page.getByText("Test setup stopped. Start a new pairing check to try again.").waitFor();
+  assert.equal(await page.getByRole("button", { name: "Save disposable test keys" }).count(), 0);
   const phases = await page.evaluate(() => window.probeCommands);
-  assert.deepEqual(phases, [1, 2, 5, 3, 4, 16, 17, 32, 33, 34, 35]);
+  assert.deepEqual(phases, [1, 2, 5, 3, 4, 16, 17, 32, 33, 34, 35, 1]);
   await page.getByRole("button", { name: "Read saved test wallet" }).click();
   await page.getByText("No test wallet saved.", { exact: true }).waitFor();
   assert.equal(await page.evaluate(() =>

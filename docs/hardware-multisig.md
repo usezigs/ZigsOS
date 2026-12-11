@@ -131,6 +131,20 @@ open test tab. Each chain keeps an independent nonvolatile generation, and readi
 abandons a committed ticket whose volatile nonce is gone. Physical power-loss tests and real
 transaction signing remain pending.
 
+## Atomic setup
+
+The setup coordinator starts with a confirmed roster and verifies receipts in Zcash then
+Solana order. Its states are `NOT_STARTED`, `ZEC_DKG_PENDING`, `ZEC_DKG_VERIFIED`,
+`SOL_DKG_PENDING`, `SOL_DKG_VERIFIED`, `BOTH_VERIFIED`, `ABORTED`, and `RECOVERY_REQUIRED`.
+The last successful chain check and the saved wallet are separate milestones. The isolated
+test panel computes the expected saved record from the roster and both sets of receipts.
+It compares the write response and a separate read before exposing signing and recovery.
+A failed exchange discards the provisional software material and closes the device's
+provisional ceremony when connected. A fresh pairing generates new ceremony IDs and
+independent keys. An uncertain save can be reconciled in the same tab by reading a matching
+device record. Reconciliation never repeats the save. The regular wallet creation flow
+still needs independent software seats and a verified transaction-capable app.
+
 ## Software-seat recovery
 
 A software seat backup uses the existing Zigs Argon2id and XChaCha20-Poly1305 envelope. It

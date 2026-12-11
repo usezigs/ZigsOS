@@ -38,6 +38,7 @@ let exchangeSupported = false;
 let hardwareProtocol = 0;
 let exchangeTest;
 let saveTest;
+let uncertainSave;
 let verifiedSummary;
 let runSavedSigning;
 let runSoftwareRecovery;
@@ -165,6 +166,12 @@ function supportsStorage() {
 }
 
 function clearRoster() {
+  if (saveTest) {
+    saveTest.abort();
+    showSetupPhase(saveTest.snapshot().phase);
+  }
+  roster?.abort();
+  exchangeTest?.abort();
   roster = undefined;
   exchangeTest = undefined;
   saveTest = undefined;
@@ -286,14 +293,22 @@ get("confirm").addEventListener("click", async event => {
 get("review-roster").addEventListener("click", async event => {
   const draft = roster;
   if (!draft) return;
-  await run(event.currentTarget, "Compare the roster code on the Ledger.", async () => {
+  await run(event.currentTarget, "Compare the roster code on the Ledger.", async selection => {
     try {
       const enrollment = await draft.confirm();
+      if (transport !== selection) {
+        draft.abort();
+        return;
+      }
+      roster = undefined;
       clearRoster();
       if (exchangeSupported) {
         exchangeTest = {
           run: progress => draft.exchange(enrollment, progress, hardwareProtocol),
           save: () => draft.save(enrollment),
+          reconcile: selection => draft.reconcile(selection),
+          snapshot: () => draft.snapshot(),
+          abort: () => draft.abort(),
           recover: () => draft.rehearseRecovery(enrollment),
           sign: (selection, summary, progress) => draft.sign(
             selection, enrollment, summary, progress,
@@ -314,13 +329,21 @@ get("review-roster").addEventListener("click", async event => {
 get("exchange").addEventListener("click", async event => {
   const execute = exchangeTest;
   if (!execute) return;
-  await run(event.currentTarget, "Exchanging encrypted test contributions.", async () => {
+  await run(event.currentTarget, "Exchanging encrypted test contributions.", async selection => {
     exchangeTest = undefined;
     get("exchange").hidden = true;
-    await execute.run((chain, result) => {
-      if (transport) get("exchange-" + chain).textContent = result;
-    });
-    if (supportsStorage() && transport) {
+    try {
+      await execute.run((chain, result) => {
+        if (transport === selection) get("exchange-" + chain).textContent = result;
+        if (transport === selection && hardwareProtocol >= 6) {
+          showSetupPhase(execute.snapshot().phase);
+        }
+      });
+    } catch (failure) {
+      showSetupPhase(execute.snapshot().phase);
+      throw failure;
+    }
+    if (supportsStorage() && transport === selection) {
       saveTest = execute;
       get("save-wallet").hidden = false;
     }
@@ -332,20 +355,49 @@ function showWalletStatus(message) {
   get("wallet-status").hidden = false;
 }
 
+const setupLabels = new Map([
+  ["ZEC_DKG_PENDING", "Preparing Zcash test keys."],
+  ["ZEC_DKG_VERIFIED", "Zcash verified. Solana still needs to finish."],
+  ["SOL_DKG_PENDING", "Zcash verified. Preparing Solana test keys."],
+  ["SOL_DKG_VERIFIED", "Both networks verified. Save the disposable keys on the Ledger."],
+  ["BOTH_VERIFIED", "The Ledger saved and read back both test signing shares."],
+  ["ABORTED", "Test setup stopped. Start a new pairing check to try again."],
+  ["RECOVERY_REQUIRED",
+    "The save could not be verified. Keep this tab open and read the saved wallet on the Ledger."],
+]);
+
+function showSetupPhase(phase) {
+  const section = get("setup-status");
+  section.textContent = setupLabels.get(phase) ?? "";
+  section.hidden = !section.textContent;
+}
+
+function activateSavedWallet(save, walletHash) {
+  uncertainSave = undefined;
+  verifiedSummary = walletHash;
+  if (hardwareProtocol >= 8) {
+    runSavedSigning = save.sign;
+    runSoftwareRecovery = save.recover;
+    get("run-signing").hidden = false;
+    get("recovery").hidden = false;
+  }
+  showSetupPhase(save.snapshot().phase);
+}
+
 get("save-wallet").addEventListener("click", async event => {
   await run(event.currentTarget, "Confirm Save test data on the Ledger.", async () => {
     const save = saveTest;
     if (!save) return;
     saveTest = undefined;
     get("save-wallet").hidden = true;
-    verifiedSummary = await save.save();
-    if (hardwareProtocol >= 8) {
-      runSavedSigning = save.sign;
-      runSoftwareRecovery = save.recover;
-      get("run-signing").hidden = false;
-      get("recovery").hidden = false;
+    try {
+      activateSavedWallet(save, await save.save());
+    } catch (failure) {
+      const { phase } = save.snapshot();
+      if (phase === "RECOVERY_REQUIRED") uncertainSave = save;
+      showSetupPhase(phase);
+      throw failure;
     }
-    showWalletStatus("The Ledger saved and read back both test signing shares.");
   });
   if (transport) get(runSavedSigning ? "run-signing" : "read-wallet").focus();
 });
@@ -353,6 +405,14 @@ get("save-wallet").addEventListener("click", async event => {
 get("read-wallet").addEventListener("click", event => run(event.currentTarget,
   "Reading the saved test wallet.", async selection => {
     clearPairing();
+    if (uncertainSave) {
+      try {
+        activateSavedWallet(uncertainSave, await uncertainSave.reconcile(selection));
+      } catch {
+        showWalletStatus("The Ledger did not confirm the expected test wallet.");
+      }
+      return;
+    }
     const saved = await readLedgerTestWallet(selection);
     if (!saved) showWalletStatus("No test wallet saved.");
     else if (!verifiedSummary) showWalletStatus("The Ledger has a saved test wallet.");

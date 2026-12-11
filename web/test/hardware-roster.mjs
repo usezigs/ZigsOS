@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createHardwareSetup } from "../hardware/setup.js";
 import {
   hardwareChainReceiptBytes,
   hardwareProposalScopeBytes,
@@ -39,7 +40,7 @@ test("roster bytes have a fixed network profile and seat order", () => {
   assert.throws(() => hardwareRosterBytes(reused));
 });
 
-test("all three seats confirm the exact roster and the paired device matches it", async () => {
+async function signedRoster() {
   const keys = await Promise.all(roster.seats.map(() =>
     crypto.subtle.generateKey("Ed25519", false, ["sign", "verify"])));
   const enrolled = structuredClone(roster);
@@ -47,12 +48,20 @@ test("all three seats confirm the exact roster and the paired device matches it"
     const raw = await crypto.subtle.exportKey("raw", key.publicKey);
     enrolled.seats[index].identity = new Uint8Array(raw).toHex();
   }
-  const signatures = await Promise.all(keys.map(async (key, index) => {
+  return { keys, enrolled };
+}
+
+async function signSeats(keys, message) {
+  return Promise.all(keys.map(async (key, index) => {
     const seat = index + 1;
-    const message = await hardwareRosterConsentBytes(enrolled, seat);
-    const signed = await crypto.subtle.sign("Ed25519", key.privateKey, message);
+    const signed = await crypto.subtle.sign("Ed25519", key.privateKey, await message(seat));
     return { seat, signature: new Uint8Array(signed).toHex() };
   }));
+}
+
+test("all three seats confirm the exact roster and the paired device matches it", async () => {
+  const { keys, enrolled } = await signedRoster();
+  const signatures = await signSeats(keys, seat => hardwareRosterConsentBytes(enrolled, seat));
   const paired = { ...enrolled.seats[2], seat: 3, walletId: enrolled.walletId };
   const authorized = await verifyHardwareEnrollment(enrolled, signatures, paired);
   const archived = await verifyArchivedHardwareRoster(authorized.roster, authorized.consents,
@@ -73,19 +82,9 @@ test("all three seats confirm the exact roster and the paired device matches it"
 });
 
 test("each identity attests the same chain, public package and receiving addresses", async () => {
-  const keys = await Promise.all(roster.seats.map(() =>
-    crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"])));
-  const enrolled = structuredClone(roster);
-  for (const [index, key] of keys.entries()) {
-    const raw = await crypto.subtle.exportKey("raw", key.publicKey);
-    enrolled.seats[index].identity = new Uint8Array(raw).toHex();
-  }
-  const signatures = await Promise.all(keys.map(async (key, index) => {
-    const seat = index + 1;
-    const message = await hardwareChainReceiptBytes(enrolled, "zcash", receipt, seat);
-    const signed = await crypto.subtle.sign("Ed25519", key.privateKey, message);
-    return { seat, signature: new Uint8Array(signed).toHex() };
-  }));
+  const { keys, enrolled } = await signedRoster();
+  const signatures = await signSeats(keys,
+    seat => hardwareChainReceiptBytes(enrolled, "zcash", receipt, seat));
   assert.equal(await verifyHardwareChainReceipts(enrolled, "zcash", receipt, signatures), true);
   assert.equal(await verifyHardwareChainReceipts(enrolled, "solana", receipt, signatures), false);
   assert.equal(await verifyHardwareChainReceipts(
@@ -121,4 +120,55 @@ test("proposal scope binds pair, attempt, chain path and transaction", async () 
   }
   await assert.rejects(hardwareProposalScopeBytes(roster, { ...proposal, pair: [3, 1] }));
   await assert.rejects(hardwareProposalScopeBytes(roster, { ...proposal, pair: [1, 1] }));
+});
+
+
+async function setupFixture() {
+  const { keys, enrolled } = await signedRoster();
+  const consents = await signSeats(keys, seat => hardwareRosterConsentBytes(enrolled, seat));
+  const paired = { ...enrolled.seats[2], seat: 3, walletId: enrolled.walletId };
+  const enrollment = await verifyHardwareEnrollment(enrolled, consents, paired);
+  const proof = async chain => ({ receipt,
+    signatures: await signSeats(keys,
+      seat => hardwareChainReceiptBytes(enrolled, chain, receipt, seat)) });
+  return { enrollment, proof };
+}
+
+test("hardware setup refuses a partial wallet and cannot restart an aborted ceremony", async () => {
+  const { enrollment, proof } = await setupFixture();
+  const setup = createHardwareSetup(enrollment);
+  assert.throws(() => setup.begin("solana"), /different phase/);
+  setup.begin("zcash");
+  await setup.verify("zcash", await proof("zcash"));
+  assert.equal(setup.snapshot().phase, "ZEC_DKG_VERIFIED");
+  const noWrite = () => assert.fail("A partial wallet must never be saved");
+  await assert.rejects(setup.save(word(1), noWrite, noWrite), /different phase/);
+  setup.begin("solana");
+  await assert.rejects(setup.verify("solana", await proof("zcash")), /verified receiving receipts/);
+  assert.equal(setup.abort(), true);
+  assert.equal(setup.snapshot().phase, "ABORTED");
+  assert.deepEqual(setup.snapshot().receipts, {});
+  assert.throws(() => setup.begin("zcash"), /different phase/);
+});
+
+test("hardware setup reconciles an uncertain save only by reading the expected hash", async () => {
+  const { enrollment, proof } = await setupFixture();
+  const setup = createHardwareSetup(enrollment);
+  for (const chain of ["zcash", "solana"]) {
+    setup.begin(chain);
+    await setup.verify(chain, await proof(chain));
+  }
+  assert.equal(setup.snapshot().phase, "SOL_DKG_VERIFIED");
+  assert.equal(setup.snapshot().walletHash, undefined);
+  const noRead = () => assert.fail("A missing write reply cannot establish a successful save");
+  const hash = word(1);
+  const failedWrite = () => Promise.reject(new Error("Device disconnected"));
+  await assert.rejects(setup.save(hash, failedWrite, noRead), /Device disconnected/);
+  assert.equal(setup.snapshot().phase, "RECOVERY_REQUIRED");
+  assert.equal(setup.abort(), false);
+  await assert.rejects(setup.save(hash, failedWrite, noRead), /different phase/);
+  await assert.rejects(setup.reconcile(() => word(2)), /differs from the verified setup/);
+  assert.equal(setup.snapshot().walletHash, undefined);
+  assert.equal(await setup.reconcile(() => hash), hash);
+  assert.equal(setup.snapshot().phase, "BOTH_VERIFIED");
 });
