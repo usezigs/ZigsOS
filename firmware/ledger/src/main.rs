@@ -55,6 +55,8 @@ struct AppState {
     enrollment: Option<ledger_roster::Enrollment>,
     #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
     signing: Option<ledger_test_sign::Active>,
+    #[cfg(feature = "zcash-review-fixture")]
+    review_upload: Option<zigs_ledger::review_stream::Upload>,
 }
 
 fn handle(command: Command, home: &mut NbglHomeAndSettings, state: &mut AppState) {
@@ -99,6 +101,13 @@ fn handle(command: Command, home: &mut NbglHomeAndSettings, state: &mut AppState
     #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
     if instruction != Instruction::TestSignFinish {
         state.signing = None;
+    }
+    #[cfg(feature = "zcash-review-fixture")]
+    if !matches!(
+        instruction,
+        Instruction::TestReviewChunk | Instruction::TestReviewFinish | Instruction::TestReviewAbort
+    ) {
+        state.review_upload = None;
     }
     match instruction {
         #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
@@ -161,6 +170,13 @@ fn handle(command: Command, home: &mut NbglHomeAndSettings, state: &mut AppState
         Instruction::FixedPrivateReview => run_private_review_vector(command, home),
         #[cfg(feature = "zcash-review-fixture")]
         Instruction::FixedZcashReview => ledger_zcash_review::show_fixture(command, home),
+        #[cfg(feature = "zcash-review-fixture")]
+        Instruction::TestReviewStart
+        | Instruction::TestReviewChunk
+        | Instruction::TestReviewFinish
+        | Instruction::TestReviewAbort => {
+            ledger_zcash_review::handle_upload(instruction, command, home, &mut state.review_upload)
+        }
         Instruction::AppInfo => {
             let _ = command.reply(&APP_INFO, StatusWords::Ok);
         }

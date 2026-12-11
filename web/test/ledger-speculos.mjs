@@ -4,7 +4,8 @@ import { setTimeout as pause } from "node:timers/promises";
 import { Worker } from "node:worker_threads";
 import {
   advanceLedgerTestCounter, beginLedgerTestPairing, beginLedgerTestRoster, readLedgerAppInfo,
-  readLedgerTestAttempt, readLedgerTestWallet, runLedgerFixedVectors, saveLedgerTestWallet,
+  readLedgerTestAttempt, readLedgerTestWallet, runLedgerFixedVectors,
+  runLedgerZcashReviewFixture, saveLedgerTestWallet,
 } from "../hardware/ledger-app.js";
 import { coordinateTestChain, makeTestRoster, testWalletSummary } from
   "../dev/hardware/test-roster.js";
@@ -17,6 +18,7 @@ const prompts = new Map([
   [0x04, { choice: "Run test" }],
   [0x08, { choice: "Run test" }],
   [0x09, { review: "Review test payment" }],
+  [0x42, { review: "Review test payment" }],
   [0x11, { review: "Pair a test device" }],
   [0x21, { review: "Check the roster" }],
   [0x2e, { choice: "Save test data" }],
@@ -128,13 +130,78 @@ async function testPrivateReview() {
   console.log("The native Flex private SOL fixture verified its statement and ciphertexts.");
 }
 
+async function rejectBadZcashTransfer(projection) {
+  const altered = projection.slice();
+  altered[altered.length - 1] ^= 1;
+  await assert.rejects(runLedgerZcashReviewFixture(transport, altered),
+    { code: "pairing-restart" });
+  let changed = false;
+  const corrupted = {
+    ...transport,
+    exchange(request, timeout) {
+      if (!changed && request[1] === 0x41) {
+        changed = true;
+        request[request.length - 1] ^= 1;
+      }
+      return transport.exchange(request, timeout);
+    },
+  };
+  await assert.rejects(runLedgerZcashReviewFixture(corrupted, projection),
+    { code: "pairing-restart" });
+  assert.equal(changed, true);
+  const shifted = {
+    ...transport,
+    exchange(request, timeout) {
+      if (request[1] === 0x41) request[5 + 17] ^= 1;
+      return transport.exchange(request, timeout);
+    },
+  };
+  await assert.rejects(runLedgerZcashReviewFixture(shifted, projection),
+    { code: "pairing-restart" });
+}
+
+async function cancelIncompleteZcashTransfer(projection) {
+  let replay;
+  let cancelled = false;
+  const interrupted = {
+    ...transport,
+    async exchange(request, timeout) {
+      const result = await transport.exchange(request, timeout);
+      if (request[1] === 0x41) {
+        replay = request.slice();
+        return Uint8Array.of(0, 0, 0x90, 0);
+      }
+      if (request[1] === 0x43) cancelled = result.toHex() === "9000";
+      return result;
+    },
+  };
+  await assert.rejects(runLedgerZcashReviewFixture(interrupted, projection),
+    { code: "invalid-response" });
+  assert.equal(cancelled, true);
+  assert.equal((await exchange(replay)).toHex(), "6982");
+}
+
 async function testZcashReview() {
   const app = await readLedgerAppInfo(transport);
   assert.equal(app.capabilities, 0);
   assert.equal((await exchange(Uint8Array.of(0xe7, 0x09, 0, 0, 1, 0))).toHex(), "6700");
+  assert.equal((await exchange(Uint8Array.of(0xe7, 0x09, 0, 0, 0))).toHex(), "019000");
+  const file = await readFile(new URL("../../firmware/ledger/vectors/zcash-ironwood-review.bin",
+    import.meta.url));
+  const projection = new Uint8Array(file.subarray(132));
+  await rejectBadZcashTransfer(projection);
+  await cancelIncompleteZcashTransfer(projection);
   const observed = new Set();
-  const passed = await exchange(Uint8Array.of(0xe7, 0x09, 0, 0, 0), 25_000, observed);
-  assert.equal(passed.toHex(), "019000");
+  let replay;
+  const observe = {
+    ...transport,
+    exchange(request, timeout) {
+      if (!replay && request[1] === 0x41) replay = request.slice();
+      return exchange(request, timeout, observed);
+    },
+  };
+  assert.equal(await runLedgerZcashReviewFixture(observe, projection), true);
+  assert.equal((await exchange(replay)).toHex(), "6982");
   for (const text of [
     "Zcash Testnet", "0.00100000 ZEC", "0.00010000 ZEC", "0.00890000 ZEC", "None",
   ]) {
@@ -146,7 +213,7 @@ async function testZcashReview() {
     + "kkwqlry6kpyz4tuvp3cg6d6xvwrlcr79qeu9m76ghe6qluj9eys4";
   assert.ok(recipientIndex >= 0);
   assert.ok(lines.slice(recipientIndex + 1).join("").startsWith(expected));
-  console.log("The Flex reviewed the fixture and displayed the Zcash payment details.");
+  console.log("The Flex reviewed the transferred Zcash fixture and refused altered transfers.");
 }
 
 async function saveVerifiedWallet(roster, enrollment, loseSaveReply) {

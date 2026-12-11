@@ -9,7 +9,8 @@ default = ["device"]
 device = ["dep:ledger_device_sdk", "dep:ledger_secure_sdk_sys"]
 zcash-review = ["dep:blake2b_simd", "dep:blake3", "dep:ff", "dep:lazy_static", "dep:orchard", "dep:pczt", "dep:zcash_keys", "dep:zcash_primitives", "dep:zcash_protocol"]
 zcash-compact-review = ["zcash-review", "dep:nonempty", "dep:zcash_note_encryption"]
-zcash-review-fixture = ["zcash-compact-review"]
+zcash-review-fixture = ["zcash-compact-review", "review-stream"]
+review-stream = ["dep:zeroize"]
 solana-viewing = ["frost-reference", "dep:ark-bn254", "dep:light-poseidon"]
 solana-payment-review = [
     "solana-viewing", "light-poseidon/private-statement", "dep:spr-hasher", "dep:aes",

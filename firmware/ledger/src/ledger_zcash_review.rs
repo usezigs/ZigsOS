@@ -7,6 +7,14 @@ use ledger_device_sdk::{
 };
 use zigs_ledger::{zcash_review::Review, zcash_review_vector::review_fixture};
 
+use crate::ledger_public_crypto::LedgerPublicCrypto;
+use zigs_ledger::{
+    proposal::Path,
+    review_stream::{Header, Upload, ID_BYTES},
+    zcash_review_vector::review_uploaded_fixture,
+    Instruction,
+};
+
 fn zec(zatoshis: u64) -> String {
     const ZATOSHI_PER_ZEC: u64 = 100_000_000;
     format!(
@@ -72,4 +80,76 @@ fn show_review(command: Command, home: &mut NbglHomeAndSettings, review: &Review
         let _ = comm.send(&[], StatusWords::UserCancelled);
     }
     home.show_and_return();
+}
+
+const REFUSED: Reply = Reply(0x6982);
+
+#[inline(never)]
+fn start_upload(command: Command, active: &mut Option<Upload>) {
+    let mut id = [0; ID_BYTES];
+    let opened = Header::parse(command.get_data()).ok().and_then(|header| {
+        if header.path != Path::ShieldedZcash {
+            return None;
+        }
+        ledger_device_sdk::random::rand_bytes(&mut id);
+        Upload::start(header, id).ok()
+    });
+    let Some(upload) = opened else {
+        let _ = command.reply(&[], REFUSED);
+        return;
+    };
+    if command.reply(&id, StatusWords::Ok).is_ok() {
+        *active = Some(upload);
+    }
+}
+
+#[inline(never)]
+fn upload_chunk(command: Command, active: &mut Option<Upload>, upload: Upload) {
+    match upload.append(command.get_data()) {
+        Ok(next) => {
+            if command
+                .reply(&next.received().to_be_bytes(), StatusWords::Ok)
+                .is_ok()
+            {
+                *active = Some(next);
+            }
+        }
+        Err(_) => {
+            let _ = command.reply(&[], REFUSED);
+        }
+    }
+}
+
+#[inline(never)]
+fn finish_upload(command: Command, home: &mut NbglHomeAndSettings, upload: Upload) {
+    let review = upload
+        .finish(command.get_data(), &LedgerPublicCrypto)
+        .ok()
+        .filter(|transfer| transfer.path == Path::ShieldedZcash)
+        .and_then(|transfer| review_uploaded_fixture(transfer.bytes()).ok());
+    if let Some(review) = review {
+        show_review(command, home, &review);
+    } else {
+        let _ = command.reply(&[], REFUSED);
+    }
+}
+
+pub fn handle_upload(
+    instruction: Instruction,
+    command: Command,
+    home: &mut NbglHomeAndSettings,
+    active: &mut Option<Upload>,
+) {
+    let upload = active.take();
+    match (instruction, upload) {
+        (Instruction::TestReviewStart, _) => start_upload(command, active),
+        (Instruction::TestReviewChunk, Some(upload)) => upload_chunk(command, active, upload),
+        (Instruction::TestReviewFinish, Some(upload)) => finish_upload(command, home, upload),
+        (Instruction::TestReviewAbort, Some(upload)) if upload.matches(command.get_data()) => {
+            let _ = command.reply(&[], StatusWords::Ok);
+        }
+        _ => {
+            let _ = command.reply(&[], REFUSED);
+        }
+    }
 }

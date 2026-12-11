@@ -11,12 +11,12 @@ use orchard::{
 };
 use pczt::{
     roles::verifier::{OrchardError, Verifier},
-    EffectsOnly, Pczt,
+    Pczt,
 };
 use zcash_keys::address::UnifiedAddress;
 use zcash_primitives::transaction::{
     sighash::{PrecomputedSighashData, SignableInput},
-    TransactionData, TxVersion,
+    TxVersion,
 };
 use zcash_protocol::{
     consensus::{BlockHeight, BranchId, Network},
@@ -183,12 +183,6 @@ pub(crate) fn check_review_height(branch: BranchId, expiry: u32, tip: u32) -> Re
     Ok(())
 }
 
-#[inline(never)]
-pub(crate) fn shielded_sighash(tx: TransactionData<EffectsOnly>) -> Result<[u8; 32], Refusal> {
-    let pre = PrecomputedSighashData::new_zip244(tx).map_err(|_| Refusal::Encoding)?;
-    Ok(*pre.signature_hash(&SignableInput::Shielded).as_ref())
-}
-
 fn inspect_verified_profile(
     pczt: Pczt,
     pool: Pool,
@@ -232,7 +226,7 @@ fn inspect_verified_profile(
     let address = UnifiedAddress::from_receivers(Some(payment.address), None, None, None)
         .ok_or(Refusal::Output)?
         .encode(&Network::TestNetwork);
-    let sighash = shielded_sighash(tx)?;
+    let pre = PrecomputedSighashData::new_zip244(tx).map_err(|_| Refusal::Encoding)?;
     Ok(Review {
         pool,
         recipient: address,
@@ -241,7 +235,7 @@ fn inspect_verified_profile(
         fee,
         expiry,
         memo,
-        sighash,
+        sighash: *pre.signature_hash(&SignableInput::Shielded).as_ref(),
         spends: checked.spends,
     })
 }

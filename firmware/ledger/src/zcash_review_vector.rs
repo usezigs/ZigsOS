@@ -13,14 +13,28 @@ pub fn review_fixture() -> Result<Review, Refusal> {
     review_vector(VECTOR)
 }
 
+/// The fixture image accepts only the known public review payload.
+pub fn review_uploaded_fixture(payload: &[u8]) -> Result<Review, Refusal> {
+    let (metadata, expected) = VECTOR.split_at(132);
+    if payload != expected {
+        return Err(Refusal::Encoding);
+    }
+    review_projection(metadata, payload)
+}
+
 #[inline(never)]
 fn review_vector(bytes: &[u8]) -> Result<Review, Refusal> {
-    let (metadata, pczt) = bytes.split_at_checked(132).ok_or(Refusal::Encoding)?;
+    let (metadata, payload) = bytes.split_at_checked(132).ok_or(Refusal::Encoding)?;
+    review_projection(metadata, payload)
+}
+
+#[inline(never)]
+fn review_projection(metadata: &[u8], payload: &[u8]) -> Result<Review, Refusal> {
     let tip = u32::from_le_bytes(metadata[..4].try_into().map_err(|_| Refusal::Encoding)?);
     let fvk =
         FullViewingKey::from_bytes(metadata[4..100].try_into().map_err(|_| Refusal::Encoding)?)
             .ok_or(Refusal::Spend)?;
-    let reviewed = zcash_review_compact::inspect(pczt, &fvk, tip)?;
+    let reviewed = zcash_review_compact::inspect(payload, &fvk, tip)?;
     if reviewed.sighash != metadata[100..] || reviewed.pool != Pool::Ironwood {
         return Err(Refusal::Encoding);
     }

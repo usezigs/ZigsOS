@@ -17,7 +17,10 @@ use orchard::{
 };
 use zcash_keys::address::UnifiedAddress;
 use zcash_note_encryption::note_bytes::NoteBytesData;
-use zcash_primitives::transaction::{TransactionData, TxVersion};
+use zcash_primitives::transaction::{
+    txid::{to_txid, TxIdDigester},
+    TransactionDigest, TxVersion,
+};
 use zcash_protocol::{
     consensus::{BranchId, Network, OrchardProtocolRevision},
     value::ZatBalance,
@@ -26,8 +29,8 @@ use zcash_protocol::{
 use crate::{
     bytes::{Reader, Short},
     zcash_review::{
-        check_review_height, recover_outputs, shielded_sighash, Output, Pool, Refusal, Review,
-        SpendTarget, MAX_ACTIONS, MINIMUM_ACTIONS, ZIP_317_MARGINAL_FEE,
+        check_review_height, recover_outputs, Output, Pool, Refusal, Review, SpendTarget,
+        MAX_ACTIONS, MINIMUM_ACTIONS, ZIP_317_MARGINAL_FEE,
     },
 };
 
@@ -48,30 +51,50 @@ struct TransactionMetadata {
 
 type ShieldedEffects = Bundle<EffectsOnly, ZatBalance>;
 
+// Within this format the transaction ID is the signature digest. It cannot represent
+// transparent inputs. Reuse the pinned ZIP 244 digester with only the allowed bundle.
 #[inline(never)]
-fn transaction_effects(
-    metadata: TransactionMetadata,
+fn shielded_sighash(
+    metadata: &TransactionMetadata,
     pool: Pool,
-    bundle: ShieldedEffects,
-) -> TransactionData<pczt::EffectsOnly> {
-    let expiry = metadata.expiry.into();
-    if metadata.version == TxVersion::V5 {
-        return TransactionData::from_parts(
-            metadata.version,
-            metadata.branch,
-            0,
-            expiry,
+    bundle: &ShieldedEffects,
+) -> Result<[u8; 32], Refusal> {
+    let (version, branch) = (metadata.version, metadata.branch);
+    let header_digest = <TxIdDigester as TransactionDigest<pczt::EffectsOnly>>::digest_header(
+        &TxIdDigester,
+        version,
+        branch,
+        0,
+        metadata.expiry.into(),
+    );
+    let (orchard_digest, ironwood_digest) = match pool {
+        Pool::Orchard => (
+            <TxIdDigester as TransactionDigest<pczt::EffectsOnly>>::digest_orchard(
+                &TxIdDigester,
+                version,
+                Some(bundle),
+            ),
             None,
+        ),
+        Pool::Ironwood => (
             None,
-            None,
-            Some(bundle),
-        );
-    }
-    let (orchard, ironwood) = match pool {
-        Pool::Orchard => (Some(bundle), None),
-        Pool::Ironwood => (None, Some(bundle)),
+            <TxIdDigester as TransactionDigest<pczt::EffectsOnly>>::digest_ironwood(
+                &TxIdDigester,
+                Some(bundle),
+            ),
+        ),
     };
-    TransactionData::from_parts_v6(metadata.branch, 0, expiry, None, None, orchard, ironwood)
+    let digests = <TxIdDigester as TransactionDigest<pczt::EffectsOnly>>::combine(
+        &TxIdDigester,
+        header_digest,
+        None,
+        None,
+        orchard_digest,
+        ironwood_digest,
+    );
+    to_txid(version, branch, &digests)
+        .map(|id| *id.as_ref())
+        .ok_or(Refusal::Encoding)
 }
 
 struct Header {
@@ -349,8 +372,7 @@ fn inspect_checked(
     }
     let expiry = header.metadata.expiry;
     let pool = header.pool;
-    let tx = transaction_effects(header.metadata, pool, bundle);
-    let sighash = shielded_sighash(tx)?;
+    let sighash = shielded_sighash(&header.metadata, pool, &bundle)?;
     for (key, signature) in dummies {
         key.verify(&sighash, &signature)
             .map_err(|_| Refusal::Spend)?;

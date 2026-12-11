@@ -184,12 +184,14 @@ pool, up to four ordered actions, and the standard ZIP 317 fee. It recovers up t
 ASCII memo characters from the authenticated note ciphertext. The native parser uses a bounded
 projection of the PCZT to stay within the Flex stack. It reconstructs the effects from their
 serialized fields, checks the note and amount commitments, verifies a wallet spend's nullifier
-and randomized key, and checks dummy signatures over the same ZIP-244 digest. The standalone
-test image accepts an empty command and checks its compiled-in Ironwood fixture against the
-browser engine's signing digest before showing the network, recipient, amount, fee, change and
-memo on the Flex. The hardware still needs the device-enrolled viewing key and authenticated
-chain height before enabling payment review. The host reference separately checks both Orchard
-and Ironwood engine vectors.
+and randomized key, and checks dummy signatures over the same ZIP-244 digest. Its standalone
+test image reviews a compiled-in Ironwood fixture or accepts the same bytes from the companion
+over a bounded transfer. The Ledger allocates one transfer, checks each exact offset and the
+full SHA-256 digest, and consumes or erases the buffer on finish, abort, and out-of-order data.
+It compares the uploaded bytes against the fixed fixture before displaying the reviewed
+network, recipient, amount, fee, change and memo on the Flex. Payment review requires the
+device-enrolled viewing key and authenticated chain height. The host reference checks both
+Orchard and Ironwood engine vectors.
 
 The public Solana checker uses the shared public side on Devnet and the existing SOL and
 explicit SPL token transfer templates. The embedded public checker uses the shared v1 wire codec and existing Rust-generated SOL

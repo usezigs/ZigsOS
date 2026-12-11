@@ -569,3 +569,58 @@ function testSigningAttempt(transport, request, input) {
     },
   });
 }
+
+const REVIEW_ID_BYTES = 16;
+const REVIEW_CHUNK_PREFIX = REVIEW_ID_BYTES + 2;
+const REVIEW_MAX_CHUNK = 255 - REVIEW_CHUNK_PREFIX;
+
+async function sendTestReviewChunks(transport, id, bytes) {
+  for (let offset = 0; offset < bytes.length; offset += REVIEW_MAX_CHUNK) {
+    const part = bytes.subarray(offset, offset + REVIEW_MAX_CHUNK);
+    const packet = new Uint8Array(REVIEW_CHUNK_PREFIX + part.length);
+    packet.set(id);
+    new DataView(packet.buffer).setUint16(REVIEW_ID_BYTES, offset);
+    packet.set(part, REVIEW_CHUNK_PREFIX);
+    try {
+      const confirmed = await exchange(transport, 0x41, { payload: packet });
+      if (confirmed.length !== 2 || new DataView(confirmed.buffer, confirmed.byteOffset)
+        .getUint16(0) !== offset + part.length) throw new LedgerAppError("invalid-response");
+    } finally {
+      packet.fill(0);
+    }
+  }
+}
+
+async function openTestReviewUpload(transport, bytes) {
+  const header = new Uint8Array(35);
+  header[0] = 1;
+  new DataView(header.buffer).setUint16(1, bytes.length);
+  header.set(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), 3);
+  const opened = await exchange(transport, 0x40, { payload: header });
+  if (opened.length !== REVIEW_ID_BYTES || !opened.some(Boolean)) {
+    await transport.close();
+    throw new LedgerAppError("invalid-response");
+  }
+  return opened.slice();
+}
+
+/** Sends the public fixture to the test app. This command cannot create nonce commitments. */
+export async function runLedgerZcashReviewFixture(transport, projection) {
+  if (!(projection instanceof Uint8Array) || projection.length === 0 || projection.length > 4_608) {
+    throw new LedgerAppError("invalid-request");
+  }
+  const bytes = projection.slice();
+  let id;
+  let sentFinish = false;
+  try {
+    id = await openTestReviewUpload(transport, bytes);
+    await sendTestReviewChunks(transport, id, bytes);
+    sentFinish = true;
+    const reviewed = await exchange(transport, 0x42, { payload: id, timeoutMs: 120_000 });
+    if (reviewed.length !== 1 || reviewed[0] !== 1) throw new LedgerAppError("invalid-response");
+    return true;
+  } finally {
+    bytes.fill(0);
+    if (id && !sentFinish) await exchange(transport, 0x43, { payload: id }).catch(() => {});
+  }
+}

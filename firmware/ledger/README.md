@@ -95,8 +95,9 @@ feature argument and use that ELF in a fresh emulator. Then run:
     npm run test:hardware:speculos --prefix web -- --zcash-review
 
 The image reconstructs the payment from the compiled-in Ironwood PCZT projection, verifies
-the ZIP-244 digest and renders the reviewed details on the Flex. The APDU accepts no payload
-and returns a one-byte result after device confirmation.
+the ZIP-244 digest and renders the reviewed details on the Flex. The fixture can be opened
+by an empty APDU or transferred in ordered chunks. The test refuses changed fixture bytes,
+incorrect offsets and replays. Both commands return one byte after device confirmation.
 
 ## Physical feasibility
 
@@ -152,5 +153,6 @@ and [device app cryptography requirements](https://developers.ledger.com/docs/de
 The full reference image fits within the SDK's 400 KiB Flex flash region using the
 upstream compact BLAKE2b and SHA-2 implementations. Its receive-address build uses
 only the one-input Poseidon parameter set and loads its unchanged round constants in a
-shared loop. Larger Poseidon input sizes needed for
-full private Solana review require a separate flash and runtime budget measurement.
+shared loop. Linking the verified Zcash review path into the dual-chain reference image
+currently exceeds that region by 38,698 bytes. The standalone review image fits. A single
+payment-capable image still needs a measured flash budget for Zcash and full private Solana review.

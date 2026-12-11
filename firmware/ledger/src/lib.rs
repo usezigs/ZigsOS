@@ -23,6 +23,8 @@ pub mod proposal;
 #[cfg(feature = "solana-viewing")]
 #[path = "../../../wasm-sol/src/receiving_wire.rs"]
 mod receiving_wire;
+#[cfg(feature = "review-stream")]
+pub mod review_stream;
 pub mod roster;
 pub mod roster_consent;
 pub mod solana_private;
@@ -89,6 +91,14 @@ pub enum Instruction {
     FixedPrivateReview,
     #[cfg(feature = "zcash-review-fixture")]
     FixedZcashReview,
+    #[cfg(feature = "zcash-review-fixture")]
+    TestReviewStart,
+    #[cfg(feature = "zcash-review-fixture")]
+    TestReviewChunk,
+    #[cfg(feature = "zcash-review-fixture")]
+    TestReviewFinish,
+    #[cfg(feature = "zcash-review-fixture")]
+    TestReviewAbort,
     #[cfg(all(
         feature = "frost-reference",
         not(all(feature = "zcash-review", feature = "solana-viewing"))
@@ -215,12 +225,30 @@ impl Instruction {
             (0x32, 0, 0) => Ok(Self::TestSignFinish),
             #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
             (0x30..=0x32, _, _) => Err(Refusal::WrongParameter),
+            #[cfg(feature = "zcash-review-fixture")]
+            (0x40, 0, 0) => Ok(Self::TestReviewStart),
+            #[cfg(feature = "zcash-review-fixture")]
+            (0x41, 0, 0) => Ok(Self::TestReviewChunk),
+            #[cfg(feature = "zcash-review-fixture")]
+            (0x42, 0, 0) => Ok(Self::TestReviewFinish),
+            #[cfg(feature = "zcash-review-fixture")]
+            (0x43, 0, 0) => Ok(Self::TestReviewAbort),
+            #[cfg(feature = "zcash-review-fixture")]
+            (0x40..=0x43, _, _) => Err(Refusal::WrongParameter),
             (1..=4 | 0x10 | 0x11, _, _) => Err(Refusal::WrongParameter),
             _ => Err(Refusal::UnsupportedInstruction),
         }
     }
 
     pub fn check_payload(&self, payload: &[u8]) -> Result<(), Refusal> {
+        #[cfg(feature = "zcash-review-fixture")]
+        if self == &Self::TestReviewChunk {
+            return if (review_stream::CHUNK_PREFIX + 1..=255).contains(&payload.len()) {
+                Ok(())
+            } else {
+                Err(Refusal::WrongLength)
+            };
+        }
         let expected = match self {
             Self::PairPrepare => pairing::REQUEST_SIZE,
             Self::PairConfirm => 32,
@@ -250,6 +278,10 @@ impl Instruction {
             Self::TestSignBegin => test_signing::BEGIN_BYTES,
             #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
             Self::TestSignFinish => test_signing::FINISH_BYTES,
+            #[cfg(feature = "zcash-review-fixture")]
+            Self::TestReviewStart => review_stream::HEADER_BYTES,
+            #[cfg(feature = "zcash-review-fixture")]
+            Self::TestReviewFinish | Self::TestReviewAbort => review_stream::ID_BYTES,
             _ => 0,
         };
         if payload.len() == expected {
