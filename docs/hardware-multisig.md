@@ -180,7 +180,9 @@ The setup coordinator starts with a confirmed roster and verifies receipts in Zc
 Solana order. Its states are `NOT_STARTED`, `ZEC_DKG_PENDING`, `ZEC_DKG_VERIFIED`,
 `SOL_DKG_PENDING`, `SOL_DKG_VERIFIED`, `BOTH_VERIFIED`, `ABORTED`, and `RECOVERY_REQUIRED`.
 The last successful chain check and the saved wallet are separate milestones. The isolated
-test panel computes the expected saved record from the roster and both sets of receipts.
+browser preview displays each network as verified only after its complete receipt check.
+Those checks precede the protected saves and the final recovery rehearsal.
+The test panel computes the expected saved record from the roster and both sets of receipts.
 It compares the write response and a separate read before exposing signing and recovery.
 A failed exchange discards the provisional software material and closes the device's
 provisional ceremony when connected. A fresh pairing generates new ceremony IDs and

@@ -760,6 +760,16 @@ section.intent-approval-example > ul {
 .hardware-seat-list svg {
   color:var(--muted);
 }
+.hardware-network-list {
+  margin:0; padding:0; list-style:none; border-block:1px solid var(--line);
+}
+.hardware-network-list li {
+  display:flex; flex-wrap:wrap; justify-content:space-between; gap:.25rem .75rem;
+  padding:.65rem 0; font-size:.875rem;
+}
+.hardware-network-list li + li {
+  border-top:1px solid var(--line);
+}
 .hardware-invite {
   display:grid; gap:.75rem; justify-items:start; min-width:0;
 }

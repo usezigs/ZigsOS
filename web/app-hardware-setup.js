@@ -231,9 +231,10 @@ async function prepareWallet(setup) {
     engines: { zcash: Z, solana }, transport: setup.transport, channel,
     signal: globalThis.AbortSignal.any([setup.abort.signal, globalThis.AbortSignal.timeout(180_000)]),
   };
-  await prepareHardwareTestWallet(context, stage => {
+  await prepareHardwareTestWallet(context, (stage, verifiedNetworks) => {
     checkActive(setup);
     setup.progress = stage;
+    if (verifiedNetworks) setup.verifiedNetworks = verifiedNetworks;
     render();
   });
   checkActive(setup);
@@ -351,6 +352,23 @@ const progressNotes = new Map([
   ["saving-ledger", "Confirm the test wallet save on your Ledger."],
 ]);
 
+const setupNetworks = [["zcash", "Zcash Testnet"], ["solana", "Solana Devnet"]];
+
+function networkStatus(setup, id) {
+  if (setup.verifiedNetworks?.includes(id)) return "Verified";
+  if (setup.progress === id) return setup.error ? "Incomplete" : "Checking";
+  return "Waiting";
+}
+
+function networkSetupList(setup) {
+  return el("ul", { class: "hardware-network-list", role: "list",
+    "aria-label": "Network verification" }, setupNetworks.map(([id, label]) => {
+    const status = networkStatus(setup, id);
+    return el("li", {}, el("span", {}, label),
+      el("span", { class: status === "Verified" ? "ok" : "muted" }, status));
+  }));
+}
+
 function stageContent(setup) {
   switch (setup.stage) {
     case "start":
@@ -386,11 +404,13 @@ function stageContent(setup) {
       return el("p", { class: "muted" },
         "Continue on both software devices to verify each network and save the test keys.");
     case "ceremony":
-      return el("p", { class: "muted", role: "status" },
-        progressNotes.get(setup.progress) || "Getting both networks ready.");
+      return [setup.error ? null : el("p", { class: "muted", role: "status" },
+        progressNotes.get(setup.progress) || "Getting both networks ready."),
+      networkSetupList(setup)];
     case "saved":
-      return el("p", { class: "muted" },
-        "You can disconnect the Ledger. Keep this setup open on both software devices for recovery.");
+      return [el("p", { class: "muted" },
+        "You can disconnect the Ledger. Keep this setup open on both software devices for recovery."),
+      networkSetupList(setup)];
     case "recovery-save":
       return el("p", { class: "muted" },
         "This encrypted file restores this device’s Zcash and Solana keys. Keep its passphrase separately.");

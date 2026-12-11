@@ -138,17 +138,25 @@ async function readSavedBrowserWallet(page, seat) {
 }
 
 async function prepareBothNetworks(desktop, phone) {
+  const networks = page => page.getByRole("list", { name: "Network verification" });
   await button(phone, "Prepare test keys").click();
+  await networks(phone).getByText("Checking", { exact: true }).waitFor();
+  assert.deepEqual(await networks(phone).getByRole("listitem").allTextContents(),
+    ["Zcash TestnetChecking", "Solana DevnetWaiting"]);
   await button(desktop, "Prepare test keys").click();
   await Promise.all([desktop, phone].map((page, index) => Promise.race([
     header(page, "Test wallet verified").waitFor({ timeout: 110_000 }),
     page.locator(".hardware-setup-body [role=alert]").waitFor({ timeout: 110_000 }).then(async () => {
-      const status = await page.locator(".hardware-setup-body [role=status]").textContent();
+      const status = await networks(page).getByRole("listitem").allTextContents();
       const codes = [...flexStatus.get(desktop)].map(([apdu, code]) => apdu + "/" + code);
       throw new Error("Hardware preview stopped on " + (index === 0 ? "desktop" : "phone")
-        + " at " + status + ". USB results " + codes.join(","));
+        + " at " + status.join(", ") + ". USB results " + codes.join(","));
     }),
   ])));
+  for (const page of [desktop, phone]) {
+    assert.deepEqual(await networks(page).getByRole("listitem").allTextContents(),
+      ["Zcash TestnetVerified", "Solana DevnetVerified"]);
+  }
   const [desktopReceipt, phoneReceipt] = await Promise.all([
     readSavedBrowserWallet(desktop, 1), readSavedBrowserWallet(phone, 2),
   ]);
@@ -204,7 +212,7 @@ async function verifyRecoveryFiles(desktop, phone) {
 
 async function checkEnrollment(browser, origin) {
   const desktop = await readyBrowser(browser, origin, { width: 1200, height: 800 }, "desktop");
-  const phone = await readyBrowser(browser, origin, { width: 360, height: 700 }, "phone");
+  const phone = await readyBrowser(browser, origin, { width: 320, height: 568 }, "phone");
   await desktop.goto(origin);
   await desktop.locator('[data-key="welcome-create"]').click();
   assert.equal(await desktop.locator('[data-key="ownership-hardware"]').count(), 0);

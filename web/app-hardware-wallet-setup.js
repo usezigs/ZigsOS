@@ -79,12 +79,12 @@ export async function prepareHardwareTestWallet(context, progress) {
     for (const chain of chains) {
       signal.throwIfAborted();
       setup.begin(chain);
-      progress(chain);
+      progress(chain, Object.keys(setup.snapshot().receipts));
       const verified = await runTestChain(context, chain, stages);
       await setup.verify(chain, verified);
     }
     signal.throwIfAborted();
-    progress("saving-browser");
+    progress("saving-browser", Object.keys(setup.snapshot().receipts));
     await saveHardwareSoftwareSeat({ seed, chains: stages }, { enrollment, seat, engines });
     const walletHash = await testWalletSummary(enrollment.roster, setup.snapshot().receipts);
     signal.throwIfAborted();
