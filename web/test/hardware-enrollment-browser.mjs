@@ -1,70 +1,14 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { createServer } from "node:net";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { setTimeout as pause } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
+import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
+import { startHardwarePreview, waitForHardwarePreview } from "../../scripts/hardware-preview.mjs";
 import { createDevice, installFixture } from "./ledger-hid-fixture.mjs";
 import { checkHardwareReview, checkWalletReviewExamples } from "./hardware-review-browser.mjs";
 
 import { exchange } from "./ledger-speculos-fixture.mjs";
 
 const useFlex = process.env.ZIGS_BROWSER_LEDGER_SPECULOS === "1";
-const root = new URL("../../", import.meta.url);
 const flexStatus = new WeakMap();
-
-async function localPort() {
-  const server = createServer();
-  await new Promise((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", resolve);
-  });
-  const { port } = server.address();
-  await new Promise(resolve => server.close(resolve));
-  return port;
-}
-
-async function startWorker() {
-  const directory = await mkdtemp(join(tmpdir(), "zigs-hardware-browser-"));
-  const [port, inspector] = await Promise.all([localPort(), localPort()]);
-  const config = join(directory, "wrangler.json");
-  const path = name => fileURLToPath(new URL(name, root));
-  await writeFile(config, JSON.stringify({
-    name: "zigs-hardware-browser", main: path("cf/src/index.js"), compatibility_date: "2026-09-15",
-    observability: { enabled: false },
-    vars: { SOL: "1", SOL_MAINNET: "0", SOL_POOL_MAINNET: "0", NEAR_LIVE: "0", DEV_NO_AUTH: "1" },
-    assets: { directory: path("web"), binding: "ASSETS", run_worker_first: true },
-    durable_objects: { bindings: [{ name: "STORE", class_name: "Store" }] },
-    migrations: [{ tag: "v1", new_sqlite_classes: ["Store"] }],
-  }));
-  const worker = spawn(process.execPath, [path("cf/node_modules/wrangler/bin/wrangler.js"), "dev",
-    "--config", config, "--local", "--ip", "127.0.0.1", "--port", String(port), "--inspector-port",
-    String(inspector), "--persist-to", join(directory, "state"), "--log-level", "error"], {
-    cwd: directory, stdio: "ignore", env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
-  });
-  const origin = "http://localhost:" + port;
-  return { origin, worker, async close() {
-    if (worker.exitCode === null) {
-      worker.kill("SIGTERM");
-      await Promise.race([new Promise(resolve => worker.once("exit", resolve)), pause(3000)]);
-    }
-    await rm(directory, { recursive: true, force: true });
-  } };
-}
-
-async function waitForWorker({ origin, worker }) {
-  for (let count = 0; count < 60; count++) {
-    if (worker.exitCode !== null) throw new Error("The isolated Worker stopped.");
-    try {
-      if ((await fetch(origin, { signal: AbortSignal.timeout(600) })).ok) return;
-    } catch { /* Wait for the loopback Worker to listen. */ }
-    await pause(250);
-  }
-  throw new Error("The isolated Worker did not become ready.");
-}
 
 async function readyBrowser(browser, origin, role, options) {
   const page = await browser.newPage(options);
@@ -394,10 +338,10 @@ async function checkEnrollment(browser, origin, alternate = false) {
   await Promise.all([desktop.context().close(), phone.context().close()]);
 }
 
-const runtime = await startWorker();
+const runtime = await startHardwarePreview();
 let browser;
 try {
-  await waitForWorker(runtime);
+  await waitForHardwarePreview(runtime);
   browser = await chromium.launch({ executablePath: process.env.CHROME_EXECUTABLE, headless: true });
   await checkEnrollment(browser, runtime.origin);
   if (!useFlex) {
