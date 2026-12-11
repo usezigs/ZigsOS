@@ -2,7 +2,7 @@
 
 extern crate alloc;
 
-use alloc::{boxed::Box, vec::Vec};
+use alloc::vec::Vec;
 
 use ff::PrimeField;
 use nonempty::NonEmpty;
@@ -104,6 +104,7 @@ struct Header {
     bundle_version: BundleVersion,
     flags: Flags,
     anchor: Anchor,
+    required_spend: Option<ExtractedNoteCommitment>,
     balance: ZatBalance,
     count: usize,
 }
@@ -155,6 +156,7 @@ impl Header {
             bundle_version,
             flags,
             anchor,
+            required_spend: None,
             balance,
             count,
         })
@@ -223,6 +225,12 @@ fn read_input(
         .into_option()
         .ok_or(Refusal::Spend)?;
     let note = read_note(reader, value, rho, header)?;
+    if header
+        .required_spend
+        .is_some_and(|cmx| ExtractedNoteCommitment::from(note.commitment()) != cmx)
+    {
+        return Err(Refusal::Spend);
+    }
     let alpha = reader.array::<32>()?;
     let randomizer = Option::from(PrimeField::from_repr(alpha)).ok_or(Refusal::Spend)?;
     let randomized = SpendValidatingKey::from(fvk.clone()).randomize(&randomizer);
@@ -351,8 +359,8 @@ fn read_actions<'a>(
     let mut checked = Checked {
         inputs: 0,
         action_bytes: Vec::with_capacity(header.count),
-        spends: Vec::new(),
-        dummies: Vec::new(),
+        spends: Vec::with_capacity(header.count),
+        dummies: Vec::with_capacity(header.count),
         outputs: Vec::with_capacity(header.count),
     };
     for index in 0..header.count {
@@ -366,62 +374,83 @@ fn read_actions<'a>(
 
 #[inline(never)]
 fn checked_effects(encoded: &[&[u8]]) -> Result<NonEmpty<Action<()>>, Refusal> {
-    let mut effects: Vec<Action<()>> = Vec::with_capacity(encoded.len());
-    for bytes in encoded {
-        let action = read_action(&mut Reader::new(bytes))?;
-        if effects
-            .iter()
-            .any(|old| old.nullifier() == action.nullifier())
-        {
-            return Err(Refusal::Spend);
-        }
-        effects.push(action);
+    let (first, rest) = encoded.split_first().ok_or(Refusal::Encoding)?;
+    let mut effects = NonEmpty {
+        head: read_action(&mut Reader::new(first))?,
+        tail: Vec::with_capacity(rest.len()),
+    };
+    for bytes in rest {
+        append_effect(&mut effects, bytes)?;
     }
-    NonEmpty::from_vec(effects).ok_or(Refusal::Encoding)
+    Ok(effects)
+}
+
+#[inline(never)]
+fn append_effect(effects: &mut NonEmpty<Action<()>>, bytes: &[u8]) -> Result<(), Refusal> {
+    let action = read_action(&mut Reader::new(bytes))?;
+    if effects
+        .iter()
+        .any(|old| old.nullifier() == action.nullifier())
+    {
+        return Err(Refusal::Spend);
+    }
+    effects.push(action);
+    Ok(())
 }
 
 /// Reconstructs all effecting bytes and previews the device-verified payment.
 /// The caller supplies the device-enrolled viewing key and an authenticated Testnet tip.
 pub fn inspect(bytes: &[u8], fvk: &FullViewingKey, tip: u32) -> Result<Review, Refusal> {
-    inspect_inner(bytes, fvk, tip, None)
+    prepare(bytes, fvk, tip, None)?.finish(fvk)
 }
 
 /// The fixture command can spend only the artificial note under its fabricated witness.
 #[cfg(feature = "zcash-transaction-fixture")]
 #[inline(never)]
 pub fn inspect_synthetic(bytes: &[u8], fvk: &FullViewingKey) -> Result<Review, Refusal> {
-    let anchor = crate::zcash_synthetic::anchor(fvk).ok_or(Refusal::Spend)?;
-    inspect_inner(bytes, fvk, crate::zcash_synthetic::TIP, Some(anchor))
+    prepare_synthetic(bytes, fvk)?.finish(fvk)
+}
+
+#[cfg(feature = "zcash-transaction-fixture")]
+pub fn prepare_synthetic(bytes: &[u8], fvk: &FullViewingKey) -> Result<PreparedReview, Refusal> {
+    let funding = crate::zcash_synthetic::funding_commitments(fvk).ok_or(Refusal::Spend)?;
+    prepare(bytes, fvk, crate::zcash_synthetic::TIP, Some(funding))
 }
 
 #[inline(never)]
-fn inspect_inner(
+fn prepare(
     bytes: &[u8],
     fvk: &FullViewingKey,
     tip: u32,
-    required: Option<Anchor>,
-) -> Result<Review, Refusal> {
+    required: Option<(Anchor, ExtractedNoteCommitment)>,
+) -> Result<PreparedReview, Refusal> {
     if bytes.len() > MAX_BYTES {
         return Err(Refusal::Encoding);
     }
     let mut reader = Reader::new(bytes);
-    let header = Header::read(&mut reader, tip)?;
-    if let Some(anchor) = required {
+    let mut header = Header::read(&mut reader, tip)?;
+    if let Some((anchor, commitment)) = required {
         if header.pool != Pool::Ironwood || header.anchor.to_bytes() != anchor.to_bytes() {
             return Err(Refusal::Spend);
         }
+        header.required_spend = Some(commitment);
     }
     let checked = read_actions(&mut reader, &header, fvk)?;
-    inspect_checked(header, checked, fvk)
+    let bundle = reconstruct_bundle(&header, &checked.action_bytes)?;
+    Ok(PreparedReview {
+        header,
+        bundle,
+        inputs: checked.inputs,
+        spends: checked.spends,
+        dummies: checked.dummies,
+        outputs: checked.outputs,
+    })
 }
 
 // Release the bundle-construction stack before opening the encrypted notes.
 #[inline(never)]
-fn reconstruct_bundle(
-    header: &Header,
-    action_bytes: &[&[u8]],
-) -> Result<Box<ShieldedEffects>, Refusal> {
-    let bundle = Bundle::from_parts(
+fn reconstruct_bundle(header: &Header, action_bytes: &[&[u8]]) -> Result<ShieldedEffects, Refusal> {
+    Bundle::from_parts(
         checked_effects(action_bytes)?,
         header.flags,
         header.balance,
@@ -429,52 +458,79 @@ fn reconstruct_bundle(
         EffectsOnly,
         header.bundle_version,
     )
-    .map_err(|_| Refusal::Encoding)?;
-    Ok(Box::new(bundle))
+    .map_err(|_| Refusal::Encoding)
 }
 
-#[inline(never)]
-fn inspect_checked(
+/// Owned effects and verified openings. The upload can be erased before note recovery.
+pub struct PreparedReview {
     header: Header,
-    checked: Checked<'_>,
-    fvk: &FullViewingKey,
-) -> Result<Review, Refusal> {
-    let Checked {
-        inputs,
-        action_bytes,
-        spends,
-        dummies,
-        outputs,
-    } = checked;
-    let bundle = reconstruct_bundle(&header, &action_bytes)?;
-    let (payment, change, memo) = recover_outputs(&bundle, fvk, &outputs)?;
-    let amount = payment.value;
-    let fee = inputs
-        .checked_sub(amount.checked_add(change).ok_or(Refusal::Fee)?)
-        .ok_or(Refusal::Fee)?;
-    let required = ZIP_317_MARGINAL_FEE * header.count as u64;
-    if fee != required || i64::from(header.balance) != required as i64 {
-        return Err(Refusal::Fee);
+    bundle: ShieldedEffects,
+    inputs: u64,
+    spends: Vec<SpendTarget>,
+    dummies: Vec<(VerificationKey<SpendAuth>, Signature<SpendAuth>)>,
+    outputs: Vec<Output>,
+}
+
+impl PreparedReview {
+    #[inline(never)]
+    pub fn finish(self, fvk: &FullViewingKey) -> Result<Review, Refusal> {
+        let Self {
+            header,
+            bundle,
+            inputs,
+            spends,
+            dummies,
+            outputs,
+        } = self;
+        let (payment, change, memo) = recover_outputs(&bundle, fvk, &outputs)?;
+        let amount = payment.value;
+        let fee = inputs
+            .checked_sub(amount.checked_add(change).ok_or(Refusal::Fee)?)
+            .ok_or(Refusal::Fee)?;
+        let required = ZIP_317_MARGINAL_FEE * header.count as u64;
+        if fee != required || i64::from(header.balance) != required as i64 {
+            return Err(Refusal::Fee);
+        }
+        let expiry = header.metadata.expiry;
+        let pool = header.pool;
+        let sighash = shielded_sighash(&header.metadata, pool, &bundle)?;
+        for (key, signature) in dummies {
+            key.verify(&sighash, &signature)
+                .map_err(|_| Refusal::Spend)?;
+        }
+        let recipient = UnifiedAddress::from_receivers(Some(payment.address), None, None, None)
+            .ok_or(Refusal::Output)?
+            .encode(&Network::TestNetwork);
+        Ok(Review {
+            pool,
+            recipient,
+            amount,
+            change,
+            fee,
+            expiry,
+            memo,
+            sighash,
+            spends,
+        })
     }
-    let expiry = header.metadata.expiry;
-    let pool = header.pool;
-    let sighash = shielded_sighash(&header.metadata, pool, &bundle)?;
-    for (key, signature) in dummies {
-        key.verify(&sighash, &signature)
-            .map_err(|_| Refusal::Spend)?;
+}
+
+#[cfg(all(test, feature = "zcash-transaction-fixture"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn synthetic_review_requires_the_funding_note_even_with_the_expected_anchor() {
+        let (metadata, projection) =
+            include_bytes!("../vectors/zcash-ironwood-review.bin").split_at(132);
+        let tip = u32::from_le_bytes(metadata[..4].try_into().unwrap());
+        let fvk = FullViewingKey::from_bytes(metadata[4..100].try_into().unwrap()).unwrap();
+        let header = Header::read(&mut Reader::new(projection), tip).unwrap();
+        let (_, synthetic_note) = crate::zcash_synthetic::funding_commitments(&fvk).unwrap();
+        assert!(inspect(projection, &fvk, tip).is_ok());
+        assert!(matches!(
+            prepare(projection, &fvk, tip, Some((header.anchor, synthetic_note))),
+            Err(Refusal::Spend)
+        ));
     }
-    let recipient = UnifiedAddress::from_receivers(Some(payment.address), None, None, None)
-        .ok_or(Refusal::Output)?
-        .encode(&Network::TestNetwork);
-    Ok(Review {
-        pool,
-        recipient,
-        amount,
-        change,
-        fee,
-        expiry,
-        memo,
-        sighash,
-        spends,
-    })
 }

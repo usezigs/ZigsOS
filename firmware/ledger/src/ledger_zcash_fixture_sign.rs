@@ -19,10 +19,11 @@ use zigs_ledger::{
         SignedCommitments,
     },
     proposal::{Path, ProposalScope, TrustedReview, PROPOSAL_SCOPE_SIZE},
+    review_stream::VerifiedUpload,
     roster::Roster,
     solana_private::PublicCrypto,
     zcash_review::{restore_viewing_key, Review},
-    zcash_review_compact::inspect_synthetic,
+    zcash_review_compact::prepare_synthetic,
 };
 
 use crate::{
@@ -42,14 +43,12 @@ struct Request<'a> {
     author: u8,
     generation: u64,
     signature: &'a [u8; 64],
-    projection: &'a [u8],
 }
 
 impl<'a> Request<'a> {
-    fn parse(bytes: &'a [u8]) -> Result<Self, ()> {
-        let (prefix, projection) = bytes.split_at_checked(REQUEST_PREFIX).ok_or(())?;
+    fn parse(prefix: &'a [u8; REQUEST_PREFIX]) -> Result<Self, ()> {
         let scope = ProposalScope::decode(&prefix[..PROPOSAL_SCOPE_SIZE]).map_err(|_| ())?;
-        if scope.path != Path::ShieldedZcash || projection.is_empty() {
+        if scope.path != Path::ShieldedZcash {
             return Err(());
         }
         let author = prefix[PROPOSAL_SCOPE_SIZE];
@@ -66,7 +65,6 @@ impl<'a> Request<'a> {
             author,
             generation,
             signature,
-            projection,
         })
     }
 }
@@ -126,11 +124,16 @@ fn saved_zcash_signer() -> Result<Box<SavedSigner>, ()> {
 
 #[inline(never)]
 fn open(
-    bytes: &[u8],
-    authorize: &mut dyn FnMut(&Review) -> bool,
+    transfer: VerifiedUpload,
+    authorize: &mut dyn FnMut(&Review, u8, u8) -> bool,
 ) -> Result<Option<(Box<Active>, [u8; 165])>, ()> {
     let crypto = LedgerPublicCrypto;
-    let request = Request::parse(bytes)?;
+    let (prefix, projection) = transfer
+        .bytes()
+        .split_at_checked(REQUEST_PREFIX)
+        .ok_or(())?;
+    let prefix = prefix.try_into().map_err(|_| ())?;
+    let request = Request::parse(&prefix)?;
     let wallet = saved_zcash_signer()?;
     let roster = Roster::decode(&wallet.roster).map_err(|_| ())?;
     let seat = roster
@@ -155,7 +158,9 @@ fn open(
         )
         .map_err(|_| ())?;
     let (key, group, fvk) = fixture_wallet(&wallet)?;
-    let payment = inspect_synthetic(request.projection, &fvk).map_err(|_| ())?;
+    let prepared = prepare_synthetic(projection, &fvk).map_err(|_| ())?;
+    drop(transfer);
+    let payment = prepared.finish(&fvk).map_err(|_| ())?;
     if payment.spends.len() != 1 {
         return Err(());
     }
@@ -180,7 +185,7 @@ fn open(
     if current.generation.checked_add(1) != Some(request.generation) {
         return Err(());
     }
-    if !authorize(&payment) {
+    if !authorize(&payment, seat, peer) {
         return Ok(None);
     }
     commit_review(
@@ -242,11 +247,16 @@ fn commit_review(
 }
 
 #[inline(never)]
-pub fn begin(command: Command, home: &mut NbglHomeAndSettings, bytes: &[u8], active: &mut Session) {
+pub fn begin(
+    command: Command,
+    home: &mut NbglHomeAndSettings,
+    transfer: VerifiedUpload,
+    active: &mut Session,
+) {
     *active = None;
     let comm = command.into_comm();
     let mut shown = false;
-    let result = open(bytes, &mut |review| {
+    let result = open(transfer, &mut |review, seat, peer| {
         shown = true;
         confirm_review(
             comm,
@@ -256,6 +266,7 @@ pub fn begin(command: Command, home: &mut NbglHomeAndSettings, bytes: &[u8], act
                 "Uses an artificial test note.",
                 "Confirm rehearsal",
             ],
+            Some((seat, peer)),
         )
     });
     let _ = match result {

@@ -40,13 +40,16 @@ pub fn funded_note(fvk: &FullViewingKey) -> Option<(Note, MerklePath, Anchor)> {
 #[cfg(feature = "zcash-transaction-fixture")]
 /// Avoid copying a full witness onto the small device stack.
 #[inline(never)]
-pub(crate) fn anchor(fvk: &FullViewingKey) -> Option<Anchor> {
+pub(crate) fn funding_commitments(
+    fvk: &FullViewingKey,
+) -> Option<(Anchor, orchard::note::ExtractedNoteCommitment)> {
     use incrementalmerkletree::Hashable;
     let note = fixture_note(fvk)?;
     let sibling = MerkleHashOrchard::from_bytes(&[0; 32]).into_option()?;
-    let mut node = MerkleHashOrchard::from_cmx(&note.commitment().into());
+    let commitment = note.commitment().into();
+    let mut node = MerkleHashOrchard::from_cmx(&commitment);
     for depth in 0..32_u8 {
         node = MerkleHashOrchard::combine(depth.into(), &node, &sibling);
     }
-    Some(node.into())
+    Some((node.into(), commitment))
 }

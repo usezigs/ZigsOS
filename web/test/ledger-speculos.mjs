@@ -468,17 +468,38 @@ function buildZcashFixture(viewingKey) {
 
 async function testZcashTransactionFixture() {
   const { roster, enrollment, walletHash } = await prepareSavedWallet(false, true, 10);
-  observedFixture = new Set();
+  const before = deviceExchanges;
+  const software = await roster.signSimulatedZcash(enrollment, [1, 2], buildZcashFixture);
+  assert.deepEqual(software, { pair: [1, 2], actions: 1 });
+  assert.equal(deviceExchanges, before, "The software pair must work with the Ledger offline");
+  for (const seat of [1, 2]) await checkFlexZcashPair(roster, enrollment, seat);
+  const journal = await readLedgerTestAttempt(transport, "zcash");
+  assert.deepEqual(journal, { walletHash, generation: 2n, status: "consumed" });
+  console.log("All three pairs attached a verified signature to their synthetic Ironwood PCZT.");
+}
+
+async function checkFlexZcashPair(roster, enrollment, seat) {
+  const wasm = await import("../pkg/zigs_engine.js");
+  const pair = [seat, 3];
+  let recipient;
+  const build = async fvk => {
+    const pczt = await buildZcashFixture(fvk);
+    const { lines } = JSON.parse(wasm.inspect(pczt, fvk));
+    recipient = lines.find(line => line.kind === "output" && line.who.startsWith("utest1"))?.who;
+    assert.ok(recipient, "The test wallet engine must identify the external recipient");
+    return pczt;
+  };
   try {
-    assert.deepEqual(await roster.signSimulatedZcash(enrollment, buildZcashFixture),
-      [{ seat: 1, actions: 1 }, { seat: 2, actions: 1 }]);
-    for (const shown of ["Review simulated Zcash", "Zcash Testnet", "0.00100000 ZEC",
-      "0.00010000 ZEC", "0.00890000 ZEC"]) {
+    observedFixture = new Set();
+    assert.deepEqual(await roster.signSimulatedZcash(enrollment, pair, build), { pair, actions: 1 });
+    for (const shown of ["Review simulated Zcash", "Zcash Testnet", "Ledger 3 + software " + seat,
+      "0.00100000 ZEC", "0.00010000 ZEC", "0.00890000 ZEC", "None"]) {
       assert.ok(observedFixture.has(shown), "Missing trusted fixture detail " + shown);
     }
-    const journal = await readLedgerTestAttempt(transport, "zcash");
-    assert.deepEqual(journal, { walletHash, generation: 2n, status: "consumed" });
-    console.log("Both software seats attached a Flex signature to the reviewed synthetic PCZT.");
+    const lines = [...observedFixture];
+    const to = lines.indexOf("To");
+    assert.ok(to >= 0 && lines.slice(to + 1).join("").startsWith(recipient),
+      "Flex must display the complete reviewed recipient for each pair");
   } finally { observedFixture = undefined; }
 }
 

@@ -51,12 +51,13 @@ function collectReviewPage(lines, pages) {
   return true;
 }
 
-async function approveReview(title, done, observed) {
+async function approveReview(title, done, observed, timeout) {
   let reviewed = false;
   let previous = "";
   let acted = "";
   const pages = new Map();
-  for (let count = 0; count < (observed ? 140 : 60) && !done(); count++) {
+  const deadline = performance.now() + timeout;
+  for (let count = 0; performance.now() < deadline && !done(); count++) {
     await pause(150);
     const events = await screen();
     const lines = events.map(event => event.text.trim());
@@ -90,10 +91,10 @@ async function approveReview(title, done, observed) {
 export async function exchange(request, timeout = 15_000, observed) {
   const prompt = prompts.get(request[1]);
   let done = false;
-  const response = json("/apdu", { data: request.toHex() }, Math.min(timeout, 60_000))
+  const response = json("/apdu", { data: request.toHex() }, timeout)
     .finally(() => { done = true; });
   const acknowledgement = prompt?.choice ? approveChoice(prompt.choice, () => done)
-    : prompt?.review && approveReview(prompt.review, () => done, observed);
+    : prompt?.review && approveReview(prompt.review, () => done, observed, timeout);
   const [reply] = await Promise.all([response, acknowledgement]);
   return Uint8Array.fromHex(reply.data);
 }

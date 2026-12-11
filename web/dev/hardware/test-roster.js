@@ -2,7 +2,7 @@ import {
   beginLedgerTestRoster, readLedgerAppInfo,
   readLedgerTestWallet, saveLedgerTestWallet,
 } from "../../hardware/ledger-app.js";
-import { signSimulatedZcash } from "./test-zcash-transaction.js";
+import { signSimulatedZcash, signSoftwareZcashFixture } from "./test-zcash-transaction.js";
 import { createSavedSigningTest } from "./test-signing.js";
 import { rehearseTestSoftwareRecovery } from "./test-recovery.js";
 import { makeHardwareDkgBoxKey } from "../../hardware/dkg-box.js";
@@ -100,19 +100,20 @@ function createTestSetup(transport, draft, peers, roster) {
         }
       }
     },
-    async signSimulatedZcash(enrollment, buildPczt) {
+    async signSimulatedZcash(enrollment, pair, buildPczt) {
       const { walletHash } = setup.snapshot();
       if (enrollment !== activeEnrollment || !walletHash) {
         throw new Error("Verify the saved test wallet before signing the simulated payment");
       }
       const { wasm, stages } = recovery.get("zcash");
-      const results = [];
-      for (const [index, stage] of stages.entries()) {
-        const signer = { seat: stage.seat, identity: peers[index].identity };
-        const intent = { transport, enrollment, walletHash, signer, stage, wasm };
-        results.push(await signSimulatedZcash(intent, buildPczt));
-      }
-      return results;
+      const [first, second] = pair;
+      if (pair.length !== 2 || ![1, 2].includes(first) || ![2, 3].includes(second)
+        || first >= second) throw new Error("Choose two enrolled signing devices");
+      const signer = { seat: first, identity: peers[first - 1].identity };
+      const context = { enrollment, signer, wasm };
+      if (second === 2) return signSoftwareZcashFixture(context, stages, buildPczt);
+      return signSimulatedZcash({ ...context, transport, walletHash, stage: stages[first - 1] },
+        buildPczt);
     },
     rehearseRecovery(enrollment) {
       if (enrollment !== activeEnrollment || !setup.snapshot().walletHash) {

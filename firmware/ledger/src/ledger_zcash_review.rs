@@ -38,41 +38,50 @@ pub fn show_fixture(command: Command, home: &mut NbglHomeAndSettings) {
 }
 
 #[inline(never)]
-pub(crate) fn confirm_review(comm: &mut Comm, review: &Review, titles: [&str; 3]) -> bool {
+pub(crate) fn confirm_review(
+    comm: &mut Comm,
+    review: &Review,
+    titles: [&str; 3],
+    signing_pair: Option<(u8, u8)>,
+) -> bool {
     let amount = zec(review.amount);
     let change = zec(review.change);
     let fee = zec(review.fee);
+    let pair = signing_pair.map(|(device, peer)| format!("Ledger {device} + software {peer}"));
+    let fields = [
+        Field {
+            name: "Signing pair",
+            value: pair.as_deref().unwrap_or(""),
+        },
+        Field {
+            name: "Network",
+            value: "Zcash Testnet",
+        },
+        Field {
+            name: "To",
+            value: &review.recipient,
+        },
+        Field {
+            name: "Amount",
+            value: &amount,
+        },
+        Field {
+            name: "Network fee",
+            value: &fee,
+        },
+        Field {
+            name: "Change to this wallet",
+            value: &change,
+        },
+        Field {
+            name: "Memo",
+            value: review.memo.as_deref().unwrap_or("None"),
+        },
+    ];
+    let first = usize::from(pair.is_none());
     NbglReview::new()
         .titles(titles[0], titles[1], titles[2])
-        .show(
-            comm,
-            &[
-                Field {
-                    name: "Network",
-                    value: "Zcash Testnet",
-                },
-                Field {
-                    name: "To",
-                    value: &review.recipient,
-                },
-                Field {
-                    name: "Amount",
-                    value: &amount,
-                },
-                Field {
-                    name: "Network fee",
-                    value: &fee,
-                },
-                Field {
-                    name: "Change to this wallet",
-                    value: &change,
-                },
-                Field {
-                    name: "Memo",
-                    value: review.memo.as_deref().unwrap_or("None"),
-                },
-            ],
-        )
+        .show(comm, &fields[first..])
 }
 
 #[inline(never)]
@@ -86,6 +95,7 @@ fn show_review(command: Command, home: &mut NbglHomeAndSettings, review: &Review
             "Public fixture. No funds move.",
             "Finish test",
         ],
+        None,
     );
     if accepted {
         let _ = comm.send(&[1], StatusWords::Ok);
@@ -138,7 +148,8 @@ fn finish_upload(
     command: Command,
     home: &mut NbglHomeAndSettings,
     upload: Upload,
-    #[cfg(feature = "zcash-transaction-fixture")] signing: &mut crate::ledger_zcash_fixture_sign::Session,
+    #[cfg(feature = "zcash-transaction-fixture")]
+    signing: &mut crate::ledger_zcash_fixture_sign::Session,
 ) {
     let transfer = upload
         .finish(command.get_data(), &LedgerPublicCrypto)
@@ -149,7 +160,7 @@ fn finish_upload(
         return;
     };
     #[cfg(feature = "zcash-transaction-fixture")]
-    crate::ledger_zcash_fixture_sign::begin(command, home, transfer.bytes(), signing);
+    crate::ledger_zcash_fixture_sign::begin(command, home, transfer, signing);
 
     #[cfg(not(feature = "zcash-transaction-fixture"))]
     match review_uploaded_fixture(transfer.bytes(), &LedgerPublicCrypto) {
@@ -165,7 +176,8 @@ pub fn handle_upload(
     command: Command,
     home: &mut NbglHomeAndSettings,
     active: &mut Option<Upload>,
-    #[cfg(feature = "zcash-transaction-fixture")] signing: &mut crate::ledger_zcash_fixture_sign::Session,
+    #[cfg(feature = "zcash-transaction-fixture")]
+    signing: &mut crate::ledger_zcash_fixture_sign::Session,
 ) {
     let upload = active.take();
     match (instruction, upload) {

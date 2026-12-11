@@ -6,6 +6,7 @@
 #[macro_use]
 extern crate alloc;
 
+#[cfg(not(feature = "recompute-generators"))]
 use alloc::vec::Vec;
 
 use group::{Curve, Wnaf};
@@ -164,17 +165,20 @@ impl HashDomain {
 
     #[cfg(feature = "recompute-generators")]
     fn hash_to_point_inner(&self, msg: impl Iterator<Item = bool>) -> IncompletePoint {
-        let padded: Vec<_> = Pad::new(msg).collect();
+        let mut padded = Pad::new(msg);
         // These are the same public generators as SINSEMILLA_S. The upstream
         // exhaustive test checks the hash-to-curve derivation for all 1,024 indices.
         let generator = pallas::Point::hash_to_curve(S_PERSONALIZATION);
-        padded
-            .chunks(K)
-            .fold(IncompletePoint::from(self.Q), |acc, chunk| {
-                let index = lebs2ip_k(chunk.try_into().expect("correct length"));
-                let point = IncompletePoint::from(generator(&index.to_le_bytes()));
-                (acc + point) + acc
-            })
+        let mut acc = IncompletePoint::from(self.Q);
+        while let Some(first) = padded.next() {
+            let mut index = u32::from(first);
+            for bit in 1..K {
+                index |= u32::from(padded.next().expect("complete padded chunk")) << bit;
+            }
+            let point = IncompletePoint::from(generator(&index.to_le_bytes()));
+            acc = (acc + point) + acc;
+        }
+        acc
     }
 
     /// $\mathsf{SinsemillaHash}$ from [§ 5.4.1.9][concretesinsemillahash].
