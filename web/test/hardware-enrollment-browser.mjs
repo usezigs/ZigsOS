@@ -8,7 +8,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { createDevice, installFixture } from "./ledger-hid-fixture.mjs";
-import { checkHardwareReview } from "./hardware-review-browser.mjs";
+import { checkHardwareReview, checkWalletReviewExamples } from "./hardware-review-browser.mjs";
 
 import { exchange } from "./ledger-speculos-fixture.mjs";
 
@@ -301,6 +301,7 @@ try {
   if (!useFlex) {
     await checkEnrollment(browser, runtime.origin, true);
     await checkHardwareReview(browser);
+    await checkWalletReviewExamples(browser, runtime.origin);
     console.log("Sample payment review and replacement passed on desktop and phone in both themes.");
   }
   console.log(useFlex

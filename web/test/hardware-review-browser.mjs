@@ -5,7 +5,8 @@ const origin = "http://127.0.0.1:8809";
 const root = new URL("../", import.meta.url);
 const assets = new Set([
   "/dev/hardware/index.html", "/dev/hardware/probe.css", "/dev/hardware/review.html",
-  "/dev/hardware/review.css", "/dev/hardware/review.js", "/design-system.css", "/favicon.png",
+  "/dev/hardware/review.js", "/hardware-review.css", "/hardware-review-views.js",
+  "/hardware-review-examples.js", "/design-system.css", "/favicon.png",
   "/theme.js",
 ]);
 
@@ -47,7 +48,7 @@ async function checkPayment(page) {
     assert.equal(await text(page, "payment-amount"), "0.00100000 ZEC");
     assert.equal(await text(page, "payment-fee"), "0.00010000 ZEC");
     assert.equal(await address.textContent(), original);
-    assert.equal(await page.locator("#ledger-status").isVisible(), value === "disconnected");
+    assert.equal(await page.locator("#second-device-status").isVisible(), value === "disconnected");
   }
 
   await payment.selectOption("public-sol");
@@ -107,6 +108,70 @@ export async function checkHardwareReview(browser) {
       } finally {
         await page.context().close();
       }
+    }
+  }
+}
+
+export async function checkWalletReviewExamples(browser, walletOrigin) {
+  for (const [width, height, colorScheme] of [[1200, 800, "dark"], [320, 568, "light"]]) {
+    const page = await browser.newPage({ viewport: { width, height }, colorScheme });
+    try {
+      const examplePath = `${walletOrigin}/hardware-review-examples.js`;
+      let exampleRequested = false;
+      page.on("request", request => { exampleRequested ||= request.url() === examplePath; });
+      await page.route("**/*", route => new URL(route.request().url()).origin === walletOrigin
+        ? route.continue() : route.abort());
+      const create = page.locator('[data-key="welcome-create"]');
+      const entry = page.getByRole("button", { name: "Preview payment review and replacement" });
+      await page.goto(walletOrigin);
+      await create.click();
+      assert.equal(await entry.count(), 0);
+
+      await page.goto(walletOrigin + "/?hardware=1");
+      await create.click();
+      if (width === 320) {
+        const unavailable = route => route.abort();
+        await page.route(examplePath, unavailable);
+        await entry.click();
+        await page.getByRole("alert").getByText("Couldn’t load the examples.", { exact: false })
+          .waitFor();
+        assert.ok(await focused(entry));
+        await page.unroute(examplePath, unavailable);
+        exampleRequested = false;
+        await page.reload();
+        await create.click();
+      }
+      assert.equal(exampleRequested, false);
+      await entry.click();
+      const dialog = page.getByRole("dialog", { name: "Hardware wallet examples" });
+      const payment = dialog.getByRole("button", { name: "Payment review", exact: true });
+      const replacement = dialog.getByRole("button", { name: "Wallet replacement", exact: true });
+      await payment.waitFor();
+      assert.equal(exampleRequested, true);
+      assert.ok(await focused(payment));
+      assert.equal(await payment.getAttribute("aria-pressed"), "true");
+      assert.equal(await text(page, "payment-amount"), "0.00100000 ZEC");
+      assert.ok(!await page.locator("#replacement").isVisible());
+      await dialog.locator("#payment-state").selectOption("unverified");
+
+      await replacement.press("Enter");
+      assert.equal(await replacement.getAttribute("aria-pressed"), "true");
+      assert.ok(!await page.locator("#payment").isVisible());
+      await dialog.locator("#replacement-state").selectOption("reconciling");
+      assert.equal(await text(page, "replacement-solana"), "Reconciling");
+      assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+      await payment.press("Enter");
+      assert.equal(await text(page, "payment-status-label"), "Unverified");
+
+      await dialog.getByRole("button", { name: "Back to wallet setup" }).click();
+      await dialog.waitFor({ state: "hidden" });
+      assert.ok(await focused(entry));
+      await entry.press("Enter");
+      assert.equal(await text(page, "payment-status-label"), "Pending");
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+    } finally {
+      await page.context().close();
     }
   }
 }

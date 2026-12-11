@@ -1,0 +1,147 @@
+import { hardwarePaymentView, hardwareReplacementView } from "./hardware-review-views.js";
+
+const payments = {
+  zcash: { label: "Shielded ZEC", network: "Zcash Testnet",
+    amount: "0.00100000 ZEC", kind: "Shielded payment",
+    fee: "0.00010000 ZEC", address: "example-zcash-testnet-" + "sample".repeat(18) },
+  "public-sol": { label: "Public SOL", network: "Solana Devnet",
+    amount: "0.012345678 SOL", kind: "Public payment", fee: "0.000005000 SOL", payer: "Desktop",
+    address: "example-solana-devnet-public-recipient" },
+  spl: { label: "Public SPL token", network: "Solana Devnet",
+    amount: "12.340000 USDC", kind: "Public token payment", fee: "0.000005000 SOL",
+    payer: "Desktop",
+    address: "example-solana-devnet-token-recipient" },
+  "private-sol": { label: "Private SOL", network: "Solana Devnet",
+    amount: "0.008900000 SOL", kind: "Private payment",
+    fee: null, address: "example-solana-devnet-private-recipient" },
+};
+
+const paymentStates = {
+  pending: { label: "Pending", note: "Waiting for the selected devices.", tone: "neutral" },
+  disconnected: { label: "Pending", note: "Reconnect the Ledger Flex to continue review.",
+    choice: "Ledger disconnected", secondDeviceNote: "Disconnected", tone: "attention" },
+  approved: { label: "Approved", note: "The selected devices approved this payment.",
+    tone: "neutral" },
+  signing: { label: "Signing", note: "The selected devices are signing.", tone: "neutral" },
+  submitted: { label: "Submitted", note: "Waiting for confirmation on the network.",
+    tone: "neutral" },
+  confirmed: { label: "Confirmed", note: "The network confirmed this payment.", tone: "success" },
+  rejected: { label: "Rejected", note: "A selected device declined this payment.",
+    tone: "attention" },
+  failed: { label: "Failed", note: "This example payment failed.", tone: "attention" },
+  unverified: { label: "Unverified", tone: "attention",
+    note: "The payment outcome is unknown. Check wallet activity before making another payment." },
+};
+
+const replacementReasons = {
+  lost: { label: "Lost", detail: "Ledger Flex was lost" },
+  reset: { label: "Reset", detail: "Ledger Flex was reset" },
+  "app-deleted": { label: "App deleted", detail: "The Ledger app was deleted" },
+  replaced: { label: "Being replaced", detail: "Ledger Flex is being replaced" },
+};
+
+const replacementStates = {
+  setup: { wallet: "Setting up", zcash: "Waiting for setup", solana: "Waiting for setup",
+    label: "Setting up replacement", note: "Continue setup on the desktop and phone.",
+    tone: "neutral" },
+  reconciling: { wallet: "Studio replacement", zcash: "Reconciled", solana: "Reconciling",
+    label: "One network still reconciling", note: "Solana Devnet is still reconciling.",
+    tone: "neutral" },
+  unverified: { wallet: "Studio replacement", zcash: "Reconciled", solana: "Unverified",
+    label: "Outcome unverified", note: "Check the Solana Devnet transfer in Activity.",
+    tone: "attention" },
+  complete: { wallet: "Studio replacement", zcash: "Reconciled", solana: "Reconciled",
+    label: "Reconciliation complete", note: "Both networks reconcile to the replacement wallet.",
+    tone: "success" },
+};
+
+function exampleSelect(id, caption, options, apply) {
+  const label = document.createElement("label");
+  const select = document.createElement("select");
+  select.id = id;
+  select.dataset.key = `hardware-review-${id}`;
+  for (const [value, option] of Object.entries(options)) {
+    select.add(new Option(option.choice ?? option.label, value));
+  }
+  const update = () => apply(options[select.value]);
+  select.addEventListener("change", update);
+  label.append(caption, select);
+  update();
+  return label;
+}
+
+function reviewSection(id, view, controls) {
+  const section = document.createElement("section");
+  section.className = "hw-review-screen";
+  section.id = id;
+  section.setAttribute("aria-labelledby", `${id}-title`);
+  const scenarios = document.createElement("div");
+  scenarios.className = "hw-review-scenario";
+  scenarios.append(...controls);
+  section.append(scenarios, view.panel);
+  return section;
+}
+
+function paymentExamples(nested) {
+  const view = hardwarePaymentView({ nested });
+  const example = exampleSelect("payment-example", "Example payment", payments, payment => {
+    view.showPayment({ ...payment, wallet: "Studio test wallet", recipient: "Sample recipient",
+      addressLabel: "Show sample address", copyLabel: "Copy sample address",
+      copied: "Sample address copied.", copyFailed: "Select and copy the sample address above.",
+      first: "Desktop", second: "Ledger Flex", unselected: "Phone is not selected",
+      fee: payment.fee ?? "Unavailable in this example" });
+  });
+  const status = exampleSelect("payment-state", "Example status", paymentStates, view.showStatus);
+  return reviewSection("payment", view, [example, status]);
+}
+
+function replacementExamples(nested) {
+  const view = hardwareReplacementView({ nested });
+  const reason = exampleSelect("replacement-reason", "Example device issue", replacementReasons,
+    device => view.showDevice(device.detail));
+  const status = exampleSelect("replacement-state", "Example status", replacementStates, state => {
+    view.showWallets({ old: "Studio test wallet", replacement: state.wallet, networks: [
+      { id: "replacement-zcash", name: "Zcash Testnet", amount: "0.00890000 ZEC",
+        state: state.zcash },
+      { id: "replacement-solana", name: "Solana Devnet", amount: "0.420000000 SOL",
+        state: state.solana },
+    ] });
+    view.showStatus(state);
+  });
+  return reviewSection("replacement", view, [reason, status]);
+}
+
+function showExample(current, screens, buttons) {
+  screens.forEach((screen, index) => { screen.hidden = index !== current; });
+  buttons.forEach((button, index) => button.setAttribute("aria-pressed", index === current));
+}
+
+function exampleNavigation(screens) {
+  const nav = document.createElement("div");
+  nav.className = "hw-review-nav";
+  nav.setAttribute("role", "group");
+  nav.setAttribute("aria-label", "Example screens");
+  const buttons = ["Payment review", "Wallet replacement"].map((label, index) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "hw-review-button";
+    button.dataset.key = `hardware-review-screen-${index}`;
+    button.textContent = label;
+    button.setAttribute("aria-controls", screens[index].id);
+    button.addEventListener("click", () => showExample(index, screens, buttons));
+    return button;
+  });
+  buttons[0].setAttribute("data-first-focus", "");
+  showExample(0, screens, buttons);
+  nav.append(...buttons);
+  return nav;
+}
+
+export function hardwareReviewExamples({ singleScreen = false } = {}) {
+  const examples = document.createElement("div");
+  examples.className = "hardware-review-examples";
+  const screens = [paymentExamples(singleScreen), replacementExamples(singleScreen)];
+  if (singleScreen) examples.append(exampleNavigation(screens));
+  examples.append(...screens);
+  return examples;
+}

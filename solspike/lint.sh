@@ -62,7 +62,7 @@ JS+=(web/sol/swap.js web/sol/swap-source.js web/swap-records.js web/near-quote-s
   web/near-swap-policy.js
   web/test/swapflow.mjs web/test/sol-swap-proposal.mjs web/test/near-confidential.mjs
   web/test/hackathon-swap.mjs)
-JS+=(web/hardware/*.js web/dev/hardware/*.js web/test/ledger-hid.mjs
+JS+=(web/hardware/*.js web/hardware-review-*.js web/dev/hardware/*.js web/test/ledger-hid.mjs
   web/test/ledger-app.mjs web/test/hardware-roster.mjs web/test/hardware-dkg-box.mjs
   web/test/hardware-dkg-records.mjs web/test/hardware-software-dkg.mjs
   web/test/hardware-viewing-seed.mjs web/test/ledger-probe-browser.mjs)

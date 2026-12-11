@@ -1283,8 +1283,10 @@ function marginAck(hidden, update) {
     globalThis.zigsFileSetup || ui.createDraft?.ownership && !ui.createDraft.custom ? null : el("button", { class: "btn sm", type: "button", onclick: reset }, "Use recommended 2 of 3"));
 }
 
+let hardwareExamples;
 function clearCreateDialog() {
   closeHardwareSetupPreview();
+  hardwareExamples = null;
   skipProtectionAsk = null; ui.create = false; ui.move = false; resetCreate(); planState.invoice = null;
 }
 export function endCreate() {
@@ -1594,6 +1596,7 @@ function ownershipScreen() {
     "aria-label": title, "aria-describedby": "ownership-hint-" + key,
     onclick: () => chooseOwnership(key) }, ownershipMark(el, key),
     el("span", {}, el("strong", {}, title), el("span", { class: "muted", id: "ownership-hint-" + key }, detail)), icon("chevronRight"));
+  const hardware = hardwareSetupPreviewAvailable();
   return frame("Who is this wallet for?", { class: "dialog intent-window intent-ownership",
     onsubmit: ev => ev.preventDefault() },
     el("div", { class: "intent-entry-body" },
@@ -1602,7 +1605,10 @@ function ownershipScreen() {
       el("div", { class: "intent-entry-choices" },
         option("personal", "Just Me", "Set up one or more of your own devices."),
         option("shared", "My Team", "Approve payments together."),
-        hardwareSetupPreviewAvailable() ? hardwareSetupChoice() : null)));
+        hardware ? hardwareSetupChoice() : null,
+        hardware ? el("button", { class: "btn", type: "button",
+          "data-key": "ownership-hardware-examples", onclick: openHardwareExamples },
+        "Preview payment review and replacement") : null)));
 }
 
 function hardwareSetupChoice() {
@@ -1614,6 +1620,44 @@ function hardwareSetupChoice() {
     el("span", { class: "muted", id: "hardware-entry-hint" },
       "Pair this desktop, your phone, and a Ledger Flex.")),
   icon("chevronRight"));
+}
+async function openHardwareExamples(event) {
+  if (!hardwareSetupPreviewAvailable()) return;
+  const opener = event.currentTarget;
+  opener.disabled = true;
+  let examples;
+  try {
+    const { hardwareReviewExamples } = await import("./hardware-review-examples.js");
+    if (!opener.isConnected || ui.intentEntry !== "ownership") return;
+    examples = hardwareReviewExamples({ singleScreen: true });
+  } catch {
+    if (!opener.isConnected) return;
+    opener.parentElement.querySelector(".hardware-review-load-error")?.remove();
+    opener.after(el("p", { class: "callout bad hardware-review-load-error", role: "alert" },
+      "Couldn’t load the examples. Reload the page and try again."));
+    return;
+  } finally {
+    opener.disabled = false;
+    if (!examples && opener.isConnected) opener.focus();
+  }
+  hardwareExamples = examples;
+  ui.intentEntry = "hardware-examples";
+  focusAfter("hardware-review-screen-0", true);
+  render();
+}
+function hardwareExamplesDialog() {
+  const back = () => {
+    hardwareExamples = null;
+    ui.intentEntry = "ownership";
+    focusAfter("ownership-hardware-examples", true);
+    render();
+  };
+  return frame("Hardware wallet examples", { class: "dialog intent-window hardware-review-window",
+    onsubmit: ev => ev.preventDefault() },
+  el("div", { class: "hardware-review" },
+    el("p", { class: "muted" }, "These examples use sample data."),
+    hardwareExamples, el("div", { class: "row-actions" },
+      el("button", { class: "btn", type: "button", onclick: back }, "Back to wallet setup"))));
 }
 function backToOwnership() {
   ui.intentEntry = "ownership"; ui.planTypeChosen = false; ui.createError = null;
@@ -1921,6 +1965,7 @@ function newDialog() {
       el("p", { class: "muted", role: "status" }, checkout
         ? "Checking the plan and payment amount." : "Keep this window open while the wallet setup is prepared."));
   }
+  if (ui.intentEntry === "hardware-examples" && hardwareExamples) return hardwareExamplesDialog();
   if (isHardwareSetupPreviewOpen()) {
     const body = hardwareSetupPreviewBody(deviceProtection("hardware-preview", render, true),
       passkeyProtected());
