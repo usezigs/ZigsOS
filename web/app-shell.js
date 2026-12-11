@@ -1014,7 +1014,6 @@ const welcomeArt = () => el("img", { class: "home-hero-art",
 
 function welcome(off, restoreLink) {
   const wallets = state.groups.length;
-  if (restoreLink && !restoreLink.title) restoreLink.title = RECOVERY_FILE_TIMING;
   const create = welcomeCreate(off, wallets);
   const join = el("button", {
     class: "btn lg", type: "button", "data-key": "welcome-join", "aria-expanded": ui.joinOpen ? "true" : "false",
@@ -1034,6 +1033,8 @@ function welcome(off, restoreLink) {
   const entryPaths = el("div", { class: "welcome-entry-paths" }, actions,
     ui.joinOpen ? joinWallet() : null,
     el("div", { class: "welcome-entry-meta" },
+      restoreLink ? el("p", { class: "small muted welcome-restore-guidance",
+        id: "welcome-restore-guidance" }, RECOVERY_FILE_TIMING) : null,
       el("div", { class: "welcome-secondary-actions" },
         !wallets ? (() => {
           const enabled = plansFeatureEnabled();
