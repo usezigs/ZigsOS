@@ -139,10 +139,12 @@ async function checkReviewScope(width) {
       globalThis.requestFixture.delayLookup = true;
       return globalThis.requestFixture.lookups.length;
     });
+    await settleOverview(page);
     await review.focus(); await page.keyboard.press("Enter");
     await page.waitForFunction(() => typeof globalThis.requestFixture.finishLookup === "function");
     if (!reviewBaseline) {
       await request.getByText("Looking for an existing proposal…", { exact: true }).waitFor();
+      await settleOverview(page);
       assert.equal(await review.getAttribute("aria-disabled"), "true");
       assert.equal(await review.evaluate(element => element === document.activeElement), true);
       await page.keyboard.press("Enter");
