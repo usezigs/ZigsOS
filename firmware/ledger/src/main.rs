@@ -16,6 +16,8 @@ mod ledger_pairing;
 mod ledger_public_crypto;
 #[cfg(feature = "frost-reference")]
 mod ledger_roster;
+#[cfg(feature = "solana-public-review-fixture")]
+mod ledger_solana_public_review;
 #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
 mod ledger_test_sign;
 #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
@@ -168,6 +170,8 @@ fn handle(command: Command, home: &mut NbglHomeAndSettings, state: &mut AppState
         }
         #[cfg(all(feature = "solana-payment-review", not(feature = "zcash-review")))]
         Instruction::FixedPrivateReview => run_private_review_vector(command, home),
+        #[cfg(feature = "solana-public-review-fixture")]
+        Instruction::FixedPublicReview => ledger_solana_public_review::show_fixture(command, home),
         #[cfg(feature = "zcash-review-fixture")]
         Instruction::FixedZcashReview => ledger_zcash_review::show_fixture(command, home),
         #[cfg(feature = "zcash-review-fixture")]

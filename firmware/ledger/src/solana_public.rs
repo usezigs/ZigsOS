@@ -282,28 +282,30 @@ fn check_token(
     Ok((amount, additional_rent))
 }
 
-#[cfg(test)]
-mod tests {
+#[cfg(any(test, feature = "solana-public-review-fixture"))]
+mod fixtures {
     use super::*;
     use crate::bytes::Reader;
 
-    const SOL: &[u8] = include_bytes!("../../../wasm-sol/vectors/plain/devnet-s2-send-sol.msg");
-    const USDC: &[u8] = include_bytes!("../../../wasm-sol/vectors/plain/devnet-s3-send-usdc.msg");
-    const SOL_CHAIN: &[u8] =
+    pub(super) const SOL: &[u8] =
+        include_bytes!("../../../wasm-sol/vectors/plain/devnet-s2-send-sol.msg");
+    pub(super) const USDC: &[u8] =
+        include_bytes!("../../../wasm-sol/vectors/plain/devnet-s3-send-usdc.msg");
+    pub(super) const SOL_CHAIN: &[u8] =
         include_bytes!("../../../wasm-sol/vectors/plain/devnet-s2-send-sol.chain");
-    const USDC_CHAIN: &[u8] =
+    pub(super) const USDC_CHAIN: &[u8] =
         include_bytes!("../../../wasm-sol/vectors/plain/devnet-s3-send-usdc.chain");
     const PINS: &[u8] = include_bytes!("../../../wasm-sol/vectors/plain/devnet-s2-send-sol.pins");
     const NONCE_VALUE: Key = [0x33; 32];
 
-    struct Fixture {
+    pub(super) struct Fixture {
         group: Key,
-        payer: Key,
-        accounts: [Key; 7],
+        pub(super) payer: Key,
+        pub(super) accounts: [Key; 7],
     }
 
     impl Fixture {
-        fn from_chain(bytes: &[u8]) -> Self {
+        pub(super) fn from_chain(bytes: &[u8]) -> Self {
             let group = PINS[2..34].try_into().unwrap();
             let payer = PINS[34..66].try_into().unwrap();
             let mut reader = Reader::new(bytes);
@@ -327,7 +329,7 @@ mod tests {
             }
         }
 
-        fn view(&self, token: bool) -> ChainView<'_> {
+        pub(super) fn view(&self, token: bool) -> ChainView<'_> {
             ChainView {
                 genesis: &DEVNET_GENESIS,
                 group: &self.group,
@@ -348,6 +350,25 @@ mod tests {
             }
         }
     }
+}
+
+#[cfg(feature = "solana-public-review-fixture")]
+pub fn review_fixture(asset: Asset) -> Result<Review, Refusal> {
+    use fixtures::*;
+    let (message, chain) = match asset {
+        Asset::Sol => (SOL, SOL_CHAIN),
+        Asset::Usdc => (USDC, USDC_CHAIN),
+    };
+    let fixture = Fixture::from_chain(chain);
+    inspect(message, &fixture.view(asset == Asset::Usdc))
+}
+
+#[cfg(feature = "solana-public-review-fixture")]
+pub use crate::bytes::base58;
+
+#[cfg(test)]
+mod tests {
+    use super::{fixtures::*, *};
 
     #[test]
     fn reviews_the_existing_zigs_sol_and_usdc_message_bytes() {

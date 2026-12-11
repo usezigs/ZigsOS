@@ -196,11 +196,12 @@ network, recipient, amount, fee, change and memo on the Flex. Payment review req
 device-enrolled viewing key and authenticated chain height. The host reference checks both
 Orchard and Ironwood engine vectors.
 
-The public Solana checker uses the shared public side on Devnet and the existing SOL and
-explicit SPL token transfer templates. The embedded public checker uses the shared v1 wire codec and existing Rust-generated SOL
-and USDC vectors. It accepts a bounded message, compares the program and account roles,
-derives exact fee and amount terms from the pinned template, and checks nonce evidence.
-Its chain context still requires a device-authenticated source before signing is available.
+The public Solana checker supports the existing Devnet SOL and USDC transfer templates. It
+decodes the bounded v1 message, validates program and account roles, derives the exact amount,
+fee and maximum token-account rent, and checks nonce evidence. A standalone Flex image renders
+the existing synthetic fixtures from the software engine, including the full recipient and fee
+payer. Its command accepts a fixture selector and returns an acknowledgement after review. Live
+signing requires the nonce and account context to come from a source the Ledger can authenticate.
 The private SOL review recomputes the input nullifiers and commitments from the wallet's
 local notes, derives output blindings, and verifies the recipient, change, amounts, owner tags,
 transaction viewing key, and output ciphertext bytes. It builds the private and external

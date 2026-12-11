@@ -79,6 +79,15 @@ worker. The coordinator handles signed public records and encrypted packets. Eac
 checks its passkey-protected save and reload before the Ledger saves the test wallet. The
 workers then verify their fixed-message signatures without querying the device.
 
+For the standalone public SOL and USDC review image, build with
+`solana-public-review-fixture` as the sole firmware feature argument, then run in a fresh emulator:
+
+    npm run test:hardware:speculos --prefix web -- --public-review
+
+The command selects one of two compiled-in Devnet fixtures. The Flex validates the existing
+message template and displays the recipient, amount, fee payer, network fee and any maximum
+token-account rent before returning one byte.
+
 For the standalone private SOL review image, build with `solana-payment-review` as the sole
 firmware feature argument and use that ELF in a fresh emulator. Then run:
 

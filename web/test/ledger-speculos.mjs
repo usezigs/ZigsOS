@@ -18,6 +18,7 @@ const prompts = new Map([
   [0x04, { choice: "Run test" }],
   [0x08, { choice: "Run test" }],
   [0x09, { review: "Review test payment" }],
+  [0x0a, { review: "Review test payment" }],
   [0x42, { review: "Review test payment" }],
   [0x11, { review: "Pair a test device" }],
   [0x21, { review: "Check the roster" }],
@@ -119,6 +120,28 @@ async function verifyInterruptedAttempt(roster, enrollment, walletHash) {
   await assert.rejects(roster.sign(interrupt, enrollment, walletHash, () => {}),
     { code: "pairing-restart" });
   assert.equal((await readLedgerTestAttempt(transport, "solana")).status, "fresh");
+}
+
+async function testPublicSolanaReview() {
+  assert.equal((await readLedgerAppInfo(transport)).capabilities, 0);
+  assert.equal((await exchange(Uint8Array.of(0xe7, 0x0a, 0, 0, 0))).toHex(), "6700");
+  assert.equal((await exchange(Uint8Array.of(0xe7, 0x0a, 0, 0, 1, 3))).toHex(), "6a80");
+  const recipient = "J2xccRtuG43drESLYznHhLhQkLTdfepcKYbiQ9BsJVaf";
+  const payer = "3JF3sEqM796hk5WFqA6EtmEwJQ9quALszsfJyvXNQKy3";
+  const rent = "0.001488440 SOL";
+  for (const [asset, amount] of [[1, "1.500000000 SOL"], [2, "2.500000 USDC"]]) {
+    const observed = new Set();
+    const request = Uint8Array.of(0xe7, 0x0a, 0, 0, 1, asset);
+    assert.equal((await exchange(request, 30_000, observed)).toHex(), "019000");
+    for (const text of ["Solana Devnet", amount, "0.000010000 SOL"]) {
+      assert.ok(observed.has(text), "Missing trusted display value: " + text);
+    }
+    const lines = [...observed].join("");
+    assert.ok(lines.includes(recipient), "The complete recipient must be displayed");
+    assert.ok(lines.includes(payer), "The complete fee payer must be displayed");
+    assert.equal(observed.has(rent), asset === 2);
+  }
+  console.log("The Flex displayed the reviewed SOL and USDC fixtures with exact fees.");
 }
 
 async function testPrivateReview() {
@@ -376,7 +399,8 @@ async function testSeparateSoftwareSeats() {
   }
 }
 
-if (process.argv[2] === "--private-review") await testPrivateReview();
+if (process.argv[2] === "--public-review") await testPublicSolanaReview();
+else if (process.argv[2] === "--private-review") await testPrivateReview();
 else if (process.argv[2] === "--zcash-review") await testZcashReview();
 else if (process.argv[2] === "--separate-seats") await testSeparateSoftwareSeats();
 else await testSavedSigning(process.argv[2] === "--uncertain-save");

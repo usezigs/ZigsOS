@@ -11,6 +11,7 @@ zcash-review = ["dep:blake2b_simd", "dep:blake3", "dep:ff", "dep:lazy_static", "
 zcash-compact-review = ["zcash-review", "dep:nonempty", "dep:zcash_note_encryption"]
 zcash-review-fixture = ["zcash-compact-review", "review-stream"]
 review-stream = ["dep:zeroize"]
+solana-public-review-fixture = []
 solana-viewing = ["frost-reference", "dep:ark-bn254", "dep:light-poseidon"]
 solana-payment-review = [
     "solana-viewing", "light-poseidon/private-statement", "dep:spr-hasher", "dep:aes",
