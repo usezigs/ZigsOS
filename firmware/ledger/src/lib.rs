@@ -51,13 +51,13 @@ mod vectors;
 pub const CLASS: u8 = 0xe7;
 pub const ROSTER_PREFIX_BYTES: usize = 224;
 const PROTOCOL_MINOR: u8 = if cfg!(all(feature = "zcash-review", feature = "solana-viewing")) {
-    6
+    7
 } else if cfg!(feature = "frost-reference") {
     5
 } else {
     2
 };
-pub const APP_INFO: [u8; 12] = [b'Z', b'I', b'G', b'S', 1, PROTOCOL_MINOR, 0, 7, 0, 1, 0, 0];
+pub const APP_INFO: [u8; 12] = [b'Z', b'I', b'G', b'S', 1, PROTOCOL_MINOR, 0, 8, 0, 1, 0, 0];
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Instruction {
@@ -95,6 +95,12 @@ pub enum Instruction {
     ViewReveal,
     #[cfg(feature = "frost-reference")]
     ViewFinish,
+    #[cfg(feature = "frost-reference")]
+    ViewReceipts,
+    #[cfg(feature = "frost-reference")]
+    TestSave,
+    #[cfg(feature = "frost-reference")]
+    TestRead,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -145,7 +151,13 @@ impl Instruction {
             #[cfg(feature = "frost-reference")]
             (0x2c, 0, 0) => Ok(Self::ViewFinish),
             #[cfg(feature = "frost-reference")]
-            (0x20..=0x2c, _, _) => Err(Refusal::WrongParameter),
+            (0x2d, 0, 0) => Ok(Self::ViewReceipts),
+            #[cfg(feature = "frost-reference")]
+            (0x2e, 0, 0) => Ok(Self::TestSave),
+            #[cfg(feature = "frost-reference")]
+            (0x2f, 0, 0) => Ok(Self::TestRead),
+            #[cfg(feature = "frost-reference")]
+            (0x20..=0x2f, _, _) => Err(Refusal::WrongParameter),
             (1..=4 | 0x10 | 0x11, _, _) => Err(Refusal::WrongParameter),
             _ => Err(Refusal::UnsupportedInstruction),
         }
@@ -173,6 +185,8 @@ impl Instruction {
             Self::ViewRead => 1,
             #[cfg(feature = "frost-reference")]
             Self::ViewReveal => 1 + dkg_records::VIEW_REVEAL_BYTES + 64,
+            #[cfg(feature = "frost-reference")]
+            Self::ViewReceipts => 3 * 64,
             _ => 0,
         };
         if payload.len() == expected {
@@ -223,8 +237,8 @@ mod tests {
     fn probe_firmware_does_not_claim_signing_capabilities() {
         assert_eq!(&APP_INFO[..5], b"ZIGS\x01");
         assert_eq!(APP_INFO[5], PROTOCOL_MINOR);
-        assert_eq!(&APP_INFO[6..9], &[0, 7, 0]);
-        assert_eq!(env!("CARGO_PKG_VERSION"), "0.7.0");
+        assert_eq!(&APP_INFO[6..9], &[0, 8, 0]);
+        assert_eq!(env!("CARGO_PKG_VERSION"), "0.8.0");
         assert_eq!(&APP_INFO[9..], &[1, 0, 0]);
     }
 }

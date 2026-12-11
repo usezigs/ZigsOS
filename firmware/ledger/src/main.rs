@@ -14,6 +14,8 @@ mod ledger_pairing;
 mod ledger_public_crypto;
 #[cfg(feature = "frost-reference")]
 mod ledger_roster;
+#[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+mod ledger_test_store;
 mod storage;
 mod vectors;
 
@@ -81,6 +83,8 @@ fn handle(command: Command, home: &mut NbglHomeAndSettings, state: &mut AppState
             | Instruction::ViewRead
             | Instruction::ViewReveal
             | Instruction::ViewFinish
+            | Instruction::ViewReceipts
+            | Instruction::TestSave
     ) {
         state.enrollment = None;
     }
@@ -108,8 +112,32 @@ fn handle(command: Command, home: &mut NbglHomeAndSettings, state: &mut AppState
         | Instruction::ViewCommitment
         | Instruction::ViewRead
         | Instruction::ViewReveal
-        | Instruction::ViewFinish => {
+        | Instruction::ViewFinish
+        | Instruction::ViewReceipts
+        | Instruction::TestSave => {
             ledger_roster::Enrollment::handle(&mut state.enrollment, instruction, command, home);
+        }
+        #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+        Instruction::TestRead => match ledger_test_store::status() {
+            ledger_test_store::Status::Empty => {
+                let _ = command.reply(&[0], StatusWords::Ok);
+            }
+            ledger_test_store::Status::Present(summary) => {
+                let mut bytes = [0; 33];
+                bytes[0] = 1;
+                bytes[1..].copy_from_slice(&summary);
+                let _ = command.reply(&bytes, StatusWords::Ok);
+            }
+            ledger_test_store::Status::Unverified => {
+                let _ = command.reply(&[], Reply(0x6982));
+            }
+        },
+        #[cfg(all(
+            feature = "frost-reference",
+            not(all(feature = "zcash-review", feature = "solana-viewing"))
+        ))]
+        Instruction::TestRead => {
+            let _ = command.reply(&[], reply(Refusal::UnsupportedInstruction));
         }
         Instruction::AppInfo => {
             let _ = command.reply(&APP_INFO, StatusWords::Ok);
@@ -163,29 +191,32 @@ fn run_probe(command: Command, home: &mut NbglHomeAndSettings, instruction: Inst
 #[cfg(feature = "frost-reference")]
 fn run_frost_probe(command: Command, home: &mut NbglHomeAndSettings) {
     let comm = command.into_comm();
-    if NbglChoice::new().show(
-        comm,
-        "Run multisig test?",
-        "Uses temporary keys created for this test.",
-        "Run test",
-        "Cancel",
-    ) {
-        let rng = ledger_device_sdk::random::LedgerRng;
-        let viewing = zigs_ledger::viewing_seed::fixed_viewing_vector(
-            &ledger_dkg_crypto::LedgerViewingCrypto,
-        );
-        #[cfg(feature = "zcash-review")]
-        let viewing = viewing && zigs_ledger::zcash_review::fixed_receive_vector();
-        #[cfg(feature = "solana-viewing")]
-        let viewing = viewing
-            && zigs_ledger::solana_receiving::fixed_receive_vector(
-                &ledger_public_crypto::LedgerPublicCrypto,
+    let receiving_only = cfg!(all(feature = "zcash-review", feature = "solana-viewing"));
+    let (title, detail) = if receiving_only {
+        ("Run receiving checks?", "Uses fixed public test vectors.")
+    } else {
+        (
+            "Run multisig test?",
+            "Uses temporary keys created for this test.",
+        )
+    };
+    if NbglChoice::new().show(comm, title, detail, "Run test", "Cancel") {
+        #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+        let result = {
+            let key_agreement = zigs_ledger::viewing_seed::fixed_viewing_vector(
+                &ledger_dkg_crypto::LedgerViewingCrypto,
             );
-        let result = if viewing {
-            zigs_ledger::frost_probe::fixed_frost_probe(rng)
-        } else {
-            [0; 2]
+            [
+                (key_agreement && zigs_ledger::zcash_review::fixed_receive_vector()) as u8,
+                (key_agreement
+                    && zigs_ledger::solana_receiving::fixed_receive_vector(
+                        &ledger_public_crypto::LedgerPublicCrypto,
+                    )) as u8,
+            ]
         };
+        #[cfg(not(all(feature = "zcash-review", feature = "solana-viewing")))]
+        let result =
+            zigs_ledger::frost_probe::fixed_frost_probe(ledger_device_sdk::random::LedgerRng);
         let _ = comm.send(&result, StatusWords::Ok);
     } else {
         let _ = comm.send(&[], StatusWords::UserCancelled);

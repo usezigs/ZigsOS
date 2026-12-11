@@ -4,6 +4,7 @@ import {
 } from "./dkg-records.js";
 import {
   hardwareRosterBytes, hardwareRosterCode, hardwareRosterConsentBytes, verifyHardwareEnrollment,
+  verifyHardwareChainReceipts,
 } from "./roster.js";
 
 const APP_CLASS = 0xe7;
@@ -373,6 +374,7 @@ export function createLedgerTestViewing(transport, enrollment, chain, dkgTranscr
   };
   let phase = 1;
   let transcriptHash;
+  let completed;
 
   function take(expected) {
     if (phase !== expected) throw new LedgerAppError("pairing-restart");
@@ -433,9 +435,43 @@ export function createLedgerTestViewing(transport, enrollment, chain, dkgTranscr
       if (result.length !== 0) throw new LedgerAppError("invalid-response");
     }
     const reply = dkgReply(await exchange(transport, 0x2c, { timeoutMs: 90_000 }), 32);
-    return Object.freeze({ receivingAddressesHash: reply.payload,
+    completed = Object.freeze({ receivingAddressesHash: reply.payload,
       receipt: Object.freeze({ seat, signature: reply.signature }) });
+    return completed;
   }
 
-  return Object.freeze({ begin, reveal, finish });
+  async function confirm(publicPackageHash, signatures) {
+    if (!completed || signatures?.[seat - 1]?.signature !== completed.receipt.signature) {
+      throw new LedgerAppError("pairing-restart");
+    }
+    const receipt = { publicPackageHash, receivingAddressesHash: completed.receivingAddressesHash };
+    completed = undefined;
+    const proofs = dkgRecordsSnapshot(signatures, 3);
+    if (!await verifyHardwareChainReceipts(roster, chain, receipt, proofs)) {
+      throw new LedgerAppError("pairing-proof-failed");
+    }
+    const payload = Uint8Array.fromHex(proofs.map(proof => proof.signature).join(""));
+    const reply = await exchange(transport, 0x2d, { payload });
+    if (reply.length !== 0) throw new LedgerAppError("invalid-response");
+  }
+
+  return Object.freeze({ begin, reveal, finish, confirm });
+}
+
+/** Save the reserved test wallet only after the device confirms both sets of receipts. */
+export async function saveLedgerTestWallet(transport, enrollment) {
+  if (verifiedTestRosters.get(enrollment) !== transport) {
+    throw new LedgerAppError("pairing-restart");
+  }
+  const bytes = await exchange(transport, 0x2e, { timeoutMs: 120_000 });
+  if (bytes.length !== 32) throw new LedgerAppError("invalid-response");
+  return bytes.toHex();
+}
+
+/** The test slot only exposes a hash of the public roster and public receipts. */
+export async function readLedgerTestWallet(transport) {
+  const bytes = await exchange(transport, 0x2f);
+  if (bytes.length === 1 && bytes[0] === 0) return null;
+  if (bytes.length !== 33 || bytes[0] !== 1) throw new LedgerAppError("invalid-response");
+  return bytes.subarray(1).toHex();
 }

@@ -42,13 +42,15 @@
         <button id="probe-vectors" class="btn primary" type="button">Run device checks</button>
         <button id="probe-read" class="btn" type="button">Read counter</button>
         <button id="probe-write" class="btn" type="button">Write test record</button>
+        <button id="probe-read-wallet" class="btn" type="button" hidden>Read saved test wallet</button>
       </div>
+      <p id="probe-wallet-status" class="probe-pair-status" role="status" hidden></p>
       <section id="probe-frost-section" class="probe-pairing"
         aria-labelledby="probe-frost-title" hidden>
         <h2 id="probe-frost-title">Multisig check</h2>
         <dl class="probe-results" aria-live="polite">
-          <div><dt>Zcash multisig round</dt><dd id="probe-frost-zcash">Not run</dd></div>
-          <div><dt>Solana multisig round</dt><dd id="probe-frost-solana">Not run</dd></div>
+          <div><dt id="probe-frost-zcash-kind">Zcash multisig round</dt><dd id="probe-frost-zcash">Not run</dd></div>
+          <div><dt id="probe-frost-solana-kind">Solana multisig round</dt><dd id="probe-frost-solana">Not run</dd></div>
         </dl>
         <div class="probe-actions">
           <button id="probe-frost" class="btn" type="button">Run multisig check</button>
@@ -80,6 +82,9 @@
           </button>
           <button id="probe-exchange" class="btn primary" type="button" hidden>
             Run test key exchange
+          </button>
+          <button id="probe-save-wallet" class="btn primary" type="button" hidden>
+            Save disposable test keys
           </button>
         </div>
       </section>

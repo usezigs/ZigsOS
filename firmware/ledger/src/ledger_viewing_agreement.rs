@@ -1,8 +1,9 @@
 use ledger_device_sdk::{ecc::Secret, random};
+use zeroize::Zeroizing;
 use zigs_ledger::{
     chain_receipt::ChainReceipt,
     dkg_box::{Scope, Suite},
-    dkg_records::{Contribution, VIEW_COMMITMENT_BYTES, VIEW_REVEAL_BYTES},
+    dkg_records::{Contribution, VerifyIdentity, VIEW_COMMITMENT_BYTES, VIEW_REVEAL_BYTES},
     viewing_seed::{addresses_hash, ViewingContext},
 };
 
@@ -11,6 +12,7 @@ use crate::{
     ledger_dkg_crypto::{peer, LedgerViewingCrypto},
     ledger_public_crypto::LedgerPublicCrypto,
     ledger_roster::TestIdentityVerifier,
+    ledger_test_store::{PreparedChain, KEY_PACKAGE_BYTES},
 };
 
 type Sealed = [u8; VIEW_REVEAL_BYTES + 64];
@@ -19,6 +21,7 @@ pub(super) struct Group {
     pub(super) group: [u8; 32],
     pub(super) public_package_hash: [u8; 32],
     pub(super) dkg_transcript: [u8; 32],
+    pub(super) key_package: Zeroizing<[u8; KEY_PACKAGE_BYTES]>,
 }
 
 pub(super) struct Commitments {
@@ -264,8 +267,38 @@ pub(super) fn finish(flow: &mut TestCeremony, view: Reveals) -> Result<(Step, Ve
         seat: flow.candidate.request.seat(),
     };
     let signature = flow.candidate.sign_record(&receipt.encoded())?;
+    let metadata = PreparedChain {
+        public_package_hash: view.group.public_package_hash,
+        address_hash: digest,
+        key_package: view.group.key_package,
+        viewing_seed: seed,
+    };
     Ok((
-        flow.next_chain(),
+        Step::ViewReceipts(Box::new(metadata)),
         [digest.as_slice(), signature.as_slice()].concat(),
     ))
+}
+
+pub(super) fn confirm_receipts(
+    flow: &mut TestCeremony,
+    prepared: PreparedChain,
+    signatures: &[u8],
+) -> Result<(Step, Vec<u8>), ()> {
+    let signatures: &[u8; 3 * 64] = signatures.try_into().map_err(|_| ())?;
+    let roster = flow.roster()?;
+    for (seat, signed) in roster.seats().zip(signatures.chunks_exact(64)) {
+        let receipt = ChainReceipt {
+            roster_hash: &flow.roster_hash,
+            suite: flow.suite,
+            package_hash: &prepared.public_package_hash,
+            addresses_hash: &prepared.address_hash,
+            seat: seat.number,
+        };
+        let signature = signed.try_into().map_err(|_| ())?;
+        if !TestIdentityVerifier.verify(seat.identity, &receipt.encoded(), signature) {
+            return Err(());
+        }
+    }
+    flow.prepared[flow.suite as usize - 1] = Some(prepared);
+    Ok((flow.next_chain(), Vec::new()))
 }

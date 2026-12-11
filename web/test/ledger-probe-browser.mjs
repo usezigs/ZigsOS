@@ -138,10 +138,11 @@ function createDevice(commands, prepare, sendReply) {
 
     async #sendProbe(frame, instruction) {
       const data = {
-        1: [0x5a, 0x49, 0x47, 0x53, 1, 5, 0, 6, 0, 1, 0, 0],
+        1: [0x5a, 0x49, 0x47, 0x53, 1, 7, 0, 8, 0, 1, 0, 0],
         2: [1, 1, 1, 1],
         3: [0, 0, 0, 0, 0, 0, 0, 1],
         5: [1, 0],
+        0x2f: [0],
       }[instruction];
       const status = [4, 0x23].includes(instruction) ? [0x69, 0x85] : [0x90, 0];
       if (instruction === 2) await new Promise(resolve => setTimeout(resolve, 150));
@@ -175,13 +176,13 @@ async function exercise(page, screenshot) {
   await page.goto(origin + "/" + dir + "/index.html");
   await page.getByRole("button", { name: "Connect Ledger" }).focus();
   await page.keyboard.press("Enter");
-  await page.getByRole("status").getByText("Zigs Test 0.6.0 responding over USB.").waitFor();
+  await page.getByRole("status").getByText("Zigs Test 0.8.0 responding over USB.").waitFor();
   assert.equal(await page.evaluate(() => document.activeElement.id), "probe-vectors");
 
   await page.keyboard.press("Enter");
   await page.getByRole("status").getByText("Confirm Run test on the Ledger.").waitFor();
   await page.locator("#probe-ed25519").getByText("Passed").waitFor();
-  await page.getByRole("button", { name: "Run multisig check" }).click();
+  await page.getByRole("button", { name: "Run receiving checks" }).click();
   await page.locator("#probe-frost-zcash").getByText("Passed").waitFor();
   await page.locator("#probe-frost-solana").getByText("Failed").waitFor();
   await page.getByRole("button", { name: "Read counter" }).click();
@@ -207,6 +208,8 @@ async function exercise(page, screenshot) {
   assert.equal(await page.locator("#probe-exchange-solana").textContent(), "Not run");
   const phases = await page.evaluate(() => window.probeCommands);
   assert.deepEqual(phases, [1, 2, 5, 3, 4, 16, 17, 32, 33, 34, 35]);
+  await page.getByRole("button", { name: "Read saved test wallet" }).click();
+  await page.getByText("No test wallet saved.", { exact: true }).waitFor();
   assert.equal(await page.evaluate(() =>
     document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
 

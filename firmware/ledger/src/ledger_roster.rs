@@ -51,6 +51,8 @@ impl Enrollment {
             (Instruction::RosterVerify, Some(Self::Consented(candidate, bytes, hash))) => {
                 *active = Self::verify(candidate, bytes, hash, command);
             }
+            #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+            (Instruction::TestSave, Some(Self::Dkg(ceremony))) => ceremony.save(command, home),
             (operation, Some(Self::Dkg(mut ceremony))) => {
                 match ceremony.handle(operation, command.get_data()) {
                     Ok(response) => {

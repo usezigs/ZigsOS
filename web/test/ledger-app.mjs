@@ -6,6 +6,7 @@ import {
   beginLedgerTestRoster,
   readLedgerAppInfo,
   readLedgerTestCounter,
+  readLedgerTestWallet,
   runLedgerFixedVectors,
   runLedgerFrostProbe,
 } from "../hardware/ledger-app.js";
@@ -185,4 +186,13 @@ test("the roster is confirmed by its paired device and all three seats", async (
   await assert.rejects(beginLedgerTestRoster(transport, roster, { ...paired }), {
     code: "pairing-restart",
   });
+});
+
+test("saved wallet status returns only the digest of the public record", async () => {
+  const absent = Uint8Array.of(0, 0x90, 0);
+  assert.equal(await readLedgerTestWallet(transport(0x2f, absent)), null);
+  const bytes = Uint8Array.of(1, ...new Uint8Array(32).fill(42), 0x90, 0);
+  assert.equal(await readLedgerTestWallet(transport(0x2f, bytes)), "2a".repeat(32));
+  bytes[0] = 2;
+  await assert.rejects(readLedgerTestWallet(transport(0x2f, bytes)), { code: "invalid-response" });
 });

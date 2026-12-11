@@ -1,6 +1,6 @@
 import {
   advanceLedgerTestCounter, beginLedgerTestPairing, readLedgerAppInfo, readLedgerTestCounter,
-  runLedgerFixedVectors, runLedgerFrostProbe,
+  readLedgerTestWallet, runLedgerFixedVectors, runLedgerFrostProbe,
 } from "../../hardware/ledger-app.js";
 import { connectLedgerHid, ledgerHidAvailable } from "../../hardware/ledger-hid.js";
 import { makeTestRoster } from "./test-roster.js";
@@ -12,7 +12,7 @@ const checks = get("checks");
 const status = get("status");
 const error = get("error");
 const buttons = ["vectors", "read", "write", "frost", "pair", "confirm", "cancel",
-  "review-roster", "exchange"].map(get);
+  "review-roster", "exchange", "save-wallet", "read-wallet"].map(get);
 const pairingCode = get("pairing-code");
 const pairingStatus = get("pair-status");
 const problems = new Map([
@@ -33,8 +33,10 @@ let pairing;
 let roster;
 let rosterSupported = false;
 let exchangeSupported = false;
-let viewingSupported = false;
+let hardwareProtocol = 0;
 let exchangeTest;
+let saveTest;
+let verifiedSummary;
 let working = false;
 
 function sayProblem(code) {
@@ -62,7 +64,21 @@ function showDisconnected() {
   const testNames = ["pallas", "ed25519", "entropy", "solana", "frost-zcash", "frost-solana"];
   for (const result of testNames) get(result).textContent = "Not run";
   get("counter").textContent = "Not read";
+  get("wallet-status").hidden = true;
   clearPairing();
+}
+
+function configureFirmwareControls(minor) {
+  get("frost-section").hidden = minor < 3;
+  rosterSupported = minor >= 4;
+  exchangeSupported = minor >= 5;
+  hardwareProtocol = minor;
+  get("read-wallet").hidden = !supportsStorage();
+  get("frost").textContent = supportsStorage() ? "Run receiving checks" : "Run multisig check";
+  get("frost-title").textContent = supportsStorage() ? "Receiving checks" : "Multisig check";
+  const kind = supportsStorage() ? "receiving derivation" : "multisig round";
+  get("frost-zcash-kind").textContent = "Zcash " + kind;
+  get("frost-solana-kind").textContent = "Solana " + kind;
 }
 
 async function start() {
@@ -86,10 +102,7 @@ async function start() {
     status.textContent = "Zigs Test " + app.appVersion + " responding over USB.";
     connect.hidden = true;
     disconnect.hidden = false;
-    get("frost-section").hidden = app.protocolMinor < 3;
-    rosterSupported = app.protocolMinor >= 4;
-    exchangeSupported = app.protocolMinor >= 5;
-    viewingSupported = app.protocolMinor >= 6;
+    configureFirmwareControls(app.protocolMinor);
     checks.hidden = false;
   } catch (failure) {
     await selection?.close();
@@ -141,9 +154,15 @@ async function run(button, message, action) {
   }
 }
 
+function supportsStorage() {
+  return hardwareProtocol >= 7;
+}
+
 function clearRoster() {
   roster = undefined;
   exchangeTest = undefined;
+  saveTest = undefined;
+  get("save-wallet").hidden = true;
   get("exchange").hidden = true;
   get("exchange-results").hidden = true;
   get("exchange-zcash").textContent = "Not run";
@@ -266,7 +285,10 @@ get("review-roster").addEventListener("click", async event => {
       const enrollment = await draft.confirm();
       clearRoster();
       if (exchangeSupported) {
-        exchangeTest = progress => draft.exchange(enrollment, progress, viewingSupported);
+        exchangeTest = {
+          run: progress => draft.exchange(enrollment, progress, hardwareProtocol),
+          save: () => draft.save(enrollment),
+        };
         get("exchange").hidden = false;
         get("exchange-results").hidden = false;
       }
@@ -285,12 +307,43 @@ get("exchange").addEventListener("click", async event => {
   await run(event.currentTarget, "Exchanging encrypted test contributions.", async () => {
     exchangeTest = undefined;
     get("exchange").hidden = true;
-    await execute((chain, result) => {
+    await execute.run((chain, result) => {
       if (transport) get("exchange-" + chain).textContent = result;
     });
+    if (supportsStorage() && transport) {
+      saveTest = execute.save;
+      get("save-wallet").hidden = false;
+    }
   });
-  if (transport) get("pair").focus();
+  if (transport) get(saveTest ? "save-wallet" : "pair").focus();
 });
+function showWalletStatus(message) {
+  get("wallet-status").textContent = message;
+  get("wallet-status").hidden = false;
+}
+
+get("save-wallet").addEventListener("click", async event => {
+  await run(event.currentTarget, "Confirm Save test data on the Ledger.", async () => {
+    const save = saveTest;
+    if (!save) return;
+    saveTest = undefined;
+    get("save-wallet").hidden = true;
+    verifiedSummary = await save();
+    showWalletStatus("The Ledger saved and read back both test signing shares.");
+  });
+  if (transport) get("read-wallet").focus();
+});
+
+get("read-wallet").addEventListener("click", event => run(event.currentTarget,
+  "Reading the saved test wallet.", async selection => {
+    clearPairing();
+    const saved = await readLedgerTestWallet(selection);
+    if (!saved) showWalletStatus("No test wallet saved.");
+    else if (!verifiedSummary) showWalletStatus("The Ledger has a saved test wallet.");
+    else if (saved === verifiedSummary) showWalletStatus("The same test wallet is still saved.");
+    else showWalletStatus("The saved test wallet differs from the last verified record.");
+  }));
+
 get("cancel").addEventListener("click", () => {
   clearPairing();
   get("pair").focus();

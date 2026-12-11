@@ -26,6 +26,8 @@ pub struct Pending {
     pub(crate) request: PairingRequest,
     #[cfg(feature = "frost-reference")]
     pub(crate) public_keys: [[u8; 32]; 3],
+    #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+    identity_seed: Secret<32>,
     _peer_keys: [Secret<32>; 2],
 }
 
@@ -117,6 +119,11 @@ impl Pending {
         Ok(signature)
     }
 
+    #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+    pub(crate) fn identity_seed(&self) -> &[u8] {
+        self.identity_seed.as_ref()
+    }
+
     pub(crate) fn peer_key(&self, suite: zigs_ledger::dkg_box::Suite) -> &Secret<32> {
         &self._peer_keys[suite as usize - 1]
     }
@@ -130,7 +137,8 @@ fn make_pair(request: PairingRequest) -> Result<(Pending, [u8; KEY_SIZE]), ()> {
     if !crate::ledger_dkg_crypto::peer::shared_key_reference() {
         return Err(());
     }
-    let identity = Ed25519::from(random_key()?.as_ref());
+    let identity_seed = random_key()?;
+    let identity = Ed25519::from(identity_seed.as_ref());
     let peer = [random_key()?, random_key()?];
     let keys = [
         identity_key(&identity)?,
@@ -152,6 +160,8 @@ fn make_pair(request: PairingRequest) -> Result<(Pending, [u8; KEY_SIZE]), ()> {
             request,
             #[cfg(feature = "frost-reference")]
             public_keys: keys,
+            #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+            identity_seed,
             _peer_keys: peer,
         },
         public,

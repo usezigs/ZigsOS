@@ -224,6 +224,7 @@ function fixtureViewingInstructions(wasm, chain, mock, view) {
   let own;
   let transcriptHash;
   let outgoing;
+  let agreedReceipt;
   const proposals = [];
   const secrets = [undefined, undefined, local];
   const binding = () => ({
@@ -271,10 +272,21 @@ function fixtureViewingInstructions(wasm, chain, mock, view) {
       const seed = await deriveHardwareViewingSeed(binding(), proposals.map((record, index) =>
         ({ commitment: record.payload, secret: secrets[index] })));
       const hash = await deriveSoftwareReceivingHash(wasm, chain, view, view.groupKey, seed);
-      const receipt = { publicPackageHash: view.publicPackageHash, receivingAddressesHash: hash };
-      const bytes = await hardwareChainReceiptBytes(roster, chain, receipt, 3);
+      agreedReceipt = { publicPackageHash: view.publicPackageHash, receivingAddressesHash: hash };
+      const bytes = await hardwareChainReceiptBytes(roster, chain, agreedReceipt, 3);
       const signature = await crypto.subtle.sign("Ed25519", identities[2].privateKey, bytes);
       return Uint8Array.of(...Uint8Array.fromHex(hash), ...new Uint8Array(signature));
+    },
+    async 0x2d(wire) {
+      assert.equal(wire.length, 192);
+      const signatures = [1, 2, 3].map(seat => ({
+        seat, signature: wire.subarray((seat - 1) * 64, seat * 64).toHex(),
+      }));
+      assert.equal(await verifyHardwareChainReceipts(
+        roster, chain, agreedReceipt, signatures,
+      ), true);
+      agreedReceipt = undefined;
+      return [];
     },
   };
 }
@@ -307,6 +319,11 @@ async function verifyReceiving(input) {
   assert.equal(await verifyHardwareChainReceipts(
     enrollment.roster, chain, receipt, [...signatures, hardware.receipt],
   ), true);
+  await device.confirm(receipt.publicPackageHash, [...signatures, hardware.receipt]);
+  await assert.rejects(
+    device.confirm(receipt.publicPackageHash, [...signatures, hardware.receipt]),
+  );
+
 }
 
 for (const chain of ["zcash", "solana"]) {

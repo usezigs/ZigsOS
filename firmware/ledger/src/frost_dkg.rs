@@ -255,6 +255,10 @@ mod tests {
         let public = &keys[1].public_package;
         assert_eq!(*public, keys[0].public_package);
         assert_eq!(*public, keys[2].public_package);
+        for seat in &keys {
+            let encoded = Zeroizing::new(seat.key_package.serialize().unwrap());
+            assert_eq!(encoded.len(), 134);
+        }
         let message = b"Zigs public Solana firmware vector";
         for (index, pair) in [[0, 1], [0, 2], [1, 2]].into_iter().enumerate() {
             let [a, b] = pair.map(|index| &keys[index].key_package);
@@ -306,6 +310,10 @@ mod tests {
             assert_eq!(keys[1].public_package, keys[index].public_package);
         }
         let public = &keys[1].public_package;
+        for seat in &keys {
+            let encoded = Zeroizing::new(seat.key_package.serialize().unwrap());
+            assert_eq!(encoded.len(), 134);
+        }
         let message = [0x93; 32];
         let mut alpha = [0; 32];
         alpha[0] = 9;

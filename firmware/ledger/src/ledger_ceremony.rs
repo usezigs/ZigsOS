@@ -18,6 +18,9 @@ const SIGNATURE_BYTES: usize = 64;
 const BROADCAST_BYTES: usize = HEADER_BYTES + ROUND_ONE_BYTES;
 type SignedPacket = [u8; ROUND_TWO_BYTES + SIGNATURE_BYTES];
 
+#[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+use crate::ledger_test_store::{self, PreparedChain, KEY_PACKAGE_BYTES};
+
 enum First {
     Zcash(RoundOne<Orchard>),
     Solana(RoundOne<Solana>),
@@ -57,22 +60,45 @@ impl First {
     }
 }
 
+struct CompletedGroup {
+    public_package: Vec<u8>,
+    group: [u8; 32],
+    #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+    key_package: zeroize::Zeroizing<[u8; KEY_PACKAGE_BYTES]>,
+}
+
 impl Second {
-    fn finish(self, peers: [(u16, &[u8]); 2]) -> Result<(Vec<u8>, [u8; 32]), ()> {
-        // This reference command uses the public package and drops the test signing key.
-        fn public<C: frost_core::Ciphersuite>(
-            package: frost_core::keys::PublicKeyPackage<C>,
-        ) -> Result<(Vec<u8>, [u8; 32]), ()> {
-            let group = package.verifying_key().serialize().map_err(|_| ())?;
-            Ok((
-                package.serialize().map_err(|_| ())?,
-                group.try_into().map_err(|_| ())?,
-            ))
+    fn finish(self, peers: [(u16, &[u8]); 2]) -> Result<CompletedGroup, ()> {
+        fn complete<C: frost_core::Ciphersuite>(
+            keys: zigs_ledger::frost_dkg::Keys<C>,
+        ) -> Result<CompletedGroup, ()> {
+            let group = keys
+                .public_package
+                .verifying_key()
+                .serialize()
+                .map_err(|_| ())?;
+            #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+            let key_package = {
+                use zeroize::Zeroizing;
+                let encoded = Zeroizing::new(keys.key_package.serialize().map_err(|_| ())?);
+                let mut package = Zeroizing::new([0; KEY_PACKAGE_BYTES]);
+                if encoded.len() != KEY_PACKAGE_BYTES {
+                    return Err(());
+                }
+                package.copy_from_slice(encoded.as_slice());
+                package
+            };
+            Ok(CompletedGroup {
+                public_package: keys.public_package.serialize().map_err(|_| ())?,
+                group: group.try_into().map_err(|_| ())?,
+                #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+                key_package,
+            })
         }
 
         match self {
-            Self::Zcash(round) => public(round.finish(peers).map_err(|_| ())?.public_package),
-            Self::Solana(round) => public(round.finish(peers).map_err(|_| ())?.public_package),
+            Self::Zcash(round) => complete(round.finish(peers).map_err(|_| ())?),
+            Self::Solana(round) => complete(round.finish(peers).map_err(|_| ())?),
         }
     }
 }
@@ -105,6 +131,10 @@ enum Step {
     ViewCommits(Box<viewing::Commitments>),
     #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
     ViewReveals(Box<viewing::Reveals>),
+    #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+    ViewReceipts(Box<PreparedChain>),
+    #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+    TestSave,
     Complete,
 }
 
@@ -117,6 +147,8 @@ pub struct TestCeremony {
     roster_hash: [u8; 32],
     suite: Suite,
     step: Step,
+    #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+    prepared: [Option<PreparedChain>; 2],
 }
 
 impl TestCeremony {
@@ -134,6 +166,8 @@ impl TestCeremony {
             roster_hash,
             suite: Suite::Zcash,
             step: Step::Begin,
+            #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+            prepared: [None, None],
         })
     }
 
@@ -164,6 +198,10 @@ impl TestCeremony {
             #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
             (Instruction::ViewFinish, Step::ViewReveals(reveals)) => {
                 viewing::finish(self, *reveals)?
+            }
+            #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+            (Instruction::ViewReceipts, Step::ViewReceipts(prepared)) => {
+                viewing::confirm_receipts(self, *prepared, payload)?
             }
             _ => return Err(()),
         };
@@ -349,20 +387,23 @@ impl TestCeremony {
         let [a, b] = others(self.candidate.request.seat());
         let first = current.incoming[index(a)?].as_ref().ok_or(())?;
         let second = current.incoming[index(b)?].as_ref().ok_or(())?;
-        let (public, group) = current.round.finish([
+        let finished = current.round.finish([
             (u16::from(a), first.as_ref()),
             (u16::from(b), second.as_ref()),
         ])?;
-        let hash = LedgerPublicCrypto.sha256(&[&public]).map_err(|_| ())?;
+        let hash = LedgerPublicCrypto
+            .sha256(&[&finished.public_package])
+            .map_err(|_| ())?;
         #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
         let step = Step::ViewBegin(viewing::Group {
-            group,
+            group: finished.group,
             dkg_transcript: current.transcript,
             public_package_hash: hash,
+            key_package: finished.key_package,
         });
         #[cfg(not(all(feature = "zcash-review", feature = "solana-viewing")))]
         let step = {
-            let _ = group;
+            let _ = finished.group;
             self.next_chain()
         };
         Ok((step, hash.into()))
@@ -374,8 +415,58 @@ impl TestCeremony {
                 self.suite = Suite::Solana;
                 Step::Begin
             }
-            Suite::Solana => Step::Complete,
+            Suite::Solana => {
+                #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+                return Step::TestSave;
+                #[cfg(not(all(feature = "zcash-review", feature = "solana-viewing")))]
+                Step::Complete
+            }
         }
+    }
+
+    #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+    pub fn save(
+        self,
+        command: ledger_device_sdk::io::Command,
+        home: &mut ledger_device_sdk::nbgl::NbglHomeAndSettings,
+    ) {
+        use ledger_device_sdk::{
+            io::{Reply, StatusWords},
+            nbgl::NbglChoice,
+        };
+
+        if !matches!(self.step, Step::TestSave) {
+            let _ = command.reply(&[], Reply(0x6982));
+            return;
+        }
+        let [Some(zcash), Some(solana)] = self.prepared else {
+            let _ = command.reply(&[], Reply(0x6982));
+            return;
+        };
+        let Ok(identity) = self.candidate.identity_seed().try_into() else {
+            let _ = command.reply(&[], Reply(0x6982));
+            return;
+        };
+        let comm = command.into_comm();
+        if NbglChoice::new().show(
+            comm,
+            "Save test key shares?",
+            "Use this record only for the test.",
+            "Save test data",
+            "Cancel",
+        ) {
+            match ledger_test_store::save(&self.bytes, identity, zcash, solana) {
+                Ok(summary) => {
+                    let _ = comm.send(&summary, StatusWords::Ok);
+                }
+                Err(()) => {
+                    let _ = comm.send(&[], Reply(0x6982));
+                }
+            }
+        } else {
+            let _ = comm.send(&[], StatusWords::UserCancelled);
+        }
+        home.show_and_return();
     }
 
     pub fn complete(&self) -> bool {

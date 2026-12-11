@@ -69,7 +69,10 @@ before the group opens any encrypted reveals. In the reserved test ceremony, the
 checks the reveals, derives the receiving addresses locally, and signs the corresponding
 chain receipt. The browser compares the independently calculated address hashes and
 verifies two software signatures and one hardware signature on each chain. This path
-still uses temporary keys. Durable wallet activation and funded tests remain pending. A recovery rehearsal precedes
+uses disposable keys. The full test image accepts both sets of receipts on the device,
+then saves an app-local test record after separate device confirmation and exact readback.
+A subsequent connection can check a digest of the public record. The test record carries
+no production wallet activation state. Physical persistence and funded tests remain pending. A recovery rehearsal precedes
 the funding step. An interrupted or unverifiable setup stays incomplete.
 
 The hardware ceremony encrypts peer contributions with separate per-chain X25519 keys,

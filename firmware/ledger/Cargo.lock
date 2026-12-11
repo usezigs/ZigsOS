@@ -2425,7 +2425,7 @@ dependencies = [
 
 [[package]]
 name = "zigs-ledger"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "ark-bn254",
  "base64 0.22.1",

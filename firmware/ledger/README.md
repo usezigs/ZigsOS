@@ -48,17 +48,20 @@ confirmation. From the repository root, serve the developer panel:
 In desktop Chrome, open http://127.0.0.1:8809/dev/hardware/. Use Connect Ledger to choose the
 Flex after opening Zigs Test on the device. Run the fixed vectors and confirm the prompt on
 the device. Record the boolean outcomes, OS and build hash, and measured latency. Run the multisig check.
-It verifies the viewing-seed and receiving-address vectors, creates temporary 2-of-3 groups
-for both chains and verifies fixed-message signatures.
-The device returns two results and retains no test keys. Record pass or fail and elapsed
-time for the check. Confirm the
+The full reference build verifies fixed viewing-seed and receiving-address vectors.
+Build with frost-reference alone for the standalone fixed-message signature check.
+Record the device's result and elapsed time. Confirm the
 write test on the device. Run the pairing check, compare the code on both screens, and confirm
 it on the Flex. Compare the next roster code and use Review test roster. The browser
 creates two temporary software identities and the device verifies all three roster signatures
 against the exact roster it displayed. Run the test key exchange to compare the Zcash and
 Solana public package and receiving-address hashes across the browser engines and the Ledger.
-The checklist also verifies all three signed receipts per chain. The app drops its temporary
-signing shares when each FROST exchange ends and drops its viewing secrets after the receipt. Repeat with device rejection and with a disconnect
+The checklist verifies all three signed receipts on the device for each chain. On the full
+0.8 build, Save disposable test keys opens a separate device prompt. The device saves both
+test shares in its app-local nonvolatile slot and checks the full readback before responding.
+Disconnect, reopen Zigs Test, reconnect, and use Read saved test wallet to compare the
+public record digest. Interrupt a write on the dedicated test device and check whether
+the slot is empty or returns the expected complete digest. The slot refuses replacement. Repeat with device rejection and with a disconnect
 before confirmation. Read
 the counter after normal reopen, a cable disconnect during the
 write, and power loss before and after the write. After one uncertain write the counter must
@@ -72,7 +75,7 @@ a valid computation, and a durable write as separate pieces of evidence.
 See [the Ledger development framework](https://developers.ledger.com/docs/device-app/references/framework)
 and [device app cryptography requirements](https://developers.ledger.com/docs/device-app/integration/requirements/cryptography).
 
-The 0.7.0 reference image fits within the SDK's 400 KiB Flex flash region using the
+The full reference image fits within the SDK's 400 KiB Flex flash region using the
 upstream compact BLAKE2b and SHA-2 implementations. Its receive-address build uses
 only the one-input Poseidon parameter set. Larger Poseidon input sizes needed for
 full private Solana review require a separate flash and runtime budget measurement.
