@@ -3,9 +3,11 @@ use crate::roster::Roster;
 
 const DOMAIN: &[u8] = b"Zigs_HardwareProposal_v1\0";
 const AUTHOR_DOMAIN: &[u8] = b"Zigs_HardwareProposalAuthor_v1\0";
+const PAYMENT_AUTHOR_DOMAIN: &[u8] = b"Zigs_HardwarePaymentAuthor_v1\0";
 const HASHES: usize = 32 * 5;
 pub const PROPOSAL_SCOPE_SIZE: usize = DOMAIN.len() + HASHES + 3;
 pub const AUTHOR_MESSAGE_SIZE: usize = AUTHOR_DOMAIN.len() + 1 + PROPOSAL_SCOPE_SIZE;
+pub const PAYMENT_AUTHOR_SIZE: usize = PAYMENT_AUTHOR_DOMAIN.len() + 9 + PROPOSAL_SCOPE_SIZE;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
@@ -55,21 +57,42 @@ impl<'a> ProposalScope<'a> {
         bytes
     }
 
-    pub fn verify_author(
+    pub fn payment_author_message(
+        &self,
+        seat: u8,
+        generation: u64,
+    ) -> Result<[u8; PAYMENT_AUTHOR_SIZE], ScopeError> {
+        if generation == 0 || !(1..=3).contains(&seat) {
+            return Err(ScopeError::Encoding);
+        }
+        let mut bytes = [0; PAYMENT_AUTHOR_SIZE];
+        let offset = PAYMENT_AUTHOR_DOMAIN.len();
+        bytes[..offset].copy_from_slice(PAYMENT_AUTHOR_DOMAIN);
+        bytes[offset] = seat;
+        bytes[offset + 1..offset + 9].copy_from_slice(&generation.to_be_bytes());
+        bytes[offset + 9..].copy_from_slice(self.encoded);
+        Ok(bytes)
+    }
+
+    pub fn verify_payment_author(
         &self,
         roster: &Roster<'_>,
-        author: u8,
-        signature: &[u8; 64],
+        generation: u64,
+        author: (u8, &[u8; 64]),
         verifier: &impl VerifyIdentity,
     ) -> Result<(), ScopeError> {
-        let seat = roster
-            .seats()
-            .find(|seat| seat.number == author)
-            .ok_or(ScopeError::Unauthenticated)?;
-        if !verifier.verify(seat.identity, &self.author_message(author), signature) {
-            return Err(ScopeError::Unauthenticated);
-        }
-        Ok(())
+        let message = self.payment_author_message(author.0, generation)?;
+        verify_software_author(roster, author, &message, verifier)
+    }
+
+    #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+    pub(crate) fn verify_fixed_test_author(
+        &self,
+        roster: &Roster<'_>,
+        author: (u8, &[u8; 64]),
+        verifier: &impl VerifyIdentity,
+    ) -> Result<(), ScopeError> {
+        verify_software_author(roster, author, &self.author_message(author.0), verifier)
     }
 
     pub fn decode(bytes: &'a [u8]) -> Result<Self, ScopeError> {
@@ -146,6 +169,22 @@ impl<'a> ProposalScope<'a> {
         }
         Ok(())
     }
+}
+
+fn verify_software_author(
+    roster: &Roster<'_>,
+    author: (u8, &[u8; 64]),
+    message: &[u8],
+    verifier: &impl VerifyIdentity,
+) -> Result<(), ScopeError> {
+    let seat = roster
+        .seats()
+        .find(|seat| seat.number == author.0 && !seat.hardware)
+        .ok_or(ScopeError::Unauthenticated)?;
+    if !verifier.verify(seat.identity, message, author.1) {
+        return Err(ScopeError::Unauthenticated);
+    }
+    Ok(())
 }
 
 /// Values derived by the device from its enrolled wallet and verified transaction bytes.

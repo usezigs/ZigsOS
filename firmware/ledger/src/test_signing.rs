@@ -95,16 +95,18 @@ mod tests {
                 Suite::Zcash,
                 "45741ffb026630c0e98452fa27718e604b9667243e9d506344d6d45e2b83f194",
                 "5085aebc7aae5dc93047992b7b3a806cbd3887975a14aaee69b9a02b74a976b8",
+                "845e6c1ae7d365e374231d72eda9c32b730190f99e8ec7eaff77cd899080155f",
                 "07f93e80fb16dfa3bdf8e37113a726b85906792c90a9e2de8aaa7ad1b7a0479c",
             ),
             (
                 Suite::Solana,
                 "2f90be81372b2f0055c29a1d88ac308805c8af17712dc3723f78428147ddc965",
                 "e14a97f1d1aa1a550779cfa2a32193ba0721831a99b99e0c40525ce902f6c9a1",
+                "ce1cde36da926a6706a92610510993fb4a9ac1da5207349e1e19dab74777a5dc",
                 "9d51fb76a10799f979853392f35f9661f906555e65ba438ae45c988019d116b2",
             ),
         ];
-        for (suite, expected_scope, expected_author, expected_share) in vectors {
+        for (suite, expected_scope, expected_author, expected_payment, expected_share) in vectors {
             let digest = scope_digest(&Reference, suite).unwrap();
             let bytes = scope(
                 &Reference,
@@ -116,10 +118,16 @@ mod tests {
             .unwrap();
             let hash = Reference.sha256(&[&bytes]).unwrap();
             assert_eq!(hex::encode(hash), expected_scope);
-            let author = ProposalScope::decode(&bytes).unwrap().author_message(1);
+            let scope = ProposalScope::decode(&bytes).unwrap();
+            let author = scope.author_message(1);
             assert_eq!(
                 hex::encode(Reference.sha256(&[&author]).unwrap()),
                 expected_author
+            );
+            let payment = scope.payment_author_message(1, generation).unwrap();
+            assert_eq!(
+                hex::encode(Reference.sha256(&[&payment]).unwrap()),
+                expected_payment
             );
             let share = share_message(&hash, 3, generation, &[[0x91; 69], [0xa3; 69]], &[0x71; 32]);
             assert_eq!(

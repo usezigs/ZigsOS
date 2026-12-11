@@ -2,6 +2,7 @@ import { hardwareProposalScopeBytes, hardwareRosterBytes } from "./roster.js";
 
 const utf8 = new TextEncoder();
 const authorDomain = utf8.encode("Zigs_HardwareProposalAuthor_v1\0");
+const paymentAuthorDomain = utf8.encode("Zigs_HardwarePaymentAuthor_v1\0");
 const roundDomain = utf8.encode("Zigs_HardwareFrostRound_v1\0");
 const testShareDomain = utf8.encode("Zigs_HardwareTestShare_v1\0");
 const suites = new Map([
@@ -43,6 +44,14 @@ export function hardwareProposalAuthorBytes(scope, seat) {
     throw new Error("Invalid signing proposal scope");
   }
   return append(authorDomain, seatByte(seat), scope);
+}
+
+/** Authorize this exact payment and the device's current signing generation. */
+export function hardwarePaymentAuthorBytes(scope, seat, generation) {
+  if (!(scope instanceof Uint8Array) || scope.length !== 188) {
+    throw new Error("Invalid signing proposal scope");
+  }
+  return append(paymentAuthorDomain, seatByte(seat), hardwareGenerationBytes(generation), scope);
 }
 
 export function hardwareCommitmentBytes(scopeHash, seat, generation, commitments) {

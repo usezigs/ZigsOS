@@ -124,7 +124,9 @@ fn signed_payment() -> (Pczt, crate::zcash_review::Review) {
     };
     let encoded = proposal(&reviewed, 1);
     let scope = ProposalScope::decode(&encoded).unwrap();
-    let consent = identities[0].sign(&scope.author_message(1)).to_bytes();
+    let consent = identities[0]
+        .sign(&scope.payment_author_message(1, 1).unwrap())
+        .to_bytes();
     let request = AuthenticatedProposal::authenticate(
         &scope,
         reviewed,

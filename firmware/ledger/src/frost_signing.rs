@@ -59,8 +59,43 @@ impl<'a> AuthenticatedProposal<'a> {
         verifier: &impl VerifyIdentity,
     ) -> Result<Self, Refusal> {
         scope
-            .verify_author(roster, author.0, author.1, verifier)
+            .verify_payment_author(roster, generation, author, verifier)
             .map_err(|_| Refusal::Authentication)?;
+        Self::reviewed(scope, review, roster, generation)
+    }
+
+    #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+    pub fn authenticate_fixed_test(
+        scope: &'a ProposalScope<'a>,
+        review: TrustedReview<'a>,
+        roster: &'a Roster<'a>,
+        generation: u64,
+        author: (u8, &[u8; 64]),
+        verifier: &impl VerifyIdentity,
+        crypto: &impl PublicCrypto,
+    ) -> Result<Self, Refusal> {
+        let suite = match scope.path {
+            Path::ShieldedZcash => crate::dkg_box::Suite::Zcash,
+            Path::PublicSolana => crate::dkg_box::Suite::Solana,
+            _ => return Err(Refusal::Scope),
+        };
+        let digest =
+            crate::test_signing::scope_digest(crypto, suite).map_err(|_| Refusal::Scope)?;
+        if roster.wallet_id() != &[0x42; 10] || review.transaction_digest != &digest {
+            return Err(Refusal::Scope);
+        }
+        scope
+            .verify_fixed_test_author(roster, author, verifier)
+            .map_err(|_| Refusal::Authentication)?;
+        Self::reviewed(scope, review, roster, generation)
+    }
+
+    fn reviewed(
+        scope: &'a ProposalScope<'a>,
+        review: TrustedReview<'a>,
+        roster: &'a Roster<'a>,
+        generation: u64,
+    ) -> Result<Self, Refusal> {
         scope.verify_review(&review).map_err(|_| Refusal::Scope)?;
         Ok(Self {
             scope,
@@ -546,9 +581,24 @@ mod tests {
             };
             let encoded = proposal(&review, generation as u8);
             let scope = ProposalScope::decode(&encoded).unwrap();
-            let approval = identities[0].sign(&scope.author_message(1)).to_bytes();
+            let approval = identities[0]
+                .sign(&scope.payment_author_message(1, generation).unwrap())
+                .to_bytes();
+            for wrong_generation in [generation + 1, 0] {
+                assert!(scope
+                    .verify_payment_author(&roster, wrong_generation, (1, &approval), &HostCrypto)
+                    .is_err());
+            }
             assert_eq!(
-                scope.verify_author(&roster, 2, &approval, &HostCrypto),
+                scope.verify_payment_author(&roster, generation, (2, &approval), &HostCrypto),
+                Err(crate::proposal::ScopeError::Unauthenticated)
+            );
+            let mut other_pair = encoded;
+            other_pair[PROPOSAL_SCOPE_SIZE - 2..].copy_from_slice(&[2, 3]);
+            assert_eq!(
+                ProposalScope::decode(&other_pair)
+                    .unwrap()
+                    .verify_payment_author(&roster, generation, (1, &approval), &HostCrypto),
                 Err(crate::proposal::ScopeError::Unauthenticated)
             );
             let request = AuthenticatedProposal::authenticate(

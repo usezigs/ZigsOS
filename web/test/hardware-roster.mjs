@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  createHardwarePaymentProposal, verifyHardwarePaymentProposal,
+} from "../hardware/payment-proposal.js";
+import {
   inviteMatchesHardwareRoster, makeHardwareSetupInvite, openHardwareSetupInvite,
 } from "../hardware/setup-invite.js";
 import { createHardwareSetup } from "../hardware/setup.js";
@@ -194,4 +197,41 @@ test("hardware setup reconciles an uncertain save only by reading the expected h
   assert.equal(setup.snapshot().walletHash, undefined);
   assert.equal(await setup.reconcile(() => hash), hash);
   assert.equal(setup.snapshot().phase, "BOTH_VERIFIED");
+});
+
+test("a hardware payment proposal keeps its selected pair and reviewed generation", async () => {
+  const { keys, enrolled } = await signedRoster();
+  const consent = await signSeats(keys, seat => hardwareRosterConsentBytes(enrolled, seat));
+  const paired = { ...enrolled.seats[2], seat: 3, walletId: enrolled.walletId };
+  const enrollment = await verifyHardwareEnrollment(enrolled, consent, paired);
+  const review = { path: "public-solana", groupKeyHash: word(0x55), transactionDigest: word(0x56),
+    generation: (1n << 53n) + 1n };
+  const signer = { seat: 1, identity: {
+    publicKey: enrolled.seats[0].identity, privateKey: keys[0].privateKey,
+  } };
+  const selected = [2, 3];
+  const published = await createHardwarePaymentProposal(enrollment, review, selected, signer);
+  assert.deepEqual(published.scope.pair, [2, 3]);
+  assert.ok(Object.isFrozen(published.scope.pair));
+  for (const seat of selected) {
+    assert.deepEqual(await verifyHardwarePaymentProposal(enrollment, published, review, seat),
+      published.scope);
+  }
+  selected.shift();
+  assert.deepEqual(published.scope.pair, [2, 3]);
+  await assert.rejects(verifyHardwarePaymentProposal(enrollment, published, review, 1),
+    /signing devices/);
+  const changedPair = { ...published, scope: { ...published.scope, pair: [1, 3] } };
+  await assert.rejects(verifyHardwarePaymentProposal(enrollment, changedPair, review, 3),
+    /author could not be verified/);
+  const generation = review.generation + 1n;
+  const changedGeneration = { ...published, scope: { ...published.scope,
+    generation: generation.toString(16).padStart(16, "0") } };
+  await assert.rejects(verifyHardwarePaymentProposal(enrollment, changedGeneration,
+    { ...review, generation }, 3), /author could not be verified/);
+  await assert.rejects(verifyHardwarePaymentProposal(enrollment, published,
+    { ...review, transactionDigest: word(0x57) }, 3), /reviewed payment/);
+  const replacement = await createHardwarePaymentProposal(enrollment, review, [1, 3], signer);
+  assert.notEqual(replacement.scope.proposalId, published.scope.proposalId);
+  assert.notEqual(replacement.scope.attemptId, published.scope.attemptId);
 });

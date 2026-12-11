@@ -30,7 +30,8 @@ domain strings include the trailing NUL. The tables list fields in wire order.
 | Roster consent | Zigs_HardwareRosterConsent_v1 | 32-byte roster hash and one-byte seat number. |
 | Chain receipt | Zigs_HardwareChainReady_v1 | 32-byte SHA-256 roster hash. One-byte chain ID. 32-byte public package hash, 32-byte ordered receiving-address hash, and one-byte seat number. Chain IDs are 1 for Zcash and 2 for Solana. |
 | Proposal scope | Zigs_HardwareProposal_v1 | 32-byte roster hash, one-byte signing path, 32-byte proposal ID, 32-byte attempt ID, 32-byte group-key hash, 32-byte transaction digest, and two seat bytes in ascending order. Paths 1, 2, and 3 are shielded Zcash, public Solana, and private Solana. |
-| Proposal authorization | Zigs_HardwareProposalAuthor_v1 | One-byte author seat and the complete canonical proposal scope. |
+| Payment proposal authorization | Zigs_HardwarePaymentAuthor_v1 | One-byte software author seat, eight-byte big-endian journal generation, and the complete canonical proposal scope. |
+| Fixed-message test authorization | Zigs_HardwareProposalAuthor_v1 | One-byte software author seat and the complete canonical proposal scope, whose attempt ID commits to the test generation. |
 
 The browser derives the pairing code from the first 16 bytes of the SHA-256 transcript hash.
 The device shows the same code, both network names and the signing rule before allowing an
@@ -127,10 +128,13 @@ Verify the expected sender, recipient and transcript before opening the packet. 
 that sees a different broadcast for a seat computes a different transcript and refuses
 contributions bound to the other view.
 
-The proposal writer authenticates the scope and the device computes the transaction digest
-and group-key hash from its reviewed bytes and enrolled state. The signed round messages must
-also bind the scope, selected commitments, firmware-required generation and signing package.
-Changing the pair starts a new proposal. Selected participants and verified contribution are
+The software proposal writer authenticates the scope and journal generation. The device derives
+the transaction digest and group-key hash from its reviewed bytes and enrolled state.
+The signed round messages also bind the scope, selected commitments, firmware-required
+generation and signing package.
+Changing the pair starts a new proposal. The browser proposal verifier checks the author's
+signature, selected pair and generation against the participant's independently reviewed payment
+before starting its round. Selected participants and verified contribution are
 displayed separately. Each chain and each live signing attempt uses separate nonce state.
 
 The Rust attempt journal models one in-flight attempt for a wallet and chain. It persists and

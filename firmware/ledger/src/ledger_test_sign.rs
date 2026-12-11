@@ -168,13 +168,14 @@ fn open<C: Ciphersuite>(
         path: scope.path,
         local_seat: own,
     };
-    let proposal = AuthenticatedProposal::authenticate(
+    let proposal = AuthenticatedProposal::authenticate_fixed_test(
         &scope,
         review,
         &roster,
         request.generation,
         (request.peer, &request.signature),
         &TestIdentityVerifier,
+        &LedgerPublicCrypto,
     )
     .map_err(|_| ())?;
     let mut journal = TestJournal::resume(request.suite, wallet.wallet_hash).map_err(|_| ())?;
