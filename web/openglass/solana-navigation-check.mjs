@@ -139,10 +139,11 @@ async function publicActivity(width) {
     rows.map(row => row.dataset.key)), ["sol-act-second-record", "pay-zcash-record", "sol-act-first-record"]);
   assert.match(await ended.innerText(), /Solana Mainnet.*Public transfer.*Failed on chain/s);
   assert.doesNotMatch(await ended.innerText(), /0\.012000001/);
-  await page.getByRole("button", { name: "Zcash", exact: true }).click();
+  const filters = page.getByRole("group", { name: "Filter activity by network" });
+  await filters.locator('[data-key="activity-filter-zec"]').click();
   await active.waitFor({ state: "detached" });
   assert.equal(await page.locator('[data-key="pay-zcash-record"]').isVisible(), true);
-  await page.getByRole("button", { name: "Solana", exact: true }).click();
+  await filters.locator('[data-key="activity-filter-sol"]').click();
   await ended.click();
   const title = page.locator('[data-key="solana-proposal-first-record"]');
   await title.waitFor();
@@ -158,7 +159,8 @@ async function publicActivity(width) {
 
   await page.evaluate(() => { globalThis.navigationFixture.c.loaded.solsessions = false; });
   await drawRoute("activity", "sol");
-  assert.equal(await page.getByRole("heading", { name: "Reading Solana activity" }).isVisible(), true);
+  const historyStatus = page.locator(".activity-ledger").getByRole("status");
+  assert.match(await historyStatus.innerText(), /^Reading Solana activity/);
   await page.evaluate(() => { globalThis.navigationFixture.c.sessionsFailed = true; });
   await drawRoute("activity", "sol");
   assert.equal(await page.getByRole("heading", { name: "Solana history could not be read" }).isVisible(), true);
@@ -213,7 +215,9 @@ async function publicApprovalRead() {
       c.sessions = retained ? [checkedProposal] : [];
     }, { state, retained });
     await drawRoute("overview");
-    assert.doesNotMatch(await overview.innerText(), /Public Solana|Solana proposal waits/);
+    const summary = await overview.innerText();
+    assert.doesNotMatch(summary, /Solana proposal waits/);
+    if (state === "failed") assert.match(summary, notice);
     assert.equal(await overview.locator('[data-key="sol-second-record"]').count(), 0);
     assert.equal(await page.getByRole("button", { name: "Review approvals", exact: true }).count(), 0);
     await drawRoute("approvals");
@@ -286,10 +290,10 @@ async function unavailableProposalChecks(mode) {
   await drawRoute("solana");
   await noticed();
 
-  const home = page.getByRole("button", { name: "Return home", exact: true });
-  await home.focus();
+  const walletPicker = page.getByRole("button", { name: "Switch wallet", exact: true });
+  await walletPicker.focus();
   await drawRoute("solana");
-  assert.equal(await focused(home), true, "a preserved warning leaves later keyboard focus alone");
+  assert.equal(await focused(walletPicker), true, "a preserved warning leaves later keyboard focus alone");
   await noticed();
   await page.evaluate(async (mode) => {
     const { c, missing } = globalThis.navigationFixture;
@@ -302,7 +306,7 @@ async function unavailableProposalChecks(mode) {
   await drawRoute("solana");
   assert.equal(await panel.locator('[data-key="solana-proposal-second-record"]').count(), 1);
   assert.equal(await notice.count(), 0, "the exact record can return without reclaiming focus");
-  assert.equal(await focused(home), true);
+  assert.equal(await focused(walletPicker), true);
 
   await openMissing();
   await drawRoute("activity");

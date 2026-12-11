@@ -124,12 +124,12 @@ try {
     if (!baseline && width === 390) {
       await result.getByRole("button", { name: "Open Activity", exact: true }).click();
       const activity = page.locator("#panel-activity");
-      const zcash = activity.getByRole("button", { name: "Zcash", exact: true });
+      const zcash = activity.locator('[data-key="activity-filter-zec"]');
       await zcash.click();
-      await activity.getByRole("button", { name: "Zcash", exact: true, pressed: true }).waitFor();
+      await activity.locator('[data-key="activity-filter-zec"][aria-pressed="true"]').waitFor();
       await returnToConnectedSites(page);
       await result.getByRole("button", { name: "Open Activity", exact: true }).click();
-      await activity.getByRole("button", { name: "Solana", exact: true, pressed: true }).waitFor();
+      await activity.locator('[data-key="activity-filter-sol"][aria-pressed="true"]').waitFor();
       const row = activity.locator('[data-key="sol-act-synthetic-site-proposal-3"]');
       assert.equal(await row.evaluate(node => node === document.activeElement), true, "the action reveals the proposal hidden by the Zcash filter");
       await returnToConnectedSites(page);
