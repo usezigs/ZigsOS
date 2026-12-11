@@ -6,16 +6,9 @@ import { createSavedSigningTest } from "./test-signing.js";
 import { rehearseTestSoftwareRecovery } from "./test-recovery.js";
 import { makeHardwareDkgBoxKey } from "../../hardware/dkg-box.js";
 import { makeRestorableSoftwareIdentity } from "../../hardware/software-identity.js";
-import {
-  hardwareChainReceiptBytes, hardwareRosterBytes, hardwareRosterConsentBytes,
-  verifyHardwareChainReceipts,
-} from "../../hardware/roster.js";
+import { hardwareRosterBytes, hardwareRosterConsentBytes } from "../../hardware/roster.js";
 import { createHardwareSetup } from "../../hardware/setup.js";
-import { deriveSoftwareReceivingHash } from "../../hardware/software-receiving.js";
-import { createSoftwareViewingSession } from "../../hardware/software-viewing.js";
-import {
-  createSoftwareHardwareDkg, hardwareSoftwareDkgEngine,
-} from "../../hardware/software-dkg.js";
+import { createSoftwareSetupSeat } from "../../hardware/software-setup-seat.js";
 
 const summaryDomain = new TextEncoder().encode("Zigs_TestWalletSummary_v1\0");
 const randomId = () => crypto.getRandomValues(new Uint8Array(32)).toHex();
@@ -146,7 +139,7 @@ function clearStages(stages) {
   stages.length = 0;
 }
 
-async function testWalletSummary(roster, chains) {
+export async function testWalletSummary(roster, chains) {
   const encoded = hardwareRosterBytes(roster);
   const bytes = new Uint8Array(summaryDomain.length + encoded.length + 128);
   bytes.set(summaryDomain);
@@ -185,88 +178,72 @@ async function prepareChain({ transport, enrollment, peers, protocol, stages }, 
   const wasm = chain === "zcash" ? await import("../../pkg/zigs_engine.js")
     : await import("../../sol/wasm/sol_wasm.js");
   await wasm.default();
-  const engine = hardwareSoftwareDkgEngine(chain, wasm);
   const signers = peers.map(peer => ({
     seat: peer.seat.number, identity: peer.identity, peerKey: peer[chain],
   }));
-  const [first, second] = signers.map(signer => createSoftwareHardwareDkg({
-    enrollment, chain, engine, signer,
-    saveLocal(stage) { stages[signer.seat - 1] = stage; },
+  const participants = signers.map(signer => createSoftwareSetupSeat({
+    enrollment, chain, wasm, signer,
+    saveLocal(stage) {
+      if (protocol >= 8) stages[signer.seat - 1] = stage;
+      else stage.viewingSeed.fill(0);
+    },
   }));
+  try {
+    const result = await coordinateTestChain({ transport, enrollment, chain, protocol,
+      participants });
+    const sign = createSavedSigningTest({ wasm, signers, stages, groupKey: result.groupKey });
+    return { wasm, stages, receiving: result.receiving, sign };
+  } finally {
+    participants.forEach(participant => participant.discard());
+  }
+}
+
+/** Sends only routing records between the software participants and the Ledger. */
+export async function coordinateTestChain(input) {
+  const { transport, enrollment, chain, protocol, participants } = input;
+  const [first, second] = participants;
   const device = createLedgerTestDkg(transport, enrollment, chain);
-  const broadcasts = await ceremonySteps([first.begin(), second.begin(), device.begin()]);
+  const broadcasts = await ceremonySteps([first.beginDkg(), second.beginDkg(), device.begin()]);
   const [one, two, hardware] = await ceremonySteps(
-    [first.advance(broadcasts), second.advance(broadcasts), device.advance(broadcasts)],
+    [first.advanceDkg(broadcasts), second.advanceDkg(broadcasts), device.advance(broadcasts)],
   );
   const results = await ceremonySteps([
-    first.finish([two[0], hardware[0]]),
-    second.finish([one[0], hardware[1]]),
+    first.finishDkg([two[0], hardware[0]]),
+    second.finishDkg([one[0], hardware[1]]),
     device.finish([one[1], two[1]]),
   ]);
   if (!results.every(result => result.publicPackageHash === results[0].publicPackageHash)) {
     throw new Error("The three test devices derived different group keys.");
   }
-  const receiving = protocol >= 6 ? await prepareReceiving({
-    transport, enrollment, chain, wasm, signers, stages, results,
-    storeSupported: protocol >= 7, recoverySupported: protocol >= 8,
-  }) : undefined;
-  return {
-    wasm, stages, receiving,
-    sign: createSavedSigningTest({ wasm, signers, stages, groupKey: results[0].groupKey }),
-  };
+  const receiving = protocol >= 6 ? await prepareReceiving(input, results[0]) : undefined;
+  return { receiving, groupKey: results[0].groupKey };
 }
 
-async function prepareReceiving(input) {
-  const { transport, enrollment, chain, wasm, signers, stages, results,
-    storeSupported, recoverySupported } = input;
-  const dkgTranscript = stages[0].transcriptHash;
-  const [first, second] = signers.map((signer, index) => createSoftwareViewingSession({
-    enrollment, chain, signer, dkgTranscript,
-    async useViewingSeed(seed) {
-      const stage = stages[index];
-      const hash = await deriveSoftwareReceivingHash(wasm, chain, stage,
-        results[index].groupKey, seed);
-      if (recoverySupported) stage.viewingSeed = seed.slice();
-      return hash;
-    },
-  }));
-  const device = createLedgerTestViewing(transport, enrollment, chain, dkgTranscript);
-  const commitments = await ceremonySteps([first.begin(), second.begin(), device.begin()]);
-  const [one, two, hardware] = await ceremonySteps(
-    [first.reveal(commitments), second.reveal(commitments), device.reveal(commitments)],
-  );
+async function prepareReceiving(input, proposal) {
+  const { transport, enrollment, chain, protocol, participants } = input;
+  const [first, second] = participants;
+  const device = createLedgerTestViewing(transport, enrollment, chain, proposal.transcriptHash);
+  const commitments = await ceremonySteps([
+    first.beginViewing(), second.beginViewing(), device.begin(),
+  ]);
+  const [one, two, hardware] = await ceremonySteps([
+    first.revealViewing(commitments), second.revealViewing(commitments), device.reveal(commitments),
+  ]);
   const [left, right, confirmed] = await ceremonySteps([
-    first.finish([two[0], hardware[0]]),
-    second.finish([one[0], hardware[1]]),
+    first.finishViewing([two[0], hardware[0]]),
+    second.finishViewing([one[0], hardware[1]]),
     device.finish([one[1], two[1]]),
   ]);
-  if (left !== right || left !== confirmed.receivingAddressesHash) {
+  const { receipt } = left;
+  if (receipt.receivingAddressesHash !== right.receipt.receivingAddressesHash
+    || receipt.receivingAddressesHash !== confirmed.receivingAddressesHash) {
     throw new Error("The three test devices derived different receiving addresses.");
   }
-  const receipt = { publicPackageHash: results[0].publicPackageHash, receivingAddressesHash: left };
-  const signed = await verifyReceiveReceipts(
-    enrollment.roster, chain, signers, receipt, confirmed.receipt,
-  );
-  if (storeSupported) await device.confirm(receipt.publicPackageHash, signed);
-  if (recoverySupported) {
-    for (const stage of stages) {
-      stage.receipt = receipt;
-      stage.signatures = signed;
-    }
-  }
-  return { receipt, signatures: signed };
-}
-
-async function verifyReceiveReceipts(roster, chain, signers, receipt, hardware) {
-  const software = await Promise.all(signers.map(async signer => {
-    const { seat, identity } = signer;
-    const message = await hardwareChainReceiptBytes(roster, chain, receipt, seat);
-    const signature = await crypto.subtle.sign("Ed25519", identity.privateKey, message);
-    return { seat, signature: new Uint8Array(signature).toHex() };
-  }));
-  const all = [...software, hardware];
-  if (!await verifyHardwareChainReceipts(roster, chain, receipt, all)) {
-    throw new Error("The test receiving address signatures could not be verified.");
-  }
-  return all;
+  const signatures = [left.proof, right.proof, confirmed.receipt];
+  await ceremonySteps([
+    first.finalize(signatures),
+    second.finalize(signatures),
+    protocol >= 7 ? device.confirm(receipt.publicPackageHash, signatures) : Promise.resolve(),
+  ]);
+  return { receipt, signatures };
 }

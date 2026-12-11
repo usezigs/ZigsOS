@@ -49,11 +49,14 @@ artifacts inside the app and makes them available to the disposable test slot on
 both sets of receipts and device confirmation. The browser independently computes the same
 public package with each software engine and compares the results.
 
-The software ceremony adapter uses the existing wallet engines. The cross-engine checks run
-two software seats and a synthetic third seat over signed and encrypted records in both
-chains. A software share goes only to that seat's local storage callback. The result exposed
-to the coordinator contains the group key and public package hash. Address derivation,
-hardware-held keys and recovery checks are separate steps before wallet activation.
+Each software participant manages its private chain share and viewing seed locally. The
+coordinator exchanges public records and recipient-encrypted packets and receives both sets
+of signed receiving receipts. The software participant verifies all three receipts before
+passing its completed material to a local storage callback. The emulator test can run the
+two software participants in isolated JavaScript workers with independent identities and
+keys. Both workers verify the same roster, run both chain exchanges with the Flex emulator,
+and validate a software-only signing pair for each test message. The regular app still
+needs to connect this interface to the phone and desktop wallet storage and pairing flow.
 
 Use the pinned suite's canonical public-package encoding before hashing. The receiving-address
 hash covers an ordered list of canonical address strings, each prefixed by its two-byte

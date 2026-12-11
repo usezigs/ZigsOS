@@ -147,5 +147,5 @@ export function createSoftwareViewingSession({
     }
   }
 
-  return Object.freeze({ begin, reveal, finish });
+  return Object.freeze({ begin, reveal, finish, abort: abandon });
 }

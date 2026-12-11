@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { setTimeout as pause } from "node:timers/promises";
+import { Worker } from "node:worker_threads";
 import {
-  advanceLedgerTestCounter, beginLedgerTestPairing, readLedgerAppInfo, readLedgerTestAttempt,
-  readLedgerTestWallet, runLedgerFixedVectors,
+  advanceLedgerTestCounter, beginLedgerTestPairing, beginLedgerTestRoster, readLedgerAppInfo,
+  readLedgerTestAttempt, readLedgerTestWallet, runLedgerFixedVectors, saveLedgerTestWallet,
 } from "../hardware/ledger-app.js";
-import { makeTestRoster } from "../dev/hardware/test-roster.js";
+import { coordinateTestChain, makeTestRoster, testWalletSummary } from
+  "../dev/hardware/test-roster.js";
+import { createHardwareSetup } from "../hardware/setup.js";
+import { hardwareTestCommitmentPair } from "../hardware/signing-records.js";
 
 const origin = "http://127.0.0.1:8898";
 const prompts = new Map([
@@ -195,6 +199,97 @@ async function testSavedSigning(loseSaveReply) {
   console.log("Native Flex test passed for both chain receipts, all pairs and stale nonce refusal.");
 }
 
+const softwareOperations = [
+  "member", "consent", "authorize", "prepare", "close", "commit", "sign", "verify",
+  "beginDkg", "advanceDkg", "finishDkg", "beginViewing", "revealViewing", "finishViewing", "finalize",
+];
+
+function separateSoftwareSeat(seat) {
+  const local = new Worker(new URL("./hardware-seat-worker.mjs", import.meta.url), {
+    workerData: { seat },
+  });
+  let sequence = 0;
+  let pending;
+  local.on("message", ({ id, result, failed }) => {
+    if (pending?.id !== id) return;
+    if (failed) pending.reject(new Error("Software seat " + seat + " rejected its operation"));
+    else pending.resolve(result);
+    pending = undefined;
+  });
+  local.on("error", failure => pending?.reject(failure));
+  local.on("exit", () => pending?.reject(new Error("Software seat " + seat + " stopped")));
+  const call = (method, ...args) => new Promise((resolve, reject) => {
+    if (pending) throw new Error("Overlapping requests to the same software seat");
+    const id = ++sequence;
+    pending = { id, resolve, reject };
+    local.postMessage({ id, method, args });
+  });
+  return { stop: () => local.terminate(), ...Object.fromEntries(softwareOperations.map(method =>
+    [method, (...args) => call(method, ...args)])) };
+}
+
+async function confirmSeparateRoster(participants) {
+  const pairing = await beginLedgerTestPairing(transport, "42".repeat(10), 3);
+  const paired = await pairing.confirm();
+  const ids = () => crypto.getRandomValues(new Uint8Array(32)).toHex();
+  const seats = await Promise.all(participants.map(participant => participant.member()));
+  seats.push({ number: 3, kind: "hardware", identity: paired.identity,
+    zcashBox: paired.zcashBox, solanaBox: paired.solanaBox });
+  const roster = { walletId: paired.walletId, zcashCeremony: ids(), solanaCeremony: ids(), seats };
+  const draft = await beginLedgerTestRoster(transport, roster, paired);
+  const software = participants.map(participant => participant.consent(roster, draft.code));
+  const signatures = await Promise.all([...software, draft.review()]);
+  const enrollment = await draft.verify(signatures);
+  const hashes = await Promise.all(participants.map(participant =>
+    participant.authorize(roster, signatures, paired)));
+  assert.deepEqual(hashes, [enrollment.rosterHash, enrollment.rosterHash]);
+  return enrollment;
+}
+
+async function finishSeparateSetup(participants, enrollment) {
+  const setup = createHardwareSetup(enrollment);
+  for (const chain of ["zcash", "solana"]) {
+    setup.begin(chain);
+    await Promise.all(participants.map(participant => participant.prepare(chain)));
+    const result = await coordinateTestChain({ transport, enrollment, chain, protocol: 8,
+      participants });
+    await setup.verify(chain, result.receiving);
+    await Promise.all(participants.map(participant => participant.close()));
+    if (chain === "zcash") {
+      await Promise.all(participants.map(participant =>
+        assert.rejects(participant.commit(chain), /rejected its operation/)));
+    }
+  }
+  const expected = await testWalletSummary(enrollment.roster, setup.snapshot().receipts);
+  await setup.save(expected, () => saveLedgerTestWallet(transport, enrollment),
+    () => readLedgerTestWallet(transport));
+  assert.equal(setup.snapshot().phase, "BOTH_VERIFIED");
+}
+
+async function testSeparateSoftwareSeats() {
+  const participants = [1, 2].map(separateSoftwareSeat);
+  try {
+    assert.equal(await readLedgerTestWallet(transport), null);
+    const enrollment = await confirmSeparateRoster(participants);
+    await finishSeparateSetup(participants, enrollment);
+    const before = deviceExchanges;
+    for (const chain of ["zcash", "solana"]) {
+      const commits = await Promise.all(participants.map(p => p.commit(chain)));
+      const encoded = hardwareTestCommitmentPair([1, 2], commits);
+      const contributions = await Promise.all(participants.map(p => p.sign(encoded)));
+      const aggregateInput = Uint8Array.fromHex(contributions.join(""));
+      assert.deepEqual(await Promise.all(participants.map(p => p.verify(
+        chain, encoded, aggregateInput,
+      ))), [true, true]);
+    }
+    assert.equal(deviceExchanges, before);
+    console.log("The two isolated software seats verified both chains without sharing private keys.");
+  } finally {
+    await Promise.all(participants.map(participant => participant.stop()));
+  }
+}
+
 if (process.argv[2] === "--private-review") await testPrivateReview();
 else if (process.argv[2] === "--zcash-review") await testZcashReview();
+else if (process.argv[2] === "--separate-seats") await testSeparateSoftwareSeats();
 else await testSavedSigning(process.argv[2] === "--uncertain-save");
