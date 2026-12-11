@@ -3,15 +3,9 @@ import { readFile } from "node:fs/promises";
 import { parentPort, workerData } from "node:worker_threads";
 import { makeHardwareDkgBoxKey } from "../hardware/dkg-box.js";
 import {
-  hardwarePairingMatchesRoster, hardwareRosterCode, hardwareRosterConsentBytes,
-  verifyHardwareEnrollment,
-} from "../hardware/roster.js";
-import { verifyLedgerTestPairingEvidence } from "../hardware/ledger-app.js";
+  beginHardwareDesktopEnrollment, joinHardwarePhoneEnrollment,
+} from "../hardware/enrollment.js";
 import { makeRestorableSoftwareIdentity } from "../hardware/software-identity.js";
-import {
-  inviteMatchesHardwareRoster, makeHardwareSetupInvite, openHardwareSetupInvite,
-} from "../hardware/setup-invite.js";
-import { connectHardwareSetupChannel } from "../hardware/setup-channel.js";
 import { createSoftwareSetupSeat } from "../hardware/software-setup-seat.js";
 
 const { seat, relayPort } = workerData;
@@ -20,16 +14,10 @@ const boxes = {
   zcash: await makeHardwareDkgBoxKey(),
   solana: await makeHardwareDkgBoxKey(),
 };
-const member = { number: seat, kind: "software", identity: identity.publicKey,
-  zcashBox: boxes.zcash.publicKey, solanaBox: boxes.solana.publicKey };
 const saved = new Map();
 const modules = new Map();
-let consent;
-let invitation;
-let channel;
+let flow;
 let setupEngine;
-let challenge;
-let phonePairing;
 let enrollment;
 let participant;
 let nonce;
@@ -48,13 +36,6 @@ const setupRelay = { doc: path => ({
   },
   set: record => relayRequest("set", path, record),
 }) };
-
-async function connectInvite(fragment) {
-  invitation = await openHardwareSetupInvite(fragment);
-  setupEngine = await engine("zcash");
-  channel = await connectHardwareSetupChannel({ invite: invitation, seat,
-    db: setupRelay, engine: setupEngine });
-}
 
 async function engine(chain) {
   const name = chain === "zcash" ? "../pkg/zigs_engine" : "../sol/wasm/sol_wasm";
@@ -123,60 +104,33 @@ async function persistAndUnlock() {
   saved.set("zcash", restored.zcash);
   saved.set("solana", restored.solana);
   prf.fill(0);
+  flow?.close();
+  flow = undefined;
   return true;
 }
 
-async function phoneRoster() {
-  const { roster, pairing, evidence } = await channel.read("roster");
-  if (!hardwarePairingMatchesRoster(roster, pairing)
-    || !await verifyLedgerTestPairingEvidence(pairing, evidence, challenge)) {
-    throw new Error("The Ledger did not answer this phone's setup challenge");
-  }
-  phonePairing = pairing;
-  return roster;
-}
-
 const operations = {
-  member: () => member,
   async invite(walletId) {
-    if (seat !== 1 || invitation) throw new Error("This seat cannot send another invitation");
-    const invite = await makeHardwareSetupInvite(walletId, identity);
-    await connectInvite(invite);
-    return invite;
+    if (seat !== 1 || flow) throw new Error("This seat cannot send another invitation");
+    setupEngine = await engine("zcash");
+    flow = await beginHardwareDesktopEnrollment({ walletId, identity, boxes,
+      db: setupRelay, engine: setupEngine });
+    return flow.fragment;
   },
-  async accept(invite) {
-    if (seat !== 2 || invitation) throw new Error("This seat cannot accept another invitation");
-    await connectInvite(invite);
-    challenge = crypto.getRandomValues(new Uint8Array(32)).toHex();
-    await channel.publish("member", { member, challenge });
+  async accept(fragment) {
+    if (seat !== 2 || flow) throw new Error("This seat cannot accept another invitation");
+    setupEngine = await engine("zcash");
+    flow = await joinHardwarePhoneEnrollment({ fragment, identity, boxes,
+      db: setupRelay, engine: setupEngine });
   },
-  readSetup: name => channel.read(name),
-  publishSetup: (name, value) => channel.publish(name, value),
-  async consent(suppliedRoster, confirmedCode) {
-    const roster = seat === 1 ? suppliedRoster : await phoneRoster();
-    if (consent || !inviteMatchesHardwareRoster(invitation, roster)
-      || await hardwareRosterCode(roster) !== confirmedCode
-      || Object.keys(member).some(key => member[key] !== roster.seats[seat - 1]?.[key])) {
-      throw new Error("The confirmed roster does not match this software seat");
-    }
-    const message = await hardwareRosterConsentBytes(roster, seat);
-    const signature = new Uint8Array(
-      await crypto.subtle.sign("Ed25519", identity.privateKey, message),
-    ).toHex();
-    consent = { seat, signature };
-    if (seat === 2) await channel.publish("consent", consent);
-    return seat === 1 ? consent : undefined;
-  },
-  async authorize(value) {
-    const { roster, signatures, pairing } = seat === 1 ? value : await channel.read("enrollment");
-    if (!consent || enrollment || !inviteMatchesHardwareRoster(invitation, roster)
-      || signatures[seat - 1]?.signature !== consent.signature) {
-      throw new Error("This software seat did not confirm the requested roster");
-    }
-    enrollment = await verifyHardwareEnrollment(roster, signatures,
-      seat === 1 ? pairing : phonePairing);
-    channel.close();
-    return enrollment.rosterHash;
+  readPhone: () => flow.readPhone(),
+  propose: (pairing, evidence) => flow.propose(pairing, evidence),
+  readRoster: () => flow.readRoster(),
+  confirm: code => flow.confirm(code),
+  collectConsents: ledger => flow.collectConsents(ledger),
+  async authorize(ledgerHash) {
+    enrollment = await flow.finish(ledgerHash);
+    return enrollment?.rosterHash ?? null;
   },
   async prepare(chain) {
     if (participant || modules.has(chain) || !enrollment) {

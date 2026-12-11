@@ -320,7 +320,7 @@ async function testSavedSigning(loseSaveReply) {
 }
 
 const softwareOperations = [
-  "member", "invite", "accept", "readSetup", "publishSetup", "consent", "authorize",
+  "invite", "accept", "readPhone", "propose", "readRoster", "confirm", "collectConsents", "authorize",
   "prepare", "close", "persist", "commit", "sign", "verify",
   "beginDkg", "advanceDkg", "finishDkg", "beginViewing", "revealViewing", "finishViewing", "finalize",
 ];
@@ -368,32 +368,31 @@ function separateSoftwareSeat(records, seat) {
 }
 
 async function confirmSeparateRoster(participants) {
-  const ids = () => crypto.getRandomValues(new Uint8Array(32)).toHex();
   const walletId = "42".repeat(10);
   const [desktop, phone] = participants;
   const invite = await desktop.invite(walletId);
   const tampered = invite.slice(0, -1) + (invite.endsWith("0") ? "1" : "0");
   await assert.rejects(phone.accept(tampered), /rejected its operation/);
+  assert.equal(await desktop.readPhone(), null);
   await phone.accept(invite);
-  const { member, challenge } = await desktop.readSetup("member");
+  const challenge = await desktop.readPhone();
   const pairing = await beginLedgerTestPairing(transport, walletId, 3, { challenge });
   const paired = await pairing.confirm();
-  const seats = [await desktop.member(), member,
-    { number: 3, kind: "hardware", identity: paired.identity,
-      zcashBox: paired.zcashBox, solanaBox: paired.solanaBox }];
-  const roster = { walletId: paired.walletId, zcashCeremony: ids(), solanaCeremony: ids(), seats };
-  const draft = await beginLedgerTestRoster(transport, roster, paired);
-  await desktop.publishSetup("roster", { roster, pairing: paired,
-    evidence: ledgerTestPairingEvidence(paired) });
-  const [desktopSignature, hardwareSignature] = await Promise.all([
-    desktop.consent(roster, draft.code), draft.review(), phone.consent(null, draft.code),
+  assert.equal(await phone.readRoster(), null);
+  const desktopRoster = await desktop.propose(paired, ledgerTestPairingEvidence(paired));
+  assert.deepEqual(await phone.readRoster(), desktopRoster);
+  const draft = await beginLedgerTestRoster(transport, desktopRoster.roster, paired);
+  assert.equal(draft.code, desktopRoster.code);
+  await assert.rejects(phone.confirm("wrong code"), /rejected its operation/);
+  const [hardwareSignature] = await Promise.all([
+    draft.review(), desktop.confirm(draft.code), phone.confirm(draft.code),
   ]);
-  const signatures = [desktopSignature, await desktop.readSetup("consent"), hardwareSignature];
+  assert.equal(await phone.authorize(), null);
+  const signatures = await desktop.collectConsents(hardwareSignature);
   const enrollment = await draft.verify(signatures);
-  const verified = { roster, signatures, pairing: paired };
-  await desktop.publishSetup("enrollment", verified);
-  const hashes = await Promise.all([desktop.authorize(verified), phone.authorize()]);
-  assert.deepEqual(hashes, [enrollment.rosterHash, enrollment.rosterHash]);
+  await assert.rejects(desktop.authorize("00".repeat(32)), /rejected its operation/);
+  assert.equal(await desktop.authorize(enrollment.rosterHash), enrollment.rosterHash);
+  assert.equal(await phone.authorize(), enrollment.rosterHash);
   return enrollment;
 }
 

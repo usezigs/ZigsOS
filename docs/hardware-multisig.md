@@ -61,7 +61,10 @@ store encrypted setup records in fixed sender slots in this temporary namespace.
 is derived from the setup secret, and the engine authenticates ciphertext to its exact slot. The
 relay receives a separate write credential and one opaque payload per slot. The receiver stops
 if a record it has observed is removed or replaced. Tests exercise the signed invitation and all
-four enrollment records through this channel with two isolated software participants.
+four enrollment records through this channel with two isolated software participants. The
+desktop and phone controllers both derive the roster code locally. The phone waits for the
+desktop's verified Ledger acknowledgement before advancing to the key exchange. The desktop
+keeps its existing consents when it retries publishing that acknowledgement.
 
 Each software participant manages its private chain share and viewing seed locally. The
 coordinator exchanges public records and recipient-encrypted packets and receives both sets
