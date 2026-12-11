@@ -55,6 +55,7 @@ mod chain;
 mod expiry;
 use frost_rerandomized::frost_core as hardware_frost_core;
 mod hardware_dkg_wire;
+mod hardware_test_sign;
 mod memo;
 mod p2sh;
 mod request;
@@ -939,6 +940,49 @@ pub fn start() {
 #[wasm_bindgen(js_name = hardwareDkgWire)]
 pub fn js_hardware_dkg_wire(operation: &str, input: &str) -> Result<String, JsError> {
     js(hardware_dkg_wire::convert::<frost::PallasBlake2b512>(operation, input))
+}
+
+/// A one-shot software nonce for the fixed, non-transaction hardware signing test.
+#[wasm_bindgen]
+pub struct HardwareTestSigner(hardware_test_sign::Round<frost::PallasBlake2b512>);
+
+#[wasm_bindgen]
+impl HardwareTestSigner {
+    #[wasm_bindgen(constructor)]
+    pub fn new(key: &str, seat: u16) -> Result<HardwareTestSigner, JsError> {
+        js(hardware_test_sign::Round::new(key, seat, |key| {
+            frost::round1::commit(key.signing_share(), &mut OsRng).0
+        })).map(Self)
+    }
+
+    pub fn commitment(&self) -> Result<Vec<u8>, JsError> {
+        js(self.0.commitment())
+    }
+
+    pub fn finish(self, pair: &[u8]) -> Result<Vec<u8>, JsError> {
+        let alpha = js(Randomizer::deserialize(&hardware_test_sign::ZCASH_ALPHA)
+            .map_err(e("test randomizer")))?;
+        js(self.0.finish(pair, hardware_test_sign::ZCASH_MESSAGE, |package, nonce, key| {
+            frost::round2::sign(package, nonce, key, alpha).map_err(e("test share"))
+        }))
+    }
+}
+
+#[wasm_bindgen(js_name = hardwareTestAggregate)]
+pub fn js_hardware_test_aggregate(
+    public: &str, pair: &[u8], shares: &[u8],
+) -> Result<Vec<u8>, JsError> {
+    let alpha = js(Randomizer::deserialize(&hardware_test_sign::ZCASH_ALPHA)
+        .map_err(e("test randomizer")))?;
+    js(hardware_test_sign::aggregate(public, pair, shares, hardware_test_sign::ZCASH_MESSAGE,
+        |package, shares, public| {
+            let params = RandomizedParams::from_randomizer(public.verifying_key(), alpha);
+            let signature = frost::aggregate(package, shares, public, &params)
+                .map_err(e("test aggregate"))?;
+            params.randomized_verifying_key().verify(package.message(), &signature)
+                .map_err(e("test signature"))?;
+            Ok(signature)
+        }))
 }
 
 #[wasm_bindgen(js_name = dkgPart1)]

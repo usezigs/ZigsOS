@@ -91,6 +91,17 @@ export class ChainWallet {
     sync(on_progress: Function, pause?: Function | null): Promise<string>;
 }
 
+/**
+ * A one-shot software nonce for the fixed, non-transaction hardware signing test.
+ */
+export class HardwareTestSigner {
+    free(): void;
+    [Symbol.dispose](): void;
+    commitment(): Uint8Array;
+    finish(pair: Uint8Array): Uint8Array;
+    constructor(key: string, seat: number);
+}
+
 declare class IntoUnderlyingByteSource {
     private constructor();
     free(): void;
@@ -175,6 +186,8 @@ export function finalize(signed: string): string;
 
 export function hardwareDkgWire(operation: string, input: string): string;
 
+export function hardwareTestAggregate(_public: string, pair: Uint8Array, shares: Uint8Array): Uint8Array;
+
 export function inspect(pczt: string, fvk: string): string;
 
 /**
@@ -252,6 +265,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_chainwallet_free: (a: number, b: number) => void;
+    readonly __wbg_hardwaretestsigner_free: (a: number, b: number) => void;
     readonly __wbg_intounderlyingbytesource_free: (a: number, b: number) => void;
     readonly __wbg_intounderlyingsink_free: (a: number, b: number) => void;
     readonly __wbg_intounderlyingsource_free: (a: number, b: number) => void;
@@ -290,6 +304,10 @@ export interface InitOutput {
     readonly fetchTransaction: (a: number, b: number, c: number, d: number) => any;
     readonly finalize: (a: number, b: number) => [number, number, number, number];
     readonly hardwareDkgWire: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly hardwareTestAggregate: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
+    readonly hardwaretestsigner_commitment: (a: number) => [number, number, number, number];
+    readonly hardwaretestsigner_finish: (a: number, b: number, c: number) => [number, number, number, number];
+    readonly hardwaretestsigner_new: (a: number, b: number, c: number) => [number, number, number];
     readonly inspect: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly intounderlyingbytesource_autoAllocateChunkSize: (a: number) => number;
     readonly intounderlyingbytesource_cancel: (a: number) => void;

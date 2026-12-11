@@ -1,6 +1,7 @@
 import {
   beginLedgerTestRoster, createLedgerTestDkg, createLedgerTestViewing, saveLedgerTestWallet,
 } from "../../hardware/ledger-app.js";
+import { createSavedSigningTest } from "./test-signing.js";
 import { makeHardwareDkgBoxKey } from "../../hardware/dkg-box.js";
 import { makeHardwareIdentity } from "../../hardware/dkg-records.js";
 import {
@@ -36,6 +37,7 @@ export async function makeTestRoster(transport, paired) {
     }],
   };
   const draft = await beginLedgerTestRoster(transport, roster, paired);
+  const signing = new Map();
   return Object.freeze({
     code: draft.code,
     async confirm() {
@@ -52,10 +54,21 @@ export async function makeTestRoster(transport, paired) {
       for (const chain of ["zcash", "solana"]) {
         progress(chain, "Running");
         try {
-          await runChain(transport, enrollment, chain, peers, protocol);
+          const run = await runChain(transport, enrollment, chain, peers, protocol);
+          if (protocol >= 8) signing.set(chain, run);
           progress(chain, "Passed");
         } catch (error) {
           progress(chain, "Failed");
+          throw error;
+        }
+      }
+    },
+    async sign(selection, enrollment, walletHash, progress) {
+      for (const [chain, run] of signing) {
+        try {
+          await run(selection, enrollment, chain, walletHash, progress);
+        } catch (error) {
+          progress(chain, "Could not verify the signing pairs");
           throw error;
         }
       }
@@ -96,6 +109,7 @@ async function runChain(transport, enrollment, chain, peers, protocol) {
     await prepareReceiving({ transport, enrollment, chain, wasm, signers, stages, results,
       storeSupported: protocol >= 7 });
   }
+  return createSavedSigningTest({ wasm, signers, stages, groupKey: results[0].groupKey });
 }
 
 async function prepareReceiving(input) {

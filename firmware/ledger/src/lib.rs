@@ -21,6 +21,8 @@ pub mod solana_private;
 pub mod solana_public;
 #[cfg(feature = "solana-viewing")]
 pub mod solana_receiving;
+#[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+pub mod test_signing;
 #[cfg(feature = "frost-reference")]
 pub mod viewing_seed;
 #[cfg(feature = "zcash-review")]
@@ -51,19 +53,22 @@ mod vectors;
 pub const CLASS: u8 = 0xe7;
 pub const ROSTER_PREFIX_BYTES: usize = 224;
 const PROTOCOL_MINOR: u8 = if cfg!(all(feature = "zcash-review", feature = "solana-viewing")) {
-    7
+    8
 } else if cfg!(feature = "frost-reference") {
     5
 } else {
     2
 };
-pub const APP_INFO: [u8; 12] = [b'Z', b'I', b'G', b'S', 1, PROTOCOL_MINOR, 0, 8, 0, 1, 0, 0];
+pub const APP_INFO: [u8; 12] = [b'Z', b'I', b'G', b'S', 1, PROTOCOL_MINOR, 0, 9, 0, 1, 0, 0];
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Instruction {
     AppInfo,
     FixedVectors,
-    #[cfg(feature = "frost-reference")]
+    #[cfg(all(
+        feature = "frost-reference",
+        not(all(feature = "zcash-review", feature = "solana-viewing"))
+    ))]
     FixedFrost,
     StorageStatus,
     AdvanceStorage,
@@ -101,6 +106,12 @@ pub enum Instruction {
     TestSave,
     #[cfg(feature = "frost-reference")]
     TestRead,
+    #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+    TestSignStatus,
+    #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+    TestSignBegin,
+    #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+    TestSignFinish,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -118,9 +129,15 @@ impl Instruction {
             (2, 0, 0) => Ok(Self::FixedVectors),
             (3, 0, 0) => Ok(Self::StorageStatus),
             (4, 0, 0) => Ok(Self::AdvanceStorage),
-            #[cfg(feature = "frost-reference")]
+            #[cfg(all(
+                feature = "frost-reference",
+                not(all(feature = "zcash-review", feature = "solana-viewing"))
+            ))]
             (5, 0, 0) => Ok(Self::FixedFrost),
-            #[cfg(feature = "frost-reference")]
+            #[cfg(all(
+                feature = "frost-reference",
+                not(all(feature = "zcash-review", feature = "solana-viewing"))
+            ))]
             (5, _, _) => Err(Refusal::WrongParameter),
             (0x10, 0, 0) => Ok(Self::PairPrepare),
             (0x11, 0, 0) => Ok(Self::PairConfirm),
@@ -158,6 +175,14 @@ impl Instruction {
             (0x2f, 0, 0) => Ok(Self::TestRead),
             #[cfg(feature = "frost-reference")]
             (0x20..=0x2f, _, _) => Err(Refusal::WrongParameter),
+            #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+            (0x30, 0, 0) => Ok(Self::TestSignStatus),
+            #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+            (0x31, 0, 0) => Ok(Self::TestSignBegin),
+            #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+            (0x32, 0, 0) => Ok(Self::TestSignFinish),
+            #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+            (0x30..=0x32, _, _) => Err(Refusal::WrongParameter),
             (1..=4 | 0x10 | 0x11, _, _) => Err(Refusal::WrongParameter),
             _ => Err(Refusal::UnsupportedInstruction),
         }
@@ -187,6 +212,12 @@ impl Instruction {
             Self::ViewReveal => 1 + dkg_records::VIEW_REVEAL_BYTES + 64,
             #[cfg(feature = "frost-reference")]
             Self::ViewReceipts => 3 * 64,
+            #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+            Self::TestSignStatus => 1,
+            #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+            Self::TestSignBegin => test_signing::BEGIN_BYTES,
+            #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+            Self::TestSignFinish => test_signing::FINISH_BYTES,
             _ => 0,
         };
         if payload.len() == expected {
@@ -216,7 +247,10 @@ mod tests {
             Instruction::from_header(6, 0, 0),
             Err(Refusal::UnsupportedInstruction)
         );
-        #[cfg(feature = "frost-reference")]
+        #[cfg(all(
+            feature = "frost-reference",
+            not(all(feature = "zcash-review", feature = "solana-viewing"))
+        ))]
         {
             assert_eq!(
                 Instruction::from_header(5, 0, 0),
@@ -237,8 +271,8 @@ mod tests {
     fn probe_firmware_does_not_claim_signing_capabilities() {
         assert_eq!(&APP_INFO[..5], b"ZIGS\x01");
         assert_eq!(APP_INFO[5], PROTOCOL_MINOR);
-        assert_eq!(&APP_INFO[6..9], &[0, 8, 0]);
-        assert_eq!(env!("CARGO_PKG_VERSION"), "0.8.0");
+        assert_eq!(&APP_INFO[6..9], &[0, 9, 0]);
+        assert_eq!(env!("CARGO_PKG_VERSION"), "0.9.0");
         assert_eq!(&APP_INFO[9..], &[1, 0, 0]);
     }
 }

@@ -47,23 +47,31 @@ confirmation. From the repository root, serve the developer panel:
 
 In desktop Chrome, open http://127.0.0.1:8809/dev/hardware/. Use Connect Ledger to choose the
 Flex after opening Zigs Test on the device. Run the fixed vectors and confirm the prompt on
-the device. Record the boolean outcomes, OS and build hash, and measured latency. Run the multisig check.
-The full reference build verifies fixed viewing-seed and receiving-address vectors.
-Build with frost-reference alone for the standalone fixed-message signature check.
-Record the device's result and elapsed time. Confirm the
-write test on the device. Run the pairing check, compare the code on both screens, and confirm
+the device. Record the boolean outcomes, OS, build hash, and measured latency. With the
+standalone `frost-reference` image, also run the fixed-message multisig check. The full
+image checks receiving derivation during enrollment. Confirm the write test on the device. Run the pairing check, compare the code on both screens, and confirm
 it on the Flex. Compare the next roster code and use Review test roster. The browser
 creates two temporary software identities and the device verifies all three roster signatures
 against the exact roster it displayed. Run the test key exchange to compare the Zcash and
 Solana public package and receiving-address hashes across the browser engines and the Ledger.
 The checklist verifies all three signed receipts on the device for each chain. On the full
-0.8 build, Save disposable test keys opens a separate device prompt. The device saves both
+0.9 build, Save disposable test keys opens a separate device prompt. The device saves both
 test shares in its app-local nonvolatile slot and checks the full readback before responding.
 Disconnect, reopen Zigs Test, reconnect, and use Read saved test wallet to compare the
-public record digest. Interrupt a write on the dedicated test device and check whether
-the slot is empty or returns the expected complete digest. The slot refuses replacement. Repeat with device rejection and with a disconnect
-before confirmation. Read
-the counter after normal reopen, a cable disconnect during the
+public record digest. Interrupt a write on the dedicated test device and check whether the
+slot is empty or returns the expected complete digest. The slot refuses replacement. Repeat
+with device rejection and with a disconnect before confirmation.
+
+Keep the browser tab open while reconnecting to preserve the disposable software seats. Run
+Verify signing pairs and confirm each pair on the Ledger. The software engines verify the
+aggregate for every pair against the saved group's public package. Record both chains'
+independent generation counts and the result of Read signing journals after reopening the app.
+For the interruption drill, drop the connection after the signed commitment and before the
+share response. Reopen the app and read the journal to confirm the abandoned attempt. Retry
+with a new generation and verify the aggregate. After a response is lost during the journal
+write, record whether the attempt was abandoned or consumed and confirm a replay is refused.
+
+Read the counter after normal reopen, a cable disconnect during the
 write, and power loss before and after the write. After one uncertain write the counter must
 read either its original value or that value plus one. Reconnect and read the counter before
 issuing a new write. Rehearse deletion, reset, and app update on the dedicated test device.
@@ -77,5 +85,6 @@ and [device app cryptography requirements](https://developers.ledger.com/docs/de
 
 The full reference image fits within the SDK's 400 KiB Flex flash region using the
 upstream compact BLAKE2b and SHA-2 implementations. Its receive-address build uses
-only the one-input Poseidon parameter set. Larger Poseidon input sizes needed for
+only the one-input Poseidon parameter set and loads its unchanged round constants in a
+shared loop. Larger Poseidon input sizes needed for
 full private Solana review require a separate flash and runtime budget measurement.

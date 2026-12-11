@@ -2,6 +2,17 @@
 /* eslint-disable */
 
 /**
+ * A one-shot software nonce for the fixed, non-transaction hardware signing test.
+ */
+export class HardwareTestSigner {
+    free(): void;
+    [Symbol.dispose](): void;
+    commitment(): Uint8Array;
+    finish(pair: Uint8Array): Uint8Array;
+    constructor(key: string, seat: number);
+}
+
+/**
  * Checks a message with every rule of ZOLANA.md section 5 and the beta policy of a message that
  * a fee key signs (`beta.rs`). `sol_sign_share` adds the policy of the group key.
  *
@@ -46,6 +57,8 @@ export function check_payment(proposal: Uint8Array, pins: Uint8Array, snapshot: 
  * The message bytes of a proposal. A message of another shape than the template is an error.
  */
 export function compile_message(proposal: Uint8Array, pins: Uint8Array, transact: Uint8Array): Uint8Array;
+
+export function hardwareTestAggregate(_public: string, pair: Uint8Array, shares: Uint8Array): Uint8Array;
 
 /**
  * Checks a message with every rule of the plain wallet. The answer starts with `accepted`,
@@ -244,9 +257,14 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_hardwaretestsigner_free: (a: number, b: number) => void;
     readonly check_message: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: bigint) => void;
     readonly check_payment: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: bigint) => void;
     readonly compile_message: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly hardwareTestAggregate: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly hardwaretestsigner_commitment: (a: number, b: number) => void;
+    readonly hardwaretestsigner_finish: (a: number, b: number, c: number, d: number) => void;
+    readonly hardwaretestsigner_new: (a: number, b: number, c: number, d: number) => void;
     readonly plain_check_message: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
     readonly plain_compile_message: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly plain_reads: (a: number, b: number, c: number, d: number, e: number) => void;

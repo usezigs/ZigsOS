@@ -337,6 +337,48 @@ pub fn sol_hardware_dkg3(secret: &str, round1: &str, round2: &str) -> Result<Str
     js(frost::hardware_dkg3(secret, round1, round2))
 }
 
+/// A one-shot software nonce for the fixed, non-transaction hardware signing test.
+#[wasm_bindgen]
+pub struct HardwareTestSigner(
+    crate::hardware_test_sign::Round<frost_ed25519::Ed25519Sha512>,
+);
+
+#[wasm_bindgen]
+impl HardwareTestSigner {
+    #[wasm_bindgen(constructor)]
+    pub fn new(key: &str, seat: u16) -> Result<HardwareTestSigner, JsError> {
+        js(crate::hardware_test_sign::Round::new(key, seat, |key| {
+            frost_ed25519::round1::commit(key.signing_share(), &mut rand_core::OsRng).0
+        })).map(Self)
+    }
+
+    pub fn commitment(&self) -> Result<Vec<u8>, JsError> {
+        js(self.0.commitment())
+    }
+
+    pub fn finish(self, pair: &[u8]) -> Result<Vec<u8>, JsError> {
+        use crate::hardware_test_sign::{invalid, SOLANA_MESSAGE};
+        js(self.0.finish(pair, SOLANA_MESSAGE, |package, nonce, key| {
+            frost_ed25519::round2::sign(package, nonce, key).map_err(|_| invalid())
+        }))
+    }
+}
+
+#[wasm_bindgen(js_name = hardwareTestAggregate)]
+pub fn sol_hardware_test_aggregate(
+    public: &str, pair: &[u8], shares: &[u8],
+) -> Result<Vec<u8>, JsError> {
+    use crate::hardware_test_sign::{aggregate, invalid, SOLANA_MESSAGE};
+    js(aggregate(public, pair, shares, SOLANA_MESSAGE, |package, shares, public| {
+        let signature = frost_ed25519::aggregate(package, shares, public).map_err(|_| invalid())?;
+        let key = frost::key_bytes(public.verifying_key())?;
+        let encoded = signature.serialize().map_err(|_| invalid())?;
+        let bytes = encoded.try_into().map_err(|_| invalid())?;
+        crate::sign::verify_strict(&key, SOLANA_MESSAGE, &bytes)?;
+        Ok(signature)
+    }))
+}
+
 #[wasm_bindgen]
 pub fn sol_dkg1(id: u16, n: u16, t: u16) -> Result<String, JsError> {
     js(frost::dkg1(id, n, t))

@@ -74,6 +74,7 @@ fn with_gcm(
     result.then_some(()).ok_or(())
 }
 
+#[inline(never)]
 fn seal(
     shared: &[u8; 32],
     context: &[u8; CONTEXT_SIZE],
@@ -105,6 +106,7 @@ fn seal(
     })
 }
 
+#[inline(never)]
 fn open(
     shared: &[u8; 32],
     context: &[u8; CONTEXT_SIZE],
@@ -223,6 +225,7 @@ pub(crate) mod peer {
         upper
     };
 
+    #[inline(never)]
     pub(super) fn shared_key(local: &Secret<32>, peer: &[u8; 32]) -> Result<Secret<32>, ()> {
         let mut secret = Secret::new();
         secret.as_mut().copy_from_slice(peer);

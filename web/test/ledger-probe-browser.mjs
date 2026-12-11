@@ -10,7 +10,7 @@ const executablePath = process.env.CHROME_EXECUTABLE;
 const browser = await chromium.launch({ executablePath, headless: true });
 const requests = [];
 
-function installFixture(createDevice) {
+function installFixture(createDevice, protocol = 7) {
   const commands = [];
 
   async function prepare(request) {
@@ -45,7 +45,7 @@ function installFixture(createDevice) {
   }
 
 
-  const device = createDevice(commands, prepare, sendReply);
+  const device = createDevice(commands, prepare, sendReply, protocol);
   const hid = new EventTarget();
   hid.requestDevice = async () => [device];
   Object.defineProperty(navigator, "hid", { value: hid, configurable: true });
@@ -55,7 +55,7 @@ function installFixture(createDevice) {
   });
 }
 
-function createDevice(commands, prepare, sendReply) {
+function createDevice(commands, prepare, sendReply, protocol) {
   class Device extends EventTarget {
     vendorId = 0x2c97;
     opened = false;
@@ -133,16 +133,18 @@ function createDevice(commands, prepare, sendReply) {
         return;
       }
       this.#pending = undefined;
-      await this.#sendProbe(frame, instruction);
+      await this.#sendProbe(frame, instruction, payload);
     }
 
-    async #sendProbe(frame, instruction) {
+    async #sendProbe(frame, instruction, payload) {
       const data = {
-        1: [0x5a, 0x49, 0x47, 0x53, 1, 7, 0, 8, 0, 1, 0, 0],
+        1: [0x5a, 0x49, 0x47, 0x53, 1, protocol, 0, protocol + 1, 0, 1, 0, 0],
         2: [1, 1, 1, 1],
         3: [0, 0, 0, 0, 0, 0, 0, 1],
         5: [1, 0],
         0x2f: [0],
+        0x30: [...new Uint8Array(32).fill(0x2f), 0, 0, 0, 0, 0, 0, 0, payload[0],
+          payload[0] === 1 ? 2 : 3],
       }[instruction];
       const status = [4, 0x23].includes(instruction) ? [0x69, 0x85] : [0x90, 0];
       if (instruction === 2) await new Promise(resolve => setTimeout(resolve, 150));
@@ -220,6 +222,23 @@ async function exercise(page, screenshot) {
   assert.ok(requests.some(url => url.endsWith("/hardware/ledger-hid.js")));
 }
 
+async function exerciseSigningJournal(page) {
+  await page.addInitScript({ content: `(${installFixture})(${createDevice}, 8)` });
+  await page.route("**/*", routeProbe);
+  await page.goto(origin + "/" + dir + "/index.html");
+  await page.getByRole("button", { name: "Connect Ledger" }).click();
+  await page.getByRole("status").getByText("Zigs Test 0.9.0 responding over USB.").waitFor();
+  await page.getByRole("heading", { name: "Saved signer check" }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Verify signing pairs" }).count(), 0);
+  assert.equal(await page.getByRole("button", { name: "Run receiving checks" }).count(), 0);
+  await page.getByRole("button", { name: "Read signing journals" }).click();
+  await page.getByText("Attempt 1 consumed", { exact: true }).waitFor();
+  await page.getByText("Attempt 2 abandoned", { exact: true }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.probeCommands), [1, 0x30, 0x30]);
+  assert.equal(await page.evaluate(() =>
+    document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
+}
+
 try {
   const screens = [
     { width: 320, height: 568, colorScheme: "dark" },
@@ -233,7 +252,10 @@ try {
     await exercise(page, output && output + "/ledger-probe-" + colorScheme + ".png");
     await page.close();
   }
-  process.stdout.write("Ledger probe passed on narrow dark and wide light layouts.\n");
+  const journal = await browser.newPage({ viewport: { width: 320, height: 568 } });
+  await exerciseSigningJournal(journal);
+  await journal.close();
+  process.stdout.write("Ledger probe and signing journals passed browser checks.\n");
 } finally {
   await browser.close();
 }

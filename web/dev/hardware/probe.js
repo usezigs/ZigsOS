@@ -1,6 +1,6 @@
 import {
   advanceLedgerTestCounter, beginLedgerTestPairing, readLedgerAppInfo, readLedgerTestCounter,
-  readLedgerTestWallet, runLedgerFixedVectors, runLedgerFrostProbe,
+  readLedgerTestAttempt, readLedgerTestWallet, runLedgerFixedVectors, runLedgerFrostProbe,
 } from "../../hardware/ledger-app.js";
 import { connectLedgerHid, ledgerHidAvailable } from "../../hardware/ledger-hid.js";
 import { makeTestRoster } from "./test-roster.js";
@@ -11,8 +11,10 @@ const disconnect = get("disconnect");
 const checks = get("checks");
 const status = get("status");
 const error = get("error");
-const buttons = ["vectors", "read", "write", "frost", "pair", "confirm", "cancel",
-  "review-roster", "exchange", "save-wallet", "read-wallet"].map(get);
+const buttons = [
+  "vectors", "read", "write", "frost", "pair", "confirm", "cancel", "review-roster", "exchange",
+  "save-wallet", "read-wallet", "run-signing", "read-journals",
+].map(get);
 const pairingCode = get("pairing-code");
 const pairingStatus = get("pair-status");
 const problems = new Map([
@@ -37,6 +39,7 @@ let hardwareProtocol = 0;
 let exchangeTest;
 let saveTest;
 let verifiedSummary;
+let runSavedSigning;
 let working = false;
 
 function sayProblem(code) {
@@ -69,10 +72,12 @@ function showDisconnected() {
 }
 
 function configureFirmwareControls(minor) {
-  get("frost-section").hidden = minor < 3;
+  get("frost-section").hidden = minor < 3 || minor >= 8;
   rosterSupported = minor >= 4;
   exchangeSupported = minor >= 5;
   hardwareProtocol = minor;
+  get("signing").hidden = minor < 8;
+  get("run-signing").hidden = minor < 8 || !runSavedSigning;
   get("read-wallet").hidden = !supportsStorage();
   get("frost").textContent = supportsStorage() ? "Run receiving checks" : "Run multisig check";
   get("frost-title").textContent = supportsStorage() ? "Receiving checks" : "Multisig check";
@@ -288,6 +293,9 @@ get("review-roster").addEventListener("click", async event => {
         exchangeTest = {
           run: progress => draft.exchange(enrollment, progress, hardwareProtocol),
           save: () => draft.save(enrollment),
+          sign: (selection, summary, progress) => draft.sign(
+            selection, enrollment, summary, progress,
+          ),
         };
         get("exchange").hidden = false;
         get("exchange-results").hidden = false;
@@ -311,7 +319,7 @@ get("exchange").addEventListener("click", async event => {
       if (transport) get("exchange-" + chain).textContent = result;
     });
     if (supportsStorage() && transport) {
-      saveTest = execute.save;
+      saveTest = execute;
       get("save-wallet").hidden = false;
     }
   });
@@ -328,10 +336,14 @@ get("save-wallet").addEventListener("click", async event => {
     if (!save) return;
     saveTest = undefined;
     get("save-wallet").hidden = true;
-    verifiedSummary = await save();
+    verifiedSummary = await save.save();
+    if (hardwareProtocol >= 8) {
+      runSavedSigning = save.sign;
+      get("run-signing").hidden = false;
+    }
     showWalletStatus("The Ledger saved and read back both test signing shares.");
   });
-  if (transport) get("read-wallet").focus();
+  if (transport) get(runSavedSigning ? "run-signing" : "read-wallet").focus();
 });
 
 get("read-wallet").addEventListener("click", event => run(event.currentTarget,
@@ -342,6 +354,30 @@ get("read-wallet").addEventListener("click", event => run(event.currentTarget,
     else if (!verifiedSummary) showWalletStatus("The Ledger has a saved test wallet.");
     else if (saved === verifiedSummary) showWalletStatus("The same test wallet is still saved.");
     else showWalletStatus("The saved test wallet differs from the last verified record.");
+  }));
+
+async function readSigningJournals(selection) {
+  for (const chain of ["zcash", "solana"]) {
+    const record = await readLedgerTestAttempt(selection, chain);
+    if (verifiedSummary && record.walletHash !== verifiedSummary) {
+      throw new Error("The connected Ledger has a different test wallet.");
+    }
+    const progress = record.status === "fresh" ? "No attempts"
+      : "Attempt " + record.generation + " " + record.status;
+    get("journal-" + chain).textContent = progress;
+  }
+}
+
+get("read-journals").addEventListener("click", event => run(event.currentTarget,
+  "Reading the saved signing journals.", readSigningJournals));
+
+get("run-signing").addEventListener("click", event => run(event.currentTarget,
+  "Verify each signing pair on the Ledger.", async selection => {
+    if (!runSavedSigning || hardwareProtocol < 8) return;
+    await runSavedSigning(selection, verifiedSummary, (chain, result) => {
+      get("sign-" + chain).textContent = result;
+    });
+    await readSigningJournals(selection);
   }));
 
 get("cancel").addEventListener("click", () => {

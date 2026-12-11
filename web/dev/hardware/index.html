@@ -88,6 +88,22 @@
           </button>
         </div>
       </section>
+      <section id="probe-signing" class="probe-pairing" aria-labelledby="probe-signing-title" hidden>
+        <h2 id="probe-signing-title">Saved signer check</h2>
+        <p>Verify each pair with fixed test data. Keep this tab open to retain the software seats.</p>
+        <dl class="probe-results" aria-live="polite">
+          <div><dt>Zcash signing pairs</dt><dd id="probe-sign-zcash">Not run</dd></div>
+          <div><dt>Solana signing pairs</dt><dd id="probe-sign-solana">Not run</dd></div>
+          <div><dt>Zcash signing journal</dt><dd id="probe-journal-zcash">Not read</dd></div>
+          <div><dt>Solana signing journal</dt><dd id="probe-journal-solana">Not read</dd></div>
+        </dl>
+        <div class="probe-actions">
+          <button id="probe-run-signing" class="btn primary" type="button" hidden>
+            Verify signing pairs
+          </button>
+          <button id="probe-read-journals" class="btn" type="button">Read signing journals</button>
+        </div>
+      </section>
     </section>
   </main>
 </body>

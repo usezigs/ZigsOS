@@ -3,6 +3,7 @@
 use ledger_device_sdk::nvm::{AtomicStorage, SingleStorage};
 use zeroize::Zeroizing;
 use zigs_ledger::{
+    dkg_box::Suite,
     roster::{Roster, ROSTER_SIZE},
     solana_private::PublicCrypto,
 };
@@ -28,6 +29,13 @@ pub enum Status {
     Empty,
     Present([u8; 32]),
     Unverified,
+}
+
+pub struct SavedSigner {
+    pub wallet_hash: [u8; 32],
+    pub roster: [u8; ROSTER_SIZE],
+    pub identity: Zeroizing<[u8; 32]>,
+    pub key_package: Zeroizing<[u8; KEY_PACKAGE_BYTES]>,
 }
 
 pub struct PreparedChain {
@@ -83,6 +91,33 @@ pub fn status() -> Status {
             return Status::Empty;
         }
         public_summary(record).map_or(Status::Unverified, Status::Present)
+    })
+}
+
+pub fn signing_wallet(suite: Suite) -> Result<SavedSigner, ()> {
+    with_slot(|slot| {
+        let record = slot.get_or_init(&[0; RECORD_BYTES]);
+        let wallet_hash = public_summary(record)?;
+        let offset = match suite {
+            Suite::Zcash => ZCASH_OFFSET,
+            Suite::Solana => SOLANA_OFFSET,
+        };
+        Ok(SavedSigner {
+            wallet_hash,
+            roster: record[ROSTER_OFFSET..IDENTITY_OFFSET]
+                .try_into()
+                .map_err(|_| ())?,
+            identity: Zeroizing::new(
+                record[IDENTITY_OFFSET..ZCASH_OFFSET]
+                    .try_into()
+                    .map_err(|_| ())?,
+            ),
+            key_package: Zeroizing::new(
+                record[offset + 96..offset + CHAIN_BYTES]
+                    .try_into()
+                    .map_err(|_| ())?,
+            ),
+        })
     })
 }
 

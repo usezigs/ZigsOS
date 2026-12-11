@@ -220,14 +220,16 @@ fn x25519_bytes(key: &[u8]) -> Result<[u8; 32], ()> {
 }
 
 pub(crate) fn fingerprint(digest: &[u8; 32]) -> alloc::string::String {
-    use core::fmt::Write;
-
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
     let mut text = alloc::string::String::with_capacity(39);
     for (index, word) in digest[..16].chunks_exact(2).enumerate() {
         if index != 0 {
             text.push(' ');
         }
-        let _ = write!(text, "{:02X}{:02X}", word[0], word[1]);
+        for byte in word {
+            text.push(HEX[(byte >> 4) as usize] as char);
+            text.push(HEX[(byte & 0x0f) as usize] as char);
+        }
     }
     text
 }

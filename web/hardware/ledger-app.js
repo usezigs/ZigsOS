@@ -3,8 +3,13 @@ import {
   verifyHardwareViewingRecord, VIEW_COMMITMENT_BYTES, VIEW_REVEAL_BYTES,
 } from "./dkg-records.js";
 import {
+  hardwareCommitmentBytes, hardwareGenerationBytes, hardwareProposalAuthorBytes,
+  hardwareTestShareBytes, hardwareTestSigningScope, hardwareTestSuite,
+  verifyHardwareSigningRecord,
+} from "./signing-records.js";
+import {
   hardwareRosterBytes, hardwareRosterCode, hardwareRosterConsentBytes, verifyHardwareEnrollment,
-  verifyHardwareChainReceipts,
+  isAuthorizedHardwareEnrollment, verifyHardwareChainReceipts,
 } from "./roster.js";
 
 const APP_CLASS = 0xe7;
@@ -474,4 +479,93 @@ export async function readLedgerTestWallet(transport) {
   if (bytes.length === 1 && bytes[0] === 0) return null;
   if (bytes.length !== 33 || bytes[0] !== 1) throw new LedgerAppError("invalid-response");
   return bytes.subarray(1).toHex();
+}
+
+/** Reads the app-local journal and abandons a missing volatile attempt. */
+export async function readLedgerTestAttempt(transport, chain) {
+  const payload = Uint8Array.of(hardwareTestSuite(chain));
+  const result = await exchange(transport, 0x30, { payload });
+  if (result.length !== 41) throw new LedgerAppError("invalid-response");
+  const generation = storageCounter(result.subarray(32, 40));
+  const status = new Map([[0, "fresh"], [2, "consumed"], [3, "abandoned"]]).get(result[40]);
+  if (!status || (status === "fresh") !== (generation === 0n)) {
+    throw new LedgerAppError("invalid-response");
+  }
+  return Object.freeze({ walletHash: result.subarray(0, 32).toHex(), generation, status });
+}
+
+async function testSigningRequest(transport, input) {
+  const { enrollment, chain, groupKey, peer, walletHash } = input;
+  if (!isAuthorizedHardwareEnrollment(enrollment)) {
+    throw new LedgerAppError("invalid-request");
+  }
+  const { roster } = enrollment;
+  const hardware = roster.seats.find(member => member.kind === "hardware");
+  const software = roster.seats[peer.seat - 1];
+  if (roster.walletId !== "42".repeat(10) || software?.kind !== "software"
+    || software.identity !== peer.identity.publicKey) {
+    throw new LedgerAppError("invalid-request");
+  }
+  const journal = await readLedgerTestAttempt(transport, chain);
+  if (journal.walletHash !== walletHash) throw new LedgerAppError("pairing-proof-failed");
+  const generation = journal.generation + 1n;
+  const pair = [hardware.number, software.number].sort((a, b) => a - b);
+  const scope = await hardwareTestSigningScope({ roster, chain, groupKey, pair, generation });
+  return { hardware, software, generation, pair, scope };
+}
+
+function identitySignature(key, message) {
+  return crypto.subtle.sign("Ed25519", key, message).then(value => new Uint8Array(value));
+}
+
+/** Opens only the saved wallet's fixed test message, which cannot be submitted on-chain. */
+export async function beginLedgerSavedTestSigning(transport, input) {
+  const request = await testSigningRequest(transport, input);
+  const { hardware, software, generation, scope } = request;
+  const authorBytes = hardwareProposalAuthorBytes(Uint8Array.fromHex(scope.bytes), software.number);
+  const signature = await identitySignature(input.peer.identity.privateKey, authorBytes);
+  const payload = Uint8Array.of(hardwareTestSuite(input.chain), software.number,
+    ...hardwareGenerationBytes(generation), ...signature);
+  const result = await exchange(transport, 0x31, { payload, timeoutMs: 120_000 });
+  if (result.length !== 165 || result.subarray(0, 32).toHex() !== scope.hash) {
+    throw new LedgerAppError("invalid-response");
+  }
+  const commitment = result.subarray(32, 101).toHex();
+  const proof = hardwareCommitmentBytes(scope.hash, hardware.number, generation, [commitment]);
+  if (!await verifyHardwareSigningRecord(hardware.identity, result.subarray(101).toHex(), proof)) {
+    throw new LedgerAppError("pairing-proof-failed");
+  }
+  return testSigningAttempt(transport, { ...request, commitment }, input);
+}
+
+function testSigningAttempt(transport, request, input) {
+  const { hardware, software, generation, scope, pair, commitment } = request;
+  let spent = false;
+  return Object.freeze({
+    pair: Object.freeze(pair),
+    ownCommitment: commitment,
+    async finish(peerCommitment) {
+      if (spent) throw new LedgerAppError("invalid-request");
+      spent = true;
+      const key = input.peer.identity.privateKey;
+      const proof = hardwareCommitmentBytes(scope.hash, software.number,
+        generation, [peerCommitment]);
+      const signature = await identitySignature(key, proof);
+      const payload = Uint8Array.of(...hardwareGenerationBytes(generation),
+        ...Uint8Array.fromHex(peerCommitment), ...signature);
+      const result = await exchange(transport, 0x32, { payload, timeoutMs: 90_000 });
+      if (result.length !== 96) throw new LedgerAppError("invalid-response");
+      const share = result.subarray(0, 32).toHex();
+      const commitments = pair.map(seat => seat === hardware.number ? commitment : peerCommitment);
+      const message = hardwareTestShareBytes(scope.hash, hardware.number,
+        generation, commitments, share);
+      const valid = await verifyHardwareSigningRecord(hardware.identity,
+        result.subarray(32).toHex(), message);
+      if (!valid) throw new LedgerAppError("pairing-proof-failed");
+      const journal = await readLedgerTestAttempt(transport, input.chain);
+      if (journal.walletHash !== input.walletHash || journal.generation !== generation
+        || journal.status !== "consumed") throw new LedgerAppError("invalid-response");
+      return Object.freeze({ commitments: Object.freeze(commitments), share });
+    },
+  });
 }

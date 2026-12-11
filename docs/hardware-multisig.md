@@ -30,6 +30,7 @@ domain strings include the trailing NUL. The tables list fields in wire order.
 | Roster consent | Zigs_HardwareRosterConsent_v1 | 32-byte roster hash and one-byte seat number. |
 | Chain receipt | Zigs_HardwareChainReady_v1 | 32-byte SHA-256 roster hash. One-byte chain ID. 32-byte public package hash, 32-byte ordered receiving-address hash, and one-byte seat number. Chain IDs are 1 for Zcash and 2 for Solana. |
 | Proposal scope | Zigs_HardwareProposal_v1 | 32-byte roster hash, one-byte signing path, 32-byte proposal ID, 32-byte attempt ID, 32-byte group-key hash, 32-byte transaction digest, and two seat bytes in ascending order. Paths 1, 2, and 3 are shielded Zcash, public Solana, and private Solana. |
+| Proposal authorization | Zigs_HardwareProposalAuthor_v1 | One-byte author seat and the complete canonical proposal scope. |
 
 The browser derives the pairing code from the first 16 bytes of the SHA-256 transcript hash.
 The device shows the same code, both network names and the signing rule before allowing an
@@ -43,8 +44,9 @@ seat generates its chain share only for the confirmed roster. Zigs Test accepts 
 in two bounded commands, signs it after physical approval, and checks all three identity signatures against the
 displayed roster hash. The reserved test roster enables a one-session encrypted exchange
 for Zcash followed by Solana. The device verifies each peer signature before opening its
-contribution and returns only the public key package hash. It discards the temporary
-signing shares and identity after the test. The browser independently computes the same
+contribution and returns the public key package hash. The full test firmware holds private
+artifacts inside the app and makes them available to the disposable test slot only after
+both sets of receipts and device confirmation. The browser independently computes the same
 public package with each software engine and compares the results.
 
 The software ceremony adapter uses the existing wallet engines. The cross-engine checks run
@@ -71,9 +73,9 @@ chain receipt. The browser compares the independently calculated address hashes 
 verifies two software signatures and one hardware signature on each chain. This path
 uses disposable keys. The full test image accepts both sets of receipts on the device,
 then saves an app-local test record after separate device confirmation and exact readback.
-A subsequent connection can check a digest of the public record. The test record carries
-no production wallet activation state. Physical persistence and funded tests remain pending. A recovery rehearsal precedes
-the funding step. An interrupted or unverifiable setup stays incomplete.
+A subsequent connection can check a digest of the public record. Physical persistence and funded
+tests remain pending. A recovery rehearsal precedes the funding step. An interrupted or
+unverifiable setup stays incomplete.
 
 The hardware ceremony encrypts peer contributions with separate per-chain X25519 keys,
 HKDF-SHA-256 and AES-256-GCM. This packet format is scoped to the hardware protocol. Its context
@@ -117,7 +119,16 @@ digest. Zcash checks the randomized key at each reviewed spend action before gen
 an independent nonce for that action. The scope, roster and enrolled group hashes are
 recomputed before the durable attempt starts. The host test exercises a changed message,
 an authentically signed commitment from the wrong seat, and an uncertain journal write.
-The test app exposes no command that calls this signing state with wallet data.
+The full Flex test image can use its saved disposable shares for two fixed fixtures. The Solana
+fixture starts with a reserved message version. The Zcash fixture signs a domain-separated digest
+with one fixed test randomizer. The browser and the device rebuild the probe scope and both check
+an enrolled software author's identity signature. The device approves the selected pair, writes the
+attempt, authenticates the peer's commitment, consumes the attempt, and signs a receipt binding
+the scope, generation, both commitments and output share. The browser aggregates and verifies
+each signature against the enrolled key group. The browser's two software seats exist only in the
+open test tab. Each chain keeps an independent nonvolatile generation, and reading the journal
+abandons a committed ticket whose volatile nonce is gone. Physical power-loss tests and real
+transaction signing remain pending.
 
 ## Wallet and trusted review
 
@@ -185,7 +196,7 @@ verify one aggregate from each possible pair. Solana aggregates pass strict Ed25
 The Solana dependency requires frost-rerandomized 2.2.0 in the Flex compilation. The pinned Zcash
 engine still uses 2.1.0. In the upstream library source, the change between these versions is
 the unconditional no_std attribute. The RedPallas implementation and patched frost-core
-are shared with the Zcash engine. The Flex test image confirms the reference exchange on the
-device screen and returns two boolean results for temporary groups. Production use of the
-reference curve backend requires a separate security decision. The test image retains no
-wallet keys.
+are shared with the Zcash engine. The standalone Flex image confirms the reference exchange on
+the device screen and returns two boolean results for temporary groups. The full image uses
+app-local disposable shares for its fixed signing fixtures. Production use of the reference
+curve backend requires a separate security decision.

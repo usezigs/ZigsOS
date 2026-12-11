@@ -19,6 +19,13 @@ import {
   beginLedgerTestPairing, beginLedgerTestRoster, createLedgerTestDkg, createLedgerTestViewing,
 } from "../hardware/ledger-app.js";
 
+import { createSavedSigningTest } from "../dev/hardware/test-signing.js";
+import {
+  hardwareCommitmentBytes, hardwareGenerationBytes, hardwareProposalAuthorBytes,
+  hardwareTestCommitmentPair, hardwareTestShareBytes, hardwareTestSigningScope,
+  verifyHardwareSigningRecord,
+} from "../hardware/signing-records.js";
+
 import { createSoftwareViewingSession } from "../hardware/software-viewing.js";
 import { deriveSoftwareReceivingHash } from "../hardware/software-receiving.js";
 import {
@@ -151,6 +158,7 @@ function fixtureDkgInstructions(engine, chain, mock, view) {
     async 0x27() {
       const result = await hardware.finish(contributions);
       view.groupKey = result.group_key;
+      view.keyPackage = result.key_package;
       view.publicKeyPackage = result.public_key_package;
       const encoded = engine.convert("encode-public-package",
         JSON.stringify(result.public_key_package));
@@ -158,6 +166,62 @@ function fixtureDkgInstructions(engine, chain, mock, view) {
         Uint8Array.fromHex(encoded)));
       view.publicPackageHash = digest.toHex();
       return digest;
+    },
+  };
+}
+
+const testSummary = "2f".repeat(32);
+const generationFrom = (wire, offset) =>
+  new DataView(wire.buffer, wire.byteOffset, wire.byteLength).getBigUint64(offset);
+
+function fixtureSigningInstructions(wasm, chain, { identities, enrollment }, view) {
+  const { roster } = enrollment;
+  const seat = 3;
+  const sign = async message => new Uint8Array(
+    await crypto.subtle.sign("Ed25519", identities[seat - 1].privateKey, message),
+  );
+  let generation = 0n;
+  let active;
+  let status = 0;
+  return {
+    0x30([suite]) {
+      assert.equal(suite, chain === "zcash" ? 1 : 2);
+      const value = generation ? hardwareGenerationBytes(generation) : new Uint8Array(8);
+      return Uint8Array.of(...Uint8Array.fromHex(testSummary), ...value, status);
+    },
+    async 0x31(wire) {
+      const [suite, peer] = wire;
+      assert.equal(suite, chain === "zcash" ? 1 : 2);
+      assert.equal(generationFrom(wire, 2), generation + 1n);
+      const pair = [peer, seat];
+      const scope = await hardwareTestSigningScope({ roster, chain, groupKey: view.groupKey,
+        pair, generation: generation + 1n });
+      const author = hardwareProposalAuthorBytes(Uint8Array.fromHex(scope.bytes), peer);
+      assert.equal(await verifyHardwareSigningRecord(identities[peer - 1].publicKey,
+        wire.subarray(10).toHex(), author), true);
+      generation += 1n;
+      const nonce = new wasm.HardwareTestSigner(JSON.stringify(view.keyPackage), seat);
+      const commitment = nonce.commitment().toHex();
+      active = { nonce, commitment, scope, pair };
+      const record = hardwareCommitmentBytes(scope.hash, seat, generation, [commitment]);
+      return Uint8Array.of(...Uint8Array.fromHex(scope.hash + commitment), ...await sign(record));
+    },
+    async 0x32(wire) {
+      const { nonce, commitment, scope, pair } = active;
+      active = undefined;
+      const [peer] = pair;
+      const peerCommitment = wire.subarray(8, 77).toHex();
+      const record = hardwareCommitmentBytes(scope.hash, peer, generationFrom(wire, 0),
+        [peerCommitment]);
+      assert.equal(await verifyHardwareSigningRecord(identities[peer - 1].publicKey,
+        wire.subarray(77).toHex(), record), true);
+      status = 2;
+      const commitments = [peerCommitment, commitment];
+      const encoded = hardwareTestCommitmentPair(pair, commitments);
+      const share = nonce.finish(encoded);
+      const message = hardwareTestShareBytes(scope.hash, seat, generation,
+        commitments, share.toHex());
+      return Uint8Array.of(...share, ...await sign(message));
     },
   };
 }
@@ -199,6 +263,7 @@ async function pairFixture(engine, chain, mock, wasm) {
     },
     ...fixtureDkgInstructions(engine, chain, mock, view),
     ...fixtureViewingInstructions(wasm, chain, mock, view),
+    ...fixtureSigningInstructions(wasm, chain, mock, view),
   };
   const transport = {
     close() {},
@@ -327,7 +392,7 @@ async function verifyReceiving(input) {
 }
 
 for (const chain of ["zcash", "solana"]) {
-  test("two " + chain + " software seats and a synthetic device complete the actual Wasm DKG",
+  test("two " + chain + " software seats and a synthetic device run Wasm DKG and all signing pairs",
     async () => {
       const [url, bg] = layout[chain];
       const module = await import(url);
@@ -362,5 +427,15 @@ for (const chain of ["zcash", "solana"]) {
       saved.sort((a, b) => a.seat - b.seat);
       await verifyReceiving({ transport, enrollment, chain, wasm: module, keys, identities, saved,
         left });
+      const sign = createSavedSigningTest({ wasm: module, stages: saved, groupKey: left.groupKey,
+        signers: [1, 2].map(seat => ({ seat, identity: identities[seat - 1] })) });
+      const results = [];
+      await sign(transport, enrollment, chain, testSummary,
+        (network, result) => results.push([network, result]));
+      assert.deepEqual(results, [
+        [chain, "Confirm software seat 1 on the Ledger."],
+        [chain, "Confirm software seat 2 on the Ledger."],
+        [chain, "Verified all three pairs"],
+      ]);
     });
 }

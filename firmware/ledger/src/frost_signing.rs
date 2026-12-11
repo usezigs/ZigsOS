@@ -43,10 +43,32 @@ impl From<AttemptError> for Refusal {
 }
 
 pub struct AuthenticatedProposal<'a> {
-    pub scope: &'a ProposalScope<'a>,
-    pub review: TrustedReview<'a>,
-    pub roster: &'a Roster<'a>,
-    pub generation: u64,
+    scope: &'a ProposalScope<'a>,
+    review: TrustedReview<'a>,
+    roster: &'a Roster<'a>,
+    generation: u64,
+}
+
+impl<'a> AuthenticatedProposal<'a> {
+    pub fn authenticate(
+        scope: &'a ProposalScope<'a>,
+        review: TrustedReview<'a>,
+        roster: &'a Roster<'a>,
+        generation: u64,
+        author: (u8, &[u8; 64]),
+        verifier: &impl VerifyIdentity,
+    ) -> Result<Self, Refusal> {
+        scope
+            .verify_author(roster, author.0, author.1, verifier)
+            .map_err(|_| Refusal::Authentication)?;
+        scope.verify_review(&review).map_err(|_| Refusal::Scope)?;
+        Ok(Self {
+            scope,
+            review,
+            roster,
+            generation,
+        })
+    }
 }
 
 pub struct SignedCommitments<'a> {
@@ -83,31 +105,27 @@ pub fn commitment_message(
     Ok(bytes)
 }
 
-struct Session<'a, C: Ciphersuite> {
+struct Session<C: Ciphersuite> {
     scope_hash: [u8; 32],
     local_seat: u8,
     peer_seat: u8,
     peer_identity: [u8; 32],
-    key: &'a KeyPackage<C>,
+    key: Zeroizing<KeyPackage<C>>,
     ticket: Attempt,
     message: Zeroizing<Vec<u8>>,
     nonces: Vec<Zeroizing<SigningNonces<C>>>,
 }
 
-impl<'a, C: Ciphersuite> Session<'a, C> {
+impl<C: Ciphersuite> Session<C> {
     fn start<R: CryptoRng + RngCore>(
         proposal: &AuthenticatedProposal<'_>,
-        key: &'a KeyPackage<C>,
+        key: &KeyPackage<C>,
         message: &[u8],
         actions: usize,
         crypto: &impl PublicCrypto,
         journal: &mut impl Journal,
         rng: &mut R,
     ) -> Result<Self, Refusal> {
-        proposal
-            .scope
-            .verify_review(&proposal.review)
-            .map_err(|_| Refusal::Scope)?;
         let local_seat = proposal.review.local_seat;
         let local_id = Identifier::try_from(u16::from(local_seat)).map_err(|_| Refusal::Scope)?;
         if *key.identifier() != local_id || *key.min_signers() != 2 {
@@ -154,7 +172,7 @@ impl<'a, C: Ciphersuite> Session<'a, C> {
             local_seat,
             peer_seat,
             peer_identity,
-            key,
+            key: Zeroizing::new(key.clone()),
             ticket,
             nonces,
             message: Zeroizing::new(message.to_vec()),
@@ -201,6 +219,7 @@ impl<'a, C: Ciphersuite> Session<'a, C> {
             .collect()
     }
 
+    #[inline(never)]
     fn consume(
         self,
         journal: &mut impl Journal,
@@ -210,33 +229,30 @@ impl<'a, C: Ciphersuite> Session<'a, C> {
             usize,
             &SigningPackage<C>,
             &SigningNonces<C>,
+            &KeyPackage<C>,
         ) -> Result<SignatureShare<C>, Refusal>,
     ) -> Result<Vec<[u8; SIGNATURE_BYTES]>, Refusal> {
         let packages = self.make_packages(peer, crypto);
         // Any finish request consumes this attempt. Ambiguous writes never allow share release.
         self.ticket.burn(journal)?;
-        packages?
-            .iter()
-            .zip(&self.nonces)
-            .enumerate()
-            .map(|(index, (package, nonce))| {
-                sign(index, package, nonce)?
-                    .serialize()
-                    .try_into()
-                    .map_err(|_| Refusal::Signing)
-            })
-            .collect()
+        let packages = packages?;
+        let mut shares = Vec::with_capacity(packages.len());
+        for (index, (package, nonce)) in packages.iter().zip(&self.nonces).enumerate() {
+            let share = sign(index, package, nonce, &self.key)?.serialize();
+            shares.push(share.try_into().map_err(|_| Refusal::Signing)?);
+        }
+        Ok(shares)
     }
 }
 
-pub struct SolanaAttempt<'a>(Session<'a, Solana>);
+pub struct SolanaAttempt(Session<Solana>);
 
-impl<'a> SolanaAttempt<'a> {
+impl SolanaAttempt {
     /// Public signing takes the reviewed canonical message. Private signing takes the verified
     /// program approval digest. The caller must enforce their distinct chain verification paths.
     pub fn start<R: CryptoRng + RngCore>(
         proposal: &AuthenticatedProposal<'_>,
-        key: &'a KeyPackage<Solana>,
+        key: &KeyPackage<Solana>,
         message: &[u8],
         crypto: &impl PublicCrypto,
         journal: &mut impl Journal,
@@ -268,10 +284,10 @@ impl<'a> SolanaAttempt<'a> {
         peer: SignedCommitments<'_>,
         crypto: &impl VerifyIdentity,
     ) -> Result<Vec<[u8; SIGNATURE_BYTES]>, Refusal> {
-        let key = self.0.key;
-        self.0.consume(journal, peer, crypto, |_, package, nonce| {
-            frost_ed25519::round2::sign(package, nonce, key).map_err(|_| Refusal::Signing)
-        })
+        self.0
+            .consume(journal, peer, crypto, |_, package, nonce, key| {
+                frost_ed25519::round2::sign(package, nonce, key).map_err(|_| Refusal::Signing)
+            })
     }
 }
 
@@ -287,15 +303,15 @@ mod zcash {
     };
     use reddsa::frost::redpallas::{self, RandomizedParams, Randomizer};
 
-    pub struct OrchardAttempt<'a> {
-        session: Session<'a, Orchard>,
+    pub struct OrchardAttempt {
+        session: Session<Orchard>,
         randomizers: Vec<Randomizer>,
     }
 
-    impl<'a> OrchardAttempt<'a> {
+    impl OrchardAttempt {
         pub fn start<R: CryptoRng + RngCore>(
             proposal: &AuthenticatedProposal<'_>,
-            key: &'a KeyPackage<Orchard>,
+            key: &KeyPackage<Orchard>,
             reviewed: &Review,
             crypto: &impl PublicCrypto,
             journal: &mut impl Journal,
@@ -335,6 +351,34 @@ mod zcash {
             })
         }
 
+        /// This separate entry point permits only the reserved non-transaction probe.
+        #[cfg(feature = "solana-viewing")]
+        pub fn start_fixed_test<R: CryptoRng + RngCore>(
+            proposal: &AuthenticatedProposal<'_>,
+            key: &KeyPackage<Orchard>,
+            crypto: &impl PublicCrypto,
+            journal: &mut impl Journal,
+            rng: &mut R,
+        ) -> Result<Self, Refusal> {
+            use crate::{dkg_box::Suite, test_signing};
+
+            let digest =
+                test_signing::scope_digest(crypto, Suite::Zcash).map_err(|_| Refusal::Scope)?;
+            if proposal.scope.path != Path::ShieldedZcash
+                || proposal.roster.wallet_id() != &[0x42; 10]
+                || proposal.review.transaction_digest != &digest
+            {
+                return Err(Refusal::Scope);
+            }
+            let randomizer = Randomizer::deserialize(&test_signing::ZCASH_TEST_ALPHA)
+                .map_err(|_| Refusal::Scope)?;
+            let session = Session::start(proposal, key, &digest, 1, crypto, journal, rng)?;
+            Ok(Self {
+                session,
+                randomizers: alloc::vec![randomizer],
+            })
+        }
+
         pub fn commitments(&self) -> Result<Vec<[u8; COMMITMENT_BYTES]>, Refusal> {
             self.session.commitments()
         }
@@ -345,10 +389,9 @@ mod zcash {
             peer: SignedCommitments<'_>,
             crypto: &impl VerifyIdentity,
         ) -> Result<Vec<[u8; SIGNATURE_BYTES]>, Refusal> {
-            let key = self.session.key;
             let randomizers = self.randomizers;
             self.session
-                .consume(journal, peer, crypto, |index, package, nonce| {
+                .consume(journal, peer, crypto, |index, package, nonce, key| {
                     redpallas::round2::sign(package, nonce, key, randomizers[index])
                         .map_err(|_| Refusal::Signing)
                 })
@@ -497,12 +540,20 @@ mod tests {
             };
             let encoded = proposal(&review, generation as u8);
             let scope = ProposalScope::decode(&encoded).unwrap();
-            let request = AuthenticatedProposal {
-                scope: &scope,
+            let approval = identities[0].sign(&scope.author_message(1)).to_bytes();
+            assert_eq!(
+                scope.verify_author(&roster, 2, &approval, &HostCrypto),
+                Err(crate::proposal::ScopeError::Unauthenticated)
+            );
+            let request = AuthenticatedProposal::authenticate(
+                &scope,
                 review,
-                roster: &roster,
+                &roster,
                 generation,
-            };
+                (1, &approval),
+                &HostCrypto,
+            )
+            .unwrap();
             assert_eq!(
                 SolanaAttempt::start(
                     &request,

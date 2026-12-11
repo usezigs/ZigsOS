@@ -1,6 +1,11 @@
+use crate::dkg_records::VerifyIdentity;
+use crate::roster::Roster;
+
 const DOMAIN: &[u8] = b"Zigs_HardwareProposal_v1\0";
+const AUTHOR_DOMAIN: &[u8] = b"Zigs_HardwareProposalAuthor_v1\0";
 const HASHES: usize = 32 * 5;
 pub const PROPOSAL_SCOPE_SIZE: usize = DOMAIN.len() + HASHES + 3;
+pub const AUTHOR_MESSAGE_SIZE: usize = AUTHOR_DOMAIN.len() + 1 + PROPOSAL_SCOPE_SIZE;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
@@ -16,6 +21,7 @@ pub enum ScopeError {
     UnsupportedPath,
     InvalidPair,
     WrongBinding,
+    Unauthenticated,
 }
 
 /// A parsed scope is still untrusted. The proposal writer's authentication and the device's
@@ -27,6 +33,45 @@ pub struct ProposalScope<'a> {
 }
 
 impl<'a> ProposalScope<'a> {
+    pub fn encode(path: Path, hashes: [&[u8; 32]; 5], pair: [u8; 2]) -> [u8; PROPOSAL_SCOPE_SIZE] {
+        let mut bytes = [0; PROPOSAL_SCOPE_SIZE];
+        bytes[..DOMAIN.len()].copy_from_slice(DOMAIN);
+        let fields = &mut bytes[DOMAIN.len()..];
+        fields[..32].copy_from_slice(hashes[0]);
+        fields[32] = path as u8;
+        fields[33..HASHES + 1]
+            .chunks_exact_mut(32)
+            .zip(&hashes[1..])
+            .for_each(|(field, hash)| field.copy_from_slice(*hash));
+        fields[HASHES + 1..].copy_from_slice(&pair);
+        bytes
+    }
+
+    pub fn author_message(&self, seat: u8) -> [u8; AUTHOR_MESSAGE_SIZE] {
+        let mut bytes = [0; AUTHOR_MESSAGE_SIZE];
+        bytes[..AUTHOR_DOMAIN.len()].copy_from_slice(AUTHOR_DOMAIN);
+        bytes[AUTHOR_DOMAIN.len()] = seat;
+        bytes[AUTHOR_DOMAIN.len() + 1..].copy_from_slice(self.encoded);
+        bytes
+    }
+
+    pub fn verify_author(
+        &self,
+        roster: &Roster<'_>,
+        author: u8,
+        signature: &[u8; 64],
+        verifier: &impl VerifyIdentity,
+    ) -> Result<(), ScopeError> {
+        let seat = roster
+            .seats()
+            .find(|seat| seat.number == author)
+            .ok_or(ScopeError::Unauthenticated)?;
+        if !verifier.verify(seat.identity, &self.author_message(author), signature) {
+            return Err(ScopeError::Unauthenticated);
+        }
+        Ok(())
+    }
+
     pub fn decode(bytes: &'a [u8]) -> Result<Self, ScopeError> {
         let encoded: &[u8; PROPOSAL_SCOPE_SIZE] =
             bytes.try_into().map_err(|_| ScopeError::Encoding)?;
@@ -133,6 +178,14 @@ mod tests {
     #[test]
     fn compares_device_review_and_selected_signing_pair() {
         let bytes = vector();
+        assert_eq!(
+            bytes,
+            ProposalScope::encode(
+                Path::PublicSolana,
+                [&[42; 32], &[43; 32], &[44; 32], &[45; 32], &[46; 32]],
+                [1, 3]
+            )
+        );
         let scope = ProposalScope::decode(&bytes).unwrap();
         let review = TrustedReview {
             roster_hash: &[42; 32],

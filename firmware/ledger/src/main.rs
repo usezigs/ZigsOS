@@ -7,6 +7,8 @@ extern crate alloc;
 compile_error!("Zigs Test firmware targets Ledger Flex");
 
 mod curves;
+#[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+mod ledger_attempt;
 #[cfg(feature = "frost-reference")]
 mod ledger_ceremony;
 mod ledger_dkg_crypto;
@@ -14,6 +16,8 @@ mod ledger_pairing;
 mod ledger_public_crypto;
 #[cfg(feature = "frost-reference")]
 mod ledger_roster;
+#[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+mod ledger_test_sign;
 #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
 mod ledger_test_store;
 mod storage;
@@ -47,6 +51,8 @@ struct AppState {
     pairing: Option<ledger_pairing::Pending>,
     #[cfg(feature = "frost-reference")]
     enrollment: Option<ledger_roster::Enrollment>,
+    #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+    signing: Option<ledger_test_sign::Active>,
 }
 
 fn handle(command: Command, home: &mut NbglHomeAndSettings, state: &mut AppState) {
@@ -88,7 +94,17 @@ fn handle(command: Command, home: &mut NbglHomeAndSettings, state: &mut AppState
     ) {
         state.enrollment = None;
     }
+    #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+    if instruction != Instruction::TestSignFinish {
+        state.signing = None;
+    }
     match instruction {
+        #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+        Instruction::TestSignStatus => ledger_test_sign::status(command),
+        #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+        Instruction::TestSignBegin => ledger_test_sign::begin(command, home, &mut state.signing),
+        #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+        Instruction::TestSignFinish => ledger_test_sign::finish(command, &mut state.signing),
         Instruction::PairPrepare => ledger_pairing::prepare(command, &mut state.pairing),
         Instruction::PairConfirm => {
             let confirmed = ledger_pairing::confirm(command, &mut state.pairing, home);
@@ -148,7 +164,10 @@ fn handle(command: Command, home: &mut NbglHomeAndSettings, state: &mut AppState
         Instruction::FixedVectors | Instruction::AdvanceStorage => {
             run_probe(command, home, instruction)
         }
-        #[cfg(feature = "frost-reference")]
+        #[cfg(all(
+            feature = "frost-reference",
+            not(all(feature = "zcash-review", feature = "solana-viewing"))
+        ))]
         Instruction::FixedFrost => run_frost_probe(command, home),
     }
 }
@@ -188,33 +207,19 @@ fn run_probe(command: Command, home: &mut NbglHomeAndSettings, instruction: Inst
     home.show_and_return();
 }
 
-#[cfg(feature = "frost-reference")]
+#[cfg(all(
+    feature = "frost-reference",
+    not(all(feature = "zcash-review", feature = "solana-viewing"))
+))]
 fn run_frost_probe(command: Command, home: &mut NbglHomeAndSettings) {
     let comm = command.into_comm();
-    let receiving_only = cfg!(all(feature = "zcash-review", feature = "solana-viewing"));
-    let (title, detail) = if receiving_only {
-        ("Run receiving checks?", "Uses fixed public test vectors.")
-    } else {
-        (
-            "Run multisig test?",
-            "Uses temporary keys created for this test.",
-        )
-    };
-    if NbglChoice::new().show(comm, title, detail, "Run test", "Cancel") {
-        #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
-        let result = {
-            let key_agreement = zigs_ledger::viewing_seed::fixed_viewing_vector(
-                &ledger_dkg_crypto::LedgerViewingCrypto,
-            );
-            [
-                (key_agreement && zigs_ledger::zcash_review::fixed_receive_vector()) as u8,
-                (key_agreement
-                    && zigs_ledger::solana_receiving::fixed_receive_vector(
-                        &ledger_public_crypto::LedgerPublicCrypto,
-                    )) as u8,
-            ]
-        };
-        #[cfg(not(all(feature = "zcash-review", feature = "solana-viewing")))]
+    if NbglChoice::new().show(
+        comm,
+        "Run multisig test?",
+        "Uses temporary keys created for this test.",
+        "Run test",
+        "Cancel",
+    ) {
         let result =
             zigs_ledger::frost_probe::fixed_frost_probe(ledger_device_sdk::random::LedgerRng);
         let _ = comm.send(&result, StatusWords::Ok);
