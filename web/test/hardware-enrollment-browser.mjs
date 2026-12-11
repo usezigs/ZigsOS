@@ -1,0 +1,152 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as pause } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+import { createDevice, installFixture } from "./ledger-hid-fixture.mjs";
+
+const root = new URL("../../", import.meta.url);
+
+async function localPort() {
+  const server = createServer();
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const { port } = server.address();
+  await new Promise(resolve => server.close(resolve));
+  return port;
+}
+
+async function startWorker() {
+  const directory = await mkdtemp(join(tmpdir(), "zigs-hardware-browser-"));
+  const [port, inspector] = await Promise.all([localPort(), localPort()]);
+  const config = join(directory, "wrangler.json");
+  const path = name => fileURLToPath(new URL(name, root));
+  await writeFile(config, JSON.stringify({
+    name: "zigs-hardware-browser", main: path("cf/src/index.js"), compatibility_date: "2026-09-15",
+    observability: { enabled: false },
+    vars: { SOL: "1", SOL_MAINNET: "0", SOL_POOL_MAINNET: "0", NEAR_LIVE: "0", DEV_NO_AUTH: "1" },
+    assets: { directory: path("web"), binding: "ASSETS", run_worker_first: true },
+    durable_objects: { bindings: [{ name: "STORE", class_name: "Store" }] },
+    migrations: [{ tag: "v1", new_sqlite_classes: ["Store"] }],
+  }));
+  const worker = spawn(process.execPath, [path("cf/node_modules/wrangler/bin/wrangler.js"), "dev",
+    "--config", config, "--local", "--ip", "127.0.0.1", "--port", String(port), "--inspector-port",
+    String(inspector), "--persist-to", join(directory, "state"), "--log-level", "error"], {
+    cwd: directory, stdio: "ignore", env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
+  });
+  const origin = "http://localhost:" + port;
+  return { origin, worker, async close() {
+    if (worker.exitCode === null) {
+      worker.kill("SIGTERM");
+      await Promise.race([new Promise(resolve => worker.once("exit", resolve)), pause(3000)]);
+    }
+    await rm(directory, { recursive: true, force: true });
+  } };
+}
+
+async function waitForWorker({ origin, worker }) {
+  for (let count = 0; count < 60; count++) {
+    if (worker.exitCode !== null) throw new Error("The isolated Worker stopped.");
+    try {
+      if ((await fetch(origin, { signal: AbortSignal.timeout(600) })).ok) return;
+    } catch { /* Wait for the loopback Worker to listen. */ }
+    await pause(250);
+  }
+  throw new Error("The isolated Worker did not become ready.");
+}
+
+async function readyBrowser(browser, origin, viewport, role) {
+  const page = await browser.newPage({ viewport, colorScheme: role === "desktop" ? "light" : "dark",
+    reducedMotion: "reduce" });
+  await page.context().route("**/*", route => new URL(route.request().url()).origin === origin
+    ? route.continue() : route.abort());
+  await page.addInitScript(() => {
+    const rawId = crypto.getRandomValues(new Uint8Array(24));
+    const first = crypto.getRandomValues(new Uint8Array(32));
+    const credential = { rawId,
+      getClientExtensionResults: () => ({ prf: { enabled: true, results: { first } } }) };
+    navigator.credentials.create = async () => credential;
+    navigator.credentials.get = async () => credential;
+  });
+  if (role === "desktop") {
+    await page.addInitScript({ content: `(${installFixture})(${createDevice}, 8)` });
+  }
+  return page;
+}
+
+const button = (page, name) => page.getByRole("button", { name, exact: true });
+const header = (page, name) => page.getByRole("heading", { name, exact: true });
+
+async function protect(page) {
+  assert.equal(await button(page, "Start setup").isDisabled(), true);
+  assert.equal(await button(page, "Skip for now").count(), 0);
+  await button(page, "Protect this browser").click();
+  await page.getByText("This browser’s shares are protected by its passkey.").waitFor();
+  await button(page, "Start setup").click();
+}
+
+async function pair(page) {
+  await button(page, "Check for phone").click();
+  await button(page, "Connect Ledger").click();
+  const code = await page.getByLabel("Ledger pairing code").textContent();
+  assert.match(code, /^([0-9A-F]{4} ){7}[0-9A-F]{4}$/);
+  await button(page, "Show code on Ledger").click();
+  await header(page, "Match the roster code").waitFor();
+}
+
+async function checkEnrollment(browser, origin) {
+  const desktop = await readyBrowser(browser, origin, { width: 1200, height: 800 }, "desktop");
+  const phone = await readyBrowser(browser, origin, { width: 360, height: 700 }, "phone");
+  await desktop.goto(origin);
+  await desktop.locator('[data-key="welcome-create"]').click();
+  assert.equal(await desktop.locator('[data-key="ownership-hardware"]').count(), 0);
+  await desktop.goto(origin + "/?hardware=1");
+  await desktop.locator('[data-key="welcome-create"]').click();
+  await button(desktop, /Hardware wallet preview/).click();
+  await protect(desktop);
+  await header(desktop, "Invite your phone").waitFor();
+  await desktop.getByText("Show QR code and link", { exact: true }).click();
+  const invite = await desktop.getByLabel("Phone setup link").inputValue();
+  await phone.goto(invite);
+  await header(phone, "Set up a hardware wallet").waitFor();
+  assert.equal(new URL(phone.url()).hash.length, 0);
+  await protect(phone);
+  await header(phone, "Waiting for your desktop").waitFor();
+  await pair(desktop);
+  await button(phone, "Check for roster").click();
+  await header(phone, "Match the roster code").waitFor();
+  assert.equal(await phone.getByLabel("Signing roster code").textContent(),
+    await desktop.getByLabel("Signing roster code").textContent());
+  await button(desktop, "Confirm signing devices").click();
+  await button(phone, "Confirm signing devices").click();
+  await button(phone, "Check confirmations").click();
+  assert.equal(await header(phone, "Signing roster verified").count(), 0);
+  await button(desktop, "Check confirmations").click();
+  await header(desktop, "Signing roster verified").waitFor();
+  await button(phone, "Check confirmations").click();
+  await header(phone, "Signing roster verified").waitFor();
+  for (const page of [phone, desktop]) {
+    assert.equal(await page.getByRole("button", { name: /Receive|Send payment/ }).count(), 0);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+  }
+  console.log("The Zigs preview enrolled two browser profiles through the local encrypted relay.");
+}
+
+const runtime = await startWorker();
+let browser;
+try {
+  await waitForWorker(runtime);
+  browser = await chromium.launch({ executablePath: process.env.CHROME_EXECUTABLE, headless: true });
+  await checkEnrollment(browser, runtime.origin);
+} finally {
+  await browser?.close();
+  await runtime.close();
+}

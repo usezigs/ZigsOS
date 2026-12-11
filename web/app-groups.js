@@ -27,6 +27,7 @@ import { watchTaddress } from "./app-taddress.js";
 import { relayWriteKey, signedRelayCommand } from "./relay-write-auth.js";
 import { fileRecoveryPaused } from "./file-setup-store.js";
 import { hardwareSetupRelayWriteKey } from "./hardware/setup-channel.js";
+import { closeHardwareSetupPreview } from "./app-hardware-setup.js";
 
 export let db = null, sdb = null, user = null, downloads = null, me = null, canWrite = null, dbReady = false;
 export function setDb(v) { sdb = v; db = v; }
@@ -286,7 +287,7 @@ export function openGroup(gid, { preserveHash = false } = {}) {
   // wallet that built it.
   if (ui.sendFor && ui.sendFor !== gid) { ui.send = false; ui.pay = null; ui.note = ""; }
   // An open wallet hides the create dialog: it must not come back later at an old step.
-  if (gid) { ui.create = false; resetCreate(); }
+  if (gid) { closeHardwareSetupPreview(); ui.create = false; resetCreate(); }
   dropReview();
   ui.after = null;   // the notes of an expired payment of the wallet that was open
   ui.joinBad = "";   // the error of a pasted invite link belongs to the wallet list

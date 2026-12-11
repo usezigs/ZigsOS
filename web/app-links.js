@@ -9,6 +9,7 @@ import { render } from "./app-loop.js";
 import { followBusinessRoute } from "./app-plan-navigation.js";
 import { routePaymentRequest } from "./app-shared-wallet-tools.js";
 import { routeBusinessInvite } from "./app-business-invite.js";
+import { hardwareSetupPreviewAvailable, startHardwareSetupPreview } from "./app-hardware-setup.js";
 
 const MISSING_SECRET = "This link is missing the wallet secret. Ask for the full invite link.";
 export const setHash = (h) => { try { history.replaceState(null, "", h); } catch {} };
@@ -27,7 +28,8 @@ export async function prepareFileInvite() {
 }
 export function adoptInviteKey() {
   if (lockedVault) return;
-  if (location.hash.startsWith("#request/") || location.hash.startsWith("#business")) return;
+  if (location.hash.startsWith("#request/") || location.hash.startsWith("#business")
+    || location.hash.startsWith("#hardware/")) return;
   const { chat, id, key } = parseHash(location.hash);
   if (chat) adoptChatLink(id, key); else adoptWalletLink(id, key);
 }
@@ -104,7 +106,19 @@ export function openChat(cid) {
   render();
 }
 
+function routeHardwarePreview() {
+  const fragment = location.hash;
+  if (!fragment.startsWith("#hardware/")) return false;
+  setHash("#");
+  if (hardwareSetupPreviewAvailable()) {
+    openGroup(null);
+    startHardwareSetupPreview(fragment);
+  } else showBanner("bad", "The hardware wallet preview is unavailable in this browser.");
+  return true;
+}
+
 export function followHash() {
+  if (routeHardwarePreview()) return;
   if (routeBusinessInvite()) return;
   if (routePaymentRequest()) return;
   if (location.hash.startsWith("#business/")) { void followBusinessRoute(); return; }

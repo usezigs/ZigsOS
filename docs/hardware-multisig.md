@@ -66,6 +66,14 @@ desktop and phone controllers both derive the roster code locally. The phone wai
 desktop's verified Ledger acknowledgement before advancing to the key exchange. The desktop
 keeps its existing consents when it retries publishing that acknowledgement.
 
+The Zigs wallet chooser exposes this preview on loopback with `?hardware=1`. Both participants
+must protect their browser with a passkey. The desktop shares a private invitation, the phone
+joins through that invitation, and the two software participants confirm the independently
+derived roster code against the Ledger. This preview ends at roster verification. It cannot
+create a receive address or approve a payment. The browser regression runs both profiles against
+a local Worker using synthetic passkeys and WebHID. The firmware test covers the actual compiled
+Ledger app in Speculos separately.
+
 Each software participant manages its private chain share and viewing seed locally. The
 coordinator exchanges public records and recipient-encrypted packets and receives both sets
 of signed receiving receipts. The software participant verifies all three receipts before

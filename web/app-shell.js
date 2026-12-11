@@ -71,6 +71,10 @@ import { individualPlanNameLocked, planCheckoutInvoice, planInvoiceReview, planR
   walletPlanReview, walletTypeChoices } from "./app-plans-setup.js";
 import { hasBrowserBusinessProfile } from "./business-store.js";
 import { bindCreatedSiteWallet } from "./app-connected-sites.js";
+import {
+  closeHardwareSetupPreview, hardwareSetupPreviewAvailable, hardwareSetupPreviewBody,
+  isHardwareSetupPreviewOpen, startHardwareSetupPreview,
+} from "./app-hardware-setup.js";
 
 /**
  * Why a button is off (S1): `attrs` go on the button, `note` goes next to it. `more` has the
@@ -652,7 +656,7 @@ const PROTECTION_UNFINISHED = "Protection did not finish. Keep this tab open and
   + "device’s recovery files. Do not repeat locking over an incomplete saved copy; check the "
   + "browser’s storage permissions before reopening Zigs.";
 /** Only the verified vault reports protection. Explicit Skip grants setup entry, not encryption. */
-export function deviceProtection(context = "setup", onReady = null) {
+export function deviceProtection(context = "setup", onReady = null, requirePasskey = false) {
   const preparingDevice = context === "create-first" && outcomeFirst();
   if (protectionPending) return el("div", protectionAttrs(context, "pending"),
     el("p", { class: "small", role: "status" }, protectionMark(), "Protecting this device… Wait while the encrypted copy is checked."));
@@ -668,9 +672,10 @@ export function deviceProtection(context = "setup", onReady = null) {
     el("p", { class: "small muted" }, preparingDevice
       ? "Unlocking wallet access is separate from approving a payment."
       : "Unlocking this browser is separate from approving a payment."));
-  const supported = protectionAvailable(), skippable = canSkipPasskeyProtection();
+  const supported = protectionAvailable(), skippable = !requirePasskey && canSkipPasskeyProtection();
   if (skipProtectionAsk === context) return skipProtectionConfirmation(context, onReady, skippable);
-  const skipped = setupProtectionReady(), cancelled = protectionError === PASSKEY_CANCELLED;
+  const skipped = !requirePasskey && setupProtectionReady();
+  const cancelled = protectionError === PASSKEY_CANCELLED;
   const protectKey = "protect-device-" + context;
   return el("div", protectionAttrs(context, skipped ? "unprotected" : protectionError ? "error" : "idle"),
     skipped ? el("p", { class: "small warn", role: "status" }, icon("unshield"),
@@ -1279,6 +1284,7 @@ function marginAck(hidden, update) {
 }
 
 function clearCreateDialog() {
+  closeHardwareSetupPreview();
   skipProtectionAsk = null; ui.create = false; ui.move = false; resetCreate(); planState.invoice = null;
 }
 export function endCreate() {
@@ -1595,7 +1601,19 @@ function ownershipScreen() {
         plansFeatureEnabled() ? " You’ll choose a wallet plan next." : ""),
       el("div", { class: "intent-entry-choices" },
         option("personal", "Just Me", "Set up one or more of your own devices."),
-        option("shared", "My Team", "Approve payments together."))));
+        option("shared", "My Team", "Approve payments together."),
+        hardwareSetupPreviewAvailable() ? hardwareSetupChoice() : null)));
+}
+
+function hardwareSetupChoice() {
+  return el("button", { class: "intent-entry-choice", type: "button", "data-key": "ownership-hardware",
+    "aria-label": "Hardware wallet preview", "aria-describedby": "hardware-entry-hint",
+    onclick: () => startHardwareSetupPreview() },
+  el("span", { class: "hardware-entry-mark", "aria-hidden": "true" }, icon("key")),
+  el("span", {}, el("strong", {}, "Hardware wallet preview"),
+    el("span", { class: "muted", id: "hardware-entry-hint" },
+      "Pair this desktop, your phone, and a Ledger Flex.")),
+  icon("chevronRight"));
 }
 function backToOwnership() {
   ui.intentEntry = "ownership"; ui.planTypeChosen = false; ui.createError = null;
@@ -1902,6 +1920,12 @@ function newDialog() {
         checkout ? "Preparing checkout" : "Starting wallet setup"),
       el("p", { class: "muted", role: "status" }, checkout
         ? "Checking the plan and payment amount." : "Keep this window open while the wallet setup is prepared."));
+  }
+  if (isHardwareSetupPreviewOpen()) {
+    const body = hardwareSetupPreviewBody(deviceProtection("hardware-preview", render, true),
+      passkeyProtected());
+    return frame("Hardware wallet preview", { class: "dialog intent-window hardware-setup-window",
+      onsubmit: ev => ev.preventDefault() }, body);
   }
   if (ui.intentEntry === "ownership" && !ui.siteWalletOrigin) return ownershipScreen();
   if (ui.createStep === 1 && ui.createDraft?.ownership === "shared" && !ui.peopleChosen) return peopleScreen();
