@@ -164,4 +164,8 @@ upstream compact BLAKE2b and SHA-2 implementations. Its receive-address build us
 only the one-input Poseidon parameter set and loads its unchanged round constants in a
 shared loop. Linking the verified Zcash review path into the dual-chain reference image
 currently exceeds that region by 38,698 bytes. The standalone review image fits. A single
-payment-capable image still needs a measured flash budget for Zcash and full private Solana review.
+payment-capable image still needs a measured flash budget for Zcash and full private Solana review. The
+optional `compact-poseidon` build regenerates the published BN254 round constants from their
+public Grain seed. It preserves custom parameters and the browser build. The host checks every
+constant against the existing table, and the standalone Flex build saves about 46 KiB of flash
+while reviewing the same private SOL fixture.

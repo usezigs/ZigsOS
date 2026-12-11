@@ -42,13 +42,17 @@ async function approveChoice(label, done) {
 async function approveReview(title, done, observed) {
   let reviewed = false;
   let previous = "";
+  let acted = "";
   for (let count = 0; count < 60 && !done(); count++) {
     await pause(150);
     const events = await screen();
     const lines = events.map(event => event.text.trim());
     const key = lines.join("|");
-    if (key === previous && count % 5 !== 0) continue;
+    const settled = key === previous;
     previous = key;
+    if (observed && !settled) continue;
+    if (key === acted && count % 5 !== 0) continue;
+    acted = key;
     reviewed ||= lines.includes(title);
     if (!reviewed) continue;
     if (observed) for (const line of lines) observed.add(line);

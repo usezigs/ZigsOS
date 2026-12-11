@@ -138,6 +138,8 @@ use ark_ff::{BigInteger, PrimeField, Zero};
 use thiserror::Error;
 
 pub mod parameters;
+#[cfg(feature = "compact-round-constants")]
+mod round_constants;
 
 pub const HASH_LEN: usize = 32;
 pub const MAX_X5_LEN: usize = 13;
@@ -173,6 +175,7 @@ pub enum PoseidonError {
 
 #[cfg(feature = "private-statement")]
 struct PackedRoundConstants<F> {
+    #[cfg(not(feature = "compact-round-constants"))]
     limbs: &'static [ark_ff::BigInteger256],
     decode: fn(ark_ff::BigInteger256) -> F,
 }
@@ -238,10 +241,20 @@ impl<F: PrimeField> PoseidonParameters<F> {
             width,
             alpha,
         );
+        #[cfg(all(feature = "compact-round-constants", test))]
+        {
+            let mut stream = round_constants::Grain::new(width, full_rounds, partial_rounds);
+            for &constant in constants {
+                assert_eq!(stream.constant(), constant);
+            }
+        }
+        #[cfg(all(feature = "compact-round-constants", not(test)))]
+        let _ = constants;
         #[cfg(feature = "private-statement")]
         let params = Self {
             ark: Vec::new(),
             packed_ark: Some(PackedRoundConstants {
+                #[cfg(not(feature = "compact-round-constants"))]
                 limbs: constants,
                 decode: F::from,
             }),
@@ -254,10 +267,18 @@ impl<F: PrimeField> PoseidonParameters<F> {
         params
     }
 
-    fn round_constant(&self, index: usize) -> F {
+    fn round_constant(
+        &self,
+        index: usize,
+        #[cfg(feature = "compact-round-constants")] stream: &mut Option<round_constants::Grain>,
+    ) -> F {
         #[cfg(feature = "private-statement")]
         if let Some(packed) = &self.packed_ark {
-            return (packed.decode)(packed.limbs[index]);
+            #[cfg(feature = "compact-round-constants")]
+            let constant = stream.as_mut().expect("fixed round constants").constant();
+            #[cfg(not(feature = "compact-round-constants"))]
+            let constant = packed.limbs[index];
+            return (packed.decode)(constant);
         }
         self.ark[index]
     }
@@ -401,9 +422,17 @@ impl<F: PrimeField> Poseidon<F> {
     }
 
     #[inline(always)]
-    fn apply_ark(&mut self, round: usize) {
+    fn apply_ark(
+        &mut self,
+        round: usize,
+        #[cfg(feature = "compact-round-constants")] stream: &mut Option<round_constants::Grain>,
+    ) {
         self.state.iter_mut().enumerate().for_each(|(i, a)| {
-            let c = self.params.round_constant(round * self.params.width + i);
+            let c = self.params.round_constant(
+                round * self.params.width + i,
+                #[cfg(feature = "compact-round-constants")]
+                stream,
+            );
             *a += c;
         });
     }
@@ -455,21 +484,42 @@ impl<F: PrimeField> PoseidonHasher<F> for Poseidon<F> {
         let all_rounds = self.params.full_rounds + self.params.partial_rounds;
         let half_rounds = self.params.full_rounds / 2;
 
+        #[cfg(feature = "compact-round-constants")]
+        let mut stream = self.params.packed_ark.as_ref().map(|_| {
+            round_constants::Grain::new(
+                self.params.width,
+                self.params.full_rounds,
+                self.params.partial_rounds,
+            )
+        });
+
         // full rounds + partial rounds
         for round in 0..half_rounds {
-            self.apply_ark(round);
+            self.apply_ark(
+                round,
+                #[cfg(feature = "compact-round-constants")]
+                &mut stream,
+            );
             self.apply_sbox_full();
             self.apply_mds();
         }
 
         for round in half_rounds..half_rounds + self.params.partial_rounds {
-            self.apply_ark(round);
+            self.apply_ark(
+                round,
+                #[cfg(feature = "compact-round-constants")]
+                &mut stream,
+            );
             self.apply_sbox_partial();
             self.apply_mds();
         }
 
         for round in half_rounds + self.params.partial_rounds..all_rounds {
-            self.apply_ark(round);
+            self.apply_ark(
+                round,
+                #[cfg(feature = "compact-round-constants")]
+                &mut stream,
+            );
             self.apply_sbox_full();
             self.apply_mds();
         }

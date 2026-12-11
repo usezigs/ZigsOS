@@ -92,7 +92,8 @@ async function testPrivateReview() {
     import.meta.url));
   const recipient = fixture.subarray(95, 194).toString("hex");
   const displayed = [...observed].filter(line => /^[0-9a-f]+$/.test(line)).join("");
-  assert.equal(displayed, recipient, "The complete recipient must be displayed in order");
+  assert.equal(displayed, recipient,
+    "The complete recipient must be displayed in order. Saw " + [...observed].join(" | "));
   console.log("The Flex verified and displayed the private SOL fixture and exact change.");
 }
 

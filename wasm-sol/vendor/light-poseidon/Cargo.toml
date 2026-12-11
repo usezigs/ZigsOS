@@ -47,6 +47,7 @@ harness = false
 
 [features]
 default = ["std"]
+compact-round-constants = ["private-statement"]
 one-input = []
 private-statement = []
 std = ["ark-bn254/curve", "num-bigint/std"]
