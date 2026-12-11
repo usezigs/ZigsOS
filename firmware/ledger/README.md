@@ -29,6 +29,12 @@ The ELF, hex file, and local installer are generated under target/flex/release. 
 application full hash from the packager across clean builds. Keep installer credentials and
 local device identifiers out of the evidence record.
 
+With `arm-none-eabi-size` and `arm-none-eabi-objdump` on `PATH`, run
+`python3 firmware/ledger/report-build.py` from the repository root to inspect an existing build.
+It prints the packager hash, file hashes, flash coverage, and static ELF RAM sections.
+See the [hardware wallet release evidence](../../docs/hardware-release-evidence.md) for what has
+been measured and what still needs an emulator or retail run.
+
 The two point vectors are independently checked in the Rust host tests against the curve
 libraries pinned in the Zigs engines. On Flex API level 27, the SDK exposes
 cx_ecpoint_rnd_scalarmul. The fixed-length variant is declared in the C header but its wrapper
