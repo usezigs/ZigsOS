@@ -75,9 +75,9 @@ To exercise independent software signers, start another fresh instance and run:
     npm run test:hardware:speculos --prefix web -- --separate-seats
 
 Each software seat runs its own key exchange and stores its provisional material in a separate
-worker. The coordinator handles signed public records and encrypted packets. After both
-receiving receipts are confirmed and the Ledger saves the test wallet, the two workers verify
-their fixed-message signatures without querying the device.
+worker. The coordinator handles signed public records and encrypted packets. Each worker
+checks its passkey-protected save and reload before the Ledger saves the test wallet. The
+workers then verify their fixed-message signatures without querying the device.
 
 For the standalone private SOL review image, build with `solana-payment-review` as the sole
 firmware feature argument and use that ELF in a fresh emulator. Then run:

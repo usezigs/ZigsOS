@@ -29,7 +29,8 @@ function requireEnrollment(payload, context) {
   const expected = { kind, v: 1, seat: member.number,
     walletId: enrollment.roster.walletId, rosterHash: enrollment.rosterHash };
   const mismatched = Object.entries(expected).some(([field, value]) => payload?.[field] !== value);
-  if (mismatched || !payload.chains || typeof payload.seed !== "string"
+  if ((context.walletId && context.walletId !== expected.walletId)
+    || mismatched || !payload.chains || typeof payload.seed !== "string"
     || !seedPattern.test(payload.seed)) {
     throw new Error("The backup does not match the enrolled software seat");
   }
@@ -93,9 +94,9 @@ async function validate(text, context) {
   }
 }
 
-/** Seal one software seat with the existing Zigs backup cipher and confirm exact readback. */
-export async function sealHardwareSoftwareSeat(input, context, passphrase) {
-  const { enrollment, seat, cipher } = context;
+/** Used within the local custodian. Seal the verified payload before any file or vault write. */
+export async function prepareHardwareSoftwareSeat(input, context) {
+  const { enrollment, seat } = context;
   if (!isAuthorizedHardwareEnrollment(enrollment)) {
     throw new Error("Open the verified wallet before backing up a software seat");
   }
@@ -105,6 +106,18 @@ export async function sealHardwareSoftwareSeat(input, context, passphrase) {
     seed: input.seed.toHex(),
     chains: Object.fromEntries(chains.map(chain => [chain, snapshotChain(input.chains, chain)])) });
   await validate(payload, context);
+  return payload;
+}
+
+/** Read the verified software record after the caller has opened the app vault. */
+export function verifyHardwareSoftwareSeatPayload(payload, context) {
+  return validate(payload, context);
+}
+
+/** Seal one software seat with the existing Zigs backup cipher and confirm exact readback. */
+export async function sealHardwareSoftwareSeat(input, context, passphrase) {
+  const payload = await prepareHardwareSoftwareSeat(input, context);
+  const { cipher } = context;
   const password = passphrase.normalize("NFC");
   const sealed = await cipher("backupSeal", password, payload);
   if (sealed.length > maxBackup || await cipher("backupOpen", password, sealed) !== payload) {

@@ -569,6 +569,47 @@ export async function putSubmissionJournalHeld(gid, journal) {
   setOrDrop(secrets, SUBMISSION_JOURNAL, before);
   return false;
 }
+function protectedHardwareSeatKey(walletId, seat) {
+  requireLock();
+  requirePasskeyProtection();
+  if (typeof walletId !== "string" || !/^[0-9a-f]{20}$/.test(walletId)
+    || ![1, 2, 3].includes(seat)) throw new Error("Invalid hardware wallet seat");
+  // A provisional hardware wallet is never a seat of an ordinary software wallet.
+  return "@zigs-hardware-seat-v1:" + walletId + ":" + seat;
+}
+
+function checkHardwareSeatEntry(record) {
+  if (record?.version !== 1 || typeof record.rosterHash !== "string"
+    || !/^[0-9a-f]{64}$/.test(record.rosterHash) || typeof record.payload !== "string"
+    || record.payload.length > 64_000) throw new Error("The hardware seat record is unreadable");
+}
+
+export function protectedHardwareSeatHeld(walletId, seat, stored = secrets) {
+  const key = protectedHardwareSeatKey(walletId, seat);
+  if (!Object.hasOwn(stored, key)) return null;
+  const saved = stored[key];
+  checkHardwareSeatEntry(saved);
+  return structuredClone(saved);
+}
+
+/** Save a dual-chain software record as one value in the opened passkey vault. */
+export async function putProtectedHardwareSeatHeld(walletId, seat, record) {
+  const key = protectedHardwareSeatKey(walletId, seat);
+  const previous = protectedHardwareSeatHeld(walletId, seat);
+  checkHardwareSeatEntry(record);
+  const next = structuredClone(record);
+  if (previous !== null) {
+    if (canonical(previous) !== canonical(next)) {
+      throw new Error("This hardware wallet already has a different saved seat record");
+    }
+    return true;
+  }
+  secrets[key] = next;
+  if (await persistHeld()) return true;
+  delete secrets[key];
+  return false;
+}
+
 export function mySeatSecrets(gid) { return Object.entries(secrets).filter(([k]) => k.startsWith(gid + ":")).map(([k, v]) => [Number(k.split(":")[1]), v]); }
 export function sec(gid, seat) { return secrets[skey(gid, seat)]; }
 function change(gid, seat, patch) {

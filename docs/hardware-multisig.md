@@ -158,6 +158,12 @@ verification share. It re-derives both sets of receiving addresses and checks al
 receipts before returning the restored keys locally. The saved hardware share remains in
 the device. The disposable rehearsal restores the two software seats from separate encrypted
 envelopes and verifies both chains' fixed-message signatures without querying the device.
+The protected browser storage path uses the existing passkey vault. It verifies both chain
+packages and every enrolled receipt before writing one software seat as a single sealed record.
+It reads the exact record back under the custody lock and verifies both chains again after
+unlock. A damaged record stays intact, and storage outside the passkey vault cannot receive
+a hardware software seat. The isolated emulator test verifies both software saves before
+writing the test wallet to the device.
 The funded recovery and replacement-wallet exercise remains part of the retail checklist.
 
 ## Wallet and trusted review

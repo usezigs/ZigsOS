@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { parentPort, workerData } from "node:worker_threads";
 import { makeHardwareDkgBoxKey } from "../hardware/dkg-box.js";
@@ -9,7 +10,6 @@ import { createSoftwareSetupSeat } from "../hardware/software-setup-seat.js";
 
 const { seat } = workerData;
 const { identity, seed } = await makeRestorableSoftwareIdentity();
-seed.fill(0);
 const boxes = {
   zcash: await makeHardwareDkgBoxKey(),
   solana: await makeHardwareDkgBoxKey(),
@@ -29,6 +29,68 @@ async function engine(chain) {
   const path = new URL(name + "_bg.wasm", import.meta.url);
   await wasm.default({ module_or_path: await readFile(path) });
   return wasm;
+}
+
+async function checkDamagedSeat(load, storage, key) {
+  const { parseVault, open, seal } = await import("../vault.js");
+  const original = storage.get("zf-vault");
+  const metadata = parseVault(original);
+  const tampered = await open(key, metadata);
+  const storedSeat = Object.keys(tampered.secrets).find(
+    id => id.startsWith("@zigs-hardware-seat-v1:"),
+  );
+  assert.ok(storedSeat);
+  tampered.secrets[storedSeat] = "damaged test seat";
+  const sealed = JSON.stringify(await seal(key, metadata, tampered));
+  storage.set("zf-vault", sealed);
+  await assert.rejects(load, /hardware seat record is unreadable/);
+  assert.equal(storage.get("zf-vault"), sealed);
+  storage.set("zf-vault", original);
+}
+
+async function persistAndUnlock() {
+  const { loadRig, storage } = await import("./sol-rig.mjs");
+  const { parseVault } = await import("../vault.js");
+  await loadRig();
+  globalThis.zigs = { use: async () => undefined };
+  const keys = await import("../app-keystore.js");
+  const { saveHardwareSoftwareSeat, loadHardwareSoftwareSeat } =
+    await import("../app-hardware-seat-store.js");
+  const prf = crypto.getRandomValues(new Uint8Array(32));
+  const authenticator = {
+    rawId: crypto.getRandomValues(new Uint8Array(24)),
+    getClientExtensionResults: () => ({ prf: { enabled: true, results: { first: prf } } }),
+  };
+  Object.defineProperty(navigator, "credentials", { configurable: true, value: {
+    create: async () => authenticator, get: async () => authenticator,
+  } });
+  const walletId = enrollment.roster.walletId;
+  const engines = Object.fromEntries(modules);
+  const scope = { walletId, seat, engines };
+  const input = { seed, chains: Object.fromEntries(saved) };
+  await assert.rejects(saveHardwareSoftwareSeat(input, { enrollment, seat, engines }),
+    /Protect this browser with a passkey/);
+  await keys.lockWithPasskey();
+  const previous = await saveHardwareSoftwareSeat(input, { enrollment, seat, engines });
+  const repeated = await saveHardwareSoftwareSeat(input, { enrollment, seat, engines });
+  assert.deepEqual(repeated, previous);
+  assert.equal(storage.has("zf-secrets"), false);
+  assert.equal(storage.get("zf-vault").includes(seed.toHex()), false);
+  keys.setVault(null);
+  keys.setLocked(parseVault(storage.get("zf-vault")));
+  keys.setSecrets({});
+  seed.fill(0);
+  saved.clear();
+  await assert.rejects(loadHardwareSoftwareSeat(scope), /Protect this browser with a passkey/);
+  await keys.unlockVault();
+  const restored = await loadHardwareSoftwareSeat(scope);
+  assert.equal(restored.seat, seat);
+  assert.equal(restored.identity.privateKey.extractable, false);
+  await checkDamagedSeat(() => loadHardwareSoftwareSeat(scope), storage, keys.vault.key);
+  saved.set("zcash", restored.zcash);
+  saved.set("solana", restored.solana);
+  prf.fill(0);
+  return true;
 }
 
 const operations = {
@@ -63,6 +125,7 @@ const operations = {
       saveLocal(record) { saved.set(chain, record); },
     });
   },
+  persist: persistAndUnlock,
   close() {
     participant?.discard();
     participant = undefined;

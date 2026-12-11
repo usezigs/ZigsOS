@@ -200,7 +200,7 @@ async function testSavedSigning(loseSaveReply) {
 }
 
 const softwareOperations = [
-  "member", "consent", "authorize", "prepare", "close", "commit", "sign", "verify",
+  "member", "consent", "authorize", "prepare", "close", "persist", "commit", "sign", "verify",
   "beginDkg", "advanceDkg", "finishDkg", "beginViewing", "revealViewing", "finishViewing", "finalize",
 ];
 
@@ -260,6 +260,7 @@ async function finishSeparateSetup(participants, enrollment) {
         assert.rejects(participant.commit(chain), /rejected its operation/)));
     }
   }
+  assert.deepEqual(await Promise.all(participants.map(p => p.persist())), [true, true]);
   const expected = await testWalletSummary(enrollment.roster, setup.snapshot().receipts);
   await setup.save(expected, () => saveLedgerTestWallet(transport, enrollment),
     () => readLedgerTestWallet(transport));
