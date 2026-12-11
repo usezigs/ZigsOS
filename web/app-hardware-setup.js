@@ -305,23 +305,30 @@ async function submitRecovery(setup, passphrase, file, issue) {
 }
 
 const stages = {
-  start: ["Set up a hardware wallet", "Start setup", start],
-  invite: ["Invite your phone", "Check for phone", checkPhone],
-  connect: ["Connect your Ledger", "Connect Ledger", connectLedger],
-  "app-checked": ["Test app compatibility checked", "Start pairing", preparePairing],
-  pair: ["Match the pairing code", "Show code on Ledger", reviewPair],
-  "waiting-roster": ["Waiting for your desktop", "Check for roster", readRoster],
-  roster: ["Match the roster code", "Confirm signing devices", confirmRoster],
-  "waiting-consent": ["Confirm all three devices", "Check confirmations", finishRoster],
-  verified: ["Signing roster verified", "Prepare test keys", prepareWallet],
-  ceremony: ["Preparing test wallet", null, null],
-  saved: ["Test wallet verified", "Set up recovery", startRecovery],
-  "recovery-save": ["Save your recovery file", null, null],
-  "recovery-check": ["Check your saved file", null, null],
-  "recovery-rehearsal": ["Checking recovery on both devices", null, null],
-  "recovery-checked": ["Recovery check complete", null, null],
-  "recovery-interrupted": ["Recovery check interrupted", null, null],
+  start: ["Devices", "Set up a hardware wallet", "Start setup", start],
+  invite: ["Devices", "Invite your phone", "Check for phone", checkPhone],
+  connect: ["Devices", "Connect your Ledger", "Connect Ledger", connectLedger],
+  "app-checked": ["Pairing", "Test app compatibility checked", "Start pairing", preparePairing],
+  pair: ["Pairing", "Match the pairing code", "Show code on Ledger", reviewPair],
+  "waiting-roster": ["Pairing", "Waiting for your desktop", "Check for roster", readRoster],
+  roster: ["Pairing", "Match the roster code", "Confirm signing devices", confirmRoster],
+  "waiting-consent": ["Pairing", "Confirm all three devices", "Check confirmations", finishRoster],
+  verified: ["Wallet", "Signing roster verified", "Prepare test keys", prepareWallet],
+  ceremony: ["Wallet", "Preparing test wallet"],
+  saved: ["Wallet", "Test wallet verified", "Set up recovery", startRecovery],
+  "recovery-save": ["Recovery", "Save your recovery file"],
+  "recovery-check": ["Recovery", "Check your saved file"],
+  "recovery-rehearsal": ["Recovery", "Checking recovery on both devices"],
+  "recovery-checked": ["Recovery", "Recovery check complete"],
+  "recovery-interrupted": ["Recovery", "Recovery check interrupted"],
 };
+
+function setupProgress(current) {
+  return el("ol", { class: "hardware-setup-progress", role: "list",
+    "aria-label": "Hardware wallet setup progress" },
+  ["Devices", "Pairing", "Wallet", "Recovery"].map(step => el("li", {
+    "aria-current": step === current ? "step" : null }, step)));
+}
 
 function deviceList(role) {
   const desktop = role === "desktop";
@@ -435,12 +442,13 @@ function stageContent(setup) {
 export function hardwareSetupPreviewBody(protection, protectedBrowser) {
   const setup = active;
   if (!setup) return null;
-  const [title, label, action] = stages[setup.stage];
+  const [step, title, label, action] = stages[setup.stage];
   const canAct = protectedBrowser && (setup.stage !== "connect" || ledgerHidAvailable());
   const recovery = setup.stage === "recovery-save" || setup.stage === "recovery-check";
   return el("div", { class: "hardware-setup-body", "data-hardware-stage": setup.stage,
     "aria-busy": setup.busy ? "true" : null },
   el("h3", { tabindex: "-1", "data-key": "hardware-step-title", "data-first-focus": "" }, title),
+  setupProgress(step),
   stageContent(setup), setup.stage === "start" ? protection : null,
   setup.error ? el("p", { class: "callout bad", role: "alert" }, setup.error) : null,
   recovery ? hardwareRecoveryForm({ verify: setup.stage === "recovery-check",

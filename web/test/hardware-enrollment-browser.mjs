@@ -96,6 +96,15 @@ async function readyBrowser(browser, origin, viewport, role) {
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const header = (page, name) => page.getByRole("heading", { name, exact: true });
 
+async function checkSetupStep(page, expected) {
+  const progress = page.getByRole("list", { name: "Hardware wallet setup progress" });
+  await progress.waitFor();
+  assert.deepEqual(await progress.getByRole("listitem").allTextContents(),
+    ["Devices", "Pairing", "Wallet", "Recovery"]);
+  assert.deepEqual(await progress.locator('[aria-current="step"]').allTextContents(), [expected]);
+  assert.ok(await progress.evaluate(list => list.scrollWidth <= list.clientWidth));
+}
+
 async function protect(page) {
   assert.equal(await button(page, "Start setup").isDisabled(), true);
   assert.equal(await button(page, "Skip for now").count(), 0);
@@ -109,6 +118,7 @@ async function pair(page) {
   assert.deepEqual(await page.evaluate(() => Array.from(globalThis.probeCommands)), []);
   await button(page, "Connect Ledger").click();
   await header(page, "Test app compatibility checked").waitFor();
+  await checkSetupStep(page, "Pairing");
   await page.getByText("Zigs Test 0.9.0 is compatible with this preview.", { exact: false }).waitFor();
   assert.deepEqual(await page.evaluate(() => Array.from(globalThis.probeCommands)), [1]);
   assert.equal(await page.getByLabel("Ledger pairing code").count(), 0);
@@ -116,6 +126,7 @@ async function pair(page) {
   await page.evaluate(() => globalThis.unplugProbe());
   await page.getByRole("alert").filter({ hasText: "The Ledger disconnected" }).waitFor();
   await header(page, "Connect your Ledger").waitFor();
+  await checkSetupStep(page, "Devices");
   await button(page, "Connect Ledger").click();
   await header(page, "Test app compatibility checked").waitFor();
   await button(page, "Start pairing").click();
@@ -207,6 +218,7 @@ async function verifyRecoveryFiles(desktop, phone) {
   assert.equal(await header(phone, "Recovery check complete").count(), 0);
   await submitSavedFile(desktop, desktopFile, desktopPhrase);
   await Promise.all([desktop, phone].map(page => header(page, "Recovery check complete").waitFor()));
+  await Promise.all([desktop, phone].map(page => checkSetupStep(page, "Recovery")));
   assert.deepEqual(await desktop.evaluate(() => Array.from(globalThis.probeCommands)), commands);
 }
 
@@ -219,15 +231,18 @@ async function checkEnrollment(browser, origin) {
   await desktop.goto(origin + "/?hardware=1");
   await desktop.locator('[data-key="welcome-create"]').click();
   await button(desktop, /Hardware wallet preview/).click();
+  await checkSetupStep(desktop, "Devices");
   await protect(desktop);
   await header(desktop, "Invite your phone").waitFor();
   await desktop.getByText("Show QR code and link", { exact: true }).click();
   const invite = await desktop.getByLabel("Phone setup link").inputValue();
   await phone.goto(invite);
   await header(phone, "Set up a hardware wallet").waitFor();
+  await checkSetupStep(phone, "Devices");
   assert.equal(new URL(phone.url()).hash.length, 0);
   await protect(phone);
   await header(phone, "Waiting for your desktop").waitFor();
+  await checkSetupStep(phone, "Pairing");
   await pair(desktop);
   await button(phone, "Check for roster").click();
   await header(phone, "Match the roster code").waitFor();
@@ -241,6 +256,7 @@ async function checkEnrollment(browser, origin) {
   await header(desktop, "Signing roster verified").waitFor();
   await button(phone, "Check confirmations").click();
   await header(phone, "Signing roster verified").waitFor();
+  await Promise.all([desktop, phone].map(page => checkSetupStep(page, "Wallet")));
   if (useFlex) {
     await prepareBothNetworks(desktop, phone);
     await verifyRecoveryFiles(desktop, phone);
