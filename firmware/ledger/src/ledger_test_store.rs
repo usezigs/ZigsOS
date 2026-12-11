@@ -1,6 +1,10 @@
 //! Secure Element storage for the reserved disposable test wallet only.
 
-use ledger_device_sdk::nvm::{AtomicStorage, SingleStorage};
+use ledger_device_sdk::{
+    ecc::edwards::Ed25519,
+    io::{Command, Reply, StatusWords},
+    nvm::{AtomicStorage, SingleStorage},
+};
 use zeroize::Zeroizing;
 use zigs_ledger::{
     dkg_box::Suite,
@@ -94,6 +98,50 @@ pub fn status() -> Status {
         }
         public_summary(record).map_or(Status::Unverified, Status::Present)
     })
+}
+
+const PROOF_DOMAIN: &[u8] = b"Zigs_TestWalletReadback_v1\0";
+
+#[inline(never)]
+fn prove_saved_wallet(challenge: [u8; 32]) -> Result<[u8; 96], ()> {
+    if challenge == [0; 32] {
+        return Err(());
+    }
+    with_slot(|slot| {
+        let record = slot.get_or_init(&[0; RECORD_BYTES]);
+        let hash = public_summary(record)?;
+        let identity = Ed25519::from(&record[IDENTITY_OFFSET..ZCASH_OFFSET]);
+        let mut message = [0; PROOF_DOMAIN.len() + 64];
+        message[..PROOF_DOMAIN.len()].copy_from_slice(PROOF_DOMAIN);
+        let scope = &mut message[PROOF_DOMAIN.len()..];
+        scope[..32].copy_from_slice(&hash);
+        scope[32..].copy_from_slice(&challenge);
+        let (signature, length) = identity.sign(&message).map_err(|_| ())?;
+        if length != 64 {
+            return Err(());
+        }
+        let mut result = [0; 96];
+        result[..32].copy_from_slice(&hash);
+        result[32..].copy_from_slice(&signature);
+        Ok(result)
+    })
+}
+
+/// Prove the saved public record to a fresh challenge from the phone.
+pub fn respond_with_proof(command: Command) {
+    let proof = command
+        .get_data()
+        .try_into()
+        .map_err(|_| ())
+        .and_then(prove_saved_wallet);
+    match proof {
+        Ok(proof) => {
+            let _ = command.reply(&proof, StatusWords::Ok);
+        }
+        Err(()) => {
+            let _ = command.reply(&[], Reply(0x6982));
+        }
+    }
 }
 
 pub fn signing_wallet(suite: Suite) -> Result<SavedSigner, ()> {

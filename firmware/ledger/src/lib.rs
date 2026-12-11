@@ -75,7 +75,7 @@ mod vectors;
 pub const CLASS: u8 = 0xe7;
 pub const ROSTER_PREFIX_BYTES: usize = 224;
 const PROTOCOL_MINOR: u8 = if cfg!(all(feature = "zcash-review", feature = "solana-viewing")) {
-    8
+    9
 } else if cfg!(feature = "frost-reference") {
     5
 } else {
@@ -148,6 +148,8 @@ pub enum Instruction {
     TestSignBegin,
     #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
     TestSignFinish,
+    #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+    TestWalletProof,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -230,7 +232,9 @@ impl Instruction {
             #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
             (0x32, 0, 0) => Ok(Self::TestSignFinish),
             #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
-            (0x30..=0x32, _, _) => Err(Refusal::WrongParameter),
+            (0x33, 0, 0) => Ok(Self::TestWalletProof),
+            #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+            (0x30..=0x33, _, _) => Err(Refusal::WrongParameter),
             #[cfg(feature = "zcash-review-fixture")]
             (0x40, 0, 0) => Ok(Self::TestReviewStart),
             #[cfg(feature = "zcash-review-fixture")]
@@ -286,6 +290,8 @@ impl Instruction {
             Self::TestSignBegin => test_signing::BEGIN_BYTES,
             #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
             Self::TestSignFinish => test_signing::FINISH_BYTES,
+            #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+            Self::TestWalletProof => 32,
             #[cfg(feature = "zcash-review-fixture")]
             Self::TestReviewStart => review_stream::HEADER_BYTES,
             #[cfg(feature = "zcash-review-fixture")]

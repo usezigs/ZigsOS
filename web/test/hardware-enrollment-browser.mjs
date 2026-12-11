@@ -80,7 +80,7 @@ async function readyBrowser(browser, origin, viewport, role) {
   if (role === "desktop") {
     if (useFlex) await page.exposeFunction("exchangeWithFlexEmulator", async command =>
       Array.from(await exchange(Uint8Array.from(command), 120_000)));
-    await page.addInitScript({ content: `(${installFixture})(${createDevice}, 8)` });
+    await page.addInitScript({ content: `(${installFixture})(${createDevice}, 9)` });
   }
   return page;
 }

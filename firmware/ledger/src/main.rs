@@ -125,6 +125,8 @@ fn handle(command: Command, home: &mut NbglHomeAndSettings, state: &mut AppState
         Instruction::TestSignBegin => ledger_test_sign::begin(command, home, &mut state.signing),
         #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
         Instruction::TestSignFinish => ledger_test_sign::finish(command, &mut state.signing),
+        #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+        Instruction::TestWalletProof => ledger_test_store::respond_with_proof(command),
         Instruction::PairPrepare => ledger_pairing::prepare(command, &mut state.pairing),
         Instruction::PairConfirm => {
             let confirmed = ledger_pairing::confirm(command, &mut state.pairing, home);

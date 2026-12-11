@@ -518,6 +518,34 @@ export async function readLedgerTestWallet(transport) {
   return bytes.subarray(1).toHex();
 }
 
+const testWalletProofDomain = new TextEncoder().encode("Zigs_TestWalletReadback_v1\0");
+
+export async function verifyLedgerTestWalletProof(identity, proof, walletHash, challenge) {
+  try {
+    if (proof?.walletHash !== walletHash) return false;
+    const message = Uint8Array.of(...testWalletProofDomain, ...pairingChallengeBytes(walletHash),
+      ...pairingChallengeBytes(challenge));
+    return await verifyHardwareSigningRecord(identity, proof.signature, message);
+  } catch { return false; }
+}
+
+/** Ask the saved test identity to authenticate the exact record to a fresh challenge. */
+export async function readLedgerTestWalletProof(transport, enrollment, walletHash, challenge) {
+  if (verifiedTestRosters.get(enrollment) !== transport) {
+    throw new LedgerAppError("pairing-restart");
+  }
+  const payload = pairingChallengeBytes(challenge);
+  const bytes = await exchange(transport, 0x33, { payload });
+  if (bytes.length !== 96) throw new LedgerAppError("invalid-response");
+  const proof = Object.freeze({ walletHash: bytes.subarray(0, 32).toHex(),
+    signature: bytes.subarray(32).toHex() });
+  const hardware = enrollment.roster.seats.find(member => member.kind === "hardware");
+  if (!await verifyLedgerTestWalletProof(hardware.identity, proof, walletHash, challenge)) {
+    throw new LedgerAppError("pairing-proof-failed");
+  }
+  return proof;
+}
+
 /** Reads the app-local journal and abandons a missing volatile attempt. */
 export async function readLedgerTestAttempt(transport, chain) {
   const payload = Uint8Array.of(hardwareTestSuite(chain));

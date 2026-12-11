@@ -135,7 +135,7 @@ async function connectLedger(setup) {
   try {
     const info = await readLedgerAppInfo(transport);
     checkActive(setup);
-    if (info.appVersion !== "0.9.0" || info.protocolMinor !== 8 || info.capabilities !== 0) {
+    if (info.appVersion !== "0.9.0" || info.protocolMinor !== 9 || info.capabilities !== 0) {
       throw Object.assign(new Error("Unsupported Ledger test app."), {
         code: "unsupported-app-version",
       });

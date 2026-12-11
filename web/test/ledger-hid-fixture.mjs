@@ -131,7 +131,7 @@ export function createDevice(commands, prepare, sendReply, protocol) {
 
     async #sendProbe(frame, instruction, payload) {
       const data = {
-        1: [0x5a, 0x49, 0x47, 0x53, 1, protocol, 0, protocol + 1, 0, 1, 0, 0],
+        1: [0x5a, 0x49, 0x47, 0x53, 1, protocol, 0, Math.min(protocol + 1, 9), 0, 1, 0, 0],
         2: [1, 1, 1, 1],
         3: [0, 0, 0, 0, 0, 0, 0, 1],
         5: [1, 0],

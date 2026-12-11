@@ -190,7 +190,8 @@ packages and every enrolled receipt before writing one software seat as a single
 It reads the exact record back under the custody lock and verifies both chains again after
 unlock. A damaged record stays intact, and storage outside the passkey vault cannot receive
 a hardware software seat. The isolated emulator test verifies both software saves before
-writing the test wallet to the device.
+writing the test wallet to the device. The device signs the saved wallet digest and a fresh
+challenge under its enrolled identity. The phone verifies that signature independently.
 The funded recovery and replacement-wallet exercise remains part of the retail checklist.
 
 ## Wallet and trusted review

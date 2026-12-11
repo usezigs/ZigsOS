@@ -4,8 +4,8 @@ import { MessageChannel, Worker } from "node:worker_threads";
 import {
   advanceLedgerTestCounter, beginLedgerTestPairing, beginLedgerTestRoster, ledgerTestPairingEvidence,
   readLedgerAppInfo,
-  readLedgerTestAttempt, readLedgerTestWallet, runLedgerFixedVectors,
-  runLedgerZcashReviewFixture, saveLedgerTestWallet,
+  readLedgerTestAttempt, readLedgerTestWallet, readLedgerTestWalletProof, runLedgerFixedVectors,
+  runLedgerZcashReviewFixture, saveLedgerTestWallet, verifyLedgerTestWalletProof,
 } from "../hardware/ledger-app.js";
 import { makeTestRoster } from "../dev/hardware/test-roster.js";
 import { coordinateTestChain } from "../hardware/ceremony-coordinator.js";
@@ -213,11 +213,13 @@ async function saveVerifiedWallet(roster, enrollment, loseSaveReply) {
 
 async function testSavedSigning(loseSaveReply) {
   const app = await readLedgerAppInfo(transport);
-  assert.equal(app.protocolMinor, 8);
+  assert.equal(app.protocolMinor, 9);
   assert.equal(app.capabilities, 0);
   assert.ok(Object.values(await runLedgerFixedVectors(transport)).every(Boolean));
   assert.equal(await advanceLedgerTestCounter(transport), 1n);
   assert.equal(await readLedgerTestWallet(transport), null);
+  assert.equal((await exchange(new Uint8Array([0xe7, 0x33, 0, 0, 32,
+    ...new Uint8Array(32).fill(1)]))).toHex(), "6982");
   const setupTransport = {
     ...transport,
     async exchange(request, timeout) {
@@ -347,6 +349,22 @@ async function setupRelayChannel(fragment, records) {
   return connectHardwareSetupChannel({ invite, seat: 1, db, engine });
 }
 
+async function verifySavedDeviceProof(enrollment, walletHash) {
+  const challenge = crypto.getRandomValues(new Uint8Array(32)).toHex();
+  const proof = await readLedgerTestWalletProof(transport, enrollment, walletHash, challenge);
+  const identity = enrollment.roster.seats[2].identity;
+  assert.ok(await verifyLedgerTestWalletProof(identity, proof, walletHash, challenge));
+  assert.equal(await verifyLedgerTestWalletProof(identity, proof, walletHash,
+    crypto.getRandomValues(new Uint8Array(32)).toHex()), false);
+  assert.equal(await verifyLedgerTestWalletProof(identity, proof, "01".repeat(32), challenge),
+    false);
+  assert.equal(await verifyLedgerTestWalletProof(enrollment.roster.seats[1].identity,
+    proof, walletHash, challenge), false);
+  const zero = new Uint8Array([0xe7, 0x33, 0, 0, 32, ...new Uint8Array(32)]);
+  assert.equal((await exchange(zero)).toHex(), "6982");
+  assert.equal((await exchange(Uint8Array.of(0xe7, 0x33, 0, 0, 1, 1))).toHex(), "6700");
+}
+
 async function finishSeparateSetup(participants, enrollment, channel) {
   const setup = createHardwareSetup(enrollment);
   const [desktop, phone] = participants;
@@ -372,6 +390,7 @@ async function finishSeparateSetup(participants, enrollment, channel) {
   await setup.save(expected, () => saveLedgerTestWallet(transport, enrollment),
     () => readLedgerTestWallet(transport));
   assert.equal(setup.snapshot().phase, "BOTH_VERIFIED");
+  await verifySavedDeviceProof(enrollment, expected);
 }
 
 async function testSeparateSoftwareSeats() {
