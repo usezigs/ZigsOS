@@ -116,27 +116,59 @@ export function hardwarePaymentView({ nested = false } = {}) {
   } };
 }
 
-function networkRow(network) {
-  const row = document.createElement("li");
-  const name = document.createElement("strong");
-  const amount = document.createElement("span");
-  const status = document.createElement("span");
-  name.textContent = network.name;
-  amount.className = "hw-replacement-amount";
-  amount.textContent = network.amount;
-  status.id = network.id;
-  status.textContent = network.state;
-  row.append(name, amount, status);
-  return row;
+function networkRow(id) {
+  const row = staticPanel(`
+    <li>
+      <strong class="hw-replacement-network"></strong>
+      <span class="hw-replacement-amount"></span>
+      <span class="hw-replacement-state"></span>
+      <details class="hw-replacement-transfer" hidden>
+        <summary>Transfer details</summary>
+        <dl class="hw-replacement-transfer-fields">
+          <dt>Transfer status</dt><dd class="hw-replacement-transfer-status"></dd>
+          <dt>Transfer reference</dt><dd class="hw-replacement-transfer-reference"></dd>
+        </dl>
+      </details>
+    </li>`);
+  const select = name => row.querySelector(".hw-replacement-" + name);
+  const name = select("network");
+  const amount = select("amount");
+  const status = select("state");
+  const details = select("transfer");
+  const summary = details.querySelector("summary");
+  const transferStatus = select("transfer-status");
+  const reference = select("transfer-reference");
+  status.id = id;
+  details.dataset.key = id + "-transfer";
+  summary.dataset.key = id + "-transfer-toggle";
+  return { id, row, update(network) {
+    name.textContent = network.name;
+    amount.textContent = network.amount;
+    status.textContent = network.state;
+    summary.setAttribute("aria-label", network.name + " transfer details");
+    details.hidden = !network.transferStatus;
+    if (details.hidden) details.open = false;
+    transferStatus.textContent = network.transferStatus ?? "";
+    reference.textContent = network.transferStatus ? network.reference : "";
+  } };
 }
 
 export function hardwareReplacementView({ nested = false } = {}) {
   const panel = staticPanel(nested ? replacementMarkup("h3", "h4") : replacementMarkup("h2", "h3"));
   const { find, write } = fields(panel);
+  const list = find("replacement-networks");
+  let rows = [];
   return { panel, showWallets(wallets) {
     write("old-wallet-name", wallets.old);
     write("replacement-wallet-name", wallets.replacement);
-    find("replacement-networks").replaceChildren(...wallets.networks.map(networkRow));
+    const networks = wallets.networks;
+    const sameRows = networks.length === rows.length
+      && networks.every((network, i) => network.id === rows[i].id);
+    if (!sameRows) {
+      rows = networks.map(network => networkRow(network.id));
+      list.replaceChildren(...rows.map(entry => entry.row));
+    }
+    networks.forEach((network, i) => rows[i].update(network));
   }, showDevice(device) {
     write("replacement-device", device);
   }, showStatus(status) {

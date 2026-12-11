@@ -66,12 +66,16 @@ const replacementStates = {
     label: "Setting up replacement", note: "Continue setup on the desktop and phone.",
     tone: "neutral" },
   reconciling: { wallet: "Studio replacement", zcash: "Reconciled", solana: "Reconciling",
+    zcashTransfer: "Confirmed", solanaTransfer: "Submitted",
     label: "One network still reconciling", note: "Solana Devnet is still reconciling.",
     tone: "neutral" },
   unverified: { wallet: "Studio replacement", zcash: "Reconciled", solana: "Unverified",
-    label: "Outcome unverified", note: "Check the Solana Devnet transfer in Activity.",
+    zcashTransfer: "Confirmed", solanaTransfer: "Unverified",
+    label: "Outcome unverified",
+    note: "Open the Solana Devnet transfer details to see the last recorded status.",
     tone: "attention" },
   complete: { wallet: "Studio replacement", zcash: "Reconciled", solana: "Reconciled",
+    zcashTransfer: "Confirmed", solanaTransfer: "Confirmed",
     label: "Reconciliation complete", note: "Both networks reconcile to the replacement wallet.",
     tone: "success" },
 };
@@ -195,9 +199,9 @@ function replacementExamples(nested) {
   const showReplacement = state => {
     view.showWallets({ old: "Studio test wallet", replacement: state.wallet, networks: [
       { id: "replacement-zcash", name: "Zcash Testnet", amount: "0.00890000 ZEC",
-        state: state.zcash },
+        state: state.zcash, transferStatus: state.zcashTransfer, reference: "SAMPLE-ZEC-01" },
       { id: "replacement-solana", name: "Solana Devnet", amount: "0.420000000 SOL",
-        state: state.solana },
+        state: state.solana, transferStatus: state.solanaTransfer, reference: "SAMPLE-SOL-01" },
     ] });
     view.showStatus(state);
   };

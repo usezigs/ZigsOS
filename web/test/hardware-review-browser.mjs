@@ -137,19 +137,39 @@ async function checkPairChoices(page) {
 async function checkReplacement(page) {
   const state = page.locator("#replacement-state");
   const reason = page.locator("#replacement-reason");
+  const solanaDetails = page.getByLabel("Solana Devnet transfer details", { exact: true });
+  const solana = page.locator('[data-key="replacement-solana-transfer"]');
+  const zcash = page.locator('[data-key="replacement-zcash-transfer"]');
+  const transferStatus = details => details.locator(".hw-replacement-transfer-status");
   await reason.selectOption("reset");
   assert.equal(await text(page, "replacement-device"), "Ledger Flex was reset");
   assert.equal(await text(page, "replacement-wallet-name"), "Setting up");
   assert.equal(await text(page, "replacement-zcash"), "Waiting for setup");
+  assert.ok(!await solanaDetails.isVisible());
   await state.focus();
   await state.selectOption("reconciling");
   assert.equal(await text(page, "replacement-wallet-name"), "Studio replacement");
   assert.equal(await text(page, "replacement-zcash"), "Reconciled");
   assert.equal(await text(page, "replacement-solana"), "Reconciling");
+  assert.equal(await transferStatus(zcash).textContent(), "Confirmed");
+  await solanaDetails.press("Enter");
+  assert.ok(await focused(solanaDetails));
+  assert.ok(await transferStatus(solana).isVisible());
+  assert.equal(await transferStatus(solana).textContent(), "Submitted");
+  assert.equal(await solana.locator(".hw-replacement-transfer-reference").textContent(),
+    "SAMPLE-SOL-01");
+  await state.focus();
   await state.selectOption("unverified");
   assert.equal(await text(page, "replacement-solana"), "Unverified");
+  assert.equal(await text(page, "old-wallet-name"), "Studio test wallet");
+  assert.equal(await text(page, "replacement-wallet-name"), "Studio replacement");
+  assert.equal(await text(page, "replacement-zcash"), "Reconciled");
+  assert.ok(await transferStatus(solana).isVisible());
+  assert.equal(await transferStatus(solana).textContent(), "Unverified");
   await state.selectOption("complete");
   assert.equal(await text(page, "replacement-solana"), "Reconciled");
+  assert.ok(await transferStatus(solana).isVisible());
+  assert.equal(await transferStatus(solana).textContent(), "Confirmed");
   assert.ok(await focused(state));
   await reason.focus();
   await reason.selectOption("app-deleted");
@@ -159,6 +179,10 @@ async function checkReplacement(page) {
   assert.equal(await text(page, "replacement-wallet-name"), "Setting up");
   assert.equal(await text(page, "replacement-zcash"), "Waiting for setup");
   assert.equal(await text(page, "replacement-solana"), "Waiting for setup");
+  assert.ok(!await solanaDetails.isVisible());
+  await state.selectOption("reconciling");
+  assert.ok(await solanaDetails.isVisible());
+  assert.ok(!await transferStatus(solana).isVisible());
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 }
 
@@ -238,6 +262,11 @@ export async function checkWalletReviewExamples(browser, walletOrigin) {
       assert.ok(!await page.locator("#payment").isVisible());
       await dialog.locator("#replacement-state").selectOption("reconciling");
       assert.equal(await text(page, "replacement-solana"), "Reconciling");
+      await dialog.getByLabel("Solana Devnet transfer details", { exact: true }).press("Enter");
+      const transfer = dialog.locator('[data-key="replacement-solana-transfer"]');
+      await transfer.getByText("Submitted", { exact: true }).waitFor();
+      await dialog.locator("#replacement-state").selectOption("unverified");
+      await transfer.getByText("Unverified", { exact: true }).waitFor();
       assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
       await payment.press("Enter");
       assert.equal(await text(page, "payment-status-label"), "Unverified");

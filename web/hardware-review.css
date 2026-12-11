@@ -131,7 +131,7 @@
 }
 .hw-review-details dt, .hw-review-device-note { color: var(--muted); }
 .hw-review-details dd { min-width: 0; }
-.hw-review-details summary {
+.hw-review-details summary, .hw-replacement-transfer > summary {
   align-content: center;
   color: var(--accent-text);
   cursor: pointer;
@@ -180,7 +180,16 @@
   padding-block: .85rem;
   border-block-end: 1px solid var(--line);
 }
-.hw-replacement-networks li > :last-child { color: var(--muted); }
+.hw-replacement-state { color: var(--muted); }
+.hw-replacement-transfer { grid-column: 1 / -1; }
+.hw-replacement-transfer-fields {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: .25rem .75rem;
+  padding-block-end: .25rem;
+  overflow-wrap: anywhere;
+}
+.hw-replacement-transfer-fields dt { color: var(--muted); }
 .hw-replacement-amount { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 
 @media (max-width: 29rem) {
@@ -190,5 +199,5 @@
   }
   .hw-review-scenario, .hw-review-details > div { grid-template-columns: minmax(0, 1fr); }
   .hw-replacement-networks li { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
-  .hw-replacement-networks li > :last-child { grid-column: 1 / -1; }
+  .hw-replacement-state { grid-column: 1 / -1; }
 }
