@@ -80,6 +80,42 @@ struct Checked {
     outputs: Vec<Output>,
 }
 
+/// Derive locally from the committed viewing seed and the verified RedPallas group.
+pub fn receiving_address(
+    group: [u8; 32],
+    seed: [u8; 32],
+) -> Result<(FullViewingKey, String), Refusal> {
+    let viewing_key = crate::zip2005::fvk_v2(group, seed).map_err(|_| Refusal::Output)?;
+    let address = viewing_key.address_at(0u32, Scope::External);
+    let canonical = UnifiedAddress::from_receivers(Some(address), None, None, None)
+        .ok_or(Refusal::Output)?
+        .encode(&Network::TestNetwork);
+    Ok((viewing_key, canonical))
+}
+
+/// Check one published ZIP 2005 viewing-key fixture in the test app.
+pub fn fixed_receive_vector() -> bool {
+    let group = [
+        0x26, 0x24, 0x73, 0xba, 0xab, 0x7c, 0x8f, 0xbf, 0x24, 0xc3, 0x9e, 0x0b, 0x2d, 0x2d, 0xd4,
+        0x73, 0x6f, 0x7b, 0x74, 0xd7, 0xf3, 0xb6, 0xd3, 0x2d, 0x1e, 0x8c, 0x62, 0x42, 0x13, 0x68,
+        0xad, 0x0e,
+    ];
+    let seed = [
+        0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e,
+        0x0f, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d,
+        0x1e, 0x1f,
+    ];
+    let expected = [
+        0xd9, 0xe7, 0x7e, 0x6b, 0xe6, 0x19, 0xc9, 0x25, 0x4c, 0x62, 0x99, 0xb5, 0x6a, 0x43, 0x82,
+        0xdb, 0x1f, 0xa9, 0x63, 0x25, 0xc8, 0x72, 0xf4, 0xe5, 0x1f, 0x15, 0x42, 0xcd, 0xdf, 0xa2,
+        0xe0, 0xad, 0xac, 0x84, 0x5a, 0x65, 0xe1, 0x41, 0xea, 0x98, 0xa9, 0xa1, 0x1a,
+    ];
+    receiving_address(group, seed).is_ok_and(|(key, address)| {
+        address.starts_with("utest1")
+            && key.address_at(0u32, Scope::External).to_raw_address_bytes() == expected
+    })
+}
+
 /// Use the enrolled viewing key and a height authenticated to the device's network policy.
 pub fn inspect(bytes: &[u8], fvk: &FullViewingKey, tip: u32) -> Result<Review, Refusal> {
     let (pczt, pool) = shielded_pczt(bytes)?;
@@ -297,6 +333,26 @@ fn decode_memo(field: &[u8; 512]) -> Result<Option<String>, Refusal> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn receiving_key_matches_the_software_zip2005_vectors() {
+        let file: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../wasm/test-vectors/zip2005_use_qsk.json"
+        ))
+        .unwrap();
+        let vectors = file["vectors"].as_array().unwrap();
+        assert_eq!(vectors.len(), 8);
+        for vector in vectors {
+            let at = |field: &str| vector[field].as_str().unwrap();
+            let ak = hex::decode(at("ak")).unwrap().try_into().unwrap();
+            let sk = hex::decode(at("sk")).unwrap().try_into().unwrap();
+            let (viewing, address) = receiving_address(ak, sk).unwrap();
+            assert_eq!(hex::encode(viewing.to_bytes()), at("fvk"));
+            let decoded = UnifiedAddress::decode(&Network::TestNetwork, &address).unwrap();
+            let raw = decoded.orchard().unwrap().to_raw_address_bytes();
+            assert_eq!(hex::encode(raw), at("default_address_raw"));
+        }
+    }
+
     use super::*;
     use base64::{engine::general_purpose::STANDARD, Engine};
     use serde_json::Value;

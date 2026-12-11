@@ -33,6 +33,7 @@ let pairing;
 let roster;
 let rosterSupported = false;
 let exchangeSupported = false;
+let viewingSupported = false;
 let exchangeTest;
 let working = false;
 
@@ -88,6 +89,7 @@ async function start() {
     get("frost-section").hidden = app.protocolMinor < 3;
     rosterSupported = app.protocolMinor >= 4;
     exchangeSupported = app.protocolMinor >= 5;
+    viewingSupported = app.protocolMinor >= 6;
     checks.hidden = false;
   } catch (failure) {
     await selection?.close();
@@ -264,7 +266,7 @@ get("review-roster").addEventListener("click", async event => {
       const enrollment = await draft.confirm();
       clearRoster();
       if (exchangeSupported) {
-        exchangeTest = progress => draft.exchange(enrollment, progress);
+        exchangeTest = progress => draft.exchange(enrollment, progress, viewingSupported);
         get("exchange").hidden = false;
         get("exchange-results").hidden = false;
       }

@@ -870,3 +870,8 @@ Hardware wallet codec build (new, outside the signed tree).
 - src/bytes.rs, src/rule.rs, src/transact.rs and src/v1.rs import allocation types through alloc.
   The Ledger app builds the same byte reader, rule types and message codecs without std.
   The imports do not change message encoding, validation rules or rule order.
+
+The hardware reference build uses no_std imports and the optional one-input Poseidon
+feature for address derivation. The vendored parameter values and software default
+widths stay the same. The Base58 and private receiving-address byte codecs are shared
+with the firmware without changing their encodings.

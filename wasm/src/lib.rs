@@ -60,6 +60,7 @@ mod p2sh;
 mod request;
 mod session;
 mod snapshot;
+mod zip2005;
 #[cfg(test)]
 mod testchain;
 #[cfg(not(target_arch = "wasm32"))]

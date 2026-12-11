@@ -58,6 +58,7 @@ pub mod plain_sign;
 pub mod plain_template;
 pub mod plan;
 pub mod program;
+mod receiving_wire;
 pub mod roles;
 pub mod rule;
 mod rules_ct;

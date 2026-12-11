@@ -57,7 +57,19 @@ Use the pinned suite's canonical public-package encoding before hashing. The rec
 hash covers an ordered list of canonical address strings, each prefixed by its two-byte
 big-endian length. Order is shielded for Zcash and public then private for Solana. Derive and
 check these objects locally before signing a chain receipt. Three authenticated receipts for
-each chain are required before showing the receiving addresses. A recovery rehearsal precedes
+each chain are required before showing the receiving addresses.
+For receiving-key derivation, each seat contributes separate random material per chain. The
+commitment covers the chain, roster, ceremony, FROST transcript, and seat. The ordered
+secret shares feed HKDF-SHA-256 only after each one matches its commitment. The derived
+seed feeds the existing ZIP 2005 viewing-key derivation and the Devnet Solana PDA roles.
+The browser and device tests share fixtures for the viewing-seed agreement and ordered
+address hash, and the device computes receiving addresses with the same chain parameters
+as the software engines. After the FROST exchange, each participant signs its commitment
+before the group opens any encrypted reveals. In the reserved test ceremony, the device
+checks the reveals, derives the receiving addresses locally, and signs the corresponding
+chain receipt. The browser compares the independently calculated address hashes and
+verifies two software signatures and one hardware signature on each chain. This path
+still uses temporary keys. Durable wallet activation and funded tests remain pending. A recovery rehearsal precedes
 the funding step. An interrupted or unverifiable setup stays incomplete.
 
 The hardware ceremony encrypts peer contributions with separate per-chain X25519 keys,

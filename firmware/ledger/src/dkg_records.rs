@@ -6,6 +6,8 @@ const FIELDS_BYTES: usize = 32 + 32 + 4 + 32;
 pub const HEADER_BYTES: usize = RECORD.len() + FIELDS_BYTES;
 pub const ROUND_ONE_BYTES: usize = 135;
 pub const ROUND_TWO_BYTES: usize = 65;
+pub const VIEW_COMMITMENT_BYTES: usize = 32;
+pub const VIEW_REVEAL_BYTES: usize = 60;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
@@ -56,6 +58,60 @@ impl<'a> Ceremony<'a> {
             route.transcript,
             payload,
         )
+    }
+
+    pub fn encode_view_commitment(
+        &self,
+        seat: u8,
+        transcript: &[u8; 32],
+        payload: &[u8; VIEW_COMMITMENT_BYTES],
+    ) -> [u8; HEADER_BYTES + VIEW_COMMITMENT_BYTES] {
+        self.encode([self.suite as u8, 3, seat, 0], transcript, payload)
+    }
+
+    pub fn encode_view_reveal(
+        &self,
+        route: &Contribution<'_>,
+        payload: &[u8; VIEW_REVEAL_BYTES],
+    ) -> [u8; HEADER_BYTES + VIEW_REVEAL_BYTES] {
+        self.encode(
+            [self.suite as u8, 4, route.sender, route.recipient],
+            route.transcript,
+            payload,
+        )
+    }
+
+    pub fn verify_view_commitment(
+        &self,
+        sender: u8,
+        transcript: &[u8; 32],
+        bytes: &[u8; HEADER_BYTES + VIEW_COMMITMENT_BYTES],
+        signature: &[u8; 64],
+        crypto: &impl VerifyIdentity,
+    ) -> Result<(), Refusal> {
+        self.check_header(bytes, sender, 3, 0, transcript, VIEW_COMMITMENT_BYTES)?;
+        self.authenticate(sender, bytes, signature, crypto)
+    }
+
+    pub fn verify_view_reveal(
+        &self,
+        route: &Contribution<'_>,
+        bytes: &[u8; HEADER_BYTES + VIEW_REVEAL_BYTES],
+        signature: &[u8; 64],
+        crypto: &impl VerifyIdentity,
+    ) -> Result<(), Refusal> {
+        if !(1..=3).contains(&route.recipient) || route.recipient == route.sender {
+            return Err(Refusal::Scope);
+        }
+        self.check_header(
+            bytes,
+            route.sender,
+            4,
+            route.recipient,
+            route.transcript,
+            VIEW_REVEAL_BYTES,
+        )?;
+        self.authenticate(route.sender, bytes, signature, crypto)
     }
 
     fn encode<const N: usize>(

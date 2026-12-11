@@ -1,11 +1,14 @@
 import {
   hardwareDkgTranscript, ROUND_ONE_BYTES, ROUND_TWO_BYTES, verifyHardwareDkgContribution,
+  verifyHardwareViewingRecord, VIEW_COMMITMENT_BYTES, VIEW_REVEAL_BYTES,
 } from "./dkg-records.js";
 import {
   hardwareRosterBytes, hardwareRosterCode, hardwareRosterConsentBytes, verifyHardwareEnrollment,
 } from "./roster.js";
 
 const APP_CLASS = 0xe7;
+import { hardwareViewingTranscript } from "./viewing-seed.js";
+
 const APP_INFO = 0x01;
 const RUN_FIXED_VECTORS = 0x02;
 const STORAGE_STATUS = 0x03;
@@ -354,4 +357,85 @@ export function createLedgerTestDkg(transport, enrollment, chain) {
   }
 
   return Object.freeze({ begin, advance, finish });
+}
+
+/** The reserved test roster proves the same address locally on both browser and device. */
+export function createLedgerTestViewing(transport, enrollment, chain, dkgTranscript) {
+  if (verifiedTestRosters.get(enrollment) !== transport) {
+    throw new LedgerAppError("pairing-restart");
+  }
+  const { roster, rosterHash } = enrollment;
+  const seat = roster.seats.find(item => item.kind === "hardware").number;
+  const others = roster.seats.map(item => item.number).filter(number => number !== seat);
+  const binding = {
+    chain, rosterHash, transcriptHash: dkgTranscript,
+    ceremonyId: chain === "zcash" ? roster.zcashCeremony : roster.solanaCeremony,
+  };
+  let phase = 1;
+  let transcriptHash;
+
+  function take(expected) {
+    if (phase !== expected) throw new LedgerAppError("pairing-restart");
+    phase = 0;
+  }
+
+  async function begin() {
+    take(1);
+    const wire = await exchange(transport, 0x28);
+    const record = Object.freeze({ ...dkgReply(wire, VIEW_COMMITMENT_BYTES),
+      round: 3, sender: seat, recipient: 0, transcriptHash: dkgTranscript });
+    await verifyHardwareViewingRecord(roster, chain, record, record);
+    phase = 2;
+    return record;
+  }
+
+  async function read(recipient) {
+    const reply = await exchange(transport, 0x2a, { payload: Uint8Array.of(recipient) });
+    const record = Object.freeze({ ...dkgReply(reply, VIEW_REVEAL_BYTES),
+      round: 4, sender: seat, recipient, transcriptHash });
+    await verifyHardwareViewingRecord(roster, chain, record, record);
+    return record;
+  }
+
+  async function reveal(records) {
+    take(2);
+    const snapshot = dkgRecordsSnapshot(records, 3);
+    const hashes = await Promise.all(snapshot.map(async (record, index) => {
+      const expected = { round: 3, sender: index + 1, recipient: 0, transcriptHash: dkgTranscript };
+      return (await verifyHardwareViewingRecord(roster, chain, expected, record)).toHex();
+    }));
+    transcriptHash = await hardwareViewingTranscript(binding, hashes);
+    for (const [index, sender] of others.entries()) {
+      const result = await exchange(transport, 0x29, {
+        payload: dkgRecordBytes(snapshot[sender - 1], VIEW_COMMITMENT_BYTES),
+      });
+      if (result.length !== 1 || result[0] !== index) {
+        throw new LedgerAppError("invalid-response");
+      }
+    }
+    const outgoing = [];
+    for (const recipient of others) outgoing.push(await read(recipient));
+    phase = 3;
+    return outgoing;
+  }
+
+  async function finish(records) {
+    take(3);
+    const snapshot = dkgRecordsSnapshot(records, 2);
+    for (const [index, sender] of others.entries()) {
+      const record = snapshot[index];
+      await verifyHardwareViewingRecord(roster, chain, {
+        round: 4, sender, recipient: seat, transcriptHash,
+      }, record);
+      const result = await exchange(transport, 0x2b, {
+        payload: dkgRecordBytes(record, VIEW_REVEAL_BYTES),
+      });
+      if (result.length !== 0) throw new LedgerAppError("invalid-response");
+    }
+    const reply = dkgReply(await exchange(transport, 0x2c, { timeoutMs: 90_000 }), 32);
+    return Object.freeze({ receivingAddressesHash: reply.payload,
+      receipt: Object.freeze({ seat, signature: reply.signature }) });
+  }
+
+  return Object.freeze({ begin, reveal, finish });
 }

@@ -76,6 +76,11 @@ fn handle(command: Command, home: &mut NbglHomeAndSettings, state: &mut AppState
             | Instruction::DkgRead
             | Instruction::DkgContribution
             | Instruction::DkgFinish
+            | Instruction::ViewBegin
+            | Instruction::ViewCommitment
+            | Instruction::ViewRead
+            | Instruction::ViewReveal
+            | Instruction::ViewFinish
     ) {
         state.enrollment = None;
     }
@@ -98,7 +103,12 @@ fn handle(command: Command, home: &mut NbglHomeAndSettings, state: &mut AppState
         | Instruction::DkgBroadcast
         | Instruction::DkgRead
         | Instruction::DkgContribution
-        | Instruction::DkgFinish => {
+        | Instruction::DkgFinish
+        | Instruction::ViewBegin
+        | Instruction::ViewCommitment
+        | Instruction::ViewRead
+        | Instruction::ViewReveal
+        | Instruction::ViewFinish => {
             ledger_roster::Enrollment::handle(&mut state.enrollment, instruction, command, home);
         }
         Instruction::AppInfo => {
@@ -161,7 +171,21 @@ fn run_frost_probe(command: Command, home: &mut NbglHomeAndSettings) {
         "Cancel",
     ) {
         let rng = ledger_device_sdk::random::LedgerRng;
-        let result = zigs_ledger::frost_probe::fixed_frost_probe(rng);
+        let viewing = zigs_ledger::viewing_seed::fixed_viewing_vector(
+            &ledger_dkg_crypto::LedgerViewingCrypto,
+        );
+        #[cfg(feature = "zcash-review")]
+        let viewing = viewing && zigs_ledger::zcash_review::fixed_receive_vector();
+        #[cfg(feature = "solana-viewing")]
+        let viewing = viewing
+            && zigs_ledger::solana_receiving::fixed_receive_vector(
+                &ledger_public_crypto::LedgerPublicCrypto,
+            );
+        let result = if viewing {
+            zigs_ledger::frost_probe::fixed_frost_probe(rng)
+        } else {
+            [0; 2]
+        };
         let _ = comm.send(&result, StatusWords::Ok);
     } else {
         let _ = comm.send(&[], StatusWords::UserCancelled);

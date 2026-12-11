@@ -6,16 +6,24 @@ import {
 } from "../hardware/software-dkg.js";
 import {
   hardwareDkgTranscript, makeHardwareIdentity, signHardwareDkgRecord, verifyHardwareDkgContribution,
+  verifyHardwareViewingRecord,
 } from "../hardware/dkg-records.js";
 import {
   makeHardwareDkgBoxKey, openHardwareDkgPacket, sealHardwareDkgPacket,
 } from "../hardware/dkg-box.js";
 import {
-  hardwareRosterBytes, hardwareRosterConsentBytes, verifyHardwareEnrollment,
+  hardwareChainReceiptBytes, hardwareRosterBytes, hardwareRosterConsentBytes,
+  verifyHardwareChainReceipts, verifyHardwareEnrollment,
 } from "../hardware/roster.js";
 import {
-  beginLedgerTestPairing, beginLedgerTestRoster, createLedgerTestDkg,
+  beginLedgerTestPairing, beginLedgerTestRoster, createLedgerTestDkg, createLedgerTestViewing,
 } from "../hardware/ledger-app.js";
+
+import { createSoftwareViewingSession } from "../hardware/software-viewing.js";
+import { deriveSoftwareReceivingHash } from "../hardware/software-receiving.js";
+import {
+  deriveHardwareViewingSeed, hardwareViewingCommitment, hardwareViewingTranscript,
+} from "../hardware/viewing-seed.js";
 
 const layout = {
   zcash: [new URL("../pkg/zigs_engine.js", import.meta.url), "zigs_engine_bg.wasm"],
@@ -108,7 +116,7 @@ function decodePacket(count, wire) {
   };
 }
 
-function fixtureDkgInstructions(engine, chain, mock) {
+function fixtureDkgInstructions(engine, chain, mock, view) {
   const hardware = syntheticDevice(chain, engine, mock);
   const broadcasts = [];
   const contributions = [];
@@ -126,6 +134,7 @@ function fixtureDkgInstructions(engine, chain, mock) {
       if (broadcasts.length === 1) return [0];
       broadcasts.push(await hardware.broadcast);
       transcriptHash = await hardwareDkgTranscript(roster, chain, broadcasts);
+      view.dkgTranscript = transcriptHash;
       outgoing = await hardware.advance(broadcasts);
       return [1];
     },
@@ -141,14 +150,19 @@ function fixtureDkgInstructions(engine, chain, mock) {
     },
     async 0x27() {
       const result = await hardware.finish(contributions);
+      view.groupKey = result.group_key;
+      view.publicKeyPackage = result.public_key_package;
       const encoded = engine.convert("encode-public-package",
         JSON.stringify(result.public_key_package));
-      return new Uint8Array(await crypto.subtle.digest("SHA-256", Uint8Array.fromHex(encoded)));
+      const digest = new Uint8Array(await crypto.subtle.digest("SHA-256",
+        Uint8Array.fromHex(encoded)));
+      view.publicPackageHash = digest.toHex();
+      return digest;
     },
   };
 }
 
-async function pairFixture(engine, chain, mock) {
+async function pairFixture(engine, chain, mock, wasm) {
   const { enrollment, identities, signatures } = mock;
   const { roster } = enrollment;
   const signer = identities[2];
@@ -160,6 +174,7 @@ async function pairFixture(engine, chain, mock) {
     await crypto.subtle.sign("Ed25519", signer.privateKey, message),
   );
   let transcript;
+  const view = {};
   const instructions = {
     0x10(payload) {
       transcript = Uint8Array.of(...record, ...payload, ...published);
@@ -182,7 +197,8 @@ async function pairFixture(engine, chain, mock) {
       assert.equal(payload.length, 192);
       return Uint8Array.fromHex(enrollment.rosterHash);
     },
-    ...fixtureDkgInstructions(engine, chain, mock),
+    ...fixtureDkgInstructions(engine, chain, mock, view),
+    ...fixtureViewingInstructions(wasm, chain, mock, view),
   };
   const transport = {
     close() {},
@@ -200,6 +216,99 @@ async function pairFixture(engine, chain, mock) {
   return { transport, enrollment: verified };
 }
 
+function fixtureViewingInstructions(wasm, chain, mock, view) {
+  const { keys, enrollment, identities } = mock;
+  const [roster, rosterHash] = [enrollment.roster, enrollment.rosterHash];
+  const sign = record => signHardwareDkgRecord(identities[2].privateKey, roster, chain, record);
+  const local = new Uint8Array(32).fill(0x71);
+  let own;
+  let transcriptHash;
+  let outgoing;
+  const proposals = [];
+  const secrets = [undefined, undefined, local];
+  const binding = () => ({
+    chain, rosterHash, transcriptHash: view.dkgTranscript,
+    ceremonyId: chain === "zcash" ? roster.zcashCeremony : roster.solanaCeremony,
+  });
+  const scope = (sender, recipient) =>
+    ({ ...binding(), sender, recipient, sequence: 3, transcriptHash });
+  return {
+    async 0x28() {
+      const payload = await hardwareViewingCommitment(binding(), 3, local);
+      own = await sign({ sender: 3, recipient: 0, round: 3,
+        transcriptHash: view.dkgTranscript, payload });
+      return encodePacket(own);
+    },
+    async 0x29(wire) {
+      proposals.push({ ...decodePacket(32, wire), round: 3, recipient: 0,
+        transcriptHash: view.dkgTranscript });
+      if (proposals.length === 1) return [0];
+      proposals.push(own);
+      transcriptHash = await hardwareViewingTranscript(
+        binding(), proposals.map(row => row.payload),
+      );
+      outgoing = await Promise.all([1, 2].map(async recipient => {
+        const ciphertext = await sealHardwareDkgPacket(
+          keys[2].privateKey, keys[recipient - 1].publicKey, scope(3, recipient), local,
+        );
+        return sign({
+          round: 4, sender: 3, recipient, transcriptHash, payload: ciphertext.toHex(),
+        });
+      }));
+      return [1];
+    },
+    0x2a([recipient]) { return encodePacket(outgoing[recipient - 1]); },
+    async 0x2b(wire) {
+      const record = { ...decodePacket(60, wire), round: 4, recipient: 3, transcriptHash };
+      const packet = await verifyHardwareViewingRecord(roster, chain, record, record);
+      secrets[record.sender - 1] = await openHardwareDkgPacket(
+        keys[2].privateKey, keys[record.sender - 1].publicKey,
+        scope(record.sender, 3), packet,
+      );
+      return [];
+    },
+    async 0x2c() {
+      const seed = await deriveHardwareViewingSeed(binding(), proposals.map((record, index) =>
+        ({ commitment: record.payload, secret: secrets[index] })));
+      const hash = await deriveSoftwareReceivingHash(wasm, chain, view, view.groupKey, seed);
+      const receipt = { publicPackageHash: view.publicPackageHash, receivingAddressesHash: hash };
+      const bytes = await hardwareChainReceiptBytes(roster, chain, receipt, 3);
+      const signature = await crypto.subtle.sign("Ed25519", identities[2].privateKey, bytes);
+      return Uint8Array.of(...Uint8Array.fromHex(hash), ...new Uint8Array(signature));
+    },
+  };
+}
+
+async function verifyReceiving(input) {
+  const { transport, enrollment, chain, wasm, keys, identities, saved, left } = input;
+  const dkgTranscript = saved[0].transcriptHash;
+  const [first, second] = [1, 2].map(seat => createSoftwareViewingSession({
+    enrollment, chain, dkgTranscript,
+    signer: { seat, identity: identities[seat - 1], peerKey: keys[seat - 1] },
+    useViewingSeed: seed => deriveSoftwareReceivingHash(wasm, chain, saved[seat - 1],
+      left.groupKey, seed),
+  }));
+  const device = createLedgerTestViewing(transport, enrollment, chain, dkgTranscript);
+  const commitments = await Promise.all([first.begin(), second.begin(), device.begin()]);
+  const [a, b, d] = await Promise.all(
+    [first.reveal(commitments), second.reveal(commitments), device.reveal(commitments)],
+  );
+  const [one, two, hardware] = await Promise.all([
+    first.finish([b[0], d[0]]), second.finish([a[0], d[1]]), device.finish([a[1], b[1]]),
+  ]);
+  assert.equal(one, two);
+  assert.equal(one, hardware.receivingAddressesHash);
+  const receipt = { publicPackageHash: left.publicPackageHash, receivingAddressesHash: one };
+  const signatures = await Promise.all([1, 2].map(async seat => {
+    const bytes = await hardwareChainReceiptBytes(enrollment.roster, chain, receipt, seat);
+    const signature = await crypto.subtle.sign("Ed25519", identities[seat - 1].privateKey, bytes);
+    return { seat, signature: new Uint8Array(signature).toHex() };
+  }));
+  assert.equal(await verifyHardwareChainReceipts(
+    enrollment.roster, chain, receipt, [...signatures, hardware.receipt],
+  ), true);
+}
+
 for (const chain of ["zcash", "solana"]) {
   test("two " + chain + " software seats and a synthetic device complete the actual Wasm DKG",
     async () => {
@@ -209,7 +318,7 @@ for (const chain of ["zcash", "solana"]) {
       const engine = hardwareSoftwareDkgEngine(chain, module);
       const mock = await setup(chain);
       const { identities, keys } = mock;
-      const { transport, enrollment } = await pairFixture(engine, chain, mock);
+      const { transport, enrollment } = await pairFixture(engine, chain, mock, module);
       const saved = [];
       const [first, second] = [1, 2].map(seat => createSoftwareHardwareDkg({
         chain, enrollment, engine,
@@ -233,5 +342,8 @@ for (const chain of ["zcash", "solana"]) {
       assert.notDeepEqual(saved[0].keyPackage, saved[1].keyPackage);
       assert.deepEqual(saved[0].publicKeyPackage, saved[1].publicKeyPackage);
       await assert.rejects(first.begin(), /round has already closed/);
+      saved.sort((a, b) => a.seat - b.seat);
+      await verifyReceiving({ transport, enrollment, chain, wasm: module, keys, identities, saved,
+        left });
     });
 }

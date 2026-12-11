@@ -1,6 +1,7 @@
 #![no_std]
 
 pub mod attempt;
+pub mod chain_receipt;
 pub mod dkg_box;
 pub mod dkg_records;
 #[cfg(feature = "frost-reference")]
@@ -11,12 +12,22 @@ pub mod frost_probe;
 pub mod frost_signing;
 pub mod pairing;
 pub mod proposal;
+#[cfg(feature = "solana-viewing")]
+#[path = "../../../wasm-sol/src/receiving_wire.rs"]
+mod receiving_wire;
 pub mod roster;
 pub mod roster_consent;
 pub mod solana_private;
 pub mod solana_public;
+#[cfg(feature = "solana-viewing")]
+pub mod solana_receiving;
+#[cfg(feature = "frost-reference")]
+pub mod viewing_seed;
 #[cfg(feature = "zcash-review")]
 pub mod zcash_review;
+#[cfg(feature = "zcash-review")]
+#[path = "../../../wasm/src/zip2005.rs"]
+mod zip2005;
 
 #[allow(dead_code)]
 #[path = "../../../wasm-sol/src/bytes.rs"]
@@ -39,12 +50,14 @@ mod vectors;
 
 pub const CLASS: u8 = 0xe7;
 pub const ROSTER_PREFIX_BYTES: usize = 224;
-const PROTOCOL_MINOR: u8 = if cfg!(feature = "frost-reference") {
+const PROTOCOL_MINOR: u8 = if cfg!(all(feature = "zcash-review", feature = "solana-viewing")) {
+    6
+} else if cfg!(feature = "frost-reference") {
     5
 } else {
     2
 };
-pub const APP_INFO: [u8; 12] = [b'Z', b'I', b'G', b'S', 1, PROTOCOL_MINOR, 0, 6, 0, 1, 0, 0];
+pub const APP_INFO: [u8; 12] = [b'Z', b'I', b'G', b'S', 1, PROTOCOL_MINOR, 0, 7, 0, 1, 0, 0];
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Instruction {
@@ -72,6 +85,16 @@ pub enum Instruction {
     DkgContribution,
     #[cfg(feature = "frost-reference")]
     DkgFinish,
+    #[cfg(feature = "frost-reference")]
+    ViewBegin,
+    #[cfg(feature = "frost-reference")]
+    ViewCommitment,
+    #[cfg(feature = "frost-reference")]
+    ViewRead,
+    #[cfg(feature = "frost-reference")]
+    ViewReveal,
+    #[cfg(feature = "frost-reference")]
+    ViewFinish,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -112,7 +135,17 @@ impl Instruction {
             #[cfg(feature = "frost-reference")]
             (0x27, 0, 0) => Ok(Self::DkgFinish),
             #[cfg(feature = "frost-reference")]
-            (0x20..=0x27, _, _) => Err(Refusal::WrongParameter),
+            (0x28, 0, 0) => Ok(Self::ViewBegin),
+            #[cfg(feature = "frost-reference")]
+            (0x29, 0, 0) => Ok(Self::ViewCommitment),
+            #[cfg(feature = "frost-reference")]
+            (0x2a, 0, 0) => Ok(Self::ViewRead),
+            #[cfg(feature = "frost-reference")]
+            (0x2b, 0, 0) => Ok(Self::ViewReveal),
+            #[cfg(feature = "frost-reference")]
+            (0x2c, 0, 0) => Ok(Self::ViewFinish),
+            #[cfg(feature = "frost-reference")]
+            (0x20..=0x2c, _, _) => Err(Refusal::WrongParameter),
             (1..=4 | 0x10 | 0x11, _, _) => Err(Refusal::WrongParameter),
             _ => Err(Refusal::UnsupportedInstruction),
         }
@@ -134,6 +167,12 @@ impl Instruction {
             Self::DkgBroadcast => 1 + dkg_records::ROUND_ONE_BYTES + 64,
             #[cfg(feature = "frost-reference")]
             Self::DkgContribution => 1 + dkg_records::ROUND_TWO_BYTES + 64,
+            #[cfg(feature = "frost-reference")]
+            Self::ViewCommitment => 1 + dkg_records::VIEW_COMMITMENT_BYTES + 64,
+            #[cfg(feature = "frost-reference")]
+            Self::ViewRead => 1,
+            #[cfg(feature = "frost-reference")]
+            Self::ViewReveal => 1 + dkg_records::VIEW_REVEAL_BYTES + 64,
             _ => 0,
         };
         if payload.len() == expected {
@@ -184,8 +223,8 @@ mod tests {
     fn probe_firmware_does_not_claim_signing_capabilities() {
         assert_eq!(&APP_INFO[..5], b"ZIGS\x01");
         assert_eq!(APP_INFO[5], PROTOCOL_MINOR);
-        assert_eq!(&APP_INFO[6..9], &[0, 6, 0]);
-        assert_eq!(env!("CARGO_PKG_VERSION"), "0.6.0");
+        assert_eq!(&APP_INFO[6..9], &[0, 7, 0]);
+        assert_eq!(env!("CARGO_PKG_VERSION"), "0.7.0");
         assert_eq!(&APP_INFO[9..], &[1, 0, 0]);
     }
 }

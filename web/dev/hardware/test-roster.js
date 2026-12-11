@@ -1,7 +1,13 @@
-import { beginLedgerTestRoster, createLedgerTestDkg } from "../../hardware/ledger-app.js";
+import {
+  beginLedgerTestRoster, createLedgerTestDkg, createLedgerTestViewing,
+} from "../../hardware/ledger-app.js";
 import { makeHardwareDkgBoxKey } from "../../hardware/dkg-box.js";
 import { makeHardwareIdentity } from "../../hardware/dkg-records.js";
-import { hardwareRosterConsentBytes } from "../../hardware/roster.js";
+import {
+  hardwareChainReceiptBytes, hardwareRosterConsentBytes, verifyHardwareChainReceipts,
+} from "../../hardware/roster.js";
+import { deriveSoftwareReceivingHash } from "../../hardware/software-receiving.js";
+import { createSoftwareViewingSession } from "../../hardware/software-viewing.js";
 import {
   createSoftwareHardwareDkg, hardwareSoftwareDkgEngine,
 } from "../../hardware/software-dkg.js";
@@ -42,11 +48,11 @@ export async function makeTestRoster(transport, paired) {
       }));
       return draft.verify([...software, hardware]);
     },
-    async exchange(enrollment, progress) {
+    async exchange(enrollment, progress, viewingSupported) {
       for (const chain of ["zcash", "solana"]) {
         progress(chain, "Running");
         try {
-          await runChain(transport, enrollment, chain, peers);
+          await runChain(transport, enrollment, chain, peers, viewingSupported);
           progress(chain, "Passed");
         } catch (error) {
           progress(chain, "Failed");
@@ -57,14 +63,18 @@ export async function makeTestRoster(transport, paired) {
   });
 }
 
-async function runChain(transport, enrollment, chain, peers) {
+async function runChain(transport, enrollment, chain, peers, viewingSupported) {
   const wasm = chain === "zcash" ? await import("../../pkg/zigs_engine.js")
     : await import("../../sol/wasm/sol_wasm.js");
   await wasm.default();
   const engine = hardwareSoftwareDkgEngine(chain, wasm);
-  const [first, second] = peers.map(peer => createSoftwareHardwareDkg({
-    enrollment, chain, engine, saveLocal() {},
-    signer: { seat: peer.seat.number, identity: peer.identity, peerKey: peer[chain] },
+  const stages = [];
+  const signers = peers.map(peer => ({
+    seat: peer.seat.number, identity: peer.identity, peerKey: peer[chain],
+  }));
+  const [first, second] = signers.map(signer => createSoftwareHardwareDkg({
+    enrollment, chain, engine, signer,
+    saveLocal(stage) { stages[signer.seat - 1] = stage; },
   }));
   const device = createLedgerTestDkg(transport, enrollment, chain);
   const broadcasts = await Promise.all([first.begin(), second.begin(), device.begin()]);
@@ -78,5 +88,46 @@ async function runChain(transport, enrollment, chain, peers) {
   ]);
   if (!results.every(result => result.publicPackageHash === results[0].publicPackageHash)) {
     throw new Error("The three test devices derived different group keys.");
+  }
+  if (viewingSupported) {
+    await prepareReceiving({ transport, enrollment, chain, wasm, signers, stages, results });
+  }
+}
+
+async function prepareReceiving({ transport, enrollment, chain, wasm, signers, stages, results }) {
+  const dkgTranscript = stages[0].transcriptHash;
+  const [first, second] = signers.map((signer, index) => createSoftwareViewingSession({
+    enrollment, chain, signer, dkgTranscript,
+    useViewingSeed: seed => deriveSoftwareReceivingHash(
+      wasm, chain, stages[index], results[index].groupKey, seed,
+    ),
+  }));
+  const device = createLedgerTestViewing(transport, enrollment, chain, dkgTranscript);
+  const commitments = await Promise.all([first.begin(), second.begin(), device.begin()]);
+  const [one, two, hardware] = await Promise.all(
+    [first.reveal(commitments), second.reveal(commitments), device.reveal(commitments)],
+  );
+  const [left, right, confirmed] = await Promise.all([
+    first.finish([two[0], hardware[0]]),
+    second.finish([one[0], hardware[1]]),
+    device.finish([one[1], two[1]]),
+  ]);
+  if (left !== right || left !== confirmed.receivingAddressesHash) {
+    throw new Error("The three test devices derived different receiving addresses.");
+  }
+  await verifyReceiveReceipts(enrollment.roster, chain, signers, {
+    publicPackageHash: results[0].publicPackageHash, receivingAddressesHash: left,
+  }, confirmed.receipt);
+}
+
+async function verifyReceiveReceipts(roster, chain, signers, receipt, hardware) {
+  const software = await Promise.all(signers.map(async signer => {
+    const { seat, identity } = signer;
+    const message = await hardwareChainReceiptBytes(roster, chain, receipt, seat);
+    const signature = await crypto.subtle.sign("Ed25519", identity.privateKey, message);
+    return { seat, signature: new Uint8Array(signature).toHex() };
+  }));
+  if (!await verifyHardwareChainReceipts(roster, chain, receipt, [...software, hardware])) {
+    throw new Error("The test receiving address signatures could not be verified.");
   }
 }

@@ -7,30 +7,7 @@ use crate::consts::{Key, Mint};
 use crate::plain::{Cluster, PlainIntent, PlainPins};
 use crate::plain_template::{private_identity, Compiled};
 
-const ALPHABET: &[u8; 58] = b"123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-
-/// The base58 text of bytes (the Bitcoin alphabet, as Solana writes an address).
-pub fn base58(bytes: &[u8]) -> String {
-    let zeros = bytes.iter().take_while(|byte| **byte == 0).count();
-    let mut digits: Vec<u8> = Vec::new();
-    for byte in bytes {
-        let mut carry = u32::from(*byte);
-        for digit in &mut digits {
-            carry += u32::from(*digit) << 8;
-            *digit = u8::try_from(carry % 58).unwrap_or(0);
-            carry /= 58;
-        }
-        while carry > 0 {
-            digits.push(u8::try_from(carry % 58).unwrap_or(0));
-            carry /= 58;
-        }
-    }
-    let letter = |digit: &u8| ALPHABET.get(usize::from(*digit)).map(|c| char::from(*c));
-    let leading = std::iter::repeat_n('1', zeros);
-    leading
-        .chain(digits.iter().rev().filter_map(letter))
-        .collect()
-}
+pub use crate::bytes::base58;
 
 /// An amount in base units as a decimal text with exactly `decimals` digits after the point.
 pub fn decimal(amount: u64, decimals: u8) -> String {

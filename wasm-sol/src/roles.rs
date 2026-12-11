@@ -24,17 +24,15 @@ use crate::address::Address;
 use crate::bytes::hex;
 use crate::codec::{base64url, blake2b_256, unhex_array};
 use crate::consts::Key;
+use crate::receiving_wire::{pda_address_bytes, INFO_PDA_NULLIFIER, INFO_VIEWING};
 use crate::frost::check_cluster;
 use crate::hashes::{nullifier_pk, owner_hash};
 use crate::program::{owner_pda, Deployment};
 use crate::viewing::{clamp, ViewingKey};
 
 const INFO_NULLIFIER: &[u8] = b"zigs-sol/nullifier-secret/v1";
-const INFO_VIEWING: &[u8] = b"zigs-sol/viewing-x25519/v1";
-const INFO_PDA_NULLIFIER: &[u8] = b"zigs-sol/pda-nullifier-secret/v1";
 const SNAPSHOT_PERSONAL: &[u8; 16] = b"Zigs_SolSnap__v1";
 const TAG_ED25519: u8 = 1;
-const TAG_PDA: u8 = 2;
 
 /// Everything that follows from `solSeed` and the group key. The two secrets are for the seats
 /// and the Worker of this wallet only.
@@ -123,7 +121,7 @@ pub fn roles(sol_seed: &str, group_key: &str) -> Result<String, String> {
 
 /// The full shielded address of a PDA owner (signing tag 2).
 pub fn pda_address(pda: &Key, nullifier_pk: &Key, viewing_pk: &[u8; 33]) -> Vec<u8> {
-    tagged_address(TAG_PDA, pda, nullifier_pk, viewing_pk)
+    pda_address_bytes(pda, nullifier_pk, viewing_pk).to_vec()
 }
 
 /// The identity of the PDA that owns the group funds. The secret is for the seats and the

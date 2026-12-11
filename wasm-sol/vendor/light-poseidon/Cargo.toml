@@ -45,17 +45,27 @@ name = "bn254_x5"
 path = "benches/bn254_x5.rs"
 harness = false
 
+[features]
+default = ["std"]
+one-input = []
+std = ["ark-bn254/curve", "num-bigint/std"]
+
 [dependencies.ark-bn254]
 version = "0.5.0"
+default-features = false
+features = ["scalar_field"]
 
 [dependencies.ark-ff]
 version = "0.5.0"
+default-features = false
 
 [dependencies.num-bigint]
 version = "0.4.4"
+default-features = false
 
 [dependencies.thiserror]
-version = "1.0"
+version = "2.0"
+default-features = false
 
 [dev-dependencies.criterion]
 version = "0.5"

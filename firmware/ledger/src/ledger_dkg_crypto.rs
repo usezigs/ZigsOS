@@ -34,6 +34,25 @@ fn hmac(key: &[u8], parts: &[&[u8]]) -> Result<Secret<32>, ()> {
     }
 }
 
+#[cfg(feature = "frost-reference")]
+fn hkdf_block(
+    salt: &[u8; 32],
+    input: &[u8],
+    info: &[&[u8]],
+) -> Result<zeroize::Zeroizing<[u8; 32]>, ()> {
+    let mut parts = [&[][..]; 9];
+    if info.len() >= parts.len() {
+        return Err(());
+    }
+    parts[..info.len()].copy_from_slice(info);
+    parts[info.len()] = &[1];
+    let prk = hmac(salt, &[input])?;
+    let block = hmac(prk.as_ref(), &parts[..=info.len()])?;
+    let mut seed = zeroize::Zeroizing::new([0; 32]);
+    seed.copy_from_slice(block.as_ref());
+    Ok(seed)
+}
+
 fn derived_key(shared: &[u8; 32], context: &[u8; CONTEXT_SIZE]) -> Result<Secret<32>, ()> {
     let salt = LedgerPublicCrypto.sha256(&[context]).map_err(|_| ())?;
     let prk = hmac(&salt, &[shared])?;
@@ -204,7 +223,7 @@ pub(crate) mod peer {
         upper
     };
 
-    fn shared_key(local: &Secret<32>, peer: &[u8; 32]) -> Result<Secret<32>, ()> {
+    pub(super) fn shared_key(local: &Secret<32>, peer: &[u8; 32]) -> Result<Secret<32>, ()> {
         let mut secret = Secret::new();
         secret.as_mut().copy_from_slice(peer);
         // RFC 7748 encodes u little-endian. The SDK operates on big-endian coordinates.
@@ -222,12 +241,15 @@ pub(crate) mod peer {
         Ok(secret)
     }
 
-    pub fn wrap(
+    pub fn wrap<const P: usize, const W: usize>(
         scope: &Scope,
         local: &Secret<32>,
         peer: &[u8; 32],
-        plain: &mut [u8; PLAINTEXT_BYTES],
-    ) -> Result<[u8; ROUND_TWO_BYTES], ()> {
+        plain: &mut [u8; P],
+    ) -> Result<[u8; W], ()> {
+        if P + NONCE_BYTES + TAG_BYTES != W {
+            return Err(());
+        }
         let shared = shared_key(local, peer)?;
         let context = scope.context().map_err(|_| ())?;
         let mut nonce = [0; NONCE_BYTES];
@@ -235,7 +257,7 @@ pub(crate) mod peer {
         if nonce == [0; NONCE_BYTES] {
             return Err(());
         }
-        let mut ciphertext = [0; PLAINTEXT_BYTES];
+        let mut ciphertext = [0; P];
         let mut tag = [0; TAG_BYTES];
         seal(
             shared.as_ref().try_into().map_err(|_| ())?,
@@ -245,23 +267,23 @@ pub(crate) mod peer {
             &mut ciphertext,
             &mut tag,
         )?;
-        let mut packet = [0; ROUND_TWO_BYTES];
+        let mut packet = [0; W];
         packet[..NONCE_BYTES].copy_from_slice(&nonce);
-        packet[NONCE_BYTES..NONCE_BYTES + PLAINTEXT_BYTES].copy_from_slice(&ciphertext);
-        packet[NONCE_BYTES + PLAINTEXT_BYTES..].copy_from_slice(&tag);
+        packet[NONCE_BYTES..NONCE_BYTES + P].copy_from_slice(&ciphertext);
+        packet[NONCE_BYTES + P..].copy_from_slice(&tag);
         Ok(packet)
     }
 
-    pub fn unwrap(
+    pub fn unwrap<const P: usize, const W: usize>(
         scope: &Scope,
         local: &Secret<32>,
         peer: &[u8; 32],
-        bytes: &[u8; ROUND_TWO_BYTES],
-    ) -> Result<Secret<PLAINTEXT_BYTES>, ()> {
+        bytes: &[u8; W],
+    ) -> Result<Secret<P>, ()> {
         let shared = shared_key(local, peer)?;
         let context = scope.context().map_err(|_| ())?;
         let packet = Packet::parse(bytes).map_err(|_| ())?;
-        let mut ciphertext: [u8; PLAINTEXT_BYTES] = packet.ciphertext.try_into().map_err(|_| ())?;
+        let mut ciphertext: [u8; P] = packet.ciphertext.try_into().map_err(|_| ())?;
         let mut plain = Secret::new();
         open(
             shared.as_ref().try_into().map_err(|_| ())?,
@@ -293,5 +315,51 @@ pub(crate) mod peer {
             0x1e, 0x16, 0x17, 0x42,
         ];
         shared_key(&alice, &bob).is_ok_and(|computed| computed.as_ref() == expected)
+    }
+}
+
+#[cfg(feature = "frost-reference")]
+pub(crate) struct LedgerViewingCrypto;
+
+#[cfg(feature = "frost-reference")]
+impl zigs_ledger::viewing_seed::ViewingCrypto for LedgerViewingCrypto {
+    fn sha256(&self, parts: &[&[u8]]) -> Result<[u8; 32], zigs_ledger::viewing_seed::Refusal> {
+        LedgerPublicCrypto
+            .sha256(parts)
+            .map_err(|_| zigs_ledger::viewing_seed::Refusal::Crypto)
+    }
+
+    fn hkdf(
+        &self,
+        salt: &[u8; 32],
+        input: &[u8; 96],
+        info: &[&[u8]],
+    ) -> Result<zeroize::Zeroizing<[u8; 32]>, zigs_ledger::viewing_seed::Refusal> {
+        hkdf_block(salt, input, info).map_err(|_| zigs_ledger::viewing_seed::Refusal::Crypto)
+    }
+}
+
+#[cfg(feature = "solana-viewing")]
+impl zigs_ledger::solana_receiving::ReceiveCrypto for LedgerPublicCrypto {
+    fn seed_key(
+        &self,
+        seed: &[u8; 32],
+        info: &[&[u8]],
+    ) -> Result<zeroize::Zeroizing<[u8; 32]>, zigs_ledger::solana_receiving::Refusal> {
+        hkdf_block(&[0; 32], seed, info).map_err(|_| zigs_ledger::solana_receiving::Refusal::Crypto)
+    }
+
+    fn viewing_public_key(
+        &self,
+        seed: &[u8; 32],
+    ) -> Result<[u8; 32], zigs_ledger::solana_receiving::Refusal> {
+        use zigs_ledger::solana_receiving::Refusal;
+
+        let mut local = Secret::new();
+        local.as_mut().copy_from_slice(seed);
+        let mut basepoint = [0; 32];
+        basepoint[0] = 9;
+        let public = peer::shared_key(&local, &basepoint).map_err(|_| Refusal::Crypto)?;
+        public.as_ref().try_into().map_err(|_| Refusal::Crypto)
     }
 }

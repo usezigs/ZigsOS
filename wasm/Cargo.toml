@@ -27,6 +27,7 @@ incrementalmerkletree = "=0.9.0"
 shardtree = "=0.8.0"
 zcash_note_encryption = "=0.5.1"
 group = "0.14"
+ff = { version = "0.14", default-features = false }
 rand = "0.8.5"
 rand_core = "0.6.4"
 getrandom = { version = "0.2", features = ["js"] }

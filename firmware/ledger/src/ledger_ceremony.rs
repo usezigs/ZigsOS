@@ -58,21 +58,21 @@ impl First {
 }
 
 impl Second {
-    fn finish(self, peers: [(u16, &[u8]); 2]) -> Result<Vec<u8>, ()> {
-        // This reference command reports a public package hash and discards test signing keys.
+    fn finish(self, peers: [(u16, &[u8]); 2]) -> Result<(Vec<u8>, [u8; 32]), ()> {
+        // This reference command uses the public package and drops the test signing key.
+        fn public<C: frost_core::Ciphersuite>(
+            package: frost_core::keys::PublicKeyPackage<C>,
+        ) -> Result<(Vec<u8>, [u8; 32]), ()> {
+            let group = package.verifying_key().serialize().map_err(|_| ())?;
+            Ok((
+                package.serialize().map_err(|_| ())?,
+                group.try_into().map_err(|_| ())?,
+            ))
+        }
+
         match self {
-            Self::Zcash(round) => round
-                .finish(peers)
-                .map_err(|_| ())?
-                .public_package
-                .serialize()
-                .map_err(|_| ()),
-            Self::Solana(round) => round
-                .finish(peers)
-                .map_err(|_| ())?
-                .public_package
-                .serialize()
-                .map_err(|_| ()),
+            Self::Zcash(round) => public(round.finish(peers).map_err(|_| ())?.public_package),
+            Self::Solana(round) => public(round.finish(peers).map_err(|_| ())?.public_package),
         }
     }
 }
@@ -91,10 +91,20 @@ struct Contributing {
     incoming: [Option<Secret<{ peer::PLAINTEXT_BYTES }>>; 3],
 }
 
+#[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+#[path = "ledger_viewing_agreement.rs"]
+mod viewing;
+
 enum Step {
     Begin,
     Broadcasts(Box<Collecting>),
     Contributions(Box<Contributing>),
+    #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+    ViewBegin(viewing::Group),
+    #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+    ViewCommits(Box<viewing::Commitments>),
+    #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+    ViewReveals(Box<viewing::Reveals>),
     Complete,
 }
 
@@ -139,6 +149,22 @@ impl TestCeremony {
                 self.contribution(round, payload)?
             }
             (Instruction::DkgFinish, Step::Contributions(round)) => self.finish(*round)?,
+            #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+            (Instruction::ViewBegin, Step::ViewBegin(group)) => viewing::begin(self, group)?,
+            #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+            (Instruction::ViewCommitment, Step::ViewCommits(commits)) => {
+                viewing::commitment(self, commits, payload)?
+            }
+            #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+            (Instruction::ViewRead, Step::ViewReveals(reveals)) => viewing::read(reveals, payload)?,
+            #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+            (Instruction::ViewReveal, Step::ViewReveals(reveals)) => {
+                viewing::reveal(self, reveals, payload)?
+            }
+            #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+            (Instruction::ViewFinish, Step::ViewReveals(reveals)) => {
+                viewing::finish(self, *reveals)?
+            }
             _ => return Err(()),
         };
         self.step = next;
@@ -247,7 +273,7 @@ impl TestCeremony {
         let sender = self.candidate.request.seat();
         let scope = self.scope(roster, sender, recipient, transcript)?;
         let peer_key = peer_key(roster, self.suite, recipient)?;
-        let bytes = peer::wrap(
+        let bytes = peer::wrap::<{ peer::PLAINTEXT_BYTES }, ROUND_TWO_BYTES>(
             &scope,
             self.candidate.peer_key(self.suite),
             peer_key,
@@ -323,19 +349,33 @@ impl TestCeremony {
         let [a, b] = others(self.candidate.request.seat());
         let first = current.incoming[index(a)?].as_ref().ok_or(())?;
         let second = current.incoming[index(b)?].as_ref().ok_or(())?;
-        let public = current.round.finish([
+        let (public, group) = current.round.finish([
             (u16::from(a), first.as_ref()),
             (u16::from(b), second.as_ref()),
         ])?;
         let hash = LedgerPublicCrypto.sha256(&[&public]).map_err(|_| ())?;
-        let step = match self.suite {
+        #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+        let step = Step::ViewBegin(viewing::Group {
+            group,
+            dkg_transcript: current.transcript,
+            public_package_hash: hash,
+        });
+        #[cfg(not(all(feature = "zcash-review", feature = "solana-viewing")))]
+        let step = {
+            let _ = group;
+            self.next_chain()
+        };
+        Ok((step, hash.into()))
+    }
+
+    fn next_chain(&mut self) -> Step {
+        match self.suite {
             Suite::Zcash => {
                 self.suite = Suite::Solana;
                 Step::Begin
             }
             Suite::Solana => Step::Complete,
-        };
-        Ok((step, hash.into()))
+        }
     }
 
     pub fn complete(&self) -> bool {

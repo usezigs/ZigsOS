@@ -168,7 +168,7 @@ pub fn program_address_probe(crypto: &impl PublicCrypto) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     extern crate alloc;
 
     use super::*;
@@ -177,7 +177,7 @@ mod tests {
     use sha2::{Digest, Sha256};
     use transact::{Circuit, Input, Output, TreeContext};
 
-    struct Reference;
+    pub(crate) struct Reference;
 
     impl PublicCrypto for Reference {
         fn sha256(&self, parts: &[&[u8]]) -> Result<Key, Refusal> {

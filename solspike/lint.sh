@@ -65,7 +65,7 @@ JS+=(web/sol/swap.js web/sol/swap-source.js web/swap-records.js web/near-quote-s
 JS+=(web/hardware/*.js web/dev/hardware/*.js web/test/ledger-hid.mjs
   web/test/ledger-app.mjs web/test/hardware-roster.mjs web/test/hardware-dkg-box.mjs
   web/test/hardware-dkg-records.mjs web/test/hardware-software-dkg.mjs
-  web/test/ledger-probe-browser.mjs)
+  web/test/hardware-viewing-seed.mjs web/test/ledger-probe-browser.mjs)
 PY=(solspike/tools/*.py)
 # The page modules first: no unbound name, no assignment of an import, no missing named import.
 # This is the only check for an import that a function body needs and that no test runs. The full

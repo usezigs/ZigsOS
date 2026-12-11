@@ -7,6 +7,9 @@ const CHAIN = new Map([["zcash", [1, "zcashCeremony"]], ["solana", [2, "solanaCe
 const SEATS = [1, 2, 3];
 export const ROUND_ONE_BYTES = 135;
 export const ROUND_TWO_BYTES = 65;
+export const VIEW_COMMITMENT_BYTES = 32;
+export const VIEW_REVEAL_BYTES = 60;
+const PRIVATE_ROUND = new Map([[2, ROUND_TWO_BYTES], [4, VIEW_REVEAL_BYTES]]);
 
 function fromHex(value, size) {
   if (typeof value !== "string" || value.length !== size * 2 || !/^[0-9a-f]+$/.test(value)) {
@@ -46,12 +49,19 @@ function roundBody(record) {
   if (round === 1 && recipient === 0 && transcriptHash === undefined) {
     return [new Uint8Array(32), fromHex(payload, ROUND_ONE_BYTES)];
   }
-  if (round !== 2 || !SEATS.includes(recipient) || recipient === sender) {
-    throw new Error("Invalid hardware ceremony route");
-  }
   const transcript = fromHex(transcriptHash, 32);
   if (transcript.every(byte => byte === 0)) throw new Error("Invalid hardware ceremony transcript");
-  return [transcript, fromHex(payload, ROUND_TWO_BYTES)];
+  const size = roundPayloadSize(round, sender, recipient);
+  return [transcript, fromHex(payload, size)];
+}
+
+function roundPayloadSize(round, sender, recipient) {
+  if (round === 3 && recipient === 0) return VIEW_COMMITMENT_BYTES;
+  const bytes = PRIVATE_ROUND.get(round);
+  if (!bytes || !SEATS.includes(recipient) || recipient === sender) {
+    throw new Error("Invalid hardware ceremony route");
+  }
+  return bytes;
 }
 
 function encode(context, record) {
@@ -116,4 +126,15 @@ export async function verifyHardwareDkgContribution(roster, chain, expected, inp
   }
   await verify(await ceremony(roster, chain), record);
   return fromHex(record.payload, ROUND_TWO_BYTES);
+}
+
+export async function verifyHardwareViewingRecord(roster, chain, expected, input) {
+  const record = Object.freeze({ ...input });
+  if (record.round !== expected.round || record.sender !== expected.sender
+    || record.recipient !== expected.recipient
+    || record.transcriptHash !== expected.transcriptHash) {
+    throw new Error("Hardware viewing record changed route or transcript");
+  }
+  await verify(await ceremony(roster, chain), record);
+  return fromHex(record.payload, record.round === 3 ? VIEW_COMMITMENT_BYTES : VIEW_REVEAL_BYTES);
 }

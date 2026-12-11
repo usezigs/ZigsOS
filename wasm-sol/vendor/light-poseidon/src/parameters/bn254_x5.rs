@@ -32,18 +32,14 @@ use crate::{PoseidonError, PoseidonParameters};
 ///
 /// The argument of this macro is a type which implements
 /// [`ark_ff::PrimeField`](ark_ff::PrimeField).
+use alloc::vec;
 use ark_ff::PrimeField;
 // to avoid warnings when width_limit_13 feature is used
 #[allow(unused_variables)]
-pub fn get_poseidon_parameters<F: PrimeField + std::convert::From<ark_ff::BigInteger256>>(
+pub fn get_poseidon_parameters<F: PrimeField + core::convert::From<ark_ff::BigInteger256>>(
     t: u8,
 ) -> Result<PoseidonParameters<F>, PoseidonError> {
-    if t == 0_u8 {
-        Err(PoseidonError::InvalidWidthCircom {
-            width: t as usize,
-            max_limit: 13usize,
-        })
-    } else if 2 == t {
+    if 2 == t {
         let ark = vec![
             F::from(ark_ff::BigInteger256::new([
                 7817616578516342695,
@@ -844,15 +840,17 @@ pub fn get_poseidon_parameters<F: PrimeField + std::convert::From<ark_ff::BigInt
                 ])),
             ],
         ];
-        Ok(crate::PoseidonParameters::new(
+        return Ok(crate::PoseidonParameters::new(
             ark,
             mds,
             FULL_ROUNDS,
             PARTIAL_ROUNDS[0],
             t.into(),
             ALPHA,
-        ))
-    } else if 3 == t {
+        ));
+    }
+    #[cfg(not(feature = "one-input"))]
+    if 3 == t {
         let ark = vec![
             F::from(ark_ff::BigInteger256::new([
                 10169643024046198382,
@@ -2087,15 +2085,17 @@ pub fn get_poseidon_parameters<F: PrimeField + std::convert::From<ark_ff::BigInt
                 ])),
             ],
         ];
-        Ok(crate::PoseidonParameters::new(
+        return Ok(crate::PoseidonParameters::new(
             ark,
             mds,
             FULL_ROUNDS,
             PARTIAL_ROUNDS[1],
             t.into(),
             ALPHA,
-        ))
-    } else if 4 == t {
+        ));
+    }
+    #[cfg(not(feature = "one-input"))]
+    if 4 == t {
         let ark = vec![
             F::from(ark_ff::BigInteger256::new([
                 10018390284920759269,
@@ -3740,15 +3740,17 @@ pub fn get_poseidon_parameters<F: PrimeField + std::convert::From<ark_ff::BigInt
                 ])),
             ],
         ];
-        Ok(crate::PoseidonParameters::new(
+        return Ok(crate::PoseidonParameters::new(
             ark,
             mds,
             FULL_ROUNDS,
             PARTIAL_ROUNDS[2],
             t.into(),
             ALPHA,
-        ))
-    } else if 5 == t {
+        ));
+    }
+    #[cfg(not(feature = "one-input"))]
+    if 5 == t {
         let ark = vec![
             F::from(ark_ff::BigInteger256::new([
                 5709486634755270801,
@@ -5953,15 +5955,17 @@ pub fn get_poseidon_parameters<F: PrimeField + std::convert::From<ark_ff::BigInt
                 ])),
             ],
         ];
-        Ok(crate::PoseidonParameters::new(
+        return Ok(crate::PoseidonParameters::new(
             ark,
             mds,
             FULL_ROUNDS,
             PARTIAL_ROUNDS[3],
             t.into(),
             ALPHA,
-        ))
-    } else if 8 == t {
+        ));
+    }
+    #[cfg(not(feature = "one-input"))]
+    if 8 == t {
         let ark = vec![
             F::from(ark_ff::BigInteger256::new([
                 8064555558842848662,
@@ -9822,18 +9826,17 @@ pub fn get_poseidon_parameters<F: PrimeField + std::convert::From<ark_ff::BigInt
                 ])),
             ],
         ];
-        Ok(crate::PoseidonParameters::new(
+        return Ok(crate::PoseidonParameters::new(
             ark,
             mds,
             FULL_ROUNDS,
             PARTIAL_ROUNDS[6],
             t.into(),
             ALPHA,
-        ))
-    } else {
-        Err(PoseidonError::InvalidWidthCircom {
-            width: t as usize,
-            max_limit: 13usize,
-        })
+        ));
     }
+    Err(PoseidonError::InvalidWidthCircom {
+        width: t as usize,
+        max_limit: 13usize,
+    })
 }

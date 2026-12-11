@@ -22,8 +22,8 @@ implements the signer protocol and passes the physical-device gates.
 From firmware/ledger, with LEDGER_SDK_PATH set to the pinned public C SDK checkout:
 
     cargo ledger setup --sys-version 1.20.0
-    cargo test --locked --no-default-features --features zcash-review,frost-reference --lib
-    cargo ledger build flex -- --locked --features zcash-review,frost-reference -Z build-std=core,alloc -Z build-std-features=compiler-builtins-mem
+    cargo test --locked --no-default-features --features zcash-review,solana-viewing --lib
+    cargo ledger build flex -- --locked --features zcash-review,solana-viewing -Z build-std=core,alloc -Z build-std-features=compiler-builtins-mem
 
 The ELF, hex file, and local installer are generated under target/flex/release. Compare the
 application full hash from the packager across clean builds. Keep installer credentials and
@@ -48,15 +48,17 @@ confirmation. From the repository root, serve the developer panel:
 In desktop Chrome, open http://127.0.0.1:8809/dev/hardware/. Use Connect Ledger to choose the
 Flex after opening Zigs Test on the device. Run the fixed vectors and confirm the prompt on
 the device. Record the boolean outcomes, OS and build hash, and measured latency. Run the multisig check.
-It creates temporary 2-of-3 groups for both chains and verifies fixed-message signatures.
+It verifies the viewing-seed and receiving-address vectors, creates temporary 2-of-3 groups
+for both chains and verifies fixed-message signatures.
 The device returns two results and retains no test keys. Record pass or fail and elapsed
 time for the check. Confirm the
 write test on the device. Run the pairing check, compare the code on both screens, and confirm
 it on the Flex. Compare the next roster code and use Review test roster. The browser
 creates two temporary software identities and the device verifies all three roster signatures
 against the exact roster it displayed. Run the test key exchange to compare the Zcash and
-Solana public package hashes across the browser engines and the Ledger. The app drops its
-temporary signing shares when each exchange ends. Repeat with device rejection and with a disconnect
+Solana public package and receiving-address hashes across the browser engines and the Ledger.
+The checklist also verifies all three signed receipts per chain. The app drops its temporary
+signing shares when each FROST exchange ends and drops its viewing secrets after the receipt. Repeat with device rejection and with a disconnect
 before confirmation. Read
 the counter after normal reopen, a cable disconnect during the
 write, and power loss before and after the write. After one uncertain write the counter must
@@ -69,3 +71,8 @@ a valid computation, and a durable write as separate pieces of evidence.
 
 See [the Ledger development framework](https://developers.ledger.com/docs/device-app/references/framework)
 and [device app cryptography requirements](https://developers.ledger.com/docs/device-app/integration/requirements/cryptography).
+
+The 0.7.0 reference image fits within the SDK's 400 KiB Flex flash region using the
+upstream compact BLAKE2b and SHA-2 implementations. Its receive-address build uses
+only the one-input Poseidon parameter set. Larger Poseidon input sizes needed for
+full private Solana review require a separate flash and runtime budget measurement.
