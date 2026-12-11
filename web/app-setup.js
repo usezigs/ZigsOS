@@ -1227,7 +1227,9 @@ export function onLink(s) {
   linkNow = s;
   if (!same) render();
 }
-if (typeof zigs !== "undefined") zigs.use("link").then((link) => link?.watch(onLink));
+export function watchSetupLink() {
+  if (typeof zigs !== "undefined") zigs.use("link").then((link) => link?.watch(onLink));
+}
 function linkLine() {
   const v = linkNow ? linkView(linkNow, Date.now()) : { show: false };
   return v.show ? el("p", { class: "small " + (v.dot === "bad" ? "bad" : "muted"), role: "status" },

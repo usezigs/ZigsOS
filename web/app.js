@@ -194,7 +194,7 @@ import "./app-swap-privacy-motion.js";
 import "./app-status-pill.js";
 import "./app-drawer.js";
 import "./app-loop.js";
-import "./app-setup.js";
+import { watchSetupLink } from "./app-setup.js";
 import "./app-sol-create-store.js";
 import "./app-sol-execution-store.js";
 import "./app-sol.js";
@@ -208,6 +208,8 @@ import { draw, render, showOffline } from "./app-loop.js";
 import { installSiteConnector } from "./app-connected-sites.js";
 
 showOffline();
+// Link watchers receive their first snapshot immediately. Subscribe after render is initialized.
+watchSetupLink();
 installSiteConnector();
 if (globalThis.zigsFileSetup) await prepareFileInvite();
 adoptInviteKey();
