@@ -6,8 +6,13 @@ extern crate alloc;
 #[cfg(not(ledger_device = "flex"))]
 compile_error!("Zigs Test firmware targets Ledger Flex");
 
+#[cfg(not(feature = "all-review-fixtures"))]
 mod curves;
-#[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+#[cfg(all(
+    feature = "zcash-review",
+    feature = "solana-viewing",
+    not(feature = "all-review-fixtures")
+))]
 mod ledger_attempt;
 #[cfg(feature = "frost-reference")]
 mod ledger_ceremony;
@@ -18,25 +23,41 @@ mod ledger_public_crypto;
 mod ledger_roster;
 #[cfg(any(
     feature = "solana-public-review-fixture",
-    all(feature = "solana-payment-review", not(feature = "zcash-review"))
+    all(
+        feature = "solana-payment-review",
+        any(not(feature = "zcash-review"), feature = "all-review-fixtures")
+    )
 ))]
 mod ledger_solana_amount;
-#[cfg(all(feature = "solana-payment-review", not(feature = "zcash-review")))]
+#[cfg(all(
+    feature = "solana-payment-review",
+    any(not(feature = "zcash-review"), feature = "all-review-fixtures")
+))]
 mod ledger_solana_private_review;
 #[cfg(feature = "solana-public-review-fixture")]
 mod ledger_solana_public_review;
-#[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+#[cfg(all(
+    feature = "zcash-review",
+    feature = "solana-viewing",
+    not(feature = "all-review-fixtures")
+))]
 mod ledger_test_sign;
 #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
 mod ledger_test_store;
 #[cfg(feature = "zcash-review-fixture")]
 mod ledger_zcash_review;
+#[cfg(not(feature = "all-review-fixtures"))]
 mod storage;
+#[cfg(not(feature = "all-review-fixtures"))]
 mod vectors;
 
 use ledger_device_sdk::io::{init_comm, ApduHeader, Command, Reply, StatusWords};
-use ledger_device_sdk::nbgl::{NbglChoice, NbglHomeAndSettings};
-use zigs_ledger::{solana_private::program_address_probe, Instruction, Refusal, APP_INFO, CLASS};
+#[cfg(not(feature = "all-review-fixtures"))]
+use ledger_device_sdk::nbgl::NbglChoice;
+use ledger_device_sdk::nbgl::NbglHomeAndSettings;
+#[cfg(not(feature = "all-review-fixtures"))]
+use zigs_ledger::solana_private::program_address_probe;
+use zigs_ledger::{Instruction, Refusal, APP_INFO, CLASS};
 
 ledger_device_sdk::set_panic!(ledger_device_sdk::exiting_panic);
 ledger_device_sdk::define_comm!(COMM);
@@ -62,7 +83,11 @@ struct AppState {
     pairing: Option<ledger_pairing::Pending>,
     #[cfg(feature = "frost-reference")]
     enrollment: Option<ledger_roster::Enrollment>,
-    #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+    #[cfg(all(
+        feature = "zcash-review",
+        feature = "solana-viewing",
+        not(feature = "all-review-fixtures")
+    ))]
     signing: Option<ledger_test_sign::Active>,
     #[cfg(feature = "zcash-review-fixture")]
     review_upload: Option<zigs_ledger::review_stream::Upload>,
@@ -107,7 +132,11 @@ fn handle(command: Command, home: &mut NbglHomeAndSettings, state: &mut AppState
     ) {
         state.enrollment = None;
     }
-    #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+    #[cfg(all(
+        feature = "zcash-review",
+        feature = "solana-viewing",
+        not(feature = "all-review-fixtures")
+    ))]
     if instruction != Instruction::TestSignFinish {
         state.signing = None;
     }
@@ -119,11 +148,23 @@ fn handle(command: Command, home: &mut NbglHomeAndSettings, state: &mut AppState
         state.review_upload = None;
     }
     match instruction {
-        #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+        #[cfg(all(
+            feature = "zcash-review",
+            feature = "solana-viewing",
+            not(feature = "all-review-fixtures")
+        ))]
         Instruction::TestSignStatus => ledger_test_sign::status(command),
-        #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+        #[cfg(all(
+            feature = "zcash-review",
+            feature = "solana-viewing",
+            not(feature = "all-review-fixtures")
+        ))]
         Instruction::TestSignBegin => ledger_test_sign::begin(command, home, &mut state.signing),
-        #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+        #[cfg(all(
+            feature = "zcash-review",
+            feature = "solana-viewing",
+            not(feature = "all-review-fixtures")
+        ))]
         Instruction::TestSignFinish => ledger_test_sign::finish(command, &mut state.signing),
         #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
         Instruction::TestWalletProof => ledger_test_store::respond_with_proof(command),
@@ -177,13 +218,16 @@ fn handle(command: Command, home: &mut NbglHomeAndSettings, state: &mut AppState
         Instruction::TestRead => {
             let _ = command.reply(&[], reply(Refusal::UnsupportedInstruction));
         }
-        #[cfg(all(feature = "solana-payment-review", not(feature = "zcash-review")))]
+        #[cfg(all(
+            feature = "solana-payment-review",
+            any(not(feature = "zcash-review"), feature = "all-review-fixtures")
+        ))]
         Instruction::FixedPrivateReview => {
             ledger_solana_private_review::show_fixture(command, home)
         }
         #[cfg(feature = "solana-public-review-fixture")]
         Instruction::FixedPublicReview => ledger_solana_public_review::show_fixture(command, home),
-        #[cfg(feature = "zcash-review-fixture")]
+        #[cfg(all(feature = "zcash-review-fixture", not(feature = "all-review-fixtures")))]
         Instruction::FixedZcashReview => ledger_zcash_review::show_fixture(command, home),
         #[cfg(feature = "zcash-review-fixture")]
         Instruction::TestReviewStart
@@ -195,9 +239,11 @@ fn handle(command: Command, home: &mut NbglHomeAndSettings, state: &mut AppState
         Instruction::AppInfo => {
             let _ = command.reply(&APP_INFO, StatusWords::Ok);
         }
+        #[cfg(not(feature = "all-review-fixtures"))]
         Instruction::StorageStatus => {
             let _ = command.reply(&storage::status(), StatusWords::Ok);
         }
+        #[cfg(not(feature = "all-review-fixtures"))]
         Instruction::FixedVectors | Instruction::AdvanceStorage => {
             run_probe(command, home, instruction)
         }
@@ -209,6 +255,7 @@ fn handle(command: Command, home: &mut NbglHomeAndSettings, state: &mut AppState
     }
 }
 
+#[cfg(not(feature = "all-review-fixtures"))]
 fn run_probe(command: Command, home: &mut NbglHomeAndSettings, instruction: Instruction) {
     let comm = command.into_comm();
     let (title, detail) = match instruction {

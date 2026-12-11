@@ -5,7 +5,9 @@ use ledger_device_sdk::{
     io::{Command, Reply, StatusWords},
     nbgl::{Field, NbglHomeAndSettings, NbglReview},
 };
-use zigs_ledger::{zcash_review::Review, zcash_review_vector::review_fixture};
+use zigs_ledger::zcash_review::Review;
+#[cfg(not(feature = "all-review-fixtures"))]
+use zigs_ledger::zcash_review_vector::review_fixture;
 
 use crate::ledger_public_crypto::LedgerPublicCrypto;
 use zigs_ledger::{
@@ -24,6 +26,7 @@ fn zec(zatoshis: u64) -> String {
     )
 }
 
+#[cfg(not(feature = "all-review-fixtures"))]
 #[inline(never)]
 pub fn show_fixture(command: Command, home: &mut NbglHomeAndSettings) {
     let Ok(review) = review_fixture() else {
@@ -126,7 +129,7 @@ fn finish_upload(command: Command, home: &mut NbglHomeAndSettings, upload: Uploa
         .finish(command.get_data(), &LedgerPublicCrypto)
         .ok()
         .filter(|transfer| transfer.path == Path::ShieldedZcash)
-        .and_then(|transfer| review_uploaded_fixture(transfer.bytes()).ok());
+        .and_then(|transfer| review_uploaded_fixture(transfer.bytes(), &LedgerPublicCrypto).ok());
     if let Some(review) = review {
         show_review(command, home, &review);
     } else {

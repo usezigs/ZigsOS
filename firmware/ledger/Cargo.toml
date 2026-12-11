@@ -13,6 +13,10 @@ zcash-review-fixture = ["zcash-compact-review", "review-stream"]
 review-stream = ["dep:zeroize"]
 solana-public-review-fixture = []
 compact-poseidon = ["solana-payment-review", "light-poseidon/compact-round-constants"]
+all-review-fixtures = [
+    "compact-poseidon", "zcash-review-fixture", "solana-public-review-fixture",
+    "dep:sinsemilla", "sinsemilla/recompute-generators",
+]
 solana-viewing = ["frost-reference", "dep:ark-bn254", "dep:light-poseidon"]
 solana-payment-review = [
     "solana-viewing", "light-poseidon/private-statement", "dep:spr-hasher", "dep:aes",
@@ -45,6 +49,7 @@ frost-rerandomized = { version = "=2.2.0", default-features = false, features = 
 rand_core = { version = "=0.6.4", default-features = false, optional = true }
 reddsa = { git = "https://github.com/ZcashFoundation/reddsa.git", rev = "ed49e9ca0699a6450f6d4a9fe62ff168f5ea1ead", default-features = false, features = ["frost"], optional = true }
 sha2 = { version = "=0.10.9", default-features = false, features = ["force-soft-compact"], optional = true }
+sinsemilla = { version = "=0.2.0", default-features = false, optional = true }
 zeroize = { version = "1", default-features = false, features = ["alloc"], optional = true }
 nonempty = { version = "=0.11.0", default-features = false, optional = true }
 zcash_note_encryption = { version = "=0.5.1", default-features = false, optional = true }
@@ -86,6 +91,7 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(ledger_device, values("fle
 [patch.crates-io]
 light-poseidon = { path = "../../wasm-sol/vendor/light-poseidon" }
 pasta_curves = { path = "pasta-curves" }
+sinsemilla = { path = "sinsemilla" }
 frost-core = { path = "../../wasm-sol/vendor/frost-core" }
 
 [profile.release]

@@ -23,8 +23,9 @@ async function json(path, value, timeout = 8_000) {
 }
 
 const screen = async () => (await json("/events?currentscreenonly=true")).events;
-const swipe = () => json("/finger", {
-  action: "press-and-release", x: 405, y: 306, x2: 80, y2: 306, delay: 0.1,
+const swipe = (back = false) => json("/finger", {
+  action: "press-and-release", x: back ? 80 : 405, y: 306,
+  x2: back ? 405 : 80, y2: 306, delay: 0.1,
 });
 const touch = (y, delay = 0.1) => json("/finger", { action: "press-and-release", x: 240, y, delay });
 
@@ -39,11 +40,23 @@ async function approveChoice(label, done) {
   }
 }
 
+function collectReviewPage(lines, pages) {
+  const marker = lines.map(line => /^(\d+) of (\d+)$/.exec(line)).find(Boolean);
+  if (!marker) return true;
+  const number = Number(marker[1]);
+  pages.set(number, lines);
+  for (let earlier = 1; earlier < number; earlier++) {
+    if (!pages.has(earlier)) return false;
+  }
+  return true;
+}
+
 async function approveReview(title, done, observed) {
   let reviewed = false;
   let previous = "";
   let acted = "";
-  for (let count = 0; count < 60 && !done(); count++) {
+  const pages = new Map();
+  for (let count = 0; count < (observed ? 140 : 60) && !done(); count++) {
     await pause(150);
     const events = await screen();
     const lines = events.map(event => event.text.trim());
@@ -55,9 +68,18 @@ async function approveReview(title, done, observed) {
     acted = key;
     reviewed ||= lines.includes(title);
     if (!reviewed) continue;
-    if (observed) for (const line of lines) observed.add(line);
+    if (observed && !collectReviewPage(lines, pages)) {
+      // Return to a skipped page before approving. Screen updates can lag the touch events.
+      await swipe(true);
+      continue;
+    }
     const hold = events.find(event => event.text.trim() === "Hold to sign");
     if (hold) {
+      if (observed) {
+        for (const [, page] of [...pages].sort(([first], [second]) => first - second)) {
+          for (const line of page) observed.add(line);
+        }
+      }
       await touch(hold.y + 18, 2.2);
       return;
     }

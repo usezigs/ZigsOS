@@ -2096,8 +2096,6 @@ checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
 [[package]]
 name = "sinsemilla"
 version = "0.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "72744738b764bb3bb7bb5dcf71b62d19c2de8a09f850a7388f6088f244037299"
 dependencies = [
  "group 0.14.0",
  "pasta_curves 0.6.1",
@@ -2540,6 +2538,7 @@ dependencies = [
  "reddsa 0.5.1",
  "serde_json",
  "sha2 0.10.9",
+ "sinsemilla",
  "spr-hasher",
  "zcash_keys",
  "zcash_note_encryption",

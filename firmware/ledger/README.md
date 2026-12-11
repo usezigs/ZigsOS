@@ -79,6 +79,20 @@ worker. The coordinator handles signed public records and encrypted packets. Eac
 checks its passkey-protected save and reload before the Ledger saves the test wallet. The
 workers then verify their fixed-message signatures without querying the device.
 
+The `all-review-fixtures` feature combines both key exchanges, signed test-wallet readback,
+and all four payment reviews in one Flex image. Build from `firmware/ledger` with the usual
+Flex toolchain and this feature flag, then start a fresh emulator and run:
+
+    npm run test:hardware:speculos --prefix web -- --all-review-fixtures
+
+The combined fixture build occupies 379,690 bytes of the 400 KiB flash region including
+nonvolatile data and alignment. The runtime regenerates the Sinsemilla points using the
+published Pallas hash-to-curve derivation. The firmware-local source starts from Sinsemilla
+0.2.0 at revision `63ac2bb65cf71e3781351feef6fa9458eb55178e`. Its exhaustive test compares all
+1,024 points with the published table. The other firmware builds retain table lookup.
+The separate dual-chain build covers fixed test-message shares and their independent
+journals. Both images report zero transaction-signing capabilities.
+
 For the standalone public SOL and USDC review image, build with
 `solana-public-review-fixture` as the sole firmware feature argument, then run in a fresh emulator:
 

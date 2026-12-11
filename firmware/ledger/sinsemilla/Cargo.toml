@@ -1,0 +1,17 @@
+[package]
+name = "sinsemilla"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/zcash/sinsemilla"
+
+[features]
+recompute-generators = []
+test-dependencies = []
+
+[dependencies]
+group = "0.14"
+pasta_curves = { version = "0.6", default-features = false, features = ["alloc"] }
+subtle = { version = "2.3", default-features = false }

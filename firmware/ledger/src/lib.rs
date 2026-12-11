@@ -86,12 +86,16 @@ pub const APP_INFO: [u8; 12] = [b'Z', b'I', b'G', b'S', 1, PROTOCOL_MINOR, 0, 9,
 #[derive(Debug, PartialEq, Eq)]
 pub enum Instruction {
     AppInfo,
+    #[cfg(not(feature = "all-review-fixtures"))]
     FixedVectors,
-    #[cfg(all(feature = "solana-payment-review", not(feature = "zcash-review")))]
+    #[cfg(all(
+        feature = "solana-payment-review",
+        any(not(feature = "zcash-review"), feature = "all-review-fixtures")
+    ))]
     FixedPrivateReview,
     #[cfg(feature = "solana-public-review-fixture")]
     FixedPublicReview,
-    #[cfg(feature = "zcash-review-fixture")]
+    #[cfg(all(feature = "zcash-review-fixture", not(feature = "all-review-fixtures")))]
     FixedZcashReview,
     #[cfg(feature = "zcash-review-fixture")]
     TestReviewStart,
@@ -106,7 +110,9 @@ pub enum Instruction {
         not(all(feature = "zcash-review", feature = "solana-viewing"))
     ))]
     FixedFrost,
+    #[cfg(not(feature = "all-review-fixtures"))]
     StorageStatus,
+    #[cfg(not(feature = "all-review-fixtures"))]
     AdvanceStorage,
     PairPrepare,
     PairConfirm,
@@ -142,11 +148,23 @@ pub enum Instruction {
     TestSave,
     #[cfg(feature = "frost-reference")]
     TestRead,
-    #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+    #[cfg(all(
+        feature = "zcash-review",
+        feature = "solana-viewing",
+        not(feature = "all-review-fixtures")
+    ))]
     TestSignStatus,
-    #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+    #[cfg(all(
+        feature = "zcash-review",
+        feature = "solana-viewing",
+        not(feature = "all-review-fixtures")
+    ))]
     TestSignBegin,
-    #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+    #[cfg(all(
+        feature = "zcash-review",
+        feature = "solana-viewing",
+        not(feature = "all-review-fixtures")
+    ))]
     TestSignFinish,
     #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
     TestWalletProof,
@@ -164,16 +182,25 @@ impl Instruction {
     pub fn from_header(ins: u8, p1: u8, p2: u8) -> Result<Self, Refusal> {
         match (ins, p1, p2) {
             (1, 0, 0) => Ok(Self::AppInfo),
+            #[cfg(not(feature = "all-review-fixtures"))]
             (2, 0, 0) => Ok(Self::FixedVectors),
+            #[cfg(not(feature = "all-review-fixtures"))]
             (3, 0, 0) => Ok(Self::StorageStatus),
+            #[cfg(not(feature = "all-review-fixtures"))]
             (4, 0, 0) => Ok(Self::AdvanceStorage),
-            #[cfg(all(feature = "solana-payment-review", not(feature = "zcash-review")))]
+            #[cfg(all(
+                feature = "solana-payment-review",
+                any(not(feature = "zcash-review"), feature = "all-review-fixtures")
+            ))]
             (8, 0, 0) => Ok(Self::FixedPrivateReview),
-            #[cfg(all(feature = "solana-payment-review", not(feature = "zcash-review")))]
+            #[cfg(all(
+                feature = "solana-payment-review",
+                any(not(feature = "zcash-review"), feature = "all-review-fixtures")
+            ))]
             (8, _, _) => Err(Refusal::WrongParameter),
-            #[cfg(feature = "zcash-review-fixture")]
+            #[cfg(all(feature = "zcash-review-fixture", not(feature = "all-review-fixtures")))]
             (9, 0, 0) => Ok(Self::FixedZcashReview),
-            #[cfg(feature = "zcash-review-fixture")]
+            #[cfg(all(feature = "zcash-review-fixture", not(feature = "all-review-fixtures")))]
             (9, _, _) => Err(Refusal::WrongParameter),
             #[cfg(feature = "solana-public-review-fixture")]
             (0x0a, 0, 0) => Ok(Self::FixedPublicReview),
@@ -225,16 +252,34 @@ impl Instruction {
             (0x2f, 0, 0) => Ok(Self::TestRead),
             #[cfg(feature = "frost-reference")]
             (0x20..=0x2f, _, _) => Err(Refusal::WrongParameter),
-            #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+            #[cfg(all(
+                feature = "zcash-review",
+                feature = "solana-viewing",
+                not(feature = "all-review-fixtures")
+            ))]
             (0x30, 0, 0) => Ok(Self::TestSignStatus),
-            #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+            #[cfg(all(
+                feature = "zcash-review",
+                feature = "solana-viewing",
+                not(feature = "all-review-fixtures")
+            ))]
             (0x31, 0, 0) => Ok(Self::TestSignBegin),
-            #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+            #[cfg(all(
+                feature = "zcash-review",
+                feature = "solana-viewing",
+                not(feature = "all-review-fixtures")
+            ))]
             (0x32, 0, 0) => Ok(Self::TestSignFinish),
             #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
             (0x33, 0, 0) => Ok(Self::TestWalletProof),
+            #[cfg(all(
+                feature = "zcash-review",
+                feature = "solana-viewing",
+                not(feature = "all-review-fixtures")
+            ))]
+            (0x30..=0x32, _, _) => Err(Refusal::WrongParameter),
             #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
-            (0x30..=0x33, _, _) => Err(Refusal::WrongParameter),
+            (0x33, _, _) => Err(Refusal::WrongParameter),
             #[cfg(feature = "zcash-review-fixture")]
             (0x40, 0, 0) => Ok(Self::TestReviewStart),
             #[cfg(feature = "zcash-review-fixture")]
@@ -245,7 +290,9 @@ impl Instruction {
             (0x43, 0, 0) => Ok(Self::TestReviewAbort),
             #[cfg(feature = "zcash-review-fixture")]
             (0x40..=0x43, _, _) => Err(Refusal::WrongParameter),
-            (1..=4 | 0x10 | 0x11, _, _) => Err(Refusal::WrongParameter),
+            #[cfg(not(feature = "all-review-fixtures"))]
+            (2..=4, _, _) => Err(Refusal::WrongParameter),
+            (1 | 0x10 | 0x11, _, _) => Err(Refusal::WrongParameter),
             _ => Err(Refusal::UnsupportedInstruction),
         }
     }
@@ -284,11 +331,23 @@ impl Instruction {
             Self::ViewReveal => 1 + dkg_records::VIEW_REVEAL_BYTES + 64,
             #[cfg(feature = "frost-reference")]
             Self::ViewReceipts => 3 * 64,
-            #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+            #[cfg(all(
+                feature = "zcash-review",
+                feature = "solana-viewing",
+                not(feature = "all-review-fixtures")
+            ))]
             Self::TestSignStatus => 1,
-            #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+            #[cfg(all(
+                feature = "zcash-review",
+                feature = "solana-viewing",
+                not(feature = "all-review-fixtures")
+            ))]
             Self::TestSignBegin => test_signing::BEGIN_BYTES,
-            #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+            #[cfg(all(
+                feature = "zcash-review",
+                feature = "solana-viewing",
+                not(feature = "all-review-fixtures")
+            ))]
             Self::TestSignFinish => test_signing::FINISH_BYTES,
             #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
             Self::TestWalletProof => 32,
@@ -313,10 +372,12 @@ mod tests {
     #[test]
     fn only_explicit_probe_commands_are_accepted() {
         assert_eq!(Instruction::from_header(1, 0, 0), Ok(Instruction::AppInfo));
+        #[cfg(not(feature = "all-review-fixtures"))]
         assert_eq!(
             Instruction::from_header(2, 0, 0),
             Ok(Instruction::FixedVectors)
         );
+        #[cfg(not(feature = "all-review-fixtures"))]
         assert_eq!(
             Instruction::from_header(2, 1, 0),
             Err(Refusal::WrongParameter)
@@ -340,7 +401,7 @@ mod tests {
             );
         }
         assert_eq!(
-            Instruction::FixedVectors.check_payload(&[1]),
+            Instruction::AppInfo.check_payload(&[1]),
             Err(Refusal::WrongLength)
         );
     }

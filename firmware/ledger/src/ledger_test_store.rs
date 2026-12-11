@@ -7,10 +7,12 @@ use ledger_device_sdk::{
 };
 use zeroize::Zeroizing;
 use zigs_ledger::{
-    dkg_box::Suite,
     roster::{Roster, ROSTER_SIZE},
     solana_private::PublicCrypto,
 };
+
+#[cfg(not(feature = "all-review-fixtures"))]
+use zigs_ledger::dkg_box::Suite;
 
 use crate::ledger_public_crypto::LedgerPublicCrypto;
 
@@ -35,6 +37,7 @@ pub enum Status {
     Unverified,
 }
 
+#[cfg(not(feature = "all-review-fixtures"))]
 pub struct SavedSigner {
     pub wallet_hash: [u8; 32],
     pub roster: [u8; ROSTER_SIZE],
@@ -144,6 +147,7 @@ pub fn respond_with_proof(command: Command) {
     }
 }
 
+#[cfg(not(feature = "all-review-fixtures"))]
 pub fn signing_wallet(suite: Suite) -> Result<SavedSigner, ()> {
     with_slot(|slot| {
         let record = slot.get_or_init(&[0; RECORD_BYTES]);

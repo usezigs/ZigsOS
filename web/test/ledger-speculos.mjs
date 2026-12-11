@@ -77,9 +77,9 @@ async function testPublicSolanaReview() {
   console.log("The Flex displayed the reviewed SOL and USDC fixtures with exact fees.");
 }
 
-async function testPrivateReview() {
+async function testPrivateReview(protocolMinor = 5) {
   const app = await readLedgerAppInfo(transport);
-  assert.equal(app.protocolMinor, 5);
+  assert.equal(app.protocolMinor, protocolMinor);
   assert.equal(app.capabilities, 0);
   assert.equal((await exchange(Uint8Array.of(0xe7, 0x08, 0, 0, 1, 0))).toHex(), "6700");
   const observed = new Set();
@@ -169,11 +169,13 @@ async function zcashReviewProjection() {
   return bytes;
 }
 
-async function testZcashReview() {
+async function testZcashReview(standalone = true) {
   const app = await readLedgerAppInfo(transport);
   assert.equal(app.capabilities, 0);
-  assert.equal((await exchange(Uint8Array.of(0xe7, 0x09, 0, 0, 1, 0))).toHex(), "6700");
-  assert.equal((await exchange(Uint8Array.of(0xe7, 0x09, 0, 0, 0))).toHex(), "019000");
+  if (standalone) {
+    assert.equal((await exchange(Uint8Array.of(0xe7, 0x09, 0, 0, 1, 0))).toHex(), "6700");
+    assert.equal((await exchange(Uint8Array.of(0xe7, 0x09, 0, 0, 0))).toHex(), "019000");
+  }
   const projection = await zcashReviewProjection();
   await rejectBadZcashTransfer(projection);
   await cancelIncompleteZcashTransfer(projection);
@@ -212,12 +214,14 @@ async function saveVerifiedWallet(roster, enrollment, loseSaveReply) {
   return roster.reconcile(transport);
 }
 
-async function testSavedSigning(loseSaveReply) {
+async function prepareSavedWallet(loseSaveReply, standalone) {
   const app = await readLedgerAppInfo(transport);
   assert.equal(app.protocolMinor, 9);
   assert.equal(app.capabilities, 0);
-  assert.ok(Object.values(await runLedgerFixedVectors(transport)).every(Boolean));
-  assert.equal(await advanceLedgerTestCounter(transport), 1n);
+  if (standalone) {
+    assert.ok(Object.values(await runLedgerFixedVectors(transport)).every(Boolean));
+    assert.equal(await advanceLedgerTestCounter(transport), 1n);
+  }
   assert.equal(await readLedgerTestWallet(transport), null);
   assert.equal((await exchange(new Uint8Array([0xe7, 0x33, 0, 0, 32,
     ...new Uint8Array(32).fill(1)]))).toHex(), "6982");
@@ -239,6 +243,12 @@ async function testSavedSigning(loseSaveReply) {
   assert.equal(roster.snapshot().phase, "BOTH_VERIFIED");
   if (loseSaveReply) console.log("The saved test wallet was verified after the save reply was lost.");
   assert.equal(await readLedgerTestWallet(transport), walletHash);
+  return { roster, enrollment, walletHash, setupTransport };
+}
+
+async function testSavedSigning(loseSaveReply) {
+  const { roster, enrollment, walletHash } = await prepareSavedWallet(loseSaveReply, true);
+  const progress = (chain, status) => console.log(chain, status);
   await verifyInterruptedAttempt(roster, enrollment, walletHash);
   await roster.sign(transport, enrollment, walletHash, progress);
   for (const [chain, generation] of [["zcash", 3n], ["solana", 2n]]) {
@@ -350,9 +360,9 @@ async function setupRelayChannel(fragment, records) {
   return connectHardwareSetupChannel({ invite, seat: 1, db, engine });
 }
 
-async function verifySavedDeviceProof(enrollment, walletHash) {
+async function verifySavedDeviceProof(enrollment, walletHash, connection = transport) {
   const challenge = crypto.getRandomValues(new Uint8Array(32)).toHex();
-  const proof = await readLedgerTestWalletProof(transport, enrollment, walletHash, challenge);
+  const proof = await readLedgerTestWalletProof(connection, enrollment, walletHash, challenge);
   const identity = enrollment.roster.seats[2].identity;
   assert.ok(await verifyLedgerTestWalletProof(identity, proof, walletHash, challenge));
   assert.equal(await verifyLedgerTestWalletProof(identity, proof, walletHash,
@@ -423,7 +433,18 @@ async function testSeparateSoftwareSeats() {
   }
 }
 
-if (process.argv[2] === "--public-review") await testPublicSolanaReview();
+async function testAllReviewFixtures() {
+  const { enrollment, walletHash, setupTransport } = await prepareSavedWallet(false, false);
+  await verifySavedDeviceProof(enrollment, walletHash, setupTransport);
+  await testPublicSolanaReview();
+  await testPrivateReview(9);
+  await testZcashReview(false);
+  assert.equal(await readLedgerTestWallet(transport), walletHash);
+  console.log("The same Flex app kept its saved test wallet and reviewed all four payment fixtures.");
+}
+
+if (process.argv[2] === "--all-review-fixtures") await testAllReviewFixtures();
+else if (process.argv[2] === "--public-review") await testPublicSolanaReview();
 else if (process.argv[2] === "--private-review") await testPrivateReview();
 else if (process.argv[2] === "--zcash-review") await testZcashReview();
 else if (process.argv[2] === "--separate-seats") await testSeparateSoftwareSeats();
