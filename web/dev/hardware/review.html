@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hardware wallet review preview · Zigs</title>
+  <link rel="icon" href="/favicon.png">
+  <script src="/theme.js"></script>
+  <link rel="stylesheet" href="/design-system.css">
+  <link rel="stylesheet" href="./review.css">
+  <script type="module" src="./review.js"></script>
+</head>
+<body>
+  <main class="hardware-review">
+    <header class="review-header">
+      <a class="review-brand" href="./index.html">
+        <img src="/favicon.png" alt="" width="28" height="28">
+        Hardware wallet checks
+      </a>
+      <h1>Review and replacement preview</h1>
+      <p>Explore sample payment and replacement screens. These examples use no funds.</p>
+      <nav class="review-nav" aria-label="Preview screens">
+        <a href="#payment">Payment review</a>
+        <a href="#replacement">Wallet replacement</a>
+      </nav>
+    </header>
+
+    <section id="payment" class="review-screen" aria-labelledby="payment-title">
+      <div class="review-scenario">
+        <label>Example payment
+          <select id="payment-example">
+            <option value="zcash">Shielded ZEC</option>
+            <option value="public-sol">Public SOL</option>
+            <option value="spl">Public SPL token</option>
+            <option value="private-sol">Private SOL</option>
+          </select>
+        </label>
+        <label>Example status
+          <select id="payment-state">
+            <option value="pending">Pending</option>
+            <option value="disconnected">Ledger disconnected</option>
+            <option value="approved">Approved</option>
+            <option value="signing">Signing</option>
+            <option value="submitted">Submitted</option>
+            <option value="confirmed">Confirmed</option>
+            <option value="rejected">Rejected</option>
+            <option value="failed">Failed</option>
+            <option value="unverified">Unverified</option>
+          </select>
+        </label>
+      </div>
+      <article class="review-panel" aria-labelledby="payment-title">
+        <header class="review-amount">
+          <h2 id="payment-title">Studio test wallet</h2>
+          <p id="payment-network" class="review-network">Zcash Testnet</p>
+          <p id="payment-amount" class="review-total">0.00100000 ZEC</p>
+          <p id="payment-visibility" class="review-visibility">Shielded payment</p>
+        </header>
+        <dl class="review-details">
+          <div>
+            <dt>Recipient</dt>
+            <dd>
+              <span>Sample recipient</span>
+              <details>
+                <summary>Show sample address</summary>
+                <code id="recipient-address" class="review-address"></code>
+                <button id="copy-address" class="review-button" type="button">Copy sample address</button>
+                <p id="copy-status" role="status"></p>
+              </details>
+            </dd>
+          </div>
+          <div><dt>Network fee</dt><dd id="payment-fee">0.00010000 ZEC</dd></div>
+          <div id="fee-payer-row" hidden><dt>Fee payer</dt><dd>Desktop</dd></div>
+          <div>
+            <dt>Signing devices</dt>
+            <dd>
+              <ul class="review-devices" role="list" aria-label="Selected devices">
+                <li>Desktop</li>
+                <li>Ledger Flex <span id="ledger-status" class="review-device-note" hidden></span></li>
+              </ul>
+              <p class="review-device-note">Phone is not selected</p>
+            </dd>
+          </div>
+        </dl>
+        <div id="payment-result" class="review-result" role="status" aria-atomic="true" data-tone="neutral">
+          <p id="payment-status-label" class="review-result-title">Pending</p>
+          <p id="payment-status-note">Waiting for the selected devices.</p>
+        </div>
+      </article>
+    </section>
+
+    <section id="replacement" class="review-screen" aria-labelledby="replacement-title">
+      <div class="review-scenario">
+        <label>Example device issue
+          <select id="replacement-reason">
+            <option value="lost">Lost</option>
+            <option value="reset">Reset</option>
+            <option value="app-deleted">App deleted</option>
+            <option value="replaced">Being replaced</option>
+          </select>
+        </label>
+        <label>Example status
+          <select id="replacement-state">
+            <option value="setup">Setting up replacement</option>
+            <option value="reconciling">One network still reconciling</option>
+            <option value="unverified">Outcome unverified</option>
+            <option value="complete">Reconciliation complete</option>
+          </select>
+        </label>
+      </div>
+      <article class="review-panel" aria-labelledby="replacement-title">
+        <header class="review-amount">
+          <h2 id="replacement-title">Wallet replacement</h2>
+          <p id="replacement-device" class="review-network">Ledger Flex was lost</p>
+        </header>
+        <div class="replacement-wallets">
+          <div><h3>Old wallet</h3><p>Studio test wallet</p></div>
+          <div><h3>Replacement wallet</h3><p id="replacement-wallet-name">Setting up</p></div>
+        </div>
+        <ul class="replacement-networks" role="list" aria-label="Network reconciliation">
+          <li>
+            <strong>Zcash Testnet</strong>
+            <span class="replacement-amount">0.00890000 ZEC</span>
+            <span id="replacement-zcash">Waiting for setup</span>
+          </li>
+          <li>
+            <strong>Solana Devnet</strong>
+            <span class="replacement-amount">0.420000000 SOL</span>
+            <span id="replacement-solana">Waiting for setup</span>
+          </li>
+        </ul>
+        <div id="replacement-result" class="review-result" role="status" aria-atomic="true" data-tone="neutral">
+          <p id="replacement-status-label" class="review-result-title">Setting up replacement</p>
+          <p id="replacement-status-note">Continue setup on the desktop and phone.</p>
+        </div>
+      </article>
+    </section>
+  </main>
+</body>
+</html>

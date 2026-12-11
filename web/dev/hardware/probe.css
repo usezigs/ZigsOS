@@ -27,6 +27,7 @@ body {
 .probe-header p { color: var(--text); font-weight: 650; }
 
 .probe-intro { margin-block: 3rem 2rem; }
+.probe-intro a { display: inline-block; margin-block-start: .65rem; color: var(--accent-text); }
 .probe-intro h1 {
   margin-bottom: .65rem;
   font-size: clamp(2rem, 6vw, 3rem);

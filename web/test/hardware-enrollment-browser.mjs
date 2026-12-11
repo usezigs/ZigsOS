@@ -8,6 +8,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { createDevice, installFixture } from "./ledger-hid-fixture.mjs";
+import { checkHardwareReview } from "./hardware-review-browser.mjs";
 
 import { exchange } from "./ledger-speculos-fixture.mjs";
 
@@ -297,7 +298,11 @@ try {
   await waitForWorker(runtime);
   browser = await chromium.launch({ executablePath: process.env.CHROME_EXECUTABLE, headless: true });
   await checkEnrollment(browser, runtime.origin);
-  if (!useFlex) await checkEnrollment(browser, runtime.origin, true);
+  if (!useFlex) {
+    await checkEnrollment(browser, runtime.origin, true);
+    await checkHardwareReview(browser);
+    console.log("Sample payment review and replacement passed on desktop and phone in both themes.");
+  }
   console.log(useFlex
     ? "The recovered desktop and phone keys signed both network tests with no Ledger connection."
     : "Enrollment passed on desktop and phone in both themes and motion preferences.");
