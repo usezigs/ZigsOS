@@ -193,8 +193,10 @@ transfer, checks each exact offset and the full SHA-256 digest, and erases the b
 finish, abort, or out-of-order data.
 It compares the uploaded bytes against the fixed fixture before displaying the reviewed
 network, recipient, amount, fee, change and memo on the Flex. Payment review requires the
-device-enrolled viewing key and authenticated chain height. The host reference checks both
-Orchard and Ironwood engine vectors.
+device-enrolled viewing key and authenticated chain height. For the saved test wallet, the
+Ledger reconstructs the Zcash viewing key from its stored seed and FROST group, rederives the
+receiving address, and checks its saved receipt before fixed-message signing. The host reference
+checks both Orchard and Ironwood engine vectors.
 
 The public Solana checker supports the existing Devnet SOL and USDC transfer templates. It
 decodes the bounded v1 message, validates program and account roles, derives the exact amount,

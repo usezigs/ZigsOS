@@ -93,6 +93,24 @@ pub fn receiving_address(
     Ok((viewing_key, canonical))
 }
 
+/// Recover the review key from the saved wallet and verify its original receiving receipt.
+#[cfg(feature = "frost-reference")]
+pub fn restore_viewing_key(
+    group: [u8; 32],
+    seed: [u8; 32],
+    saved_addresses_hash: &[u8; 32],
+    crypto: &impl crate::viewing_seed::ViewingCrypto,
+) -> Result<FullViewingKey, Refusal> {
+    use crate::{dkg_box::Suite, viewing_seed::addresses_hash};
+
+    let (key, address) = receiving_address(group, seed)?;
+    let derived = addresses_hash(crypto, Suite::Zcash, &[&address]).map_err(|_| Refusal::Output)?;
+    if &derived != saved_addresses_hash {
+        return Err(Refusal::Output);
+    }
+    Ok(key)
+}
+
 /// Check one published ZIP 2005 viewing-key fixture in the test app.
 pub fn fixed_receive_vector() -> bool {
     let group = [

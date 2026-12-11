@@ -36,6 +36,8 @@ pub struct SavedSigner {
     pub roster: [u8; ROSTER_SIZE],
     pub identity: Zeroizing<[u8; 32]>,
     pub key_package: Zeroizing<[u8; KEY_PACKAGE_BYTES]>,
+    pub addresses_hash: [u8; 32],
+    pub viewing_seed: Zeroizing<[u8; 32]>,
 }
 
 pub struct PreparedChain {
@@ -114,6 +116,14 @@ pub fn signing_wallet(suite: Suite) -> Result<SavedSigner, ()> {
             ),
             key_package: Zeroizing::new(
                 record[offset + 96..offset + CHAIN_BYTES]
+                    .try_into()
+                    .map_err(|_| ())?,
+            ),
+            addresses_hash: record[offset + 32..offset + 64]
+                .try_into()
+                .map_err(|_| ())?,
+            viewing_seed: Zeroizing::new(
+                record[offset + 64..offset + 96]
                     .try_into()
                     .map_err(|_| ())?,
             ),

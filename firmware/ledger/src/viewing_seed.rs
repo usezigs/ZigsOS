@@ -206,6 +206,32 @@ mod tests {
         assert!(fixed_viewing_vector(&HostCrypto));
     }
 
+    #[cfg(feature = "zcash-review")]
+    #[test]
+    fn saved_zcash_address_receipt_binds_the_review_viewing_key() {
+        use crate::zcash_review::{receiving_address, restore_viewing_key};
+
+        let fixtures: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../wasm/test-vectors/zip2005_use_qsk.json"
+        ))
+        .unwrap();
+        let vector = &fixtures["vectors"][0];
+        let field = |key| {
+            hex::decode(vector[key].as_str().unwrap())
+                .unwrap()
+                .try_into()
+                .unwrap()
+        };
+        let group = field("ak");
+        let seed = field("sk");
+        let (expected, address) = receiving_address(group, seed).unwrap();
+        let digest = addresses_hash(&HostCrypto, Suite::Zcash, &[&address]).unwrap();
+        let restored = restore_viewing_key(group, seed, &digest, &HostCrypto).unwrap();
+        assert_eq!(restored.to_bytes(), expected.to_bytes());
+        assert!(restore_viewing_key(group, [1; 32], &digest, &HostCrypto).is_err());
+        assert!(restore_viewing_key(group, seed, &[1; 32], &HostCrypto).is_err());
+    }
+
     #[test]
     fn checks_order_and_scope_before_deriving_a_viewing_key() {
         let zcash = ViewingContext {

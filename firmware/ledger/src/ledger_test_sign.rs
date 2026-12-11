@@ -23,6 +23,7 @@ use zigs_ledger::{
 
 use crate::{
     ledger_attempt::TestJournal,
+    ledger_dkg_crypto::LedgerViewingCrypto,
     ledger_public_crypto::LedgerPublicCrypto,
     ledger_roster::TestIdentityVerifier,
     ledger_test_store::{self, signing_wallet, SavedSigner, Status},
@@ -107,6 +108,18 @@ fn sign(identity: &ECPrivateKey<32, 'E'>, bytes: &[u8]) -> Result<[u8; 64], ()> 
 }
 
 #[inline(never)]
+fn verify_zcash_receiving_scope(wallet: &SavedSigner, group: &[u8]) -> Result<(), ()> {
+    zigs_ledger::zcash_review::restore_viewing_key(
+        group.try_into().map_err(|_| ())?,
+        *wallet.viewing_seed,
+        &wallet.addresses_hash,
+        &LedgerViewingCrypto,
+    )
+    .map_err(|_| ())?;
+    Ok(())
+}
+
+#[inline(never)]
 fn open<C: Ciphersuite>(
     wallet: &SavedSigner,
     request: &Request,
@@ -168,6 +181,9 @@ fn open<C: Ciphersuite>(
     let previous = Record::read(&journal).map_err(|_| ())?;
     if previous.generation.checked_add(1) != Some(request.generation) {
         return Err(());
+    }
+    if request.suite == Suite::Zcash {
+        verify_zcash_receiving_scope(wallet, &group_bytes)?;
     }
     if !authorize(own) {
         return Ok(None);
