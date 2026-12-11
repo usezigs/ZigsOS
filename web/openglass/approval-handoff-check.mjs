@@ -149,6 +149,8 @@ async function capture(page, mode, name) {
   await page.screenshot({ path: resolve(output, `${mode}-${name}.png`) });
 }
 async function navigate(page, tab) {
+  const tabBar = page.locator("#tabbar-" + tab);
+  if (await tabBar.isVisible()) return tabBar.click();
   const menu = page.getByRole("button", { name: "Menu", exact: true });
   if (await menu.isVisible()) await menu.click();
   const control = page.locator("#tab-" + tab);
@@ -204,11 +206,11 @@ async function handoff(mode) {
     await sender.getByText("Approval recorded for this device.", { exact: true }).waitFor();
     assert.deepEqual(Object.keys(store.commits), ["1"]);
     await publish(sender);
-    assert.match(await stage(sender).innerText(), /1 of 2 approvals received.*When device 2 \(Phone\) is available/s);
+    assert.match(await stage(sender).innerText(), /1 of 2 approvals received.*another signing device.*choose Approvals/s);
     await capture(sender, mode, "waiting-for-phone");
     await publish(sender, "unread");
     assert.ok(await stage(sender).getByRole("heading", { name: "Approval count unavailable", exact: true }).isVisible());
-    assert.doesNotMatch(await stage(sender).innerText(), /When device 2/);
+    assert.doesNotMatch(await stage(sender).innerText(), /1 of 2 approvals received|choose Approvals/);
     await publish(sender);
 
     await publish(signer);
@@ -273,7 +275,7 @@ async function handoff(mode) {
     await capture(sender, mode, "confirmed-activity-ledger");
     if (mode === "individual") {
       const expired = { ...store.session, id: "e1".repeat(10), note: "Example expired request" };
-      const dismissBanner = signer.locator("#banner button");
+      const dismissBanner = signer.locator("#banner").getByRole("button", { name: "Close", exact: true });
       if (await dismissBanner.isVisible()) await dismissBanner.click();
       await signer.keyboard.press("Escape");
       await publish(signer, "expired", expired, {});
