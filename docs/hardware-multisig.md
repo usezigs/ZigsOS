@@ -49,6 +49,12 @@ artifacts inside the app and makes them available to the disposable test slot on
 both sets of receipts and device confirmation. The browser independently computes the same
 public package with each software engine and compares the results.
 
+The desktop creates a signed phone invitation for the fixed 2-of-3 Testnet profile. The
+invitation authenticates the wallet ID, initiating desktop identity, seat roles and a random
+setup secret. The phone pins that desktop identity before it confirms the roster. Both devices
+still compare the roster code and every participant signs the same roster. The setup namespace
+and its credentials are separate from the wallet and its signing keys.
+
 Each software participant manages its private chain share and viewing seed locally. The
 coordinator exchanges public records and recipient-encrypted packets and receives both sets
 of signed receiving receipts. The software participant verifies all three receipts before

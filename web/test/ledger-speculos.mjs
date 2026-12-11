@@ -319,7 +319,8 @@ async function testSavedSigning(loseSaveReply) {
 }
 
 const softwareOperations = [
-  "member", "consent", "authorize", "prepare", "close", "persist", "commit", "sign", "verify",
+  "member", "invite", "accept", "consent", "authorize", "prepare", "close", "persist",
+  "commit", "sign", "verify",
   "beginDkg", "advanceDkg", "finishDkg", "beginViewing", "revealViewing", "finishViewing", "finalize",
 ];
 
@@ -351,9 +352,13 @@ async function confirmSeparateRoster(participants) {
   const pairing = await beginLedgerTestPairing(transport, "42".repeat(10), 3);
   const paired = await pairing.confirm();
   const ids = () => crypto.getRandomValues(new Uint8Array(32)).toHex();
-  const seats = await Promise.all(participants.map(participant => participant.member()));
-  seats.push({ number: 3, kind: "hardware", identity: paired.identity,
-    zcashBox: paired.zcashBox, solanaBox: paired.solanaBox });
+  const [desktop, phone] = participants;
+  const invite = await desktop.invite(paired.walletId);
+  const tampered = invite.slice(0, -1) + (invite.endsWith("0") ? "1" : "0");
+  await assert.rejects(phone.accept(tampered), /rejected its operation/);
+  const seats = [await desktop.member(), await phone.accept(invite),
+    { number: 3, kind: "hardware", identity: paired.identity,
+      zcashBox: paired.zcashBox, solanaBox: paired.solanaBox }];
   const roster = { walletId: paired.walletId, zcashCeremony: ids(), solanaCeremony: ids(), seats };
   const draft = await beginLedgerTestRoster(transport, roster, paired);
   const software = participants.map(participant => participant.consent(roster, draft.code));

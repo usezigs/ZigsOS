@@ -6,6 +6,9 @@ import {
   hardwareRosterCode, hardwareRosterConsentBytes, verifyHardwareEnrollment,
 } from "../hardware/roster.js";
 import { makeRestorableSoftwareIdentity } from "../hardware/software-identity.js";
+import {
+  inviteMatchesHardwareRoster, makeHardwareSetupInvite, openHardwareSetupInvite,
+} from "../hardware/setup-invite.js";
 import { createSoftwareSetupSeat } from "../hardware/software-setup-seat.js";
 
 const { seat } = workerData;
@@ -19,6 +22,7 @@ const member = { number: seat, kind: "software", identity: identity.publicKey,
 const saved = new Map();
 const modules = new Map();
 let consent;
+let invitation;
 let enrollment;
 let participant;
 let nonce;
@@ -95,8 +99,20 @@ async function persistAndUnlock() {
 
 const operations = {
   member: () => member,
+  async invite(walletId) {
+    if (seat !== 1 || invitation) throw new Error("This seat cannot send another invitation");
+    const invite = await makeHardwareSetupInvite(walletId, identity);
+    invitation = await openHardwareSetupInvite(invite);
+    return invite;
+  },
+  async accept(invite) {
+    if (seat !== 2 || invitation) throw new Error("This seat cannot accept another invitation");
+    invitation = await openHardwareSetupInvite(invite);
+    return member;
+  },
   async consent(roster, confirmedCode) {
-    if (consent || await hardwareRosterCode(roster) !== confirmedCode
+    if (consent || !inviteMatchesHardwareRoster(invitation, roster)
+      || await hardwareRosterCode(roster) !== confirmedCode
       || Object.keys(member).some(key => member[key] !== roster.seats[seat - 1]?.[key])) {
       throw new Error("The confirmed roster does not match this software seat");
     }

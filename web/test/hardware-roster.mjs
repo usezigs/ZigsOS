@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import {
+  inviteMatchesHardwareRoster, makeHardwareSetupInvite, openHardwareSetupInvite,
+} from "../hardware/setup-invite.js";
 import { createHardwareSetup } from "../hardware/setup.js";
 import {
   hardwareChainReceiptBytes,
@@ -58,6 +61,26 @@ async function signSeats(keys, message) {
     return { seat, signature: new Uint8Array(signed).toHex() };
   }));
 }
+
+test("the phone invitation pins the desktop identity and the three expected device roles",
+  async () => {
+    const { keys, enrolled } = await signedRoster();
+    const identity = { publicKey: enrolled.seats[0].identity, privateKey: keys[0].privateKey };
+    const link = await makeHardwareSetupInvite(enrolled.walletId, identity);
+    const invite = await openHardwareSetupInvite(link);
+    assert.ok(inviteMatchesHardwareRoster(invite, enrolled));
+    assert.notEqual(invite.namespace, enrolled.walletId);
+    assert.equal(inviteMatchesHardwareRoster(structuredClone(invite), enrolled), false);
+    const switched = structuredClone(enrolled);
+    switched.seats[0].identity = word(0x73);
+    assert.equal(inviteMatchesHardwareRoster(invite, switched), false);
+    switched.seats[0].identity = identity.publicKey;
+    switched.seats[1].kind = "hardware";
+    assert.equal(inviteMatchesHardwareRoster(invite, switched), false);
+    await assert.rejects(openHardwareSetupInvite(link + "\n"), /complete hardware wallet/);
+    await assert.rejects(openHardwareSetupInvite(link.replace(enrolled.walletId, word(0x74, 10))),
+      /complete hardware wallet/);
+  });
 
 test("all three seats confirm the exact roster and the paired device matches it", async () => {
   const { keys, enrolled } = await signedRoster();
