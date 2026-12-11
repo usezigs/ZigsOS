@@ -111,6 +111,11 @@ export function createDevice(commands, prepare, sendReply, protocol) {
       if (!command) return;
       const instruction = command[1];
       commands.push(instruction);
+      if (typeof globalThis.exchangeWithFlexEmulator === "function") {
+        const response = await globalThis.exchangeWithFlexEmulator(Array.from(command));
+        sendReply(this, frame, Uint8Array.from(response));
+        return;
+      }
       const payload = command.subarray(5);
       if (instruction === 0x10 || instruction === 0x11) {
         sendReply(this, frame, await this.#pair(instruction, payload));

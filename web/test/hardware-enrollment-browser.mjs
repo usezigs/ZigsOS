@@ -9,6 +9,9 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { createDevice, installFixture } from "./ledger-hid-fixture.mjs";
 
+import { exchange } from "./ledger-speculos-fixture.mjs";
+
+const useFlex = process.env.ZIGS_BROWSER_LEDGER_SPECULOS === "1";
 const root = new URL("../../", import.meta.url);
 
 async function localPort() {
@@ -75,6 +78,8 @@ async function readyBrowser(browser, origin, viewport, role) {
     navigator.credentials.get = async () => credential;
   });
   if (role === "desktop") {
+    if (useFlex) await page.exposeFunction("exchangeWithFlexEmulator", async command =>
+      Array.from(await exchange(Uint8Array.from(command), 120_000)));
     await page.addInitScript({ content: `(${installFixture})(${createDevice}, 8)` });
   }
   return page;
@@ -98,6 +103,41 @@ async function pair(page) {
   assert.match(code, /^([0-9A-F]{4} ){7}[0-9A-F]{4}$/);
   await button(page, "Show code on Ledger").click();
   await header(page, "Match the roster code").waitFor();
+}
+
+async function readSavedBrowserWallet(page, seat) {
+  return page.evaluate(async seat => {
+    const zcash = await import("/pkg/zigs_engine.js");
+    const solana = await import("/sol/wasm/sol_wasm.js");
+    const { loadHardwareSoftwareSeat } = await import("/app-hardware-seat-store.js");
+    const record = await loadHardwareSoftwareSeat({ walletId: "42".repeat(10), seat,
+      engines: { zcash, solana } });
+    return record && ["zcash", "solana"].map(chain => record[chain].receipt);
+  }, seat);
+}
+
+async function prepareBothNetworks(desktop, phone) {
+  await button(phone, "Prepare test keys").click();
+  await button(desktop, "Prepare test keys").click();
+  await Promise.all([desktop, phone].map((page, index) => Promise.race([
+    header(page, "Test wallet verified").waitFor({ timeout: 110_000 }),
+    page.locator(".hardware-setup-body [role=alert]").waitFor({ timeout: 110_000 }).then(async () => {
+      const status = await page.locator(".hardware-setup-body [role=status]").textContent();
+      const commands = await desktop.evaluate(() => Array.from(globalThis.probeCommands));
+      throw new Error("Hardware preview stopped on " + (index === 0 ? "desktop" : "phone")
+        + " at " + status + ". USB commands " + commands.map(value => value.toString(16)).join(","));
+    }),
+  ])));
+  const [desktopReceipt, phoneReceipt] = await Promise.all([
+    readSavedBrowserWallet(desktop, 1), readSavedBrowserWallet(phone, 2),
+  ]);
+  assert.equal(desktopReceipt?.length, 2);
+  assert.deepEqual(desktopReceipt, phoneReceipt);
+  assert.notDeepEqual(desktopReceipt[0], desktopReceipt[1]);
+  const device = await exchange(Uint8Array.of(0xe7, 0x2f, 0, 0, 0));
+  assert.equal(device.length, 35);
+  assert.equal(device[0], 1);
+  assert.equal(device.slice(-2).toHex(), "9000");
 }
 
 async function checkEnrollment(browser, origin) {
@@ -131,13 +171,16 @@ async function checkEnrollment(browser, origin) {
   await header(desktop, "Signing roster verified").waitFor();
   await button(phone, "Check confirmations").click();
   await header(phone, "Signing roster verified").waitFor();
+  if (useFlex) await prepareBothNetworks(desktop, phone);
   for (const page of [phone, desktop]) {
     assert.equal(await page.getByRole("button", { name: /Receive|Send payment/ }).count(), 0);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.keyboard.press("Escape");
     await page.getByRole("dialog").waitFor({ state: "hidden" });
   }
-  console.log("The Zigs preview enrolled two browser profiles through the local encrypted relay.");
+  console.log(useFlex
+    ? "Both browser profiles and the Flex emulator verified and saved the dual-chain test wallet."
+    : "The Zigs preview enrolled two browser profiles through the local encrypted relay.");
 }
 
 const runtime = await startWorker();

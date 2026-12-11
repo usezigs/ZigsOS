@@ -67,12 +67,12 @@ desktop's verified Ledger acknowledgement before advancing to the key exchange. 
 keeps its existing consents when it retries publishing that acknowledgement.
 
 The Zigs wallet chooser exposes this preview on loopback with `?hardware=1`. Both participants
-must protect their browser with a passkey. The desktop shares a private invitation, the phone
-joins through that invitation, and the two software participants confirm the independently
-derived roster code against the Ledger. This preview ends at roster verification. It cannot
-create a receive address or approve a payment. The browser regression runs both profiles against
-a local Worker using synthetic passkeys and WebHID. The firmware test covers the actual compiled
-Ledger app in Speculos separately.
+protect their browser with a passkey, compare the roster code, and complete both key exchanges
+with the Flex. The phone signs a receipt for its protected save before the desktop requests
+the Ledger save. The desktop checks the device's stored wallet digest with a separate read.
+The browser test runs two profiles against a local Worker and can connect WebHID reports to
+the compiled Flex app in Speculos. This preview uses disposable keys and leaves funding and
+payments unavailable.
 
 Each software participant manages its private chain share and viewing seed locally. The
 coordinator exchanges public records and recipient-encrypted packets and receives both sets
@@ -82,8 +82,8 @@ two software participants in isolated JavaScript workers with independent identi
 keys. Each chain runs seven ordered exchanges over the encrypted setup channel. The phone
 invokes its own signing engine and sends back only verified public records or peer ciphertexts.
 Both workers verify the same roster, run both chain exchanges with the Flex emulator,
-and validate a software-only signing pair for each test message. The regular app still
-needs to connect this interface to the phone and desktop wallet storage and pairing flow.
+and validate a software-only signing pair for each test message. The loopback preview saves
+both software records using the same passkey-protected Zigs vault as the existing browsers.
 
 Use the pinned suite's canonical public-package encoding before hashing. The receiving-address
 hash covers an ordered list of canonical address strings, each prefixed by its two-byte

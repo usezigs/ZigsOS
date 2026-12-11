@@ -6,13 +6,12 @@ import { createSavedSigningTest } from "./test-signing.js";
 import { rehearseTestSoftwareRecovery } from "./test-recovery.js";
 import { makeHardwareDkgBoxKey } from "../../hardware/dkg-box.js";
 import { makeRestorableSoftwareIdentity } from "../../hardware/software-identity.js";
-import { hardwareRosterBytes, hardwareRosterConsentBytes } from "../../hardware/roster.js";
-import { createHardwareSetup } from "../../hardware/setup.js";
+import { hardwareRosterConsentBytes } from "../../hardware/roster.js";
+import { createHardwareSetup, testWalletSummary } from "../../hardware/setup.js";
 import { createSoftwareSetupSeat } from "../../hardware/software-setup-seat.js";
 
 import { coordinateTestChain } from "../../hardware/ceremony-coordinator.js";
 
-const summaryDomain = new TextEncoder().encode("Zigs_TestWalletSummary_v1\0");
 const randomId = () => crypto.getRandomValues(new Uint8Array(32)).toHex();
 
 async function makePeer(number) {
@@ -141,21 +140,6 @@ function clearStages(stages) {
   stages.length = 0;
 }
 
-export async function testWalletSummary(roster, chains) {
-  const encoded = hardwareRosterBytes(roster);
-  const bytes = new Uint8Array(summaryDomain.length + encoded.length + 128);
-  bytes.set(summaryDomain);
-  bytes.set(encoded, summaryDomain.length);
-  let offset = summaryDomain.length + encoded.length;
-  for (const chain of ["zcash", "solana"]) {
-    const { publicPackageHash, receivingAddressesHash } = chains[chain].receipt;
-    for (const hash of [publicPackageHash, receivingAddressesHash]) {
-      bytes.set(Uint8Array.fromHex(hash), offset);
-      offset += 32;
-    }
-  }
-  return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)).toHex();
-}
 
 async function runChain(context, chain) {
   const stages = [];

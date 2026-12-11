@@ -6,7 +6,8 @@ import { focusAfter, render } from "./app-loop.js";
 import { resetCreate, ui } from "./app-state.js";
 import { icon } from "./app-icons.js";
 import { makeHardwareDkgBoxKey } from "./hardware/dkg-box.js";
-import { makeHardwareIdentity } from "./hardware/dkg-records.js";
+import { makeRestorableSoftwareIdentity } from "./hardware/software-identity.js";
+import { prepareHardwareTestWallet } from "./app-hardware-wallet-setup.js";
 import { beginHardwareDesktopEnrollment, joinHardwarePhoneEnrollment } from "./hardware/enrollment.js";
 import {
   beginLedgerTestPairing, beginLedgerTestRoster, ledgerTestPairingEvidence, readLedgerAppInfo,
@@ -27,7 +28,8 @@ export function startHardwareSetupPreview(fragment = null) {
   resetCreate();
   ui.create = true;
   ui.intentEntry = "hardware";
-  active = { role: fragment ? "phone" : "desktop", fragment, stage: "start" };
+  active = { role: fragment ? "phone" : "desktop", fragment, stage: "start",
+    abort: new globalThis.AbortController() };
   render();
 }
 
@@ -35,6 +37,9 @@ export function closeHardwareSetupPreview() {
   if (!active) return;
   const setup = active;
   active = undefined;
+  setup.abort.abort();
+  setup.local?.seed.fill(0);
+  setup.local = null;
   setup.fragment = null;
   setup.invite = null;
   setup.flow?.close();
@@ -88,27 +93,31 @@ function run(setup, action) {
 
 async function setupCredentials() {
   requirePasskeyProtection();
-  const [identity, zcash, solana] = await Promise.all([
-    makeHardwareIdentity(), makeHardwareDkgBoxKey(), makeHardwareDkgBoxKey(),
+  const [credentials, zcash, solana] = await Promise.all([
+    makeRestorableSoftwareIdentity(), makeHardwareDkgBoxKey(), makeHardwareDkgBoxKey(),
   ]);
-  return { identity, boxes: { zcash, solana }, db, engine: Z };
+  return { ...credentials, boxes: { zcash, solana } };
 }
 
 async function start(setup) {
-  const credentials = await setupCredentials();
-  checkActive(setup);
-  const flow = setup.role === "desktop"
-    ? await beginHardwareDesktopEnrollment({ walletId: testId, ...credentials })
-    : await joinHardwarePhoneEnrollment({ fragment: setup.fragment, ...credentials });
-  if (active !== setup) {
-    flow.close();
-    return;
+  const local = await setupCredentials();
+  try {
+    checkActive(setup);
+    const { identity, boxes } = local;
+    const context = { identity, boxes, db, engine: Z };
+    const flow = setup.role === "desktop"
+      ? await beginHardwareDesktopEnrollment({ walletId: testId, ...context })
+      : await joinHardwarePhoneEnrollment({ fragment: setup.fragment, ...context });
+    if (active !== setup) { flow.close(); return; }
+    setup.local = local;
+    setup.flow = flow;
+    setup.fragment = null;
+    if (setup.role === "desktop") setup.invite = location.origin + location.pathname
+      + location.search + flow.fragment;
+    updateStage(setup, setup.role === "desktop" ? "invite" : "waiting-roster");
+  } finally {
+    if (setup.local !== local) local.seed.fill(0);
   }
-  setup.flow = flow;
-  setup.fragment = null;
-  if (setup.role === "desktop") setup.invite = location.origin + location.pathname
-    + location.search + flow.fragment;
-  updateStage(setup, setup.role === "desktop" ? "invite" : "waiting-roster");
 }
 
 async function checkPhone(setup) {
@@ -167,18 +176,41 @@ async function confirmRoster(setup) {
 
 async function finishRoster(setup) {
   if (setup.role === "phone") {
-    if (!await setup.flow.finish()) return;
+    setup.enrollment = await setup.flow.finish();
+    if (!setup.enrollment) return;
   } else {
     const signatures = await setup.flow.collectConsents(setup.ledgerConsent);
     if (!signatures) return;
     checkActive(setup);
     setup.ledgerEnrollment ??= await setup.roster.verify(signatures);
     await setup.flow.finish(setup.ledgerEnrollment.rosterHash);
+    setup.enrollment = setup.ledgerEnrollment;
   }
+  updateStage(setup, "verified");
+}
+
+async function prepareWallet(setup) {
+  requirePasskeyProtection();
+  updateStage(setup, "ceremony");
+  const solana = await import("./sol/wasm/sol_wasm.js");
+  await solana.default();
+  checkActive(setup);
+  const channel = await setup.flow.ceremonyChannel();
+  const context = {
+    ...setup.local, enrollment: setup.enrollment, seat: setup.role === "desktop" ? 1 : 2,
+    engines: { zcash: Z, solana }, transport: setup.transport, channel,
+    signal: globalThis.AbortSignal.any([setup.abort.signal, globalThis.AbortSignal.timeout(180_000)]),
+  };
+  await prepareHardwareTestWallet(context, stage => {
+    checkActive(setup);
+    setup.progress = stage;
+    render();
+  });
   checkActive(setup);
   setup.flow.close();
+  setup.local = null;
   await setup.transport?.close();
-  updateStage(setup, "verified");
+  updateStage(setup, "saved");
 }
 
 const stages = {
@@ -189,7 +221,9 @@ const stages = {
   "waiting-roster": ["Waiting for your desktop", "Check for roster", readRoster],
   roster: ["Match the roster code", "Confirm signing devices", confirmRoster],
   "waiting-consent": ["Confirm all three devices", "Check confirmations", finishRoster],
-  verified: ["Signing roster verified", null, null],
+  verified: ["Signing roster verified", "Prepare test keys", prepareWallet],
+  ceremony: ["Preparing test wallet", null, null],
+  saved: ["Test wallet verified", null, null],
 };
 
 function deviceList(role) {
@@ -212,11 +246,20 @@ function codeToCompare(value, label) {
   return el("output", { class: "hardware-compare-code", "aria-label": label }, value);
 }
 
+const progressNotes = new Map([
+  ["zcash", "Checking the Zcash keys and receiving address."],
+  ["solana", "Checking the Solana keys and receiving addresses."],
+  ["saving-browser", "Saving your browser’s verified test keys."],
+  ["waiting-phone-save", "Waiting for your phone to save its test keys."],
+  ["waiting-ledger", "Waiting for the Ledger to save and verify the test wallet."],
+  ["saving-ledger", "Confirm the test wallet save on your Ledger."],
+]);
+
 function stageContent(setup) {
   switch (setup.stage) {
     case "start":
       return [el("p", { class: "muted" },
-        "Any two devices will approve payments. This test verifies the signing roster."),
+        "Any two devices will approve payments. This preview verifies the setup with test keys."),
       deviceList(setup.role), el("p", { class: "small muted" }, "Zcash Testnet and Solana Devnet")];
     case "invite":
       return [el("p", { class: "muted" }, "Open this private invitation on the second software device."),
@@ -239,7 +282,13 @@ function stageContent(setup) {
         : "Your phone has confirmed. Wait for the desktop and Ledger.");
     case "verified":
       return el("p", { class: "muted" },
-        "The desktop, phone, and Ledger agreed on the signing roster. Payment signing is unavailable in this preview.");
+        "Continue on both software devices to verify each network and save the test keys.");
+    case "ceremony":
+      return el("p", { class: "muted", role: "status" },
+        progressNotes.get(setup.progress) || "Getting both networks ready.");
+    case "saved":
+      return el("p", { class: "muted" },
+        "This test wallet’s Zcash and Solana records were verified. Payment signing is unavailable in this preview.");
     default:
       return null;
   }

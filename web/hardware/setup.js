@@ -1,4 +1,6 @@
-import { isAuthorizedHardwareEnrollment, verifyHardwareChainReceipts } from "./roster.js";
+import {
+  hardwareRosterBytes, isAuthorizedHardwareEnrollment, verifyHardwareChainReceipts,
+} from "./roster.js";
 
 const phases = new Map([
   ["zcash", { before: "NOT_STARTED", during: "ZEC_DKG_PENDING", after: "ZEC_DKG_VERIFIED" }],
@@ -104,4 +106,22 @@ export function createHardwareSetup(enrollment) {
   }
 
   return Object.freeze({ begin, verify, snapshot, abort, save, reconcile });
+}
+
+const summaryDomain = new TextEncoder().encode("Zigs_TestWalletSummary_v1\0");
+
+export async function testWalletSummary(roster, chains) {
+  const encoded = hardwareRosterBytes(roster);
+  const bytes = new Uint8Array(summaryDomain.length + encoded.length + 128);
+  bytes.set(summaryDomain);
+  bytes.set(encoded, summaryDomain.length);
+  let offset = summaryDomain.length + encoded.length;
+  for (const chain of ["zcash", "solana"]) {
+    const { publicPackageHash, receivingAddressesHash } = chains[chain].receipt;
+    for (const hash of [publicPackageHash, receivingAddressesHash]) {
+      bytes.set(Uint8Array.fromHex(hash), offset);
+      offset += 32;
+    }
+  }
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)).toHex();
 }
