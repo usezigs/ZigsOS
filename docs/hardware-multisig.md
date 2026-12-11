@@ -195,6 +195,10 @@ challenge under its enrolled identity. The phone verifies that signature indepen
 Both browsers can generate their own encrypted recovery file after the saved wallet verifies.
 Each browser reopens the file the user selects and checks the restored identity and both chain
 packages against its enrolled seat. Checking a file leaves the saved wallet record intact.
+The browser rehearsal uses those restored packages for one fixed non-payment signing round per
+network. Enrolled browser identities authenticate the scope, both software commitments, and the
+returned shares over the encrypted setup channel. Each browser verifies both shares and the
+aggregate against the enrolled wallet. Neither round opens a Ledger connection or submits a payment.
 The funded recovery and replacement-wallet exercise remains part of the retail checklist.
 
 ## Wallet and trusted review

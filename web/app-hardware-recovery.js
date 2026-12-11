@@ -22,18 +22,15 @@ export async function saveHardwareRecoveryFile(scope, passphrase, signal) {
   }
 }
 
-export async function checkHardwareRecoveryFile(scope, file, passphrase) {
+export async function openHardwareRecoveryFile(scope, file, passphrase) {
   requirePasskeyProtection();
   if (!file || file.size === 0 || file.size > HARDWARE_BACKUP_MAX_BYTES) {
     throw new Error("Choose the encrypted recovery file you just saved from this device.");
   }
-  try {
-    await openHardwareSoftwareSeat(await file.text(), { ...scope, cipher: engineOffThread },
-      passphrase);
-  } catch {
-    throw new Error("This file did not open for this wallet and device. Check the passphrase and file.");
-  }
+  const restored = await openHardwareSoftwareSeat(await file.text(),
+    { ...scope, cipher: engineOffThread }, passphrase);
   requirePasskeyProtection();
+  return restored;
 }
 
 function password(label, name, disabled, retry) {

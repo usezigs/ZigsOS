@@ -8,8 +8,9 @@ const rounds = [
   ["finalize", "chain-confirmation", 1],
 ];
 
-export async function waitForPeer(channel, slot, signal) {
+export async function waitForPeer(channel, slot, signal, guard) {
   while (true) {
+    guard?.();
     signal.throwIfAborted();
     const record = await channel.read(slot);
     signal.throwIfAborted();

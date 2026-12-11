@@ -171,6 +171,9 @@ async function submitSavedFile(page, file, passphrase) {
 }
 
 async function verifyRecoveryFiles(desktop, phone) {
+  const commands = await desktop.evaluate(() => Array.from(globalThis.probeCommands));
+  assert.ok(commands.includes(0x33));
+  await desktop.evaluate(() => globalThis.unplugProbe());
   const desktopPhrase = "Example copper chair 42";
   const phonePhrase = "Example cobalt book 57";
   const desktopFile = await saveRecovery(desktop, desktopPhrase, "desktop");
@@ -179,9 +182,11 @@ async function verifyRecoveryFiles(desktop, phone) {
   await phone.getByRole("alert").filter({ hasText: "could not be opened for this wallet" }).waitFor();
   assert.equal(await phone.getByLabel("Recovery passphrase", { exact: true }).inputValue(), "");
   await submitSavedFile(phone, phoneFile, phonePhrase);
-  await header(phone, "This device’s file is verified").waitFor();
+  await header(phone, "Checking recovery on both devices").waitFor();
+  assert.equal(await header(phone, "Recovery check complete").count(), 0);
   await submitSavedFile(desktop, desktopFile, desktopPhrase);
-  await header(desktop, "This device’s file is verified").waitFor();
+  await Promise.all([desktop, phone].map(page => header(page, "Recovery check complete").waitFor()));
+  assert.deepEqual(await desktop.evaluate(() => Array.from(globalThis.probeCommands)), commands);
 }
 
 async function checkEnrollment(browser, origin) {
@@ -226,7 +231,7 @@ async function checkEnrollment(browser, origin) {
     await page.getByRole("dialog").waitFor({ state: "hidden" });
   }
   console.log(useFlex
-    ? "Both browser profiles saved and reopened their recovery files after Flex wallet verification."
+    ? "The recovered desktop and phone keys signed both network tests with no Ledger connection."
     : "The Zigs preview enrolled two browser profiles through the local encrypted relay.");
 }
 

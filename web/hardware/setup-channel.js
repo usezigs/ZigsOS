@@ -10,7 +10,7 @@ const bootstrap = new Map([
 ]);
 const ceremonyStage = new Set([
   "broadcast", "contribution", "key-package", "view-commitment", "view-reveal", "receipt",
-  "chain-confirmation", "saved",
+  "chain-confirmation", "saved", "recovery-commitment", "recovery-share",
 ]);
 
 function setupSlot(name, sender) {
