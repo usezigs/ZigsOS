@@ -227,6 +227,11 @@ async function verifyRecoveryFiles(desktop, phone) {
   await submitSavedFile(desktop, desktopFile, desktopPhrase);
   await Promise.all([desktop, phone].map(page => header(page, "Recovery check complete").waitFor()));
   await Promise.all([desktop, phone].map(page => checkSetupStep(page, "Recovery")));
+  for (const page of [desktop, phone]) {
+    const networks = page.getByRole("list", { name: "Network verification" });
+    assert.deepEqual(await networks.getByRole("listitem").allTextContents(),
+      ["Zcash TestnetVerified", "Solana DevnetVerified"]);
+  }
   assert.deepEqual(await desktop.evaluate(() => Array.from(globalThis.probeCommands)), commands);
 }
 
@@ -286,7 +291,11 @@ async function checkEnrollment(browser, origin, alternate = false) {
     assert.equal(await page.locator("html").evaluate(el => getComputedStyle(el).colorScheme), theme);
     assert.equal(await page.getByRole("button", { name: /Receive|Send payment/ }).count(), 0);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await page.keyboard.press("Escape");
+    if (useFlex) await button(page, "Finish preview").click();
+    else {
+      assert.equal(await button(page, "Finish preview").count(), 0);
+      await page.keyboard.press("Escape");
+    }
     await page.getByRole("dialog").waitFor({ state: "hidden" });
   }
   await Promise.all([desktop.context().close(), phone.context().close()]);

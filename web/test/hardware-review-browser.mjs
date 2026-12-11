@@ -18,6 +18,11 @@ function routeReview(route) {
 
 const text = (page, id) => page.locator("#" + id).textContent();
 const focused = locator => locator.evaluate(element => element === document.activeElement);
+async function selectedDevices(page) {
+  const devices = await page.getByRole("list", { name: "Selected devices" })
+    .getByRole("listitem").allTextContents();
+  return devices.map(value => value.trim());
+}
 
 async function checkPayment(page) {
   const payment = page.getByRole("combobox", { name: "Example payment" });
@@ -26,9 +31,7 @@ async function checkPayment(page) {
   assert.equal(await text(page, "payment-network"), "Zcash Testnet");
   assert.equal(await text(page, "payment-amount"), "0.00100000 ZEC");
   assert.equal(await text(page, "payment-fee"), "0.00010000 ZEC");
-  const devices = await page.getByRole("list", { name: "Selected devices" })
-    .getByRole("listitem").allTextContents();
-  assert.deepEqual(devices.map(value => value.trim()), ["Desktop", "Ledger Flex"]);
+  assert.deepEqual(await selectedDevices(page), ["Desktop", "Ledger Flex"]);
 
   await page.getByText("Show sample address", { exact: true }).press("Enter");
   assert.ok(await address.isVisible());
@@ -63,6 +66,39 @@ async function checkPayment(page) {
   assert.ok(!await page.locator("#fee-payer-row").isVisible());
   await payment.selectOption("zcash");
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+}
+
+async function checkPairChoices(page) {
+  const status = page.locator("#payment-state");
+  const toggle = page.getByText("Choose signing devices for the example", { exact: true });
+  const initial = page.getByRole("radio", { name: "Desktop and Ledger Flex", exact: true });
+  const software = page.getByRole("radio", { name: "Desktop and Phone", exact: true });
+  const phoneFlex = page.getByRole("radio", { name: "Phone and Ledger Flex", exact: true });
+  const apply = page.getByRole("button", { name: "Open fresh sample review" });
+  const disconnected = status.locator('option[value="disconnected"]');
+  await status.selectOption("unverified");
+  await toggle.press("Enter");
+  assert.ok(await apply.isDisabled());
+  await initial.press("ArrowDown");
+  assert.ok(await software.isChecked());
+  assert.deepEqual(await selectedDevices(page), ["Desktop", "Ledger Flex"]);
+  assert.equal(await text(page, "payment-status-label"), "Unverified");
+
+  await apply.press("Enter");
+  assert.ok(await focused(toggle));
+  assert.deepEqual(await selectedDevices(page), ["Desktop", "Phone"]);
+  assert.equal(await text(page, "unselected-device"), "Ledger Flex is not selected");
+  assert.equal(await text(page, "payment-status-label"), "Pending");
+  assert.equal(await status.inputValue(), "pending");
+  assert.ok(await disconnected.isDisabled());
+
+  await toggle.press("Enter");
+  assert.ok(await apply.isDisabled());
+  await phoneFlex.check();
+  await apply.click();
+  assert.deepEqual(await selectedDevices(page), ["Phone", "Ledger Flex"]);
+  assert.equal(await text(page, "unselected-device"), "Desktop is not selected");
+  assert.ok(await disconnected.isEnabled());
 }
 
 async function checkReplacement(page) {
@@ -102,6 +138,7 @@ export async function checkHardwareReview(browser) {
         assert.equal(await page.locator("html").evaluate(el => getComputedStyle(el).colorScheme),
           colorScheme);
         await checkPayment(page);
+        await checkPairChoices(page);
         await checkReplacement(page);
         const paymentActions = page.getByRole("button", { name: /approve|sign|send payment/i });
         assert.equal(await paymentActions.count(), 0);
@@ -162,12 +199,14 @@ export async function checkWalletReviewExamples(browser, walletOrigin) {
       assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
       await payment.press("Enter");
       assert.equal(await text(page, "payment-status-label"), "Unverified");
+      await checkPairChoices(page);
 
       await dialog.getByRole("button", { name: "Back to wallet setup" }).click();
       await dialog.waitFor({ state: "hidden" });
       assert.ok(await focused(entry));
       await entry.press("Enter");
       assert.equal(await text(page, "payment-status-label"), "Pending");
+      assert.deepEqual(await selectedDevices(page), ["Desktop", "Ledger Flex"]);
       await page.keyboard.press("Escape");
       await dialog.waitFor({ state: "hidden" });
     } finally {

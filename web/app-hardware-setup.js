@@ -380,7 +380,7 @@ function stageContent(setup) {
   switch (setup.stage) {
     case "start":
       return [el("p", { class: "muted" },
-        "Any two devices will approve payments. This preview verifies the setup with test keys."),
+        "Any two devices are required to approve a payment. This preview sets up a test wallet."),
       deviceList(setup.role), el("p", { class: "small muted" }, "Zcash Testnet and Solana Devnet")];
     case "invite":
       return [el("p", { class: "muted" },
@@ -418,7 +418,8 @@ function stageContent(setup) {
       networkSetupList(setup)];
     case "saved":
       return [el("p", { class: "muted" },
-        "You can disconnect the Ledger. Keep this setup open on both software devices for recovery."),
+        "The test wallet is saved. You can disconnect the Ledger. Keep Zigs open on your "
+        + "desktop and phone to check recovery."),
       networkSetupList(setup)];
     case "recovery-save":
       return el("p", { class: "muted" },
@@ -431,8 +432,9 @@ function stageContent(setup) {
         ? "Checking the recovered Solana keys with the other software device."
         : "Your file matched. Keep this open while the other device checks its file.");
     case "recovery-checked":
-      return el("p", { class: "muted", role: "status" },
-        "Your desktop and phone signed Zcash and Solana test messages using their recovered keys.");
+      return [el("p", { class: "muted", role: "status" },
+        "The test setup is complete. Your desktop and phone finished the recovery check for "
+        + "both test networks."), networkSetupList(setup)];
     case "recovery-interrupted":
       return el("p", { class: "callout warn", role: "status" },
         "Your file matched this device. The two-device rehearsal could not finish.");
@@ -441,7 +443,7 @@ function stageContent(setup) {
   }
 }
 
-export function hardwareSetupPreviewBody(protection, protectedBrowser) {
+export function hardwareSetupPreviewBody(protection, protectedBrowser, onFinish) {
   const setup = active;
   if (!setup) return null;
   const [step, title, label, action] = stages[setup.stage];
@@ -453,6 +455,9 @@ export function hardwareSetupPreviewBody(protection, protectedBrowser) {
   setupProgress(step),
   stageContent(setup), setup.stage === "start" ? protection : null,
   setup.error ? el("p", { class: "callout bad", role: "alert" }, setup.error) : null,
+  setup.stage === "recovery-checked" ? el("div", { class: "row-actions" },
+    el("button", { class: "btn primary", type: "button", "data-key": "hardware-finish-preview",
+      onclick: onFinish }, "Finish preview")) : null,
   recovery ? hardwareRecoveryForm({ verify: setup.stage === "recovery-check",
     busy: setup.busy, disabled: !protectedBrowser,
     submit: (passphrase, file, issue) => run(setup, current => {

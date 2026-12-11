@@ -16,6 +16,12 @@ const payments = {
     fee: null, address: "example-solana-devnet-private-recipient" },
 };
 
+const signingPairExamples = [
+  { first: "Desktop", second: "Ledger Flex", other: "Phone" },
+  { first: "Desktop", second: "Phone", other: "Ledger Flex" },
+  { first: "Phone", second: "Ledger Flex", other: "Desktop" },
+];
+
 const paymentStates = {
   pending: { label: "Pending", note: "Waiting for the selected devices.", tone: "neutral" },
   disconnected: { label: "Pending", note: "Reconnect the Ledger Flex to continue review.",
@@ -70,7 +76,7 @@ function exampleSelect(id, caption, options, apply) {
   return label;
 }
 
-function reviewSection(id, view, controls) {
+function reviewSection(id, view, controls, ...extras) {
   const section = document.createElement("section");
   section.className = "hw-review-screen";
   section.id = id;
@@ -78,21 +84,81 @@ function reviewSection(id, view, controls) {
   const scenarios = document.createElement("div");
   scenarios.className = "hw-review-scenario";
   scenarios.append(...controls);
-  section.append(scenarios, view.panel);
+  section.append(scenarios, ...extras, view.panel);
   return section;
+}
+
+function pairChoice(pair, index) {
+  const label = document.createElement("label");
+  const input = document.createElement("input");
+  input.type = "radio";
+  input.name = "example-signing-pair";
+  input.value = String(index);
+  input.checked = index === 0;
+  input.dataset.key = `hardware-review-pair-${index}`;
+  label.append(input, `${pair.first} and ${pair.second}`);
+  return label;
+}
+
+function samplePairChooser(openReview) {
+  const details = document.createElement("details");
+  details.className = "hw-review-pair-picker";
+  details.dataset.key = "hardware-review-pair-picker";
+  const summary = document.createElement("summary");
+  summary.dataset.key = "hardware-review-choose-pair";
+  summary.textContent = "Choose signing devices for the example";
+  const options = document.createElement("fieldset");
+  const legend = document.createElement("legend");
+  legend.textContent = "Choose two devices";
+  const apply = document.createElement("button");
+  apply.className = "hw-review-button";
+  apply.type = "button";
+  apply.dataset.key = "hardware-review-apply-pair";
+  apply.textContent = "Open fresh sample review";
+  apply.disabled = true;
+  let selected = "0";
+  options.append(legend, ...signingPairExamples.map(pairChoice), apply);
+  options.addEventListener("change", event => {
+    apply.disabled = event.target.value === selected;
+  });
+  apply.addEventListener("click", () => {
+    selected = options.querySelector("input:checked").value;
+    openReview(signingPairExamples[Number(selected)]);
+    apply.disabled = true;
+    details.open = false;
+    summary.focus();
+  });
+  details.append(summary, options);
+  return details;
+}
+
+function showSamplePayment(view, payment, pair) {
+  view.showPayment({ ...payment, wallet: "Studio test wallet", recipient: "Sample recipient",
+    addressLabel: "Show sample address", copyLabel: "Copy sample address",
+    copied: "Sample address copied.", copyFailed: "Select and copy the sample address above.",
+    first: pair.first, second: pair.second, unselected: `${pair.other} is not selected`,
+    fee: payment.fee ?? "Unavailable in this example" });
 }
 
 function paymentExamples(nested) {
   const view = hardwarePaymentView({ nested });
-  const example = exampleSelect("payment-example", "Example payment", payments, payment => {
-    view.showPayment({ ...payment, wallet: "Studio test wallet", recipient: "Sample recipient",
-      addressLabel: "Show sample address", copyLabel: "Copy sample address",
-      copied: "Sample address copied.", copyFailed: "Select and copy the sample address above.",
-      first: "Desktop", second: "Ledger Flex", unselected: "Phone is not selected",
-      fee: payment.fee ?? "Unavailable in this example" });
+  let pair = signingPairExamples[0], payment = payments.zcash;
+  const example = exampleSelect("payment-example", "Example payment", payments, selected => {
+    payment = selected;
+    showSamplePayment(view, payment, pair);
   });
   const status = exampleSelect("payment-state", "Example status", paymentStates, view.showStatus);
-  return reviewSection("payment", view, [example, status]);
+  const statusSelect = status.querySelector("select");
+  const disconnected = statusSelect.querySelector('option[value="disconnected"]');
+  const chooser = samplePairChooser(selected => {
+    pair = selected;
+    disconnected.disabled = pair.second !== "Ledger Flex";
+    statusSelect.value = "pending";
+    showSamplePayment(view, payment, pair);
+    view.showStatus({ ...paymentStates.pending,
+      note: "New sample review. Waiting for the devices." });
+  });
+  return reviewSection("payment", view, [example, status], chooser);
 }
 
 function replacementExamples(nested) {

@@ -80,6 +80,27 @@
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
 }
+.hw-review-button:disabled { opacity: .6; cursor: default; }
+
+.hw-review-pair-picker {
+  min-width: 0;
+  padding-inline: .75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+}
+.hw-review-pair-picker summary { min-block-size: 44px; align-content: center; cursor: pointer; }
+.hw-review-pair-picker fieldset { margin: 0; border: 0; padding: 0 0 .75rem; min-width: 0; }
+.hw-review-pair-picker legend { padding: .2rem 0; color: var(--muted); font-size: .85rem; }
+.hw-review-pair-picker label {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  min-block-size: 44px;
+  cursor: pointer;
+}
+.hw-review-pair-picker input { flex: 0 0 auto; margin: 0; accent-color: var(--primary); }
+.hw-review-pair-picker input:focus-visible { outline: var(--focus-ring); }
+.hw-review-pair-picker .hw-review-button { margin-block-start: .4rem; }
 
 .hw-review-panel {
   min-width: 0;

@@ -1968,7 +1968,7 @@ function newDialog() {
   if (ui.intentEntry === "hardware-examples" && hardwareExamples) return hardwareExamplesDialog();
   if (isHardwareSetupPreviewOpen()) {
     const body = hardwareSetupPreviewBody(deviceProtection("hardware-preview", render, true),
-      passkeyProtected());
+      passkeyProtected(), closeCreate);
     return frame("Hardware wallet preview", { class: "dialog intent-window hardware-setup-window",
       onsubmit: ev => ev.preventDefault() }, body);
   }
