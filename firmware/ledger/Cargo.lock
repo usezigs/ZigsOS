@@ -2524,6 +2524,7 @@ dependencies = [
  "frost-rerandomized",
  "hex",
  "hkdf",
+ "incrementalmerkletree",
  "lazy_static",
  "ledger_device_sdk",
  "ledger_secure_sdk_sys",

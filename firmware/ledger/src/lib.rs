@@ -43,12 +43,20 @@ pub mod test_signing;
 mod viewing;
 #[cfg(feature = "frost-reference")]
 pub mod viewing_seed;
+#[cfg(all(test, feature = "zcash-review-fixture"))]
+mod zcash_fixture_builder;
 #[cfg(feature = "zcash-review")]
 pub mod zcash_review;
 #[cfg(feature = "zcash-compact-review")]
 pub mod zcash_review_compact;
 #[cfg(feature = "zcash-review-fixture")]
 pub mod zcash_review_vector;
+#[cfg(any(
+    feature = "zcash-transaction-fixture",
+    all(test, feature = "zcash-review-fixture")
+))]
+pub mod zcash_synthetic;
+
 #[cfg(feature = "zcash-review")]
 #[path = "../../../wasm/src/zip2005.rs"]
 mod zip2005;
@@ -74,7 +82,9 @@ mod vectors;
 
 pub const CLASS: u8 = 0xe7;
 pub const ROSTER_PREFIX_BYTES: usize = 224;
-const PROTOCOL_MINOR: u8 = if cfg!(all(feature = "zcash-review", feature = "solana-viewing")) {
+const PROTOCOL_MINOR: u8 = if cfg!(feature = "zcash-transaction-fixture") {
+    10
+} else if cfg!(all(feature = "zcash-review", feature = "solana-viewing")) {
     9
 } else if cfg!(feature = "frost-reference") {
     5
@@ -105,6 +115,8 @@ pub enum Instruction {
     TestReviewFinish,
     #[cfg(feature = "zcash-review-fixture")]
     TestReviewAbort,
+    #[cfg(feature = "zcash-transaction-fixture")]
+    TestZcashFixtureFinish,
     #[cfg(all(
         feature = "frost-reference",
         not(all(feature = "zcash-review", feature = "solana-viewing"))
@@ -157,13 +169,13 @@ pub enum Instruction {
     #[cfg(all(
         feature = "zcash-review",
         feature = "solana-viewing",
-        not(feature = "all-review-fixtures")
+        not(any(feature = "all-review-fixtures", feature = "zcash-transaction-fixture"))
     ))]
     TestSignBegin,
     #[cfg(all(
         feature = "zcash-review",
         feature = "solana-viewing",
-        not(feature = "all-review-fixtures")
+        not(any(feature = "all-review-fixtures", feature = "zcash-transaction-fixture"))
     ))]
     TestSignFinish,
     #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
@@ -261,13 +273,13 @@ impl Instruction {
             #[cfg(all(
                 feature = "zcash-review",
                 feature = "solana-viewing",
-                not(feature = "all-review-fixtures")
+                not(any(feature = "all-review-fixtures", feature = "zcash-transaction-fixture"))
             ))]
             (0x31, 0, 0) => Ok(Self::TestSignBegin),
             #[cfg(all(
                 feature = "zcash-review",
                 feature = "solana-viewing",
-                not(feature = "all-review-fixtures")
+                not(any(feature = "all-review-fixtures", feature = "zcash-transaction-fixture"))
             ))]
             (0x32, 0, 0) => Ok(Self::TestSignFinish),
             #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
@@ -275,9 +287,15 @@ impl Instruction {
             #[cfg(all(
                 feature = "zcash-review",
                 feature = "solana-viewing",
+                not(any(feature = "all-review-fixtures", feature = "zcash-transaction-fixture"))
+            ))]
+            (0x31..=0x32, _, _) => Err(Refusal::WrongParameter),
+            #[cfg(all(
+                feature = "zcash-review",
+                feature = "solana-viewing",
                 not(feature = "all-review-fixtures")
             ))]
-            (0x30..=0x32, _, _) => Err(Refusal::WrongParameter),
+            (0x30, _, _) => Err(Refusal::WrongParameter),
             #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
             (0x33, _, _) => Err(Refusal::WrongParameter),
             #[cfg(feature = "zcash-review-fixture")]
@@ -290,6 +308,10 @@ impl Instruction {
             (0x43, 0, 0) => Ok(Self::TestReviewAbort),
             #[cfg(feature = "zcash-review-fixture")]
             (0x40..=0x43, _, _) => Err(Refusal::WrongParameter),
+            #[cfg(feature = "zcash-transaction-fixture")]
+            (0x44, 0, 0) => Ok(Self::TestZcashFixtureFinish),
+            #[cfg(feature = "zcash-transaction-fixture")]
+            (0x44, _, _) => Err(Refusal::WrongParameter),
             #[cfg(not(feature = "all-review-fixtures"))]
             (2..=4, _, _) => Err(Refusal::WrongParameter),
             (1 | 0x10 | 0x11, _, _) => Err(Refusal::WrongParameter),
@@ -340,15 +362,17 @@ impl Instruction {
             #[cfg(all(
                 feature = "zcash-review",
                 feature = "solana-viewing",
-                not(feature = "all-review-fixtures")
+                not(any(feature = "all-review-fixtures", feature = "zcash-transaction-fixture"))
             ))]
             Self::TestSignBegin => test_signing::BEGIN_BYTES,
             #[cfg(all(
                 feature = "zcash-review",
                 feature = "solana-viewing",
-                not(feature = "all-review-fixtures")
+                not(any(feature = "all-review-fixtures", feature = "zcash-transaction-fixture"))
             ))]
             Self::TestSignFinish => test_signing::FINISH_BYTES,
+            #[cfg(feature = "zcash-transaction-fixture")]
+            Self::TestZcashFixtureFinish => test_signing::FINISH_BYTES,
             #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
             Self::TestWalletProof => 32,
             #[cfg(feature = "zcash-review-fixture")]

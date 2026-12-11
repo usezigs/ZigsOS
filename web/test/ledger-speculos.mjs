@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { MessageChannel, Worker } from "node:worker_threads";
 import {
@@ -18,13 +19,18 @@ import { hardwareTestCommitmentPair } from "../hardware/signing-records.js";
 import { exchange } from "./ledger-speculos-fixture.mjs";
 
 let lastFinish;
+let observedFixture;
 let deviceExchanges = 0;
 const transport = {
   close() {},
   async exchange(request, timeout) {
     deviceExchanges++;
     if (request[1] === 0x32) lastFinish = request.slice();
-    return exchange(request, timeout);
+    try {
+      return await exchange(request, timeout, request[1] === 0x42 ? observedFixture : undefined);
+    } catch (cause) {
+      throw new Error("Speculos transport failed at command " + request[1].toString(16), { cause });
+    }
   },
 };
 
@@ -214,9 +220,9 @@ async function saveVerifiedWallet(roster, enrollment, loseSaveReply) {
   return roster.reconcile(transport);
 }
 
-async function prepareSavedWallet(loseSaveReply, standalone) {
+async function prepareSavedWallet(loseSaveReply, standalone, minor = 9) {
   const app = await readLedgerAppInfo(transport);
-  assert.equal(app.protocolMinor, 9);
+  assert.equal(app.protocolMinor, minor);
   assert.equal(app.capabilities, 0);
   if (standalone) {
     assert.ok(Object.values(await runLedgerFixedVectors(transport)).every(Boolean));
@@ -443,7 +449,41 @@ async function testAllReviewFixtures() {
   console.log("The same Flex app kept its saved test wallet and reviewed all four payment fixtures.");
 }
 
-if (process.argv[2] === "--all-review-fixtures") await testAllReviewFixtures();
+function buildZcashFixture(viewingKey) {
+  const executable = process.env.ZIGS_ZCASH_FIXTURE_BUILDER;
+  if (!executable) throw new Error("Provide the local Zcash fixture builder executable.");
+  return new Promise((resolve, reject) => {
+    const child = spawn(executable, [], { stdio: ["pipe", "pipe", "ignore"] });
+    const chunks = [];
+    child.stdout.on("data", chunk => chunks.push(chunk));
+    child.once("error", reject);
+    child.once("close", code => {
+      if (code !== 0) reject(new Error("Could not build the simulated Zcash payment."));
+      else resolve(Buffer.concat(chunks).toString().trim());
+    });
+    child.stdin.on("error", reject);
+    child.stdin.end(viewingKey + "\n");
+  });
+}
+
+async function testZcashTransactionFixture() {
+  const { roster, enrollment, walletHash } = await prepareSavedWallet(false, true, 10);
+  observedFixture = new Set();
+  try {
+    assert.deepEqual(await roster.signSimulatedZcash(enrollment, buildZcashFixture),
+      [{ seat: 1, actions: 1 }, { seat: 2, actions: 1 }]);
+    for (const shown of ["Review simulated Zcash", "Zcash Testnet", "0.00100000 ZEC",
+      "0.00010000 ZEC", "0.00890000 ZEC"]) {
+      assert.ok(observedFixture.has(shown), "Missing trusted fixture detail " + shown);
+    }
+    const journal = await readLedgerTestAttempt(transport, "zcash");
+    assert.deepEqual(journal, { walletHash, generation: 2n, status: "consumed" });
+    console.log("Both software seats attached a Flex signature to the reviewed synthetic PCZT.");
+  } finally { observedFixture = undefined; }
+}
+
+if (process.argv[2] === "--zcash-transaction-fixture") await testZcashTransactionFixture();
+else if (process.argv[2] === "--all-review-fixtures") await testAllReviewFixtures();
 else if (process.argv[2] === "--public-review") await testPublicSolanaReview();
 else if (process.argv[2] === "--private-review") await testPrivateReview();
 else if (process.argv[2] === "--zcash-review") await testZcashReview();

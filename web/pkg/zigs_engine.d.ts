@@ -191,6 +191,11 @@ export function hardwareSigningWire(operation: string, input: string): string;
 export function hardwareTestAggregate(_public: string, pair: Uint8Array, shares: Uint8Array): Uint8Array;
 
 /**
+ * Verify each partial independently before applying it to the reviewed Zcash payment.
+ */
+export function hardwareZcashAggregate(pczt: string, viewing_key: string, public_keys: string, _package: string, shares: string, pair: Uint8Array): string;
+
+/**
  * Encode the bounded Flex review from a canonical Zcash Testnet PCZT.
  */
 export function hardwareZcashReviewProjection(pczt: string): Uint8Array;
@@ -313,6 +318,7 @@ export interface InitOutput {
     readonly hardwareDkgWire: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly hardwareSigningWire: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly hardwareTestAggregate: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
+    readonly hardwareZcashAggregate: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number, number, number];
     readonly hardwareZcashReviewProjection: (a: number, b: number) => [number, number, number];
     readonly hardwaretestsigner_commitment: (a: number) => [number, number, number, number];
     readonly hardwaretestsigner_finish: (a: number, b: number, c: number) => [number, number, number, number];

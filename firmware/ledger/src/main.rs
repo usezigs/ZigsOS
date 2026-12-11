@@ -6,6 +6,9 @@ extern crate alloc;
 #[cfg(not(ledger_device = "flex"))]
 compile_error!("Zigs Test firmware targets Ledger Flex");
 
+#[cfg(all(feature = "all-review-fixtures", feature = "zcash-transaction-fixture"))]
+compile_error!("Select one Flex fixture image");
+
 #[cfg(not(feature = "all-review-fixtures"))]
 mod curves;
 #[cfg(all(
@@ -39,11 +42,13 @@ mod ledger_solana_public_review;
 #[cfg(all(
     feature = "zcash-review",
     feature = "solana-viewing",
-    not(feature = "all-review-fixtures")
+    not(any(feature = "all-review-fixtures", feature = "zcash-transaction-fixture"))
 ))]
 mod ledger_test_sign;
 #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
 mod ledger_test_store;
+#[cfg(feature = "zcash-transaction-fixture")]
+mod ledger_zcash_fixture_sign;
 #[cfg(feature = "zcash-review-fixture")]
 mod ledger_zcash_review;
 #[cfg(not(feature = "all-review-fixtures"))]
@@ -86,24 +91,32 @@ struct AppState {
     #[cfg(all(
         feature = "zcash-review",
         feature = "solana-viewing",
-        not(feature = "all-review-fixtures")
+        not(any(feature = "all-review-fixtures", feature = "zcash-transaction-fixture"))
     ))]
     signing: Option<ledger_test_sign::Active>,
+    #[cfg(feature = "zcash-transaction-fixture")]
+    zcash_signing: ledger_zcash_fixture_sign::Session,
     #[cfg(feature = "zcash-review-fixture")]
     review_upload: Option<zigs_ledger::review_stream::Upload>,
+}
+
+// Keep the large reset temporary off the stack of a valid command.
+#[inline(never)]
+fn clear_state(state: &mut AppState) {
+    *state = AppState::default();
 }
 
 fn handle(command: Command, home: &mut NbglHomeAndSettings, state: &mut AppState) {
     let LedgerInstruction(instruction) = match command.decode::<LedgerInstruction>() {
         Ok(decoded) => decoded,
         Err(status) => {
-            *state = AppState::default();
+            clear_state(state);
             let _ = command.reply(&[], status);
             return;
         }
     };
     if let Err(error) = instruction.check_payload(command.get_data()) {
-        *state = AppState::default();
+        clear_state(state);
         let _ = command.reply(&[], reply(error));
         return;
     }
@@ -135,10 +148,14 @@ fn handle(command: Command, home: &mut NbglHomeAndSettings, state: &mut AppState
     #[cfg(all(
         feature = "zcash-review",
         feature = "solana-viewing",
-        not(feature = "all-review-fixtures")
+        not(any(feature = "all-review-fixtures", feature = "zcash-transaction-fixture"))
     ))]
     if instruction != Instruction::TestSignFinish {
         state.signing = None;
+    }
+    #[cfg(feature = "zcash-transaction-fixture")]
+    if instruction != Instruction::TestZcashFixtureFinish {
+        state.zcash_signing = None;
     }
     #[cfg(feature = "zcash-review-fixture")]
     if !matches!(
@@ -153,17 +170,17 @@ fn handle(command: Command, home: &mut NbglHomeAndSettings, state: &mut AppState
             feature = "solana-viewing",
             not(feature = "all-review-fixtures")
         ))]
-        Instruction::TestSignStatus => ledger_test_sign::status(command),
+        Instruction::TestSignStatus => ledger_attempt::status(command),
         #[cfg(all(
             feature = "zcash-review",
             feature = "solana-viewing",
-            not(feature = "all-review-fixtures")
+            not(any(feature = "all-review-fixtures", feature = "zcash-transaction-fixture"))
         ))]
         Instruction::TestSignBegin => ledger_test_sign::begin(command, home, &mut state.signing),
         #[cfg(all(
             feature = "zcash-review",
             feature = "solana-viewing",
-            not(feature = "all-review-fixtures")
+            not(any(feature = "all-review-fixtures", feature = "zcash-transaction-fixture"))
         ))]
         Instruction::TestSignFinish => ledger_test_sign::finish(command, &mut state.signing),
         #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
@@ -233,8 +250,17 @@ fn handle(command: Command, home: &mut NbglHomeAndSettings, state: &mut AppState
         Instruction::TestReviewStart
         | Instruction::TestReviewChunk
         | Instruction::TestReviewFinish
-        | Instruction::TestReviewAbort => {
-            ledger_zcash_review::handle_upload(instruction, command, home, &mut state.review_upload)
+        | Instruction::TestReviewAbort => ledger_zcash_review::handle_upload(
+            instruction,
+            command,
+            home,
+            &mut state.review_upload,
+            #[cfg(feature = "zcash-transaction-fixture")]
+            &mut state.zcash_signing,
+        ),
+        #[cfg(feature = "zcash-transaction-fixture")]
+        Instruction::TestZcashFixtureFinish => {
+            ledger_zcash_fixture_sign::finish(command, &mut state.zcash_signing)
         }
         Instruction::AppInfo => {
             let _ = command.reply(&APP_INFO, StatusWords::Ok);

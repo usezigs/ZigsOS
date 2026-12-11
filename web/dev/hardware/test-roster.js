@@ -2,6 +2,7 @@ import {
   beginLedgerTestRoster, readLedgerAppInfo,
   readLedgerTestWallet, saveLedgerTestWallet,
 } from "../../hardware/ledger-app.js";
+import { signSimulatedZcash } from "./test-zcash-transaction.js";
 import { createSavedSigningTest } from "./test-signing.js";
 import { rehearseTestSoftwareRecovery } from "./test-recovery.js";
 import { makeHardwareDkgBoxKey } from "../../hardware/dkg-box.js";
@@ -98,6 +99,20 @@ function createTestSetup(transport, draft, peers, roster) {
           throw error;
         }
       }
+    },
+    async signSimulatedZcash(enrollment, buildPczt) {
+      const { walletHash } = setup.snapshot();
+      if (enrollment !== activeEnrollment || !walletHash) {
+        throw new Error("Verify the saved test wallet before signing the simulated payment");
+      }
+      const { wasm, stages } = recovery.get("zcash");
+      const results = [];
+      for (const [index, stage] of stages.entries()) {
+        const signer = { seat: stage.seat, identity: peers[index].identity };
+        const intent = { transport, enrollment, walletHash, signer, stage, wasm };
+        results.push(await signSimulatedZcash(intent, buildPczt));
+      }
+      return results;
     },
     rehearseRecovery(enrollment) {
       if (enrollment !== activeEnrollment || !setup.snapshot().walletHash) {

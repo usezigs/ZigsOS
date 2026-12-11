@@ -719,6 +719,16 @@ impl From<OrchardParseError> for SignErr {
 /// Coordinator: `shares` is `{id: [SignatureShare per spend]}`. Returns the
 /// signed (still unproven) PCZT.
 pub fn sign_aggregate(pczt: &str, public_key_package: &str, package: &str, shares: &str) -> R<String> {
+    aggregate_signers(pczt, public_key_package, package, shares, None)
+}
+
+fn aggregate_signers(
+    pczt: &str,
+    public_key_package: &str,
+    package: &str,
+    shares: &str,
+    hardware: Option<([Identifier; 2], &str)>,
+) -> R<String> {
     let p = pczt_from_b64(pczt)?;
     let (_, h) = sighash(&p)?;
     let pkp: PublicKeyPackage = from_json(public_key_package, "public key package")?;
@@ -726,6 +736,18 @@ pub fn sign_aggregate(pczt: &str, public_key_package: &str, package: &str, share
     let spends: Vec<PendingSpend> = from_value(&pkg["spends"], "spends")?;
     let sps: Vec<SigningPackage> = from_value(&pkg["signing_packages"], "signing packages")?;
     let per: BTreeMap<Identifier, Vec<SignatureShare>> = id_map(&from_json(shares, "shares")?, "share list")?;
+    let selected = hardware.map(|(pair, _)| pair);
+    if let Some((pair, viewing_key)) = hardware {
+        let fvk = parse_fvk(viewing_key)?;
+        let inspected = inspect_inner(&p, &fvk)?;
+        let group = pkp.verifying_key().serialize().map_err(e("hardware group key"))?;
+        ensure(group.as_slice() == &fvk.to_bytes()[..32] && inspected.pending == spends,
+            "hardware signing package differs from the enrolled wallet or reviewed spends")?;
+        ensure((1..=4).contains(&spends.len()) && sps.len() == spends.len()
+            && per.len() == 2 && pair.iter().all(|id| {
+                per.get(id).is_some_and(|records| records.len() == spends.len())
+            }), "hardware signing must include every action of exactly the selected devices")?;
+    }
     let mut sigs = vec![];
     let mut report = vec![];
     for (k, sp) in spends.iter().enumerate() {
@@ -734,6 +756,14 @@ pub fn sign_aggregate(pczt: &str, public_key_package: &str, package: &str, share
             m.insert(*id, *s.get(k).ok_or("share list too short")?);
         }
         let params = RandomizedParams::from_randomizer(pkp.verifying_key(), randomizer(sp)?);
+        if let Some(pair) = selected {
+            ensure(sps[k].message() == &h && sps[k].signing_commitments().len() == 2
+                && pair.iter().all(|id| sps[k].signing_commitment(id).is_some()),
+                "hardware signing package differs from the reviewed scope")?;
+            hardware_test_sign::verify_shares(&sps[k], &m, &pkp,
+                params.randomized_verifying_key())
+                .map_err(|_| "a hardware payment partial signature did not verify".to_string())?;
+        }
         let sig = frost::aggregate(&sps[k], &m, &pkp, &params).map_err(|x| match x {
             frost_rerandomized::frost_core::Error::InvalidSignatureShare { culprit } => {
                 err!("invalid signature share from participant {}", ident_u16(&culprit).unwrap_or(0))
@@ -942,6 +972,30 @@ pub fn start() {
 #[wasm_bindgen(js_name = hardwareDkgWire)]
 pub fn js_hardware_dkg_wire(operation: &str, input: &str) -> Result<String, JsError> {
     js(hardware_dkg_wire::convert::<frost::PallasBlake2b512>(operation, input))
+}
+
+/// Verify each partial independently before applying it to the reviewed Zcash payment.
+#[wasm_bindgen(js_name = hardwareZcashAggregate)]
+pub fn js_hardware_zcash_aggregate(
+    pczt: &str,
+    viewing_key: &str,
+    public_keys: &str,
+    package: &str,
+    shares: &str,
+    pair: &[u8],
+) -> Result<String, JsError> {
+    let [first, second] = pair else {
+        return Err(JsError::new("Choose two hardware wallet signing devices."));
+    };
+    if *first < 1 || first >= second || *second > 3 {
+        return Err(JsError::new("Invalid hardware wallet signing devices."));
+    }
+    let selected = [js(ident(u16::from(*first)))?, js(ident(u16::from(*second)))?];
+    let max_chars = hardware_zcash_review::MAX_PCZT_BYTES.div_ceil(3) * 4;
+    if pczt.len() > max_chars {
+        return Err(JsError::new("This payment exceeds the hardware review limit."));
+    }
+    js(aggregate_signers(pczt, public_keys, package, shares, Some((selected, viewing_key))))
 }
 
 #[wasm_bindgen(js_name = hardwareSigningWire)]

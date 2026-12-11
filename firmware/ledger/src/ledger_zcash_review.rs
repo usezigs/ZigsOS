@@ -2,18 +2,19 @@
 
 use alloc::{format, string::String};
 use ledger_device_sdk::{
-    io::{Command, Reply, StatusWords},
+    io::{Comm, Command, Reply, StatusWords},
     nbgl::{Field, NbglHomeAndSettings, NbglReview},
 };
 use zigs_ledger::zcash_review::Review;
 #[cfg(not(feature = "all-review-fixtures"))]
 use zigs_ledger::zcash_review_vector::review_fixture;
+#[cfg(not(feature = "zcash-transaction-fixture"))]
+use zigs_ledger::zcash_review_vector::review_uploaded_fixture;
 
 use crate::ledger_public_crypto::LedgerPublicCrypto;
 use zigs_ledger::{
     proposal::Path,
     review_stream::{Header, Upload, ID_BYTES},
-    zcash_review_vector::review_uploaded_fixture,
     Instruction,
 };
 
@@ -37,17 +38,12 @@ pub fn show_fixture(command: Command, home: &mut NbglHomeAndSettings) {
 }
 
 #[inline(never)]
-fn show_review(command: Command, home: &mut NbglHomeAndSettings, review: &Review) {
+pub(crate) fn confirm_review(comm: &mut Comm, review: &Review, titles: [&str; 3]) -> bool {
     let amount = zec(review.amount);
     let change = zec(review.change);
     let fee = zec(review.fee);
-    let comm = command.into_comm();
-    let accepted = NbglReview::new()
-        .titles(
-            "Review test payment",
-            "Public fixture. No funds move.",
-            "Finish test",
-        )
+    NbglReview::new()
+        .titles(titles[0], titles[1], titles[2])
         .show(
             comm,
             &[
@@ -76,7 +72,21 @@ fn show_review(command: Command, home: &mut NbglHomeAndSettings, review: &Review
                     value: review.memo.as_deref().unwrap_or("None"),
                 },
             ],
-        );
+        )
+}
+
+#[inline(never)]
+fn show_review(command: Command, home: &mut NbglHomeAndSettings, review: &Review) {
+    let comm = command.into_comm();
+    let accepted = confirm_review(
+        comm,
+        review,
+        [
+            "Review test payment",
+            "Public fixture. No funds move.",
+            "Finish test",
+        ],
+    );
     if accepted {
         let _ = comm.send(&[1], StatusWords::Ok);
     } else {
@@ -124,16 +134,29 @@ fn upload_chunk(command: Command, active: &mut Option<Upload>, upload: Upload) {
 }
 
 #[inline(never)]
-fn finish_upload(command: Command, home: &mut NbglHomeAndSettings, upload: Upload) {
-    let review = upload
+fn finish_upload(
+    command: Command,
+    home: &mut NbglHomeAndSettings,
+    upload: Upload,
+    #[cfg(feature = "zcash-transaction-fixture")] signing: &mut crate::ledger_zcash_fixture_sign::Session,
+) {
+    let transfer = upload
         .finish(command.get_data(), &LedgerPublicCrypto)
         .ok()
-        .filter(|transfer| transfer.path == Path::ShieldedZcash)
-        .and_then(|transfer| review_uploaded_fixture(transfer.bytes(), &LedgerPublicCrypto).ok());
-    if let Some(review) = review {
-        show_review(command, home, &review);
-    } else {
+        .filter(|verified| verified.path == Path::ShieldedZcash);
+    let Some(transfer) = transfer else {
         let _ = command.reply(&[], REFUSED);
+        return;
+    };
+    #[cfg(feature = "zcash-transaction-fixture")]
+    crate::ledger_zcash_fixture_sign::begin(command, home, transfer.bytes(), signing);
+
+    #[cfg(not(feature = "zcash-transaction-fixture"))]
+    match review_uploaded_fixture(transfer.bytes(), &LedgerPublicCrypto) {
+        Ok(review) => show_review(command, home, &review),
+        Err(_) => {
+            let _ = command.reply(&[], REFUSED);
+        }
     }
 }
 
@@ -142,12 +165,19 @@ pub fn handle_upload(
     command: Command,
     home: &mut NbglHomeAndSettings,
     active: &mut Option<Upload>,
+    #[cfg(feature = "zcash-transaction-fixture")] signing: &mut crate::ledger_zcash_fixture_sign::Session,
 ) {
     let upload = active.take();
     match (instruction, upload) {
         (Instruction::TestReviewStart, _) => start_upload(command, active),
         (Instruction::TestReviewChunk, Some(upload)) => upload_chunk(command, active, upload),
-        (Instruction::TestReviewFinish, Some(upload)) => finish_upload(command, home, upload),
+        (Instruction::TestReviewFinish, Some(upload)) => finish_upload(
+            command,
+            home,
+            upload,
+            #[cfg(feature = "zcash-transaction-fixture")]
+            signing,
+        ),
         (Instruction::TestReviewAbort, Some(upload)) if upload.matches(command.get_data()) => {
             let _ = command.reply(&[], StatusWords::Ok);
         }

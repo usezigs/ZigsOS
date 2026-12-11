@@ -11,6 +11,10 @@ zcash-review = ["dep:blake2b_simd", "dep:blake3", "dep:ff", "dep:lazy_static", "
 zcash-compact-review = ["zcash-review", "dep:nonempty", "dep:zcash_note_encryption"]
 zcash-review-fixture = ["zcash-compact-review", "review-stream"]
 review-stream = ["dep:zeroize"]
+zcash-transaction-fixture = [
+    "zcash-review-fixture", "solana-viewing", "dep:incrementalmerkletree",
+    "dep:sinsemilla", "sinsemilla/recompute-generators",
+]
 solana-public-review-fixture = []
 compact-poseidon = ["solana-payment-review", "light-poseidon/compact-round-constants"]
 all-review-fixtures = [
@@ -51,6 +55,7 @@ reddsa = { git = "https://github.com/ZcashFoundation/reddsa.git", rev = "ed49e9c
 sha2 = { version = "=0.10.9", default-features = false, features = ["force-soft-compact"], optional = true }
 sinsemilla = { version = "=0.2.0", default-features = false, optional = true }
 zeroize = { version = "1", default-features = false, features = ["alloc"], optional = true }
+incrementalmerkletree = { version = "=0.9.2", default-features = false, optional = true }
 nonempty = { version = "=0.11.0", default-features = false, optional = true }
 zcash_note_encryption = { version = "=0.5.1", default-features = false, optional = true }
 orchard = { version = "=0.16.0", default-features = false, features = ["unstable-frost"], optional = true }
@@ -76,6 +81,11 @@ sha2 = "=0.10.9"
 name = "zigs-ledger"
 path = "src/main.rs"
 required-features = ["device"]
+
+[[example]]
+name = "zcash_transaction_fixture"
+path = "examples/zcash_transaction_fixture.rs"
+required-features = ["zcash-transaction-fixture"]
 
 [package.metadata.ledger]
 name = "Zigs Test"

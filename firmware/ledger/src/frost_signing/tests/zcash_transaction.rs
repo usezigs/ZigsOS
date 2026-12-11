@@ -1,87 +1,11 @@
 use super::*;
-use orchard::{
-    keys::{FullViewingKey, Scope, SpendingKey},
-    note::{NoteVersion, RandomSeed, Rho},
-    primitives::redpallas::{Signature as SpendSignature, SpendAuth},
-    tree::{MerkleHashOrchard, MerklePath},
-    value::NoteValue,
-    Note,
-};
+use crate::zcash_synthetic::{self, AMOUNT, CHANGE, FEE, TIP};
+use orchard::primitives::redpallas::{Signature as SpendSignature, SpendAuth};
 use pczt::{
-    roles::{
-        creator::Creator,
-        io_finalizer::IoFinalizer,
-        low_level_signer::{OrchardParseError, Signer as PcztSigner},
-    },
+    roles::low_level_signer::{OrchardParseError, Signer as PcztSigner},
     Pczt,
 };
-use rand::{rngs::StdRng, SeedableRng as _};
 use reddsa::frost::redpallas::{self, keys::IdentifierList};
-use zcash_primitives::transaction::{
-    builder::{BuildConfig, Builder, BundlePadding},
-    fees::zip317,
-};
-use zcash_protocol::{consensus::Network, memo::MemoBytes, value::Zatoshis};
-
-const TIP: u32 = 4_500_000;
-const NOTE: u64 = 1_000_000;
-const AMOUNT: u64 = 100_000;
-const FEE: u64 = 10_000;
-const CHANGE: u64 = NOTE - AMOUNT - FEE;
-
-fn build_payment(fvk: &FullViewingKey) -> Pczt {
-    let mut rng = StdRng::seed_from_u64(44);
-    // The test fabricates a note and anchor. Neither exists on a network.
-    let rho = Rho::from_bytes(&[6; 32]).unwrap();
-    let seed = RandomSeed::from_bytes([7; 32], &rho).unwrap();
-    let note = Note::from_parts(
-        fvk.address_at(0u32, Scope::External),
-        NoteValue::from_raw(NOTE),
-        rho,
-        seed,
-        NoteVersion::V3,
-    )
-    .unwrap();
-    let sibling = MerkleHashOrchard::from_bytes(&[0; 32]).unwrap();
-    let path = MerklePath::from_parts(0, [sibling; 32]);
-    let anchor = path.root(note.commitment().into());
-    let mut builder = Builder::new(
-        Network::TestNetwork,
-        (TIP + 1).into(),
-        BuildConfig::Standard {
-            sapling_anchor: None,
-            orchard_anchor: None,
-            ironwood_anchor: Some(anchor),
-            orchard_padding: BundlePadding::DEFAULT,
-            ironwood_padding: BundlePadding::DEFAULT,
-        },
-    )
-    .with_expiry_height((TIP + 20).into());
-    builder
-        .add_ironwood_spend::<zip317::FeeRule>(fvk.clone(), note, path)
-        .unwrap();
-    let recipient = FullViewingKey::from(&SpendingKey::from_bytes([8; 32]).unwrap());
-    for (scope, destination, amount) in [
-        (Scope::External, &recipient, AMOUNT),
-        (Scope::Internal, fvk, CHANGE),
-    ] {
-        builder
-            .add_ironwood_output::<zip317::FeeRule>(
-                Some(fvk.to_ovk(scope)),
-                destination.address_at(0u32, scope),
-                Zatoshis::from_u64(amount).unwrap(),
-                MemoBytes::empty(),
-            )
-            .unwrap();
-    }
-    let parts = builder
-        .build_for_pczt(&mut rng, &zip317::FeeRule::standard())
-        .unwrap()
-        .pczt_parts;
-    IoFinalizer::new(Creator::build_from_parts(parts).unwrap())
-        .finalize_io(&mut rng)
-        .unwrap()
-}
 
 fn signed_payment() -> (Pczt, crate::zcash_review::Review) {
     let identities = [1, 2, 3].map(|seat| SigningKey::from_bytes(&[seat; 32]));
@@ -103,10 +27,24 @@ fn signed_payment() -> (Pczt, crate::zcash_review::Review) {
         .unwrap();
     let group_key_hash = HostCrypto.sha256(&[&group]).unwrap();
     let (fvk, _) = crate::zcash_review::receiving_address(group, [66; 32]).unwrap();
-    let canonical = build_payment(&fvk);
+    let canonical = crate::zcash_fixture_builder::build_payment(
+        &fvk,
+        zcash_synthetic::funded_note(&fvk).unwrap(),
+    );
     let bytes = canonical.clone().serialize().unwrap();
     let projection = crate::zcash_review_vector::projection::project(&bytes).unwrap();
     let mut payment = crate::zcash_review_compact::inspect(&projection, &fvk, TIP).unwrap();
+    #[cfg(feature = "zcash-transaction-fixture")]
+    {
+        let simulated = crate::zcash_review_compact::inspect_synthetic(&projection, &fvk).unwrap();
+        assert_eq!(payment.sighash, simulated.sighash);
+        let mut other_anchor = projection.clone();
+        other_anchor[23] ^= 1;
+        assert!(matches!(
+            crate::zcash_review_compact::inspect_synthetic(&other_anchor, &fvk),
+            Err(crate::zcash_review::Refusal::Spend)
+        ));
+    }
     let reference = crate::zcash_review::inspect(&bytes, &fvk, TIP).unwrap();
     assert_eq!(payment.sighash, reference.sighash);
     assert_eq!(payment.spends, reference.spends);

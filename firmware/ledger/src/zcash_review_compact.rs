@@ -2,7 +2,7 @@
 
 extern crate alloc;
 
-use alloc::vec::Vec;
+use alloc::{boxed::Box, vec::Vec};
 
 use ff::PrimeField;
 use nonempty::NonEmpty;
@@ -16,7 +16,7 @@ use orchard::{
     Action, Address, Anchor, Bundle, Note,
 };
 use zcash_keys::address::UnifiedAddress;
-use zcash_note_encryption::note_bytes::NoteBytesData;
+use zcash_note_encryption::{note_bytes::NoteBytesData, OUT_CIPHERTEXT_SIZE};
 use zcash_primitives::transaction::{
     txid::{to_txid, TxIdDigester},
     TransactionDigest, TxVersion,
@@ -36,6 +36,7 @@ use crate::{
 
 const MAGIC: [u8; 4] = *b"ZRV1";
 const MAX_BYTES: usize = 4_608;
+const EFFECT_BYTES: usize = 5 * 32 + ENC_CIPHERTEXT_SIZE + OUT_CIPHERTEXT_SIZE;
 
 impl From<Short> for Refusal {
     fn from(_: Short) -> Self {
@@ -165,9 +166,9 @@ enum Input {
     Dummy(Signature<SpendAuth>),
 }
 
-struct Checked {
+struct Checked<'a> {
     inputs: u64,
-    actions: Vec<Action<()>>,
+    action_bytes: Vec<&'a [u8]>,
     spends: Vec<SpendTarget>,
     dummies: Vec<(VerificationKey<SpendAuth>, Signature<SpendAuth>)>,
     outputs: Vec<Output>,
@@ -210,7 +211,7 @@ fn read_note(
 fn read_input(
     reader: &mut Reader<'_>,
     header: &Header,
-    action: &Action<()>,
+    effect: &EffectHeader,
     context: (&FullViewingKey, usize),
     value: u64,
 ) -> Result<Input, Refusal> {
@@ -226,39 +227,69 @@ fn read_input(
     let randomizer = Option::from(PrimeField::from_repr(alpha)).ok_or(Refusal::Spend)?;
     let randomized = SpendValidatingKey::from(fvk.clone()).randomize(&randomizer);
     if fvk.scope_for_address(&note.recipient()).is_none()
-        || note.nullifier(fvk) != *action.nullifier()
-        || randomized != *action.rk()
+        || note.nullifier(fvk) != effect.nullifier
+        || randomized != effect.key
     {
         return Err(Refusal::Spend);
     }
     Ok(Input::Wallet(SpendTarget {
         action: index,
         alpha,
-        randomized_key: action.rk().into(),
+        randomized_key: (&effect.key).into(),
     }))
+}
+
+// The note checks only need the small effect header. Keep the ciphertext
+// and full Action out of the stack while reconstructing the nullifier.
+struct EffectHeader {
+    cv: ValueCommitment,
+    nullifier: Nullifier,
+    key: VerificationKey<SpendAuth>,
+    cmx: ExtractedNoteCommitment,
+}
+
+impl EffectHeader {
+    #[inline(never)]
+    fn read(reader: &mut Reader<'_>) -> Result<Self, Refusal> {
+        let cv = ValueCommitment::from_bytes(&reader.array()?)
+            .into_option()
+            .ok_or(Refusal::Encoding)?;
+        let nullifier = Nullifier::from_bytes(&reader.array()?)
+            .into_option()
+            .ok_or(Refusal::Encoding)?;
+        let key =
+            VerificationKey::try_from(reader.array::<32>()?).map_err(|_| Refusal::Encoding)?;
+        let cmx = ExtractedNoteCommitment::from_bytes(&reader.array()?)
+            .into_option()
+            .ok_or(Refusal::Encoding)?;
+        Ok(Self {
+            cv,
+            nullifier,
+            key,
+            cmx,
+        })
+    }
 }
 
 #[inline(never)]
 fn read_action(reader: &mut Reader<'_>) -> Result<Action<()>, Refusal> {
-    let cv = ValueCommitment::from_bytes(&reader.array()?)
-        .into_option()
-        .ok_or(Refusal::Encoding)?;
-    let nullifier = Nullifier::from_bytes(&reader.array()?)
-        .into_option()
-        .ok_or(Refusal::Encoding)?;
-    let key = VerificationKey::try_from(reader.array::<32>()?).map_err(|_| Refusal::Encoding)?;
-    let cmx = ExtractedNoteCommitment::from_bytes(&reader.array()?)
-        .into_option()
-        .ok_or(Refusal::Encoding)?;
-    Action::from_parts(nullifier, key, cmx, read_ciphertext(reader)?, cv, ())
-        .map_err(|_| Refusal::Encoding)
+    let effect = EffectHeader::read(reader)?;
+    Action::from_parts(
+        effect.nullifier,
+        effect.key,
+        effect.cmx,
+        read_ciphertext(reader)?,
+        effect.cv,
+        (),
+    )
+    .map_err(|_| Refusal::Encoding)
 }
 
 #[inline(never)]
 fn read_openings(
     reader: &mut Reader<'_>,
     header: &Header,
-    action: &Action<()>,
+    effect: &EffectHeader,
     context: (&FullViewingKey, usize),
 ) -> Result<(u64, Input, Output), Refusal> {
     let input_value = reader.u64()?;
@@ -267,15 +298,15 @@ fn read_openings(
         .into_option()
         .ok_or(Refusal::Fee)?;
     let difference = NoteValue::from_raw(input_value) - NoteValue::from_raw(output_value);
-    if ValueCommitment::derive(difference, blind).to_bytes() != action.cv_net().to_bytes() {
+    if ValueCommitment::derive(difference, blind).to_bytes() != effect.cv.to_bytes() {
         return Err(Refusal::Fee);
     }
-    let input = read_input(reader, header, action, context, input_value)?;
-    let rho = Rho::from_bytes(&action.nullifier().to_bytes())
+    let input = read_input(reader, header, effect, context, input_value)?;
+    let rho = Rho::from_bytes(&effect.nullifier.to_bytes())
         .into_option()
         .ok_or(Refusal::Output)?;
     let note = read_note(reader, output_value, rho, header)?;
-    if ExtractedNoteCommitment::from(note.commitment()) != *action.cmx() {
+    if ExtractedNoteCommitment::from(note.commitment()) != effect.cmx {
         return Err(Refusal::Output);
     }
     Ok((
@@ -289,36 +320,43 @@ fn read_openings(
     ))
 }
 
+// Keep the full bundle allocation out of note validation, where the pinned
+// Orchard nullifier hash needs its scratch memory.
 #[inline(never)]
-fn read_actions(
-    reader: &mut Reader<'_>,
+fn read_opened_action<'a>(
+    reader: &mut Reader<'a>,
+    header: &Header,
+    context: (&FullViewingKey, usize),
+    checked: &mut Checked<'a>,
+) -> Result<(), Refusal> {
+    let effects = reader.take(EFFECT_BYTES)?;
+    let effect = EffectHeader::read(&mut Reader::new(effects))?;
+    let (value, input, output) = read_openings(reader, header, &effect, context)?;
+    match input {
+        Input::Wallet(target) => checked.spends.push(target),
+        Input::Dummy(signature) => checked.dummies.push((effect.key, signature)),
+    }
+    checked.inputs = checked.inputs.checked_add(value).ok_or(Refusal::Fee)?;
+    checked.outputs.push(output);
+    checked.action_bytes.push(effects);
+    Ok(())
+}
+
+#[inline(never)]
+fn read_actions<'a>(
+    reader: &mut Reader<'a>,
     header: &Header,
     fvk: &FullViewingKey,
-) -> Result<Checked, Refusal> {
+) -> Result<Checked<'a>, Refusal> {
     let mut checked = Checked {
         inputs: 0,
-        actions: Vec::with_capacity(header.count),
+        action_bytes: Vec::with_capacity(header.count),
         spends: Vec::new(),
         dummies: Vec::new(),
         outputs: Vec::with_capacity(header.count),
     };
     for index in 0..header.count {
-        let action = read_action(reader)?;
-        if checked
-            .actions
-            .iter()
-            .any(|old| old.nullifier() == action.nullifier())
-        {
-            return Err(Refusal::Spend);
-        }
-        let (value, input, output) = read_openings(reader, header, &action, (fvk, index))?;
-        match input {
-            Input::Wallet(target) => checked.spends.push(target),
-            Input::Dummy(signature) => checked.dummies.push((action.rk().clone(), signature)),
-        }
-        checked.inputs = checked.inputs.checked_add(value).ok_or(Refusal::Fee)?;
-        checked.actions.push(action);
-        checked.outputs.push(output);
+        read_opened_action(reader, header, (fvk, index), &mut checked)?;
     }
     if checked.spends.is_empty() || !reader.is_empty() {
         return Err(Refusal::Encoding);
@@ -326,34 +364,65 @@ fn read_actions(
     Ok(checked)
 }
 
+#[inline(never)]
+fn checked_effects(encoded: &[&[u8]]) -> Result<NonEmpty<Action<()>>, Refusal> {
+    let mut effects: Vec<Action<()>> = Vec::with_capacity(encoded.len());
+    for bytes in encoded {
+        let action = read_action(&mut Reader::new(bytes))?;
+        if effects
+            .iter()
+            .any(|old| old.nullifier() == action.nullifier())
+        {
+            return Err(Refusal::Spend);
+        }
+        effects.push(action);
+    }
+    NonEmpty::from_vec(effects).ok_or(Refusal::Encoding)
+}
+
 /// Reconstructs all effecting bytes and previews the device-verified payment.
 /// The caller supplies the device-enrolled viewing key and an authenticated Testnet tip.
-#[inline(never)]
 pub fn inspect(bytes: &[u8], fvk: &FullViewingKey, tip: u32) -> Result<Review, Refusal> {
+    inspect_inner(bytes, fvk, tip, None)
+}
+
+/// The fixture command can spend only the artificial note under its fabricated witness.
+#[cfg(feature = "zcash-transaction-fixture")]
+#[inline(never)]
+pub fn inspect_synthetic(bytes: &[u8], fvk: &FullViewingKey) -> Result<Review, Refusal> {
+    let anchor = crate::zcash_synthetic::anchor(fvk).ok_or(Refusal::Spend)?;
+    inspect_inner(bytes, fvk, crate::zcash_synthetic::TIP, Some(anchor))
+}
+
+#[inline(never)]
+fn inspect_inner(
+    bytes: &[u8],
+    fvk: &FullViewingKey,
+    tip: u32,
+    required: Option<Anchor>,
+) -> Result<Review, Refusal> {
     if bytes.len() > MAX_BYTES {
         return Err(Refusal::Encoding);
     }
     let mut reader = Reader::new(bytes);
     let header = Header::read(&mut reader, tip)?;
+    if let Some(anchor) = required {
+        if header.pool != Pool::Ironwood || header.anchor.to_bytes() != anchor.to_bytes() {
+            return Err(Refusal::Spend);
+        }
+    }
     let checked = read_actions(&mut reader, &header, fvk)?;
     inspect_checked(header, checked, fvk)
 }
 
+// Release the bundle-construction stack before opening the encrypted notes.
 #[inline(never)]
-fn inspect_checked(
-    header: Header,
-    checked: Checked,
-    fvk: &FullViewingKey,
-) -> Result<Review, Refusal> {
-    let Checked {
-        inputs,
-        actions,
-        spends,
-        dummies,
-        outputs,
-    } = checked;
+fn reconstruct_bundle(
+    header: &Header,
+    action_bytes: &[&[u8]],
+) -> Result<Box<ShieldedEffects>, Refusal> {
     let bundle = Bundle::from_parts(
-        NonEmpty::from_vec(actions).ok_or(Refusal::Encoding)?,
+        checked_effects(action_bytes)?,
         header.flags,
         header.balance,
         header.anchor,
@@ -361,6 +430,23 @@ fn inspect_checked(
         header.bundle_version,
     )
     .map_err(|_| Refusal::Encoding)?;
+    Ok(Box::new(bundle))
+}
+
+#[inline(never)]
+fn inspect_checked(
+    header: Header,
+    checked: Checked<'_>,
+    fvk: &FullViewingKey,
+) -> Result<Review, Refusal> {
+    let Checked {
+        inputs,
+        action_bytes,
+        spends,
+        dummies,
+        outputs,
+    } = checked;
+    let bundle = reconstruct_bundle(&header, &action_bytes)?;
     let (payment, change, memo) = recover_outputs(&bundle, fvk, &outputs)?;
     let amount = payment.value;
     let fee = inputs

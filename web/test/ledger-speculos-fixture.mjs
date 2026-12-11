@@ -7,7 +7,7 @@ const prompts = new Map([
   [0x08, { review: "Review private SOL" }],
   [0x09, { review: "Review test payment" }],
   [0x0a, { review: "Review test payment" }],
-  [0x42, { review: "Review test payment" }],
+  [0x42, { review: ["Review test payment", "Review simulated Zcash"] }],
   [0x11, { review: "Pair a test device" }],
   [0x21, { review: "Check the roster" }],
   [0x2e, { choice: "Save test data" }],
@@ -66,7 +66,7 @@ async function approveReview(title, done, observed) {
     if (observed && !settled) continue;
     if (key === acted && count % 5 !== 0) continue;
     acted = key;
-    reviewed ||= lines.includes(title);
+    reviewed ||= [title].flat().some(candidate => lines.includes(candidate));
     if (!reviewed) continue;
     if (observed && !collectReviewPage(lines, pages)) {
       // Return to a skipped page before approving. Screen updates can lag the touch events.

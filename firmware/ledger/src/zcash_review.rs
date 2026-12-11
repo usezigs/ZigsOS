@@ -5,7 +5,7 @@ extern crate alloc;
 use alloc::{collections::BTreeSet, string::String, vec::Vec};
 use ff::PrimeField;
 use orchard::{
-    keys::{FullViewingKey, Scope},
+    keys::{FullViewingKey, OutgoingViewingKey, Scope},
     pczt::Bundle,
     Address,
 };
@@ -310,6 +310,25 @@ fn check_actions(
     Ok(())
 }
 
+// Trial decryption uses sizeable crypto and plaintext temporaries. Keep only the
+// approved memo alive when checking the output against the payment shape.
+#[inline(never)]
+fn recover_memo<A: orchard::bundle::Authorization, V>(
+    bundle: &orchard::Bundle<A, V>,
+    ovks: &[OutgoingViewingKey; 2],
+    output: &Output,
+) -> Result<Option<String>, Refusal> {
+    for key in ovks {
+        if let Some((note, address, field)) = bundle.recover_output_with_ovk(output.index, key) {
+            if address != output.address || note.value().inner() != output.value {
+                return Err(Refusal::Output);
+            }
+            return decode_memo(&field);
+        }
+    }
+    Err(Refusal::Output)
+}
+
 #[inline(never)]
 pub(crate) fn recover_outputs<'a, A: orchard::bundle::Authorization, V>(
     bundle: &orchard::Bundle<A, V>,
@@ -322,14 +341,7 @@ pub(crate) fn recover_outputs<'a, A: orchard::bundle::Authorization, V>(
     let mut payment = None;
     let mut change = 0;
     for output in outputs.iter().filter(|output| output.value != 0) {
-        let (note, address, field) = ovks
-            .iter()
-            .find_map(|key| bundle.recover_output_with_ovk(output.index, key))
-            .ok_or(Refusal::Output)?;
-        if address != output.address || note.value().inner() != output.value {
-            return Err(Refusal::Output);
-        }
-        let memo = decode_memo(&field)?;
+        let memo = recover_memo(bundle, &ovks, output)?;
         if output.address == change_address && change == 0 && memo.is_none() {
             change = output.value;
         } else if output.address != external

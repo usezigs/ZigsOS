@@ -1,13 +1,19 @@
 //! Durable nonce tickets for the two chains of the saved disposable test wallet.
 
-use ledger_device_sdk::nvm::{AtomicStorage, SingleStorage};
+use ledger_device_sdk::{
+    io::{Command, Reply, StatusWords},
+    nvm::{AtomicStorage, SingleStorage},
+};
 use zigs_ledger::{
-    attempt::{Attempt, AttemptError, Journal, JOURNAL_SIZE},
+    attempt::{Attempt, AttemptError, Journal, Record, JOURNAL_SIZE},
     dkg_box::Suite,
     solana_private::PublicCrypto,
 };
 
-use crate::ledger_public_crypto::LedgerPublicCrypto;
+use crate::{
+    ledger_public_crypto::LedgerPublicCrypto,
+    ledger_test_store::{self, Status},
+};
 
 const DIGEST_OFFSET: usize = JOURNAL_SIZE;
 const NVM_SIZE: usize = DIGEST_OFFSET + 32;
@@ -110,5 +116,37 @@ impl Journal for TestJournal {
             next[offset..offset + NVM_SIZE].copy_from_slice(&stored);
             persist(slot, &next)
         })
+    }
+}
+
+pub(super) fn suite(value: u8) -> Result<Suite, ()> {
+    match value {
+        1 => Ok(Suite::Zcash),
+        2 => Ok(Suite::Solana),
+        _ => Err(()),
+    }
+}
+
+fn signing_status(selected: Suite) -> Result<[u8; 41], ()> {
+    let Status::Present(wallet_hash) = ledger_test_store::status() else {
+        return Err(());
+    };
+    let journal = TestJournal::resume(selected, wallet_hash).map_err(|_| ())?;
+    let record = Record::read(&journal).map_err(|_| ())?;
+    let mut result = [0; 41];
+    result[..32].copy_from_slice(&wallet_hash);
+    result[32..40].copy_from_slice(&record.generation.to_be_bytes());
+    result[40] = record.status as u8;
+    Ok(result)
+}
+
+pub fn status(command: Command) {
+    match suite(command.get_data()[0]).and_then(signing_status) {
+        Ok(result) => {
+            let _ = command.reply(&result, StatusWords::Ok);
+        }
+        Err(()) => {
+            let _ = command.reply(&[], Reply(0x6982));
+        }
     }
 }

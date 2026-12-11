@@ -3,15 +3,19 @@ import {
   verifyHardwareViewingRecord, VIEW_COMMITMENT_BYTES, VIEW_REVEAL_BYTES,
 } from "./dkg-records.js";
 import {
-  hardwareCommitmentBytes, hardwareGenerationBytes, hardwareProposalAuthorBytes,
+  hardwareCommitmentBytes, hardwareGenerationBytes, hardwarePaymentShareBytes,
+  hardwareProposalAuthorBytes,
   hardwareTestShareBytes, hardwareTestSigningScope, hardwareTestSuite,
   verifyHardwareSigningRecord,
 } from "./signing-records.js";
 import {
-  hardwarePairingMatchesRoster, hardwareRosterBytes, hardwareRosterCode, hardwareRosterConsentBytes,
+  hardwarePairingMatchesRoster, hardwareProposalScopeBytes, hardwareRosterBytes,
+  hardwareRosterCode, hardwareRosterConsentBytes,
   verifyHardwareEnrollment,
   isAuthorizedHardwareEnrollment, verifyHardwareChainReceipts,
 } from "./roster.js";
+
+import { verifyHardwarePaymentProposal } from "./payment-proposal.js";
 
 const APP_CLASS = 0xe7;
 import { hardwareViewingTranscript } from "./viewing-seed.js";
@@ -669,23 +673,119 @@ async function openTestReviewUpload(transport, bytes) {
   return opened.slice();
 }
 
-/** Sends the public fixture to the test app. This command cannot create nonce commitments. */
-export async function runLedgerZcashReviewFixture(transport, projection) {
-  if (!(projection instanceof Uint8Array) || projection.length === 0 || projection.length > 4_608) {
+async function uploadZcashReview(transport, material) {
+  if (!(material instanceof Uint8Array) || material.length === 0 || material.length > 4_608) {
     throw new LedgerAppError("invalid-request");
   }
-  const bytes = projection.slice();
+  const bytes = material.slice();
   let id;
   let sentFinish = false;
   try {
     id = await openTestReviewUpload(transport, bytes);
     await sendTestReviewChunks(transport, id, bytes);
     sentFinish = true;
-    const reviewed = await exchange(transport, 0x42, { payload: id, timeoutMs: 120_000 });
-    if (reviewed.length !== 1 || reviewed[0] !== 1) throw new LedgerAppError("invalid-response");
-    return true;
+    return await exchange(transport, 0x42, { payload: id, timeoutMs: 120_000 });
   } finally {
     bytes.fill(0);
     if (id && !sentFinish) await exchange(transport, 0x43, { payload: id }).catch(() => {});
   }
+}
+
+/** Sends the public fixture to the review-only test app. */
+export async function runLedgerZcashReviewFixture(transport, projection) {
+  const reviewed = await uploadZcashReview(transport, projection);
+  if (reviewed.length !== 1 || reviewed[0] !== 1) throw new LedgerAppError("invalid-response");
+  return true;
+}
+
+async function requireZcashFixtureApp(transport) {
+  const info = await readLedgerAppInfo(transport);
+  if (info.protocolMinor !== 10 || info.capabilities !== 0) {
+    throw new LedgerAppError("unsupported-app-version");
+  }
+}
+
+async function fixtureApproval(transport, context) {
+  const { enrollment, approval, review, signer, walletHash } = context;
+  if (verifiedTestRosters.get(enrollment) !== transport) {
+    throw new LedgerAppError("pairing-restart");
+  }
+  const { roster } = enrollment;
+  if (roster.walletId !== "42".repeat(10)) throw new LedgerAppError("invalid-request");
+  await requireZcashFixtureApp(transport);
+  const state = await readLedgerTestAttempt(transport, "zcash");
+  if (state.walletHash !== walletHash || state.generation + 1n !== review.generation) {
+    throw new LedgerAppError("pairing-proof-failed");
+  }
+  const scope = await verifyHardwarePaymentProposal(enrollment, approval, review, signer.seat);
+  const hardware = roster.seats.find(member => member.kind === "hardware");
+  const software = roster.seats[signer.seat - 1];
+  if (!scope.pair.includes(hardware.number) || software.identity !== signer.identity.publicKey) {
+    throw new LedgerAppError("invalid-request");
+  }
+  return { scope, hardware, software };
+}
+
+async function requestFixtureCommitment(transport, context, approved) {
+  const { approval, projection, review } = context;
+  const { scope, hardware } = approved;
+  const envelopeBytes = 188 + 1 + 8 + 64;
+  if (!(projection instanceof Uint8Array) || projection.length === 0
+    || projection.length > 4_608 - envelopeBytes) throw new LedgerAppError("invalid-request");
+  const encoded = await hardwareProposalScopeBytes(context.enrollment.roster, scope);
+  const scopeHash = new Uint8Array(await crypto.subtle.digest("SHA-256", encoded)).toHex();
+  const packet = Uint8Array.of(...encoded, approval.author, ...hardwareGenerationBytes(
+    review.generation), ...Uint8Array.fromHex(approval.signature), ...projection);
+  try {
+    const reply = await uploadZcashReview(transport, packet);
+    if (reply.length !== 165 || reply.subarray(0, 32).toHex() !== scopeHash) {
+      throw new LedgerAppError("invalid-response");
+    }
+    const commitment = reply.subarray(32, 101).toHex();
+    const message = hardwareCommitmentBytes(scopeHash, hardware.number, review.generation,
+      [commitment]);
+    const signature = reply.subarray(101).toHex();
+    if (!await verifyHardwareSigningRecord(hardware.identity, signature, message)) {
+      throw new LedgerAppError("pairing-proof-failed");
+    }
+    return { scopeHash, commitment };
+  } finally {
+    packet.fill(0);
+  }
+}
+
+async function finishZcashFixture(transport, attempt, peerCommitment) {
+  const { generation, scopeHash, software, hardware, signer, walletHash } = attempt;
+  const message = hardwareCommitmentBytes(scopeHash, software.number, generation, [peerCommitment]);
+  const proof = await identitySignature(signer.identity.privateKey, message);
+  const payload = Uint8Array.of(...hardwareGenerationBytes(generation),
+    ...Uint8Array.fromHex(peerCommitment), ...proof);
+  const reply = await exchange(transport, 0x44, { payload, timeoutMs: 90_000 });
+  if (reply.length !== 96) throw new LedgerAppError("invalid-response");
+  const share = reply.subarray(0, 32).toHex();
+  const commitments = attempt.pair.map(seat => ({ seat, items: [
+    seat === hardware.number ? attempt.commitment : peerCommitment,
+  ] }));
+  const record = hardwarePaymentShareBytes(scopeHash, hardware.number, generation, commitments,
+    [share]);
+  if (!await verifyHardwareSigningRecord(hardware.identity, reply.subarray(32).toHex(), record)) {
+    throw new LedgerAppError("pairing-proof-failed");
+  }
+  const journal = await readLedgerTestAttempt(transport, "zcash");
+  if (journal.walletHash !== walletHash || journal.generation !== generation
+    || journal.status !== "consumed") throw new LedgerAppError("invalid-response");
+  return share;
+}
+
+export async function beginLedgerZcashTransactionFixture(transport, context) {
+  const approved = await fixtureApproval(transport, context);
+  const opened = await requestFixtureCommitment(transport, context, approved);
+  const attempt = { ...opened, ...approved, pair: approved.scope.pair,
+    generation: context.review.generation, signer: context.signer, walletHash: context.walletHash };
+  let consumed = false;
+  return Object.freeze({ commitment: opened.commitment, async finish(peerCommitment) {
+    if (consumed) throw new LedgerAppError("invalid-request");
+    consumed = true;
+    return finishZcashFixture(transport, attempt, peerCommitment);
+  } });
 }

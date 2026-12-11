@@ -22,11 +22,11 @@ use zigs_ledger::{
 };
 
 use crate::{
-    ledger_attempt::TestJournal,
+    ledger_attempt::{suite, TestJournal},
     ledger_dkg_crypto::LedgerViewingCrypto,
     ledger_public_crypto::LedgerPublicCrypto,
     ledger_roster::TestIdentityVerifier,
-    ledger_test_store::{self, signing_wallet, SavedSigner, Status},
+    ledger_test_store::{signing_wallet, SavedSigner},
 };
 
 const REFUSED: Reply = Reply(0x6982);
@@ -63,38 +63,6 @@ impl Request {
             generation: u64::from_be_bytes(bytes[2..10].try_into().map_err(|_| ())?),
             signature: bytes[10..].try_into().map_err(|_| ())?,
         })
-    }
-}
-
-fn suite(value: u8) -> Result<Suite, ()> {
-    match value {
-        1 => Ok(Suite::Zcash),
-        2 => Ok(Suite::Solana),
-        _ => Err(()),
-    }
-}
-
-fn signing_status(selected: Suite) -> Result<[u8; 41], ()> {
-    let Status::Present(wallet_hash) = ledger_test_store::status() else {
-        return Err(());
-    };
-    let journal = TestJournal::resume(selected, wallet_hash).map_err(|_| ())?;
-    let record = Record::read(&journal).map_err(|_| ())?;
-    let mut result = [0; 41];
-    result[..32].copy_from_slice(&wallet_hash);
-    result[32..40].copy_from_slice(&record.generation.to_be_bytes());
-    result[40] = record.status as u8;
-    Ok(result)
-}
-
-pub fn status(command: Command) {
-    match suite(command.get_data()[0]).and_then(signing_status) {
-        Ok(result) => {
-            let _ = command.reply(&result, StatusWords::Ok);
-        }
-        Err(()) => {
-            let _ = command.reply(&[], REFUSED);
-        }
     }
 }
 
