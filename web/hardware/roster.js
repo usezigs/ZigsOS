@@ -100,24 +100,43 @@ async function verifiedRosterConsent(roster, signatures) {
   return hash.toHex();
 }
 
-/** The proof handle must come from the local trusted-screen pairing verification. */
-export async function verifyHardwareEnrollment(roster, signatures, paired) {
+function freezeRoster(roster) {
   checkRoster(roster);
   const { walletId, zcashCeremony, solanaCeremony } = roster;
   const seats = roster.seats.map(seat => Object.freeze({
     number: seat.number, kind: seat.kind, identity: seat.identity,
     zcashBox: seat.zcashBox, solanaBox: seat.solanaBox,
   }));
-  const enrolled = Object.freeze({ walletId, zcashCeremony, solanaCeremony,
-    seats: Object.freeze(seats) });
+  return Object.freeze({ walletId, zcashCeremony, solanaCeremony, seats: Object.freeze(seats) });
+}
+
+async function verifyRosterArchive(roster, signatures) {
+  if (!Array.isArray(signatures)) throw new Error("Missing hardware roster signatures");
+  const consents = Object.freeze(signatures.map(signed =>
+    Object.freeze({ seat: signed?.seat, signature: signed?.signature })));
+  const rosterHash = await verifiedRosterConsent(roster, consents);
+  return Object.freeze({ roster, rosterHash, consents });
+}
+
+/** Verify archived consent against a digest retained independently of the backup. */
+export async function verifyArchivedHardwareRoster(roster, signatures, expectedHash) {
+  const identity = await verifyRosterArchive(freezeRoster(roster), signatures);
+  if (identity.rosterHash !== expectedHash) {
+    throw new Error("The backup roster does not match the saved wallet");
+  }
+  return identity;
+}
+
+/** The proof handle must come from the local trusted-screen pairing verification. */
+export async function verifyHardwareEnrollment(roster, signatures, paired) {
+  const enrolled = freezeRoster(roster);
   const seat = enrolled.seats.find(item => item.number === paired?.seat);
   if (!seat || seat.kind !== "hardware" || enrolled.walletId !== paired.walletId
     || seat.identity !== paired.identity || seat.zcashBox !== paired.zcashBox
     || seat.solanaBox !== paired.solanaBox) {
     throw new Error("The confirmed device does not match the hardware roster");
   }
-  const rosterHash = await verifiedRosterConsent(enrolled, signatures);
-  const authorization = Object.freeze({ roster: enrolled, rosterHash });
+  const authorization = await verifyRosterArchive(enrolled, signatures);
   verifiedEnrollments.add(authorization);
   return authorization;
 }

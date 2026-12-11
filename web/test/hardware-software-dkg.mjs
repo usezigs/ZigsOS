@@ -452,6 +452,17 @@ for (const chain of ["zcash", "solana"]) {
       assert.deepEqual(saved[0].publicKeyPackage, saved[1].publicKeyPackage);
       await assert.rejects(first.begin(), /round has already closed/);
       saved.sort((a, b) => a.seat - b.seat);
+      const [local, other] = saved;
+      assert.equal(engine.convert("verify-local-package", JSON.stringify({
+        seat: local.seat, keyPackage: local.keyPackage, publicKeyPackage: local.publicKeyPackage,
+      })), left.groupKey);
+      assert.throws(() => engine.convert("verify-local-package", JSON.stringify({
+        seat: local.seat, keyPackage: other.keyPackage, publicKeyPackage: local.publicKeyPackage,
+      })), /hardware ceremony package/);
+      const substituted = { ...local.keyPackage, signing_share: other.keyPackage.signing_share };
+      assert.throws(() => engine.convert("verify-local-package", JSON.stringify({
+        seat: local.seat, keyPackage: substituted, publicKeyPackage: local.publicKeyPackage,
+      })), /hardware ceremony package/);
       await verifyReceiving({ transport, enrollment, chain, wasm: module, keys, identities, saved,
         left });
       const sign = createSavedSigningTest({ wasm: module, stages: saved, groupKey: left.groupKey,

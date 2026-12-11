@@ -107,6 +107,11 @@ share response. Reopen the app and read the journal to confirm the abandoned att
 with a new generation and verify the aggregate. After a response is lost during the journal
 write, record whether the attempt was abandoned or consumed and confirm a replay is refused.
 
+While the same test tab is open, disconnect the device and run Check software recovery.
+The panel restores both disposable software seats from separate encrypted envelopes and
+verifies the resulting fixed-message signatures. Funded recovery and replacement-wallet
+transfers require the retail-device payment trial.
+
 Read the counter after normal reopen, a cable disconnect during the
 write, and power loss before and after the write. After one uncertain write the counter must
 read either its original value or that value plus one. Reconnect and read the counter before

@@ -1,11 +1,11 @@
 //! Binary FROST records shared by the software wallet engines and the Ledger ceremony.
 
 use crate::hardware_frost_core::{
-    keys::{dkg, PublicKeyPackage},
-    Ciphersuite,
+    keys::{dkg, KeyPackage, PublicKeyPackage, VerifyingShare},
+    Ciphersuite, Identifier,
 };
 use serde::de::DeserializeOwned;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 const ROUND_ONE_BYTES: usize = 135;
@@ -51,9 +51,34 @@ fn broadcast<C: Ciphersuite>(input: &str) -> Result<String> {
     encoded(&package)
 }
 
+#[derive(Deserialize)]
+#[serde(bound = "C: Ciphersuite", rename_all = "camelCase", deny_unknown_fields)]
+struct OwnedPackage<C: Ciphersuite> {
+    seat: u16,
+    key_package: KeyPackage<C>,
+    public_key_package: PublicKeyPackage<C>,
+}
+
+fn verify_owned_package<C: Ciphersuite>(input: &str) -> Result<String> {
+    let owned: OwnedPackage<C> = json(input)?;
+    let private = Zeroizing::new(owned.key_package);
+    let public = owned.public_key_package;
+    let seat = Identifier::try_from(owned.seat).map_err(|_| invalid())?;
+    if !(1..=3).contains(&owned.seat) || private.identifier() != &seat
+        || *private.min_signers() != 2 || public.verifying_shares().len() != 3
+        || private.verifying_key() != public.verifying_key()
+        || public.verifying_shares().get(&seat) != Some(private.verifying_share())
+        || VerifyingShare::from(*private.signing_share()) != *private.verifying_share()
+    {
+        return Err(invalid());
+    }
+    public.verifying_key().serialize().map(hex::encode).map_err(|_| invalid())
+}
+
 /// Round-two preimages here belong to the software seat that calls the wallet engine.
 pub fn convert<C: Ciphersuite>(operation: &str, input: &str) -> Result<String> {
     match operation {
+        "verify-local-package" => verify_owned_package::<C>(input),
         "encode-broadcast" => dkg::round1::Package::<C>::serialize(&json(input)?)
             .map(hex::encode).map_err(|_| invalid()),
         "decode-broadcast" => broadcast::<C>(input),

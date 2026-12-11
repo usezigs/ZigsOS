@@ -28,7 +28,7 @@ function verify(wasm, stage, encoded, shares) {
   }
 }
 
-function proveSoftwarePair(wasm, stages) {
+export function proveTestSoftwarePair(wasm, stages) {
   const started = [];
   try {
     for (const stage of stages) {
@@ -55,7 +55,7 @@ export function createSavedSigningTest({ wasm, signers, stages, groupKey }) {
       const { encoded, shares } = await hardwarePair({ ...input, signer, stage });
       verify(wasm, stage, encoded, shares);
     }
-    proveSoftwarePair(wasm, stages);
+    proveTestSoftwarePair(wasm, stages);
     progress(chain, "Verified all three pairs");
   };
 }

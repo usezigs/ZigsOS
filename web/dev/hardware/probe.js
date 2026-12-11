@@ -13,7 +13,7 @@ const status = get("status");
 const error = get("error");
 const buttons = [
   "vectors", "read", "write", "frost", "pair", "confirm", "cancel", "review-roster", "exchange",
-  "save-wallet", "read-wallet", "run-signing", "read-journals",
+  "save-wallet", "read-wallet", "run-signing", "read-journals", "rehearse",
 ].map(get);
 const pairingCode = get("pairing-code");
 const pairingStatus = get("pair-status");
@@ -40,6 +40,7 @@ let exchangeTest;
 let saveTest;
 let verifiedSummary;
 let runSavedSigning;
+let runSoftwareRecovery;
 let working = false;
 
 function sayProblem(code) {
@@ -293,6 +294,7 @@ get("review-roster").addEventListener("click", async event => {
         exchangeTest = {
           run: progress => draft.exchange(enrollment, progress, hardwareProtocol),
           save: () => draft.save(enrollment),
+          recover: () => draft.rehearseRecovery(enrollment),
           sign: (selection, summary, progress) => draft.sign(
             selection, enrollment, summary, progress,
           ),
@@ -339,7 +341,9 @@ get("save-wallet").addEventListener("click", async event => {
     verifiedSummary = await save.save();
     if (hardwareProtocol >= 8) {
       runSavedSigning = save.sign;
+      runSoftwareRecovery = save.recover;
       get("run-signing").hidden = false;
+      get("recovery").hidden = false;
     }
     showWalletStatus("The Ledger saved and read back both test signing shares.");
   });
@@ -379,6 +383,23 @@ get("run-signing").addEventListener("click", event => run(event.currentTarget,
     });
     await readSigningJournals(selection);
   }));
+
+get("rehearse").addEventListener("click", async event => {
+  if (!runSoftwareRecovery || working) return;
+  const button = event.currentTarget;
+  const result = get("recovery-status");
+  setBusy(true);
+  result.textContent = "Restoring the two disposable software seats.";
+  try {
+    await runSoftwareRecovery();
+    result.textContent = "Both restored seats verified test signatures on Zcash and Solana.";
+  } catch {
+    result.textContent = "The software recovery check could not verify both chains.";
+  } finally {
+    setBusy(false);
+    button.focus();
+  }
+});
 
 get("cancel").addEventListener("click", () => {
   clearPairing();

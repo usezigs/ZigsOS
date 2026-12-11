@@ -4,7 +4,7 @@ import {
   hardwareChainReceiptBytes,
   hardwareProposalScopeBytes,
   hardwareRosterBytes, hardwareRosterCode, hardwareRosterConsentBytes,
-  verifyHardwareEnrollment,
+  isAuthorizedHardwareEnrollment, verifyArchivedHardwareRoster, verifyHardwareEnrollment,
   verifyHardwareChainReceipts,
 } from "../hardware/roster.js";
 
@@ -55,6 +55,12 @@ test("all three seats confirm the exact roster and the paired device matches it"
   }));
   const paired = { ...enrolled.seats[2], seat: 3, walletId: enrolled.walletId };
   const authorized = await verifyHardwareEnrollment(enrolled, signatures, paired);
+  const archived = await verifyArchivedHardwareRoster(authorized.roster, authorized.consents,
+    authorized.rosterHash);
+  assert.deepEqual(archived, authorized);
+  assert.equal(isAuthorizedHardwareEnrollment(archived), false);
+  await assert.rejects(verifyArchivedHardwareRoster(authorized.roster, authorized.consents,
+    word(0x2d)), /does not match the saved wallet/);
   const code = await hardwareRosterCode(enrolled);
   assert.equal(code.replaceAll(" ", "").toLowerCase(), authorized.rosterHash.slice(0, 32));
   await assert.rejects(verifyHardwareEnrollment(enrolled, signatures.slice(0, 2), paired));

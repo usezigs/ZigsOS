@@ -131,6 +131,18 @@ open test tab. Each chain keeps an independent nonvolatile generation, and readi
 abandons a committed ticket whose volatile nonce is gone. Physical power-loss tests and real
 transaction signing remain pending.
 
+## Software-seat recovery
+
+A software seat backup uses the existing Zigs Argon2id and XChaCha20-Poly1305 envelope. It
+carries that seat's wallet-scoped identity and both chain shares and viewing records. The
+restore path verifies an independently retained roster digest, all three archived roster
+signatures, the reconstructed software identity and each share against its enrolled
+verification share. It re-derives both sets of receiving addresses and checks all six
+receipts before returning the restored keys locally. The saved hardware share remains in
+the device. The disposable rehearsal restores the two software seats from separate encrypted
+envelopes and verifies both chains' fixed-message signatures without querying the device.
+The funded recovery and replacement-wallet exercise remains part of the retail checklist.
+
 ## Wallet and trusted review
 
 The wallet creation sequence is Create, Connect, Verify, Prepare both networks, and Check recovery.

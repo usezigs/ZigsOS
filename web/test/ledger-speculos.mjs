@@ -76,9 +76,11 @@ async function exchange(request, timeout = 15_000) {
 }
 
 let lastFinish;
+let deviceExchanges = 0;
 const transport = {
   close() {},
   async exchange(request, timeout) {
+    deviceExchanges++;
     if (request[1] === 0x32) lastFinish = request.slice();
     return exchange(request, timeout);
   },
@@ -143,6 +145,10 @@ async function testSavedSigning() {
   }
   assert.equal((await exchange(lastFinish)).toHex(), "6982");
   assert.equal(await readLedgerTestWallet(transport), walletHash);
+  const beforeRecovery = deviceExchanges;
+  assert.deepEqual(await roster.rehearseRecovery(enrollment), { zcash: true, solana: true });
+  assert.equal(deviceExchanges, beforeRecovery);
+  console.log("Both software seats restored and verified their test signatures offline.");
   console.log("Native Flex test passed for both chain receipts, all pairs and stale nonce refusal.");
 }
 
