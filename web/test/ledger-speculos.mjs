@@ -181,14 +181,33 @@ async function cancelIncompleteZcashTransfer(projection) {
   assert.equal((await exchange(replay)).toHex(), "6982");
 }
 
+async function zcashReviewProjection() {
+  const wasm = await import("../pkg/zigs_engine.js");
+  const engine = await readFile(new URL("../pkg/zigs_engine_bg.wasm", import.meta.url));
+  await wasm.default({ module_or_path: engine });
+  const vectors = JSON.parse(await readFile(
+    new URL("../../wasm/src/testdata/sighash-vectors.json", import.meta.url), "utf8",
+  ));
+  const test = vectors.find(vector => vector.name === "ironwood v6, test network after NU7");
+  const main = vectors.find(vector => vector.name === "ironwood v6, mainnet before NU7");
+  const project = wasm.hardwareZcashReviewProjection;
+  const bytes = project(test.pczt);
+  assert.throws(() => project(main.pczt), /cannot be reviewed/);
+  assert.throws(() => project(test.pczt.slice(0, -4)), /cannot be reviewed/);
+  assert.throws(() => project("!"), /Invalid payment encoding/);
+  assert.throws(() => project("A".repeat(90_000)), /exceeds the hardware review limit/);
+  const known = await readFile(new URL("../../firmware/ledger/vectors/zcash-ironwood-review.bin",
+    import.meta.url));
+  assert.deepEqual(bytes, new Uint8Array(known.subarray(132)));
+  return bytes;
+}
+
 async function testZcashReview() {
   const app = await readLedgerAppInfo(transport);
   assert.equal(app.capabilities, 0);
   assert.equal((await exchange(Uint8Array.of(0xe7, 0x09, 0, 0, 1, 0))).toHex(), "6700");
   assert.equal((await exchange(Uint8Array.of(0xe7, 0x09, 0, 0, 0))).toHex(), "019000");
-  const file = await readFile(new URL("../../firmware/ledger/vectors/zcash-ironwood-review.bin",
-    import.meta.url));
-  const projection = new Uint8Array(file.subarray(132));
+  const projection = await zcashReviewProjection();
   await rejectBadZcashTransfer(projection);
   await cancelIncompleteZcashTransfer(projection);
   const observed = new Set();

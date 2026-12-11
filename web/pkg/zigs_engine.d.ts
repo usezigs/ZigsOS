@@ -188,6 +188,11 @@ export function hardwareDkgWire(operation: string, input: string): string;
 
 export function hardwareTestAggregate(_public: string, pair: Uint8Array, shares: Uint8Array): Uint8Array;
 
+/**
+ * Encode the bounded Flex review from a canonical Zcash Testnet PCZT.
+ */
+export function hardwareZcashReviewProjection(pczt: string): Uint8Array;
+
 export function inspect(pczt: string, fvk: string): string;
 
 /**
@@ -305,6 +310,7 @@ export interface InitOutput {
     readonly finalize: (a: number, b: number) => [number, number, number, number];
     readonly hardwareDkgWire: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly hardwareTestAggregate: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
+    readonly hardwareZcashReviewProjection: (a: number, b: number) => [number, number, number];
     readonly hardwaretestsigner_commitment: (a: number) => [number, number, number, number];
     readonly hardwaretestsigner_finish: (a: number, b: number, c: number) => [number, number, number, number];
     readonly hardwaretestsigner_new: (a: number, b: number, c: number) => [number, number, number];

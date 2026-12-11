@@ -1031,6 +1031,21 @@ export function hardwareTestAggregate(_public, pair, shares) {
 }
 
 /**
+ * Encode the bounded Flex review from a canonical Zcash Testnet PCZT.
+ * @param {string} pczt
+ * @returns {Uint8Array}
+ */
+export function hardwareZcashReviewProjection(pczt) {
+    const ptr0 = passStringToWasm0(pczt, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.hardwareZcashReviewProjection(ptr0, len0);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return takeFromExternrefTable0(ret[0]);
+}
+
+/**
  * @param {string} pczt
  * @param {string} fvk
  * @returns {string}

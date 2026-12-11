@@ -42,56 +42,16 @@ fn review_projection(metadata: &[u8], payload: &[u8]) -> Result<Review, Refusal>
 }
 
 #[cfg(test)]
+#[path = "../../../wasm/src/hardware_zcash_review.rs"]
+mod projection;
+
+#[cfg(test)]
 mod tests {
     extern crate alloc;
 
     use alloc::vec::Vec;
     use base64::{engine::general_purpose::STANDARD, Engine};
-    use ff::PrimeField;
-    use orchard::pczt::{Action, Bundle};
-    use pczt::{roles::verifier::Verifier, Pczt};
     use serde_json::Value;
-
-    fn append_spend(bytes: &mut Vec<u8>, action: &Action) {
-        let spend = action.spend();
-        if spend.value().unwrap().inner() == 0 {
-            bytes.extend(<[u8; 64]>::from(spend.spend_auth_sig().as_ref().unwrap()));
-            return;
-        }
-        bytes.extend(spend.rho().unwrap().to_bytes());
-        bytes.extend(spend.recipient().unwrap().to_raw_address_bytes());
-        bytes.extend(spend.rseed().as_ref().unwrap().as_bytes());
-        bytes.extend(spend.alpha().unwrap().to_repr());
-    }
-
-    fn append_action(bytes: &mut Vec<u8>, action: &Action) {
-        let spend = action.spend();
-        let output = action.output();
-        let cipher = output.encrypted_note();
-        bytes.extend(action.cv_net().to_bytes());
-        bytes.extend(spend.nullifier().to_bytes());
-        bytes.extend(<[u8; 32]>::from(spend.rk()));
-        bytes.extend(output.cmx().to_bytes());
-        bytes.extend(cipher.epk_bytes);
-        bytes.extend(cipher.enc_ciphertext.0);
-        bytes.extend(cipher.out_ciphertext);
-        bytes.extend(spend.value().unwrap().inner().to_le_bytes());
-        bytes.extend(output.value().unwrap().inner().to_le_bytes());
-        bytes.extend(action.rcv().as_ref().unwrap().to_bytes());
-        append_spend(bytes, action);
-        bytes.extend(output.recipient().unwrap().to_raw_address_bytes());
-        bytes.extend(output.rseed().as_ref().unwrap().as_bytes());
-    }
-
-    fn append_bundle(bytes: &mut Vec<u8>, bundle: &Bundle) {
-        bytes.push(bundle.flag_byte());
-        bytes.extend(i64::try_from(*bundle.value_sum()).unwrap().to_le_bytes());
-        bytes.extend(bundle.anchor().to_bytes());
-        bytes.push(u8::try_from(bundle.actions().len()).unwrap());
-        for action in bundle.actions() {
-            append_action(bytes, action);
-        }
-    }
 
     fn compact_vector(vector: &Value) -> Vec<u8> {
         let expiry = u32::try_from(vector["expiry_height"].as_u64().unwrap()).unwrap();
@@ -99,17 +59,7 @@ mod tests {
         bytes.extend(hex::decode(vector["fvk"].as_str().unwrap()).unwrap());
         bytes.extend(hex::decode(vector["sighash"].as_str().unwrap()).unwrap());
         let serialized = STANDARD.decode(vector["pczt"].as_str().unwrap()).unwrap();
-        let pczt = Pczt::parse(&serialized).unwrap();
-        bytes.extend(b"ZRV1");
-        bytes.extend([6, 2]);
-        bytes.extend(pczt.global().consensus_branch_id().to_le_bytes());
-        bytes.extend(expiry.to_le_bytes());
-        Verifier::new(pczt)
-            .with_ironwood::<(), _>(|bundle| {
-                append_bundle(&mut bytes, bundle);
-                Ok(())
-            })
-            .unwrap();
+        bytes.extend(super::projection::project(&serialized).unwrap().as_slice());
         bytes
     }
 

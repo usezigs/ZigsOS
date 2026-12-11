@@ -56,6 +56,7 @@ mod expiry;
 use frost_rerandomized::frost_core as hardware_frost_core;
 mod hardware_dkg_wire;
 mod hardware_test_sign;
+mod hardware_zcash_review;
 mod memo;
 mod p2sh;
 mod request;
@@ -940,6 +941,22 @@ pub fn start() {
 #[wasm_bindgen(js_name = hardwareDkgWire)]
 pub fn js_hardware_dkg_wire(operation: &str, input: &str) -> Result<String, JsError> {
     js(hardware_dkg_wire::convert::<frost::PallasBlake2b512>(operation, input))
+}
+
+/// Encode the bounded Flex review from a canonical Zcash Testnet PCZT.
+#[wasm_bindgen(js_name = hardwareZcashReviewProjection)]
+pub fn js_hardware_zcash_review_projection(pczt: &str) -> Result<js_sys::Uint8Array, JsError> {
+    let max_chars = hardware_zcash_review::MAX_PCZT_BYTES.div_ceil(3) * 4;
+    if pczt.len() > max_chars {
+        return Err(JsError::new("This payment exceeds the hardware review limit."));
+    }
+    let serialized = zeroize::Zeroizing::new(
+        B64.decode(pczt)
+            .map_err(|_| JsError::new("Invalid payment encoding."))?,
+    );
+    hardware_zcash_review::project(&serialized)
+        .map(|payload| js_sys::Uint8Array::from(payload.as_slice()))
+        .map_err(|_| JsError::new("This payment cannot be reviewed by the hardware wallet."))
 }
 
 /// A one-shot software nonce for the fixed, non-transaction hardware signing test.
