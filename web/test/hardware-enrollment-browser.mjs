@@ -70,6 +70,20 @@ async function readyBrowser(browser, origin, role, options) {
   const page = await browser.newPage(options);
   await page.context().route("**/*", route => new URL(route.request().url()).origin === origin
     ? route.continue() : route.abort());
+  if (!useFlex) {
+    await page.route(origin + "/app-hardware-setup.js", async route => {
+      const response = await route.fetch();
+      // Inject display state only into this test page after the real enrollment flow.
+      const body = await response.text() + `
+export function showSetupFixture({ stage, progress, verifiedNetworks, error }) {
+  if (active.stage !== stage) updateStage(active, stage);
+  Object.assign(active, { progress, verifiedNetworks, error });
+  render();
+}
+`;
+      await route.fulfill({ response, body });
+    });
+  }
   await page.addInitScript(() => {
     const rawId = crypto.getRandomValues(new Uint8Array(24));
     const first = crypto.getRandomValues(new Uint8Array(32));
@@ -111,6 +125,66 @@ async function checkStageFocus(page, name) {
   const title = header(page, name);
   await title.waitFor();
   assert.ok(await title.evaluate(el => el === document.activeElement), `Focus on ${name}`);
+}
+
+async function showSetupFixture(page, state) {
+  await page.evaluate(async state => {
+    const setup = await import("/app-hardware-setup.js");
+    setup.showSetupFixture(state);
+  }, state);
+}
+
+async function checkNetworkRows(page, zcash, solana) {
+  const rows = page.getByRole("list", { name: "Network verification" }).getByRole("listitem");
+  await rows.nth(1).getByText(solana, { exact: true }).waitFor();
+  assert.deepEqual(await rows.allTextContents(), ["Zcash Testnet" + zcash, "Solana Devnet" + solana]);
+}
+
+async function checkSetupPresentation(page, interrupted) {
+  const finish = button(page, "Finish preview");
+  assert.equal(await finish.count(), 0);
+  await showSetupFixture(page, { stage: "ceremony", progress: "zcash" });
+  await checkStageFocus(page, "Preparing test wallet");
+  await checkNetworkRows(page, "Checking", "Waiting");
+  await showSetupFixture(page, { stage: "ceremony", progress: "solana",
+    verifiedNetworks: ["zcash"] });
+  await checkNetworkRows(page, "Verified", "Checking");
+  await page.getByRole("status").filter({ hasText: "Checking the Solana keys" }).waitFor();
+
+  if (interrupted === "ceremony") {
+    await showSetupFixture(page, { stage: "ceremony", progress: "solana",
+      verifiedNetworks: ["zcash"],
+      error: "The Ledger disconnected. Reconnect it to continue." });
+    await checkNetworkRows(page, "Verified", "Incomplete");
+    await page.getByRole("alert").filter({ hasText: "The Ledger disconnected" }).waitFor();
+    assert.equal(await finish.count(), 0);
+    await page.keyboard.press("Escape");
+    return;
+  }
+
+  const verifiedNetworks = ["zcash", "solana"];
+  await showSetupFixture(page, { stage: "saved", verifiedNetworks });
+  await checkStageFocus(page, "Test wallet verified");
+  await checkNetworkRows(page, "Verified", "Verified");
+  await button(page, "Set up recovery").press("Enter");
+  await checkStageFocus(page, "Save your recovery file");
+  await showSetupFixture(page, { stage: "recovery-rehearsal", verifiedNetworks });
+  await checkStageFocus(page, "Checking recovery on both devices");
+  assert.equal(await finish.count(), 0);
+  if (interrupted === "recovery") {
+    await showSetupFixture(page, { stage: "recovery-interrupted", verifiedNetworks });
+    await checkStageFocus(page, "Recovery check interrupted");
+    await page.getByRole("status").filter({ hasText: "The two-device rehearsal could not finish" })
+      .waitFor();
+    assert.equal(await finish.count(), 0);
+    await page.keyboard.press("Escape");
+    return;
+  }
+  await showSetupFixture(page, { stage: "recovery-checked", verifiedNetworks });
+  await checkStageFocus(page, "Recovery check complete");
+  await checkSetupStep(page, "Recovery");
+  await checkNetworkRows(page, "Verified", "Verified");
+  await finish.press("Enter");
 }
 
 async function protect(page) {
@@ -292,11 +366,13 @@ async function checkEnrollment(browser, origin, alternate = false) {
     assert.equal(await page.getByRole("button", { name: /Receive|Send payment/ }).count(), 0);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     if (useFlex) await button(page, "Finish preview").click();
-    else {
-      assert.equal(await button(page, "Finish preview").count(), 0);
-      await page.keyboard.press("Escape");
-    }
+    else await checkSetupPresentation(page, alternate && (page === desktop ? "ceremony" : "recovery"));
     await page.getByRole("dialog").waitFor({ state: "hidden" });
+    if (!useFlex && !alternate && page === desktop) {
+      const create = page.locator('[data-key="welcome-create"]');
+      assert.ok(await create.evaluate(el => el === document.activeElement),
+        "Focus returns to Create a wallet");
+    }
   }
   await Promise.all([desktop.context().close(), phone.context().close()]);
 }
@@ -315,7 +391,7 @@ try {
   }
   console.log(useFlex
     ? "The recovered desktop and phone keys signed both network tests with no Ledger connection."
-    : "Enrollment passed on desktop and phone in both themes and motion preferences.");
+    : "Enrollment and setup presentation passed on desktop and phone in both themes.");
 } finally {
   await browser?.close();
   await runtime.close();
