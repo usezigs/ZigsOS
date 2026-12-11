@@ -8,8 +8,11 @@ import {
   readLedgerTestAttempt, readLedgerTestWallet, runLedgerFixedVectors,
   runLedgerZcashReviewFixture, saveLedgerTestWallet,
 } from "../hardware/ledger-app.js";
-import { coordinateTestChain, makeTestRoster, testWalletSummary } from
-  "../dev/hardware/test-roster.js";
+import { makeTestRoster, testWalletSummary } from "../dev/hardware/test-roster.js";
+import { coordinateTestChain } from "../hardware/ceremony-coordinator.js";
+import { createRelayCeremonyPeer } from "../hardware/ceremony-relay.js";
+import { connectHardwareSetupChannel } from "../hardware/setup-channel.js";
+import { openHardwareSetupInvite } from "../hardware/setup-invite.js";
 import { createHardwareSetup } from "../hardware/setup.js";
 import { hardwareTestCommitmentPair } from "../hardware/signing-records.js";
 
@@ -321,7 +324,7 @@ async function testSavedSigning(loseSaveReply) {
 
 const softwareOperations = [
   "invite", "accept", "readPhone", "propose", "readRoster", "confirm", "collectConsents", "authorize",
-  "prepare", "close", "persist", "commit", "sign", "verify",
+  "prepare", "serveCeremony", "close", "persist", "commit", "sign", "verify",
   "beginDkg", "advanceDkg", "finishDkg", "beginViewing", "revealViewing", "finishViewing", "finalize",
 ];
 
@@ -393,16 +396,41 @@ async function confirmSeparateRoster(participants) {
   await assert.rejects(desktop.authorize("00".repeat(32)), /rejected its operation/);
   assert.equal(await desktop.authorize(enrollment.rosterHash), enrollment.rosterHash);
   assert.equal(await phone.authorize(), enrollment.rosterHash);
-  return enrollment;
+  return { enrollment, invite };
 }
 
-async function finishSeparateSetup(participants, enrollment) {
+async function setupRelayChannel(fragment, records) {
+  const invite = await openHardwareSetupInvite(fragment);
+  const engine = await import("../pkg/zigs_engine.js");
+  await engine.default({ module_or_path: await readFile(
+    new URL("../pkg/zigs_engine_bg.wasm", import.meta.url),
+  ) });
+  const db = { doc: path => ({
+    async get() {
+      const row = records.get(path);
+      return { exists: !!row, data: () => structuredClone(row) };
+    },
+    async set(row) {
+      assert.deepEqual(Object.keys(row), ["sealed"]);
+      records.set(path, structuredClone(row));
+    },
+  }) };
+  return connectHardwareSetupChannel({ invite, seat: 1, db, engine });
+}
+
+async function finishSeparateSetup(participants, enrollment, channel) {
   const setup = createHardwareSetup(enrollment);
+  const [desktop, phone] = participants;
   for (const chain of ["zcash", "solana"]) {
     setup.begin(chain);
     await Promise.all(participants.map(participant => participant.prepare(chain)));
-    const result = await coordinateTestChain({ transport, enrollment, chain, protocol: 8,
-      participants });
+    const signal = AbortSignal.timeout(90_000);
+    const peer = createRelayCeremonyPeer({ channel, chain, signal });
+    const [result] = await Promise.all([
+      coordinateTestChain({ transport, enrollment, chain, protocol: 8,
+        participants: [desktop, peer] }),
+      phone.serveCeremony(chain),
+    ]);
     await setup.verify(chain, result.receiving);
     await Promise.all(participants.map(participant => participant.close()));
     if (chain === "zcash") {
@@ -420,11 +448,14 @@ async function finishSeparateSetup(participants, enrollment) {
 async function testSeparateSoftwareSeats() {
   const records = new Map();
   const participants = [1, 2].map(seat => separateSoftwareSeat(records, seat));
+  let channel;
   try {
     assert.equal(await readLedgerTestWallet(transport), null);
-    const enrollment = await confirmSeparateRoster(participants);
+    const { enrollment, invite } = await confirmSeparateRoster(participants);
     assert.equal(records.size, 4);
-    await finishSeparateSetup(participants, enrollment);
+    channel = await setupRelayChannel(invite, records);
+    await finishSeparateSetup(participants, enrollment, channel);
+    assert.equal(records.size, 4 + 2 * 2 * 7);
     const before = deviceExchanges;
     for (const chain of ["zcash", "solana"]) {
       const commits = await Promise.all(participants.map(p => p.commit(chain)));
@@ -436,8 +467,9 @@ async function testSeparateSoftwareSeats() {
       ))), [true, true]);
     }
     assert.equal(deviceExchanges, before);
-    console.log("The two isolated software seats verified both chains without sharing private keys.");
+    console.log("Both software seats completed the encrypted key exchanges with the Flex emulator.");
   } finally {
+    channel?.close();
     await Promise.all(participants.map(participant => participant.stop()));
   }
 }

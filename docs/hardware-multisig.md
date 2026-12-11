@@ -79,7 +79,9 @@ coordinator exchanges public records and recipient-encrypted packets and receive
 of signed receiving receipts. The software participant verifies all three receipts before
 passing its completed material to a local storage callback. The emulator test can run the
 two software participants in isolated JavaScript workers with independent identities and
-keys. Both workers verify the same roster, run both chain exchanges with the Flex emulator,
+keys. Each chain runs seven ordered exchanges over the encrypted setup channel. The phone
+invokes its own signing engine and sends back only verified public records or peer ciphertexts.
+Both workers verify the same roster, run both chain exchanges with the Flex emulator,
 and validate a software-only signing pair for each test message. The regular app still
 needs to connect this interface to the phone and desktop wallet storage and pairing flow.
 

@@ -1,5 +1,5 @@
 import {
-  beginLedgerTestRoster, createLedgerTestDkg, createLedgerTestViewing, readLedgerAppInfo,
+  beginLedgerTestRoster, readLedgerAppInfo,
   readLedgerTestWallet, saveLedgerTestWallet,
 } from "../../hardware/ledger-app.js";
 import { createSavedSigningTest } from "./test-signing.js";
@@ -9,6 +9,8 @@ import { makeRestorableSoftwareIdentity } from "../../hardware/software-identity
 import { hardwareRosterBytes, hardwareRosterConsentBytes } from "../../hardware/roster.js";
 import { createHardwareSetup } from "../../hardware/setup.js";
 import { createSoftwareSetupSeat } from "../../hardware/software-setup-seat.js";
+
+import { coordinateTestChain } from "../../hardware/ceremony-coordinator.js";
 
 const summaryDomain = new TextEncoder().encode("Zigs_TestWalletSummary_v1\0");
 const randomId = () => crypto.getRandomValues(new Uint8Array(32)).toHex();
@@ -155,13 +157,6 @@ export async function testWalletSummary(roster, chains) {
   return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)).toHex();
 }
 
-async function ceremonySteps(tasks) {
-  const results = await Promise.allSettled(tasks);
-  const failure = results.find(result => result.status === "rejected");
-  if (failure) throw failure.reason;
-  return results.map(result => result.value);
-}
-
 async function runChain(context, chain) {
   const stages = [];
   try {
@@ -196,54 +191,4 @@ async function prepareChain({ transport, enrollment, peers, protocol, stages }, 
   } finally {
     participants.forEach(participant => participant.discard());
   }
-}
-
-/** Sends only routing records between the software participants and the Ledger. */
-export async function coordinateTestChain(input) {
-  const { transport, enrollment, chain, protocol, participants } = input;
-  const [first, second] = participants;
-  const device = createLedgerTestDkg(transport, enrollment, chain);
-  const broadcasts = await ceremonySteps([first.beginDkg(), second.beginDkg(), device.begin()]);
-  const [one, two, hardware] = await ceremonySteps(
-    [first.advanceDkg(broadcasts), second.advanceDkg(broadcasts), device.advance(broadcasts)],
-  );
-  const results = await ceremonySteps([
-    first.finishDkg([two[0], hardware[0]]),
-    second.finishDkg([one[0], hardware[1]]),
-    device.finish([one[1], two[1]]),
-  ]);
-  if (!results.every(result => result.publicPackageHash === results[0].publicPackageHash)) {
-    throw new Error("The three test devices derived different group keys.");
-  }
-  const receiving = protocol >= 6 ? await prepareReceiving(input, results[0]) : undefined;
-  return { receiving, groupKey: results[0].groupKey };
-}
-
-async function prepareReceiving(input, proposal) {
-  const { transport, enrollment, chain, protocol, participants } = input;
-  const [first, second] = participants;
-  const device = createLedgerTestViewing(transport, enrollment, chain, proposal.transcriptHash);
-  const commitments = await ceremonySteps([
-    first.beginViewing(), second.beginViewing(), device.begin(),
-  ]);
-  const [one, two, hardware] = await ceremonySteps([
-    first.revealViewing(commitments), second.revealViewing(commitments), device.reveal(commitments),
-  ]);
-  const [left, right, confirmed] = await ceremonySteps([
-    first.finishViewing([two[0], hardware[0]]),
-    second.finishViewing([one[0], hardware[1]]),
-    device.finish([one[1], two[1]]),
-  ]);
-  const { receipt } = left;
-  if (receipt.receivingAddressesHash !== right.receipt.receivingAddressesHash
-    || receipt.receivingAddressesHash !== confirmed.receivingAddressesHash) {
-    throw new Error("The three test devices derived different receiving addresses.");
-  }
-  const signatures = [left.proof, right.proof, confirmed.receipt];
-  await ceremonySteps([
-    first.finalize(signatures),
-    second.finalize(signatures),
-    protocol >= 7 ? device.confirm(receipt.publicPackageHash, signatures) : Promise.resolve(),
-  ]);
-  return { receipt, signatures };
 }

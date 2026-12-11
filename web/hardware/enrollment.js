@@ -134,7 +134,13 @@ export async function beginHardwareDesktopEnrollment({ walletId, identity, boxes
     return verified;
   }
 
+  function ceremonyChannel() {
+    if (!finalized) throw new Error("Complete enrollment before exchanging wallet keys.");
+    return channel;
+  }
+
   return Object.freeze({ fragment, readPhone: lifetime.run(readPhone),
+    ceremonyChannel: lifetime.run(ceremonyChannel),
     propose: lifetime.run(propose), confirm: lifetime.run(confirm),
     collectConsents: lifetime.run(collectConsents), finish: lifetime.run(finish),
     close: lifetime.close });
@@ -178,6 +184,12 @@ export async function joinHardwarePhoneEnrollment({ fragment, identity, boxes, d
     return saved;
   }
 
+  function ceremonyChannel() {
+    if (!finalized) throw new Error("Complete enrollment before exchanging wallet keys.");
+    return channel;
+  }
+
   return Object.freeze({ readRoster: lifetime.run(readRoster), confirm: lifetime.run(confirm),
+    ceremonyChannel: lifetime.run(ceremonyChannel),
     finish: lifetime.run(finish), close: lifetime.close });
 }

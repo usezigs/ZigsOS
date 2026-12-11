@@ -6,6 +6,7 @@ import {
   beginHardwareDesktopEnrollment, joinHardwarePhoneEnrollment,
 } from "../hardware/enrollment.js";
 import { makeRestorableSoftwareIdentity } from "../hardware/software-identity.js";
+import { runRelaySoftwareSeat } from "../hardware/ceremony-relay.js";
 import { createSoftwareSetupSeat } from "../hardware/software-setup-seat.js";
 
 const { seat, relayPort } = workerData;
@@ -142,6 +143,11 @@ const operations = {
       signer: { seat, identity, peerKey: boxes[chain] },
       saveLocal(record) { saved.set(chain, record); },
     });
+  },
+  async serveCeremony(chain) {
+    if (seat !== 2 || !participant) throw new Error("No phone key exchange is pending");
+    await runRelaySoftwareSeat({ channel: await flow.ceremonyChannel(), participant, chain,
+      signal: AbortSignal.timeout(90_000) });
   },
   persist: persistAndUnlock,
   close() {
