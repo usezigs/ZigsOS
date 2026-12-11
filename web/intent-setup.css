@@ -765,15 +765,19 @@ section.intent-approval-example > ul {
 }
 .hardware-seat-list {
   display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1px;
+  margin:0; list-style:none;
   padding:1px; border-radius:var(--r-control); background:var(--line); overflow:hidden;
 }
-.hardware-seat-list > div {
+.hardware-seat-list > li {
   padding:clamp(.65rem,2vw,1rem); background:var(--raised);
   display:grid; gap:.45rem; align-content:start; color:var(--text);
   overflow-wrap:anywhere; font-size:.875rem;
 }
 .hardware-seat-list svg {
   color:var(--muted);
+}
+.hardware-seat-status {
+  color:var(--muted); font-size:.75rem; line-height:1.4;
 }
 .hardware-network-list {
   margin:0; padding:0; list-style:none; border-block:1px solid var(--line);

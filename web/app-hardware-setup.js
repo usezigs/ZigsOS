@@ -330,12 +330,23 @@ function setupProgress(current) {
     "aria-current": step === current ? "step" : null }, step)));
 }
 
-function deviceList(role) {
+const deviceProgress = {
+  "app-checked": ["Joined", "Joined", "Detected"],
+  roster: ["Joined", "Joined", "Identity verified"],
+  verified: ["Enrolled", "Enrolled", "Enrolled"],
+  saved: ["Test keys saved", "Test keys saved", "Test keys saved"],
+  "recovery-checked": ["Preview ready", "Preview ready", "Preview ready"],
+};
+
+function deviceList({ role, stage }) {
+  const progress = deviceProgress[stage];
+  if (!progress && stage !== "start") return null;
   const desktop = role === "desktop";
   const roles = [["laptop", desktop ? "This desktop" : "Desktop"],
     ["phone", desktop ? "Your phone" : "This phone"], ["key", "Ledger Flex"]];
-  return el("div", { class: "hardware-seat-list", "aria-label": "Signing devices" },
-    ...roles.map(([symbol, name]) => el("div", {}, icon(symbol), el("span", {}, name))));
+  return el("ul", { class: "hardware-seat-list", role: "list", "aria-label": "Signing devices" },
+    roles.map(([symbol, name], index) => el("li", {}, icon(symbol), el("span", {}, name),
+      progress ? el("span", { class: "hardware-seat-status" }, progress[index]) : null)));
 }
 
 function inviteControls(invite) {
@@ -381,7 +392,7 @@ function stageContent(setup) {
     case "start":
       return [el("p", { class: "muted" },
         "Any two devices are required to approve a payment. This preview sets up a test wallet."),
-      deviceList(setup.role), el("p", { class: "small muted" }, "Zcash Testnet and Solana Devnet")];
+      el("p", { class: "small muted" }, "Zcash Testnet and Solana Devnet")];
     case "invite":
       return [el("p", { class: "muted" },
         "Open this invitation on your phone, then return here and select Check for phone."),
@@ -404,7 +415,7 @@ function stageContent(setup) {
     case "roster":
       return [el("p", { class: "muted" },
         "Ledger identity verified. Confirm only if all three screens show this roster code."),
-        codeToCompare(setup.code, "Signing roster code"), deviceList(setup.role)];
+        codeToCompare(setup.code, "Signing roster code")];
     case "waiting-consent":
       return el("p", { class: "muted" }, setup.role === "desktop"
         ? "Confirm on your phone, then return here and check confirmations."
@@ -453,7 +464,7 @@ export function hardwareSetupPreviewBody(protection, protectedBrowser, onFinish)
     "aria-busy": setup.busy ? "true" : null },
   el("h3", { tabindex: "-1", "data-key": "hardware-step-title", "data-first-focus": "" }, title),
   setupProgress(step),
-  stageContent(setup), setup.stage === "start" ? protection : null,
+  stageContent(setup), deviceList(setup), setup.stage === "start" ? protection : null,
   setup.error ? el("p", { class: "callout bad", role: "alert" }, setup.error) : null,
   setup.stage === "recovery-checked" ? el("div", { class: "row-actions" },
     el("button", { class: "btn primary", type: "button", "data-key": "hardware-finish-preview",

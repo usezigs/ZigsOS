@@ -127,6 +127,14 @@ async function checkStageFocus(page, name) {
   assert.ok(await title.evaluate(el => el === document.activeElement), `Focus on ${name}`);
 }
 
+async function checkDeviceProgress(page, expected) {
+  const roster = page.getByRole("list", { name: "Signing devices" });
+  await roster.waitFor();
+  assert.equal(await roster.getByRole("listitem").count(), 3);
+  assert.deepEqual(await roster.locator(".hardware-seat-status").allTextContents(), expected);
+  assert.ok(await roster.evaluate(el => el.scrollWidth <= el.clientWidth));
+}
+
 async function showSetupFixture(page, state) {
   await page.evaluate(async state => {
     const setup = await import("/app-hardware-setup.js");
@@ -166,6 +174,7 @@ async function checkSetupPresentation(page, interrupted) {
   await showSetupFixture(page, { stage: "saved", verifiedNetworks });
   await checkStageFocus(page, "Test wallet verified");
   await checkNetworkRows(page, "Verified", "Verified");
+  await checkDeviceProgress(page, ["Test keys saved", "Test keys saved", "Test keys saved"]);
   await button(page, "Set up recovery").press("Enter");
   await checkStageFocus(page, "Save your recovery file");
   await showSetupFixture(page, { stage: "recovery-rehearsal", verifiedNetworks });
@@ -177,6 +186,7 @@ async function checkSetupPresentation(page, interrupted) {
     await page.getByRole("status").filter({ hasText: "The two-device rehearsal could not finish" })
       .waitFor();
     assert.equal(await finish.count(), 0);
+    assert.equal(await page.getByText("Preview ready", { exact: true }).count(), 0);
     await page.keyboard.press("Escape");
     return;
   }
@@ -184,6 +194,7 @@ async function checkSetupPresentation(page, interrupted) {
   await checkStageFocus(page, "Recovery check complete");
   await checkSetupStep(page, "Recovery");
   await checkNetworkRows(page, "Verified", "Verified");
+  await checkDeviceProgress(page, ["Preview ready", "Preview ready", "Preview ready"]);
   await finish.press("Enter");
 }
 
@@ -201,6 +212,7 @@ async function pair(page) {
   await button(page, "Connect Ledger").click();
   await header(page, "Test app compatibility checked").waitFor();
   await checkSetupStep(page, "Pairing");
+  await checkDeviceProgress(page, ["Joined", "Joined", "Detected"]);
   await page.getByText("Zigs Test 0.9.0 is compatible with this preview.", { exact: false }).waitFor();
   assert.deepEqual(await page.evaluate(() => Array.from(globalThis.probeCommands)), [1]);
   assert.equal(await page.getByLabel("Ledger pairing code").count(), 0);
@@ -209,6 +221,7 @@ async function pair(page) {
   await page.getByRole("alert").filter({ hasText: "The Ledger disconnected" }).waitFor();
   await checkStageFocus(page, "Connect your Ledger");
   await checkSetupStep(page, "Devices");
+  assert.equal(await page.getByText("Detected", { exact: true }).count(), 0);
   await button(page, "Connect Ledger").click();
   await header(page, "Test app compatibility checked").waitFor();
   await button(page, "Start pairing").click();
@@ -217,6 +230,7 @@ async function pair(page) {
   await button(page, "Show code on Ledger").click();
   await header(page, "Match the roster code").waitFor();
   await page.getByText("Ledger identity verified.", { exact: false }).waitFor();
+  await checkDeviceProgress(page, ["Joined", "Joined", "Identity verified"]);
 }
 
 async function readSavedBrowserWallet(page, seat) {
@@ -346,6 +360,7 @@ async function checkEnrollment(browser, origin, alternate = false) {
   await pair(desktop);
   await button(phone, "Check for roster").click();
   await header(phone, "Match the roster code").waitFor();
+  await checkDeviceProgress(phone, ["Joined", "Joined", "Identity verified"]);
   assert.equal(await phone.getByLabel("Signing roster code").textContent(),
     await desktop.getByLabel("Signing roster code").textContent());
   await button(desktop, "Confirm signing devices").click();
@@ -357,6 +372,8 @@ async function checkEnrollment(browser, origin, alternate = false) {
   await button(phone, "Check confirmations").click();
   await header(phone, "Signing roster verified").waitFor();
   await Promise.all([desktop, phone].map(page => checkSetupStep(page, "Wallet")));
+  await Promise.all([desktop, phone].map(page => checkDeviceProgress(page,
+    ["Enrolled", "Enrolled", "Enrolled"])));
   if (useFlex) {
     await prepareBothNetworks(desktop, phone);
     await verifyRecoveryFiles(desktop, phone);
