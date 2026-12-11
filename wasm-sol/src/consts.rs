@@ -388,3 +388,6 @@ pub const NOT_A_RECIPIENT: [Key; 29] = [
     USDC_MAINNET,
     USDC_DEVNET,
 ];
+
+pub const EXPIRY_WINDOW_SECS: u64 = 24 * 60 * 60;
+pub const EXPIRY_SKEW_SECS: u64 = 60 * 60;

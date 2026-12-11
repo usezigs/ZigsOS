@@ -63,6 +63,16 @@ keeps Rust app NVM for one emulator process. Use a dedicated retail Flex to gath
 and interrupted-write evidence.
 
 
+For the standalone private SOL review image, build with `solana-payment-review` as the sole
+firmware feature argument and use that ELF in a fresh emulator. Then run:
+
+    npm run test:hardware:speculos --prefix web -- --private-review
+
+The review image recomputes the amounts, output commitments and ciphertexts in the public
+`pay-change` SDK fixture. The test command accepts an empty request. Local note, clock and
+proposal-account authentication remain prerequisites to applying the same checks to payment data.
+
+
 ## Physical feasibility
 
 Use a dedicated retail Flex initialized for testing. Match the OS to the build target. Install

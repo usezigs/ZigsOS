@@ -11,6 +11,7 @@ const origin = "http://127.0.0.1:8898";
 const prompts = new Map([
   [0x02, { choice: "Run test" }],
   [0x04, { choice: "Run test" }],
+  [0x08, { choice: "Run test" }],
   [0x11, { review: "Pair a test device" }],
   [0x21, { review: "Check the roster" }],
   [0x2e, { choice: "Save test data" }],
@@ -110,26 +111,40 @@ async function verifyInterruptedAttempt(roster, enrollment, walletHash) {
   assert.equal((await readLedgerTestAttempt(transport, "solana")).status, "fresh");
 }
 
-const app = await readLedgerAppInfo(transport);
-assert.equal(app.protocolMinor, 8);
-assert.equal(app.capabilities, 0);
-assert.ok(Object.values(await runLedgerFixedVectors(transport)).every(Boolean));
-assert.equal(await advanceLedgerTestCounter(transport), 1n);
-assert.equal(await readLedgerTestWallet(transport), null);
-const pairing = await beginLedgerTestPairing(transport, "42".repeat(10), 3);
-const roster = await makeTestRoster(transport, await pairing.confirm());
-const enrollment = await roster.confirm();
-await initializeEngines();
-const progress = (chain, status) => console.log(chain, status);
-await roster.exchange(enrollment, progress, app.protocolMinor);
-const walletHash = await roster.save(enrollment);
-assert.equal(await readLedgerTestWallet(transport), walletHash);
-await verifyInterruptedAttempt(roster, enrollment, walletHash);
-await roster.sign(transport, enrollment, walletHash, progress);
-for (const [chain, generation] of [["zcash", 3n], ["solana", 2n]]) {
-  const state = await readLedgerTestAttempt(transport, chain);
-  assert.deepEqual(state, { walletHash, generation, status: "consumed" });
+async function testPrivateReview() {
+  const app = await readLedgerAppInfo(transport);
+  assert.equal(app.protocolMinor, 5);
+  assert.equal(app.capabilities, 0);
+  assert.equal((await exchange(Uint8Array.of(0xe7, 0x08, 0, 0, 1, 0))).toHex(), "6700");
+  assert.equal((await exchange(Uint8Array.of(0xe7, 0x08, 0, 0, 0))).toHex(), "019000");
+  console.log("The native Flex private SOL fixture verified its statement and ciphertexts.");
 }
-assert.equal((await exchange(lastFinish)).toHex(), "6982");
-assert.equal(await readLedgerTestWallet(transport), walletHash);
-console.log("Native Flex test passed for both chain receipts, all pairs and stale nonce refusal.");
+
+async function testSavedSigning() {
+  const app = await readLedgerAppInfo(transport);
+  assert.equal(app.protocolMinor, 8);
+  assert.equal(app.capabilities, 0);
+  assert.ok(Object.values(await runLedgerFixedVectors(transport)).every(Boolean));
+  assert.equal(await advanceLedgerTestCounter(transport), 1n);
+  assert.equal(await readLedgerTestWallet(transport), null);
+  const pairing = await beginLedgerTestPairing(transport, "42".repeat(10), 3);
+  const roster = await makeTestRoster(transport, await pairing.confirm());
+  const enrollment = await roster.confirm();
+  await initializeEngines();
+  const progress = (chain, status) => console.log(chain, status);
+  await roster.exchange(enrollment, progress, app.protocolMinor);
+  const walletHash = await roster.save(enrollment);
+  assert.equal(await readLedgerTestWallet(transport), walletHash);
+  await verifyInterruptedAttempt(roster, enrollment, walletHash);
+  await roster.sign(transport, enrollment, walletHash, progress);
+  for (const [chain, generation] of [["zcash", 3n], ["solana", 2n]]) {
+    const state = await readLedgerTestAttempt(transport, chain);
+    assert.deepEqual(state, { walletHash, generation, status: "consumed" });
+  }
+  assert.equal((await exchange(lastFinish)).toHex(), "6982");
+  assert.equal(await readLedgerTestWallet(transport), walletHash);
+  console.log("Native Flex test passed for both chain receipts, all pairs and stale nonce refusal.");
+}
+
+if (process.argv[2] === "--private-review") await testPrivateReview();
+else await testSavedSigning();

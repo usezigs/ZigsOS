@@ -40,8 +40,7 @@ pub const TEMPLATE_MASK_WITH_FEE: u32 = 0b1111;
 
 /// The expiry window of a proposal (ZOLANA.md section 5: 24 hours) and the clock skew that an
 /// approving device accepts between its clock and the clock of the proposer.
-pub const EXPIRY_WINDOW_SECS: u64 = 24 * 60 * 60;
-pub const EXPIRY_SKEW_SECS: u64 = 60 * 60;
+pub use crate::consts::{EXPIRY_SKEW_SECS, EXPIRY_WINDOW_SECS};
 
 /// The largest priority fee in lamports that a message may carry. The recorded values are 0
 /// (P4 and P5) and 2,000 (the P2 test value). The cap is the largest value plus 50 percent.

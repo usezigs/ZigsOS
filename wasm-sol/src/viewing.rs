@@ -11,7 +11,14 @@
 //! The slot cipher is AES-256-CTR with no tag. The spec names no AEAD: integrity comes from the
 //! proof-bound `utxo_hash`, which `rules_out` recomputes.
 
+extern crate alloc;
+
 use aes::Aes256;
+use alloc::{
+    string::{String, ToString},
+    vec,
+    vec::Vec,
+};
 use ctr::cipher::{KeyIvInit, StreamCipher};
 use ctr::Ctr32BE;
 use curve25519_dalek::constants::X25519_BASEPOINT;
@@ -19,6 +26,7 @@ use curve25519_dalek::montgomery::MontgomeryPoint;
 use hkdf::Hkdf;
 use sha2::Sha256;
 use spr_hasher::primitives::is_canonical_x25519_public_key;
+use zeroize::Zeroize;
 
 use crate::consts::Key;
 
@@ -43,6 +51,12 @@ pub const BLOB_LEN: usize = 1 + 4 + 1 + 33 + PLAINTEXT_LEN;
 /// no `Clone`: nothing prints it.
 pub struct ViewingKey {
     secret: Key,
+}
+
+impl Drop for ViewingKey {
+    fn drop(&mut self) {
+        self.secret.zeroize();
+    }
 }
 
 /// The RFC 7748 clamp: clear the low 3 bits, clear bit 255 and set bit 254.

@@ -171,10 +171,18 @@ pub enum PoseidonError {
     InvalidWidthCircom { width: usize, max_limit: usize },
 }
 
+#[cfg(feature = "private-statement")]
+struct PackedRoundConstants<F> {
+    limbs: &'static [ark_ff::BigInteger256],
+    decode: fn(ark_ff::BigInteger256) -> F,
+}
+
 /// Parameters for the Poseidon hash algorithm.
 pub struct PoseidonParameters<F: PrimeField> {
     /// Round constants.
     pub ark: Vec<F>,
+    #[cfg(feature = "private-statement")]
+    packed_ark: Option<PackedRoundConstants<F>>,
     /// MDS matrix.
     pub mds: Vec<Vec<F>>,
     /// Number of full rounds (where S-box is applied to all elements of the
@@ -200,6 +208,8 @@ impl<F: PrimeField> PoseidonParameters<F> {
     ) -> Self {
         Self {
             ark,
+            #[cfg(feature = "private-statement")]
+            packed_ark: None,
             mds,
             full_rounds,
             partial_rounds,
@@ -207,6 +217,58 @@ impl<F: PrimeField> PoseidonParameters<F> {
             alpha,
         }
     }
+    /// The same published round constants, streamed from flash for the embedded checker.
+    pub(crate) fn from_static_ark(
+        constants: &'static [ark_ff::BigInteger256],
+        mds: Vec<Vec<F>>,
+        full_rounds: usize,
+        partial_rounds: usize,
+        width: usize,
+        alpha: u64,
+    ) -> Self
+    where
+        F: From<ark_ff::BigInteger256>,
+    {
+        #[cfg(not(feature = "private-statement"))]
+        let params = Self::new(
+            load_round_constants(constants),
+            mds,
+            full_rounds,
+            partial_rounds,
+            width,
+            alpha,
+        );
+        #[cfg(feature = "private-statement")]
+        let params = Self {
+            ark: Vec::new(),
+            packed_ark: Some(PackedRoundConstants {
+                limbs: constants,
+                decode: F::from,
+            }),
+            mds,
+            full_rounds,
+            partial_rounds,
+            width,
+            alpha,
+        };
+        params
+    }
+
+    fn round_constant(&self, index: usize) -> F {
+        #[cfg(feature = "private-statement")]
+        if let Some(packed) = &self.packed_ark {
+            return (packed.decode)(packed.limbs[index]);
+        }
+        self.ark[index]
+    }
+}
+
+#[cfg(not(feature = "private-statement"))]
+#[inline(never)]
+fn load_round_constants<F: From<ark_ff::BigInteger256>>(
+    constants: &[ark_ff::BigInteger256],
+) -> Vec<F> {
+    constants.iter().copied().map(F::from).collect()
 }
 
 pub trait PoseidonHasher<F: PrimeField> {
@@ -341,7 +403,7 @@ impl<F: PrimeField> Poseidon<F> {
     #[inline(always)]
     fn apply_ark(&mut self, round: usize) {
         self.state.iter_mut().enumerate().for_each(|(i, a)| {
-            let c = self.params.ark[round * self.params.width + i];
+            let c = self.params.round_constant(round * self.params.width + i);
             *a += c;
         });
     }

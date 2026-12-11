@@ -1,5 +1,9 @@
 //! A full shielded address, as the wallet shows it and the approvers confirm it.
 
+extern crate alloc;
+
+use alloc::vec::Vec;
+
 use crate::bytes::{Reader, Short};
 use crate::consts::Key;
 

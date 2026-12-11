@@ -13,19 +13,19 @@ edition = "2021"
 [features]
 default = ["std"]
 alloc = []
-std = ["alloc"]
+std = ["alloc", "num-bigint/std", "thiserror/std", "light-poseidon/std", "sha2/std", "sha3/std"]
 
 [dependencies]
-thiserror = "2.0"
-num-bigint = "0.4.6"
+thiserror = { version = "2.0", default-features = false }
+num-bigint = { version = "0.4.6", default-features = false }
 solana-program-error = "3.0"
 
 [target.'cfg(not(target_os = "solana"))'.dependencies]
-light-poseidon = "0.4.0"
-ark-bn254 = "0.5"
-sha2 = { version = "0.10" }
-sha3 = { version = "0.10" }
-ark-ff = "=0.5.0"
+light-poseidon = { version = "0.4.0", default-features = false }
+ark-bn254 = { version = "0.5", default-features = false, features = ["scalar_field"] }
+sha2 = { version = "0.10", default-features = false }
+sha3 = { version = "0.10", default-features = false }
+ark-ff = { version = "=0.5.0", default-features = false }
 
 [lints.rust.unexpected_cfgs]
 level = "allow"

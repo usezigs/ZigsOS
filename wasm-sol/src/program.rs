@@ -9,7 +9,6 @@
 //! `proposal_address` is the one place that names those seeds.
 
 use sha2::{Digest, Sha256};
-use spr_hasher::primitives::right_align;
 
 use crate::assets::AssetTable;
 use crate::bytes::Reader;
@@ -19,7 +18,7 @@ use crate::consts::{
     USDC_MAINNET,
 };
 use crate::frost::{CLUSTER, PROGRAM_LABEL};
-use crate::hashes::poseidon;
+pub use crate::hashes::private_tx_hash;
 use crate::pda::{find_program_address, is_on_curve};
 use crate::pins::Pins;
 use crate::transact::{Leg, Transact};
@@ -192,8 +191,6 @@ const BODY_FIXED: usize = 32 + 32 + 8 + 32 + 1;
 /// The length of the canonical Ed25519 instruction data: head, key, signature, digest.
 pub const APPROVAL_IX_LEN: usize = 16 + 32 + 64 + 32;
 
-/// ASCII `"TXPB"`: the private transaction blinding (`DOMAIN_PRIVATE_TX_BLINDING_V1` of the SDK).
-const DOMAIN_PRIVATE_TX_BLINDING: u32 = 0x5458_5042;
 
 fn derive(program: &Key, seeds: &[&[u8]], what: &str) -> Result<(Key, u8), String> {
     find_program_address(seeds, program).ok_or_else(|| format!("no address for {what}"))
@@ -348,39 +345,4 @@ pub fn commitment(
         .chain_update(external)
         .finalize()
         .into())
-}
-
-/// `nonZeroHashChain` of the SDK: zero values are skipped, the first non-zero value starts the
-/// chain, and each later one is folded in with a Poseidon of two.
-fn non_zero_chain(values: &[Key]) -> Result<Key, String> {
-    let mut hash = [0u8; 32];
-    for value in values.iter().filter(|value| **value != [0; 32]) {
-        hash = if hash == [0; 32] {
-            *value
-        } else {
-            poseidon(&[&hash, value])?
-        };
-    }
-    Ok(hash)
-}
-
-/// `Poseidon(nz(inputs), nz(outputs), nz(no address nullifier), blinding)` with the blinding
-/// `Poseidon("TXPB", first nullifier, blinding seed)`. A dummy slot hashes as zero.
-pub fn private_tx_hash(
-    inputs: &[Key],
-    outputs: &[Key],
-    first_nullifier: &Key,
-    blinding_seed: &Key,
-) -> Result<Key, String> {
-    let blinding = poseidon(&[
-        &right_align(&DOMAIN_PRIVATE_TX_BLINDING.to_be_bytes()),
-        first_nullifier,
-        &right_align(blinding_seed),
-    ])?;
-    poseidon(&[
-        &non_zero_chain(inputs)?,
-        &non_zero_chain(outputs)?,
-        &[0; 32],
-        &blinding,
-    ])
 }

@@ -1,5 +1,9 @@
 #![no_std]
 
+#[cfg(feature = "solana-payment-review")]
+#[allow(dead_code)]
+#[path = "../../../wasm-sol/src/address.rs"]
+mod address;
 pub mod attempt;
 pub mod chain_receipt;
 pub mod dkg_box;
@@ -10,6 +14,10 @@ pub mod frost_dkg;
 pub mod frost_probe;
 #[cfg(feature = "frost-reference")]
 pub mod frost_signing;
+#[cfg(feature = "solana-payment-review")]
+#[allow(dead_code)]
+#[path = "../../../wasm-sol/src/hashes.rs"]
+mod hashes;
 pub mod pairing;
 pub mod proposal;
 #[cfg(feature = "solana-viewing")]
@@ -18,11 +26,19 @@ mod receiving_wire;
 pub mod roster;
 pub mod roster_consent;
 pub mod solana_private;
+#[cfg(feature = "solana-payment-review")]
+pub mod solana_private_statement;
+#[cfg(feature = "solana-payment-review")]
+pub mod solana_private_vector;
 pub mod solana_public;
 #[cfg(feature = "solana-viewing")]
 pub mod solana_receiving;
 #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
 pub mod test_signing;
+#[cfg(feature = "solana-payment-review")]
+#[allow(dead_code)]
+#[path = "../../../wasm-sol/src/viewing.rs"]
+mod viewing;
 #[cfg(feature = "frost-reference")]
 pub mod viewing_seed;
 #[cfg(feature = "zcash-review")]
@@ -65,6 +81,8 @@ pub const APP_INFO: [u8; 12] = [b'Z', b'I', b'G', b'S', 1, PROTOCOL_MINOR, 0, 9,
 pub enum Instruction {
     AppInfo,
     FixedVectors,
+    #[cfg(all(feature = "solana-payment-review", not(feature = "zcash-review")))]
+    FixedPrivateReview,
     #[cfg(all(
         feature = "frost-reference",
         not(all(feature = "zcash-review", feature = "solana-viewing"))
@@ -129,6 +147,10 @@ impl Instruction {
             (2, 0, 0) => Ok(Self::FixedVectors),
             (3, 0, 0) => Ok(Self::StorageStatus),
             (4, 0, 0) => Ok(Self::AdvanceStorage),
+            #[cfg(all(feature = "solana-payment-review", not(feature = "zcash-review")))]
+            (8, 0, 0) => Ok(Self::FixedPrivateReview),
+            #[cfg(all(feature = "solana-payment-review", not(feature = "zcash-review")))]
+            (8, _, _) => Err(Refusal::WrongParameter),
             #[cfg(all(
                 feature = "frost-reference",
                 not(all(feature = "zcash-review", feature = "solana-viewing"))

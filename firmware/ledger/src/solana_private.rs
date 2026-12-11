@@ -98,7 +98,7 @@ pub fn bind_private_approval(
     })
 }
 
-fn private_transact(bytes: &[u8]) -> Result<Transact, Refusal> {
+pub(crate) fn private_transact(bytes: &[u8]) -> Result<Transact, Refusal> {
     if bytes.len() > MAX_TRANSACT_BYTES {
         return Err(Refusal::Encoding);
     }
@@ -129,7 +129,11 @@ fn private_transact(bytes: &[u8]) -> Result<Transact, Refusal> {
     Ok(tx)
 }
 
-fn external_hash(crypto: &impl PublicCrypto, tx: &Transact, bytes: &[u8]) -> Result<Key, Refusal> {
+pub(crate) fn external_hash(
+    crypto: &impl PublicCrypto,
+    tx: &Transact,
+    bytes: &[u8],
+) -> Result<Key, Refusal> {
     // Program commitment excludes the proof and witness-dependent roots. There are no public
     // settlement accounts in the hardware wallet's initial private SOL payment profile.
     let proof_tail = 32 + 5 + 192 + 1 + 33 * tx.inputs.len() + 1 + 4 * tx.tree_contexts.len();

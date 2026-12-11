@@ -155,13 +155,14 @@ explicit SPL token transfer templates. The embedded public checker uses the shar
 and USDC vectors. It accepts a bounded message, compares the program and account roles,
 derives exact fee and amount terms from the pinned template, and checks nonce evidence.
 Its chain context still requires a device-authenticated source before signing is available.
-The private SOL checker independently recomputes the
-payment commitment and proposal approval digest. It verifies the authenticated statement and
-its binding to the transaction accepted by the pinned approval program, including the owner
-PDA, external data, recipients, values, fees and proof statement. The binding module recomputes
-the proposal address and approval digest from a device-validated private and external hash.
-It rejects statement substitution and allows proof refresh within the same statement. If the device cannot
-establish required freshness or transaction evidence, the operation fails closed. Devices
+The private SOL review recomputes the input nullifiers and commitments from the wallet's
+local notes, derives output blindings, and verifies the recipient, change, amounts, owner tags,
+transaction viewing key, and output ciphertext bytes. It builds the private and external
+hashes and compares the resulting approval digest to the account owned by the pinned Devnet
+approval program. The account and clock still need a device-authenticated source. The program
+checks the submitted Groth16 proof. Witness and proof refresh can preserve the reviewed statement.
+The standalone Flex review image verifies a fixed SDK fixture. The combined test wallet reports
+zero transaction-signing capabilities. Devices
 submit approved transactions to chain infrastructure. The coordination relay carries encrypted
 records and authenticated recovery evidence.
 

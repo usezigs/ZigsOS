@@ -5,6 +5,9 @@
 //! "Nullifier" 617-626, "Empty UTXO" 664-687; sdk-libs/transaction/src/utxo/hash.rs 34-49,
 //! utxo/note.rs 40-61 and utxo/output.rs 132-154; sdk-libs/keypair/src/nullifier_key.rs 35-47.
 
+extern crate alloc;
+
+use alloc::{format, string::String};
 use spr_hasher::primitives::{hash_bytes, right_align, solana_owner_identity};
 use spr_hasher::{Hasher, Poseidon};
 
@@ -108,8 +111,13 @@ impl Utxo {
 
     /// `Poseidon(utxo_hash, blinding, nullifier_secret)` (spec "Nullifier").
     pub fn nullifier(&self, tree_id: u16, secret: &[u8; 31]) -> Result<Key, String> {
-        poseidon(&[&self.hash(tree_id)?, &self.blinding, &right_align(secret)])
+        input_nullifier(&self.hash(tree_id)?, &self.blinding, secret)
     }
+}
+
+/// The nullifier for a previously recomputed UTXO commitment.
+pub fn input_nullifier(hash: &Key, blinding: &Key, secret: &[u8; 31]) -> Result<Key, String> {
+    poseidon(&[hash, blinding, &right_align(secret)])
 }
 
 /// The hash of an empty output: `DummyDomain`, owner 0, asset 0, amount 0 and only the blinding
@@ -125,5 +133,43 @@ pub fn dummy_hash(blinding: &Key, tree_id: u16) -> Result<Key, String> {
         &[0; 32],
         &ring,
         &owner,
+    ])
+}
+
+/// ASCII `"TXPB"`: the private transaction blinding (`DOMAIN_PRIVATE_TX_BLINDING_V1` of the SDK).
+const DOMAIN_PRIVATE_TX_BLINDING: u32 = 0x5458_5042;
+
+/// `nonZeroHashChain` of the SDK: zero values are skipped, the first non-zero value starts the
+/// chain, and each later one is folded in with a Poseidon of two.
+fn non_zero_chain(values: &[Key]) -> Result<Key, String> {
+    let mut hash = [0u8; 32];
+    for value in values.iter().filter(|value| **value != [0; 32]) {
+        hash = if hash == [0; 32] {
+            *value
+        } else {
+            poseidon(&[&hash, value])?
+        };
+    }
+    Ok(hash)
+}
+
+/// `Poseidon(nz(inputs), nz(outputs), nz(no address nullifier), blinding)` with the blinding
+/// `Poseidon("TXPB", first nullifier, blinding seed)`. A dummy slot hashes as zero.
+pub fn private_tx_hash(
+    inputs: &[Key],
+    outputs: &[Key],
+    first_nullifier: &Key,
+    blinding_seed: &Key,
+) -> Result<Key, String> {
+    let blinding = poseidon(&[
+        &right_align(&DOMAIN_PRIVATE_TX_BLINDING.to_be_bytes()),
+        first_nullifier,
+        &right_align(blinding_seed),
+    ])?;
+    poseidon(&[
+        &non_zero_chain(inputs)?,
+        &non_zero_chain(outputs)?,
+        &[0; 32],
+        &blinding,
     ])
 }

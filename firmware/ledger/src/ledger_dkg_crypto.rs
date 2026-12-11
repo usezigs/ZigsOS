@@ -34,7 +34,7 @@ fn hmac(key: &[u8], parts: &[&[u8]]) -> Result<Secret<32>, ()> {
     }
 }
 
-#[cfg(feature = "frost-reference")]
+#[cfg(feature = "solana-viewing")]
 fn hkdf_block(
     salt: &[u8; 32],
     input: &[u8],
@@ -322,10 +322,10 @@ pub(crate) mod peer {
     }
 }
 
-#[cfg(feature = "frost-reference")]
+#[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
 pub(crate) struct LedgerViewingCrypto;
 
-#[cfg(feature = "frost-reference")]
+#[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
 impl zigs_ledger::viewing_seed::ViewingCrypto for LedgerViewingCrypto {
     fn sha256(&self, parts: &[&[u8]]) -> Result<[u8; 32], zigs_ledger::viewing_seed::Refusal> {
         LedgerPublicCrypto

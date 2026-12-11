@@ -48,6 +48,7 @@ harness = false
 [features]
 default = ["std"]
 one-input = []
+private-statement = []
 std = ["ark-bn254/curve", "num-bigint/std"]
 
 [dependencies.ark-bn254]
