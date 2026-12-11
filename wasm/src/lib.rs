@@ -977,6 +977,9 @@ pub fn js_hardware_test_aggregate(
     js(hardware_test_sign::aggregate(public, pair, shares, hardware_test_sign::ZCASH_MESSAGE,
         |package, shares, public| {
             let params = RandomizedParams::from_randomizer(public.verifying_key(), alpha);
+            hardware_test_sign::verify_shares(
+                package, shares, public, params.randomized_verifying_key(),
+            )?;
             let signature = frost::aggregate(package, shares, public, &params)
                 .map_err(e("test aggregate"))?;
             params.randomized_verifying_key().verify(package.message(), &signature)

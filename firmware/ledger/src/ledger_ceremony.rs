@@ -140,7 +140,7 @@ enum Step {
 
 use alloc::boxed::Box;
 
-/// Test data only. The test image never activates a wallet or retains signing keys.
+/// Holds the live test ceremony. The full image can save approved disposable shares locally.
 pub struct TestCeremony {
     candidate: Pending,
     bytes: [u8; ROSTER_SIZE],
@@ -217,6 +217,7 @@ impl TestCeremony {
         Ceremony::from_roster(roster, &self.roster_hash, self.suite)
     }
 
+    #[inline(never)]
     fn begin(&self, payload: &[u8]) -> Result<(Step, Vec<u8>), ()> {
         if payload != [self.suite as u8] {
             return Err(());
@@ -235,6 +236,7 @@ impl TestCeremony {
         ))
     }
 
+    #[inline(never)]
     fn broadcast(
         &self,
         mut current: Box<Collecting>,
@@ -258,6 +260,7 @@ impl TestCeremony {
         self.advance(*current, &roster, &ceremony)
     }
 
+    #[inline(never)]
     fn advance(
         &self,
         collected: Collecting,
@@ -330,6 +333,7 @@ impl TestCeremony {
         Ok(packet)
     }
 
+    #[inline(never)]
     fn contribution(
         &self,
         mut current: Box<Contributing>,
@@ -383,6 +387,7 @@ impl TestCeremony {
         })
     }
 
+    #[inline(never)]
     fn finish(&mut self, current: Contributing) -> Result<(Step, Vec<u8>), ()> {
         let [a, b] = others(self.candidate.request.seat());
         let first = current.incoming[index(a)?].as_ref().ok_or(())?;
@@ -425,8 +430,9 @@ impl TestCeremony {
     }
 
     #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
+    #[inline(never)]
     pub fn save(
-        self,
+        self: Box<Self>,
         command: ledger_device_sdk::io::Command,
         home: &mut ledger_device_sdk::nbgl::NbglHomeAndSettings,
     ) {

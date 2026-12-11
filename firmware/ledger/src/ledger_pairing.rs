@@ -4,7 +4,6 @@ use ledger_device_sdk::{
     nbgl::{Field, NbglHomeAndSettings, NbglReview},
     random,
 };
-use ledger_secure_sdk_sys::{cx_x25519, CX_OK};
 use zigs_ledger::{
     pairing::{PairingRequest, KEY_SIZE, TRANSCRIPT_SIZE},
     solana_private::PublicCrypto,
@@ -208,15 +207,12 @@ fn x25519(key: &Secret<32>) -> Result<[u8; 32], ()> {
 }
 
 fn x25519_bytes(key: &[u8]) -> Result<[u8; 32], ()> {
-    // The SDK expects the Montgomery u-coordinate as a big-endian integer. RFC 7748
-    // encodes the public result little-endian. The secret bytes stay inside the app.
-    let mut public = [0; 32];
-    public[31] = 9;
-    if unsafe { cx_x25519(public.as_mut_ptr(), key.as_ptr(), key.len()) } != CX_OK {
-        return Err(());
-    }
-    public.reverse();
-    Ok(public)
+    let mut basepoint = [0; 32];
+    basepoint[0] = 9;
+    crate::ledger_dkg_crypto::x25519(key, &basepoint)?
+        .as_ref()
+        .try_into()
+        .map_err(|_| ())
 }
 
 pub(crate) fn fingerprint(digest: &[u8; 32]) -> alloc::string::String {

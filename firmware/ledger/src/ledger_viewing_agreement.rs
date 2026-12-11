@@ -53,6 +53,7 @@ fn context<'a>(
     })
 }
 
+#[inline(never)]
 pub(super) fn begin(flow: &TestCeremony, group: Group) -> Result<(Step, Vec<u8>), ()> {
     let seat = flow.candidate.request.seat();
     let mut local = Secret::new();
@@ -79,6 +80,7 @@ pub(super) fn begin(flow: &TestCeremony, group: Group) -> Result<(Step, Vec<u8>)
     ))
 }
 
+#[inline(never)]
 pub(super) fn commitment(
     flow: &TestCeremony,
     mut round: Box<Commitments>,
@@ -180,6 +182,7 @@ pub(super) fn read(round: Box<Reveals>, payload: &[u8]) -> Result<(Step, Vec<u8>
     Ok((Step::ViewReveals(round), response))
 }
 
+#[inline(never)]
 pub(super) fn reveal(
     flow: &TestCeremony,
     mut view: Box<Reveals>,
@@ -223,6 +226,7 @@ pub(super) fn reveal(
     Ok((Step::ViewReveals(view), Vec::new()))
 }
 
+#[inline(never)]
 pub(super) fn finish(flow: &mut TestCeremony, view: Reveals) -> Result<(Step, Vec<u8>), ()> {
     let roster = flow.roster()?;
     let [a, b, c] = view.secrets;

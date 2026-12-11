@@ -368,8 +368,9 @@ impl HardwareTestSigner {
 pub fn sol_hardware_test_aggregate(
     public: &str, pair: &[u8], shares: &[u8],
 ) -> Result<Vec<u8>, JsError> {
-    use crate::hardware_test_sign::{aggregate, invalid, SOLANA_MESSAGE};
+    use crate::hardware_test_sign::{aggregate, invalid, verify_shares, SOLANA_MESSAGE};
     js(aggregate(public, pair, shares, SOLANA_MESSAGE, |package, shares, public| {
+        verify_shares(package, shares, public, public.verifying_key())?;
         let signature = frost_ed25519::aggregate(package, shares, public).map_err(|_| invalid())?;
         let key = frost::key_bytes(public.verifying_key())?;
         let encoded = signature.serialize().map_err(|_| invalid())?;

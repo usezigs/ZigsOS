@@ -37,6 +37,32 @@ runtime availability for both suites, side-channel guarantees for secret operati
 resource consumption require physical and security evidence before signer use. The loader
 metadata restricts derivation to an unused test path. The probe never derives a wallet seed key.
 
+The full image uses a 12 KiB heap within the SDK's 36 KiB application RAM. It uses the
+upstream Pasta Curves 0.6.1 source with the large square-root table disabled in the firmware
+dependency graph. The reference square-root implementation keeps receiving-address derivation
+within the heap budget. The browser engines retain their original curve configuration.
+
+## Emulated checks
+
+From the repository root, start a fresh disposable Flex instance using the compiled ELF and
+the pinned Speculos v0.27.0 image:
+
+    docker run --rm -p 127.0.0.1:8898:5000 \
+      --mount "type=bind,source=$PWD/firmware/ledger/target/flex/release/zigs-ledger,target=/mnt/zigs.elf,readonly" \
+      ghcr.io/ledgerhq/speculos@sha256:6ed9eefd51cddd862b746719af4cd7a3265fe43d0588c388359753cab8d46d11 \
+      --model flex --apiLevel 27 --display headless --api-port 5000 /mnt/zigs.elf
+
+With the emulator running, use Node 26:
+
+    npm run test:hardware:speculos --prefix web
+
+The test drives the actual Flex executable and on-screen prompts. It checks both address
+receipts, saved-share readback, individual shares and aggregates for every pair, and replay
+refusal after a volatile attempt is dropped. Use a fresh instance each run. Speculos v0.27.0
+keeps Rust app NVM for one emulator process. Use a dedicated retail Flex to gather reboot
+and interrupted-write evidence.
+
+
 ## Physical feasibility
 
 Use a dedicated retail Flex initialized for testing. Match the OS to the build target. Install

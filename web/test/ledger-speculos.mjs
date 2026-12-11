@@ -1,0 +1,135 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { setTimeout as pause } from "node:timers/promises";
+import {
+  advanceLedgerTestCounter, beginLedgerTestPairing, readLedgerAppInfo, readLedgerTestAttempt,
+  readLedgerTestWallet, runLedgerFixedVectors,
+} from "../hardware/ledger-app.js";
+import { makeTestRoster } from "../dev/hardware/test-roster.js";
+
+const origin = "http://127.0.0.1:8898";
+const prompts = new Map([
+  [0x02, { choice: "Run test" }],
+  [0x04, { choice: "Run test" }],
+  [0x11, { review: "Pair a test device" }],
+  [0x21, { review: "Check the roster" }],
+  [0x2e, { choice: "Save test data" }],
+  [0x31, { review: "Run signing test?" }],
+]);
+
+async function json(path, value, timeout = 8_000) {
+  const request = value ? { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify(value) } : {};
+  const response = await fetch(origin + path, { ...request, signal: AbortSignal.timeout(timeout) });
+  if (!response.ok) throw new Error("Speculos " + path + " HTTP " + response.status);
+  return response.json();
+}
+
+const screen = async () => (await json("/events?currentscreenonly=true")).events;
+const swipe = () => json("/finger", {
+  action: "press-and-release", x: 405, y: 306, x2: 80, y2: 306, delay: 0.1,
+});
+const touch = (y, delay = 0.1) => json("/finger", { action: "press-and-release", x: 240, y, delay });
+
+async function approveChoice(label, done) {
+  for (let count = 0; count < 60 && !done(); count++) {
+    await pause(150);
+    const button = (await screen()).find(event => event.text.trim() === label);
+    if (button) {
+      await touch(button.y + 18);
+      return;
+    }
+  }
+}
+
+async function approveReview(title, done) {
+  let reviewed = false;
+  let previous = "";
+  for (let count = 0; count < 60 && !done(); count++) {
+    await pause(150);
+    const events = await screen();
+    const lines = events.map(event => event.text.trim());
+    const key = lines.join("|");
+    if (key === previous && count % 5 !== 0) continue;
+    previous = key;
+    reviewed ||= lines.includes(title);
+    if (!reviewed) continue;
+    const hold = events.find(event => event.text.trim() === "Hold to sign");
+    if (hold) {
+      await touch(hold.y + 18, 2.2);
+      return;
+    }
+    await swipe();
+  }
+}
+
+async function exchange(request, timeout = 15_000) {
+  const prompt = prompts.get(request[1]);
+  let done = false;
+  const response = json("/apdu", { data: request.toHex() }, Math.min(timeout, 60_000))
+    .finally(() => { done = true; });
+  const acknowledgement = prompt?.choice ? approveChoice(prompt.choice, () => done)
+    : prompt?.review && approveReview(prompt.review, () => done);
+  const [reply] = await Promise.all([response, acknowledgement]);
+  return Uint8Array.fromHex(reply.data);
+}
+
+let lastFinish;
+const transport = {
+  close() {},
+  async exchange(request, timeout) {
+    if (request[1] === 0x32) lastFinish = request.slice();
+    return exchange(request, timeout);
+  },
+};
+
+async function initializeEngines() {
+  for (const [glue, binary] of [
+    ["pkg/zigs_engine.js", "pkg/zigs_engine_bg.wasm"],
+    ["sol/wasm/sol_wasm.js", "sol/wasm/sol_wasm_bg.wasm"],
+  ]) {
+    const wasm = await import(new URL("../" + glue, import.meta.url));
+    await wasm.default({ module_or_path: await readFile(new URL("../" + binary, import.meta.url)) });
+  }
+}
+
+async function verifyInterruptedAttempt(roster, enrollment, walletHash) {
+  const interrupt = {
+    ...transport,
+    async exchange(request, timeout) {
+      const result = await transport.exchange(request, timeout);
+      if (request[1] === 0x31) {
+        const state = await readLedgerTestAttempt(transport, "zcash");
+        assert.deepEqual(state, { walletHash, generation: 1n, status: "abandoned" });
+      }
+      return result;
+    },
+  };
+  await assert.rejects(roster.sign(interrupt, enrollment, walletHash, () => {}),
+    { code: "pairing-restart" });
+  assert.equal((await readLedgerTestAttempt(transport, "solana")).status, "fresh");
+}
+
+const app = await readLedgerAppInfo(transport);
+assert.equal(app.protocolMinor, 8);
+assert.equal(app.capabilities, 0);
+assert.ok(Object.values(await runLedgerFixedVectors(transport)).every(Boolean));
+assert.equal(await advanceLedgerTestCounter(transport), 1n);
+assert.equal(await readLedgerTestWallet(transport), null);
+const pairing = await beginLedgerTestPairing(transport, "42".repeat(10), 3);
+const roster = await makeTestRoster(transport, await pairing.confirm());
+const enrollment = await roster.confirm();
+await initializeEngines();
+const progress = (chain, status) => console.log(chain, status);
+await roster.exchange(enrollment, progress, app.protocolMinor);
+const walletHash = await roster.save(enrollment);
+assert.equal(await readLedgerTestWallet(transport), walletHash);
+await verifyInterruptedAttempt(roster, enrollment, walletHash);
+await roster.sign(transport, enrollment, walletHash, progress);
+for (const [chain, generation] of [["zcash", 3n], ["solana", 2n]]) {
+  const state = await readLedgerTestAttempt(transport, chain);
+  assert.deepEqual(state, { walletHash, generation, status: "consumed" });
+}
+assert.equal((await exchange(lastFinish)).toHex(), "6982");
+assert.equal(await readLedgerTestWallet(transport), walletHash);
+console.log("Native Flex test passed for both chain receipts, all pairs and stale nonce refusal.");

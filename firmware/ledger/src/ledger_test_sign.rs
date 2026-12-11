@@ -234,6 +234,7 @@ fn open_solana(
     .map_err(|_| ())
 }
 
+#[inline(never)]
 pub fn begin(command: Command, home: &mut NbglHomeAndSettings, active: &mut Option<Active>) {
     *active = None;
     let Ok(request) = Request::parse(command.get_data()) else {
@@ -295,6 +296,7 @@ pub fn begin(command: Command, home: &mut NbglHomeAndSettings, active: &mut Opti
 }
 
 impl Active {
+    #[inline(never)]
     fn finish(mut self, bytes: &[u8]) -> Result<[u8; 96], ()> {
         let generation = u64::from_be_bytes(bytes[..8].try_into().map_err(|_| ())?);
         let commitments = [bytes[8..77].try_into().map_err(|_| ())?];

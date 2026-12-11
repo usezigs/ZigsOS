@@ -1,3 +1,4 @@
+use alloc::boxed::Box;
 use ed25519_dalek::{Signature, VerifyingKey};
 use ledger_device_sdk::{
     io::{Command, Reply, StatusWords},
@@ -25,10 +26,11 @@ pub enum Enrollment {
     Paired(Pending),
     Receiving(Pending, [u8; ROSTER_PREFIX_BYTES]),
     Consented(Pending, [u8; ROSTER_SIZE], [u8; 32]),
-    Dkg(TestCeremony),
+    Dkg(Box<TestCeremony>),
 }
 
 impl Enrollment {
+    #[inline(never)]
     pub fn handle(
         active: &mut Option<Self>,
         instruction: Instruction,
@@ -72,6 +74,7 @@ impl Enrollment {
         }
     }
 
+    #[inline(never)]
     fn review(
         candidate: Pending,
         prefix: [u8; ROSTER_PREFIX_BYTES],
@@ -130,6 +133,7 @@ impl Enrollment {
         next
     }
 
+    #[inline(never)]
     fn verify(
         candidate: Pending,
         bytes: [u8; ROSTER_SIZE],
@@ -154,6 +158,7 @@ impl Enrollment {
         command.reply(&hash, StatusWords::Ok).ok()?;
         TestCeremony::new(candidate, bytes, hash)
             .ok()
+            .map(Box::new)
             .map(Self::Dkg)
     }
 }

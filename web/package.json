@@ -75,6 +75,7 @@
     "test:hardware": "node --test test/ledger-hid.mjs test/ledger-app.mjs test/hardware-roster.mjs test/hardware-dkg-box.mjs test/hardware-dkg-records.mjs test/hardware-viewing-seed.mjs test/hardware-signing-records.mjs",
     "test:hardware:engine": "node --test test/hardware-software-dkg.mjs",
     "test:hardware:browser": "node test/ledger-probe-browser.mjs",
+    "test:hardware:speculos": "node test/ledger-speculos.mjs",
     "test:browser:smoke": "node openglass/run-checks.mjs smoke",
     "test:browser:ceremonies": "node openglass/ceremony-check.mjs",
     "audit:openglass": "node openglass/flow-audit.mjs && node openglass/interaction-check.mjs && node openglass/button-hover-check.mjs"

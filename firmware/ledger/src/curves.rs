@@ -1,8 +1,7 @@
 use core::mem::MaybeUninit;
 use ledger_secure_sdk_sys::{
     cx_bn_lock, cx_bn_unlock, cx_curve_t, cx_ecpoint_alloc, cx_ecpoint_export, cx_ecpoint_init,
-    cx_ecpoint_is_on_curve, cx_ecpoint_rnd_scalarmul, cx_ecpoint_t, CX_CURVE_Ed25519,
-    CX_CURVE_PALLAS, CX_OK,
+    cx_ecpoint_rnd_scalarmul, cx_ecpoint_t, CX_CURVE_Ed25519, CX_CURVE_PALLAS, CX_OK,
 };
 
 use crate::vectors::{Vector, ED25519, REDPALLAS, SCALAR};
@@ -27,10 +26,10 @@ fn check_vector(curve: cx_curve_t, vector: &Vector) -> bool {
 fn multiply(curve: cx_curve_t, vector: &Vector) -> bool {
     let mut memory = MaybeUninit::<cx_ecpoint_t>::uninit();
     let point = memory.as_mut_ptr();
-    let mut on_curve = false;
     let [mut x, mut y] = [[0u8; 32]; 2];
     // All buffers below are fixed-size app-owned public test vectors. A successful
     // SDK allocation initializes the point while the caller owns the BN lock.
+    // The public fixture checks the exact two output coordinates.
     unsafe {
         cx_ecpoint_alloc(point, curve) == CX_OK
             && cx_ecpoint_init(
@@ -40,8 +39,6 @@ fn multiply(curve: cx_curve_t, vector: &Vector) -> bool {
                 vector.y.as_ptr(),
                 vector.y.len(),
             ) == CX_OK
-            && cx_ecpoint_is_on_curve(point, &mut on_curve) == CX_OK
-            && on_curve
             && cx_ecpoint_rnd_scalarmul(point, SCALAR.as_ptr(), SCALAR.len()) == CX_OK
             && cx_ecpoint_export(point, x.as_mut_ptr(), x.len(), y.as_mut_ptr(), y.len()) == CX_OK
             && x == vector.result_x

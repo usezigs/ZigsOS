@@ -7,7 +7,7 @@ publish = false
 [features]
 default = ["device"]
 device = ["dep:ledger_device_sdk", "dep:ledger_secure_sdk_sys"]
-zcash-review = ["dep:blake2b_simd", "dep:blake3", "dep:ff", "dep:orchard", "dep:pczt", "dep:zcash_keys", "dep:zcash_primitives", "dep:zcash_protocol"]
+zcash-review = ["dep:blake2b_simd", "dep:blake3", "dep:ff", "dep:lazy_static", "dep:orchard", "dep:pczt", "dep:zcash_keys", "dep:zcash_primitives", "dep:zcash_protocol"]
 solana-viewing = ["frost-reference", "dep:ark-bn254", "dep:light-poseidon"]
 frost-reference = [
     "dep:blake2b_simd", "dep:ed25519-dalek", "dep:frost-core", "dep:frost-ed25519", "dep:frost-rerandomized",
@@ -23,6 +23,8 @@ ed25519-dalek = { version = "=2.2.0", default-features = false, optional = true 
 blake2b_simd = { version = "1", default-features = false, features = ["uninline_portable"], optional = true }
 blake3 = { version = "=1.8.7", default-features = false, features = ["pure"], optional = true }
 ff = { version = "=0.14.0", default-features = false, optional = true }
+# Orchard and Sapling still use lazy_static after dropping Pasta's large lookup table.
+lazy_static = { version = "=1.5.1", features = ["spin_no_std"], optional = true }
 frost-core = { version = "=2.2.0", default-features = false, features = ["serialization"], optional = true }
 frost-ed25519 = { version = "=2.2.0", default-features = false, features = ["serialization", "cheater-detection"], optional = true }
 frost-rerandomized = { version = "=2.2.0", default-features = false, features = ["serialization", "cheater-detection"], optional = true }
@@ -64,6 +66,7 @@ flex = { icon = "../../web/favicon.png" }
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(ledger_device, values("flex"))'] }
 
 [patch.crates-io]
+pasta_curves = { path = "pasta-curves" }
 frost-core = { path = "../../wasm-sol/vendor/frost-core" }
 
 [profile.release]

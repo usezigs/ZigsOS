@@ -3,10 +3,10 @@
 use std::collections::BTreeMap;
 
 use crate::hardware_frost_core::{
-    keys::{KeyPackage, PublicKeyPackage},
+    keys::{KeyPackage, PublicKeyPackage, VerifyingShare},
     round1::{SigningCommitments, SigningNonces},
     round2::SignatureShare,
-    Ciphersuite, Identifier, Signature, SigningPackage,
+    verify_signature_share, Ciphersuite, Identifier, Signature, SigningPackage, VerifyingKey,
 };
 use zeroize::Zeroizing;
 
@@ -114,6 +114,25 @@ impl<C: Ciphersuite> Round<C> {
         }
         Ok(sign(&pair.package, &self.nonces, &self.key)?.serialize())
     }
+}
+
+/// Verify every selected seat against its own enrolled share before reporting completion.
+pub fn verify_shares<C: Ciphersuite>(
+    package: &SigningPackage<C>,
+    shares: &BTreeMap<Identifier<C>, SignatureShare<C>>,
+    public: &PublicKeyPackage<C>,
+    effective_key: &VerifyingKey<C>,
+) -> Result<()> {
+    // Orchard's effective key adds the reviewed randomizer point to the enrolled group.
+    // The same point must be added to each verification share. For Solana this is zero.
+    let tweak = effective_key.to_element() - public.verifying_key().to_element();
+    for (&seat, share) in shares {
+        let own = public.verifying_shares().get(&seat).ok_or_else(invalid)?;
+        let effective_share = VerifyingShare::<C>::new(own.to_element() + tweak);
+        verify_signature_share(seat, &effective_share, share, package, effective_key)
+            .map_err(|_| invalid())?;
+    }
+    Ok(())
 }
 
 pub fn aggregate<C: Ciphersuite>(

@@ -125,7 +125,8 @@ with one fixed test randomizer. The browser and the device rebuild the probe sco
 an enrolled software author's identity signature. The device approves the selected pair, writes the
 attempt, authenticates the peer's commitment, consumes the attempt, and signs a receipt binding
 the scope, generation, both commitments and output share. The browser aggregates and verifies
-each signature against the enrolled key group. The browser's two software seats exist only in the
+each individual share against its enrolled verification share, then checks the aggregate against
+the enrolled key group. The browser's two software seats exist only in the
 open test tab. Each chain keeps an independent nonvolatile generation, and reading the journal
 abandons a committed ticket whose volatile nonce is gone. Physical power-loss tests and real
 transaction signing remain pending.
@@ -181,8 +182,9 @@ records and authenticated recovery evidence.
    platform coverage, incident procedures, and exact-revision release authorization before
    activating Mainnet. Plan Android USB and iOS hardware transport against physical evidence.
 
-The current feasibility image reports zero signing capabilities. Browser and host tests cover
-its transport and wire checks. Use [the firmware build and physical procedure](../firmware/ledger/README.md)
+The current feasibility image reports zero transaction-signing capabilities. Browser and host
+tests cover its transport and wire checks. The Speculos integration runs the compiled Flex image
+through both ceremonies, receiving checks and fixed-message signing. Use [the firmware build and physical procedure](../firmware/ledger/README.md)
 to gather device evidence.
 
 ## Dual-chain FROST compatibility

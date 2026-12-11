@@ -5,7 +5,7 @@ use ledger_device_sdk::{
 };
 use ledger_secure_sdk_sys::{
     cx_aes_gcm_context_t, cx_aes_gcm_decrypt_and_auth, cx_aes_gcm_encrypt_and_tag, cx_aes_gcm_init,
-    cx_aes_gcm_set_key, explicit_bzero, CX_OK,
+    cx_aes_gcm_set_key, cx_x25519, explicit_bzero, CX_OK,
 };
 use zigs_ledger::{
     dkg_box::{Scope, Suite, CONTEXT_SIZE, MAX_PAYLOAD_BYTES, NONCE_BYTES, TAG_BYTES},
@@ -209,39 +209,40 @@ fn known_answer_result() -> Result<(), ()> {
     (failed && output == [0; 17]).then_some(()).ok_or(())
 }
 
-#[cfg(feature = "frost-reference")]
-pub(crate) mod peer {
-    use super::*;
-    use ledger_device_sdk::random;
-    use ledger_secure_sdk_sys::cx_x25519;
-    use zigs_ledger::{dkg_box::Packet, dkg_records::ROUND_TWO_BYTES};
-
-    pub const PLAINTEXT_BYTES: usize = ROUND_TWO_BYTES - NONCE_BYTES - TAG_BYTES;
-
+pub(crate) fn x25519(local: &[u8], peer: &[u8; 32]) -> Result<Secret<32>, ()> {
     const FIELD: [u8; 32] = {
         let mut upper = [0xff; 32];
         upper[0] = 0x7f;
         upper[31] = 0xed;
         upper
     };
+    let mut result = Secret::new();
+    result.as_mut().copy_from_slice(peer);
+    result.as_mut().reverse();
+    if local.len() != 32 || result.as_ref() >= FIELD.as_slice() {
+        return Err(());
+    }
+    // The syscall decodes the peer from RFC 7748 bytes and exports the resulting BN in
+    // big-endian order. Keep the RFC byte order on the wire and in the derived key input.
+    result.as_mut().copy_from_slice(peer);
+    let status = unsafe { cx_x25519(result.as_mut().as_mut_ptr(), local.as_ptr(), local.len()) };
+    if status != CX_OK || result.as_ref().iter().all(|byte| *byte == 0) {
+        return Err(());
+    }
+    result.as_mut().reverse();
+    Ok(result)
+}
 
-    #[inline(never)]
+#[cfg(feature = "frost-reference")]
+pub(crate) mod peer {
+    use super::*;
+    use ledger_device_sdk::random;
+    use zigs_ledger::dkg_box::Packet;
+
+    pub const PLAINTEXT_BYTES: usize = 37;
+
     pub(super) fn shared_key(local: &Secret<32>, peer: &[u8; 32]) -> Result<Secret<32>, ()> {
-        let mut secret = Secret::new();
-        secret.as_mut().copy_from_slice(peer);
-        // RFC 7748 encodes u little-endian. The SDK operates on big-endian coordinates.
-        secret.as_mut().reverse();
-        if secret.as_ref() >= FIELD.as_slice()
-            || unsafe { cx_x25519(secret.as_mut().as_mut_ptr(), local.as_ref().as_ptr(), 32) }
-                != CX_OK
-        {
-            return Err(());
-        }
-        secret.as_mut().reverse();
-        if secret.as_ref().iter().all(|byte| *byte == 0) {
-            return Err(());
-        }
-        Ok(secret)
+        x25519(local.as_ref(), peer)
     }
 
     pub fn wrap<const P: usize, const W: usize>(

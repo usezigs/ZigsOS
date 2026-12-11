@@ -391,6 +391,33 @@ async function verifyReceiving(input) {
 
 }
 
+const scalarOrder = {
+  zcash: 0x40000000000000000000000000000000224698fc0994a8dd8c46eb2100000001n,
+  solana: 0x1000000000000000000000000000000014def9dea2f79cd65812631a5cf5d3edn,
+};
+
+function offsetShare(bytes, delta, modulus) {
+  const value = BigInt("0x" + bytes.slice().reverse().toHex());
+  const changed = (value + delta + modulus) % modulus;
+  return Uint8Array.fromHex(changed.toString(16).padStart(64, "0")).reverse();
+}
+
+function verifySeparateShares(wasm, chain, stages) {
+  const [a, b] = stages.map(item =>
+    new wasm.HardwareTestSigner(JSON.stringify(item.keyPackage), item.seat));
+  const pair = stages.map(item => item.seat);
+  const commitments = [a.commitment().toHex(), b.commitment().toHex()];
+  const encoded = hardwareTestCommitmentPair(pair, commitments);
+  const shares = [a.finish(encoded), b.finish(encoded)];
+  const group = JSON.stringify(stages[0].publicKeyPackage);
+  assert.equal(wasm.hardwareTestAggregate(group, encoded, Uint8Array.of(...shares[0],
+    ...shares[1])).length, 64);
+  // Offsetting the two response scalars preserves their sum but corrupts each partial share.
+  const forged = Uint8Array.of(...offsetShare(shares[0], 1n, scalarOrder[chain]),
+    ...offsetShare(shares[1], -1n, scalarOrder[chain]));
+  assert.throws(() => wasm.hardwareTestAggregate(group, encoded, forged), /test signing round/);
+}
+
 for (const chain of ["zcash", "solana"]) {
   test("two " + chain + " software seats and a synthetic device run Wasm DKG and all signing pairs",
     async () => {
@@ -432,6 +459,7 @@ for (const chain of ["zcash", "solana"]) {
       const results = [];
       await sign(transport, enrollment, chain, testSummary,
         (network, result) => results.push([network, result]));
+      verifySeparateShares(module, chain, saved);
       assert.deepEqual(results, [
         [chain, "Confirm software seat 1 on the Ledger."],
         [chain, "Confirm software seat 2 on the Ledger."],

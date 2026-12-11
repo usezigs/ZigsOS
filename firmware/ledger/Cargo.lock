@@ -1517,13 +1517,18 @@ dependencies = [
 [[package]]
 name = "pasta_curves"
 version = "0.6.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a0ed53ba43531a06e1f82020907cf192fc3c25d7c0baf5c49c547b74e7103b62"
+dependencies = [
+ "pasta_curves 0.6.1 (git+https://github.com/zcash/pasta_curves.git?rev=674bf82910d19fefdcad323d7dd05e8c77baa0bd)",
+]
+
+[[package]]
+name = "pasta_curves"
+version = "0.6.1"
+source = "git+https://github.com/zcash/pasta_curves.git?rev=674bf82910d19fefdcad323d7dd05e8c77baa0bd#674bf82910d19fefdcad323d7dd05e8c77baa0bd"
 dependencies = [
  "blake2b_simd",
  "ff 0.14.0",
  "group 0.14.0",
- "lazy_static",
  "rand 0.10.5",
  "static_assertions",
  "subtle",
@@ -2439,6 +2444,7 @@ dependencies = [
  "frost-rerandomized",
  "hex",
  "hkdf",
+ "lazy_static",
  "ledger_device_sdk",
  "ledger_secure_sdk_sys",
  "light-poseidon",
