@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { setTimeout as pause } from "node:timers/promises";
-import { Worker } from "node:worker_threads";
+import { MessageChannel, Worker } from "node:worker_threads";
 import {
   advanceLedgerTestCounter, beginLedgerTestPairing, beginLedgerTestRoster, readLedgerAppInfo,
   readLedgerTestAttempt, readLedgerTestWallet, runLedgerFixedVectors,
@@ -319,14 +319,31 @@ async function testSavedSigning(loseSaveReply) {
 }
 
 const softwareOperations = [
-  "member", "invite", "accept", "consent", "authorize", "prepare", "close", "persist",
-  "commit", "sign", "verify",
+  "member", "invite", "accept", "readSetup", "publishSetup", "consent", "authorize",
+  "prepare", "close", "persist", "commit", "sign", "verify",
   "beginDkg", "advanceDkg", "finishDkg", "beginViewing", "revealViewing", "finishViewing", "finalize",
 ];
 
-function separateSoftwareSeat(seat) {
+function relayPortFor(records) {
+  const { port1, port2 } = new MessageChannel();
+  port1.on("message", ({ op, path, record }) => {
+    assert.match(path, /^groups\/[a-f0-9]{20}\/hardware-setup\/[a-f0-9]{64}$/);
+    if (op === "set") {
+      assert.deepEqual(Object.keys(record), ["sealed"]);
+      assert.equal(typeof record.sealed, "string");
+      assert.ok(record.sealed.length > 100);
+      records.set(path, record);
+    }
+    port1.postMessage(records.get(path) ?? null);
+  });
+  return { port: port2, close: () => port1.close() };
+}
+
+function separateSoftwareSeat(records, seat) {
+  const relay = relayPortFor(records);
   const local = new Worker(new URL("./hardware-seat-worker.mjs", import.meta.url), {
-    workerData: { seat },
+    workerData: { seat, relayPort: relay.port },
+    transferList: [relay.port],
   });
   let sequence = 0;
   let pending;
@@ -344,7 +361,8 @@ function separateSoftwareSeat(seat) {
     pending = { id, resolve, reject };
     local.postMessage({ id, method, args });
   });
-  return { stop: () => local.terminate(), ...Object.fromEntries(softwareOperations.map(method =>
+  const stop = () => { relay.close(); return local.terminate(); };
+  return { stop, ...Object.fromEntries(softwareOperations.map(method =>
     [method, (...args) => call(method, ...args)])) };
 }
 
@@ -356,16 +374,21 @@ async function confirmSeparateRoster(participants) {
   const invite = await desktop.invite(paired.walletId);
   const tampered = invite.slice(0, -1) + (invite.endsWith("0") ? "1" : "0");
   await assert.rejects(phone.accept(tampered), /rejected its operation/);
-  const seats = [await desktop.member(), await phone.accept(invite),
+  await phone.accept(invite);
+  const seats = [await desktop.member(), await desktop.readSetup("member"),
     { number: 3, kind: "hardware", identity: paired.identity,
       zcashBox: paired.zcashBox, solanaBox: paired.solanaBox }];
   const roster = { walletId: paired.walletId, zcashCeremony: ids(), solanaCeremony: ids(), seats };
   const draft = await beginLedgerTestRoster(transport, roster, paired);
-  const software = participants.map(participant => participant.consent(roster, draft.code));
-  const signatures = await Promise.all([...software, draft.review()]);
+  await desktop.publishSetup("roster", roster);
+  const [desktopSignature, hardwareSignature] = await Promise.all([
+    desktop.consent(roster, draft.code), draft.review(), phone.consent(null, draft.code),
+  ]);
+  const signatures = [desktopSignature, await desktop.readSetup("consent"), hardwareSignature];
   const enrollment = await draft.verify(signatures);
-  const hashes = await Promise.all(participants.map(participant =>
-    participant.authorize(roster, signatures, paired)));
+  const verified = { roster, signatures, pairing: paired };
+  await desktop.publishSetup("enrollment", verified);
+  const hashes = await Promise.all([desktop.authorize(verified), phone.authorize()]);
   assert.deepEqual(hashes, [enrollment.rosterHash, enrollment.rosterHash]);
   return enrollment;
 }
@@ -392,10 +415,12 @@ async function finishSeparateSetup(participants, enrollment) {
 }
 
 async function testSeparateSoftwareSeats() {
-  const participants = [1, 2].map(separateSoftwareSeat);
+  const records = new Map();
+  const participants = [1, 2].map(seat => separateSoftwareSeat(records, seat));
   try {
     assert.equal(await readLedgerTestWallet(transport), null);
     const enrollment = await confirmSeparateRoster(participants);
+    assert.equal(records.size, 4);
     await finishSeparateSetup(participants, enrollment);
     const before = deviceExchanges;
     for (const chain of ["zcash", "solana"]) {

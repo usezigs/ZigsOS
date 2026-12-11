@@ -58,6 +58,10 @@ export async function openHardwareSetupInvite(fragment) {
   } finally { bytes.fill(0); }
 }
 
+export function isVerifiedHardwareInvite(invite) {
+  return verified.has(invite);
+}
+
 export function inviteMatchesHardwareRoster(invite, roster) {
   if (!verified.has(invite) || roster?.walletId !== invite.walletId
     || !Array.isArray(roster.seats) || roster.seats.length !== 3) return false;

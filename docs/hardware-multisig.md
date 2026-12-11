@@ -53,7 +53,12 @@ The desktop creates a signed phone invitation for the fixed 2-of-3 Testnet profi
 invitation authenticates the wallet ID, initiating desktop identity, seat roles and a random
 setup secret. The phone pins that desktop identity before it confirms the roster. Both devices
 still compare the roster code and every participant signs the same roster. The setup namespace
-and its credentials are separate from the wallet and its signing keys.
+and its credentials are separate from the wallet and its signing keys. The desktop and phone
+store encrypted setup records in fixed sender slots in this temporary namespace. Each slot URL
+is derived from the setup secret, and the engine authenticates ciphertext to its exact slot. The
+relay receives a separate write credential and one opaque payload per slot. The receiver stops
+if a record it has observed is removed or replaced. Tests exercise the signed invitation and all
+four enrollment records through this channel with two isolated software participants.
 
 Each software participant manages its private chain share and viewing seed locally. The
 coordinator exchanges public records and recipient-encrypted packets and receives both sets

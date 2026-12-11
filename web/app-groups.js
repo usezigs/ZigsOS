@@ -26,6 +26,7 @@ import { watchGuidedReports } from "./app-guided-setup.js";
 import { watchTaddress } from "./app-taddress.js";
 import { relayWriteKey, signedRelayCommand } from "./relay-write-auth.js";
 import { fileRecoveryPaused } from "./file-setup-store.js";
+import { hardwareSetupRelayWriteKey } from "./hardware/setup-channel.js";
 
 export let db = null, sdb = null, user = null, downloads = null, me = null, canWrite = null, dbReady = false;
 export function setDb(v) { sdb = v; db = v; }
@@ -114,7 +115,7 @@ export async function boot() {
   db = dbNs; user = userNs; downloads = dlNs;
   db?.setWriteKeyResolver?.(async gid => {
     const secret = keyOf("groups/" + gid);
-    return secret ? relayWriteKey(secret) : null;
+    return secret ? relayWriteKey(secret) : hardwareSetupRelayWriteKey(gid);
   }, signedRelayCommand);
   if (db) sdb = wrapStore(db);
   if (user) { me = await user.id(); canWrite = await user.can("data.write"); }

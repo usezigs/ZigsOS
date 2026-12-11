@@ -9,9 +9,10 @@ import { makeRestorableSoftwareIdentity } from "../hardware/software-identity.js
 import {
   inviteMatchesHardwareRoster, makeHardwareSetupInvite, openHardwareSetupInvite,
 } from "../hardware/setup-invite.js";
+import { connectHardwareSetupChannel } from "../hardware/setup-channel.js";
 import { createSoftwareSetupSeat } from "../hardware/software-setup-seat.js";
 
-const { seat } = workerData;
+const { seat, relayPort } = workerData;
 const { identity, seed } = await makeRestorableSoftwareIdentity();
 const boxes = {
   zcash: await makeHardwareDkgBoxKey(),
@@ -23,9 +24,33 @@ const saved = new Map();
 const modules = new Map();
 let consent;
 let invitation;
+let channel;
+let setupEngine;
 let enrollment;
 let participant;
 let nonce;
+
+function relayRequest(op, path, record) {
+  return new Promise(resolve => {
+    relayPort.once("message", resolve);
+    relayPort.postMessage({ op, path, record });
+  });
+}
+
+const setupRelay = { doc: path => ({
+  async get() {
+    const row = await relayRequest("get", path);
+    return { exists: !!row, data: () => row };
+  },
+  set: record => relayRequest("set", path, record),
+}) };
+
+async function connectInvite(fragment) {
+  invitation = await openHardwareSetupInvite(fragment);
+  setupEngine = await engine("zcash");
+  channel = await connectHardwareSetupChannel({ invite: invitation, seat,
+    db: setupRelay, engine: setupEngine });
+}
 
 async function engine(chain) {
   const name = chain === "zcash" ? "../pkg/zigs_engine" : "../sol/wasm/sol_wasm";
@@ -102,15 +127,18 @@ const operations = {
   async invite(walletId) {
     if (seat !== 1 || invitation) throw new Error("This seat cannot send another invitation");
     const invite = await makeHardwareSetupInvite(walletId, identity);
-    invitation = await openHardwareSetupInvite(invite);
+    await connectInvite(invite);
     return invite;
   },
   async accept(invite) {
     if (seat !== 2 || invitation) throw new Error("This seat cannot accept another invitation");
-    invitation = await openHardwareSetupInvite(invite);
-    return member;
+    await connectInvite(invite);
+    await channel.publish("member", member);
   },
-  async consent(roster, confirmedCode) {
+  readSetup: name => channel.read(name),
+  publishSetup: (name, value) => channel.publish(name, value),
+  async consent(suppliedRoster, confirmedCode) {
+    const roster = seat === 1 ? suppliedRoster : await channel.read("roster");
     if (consent || !inviteMatchesHardwareRoster(invitation, roster)
       || await hardwareRosterCode(roster) !== confirmedCode
       || Object.keys(member).some(key => member[key] !== roster.seats[seat - 1]?.[key])) {
@@ -121,20 +149,24 @@ const operations = {
       await crypto.subtle.sign("Ed25519", identity.privateKey, message),
     ).toHex();
     consent = { seat, signature };
-    return consent;
+    if (seat === 2) await channel.publish("consent", consent);
+    return seat === 1 ? consent : undefined;
   },
-  async authorize(roster, signatures, pairing) {
-    if (!consent || enrollment || signatures[seat - 1]?.signature !== consent.signature) {
+  async authorize(value) {
+    const { roster, signatures, pairing } = seat === 1 ? value : await channel.read("enrollment");
+    if (!consent || enrollment || !inviteMatchesHardwareRoster(invitation, roster)
+      || signatures[seat - 1]?.signature !== consent.signature) {
       throw new Error("This software seat did not confirm the requested roster");
     }
     enrollment = await verifyHardwareEnrollment(roster, signatures, pairing);
+    channel.close();
     return enrollment.rosterHash;
   },
   async prepare(chain) {
     if (participant || modules.has(chain) || !enrollment) {
       throw new Error("Cannot restart the same software key exchange");
     }
-    const wasm = await engine(chain);
+    const wasm = chain === "zcash" ? setupEngine : await engine(chain);
     modules.set(chain, wasm);
     participant = createSoftwareSetupSeat({ enrollment, chain, wasm,
       signer: { seat, identity, peerKey: boxes[chain] },
