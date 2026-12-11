@@ -5,11 +5,12 @@ const payments = {
     amount: "0.00100000 ZEC", kind: "Shielded payment",
     fee: "0.00010000 ZEC", address: "example-zcash-testnet-" + "sample".repeat(18) },
   "public-sol": { label: "Public SOL", network: "Solana Devnet",
-    amount: "0.012345678 SOL", kind: "Public payment", fee: "0.000005000 SOL", payer: "Desktop",
+    amount: "0.012345678 SOL", kind: "Public payment", fee: "0.000005000 SOL",
+    feePaidByProposer: true,
     address: "example-solana-devnet-public-recipient" },
   spl: { label: "Public SPL token", network: "Solana Devnet",
     amount: "12.340000 USDC", kind: "Public token payment", fee: "0.000005000 SOL",
-    payer: "Desktop",
+    feePaidByProposer: true,
     address: "example-solana-devnet-token-recipient" },
   "private-sol": { label: "Private SOL", network: "Solana Devnet",
     amount: "0.008900000 SOL", kind: "Private payment",
@@ -22,20 +23,34 @@ const signingPairExamples = [
   { first: "Phone", second: "Ledger Flex", other: "Desktop" },
 ];
 
+const waiting = { label: "Waiting for approval" };
+const approved = { label: "Approved" };
+const signing = { label: "Signing" };
+const verified = { label: "Share verified", verified: true };
+const declined = { label: "Declined" };
+const ledgerDisconnected = { label: "Disconnected" };
+const incomplete = { label: "Share unavailable" };
+
 const paymentStates = {
-  pending: { label: "Pending", note: "Waiting for the selected devices.", tone: "neutral" },
+  pending: { label: "Pending", note: "Waiting for the selected devices.", tone: "neutral",
+    devices: [waiting, waiting] },
+  "one-approved": { label: "Pending", choice: "One device approved", tone: "neutral",
+    note: "The second device still needs to approve.", devices: [approved, waiting] },
   disconnected: { label: "Pending", note: "Reconnect the Ledger Flex to continue review.",
-    choice: "Ledger disconnected", secondDeviceNote: "Disconnected", tone: "attention" },
+    choice: "Ledger disconnected", tone: "attention", devices: [waiting, ledgerDisconnected] },
   approved: { label: "Approved", note: "The selected devices approved this payment.",
-    tone: "neutral" },
-  signing: { label: "Signing", note: "The selected devices are signing.", tone: "neutral" },
+    tone: "neutral", devices: [approved, approved] },
+  signing: { label: "Signing", note: "Waiting for the second signing share.", tone: "neutral",
+    devices: [verified, signing] },
   submitted: { label: "Submitted", note: "Waiting for confirmation on the network.",
-    tone: "neutral" },
-  confirmed: { label: "Confirmed", note: "The network confirmed this payment.", tone: "success" },
+    tone: "neutral", devices: [verified, verified] },
+  confirmed: { label: "Confirmed", note: "The network confirmed this payment.", tone: "success",
+    devices: [verified, verified] },
   rejected: { label: "Rejected", note: "A selected device declined this payment.",
-    tone: "attention" },
-  failed: { label: "Failed", note: "This example payment failed.", tone: "attention" },
-  unverified: { label: "Unverified", tone: "attention",
+    tone: "attention", devices: [approved, declined] },
+  failed: { label: "Failed", note: "The second device's signing share is unavailable.",
+    tone: "attention", devices: [verified, incomplete] },
+  unverified: { label: "Unverified", tone: "attention", devices: [verified, verified],
     note: "The payment outcome is unknown. Check wallet activity before making another payment." },
 };
 
@@ -137,19 +152,30 @@ function showSamplePayment(view, payment, pair) {
     addressLabel: "Show sample address", copyLabel: "Copy sample address",
     copied: "Sample address copied.", copyFailed: "Select and copy the sample address above.",
     first: pair.first, second: pair.second, unselected: `${pair.other} is not selected`,
-    fee: payment.fee ?? "Unavailable in this example" });
+    fee: payment.fee ?? "Unavailable in this example",
+    payer: payment.feePaidByProposer ? pair.first : undefined });
+}
+
+function showSamplePaymentStatus(view, status) {
+  const [first, second] = status.devices;
+  const count = status.devices.filter(device => device.verified).length;
+  view.showStatus({
+    ...status, firstDeviceNote: first.label, secondDeviceNote: second.label,
+    progress: `${count} of 2 signing shares verified`,
+  });
 }
 
 function paymentExamples(nested) {
   const view = hardwarePaymentView({ nested });
   let pair = signingPairExamples[0], payment;
-  const status = exampleSelect("payment-state", "Example status", paymentStates, view.showStatus);
+  const status = exampleSelect("payment-state", "Example status", paymentStates,
+    state => showSamplePaymentStatus(view, state));
   const statusSelect = status.querySelector("select");
   const disconnected = statusSelect.querySelector('option[value="disconnected"]');
   const startReview = (initialStatus = paymentStates.pending) => {
     statusSelect.value = "pending";
     showSamplePayment(view, payment, pair);
-    view.showStatus(initialStatus);
+    showSamplePaymentStatus(view, initialStatus);
   };
   const example = exampleSelect("payment-example", "Example payment", payments, selected => {
     payment = selected;

@@ -147,6 +147,7 @@
 }
 .hw-review-copy-status:not(:empty) { margin-block-start: .45rem; color: var(--muted); }
 .hw-review-devices { display: flex; flex-wrap: wrap; gap: .4rem 1rem; padding: 0; list-style: none; }
+.hw-review-devices li { display: grid; align-content: start; gap: .1rem; }
 .hw-review-device-note { font-size: .85rem; }
 .hw-review-devices + p { margin-block-start: .25rem; }
 
@@ -159,7 +160,8 @@
 .hw-review-result[data-tone="attention"] { border-color: var(--warning); }
 .hw-review-result[data-tone="success"] { border-color: var(--ok); }
 .hw-review-result-title { font-weight: 650; }
-.hw-review-result-title + p { color: var(--muted); }
+#payment-signing-progress { font-variant-numeric: tabular-nums; }
+.hw-review-result > p:last-child { color: var(--muted); }
 
 .hw-replacement-wallets {
   display: grid;

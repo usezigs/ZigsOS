@@ -18,11 +18,13 @@ function routeReview(route) {
 
 const text = (page, id) => page.locator("#" + id).textContent();
 const focused = locator => locator.evaluate(element => element === document.activeElement);
-async function selectedDevices(page) {
-  const devices = await page.getByRole("list", { name: "Selected devices" })
-    .getByRole("listitem").allTextContents();
-  return devices.map(value => value.trim());
-}
+const selectedDevices = page => Promise.all([
+  text(page, "first-selected-device"), text(page, "second-selected-device"),
+]);
+const deviceNotes = page => Promise.all([
+  text(page, "first-device-status"), text(page, "second-device-status"),
+]);
+const signingProgress = page => text(page, "payment-signing-progress");
 
 async function checkPayment(page) {
   const payment = page.getByRole("combobox", { name: "Example payment" });
@@ -42,16 +44,27 @@ async function checkPayment(page) {
   assert.equal(await page.evaluate(() => window.copiedSampleAddress), original);
 
   await state.focus();
-  for (const [value, label] of Object.entries({ pending: "Pending", disconnected: "Pending",
-    approved: "Approved", signing: "Signing", submitted: "Submitted", confirmed: "Confirmed",
-    rejected: "Rejected", failed: "Failed", unverified: "Unverified" })) {
+  const states = [
+    ["pending", "Pending", "Waiting for approval", "Waiting for approval", 0],
+    ["one-approved", "Pending", "Approved", "Waiting for approval", 0],
+    ["disconnected", "Pending", "Waiting for approval", "Disconnected", 0],
+    ["approved", "Approved", "Approved", "Approved", 0],
+    ["signing", "Signing", "Share verified", "Signing", 1],
+    ["submitted", "Submitted", "Share verified", "Share verified", 2],
+    ["confirmed", "Confirmed", "Share verified", "Share verified", 2],
+    ["rejected", "Rejected", "Approved", "Declined", 0],
+    ["failed", "Failed", "Share verified", "Share unavailable", 1],
+    ["unverified", "Unverified", "Share verified", "Share verified", 2],
+  ];
+  for (const [value, label, first, second, count] of states) {
     await state.selectOption(value);
     assert.ok(await focused(state));
     assert.equal(await text(page, "payment-status-label"), label);
+    assert.equal(await signingProgress(page), `${count} of 2 signing shares verified`);
+    assert.deepEqual(await deviceNotes(page), [first, second]);
     assert.equal(await text(page, "payment-amount"), "0.00100000 ZEC");
     assert.equal(await text(page, "payment-fee"), "0.00010000 ZEC");
     assert.equal(await address.textContent(), original);
-    assert.equal(await page.locator("#second-device-status").isVisible(), value === "disconnected");
   }
 
   await state.selectOption("confirmed");
@@ -66,7 +79,8 @@ async function checkPayment(page) {
   await state.selectOption("disconnected");
   await payment.selectOption("spl");
   assert.equal(await state.inputValue(), "pending");
-  assert.ok(!await page.locator("#second-device-status").isVisible());
+  assert.deepEqual(await deviceNotes(page), ["Waiting for approval", "Waiting for approval"]);
+  assert.equal(await signingProgress(page), "0 of 2 signing shares verified");
   assert.equal(await text(page, "payment-amount"), "12.340000 USDC");
   assert.ok(await page.locator("#fee-payer-row").isVisible());
   await payment.selectOption("private-sol");
@@ -79,18 +93,22 @@ async function checkPayment(page) {
 async function checkPairChoices(page) {
   const status = page.locator("#payment-state");
   const toggle = page.getByText("Choose signing devices for the example", { exact: true });
+  const payment = page.getByRole("combobox", { name: "Example payment" });
   const initial = page.getByRole("radio", { name: "Desktop and Ledger Flex", exact: true });
   const software = page.getByRole("radio", { name: "Desktop and Phone", exact: true });
   const phoneFlex = page.getByRole("radio", { name: "Phone and Ledger Flex", exact: true });
   const apply = page.getByRole("button", { name: "Open fresh sample review" });
   const disconnected = status.locator('option[value="disconnected"]');
+  await payment.selectOption("public-sol");
   await status.selectOption("unverified");
+  assert.equal(await text(page, "fee-payer"), "Desktop");
   await toggle.press("Enter");
   assert.ok(await apply.isDisabled());
   await initial.press("ArrowDown");
   assert.ok(await software.isChecked());
   assert.deepEqual(await selectedDevices(page), ["Desktop", "Ledger Flex"]);
   assert.equal(await text(page, "payment-status-label"), "Unverified");
+  assert.equal(await signingProgress(page), "2 of 2 signing shares verified");
 
   await apply.press("Enter");
   assert.ok(await focused(toggle));
@@ -99,6 +117,8 @@ async function checkPairChoices(page) {
   assert.equal(await text(page, "payment-status-label"), "Pending");
   assert.equal(await status.inputValue(), "pending");
   assert.ok(await disconnected.isDisabled());
+  assert.equal(await signingProgress(page), "0 of 2 signing shares verified");
+  assert.equal(await text(page, "fee-payer"), "Desktop");
 
   await toggle.press("Enter");
   assert.ok(await apply.isDisabled());
@@ -107,6 +127,11 @@ async function checkPairChoices(page) {
   assert.deepEqual(await selectedDevices(page), ["Phone", "Ledger Flex"]);
   assert.equal(await text(page, "unselected-device"), "Desktop is not selected");
   assert.ok(await disconnected.isEnabled());
+  assert.equal(await text(page, "fee-payer"), "Phone");
+  assert.equal(await text(page, "payment-fee"), "0.000005000 SOL");
+  assert.equal(await signingProgress(page), "0 of 2 signing shares verified");
+  await status.selectOption("signing");
+  assert.deepEqual(await deviceNotes(page), ["Share verified", "Signing"]);
 }
 
 async function checkReplacement(page) {

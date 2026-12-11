@@ -28,9 +28,9 @@ const paymentMarkup = heading => `
     <div><dt>Signing devices</dt><dd>
       <ul class="hw-review-devices" role="list" aria-label="Selected devices">
         <li><span id="first-selected-device"></span>
-          <span id="first-device-status" class="hw-review-device-note" hidden></span></li>
+          <span id="first-device-status" class="hw-review-device-note"></span></li>
         <li><span id="second-selected-device"></span>
-          <span id="second-device-status" class="hw-review-device-note" hidden></span></li>
+          <span id="second-device-status" class="hw-review-device-note"></span></li>
       </ul>
       <p id="unselected-device" class="hw-review-device-note"></p>
     </dd></div>
@@ -38,6 +38,7 @@ const paymentMarkup = heading => `
   <div id="payment-result" class="hw-review-result" role="status" aria-atomic="true"
     data-tone="neutral">
     <p id="payment-status-label" class="hw-review-result-title"></p>
+    <p id="payment-signing-progress" class="hw-review-device-note"></p>
     <p id="payment-status-note"></p>
   </div>
 </article>`;
@@ -74,11 +75,6 @@ function showStatus(panel, prefix, status) {
   write(`${prefix}-status-note`, status.note);
 }
 
-function showDeviceNote(node, note) {
-  node.textContent = note ?? "";
-  node.hidden = !note;
-}
-
 // Render the caller's presentation data. These views never derive a payment or wallet state.
 export function hardwarePaymentView({ nested = false } = {}) {
   const panel = staticPanel(paymentMarkup(nested ? "h3" : "h2"));
@@ -113,8 +109,9 @@ export function hardwarePaymentView({ nested = false } = {}) {
     copied = payment.copied;
     copyFailed = payment.copyFailed;
   }, showStatus(status) {
-    showDeviceNote(find("first-device-status"), status.firstDeviceNote);
-    showDeviceNote(find("second-device-status"), status.secondDeviceNote);
+    write("first-device-status", status.firstDeviceNote);
+    write("second-device-status", status.secondDeviceNote);
+    write("payment-signing-progress", status.progress);
     showStatus(panel, "payment", status);
   } };
 }
