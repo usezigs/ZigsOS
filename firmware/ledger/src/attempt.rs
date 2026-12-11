@@ -66,6 +66,10 @@ impl Record {
 pub struct Attempt(Record);
 
 impl Attempt {
+    pub(crate) fn generation(&self) -> u64 {
+        self.0.generation
+    }
+
     /// Call after validating the authenticated generation and scope and obtaining device consent.
     /// The caller can publish a commitment only after this succeeds.
     pub fn begin(

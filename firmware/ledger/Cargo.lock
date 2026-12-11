@@ -444,6 +444,7 @@ dependencies = [
  "cfg-if",
  "cipher 0.5.2",
  "cpufeatures 0.3.2",
+ "rand_core 0.10.1",
 ]
 
 [[package]]
@@ -1741,6 +1742,7 @@ version = "0.10.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c3c39e495a89562f371647a166266ac5e2e5e1734a9961edbf41222eab2697d7"
 dependencies = [
+ "chacha20",
  "rand_core 0.10.1",
 ]
 
@@ -2532,6 +2534,7 @@ dependencies = [
  "orchard",
  "pasta_curves 0.5.2",
  "pczt",
+ "rand 0.10.5",
  "rand_chacha",
  "rand_core 0.6.4",
  "reddsa 0.5.1",

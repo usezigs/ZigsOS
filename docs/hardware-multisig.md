@@ -148,7 +148,10 @@ SHA-256 of the exact reviewed message, while private Solana uses the verified ap
 digest. Zcash checks the randomized key at each reviewed spend action before generating
 an independent nonce for that action. The scope, roster and enrolled group hashes are
 recomputed before the durable attempt starts. The host test exercises a changed message,
-an authentically signed commitment from the wrong seat, and an uncertain journal write.
+an authentically signed commitment from the wrong seat or a different journal generation,
+and an uncertain journal write. The Zcash host integration uses a synthetic note, runs the
+browser projection and both review paths, and attaches a verified randomized signature
+to the original Ironwood PCZT. A changed randomized key is refused before nonce allocation.
 The full Flex test image can use its saved disposable shares for two fixed fixtures. The Solana
 fixture starts with a reserved message version. The Zcash fixture signs a domain-separated digest
 with one fixed test randomizer. The browser and the device rebuild the probe scope and both check

@@ -43,7 +43,7 @@ fn review_projection(metadata: &[u8], payload: &[u8]) -> Result<Review, Refusal>
 
 #[cfg(test)]
 #[path = "../../../wasm/src/hardware_zcash_review.rs"]
-mod projection;
+pub(crate) mod projection;
 
 #[cfg(test)]
 mod tests {

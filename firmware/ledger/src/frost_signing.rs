@@ -198,7 +198,10 @@ impl<C: Ciphersuite> Session<C> {
         peer: SignedCommitments<'_>,
         crypto: &impl VerifyIdentity,
     ) -> Result<Vec<SigningPackage<C>>, Refusal> {
-        if peer.seat != self.peer_seat || peer.items.len() != self.nonces.len() {
+        if peer.seat != self.peer_seat
+            || peer.generation != self.ticket.generation()
+            || peer.items.len() != self.nonces.len()
+        {
             return Err(Refusal::Scope);
         }
         let bytes = commitment_message(&self.scope_hash, peer.seat, peer.generation, peer.items)?;
@@ -509,6 +512,9 @@ mod tests {
         bytes
     }
 
+    #[cfg(feature = "zcash-review-fixture")]
+    mod zcash_transaction;
+
     #[test]
     fn commits_to_the_reviewed_message_and_releases_a_share_only_after_burn() {
         let identities = [1, 2, 3].map(|seat| SigningKey::from_bytes(&[seat; 32]));
@@ -530,7 +536,7 @@ mod tests {
             bytes: [0; JOURNAL_SIZE],
             uncertain: false,
         };
-        for generation in 1..=3 {
+        for generation in 1..=4 {
             let review = TrustedReview {
                 path: Path::PublicSolana,
                 local_seat: 3,
@@ -581,23 +587,30 @@ mod tests {
             let items = [commitment.serialize().unwrap().try_into().unwrap()];
             let sender = if generation == 2 { 2 } else { 1 };
             let scope_hash = HostCrypto.sha256(&[&encoded]).unwrap();
-            let record = commitment_message(&scope_hash, sender, 8, &items).unwrap();
+            let signed_generation = if generation == 4 {
+                generation - 1
+            } else {
+                generation
+            };
+            let record =
+                commitment_message(&scope_hash, sender, signed_generation, &items).unwrap();
             let signature = identities[sender as usize - 1].sign(&record).to_bytes();
             let commitments = SignedCommitments {
                 seat: sender,
-                generation: 8,
+                generation: signed_generation,
                 items: &items,
                 signature: &signature,
             };
             journal.uncertain = generation == 3;
             let share = session.finish(&mut journal, commitments, &HostCrypto);
             assert_eq!(Record::read(&journal).unwrap().status, Status::Consumed);
-            if generation == 2 {
+            if generation == 2 || generation == 4 {
                 assert_eq!(share, Err(Refusal::Scope));
                 continue;
             }
             if generation == 3 {
                 assert_eq!(share, Err(Refusal::Journal(AttemptError::Storage)));
+                journal.uncertain = false;
                 continue;
             }
             let package = SigningPackage::new(

@@ -61,6 +61,8 @@ ed25519-dalek = { version = "=2.2.0", default-features = false }
 hkdf = { version = "=0.12.4", default-features = false }
 hex = "=0.4.3"
 pasta_curves = "=0.5.2"
+pczt = { version = "=0.10.0", default-features = false, features = ["io-finalizer", "zcp-builder"] }
+rand = { version = "=0.10.5", default-features = false, features = ["std_rng"] }
 rand_chacha = { version = "=0.3.1", default-features = false }
 sha2 = "=0.10.9"
 
