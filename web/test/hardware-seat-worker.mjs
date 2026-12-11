@@ -3,8 +3,10 @@ import { readFile } from "node:fs/promises";
 import { parentPort, workerData } from "node:worker_threads";
 import { makeHardwareDkgBoxKey } from "../hardware/dkg-box.js";
 import {
-  hardwareRosterCode, hardwareRosterConsentBytes, verifyHardwareEnrollment,
+  hardwarePairingMatchesRoster, hardwareRosterCode, hardwareRosterConsentBytes,
+  verifyHardwareEnrollment,
 } from "../hardware/roster.js";
+import { verifyLedgerTestPairingEvidence } from "../hardware/ledger-app.js";
 import { makeRestorableSoftwareIdentity } from "../hardware/software-identity.js";
 import {
   inviteMatchesHardwareRoster, makeHardwareSetupInvite, openHardwareSetupInvite,
@@ -26,6 +28,8 @@ let consent;
 let invitation;
 let channel;
 let setupEngine;
+let challenge;
+let phonePairing;
 let enrollment;
 let participant;
 let nonce;
@@ -122,6 +126,16 @@ async function persistAndUnlock() {
   return true;
 }
 
+async function phoneRoster() {
+  const { roster, pairing, evidence } = await channel.read("roster");
+  if (!hardwarePairingMatchesRoster(roster, pairing)
+    || !await verifyLedgerTestPairingEvidence(pairing, evidence, challenge)) {
+    throw new Error("The Ledger did not answer this phone's setup challenge");
+  }
+  phonePairing = pairing;
+  return roster;
+}
+
 const operations = {
   member: () => member,
   async invite(walletId) {
@@ -133,12 +147,13 @@ const operations = {
   async accept(invite) {
     if (seat !== 2 || invitation) throw new Error("This seat cannot accept another invitation");
     await connectInvite(invite);
-    await channel.publish("member", member);
+    challenge = crypto.getRandomValues(new Uint8Array(32)).toHex();
+    await channel.publish("member", { member, challenge });
   },
   readSetup: name => channel.read(name),
   publishSetup: (name, value) => channel.publish(name, value),
   async consent(suppliedRoster, confirmedCode) {
-    const roster = seat === 1 ? suppliedRoster : await channel.read("roster");
+    const roster = seat === 1 ? suppliedRoster : await phoneRoster();
     if (consent || !inviteMatchesHardwareRoster(invitation, roster)
       || await hardwareRosterCode(roster) !== confirmedCode
       || Object.keys(member).some(key => member[key] !== roster.seats[seat - 1]?.[key])) {
@@ -158,7 +173,8 @@ const operations = {
       || signatures[seat - 1]?.signature !== consent.signature) {
       throw new Error("This software seat did not confirm the requested roster");
     }
-    enrollment = await verifyHardwareEnrollment(roster, signatures, pairing);
+    enrollment = await verifyHardwareEnrollment(roster, signatures,
+      seat === 1 ? pairing : phonePairing);
     channel.close();
     return enrollment.rosterHash;
   },

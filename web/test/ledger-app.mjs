@@ -4,11 +4,13 @@ import {
   advanceLedgerTestCounter,
   beginLedgerTestPairing,
   beginLedgerTestRoster,
+  ledgerTestPairingEvidence,
   readLedgerAppInfo,
   readLedgerTestCounter,
   readLedgerTestWallet,
   runLedgerFixedVectors,
   runLedgerFrostProbe,
+  verifyLedgerTestPairingEvidence,
 } from "../hardware/ledger-app.js";
 
 import { hardwareRosterBytes, hardwareRosterConsentBytes } from "../hardware/roster.js";
@@ -141,6 +143,27 @@ test("pairing proves a fresh device identity and independent chain peer keys", a
   assert.equal(verified.zcashBox, "02".repeat(32));
   assert.equal(verified.solanaBox, "03".repeat(32));
   await assert.rejects(candidate.confirm(), { code: "pairing-restart" });
+});
+
+test("the invited phone verifies only its own challenge and the exact device keys", async () => {
+  const transport = await pairingTransport();
+  const challenge = "11".repeat(32);
+  const pairing = await beginLedgerTestPairing(transport, "42".repeat(10), 3, { challenge });
+  const verified = await pairing.confirm();
+  const evidence = ledgerTestPairingEvidence(verified);
+  const candidate = structuredClone(verified);
+  assert.equal(await verifyLedgerTestPairingEvidence(candidate, evidence, challenge), true);
+  assert.throws(() => ledgerTestPairingEvidence(candidate), { code: "pairing-restart" });
+  assert.equal(await verifyLedgerTestPairingEvidence(candidate, evidence, "22".repeat(32)), false);
+  assert.equal(await verifyLedgerTestPairingEvidence(
+    { ...candidate, solanaBox: "22".repeat(32) }, evidence, challenge,
+  ), false);
+  assert.equal(await verifyLedgerTestPairingEvidence(
+    { ...candidate, walletId: "55".repeat(10) }, evidence, challenge,
+  ), false);
+  assert.equal(await verifyLedgerTestPairingEvidence(
+    candidate, { ...evidence, signature: "ab".repeat(64) }, challenge,
+  ), false);
 });
 
 test("a proof for a different challenge closes the connection", async () => {

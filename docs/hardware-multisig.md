@@ -51,8 +51,11 @@ public package with each software engine and compares the results.
 
 The desktop creates a signed phone invitation for the fixed 2-of-3 Testnet profile. The
 invitation authenticates the wallet ID, initiating desktop identity, seat roles and a random
-setup secret. The phone pins that desktop identity before it confirms the roster. Both devices
-still compare the roster code and every participant signs the same roster. The setup namespace
+setup secret. The phone pins that desktop identity and sends a fresh challenge before USB
+pairing. The Ledger signs the wallet, seat, challenge and its three candidate public keys. The
+phone independently verifies the signature against the challenge it generated and checks the
+same keys in the proposed roster. Both devices compare the roster code and every participant
+signs the same roster. The setup namespace
 and its credentials are separate from the wallet and its signing keys. The desktop and phone
 store encrypted setup records in fixed sender slots in this temporary namespace. Each slot URL
 is derived from the setup secret, and the engine authenticates ciphertext to its exact slot. The

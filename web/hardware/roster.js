@@ -127,13 +127,17 @@ export async function verifyArchivedHardwareRoster(roster, signatures, expectedH
   return identity;
 }
 
-/** The proof handle must come from the local trusted-screen pairing verification. */
+export function hardwarePairingMatchesRoster(roster, paired) {
+  if (!paired || !Array.isArray(roster?.seats) || roster.walletId !== paired.walletId) return false;
+  const seat = roster.seats[paired.seat - 1];
+  return seat?.kind === "hardware" && seat.number === paired.seat
+    && ["identity", "zcashBox", "solanaBox"].every(key => seat[key] === paired[key]);
+}
+
+/** Call with the candidate established by the trusted-screen pairing proof. */
 export async function verifyHardwareEnrollment(roster, signatures, paired) {
   const enrolled = freezeRoster(roster);
-  const seat = enrolled.seats.find(item => item.number === paired?.seat);
-  if (!seat || seat.kind !== "hardware" || enrolled.walletId !== paired.walletId
-    || seat.identity !== paired.identity || seat.zcashBox !== paired.zcashBox
-    || seat.solanaBox !== paired.solanaBox) {
+  if (!hardwarePairingMatchesRoster(enrolled, paired)) {
     throw new Error("The confirmed device does not match the hardware roster");
   }
   const authorization = await verifyRosterArchive(enrolled, signatures);

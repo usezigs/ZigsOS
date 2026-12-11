@@ -3,7 +3,8 @@ import { readFile } from "node:fs/promises";
 import { setTimeout as pause } from "node:timers/promises";
 import { MessageChannel, Worker } from "node:worker_threads";
 import {
-  advanceLedgerTestCounter, beginLedgerTestPairing, beginLedgerTestRoster, readLedgerAppInfo,
+  advanceLedgerTestCounter, beginLedgerTestPairing, beginLedgerTestRoster, ledgerTestPairingEvidence,
+  readLedgerAppInfo,
   readLedgerTestAttempt, readLedgerTestWallet, runLedgerFixedVectors,
   runLedgerZcashReviewFixture, saveLedgerTestWallet,
 } from "../hardware/ledger-app.js";
@@ -367,20 +368,23 @@ function separateSoftwareSeat(records, seat) {
 }
 
 async function confirmSeparateRoster(participants) {
-  const pairing = await beginLedgerTestPairing(transport, "42".repeat(10), 3);
-  const paired = await pairing.confirm();
   const ids = () => crypto.getRandomValues(new Uint8Array(32)).toHex();
+  const walletId = "42".repeat(10);
   const [desktop, phone] = participants;
-  const invite = await desktop.invite(paired.walletId);
+  const invite = await desktop.invite(walletId);
   const tampered = invite.slice(0, -1) + (invite.endsWith("0") ? "1" : "0");
   await assert.rejects(phone.accept(tampered), /rejected its operation/);
   await phone.accept(invite);
-  const seats = [await desktop.member(), await desktop.readSetup("member"),
+  const { member, challenge } = await desktop.readSetup("member");
+  const pairing = await beginLedgerTestPairing(transport, walletId, 3, { challenge });
+  const paired = await pairing.confirm();
+  const seats = [await desktop.member(), member,
     { number: 3, kind: "hardware", identity: paired.identity,
       zcashBox: paired.zcashBox, solanaBox: paired.solanaBox }];
   const roster = { walletId: paired.walletId, zcashCeremony: ids(), solanaCeremony: ids(), seats };
   const draft = await beginLedgerTestRoster(transport, roster, paired);
-  await desktop.publishSetup("roster", roster);
+  await desktop.publishSetup("roster", { roster, pairing: paired,
+    evidence: ledgerTestPairingEvidence(paired) });
   const [desktopSignature, hardwareSignature] = await Promise.all([
     desktop.consent(roster, draft.code), draft.review(), phone.consent(null, draft.code),
   ]);
