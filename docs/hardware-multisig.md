@@ -216,7 +216,7 @@ The browser rehearsal uses those restored packages for one fixed non-payment sig
 network. Enrolled browser identities authenticate the scope, both software commitments, and the
 returned shares over the encrypted setup channel. Each browser verifies both shares and the
 aggregate against the enrolled wallet. Neither round opens a Ledger connection or submits a payment.
-The funded recovery and replacement-wallet exercise remains part of the retail checklist.
+The funded recovery and replacement-wallet exercise is part of [emulator acceptance](hardware-emulator-acceptance.md).
 
 ## Wallet and trusted review
 
@@ -269,6 +269,9 @@ submit approved transactions to chain infrastructure. The coordination relay car
 records and authenticated recovery evidence.
 
 ## Evidence required before release
+
+The [emulator PRD](hardware-wallet-prd.md) ends at the testnet review handoff. The following
+requirements apply to a future production release.
 
 1. Confirm fixed curve operations, entropy, state persistence and resource limits on a retail
    Flex with the pinned OS. Verify the isolated test counter under interruption.
