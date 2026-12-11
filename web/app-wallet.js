@@ -1410,18 +1410,26 @@ function approvalSyncControls(c) {
   if (!c) return null;
   const current = () => !lockedVault && ui.tab === "approvals" && curChain() === c;
   const lastSync = when(c.balAt);
+  const checked = lastSync ? [c.syncing ? " Last checked " : "Checked ",
+    el("time", { datetime: new Date(c.balAt).toISOString() }, lastSync)] : null;
+  const status = c.syncing ? "Checking Zcash…" : checked ? null : "Checks automatically";
   return el("div", { class: "sync approval-sync-bar" },
-    el("p", { class: "small muted approval-checked-status", role: "status" },
-      c.syncing ? "Checking Zcash…"
-        : lastSync ? ["Checked ", el("time", { datetime: new Date(c.balAt).toISOString() }, lastSync)]
-          : "Checks automatically"),
+    el("p", { class: "small muted approval-checked-status", role: "status" }, status, checked),
     el("button", { class: "btn ghost sm approval-sync-btn", type: "button",
       "data-key": "approvals-refresh-zcash:" + c.gid,
       "aria-disabled": c.syncing ? "true" : null, onclick: async () => {
         if (!current() || c.syncing) return;
-        try { await runSync(c); }
-        catch (error) { if (current() && !error?.shown) showError(error); }
-        finally { if (current()) react(); }
+        try {
+          const sync = runSync(c);
+          render();
+          await sync;
+        } catch (error) { if (current() && !error?.shown) showError(error); }
+        finally {
+          if (current()) {
+            render();
+            react();
+          }
+        }
       } }, c.syncing ? "Checking…" : "Refresh"));
 }
 

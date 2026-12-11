@@ -76,7 +76,8 @@ try {
     const retry = panel.locator('button[data-key^="approvals-refresh-zcash:"]');
     const proposal = panel.locator('button[data-key="sol-fixture-sol-review"]');
     const counts = panel.locator(".approval-section-count");
-    const timestamp = panel.locator(".sync time");
+    const status = panel.locator(".approval-checked-status");
+    const timestamp = status.locator("time");
     const mount = (known, other = false) => page.evaluate(([known, other]) =>
       globalThis.approvalRefreshFixture.mount(known, other), [known, other]);
     const complete = error => page.evaluate(error => globalThis.approvalRefreshFixture.complete(error), error);
@@ -95,7 +96,8 @@ try {
       await settleOverview(page);
       assert.equal(await retry.getAttribute("aria-disabled"), "true");
       assert.equal(await focus(retry), true, "a busy refresh keeps keyboard focus");
-      assert.match(await retry.innerText(), /Refreshing Zcash/);
+      assert.equal(await retry.innerText(), "Checking…");
+      assert.match(await status.innerText(), /Checking Zcash/);
     };
 
     await mount(false);
@@ -105,7 +107,8 @@ try {
     await attempt(1);
     await retry.evaluate(button => { button.click(); button.click(); });
     assert.equal(await calls(), 1, "clicks while busy cannot start another sync");
-    await complete("Synthetic retry unavailable"); await settleOverview(page);
+    // A repeat of the same error still settles the control even if the balance view is unchanged.
+    await complete("Synthetic sync unavailable"); await settleOverview(page);
     assert.equal(await retry.isEnabled(), true);
     assert.equal(await focus(retry), true, "a failed refresh returns the focused action to ready");
     assert.match(await panel.innerText(), /Zcash sync failed/);
