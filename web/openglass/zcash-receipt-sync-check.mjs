@@ -111,7 +111,9 @@ try {
       const explorer = dialog.getByRole("link", { name: "View submitted transaction", exact: true });
       assert.ok((await explorer.getAttribute("href")).endsWith(transactionId));
       assert.equal(await dialog.getByRole("button", { name: "Copy transaction ID", exact: true }).count(), 1);
-      assert.equal(await dialog.getByRole("list", { name: "Payment views, not transaction status" }).count(), 0);
+      const views = dialog.getByRole("list", { name: "Payment views, not transaction status" });
+      assert.equal(await views.count(), 1);
+      assert.equal(await views.locator('[aria-current="location"]').innerText(), "Done");
       assert.ok(await dialog.getByText("0.25015", { exact: false }).first().isVisible());
     }
     await capture("current", width);

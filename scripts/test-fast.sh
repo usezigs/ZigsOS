@@ -26,7 +26,11 @@ FAST="wallet-upgrade private-wallet file-setup tor-transport optional-passkey de
   sol-plain-sessions sol-plain-ui
   smoke help contrast orientation overview portfolio setup-stage approvals recovery security-dashboard
   payment-model error-feedback proposal-history
-  card-account card-onboarding card-pilot-client card-reloadable-topup cards-funding-fixture cards-order card-funding-quote
+  card-account card-onboarding card-pilot-client card-reloadable-topup cards-funding-fixture
+  cards-order card-funding-quote card-pay-with
+  public-zcash-receive public-zcash-send sol-private-usdc
+  ledger-hid ledger-app hardware-roster hardware-dkg-box hardware-dkg-records hardware-viewing-seed
+  hardware-signing-records hardware-software-identity hardware-setup-channel
   sol-submission-journal sol-submit-lease-delay sol-submit-reload sol-submit-seat-removal sol-submit-switch
   sol-usdc-gate sol-usdc-swap
   plain-worker
@@ -37,12 +41,14 @@ FAST="wallet-upgrade private-wallet file-setup tor-transport optional-passkey de
   solspike/test/worker.test solspike/test/worker-schema.test solspike/test/mainnet-proof.test"
 SLOW="device-backup app sol-fee sol-sessions sol-limits sol-ceremony sol-app sol-pay sol-pay-exec sol-pay-seats
   sol-pay-lease sol-pay-look sol-pay-end unified-setup sol-prove sol-plain-ceremony sol-shared
-  sol-plain-sign sol-swap-proposal sol-proposal-recovery sol-execution-recovery"
+  sol-plain-sign sol-shared-sign sol-swap-proposal sol-proposal-recovery sol-execution-recovery
+  hardware-software-dkg"
 HELPERS="sol-view-rig sol-receive-fixture passkey-fixture sol-rig sol-setup sol-chain sol-vector
-  sol-fixture sol-pay-rig page closure"
-BROWSER="sol-journal-browser"
-# Enroll Node tests in FAST or SLOW and in TESTS of baseline.sh. Browser tests
-# run in the browser workflow with installed engines. Slash paths are repo-relative.
+  sol-fixture sol-pay-rig page closure hardware-seat-worker hardware-review-browser
+  ledger-hid-fixture ledger-speculos-fixture"
+BROWSER="sol-journal-browser ledger-probe-browser hardware-enrollment-browser ledger-speculos"
+# Enroll Node tests in FAST or SLOW and maintain the separate inventory in baseline.sh.
+# Browser and Speculos tests use their own commands and prerequisites. Slash paths are repo-relative.
 all=" $(echo $FAST $SLOW $HELPERS $BROWSER) "
 for f in web/test/*.mjs; do
   case "$all" in
