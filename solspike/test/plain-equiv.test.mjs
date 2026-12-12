@@ -4,9 +4,10 @@
 //    known differences:
 //    a plain send to the new pool or registry id. The old build accepted a send of SOL there,
 //    the new one refuses it with plain-recipient-reserved. A send of USDC was refused by both.
+//    Two seeded mutations now select shared mode. Check all five results for each.
 // 3. A build with a changed plain label is found.
 // 4. The wasm of POOL_REF (the base of slice 8) against the committed wasm, in every group: only
-//    the differences of EXPECTED, each one once. The smoke vectors of the tree are those of
+//    the pool and shared differences, each one once. The smoke vectors of the tree are those of
 //    POOL_REF in the new wire, with the same answers. The six ts-* vectors were made again from
 //    vectors/ts after POOL_REF (CHECKER_PIN), so only their frame and answer are compared.
 import assert from "node:assert/strict";
@@ -41,9 +42,13 @@ for (const net of ["devnet", "mainnet"]) {
     for (const id of ["ring1G", "regy3W"]) known.push(`${net}-${kind} to ${id} check`);
   }
 }
+const actions = ["check", "compile", "reads", "digest", "fee_sign"];
+const shared = ["devnet-s4-enable-usdc damaged8", "mainnet-s1-create-nonce damaged20"]
+  .flatMap((stem) => actions.map((fn) => stem + " " + fn));
 const moved = await compareBuilds(OLD_COMMIT, COMMITTED, ["plain"]);
-assert.deepEqual(moved.diffs.map((d) => d.tag).sort(), known.sort());
-for (const d of moved.diffs) {
+assert.deepEqual(moved.diffs.map((d) => d.tag).sort(), [...known, ...shared].sort());
+assert.deepEqual(moved.unexpected.map((d) => d.tag).sort(), known.sort());
+for (const d of moved.unexpected) {
   assert.ok(d.new.includes("plain-recipient-reserved"), d.tag);
   assert.ok(!d.old.includes("plain-recipient-reserved"), d.tag);
   if (d.tag.includes("send-sol")) assert.ok(d.old.startsWith("accepted"), d.tag);
@@ -71,8 +76,9 @@ assert.equal(base.length, 1_106_922);
 const pool = await compareBuilds(POOL_REF, COMMITTED);
 const added = ["sol_commit", "sol_echo", "sol_dkg3", "sol_digest"].map(
   (fn) => `label mainnet-private ${fn}`);
-const wanted = ["rule_list", "sol_pool_wallet devnet", "sol_pool_wallet mainnet", ...added];
-assert.deepEqual(pool.unexpected.map((d) => d.tag), [], "no difference outside EXPECTED");
+const wanted = ["rule_list", "sol_pool_wallet devnet", "sol_pool_wallet mainnet",
+  ...added, ...shared];
+assert.deepEqual(pool.unexpected.map((d) => d.tag), [], "no unexpected difference");
 assert.deepEqual(pool.diffs.map((d) => d.tag).sort(), wanted.sort());
 assert.equal(pool.total, same.total, "both sides ran the same calls");
 

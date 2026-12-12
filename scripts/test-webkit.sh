@@ -26,6 +26,7 @@ npm run build --prefix web
 
 # Copy just the fixture inputs, without host paths, ownership, secrets or Git metadata.
 # No host mounts or network are available to the tests. The browser profile is disposable.
+# Give WebKit a larger private shared-memory allowance during full browser runs.
 if tar --version | grep -q bsdtar; then
   metadata=(--format gnutar --uid 0 --gid 0 --uname root --gname root)
 else
@@ -39,6 +40,6 @@ tar "${metadata[@]}" -cf - \
   web/node_modules/{playwright,playwright-core} \
   solspike/harness/*.mjs solspike/tools/*_browser.mjs \
   wasm-sol/vectors/plain/mainnet-s2-send-sol.msg |
-  docker run --rm --init -i --network none --cap-drop=ALL --security-opt no-new-privileges \
+  docker run --rm --init --shm-size=1g -i --network none --cap-drop=ALL --security-opt no-new-privileges \
     -e CI=1 -e ZIGS_BROWSER=webkit -w /tmp/zigs "$image" \
     bash -ec 'tar --no-same-owner -xf -; exec "$@"' bash "${check[@]}"

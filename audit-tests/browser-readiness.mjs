@@ -35,6 +35,12 @@ try {
     });
     page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text().slice(0, 300)); });
     await page.addInitScript(() => {
+      // The default 250 entries omit late resources such as the engine download.
+      performance.setResourceTimingBufferSize(2000);
+      globalThis.__auditTimingFull = false;
+      performance.addEventListener('resourcetimingbufferfull', () => {
+        globalThis.__auditTimingFull = true;
+      });
       globalThis.__auditLongTasks = [];
       try { new PerformanceObserver(list => {
         globalThis.__auditLongTasks.push(...list.getEntries().map(e => ({ start: e.startTime, duration: e.duration })));
@@ -61,6 +67,7 @@ try {
       && (await import('/app-groups.js')).dbReady, null, { timeout: 90000 });
     const readyMs = Date.now() - started;
     const facts = await page.evaluate(() => ({
+      timingBufferFull: globalThis.__auditTimingFull,
       paints: performance.getEntriesByType('paint').map(e => ({ name: e.name, start: e.startTime })),
       resources: performance.getEntriesByType('resource').map(e => ({
         path: new URL(e.name).pathname, encodedBytes: e.encodedBodySize, duration: e.duration })),
@@ -84,6 +91,7 @@ try {
       record.cancelCreateReturnedHome = await page.getByRole('button', { name: 'Create a wallet', exact: true }).isVisible();
       assert.ok(record.offlineVisible && record.cancelCreateReturnedHome);
     } else record.failureFeedbackVisible = await page.locator('#banner').isVisible();
+    assert.equal(facts.timingBufferFull, false, 'Startup resource timing sample is incomplete');
     assert.ok(!facts.horizontalOverflow, 'Entry content stays within the viewport');
     assert.equal(errors.length, 0, 'No uncaught browser exceptions');
     if (mode === 'engine-failure') assert.ok(record.failureFeedbackVisible);
