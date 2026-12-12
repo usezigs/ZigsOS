@@ -1,4 +1,6 @@
 // Checks the payment request helpers against the real engine. Run: node web/test/requests.mjs
+import { createHash } from "node:crypto";
+import { nearBase58 } from "../near-quote-signature.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as Z from "../pkg/zigs_engine.js";
@@ -18,17 +20,25 @@ const MAIN = "u1ljgj2vz0uzz5ku88wq07pqwepyyaw6azem5rnl56xu0wfjkxpkd84e40y36wy6da
   + "pg9uwc5zlx0cead3xsz7vuqm5z2";
 const SAPLING = "ztestsapling10yy2ex5dcqkclhc7z7yrnjq2z6feyjad56ptwlfgmy77dmaqqrl9gyhprdx59qgm"
   + "snyfska2kez";
+// Synthetic testnet P2PKH and P2SH recipients with an all-zero payload.
+function publicFixture(version) {
+  const sha = data => createHash("sha256").update(data).digest();
+  const payload = Buffer.concat([Buffer.from(version), Buffer.alloc(20)]);
+  return nearBase58(Buffer.concat([payload, sha(sha(payload)).subarray(0, 4)]));
+}
+const PUBLIC = publicFixture([0x1d, 0x25]);
+const SCRIPT = publicFixture([0x1c, 0xba]);
 const TEX = "textest1qvpsxqcrqvpsxqcrqvpsxqcrqvpsxqcrev4vgn";
 const HEX = Buffer.from([0xff, 1]).toString("base64url");
 const FIXED = "this is not a valid ZIP 321 request";
 const memo64 = (text) => Buffer.from(text).toString("base64url");
-// The app's `normalized`: the canonical address, or null.
-const normalized = (address) => {
-  try { return Z.normalizeAddress(address); } catch { return null; }
+// The canonical payment recipient from Send, or null.
+const normalizePayee = (address) => {
+  try { return Z.payeeAddress(address); } catch { return null; }
 };
 const env = (nets) => ({
   nets, parse: (uri, net) => Z.parseRequest(uri, net),
-  blocker: (to) => payeeBlocker(to, normalized),
+  blocker: (to) => payeeBlocker(to, normalizePayee),
 });
 const room = env([REQUEST_NET.testnet]);
 const direct = env(["test", "main"]);
@@ -105,9 +115,16 @@ assert.equal(err(`zcash:?address=${A}&address.1=${MAIN}`, direct),
 
 // ── Payees that Zigs cannot propose ──
 assert.equal(readRequest(`zcash:${A}?amount=1`, room).blocker, "");
-assert.equal(readRequest(`zcash:${TEX}?amount=1`, room).blocker,
-  "Zigs pays shielded unified addresses only.");
-assert.match(readRequest(`zcash:${SAPLING}`, room).blocker, /shielded unified/);
+const publicRequest = readRequest(`zcash:${PUBLIC}?amount=1`, room);
+assert.equal(publicRequest.blocker, "");
+assert.equal(readRequest(`zcash:${SCRIPT}?amount=1`, room).blocker, "");
+assert.match(err(`zcash:${PUBLIC}`, env(["main"])), /not a mainnet address/);
+assert.equal(cardState(publicRequest, "yes").why, "");
+assert.equal(publicRequest.total, 100000000);
+assert.equal(err(`zcash:${PUBLIC}?memo=${memo64("hi")}`),
+  "payee 1: a transparent address cannot receive a memo");
+assert.match(readRequest(`zcash:${TEX}?amount=1`, room).blocker, /unsupported Zcash address/);
+assert.match(readRequest(`zcash:${SAPLING}`, room).blocker, /unsupported Zcash address/);
 
 // ── The card state: the warning and the reason that Propose is off ──
 const ok = readRequest(`zcash:${A}?amount=1`, room);
@@ -123,7 +140,7 @@ assert.match(cardState(ok, "wait").why, /checked the sender/);
 assert.equal(cardState(ok, "yes", "Wait for the first sync to finish.").why,
   "Wait for the first sync to finish.");
 const sapling = readRequest(`zcash:${SAPLING}`, room);
-assert.match(cardState(sapling, "wait", "other").why, /shielded unified/,
+assert.match(cardState(sapling, "wait", "other").why, /unsupported Zcash address/,
   "the request comes first");
 assert.deepEqual(Object.keys(cardState(ok, "bogus")), ["warning", "why"]);
 assert.equal(cardState(ok, "bogus").warning, "");

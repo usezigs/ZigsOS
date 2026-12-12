@@ -41,7 +41,7 @@ SLOW="device-backup app sol-fee sol-sessions sol-limits sol-ceremony sol-app sol
   sol-plain-sign sol-shared-sign sol-swap-proposal sol-proposal-recovery sol-execution-recovery"
 HELPERS="sol-view-rig sol-receive-fixture passkey-fixture sol-rig sol-setup sol-chain sol-vector
   sol-fixture sol-pay-rig page closure"
-BROWSER="sol-journal-browser"
+BROWSER="sol-journal-browser android-site-bridge"
 # Enroll Node tests in FAST or SLOW and in TESTS of baseline.sh. Browser tests
 # run in the browser workflow with installed engines. Slash paths are repo-relative.
 all=" $(echo $FAST $SLOW $HELPERS $BROWSER) "

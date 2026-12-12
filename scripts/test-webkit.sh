@@ -35,7 +35,7 @@ tar "${metadata[@]}" -cf - \
   web/*.{js,html,css} web/package.json web/{assets,fonts,pkg,sol,vendor} \
   web/dev/metal-orbs/*.js web/dev/metal-orbs/vendor \
   web/openglass/*.mjs web/openglass-dist/{app.css,app.js,emblem-3d.js} \
-  web/test/sol-receive-fixture.mjs \
+  web/test/{android-site-bridge,sol-receive-fixture}.mjs \
   web/node_modules/{playwright,playwright-core} \
   solspike/harness/*.mjs solspike/tools/*_browser.mjs \
   wasm-sol/vectors/plain/mainnet-s2-send-sol.msg |

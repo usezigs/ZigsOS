@@ -14,7 +14,7 @@ import {
 } from "./app-chain.js";
 import { closeSession, openGroup } from "./app-groups.js";
 import {
-  act, copyBtn, el, groupName, guard, memoRow, money, netBadge, normalized,
+  act, copyBtn, el, groupName, guard, memoRow, money, netBadge, normalized, payeeNormalized,
 } from "./app-dom.js";
 import { myVerified } from "./app-dkg.js";
 import { moveAddress, sendBlocker } from "./app-payments.js";
@@ -48,7 +48,7 @@ const requestNets = (dm, network) => network ? [REQUEST_NET[network]]
   : dm ? chatNets() : [REQUEST_NET[netName(state.g)]];
 const requestEnv = (dm, network) => ({
   nets: requestNets(dm, network),
-  parse: parseCached, blocker: (to) => payeeBlocker(to, normalized),
+  parse: parseCached, blocker: (to) => payeeBlocker(to, payeeNormalized),
 });
 
 // The request in `text`, or null for plain text. Until the engine loads, a request shows as text.
@@ -140,6 +140,8 @@ export function requestCard(req, o) {
         o.dm ? netBadge({ network: WALLET_NET[req.net] }) : null),
       requestTotal(req)),
     req.payees.map((p) => guard(requestPayee, p)),
+    !req.blocker && req.payees.some((p) => !normalized(p.to))
+      ? el("p", { class: "small muted" }, "Public Zcash recipients and their amounts are visible on chain.") : null,
     el("div", { class: "memo-line" }, el("span", { class: "label" }, "From"),
       el("span", { class: "memo-text" }, o.name, " · ",
         el("span", { class: "vmark " + cls }, mark))),

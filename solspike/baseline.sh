@@ -122,7 +122,7 @@ TESTS=(device-backup wallet-upgrade private-wallet file-setup tor-transport
 HELPERS=(sol-view-rig sol-receive-fixture passkey-fixture sol-rig sol-setup sol-chain sol-vector
   sol-fixture sol-pay-rig page closure)
 # Browser tests run by .github/workflows/browser.yml with their browser installed.
-BROWSER=(sol-journal-browser)
+BROWSER=(sol-journal-browser android-site-bridge)
 # The tests that take more than 20 s, slowest first, then the server test. Each must be in TESTS.
 SLOW_FIRST=(sol-pay app sol-pay-seats sol-pay-exec sol-pay-lease sol-pay-look sol-ceremony sol-app
   unified-setup sol-sessions sol-pay-end sol-plain-sign sol-limits cf/test/limits)
