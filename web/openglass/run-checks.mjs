@@ -35,7 +35,7 @@ if (mode === "full") scripts.push("setup-intro-check.mjs", "onboarding-intent-ch
   "lesson-check.mjs", "context-education-check.mjs", "practice-payment-check.mjs", "balance-privacy-check.mjs",
   "walkthrough-check.mjs", "product-language-check.mjs",
   "sol-proposal-costs-check.mjs", "device-verify-action-check.mjs", "flow-audit.mjs",
-  "interaction-press-check.mjs");
+  "interaction-press-check.mjs", "approval-rules-check.mjs");
 const selected = scripts.filter((_, index) => index % shardCount === shardIndex);
 const failures = [];
 for (const script of selected) {

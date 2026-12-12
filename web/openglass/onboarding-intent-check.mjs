@@ -56,6 +56,24 @@ async function chooseRadio(page, radio) {
   await settleOverview(page);
   await radio.and(page.locator(":checked")).waitFor();
 }
+async function checkRuleHelp(page, n, t, shared = false) {
+  const help = page.locator(".rule-help");
+  const text = await help.locator("#rule-help-text").innerText();
+  const wording = new Map([
+    ["1:1", "This device alone can approve each payment."],
+    ["2:1", "Either device can approve a payment on its own."],
+    ["2:2", "Each payment needs approval from both devices."],
+    ["2:null", "Choose how many of the 2 devices must approve each payment."],
+    ["3:2", "Each payment needs approval from any 2 of 3 devices."],
+    ["4:2", "Each payment needs approval from any 2 of 4 devices."],
+    ["4:3", "Each payment needs approval from any 3 of 4 devices."],
+  ]);
+  const group = shared && t !== null ? "Use one device per person. " : "";
+  assert.equal(text, group + wording.get(n + ":" + t));
+  assert.equal(await help.locator("svg polygon").count(), n);
+  assert.equal(await help.locator(".zigs-emblem3d-plate-lit").count(), t ?? 0);
+  assert.equal(await help.locator(".zigs-emblem3d-ember").count(), 0);
+}
 async function personalRules(page, width, label, capturePresets) {
   const choices = page.locator('input[name="intent-policy"]');
   const configuration = page.locator(".intent-rule-configuration");
@@ -72,6 +90,7 @@ async function personalRules(page, width, label, capturePresets) {
     assert.equal(await counts.locator("#g-t").inputValue(), String(t));
     assert.equal(await illustration.locator(".security-node").count(), n);
     assert.equal(await illustration.locator(".example-selected").count(), t);
+    await checkRuleHelp(page, n, t);
   };
 
   assert.equal(await choices.count(), 4);
@@ -134,6 +153,8 @@ async function personalRules(page, width, label, capturePresets) {
     assert.match(await page.locator("#margin-text").innerText(), /can spend all funds/i);
     await approvals.fill("3");
     assert.equal(await illustration.getAttribute("data-rule-preview"), "invalid");
+    assert.match(await page.locator("#rule-help-text").innerText(), /^Choose 1 to 7 devices/);
+    assert.equal(await page.locator(".rule-help .zigs-emblem3d-plate-lit").count(), 0);
     await advance(page, "Use this arrangement");
     assert.ok(await configuration.isVisible(), "an approval count above the number of devices blocks continuation");
     assert.ok(await page.getByRole("alert").isVisible());
@@ -194,6 +215,7 @@ async function journey(ownership, count, width, height, theme, plans) {
       await inspect(page, "people-" + label);
       await advance(page, "Choose approval rule");
       if (count === 2) {
+        await checkRuleHelp(page, count, null, true);
         await advance(page, "Use this arrangement");
         assert.ok(await page.getByRole("alert").filter({ hasText: /approval rule/ }).isVisible(),
           "changing the people count requires a fresh choice");
@@ -205,6 +227,7 @@ async function journey(ownership, count, width, height, theme, plans) {
     if (ownership === "personal") await personalRules(page, width, label, count === 2);
     const preset = page.locator('[data-key="rule-' + count + '-2"]');
     await chooseRadio(page, preset);
+    await checkRuleHelp(page, count, 2, ownership === "shared");
     // Return the same numeric combination through a real counter edit to verify
     // that the explicitly edited rule survives moving forward and back.
     const edited = ownership === "personal" && width === 390 && count === 2;

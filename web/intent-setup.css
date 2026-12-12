@@ -168,9 +168,6 @@
 .zigs-openglass .guided-plan .guide-step:has(.intent-policy-unified) > .guide-step-head h3 {
   font-size:22px; line-height:1.22; font-weight:600; letter-spacing:-.025em;
 }
-.zigs-openglass .guided-plan .guide-step:has(.intent-policy-unified) .rule-help-text {
-  font-size:13px; line-height:1.45;
-}
 .intent-policy-unified { display:grid; gap:16px; min-width:0; }
 .intent-policy-unified .intent-rules { gap:6px; }
 .intent-policy-unified .intent-rule { min-height:44px; gap:10px; padding:10px 14px; }
@@ -244,7 +241,7 @@
 /* In-place upward explainer sheets: replace the step card without changing its dimensions. */
 .setup-sheet-slot {
   position:static;
-  height:48px;
+  min-height:48px;
   display:flex;
   align-items:center;
 }
@@ -408,10 +405,13 @@
 .guided-plan .intent-rule-counts .rule-counter > strong { font-size:13px; line-height:1.35; font-weight:600; }
 .guided-plan .intent-rule-counts .rule-counter > p { font-size:12px; line-height:1.4; }
 .guided-plan .intent-rule-counts .rule-counter-control {
-  grid-area:3/1; justify-self:start; grid-template-columns:36px 42px 36px; height:40px;
+  grid-area:3/1; justify-self:start; grid-template-columns:44px 40px 44px; height:44px;
 }
 .guided-plan .intent-rule-counts .rule-counter-control > .rule-adjust {
-  width:36px; min-width:36px; height:36px; min-height:36px; font-size:18px;
+  width:44px; min-width:44px; height:44px; min-height:44px; font-size:18px; padding:0;
+}
+.guided-plan .intent-rule-counts .rule-adjust .symbol {
+  width:20px; height:20px; flex:none;
 }
 .guided-plan .intent-rule-counts .rule-counter-control > output,
 .guided-plan .intent-rule-counts .rule-counter-control > input { font-size:20px; }
@@ -720,10 +720,10 @@ section.intent-approval-example > ul {
 }
 @media (prefers-reduced-motion:no-preference) and (not (update:slow)) {
   .rule-counter>.rule-counter-control>.rule-adjust.btn {
-    transition:scale 140ms var(--ease),background-color var(--motion-selection) var(--ease),
+    transition:background-color var(--motion-selection) var(--ease),
       opacity var(--motion-selection) var(--ease);
   }
-  .rule-counter>.rule-counter-control>.rule-adjust.btn:active:not(:disabled) { scale:.9; }
+  .rule-counter>.rule-counter-control>.rule-adjust.btn:active:not(:disabled) { box-shadow:var(--press-rim); }
 }
 @media (forced-colors:active) {
   .rule-counter>.rule-counter-control:has(>.rule-adjust) { background:Canvas; box-shadow:none; outline:1px solid CanvasText; }
@@ -741,3 +741,58 @@ section.intent-approval-example > ul {
 .intent-review-facts .review-row { min-height:48px; align-items:center; }
 .intent-review-facts .review-row-label { font:var(--font-meta); }
 .intent-review-facts .review-row-value { font-weight:600; overflow-wrap:anywhere; }
+/* Keep the selected rule and its result inside the same scrolling sheet. */
+.zigs-openglass .guided-plan .guide-step:has([data-context-lesson=setup-rule][open]) {
+  max-height:calc(100dvh - 112px);
+  overflow:clip;
+}
+.zigs-openglass .guided-plan .guide-step
+  .setup-sheet-slot > [data-context-lesson=setup-rule][open] {
+  scroll-padding-block:max(64px,3.8rem) max(92px,4.75rem);
+  overscroll-behavior:contain;
+}
+.zigs-openglass .guided-plan .guide-step
+  .setup-sheet-slot > [data-context-lesson=setup-rule][open] > summary {
+  min-height:44px;
+  height:auto;
+  width:100%;
+  flex:none;
+  top:-10px;
+  padding-block:8px;
+  font:var(--font-notice);
+  font-weight:600;
+}
+.setup-sheet-slot > [data-context-lesson=setup-rule][open] .context-lesson-body {
+  grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);
+  align-items:start;
+}
+.setup-sheet-slot > [data-context-lesson=setup-rule][open] .intent-approval-example > p,
+.setup-sheet-slot > [data-context-lesson=setup-rule][open] .intent-example-device {
+  font:var(--font-meta);
+  line-height:1.35;
+}
+.setup-sheet-slot > [data-context-lesson=setup-rule][open] .intent-example-device {
+  min-height:48px;
+  flex-wrap:wrap;
+  padding:7px;
+}
+.setup-sheet-slot > [data-context-lesson=setup-rule][open] .intent-approval-example > ul {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr));
+}
+.setup-sheet-slot > [data-context-lesson=setup-rule][open] .intent-approval-result {
+  position:sticky;
+  inset-block-end:-10px;
+  background:var(--sunk);
+  border-top:1px solid var(--line);
+  padding-block:8px;
+  z-index:1;
+  overflow-wrap:anywhere;
+}
+@media (max-width:720px) {
+  .setup-sheet-slot > [data-context-lesson=setup-rule][open] .context-lesson-body {
+    grid-template-columns:minmax(0,1fr);
+  }
+}
+.guided-plan .intent-rule-counts .rule-counter-control > input.input {
+  height:44px; min-height:44px; outline-offset:-3px;
+}

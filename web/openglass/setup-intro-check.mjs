@@ -13,11 +13,16 @@ const origin = "https://entry.example.invalid";
 async function earlyPress(trigger) {
   const unchanged = await trigger.evaluate(button => {
     const shadow = () => getComputedStyle(button).boxShadow;
-    const fire = type => button.dispatchEvent(new PointerEvent(type,
-      { bubbles: true, pointerType: "touch", isPrimary: true }));
+    const fire = (type, clientX = 0) => button.dispatchEvent(new PointerEvent(type,
+      { bubbles: true, clientX, pointerType: "touch", isPrimary: true }));
     const rest = shadow();
     fire("pointerdown");
     const held = shadow();
+    fire("pointermove", 3);
+    if (shadow() !== held) return false;
+    fire("pointermove", 8);
+    if (shadow() !== rest) return false;
+    fire("pointerdown");
     fire("pointercancel");
     return held !== rest && shadow() === rest && !button.hasAttribute("data-touch-press");
   });

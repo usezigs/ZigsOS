@@ -11,9 +11,8 @@ export function setupApprovalPreview(draft, heading = "Try the approval rule") {
   const result = el("p", { class: "intent-approval-result", role: "status", "aria-atomic": "true" });
   const updateResult = () => {
     const available = n - unavailable.size;
-    result.textContent = available + " of " + n + (shared ? " people" : " devices") + " available. "
-      + (available >= t ? "Enough to meet the rule." : "Too few to approve a payment.")
-      + " Each payment needs " + counted(t, "approval") + ".";
+    result.textContent = available + " of " + n + " available. "
+      + (available >= t ? "Enough to approve." : (t - available) + " more needed.");
   };
   const participants = Array.from({ length: n }, (_, i) => {
     const label = approvalParticipantLabel(ownership, i);
@@ -39,10 +38,10 @@ export function setupApprovalPreview(draft, heading = "Try the approval rule") {
   });
   updateResult();
   return el("section", { class: "intent-approval-example", "aria-labelledby": "approval-example-title" },
-    el("h4", { id: "approval-example-title" }, heading),
+    el("h4", { id: "approval-example-title" }, heading + " · " + counted(t, "approval")),
     el("p", { class: "small muted" }, shared
-      ? "Each person uses one device. Change who’s available in this example after setup."
-      : "Change which devices are available in this example after setup."),
+      ? "Each person uses one device. Try making someone unavailable."
+      : "Try making a device unavailable to see whether you could still pay."),
     el("ul", {}, participants),
     result,
     !shared && n === 3 ? el("p", { class: "small muted" },

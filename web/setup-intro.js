@@ -96,18 +96,25 @@
 
   // Touch can defer :active until release. This visual hint is independent
   // of the held input below and never advances setup or consumes the choice.
-  let touch;
-  const clearTouch = () => {
+  let touch, touchId, startX, startY;
+  const clearTouch = event => {
+    if (event?.pointerId != null && event.pointerId !== touchId) return;
     touch?.removeAttribute("data-touch-press");
     touch = null;
   };
   panel.addEventListener("pointerdown", event => {
     if (event.pointerType !== "touch" || !event.isPrimary) return;
     clearTouch();
+    touchId = event.pointerId;
+    startX = event.clientX;
+    startY = event.clientY;
     touch = event.target.closest("button:enabled");
     touch?.setAttribute("data-touch-press", "");
   }, events);
-  for (const name of ["pointermove", "pointerup", "pointercancel", "lostpointercapture",
+  window.addEventListener("pointermove", event => {
+    if (touch && Math.hypot(event.clientX - startX, event.clientY - startY) > 6) clearTouch(event);
+  }, { ...events, capture: true, passive: true });
+  for (const name of ["pointerup", "pointercancel", "lostpointercapture",
     "scroll", "blur", "visibilitychange"]) {
     window.addEventListener(name, clearTouch, { ...events, capture: true, passive: true });
   }

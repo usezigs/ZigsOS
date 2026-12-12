@@ -53,7 +53,7 @@ export function installPress(root) {
 // Mobile browsers can defer :active until release. A static rim also works
 // with reduced motion. Leave capture, scrolling and activation to the browser.
 function touchFeedback(scope, doc) {
-  let target, pointer;
+  let target, pointer, startX, startY;
   const controls = "#app :is(#zigs-privacy-mode-toggle,[data-key=welcome-create],[data-key=wallet-new-tile],"
     + ".overview-actions [data-motion-press],.asset-side-actions .asset-move-btn,.receive-unified button),"
     + "#tab-bar [data-tab-bar-nav],#side-nav [data-sidebar-nav]";
@@ -68,11 +68,16 @@ function touchFeedback(scope, doc) {
     clear();
     const button = event.target.closest?.(controls);
     if (!button || button.closest("[inert], :disabled, [aria-disabled=true], [aria-busy=true]")) return;
+    startX = event.clientX;
+    startY = event.clientY;
     target = button;
     pointer = event.pointerId;
     target.setAttribute("data-touch-press", "");
   }, options);
-  for (const type of ["pointermove", "pointerup", "pointercancel", "lostpointercapture", "keydown", "visibilitychange"])
+  scope.on(doc, "pointermove", event => {
+    if (target && Math.hypot(event.clientX - startX, event.clientY - startY) > 6) clear(event);
+  }, options);
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture", "keydown", "visibilitychange"])
     scope.on(doc, type, clear, options);
   scope.on(doc, "scroll", clear, options);
   scope.on(doc.defaultView, "blur", clear);

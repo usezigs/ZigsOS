@@ -8,15 +8,17 @@ fragment shader on one full-screen triangle per piece, no textures, no new depen
 - **Monolith** is the Zigs emblem: a chamfered graphite slab (5 : 8 : 1.2) whose front face
   carries the zebra-fingerprint field as 0.02-unit recessed grooves. Groove walls are brushed
   silver; one band is inlaid in `--ember`, the only colour in the piece.
-- **Quorum** is the approval rule: 2 to 7 upright plates on an arc around a low plinth. Its only
+- **Quorum** is the approval rule: 1 to 7 upright plates on an arc around a low plinth. Its only
   inputs are `{ devices, required, approved }`. Without `approved` it shows the rule alone.
   Approved plates sit 0.08 units forward with an ember top edge until `approved >= required`,
   then turn silver. Plates are counts, not named devices, and the piece says nothing about how
   approval works.
 - **Spot art** (`ZigsEmptyStateArt`) is line-only, single colour, static.
 - Matte and machined. One broad key light from the upper left, one cool rim, one contact
-  shadow. No bloom, environment map, particles, gradients or backdrop: the canvas is transparent
-  with premultiplied alpha and stands on the opaque panel colour.
+  shadow. The canvas uses premultiplied alpha over the opaque panel. In the static artwork,
+  local gradients describe the silver and graphite finish. Forced colours use solid shapes.
+  One device has a wider plate. In the setup example the taller plates show the count
+  required to approve, with no pending transaction or real approvals implied.
 
 ## Modules
 
@@ -67,8 +69,9 @@ come from `data-emblem-place`, and shader colours are read from computed token v
 
 No perpetual loop. One 900 ms settle (yaw -14 to -6 degrees, one key-light sweep, `--ease`
 evaluated in JS), then rAF is cancelled. A fine pointer tilts by at most 4 degrees with a
-critically damped follow and renders only while the value moves. Quorum redraws on a data
-change (240 ms) or a theme change. Rendering pauses when hidden, off screen, or on `pagehide`.
+critically damped follow and renders only while the value moves. Quorum redraws the setup
+rule immediately. Payment updates on the same arc take 240 ms. Rendering pauses when
+hidden, off screen, or on `pagehide`.
 `?emblem=still&t=<ms>` freezes the sample time for screenshots.
 
 | Budget | Limit |

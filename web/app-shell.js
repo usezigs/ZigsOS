@@ -1489,8 +1489,8 @@ function introStep() {
     ui.createError = null; focusAfter("create-continue", true); render();
   });
   return step(0,
-    confirmingSkip ? null : el("p", { class: "setup-step-helper" },
-      "A passkey protects the signing share saved in this browser."),
+    confirmingSkip || preparing ? null : el("p", { class: "setup-step-helper" },
+      "A passkey protects this browser’s part of the wallet key, called a signing share."),
     preparing ? el("div", { class: "intent-prepare-grid" },
       setupPreparation(ui.createDraft),
       el("section", { class: "intent-browser-protection", "aria-labelledby": "intent-passkey-title" },
@@ -1500,7 +1500,7 @@ function introStep() {
           el("div", { class: "intent-protection-copy" },
             el("h4", { id: "intent-passkey-title" }, "Protect this device with a passkey"),
             el("p", { class: "small muted intent-protection-purpose" },
-              "Unlock wallet access on this device with your fingerprint, face or device PIN. Your passkey encrypts the signing access stored in this browser."))),
+              "Use your fingerprint, face or device PIN to unlock this wallet. Your passkey encrypts the signing access stored in this browser."))),
         protection))
       : el("div", { class: "setup-protection-layout" },
         confirmingSkip ? null : el("div", { class: "setup-protection-intro" },
@@ -1528,9 +1528,25 @@ function syncSetupSheet(details) {
     }
   }
   if (details.open) {
-    stepCard.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+    const rule = details.dataset.contextLesson === "setup-rule";
+    if (rule) details.scrollTop = 0;
+    stepCard.scrollIntoView({ block: rule ? "start" : "nearest", inline: "nearest", behavior: "instant" });
+  } else if (details.dataset.contextLesson === "setup-rule") {
+    const summary = details.querySelector("summary");
+    if (document.activeElement === summary) {
+      summary.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+    }
   }
 }
+function dismissSetupLesson(event) {
+  if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || event.repeat) return;
+  const lesson = event.currentTarget.querySelector(".setup-sheet-slot > details[open]");
+  if (!lesson) return;
+  event.preventDefault();
+  lesson.open = false;
+  lesson.querySelector("summary").focus();
+}
+
 function setupSheetSlot(details) {
   details.addEventListener("toggle", () => syncSetupSheet(details));
   return el("div", { class: "setup-sheet-slot" }, details);
@@ -1540,7 +1556,7 @@ function setupPreparation(draft) {
   return el("div", { class: "intent-preparation" }, icon("devices"),
     el("div", {}, el("h4", {}, draft.n === 1 ? "Have your device ready" : "Have " + draft.n + " separate devices ready"),
       el("p", { class: "small muted" }, draft.n === 1
-        ? "You’re setting up the device that can approve your payments."
+        ? "This device will be able to approve payments on its own."
         : "Set up this device first, then connect the others and verify the wallet together."),
       el("label", { class: "field intent-device-label" }, "Wallet name",
         el("input", { class: "input", id: "g-name", maxlength: "40", autocomplete: "off",
@@ -1564,8 +1580,8 @@ const advancedRule = (lines) => el("div", {},
       el("details", { class: "setup-threshold-info" },
         el("summary", {}, icon("info"), el("span", {}, "How approvals work"), icon("chevronDown")),
         el("div", { class: "threshold-info-body" },
-          el("p", {}, "Each device holds its own piece of the key, also called a signing share. The approval rule, or threshold, determines how many devices it takes to spend."),
-          el("p", {}, "All chosen devices must join and stay open for initial setup. After setup, the required number can approve a payment."),
+          el("p", {}, "Each device holds part of the wallet key, called a signing share. You choose how many devices must approve a payment."),
+          el("p", {}, "Keep all devices open and connected while you set up the wallet."),
           el("p", {}, "The illustration shows proposed devices and example groups, not connected devices or real approvals."),
           el("details", { class: "setup-threshold-details" }, el("summary", {}, "Technical details"),
             thresholdExplanation(ui.createDraft?.n ?? 3, ui.createDraft?.t ?? 2)))))));
@@ -1679,12 +1695,25 @@ let setupLessonSequence = 0;
 
 function setupRuleLesson(draft) {
   if (!setupLessonDrafts.has(draft)) setupLessonDrafts.set(draft, ++setupLessonSequence);
-  return contextualLesson("approval", {
+  const lesson = contextualLesson("approval", {
     placement: "setup-rule",
     scope: [setupLessonDrafts.get(draft), draft.ownership, draft.n, draft.t, ui.net, !!globalThis.zigsFileSetup].join(":"),
     label: "See how approvals work",
-    extra: ruleOk(draft.n, draft.t) ? () => setupApprovalPreview(draft, "Try your selected rule") : null,
   });
+  // The lesson persists between visits, but custom counters change in place.
+  // Read the displayed values so an unfinished edit cannot reuse a previous rule.
+  lesson.addEventListener("toggle", () => {
+    const body = lesson.querySelector(".context-lesson-body");
+    if (!lesson.open || !body) return;
+    body.querySelector(".intent-approval-example")?.remove();
+    const form = lesson.closest("form");
+    const n = Number(form.querySelector("#g-n")?.value ?? draft.n);
+    const t = Number(form.querySelector("#g-t")?.value ?? draft.t);
+    if (ruleOk(n, t) && n === draft.n && t === draft.t) {
+      body.prepend(setupApprovalPreview(draft, "Try your rule"));
+    }
+  });
+  return lesson;
 }
 
 function personalRuleNote(t, n) {
@@ -1712,13 +1741,35 @@ function approvalChoice(key, title, detail, checked, choose, threshold) {
       detail ? el("span", { class: "muted" }, detail) : null));
 }
 
-// The helper and the picture follow the chosen values; neither is a connected device.
-function ruleHelp(d) {
-  const n = d.n ?? 3, t = d.t ?? 2, ok = ruleOk(n, t);
-  return el("div", { class: "rule-help" },
-    ok ? emblemHost("setup-quorum", "quorum", "rule", { devices: n, required: t }) : null,
-    el("p", { class: "rule-help-text", id: "rule-help-text" },
-      "2 of 3 means any two of your three devices approve each payment."));
+function approvalDevices(n, t) {
+  if (t === n) return n === 2 ? "both" : "all " + n;
+  if (t === 1) return "any one of the " + n;
+  return "any " + t + " of " + n;
+}
+
+function approvalInstruction(n, t, ownership) {
+  if (ownership === "shared" && t === null) {
+    return "Choose how many of the " + n + " devices must approve each payment.";
+  }
+  if (!ruleOk(n, t)) return BAD_RULE;
+  if (n === 1) return "This device alone can approve each payment.";
+  const group = ownership === "shared" ? "Use one device per person. " : "";
+  if (n === 2 && t === 1) return group + "Either device can approve a payment on its own.";
+  return group + "Each payment needs approval from " + approvalDevices(n, t) + " devices.";
+}
+
+// Keep the same host when the counters change. No payment is in progress here.
+function updateRuleHelp(line, n, t, ownership) {
+  line.textContent = approvalInstruction(n, t, ownership);
+  return emblemHost("setup-quorum", "quorum", "rule",
+    { devices: n, required: ruleOk(n, t) ? t : null });
+}
+
+function ruleHelp({ n = 3, t = 2, ownership }) {
+  const line = el("p", { class: "rule-help-text", id: "rule-help-text" });
+  return el("div", { class: "rule-help" }, updateRuleHelp(line, n, t, ownership),
+    el("div", { class: "rule-help-copy" },
+      el("span", { class: "rule-caption" }, "Approval example"), line));
 }
 function ruleStep(lines) {
   const d = ui.createDraft || {};
@@ -1957,6 +2008,11 @@ function newDialog() {
   }
   const personal = personalApproval(ui.createDraft), at = ui.createStep;
   const lines = ruleLines(ui.createDraft?.n ?? 3, ui.createDraft?.t ?? 2, (n, t, valid) => {
+    const help = form.querySelector("#rule-help-text");
+    if (help) {
+      updateRuleHelp(help, n, t, ui.createDraft?.ownership);
+      form.querySelector('[data-context-lesson="setup-rule"] .intent-approval-example')?.remove();
+    }
     if (!personal) { updateSetupIllustrations(form, n, t, valid, ui.createDraft ?? {}); return; }
     const preview = form.querySelector("[data-rule-preview]");
     const key = valid ? n + ":" + t : "invalid";
@@ -1970,7 +2026,7 @@ function newDialog() {
   const submit = (ev) => (at === ui.createStep ? stepSubmit(ev) : ev.preventDefault());
   const confirmingSkip = outcomeFirst() && at === 0 && skipProtectionAsk === "create-first";
   const form = frame(confirmingSkip ? "Continue without passkey protection?" : "Set up your wallet",
-    { class: "dialog guided-plan" + (confirmingSkip ? " intent-skip-window" : ""), "data-setup-step": String(at),
+    { class: "dialog guided-plan" + (confirmingSkip ? " intent-skip-window" : ""), "data-setup-step": String(at), onkeydown: dismissSetupLesson,
     oninput: ev => {
       const d = ui.createDraft, id = ev.target?.id;
       if (!d?.ownership) { lines.update(ev); return; }

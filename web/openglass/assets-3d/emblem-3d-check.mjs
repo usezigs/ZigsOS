@@ -120,8 +120,14 @@ async function reducedMotion() {
 
 async function lifecycle() {
   const { context, tab, errors } = await open();
-  await tab.evaluate(() => window.emblemHarness.go("welcome"));
-  check(await state(tab, "monolith") === "fallback", "The still is in place before any upgrade");
+  // The harness mounts synchronously. Inspect the still in the same task,
+  // before the optional renderer can finish during a browser round trip.
+  const first = await tab.evaluate(() => {
+    window.emblemHarness.go("welcome");
+    const node = document.querySelector('[data-emblem-kind="monolith"]');
+    return node.dataset.emblemState === "fallback" && !!node.querySelector(":scope > svg");
+  });
+  check(first, "The still is in place before any upgrade");
   const box = await tab.locator(".zigs-emblem3d").boundingBox();
   check(box.width === 240 && box.height === 240, "Welcome geometry is reserved at 240 px");
   await live(tab, "monolith");
@@ -201,6 +207,17 @@ async function quorum() {
   const quiet = await (await pause(tab, 2500), frames(tab));
   await pause(tab, 1500);
   check(await frames(tab) === quiet, "Quorum holds still when its data is unchanged");
+
+  // Interrupt a data transition before the first frame. The old arc must not return.
+  const count = await tab.evaluate(async () => {
+    window.emblemHarness.rule({ devices: 3, required: 2, approved: 1 });
+    window.emblemHarness.rule({ devices: 1, required: 1 });
+    await new Promise(requestAnimationFrame);
+    const gl = window.emblemProbe.contexts[0], program = gl.getParameter(gl.CURRENT_PROGRAM);
+    return gl.getUniform(program, gl.getUniformLocation(program, "uCount"));
+  });
+  check(count === 1 && await tab.locator(".zigs-emblem3d-plate-lit").count() === 1,
+    "A single-device rule replaces the previous arc in the first WebGL frame and the still");
 
   // A live preference change removes the canvas.
   await tab.emulateMedia({ reducedMotion: "reduce" });

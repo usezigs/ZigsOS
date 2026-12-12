@@ -123,6 +123,13 @@ async function capture(name, width, fullPage = true, directory = output) {
   await page.screenshot({ path: resolve(directory, `${name}-${width}.png`), fullPage, animations: "disabled" });
 }
 
+// A wallet redraw can replace the selected DOM node between resolving a locator
+// and evaluating its handle. Check the live target and focus in one query.
+async function assertFocus(control, expected = true) {
+  if (!expected) assert.equal(await control.count(), 1);
+  assert.equal(await control.and(page.locator(":focus")).count(), expected ? 1 : 0);
+}
+
 async function checkReviewScope(width) {
   const menu = page.getByRole("button", { name: "Menu", exact: true });
   const more = page.locator("#tabbar-more");
@@ -145,7 +152,7 @@ async function checkReviewScope(width) {
     if (!reviewBaseline) {
       await request.getByText("Looking for an existing proposal…", { exact: true }).waitFor();
       assert.equal(await review.getAttribute("aria-disabled"), "true");
-      assert.equal(await review.evaluate(element => element === document.activeElement), true);
+      await assertFocus(review);
       await page.keyboard.press("Enter");
       assert.equal(await page.evaluate(() => globalThis.requestFixture.lookups.length), readsBefore + 1);
     }
@@ -203,7 +210,7 @@ async function checkReviewScope(width) {
   }), true);
   await page.keyboard.press("Escape");
   await details.waitFor({ state: "detached" });
-  assert.equal(await review.evaluate(element => element === document.activeElement), true);
+  await assertFocus(review);
 
   await review.click();
   await page.waitForFunction(() => typeof globalThis.requestFixture.finishLookup === "function");
@@ -271,7 +278,7 @@ async function checkVisibility(width) {
   await audience(incomingPanel).focus();
   await audience(incomingPanel).selectOption("provider");
   await incomingPanel.getByText("Connection metadata and requested chain data", { exact: true }).waitFor();
-  assert.equal(await audience(incomingPanel).evaluate(element => element === document.activeElement), !visibilityBaseline);
+  await assertFocus(audience(incomingPanel), !visibilityBaseline);
   if (!visibilityBaseline) {
     await audience(createPanel).focus();
     await audience(createPanel).selectOption("recipient");
@@ -291,7 +298,7 @@ async function checkVisibility(width) {
   await audience(batchPanel).focus();
   await audience(batchPanel).selectOption("wallet-members");
   await batchPanel.getByText(/recipients, amounts, and approval activity/).waitFor();
-  assert.equal(await audience(batchPanel).evaluate(element => element === document.activeElement), !visibilityBaseline);
+  await assertFocus(audience(batchPanel), !visibilityBaseline);
   await capture("manual-batch-wallet-members", width, true, visibilityOutput);
 }
 
@@ -322,7 +329,7 @@ try {
     if (!baseline) {
       await saved.getByText("Loading saved requests…", { exact: true }).waitFor();
       assert.equal(await load.getAttribute("aria-disabled"), "true");
-      assert.equal(await load.evaluate(element => element === document.activeElement), true);
+      await assertFocus(load);
       await page.keyboard.press("Enter");
       assert.equal(await page.evaluate(() => globalThis.requestFixture.reads.length), 1);
     }
@@ -331,7 +338,7 @@ try {
     if (!baseline) {
       await saved.getByText(/Saved requests could not be loaded/).waitFor();
       await page.waitForFunction(() => globalThis.requestFixture.stopped === 1);
-      assert.equal(await load.evaluate(element => element === document.activeElement), true);
+      await assertFocus(load);
     }
     await capture("error", width);
     await load.click(); await page.waitForFunction(() => globalThis.requestFixture.reads.length === 2);
@@ -366,7 +373,7 @@ try {
       const link = page.getByRole("textbox", { name: "Full request link", exact: true });
       await link.waitFor();
       assert.equal(await link.inputValue(), await page.evaluate(() => globalThis.requestFixture.link));
-      assert.equal(await link.evaluate(element => element === document.activeElement), true);
+      await assertFocus(link);
       assert.equal(await link.evaluate(element => element.selectionEnd - element.selectionStart), (await link.inputValue()).length);
     }
     await capture("clipboard-refused", width);
@@ -419,7 +426,7 @@ try {
       await choice.focus(); await page.keyboard.press("Enter");
       await request.getByText("Waiting for wallet details before you can review this request.", { exact: true }).waitFor();
       const payerHeading = request.getByRole("heading", { name: "Payer wallet", exact: true });
-      assert.equal(await payerHeading.evaluate(element => element === document.activeElement), true);
+      await assertFocus(payerHeading);
       assert.equal(await review.isDisabled(), true);
       await capture("incoming-opening-wallet", width);
       await page.evaluate(() => globalThis.requestFixture.finishOpening());
@@ -438,7 +445,7 @@ try {
       await capture("incoming-send-preview", width, false);
       await page.keyboard.press("Escape");
       await send.waitFor({ state: "detached" });
-      assert.equal(await review.evaluate(element => element === document.activeElement), true);
+      await assertFocus(review);
     }
     await page.evaluate(() => globalThis.requestFixture.incoming("testnet", false));
     if (!baseline) {

@@ -10,7 +10,20 @@ const activity = "[data-tab-bar-nav=activity]";
 
 async function cancel(page, cdp, selector, swipe) {
   const button = page.locator(selector).first();
+  // A swipe can still be coasting when the next independent trial starts.
   await button.scrollIntoViewIfNeeded();
+  await page.evaluate(async () => {
+    let stable = 0;
+    const reset = () => { stable = 0; };
+    document.addEventListener("scroll", reset, true);
+    try {
+      for (let frame = 0; frame < 100; frame++) {
+        await new Promise(requestAnimationFrame);
+        if (++stable === 4) return;
+      }
+      throw Error("Scroll never settled");
+    } finally { document.removeEventListener("scroll", reset, true); }
+  });
   const before = await button.boundingBox();
   assert.ok(before.width >= 44 && before.height >= 44, selector + " undersized");
   const x = before.x + before.width / 2, y = before.y + before.height / 2;
@@ -38,6 +51,8 @@ async function cancel(page, cdp, selector, swipe) {
   await settleOverview(page);
   assert.notEqual(await shadow(), rest, "Missing held touch feedback on " + selector);
   assert.deepEqual(await button.boundingBox(), before);
+  await send("touchMove", [{ x: x + 2, y: y + 1 }]);
+  assert.equal(await button.evaluate(n => n.hasAttribute("data-touch-press")), true);
   if (swipe) {
     await send("touchMove", [{ x, y: y + (y < 110 ? 75 : -75) }]);
     await send("touchEnd", []);

@@ -31,29 +31,76 @@ function monolithShapes(clip) {
   ];
 }
 
-function plateShapes(plate) {
-  const depth = Math.cos(plate.angle), x = 100 + Math.sin(plate.angle) * plate.radius * 104;
-  const base = 146 + depth * plate.radius * 24, half = 9.2 * depth + 1.4, top = base - 78;
-  const role = plate.silver > .6 ? "plate-lit" : plate.silver > .1 ? "plate-dim" : "plate";
-  const box = (from, to) => points([[x - half, from], [x + half, from], [x + half, to],
-    [x - half, to]]);
-  const list = [shape("polygon", role, { points: box(top, base) })];
-  if (plate.inlay > 0) list.push(shape("polygon", "ember", { points: box(top, top + 6) }));
-  return { base, list };
+// The studio sits 21 degrees above the plinth. Match its settled camera in the still.
+const round = value => +value.toFixed(2);
+const metal = (id, name) => `url(#${id}-${name})`;
+function finish(id, name, colours) {
+  return { tag: "linearGradient", role: null, attrs: { id: id + "-" + name, x2: 1, y2: .22 },
+    children: colours.map((colour, i) => shape("stop", null,
+      { offset: i / (colours.length - 1), "stop-color": colour })) };
 }
 
-function quorumShapes(data) {
+function finishes(id) {
+  return { tag: "defs", role: null, attrs: {}, children: [
+    finish(id, "silver", ["#a6a7a5", "#e7e6e2", "#fcfbf7", "#c5c6c3", "#9d9e9c"]),
+    finish(id, "graphite", ["#505254", "#35373a", "#252629", "#434548", "#262729"]),
+    finish(id, "dim", ["#686968", "#a4a4a0", "#777775"]),
+    finish(id, "rim", ["#393b3e", "#c6c6c2", "#595958", "#353537", "#989994", "#414143"]),
+    finish(id, "foot", ["#939492", "#eeede9", "#c1c1bc", "#888984"]),
+  ] };
+}
+
+function plateShapes(plate, i, plates) {
+  const count = plates.length, selected = plate.silver > .6, dim = plate.silver > .1;
+  const offset = i - (count - 1) / 2;
+  const z = .28 * (Math.cos(plate.angle) - .8) + plate.radius - .58;
+  const x = round(100 + offset * Math.min(56, 144 / count) + z * 10);
+  const base = round(141 + z * 34 - offset * 1.1);
+  const w = count === 1 ? 58 : Math.min(45, 120 / count - 3.6);
+  const h = (selected ? 92 : 67) + (count === 1 ? 6 : 0);
+  const bevel = count > 4 ? 1.7 : 3.2;
+  const role = selected ? "plate-lit" : dim ? "plate-dim" : "plate";
+  return { x, base, w, h, role, bevel, inlay: plate.inlay,
+    finish: selected ? "silver" : dim ? "dim" : "graphite" };
+}
+
+function drawPlate({ x, base, w, h, role, bevel: b, inlay, finish }, id) {
+  const width = round(w), depth = round(Math.min(6, w * .15));
+  const transform = `translate(${round(x - w / 2)} ${base - h}) skewY(-5)`;
+  const edge = points([[0,b], [b,0], [w-b,0], [w,b], [w,h-b], [w-b,h], [b,h], [0,h-b]]);
+  const side = `M0 ${b}l-${depth} -3v${h-2*b}l${depth} 3Z`;
+  const top = `M0 ${b}l-${depth} -3L${b-depth} -3H${round(w-b-depth)}L${round(w-b)} 0H${b}Z`;
+  return { tag: "g", role: null, attrs: { transform }, children: [
+    shape("ellipse", "contact", { cx: round(w/2), cy: h, rx: round(w*.74), ry: 4 }),
+    shape("path", "facet", { d: side, fill: metal(id, "rim") }),
+    shape("path", inlay ? "ember" : "facet", inlay ? { d: top } : { d: top, fill: "#d9d8d4" }),
+    shape("polygon", role, { points: edge, fill: metal(id, finish) }),
+    shape("path", "facet", { d: `M1 ${b}V${h-b} M${width-1} ${b}V${h-b}`,
+      stroke: "#fff", opacity: .46, "stroke-width": .85 }),
+    shape("path", "facet", { transform: `translate(0 ${round(h*.56)}) scale(${width/100} 1)`,
+      d: "M5 8C40 8 38 -7 95 -7C42 -4 57 11 5 8M5 14C52 14 49 1 95 1C53 4 64 16 5 14",
+      fill: finish === "silver" ? "#373738" : "#c8c8c6", opacity: .65 }),
+  ] };
+}
+
+function quorumShapes(data, id) {
   const plates = quorumPlates(data).map(plateShapes).sort((a, b) => a.base - b.base);
+  const r = plates.length === 1 ? 66 : 84;
+  const oval = (role, cy, rx, ry, fill) =>
+    shape("ellipse", role, { cx: 100, cy, rx, ry, fill: metal(id, fill) });
   return [
-    shape("ellipse", "shadow", { cx: 108, cy: 163, rx: 90, ry: 21 }),
-    shape("ellipse", "side", { cx: 100, cy: 159, rx: 88, ry: 22 }),
-    shape("ellipse", "plinth", { cx: 100, cy: 153, rx: 88, ry: 22 }),
-    ...plates.flatMap(plate => plate.list),
+    finishes(id),
+    shape("ellipse", "contact", { cx: 103, cy: 151, rx: r+4, ry: round(.367*r) }),
+    oval("facet", 148, r, round(.35*r), "rim"),
+    oval("plinth", 142, r, round(.35*r), "foot"),
+    shape("ellipse", "facet", { cx: 100, cy: 142, rx: r-6, ry: round(.35*(r-6)),
+      fill: "none", stroke: "#575755", "stroke-width": .65, opacity: .62 }),
+    ...plates.map(plate => drawPlate(plate, id)),
   ];
 }
 
 function shapes(kind, data, clip) {
-  return kind === "quorum" ? quorumShapes(data) : monolithShapes(clip);
+  return kind === "quorum" ? quorumShapes(data, clip) : monolithShapes(clip);
 }
 
 function clipDefinition(clip) {
@@ -105,7 +152,9 @@ export const POSTER_PALETTES = Object.freeze({
 });
 
 function paint(role, palette) {
-  if (role === "bands" || !role) return "";
+  if (role === "contact") return ' fill="#000" opacity=".22"';
+  if (role === "bands" || role === "facet" || role === "plinth"
+    || role?.startsWith("plate") || !role) return "";
   if (role === "groove" || role === "ember-line") {
     const stroke = palette[role === "groove" ? "groove" : "ember"];
     return ` fill="none" stroke="${stroke}" stroke-width="5.2"`;
