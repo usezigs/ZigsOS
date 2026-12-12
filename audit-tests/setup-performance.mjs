@@ -1,0 +1,128 @@
+// Run against a fresh loopback Worker. No request interception or cache substitution.
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
+import { launchTestBrowser } from "../solspike/harness/browser-test.mjs";
+
+const runs = Number(process.argv[2] ?? 10);
+assert.ok(Number.isInteger(runs) && runs > 0 && runs <= 100);
+const worker = spawn(process.execPath, ["audit-tests/isolated-worker.mjs"], {
+  stdio: ["ignore", "pipe", "inherit"],
+});
+const lines = createInterface({ input: worker.stdout });
+const rows = [];
+let browser;
+
+async function restrict(cdp, origin) {
+  await cdp.send("Network.enable");
+  const block = ["/near/*", "/lwd/*", "/portfolio/prices", "/zns", "/sol/config*.json"];
+  await cdp.send("Network.setBlockedURLs", { urlPatterns: [
+    ...block.map(path => ({ urlPattern: origin + path, block: true })),
+    { urlPattern: origin + "/*", block: false },
+    { urlPattern: origin.replace("http:", "ws:") + "/ws", block: false },
+    ...["http", "https", "ws", "wss"].map(scheme =>
+      ({ urlPattern: scheme + "://*:*/*", block: true })),
+  ] });
+  await cdp.send("Network.emulateNetworkConditions", {
+    offline: false, latency: 150, downloadThroughput: 250000, uploadThroughput: 100000,
+  });
+}
+
+// Include already received bytes of unfinished transfers. On completion reconcile with
+// the final encoded transfer size (including response headers). Cached reads cost zero.
+function transfers(cdp) {
+  const size = new Map();
+  cdp.on("Network.dataReceived", e => {
+    size.set(e.requestId, (size.get(e.requestId) || 0) + e.encodedDataLength);
+  });
+  cdp.on("Network.loadingFinished", e => size.set(e.requestId, e.encodedDataLength));
+  return () => [...size.values()].reduce((sum, n) => sum + n, 0);
+}
+
+async function sample(context, origin, visit) {
+  const page = await context.newPage();
+  const cdp = await context.newCDPSession(page);
+  await restrict(cdp, origin);
+  const bytes = transfers(cdp), errors = [];
+  page.on("pageerror", e => errors.push(e.name));
+  page.on("websocket", socket => {
+    if (socket.url() !== origin.replace("http:", "ws:") + "/ws") errors.push("Socket");
+  });
+  await page.addInitScript(() => {
+    performance.setResourceTimingBufferSize(2000);
+    globalThis.layoutShift = 0;
+    new PerformanceObserver(list => {
+      for (const e of list.getEntries()) if (!e.hadRecentInput) globalThis.layoutShift += e.value;
+    }).observe({ type: "layout-shift", buffered: true });
+  });
+  page.setDefaultTimeout(90000);
+  await page.goto(origin, { waitUntil: "commit" });
+  const button = name => page.getByRole("button", { name, exact: true });
+  const stamp = () => page.evaluate(() => Math.round(performance.now()));
+  await button("Create a wallet").click();
+  await button("Just Me").click();
+  await page.waitForFunction(() => {
+    const next = document.querySelector('[role="dialog"]:not(.intent-ownership)');
+    return next && next.getBoundingClientRect().height > 0 && !next.closest("[hidden]");
+  });
+  const choice = await stamp(), choiceBytes = bytes();
+  await page.waitForLoadState("domcontentloaded");
+  await page.waitForFunction(() =>
+    document.querySelector("#engine-text")?.textContent.includes("ready")
+    && document.querySelector('[role="dialog"]:not(.intent-ownership)'));
+  assert.ok(await page.evaluate(async () => !!(await import("/app-engine.js")).Z
+    && (await import("/app-groups.js")).dbReady));
+  const handoff = await stamp();
+  const facts = await page.evaluate(async () => {
+    const { ui } = await import("/app-state.js");
+    const timing = performance.getEntriesByType("resource");
+    return { selected: ui.createDraft?.ownership, dialogs: document.querySelectorAll(
+      '[role="dialog"]:not([hidden])').length,
+      paint: Math.round(performance.getEntriesByName("first-contentful-paint")[0]?.startTime),
+      cls: +globalThis.layoutShift.toFixed(4),
+      cacheHits: timing.filter(r => r.transferSize === 0 && r.decodedBodySize > 0).length,
+      resources: timing.length };
+  });
+  assert.equal(facts.selected, "personal");
+  assert.equal(facts.dialogs, 1);
+  assert.ok(Number.isFinite(facts.paint));
+  assert.deepEqual(errors, []);
+  const row = { visit, choice, choiceBytes, handoff, bytes: bytes(), ...facts };
+  console.log(JSON.stringify(row));
+  rows.push(row);
+  await page.keyboard.press("Escape");
+  await button("Create a wallet").waitFor();
+  await page.close();
+}
+
+try {
+  const first = await lines[Symbol.asyncIterator]().next();
+  const { origin } = JSON.parse(first.value);
+  assert.match(origin, /^http:\/\/localhost:\d+$/);
+  browser = await launchTestBrowser("chromium");
+  for (let i = 0; i < runs; i++) {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 },
+      reducedMotion: "reduce", serviceWorkers: "block" });
+    for (const visit of ["cold", "warm"]) await sample(context, origin, visit);
+    await context.close();
+  }
+  for (const visit of ["cold", "warm"]) {
+    const data = rows.filter(r => r.visit === visit);
+    const summary = { visit, runs };
+    for (const field of ["paint", "choice", "choiceBytes", "handoff", "bytes", "cls", "cacheHits"]) {
+      const sorted = data.map(r => r[field]).sort((a, b) => a - b);
+      const median = (sorted[Math.floor((runs - 1) / 2)] + sorted[Math.floor(runs / 2)]) / 2;
+      summary[field] = { median, p95: sorted[Math.ceil(runs * .95) - 1] };
+    }
+    console.log(JSON.stringify(summary));
+  }
+} finally {
+  lines.close();
+  if (worker.exitCode === null && worker.signalCode === null) {
+    const stopped = once(worker, "exit");
+    worker.kill("SIGTERM");
+    await stopped;
+  }
+  await browser?.close();
+}
