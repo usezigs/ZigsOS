@@ -29,22 +29,23 @@ async function inspect(page, action, scene) {
 }
 
 // Abort a single IndexedDB key write. All subsequent writes use the original store.
-async function checkStorageRefusal(page, action, calls) {
-  await page.evaluate(() => {
+async function checkStorageRefusal(page, action, calls, clone) {
+  await page.evaluate(failClone => {
     const put = IDBObjectStore.prototype.put;
     IDBObjectStore.prototype.put = function (value, name) {
       if (this.transaction.db.name === "zigs-wallet-plans"
           && name === "creation-identity") {
         IDBObjectStore.prototype.put = put;
+        if (failClone) throw new DOMException("Synthetic storage refusal", "DataCloneError");
         this.transaction.abort();
         return;
       }
       return put.apply(this, arguments);
     };
-  });
+  }, clone);
   await action.press("Enter");
   await page.getByRole("dialog").getByRole("alert")
-    .filter({ hasText: "wallet setup could not be saved" }).waitFor();
+    .filter({ hasText: clone ? "couldn’t save the setup key" : "wallet setup could not be saved" }).waitFor();
   assert.deepEqual(calls, [], "a failed write must stop before any signed command");
   assert.equal(await dialog(page, "Plan checkout").count(), 0);
   assert.ok(await action.isEnabled(), "the original action can be retried");
@@ -143,7 +144,7 @@ async function checkoutJourney(kind, viewport, refuseStorage = false) {
     const plan = review.getByRole("region", { name: "Wallet plan" });
     assert.match(await plan.innerText(), /0\.1 SOL once/);
     await inspect(page, continueToPayment, kind + "-review");
-    if (refuseStorage) await checkStorageRefusal(page, continueToPayment, calls);
+    if (refuseStorage) await checkStorageRefusal(page, continueToPayment, calls, refuseStorage === "clone");
     await continueToPayment.press("Enter");
     const checkout = dialog(page, "Plan checkout");
     await checkout.waitFor();
@@ -232,5 +233,6 @@ try {
   await checkoutJourney("individual-desktop", { width: 1440, height: 900 });
   await checkoutJourney("individual-expired", { width: 390, height: 844 });
   await checkoutJourney("individual-retry", { width: 390, height: 844 }, true);
+  await checkoutJourney("individual-clone", { width: 390, height: 844 }, "clone");
   console.log("Signed Individual checkout, reload, expiry, storage retry and sales-only access passed.");
 } finally { await browser.close(); }

@@ -22,9 +22,9 @@ const page = await context.newPage(); page.setDefaultTimeout(10000);
 page.on("pageerror", (error) => errors.push(error.stack));
 const shot = (name) => page.screenshot({ path: resolve(out, name + ".png") });
 const nav = () => page.locator("#side-nav");
-const walletRoutes = ["overview", "send", "manual-batch", "requests", "swap", "approvals",
-  "activity", "feature-personal-cards", "recipients", "chats", "recovery", "recovery-files",
-    "settings"];
+const walletRoutes = ["overview", "portfolio", "earn", "send", "requests", "swap", "approvals",
+  "activity", "feature-spend", "recipients", "chats", "recovery", "recovery-files",
+    "settings", "feature-plans"];
 
 async function matrix() {
   for (const width of [1440, 1024, 390, 320]) for (const theme of ["dark", "light"]) {
@@ -37,12 +37,15 @@ async function matrixFrame(width, theme) {
     await page.evaluate((value) => { document.documentElement.dataset.theme = value; scrollTo(0,
        0); }, theme);
     await settleOverview(page);
-    if (width < 761 && !await nav().isVisible()) await page.locator("#wallet-menu").click();
+    if (width < 761 && !await nav().isVisible()) await page.locator("#tabbar-more").click();
     await page.waitForFunction(() => document.querySelector("#side-nav")?.checkVisibility());
     const facts = await nav().evaluate((node, routes) => ({
       fits: node.scrollWidth <= node.clientWidth + 1,
       items: routes.every((id) => {
-        const item = node.querySelector("#tab-" + id), label = item?.querySelector(".side-name");
+        // Compact navigation moves four primary routes from More to the bottom bar.
+        const tab = document.querySelector("#tabbar-" + id);
+        const item = tab?.checkVisibility() ? tab : node.querySelector("#tab-" + id);
+        const label = item?.querySelector(".side-name, .tab-label");
         return label && label.clientWidth > 0 && label.scrollWidth <= label.clientWidth + 1
           && item.querySelectorAll("[data-sidebar-icon]").length === 1;
       }),
@@ -61,7 +64,10 @@ async function checkSidebarMotionBasics(glyphsStill, markerAligned) {
       const control = page.locator("#tab-" + id);
       await page.mouse.move(500, 800); await control.hover();
       check(await glyphsStill(control), `${id}: pointer hover keeps the original glyph still`);
-      await page.keyboard.press("Tab"); await control.focus();
+      // Re-rendering the rail may replace the focused button after a mobile resize.
+      await control.focus();
+      await page.keyboard.press("ArrowRight");
+      await control.and(page.locator(":focus-visible")).waitFor();
       check(await glyphsStill(control) && await control.evaluate(node => {
         const style = getComputedStyle(node);
         return node.matches(":focus-visible") && style.outlineStyle !== "none"
@@ -173,9 +179,10 @@ async function checkSidebarPreferences(glyphsStill, markerAligned) {
   await page.mouse.move(500, 800); await page.locator("#tab-settings").hover();
   check(await page.locator("#tab-settings .ribbon-icon svg").evaluate((
     node) => node.getAnimations().length === 0), "Forced colors settle decorative motion");
-  for (const selector of ["[data-sidebar-nav].active", ".wallet-context.active"]) {
-    check(await nav().locator(selector).evaluate((row) => {
-      const label = row.querySelector(".side-name"), text = getComputedStyle(label), surface =
+  for (const selector of ["#side-nav [data-sidebar-nav].active", ".wallet-picker-trigger"]) {
+    check(await page.locator(selector).evaluate((row) => {
+      const label = row.querySelector(".side-name, .wallet-picker-name");
+      const text = getComputedStyle(label), surface =
          getComputedStyle(row);
       const rgb = (value) => value.match(/[\d.]+/g).map(Number);
       const foreground = rgb(text.color), own = rgb(text.backgroundColor), background =
@@ -250,20 +257,20 @@ async function keyboardAndMobile() {
   check(await page.locator("#panel-settings").evaluate((node) => node === document.activeElement),
      "Keyboard navigation keeps the existing page-focus behavior");
   await page.setViewportSize({ width: 320, height: 844 }); await settleOverview(page);
-  await page.locator("#wallet-menu").click(); await nav().waitFor({ state: "visible" });
+  await page.locator("#tabbar-more").click(); await nav().waitFor({ state: "visible" });
   check(await page.locator(".main").getAttribute("inert") !== null,
      "The phone menu keeps the page inert");
-  await page.locator("#tab-activity").focus(); await page.keyboard.press("Escape");
+  await page.locator("#tab-earn").focus(); await page.keyboard.press("Escape");
   await nav().waitFor({ state: "hidden" });
-  check(await page.locator("#wallet-menu").evaluate((node) => node === document.activeElement),
+  check(await page.locator("#tabbar-more").evaluate((node) => node === document.activeElement),
      "Escape returns focus to the phone Menu button");
-  await page.locator("#wallet-menu").click(); await nav().waitFor({ state: "visible" });
+  await page.locator("#tabbar-more").click(); await nav().waitFor({ state: "visible" });
   const last = nav().locator("button:not(:disabled), a[href]").last(); await last.focus();
      await last.press("Tab");
-  check(await page.locator("#wallet-menu").evaluate((node) => node === document.activeElement),
+  check(await page.locator("#tabbar-more").evaluate((node) => node === document.activeElement),
      "Tab remains inside the open phone menu");
-  await page.locator("#tab-activity").click(); await nav().waitFor({ state: "hidden" });
-  check(await page.locator("#wallet-menu").getAttribute("aria-expanded") === "false",
+  await page.locator("#tab-portfolio").click(); await nav().waitFor({ state: "hidden" });
+  check(await page.locator("#tabbar-more").getAttribute("aria-expanded") === "false",
      "Choosing a section closes the phone menu");
   for (const state of ["busy", "bad", "ok"]) {
     await page.evaluate((state) => { document.getElementById("engine-dot").className =
@@ -276,13 +283,14 @@ async function keyboardAndMobile() {
 async function verifyPersonalCardsPanel(width, panel) {
     check(await panel.evaluate(node => node === document.activeElement),
       width + "px Cards navigation focuses its page");
-    check(await page.title() === "Cards · Zigs"
-      && await nav().locator("#tab-feature-personal-cards").getAttribute("aria-current") === "page",
+    check(await page.title() === "Spend · Zigs"
+      && await nav().locator("#tab-feature-spend").getAttribute("aria-current") === "page",
     width + "px Cards has the correct title and selected navigation");
     check(await panel.getByRole("heading", { name: "Cards are not available yet" }).isVisible()
       && (await panel.innerText()).includes(
         "Card account setup, funding and card issuance are not available")
-      && await panel.locator("button").count() === 0,
+      && await panel.getByRole("note").locator("button").count() === 0
+      && await panel.getByRole("button", { name: /^Cards/, pressed: true }).count() === 1,
     width + "px Cards accurately discloses availability without transaction controls");
     if (width < 761) check(!await nav().isVisible(), "Cards navigation closes the phone menu");
 }
@@ -297,15 +305,13 @@ async function personalCardsNavigation() {
     });
     await settleOverview(page);
     await page.waitForTimeout(150);
-    if (width < 761 && !await nav().isVisible()) await page.locator("#wallet-menu").click();
-    const wallet = nav().locator('details[aria-label="Wallet"]');
-    if (await wallet.getAttribute("open") === null) await wallet.locator("summary").click();
-    const entry = nav().locator("#tab-feature-personal-cards");
+    if (width < 761 && !await nav().isVisible()) await page.locator("#tabbar-more").click();
+    const entry = nav().locator("#tab-feature-spend");
     if (width < 761) await entry.click();
     else { await entry.focus(); await entry.press("Enter"); }
-    const panel = page.locator("#panel-feature-personal-cards");
+    const panel = page.locator("#panel-feature-spend");
     await panel.waitFor();
-    await page.waitForFunction(() => document.activeElement?.id === "panel-feature-personal-cards");
+    await page.waitForFunction(() => document.activeElement?.id === "panel-feature-spend");
     await verifyPersonalCardsPanel(width, panel);
   }
   await page.evaluate(async () => {
@@ -314,11 +320,11 @@ async function personalCardsNavigation() {
     const torWallet = globalThis.zigsTorWallet;
     globalThis.zigsPrivateSession = { solana: false };
     shell.renderSide();
-    globalThis.__cardsPrivateVisible = !!document.querySelector("#tab-feature-personal-cards");
+    globalThis.__cardsPrivateVisible = !!document.querySelector("#tab-feature-spend");
     globalThis.zigsPrivateSession = null;
     globalThis.zigsTorWallet = { network: "mainnet" };
     shell.renderSide();
-    globalThis.__cardsSetupVisible = !!document.querySelector("#tab-feature-personal-cards");
+    globalThis.__cardsSetupVisible = !!document.querySelector("#tab-feature-spend");
     globalThis.zigsPrivateSession = privateSession;
     globalThis.zigsTorWallet = torWallet;
     shell.renderSide();
@@ -329,16 +335,15 @@ async function personalCardsNavigation() {
 }
 
 async function walletSelectionFocus() {
-  const menu = page.locator("#wallet-menu");
-  const wallet = (name) => nav().locator("button.wallet-context").filter({ hasText: name });
+  const menu = page.locator("#tabbar-more");
+  const trigger = page.getByRole("button", { name: "Switch wallet", exact: true });
   const active = (locator) => locator.evaluate((node) => node === document.activeElement);
-  const title = () => page.locator("#app h1");
+  const title = () => page.locator('[data-key="wallet-entry-title"]');
+  const travelTitle = title().and(page.getByRole("heading", { name: "Travel wallet",
+    exact: true }));
   const pick = async (name) => {
-    if (await menu.isVisible()) {
-      await menu.press("Enter");
-      await nav().waitFor({ state: "visible" });
-    }
-    await wallet(name).press("Enter");
+    await trigger.press("Enter");
+    await page.getByRole("menuitemradio").filter({ hasText: name }).press("Enter");
   };
   const startAtSecurity = () => page.evaluate(async () => {
     const { state, ui } = await import("/app-state.js");
@@ -360,20 +365,13 @@ async function walletSelectionFocus() {
     ui.tab = "recovery";
     (await import("/app-loop.js")).draw();
   });
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await startAtSecurity();
-  await pick("Everyday wallet");
-  await page.locator("#panel-overview").waitFor();
-  check(await active(wallet("Everyday wallet")),
-    "Desktop wallet selection keeps focus in the sidebar");
-
-  await page.setViewportSize({ width: 390, height: 844 });
-  await startAtSecurity();
-  await pick("Everyday wallet");
-  await page.locator("#panel-overview").waitFor();
-  check(!await nav().isVisible() && await active(title()),
-    "Closing the mobile menu after choosing the current wallet focuses its Overview heading");
-
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await startAtSecurity();
+    await pick("Everyday wallet");
+    check(await active(trigger) && await page.locator("#panel-recovery").isVisible(),
+      width + "px: selecting the current wallet returns focus and preserves the page");
+  }
   await startAtSecurity();
   await pick("Travel wallet");
   await page.locator(".launch-card h1").waitFor();
@@ -381,11 +379,11 @@ async function walletSelectionFocus() {
     "Switching wallets on mobile focuses the loading heading immediately");
   await page.evaluate(() => globalThis.sidebarWalletFixture.group());
   await page.locator(".guided-setup").waitFor();
-  check(await active(title()) && await title().innerText() === "Travel wallet",
+  check(await active(travelTitle),
     "The intermediate setup view keeps focus in the selected wallet as its group loads");
   await page.evaluate(() => globalThis.sidebarWalletFixture.wallet());
   await page.locator("#panel-overview").waitFor();
-  check(await active(title()) && await title().innerText() === "Travel wallet",
+  check(await active(travelTitle),
     "The new Overview retains the wallet heading focus when its wallet data arrives");
 
   await startAtSecurity();
@@ -402,8 +400,13 @@ async function walletSelectionFocus() {
 
 try {
   await overviewFixture(context, page, { messaging: true });
-  await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
-     await settleOverview(page);
+  await page.evaluate(async () => {
+    Object.assign(document.documentElement.dataset, { theme: "dark", walletPlans: "1" });
+    (await import("/app-loop.js")).draw();
+  });
+  await settleOverview(page);
+  await page.getByRole("button", { name: "Show Security and Recovery" }).click();
+  await nav().locator("#tab-recovery-files").waitFor();
   if (process.env.ZIGS_SIDEBAR_BASELINE === "1") {
     await shot("sidebar-before"); await page.locator(".side").screenshot({ path: resolve(out,
        "sidebar-detail-before.png") });

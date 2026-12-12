@@ -21,10 +21,11 @@ async function actionInViewport(action) {
   assert.ok(await action.evaluate(node => {
     const rect = node.getBoundingClientRect();
     return rect.top >= 0 && rect.bottom <= innerHeight && rect.left >= 0 && rect.right <= innerWidth;
-  }), "the primary action fits without scrolling");
+  }), "the primary action fits in the viewport");
 }
 async function inspectReviewContrast(page) {
-  const contrast = await page.locator(".setup-review-summary :is(dt, dd)").evaluateAll(nodes => {
+  const rows = page.locator(".setup-review-summary :is(.review-row-label, .review-row-value)");
+  const contrast = await rows.evaluateAll(nodes => {
     const luminance = color => {
       const rgb = color.match(/\d+/g).slice(0, 3).map(value => Number(value) / 255);
       const linear = rgb.map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4);
@@ -41,7 +42,7 @@ async function inspectReviewContrast(page) {
       return (Math.max(text, fill) + .05) / (Math.min(text, fill) + .05);
     });
   });
-  assert.ok(contrast.length && contrast.every(value => value >= 4.5),
+  assert.ok(contrast.length >= 6 && contrast.every(value => value >= 4.5),
     "review text and metadata meet 4.5:1 in the rendered theme");
 }
 async function advance(page, label) {
@@ -67,8 +68,8 @@ async function personalRules(page, width, label, capturePresets) {
   const acknowledge = page.locator("#g-margin-ack");
   const expectRule = async (n, t) => {
     await configuration.locator('[data-rule-preview="' + n + ':' + t + '"]').waitFor();
-    assert.equal(await devices.inputValue(), String(n));
-    assert.equal(await approvals.inputValue(), String(t));
+    assert.equal(await counts.locator("#g-n").inputValue(), String(n));
+    assert.equal(await counts.locator("#g-t").inputValue(), String(t));
     assert.equal(await illustration.locator(".security-node").count(), n);
     assert.equal(await illustration.locator(".example-selected").count(), t);
   };
@@ -77,14 +78,14 @@ async function personalRules(page, width, label, capturePresets) {
   for (const [n, t] of [[1, 1], [2, 2], [3, 2]]) {
     await chooseRadio(page, preset(n, t));
     await expectRule(n, t);
-    assert.ok(await devices.isEditable());
-    assert.ok(await approvals.isEditable());
+    assert.ok(await counts.isHidden(), "presets show a fixed rule and a Custom option");
     if (capturePresets) await inspect(page, "presets-" + t + "-of-" + n + "-" + label);
   }
 
+  await chooseRadio(page, custom);
   await devices.press("ArrowUp");
   await expectRule(4, 2);
-  assert.ok(await custom.isChecked(), "a keyboard edit from a preset selects the custom rule");
+  assert.ok(await custom.isChecked(), "keyboard editing retains the custom rule");
   assert.ok(await devices.evaluate(node => node === document.activeElement),
     "changing the selected rule does not move focus from the edited field");
   await approvals.press("ArrowUp");
@@ -118,6 +119,7 @@ async function personalRules(page, width, label, capturePresets) {
     assert.match(await page.getByRole("alert").innerText(), /one lost device/i,
       "the edited layout preserves the unanimous-rule acknowledgment");
     await acknowledge.check();
+    await chooseRadio(page, custom);
     await button(page, "More devices").press("Enter");
     await expectRule(3, 2);
     assert.ok(await custom.isChecked());
@@ -125,6 +127,7 @@ async function personalRules(page, width, label, capturePresets) {
     await chooseRadio(page, preset(2, 2));
     await expectRule(2, 2);
     assert.equal(await acknowledge.isChecked(), false, "returning to unanimity requires fresh consent");
+    await chooseRadio(page, custom);
     await button(page, "Fewer approvals needed").press("Enter");
     await expectRule(2, 1);
     assert.ok(await custom.isChecked());
@@ -138,7 +141,7 @@ async function personalRules(page, width, label, capturePresets) {
 }
 async function journey(ownership, count, width, height, theme, plans) {
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce", colorScheme: theme });
-  const business = plans === "business";
+  const revisit = plans === "revisit";
   try {
     const page = await context.newPage();
     page.on("pageerror", error => errors.push(error.name));
@@ -157,7 +160,7 @@ async function journey(ownership, count, width, height, theme, plans) {
       planState.campaignAt = Date.now();
       (await import("/app-loop.js")).draw();
     }, { theme, plans });
-    const label = ownership + "-" + count + "-" + width + "-" + theme + (business ? "-business" : "");
+    const label = ownership + "-" + count + "-" + width + "-" + theme + (revisit ? "-revisit" : "");
     if (count === 2) await inspect(page, "welcome-" + label);
     await button(page, "Create a wallet").press("Enter");
     await page.getByRole("heading", { name: "Who is this wallet for?" }).waitFor();
@@ -166,25 +169,21 @@ async function journey(ownership, count, width, height, theme, plans) {
     if (plans) {
       const plan = page.getByRole("dialog", { name: "Choose your wallet plan" });
       await plan.waitFor();
-      const enterprise = plan.getByRole("region", { name: "Enterprise", exact: true });
+      const enterprise = plan.getByRole("region", { name: "Business", exact: true });
       assert.ok(await enterprise.getByText("For organizations. Set up with our sales team.", { exact: true }).isVisible());
-      assert.equal(await enterprise.getByRole("link", { name: /Explore Enterprise example/ }).getAttribute("href"),
+      assert.equal(await enterprise.getByRole("link", { name: /Explore Business example/ }).getAttribute("href"),
         "/workspace.html#enterprise");
-      assert.equal(await plan.getByRole("radio").count(), 2, "only available wallet plans can be selected");
-      await inspect(page, "plan-" + label);
-      const individualPlan = plan.getByRole("radio", { name: /Individual wallet/ });
-      const businessPlan = plan.getByRole("radio", { name: /Business wallet/ });
+      assert.equal(await plan.getByRole("radio").count(), 1, "new wallets start on Individual");
+      const individualPlan = plan.getByRole("radio", { name: /Personal wallet/ });
       assert.ok(await individualPlan.isChecked());
-      await individualPlan.press("ArrowDown");
-      await businessPlan.and(page.locator(":focus:checked")).waitFor();
-      if (business) {
+      assert.ok(await plan.getByRole("checkbox", { name: /Add Pro/ }).isDisabled());
+      await inspect(page, "plan-" + label);
+      if (revisit) {
         await advance(page, "Back");
-        await page.getByRole("heading", { name: "Who is this wallet for?" }).waitFor();
         await button(page, "My Team").press("Enter");
-        await businessPlan.and(page.locator(":checked")).waitFor();
-      } else {
-        await businessPlan.press("ArrowUp");
-        await individualPlan.and(page.locator(":focus:checked")).waitFor();
+        await individualPlan.and(page.locator(":checked")).waitFor();
+        assert.equal(await plan.getByRole("radio", { name: /Business wallet/ }).count(), 0);
+        assert.ok(await enterprise.getByRole("link", { name: "Contact sales" }).isVisible());
       }
       await advance(page, "Use this plan");
     }
@@ -212,6 +211,7 @@ async function journey(ownership, count, width, height, theme, plans) {
     const policy = edited ? page.getByRole("radio", { name: "Custom configuration" }) : preset;
     if (edited) {
       await page.locator('[data-rule-preview="2:2"]').waitFor();
+      await chooseRadio(page, policy);
       await button(page, "Fewer approvals needed").press("Enter");
       await page.locator('[data-rule-preview="2:1"]').waitFor();
       await button(page, "More approvals needed").press("Enter");
@@ -244,7 +244,7 @@ async function journey(ownership, count, width, height, theme, plans) {
       assert.equal(await learn.evaluate(node => node.open), true, "keyboard can expand passkey guidance");
       await learn.locator("summary").press("Enter");
     }
-    if (business) {
+    if (revisit) {
       assert.ok(await button(page, "Skip for now").isVisible());
       assert.equal(await button(page, "Continue to review").count(), 0);
     }
@@ -281,16 +281,16 @@ async function journey(ownership, count, width, height, theme, plans) {
     assert.match(await summary.innerText(), /Skipped/i);
     await inspectReviewContrast(page);
     assert.equal(await review.locator(".security-node").count(), 0, "review does not repeat the approval illustration");
+    // Keep loss and privacy disclosures in the reading order ahead of the final action.
+    await createWallet.scrollIntoViewIfNeeded();
     await actionInViewport(createWallet);
+    if (await createWallet.isEnabled()) await createWallet.click({ trial: true });
     if (plans) {
       const planSummary = review.getByRole("region", { name: "Wallet plan" });
-      assert.match(await planSummary.innerText(), business ? /Business wallet[\s\S]*1 SOL monthly/
-        : /Individual wallet[\s\S]*Free during the launch offer/);
+      assert.match(await planSummary.innerText(), /Individual wallet[\s\S]*Free \(0.1 SOL waived for launch\)/);
     }
-    if (business) {
-      assert.ok(await createWallet.isDisabled());
-      assert.ok(await button(page, "Create business profile").isEnabled());
-    } else assert.ok(await createWallet.isEnabled());
+    assert.equal(await button(page, "Create business profile").count(), 0);
+    assert.ok(await createWallet.isEnabled());
     await inspect(page, "review-" + label);
     const details = review.locator(".setup-review-information");
     assert.ok(await details.evaluate(node => !node.open));
@@ -349,26 +349,8 @@ async function completion() {
         if (!guidedState().protocolReady) throw new Error("Invalid completion fixture");
         draw();
       }, { moved, missing, files, wrongNetwork, privateSol });
-      const reveal = button(page, "Continue to backup options");
-      if (missing || wrongNetwork) {
-        assert.equal(await reveal.count(), 0, "unverified destinations cannot enter the identity reveal");
-      } else if (privateSol || await reveal.isVisible()) {
-        if (privateSol) await reveal.waitFor();
-        assert.ok(await reveal.isEnabled(), "the optional reveal does not delay backup options");
-        const preview = page.locator(".wallet-reveal");
-        await preview.getByRole("heading", { name: "Meet your new wallet", exact: true }).waitFor();
-        const artwork = preview.locator(".wallet-leather-mark");
-        assert.equal(await artwork.getAttribute("aria-hidden"), "true");
-        await artwork.locator(".wallet-leather-still").waitFor();
-        assert.ok(!await artwork.evaluate(node => node.getAnimations({ subtree: true }).length),
-          "the leather wallet is still with reduced motion");
-        if (privateSol) await inspect(page, "wallet-reveal-mobile");
-        await reveal.press("Enter");
-        await page.waitForFunction(() => document.activeElement?.dataset.key === "setup-completion-title");
-        assert.equal(await preview.count(), 0, "continuing leaves the reveal and focuses backup options");
-        await page.evaluate(async () => (await import("/app-loop.js")).draw());
-        assert.equal(await preview.count(), 0, "continuing remains effective across redraws");
-      }
+      assert.equal(await page.locator(".wallet-reveal").count(), 0,
+        "an unverified wallet or outstanding backup step cannot jump to the reveal");
       await settleOverview(page);
     }
     await formed({ files: true });
@@ -381,9 +363,8 @@ async function completion() {
       assert.equal(await page.locator('[data-key="setup-add-assets"]').count(), 0);
     }
     await formed();
-    await page.getByText("Which devices can approve?", { exact: true }).click();
-    assert.equal(await page.locator(".setup-approval-pairs li").count(), 3,
-      "completion retains the actual device approval combinations");
+    await page.getByText("Recovery progress and limits", { exact: true }).click();
+    assert.match(await page.locator(".guided-recovery-progress").innerText(), /0 of 3 devices/);
     assert.ok(await page.getByRole("heading", { name: "Backup & recovery", exact: true }).isVisible(),
       "completion retains recovery guidance");
     await inspect(page, "completion-mobile");
@@ -391,13 +372,24 @@ async function completion() {
     assert.equal(await page.locator('[data-key="setup-add-assets"]').count(), 0);
     assert.equal(await page.locator(".setup-destination-value").count(), 0);
     await inspect(page, "completion-both-assets-mobile");
-    await button(page, "Open Overview").click();
+    await page.locator('[data-key="completion-continue"]').click();
+    await page.getByRole("alert").filter({ hasText: /No recovery file saved/ }).waitFor();
+    await button(page, "Continue anyway").click();
+    const preview = page.locator(".wallet-reveal");
+    await preview.getByRole("heading", { name: "Meet your new wallet", exact: true }).waitFor();
+    const artwork = preview.locator(".wallet-leather-mark");
+    assert.equal(await artwork.getAttribute("aria-hidden"), "true");
+    await artwork.locator(".wallet-leather-still").waitFor();
+    assert.ok(!await artwork.evaluate(node => node.getAnimations({ subtree: true }).length));
+    await inspect(page, "wallet-reveal-mobile");
+    await button(page, "Open wallet").press("Enter");
     await page.locator("#panel-overview").waitFor();
     await page.locator('[data-key="overview-receive"]').click();
     await page.getByRole("dialog", { name: "Receive", exact: true }).waitFor();
     await page.keyboard.press("Escape");
-    await formed();
-    await page.locator('[data-key="setup-security"]').click();
+    await page.locator("#tabbar-more").click();
+    await button(page, "Show Security and Recovery").click();
+    await page.locator("#tab-recovery").click();
     await page.locator("#panel-recovery").waitFor();
   } finally { await context.close(); }
 }
@@ -407,7 +399,7 @@ try {
       await journey(ownership, count, width, height, theme, count === 3);
     }
   }
-  await journey("shared", 3, 1440, 900, "dark", "business");
+  await journey("shared", 3, 1440, 900, "dark", "revisit");
   await completion();
   assert.deepEqual(errors, []);
   console.log("Desktop and mobile intent paths, compact wallet and plan review, enlarged policy text and verified-wallet completion actions passed.");

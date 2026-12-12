@@ -39,7 +39,7 @@ try {
     }, { entries: recipients, theme });
     await page.locator('[data-key="overview-send"]').click();
     const send = page.locator("#panel-send");
-    const picker = send.getByRole("combobox", { name: "Saved Shielded ZEC · Zcash Testnet recipient", exact: true });
+    const picker = send.getByRole("combobox", { name: "Saved Private ZEC · Zcash Testnet recipient", exact: true });
     await picker.waitFor();
     const options = await picker.locator("option").evaluateAll(nodes => Object.fromEntries(nodes.map(node => [node.value, node.textContent])));
     assert.equal(Object.keys(options).length, 6, "Picker shows only the five compatible saved recipients and its placeholder");
@@ -79,7 +79,13 @@ try {
       }
       if (browserName === "chromium") {
         await page.keyboard.press("Tab");
-        assert.ok(await picker.evaluate(node => node === document.activeElement), "The picker is next in the keyboard order after the full address");
+        assert.ok(await send.getByRole("button", { name: "Paste address", exact: true })
+          .evaluate(node => node === document.activeElement), "Paste follows the address field in keyboard order");
+        await page.keyboard.press("Tab");
+        assert.ok(await send.getByRole("button", { name: "Open address book", exact: true })
+          .evaluate(node => node === document.activeElement), "The Address book shortcut follows Paste");
+        await page.keyboard.press("Tab");
+        assert.ok(await picker.evaluate(node => node === document.activeElement), "The saved recipient picker follows the Address book shortcut");
       }
     }
   }

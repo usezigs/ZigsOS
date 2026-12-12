@@ -7,6 +7,7 @@ import { acknowledge, button, confirmationChecks, createUnprotected, finishUnpro
   protectionPreferences, replacementAndReload, continuationBlocked, openPreparation,
 } from "../harness/optional-passkey.mjs";
 import { settled, WIDTHS } from "../harness/premium-visuals.mjs";
+import { continueCeremonyAsset } from "../harness/ceremony-browser.mjs";
 import { browserOutput, launchTestBrowser } from "../harness/browser-test.mjs";
 
 const phase = process.env.ZIGS_UI_PHASE || "after";
@@ -45,7 +46,7 @@ async function page(unsupported = false) {
     colorScheme: "dark", reducedMotion: "reduce" });
   contexts.push(context);
   await context.route("**/*", (route) => new URL(route.request().url()).origin === origin
-    ? route.continue() : route.abort());
+    ? continueCeremonyAsset(route) : route.abort());
   await context.route(/\/(lwd|near)\//, (route) => route.fulfill({ status: 503,
     body: "No chain or provider service in this unfunded browser test." }));
   if (unsupported) await context.addInitScript(() => {

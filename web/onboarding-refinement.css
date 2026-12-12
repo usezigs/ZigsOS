@@ -5,9 +5,6 @@
 .dialog.guided-plan { padding-block:16px; gap:6px; grid-auto-rows:min-content; }
 .guided-plan>.dialog-form>.card-head { padding:0; border:0; min-height:min-content; }
 .guided-plan>.dialog-form>.card-head h2 { font:var(--font-section); line-height:1.4; }
-.setup-plan-progress { padding:0; border:0; }
-.setup-plan-progress>ol { gap:8px; }
-.setup-plan-progress li { min-height:44px; padding:6px 8px; }
 .guided-plan .guide-step { gap:10px; padding:16px; }
 .guided-plan .guide-step>h3 { font:var(--font-page); line-height:1.25; }
 .guided-plan .setup-plan-actions { position:static; padding:8px 0 0; border:0;

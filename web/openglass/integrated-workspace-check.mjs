@@ -106,6 +106,11 @@ try {
     && await recovery.getByText(/save a new file after adding Solana/i).first().isVisible(),
     "The recovery list distinguishes local shares and the conditions for both chains in one file");
   const restoreDevice = page.getByRole("button", { name: "Restore from a file", exact: true });
+  check(await restoreDevice.evaluate(restore => {
+    const devices = restore.closest("#panel-recovery-files").querySelector(".business-content");
+    return Boolean(devices.compareDocumentPosition(restore) & Node.DOCUMENT_POSITION_FOLLOWING)
+      && devices.getBoundingClientRect().bottom <= restore.getBoundingClientRect().top;
+  }), "Device records and their file controls precede Restore visually and in DOM order");
   check(await restoreDevice.getAttribute("aria-describedby") === "restore-file-scope restore-file-guidance"
     && await page.locator("#restore-file-guidance").innerText().then(text => text.includes("ask for their passphrase")
       && text.includes("as soon as you select it")), "Recovery explains when restore begins before opening the file chooser");

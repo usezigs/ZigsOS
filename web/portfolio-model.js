@@ -10,7 +10,7 @@
 export const PORTFOLIO_RANGES = /** @type {const} */ (["1D", "1W", "1M", "3M", "1Y", "ALL"]);
 
 /** @param {any} read @param {"sol"|"usdc"} asset @returns {Holding} */
-function publicSolanaHolding(read, asset) {
+export function publicSolanaHolding(read, asset) {
   const row = read?.rows[asset];
   if (row?.state === "off") return { asset, amount: 0, at: read.at ?? null };
   if (row?.state === "ready") return { asset, amount: Number(row.amount), at: read.at ?? null };
@@ -57,9 +57,12 @@ const nonnegative = (value) => typeof value === "number" && Number.isFinite(valu
 const fresh = (at, now, max) => typeof at === "number" && Number.isFinite(at)
   && at <= now + 10_000 && now - at <= max;
 
+/** @param {number|null|undefined} at @param {number} now */
+export const portfolioBalanceCurrent = (at, now) => fresh(at, now, OBSERVATION_FRESH_MS);
+
 /** @param {Holding} h @param {Price|undefined} p @param {number} now */
 function canValue(h, p, now) {
-  if (!nonnegative(h.amount) || !fresh(h.at, now, OBSERVATION_FRESH_MS)) return false;
+  if (!nonnegative(h.amount) || !portfolioBalanceCurrent(h.at, now)) return false;
   if (h.amount === 0) return true;
   return !!p && nonnegative(p.usd) && p.usd > 0 && fresh(p.at, now, PRICE_FRESH_MS);
 }

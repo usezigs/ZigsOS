@@ -24,6 +24,8 @@ const index = readFileSync(new URL("../src/index.js", import.meta.url), "utf8")
   .replace('from "./tor-relay.js";',
       `from "${new URL("../src/tor-relay.js", import.meta.url).href}";`)
     .replace('from "./plans.js";', `from "${new URL("../src/plans.js", import.meta.url).href}";`)
+    .replace('from "./giftcards.js";',
+      `from "${new URL("../src/giftcards.js", import.meta.url).href}";`)
     .replace('from "./portfolio.js";',
     `from "${new URL("../src/portfolio.js", import.meta.url).href}";`)
     .replace('from "./earn-rhea.js";',
@@ -224,9 +226,8 @@ let session = null;
 }
 
 // ── The plain Solana wallet: /sol/config-mainnet.json and the files of /sol/plain ──
-// SOL_MAINNET is the switch of the owner. It is off ("0") at the top level of cf/wrangler.jsonc
-// (production) and on ("1") in staging, and the Devnet
-// beta (/sol/config.json and the other files of /sol) answers as before.
+// Public mainnet is enabled in the base and staging configurations. The route still
+// requires the exact switch and a configured endpoint. Devnet is independent.
 {
   const served = [];
   const assets = {
@@ -279,7 +280,7 @@ let session = null;
   }
   const wrangler = JSON.parse(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8")
     .replace(/^\s*\/\/.*$/gm, ""));
-  assert.equal(wrangler.vars.SOL_MAINNET, "0", "mainnet is off at the top level");
+  assert.equal(wrangler.vars.SOL_MAINNET, "1", "public mainnet is enabled at the top level");
   assert.equal(wrangler.vars.DEV_NO_AUTH, "0", "base config keeps the access gate enabled");
   assert.equal(wrangler.env.staging.vars.SOL_MAINNET, "1", "and on in staging");
   assert.equal(wrangler.env.staging.vars.DEV_NO_AUTH, "0", "staging keeps its password");

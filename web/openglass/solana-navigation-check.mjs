@@ -213,7 +213,10 @@ async function publicApprovalRead() {
       c.sessions = retained ? [checkedProposal] : [];
     }, { state, retained });
     await drawRoute("overview");
-    assert.doesNotMatch(await overview.innerText(), /Public Solana|Solana proposal waits/);
+    const inbox = await overview.innerText();
+    if (retained) assert.match(inbox, /Public Solana payments awaiting your approval: 1/);
+    else assert.doesNotMatch(inbox, /Public Solana payments awaiting|Solana proposal waits/);
+    if (state === "failed") assert.match(inbox, /could not be read/);
     assert.equal(await overview.locator('[data-key="sol-second-record"]').count(), 0);
     assert.equal(await page.getByRole("button", { name: "Review approvals", exact: true }).count(), 0);
     await drawRoute("approvals");
@@ -286,7 +289,7 @@ async function unavailableProposalChecks(mode) {
   await drawRoute("solana");
   await noticed();
 
-  const home = page.getByRole("button", { name: "Return home", exact: true });
+  const home = page.locator("#tab-overview:visible, #tabbar-overview:visible");
   await home.focus();
   await drawRoute("solana");
   assert.equal(await focused(home), true, "a preserved warning leaves later keyboard focus alone");

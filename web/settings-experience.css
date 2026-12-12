@@ -3,8 +3,10 @@
 #panel-settings .preferences-heading { display:grid; gap:8px; margin:0 0 var(--section-gap); }
 #panel-settings .preferences-heading :is(h1,h2) { font:var(--font-page); letter-spacing:-.035em; margin:0; }
 #panel-settings .preferences-heading p { margin:0; font-size:14px; line-height:1.5; }
-#panel-settings .preferences-page { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--page-gap); }
-#panel-settings.preferences-page { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--page-gap); }
+#panel-settings .preferences-page,#panel-settings.preferences-page {
+  display:grid; grid-template-columns:minmax(0,840px); justify-content:center;
+  gap:var(--page-gap);
+}
 #panel-settings.preferences-page>.preferences-heading { margin-bottom:0; }
 .preferences-group { display:grid; gap:10px; min-width:0; }
 .preferences-group>:is(h2,h3) { margin:0; padding-inline:4px; color:var(--muted);

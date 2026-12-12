@@ -150,15 +150,10 @@ async function stateOf(c) {
   catch (e) { log("no usable wallet state: " + (e.message || e)); return null; }
 }
 
-const balKey = (b) => b ? `${b.spendable}:${b.pending}:${b.sending ?? 0}` : "";
-
 export async function runSync(c) {
   if (c.syncing) return;
-  const prevBal = balKey(c.bal);
-  const prevErr = c.error;
-  const prevRecv = c.received?.length ?? 0;
-  const prevSent = c.sent?.size ?? 0;
   c.syncing = true;
+  if (current(c)) render();
   const t0 = performance.now();
   try {
     await connect(c);
@@ -177,10 +172,9 @@ export async function runSync(c) {
   finally {
     c.syncing = false;
     if (!current(c)) release(c.cw);
-    const nextBal = balKey(c.bal);
-    const changed = nextBal !== prevBal || c.error !== prevErr
-      || (c.received?.length ?? 0) !== prevRecv || (c.sent?.size ?? 0) !== prevSent;
-    if (changed) render();
+    // A new block or a different transaction set can leave every balance unchanged.
+    // Always settle the busy state and publish the checked data for the current wallet.
+    else render();
     const again = c.again && current(c);   // not for a wallet that closed meanwhile
     c.again = false;
     if (again) runSync(c);
@@ -331,9 +325,8 @@ export function setMemoReading(gid, on) {
 // asks after each finished sync and every 30 s, one call at a time for each wallet (the group
 // wallet and the personal account ask apart). A call that takes 20 s or fails shows nothing, and
 // the last good list stays for 2 minutes.
-// ponytail: the engine call of a timeout runs on until the server ends its stream, and its wallet
-// object stays held until then. A server that never ends the stream gets one more open call every
-// 30 s and one after each sync. Upgrade path: drop the future of the engine with an abort.
+// The display timeout leaves the engine stream open. This wallet holds its one call until the
+// stream settles. A replacement connection has its own wallet object and may read immediately.
 const MEMPOOL_EVERY_MS = 30000, MEMPOOL_KEEP_MS = 120000, MEMPOOL_WAIT_MS = 20000;
 // A synced wallet on a server that answered, in a visible tab, with no call to the engine open.
 const canAsk = (c) => document.visibilityState === "visible" && current(c) && !!c.cw && !!c.url
@@ -342,26 +335,33 @@ export async function runMempool(c) {
   if (!canAsk(c)) return;
   const cw = c.cw;
   c.mempoolBusy = cw;
+  let reading;
   try {
     const host = new URL(c.url).host;
-    const list = J(await withTimeout(track(cw, cw.mempool()), MEMPOOL_WAIT_MS, host));
+    reading = track(cw, cw.mempool());
+    const list = J(await withTimeout(reading, MEMPOOL_WAIT_MS, host));
     if (c.cw === cw && current(c)) keepMempool(c, list);
     c.mempoolFailed = false;
   } catch (e) {
     if (!c.mempoolFailed) log("could not read the mempool: " + (e.message || e));
     c.mempoolFailed = true;
   } finally {
-    if (c.mempoolBusy === cw) c.mempoolBusy = null;
+    const done = () => {
+      if (c.mempoolBusy === cw) c.mempoolBusy = null;
+    };
+    void Promise.resolve(reading).then(done, done);
   }
 }
 // Stores the answer, paints the page when what it shows changed, and drops the list after 2
 // minutes without a good answer.
 function keepMempool(c, list) {
   const was = S(mempoolNow(c));
-  c.mempool = { list, at: Date.now() };
+  const observation = { list, at: Date.now() };
+  c.mempool = observation;
   clearTimeout(c.mempoolTimer);
   c.mempoolTimer = setTimeout(() => {
-    const had = c.mempool?.list.length > 0;
+    if (c.mempool !== observation) return;
+    const had = current(c) && pendingMempoolRows(c, observation.list).length > 0;
     c.mempool = null;
     if (had && current(c)) render();
   }, MEMPOOL_KEEP_MS);
@@ -373,9 +373,13 @@ function keepMempool(c, list) {
 export function mempoolNow(c) {
   const m = c?.mempool;
   if (!m || Date.now() - m.at >= MEMPOOL_KEEP_MS) return [];
+  return pendingMempoolRows(c, m.list);
+}
+
+function pendingMempoolRows(c, list) {
   const mined = new Set((c.received || []).map((r) => r.txid));
   const byTx = new Map();
-  for (const n of m.list) {
+  for (const n of list) {
     const value = finite(n.value);
     if (value > 0 && !mined.has(n.txid)) byTx.set(n.txid, (byTx.get(n.txid) ?? 0) + value);
   }

@@ -45,20 +45,21 @@ async function installPasskeyCancellation(page) {
 
 async function settings(page, selected, suffix) {
   await show(page, "settings", !selected);
-  const group = page.getByRole("region", { name: "Messaging", exact: true });
-  assert.equal(await group.getByRole("heading", { name: "Messaging", level: selected ? 3 : 2 }).count(), 1);
-  await group.locator("summary").getByText("Zcash messaging account", { exact: true }).click();
+  const group = page.getByRole("region", { name: "This browser", exact: true });
+  assert.equal(await group.getByRole("heading", { name: "This browser", level: selected ? 3 : 2 }).count(), 1);
+  await group.locator("summary").filter({ hasText: "Zcash messaging account" }).press("Enter");
+  await settleOverview(page);
   assert.ok(await group.getByRole("heading", { name: "Zcash messaging account", level: selected ? 4 : 3 }).isVisible());
   assert.match(await group.innerText(), privacy);
   assert.ok(await button(group, "Recover access").isVisible());
   assert.ok(await button(group, "Create account").isVisible());
-  await group.locator("summary").evaluate(node => node.scrollIntoView({ block: "start", behavior: "instant" }));
+  await group.locator("summary").filter({ hasText: "Zcash messaging account" }).evaluate(node => node.scrollIntoView({ block: "start", behavior: "instant" }));
   await capture(page, `settings-${selected ? "wallet" : "standalone"}-${suffix}`);
 }
 
 async function settingsRetry(page, selected, suffix) {
-  await show(page, "settings", !selected);
   await installPasskeyCancellation(page);
+  await show(page, "settings", !selected);
   await button(page, "Enable passkey protection").press("Enter");
   const retry = button(page, "Retry passkey setup");
   await retry.waitFor();
@@ -74,28 +75,29 @@ async function navigation(page, width, suffix) {
     (await import("/app-sol.js")).overviewFixtureSol("synced", [], [{ id: "example-proposal", title: "Example proposal" }]);
     (await import("/app-loop.js")).draw();
   });
-  if (width <= 760) await page.locator("#wallet-menu").press("Enter");
+  if (width <= 760) await page.locator("#tabbar-more:visible, #wallet-menu:visible").first().press("Enter");
   const requestsLink = button(page, "Payment requests");
   await requestsLink.press("Enter");
   const requests = page.locator("#panel-requests");
   await requests.getByRole("heading", { name: "Payment requests", exact: true }).waitFor();
   assert.ok(await focused(requests));
   assert.equal(await page.locator("#tab-requests").getAttribute("aria-current"), "page");
-  assert.equal(await page.locator("#tab-approvals [aria-label='1 known proposal to approve']").count(), 1);
+  assert.equal(await page.locator("#tab-approvals").getAttribute("aria-label"), "Approvals, 1 waiting for you");
   await capture(page, "payment-requests-" + suffix);
-  await show(page, "overview", true);
-  if (width <= 760) await page.locator("#wallet-menu").press("Enter");
-  await button(page, "Approvals").press("Enter");
+  await page.locator(width <= 600 ? "#tabbar-approvals" : "#tab-approvals").press("Enter");
   const approvals = page.locator("#panel-approvals");
   await approvals.getByRole("heading", { name: "Approvals", exact: true }).waitFor();
   assert.ok(await focused(approvals));
-  assert.match(await approvals.innerText(), /Proposed payments.*No wallets yet.*review its payment proposals here/s);
+  assert.match(await approvals.innerText(), /Review payments and collect the approvals/);
+  await show(page, "approvals", true);
+  await approvals.getByText("No wallets yet").waitFor();
+  assert.match(await approvals.innerText(), /review its payment proposals here/);
   await capture(page, "approvals-" + suffix);
 }
 
 async function messaging(page, suffix) {
   await show(page, "chats");
-  await page.getByRole("tab", { name: "On-chain messages", exact: true }).click();
+  await page.getByRole("tab", { name: "Network messages", exact: true }).click();
   const setup = page.getByRole("region", { name: "Set up Zcash messages" });
   await setup.getByRole("heading", { name: "A small account for your messages", level: 2 }).waitFor();
   assert.ok(await setup.getByRole("heading", { name: "Zcash messaging account", level: 3 }).isVisible());
@@ -119,7 +121,7 @@ async function filledInvitation(page, suffix) {
     (await import("/app-loop.js")).draw();
   });
   await page.getByRole("heading", { name: "Every device slot is taken" }).waitFor();
-  const restore = button(page, "Restore from a recovery file");
+  const restore = button(page, "Recover access");
   assert.equal(await restore.getAttribute("aria-describedby"), "setup-existing-device-recovery");
   assert.match(await page.locator("#setup-existing-device-recovery").innerText(), /Encrypted files .*passphrase.*unencrypted .*as soon as you select it/s);
   await capture(page, "full-invitation-" + suffix);
@@ -131,7 +133,7 @@ async function filledInvitation(page, suffix) {
   assert.equal(await page.getByRole("button", { name: /^Join as device/ }).count(), 0);
 }
 
-async function checkPasskey(page, business, suffix) {
+async function checkPasskey(page, shared, suffix) {
   await show(page, "overview", true);
   await installPasskeyCancellation(page);
   await page.evaluate(async () => {
@@ -144,16 +146,23 @@ async function checkPasskey(page, business, suffix) {
     (await import("/app-loop.js")).draw();
   });
   await button(page, "Create a wallet").press("Enter");
-  await button(page, "Just me").press("Enter");
-  await button(page, "This device and two others").press("Enter");
-  // The native submit handler ignores an intentional rapid double activation between steps.
-  await page.waitForTimeout(430);
-  await button(page, "Use this arrangement").press("Enter");
+  await button(page, shared ? "My Team" : "Just Me").press("Enter");
   const plan = page.getByRole("dialog", { name: "Choose your wallet plan" });
-  await plan.getByRole("radio", { name: business ? /Business wallet/ : /Individual wallet/ }).check();
+  await plan.waitFor();
+  assert.equal(await plan.getByRole("radio", { name: /Business wallet/ }).count(), 0);
+  assert.ok(await plan.getByRole("link", { name: "Contact sales" }).isVisible());
+  await plan.getByRole("radio", { name: /Personal wallet/ }).check();
   await page.waitForTimeout(430);
   await button(plan, "Use this plan").press("Enter");
-  const protect = button(page, "Protect this browser");
+  if (shared) {
+    await page.locator("#people-count").selectOption("3");
+    await button(page, "Choose approval rule").press("Enter");
+  }
+  await page.locator('[data-key="rule-3-2"]').check();
+  await page.waitForTimeout(430);
+  await button(page, "Use this arrangement").press("Enter");
+  await page.locator("#my-name").fill("Example device");
+  const protect = button(page, "Protect this device");
   await protect.waitFor();
   await protect.press("Enter");
   const retry = button(page, "Retry passkey setup");
@@ -162,15 +171,15 @@ async function checkPasskey(page, business, suffix) {
   assert.match(await alert.innerText(), /Choose Retry passkey setup/);
   assert.doesNotMatch(await alert.innerText(), /Skip for now/);
   assert.ok(await retry.isEnabled());
-  assert.equal(await button(page, "Skip for now").count(), business ? 0 : 1);
+  assert.equal(await button(page, "Skip for now").count(), 1);
   await settleOverview(page);
   assert.ok(await focused(retry), "cancellation returns focus to the same protection action");
   assert.ok(await visibleAtCenter(retry), "the focused retry remains visible within the setup scroll area");
-  await capture(page, `passkey-${business ? "business" : "individual"}-${suffix}`);
+  await capture(page, `passkey-${shared ? "shared" : "individual"}-${suffix}`);
   await retry.press("Enter");
   await page.waitForFunction(() => window.passkeyAttempts === 2);
   await retry.waitFor();
-  if (!business) {
+  if (!shared) {
     const skip = button(page, "Skip for now");
     await skip.press("Enter");
     const back = button(page, "Back to protection");
@@ -222,8 +231,8 @@ try {
         await settings(page, false, suffix);
       });
       await withContext(viewport, theme, page => filledInvitation(page, suffix));
-      for (const business of [false, true])
-        await withContext(viewport, theme, page => checkPasskey(page, business, suffix));
+      for (const shared of [false, true])
+        await withContext(viewport, theme, page => checkPasskey(page, shared, suffix));
       for (const selected of [false, true])
         await withContext(viewport, theme, page => settingsRetry(page, selected, suffix));
     }

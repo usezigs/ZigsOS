@@ -74,10 +74,11 @@ function addProChoice() {
     el("span", { class: "wallet-plan-choice-copy" }, el("strong", {}, "Add Pro"),
       el("span", { class: "small muted" }, "On-chain messages and Tor routing"),
       el("span", { class: "wallet-plan-choice-price plan-price-stack" },
-        el("span", { class: "plan-price-row" }, "1 SOL / " + PRO_INTERVAL),
+        el("span", { class: "plan-price-row" }, PRO_PRICE_DISPLAY + " / " + PRO_INTERVAL),
         el("span", { class: "plan-price-sub" }, "Up to 10 wallets · Free on Seeker")),
       el("span", { class: "small muted plan-addon-note", id: "wallet-plan-add-pro-note" },
-        "Covers up to 10 wallets for 1 SOL / " + PRO_INTERVAL + ". Optional and never auto-charged.")));
+        ready ? "Optional. Pay after setup for up to 10 wallets. No automatic charges."
+          : "Pro cannot be bought here yet. You can add it later from Plans.")));
 }
 
 export function walletTypeChoices() {

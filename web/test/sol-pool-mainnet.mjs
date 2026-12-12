@@ -180,15 +180,16 @@ async function noFundedLine() {
   const ss = { id, by: 1, status: "signed", account: BLOCK, body, expiry, digest };
   // The run waits 15 s after the line: the test reads the line and does not wait for it.
   const launch = (_c, _key, run) => void run();
-  c.sessions = [...c.sessions, ss];
-  try {
-    maybeExecute(c, ss, { launch, failSession: () => assert.fail("the payment did not end") });
-    await waitFor("the line of the wait", () => c.execWait[id] !== undefined);
-    return c.execWait[id];
-  } finally {
-    c.sessions = c.sessions.filter((session) => session.id !== id);
-    delete c.execWait[id];
-  }
+  // This synthetic session has no backing document. A subscription refresh rebuilds
+  // c.sessions from the store and can invalidate it during the first async read.
+  const view = { ...c, sessions: [...c.sessions, ss], execWait: {}, execErrors: {} };
+  const at = calls.length;
+  maybeExecute(view, ss, { launch });
+  await waitFor("unfunded status", () => view.execWait[id] || view.execErrors[id]);
+  assert.equal(view.execErrors[id], undefined);
+  assert.ok(calls.slice(at).includes("account"), "the proposal was checked");
+  assert.ok(!calls.slice(at).includes("send"), "an unfunded wallet never sends");
+  return view.execWait[id];
 }
 const FUND = 'to a fee address in "Fund the fee address".';
 

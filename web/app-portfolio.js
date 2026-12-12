@@ -1,6 +1,6 @@
 // Connect the reusable chart to live wallet reads, the existing crypto engine and render lifecycle.
 import { el } from "./app-dom.js";
-import { state } from "./app-state.js";
+import { state, ui } from "./app-state.js";
 import { Z } from "./app-engine.js";
 import { gkeys } from "./app-keystore.js";
 import { balanceNow, curChain, mempoolTotal, netName } from "./app-chain.js";
@@ -64,21 +64,29 @@ function historyStore(gid, secret, scope) {
   } catch { return memoryHistory(); }
 }
 
-/** Read-only snapshot of live per-chain holdings and USD prices for Portfolio & Earn views. */
+let retryTimer;
+
+/** Analytics shares the chart's cache and freshness policy. Test networks never ask for prices. */
 export function portfolioSnapshot() {
-  const now = Date.now(), read = prices.read();
-  if (globalThis.document?.visibilityState !== "hidden" && !read.loading && !read.prices?.zec) {
-    void prices.ask();
+  const now = Date.now(), market = netName(state.g) === "mainnet";
+  if (market && globalThis.document?.visibilityState !== "hidden") void prices.ask();
+  const read = market ? prices.read() : { prices: {}, loading: false, failed: false };
+  if (read.retryAfterMs && !retryTimer) {
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      if (ui.tab === "portfolio") render();
+    }, read.retryAfterMs);
   }
   const holdings = liveHoldings();
-  const current = valuePortfolio(holdings, read.prices, now);
-  return { now, holdings, prices: read.prices, loading: read.loading, failed: read.failed,
-    error: read.error, source: read.source, current };
+  return { ...read, now, holdings, current: valuePortfolio(holdings, read.prices, now) };
 }
 
 export function refreshPortfolioPrices() {
-  void prices.ask();
-  refreshPortfolio();
+  const { loading, retryAfterMs } = prices.read();
+  if (state.g && netName(state.g) === "mainnet" && !loading && !retryAfterMs) {
+    void prices.ask(true);
+    render();
+  }
 }
 
 /** A slot lets app-loop retain the actual chart node and active pointer across wallet redraws. */

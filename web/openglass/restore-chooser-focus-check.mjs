@@ -50,9 +50,8 @@ async function show(tab, theme, { mode, welcome } = {}) {
 
 async function startChooser(button, input) {
   await button.waitFor();
-  await button.focus();
   await settleOverview(page);
-  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.keyboard.press("Enter")]);
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), button.press("Enter")]);
   assert.equal(await chooser.element().getAttribute("id"), input);
   assert.equal(chooser.isMultiple(), false);
   assert.equal(await dialog.count(), 0, "Opening the browser chooser alone does not open the restore dialog");
@@ -105,9 +104,7 @@ try {
     await page.setViewportSize({ width, height });
     await overviewFixture(context, page, { messaging: true });
     await show("recovery-files", theme);
-    const recovery = page.getByRole("button", {
-      name: baseline ? "Restore a device" : "Restore from a file", exact: true,
-    });
+    const recovery = page.getByRole("button", { name: "Restore from a file", exact: true });
     await verifyNoSelection(recovery);
     await verify(recovery, "restore-recovery-page", "recovery", width, {
       moveFocus: page.getByRole("button", { name: "View recovery status in Security", exact: true }),
@@ -126,7 +123,7 @@ try {
       "security-restore-input", "security", width);
 
     await show("chats", theme);
-    await page.getByRole("tab", { name: "On-chain messages", exact: true }).click();
+    await page.getByRole("tab", { name: "Network messages", exact: true }).click();
     await verify(page.getByRole("region", { name: "Set up Zcash messages" })
       .getByRole("button", { name: "Recover access", exact: true }), "messages-restore", "messages", width);
 

@@ -15,6 +15,7 @@ export function createLessonPlayback(element, {
   const playable = dwell.length > 1 && dwell.every(duration => Number.isFinite(duration) && duration > 0);
   let index = 0, timer = null;
   let active = false, intersecting = false, playing = false, destroyed = false;
+  let automatic = autoplay;
   let reportedPlaying = false, reportedAvailable = false;
 
   const scope = createInterfaceMotionScope(element, { onChange: sync });
@@ -55,7 +56,7 @@ export function createLessonPlayback(element, {
     if (!canAnimate() && (playing || reportedAvailable)) {
       cancelRun();
       onChange(index, false);
-    } else if (autoplay && playable && canAnimate() && !playing) {
+    } else if (automatic && playable && canAnimate() && !playing) {
       playing = true;
       showBeat(index);
     }
@@ -86,7 +87,7 @@ export function createLessonPlayback(element, {
     if (destroyed || !Number.isInteger(next) || next < 0 || next >= dwell.length) return;
     cancelRun();
     index = next;
-    if (autoplay && playable && canAnimate()) {
+    if (automatic && playable && canAnimate()) {
       playing = true;
       showBeat(index);
     } else {
@@ -95,18 +96,20 @@ export function createLessonPlayback(element, {
     publish();
   }
 
-  function play() {
+  function play({ resume = false } = {}) {
     if (destroyed || !playable || !canAnimate()) {
       sync();
       return;
     }
     cancelRun();
+    automatic = autoplay;
     playing = true;
-    showBeat(0);
+    showBeat(resume ? index : 0);
     publish();
   }
 
   function pause() {
+    automatic = false;
     if (!playing) return;
     cancelRun();
     onChange(index, false);

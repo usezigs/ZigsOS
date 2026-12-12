@@ -163,8 +163,9 @@ export function businessWorkspaceView() {
       ledgerTab ? el("span", { class: "business-ledger-glyph", "aria-hidden": "true" }, icon(businessToolGlyphs[tab])) : sculptedIcon(artwork[tab]),
       el("div", {}, el("h1", {}, descriptor[1]), note(descriptions[tab]))),
       button("Refresh", action(w, async () => { w.data = null; }, true), { disabled: w.loading })),
-    el("div", { class: "business-context-line" }, el("strong", {}, snapshot.business.label + " · Business wallet · Pro plan"), walletChoice(snapshot)),
-    !subscriptionActive(snapshot.business.subscription) ? el("p", { class: "callout", role: "status" }, "Pro has lapsed. Business automation is paused; custody, recovery, history, and ordinary transfers remain available.") : null,
+    el("div", { class: "business-context-line" }, el("strong", {}, snapshot.business.label + " · Business wallet"), walletChoice(snapshot)),
+    !subscriptionActive(snapshot.business.subscription) ? el("p", { class: "callout", role: "status" },
+      "The Business subscription is inactive. Automation is paused. Custody, recovery, history and ordinary transfers remain available.") : null,
     w.error ? el("div", { tabindex: "-1", "data-key": "business-command-error",
       onfocus: (event) => event.target.scrollIntoView({ block: "center" }) },
     errorPanel({ title: w.error, help: "Check the current state before repeating an operation." })) : null,
@@ -298,18 +299,18 @@ function businessOverviewView(w, snapshot) {
   return el("div", { class: "business-content live-business-overview" },
     el("div", { class: "live-business-grid" },
       el("section", { class: "live-business-stage" },
-        el("h2", {}, "Every wallet has a purpose."), note("Separate operations, reserves and payroll without changing who can sign."),
+        el("h2", {}, "Business wallets"), note("Separate operations, reserves and payroll without changing who can sign."),
         el("div", { class: "live-wallet-stack" }, wallets.length ? wallets.map(wallet => {
           const balances = Object.entries(wallet.balances || {}).filter(([, balance]) => balance.status === "current");
           return el("div", { class: "live-wallet-slab" }, sculptedIcon("wallet"), el("div", {}, el("strong", {}, wallet.label || "Business wallet"),
             note(balances.length ? balances.map(([asset, balance]) => formatAtomic(balance.amountAtomic, asset) + " " + asset).join(" · ") : "Balance unavailable · excluded from totals")));
         }) : note("No wallet balances have been observed yet.")), open("treasury")),
-      el("section", { class: "live-business-stage" }, el("h2", {}, "The review desk"),
+      el("section", { class: "live-business-stage" }, el("h2", {}, "Payout reviews"),
         note("Use the exact destination, amount and source wallet rule for every decision."),
         el("dl", { class: "kv" }, el("dt", {}, "Assigned wallets"), el("dd", {}, String(snapshot.wallets.length)),
           el("dt", {}, "Pending payout reviews"), el("dd", {}, String(pending.length))),
         pending.length ? pending.slice(0, 5).map(batch => el("div", { class: "business-record" }, el("strong", {}, batch.label || "Payment review"), status(batch.status)))
-          : empty("No pending Business payout reviews."), open("payouts"))),
+          : note("No pending Business payout reviews."), open("payouts"))),
     el("section", { class: "live-business-stage" }, el("h2", {}, "People and responsibilities"),
       note("Business duties and cryptographic signing authority stay separate. Review access for each wallet."), open("team")));
 }
@@ -576,7 +577,7 @@ function batchDetail(w, batch) {
     prepareAllowed && preparing ? button("Refresh and review current terms", action(w, async () => {
       updateWorkspaceBatch(w, (await call({ type: "batch.review", id: batch.id })).batch);
     }, false)) : null,
-    prepareAllowed && batch.status === "reviewed" && review ? el("div", { class: "business-queue-next" },
+    prepareAllowed && batch.status === "reviewed" && review ? el("section", { class: "business-queue-next", "aria-label": "Next step" },
       note("Queueing marks this batch ready for review. A device with a signing share for the source wallet takes the next step."),
       note("This review expires in five minutes. Recipient, policy, plan, or amount changes require another review."),
       queueBatch(w, batch)) : null,

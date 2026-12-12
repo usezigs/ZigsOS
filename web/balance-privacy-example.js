@@ -46,6 +46,13 @@ export function createBalancePrivacyExample(el, icon, kind, { onClose }) {
   }, label));
   const stage = el("p", { class: "balance-privacy-stage", id: STAGE, role: "status",
     "aria-atomic": "true", "data-privacy-stage": "0" }, steps[0][1]);
+  const play = el("button", { class: "balance-privacy-play", type: "button", "data-privacy-play": "",
+    "data-key": "balance-privacy-play", "aria-disabled": "true", hidden: true,
+    onclick: () => {
+      if (play.getAttribute("aria-disabled") === "true") return;
+      if (play.hasAttribute("data-playing")) playback.pause();
+      else playback.play({ resume: true });
+    } }, "Play example");
   let current = 0, active = false;
   const playback = createLessonPlayback(art.element, {
     durations: DURATIONS,
@@ -60,7 +67,14 @@ export function createBalancePrivacyExample(el, icon, kind, { onClose }) {
       stage.textContent = steps[index][1];
       current = index;
     },
-    onPlaybackChange: () => {},
+    onPlaybackChange(playing, available) {
+      if (!available && play === play.ownerDocument.activeElement) controls[current].focus();
+      play.toggleAttribute("hidden", !available);
+      play.setAttribute("aria-disabled", String(!available));
+      play.toggleAttribute("data-playing", playing);
+      play.textContent = playing ? "Pause playback" : "Play example";
+      stage.setAttribute("aria-live", playing ? "off" : "polite");
+    },
   });
   art.render(0, false);
 
@@ -73,7 +87,7 @@ export function createBalancePrivacyExample(el, icon, kind, { onClose }) {
         "data-first-focus": "", "data-key": "balance-privacy-close", onclick: onClose }, icon("close"))),
     el("p", { class: "balance-privacy-intro", id: "balance-privacy-intro" }, intro),
     el("div", { class: "balance-privacy-visual" },
-      el("p", { class: "balance-privacy-example-label" }, "Example payment"), art.element),
+      el("p", { class: "balance-privacy-example-label" }, "Example payment"), art.element, play),
     el("div", { class: "balance-privacy-controls", role: "group", "aria-label": "Example steps" }, controls),
     stage,
     el("p", { class: "balance-privacy-boundary" }, boundary),

@@ -29,7 +29,7 @@ async function mount(theme) {
     let include = true, attempt = null, syncing = null;
     setIdb(async () => undefined);
     setDb({ collection: () => ({ onSnapshot: () => () => {} }) });
-    setZ({ latestHeight: async () => balance.height, isDeepReorg: () => false,
+    setZ({ blockSpanSeconds: () => 75, latestHeight: async () => balance.height, isDeepReorg: () => false,
       secretSeal: () => "synthetic-sync-cache", normalizeAddress: address => address, payeeAddress: address => address,
       inspect: () => JSON.stringify({ txid, sighash: "synthetic-receipt-sighash", tx_version: "v5", fee,
         standard_fee: fee, expiry_height: 4500030, lines: [{ kind: "spend", value: amount + fee },
@@ -94,6 +94,31 @@ try {
     if (!baseline) {
       assert.ok(await row.getByText("In a block", { exact: true }).isVisible());
       assert.ok(await row.evaluate(node => !!(node.compareDocumentPosition(document.querySelector(".activity-resume")) & Node.DOCUMENT_POSITION_FOLLOWING)));
+    }
+    if (!baseline) {
+      await page.evaluate(async () => {
+        const { state } = await import("/app-state.js");
+        const { curChain } = await import("/app-chain.js");
+        state.sessions[0].note = '=Example,"quoted"';
+        curChain().received = [{ height: 4499999, txid: "cd".repeat(32),
+          value: 1, confirmed: false, memos: [] }];
+        (await import("/app-loop.js")).draw();
+      });
+      const [download] = await Promise.all([
+        page.waitForEvent("download"),
+        page.getByRole("button", { name: "Export CSV" }).click(),
+      ]);
+      const stream = await download.createReadStream();
+      let csv = "";
+      for await (const chunk of stream) csv += chunk;
+      assert.ok(csv.includes(`"Outgoing","'=Example,""quoted""","0.25015 ZEC","In a block"`));
+      assert.ok(csv.includes('"Incoming","Received ZEC","0.00000001 ZEC","Confirming"'));
+      await page.evaluate(async () => {
+        const { state } = await import("/app-state.js");
+        delete state.sessions[0].note;
+        (await import("/app-chain.js")).curChain().received = [];
+        (await import("/app-loop.js")).draw();
+      });
     }
     await capture("activity", width);
     await row.press("Enter");

@@ -9,6 +9,16 @@ function privateLink(hash) {
 }
 async function loadWallet() {
   if (files || document.documentElement.dataset.walletRelay === "1") await import("./shim.js");
+  // Only after selecting the regular transport, overlap the static download with
+  // the view modules. The engine loader still owns instantiation and readiness.
+  if (!files && location.pathname !== "/tor-wallet") {
+    const hint = document.createElement("link");
+    hint.rel = "preload";
+    hint.as = "fetch";
+    hint.crossOrigin = "anonymous";
+    hint.href = "/pkg/zigs_engine_bg.wasm";
+    document.head.append(hint);
+  }
   await import("./app.js");
 }
 if (files) {

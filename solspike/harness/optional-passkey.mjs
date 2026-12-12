@@ -180,7 +180,7 @@ export async function joinUnprotected(page, qa, invite, seat) {
 
 export async function finishUnprotected(pages, qa) {
   for (const page of pages) await page.getByRole("heading", {
-    name: "Check that your devices match", exact: true }).waitFor();
+    name: "Check that every device shows the same code", exact: true }).waitFor();
   const digits = await Promise.all(pages.map((page) => page.locator(".safety").innerText()));
   qa.check(new Set(digits).size === 1 && digits[0].replace(/\D/g, "").length === 30,
     "unprotected path retains the complete matching 30-digit ceremony check");
@@ -216,6 +216,9 @@ export async function replacementAndReload(page, qa) {
   qa.check(await create.isEnabled(), "explicit acknowledgement applies to replacement entry");
   await qa.capture(page, "replacement-unprotected");
   await button(page, "Cancel").click();
+  await page.getByRole("heading", { name: "Change devices", exact: true })
+    .waitFor({ state: "hidden" });
+  await settled(page);
 }
 
 export async function laterProtection(page, qa) {

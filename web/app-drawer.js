@@ -387,7 +387,6 @@ function sessionDrawer(ss) {
         ...notes(ss, refused, rc, record ? null : guard(expiryLine, ss))),
       record ? null : [outcome, syncNotice, ui.tab === "approvals" ? activityReceiptLink(ss) : null],
       el("section", { class: "transaction-receipt", "aria-label": "Transaction record" },
-      paymentStageBar(ss, approvals),
       record ? el("div", { class: "receipt-outcome" }, outcome, syncNotice,
         unmatchedSubmission ? el("p", { class: "callout warn small" },
           "Shown payment terms come from the proposal. This browser could not match them to the submitted transaction.")
@@ -395,6 +394,7 @@ function sessionDrawer(ss) {
             "A synced block holds the payment. This browser could not verify these terms for that transaction.") : null) : null,
       leavesHead(ss, read, proposalOnly, record || fromReview && rc.match === true),
       guard(recipientBox, ss, rc, proposalOnly),
+      paymentStageBar(ss, approvals),
       record && (ss.final || ss.broadcastTxid) ? guard(txDetails, ss, true) : null,
       read && rc.match && !record ? paymentImpactView(el, {
         amount: ss.amount, fee: read.fee, decimals: 8, symbol: "ZEC",
@@ -522,7 +522,8 @@ function paymentStageBar(ss, approvals) {
   return el("ol", { class: "payment-stage-bar", "aria-label": "Payment progress" },
     stages.map(([label, done]) => el("li", {
       class: "payment-stage-step" + (done ? " is-done" : ""),
-    }, el("span", { class: "payment-stage-dot", "aria-hidden": "true" }), label)));
+    }, el("span", { class: "payment-stage-dot", "aria-hidden": "true" }),
+    el("span", { class: "sr-only" }, done ? "Done: " : "Not recorded: "), label)));
 }
 
 // A cancelled or failed payment takes no more steps.
@@ -530,7 +531,7 @@ function drawerFoot(ss, ins, rc) {
   const actions = ss.error ? [] : [...nextAction(ss, ins, rc), ...cancelAction(ss)];
   if (!actions.length) return null;
   const recap = el("div", { class: "drawer-foot-recap" },
-    el("strong", {}, money(ss.amount, "sm")),
+    el("strong", {}, el("span", { class: "small muted" }, "Recipient amount "), money(ss.amount, "sm")),
     el("span", { class: "small muted" }, "To " + payTitle(ss)));
   return el("div", { class: "drawer-foot" }, recap, el("div", { class: "drawer-foot-actions" }, ...actions));
 }

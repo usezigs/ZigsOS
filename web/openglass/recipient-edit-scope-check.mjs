@@ -141,7 +141,8 @@ try {
       await page.waitForFunction(() => globalThis.recipientEditFixture.pending.length === 1);
       await page.evaluate(() => globalThis.recipientEditFixture.release());
       await card.waitFor({ state: "detached" });
-      assert.equal(await book.getByRole("searchbox").evaluate(node => node === document.activeElement), true);
+      await book.getByText("No saved recipients", { exact: true }).waitFor();
+      await page.waitForFunction(() => document.activeElement?.id === "panel-recipients");
     }
     assert.deepEqual(errors, []);
     await context.close();

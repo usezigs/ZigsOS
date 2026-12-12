@@ -57,7 +57,8 @@ async function mount(page, theme) {
       },
     };
     const collection = {
-      doc: () => ({ id: "ab".repeat(10), set: async () => {
+      doc: () => ({ id: "ab".repeat(10), set: async fields => {
+        fixture.reviewed = fields.pczt === "synthetic-reviewed-payment";
         fixture.calls.push(fixture.refusal);
         throw Object.assign(new Error("Synthetic proposal store unavailable"), { code: fixture.refusal });
       } }),
@@ -235,6 +236,32 @@ try {
       });
       await review.getByRole("heading", { name: "Proposal outcome unknown" }).waitFor();
       assert.equal(await page.evaluate(() => globalThis.zecOutcomeFixture.calls.length), 3);
+    }
+    if (!baseline) {
+      await mount(page, theme);
+      await page.evaluate(async () => {
+        const { ui } = await import("/app-state.js");
+        const { curChain } = await import("/app-chain.js");
+        const fixture = globalThis.zecOutcomeFixture;
+        const transaction = ui.sendReview.prep.t;
+        fixture.builds = [];
+        curChain().cw = { createSpend: async (_payees, _priority, after) => {
+          fixture.builds.push(after);
+          return JSON.stringify(transaction);
+        } };
+        Object.assign(ui, { sendReview: null, after: "expired-example" });
+        (await import("/app-loop.js")).draw();
+      });
+      await page.getByRole("button", { name: "Review payment", exact: true }).press("Enter");
+      await propose.waitFor();
+      assert.match(await review.innerText(), /replaces an expired payment/);
+      assert.deepEqual(await page.evaluate(() => globalThis.zecOutcomeFixture.calls), []);
+      await propose.press("Enter");
+      await review.getByRole("heading", { name: "Proposal outcome unknown" }).waitFor();
+      assert.deepEqual(await page.evaluate(() => {
+        const { reviewed, builds, calls } = globalThis.zecOutcomeFixture;
+        return { reviewed, builds, count: calls.length };
+      }), { reviewed: true, builds: ["expired-example"], count: 1 });
     }
     assert.deepEqual(errors, []);
     await context.close();

@@ -15,8 +15,16 @@ const makeNode = (tag) => {
     hidden: false, isConnected: true,
     setAttribute(k, v) { attrs[k] = String(v); },
     getAttribute(k) { return attrs[k] ?? null; },
+    removeAttribute(k) { delete attrs[k]; },
     append(...xs) {
-      for (const x of xs) if (x != null && x !== false) children.push(x);
+      for (const x of xs) if (x != null && x !== false) {
+        if (typeof x === "object") x.parentElement = node;
+        children.push(x);
+      }
+    },
+    replaceChildren(...xs) {
+      children.length = 0;
+      node.append(...xs);
     },
     appendChild(x) { children.push(x); return x; },
     addEventListener(ev, fn) { node["on" + ev] = fn; },
@@ -114,6 +122,43 @@ state.g.movedTo = "other-wallet";
 dlg = renderReceive();
 assert.equal(byAttr(dlg, "data-key", "receive-zec-side"), null, "toggle hidden on moved wallets");
 delete state.g.movedTo;
+
+// A public Solana wallet still needs the wallet and network checks for private ZEC.
+const main = await rig.wallet({ name: "Mainnet receive", network: "mainnet" });
+const { signPins } = await import("../app-filter.js");
+const { plainOn } = await import("../app-sol.js");
+signPins["solmode:" + main] = "mainnet-plain";
+ui.plainServed = true;
+assert.equal(plainOn(), true);
+ui.receive = true;
+ui.receiveTab = "zec";
+ui.receiveQr = null;
+dlg = renderReceive();
+assert.ok(byAttr(dlg, "data-receive-address", "zec"));
+const staleQr = byAttr(dlg, "data-key", "receive-qr-zec");
+const staleAmount = byAttr(dlg, "inputmode", "decimal");
+staleAmount.oninput({ target: { value: "0.5" } });
+const staleAddressCopy = byAttr(dlg, "data-copy-label", "Copy ZEC address").parentElement;
+const staleLinkCopy = byAttr(dlg, "data-copy-label", "Copy link").parentElement;
+let copies = 0;
+Object.defineProperty(globalThis.navigator, "clipboard", { configurable: true, value: {
+  writeText: async () => { copies++; },
+} });
+await staleAddressCopy.onclick({ currentTarget: staleAddressCopy });
+await staleLinkCopy.onclick({ currentTarget: staleLinkCopy });
+assert.equal(copies, 2, "the current private ZEC address and request link can be copied");
+state.wallet.network = "testnet";
+staleQr.onclick();
+assert.equal(ui.receiveQr, null, "a stale QR action cannot show the address");
+await staleAddressCopy.onclick({ currentTarget: staleAddressCopy });
+await staleLinkCopy.onclick({ currentTarget: staleLinkCopy });
+assert.equal(copies, 2, "stale address and request link buttons cannot copy");
+dlg = renderReceive();
+assert.equal(byAttr(dlg, "data-receive-address", "zec"), null);
+assert.equal(byAttr(dlg, "data-key", "receive-qr-zec"), null);
+state.wallet.network = "mainnet";
+state.wallet.address = "utest1" + "q".repeat(180);
+assert.equal(byAttr(renderReceive(), "data-receive-address", "zec"), null);
 
 console.log("public-zcash-receive ok");
 process.exit(0);

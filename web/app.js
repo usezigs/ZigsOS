@@ -99,6 +99,7 @@ import "./how-zigs-works-icons.js";
 import "./how-zigs-works-journey-content.js";
 import "./how-zigs-works-journeys.js";
 import "./how-zigs-works-lessons.js";
+import "./how-zigs-works-story.js";
 import "./app-context-education.js";
 import "./practice-payment.js";
 import "./app-balance-privacy.js";
@@ -186,6 +187,8 @@ import "./app-recovery-files.js";
 import "./app-cards-preview.js";
 import "./app-balance-sides.js";
 import "./app-earn.js";
+import "./app-giftcards.js";
+import "./app-private-solana-request.js";
 import "./app-logo-motion.js";
 import "./app-p2sh-send.js";
 import "./app-portfolio-analytics.js";
@@ -224,8 +227,10 @@ import { installSiteConnector } from "./app-connected-sites.js";
 
 showOffline();
 installSiteConnector();
-void import("./card-live-host.js").catch(() => {});
 if (globalThis.zigsFileSetup) await prepareFileInvite();
 adoptInviteKey();
 draw();   // the first paint does not wait for the engine
+if (!globalThis.zigsTorWallet && !globalThis.zigsPrivateSession && !globalThis.zigsFileSetup) {
+  void import("./card-live-host.js").catch(() => {});
+}
 loadEngine().then(() => lockedVault ? render() : startUp());

@@ -160,7 +160,7 @@ function proActions(access, tier) {
     buy && !ready ? el("p", { id: "pro-checkout-why", class: "small muted" },
       "Pro cannot be purchased yet. Nothing is charged and nothing changes in this wallet.") : null,
     buy && ready ? el("p", { id: "pro-checkout-terms", class: "small muted" },
-      "1 SOL one-time covers up to 10 wallets (free on Seeker). No monthly fee.") : null,
+      PRO_PRICE_DISPLAY + " / " + PRO_INTERVAL + " covers up to 10 wallets (free on Seeker). No automatic charges.") : null,
     tier === "pro" && access.renews ? el("button", { class: "btn ghost sm", type: "button",
       disabled: planState.working, "data-key": "pro-stop", onclick: stopPro }, "Stop Pro at period end") : null,
     planState.proError ? el("p", { class: "callout bad", role: "alert" }, planState.proError) : null,
@@ -176,7 +176,7 @@ function proCard(plan, tier) {
     || item.key === "connection.tor");
   return planCard({ tier: "pro", title: "Pro", current: tier === "pro",
     promise: "On-chain messaging and Tor routing across up to 10 wallets.",
-    price: "1 SOL one-time · up to 10 wallets · Free on Seeker",
+    price: PRO_PRICE_DISPLAY + " / " + PRO_INTERVAL + " · up to 10 wallets · Free on Seeker",
     body: [
       status ? el("p", { class: "callout" + (access.state === "expired" ? " warn" : ""),
         role: "status" }, status) : null,

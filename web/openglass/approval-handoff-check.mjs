@@ -44,7 +44,10 @@ async function mount(context, seat, mode, store) {
     const gid = state.gid, chain = curChain();
     Object.assign(state.g, { version: 1, n: 2, t: 2, name: mode === "business" ? "Example operating wallet" : "Example joint wallet" });
     delete signPins["version:" + gid];
-    state.seats = { 1: { name: "Laptop", uid: "synthetic-seat-1" }, 2: { name: "Phone", uid: "synthetic-seat-2" } };
+    state.seats = {
+      1: { name: "Laptop", uid: "synthetic-seat-1", boxPk: "synthetic-box-key-1" },
+      2: { name: "Phone", uid: "synthetic-seat-2", boxPk: "synthetic-box-key-2" },
+    };
     state.wallet.orchard_fvk = "synthetic-viewing-context";
     const secrets = { [gid + ":" + seat]: { uid: state.seats[seat].uid, keyPackage: {},
       checkedWallet: JSON.stringify(state.wallet) } };
@@ -88,6 +91,7 @@ async function mount(context, seat, mode, store) {
       onSnapshot: () => () => {},
     }) });
     globalThis.showHandoff = ({ session, commits, phase }) => {
+      state.verify = phase === "unverified-device" ? {} : { 1: { ok: true }, 2: { ok: true } };
       state.sessions = session ? [session] : [];
       state.commits = commits;
       state.commitsLoaded = phase !== "unread";
@@ -149,6 +153,11 @@ async function capture(page, mode, name) {
   await page.screenshot({ path: resolve(output, `${mode}-${name}.png`) });
 }
 async function navigate(page, tab) {
+  const dock = page.locator("#tabbar-" + tab);
+  if (await dock.isVisible()) {
+    await dock.click();
+    return;
+  }
   const menu = page.getByRole("button", { name: "Menu", exact: true });
   if (await menu.isVisible()) await menu.click();
   const control = page.locator("#tab-" + tab);
@@ -206,6 +215,9 @@ async function handoff(mode) {
     await publish(sender);
     assert.match(await stage(sender).innerText(), /1 of 2 approvals received.*When device 2 \(Phone\) is available/s);
     await capture(sender, mode, "waiting-for-phone");
+    await publish(sender, "unverified-device");
+    assert.match(await stage(sender).innerText(), /1 of 2 approvals received.*On another signing device/s);
+    assert.doesNotMatch(await stage(sender).innerText(), /When device 2/);
     await publish(sender, "unread");
     assert.ok(await stage(sender).getByRole("heading", { name: "Approval count unavailable", exact: true }).isVisible());
     assert.doesNotMatch(await stage(sender).innerText(), /When device 2/);
@@ -273,7 +285,7 @@ async function handoff(mode) {
     await capture(sender, mode, "confirmed-activity-ledger");
     if (mode === "individual") {
       const expired = { ...store.session, id: "e1".repeat(10), note: "Example expired request" };
-      const dismissBanner = signer.locator("#banner button");
+      const dismissBanner = signer.locator("#banner-close");
       if (await dismissBanner.isVisible()) await dismissBanner.click();
       await signer.keyboard.press("Escape");
       await publish(signer, "expired", expired, {});

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { writeFileSync } from "node:fs";
 import { browserOutput, launchTestBrowser } from "../../solspike/harness/browser-test.mjs";
-import { bindCeremony, ceremonyButton as button, ceremonyPage, continueCeremonyReveal,
+import { bindCeremony, ceremonyButton as button, ceremonyPage, waitForCeremonyResult,
   createCeremonyWallet, fixedBirthday, readyCeremonyOverview, safeCeremonyCapture } from "../../solspike/harness/ceremony-browser.mjs";
 
 const output = browserOutput("multidevice"), checks = [], errors = [];
@@ -38,7 +38,7 @@ async function join(devices, invite, seat) {
 
 async function verifyDevices(devices) {
   for (const { page } of devices) await page.getByRole("heading", {
-    name: "Check that your devices match", exact: true,
+    name: "Check that every device shows the same code", exact: true,
   }).waitFor({ timeout: 90000 });
   const codes = await Promise.all(devices.map(({ page }) => page.locator(".safety").innerText()));
   check(new Set(codes).size === 1 && codes[0].replace(/\D/g, "").length === 30,
@@ -91,23 +91,18 @@ async function formWallet(n, shared) {
     await verifyDevices(devices);
     for (let i = 0; i < devices.length; i++) {
       const { page } = devices[i];
-      const destination = page.locator(".setup-destination-value");
-      const partial = button(page, "Continue with Zcash");
-      if (await continueCeremonyReveal(page, destination.or(partial))) {
-        check(await page.getByRole("heading", { name: "Your wallet is ready", exact: true }).isVisible(),
-          name + ": verified device " + (i + 1) + " continues from its identity reveal to setup completion");
-      }
-      if (await destination.count()) {
-        check(await page.evaluate(() => document.querySelector(".setup-destination-value").textContent
-          === globalThis.__ceremony.app.state.wallet.address),
-        name + ": completion shows the verified destination on device " + (i + 1));
-        if (i === 1) check(await page.getByText(/This device is ready/).isVisible(),
-          name + ": the invited device gets a readiness confirmation");
+      const { backup } = await waitForCeremonyResult(page);
+      if (await backup.isVisible()) {
+        check(await backup.getByRole("heading", { name: "Backup & recovery" }).isVisible(),
+          name + ": verified device " + (i + 1) + " reaches backup");
+        check(await backup.locator(".compact-backup-list").isVisible(),
+          name + ": backup options are available on the device holding this share");
       } else {
-        check(await page.getByRole("heading", { name: "Zcash is ready. Solana is still in setup.", exact: true }).isVisible(),
+        check(await page.getByRole("heading", { name: /^Zcash is ready\. Solana is (still in setup|unavailable for this wallet)\.$/ }).isVisible(),
           name + ": device " + (i + 1) + " distinguishes verified Zcash from pending Solana");
-        const zcash = page.locator(".setup-preparing .step").filter({ hasText: "Zcash address checks" });
-        check(await zcash.getByText("Complete", { exact: true }).isVisible(),
+        const zcash = page.locator('.setup-preparing [aria-label="Address check: Complete"]');
+        check(await zcash.isVisible() && await page.evaluate(() => globalThis.__ceremony.dkg.seatCheck(
+          globalThis.__ceremony.seats.localSeats()[0]) === true),
           name + ": Zcash status uses verified address checks");
       }
       await safeCeremonyCapture(page, resolve(output, name + "-device-" + (i + 1) + ".png"));

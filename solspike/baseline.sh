@@ -89,12 +89,12 @@ TESTS=(device-backup wallet-upgrade private-wallet file-setup tor-transport
   chat signed app
   requests account personal payees
   vault util qr shim shim-status
-  lwd zns near-quote wallet-plan-model business-client payment-request-model
+  lwd zns near-quote wallet-plan-model plan-tier-model business-client payment-request-model
   plan-creation native-plan-proposals
   sol-config sol-receive sol-docs sol-ceremony sol-one-signer sol-plain-ceremony
   sol-plain-app sol-plain-reads
   sol-plain-view sol-plain-load sol-plain-security sol-plain-review sol-plain-direct
-  sol-plain-sessions sol-plain-sign sol-shared-sign
+  sol-plain-sessions sol-plain-sign sol-shared sol-shared-sign
   sol-plain-ui sol-mode sol-private sol-start-watch
   sol-wallet-page unified-payments sol-app
   sol-wasm
@@ -107,11 +107,12 @@ TESTS=(device-backup wallet-upgrade private-wallet file-setup tor-transport
   graph sol-fee sol-rent sol-addsol sol-pool-mainnet sol-errors sol-sdk sol-prove demo-check
   mainnet-on mempool
   chain-fallback smoke
-  contrast orientation overview portfolio setup-stage approvals recovery security-dashboard
+  contrast orientation overview portfolio earn-model setup-stage approvals recovery
+  security-dashboard
   payment-model error-feedback proposal-history cf/test/plans cf/test/sol-execution-runtime
   card-account card-onboarding card-pilot-client card-reloadable-topup
   cards-funding-fixture cards-order card-funding-quote card-pay-with
-  public-zcash-send public-zcash-receive sol-private-usdc
+  public-zcash-send public-zcash-receive sol-private-usdc private-solana-request
   sol-submission-journal sol-submit-lease-delay sol-submit-reload sol-submit-seat-removal
   sol-submit-switch
   sol-usdc-gate sol-usdc-swap

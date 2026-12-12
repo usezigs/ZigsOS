@@ -365,7 +365,7 @@ function readyToSpend(gid) {
  * call. The review decodes `t.pczt`, and proposing it later needs no new build.
  * @returns {Promise<{gid: string, payees: object[], t: object, at: number}>}
  */
-export async function prepareSpend(payees, priority) {
+export async function prepareSpend(payees, priority, after = null) {
   const why = holdBlocker();
   if (why) throw new Error(why);
   const gid = state.gid;
@@ -374,7 +374,7 @@ export async function prepareSpend(payees, priority) {
   render();
   try {
     const kept = payees.map(keptPayee);
-    return { gid, payees: kept, t: J(await spendOrStall(chain, kept, priority)), at: Date.now() };
+    return { gid, payees: kept, t: J(await spendOrStall(chain, kept, priority, after)), at: Date.now() };
   } finally { ui.proposing = false; }
 }
 

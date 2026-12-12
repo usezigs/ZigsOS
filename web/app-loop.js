@@ -66,7 +66,8 @@ import { clearIntegratedWorkspace, integratedFeatureDescriptor } from "./app-int
 import { disposeInactiveCardsPilot } from "./app-cards-preview.js";
 import { recoveryFilesWorkspace } from "./app-recovery-files.js";
 import { preserveDeviceLossScenario } from "./app-security-dashboard.js";
-import { connectedSitesView, clearSiteAccess, siteRequestNotice } from "./app-connected-sites.js";
+import { connectedSitesView, clearSiteAccess, preserveSiteRequestScroll,
+  siteRequestNotice } from "./app-connected-sites.js";
 import {
   balancePrivacyDialog, closeBalancePrivacyExample, hasBalancePrivacyExample,
   restoreBalancePrivacyPageScroll, syncBalancePrivacyExample,
@@ -481,7 +482,7 @@ function placeWalletHeader(app, header) {
 
 // The tab names the drawn page. The lock, loading and home views have no panel: "Zigs".
 const PANEL = '[data-key^="panel-"]';
-const PAGE_NAMES = { overview: "Overview", send: "Send", approvals: "Approvals", activity: "History",
+const PAGE_NAMES = { overview: "Overview", send: "Send", approvals: "Approvals", activity: "Activity",
   recipients: "Address book", swap: "Swap", messages: "Messages", members: "Devices",
   recovery: "Security", settings: "Settings", solana: "Solana", "recovery-files": "Recovery",
   "connected-sites": "Connected sites", "manual-batch": "Manual batch payments", requests: "Payment requests",
@@ -562,6 +563,7 @@ export function draw() {
   const sameLossScenario = preserveDeviceLossScenario(app, view);
   preserveSolanaReview(app, view);
   const restoreReceiveScroll = preserveReceiveScroll(app, top[1]);
+  const restoreSiteScroll = !top.length && preserveSiteRequestScroll(app, view);
   const setupLayer = top[1]?.matches(".intent-guided-plan") ? top[1] : null;
   const previousSetup = setupLayer && app.querySelector(":scope > .intent-guided-plan");
   const sameSetupStep = previousSetup && previousSetup.dataset.setupStep === setupLayer.dataset.setupStep;
@@ -602,6 +604,7 @@ export function draw() {
   syncContextLessons(app, top[1]);
   syncBalancePrivacyExample(top[1]);
   restoreReceiveScroll?.();
+  if (restoreSiteScroll) restoreSiteScroll();
   if (sameSetupStep) {
     setupLayer.scrollTop = setupSheetScroll;
     const step = setupLayer.querySelector(".guide-step");

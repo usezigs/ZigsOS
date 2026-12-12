@@ -683,7 +683,7 @@ dialog::backdrop {
 .wallet-cmdk-trigger .kbd-hint {
   border-radius: 6px !important;
   padding: 2px 6px !important;
-  font-size: 10.5px !important;
+  font-size: 12px !important;
   line-height: 14px !important;
   background: rgba(255, 255, 255, 0.06) !important;
   border: 1px solid var(--line) !important;
@@ -820,7 +820,7 @@ dialog::backdrop {
   border-radius: 50%;
   display: inline-grid;
   place-items: center;
-  font: 600 10.5px/1 var(--sans);
+  font: 600 12px/1 var(--sans);
   font-variant-numeric: tabular-nums;
   color: var(--quiet);
   background: rgba(18, 20, 26, 0.92);
@@ -1057,7 +1057,7 @@ dialog::backdrop {
 }
 
 #panel-activity .activity-filter-badge {
-  font: 500 10.5px/1 var(--sans);
+  font: 500 12px/1 var(--sans);
   font-variant-numeric: tabular-nums;
   opacity: 0.72;
 }
@@ -1274,8 +1274,10 @@ dialog::backdrop {
   }
 
   .wallet-cmdk-trigger .wallet-cmdk-label {
-    font-size: 0 !important;
+    font-size: 12px !important;
     gap: 0 !important;
+    width: 15px;
+    overflow: hidden;
   }
 
   .wallet-cmdk-trigger .wallet-cmdk-label::before {
@@ -1469,4 +1471,32 @@ dialog::backdrop {
   gap: 10px;
   flex-wrap: wrap;
   padding-top: 4px;
+}
+
+/* Keep the network readable beside privacy and warning controls on compact screens. */
+@media (max-width: 480px) {
+  :root[data-tab-bar] .wallet-topbar.dashboard-wallet-header:has(> .privacy-mode-toggle) {
+    grid-template-columns: minmax(0, 1fr) auto !important;
+    gap: 4px 8px;
+  }
+  :root[data-tab-bar] #app > .wallet-topbar.dashboard-wallet-header > .wallet-identity {
+    grid-row: 1 / span 2;
+  }
+  :root[data-tab-bar] .wallet-topbar.dashboard-wallet-header > .wallet-header-warnings {
+    grid-column: 2 !important;
+    grid-row: 2 !important;
+  }
+  :root[data-tab-bar] .wallet-topbar.dashboard-wallet-header .wallet-device-warning:has(.wallet-warning-label) {
+    display: flex;
+    max-width: 98px;
+    gap: 4px;
+  }
+}
+
+@media (max-width: 760px) {
+  #panel-activity .activity-search-input { font-size: 16px !important; }
+}
+#panel-overview .overview-actions .btn:not(.primary) {
+  --interaction-edge: var(--muted);
+  border-color: var(--muted);
 }

@@ -8,7 +8,7 @@ import { OVERVIEW_ORIGIN, overviewFixture, settleOverview } from "../../solspike
 process.chdir(fileURLToPath(new URL("../../", import.meta.url)));
 const browser = await launchTestBrowser();
 const output = browserOutput("balance-privacy");
-const keys = { ironwood: "What’s private about shielded ZEC?", rings: "What’s private about private SOL?" };
+const keys = { ironwood: "What’s private about private ZEC?", rings: "What’s private about private SOL?" };
 const trigger = (page, kind) => page.getByRole("button", { name: keys[kind], exact: true });
 const dialog = (page, kind) => page.locator(`[data-balance-privacy-dialog="${kind}"]`);
 const step = (panel, index) => panel.locator(`[data-privacy-step="${index}"]`);
@@ -97,16 +97,24 @@ async function manual(device) {
     assert.match(original.join(" "), /2\.34567891.*0\.00003125/s);
     const label = `${width}-${theme}-${forcedColors || reducedMotion}`;
     for (const kind of ["ironwood", "rings"]) {
-      await trigger(page, kind).evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
-      await settleOverview(page);
-      const scroll = await page.evaluate(() => scrollY);
+      // open() centers the trigger. Capture the position at activation, after any tap scrolling.
+      await trigger(page, kind).evaluate(el => {
+        el.addEventListener("click", () => { window.scrollAtOpen = scrollY; },
+          { capture: true, once: true });
+      });
       const panel = await open(page, kind, width < 500 && theme === "light");
+      const scroll = await page.evaluate(() => window.scrollAtOpen);
+      assert.ok(Number.isFinite(scroll), "Captured the position when the trigger was activated");
       assert.ok(Math.abs(await page.evaluate(() => scrollY) - scroll) <= 1, "Opening keeps the Overview in place");
       const intro = await panel.locator(".balance-privacy-intro").innerText();
       assert.match(intro, kind === "ironwood" ? /sender, recipient, amount and memo/ : /asset and amount.*addresses stay public/s);
       assert.equal(await panel.locator(".balance-privacy-example-label").innerText(), "Example payment");
       await capture(page, `${label}-${kind}-open`);
-      if (reducedMotion === "reduce" || forcedColors === "active") assert.equal(await play(panel).getAttribute("aria-disabled"), "true");
+      if (reducedMotion === "reduce" || forcedColors === "active") {
+        assert.equal(await play(panel).getAttribute("aria-disabled"), "true");
+      } else {
+        await panel.getByRole("button", { name: "Pause playback", exact: true }).press("Enter");
+      }
       await step(panel, 1).press("Enter");
       assert.equal(await stage(panel).getAttribute("data-privacy-stage"), "1");
       assert.equal(await step(panel, 1).getAttribute("aria-pressed"), "true");
@@ -160,20 +168,27 @@ async function playbackAndGates() {
   const { context, page, errors } = await contextFor({ width: 1440, height: 900, theme: "dark", reducedMotion: "no-preference" });
   try {
     const panel = await open(page, "rings");
-    await panel.locator('[data-privacy-play][aria-disabled="false"]').waitFor();
-    await play(panel).press("Enter");
-    assert.equal(await play(panel).innerText(), "Pause playback");
+    const pause = panel.getByRole("button", { name: "Pause playback", exact: true });
+    await pause.waitFor();
     await panel.locator('[data-privacy-stage="1"]').waitFor();
     assert.ok(await scene(panel).locator(".balance-privacy-packet").evaluate((packet) => packet.getAnimations()
       .some(animation => animation.effect.getKeyframes().filter(frame => frame.transform).length >= 3)),
     "Playback animates the capsule along a path through the ring");
+    await pause.press("Enter");
+    const resume = panel.getByRole("button", { name: "Play example", exact: true });
+    await resume.waitFor();
+    await draw(page);
+    await panel.locator('[data-privacy-stage="2"]').waitFor({ timeout: 5700 }).then(
+      () => assert.fail("Paused playback advanced to the next step"),
+      error => assert.equal(error.name, "TimeoutError"),
+    );
+    assert.equal(await stage(panel).getAttribute("data-privacy-stage"), "1");
+    await resume.press("Enter");
+    assert.equal(await stage(panel).getAttribute("data-privacy-stage"), "1", "Playback resumes at the selected step");
     await panel.locator('[data-privacy-stage="2"]').waitFor();
-    await panel.getByRole("button", { name: "Replay example", exact: true }).waitFor();
-    await play(panel).press("Enter");
-    assert.equal(await stage(panel).getAttribute("data-privacy-stage"), "0");
     await page.emulateMedia({ reducedMotion: "reduce" });
     await panel.locator('[data-privacy-play][aria-disabled="true"][hidden]').waitFor({ state: "attached" });
-    assert.ok(await focused(step(panel, 0)), "A live motion preference moves focus to the selected manual step");
+    assert.ok(await focused(step(panel, 2)), "A live motion preference moves focus to the selected manual step");
     assert.equal(await scene(panel).evaluate(el => el.getAnimations({ subtree: true }).length), 0);
     await step(panel, 2).press("Enter");
     assert.equal(await stage(panel).getAttribute("data-privacy-stage"), "2");

@@ -35,7 +35,7 @@ async function matrix(scene) {
   await openBrowserWallet(page);
   await page.locator('#app').waitFor({ state: 'attached' });
   await installMessagingFixture(page, scene, 'after');
-  if (scene === 'setup') await page.getByRole('tab', { name: 'On-chain messages', exact: true }).click();
+  if (scene === 'setup') await page.getByRole('tab', { name: 'Network messages', exact: true }).click();
   for (const [width, height] of [[1440, 900], [1366, 768], [1024, 600], [390, 844], [320, 568]]) {
     await page.setViewportSize({ width, height });
     for (const theme of ['dark', 'light']) {
@@ -44,6 +44,21 @@ async function matrix(scene) {
       const hidden = await page.evaluate(clipped);
       if (hidden.length) { await capture('clipping-' + scene + '-' + width); console.log(hidden); }
       check(hidden.length === 0, `${scene} ${width} ${theme}: content and composer are never clipped`);
+      if (scene === 'team' && width <= 390) {
+        const send = page.locator('.composer .btn.primary');
+        const clear = () => send.evaluate(node => {
+          const rect = node.getBoundingClientRect();
+          const dock = document.querySelector('.tab-bar').getBoundingClientRect();
+          return rect.bottom <= dock.top + 1 && rect.top >= 0 && rect.bottom <= innerHeight + 1;
+        });
+        await page.evaluate(() => scrollTo(0, 0));
+        await settle();
+        check(await clear(), width + ' ' + theme + ': Send starts clear of navigation');
+        await page.locator('.composer textarea').focus();
+        await settle();
+        check(await clear(), width + ' ' + theme + ': typing keeps Send clear of navigation');
+        await page.locator('.composer textarea').blur();
+      }
       if (scene === 'inbox' && width >= 761) {
         const thread = page.locator('.messages-empty');
         await thread.evaluate(n => { n.scrollTop = n.scrollHeight; });

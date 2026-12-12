@@ -31,6 +31,9 @@ export async function torWorkerFixture(pin, paths, options = {}) {
   const result = await build({ entryPoints: ["cf/src/index.js"], write: false, bundle: true,
     format: "esm", platform: "browser", external: ["cloudflare:workers"], logLevel: "silent" });
   const opts = convertV4MiniflareOptions({
+    // The route test loads the sandboxed frame over loopback. Keep the actual
+    // browser scheme and the origin in the Worker's frame-src directive identical.
+    https: !wallet,
     script: result.outputFiles[0].text, modules: true, compatibilityDate: "2026-09-15",
     ...fixtureBindings(pin, wallet, mainnet, password),
     serviceBindings: { ASSETS: async (req) => {

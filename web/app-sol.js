@@ -22,6 +22,7 @@ import { openBackup, openBackupCheck, restore, sealAndSave } from "./app-backups
 import { focusAfter, once, react, render } from "./app-loop.js";
 import { checkSolSwap, swapPayout } from "./app-swap-sol.js";
 import { proposalReadState } from "./approvals-model.js";
+import { privateSolanaRequestImport } from "./app-private-solana-request.js";
 
 // The pool: Devnet, for version 3 wallets on the testnet that the people of the wallet confirmed
 // (SOL-34), and the private wallet on mainnet (solMode). web/sol loads from the Solana tab, a
@@ -575,7 +576,7 @@ export function prefillCardUsdcSend(recipient, amount = "") {
 function bothSides(asset) {
   if (!sharedReady()) return null;
   const body = fromSide() === "public" && !reviewing() ? sharedTools("send", asset)
-    : solOpenHere() && sol.sendComposer ? sol.sendComposer(asset) : null;
+    : solOpenHere() && sol.sendComposer ? privateComposer(asset) : null;
   return body && el("div", { class: "send-inline" }, fromSwitch(), body);
 }
 
@@ -584,11 +585,66 @@ export function solSendComposer(asset = "sol") {
   return bothSides(asset) ?? privateComposer(asset);
 }
 function privateComposer(asset) {
-  if (solOpenHere() && sol.sendComposer) return sol.sendComposer(asset);
+  if (solOpenHere() && sol.sendComposer) {
+    const composer = sol.sendComposer(asset);
+    if (reviewing()) return composer;
+    const gid = state.gid, controller = sol.ctl;
+    const requestState = next => privateRequestState(gid, controller, next, composer);
+    const request = privateSolanaRequestImport(gid, controller, requestState, sol.paymentRequests);
+    return el("div", { class: "send-inline" }, request, composer);
+  }
   if (solOn() && !sol && !solError) solLoad();
   const text = solComposerUnavailableText();
   return el("div", { class: "send-inline send-unavailable", role: "status" },
     el("p", { class: "muted" }, text));
+}
+
+function privateRequestSendOpen(gid) {
+  return state.gid === gid && ui.tab === "send" && ui.sendPage
+    && ui.sendPageGid === gid && !ui.sendingSol;
+}
+
+function currentPrivateRequestWallet(gid, controller) {
+  if (lockedVault || !solOpenHere(gid) || sol.ctl !== controller) return null;
+  return privateRequestSendOpen(gid) && fromSide() === "private" ? sol.receiveInfo?.() : null;
+}
+
+function privateRequestPaymentActive(controller) {
+  const form = controller.compose;
+  return controller.createPending || form?.review || form?.busy
+    || ["sending", "waiting", "unresolved"].includes(form?.funding?.phase);
+}
+
+function hasPrivateRequestDraft(form) {
+  return !!(form?.recipient || form?.amount);
+}
+
+function applyPrivateRequest(controller, composer, input) {
+  controller.compose = { ...input, review: null, error: "", busy: false };
+  // The renderer preserves live native field values across redraws.
+  const recipient = composer.querySelector("#sol-compose-recipient");
+  const amount = composer.querySelector("#sol-compose-amount");
+  if (recipient) recipient.value = input.recipient;
+  if (amount) amount.value = input.amount;
+  ui.sendAsset = input.asset;
+  focusAfter("sol-compose-recipient", true);
+  render();
+}
+
+function privateRequestState(gid, controller, request, composer) {
+  const ready = currentPrivateRequestWallet(gid, controller);
+  if (!ready || ready.cluster !== request.cluster) {
+    const network = request.cluster === "mainnet" ? "Solana Mainnet" : "Solana Devnet";
+    return { error: "Open a verified private wallet on " + network + " to review this request." };
+  }
+  if (ready.address.toLowerCase().split(":").at(-1) === request.receiver) {
+    return { error: "A wallet cannot pay itself." };
+  }
+  if (privateRequestPaymentActive(controller)) {
+    return { error: "Finish checking the current Solana payment first." };
+  }
+  return { hasDraft: hasPrivateRequestDraft(controller.compose),
+    apply: input => applyPrivateRequest(controller, composer, input) };
 }
 /** Overview starts the existing balance sync without opening Solana payment/prover tools. */
 export function solObserveOverview() {

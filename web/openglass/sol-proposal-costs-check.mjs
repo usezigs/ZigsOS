@@ -97,7 +97,7 @@ async function seed(page, business) {
       const { el } = await import("/app-dom.js");
       const { sendComposer } = await import("/sol/compose.js");
       Object.assign(controller, { host: { el, state, localSeats: () => [], render, focusAfter },
-        docs: { solprove: {} }, compose: { review: { kind: "pay", args: { recipient: payer, amount: "0.25" }, amount: 250000000n },
+        docs: { solprove: {} }, compose: { asset: "sol", review: { kind: "pay", args: { recipient: payer, amount: "0.25" }, amount: 250000000n },
           error: "", busy: false, recipient: payer, amount: "0.25" } });
       controller.sync = { at: Date.now(), lamports: "1000000000", balance: "1 SOL" };
       solana.sol.sendComposer = () => sendComposer(controller, { propose: failCreation });
@@ -150,7 +150,10 @@ async function seed(page, business) {
 async function normalReview(page, suffix) {
   await seed(page, false);
   await page.locator('[data-key="overview-send"]').press("Enter");
-  await page.locator("#panel-send").getByRole("button", { name: /^SOL(?: or USDC)?$/, exact: true }).click();
+  const sol = page.locator("#panel-send").getByRole("button", { name: /^SOL(?: or USDC)?$/ });
+  await sol.waitFor();
+  await settleOverview(page);
+  await sol.click();
   const action = button(page, "Request approvals");
   await action.waitFor();
   if (baseline) {

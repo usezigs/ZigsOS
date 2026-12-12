@@ -154,6 +154,10 @@ const AppShell = memo(function AppShell() {
           </IconButton>
         </div>
         <div id="app" className="page" tabIndex={-1} />
+        <div className="wallet-opening-status" role="status">
+          <img src="/assets/brand/rail-zebra.png" width="48" height="48" alt="" />
+          Loading wallet tools…
+        </div>
       </main>
       <nav id="tab-bar" className="tab-bar" aria-label="Primary" data-motion-tab-bar=""
         data-motion-selection="" />

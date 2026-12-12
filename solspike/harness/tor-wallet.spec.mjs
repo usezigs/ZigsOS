@@ -68,13 +68,25 @@ async function verifyMainnetPair(a, b) {
   assert.ok(JSON.stringify(publicParts[0]) === JSON.stringify(publicParts[1]));
   assert.equal(chain.sends, 0);
   assert.ok(paths.includes("/sol/wasm/sol_wasm_bg.wasm"));
-  const backups = a.page.getByRole("button", { name: "Continue to backup options", exact: true });
-  const finish = a.page.getByRole("button", { name: "Finish setup", exact: true });
-  await backups.or(finish).waitFor({ timeout: 30000 });
-  if (await backups.isVisible()) await backups.click();
-  await finish.click();
-  await a.page.getByRole("heading", { name: "Your wallets", exact: true }).waitFor();
+  await finishMainnetSetup(a.page);
   console.log("Both devices verified the same mainnet Zcash address and private Solana wallet");
+}
+
+async function finishMainnetSetup(page) {
+  const backup = page.locator(".setup-completion");
+  const proceed = backup.getByRole("button", { name: "Continue", exact: true });
+  const skip = backup.getByRole("button", { name: "Continue anyway", exact: true });
+  const finish = page.getByRole("button", { name: "Finish setup", exact: true });
+  const library = page.getByRole("heading", { name: "Your wallets", exact: true });
+  await proceed.or(finish).first().waitFor();
+  if (await proceed.isVisible()) {
+    await proceed.click();
+    await skip.or(finish).or(library).first().waitFor();
+    if (await skip.isVisible()) await skip.click();
+  }
+  await finish.or(library).first().waitFor();
+  if (await finish.isVisible()) await finish.click();
+  await library.waitFor();
 }
 
 function localSolAsset(req, url) {
@@ -85,6 +97,25 @@ function blockedNativeService(req, url) {
   if (url.origin !== origin) return "foreign";
   const service = /^\/(ws|lwd|api|near|zns|portfolio|sol)(\/|$)/.exec(url.pathname)?.[1];
   return service === "sol" && localSolAsset(req, url) ? null : service;
+}
+
+// Intercepted requests bypass the browser connection pool. Bound static asset
+// reads across the two pages so module imports do not exhaust loopback sockets.
+// Relay messages and chain requests keep their own independent scheduling.
+const assetQueue = [];
+let assetSlots = 8;
+async function readAsset(href) {
+  if (assetSlots) assetSlots--;
+  else await new Promise(resolve => assetQueue.push(resolve));
+  try {
+    const res = await worker.dispatchFetch(href, { headers: { authorization } });
+    return { status: res.status, headers: Object.fromEntries(res.headers),
+      body: Buffer.from(await res.arrayBuffer()) };
+  } finally {
+    const next = assetQueue.shift();
+    if (next) next();
+    else assetSlots++;
+  }
 }
 
 async function device() {
@@ -132,9 +163,7 @@ async function device() {
     paths.push(url.pathname);
     if (frameCode && url.pathname === "/openglass-dist/tor-check.js")
       return route.fulfill({ contentType: "text/javascript", body: frameCode });
-    const res = await worker.dispatchFetch(url.href, { headers: { authorization } });
-    return route.fulfill({ status: res.status, headers: Object.fromEntries(res.headers),
-      body: Buffer.from(await res.arrayBuffer()) });
+    return await route.fulfill(await readAsset(url.href));
   });
   page.on("websocket", () => nativeServices.push(true));
   return { page, context };

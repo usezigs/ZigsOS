@@ -183,7 +183,9 @@ async function checkForms({ page, context, size, shot, output }) {
   await page.getByRole("button", { name: "Use this arrangement", exact: true }).press("Enter");
   await page.getByRole("heading", { name: "Get your devices ready", exact: true }).waitFor();
   await page.locator("#my-name").fill("Example device");
-  const review = page.getByRole("region", { name: "Wallet plan" });
+  await page.getByRole("button", { name: "Continue to review", exact: true }).press("Enter");
+  await page.waitForFunction(() => document.activeElement?.id === "create-step-3");
+  const review = page.locator(".intent-review");
   await page.getByRole("button", { name: "Start wallet setup", exact: true }).waitFor();
   await review.getByText("Free (0.1 SOL waived for launch)", { exact: true }).waitFor();
   for (const theme of ["light", "dark"]) for (const width of [1440, 390, 320]) {

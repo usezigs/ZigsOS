@@ -17,12 +17,12 @@ const service = { billingReady: true };
 
 function answer(command) {
   const now = Date.now();
-  const status = { pro: null, priceLamports: "200000000", serverTime: now,
+  const status = { pro: null, priceLamports: "1000000000", serverTime: now,
     billingReady: service.billingReady, automaticDebits: false };
   if (command.type === "pro.status") return status;
   if (command.type === "pro.invoice") {
     return { ...status, invoice: { id: "c".repeat(32), kind: "wallet-pro", status: "pending",
-      amountLamports: "200000000", network: "devnet", route: "zolana-private", createdAt: now,
+      amountLamports: "1000000000", network: "devnet", route: "zolana-private", createdAt: now,
       expiresAt: now + 30 * 60_000, binding: {}, receiver: "Example private destination" } };
   }
   throw new Error("Unexpected plan command " + command.type);
@@ -55,7 +55,7 @@ async function openPicker(context) {
   await button(page, "Create a wallet").press("Enter");
   await button(page, "Just Me").press("Enter");
   const picker = page.getByRole("dialog", { name: "Choose your wallet plan", exact: true });
-  await picker.getByText("Free during the launch offer", { exact: true }).waitFor();
+  await picker.getByText("Waived for launch", { exact: true }).waitFor();
   await settleOverview(page);
   return { page, picker, addPro: picker.getByRole("checkbox", { name: /Add Pro/ }) };
 }
@@ -65,8 +65,8 @@ try {
     reducedMotion: "reduce" });
   const { page, picker, addPro } = await openPicker(context);
   check(await addPro.isEnabled() && !await addPro.isChecked(), "Add Pro is offered and off by default");
-  check(await picker.getByText("0.2 SOL per wallet / month").isVisible(), "Setup states the Pro price");
-  check(await picker.getByText(/If you do not pay, the wallet stays Individual/).isVisible(),
+  check(await picker.getByText("1 SOL / month").isVisible(), "Setup states the Pro price");
+  check(await picker.getByText(/Optional\. Pay after setup for up to 10 wallets\. No automatic charges\./).isVisible(),
     "Setup states that Pro is optional and paid after the wallet exists");
   await addPro.check();
   await settleOverview(page);
@@ -79,7 +79,7 @@ try {
   const review = page.locator(".intent-review");
   await review.waitFor();
   await settleOverview(page);
-  check(/Pro\s+0\.2 SOL \/ month · invoice after setup/.test(await review.innerText()),
+  check(/Pro\s+1 SOL \/ month · invoice after setup/.test(await review.innerText()),
     "Review repeats the Pro choice and when it is invoiced");
   await page.screenshot({ path: resolve(output, "setup-review-pro.png") });
   check(calls.every((type) => type === "pro.status"), "Choosing Add Pro requests no invoice during setup");
@@ -103,8 +103,8 @@ try {
   const opened = await handoff("");
   check(opened.invoice === opened.walletId, "The invoice is for the wallet setup created");
   await page.locator('[data-key="pro-checkout"]').waitFor();
-  check(await page.locator("#pro-checkout .plan-payment-amount").innerText() === "0.2 SOL",
-    "After setup the Plans page shows the 0.2 SOL Pro invoice");
+  check(await page.locator("#pro-checkout .plan-payment-amount").innerText() === "1 SOL",
+    "After setup the Plans page shows the 1 SOL Pro invoice");
   check(calls.filter((type) => type === "pro.invoice").length === 1, "One invoice is requested");
   await page.waitForTimeout(300);
   await page.screenshot({ path: resolve(output, "setup-pro-invoice.png"), fullPage: true });

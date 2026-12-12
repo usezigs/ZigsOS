@@ -78,8 +78,7 @@ try {
       const showMenu = async () => { if (await menu.isVisible()) await menu.click(); };
       const chooseWallet = async (index, name) => {
         await page.getByRole("button", { name: "Switch wallet", exact: true }).click();
-        await page.getByRole("menu", { name: "Your wallets", exact: true })
-          .getByRole("menuitemradio").filter({ hasText: name }).click();
+        await page.getByRole("menuitemradio").filter({ hasText: name }).click();
         await page.evaluate(index => globalThis.batchDiscardFixture.hydrate(index), index);
       };
       const chooseSection = async tab => {
@@ -89,9 +88,8 @@ try {
         await page.locator(`#tab-${tab}`).click();
       };
       const send = page.locator("#panel-send"), rows = send.locator(".pay-row");
-      const recipients = send.getByRole("group", { name: "Recipients", exact: true });
-      const yes = recipients.getByRole("button", { name: "Multiple", exact: true });
-      const no = recipients.getByRole("button", { name: "One", exact: true });
+      const yes = send.getByRole("button", { name: "Multiple", exact: true });
+      const no = send.getByRole("button", { name: "One", exact: true });
       const keep = send.getByRole("button", { name: "Keep batch", exact: true });
       const discard = send.getByRole("button", { name: "Use one recipient", exact: true });
       const warning = send.getByText("Keep only the first recipient? The other payments will be removed.", { exact: true });
@@ -134,10 +132,12 @@ try {
       await openSend();
       assert.equal(await warning.count(), 0, "A previous confirmation cannot revive on returning to its wallet");
       await confirm();
+      await chooseWallet(0, "Everyday wallet");
+      assert.ok(await warning.isVisible(), "Choosing the active wallet stays on the draft");
       await chooseSection("overview");
       await page.locator("#panel-overview").waitFor();
       await openSend();
-      assert.equal(await warning.count(), 0, "Leaving Send dismisses the confirmation in the same wallet");
+      assert.equal(await warning.count(), 0, "Leaving Send cancels the discard decision");
 
       await confirm();
       await keep.press("Enter");

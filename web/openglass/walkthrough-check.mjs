@@ -48,6 +48,7 @@ try {
         (await import("/app-how-zigs-works.js")).openHowZigsWorks();
       }, theme);
       const dialog = page.getByRole("dialog", { name: "How Zigs works" });
+      await dialog.getByRole("button", { name: "A payment walkthrough" }).click();
       const story = dialog.locator(".hw-payment-story");
       const first = story.getByRole("button", { name: "Shares", exact: true });
       await first.focus();

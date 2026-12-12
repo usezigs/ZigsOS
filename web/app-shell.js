@@ -103,7 +103,6 @@ export function renderSide() {
   const sections = walletDestinations(pending);
   const selected = ui.tab === "connected-sites" ? "settings"
     : ["feature-spend", "feature-personal-cards", "feature-spend-flexa", "feature-spend-giftcards"].includes(ui.tab) ? "feature-spend"
-    : ["approvals", "activity"].includes(ui.tab) ? "activity"
     : isBusinessTab(ui.tab) ? ui.tab : ["portfolio", "earn", "recipients", "swap", "settings", "chats", "recovery"].includes(ui.tab) ? ui.tab
     : state.cid || state.contact != null || ui.tab === "messages" ? "chats"
     : ui.tab === "members" ? "recovery"
@@ -111,36 +110,22 @@ export function renderSide() {
   nav.dataset.sectionScope = (privateSession ? "private:" : setupOnly ? "setup:" : "wallet:")
     + (privateSession ? ui.tab : selected);
   const sameSection = previousRoute === nav.dataset.sectionScope;
-  const sideKey = [
-    nav.dataset.sectionScope,
-    state.gid || "",
-    String(state.g?.n ?? ""),
-    pending,
-    sections.map((s) => s.key + ":" + (s.badge || "") + ":" + (s.items?.length || 0)).join(","),
-    state.groups.map((g) => g.id + ":" + g.name).join(","),
-    anyWallet() ? "1" : "0",
-    hasBrowserBusinessProfile() ? "1" : "0",
-    effectiveWalletPlan(state.g).kind,
-    plansFeatureEnabled() ? "1" : "0",
-  ].join("|");
-  const skipRebuild = nav.childElementCount > 0 && nav.dataset.sideKey === sideKey;
-  if (!skipRebuild) {
-    nav.dataset.sideKey = sideKey;
-    nav.replaceChildren(
-      el("span", { class: "sidebar-active-marker", "aria-hidden": "true", hidden: true }),
-      ...(privateSession ? sectionNav([
-        ["overview","Overview"],["send","Send"],["approvals","Approvals"],["activity","Activity"],
-        ["recovery","Security"],
-      ],ui.tab) : setupOnly ? [] : [...walletRail(sections, selected),
-        ...(anyWallet() ? businessNavigation() : [])]),
-      ...(state.gid && !privateSession ? [] : [
-        el("div", { class: "side-head" }, el("span", { class: "label" }, "Wallets"),
-          globalThis.zigsPrivateSession ? null : el("button", { class: "icon-btn", type: "button", title: "New wallet", "aria-label": "New wallet", onclick: () => { ui.tab = "overview"; newWallet(); } }, sidebarIcon("plus"))),
-        ...testWalletEntry("sidebar"),
-        ...(state.groups.length ? state.groups.map((g) => guard(sideItem, g))
-          : [el("p", { class: "side-empty" }, sideEmpty())]),
-      ]));
-  }
+  // The entries depend on live permissions, unread counts and the selected wallet.
+  // Keep the existing disclosure, scroll and focus restoration below.
+  nav.replaceChildren(
+    el("span", { class: "sidebar-active-marker", "aria-hidden": "true", hidden: true }),
+    ...(privateSession ? sectionNav([
+      ["overview","Overview"],["send","Send"],["approvals","Approvals"],["activity","Activity"],
+      ["recovery","Security"],
+    ],ui.tab) : setupOnly ? [] : [...walletRail(sections, selected),
+      ...(anyWallet() ? businessNavigation() : [])]),
+    ...(state.gid && !privateSession ? [] : [
+      el("div", { class: "side-head" }, el("span", { class: "label" }, "Wallets"),
+        globalThis.zigsPrivateSession ? null : el("button", { class: "icon-btn", type: "button", title: "New wallet", "aria-label": "New wallet", onclick: () => { ui.tab = "overview"; newWallet(); } }, sidebarIcon("plus"))),
+      ...testWalletEntry("sidebar"),
+      ...(state.groups.length ? state.groups.map((g) => guard(sideItem, g))
+        : [el("p", { class: "side-empty" }, sideEmpty())]),
+    ]));
   // Background redraws preserve disclosures and their scroll positions. Navigating to a
   // different section still reveals the new active group so its selected item is visible.
   if (sameSection) {
@@ -212,14 +197,15 @@ function walletDestinations(pending) {
     ["feature-spend-giftcards", "Gift cards"],
     ["send", "Send"], ["requests", "Payment requests"], ["swap", "Swap"],
     ["recipients", "Address book"],
-    ["chats", "Messaging", newBadge(state.groups.reduce((n, g) => n + unreadIn(g.id), 0)
+    ["chats", "Messages", newBadge(state.groups.reduce((n, g) => n + unreadIn(g.id), 0)
       + Object.keys(chats.list).reduce((n, cid) => n + unreadIn(cid), 0))],
     ["recovery", "Security"], ["recovery-files", "Recovery"],
     ["settings", "Settings"], ["feature-plans", "Plans"],
   ];
 }
-const ACTIVITY_TABS = ["approvals", "activity"];
+const PAYMENT_TABS = ["send", "requests", "swap"];
 const howItem = () => el("button", { "data-glass": "button", class: "side-item", type: "button",
+  "aria-label": "How Zigs works", title: "How Zigs works",
   id: "side-how", "data-key": "side-how", "data-sidebar-nav": "how", "aria-haspopup": "dialog",
   onclick: openHowZigsWorks }, sidebarIcon("guide"),
 el("span", { class: "side-name" }, "How Zigs works"), el("span", { class: "side-tail" }));
@@ -263,7 +249,11 @@ function walletRail(sections, selected) {
   const pick = (ids) => sectionNav(ids.map((id) => sections.find(([key]) => key === id)), selected);
   if (!state.gid) return [howItem()];
   return [
-    ...pick(["overview", "swap", "send", "earn", "feature-spend", "activity", "chats"]),
+    ...pick(["overview", "portfolio", "earn", "feature-spend"]),
+    // The first group keeps its long-standing "wallet" id: redraw checks and restore logic key on it.
+    sectionGroup("wallet", "Payments", PAYMENT_TABS, sections, selected),
+    ...pick(["approvals", "activity", "recipients"]),
+    ...pick(["chats"]),
     settingsDropdown(sections, selected),
     enterpriseItem(),
   ].filter(Boolean);
@@ -324,12 +314,6 @@ const SECTION_ICONS = {
   settings: "settings", solana: "sol", recipients: "addressBook", swap: "swap", chats: "chat",
 };
 
-// Direct render avoids root startViewTransition bitmap snapshots colliding with
-// Glisse SVG backdrop-filter layers (which caused black flashes and dropped sidebar items).
-function withViewTransition(fn) {
-  fn();
-}
-
 function setNavDirection(prev, next) {
   const root = document.documentElement;
   if (prev === "settings" && (next === "recovery" || next === "connected-sites")) {
@@ -349,7 +333,7 @@ function openTab(id, selected) {
   ui.menu = false;
   setNavDirection(prevTab, id);
   ui.tab = id; focusAfter("panel-" + (id === "chats" ? "messages" : id), true);
-  withViewTransition(render);
+  render();
 }
 /** The side list of the wallet sections ([id, label, count] each); a pick focuses the section. */
 const NAV_HINT = /Mac|iPhone|iPad|iPod/i.test(globalThis.navigator?.platform || "")
@@ -465,6 +449,9 @@ function sideItem(g) {
     g.t + " of " + g.n + " devices");
   return el("button", {
     class: "side-item wallet-context" + (here ? " active" : ""), type: "button",
+    "aria-label": [g.name || "Wallet", "Zcash " + netOf(g).label,
+      ruleText(g.t, g.n), n ? n + " to approve" : "", u ? u + " unread" : ""]
+      .filter(Boolean).join(", "),
     // With its sections in the list, the section is the page and the wallet the current item.
     "aria-current": here ? (walletShown() ? "true" : "page") : null, "data-key": "wallet-" + g.id,
     onclick: (event) => {
@@ -627,7 +614,7 @@ function skipProtectionConfirmation(context, onReady, allowed) {
       acknowledgeUnprotectedSetup();
       skipProtectionAsk = null;
       clearBadBanner(protectionError); protectionError = "";
-      if (context === "create-first" && ui.create && ui.createStep === 0 && !outcomeFirst()) nextStep(ev);
+      if (context === "create-first" && ui.create && ui.createStep === 0) nextStep(ev);
       else { onReady?.(); render(); }
     } catch (e) { protectionError = e.message; render(); }
   };
@@ -691,18 +678,6 @@ export function deviceProtection(context = "setup", onReady = null) {
       !skipped && skippable ? el("button", { class: "btn ghost", type: "button",
         "data-key": "skip-device-" + context,
         onclick: (ev) => {
-          const solo = context === "create-first" && Number(ui.createDraft?.n) === 1
-            && Number(ui.createDraft?.t) === 1;
-          if (solo) {
-            try {
-              acknowledgeUnprotectedSetup();
-              skipProtectionAsk = null;
-              clearBadBanner(protectionError); protectionError = "";
-              if (ui.create && ui.createStep === 0) nextStep(ev);
-              else { onReady?.(); render(); }
-            } catch (e) { protectionError = e.message; render(); }
-            return;
-          }
           skipProtectionAsk = context;
           clearBadBanner(protectionError); protectionError = "";
           focusAfter("skip-back-" + context, true, { revealField: true, revealOpener: true }); render();
@@ -716,6 +691,10 @@ export function deviceProtection(context = "setup", onReady = null) {
 }
 
 export function loadingView({ walletEntry = false } = {}) {
+  if (!walletEntry && !state.gid && !state.groups.length && !Object.keys(gkeys).length
+      && !globalThis.zigsFileSetup && !globalThis.zigsPrivateSession && !mainnetSetup()) {
+    return preparingWelcome();
+  }
   return el("div", { "data-glass": "card", class: "card empty launch-card" }, sculptedIcon("wallet"),
     el("span", { class: "ring-dots", "aria-hidden": "true" }),
     el("h1", walletEntry ? { "data-key": "wallet-entry-title", tabindex: "-1" } : {},
@@ -724,6 +703,7 @@ export function loadingView({ walletEntry = false } = {}) {
 }
 
 // This separate local-only sample never opens or creates a wallet in this browser's store.
+
 function testWalletEntry(place) {
   let page;
   try { page = new URL(location.href); } catch { return []; }
@@ -748,8 +728,8 @@ export function lobby() {
     },
   });
   const restoreBtn = (cls) => el("button", {
-    class: cls, type: "button", onclick: () => restoreInput.click(),
-    "data-key": "welcome-restore-file", "aria-describedby": "welcome-restore-guidance",
+    class: cls, type: "button", "aria-describedby": "welcome-restore-guidance",
+    "data-key": "welcome-restore", onclick: () => restoreInput.click(),
   }, icon("restore"), "Restore from a recovery file");
   const listed = state.groups.length > 0;
   const joins = joinLinks.size ? [el("div", { class: "callout", role: "status" },
@@ -805,7 +785,7 @@ const workspacePage = (key, cls = "page") => ({ class: cls, id: "panel-" + key,
 
 export function activityWorkspace() {
   return el("div", workspacePage("activity"),
-    workspaceHeading("activity", "History", "Wallet history",
+    workspaceHeading("activity", "Activity", "Wallet history",
       "Choose a wallet to view its transaction history."),
     state.groups.length ? el("section", { class: "card" }, el("div", { class: "list" },
       state.groups.map((g) => guard(walletRow, g, "activity"))))
@@ -895,7 +875,6 @@ export function browserSettings(...extra) {
     settingsRow("Recover access", el("span", { id: "settings-restore-guidance" },
       "Restore the device share or account in a recovery file. " + RECOVERY_FILE_TIMING),
       el("button", { class: "btn sm", type: "button", "aria-describedby": "settings-restore-guidance",
-        "data-key": "settings-restore-file",
         onclick: () => restoreInput.click() }, "Choose recovery file")),
     restoreInput, account);
 }
@@ -970,18 +949,18 @@ function walletRow(g, tab = "overview") {
 let queuedCreate = false;
 
 // The first action of the welcome page stays active while the engine loads and queues clicks.
-function welcomeCreate(off, wallets) {
+function welcomeCreate(off) {
   const loading = !Z && !engineSettled;
   if (!loading && queuedCreate) {
     queuedCreate = false;
     queueMicrotask(() => { openCreate(); render(); });
   }
   const attrs = loading ? { "aria-busy": "true" } : off.attrs;
-  const label = wallets ? "Create another" : "Create a wallet";
+  const label = "Create a wallet";
   return el("button", {
-    class: "btn" + (wallets ? "" : " primary") + " lg", type: "button",
-    "data-button-featured": !wallets, "data-key": "welcome-create", ...attrs,
-    "data-primary-action": wallets ? null : "",
+    class: "btn primary lg", type: "button",
+    "data-button-featured": true, "data-key": "welcome-create", ...attrs,
+    "data-primary-action": "",
     onclick: () => {
       if (loading) { queuedCreate = true; render(); return; }
       openCreate(); render();
@@ -999,8 +978,7 @@ function newWalletTile(index = 0) {
     onclick: () => { openCreate(); render(); },
   }, el("span", { class: "wallet-new-tile-body" },
     el("span", { class: "wallet-new-tile-icon", "aria-hidden": "true" }, sidebarIcon("plus")),
-    el("span", { class: "wallet-new-tile-title" }, "New wallet"),
-    el("span", { class: "small muted" }, "Create another shared wallet")));
+    el("span", { class: "wallet-new-tile-title" }, "Create another")));
 }
 function welcomeBlocked(off) {
   if (!off.note || (!Z && !engineSettled)) return null;
@@ -1012,11 +990,30 @@ function welcomeBlocked(off) {
 }
 const welcomeArt = () => el("img", { class: "home-hero-art",
   src: "/assets/brand/hero-zebra-rest.webp?v=rest-1", alt: "",
-  width: "1254", height: "1254", decoding: "async", draggable: "false" });
+  width: "1254", height: "1254", decoding: "async", fetchpriority: "high", draggable: "false" });
+
+const welcomeTitle = () => el("h1", { id: "welcome-title" }, "Your money.",
+  el("span", { class: "welcome-title-accent" }, "Your rules."));
+const welcomeSummary = "Choose who can pay. Use one device or require approvals from several devices.";
+
+// Use the settled portrait geometry while the engine and wallet store are loading.
+// Only the live lobby owns actions, focus and the interactive portrait.
+function preparingWelcome() {
+  const phase = Z ? "Connecting to the group server" : "Loading the crypto engine";
+  return el("div", { class: "page lobby-page lobby-home lobby-empty" },
+    el("section", { class: "card card-pad welcome welcome-new" },
+      el("header", { class: "home-masthead" }),
+      el("div", { class: "welcome-main home-hero" },
+        el("div", { class: "welcome-brand", "aria-hidden": "true" }, welcomeArt()),
+        el("div", { class: "welcome-intro" }, welcomeTitle(),
+          el("p", { class: "muted welcome-summary" }, welcomeSummary),
+          el("div", { class: "welcome-entry-paths welcome-preparing", role: "status" },
+            el("span", { class: "ring-dots", "aria-hidden": "true" }), phase)))));
+}
 
 function welcome(off, restoreLink) {
   const wallets = state.groups.length;
-  const create = welcomeCreate(off, wallets);
+  const create = wallets ? null : welcomeCreate(off);
   const join = el("button", {
     class: "btn lg", type: "button", "data-key": "welcome-join", "aria-expanded": ui.joinOpen ? "true" : "false",
     onclick: toggleJoin,
@@ -1031,14 +1028,13 @@ function welcome(off, restoreLink) {
       }),
       newWalletTile(state.groups.length))) : null;
   const actions = el("div", { class: "welcome-actions welcome-start-actions" }, create, welcomeBlocked(off),
-    el("div", { class: "welcome-existing-access" }, join, restoreLink),
-    restoreLink ? el("p", { class: "small muted", id: "welcome-restore-guidance" },
-      RECOVERY_FILE_TIMING) : null);
+    el("div", { class: "welcome-existing-access" }, join, restoreLink));
   const entryPaths = el("div", { class: "welcome-entry-paths" }, actions,
+    el("p", { id: "welcome-restore-guidance", class: "welcome-restore-guidance small muted" }, RECOVERY_FILE_TIMING),
     ui.joinOpen ? joinWallet() : null,
     el("div", { class: "welcome-entry-meta" },
       el("div", { class: "welcome-secondary-actions" },
-        !wallets ? (() => {
+        !wallets && plansFeatureEnabled() ? (() => {
           const enabled = plansFeatureEnabled();
           if (enabled) warmPlanCampaign();
           const promo = enabled ? promotionStatus(planState.campaign) : null;
@@ -1063,13 +1059,12 @@ function welcome(off, restoreLink) {
     el("div", { class: "welcome-main home-hero", "data-home-hero": "" },
       el("div", { class: "welcome-brand", "aria-hidden": "true" }, welcomeArt()),
       el("div", { class: "welcome-intro" },
-        el("h1", { id: "welcome-title" }, wallets ? "Your wallets" : "Your money.",
-          wallets ? null : el("span", { class: "welcome-title-accent" }, "Your rules.")),
+        wallets ? el("h1", { id: "welcome-title" }, "Your wallets") : welcomeTitle(),
         el("p", { class: "muted welcome-summary" }, globalThis.zigsFileSetup
           ? "Set up a shared Zcash and Solana mainnet wallet on two phones. Exchange encrypted setup files and compare the safety number on both screens." : mainnetSetup()
           ? "Create or join a shared Zcash and Solana mainnet wallet. Each device connects through Tor and keeps its own key shares." : wallets
           ? (wallets === 1 ? "1 wallet" : wallets + " wallets") + " saved in this browser"
-          : "You choose how many of your devices must approve each payment. No single device can spend alone."),
+          : welcomeSummary),
         wallets ? null : entryPaths)),
     wallets ? el("div", { class: "home-wallet-launcher" + (wallets === 1 ? " home-launcher-single" : "") },
       walletList,
@@ -1390,7 +1385,7 @@ function nextStep(ev) {
     if (ui.createError && ui.createDraft?.ownership) focusAfter("create-error", true, { revealField: true });
     render(); return;
   }
-  if (ruleFirst && s === 0) { act(createFromDraft)(ev); return; }
+  if (ruleFirst && s === 0) { goStep(3); return; }
   goStep(ruleFirst && s === 1 ? 0 : s + 1);
 }
 // The seat takes its label from what this browser keeps: the label that the review showed, also
@@ -1427,7 +1422,7 @@ async function createFromDraft() {
     if (review?.action === "checkout") {
       await preparePlanCreation(planSetupInput(setup));
       if (planCheckoutInvoice()) showPlanCheckout();
-      else focusAfter(outcomeFirst() ? "create-step-0" : "create-step-3", true);
+      else focusAfter("create-step-3", true);
       return;
     }
     await submitWallet(setup, null);
@@ -1442,7 +1437,7 @@ async function createFromDraft() {
   } finally { creationPending = null; render(); }
 }
 const stepSubmit = (ev) => (ui.createStep < STEPS.length - 1
-  && !(outcomeFirst() && ui.createStep === 0) ? nextStep(ev)
+  ? nextStep(ev)
   : act(createFromDraft)(ev));
 // The second click of a double click lands on the button of the next step, which can be Create
 // wallet. A phone sends a double tap as two clicks of detail 1, so a click soon after a step
@@ -1476,7 +1471,7 @@ function introStep() {
   });
   return step(0,
     confirmingSkip ? null : el("p", { class: "setup-step-helper" },
-      "A passphrase locks this wallet’s piece of the key on this browser."),
+      "A passkey protects the signing share saved in this browser."),
     preparing ? el("div", { class: "intent-prepare-grid" },
       setupPreparation(ui.createDraft),
       el("section", { class: "intent-browser-protection", "aria-labelledby": "intent-passkey-title" },
@@ -1492,9 +1487,6 @@ function introStep() {
         confirmingSkip ? null : el("div", { class: "setup-protection-intro" },
           passkeyIllustration(protectionPending ? "pending" : passkeyProtected() ? "verified" : "unprotected")),
         protection),
-    // This shorter path submits from the protection step. Show the same plan
-    // summary here, including the sales-only notice for a restored Business choice.
-    preparing && setupProtectionReady() ? walletPlanReview() : null,
     confirmingSkip ? null : setupSheetSlot(
       el("details", {
         class: "setup-protection-details",
@@ -1775,6 +1767,9 @@ function reviewStep() {
       outcomeFirst() ? el("label", { class: "field intent-review-name" }, "Wallet name",
         el("input", { class: "input", id: "g-name", maxlength: "40", value: d.name ?? "", readonly: nameLocked,
           placeholder: draftName({ ...d, name: "" }), autocomplete: "off" })) : null,
+      outcomeFirst() ? el("label", { class: "field intent-review-name" }, "Name this device",
+        el("input", { class: "input", id: "my-name", maxlength: "40", value: d.label ?? "",
+          placeholder: "Everyday device", autocomplete: "off" })) : null,
       el("ul", { class: "setup-review-summary intent-review-facts", "aria-label": "Wallet setup summary" },
         outcomeFirst() ? null : fact("Wallet name", draftName(d), { key: "name", step: 2 }),
         fact("Payment approvals", d.t + " of " + d.n + (d.n === 1 ? " device" : " devices"),
@@ -1782,10 +1777,13 @@ function reviewStep() {
         choose ? fact("Choose how to protect this browser", "", { key: "protection", step: 0 }, true)
           : fact("Browser protection", protectionLabel(), { key: "protection", step: 0 }),
         fact("Networks", reviewNetworks(), outcomeFirst() ? null : { key: "networks", step: 2 })),
-      oneApproval || stopOnLoss ? el("p", { class: "callout warn small intent-review-warning" }, oneApproval || stopOnLoss) : null,
+      oneApproval || stopOnLoss ? el("div", { class: "callout warn small intent-review-warning" },
+        el("strong", {}, oneApproval ? "Who can approve" : "If a device is lost"),
+        el("p", {}, oneApproval || stopOnLoss)) : null,
       ui.siteWalletOrigin ? el("p", { class: "callout" },
-        "This website account uses public Solana. Its balance and transfers are visible onchain.")
+        el("strong", {}, "Network visibility"), "This website account uses public Solana. Its balance and transfers are visible onchain.")
         : disclosure?.length ? el("div", { class: "callout warn" },
+          el("strong", {}, "Network risks"),
           disclosure.map(line => el("p", { class: "small" }, line))) : null),
     plan ? el("div", { class: "intent-review-plan" }, plan) : null,
     el("details", { class: "setup-threshold-info setup-review-information intent-review-details" },
@@ -1827,7 +1825,7 @@ const stepError = () => (ui.createError ? el("p", { class: "callout bad", role: 
   id: "create-error", tabindex: "-1", "data-key": "create-error" }, ui.createError) : null);
 function stepActions() {
   const s = ui.createStep, ruleFirst = outcomeFirst();
-  const last = s === STEPS.length - 1 || (ruleFirst && s === 0);
+  const last = s === STEPS.length - 1;
   const choosingRule = ruleFirst && s === 1;
   const entryReady = setupProtectionReady();
   const review = last && plansFeatureEnabled() ? planReviewState() : null;
@@ -1847,7 +1845,7 @@ function stepActions() {
         onclick: () => {
           ui.walletPlanKind = "individual";
           planState.invoice = null;
-          goStep(ruleFirst ? 0 : 3);
+          goStep(3);
         } }, "Switch to Individual"));
   }
   const off = offOf({ db: !!db, newSigner: true }, "why-create-submit");
@@ -1862,7 +1860,7 @@ function stepActions() {
       ...(last ? off.attrs : {}),
       "aria-describedby": review?.blocker ? "why-plan-submit" : !canContinue || last ? off.attrs["aria-describedby"] : null,
       disabled: protectionPending || !canContinue || last && (!!off.attrs.disabled || !!review?.blocker) },
-    review?.action === "checkout" ? "Continue to payment" : last ? NEXT[STEPS.length - 1] : NEXT[s]),
+    review?.action === "checkout" ? "Continue to payment" : ruleFirst && s === 0 ? "Continue to review" : NEXT[s]),
     planBlocker || (last || !canContinue ? off.note : null));
 }
 
@@ -1892,7 +1890,7 @@ function setupPlanScreen() {
 }
 
 function setupPlanCheckout(invoice) {
-  const back = () => goStep(outcomeFirst() ? 0 : 3);
+  const back = () => goStep(3);
   return dialogForm({ class: "dialog plan-window setup-plan-window plan-checkout-window", role: "dialog",
     "aria-modal": "true", "aria-labelledby": "plan-checkout-heading", onsubmit: event => event.preventDefault() },
     el("div", { class: "card-head" }, el("div", { class: "plan-window-title" }, icon("key"),
@@ -1936,7 +1934,6 @@ function newDialog() {
   const confirmingSkip = outcomeFirst() && at === 0 && skipProtectionAsk === "create-first";
   const form = frame(confirmingSkip ? "Continue without passkey protection?" : "Set up your wallet",
     { class: "dialog guided-plan" + (confirmingSkip ? " intent-skip-window" : ""), "data-setup-step": String(at),
-      "aria-labelledby": confirmingSkip ? "skip-protection-title-create-first" : "create-title",
     oninput: ev => {
       const d = ui.createDraft, id = ev.target?.id;
       if (!d?.ownership) { lines.update(ev); return; }
@@ -1954,7 +1951,7 @@ function newDialog() {
         if (d.custom && ruleOk(n, t)) { d.n = n; d.t = t; }
       } else if (id === "g-name" && (at === 0 || at === 2 || at === 3)) {
         d.name = ev.target.value;
-      } else if (id === "my-name" && (at === 0 || at === 2)) {
+      } else if (id === "my-name" && (at === 0 || at === 2 || at === 3)) {
         d.label = ev.target.value;
       }
     }, onsubmit: submit },

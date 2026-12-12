@@ -536,3 +536,19 @@
   .lobby-home .welcome-actions>.btn:disabled { color:GrayText; border-color:GrayText; }
   .lobby-home .home-hero .welcome-secondary-actions>.btn { color:LinkText; }
 }
+
+@media(max-width:360px) {
+  .lobby-home .welcome-new .welcome-existing-access { grid-template-columns:1fr; }
+  .lobby-home .welcome-new .welcome-existing-access>.btn {
+    justify-content:start; text-align:left; min-height:48px; padding-inline:14px;
+  }
+}
+
+.lobby-home .welcome-new .welcome-preparing {
+  display:flex; align-items:flex-start; min-height:224px; padding-top:16px;
+  color:var(--muted); font:var(--font-body);
+}
+.welcome-preparing .ring-dots { --ring-size:20px; flex:none; margin:0; }
+@media(max-width:360px) {
+  .lobby-home .welcome-new .welcome-preparing { min-height:250px; }
+}

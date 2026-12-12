@@ -436,7 +436,7 @@ a.row-item { text-decoration: none; }
   .pay-row > [id^="s-amt-hint-"] { grid-column: 2 / -1; width: 0; min-width: 100%; }
   .pay-row:has(> [id^="s-amt-hint-"]:not(:empty)) > [id^="s-hint-"] { grid-column: 1; }
 }
-.pay-row .input-wrap .input { padding-right: 56px; }
+.pay-row .input-wrap:not(.pay-to-wrap,.pay-amount-wrap) .input { padding-right:56px; }
 .row-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
 .paste { display: grid; gap: 8px; justify-items: start; }
 .paste[open] { flex-basis: 100%; }
@@ -615,7 +615,7 @@ details > summary {
 body { --feedback-limit:min(24rem,calc(var(--visual-height,100dvh) * .4)); }
 #banner { max-height:var(--feedback-limit); overflow:auto; }
 body:has(#banner:not([hidden])) {
-  --feedback-clearance:calc(var(--feedback-height,var(--feedback-limit)) + 32px
+  --feedback-clearance:calc(min(var(--feedback-height,var(--feedback-limit)),var(--feedback-limit)) + 32px
     + env(safe-area-inset-bottom,0px));
 }
 #banner-text { flex: 1; min-width: 0; padding-block: 10px; overflow-wrap: anywhere; }
@@ -2426,19 +2426,6 @@ h1,h2,h3 { letter-spacing:-.025em; }
 @media(max-width:480px) {
   .setup-network-choice:has(#g-net-mainnet) .net-pick>.two { grid-template-columns:minmax(0,1fr); }
 }
-.setup-plan-progress { display:grid; gap:8px; min-width:0; padding:0 0 12px;
-  border-bottom:1px solid var(--line); }
-.setup-plan-progress>p { color:var(--muted); font-size:13px; line-height:20px; }
-.setup-plan-progress>ol { display:grid; grid-template-columns:repeat(4,minmax(0,1fr));
-  gap:12px; padding:0; margin:0; list-style:none; }
-.setup-plan-progress li { display:flex; align-items:center; gap:var(--space-2); min-width:0;
-  padding:var(--space-2); border-radius:var(--r-control); color:var(--muted); font:var(--font-caption); }
-.setup-plan-progress li>span:first-child { display:grid; place-items:center; flex:none;
-  width:28px; height:28px; border:1px solid var(--line-2); border-radius:50%; }
-.setup-plan-progress li.current { color:var(--text); background:var(--accent-soft); }
-.setup-plan-progress li.current>span:first-child { background:var(--accent); color:var(--on-accent);
-  border-color:var(--accent-border); }
-.setup-plan-progress li.done>span:first-child { color:var(--ok); border-color:var(--ok); }
 .setup-protection-details { min-width:0; border-top:1px solid var(--line); }
 .setup-protection-details[open] { display:grid; gap:16px; }
 .setup-protection-details>p { font-size:14px; line-height:20px; color:var(--muted); }
@@ -2484,14 +2471,9 @@ h1,h2,h3 { letter-spacing:-.025em; }
   .welcome-wallet-list .row-item { grid-template-columns:36px minmax(0,1fr) 16px; gap:8px 12px; }
   .welcome-wallet-list .ri-end { grid-column:2; justify-items:start; }
   .welcome-wallet-list .chev { grid-column:3; grid-row:1/3; }
-  .setup-plan-progress>ol { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 12px; }
-  .setup-plan-progress li { font-size:13px; padding:var(--space-1); }
   .dialog.guided-plan { padding:16px; gap:12px; }
   .guided-plan .guide-step { gap:12px; padding:16px; }
   .guided-plan .guide-step>h3 { font-size:24px; line-height:30px; }
-  .setup-plan-progress>ol { grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; }
-  .setup-plan-progress li { justify-content:center; }
-  .setup-plan-progress li>span:last-child { display:none; }
   .setup-protection-layout { grid-template-columns:minmax(0,1fr); gap:16px; }
   .setup-protection-intro { grid-template-columns:100px minmax(0,1fr); gap:12px; align-items:center; }
   .setup-protection-intro>p { font:var(--font-meta); letter-spacing:0; }
@@ -2525,9 +2507,6 @@ h1,h2,h3 { letter-spacing:-.025em; }
   .setup-arrangement .tutorial-node { forced-color-adjust:auto; }
   .passkey-art,.passkey-fingerprint,.passkey-lock { background:Canvas; color:CanvasText; }
   .welcome-wallets { background:Canvas; color:CanvasText; border-color:CanvasText; }
-  .setup-plan-progress li.current>span:first-child { background:Highlight; color:HighlightText;
-    border-color:Highlight; }
-  .setup-plan-progress li.done>span:first-child { color:CanvasText; border-color:CanvasText; }
 }
 
 /* Unitless leading keeps enlarged text readable without changing wallet formatting. */
@@ -2666,11 +2645,15 @@ h1,h2,h3 { letter-spacing:-.025em; }
 }
 
 /* Feedback has its own viewport dock and cannot cover a dialog or drawer action. */
-body:has(.dialog,.drawer) #banner {
-  bottom:calc(16px + env(safe-area-inset-bottom,0px) + var(--keyboard-inset,0px));
+body:has(.dialog,.drawer) .main #banner:not([hidden]) {
+  position:fixed; inset:auto 0 calc(16px + env(safe-area-inset-bottom,0px) + var(--keyboard-inset,0px));
+  margin:0 auto; transform:none; width:min(560px,calc(100% - 32px));
+  max-height:var(--feedback-limit); overflow:auto;
 }
 body:has(#banner:not([hidden])) .dialog:not(.guided-plan) {
-  top:calc((var(--visual-height,100dvh) - var(--feedback-clearance)) / 2);
+  /* Desktop centers fixed dialogs with auto margins. Reserve banner space at the bottom. */
+  inset:0 0 calc(var(--keyboard-inset,0px) + var(--feedback-clearance));
+  margin:auto; transform:none;
   max-height:calc(var(--visual-height,100dvh) - var(--feedback-clearance) - 40px);
 }
 body:has(#banner:not([hidden])) .dialog.guided-plan {
@@ -2682,7 +2665,7 @@ body:has(#banner:not([hidden])) .drawer {
 }
 @media(max-width:760px) {
   body:has(#banner:not([hidden])) .dialog:not(.guided-plan) {
-    top:auto; bottom:calc(var(--keyboard-inset,0px) + var(--feedback-clearance));
+    top:auto; margin:0; bottom:calc(var(--keyboard-inset,0px) + var(--feedback-clearance));
     max-height:calc(var(--visual-height,100dvh) - var(--feedback-clearance)
       - 24px - env(safe-area-inset-top,0px));
   }
@@ -3311,3 +3294,17 @@ ol.status-timeline>li:has(+li[data-reached])::after { background:var(--text); }
 @media (forced-colors:active) {
   .welcome-new .home-hero::before,.plan-card[data-plan-tier=pro]::after { content:none; }
 }
+
+/* Empty ledgers share the same type measure and optical weight in both themes. */
+#app .state-empty:is([data-empty-art=activity],[data-empty-art=approvals],[data-empty-art=addressBook]) {
+  padding:clamp(24px,4vw,40px) 16px;
+  gap:8px; max-width:100%; justify-items:center; text-align:center;
+}
+#app .state-empty[data-empty-art] > p { max-inline-size:36ch; }
+#app .state-empty[data-empty-art] .state-art {
+  --empty-icon:44px; margin-bottom:4px;
+}
+.state-art .zigs-spot-art {
+  --empty-icon:58px; --metal-mid:var(--text); --line-2:var(--muted);
+}
+.state-art .zigs-spot-art :is(.zigs-spot-art-face,.zigs-spot-art-line) { stroke-width:2; }

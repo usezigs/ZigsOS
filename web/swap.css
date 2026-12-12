@@ -579,7 +579,6 @@ body:has(.swap-modal[open]) { overflow:hidden; }
 @media (max-width:760px) {
   .swap-execution-options { grid-template-columns:minmax(0,1fr); }
   .swap-execution .swap-execution-option { min-height:56px; }
-  .swap-page[data-route=basic] .swap-support { grid-row:1; }
 }
 @media (prefers-reduced-motion:reduce) {
   .swap-execution-option:not(:has(input:disabled)):hover,

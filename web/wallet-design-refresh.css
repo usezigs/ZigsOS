@@ -1,5 +1,8 @@
 /* Shared wallet finishing details. Keep data, focus targets and layout geometry stationary. */
-.wallet-name-line>.wallet-switcher { flex:0 1 auto; }
+.wallet-name-line>.wallet-switcher { flex:0 1 auto; width:fit-content; max-width:100%; }
+.dashboard-wallet-header .wallet-name-line>.dashboard-network {
+  font:var(--font-meta); white-space:normal; overflow-wrap:anywhere; max-width:100%;
+}
 .wallet-switcher-compact .wallet-picker-name { overflow-wrap:normal; }
 
 :is(.btn,.icon-btn,.utility-popover-close,.wallet-picker-close):active:not(:disabled):not([aria-disabled="true"]) {

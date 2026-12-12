@@ -21,7 +21,7 @@ const records = id => page.locator(`[data-workspace-records="${id}"]`);
 try {
   await page.goto(base + '/workspace.html#enterprise');
   await page.getByRole('heading', { name: 'Enterprise overview', level: 1, exact: true }).waitFor();
-  check(await page.locator('.ws-access-status').innerText().then(text => text.includes('Unavailable')), 'Enterprise availability is explicit');
+  check(await page.locator('.ws-access-status').innerText().then(text => text.includes('Contact sales')), 'Enterprise availability is explicit');
   const issue = page.getByRole('button', { name: 'Issue a card', exact: true });
   check(await issue.getAttribute('aria-disabled') === 'true', 'Unavailable action has accessible state');
   // An aria-disabled feature still opens its availability explanation on a pointer click.
@@ -41,7 +41,7 @@ try {
   await access.getByRole('button', { name: 'Explore example flow', exact: true }).click();
   await page.getByRole('button', { name: 'Issue a card', exact: true }).click();
   check(await page.getByRole('heading', { name: 'Issue a company card', exact: true }).isVisible(), 'Explicit exploration keeps local example flows available');
-  const businessPages = workspaceGroups.find(([name]) => name === 'Business')[1];
+  const businessPages = workspaceGroups.find(([, , section]) => section === 'business')[1];
   for (const theme of ['dark', 'light']) for (const width of [1440, 1024, 390, 320]) {
     await page.setViewportSize({ width, height: width > 760 ? 1000 : 844 });
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
@@ -117,7 +117,7 @@ try {
   check(await records('payroll').getByRole('row').filter({ hasText: 'December 2026' }).innerText().then(text => text.includes('7 recipients')), 'Payroll records the selected compensation snapshot');
   await nav('expenses'); await primary('Submit expense');
   await page.getByLabel('Expense title', { exact: true }).fill('Example research tooling'); await page.getByLabel('Amount', { exact: true }).fill('99'); await next();
-  await page.getByLabel('Business purpose', { exact: true }).fill('Research workspace'); await page.getByLabel('Receipt reference', { exact: true }).fill('INV-EXAMPLE-99'); await next();
+  await page.getByLabel('Enterprise purpose', { exact: true }).fill('Research workspace'); await page.getByLabel('Receipt reference', { exact: true }).fill('INV-EXAMPLE-99'); await next();
   await page.getByRole('button', { name: 'Submit expense for review', exact: true }).click();
   check(await page.locator('.biz-receipt').innerText().then(text => text.includes('INV-EXAMPLE-99')), 'Expense desk retains submitted evidence');
   await page.getByRole('button', { name: 'Review expense', exact: true }).click(); await page.getByRole('button', { name: 'Approve expense', exact: true }).click();

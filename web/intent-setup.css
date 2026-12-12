@@ -78,7 +78,7 @@
   position: static; margin: 0; padding: 0; background: transparent !important;
   border: 0; box-shadow: none; backdrop-filter: none;
 }
-.zigs-openglass .dialog.guided-plan:has(.intent-progress) {
+.zigs-openglass .dialog.guided-plan:has(.setup-rail) {
   background:var(--bg) !important;
 }
 .zigs-openglass .guided-plan:has(.guide-step:not([hidden]) .intent-browser-protection)
@@ -509,11 +509,11 @@
   padding-top:12px;
 }
 .zigs-openglass .guided-plan .guide-step:has(.intent-browser-protection) .btn {
-  min-height:42px; padding:9px 16px;
+  min-height:44px; padding:9px 16px;
 }
 .zigs-openglass .guided-plan .guide-step:has(.intent-browser-protection)
   .setup-sheet-slot > details:not([open]) > summary {
-  min-height:36px; padding-block:4px;
+  min-height:44px; padding-block:4px;
 }
 .zigs-openglass .guided-plan .guide-step:has(.intent-browser-protection) > .btn {
   justify-self:start;
@@ -663,7 +663,7 @@
   .intent-protection-visual * { animation:none !important; transition:none !important; }
 }
 @media (forced-colors:active) {
-  .zigs-openglass .dialog.guided-plan:has(.intent-progress) { background:Canvas !important; }
+  .zigs-openglass .dialog.guided-plan:has(.setup-rail) { background:Canvas !important; }
   .intent-ownership-mark,.zigs-openglass .intent-ownership .intent-entry-choice { border-color:ButtonText; }
   .zigs-openglass .intent-ownership .intent-entry-choice:focus-visible,
   .intent-rule:has(input:focus-visible) { outline-color:Highlight; }
@@ -731,3 +731,13 @@ section.intent-approval-example > ul {
   .rule-counter>.rule-counter-control>.rule-adjust.btn:disabled { opacity:1; border-color:GrayText; color:GrayText; }
   .rule-counter>.rule-counter-control>.rule-adjust.btn .openglass-sheet-material[data-ogui-glass] { background:ButtonFace !important; }
 }
+
+.guided-plan .intent-review-overview > .callout {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:8px;
+  padding:14px 16px; margin:0;
+}
+.intent-review-overview .callout > strong { font:600 15px/20px var(--sans); }
+.intent-review-overview .callout > p { line-height:1.5; margin:0; max-width:70ch; }
+.intent-review-facts .review-row { min-height:48px; align-items:center; }
+.intent-review-facts .review-row-label { font:var(--font-meta); }
+.intent-review-facts .review-row-value { font-weight:600; overflow-wrap:anywhere; }

@@ -14,6 +14,8 @@ import {
   act, avatar, copyBtn, el, guard, nameField, netBadge, qrBox,
   seatLabel, secretQr,
 } from "./app-dom.js";
+import { mainnetLocalDevicesChoice } from "./app-local-devices.js";
+import { mainnetLocalDevicesAllowed } from "./local-devices.js";
 import { netName } from "./app-chain.js";
 import {
   abortedText, confirmedBy, confirmSeats, confirmSeatsOf, groupVersion, holdsAllSeats,
@@ -191,7 +193,10 @@ function setupDeviceStatus(f, phase = "connect", joining = false) {
     })),
     el("p", { class: "small muted" }, phase === "verify"
       ? "Confirm on each actual device. A device’s reported confirmation does not replace your comparison."
-      : complete ? "Wallet checks are complete. Your approval rule applies to every payment."
+      : complete ? sharedBrowser
+        ? "This browser holds " + mine.length + " of " + f.n
+          + " signing shares. They do not provide separate-device protection."
+        : "Wallet checks are complete. Your approval rule applies to every payment."
         : (sharedBrowser ? "This browser holds " + mine.length + " of " + f.n
           + " signing shares. Shares in one browser do not provide separate-device protection. Keep Zigs open until setup finishes."
           : "Device labels show participation, not identity or live connectivity. Use separate physical devices. Every device must keep Zigs open until setup finishes.")
@@ -274,7 +279,7 @@ export function guidedSetupView(notices = []) {
     : f.complete ? guidedReady(f)
     : at === 1 ? guidedConnect(f) : at === 2 ? guidedVerify(f)
       : at === 3 ? guidedPrepare(f) : at === 4 ? guidedBackups(f) : guidedExplanation(0, f);
-  const sharedStatus = f.review === null && !f.complete && at >= 1 && at <= 4 && at !== 3;
+  const sharedStatus = f.review === null && !f.complete && at >= 1 && at <= 4 && (at !== 3 || localSeats().length > 1);
   const phase = ["plan", "connect", "verify", "prepare", "backup"][at];
   return el("div", { class: "page guided-setup", "data-key": "guided-setup",
     "data-motion-watch": "setup", "data-motion-value": motionValue,
@@ -512,7 +517,7 @@ function guidedPrepare(f) {
       preparePill(keyStage, "Zcash keys"),
       preparePill(addressStage, "Address check"),
       f.solWanted ? preparePill(solStage, "Solana") : null),
-    mainnetSetup() ? null : continueWithZcash(f, unsupported),
+    mainnetSetup() ? null : continueWithZcash(f, unsupported || unavailable),
     unavailable ? el("div", { class: "setup-preparation-retry" },
       el("p", { class: "small muted" }, "Keep this wallet and its existing keys. Retry when the service is available."),
       el("button", { class: "btn", type: "button", onclick: () => location.reload() }, "Reload to retry connection")) : null,
@@ -809,7 +814,7 @@ function safetyCard(compact = false) {
   const clashNotice = clash.length ? el("div", { class: "callout bad", role: "alert" }, "Device " + clash.join(", ")
     + " confirmed another number. Someone else may have joined. Do not continue. Create a new wallet.") : null;
   return el("section", { class: "card card-pad hero-card setup-verification-document" },
-    el("div", { class: "card-head" }, el("h2", {}, "Check that both devices show the same code"),
+    el("div", { class: "card-head" }, el("h2", {}, "Check that every device shows the same code"),
       el("span", { class: "badge " + (yes === n ? "ok" : "plain") }, yes + " of " + n + " confirmed")),
     compact ? null : securityExplanation("verify"),
     el("div", { class: "setup-safety-instruction" },
@@ -1262,34 +1267,31 @@ function progressCard() {
     activityLog());
 }
 
-let testModeGid = null;
-const testModeNote = "Testing only — not secure. Multiple shares in one browser remove"
-  + " separate-device protection.";
-
 function demoDevices(open, known = true) {
   if (known ? !localSeats().length || !open.length : !mySeatSecrets(state.gid).length) return null;
-  const expanded = testModeGid === state.gid;
-  const toggle = el("button", {
-    class: "btn sm setup-test-mode-toggle", type: "button",
-    "data-key": "setup-demo-toggle:" + state.gid,
-    "aria-expanded": expanded ? "true" : "false",
-    onclick: () => { testModeGid = expanded ? null : state.gid; render(); },
-  }, "Test mode");
-  if (!expanded) return el("div", { class: "testing setup-test-mode" }, toggle);
-  if (!known) return el("div", { class: "testing setup-test-mode is-open" }, toggle,
-    el("span", { class: "small muted" }, "Checking open device slots…"));
+  const g = state.g, mainnet = netName(g) === "mainnet";
   const off = offOf({ pending: state.pending, newSigner: true }, "why-play");
-  return el("div", { class: "testing setup-test-mode is-open" },
-    toggle,
-    ...open.map((i) => el("button", {
-      class: "btn sm", type: "button", ...off.attrs,
-      "data-key": "play-device-" + i, disabled: !!off.attrs.disabled,
-      onclick: act(() => { requireSetupProtection(); return takeSeat(i); }),
-    }, "Play device " + i)),
-    el("span", { class: "small muted setup-test-mode-note", title: testModeNote },
-      "Testing only · not secure"),
-    setupProtectionReady() ? null : deviceProtection("demo:" + state.gid),
-    off.note);
+  const needsConsent = () => mainnet && !mainnetLocalDevicesAllowed(g);
+  const play = (i) => {
+    if (state.gid !== g.id || needsConsent() || !deviceRosterKnown() || state.seats[i]) return;
+    requireSetupProtection();
+    return takeSeat(i);
+  };
+  return el("details", { class: "testing", "data-disclosure-key": "local-devices:" + g.id },
+    el("summary", {}, "Trying Zigs alone? Play the other devices in this browser"),
+    el("p", { class: "small muted" }, mainnet
+      ? "With enough shares, this browser can approve real mainnet payments by itself."
+      : "For testing only. Multiple shares here remove separate-device protection."),
+    !known ? el("p", { role: "status" }, "Play options appear after the device list is checked.") : [
+      setupProtectionReady() ? null : deviceProtection("demo:" + g.id),
+      mainnet ? mainnetLocalDevicesChoice(g, !!off.attrs.disabled, open[0]) : null,
+      el("div", { class: "row-actions" }, open.map((i) => el("button", {
+        class: "btn sm", type: "button", ...off.attrs,
+        "data-key": "play-device-" + i, disabled: !!off.attrs.disabled || needsConsent(),
+        onclick: act(() => play(i)),
+      }, "Play device " + i))),
+      off.note,
+    ]);
 }
 
 function seatsCard(open, known = true) {

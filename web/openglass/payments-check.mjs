@@ -12,6 +12,40 @@ const context = await browser.newContext({ viewport: { width: 1440, height: 1000
 const page = await context.newPage(); page.setDefaultTimeout(8000);
 page.on("pageerror", error => errors.push(error.message));
 const check = (pass, label) => { assert.ok(pass, label); checks.push(label); };
+
+async function checkFieldGeometry(panel) {
+  const size = page.viewportSize();
+  const amount = panel.locator(".pay-amount-wrap input").first();
+  const exact = "12.34567891";
+  await amount.fill(exact);
+  await amount.blur();
+  for (const width of [320, 375, 390, 430]) {
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
+    await settleOverview(page);
+    const fits = await amount.evaluate(node => node.scrollWidth <= node.clientWidth + 1);
+    check(fits && await amount.inputValue() === exact, width + ": every digit fits after blur");
+    check(await panel.locator(".pay-to-wrap").first().evaluate(row => {
+      const field = row.querySelector("input").getBoundingClientRect();
+      const tools = row.querySelector(".pay-to-tools").getBoundingClientRect();
+      return field.right + 3 <= tools.left && tools.right <= row.getBoundingClientRect().right;
+    }), width + ": recipient text ends before Paste and address book");
+    for (const scale of ["100%", "200%"]) {
+      await page.evaluate(value => { document.documentElement.style.fontSize = value; }, scale);
+      check(await page.locator(".tab-bar").evaluate(bar => {
+        const labels = [...bar.querySelectorAll(".tab-label")];
+        const bounds = bar.getBoundingClientRect();
+        return labels.length === 5 && labels.every(node => {
+          const box = node.getBoundingClientRect();
+          return node.scrollWidth <= node.clientWidth + 1 && box.left >= bounds.left - 1
+            && box.right <= bounds.right + 1 && box.bottom <= bounds.bottom + 1;
+        });
+      }), width + " at " + scale + ": all phone destinations fit");
+    }
+    await page.evaluate(() => document.documentElement.style.removeProperty("font-size"));
+  }
+  await page.setViewportSize(size);
+  await settleOverview(page);
+}
 const settle = () => settleOverview(page);
 const capture = name => page.screenshot({ path: resolve(output, name + ".png"), fullPage: true });
 const draw = () => page.evaluate(async () => (await import("/app-loop.js")).draw());
@@ -44,31 +78,27 @@ try {
   for (const [width, height] of [[1440, 900], [390, 844], [320, 780]]) {
     await page.setViewportSize({ width, height });
     const loading = shielded.getByRole("img", { name: "Loading balance", exact: true });
-    const update = shielded.getByRole("button", { name: "Update private ZEC balance", exact: true });
-    const unavailable = shielded.getByText("Unavailable", { exact: true }).first();
-    const valuation = overview.locator("[data-valuation-state]");
     await nativeBalance({});
-    check((await overview.innerText()).includes("Not synced yet") && await update.isVisible()
-      && await loading.count() === 0, `${width}px: an idle first read is unsynced and offers Update`);
+    check((await overview.innerText()).includes("Not synced yet") && await loading.count() === 0,
+      `${width}px: an idle first read is visibly unsynced without a loading placeholder`);
     await nativeBalance({ syncing: true });
-    check(await valuation.getAttribute("data-valuation-state") === "unknown" && await unavailable.isVisible()
-      && await update.count() === 0 && await loading.count() === 0,
-      `${width}px: first sync stays quiet and leaves the amount unknown`);
+    check((await overview.innerText()).includes("Updating balance…") && await loading.isVisible(),
+      `${width}px: actual first sync shows loading in the summary and asset row`);
     await nativeBalance({ failed: true });
     check((await overview.innerText()).includes("The balance could not be updated.")
       && await overview.getByRole("button", { name: "Try again", exact: true }).isVisible()
       && (await shielded.innerText()).includes("Sync failed")
-      && await unavailable.isVisible() && await loading.count() === 0,
+      && await shielded.getByText("Unavailable", { exact: true }).first().isVisible() && await loading.count() === 0,
       `${width}px: a failed first read has no amount or loading placeholder`);
     for (const status of ["Syncing", "Sync failed"]) {
       await nativeBalance({ spendable: 500000000, syncing: status === "Syncing", failed: status === "Sync failed" });
       const failing = status === "Sync failed";
-      const failureLabels = [/Last (updated|known balance)/, /Sync failed · last known balance/];
+      const labels = failing ? [/Last (updated|known balance)/, "Sync failed · last known balance"]
+        : ["Updating · last known balance", "Updating · last known balance"];
       for (const [i, region] of [overview, shielded].entries()) {
         const content = await region.innerText();
-        const statusMatches = failing ? failureLabels[i].test(content) : !/Updating|Sync failed/.test(content);
-        check(statusMatches && content.includes("5.00"),
-          `${width}px: ${status} keeps the 5.00 ZEC amount with the correct status`);
+        check(content.match(labels[i]) && content.includes("5.00"),
+          `${width}px: ${status} qualifies the retained 5.00 ZEC amount`);
       }
       check(!failing || await overview.getByRole("button", { name: "Try again", exact: true }).isVisible(),
         `${width}px: ${status} offers the existing refresh beside the last known balance`);
@@ -76,9 +106,11 @@ try {
         .every(node => node.scrollWidth <= node.clientWidth + 1)), `${width}px: retained amount and status fit without horizontal scroll`);
     }
     await nativeBalance({ spendable: 0 });
-    check(await valuation.getAttribute("data-valuation-state") === "known"
-      && (await overview.innerText()).includes("0.00") && (await shielded.innerText()).includes("0.00")
-      && !await unavailable.isVisible(), `${width}px: settled zero remains a real amount`);
+    const details = shielded.locator(".asset-note-body");
+    check(await details.evaluate(node => node.textContent.includes("No private ZEC to make public")
+      && !node.textContent.includes("[object ")), width + ": unavailable moves explain why in details");
+    check((await overview.innerText()).includes("0.00") && (await shielded.innerText()).includes("At last sync")
+      && !await shielded.getByText("Unavailable", { exact: true }).first().isVisible(), `${width}px: settled zero remains a real amount`);
     check(await overview.locator('[data-key="overview-receive"]').evaluate(node => node.classList.contains("primary")),
       `${width}px: the zero-balance dashboard emphasizes Receive`);
     await overview.getByRole("button", { name: "Swap", exact: true }).press("Enter");
@@ -92,54 +124,35 @@ try {
   const receive = page.getByRole("dialog", { name: "Receive", exact: true });
   await receive.waitFor();
   check(await receive.getByText("Everyday wallet", { exact: true }).isVisible(), "Receive names the selected wallet inside the dialog");
-  const receiveTabs = receive.getByRole("tablist", { name: "Receive asset" });
-  const solTab = receiveTabs.getByRole("tab", { name: "SOL", exact: true });
-  check(await receiveTabs.getByRole("tab", { name: "ZEC", exact: true }).getAttribute("aria-selected") === "true"
-    && await receive.locator('[data-receive-address="zec"]').count() === 1
-    && await receive.locator('[data-receive-address="sol"]').count() === 0,
-  "Receive starts with only the verified ZEC address");
-  const zecReceive = receive.getByRole("region", { name: "Private ZEC address", exact: true });
-  check(await zecReceive.locator(".receive-asset-heading")
-    .getByText("Zcash Testnet", { exact: true }).isVisible()
-    && await zecReceive.getByText("Only send ZEC to this address.", { exact: true }).isVisible(),
-  "The ZEC destination shows its asset and network requirement");
-  const zecDetails = zecReceive.locator('[data-key="receive-learn-zec"]');
-  const zecExposure = zecReceive.getByText(/transparent senders expose their address and amount/);
-  check(!await zecExposure.isVisible(), "Zcash compatibility and privacy start collapsed");
-  await zecDetails.press("Enter");
-  check(await zecExposure.isVisible() && (await zecExposure.innerText()).includes("Orchard-compatible wallet"),
-    "Zcash guidance names the Orchard requirement and transparent sender exposure");
-  await zecDetails.press("Enter");
-  const zecCode = receive.locator("#receive-code-zec");
-  check(await zecCode.isVisible(), "The selected ZEC QR is visible on desktop");
-  await zecReceive.getByRole("button", { name: "Hide ZEC QR code", exact: true }).click(); await settle();
-  check(!await zecCode.isVisible(), "The ZEC QR can be hidden");
-  await zecReceive.getByRole("button", { name: "Show ZEC QR code", exact: true }).click(); await settle();
-  check(await zecCode.isVisible(), "The ZEC QR can be shown again");
-  await zecReceive.getByRole("button", { name: "Copy ZEC address", exact: true }).click(); await settle();
-  check(await page.evaluate(() => globalThis.__copiedAddress === "utest1" + "q".repeat(180)), "ZEC copy preserves every address byte");
-
-  await solTab.click(); await settle();
-  const solReceive = receive.getByRole("region", { name: "Private SOL address", exact: true });
-  check(await solTab.getAttribute("aria-selected") === "true"
-    && await solReceive.locator(".receive-asset-heading")
-      .getByText("Solana Devnet", { exact: true }).isVisible()
-    && await solReceive.getByText("Only send SOL to this address.", { exact: true }).isVisible()
-    && await receive.locator('[data-receive-address="sol"]').count() === 1
-    && await receive.locator('[data-receive-address="zec"]').count() === 0,
-  "The SOL tab shows only the verified SOL address and its network");
-  const solDetails = solReceive.locator('[data-key="receive-learn-sol"]');
-  const solExposure = solReceive.getByText(/the recipient’s owner key and paying fee addresses are public/);
-  check(!await solExposure.isVisible(), "Solana compatibility and privacy start collapsed");
-  await solDetails.press("Enter");
-  check(await solExposure.isVisible() && (await solExposure.innerText()).includes("supports shielded Solana"),
-    "Solana guidance names compatible wallets and visible owner and fee addresses");
-  await solDetails.press("Enter");
-  await solReceive.getByRole("button", { name: "Show SOL QR code", exact: true }).click(); await settle();
-  check(await receive.locator("#receive-code-sol").isVisible() && await zecCode.count() === 0,
-    "The SOL QR is scoped to the selected asset");
-  await solReceive.getByRole("button", { name: "Copy SOL address", exact: true }).click(); await settle();
-  check(await page.evaluate(() => globalThis.__copiedAddress === "01".repeat(99)), "SOL copy preserves every address byte");
+  const assetTab = name => receive.getByRole("tab", { name, exact: true });
+  for (const [asset, network, explanation, address] of [
+    ["ZEC", "Zcash Testnet", /Orchard-compatible wallet.*transparent senders expose/i, "utest1" + "q".repeat(180)],
+    ["SOL", "Solana Devnet", /owner key and paying fee addresses are public/i, "01".repeat(99)],
+    ["USDC", "Solana Devnet", /owner key and paying fee addresses are public/i, "01".repeat(99)],
+  ]) {
+    await assetTab(asset).click(); await settle();
+    const region = receive.getByRole("region", { name: "Private " + asset + " address" });
+    check(await region.getByText(network, { exact: true }).first().isVisible()
+      && await region.getByText("Only send " + asset + " to this address.").isVisible(),
+    asset + " identifies the destination and network");
+    check(await receive.locator("[data-receive-address]").count() === 1,
+      "Only the selected address is present");
+    const more = region.getByText("Learn more", { exact: true });
+    check(!await region.getByText(explanation).isVisible(), "Privacy details start collapsed");
+    await more.press("Enter");
+    check(await region.getByText(explanation).isVisible(), asset + " describes public information");
+    const code = region.locator(".receive-asset-code svg");
+    check(await code.isVisible(), "Desktop shows the selected code");
+    await region.getByRole("button", { name: "Hide " + asset + " QR code" }).click();
+    await code.waitFor({ state: "detached" });
+    check(await code.count() === 0, "Hiding removes the code");
+    await region.getByRole("button", { name: "Show " + asset + " QR code" }).click();
+    await code.waitFor();
+    check(await code.isVisible(), "Show restores the selected code");
+    await region.getByRole("button", { name: "Copy " + asset + " address" }).click();
+    await settle();
+    check(await page.evaluate(a => globalThis.__copiedAddress === a, address), asset + " copy is exact");
+  }
   await capture("receive-desktop-dark");
   await page.keyboard.press("Escape");
   await receive.waitFor({ state: "detached" });
@@ -152,15 +165,13 @@ try {
   check(await page.locator("#tab-send").getAttribute("aria-current") === "page", "Send has an active sidebar destination");
   const panel = page.locator("#panel-send");
   const recipients = panel.getByRole("group", { name: "Recipients", exact: true });
-  const assets = panel.getByRole("group", { name: "Asset", exact: true });
-  const asset = name => assets.getByRole("button", { name, exact: true });
-  check(await assets.getByRole("button").count() === 3 && await asset("ZEC").isVisible()
-    && await asset("SOL").isVisible() && await asset("USDC").isVisible(),
-  "Send offers ZEC, SOL, and USDC in the private wallet");
+  check(await panel.getByRole("group", { name: "Asset", exact: true }).getByRole("button").count() === 3,
+    "Send offers ZEC, SOL and USDC");
   check(await panel.locator(".pay-row").first().evaluate(row => {
     const recipient = row.querySelector('input[id^="s-to-"]'), amount = row.querySelector('input[id^="s-amt-"]');
     return Boolean(recipient.compareDocumentPosition(amount) & Node.DOCUMENT_POSITION_FOLLOWING);
   }), "The recipient precedes the amount in native reading order");
+  await checkFieldGeometry(panel);
   await panel.locator('input[id^="s-to-"]').first().fill("utest1" + "r".repeat(180));
   await panel.locator('input[id^="s-amt-"]').first().fill("0.25");
   await recipients.getByRole("button", { name: "Multiple", exact: true }).click(); await settle();
@@ -171,16 +182,15 @@ try {
   await recipients.getByRole("button", { name: "One", exact: true }).click(); await settle();
   check(await panel.getByRole("button", { name: "Use one recipient", exact: true }).isVisible(), "Leaving a populated batch asks before discarding payments");
   await panel.getByRole("button", { name: "Keep batch", exact: true }).click(); await settle();
-  await asset("SOL").click(); await settle();
+  await panel.getByRole("group", { name: "Asset", exact: true }).getByRole("button", { name: "SOL", exact: true }).click(); await settle();
   await page.keyboard.press("Escape"); await settle();
-  check(await asset("SOL").getAttribute("aria-pressed") === "true",
+  check(await panel.getByRole("button", { name: "SOL", exact: true }).getAttribute("aria-pressed") === "true",
     "Escape without a dialog preserves the selected asset in Send");
-  check(await panel.getByText("SOL and USDC support one recipient per payment.", { exact: true }).isVisible(),
-    "Unsupported Solana batching is explicit");
+  check(await panel.getByText("SOL and USDC support one recipient per payment.", { exact: true }).isVisible(), "Unsupported SOL batching is explicit");
   check(await recipients.getByRole("button", { name: "Multiple", exact: true }).isDisabled(),
     "The page cannot promise an unsupported SOL batch");
   check(!/Send and add SOL|Add SOL|Send SOL/.test(await panel.innerText()), "The unified page has no deposit or separate Send SOL tools");
-  await asset("ZEC").click(); await settle();
+  await panel.getByRole("group", { name: "Asset", exact: true }).getByRole("button", { name: "ZEC", exact: true }).click(); await settle();
   check(await panel.locator(".pay-row").count() === 2 && await panel.locator('input[id^="s-amt-"]').nth(1).inputValue() === "0.5",
     "Switching assets retains the complete ZEC batch");
   await capture("send-desktop-dark");
@@ -213,21 +223,26 @@ try {
       const ink = luminance(style.color), fill = luminance(style.backgroundColor);
       return (Math.max(ink, fill) + .05) / (Math.min(ink, fill) + .05) >= 4.5;
     })), `${width}px ${theme}: selected asset and batch text meet contrast requirements`);
+    check(await panel.locator(".send-choice").evaluateAll(nodes => nodes.every(node =>
+      node.scrollWidth <= node.clientWidth + 1 && (innerWidth > 760 || node.offsetHeight >= 44))),
+    `${width}px ${theme}: labels fit and mobile choices have full touch targets`);
     check(await panel.locator(".send-choice-buttons").evaluateAll(groups => groups.every(group => {
-      const selected = group.querySelectorAll('[aria-pressed="true"]');
-      const other = [...group.querySelectorAll('[aria-pressed="false"]')];
-      return selected.length === 1 && other.length > 0 && other.every(option =>
-        getComputedStyle(selected[0]).backgroundColor !== getComputedStyle(option).backgroundColor);
-    })), `${width}px ${theme}: each group has one visibly selected choice`);
+      const selected = group.querySelector('[aria-pressed="true"]');
+      const other = group.querySelector('[aria-pressed="false"]');
+      return group.querySelectorAll('[aria-pressed="true"]').length === 1 && other
+        && getComputedStyle(selected).backgroundColor !== getComputedStyle(other).backgroundColor
+        && getComputedStyle(selected).fontWeight !== getComputedStyle(other).fontWeight;
+    })), `${width}px ${theme}: one selected choice has a distinct fill and weight`);
     await capture(`send-${width}-${theme}`);
   }
   await page.evaluate(async () => { (await import("/app-state.js")).ui.sendingSol = true; });
   await draw(); await settle();
-  const disabledAssets = assets.locator(".send-choice");
+  const disabledAssets = panel.getByRole("group", { name: "Asset", exact: true }).locator(".send-choice");
   check(await disabledAssets.count() === 3 && await disabledAssets.evaluateAll(nodes => nodes.every(node =>
     node.disabled && Number(getComputedStyle(node).opacity) < 1)),
   "In-progress sending visibly disables all asset choices");
-  check(await assets.locator('.send-choice[aria-pressed="true"]').count() === 1,
+  check(await panel.getByRole("group", { name: "Asset", exact: true })
+    .locator('.send-choice[aria-pressed="true"]').count() === 1,
     "In-progress sending retains the selected asset");
   await capture("send-disabled-choices");
   await page.evaluate(async () => { (await import("/app-state.js")).ui.sendingSol = false; });
@@ -238,8 +253,8 @@ try {
   check(await panel.locator(".send-choice-buttons").evaluateAll(groups => groups.every(group => {
     const selected = group.querySelector('[aria-pressed="true"]');
     const other = group.querySelector('[aria-pressed="false"]');
-    return selected && other
-      && getComputedStyle(selected).backgroundColor !== getComputedStyle(other).backgroundColor;
+    return selected && other && getComputedStyle(selected).borderStyle === "double"
+      && getComputedStyle(other).borderStyle !== "double";
   })), "Forced colors keep selected payment choices visibly distinct");
   const forcedAssets = panel.getByRole("group", { name: "Asset", exact: true });
   const selectedAsset = forcedAssets.locator('[aria-pressed="true"]');
@@ -256,15 +271,15 @@ try {
   check(await page.locator("#panel-send").isVisible(), "Sidebar Send opens the same workspace");
   await page.locator("#tab-overview").click(); await settle();
   await page.getByRole("button", { name: "Receive", exact: true }).click(); await settle();
-  await solTab.click(); await settle();
   await page.evaluate(async () => {
     (await import("/app-sol.js")).sol.receiveInfo = () => null;
     (await import("/app-loop.js")).draw();
   });
-  check(await solReceive.locator(".receive-qr-toggle").count() === 0
-    && await solReceive.locator("[data-receive-address]").count() === 0
-    && await solReceive.getByRole("button", { name: "Copy SOL address", exact: true }).count() === 0
-    && await solReceive.getByRole("button", { name: "Set up Solana", exact: true }).isVisible(),
+  await assetTab("SOL").click(); await settle();
+  check(await receive.getByRole("button", { name: "Show SOL QR code", exact: true }).count() === 0
+    && await receive.locator('[data-receive-address="sol"]').count() === 0
+    && await receive.getByText("Shielded SOL address unavailable. Check Solana setup.", { exact: true }).count() === 0
+    && await receive.getByRole("button", { name: "Set up Solana", exact: true }).isVisible(),
   "Missing verified SOL destinations offer Solana setup without a QR, substitute address or dead end");
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 }); await settle();
@@ -289,17 +304,16 @@ try {
       await page.setViewportSize({ width, height }); await settle();
       check(await page.locator(".asset-rows>[aria-labelledby]").count() === 3, "Overview has three primary assets");
       const usdc = page.locator('[aria-labelledby="asset-usdc"]');
-      check(await usdc.getByRole("heading", { name: "USDC", exact: true }).isVisible()
-        && (await usdc.locator(".privacy-confidential").innerText()).includes("Confidential"),
-      "USDC is a confidential primary holding");
-      const networkBadge = usdc.locator(".asset-network,.asset-network-other");
-      check(network === "mainnet" ? await networkBadge.count() === 0
-        : await networkBadge.textContent() === "Solana Devnet", "USDC labels Devnet holdings");
-      await usdc.locator("summary").click();
-      await usdc.locator(".asset-note-body:popover-open").waitFor();
-      check(await usdc.locator(".asset-helius-credit").isVisible(), "USDC details include Helius Privacy Rings attribution");
+      check(await usdc.getByRole("heading", { name: "USDC", exact: true }).isVisible(),
+        "USDC is a primary holding with separate private and public balances");
+      const cluster = network === "mainnet" ? "Solana Mainnet" : "Solana Devnet";
+      check((await page.locator(".dashboard-network").innerText()).includes(cluster),
+        "Overview identifies the Solana network");
+      check(await usdc.locator(".helius-rings-credit").isVisible(), "USDC identifies Helius Privacy Rings");
+      await usdc.getByRole("button", { name: "What’s private about private USDC?" }).click();
+      await page.getByRole("dialog").waitFor();
       await page.keyboard.press("Escape");
-      await usdc.locator(".asset-note-body:popover-open").waitFor({ state: "detached" });
+      await page.getByRole("dialog").waitFor({ state: "hidden" });
       check(await usdc.locator(".asset-balance-block").innerText().then(text => text.includes("125")), "USDC reads the shielded amount without a public-balance fallback");
       await page.evaluate(() => scrollTo(0, 0));
       await capture(`overview-${network}-${width}`);

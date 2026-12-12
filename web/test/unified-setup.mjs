@@ -53,6 +53,7 @@ class Rec extends Node {
   constructor(tag) {
     super();
     Object.assign(this, { tag, kids: [], style: {}, attrs: {}, on: {}, dataset: {} });
+    this.style.setProperty = (key, value) => { this.style[key] = value; };
     this.classList.toggle = (name, force = !this.classList.contains(name)) => {
       this.classList[force ? "add" : "remove"](name);
       return force;
@@ -94,7 +95,8 @@ function pageTree(render = () => t.groupView()) {
     addEventListener() {} };
   const record = (tag) => Object.assign(new Rec(tag), { ownerDocument: globalThis.document });
   globalThis.document = { createElement: record, createElementNS: (_, tag) => record(tag),
-    createTextNode: (text) => ({ text }), documentElement: { dataset: {} }, defaultView };
+    createTextNode: (text) => ({ text }), querySelector: () => null,
+    documentElement: { dataset: {} }, defaultView };
   try {
     return render();
   } finally {
@@ -173,15 +175,17 @@ const shellParts = { ".main": {}, ".skip-link": {}, ".logo": {} };
 // `dataset` is the one of <html>: the Worker marks a server with live swaps (data-near-live).
 function sideTree(dataset = {}) {
   const real = globalThis.document;
-  const nav = new Rec();
+  const nav = new Rec(), themeSlot = new Rec("div");
   nav.replaceChildren = (...nodes) => void (nav.kids = nodes);
-  const fake = { createElement: () => new Rec(), createElementNS: () => new Rec(),
+  const fake = { createElement: (tag) => new Rec(tag), createElementNS: (_, tag) => new Rec(tag),
     createTextNode: (text) => ({ text }), documentElement: { dataset } };
-  const side = { classList: { toggle() {} } };
-  globalThis.document = { ...fake, getElementById: (id) => id === "tab-bar" ? null : nav,
-    querySelector: (sel) => shellParts[sel] ?? side };
+  const side = { classList: { toggle() {} }, toggleAttribute() {} };
+  globalThis.document = { ...fake, addEventListener() {},
+    getElementById: (id) => id === "tab-bar" ? null : id === "side-theme-slot" ? themeSlot : nav,
+    querySelector: (sel) => sel.startsWith("link[") ? null : shellParts[sel] ?? side };
   try {
     renderSide();
+    nav.append(themeSlot);
     return nav;
   } finally {
     globalThis.document = real;
@@ -189,7 +193,7 @@ function sideTree(dataset = {}) {
 }
 // The read-only UI sample is separate from real wallets and only linked on the local preview.
 {
-  const original = location.href, groups = t.state.groups;
+  const original = location.href, groups = t.state.groups, gid = t.state.gid;
   const sample = (tree) => findAll(tree, (n) => n.attrs?.href === "http://localhost:8793/");
   try {
     for (const host of ["localhost", "127.0.0.1", "[::1]"]) {
@@ -211,6 +215,7 @@ function sideTree(dataset = {}) {
       assert.equal(swapNode(), null, "no wallet destination is listed before a wallet exists");
       t.state.groups = [{ id: "g-rail", name: "Rail", n: 3, t: 2 }];
     }
+    if (!gid) t.state.gid = t.state.groups[0].id;
     assert.equal(swapItem(), "Swap",
       "the Swap item keeps the short label on a server with no live swap");
     assert.equal(swapItem({ nearLive: "1" }), "Swap",
@@ -222,7 +227,7 @@ function sideTree(dataset = {}) {
     }
     t.state.groups = groups;
     assert.equal(t.state.groups, groups, "rendering the sample link changes no wallet list");
-  } finally { location.href = original; }
+  } finally { location.href = original; t.state.gid = gid; t.state.groups = groups; }
 }
 // The Overview reads the Solana part of the open wallet: its balance, the age of its sync, and
 // the proposals to approve (two here).
@@ -416,7 +421,7 @@ function headingBlocks() {
 function destinationHeading(panel, id, label) {
   if (id === "send") {
     assert.ok(byText(panel.kids[0], "Send"), "Send starts with its payment heading");
-    assert.ok(byText(panel.kids[0], "Try a practice payment"),
+    assert.ok(byText(panel, "Try a practice payment"),
       "the optional practice payment is available alongside Send");
   } else if (id === "settings") {
     assert.equal(panel.kids[0].className, "preferences-heading");
@@ -481,14 +486,18 @@ async function technicalBox(w, gid) {
 async function redrawGuard(box, gid) {
   const { render } = await import("../app-loop.js");
   const frames = [], raf = globalThis.requestAnimationFrame;
-  globalThis.requestAnimationFrame = (fn) => frames.push(fn);
+  const capture = (fn) => frames.push(fn);
   try {
     for (let i = 0; i < 50 && !frames.length; i++) {
+      // Only count the scheduling done by render, not unrelated work while we wait or draw.
+      globalThis.requestAnimationFrame = capture;
       render();
+      globalThis.requestAnimationFrame = raf;
       if (!frames.length) await sleep(130);
     }
     assert.equal(frames.length, 1, "a draw ends within the wait");
-    frames.splice(0).forEach((fn) => fn());
+    frames.shift()();
+    globalThis.requestAnimationFrame = capture;
     t.ui.technical = gid;
     box().on.toggle({ currentTarget: { open: true } });
     assert.deepEqual([frames.length, t.ui.technical], [0, gid],
@@ -524,20 +533,20 @@ async function settingsSection() {
       const heads = h3Texts(pageTree());
       return { page: pageText(), cards: heads };
     });
-    for (const part of ["General", "Privacy & Network", "Current wallet",
-      "Security & Device", "Advanced", "Help & Support"]) {
+    for (const part of ["This browser", "Wallet", "Security & Recovery",
+      "Advanced", "About", "Danger zone"]) {
       assert.ok(cards.includes(part), "Settings has the card " + part);
     }
     assert.ok(!page.includes("This app on this device"), "the card is the browser, not a device");
     assert.ok(page.includes("Any " + g.t + " of " + g.n + " devices"), "the rule says devices");
-    const appearance = findNode(pageTree(), (node) => node.tag === "select"
-      && node.attrs?.["aria-label"] === "Appearance");
-    assert.deepEqual(appearance.kids.map((node) => [node.attrs.value, textOf(node)]),
-      [["device", "System"], ["light", "Light"], ["dark", "Dark"]],
-      "Settings retains all existing appearance values and labels");
+    const appearance = byId(sideTree(), "home-theme-switch");
+    assert.equal(appearance.attrs["aria-label"], "Appearance");
+    assert.deepEqual(appearance.kids.map((node) =>
+      [node.attrs["data-theme-mode"], node.attrs["aria-label"]]), [
+      ["light", "Light appearance"], ["dark", "Dark appearance"], ["device", "System appearance"],
+    ], "The sidebar retains the three saved appearance values");
     const recoveryLink = findNode(pageTree(), (node) => node.on?.click
-      && findNode(node, (child) => child.className === "preference-title"
-        && textOf(child) === "Security"));
+      && textOf(node) === "Open Security");
     assert.ok(recoveryLink, "Settings links to the dedicated security destination");
     assert.ok(!findNode(pageTree(), (n) => n.className === "security-signer"),
       "Settings does not duplicate the recovery controls");
@@ -709,7 +718,7 @@ function emptyInbox() {
   t.setChain({ gid: t.state.gid, cw: {}, bal: { spendable: 0, pending: 0 }, sent: new Set(),
     received: [] });
   try {
-    assert.match(pageText(), /No approvals waiting|No Zcash approvals waiting/,
+    assert.match(pageText(), /Nothing waiting for you.*No Solana proposal waits for your/,
       "the empty inbox of a wallet with a Solana part");
   } finally {
     t.setChain(chain);
@@ -728,6 +737,13 @@ function addressBeforeSync() {
   assert.doesNotMatch(unknown, /warning level|0\.5 ZEC/);
   t.balCache[gid] = saved;
 }
+function solReceivePanel() {
+  const previous = t.ui.receiveTab;
+  t.ui.receiveTab = "sol";
+  try { return receiveDialog(); }
+  finally { t.ui.receiveTab = previous; }
+}
+
 async function receiveTexts() {
   const real = globalThis.document, { g, wallet } = t.state, chain = t.chain, { tab } = t.ui;
   const originalSecrets = t.secrets;
@@ -740,17 +756,19 @@ async function receiveTexts() {
   try {
     const box = receiveDialog();
     assert.ok(byText(box, "Zcash Testnet"), "the badge names the network of the wallet");
-    assert.match(textOf(box), /Zcash shielded address/);
-    assert.match(textOf(box), /Private SOL address/);
-    assert.match(textOf(box), /Private SOL addressSolana Devnet/);
+    assert.match(textOf(box), /Private ZEC address/); const solBox = solReceivePanel();
+    assert.match(textOf(solBox), /Private SOL addressSolana Devnet/);
+    assert.doesNotMatch(textOf(solBox), /Copy ZEC address/);
+    assert.doesNotMatch(textOf(box), /Copy SOL address/);
     const destinations = findAll(box, n => n.attrs?.["data-receive-address"]);
-    assert.equal(destinations.length, 2, "both verified shielded destinations are shown");
+    assert.equal(destinations.length, 1, "only the selected address is shown");
+    assert.equal(findAll(solBox, n => n.attrs?.["data-receive-address"]).length, 1);
     assert.equal(textOf(destinations.find(n => n.attrs["data-receive-address"] === "zec")),
       t.state.wallet.address, "the complete verified Zcash address is preserved");
     assert.equal(findAll(box, n => n.tag === "svg" && n.attrs?.role === "img").length, 0,
       "QR codes start closed until the matching asset is requested");
     assert.ok(byText(box, "Show ZEC QR code"));
-    assert.ok(byText(box, "Show SOL QR code"));
+    assert.ok(byText(solBox, "Show SOL QR code"));
     const first = findNode(box, (n) => n.attrs?.["data-first-focus"] !== undefined);
     assert.equal(first?.attrs["aria-label"], "Close",
       "Receive starts at the top with Close");
@@ -798,7 +816,7 @@ async function receiveTexts() {
     const main = receiveDialog();
     assert.ok(byText(main, "Zcash Mainnet"), "a mainnet wallet reads Mainnet");
     assert.doesNotMatch(textOf(main), /testnet|faucet/i, "and claims no testnet");
-    assert.match(textOf(main), /Zcash shielded addressZcash Mainnet/);
+    assert.match(textOf(main), /Private ZEC addressZcash Mainnet/);
     assert.match(textOf(main), /compatible wallet|Use a wallet that supports private SOL/);
     // At the cap of a mainnet wallet the dialog shows the cap note and no address.
     t.setChain({ gid: t.state.gid, cw: {}, bal: { spendable: 60000000, pending: 0,
@@ -916,7 +934,12 @@ function moveWords() {
     }
   };
   const item = (tree, key) => textOf(findNode(tree, (n) => n.attrs?.["data-key"] === key));
-  const side = () => item(sideTree(), "wallet-" + gid);
+  const side = () => {
+    const current = t.state.gid;
+    t.state.gid = null; // The wallet list is shown before a wallet is opened.
+    try { return item(sideTree(), "wallet-" + gid); }
+    finally { t.state.gid = current; }
+  };
   const row = () => item(lobbyTree(), "wallet-row-" + gid);
   t.state.groups = [...groups, old];
   const { gid: openGid, g: openG } = t.state;
@@ -1026,7 +1049,7 @@ function activityList(ctl) {
       "a Zcash row names its chain");
     assert.doesNotMatch(all, /SOL that other people send to the wallet does not show here/);
     assert.equal(select().kids.length, 3, "the select offers All, Zcash and Solana");
-    assert.equal(picked(), "All activity");
+    assert.equal(picked(), "All5");
     findNode(select(), (n) => n.attrs?.["data-key"] === "activity-filter-sol").on.click();
     assert.equal(t.ui.chainFilter, "sol", "the choice stays in ui");
     const onlySol = pageText();
@@ -1034,7 +1057,7 @@ function activityList(ctl) {
     assert.ok(all.includes(EXPLORER_NOTE), "the list of both chains has a received ZEC row");
     assert.ok(!onlySol.includes(EXPLORER_NOTE), "a Solana-only list has no Zcash explorer note");
     assert.ok(gone(onlySol, [TITLES[1], TITLES[3]]), "no Zcash row");
-    assert.equal(picked(), "Solana");
+    assert.equal(picked(), "Solana3");
     const onlyZec = draw("zec");
     assert.ok(sorted(order(onlyZec, [TITLES[1], TITLES[3]])), "Zcash rows only");
     assert.ok(gone(onlyZec, [TITLES[0], TITLES[2], TITLES[4]]), "no Solana row");
@@ -1153,15 +1176,11 @@ function activityStates(ctl, kept) {
   assert.doesNotMatch(main, /Public SOL withdrawal|does not show here/);
   state.sessions = [];
   t.setChain({ ...t.chain, received: [] });
-  assert.match(pageText(),
-    /Money you receive and payments that the devices of this wallet propose show up here/);
+  const empty = /No payments yet.*Payments you send and receive will appear here/;
+  assert.match(pageText(), empty);
   state.g = g;
   Object.assign(ctl, { sessions: [], added: null });
-  assert.match(draw("all"),
-    /ZEC you receive and payments that the devices of this wallet propose show up here/);
-  assert.match(draw("zec"), /ZEC you receive and Zcash payments that the devices of this wallet/);
-  assert.match(draw("sol"), /Solana payments that the devices of this wallet propose show up/);
-  assert.doesNotMatch(pageText(), /ZEC you receive/, "no ZEC under the Solana choice");
+  for (const filter of ["all", "zec", "sol"]) assert.match(draw(filter), empty);
   activityHistory(ctl, state, draw);
 }
 // Proposals that wait for their signature check: the rows that are read show, and the note says
@@ -1178,7 +1197,7 @@ function activityChecks(ctl, draw) {
     const empty = draw("sol");
     assert.match(empty, /Reading Solana activity/,
       "an empty Solana list waits for the check");
-    assert.doesNotMatch(empty, /Your activity starts here/,
+    assert.doesNotMatch(empty, /No payments yet/,
       "and does not say that nothing is there");
   } finally {
     Object.assign(ctl, { sessWait: 0, sessions, added });
@@ -1205,19 +1224,19 @@ function activityOlder(ctl, draw) {
 // The empty list says what the chain read is: finished (nothing there), not finished, or failed.
 function activityHistory(ctl, state, draw) {
   const ready = t.chain, loaded = ctl.loaded;
-  assert.match(draw("all"), /Your activity starts here/,
+  assert.match(draw("all"), /No payments yet/,
     "a finished sync with nothing: the empty list");
   t.setChain({ gid: state.gid, cw: null, bal: null, sent: null, received: [], syncing: true });
   const syncing = draw("all");
   assert.match(syncing, /Reading the chain.*Payments you received show after the first sync\./,
     "a sync that did not finish says that it reads the chain");
-  assert.doesNotMatch(syncing, /Your activity starts here/,
+  assert.doesNotMatch(syncing, /No payments yet/,
     "a sync that did not finish says nothing is there");
   t.setChain({ ...ready, error: "The server did not answer." });
   const failed = draw("all");
   assert.match(failed, /Couldn’t update activity.*This list may be incomplete\..*Try again/,
     "a failed sync says that the list can be incomplete");
-  assert.doesNotMatch(failed, /Your activity starts here/, "a failed sync says nothing is there");
+  assert.doesNotMatch(failed, /No payments yet/, "a failed sync says nothing is there");
   const solana = draw("sol");
   assert.doesNotMatch(solana, /Reading the chain|Couldn’t update activity/, "the Solana choice");
   state.sessions = [{ id: "zb", pczt: "PA", status: "collecting", amount: 5000000,
@@ -1245,10 +1264,10 @@ function activityHistory(ctl, state, draw) {
     assert.match(unread,
       /Reading Solana activity.*Solana proposals appear after their records have been checked/,
       "an unread Solana list says that it reads: " + pick);
-    assert.doesNotMatch(unread, /Your activity starts here/,
+    assert.doesNotMatch(unread, /No payments yet/,
       "an unread Solana list does not say that nothing is there: " + pick);
   }
-  assert.match(draw("zec"), /Your activity starts here/,
+  assert.match(draw("zec"), /No payments yet/,
     "the Zcash choice does not wait for Solana");
   ctl.loaded = loaded;
 }
@@ -1333,6 +1352,8 @@ function sideMenu() {
   const tree = sideTree();
   assert.deepEqual(out(), [false, false, false], "wider than a phone, the page stays in reach");
   tree.onclick({ target: { closest: () => ({}) } });
+  assert.equal(t.ui.menu, true, "a Settings disclosure keeps the menu open");
+  tree.onclick({ target: { closest: (selector) => selector === "button" ? {} : null } });
   assert.equal(t.ui.menu, false, "a pick in the side list closes the phone Menu");
   assert.ok(walletShown(), "the formed wallet shows its sections");
   assert.equal(t.state.sessionsLoaded, true, "the payments of the open wallet arrived");
@@ -1425,7 +1446,7 @@ async function approvalCount(ctl) {
   try {
     const side = sideTree();
     const wallet = findNode(side, (n) => n.attrs?.["data-key"] === "wallet-" + t.state.gid);
-    assert.ok(labelled(wallet, "2 to approve"), "the side item shows the count");
+    assert.equal(wallet, null, "active wallet uses the header switcher");
     const overview = findNode(side, (n) => n.attrs?.id === "tab-overview");
     assert.ok(overview && !labelled(overview, "2 to approve"),
       "Overview leaves the approval badge on the dedicated inbox");
@@ -1439,14 +1460,16 @@ async function approvalCount(ctl) {
     const open = { gid: t.state.gid, syncing: true };
     t.setChain(open);
     Object.assign(ui, { tab: "solana" });
-    t.state.sid = "zz";
-    wallet.on.click();
+    // Navigation is available after closing the payment drawer.
+    t.state.sid = null;
+    overview.on.click();
     assert.deepEqual([t.chain, ui.tab, t.state.sid, t.state.gid],
       [open, "overview", null, open.gid], "the same wallet, on its overview, with no payment open");
     t.setChain(null);
     inboxWiring();
     Object.assign(ctl, { sessions: [], commits: {} });
-    assert.ok(!labelled(sideTree(), "2 to approve"), "no count without a proposal");
+    assert.ok(!labelled(sideTree(), "2 known requests to approve"),
+      "no count without a proposal");
     emptyInbox();
     await receiveTexts();
     inviteTexts();
@@ -1539,7 +1562,7 @@ assert.equal(solPlanned(null), false);
     await dataKey("overview-receive").on.click({ preventDefault() {} });
     assert.equal(ui.receive, true, "Receive for Zcash opens");
     closeReceive();
-    assert.match(pageText(), /Private SOLSolana Devnet/, "Overview shows the private asset row");
+    assert.match(pageText(), /SOLSolana DevnetConfidential/, "Overview labels private SOL");
     assert.equal(t.solLoading, null, "the probe does not load or start the Solana controller");
     assert.equal(t.sec(resumed, 1).solAuto, undefined, "tutorial intent is not local consent");
     assert.equal(data.has(`groups/${resumed}/solstart/1`), false, "no signed start was written");
@@ -1565,7 +1588,6 @@ assert.equal(solPlanned(null), false);
     const id = await rig.wallet({ name });
     ui.tab = "overview";
     guided.beginGuided(id);
-    if (buttonOf("Continue to backup options")) await press("Continue to backup options");
     return id;
   };
   const entry = () => findNode(pageTree(), (n) => n.attrs?.["data-key"] === "funding-demo-entry");
@@ -1575,8 +1597,12 @@ assert.equal(solPlanned(null), false);
   assert.doesNotMatch(pageText(), /Funding|of 6/, "the funding demo is no stage of the setup");
   assert.equal(buttonOf("Continue to funding"), null, "no button of the setup says funding");
   assert.equal(entry(), null, "production setup does not offer a funding demo");
-  await press("Open Overview");
-  assert.equal(guided.guidedEnabled(one), false, "Open Overview ends the guide");
+  await press("Continue");
+  assert.match(pageText(), /No recovery file saved yet/);
+  assert.equal(guided.guidedEnabled(one), true, "the warning keeps the guide open");
+  await press("Continue anyway");
+  if (buttonOf("Open wallet")) await press("Open wallet");
+  assert.equal(guided.guidedEnabled(one), false, "opening the wallet ends the guide");
   assert.equal(demoOpen(), null, "and opens the wallet, not the funding demo");
   assert.match(pageText(), /Your assets/, "Overview shows");
   assert.doesNotMatch(pageText(), /Funding checkout demo/, "and no banner of the funding demo");
@@ -1584,7 +1610,8 @@ assert.equal(solPlanned(null), false);
   const held = t.secrets[three + ":1"];
   delete t.secrets[three + ":1"];
   try {
-    assert.ok(buttonOf("Open Overview"), "a device without seat 1 opens Overview");
+    assert.ok(buttonOf("Open Overview") || buttonOf("Continue") || buttonOf("Open wallet"),
+      "a device without seat 1 has a route to Overview");
     assert.equal(entry(), null, "and is not offered the funding demo");
   } finally {
     t.secrets[three + ":1"] = held;
@@ -1992,7 +2019,7 @@ async function walkSteps(fields, times, fresh = true) {
   try {
     for (const [label, id, build] of buttons) {
       const idFor = id.replace("-cc", "-" + cc);
-      for (const [change, why] of [[{ Z: null }, WHY.loading], [{ db: null }, WHY.server]]) {
+      for (const [change, why] of [[{ Z: null }, WHY.failed], [{ db: null }, WHY.server]]) {
         const tree = swap(build, change);
         const button = byText(tree, label);
         assert.ok(button, label + " is on the page");
@@ -2009,12 +2036,10 @@ async function walkSteps(fields, times, fresh = true) {
     // The first action of the welcome page reports the real engine and relay state.
     {
       const create = (tree) => findNode(tree, (n) => n.attrs?.["data-key"] === "welcome-create");
-      const loading = create(swap(() => lobby(), { Z: null }));
-      assert.equal(textOf(loading), "Getting ready…", "a loading engine shows in the button");
-      assert.equal(loading.attrs["aria-busy"], "true", "the button reports that it is busy");
-      assert.ok(!("disabled" in loading.attrs), "a loading engine leaves no dead button");
-      assert.ok(findNode(loading, (n) => n.attrs?.["data-motion-busy-ring"] === ""),
-        "the busy ring is in the button");
+      // The rig finished startup already. Clearing Z models a failed engine after settlement.
+      const failed = swap(() => lobby(), { Z: null });
+      assert.equal(create(failed).attrs.disabled, "", "a failed engine blocks wallet creation");
+      assert.equal(says(failed, "why-create"), WHY.failed);
       const down = swap(() => lobby(), { db: null }), off = create(down);
       assert.equal(textOf(off), "Create a wallet", "Create a wallet is on the page");
       assert.equal(off.attrs.disabled, "", "Create a wallet is off: " + WHY.server);
@@ -2049,7 +2074,7 @@ async function walkSteps(fields, times, fresh = true) {
       t.state.pending = false;
     }
   };
-  assert.equal(says(setup({ Z: null }), "why-play"), WHY.loading, "Play device");
+  assert.equal(says(setup({ Z: null }), "why-play"), WHY.failed, "Play device");
   assert.equal(says(setup({}, true), "why-play"), WHY.pending, "Play device waits");
   assert.equal(byId(setup({}), "why-play"), null, "Play device is on");
   const kept = t.secrets[gid + ":1"], preview = ui.join.preview;
@@ -2057,7 +2082,7 @@ async function walkSteps(fields, times, fresh = true) {
   ui.join.preview = gid;
   try {
     const join = (change, pending) => setup(change, pending);
-    assert.equal(says(join({ Z: null }), "why-take"), WHY.loading, "Join as device");
+    assert.equal(says(join({ Z: null }), "why-take"), WHY.failed, "Join as device");
     assert.equal(says(join({}, true), "why-take"), WHY.pending, "Join as device waits");
     assert.equal(byId(join({}), "why-take"), null, "Join as device is on");
   } finally {
@@ -2584,7 +2609,9 @@ async function walkSteps(fields, times, fresh = true) {
       }
       const explanation = findNode(section, (n) => n.tag === "figure");
       assert.ok(explanation, "each step has contextual guidance or an educational illustration");
-      const symbol = findNode(explanation, (n) => n.className?.split(" ").includes("symbol"));
+      const marks = ["security-node-mark", "passkey-art"];
+      const symbol = findNode(explanation, (n) =>
+        n.className?.split(" ").some((name) => marks.includes(name)));
       assert.equal(symbol?.attrs["aria-hidden"], "true", "the repeated icon is decorative");
       assert.ok(findNode(explanation, (n) => n.tag === "figcaption"),
         "guidance has visible explanatory text");
@@ -2829,7 +2856,7 @@ await plainSetupBrowser();
   };
   try {
     assert.match(seen(),
-      new RegExp("Check that both devices show the same code.*"
+      new RegExp("Check that every device shows the same code.*"
         + "Compare all 30 digits on every participating device", "s"),
       "the instruction requires checking the full number on every device");
     assert.match(seen(), new RegExp(no), "the page displays the whole safety number");
@@ -2877,7 +2904,7 @@ await plainSetupBrowser();
     assert.deepEqual([t.secrets[k1].aborted, t.secrets[k2].aborted], [1, 2].map((i) => "The "
       + "person who uses device " + i + " saw a different safety number. Do not use this wallet. "
       + "Create a new wallet."), "every seat of this browser stops");
-    assert.doesNotMatch(seen(), /Check that both devices show the same code/, "the card goes");
+    assert.doesNotMatch(seen(), /Check that every device shows the same code/, "the card goes");
     const stopNote = findNode(view(), (n) => n.attrs?.["data-key"] === "stop-setup");
     assert.equal(stopNote?.attrs.tabindex, "-1", "the focus stays on the stop");
     assert.match(seen(), /Stopped: no address\./, "the address step says that the setup stopped");
@@ -2899,7 +2926,7 @@ await plainSetupBrowser();
     t.secrets[k1] = { ...t.secrets[k1], aborted: undefined, keyPackage: undefined };
     delete t.secrets[k2];
     const other = { 2: { reason: "A test stop." } };
-    assert.doesNotMatch(seen(other), /Check that both devices show the same code/,
+    assert.doesNotMatch(seen(other), /Check that every device shows the same code/,
       "after another device stops, the card goes");
     t.state.abort = other;
     assert.equal(creates(), false, "a stop of another device builds no wallet");
@@ -2914,15 +2941,15 @@ await plainSetupBrowser();
       "a stop that is not saved says so");
     // A seat that checked the address ended its setup: two hidden documents bring no card back.
     t.secrets[k1] = { ...t.secrets[k1], aborted: undefined, stopped: undefined };
-    assert.match(seen(), /Check that both devices show the same code/);
+    assert.match(seen(), /Check that every device shows the same code/);
     t.secrets[k1] = { ...t.secrets[k1], checkedWallet: kept[1].checkedWallet };
-    assert.doesNotMatch(seen(), /Check that both devices show the same code/,
+    assert.doesNotMatch(seen(), /Check that every device shows the same code/,
       "a seat that checked the address gets no safety card");
     // A browser without a seat of this wallet is directed to recovery.
     delete t.secrets[k1];
     ui.mismatchAsk = null;
     assert.match(seen(), /Every device slot is taken.*Recover access/s);
-    assert.doesNotMatch(seen(), /Check that both devices show the same code/);
+    assert.doesNotMatch(seen(), /Check that every device shows the same code/);
     assert.deepEqual([button("Codes match"), button("Codes don’t match"), button("Stop setup")],
       [null, null, null], "a browser without a seat cannot confirm or stop");
     assert.doesNotMatch(seen(), /Confirmed on this device|tap "Codes don’t match"/,
@@ -3170,9 +3197,8 @@ assert.equal(quickCode(null), null);
     const headings = findAll(welcome, (n) => n.tag === "h1");
     assert.equal(headings.length, 1,
       "the empty lobby has one primary heading rather than competing Wallets and welcome titles");
-    assert.equal(textOf(headings[0]), "Money that needs more than one device to move.");
-    assert.match(textOf(card), new RegExp("You choose how many of your devices must approve each "
-      + "payment\\. No single device can spend alone\\."));
+    assert.equal(textOf(headings[0]), "Your money.Your rules.");
+    assert.match(textOf(card), /Choose who can pay\. Use one device or require approvals/);
     assert.doesNotMatch(textOf(card), /Beta ·|Not audited|New wallets use test networks only/i,
       "the welcome card omits the recurring release badge and footer warning");
     assert.equal(findNode(card, (n) => n.className === "welcome-facts"), null,
@@ -3203,11 +3229,13 @@ assert.equal(quickCode(null), null);
     assert.doesNotMatch(textOf(card),
       /ZIGS · PRIVATE BY DESIGN|SHIELDED SELF-CUSTODY|Distributed ownership/i,
       "the first screen has no eyebrow labels and no tag line");
-    const opens = findAll(card, (n) => /How Zigs works/.test(textOf(n)) && n.tag === "button");
+    const navigation = sideTree();
+    const opens = findAll(navigation, (n) =>
+      n.tag === "button" && /How Zigs works/.test(textOf(n)));
     assert.equal(opens.length, 1, "one button opens the guide");
     const wallets = byId(card, "welcome-wallets");
     assert.equal(wallets, null, "the empty welcome has no zero-wallet selector");
-    const explanation = byId(card, "home-how");
+    const explanation = byId(navigation, "side-how");
     assert.equal(explanation?.tag, "button", "education opens through the guide button");
     assert.equal(explanation.attrs["aria-haspopup"], "dialog", "the entry announces its dialog");
     assert.equal(findAll(card, (n) => n.attrs?.role === "tabpanel").length, 0,
@@ -3215,7 +3243,7 @@ assert.equal(quickCode(null), null);
     const intro = findNode(card, (n) => n.className === "welcome-intro");
     assert.match(textOf(intro),
       /Create a wallet.*Join with an invite.*Restore from a recovery file/s,
-      "all existing entry actions precede the decorative brand object");
+      "the entry actions remain together in the introduction");
     assert.doesNotMatch(textOf(intro), /New wallets use test networks only|Zigs is not audited/,
       "entry actions remain free of repeated environment boilerplate");
     assert.doesNotMatch(textOf(intro), /signer|seat|USD|Swap/i,
@@ -3238,7 +3266,7 @@ assert.equal(quickCode(null), null);
     assert.equal(textOf(findNode(list, (n) => n.className?.includes("welcome-summary"))),
       "1 wallet saved in this browser");
     assert.equal(textOf(findNode(list, (n) => n.tag === "h1")), "Your wallets");
-    assert.match(textOf(savedWallets), /W.*Zcash Testnet.*Any 2 of 3 devices.*Open wallet/s,
+    assert.match(textOf(savedWallets), /W.*Zcash Testnet.*Any 2 of 3 devices.*Ready/s,
       "one wallet exposes its actual name, network, rule and existing opening action");
     assert.ok(findNode(list, (n) => n.className === "welcome-brand"),
       "returning users retain the supplied zebra in the main hero");
@@ -3250,6 +3278,8 @@ assert.equal(quickCode(null), null);
     const entryButtons = findAll(list, (n) => n.tag === "button");
     const walletButton = findNode(savedWallets, (n) =>
       n.attrs?.["data-key"] === "wallet-row-" + gid);
+    assert.equal(walletButton.tag, "button");
+    assert.equal(typeof walletButton.on.click, "function", "the whole wallet card opens it");
     assert.ok(entryButtons.indexOf(walletButton) < entryButtons.indexOf(createAnother),
       "keyboard and visual hierarchy reaches saved wallets before secondary setup actions");
     assert.equal(byId(list, "join-link"), null,

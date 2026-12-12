@@ -38,7 +38,8 @@ export function localDevicesWarning(g = state.g, { compact = false } = {}) {
   note.classList.add("overview-detail-popover", "wallet-device-warning-popover");
   const trigger = el("button", { class: "icon-btn wallet-device-warning", type: "button",
     "aria-label": "Wallet device warning",
-    popovertarget: note.id, title: "Signing shares stored in this browser" }, icon("security"));
+    popovertarget: note.id, title: "Signing shares stored in this browser" }, icon("security"),
+  el("span", { class: "wallet-warning-label" }, canApprove ? "Can approve alone" : "Shared browser"));
   positionOverviewPopover(trigger, note);
   return el("div", { class: "wallet-warning-control", "data-local-devices-warning": kind }, trigger, note);
 }

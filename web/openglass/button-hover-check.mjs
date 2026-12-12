@@ -187,16 +187,12 @@ try {
       preferredFrom: "sol" }, new MockSwapProvider()).element);
     globalThis.zigsGlass.flush();
   });
-  const settings = page.locator(".swap-settings summary");
-  const settingsPanel = page.locator(".swap-settings-panel");
-  await settings.hover();
-  await ticks(8);
-  check(await settingsPanel.isHidden(), "Hover leaves the slippage disclosure closed");
-  await settings.click();
-  await settingsPanel.waitFor({ state: "visible" });
-  await settings.click();
-  await settingsPanel.waitFor({ state: "hidden" });
-  check(await settingsPanel.isHidden(), "Clicking the slippage trigger twice closes the panel");
+  const route = page.locator('.swap-execution-option[data-mode="basic"]');
+  check(await route.isHidden(), "The single swap route has no redundant switch");
+  check(await route.locator("input").isChecked(), "The permitted route is selected");
+  check(await route.locator("input").getAttribute("aria-label") === "Confidential NEAR Intents",
+    "The selected routing mode has an explicit privacy label");
+  check(await route.locator(".button-hover-light").count() === 0, "A hidden route owns no hover layer");
 
   const touchContext = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const touch = await touchContext.newPage(); touch.on("pageerror", error => errors.push(error.message));

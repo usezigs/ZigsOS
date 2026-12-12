@@ -130,10 +130,9 @@ const hashes = [1, 2, 3].map((i) => sha(solOf(gid, i).solSeed));
     t.ui.tab = "overview";
     const zec = asset(tree, "zec");
     const balance = one(zec, (n) => n.className === "asset-balance-block");
-    assert.match(text(balance), /^Available1\.23456789ZECAt last syncIncoming 0\.00000009ZEC$/,
+    assert.match(text(balance), /^1\.23456789ZECAt last syncIncoming 0\.00000009ZEC$/,
       "the compact primary value is exact spendable ZEC, with incoming separately labelled");
-    assert.equal(all(zec, (n) => n.className === "label" && text(n) === "Available").length, 1,
-      "the available balance label is not repeated");
+    assert.match(text(zec), /Private .*Public /, "both balance scopes are named");
     const details = one(zec, (n) => n.tag === "details"
       && n.attrs?.id === "zec-asset-details");
     assert.equal(text(one(details, (n) => n.tag === "summary")), "Balance details");
@@ -162,7 +161,7 @@ const hashes = [1, 2, 3].map((i) => sha(solOf(gid, i).solSeed));
     assert.match(text(usdc), /Not synced yet/,
       "missing private USDC data is not displayed as a zero balance");
     assert.doesNotMatch(text(usdc), /View only/, "private USDC sends are enabled");
-    assert.match(text(usdc), /Private USDC can be sent to any shielded Solana address/);
+    assert.match(text(usdc), /Private USDC can be sent to any private Solana address/);
     assert.ok(button(usdc, "Send Private USDC"), "private USDC exposes its shielded send action");
     for (const action of ["Shield", "Unshield"]) {
       assert.equal(button(asset(tree, "zec"), action), undefined,
@@ -179,7 +178,10 @@ const hashes = [1, 2, 3].map((i) => sha(solOf(gid, i).solSeed));
       for (const label of ["Shield", "Unshield"]) {
         assert.equal(button(readOnlySol, label), undefined, "Overview omits disabled SOL payments");
       }
-      const openSolana = button(readOnlySol, "Open Solana");
+      assert.equal(button(readOnlySol, "Open Solana"), undefined,
+        "an isolated private session cannot open the normal Solana tab");
+      delete globalThis.zigsPrivateSession;
+      const openSolana = button(asset(draw(), "sol"), "Open Solana");
       assert.ok(openSolana, "a supported SOL asset offers navigation to Solana");
       openSolana.on.click();
       assert.deepEqual([t.ui.tab, t.ui.solanaAction?.gid, t.wantFocus?.key],
@@ -204,7 +206,9 @@ const hashes = [1, 2, 3].map((i) => sha(solOf(gid, i).solSeed));
     const eligible = t.state.g;
     t.state.g = { ...eligible, network: "mainnet" };
     const off = draw();
+    t.ui.receiveTab = "sol";
     const unavailableReceive = receiveDialog();
+    t.ui.receiveTab = "zec";
     assert.equal(button(unavailableReceive, "Show SOL QR code"), undefined,
       "an unavailable private SOL destination has no QR action");
     assert.ok(button(unavailableReceive, "Set up Solana"),

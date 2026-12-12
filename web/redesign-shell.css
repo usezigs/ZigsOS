@@ -36,11 +36,13 @@
 /* Phone: five fixed destinations. Opaque by default; glass only where it is honoured. */
 .tab-bar { display:none; }
 @media(max-width:600px) {
-  :root[data-tab-bar] { --tab-bar-height:calc(56px + env(safe-area-inset-bottom,0px)); }
+  :root[data-tab-bar] { --tab-bar-height:calc(76px + env(safe-area-inset-bottom,0px)); }
+  :root[data-tab-bar] #openglass-root { container:phone-shell / inline-size; }
   :root[data-tab-bar] .tab-bar { position:fixed; left:0; right:0; bottom:0; z-index:var(--z-bar);
-    display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); height:var(--tab-bar-height);
+    display:grid; grid-template-columns:.87fr 1.17fr 1.17fr .96fr .83fr; height:var(--tab-bar-height);
     padding-bottom:env(safe-area-inset-bottom,0px); background:var(--panel);
     border-top:1px solid var(--line); box-shadow:var(--elev-2); }
+  :root[data-tab-bar]:has([aria-modal="true"]:not([hidden])) .tab-bar { display:none; }
   :root[data-tab-bar] .tab-bar .tab-item { border:0; border-radius:0; background:none;
     box-shadow:none; }
   .tab-item { position:relative; display:grid; justify-items:center; align-content:center; gap:2px;
@@ -57,6 +59,21 @@
     display:none; }
   .tab-item[aria-current="page"] { color:var(--text); }
   .tab-item:focus-visible { outline:2px solid var(--focus); outline-offset:-4px; border-radius:var(--r-control); }
+  /* Fit enlarged system text without clipping destinations or losing the pending badge. */
+  @container phone-shell (width < 20rem) {
+    .shell {
+      --tab-bar-height:calc(94px + 1.75rem + env(safe-area-inset-bottom,0px));
+    }
+    :root[data-tab-bar] .shell .tab-bar {
+      display:flex; flex-wrap:wrap; height:auto; padding-inline:4px;
+    }
+    :root[data-tab-bar] .shell .tab-bar .tab-item {
+      flex:auto; margin:2px; min-height:44px; padding:3px 4px; gap:0;
+    }
+    .tab-bar .tab-item .tab-label {
+      font-size:.6875rem; line-height:1.25; max-width:none; overflow:visible;
+    }
+  }
   .tab-badge { position:absolute; top:6px; left:calc(50% + 6px); min-width:16px; height:16px;
     padding:0 4px; border-radius:var(--r-control); background:var(--ember); color:var(--on-ember);
     font:var(--font-micro); line-height:16px; text-align:center; }
@@ -67,19 +84,20 @@
   :root[data-tab-bar]:has(.wallet-context-header) .zigs-openglass .side[data-ogui-glass] { height:0;
     min-height:0; padding:0; border:0; overflow:visible; background:none; box-shadow:none; }
   :root[data-tab-bar]:has(.wallet-context-header) .side>.logo,
-  :root[data-tab-bar]:has(.wallet-context-header) .side:not(.menu-open)>.side-foot,
+  :root[data-tab-bar] .side:not(.menu-open)>.side-foot,
   :root[data-tab-bar]:has(.wallet-context-header) .side>.side-privacy { display:none; }
   :root[data-tab-bar] .wallet-context-header { min-height:56px; height:auto; padding-block:6px;
     align-items:center; flex-wrap:nowrap; overflow:visible; }
   :root[data-tab-bar] .wallet-context-header .wallet-identity { align-items:center; }
   :root[data-tab-bar] .wallet-context-header .wallet-name-line {
-    flex-wrap:nowrap; align-items:center; gap:6px; overflow:hidden; }
+    flex-direction:column; align-items:flex-start; gap:2px; min-width:0; }
   :root[data-tab-bar] .wallet-context-header .wallet-name-line > :first-child {
-    min-width:0; flex:0 1 auto; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  :root[data-tab-bar] .wallet-context-header .dashboard-network { flex:0 0 auto; }
+    min-width:0; max-width:100%; flex:0 1 auto; text-overflow:ellipsis; white-space:nowrap; }
+  :root[data-tab-bar] .wallet-context-header .dashboard-network { flex:0 1 auto; }
   :root[data-tab-bar] .wallet-context-header .wallet-cmdk-trigger { display:none; }
   :root[data-tab-bar] .wallet-context-header.dashboard-wallet-header .dashboard-network {
-    white-space:nowrap; font-size:11px; padding:3px 8px; }
+    white-space:normal; font-size:13px; line-height:20px; padding:0; min-height:0;
+    border:0; background:transparent; color:var(--muted); box-shadow:none; }
   :root[data-tab-bar] .wallet-context-header .wallet-description { display:none; }
   :root[data-tab-bar]:has(.wallet-context-header) .main { padding-top:8px; }
   /* More: the menu sheet rises from the bar and carries the browser status. */
@@ -178,6 +196,9 @@
 }
 
 /* Setup: one unified five-stage progress rail for the plan dialog and live device setup. */
+.guided-plan .setup-rail { margin-bottom:0; }
+.guided-plan .setup-rail .guided-stage-label { min-width:0; padding-inline:4px; }
+.guided-plan .setup-rail .setup-stage-label { font:500 12px/16px var(--sans); }
 .setup-rail { position:relative; display:block; margin:0 0 18px; padding:0; border:0;
   background:none; box-shadow:none; }
 .setup-rail>ol { position:relative; display:grid; grid-template-columns:repeat(5,minmax(0,1fr));
@@ -225,6 +246,10 @@
     padding:6px 4px; text-align:center; font-size:11px; }
 }
 @media(max-width:600px) {
+  .guided-plan .setup-rail > p.sr-only {
+    position:static; width:auto; height:auto; clip-path:none; white-space:normal;
+    margin:0 0 8px; color:var(--muted); font:var(--font-meta);
+  }
   .setup-rail .setup-stage-label { position:absolute; width:1px; height:1px; overflow:hidden;
     clip-path:inset(50%); white-space:nowrap; }
   .setup-rail :is(.guided-stage-button,.guided-stage-label) { min-height:40px; position:relative; }
@@ -246,7 +271,18 @@ ul.setup-review-summary>li+li { border-top:1px solid var(--line); }
 :where(.setup-review-summary) button.review-row:hover { background:var(--ember-soft); }
 :where(.setup-review-summary) button.review-row:focus-visible { outline:2px solid var(--focus); outline-offset:-2px; }
 .review-row-label { color:var(--muted); min-width:0; }
-.review-row-value { min-width:0; text-align:right; overflow-wrap:anywhere; }
+.setup-review-summary .review-row-value {
+  min-width:0; text-align:right; overflow-wrap:anywhere; color:var(--text); font-weight:550;
+}
+.intent-review-facts div.review-row { grid-template-columns:minmax(0,1fr) minmax(0,1.4fr); }
+@media(max-width:520px) {
+  .intent-review-facts .review-row:not(.attention) {
+    grid-template-columns:minmax(0,1fr) auto; gap:2px 8px; padding:9px 12px;
+  }
+  .intent-review-facts .review-row:not(.attention) .review-row-label { grid-area:1/1; }
+  .intent-review-facts .review-row-value { grid-area:2/1; text-align:left; font-size:14px; }
+  .intent-review-facts .review-row:not(.attention) .symbol { grid-area:1/2/3/3; }
+}
 :where(.setup-review-summary) .review-row.attention { grid-template-columns:8px minmax(0,1fr) 20px; }
 :where(.setup-review-summary) .review-row.attention .review-row-label { color:var(--text); font-weight:500; }
 .review-row-mark { width:8px; height:8px; border-radius:50%; background:var(--ember); }
@@ -310,6 +346,23 @@ ul.setup-review-summary>li+li { border-top:1px solid var(--line); }
     padding-block:16px; }
 }
 /* Short desktop windows keep the three asset rows inside the first view. */
+@media(min-width:1200px) and (max-height:940px) {
+  #panel-overview .wallet-side-split:has(.side-words) {
+    display:flex; flex-wrap:wrap; gap:4px 10px; align-items:baseline;
+  }
+  #panel-overview .premium-overview-grid .overview-hero.overview-portfolio { gap:6px; }
+  #panel-overview .asset-title>div {
+    display:flex; flex-wrap:wrap; align-items:baseline; gap:0 8px;
+  }
+  #panel-overview .asset-rows>.asset-row { padding-block:4px; }
+  #panel-overview .asset-row .asset-position { gap:2px; }
+  #panel-overview .asset-title .coin-mark { width:28px; height:28px; flex-basis:28px; }
+}
+@media(min-width:1200px) and (max-height:780px) {
+  #panel-overview .portfolio-chart-plot { height:54px; }
+  #panel-overview .premium-overview-grid .overview-hero.overview-portfolio { gap:4px; }
+  #panel-overview .premium-overview-grid .asset-row .asset-position { gap:0; }
+}
 @media(min-width:768px) and (max-height:760px) {
   .overview-page .asset-row .asset-row-main { min-height:56px; }
   .overview-page .wallet-assets-heading { gap:4px 8px; }
@@ -317,6 +370,7 @@ ul.setup-review-summary>li+li { border-top:1px solid var(--line); }
 @media(min-width:900px) and (max-height:720px) {
   #panel-overview .premium-overview-grid { row-gap:4px; }
   #panel-overview .premium-overview-grid .overview-hero { padding-block:4px; }
+  #panel-overview .premium-overview-grid .portfolio-chart-plot { height:44px; }
   #panel-overview .asset-section { gap:0; }
 }
 @media(min-width:768px) and (max-height:760px) and (hover:hover) and (pointer:fine) {
@@ -336,4 +390,17 @@ ul.setup-review-summary>li+li { border-top:1px solid var(--line); }
   #panel-overview .attention-strip~.premium-overview-grid .portfolio-chart-plot { height:44px; }
   #panel-overview .attention-strip~.premium-overview-grid .asset-rows>.asset-row {
     padding-block:4px; }
+}
+@media (max-height:680px) {
+  :root[data-tab-bar]:has([data-context-lesson="send-zec-practice"][open]) .wallet-context-header {
+    position:static;
+  }
+}
+
+/* While booting, keep the same compact header as the settled welcome screen.
+   Connection errors and an explicitly opened menu stay visible. */
+@media(max-width:900px) {
+  .shell:has(#app:empty,.welcome-preparing) .side:not(.menu-open)
+    > .side-foot:not(:has(.dot.bad)) { display:none; }
+  .shell:has(#app:empty) .wallet-menu { visibility:hidden; }
 }

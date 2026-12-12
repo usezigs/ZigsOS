@@ -113,11 +113,10 @@ async function paymentFlow() {
 async function walkthrough() {
   await page.evaluate(async () => {
     const { ui } = await import("/app-state.js"); ui.send = false; ui.sendReview = null;
-    const node = (await import("/app-how-zigs-works.js")).howZigsWorksDialog();
-    const host = document.createElement("div"); host.append(node);
-    globalThis.__messagingView = () => host;
-    document.getElementById("app").replaceChildren(host); globalThis.zigsGlass.flush();
+    delete globalThis.__messagingView;
+    (await import("/app-how-zigs-works.js")).openHowZigsWorks();
   });
+  await page.getByRole("button", { name: "A payment walkthrough", exact: true }).click();
   await matrix("walkthrough", ".home-how-dialog");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Approve", exact: true }).click();
@@ -145,13 +144,20 @@ async function walkthrough() {
     >= document.querySelector(".hw-toolbar").getBoundingClientRect().bottom),
        "sticky step controls remain below the guide toolbar");
   await capture("walkthrough-approve-1440-light");
-  await page.getByRole("button", { name: "Read the complete payment guide", exact: true }).click();
+  const reader = page.locator(".home-how-content");
+  const top = await reader.evaluate(node => node.scrollTop);
+  await page.getByRole("button", { name: "Complete guide", exact: true }).click();
   check(await page.locator("#hw-reference").isVisible(),
      "the full technical guide remains reachable");
   await page.getByRole("button", { name: "A payment walkthrough", exact: true }).click();
   await settleOverview(page);
   check(await page.locator(".hw-payment-story").getAttribute("data-step") === "2",
      "guide view changes preserve reading progress");
+  check(await reader.evaluate((node, at) => Math.abs(node.scrollTop - at) <= 1, top),
+    "returning to the payment guide restores its reading position");
+  await page.getByRole("button", { name: "Read the complete payment guide", exact: true }).click();
+  check(await page.locator("#hw-tab-payments").getAttribute("aria-selected") === "true",
+    "the walkthrough footer opens the complete Payments chapter");
 }
 
 async function swapGuide() {
@@ -162,8 +168,8 @@ async function swapGuide() {
      !/Unavailable|planned journey|future swap/i.test(await guide.innerText()),
     ("the Swap journey describes the available flow without an obsolete " +
   "unavailable label"));
-  const expected = ['Hackathon preview', 'never falls back to Standard', '30 minutes',
-     'Confirm receipt'];
+  const expected = ['where the server enables swaps', 'pending approval', '30 minutes',
+     'Confirm receipt in the destination wallet separately'];
   for (let i = 0; i < 4; i++) {
     await page.locator('.hw-step-choice').nth(i).click();
     check((await page.locator('.hw-step-description').innerText()).includes(expected[i]),
@@ -196,6 +202,8 @@ async function swapGuideMatrix() {
 }
 
 async function welcome() {
+  await page.keyboard.press("Escape");
+  await page.locator(".home-how-dialog").waitFor({ state: "detached" });
   await page.evaluate(async () => {
     delete globalThis.__messagingView;
     const { state, ui } = await import("/app-state.js");

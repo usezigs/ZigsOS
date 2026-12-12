@@ -67,13 +67,26 @@ async function checkNormalReceiveSafety(width, height, theme) {
   await settleOverview(page);
   const zec = normal.locator('[data-receive-address="zec"]');
   const sol = normal.locator('[data-receive-address="sol"]');
+  const reveal = async () => {
+    const summary = normal.locator(".receive-full-toggle:not([open]) > summary");
+    if (await summary.isVisible()) await summary.click();
+  };
+  await reveal();
   assert.equal(await zec.innerText(), "u1" + "q".repeat(180));
-  assert.equal(await sol.innerText(), privateAddress);
+  const select = async name => {
+    await normal.getByRole("tab", { name, exact: true }).click();
+    await settleOverview(page);
+  };
+  assert.equal(await sol.count(), 0);
   await normal.getByRole("button", { name: "Copy ZEC address", exact: true }).press("Enter");
   assert.equal(await page.evaluate(() => globalThis.copied), "u1" + "q".repeat(180));
+  await select("SOL");
+  await reveal();
+  assert.equal(await sol.innerText(), privateAddress);
   await normal.getByRole("button", { name: "Copy SOL address", exact: true }).press("Enter");
   assert.equal(await page.evaluate(() => globalThis.copied), privateAddress);
-  await normal.getByRole("button", { name: "Show SOL QR code", exact: true }).press("Enter");
+  const showQr = normal.getByRole("button", { name: "Show SOL QR code", exact: true });
+  if (await showQr.isVisible()) await showQr.press("Enter");
   assert.equal(await normal.getByRole("button", { name: "Hide SOL QR code", exact: true }).getAttribute("aria-expanded"), "true");
   for (const [condition, forbidden] of [["wrong-zcash-network", "zec"], ["wrong-zcash-prefix", "zec"],
     ["wrong-solana-cluster", "sol"], ["network-moved", "both"], ["wallet-moved", "both"],
@@ -93,11 +106,13 @@ async function checkNormalReceiveSafety(width, height, theme) {
     }, { condition, privateAddress });
     await settleOverview(page);
     if (forbidden !== "sol") {
+      await select("ZEC");
       assert.equal(await zec.count(), 0, condition + ": no Zcash destination");
       assert.equal(await normal.getByRole("button", { name: "Copy ZEC address", exact: true }).count(), 0);
       assert.equal(await normal.locator("#receive-code-zec svg").count(), 0);
     }
     if (forbidden !== "zec") {
+      await select("SOL");
       assert.equal(await sol.count(), 0, condition + ": no confidential SOL destination");
       assert.equal(await normal.getByRole("button", { name: "Copy SOL address", exact: true }).count(), 0);
       assert.equal(await normal.locator("#receive-code-sol svg").count(), 0);
@@ -115,11 +130,11 @@ try {
     await openFirst();
     const sol = first.locator('[aria-labelledby="receive-sol-title"]');
     const solAsset = first.getByRole("button", { name: "Receive private SOL", exact: true });
-    const zecAsset = first.getByRole("button", { name: "Receive shielded ZEC", exact: true });
+    const zecAsset = first.getByRole("button", { name: "Receive private ZEC", exact: true });
     const backAsset = first.getByRole("button", { name: "Back to asset choices", exact: true });
     const chooseAsset = first.locator(".first-receive-asset-choice");
     assert.deepEqual(await chooseAsset.getByRole("button").allTextContents(),
-      ["Receive private SOLSolana Mainnet", "Receive shielded ZECZcash Mainnet"]);
+      ["Receive private SOLSolana Mainnet", "Receive private ZECZcash Mainnet"]);
     assert.equal(await first.locator("[data-receive-address]").count(), 0, "the asset chooser hides both addresses");
     const onramp = first.locator(".first-receive-onramp");
     await onramp.getByText("Confidential onramp", { exact: true }).waitFor();
@@ -129,7 +144,7 @@ try {
     await capture(`first-receive-assets-${width}.png`);
 
     await zecAsset.press("Enter");
-    const zec = first.getByRole("heading", { name: "Shielded ZEC", exact: true });
+    const zec = first.getByRole("heading", { name: "Private ZEC", exact: true });
     assert.ok(await zec.evaluate((el) => el === document.activeElement));
     await first.getByText(/A transfer from a transparent Zcash address exposes the sending address and the amount entering the shielded pool on chain/).waitFor();
     await capture(`first-receive-zec-${width}.png`);
@@ -154,7 +169,7 @@ try {
     await privateTitle.waitFor();
     assert.ok(await privateTitle.evaluate((el) => el === document.activeElement));
     await sol.getByText(/This is not a standard Solana account address/).waitFor();
-    await sol.getByText(/wallet that supports shielded SOL.*owner key is public/).waitFor();
+    await sol.getByText(/wallet that supports private SOL.*owner key is public/).waitFor();
     assert.equal(await address.isVisible(), false);
     await capture(`private-receive-${width}.png`);
     await copy.press("Enter");
@@ -193,7 +208,7 @@ try {
     await sol.getByText(/appears when Solana setup is complete and verified/).waitFor();
     assert.equal(await copy.count(), 0, "an incomplete Solana setup never presents an address");
     await first.getByRole("button", { name: "Copy ZEC address", exact: true }).waitFor();
-    assert.equal(await first.getByRole("heading", { level: 3 }).first().textContent(), "Shielded ZEC");
+    assert.equal(await first.getByRole("heading", { level: 3 }).first().textContent(), "Private ZEC");
 
     await page.evaluate(async () => {
       const { state } = await import("/app-state.js");
@@ -215,11 +230,11 @@ try {
     await seed(width, height, theme);
     await openFirst();
     await solAsset.press("Enter");
-    const regular = first.getByRole("button", { name: "From a regular Solana wallet", exact: true });
+    const regular = first.getByRole("button", { name: "From a public Solana wallet", exact: true });
     const back = first.getByRole("button", { name: "Back to funding options", exact: true });
     const openAdd = first.getByRole("button", { name: "Open Add SOL", exact: true });
     await privateSource.press("Enter");
-    await sol.getByRole("button", { name: "Show SOL QR code", exact: true }).press("Enter");
+    if (width < 900) await sol.getByRole("button", { name: "Show SOL QR code", exact: true }).press("Enter");
     await sol.locator("#receive-code-sol .qr").waitFor();
     await back.press("Enter");
     assert.ok(await privateSource.evaluate((el) => el === document.activeElement));
@@ -264,6 +279,7 @@ try {
       ui.receive = true;
       (await import("/app-loop.js")).draw();
     });
+    await normal.getByRole("tab", { name: "SOL", exact: true }).click();
     await normal.getByRole("heading", { name: "Public SOL and USDC", exact: true }).waitFor();
     assert.equal(await normal.getByRole("heading", { name: "Confidential SOL address", exact: true }).count(), 0);
     assert.equal(await normal.getByRole("heading", { name: "Choose an asset", exact: true }).count(), 0);

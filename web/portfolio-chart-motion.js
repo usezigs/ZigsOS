@@ -18,15 +18,10 @@ function animateArrival(node, frames, { duration, ease }) {
   });
 }
 
-const pt = (v) => `${v.x.toFixed(3)},${v.y.toFixed(3)}`;
-const gapBridges = (vertices) => vertices.slice(1)
-  .map((cur, i) => (cur.breakBefore && vertices[i].point.value === cur.point.value
-    ? `M${pt(vertices[i])}L${pt(cur)}` : "")).join("");
-
 function baselinePath(target) {
   const { vertices, width, height, area } = target;
   if (!width || !height) return { guide: "", fill: area };
-  if (vertices.length > 1) return { guide: gapBridges(vertices), fill: area };
+  if (vertices.length > 1) return { guide: "", fill: area };
   const x0 = 8, x1 = Math.max(x0, width - 8).toFixed(3);
   const y = (vertices[0]?.y ?? height * 0.62).toFixed(3);
   const bottom = Math.max(0, height - 10).toFixed(3);
@@ -129,6 +124,7 @@ export class PortfolioChartMotion {
     const flat = target.vertices.length > 0
       && target.vertices.every((p) => p.point.value === target.vertices[0].point.value);
     dom.root.dataset.gaps = String(hasGaps);
+    dom.gaps.hidden = !hasGaps;
     dom.root.dataset.flat = String(flat);
     const marked = target.vertices.filter((p, i, list) =>
       (i === 0 || p.breakBefore || !list[i + 1] || list[i + 1].breakBefore));

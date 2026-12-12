@@ -52,7 +52,7 @@ try {
     console.log(JSON.stringify({ mode, stage: 'domcontentloaded', domReadyMs }));
     const diagnostic = setTimeout(async () => console.log(JSON.stringify({ mode, stage: 'startup-snapshot', errors,
       text: (await page.locator('body').innerText()).slice(0, 1700) })), 10000);
-    await page.getByRole('button', { name: 'Create wallet', exact: true }).waitFor({ timeout: 90000 });
+    await page.getByRole('button', { name: 'Create a wallet', exact: true }).waitFor({ timeout: 90000 });
     clearTimeout(diagnostic);
     const createVisibleMs = Date.now() - started;
     if (mode === 'engine-failure') {
@@ -72,14 +72,16 @@ try {
     const record = { mode, domReadyMs, createVisibleMs, readyMs, blocked, errors, consoleErrors, ...facts };
     if (mode !== 'engine-failure') {
       await context.setOffline(true);
-      await page.waitForTimeout(150);
-      record.offlineVisible = await page.getByText(/No network connection/, { exact: false }).isVisible();
+      const offline = page.locator('#connection-status').filter({ hasText: /Can't reach Zigs/ });
+      await offline.waitFor({ timeout: 5000 });
+      record.offlineVisible = await offline.isVisible();
       await context.setOffline(false);
-      await page.waitForTimeout(250);
-      await page.getByRole('button', { name: 'Create wallet', exact: true }).click();
+      await offline.waitFor({ state: 'hidden', timeout: 5000 });
+      await page.getByRole('button', { name: 'Create a wallet', exact: true }).click();
       await page.getByRole('dialog').waitFor();
       await page.keyboard.press('Escape');
-      record.cancelCreateReturnedHome = await page.getByRole('button', { name: 'Create wallet', exact: true }).isVisible();
+      await page.getByRole('dialog').waitFor({ state: 'detached' });
+      record.cancelCreateReturnedHome = await page.getByRole('button', { name: 'Create a wallet', exact: true }).isVisible();
       assert.ok(record.offlineVisible && record.cancelCreateReturnedHome);
     } else record.failureFeedbackVisible = await page.locator('#banner').isVisible();
     assert.ok(!facts.horizontalOverflow, 'Entry content stays within the viewport');

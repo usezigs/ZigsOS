@@ -104,6 +104,8 @@ async function chart() {
   const gaps = page.locator('.portfolio-chart-gaps');
   check(await gaps.isVisible() && (await gaps.innerText()).includes('periods without comparable data'),
     'fragmented recorded history explains gaps');
+  check(await page.locator('.portfolio-chart-baseline').getAttribute('d') === '',
+    'no line fills a gap between equal observations');
   check((await page.locator('.portfolio-chart-line').getAttribute('d')).split('M').length === 4
     && await page.locator('.portfolio-chart-dots circle').count() === 5,
     'separate real segments and isolated observations remain distinct');
@@ -137,15 +139,15 @@ async function reveal() {
     setSecrets({ [g.id + ':1']: { uid: 'synthetic', keyPackage: 'synthetic', checkedWallet: JSON.stringify(wallet) } });
     let continued = false;
     globalThis.__messagingView = () => el('div', { class: 'page guided-setup wallet-reveal-page' },
-      continued ? el('h2', {}, 'Backup options opened') : walletReveal(g, () => { continued = true; draw(); }));
+      continued ? el('h2', {}, 'Wallet opened') : walletReveal(g, () => { continued = true; draw(); }));
     draw();
   });
   const surface = page.locator('.wallet-reveal');
   const art = surface.locator('.wallet-leather-mark');
-  const action = surface.getByRole('button', { name: 'Continue to backup options', exact: true });
+  const action = surface.getByRole('button', { name: 'Open wallet', exact: true });
   const scene = surface.locator('.wallet-reveal-scene');
   const code = scene.locator('.wallet-reveal-code');
-  check(await action.isEnabled(), 'the backup action is immediately available');
+  check(await action.isEnabled(), 'the wallet action is immediately available');
   await code.waitFor({ state: 'visible' });
   check(await code.getAttribute('aria-hidden') === 'true', 'illustrative code is excluded from assistive technology');
   check(await code.locator('.wallet-code-line').count() === 4, 'the reveal displays four illustrative code lines');
@@ -164,11 +166,11 @@ async function reveal() {
   }), 'the identity view keeps the wallet address out of its visible artwork details');
   await action.focus();
   await page.evaluate(async () => (await import('/app-loop.js')).draw());
-  check(await action.evaluate(node => document.activeElement === node), 'ordinary redraws retain keyboard focus on Continue');
+  check(await action.evaluate(node => document.activeElement === node), 'ordinary redraws retain keyboard focus on Open wallet');
   check(await surface.evaluate(node => node.classList.contains('wallet-reveal-playing')),
     'ordinary redraws preserve the in-progress presentation');
   check(await action.evaluate(node => node.getBoundingClientRect().bottom <= innerHeight),
-    'the backup action fits on the initial desktop screen');
+    'the wallet action fits on the initial desktop screen');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   check(await code.isHidden() && await art.isVisible(), 'reduced motion settles immediately on the wallet without showing code');
   check(await art.evaluate(node => node.getAnimations({ subtree: true }).length === 0),
@@ -185,8 +187,8 @@ async function reveal() {
     && getComputedStyle(node).boxShadow === 'none'), 'wallet reveal has no enclosing material box');
   await capture('wallet-reveal');
   await action.press('Enter');
-  await page.getByRole('heading', { name: 'Backup options opened', exact: true }).waitFor();
-  check(await surface.count() === 0, 'the keyboard action leaves the identity reveal for backup options');
+  await page.getByRole('heading', { name: 'Wallet opened', exact: true }).waitFor();
+  check(await surface.count() === 0, 'the keyboard action leaves the identity reveal and opens the wallet');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.evaluate(async () => {
     const { state } = await import('/app-state.js');
@@ -232,8 +234,11 @@ async function swap() {
     'the unfunded private-wallet credit stays in the SOL field');
   check(await page.locator('.swap-heading .swap-helius-credit').count() === 0,
     'the provider credit has one location rather than a duplicate header row');
-  check(await page.locator('.swap-execution-art > .icon-object').count() === 2,
-    'both swap routes use the shared sculpted icon family');
+  check(await page.locator('.swap-execution-option').count() === 1
+    && await page.locator('.swap-execution-art > .icon-object').count() === 1
+    && await page.locator('input[name="swap-execution"][aria-label="Confidential NEAR Intents"]').isChecked(),
+    'the only available swap route has its sculpted icon and is selected');
+  await page.getByRole('button', { name: 'What stays private?', exact: true }).click();
   for (const [width, height] of [[1440, 900], [1366, 768], [390, 844], [320, 844]]) {
     await page.setViewportSize({ width, height }); await settle();
     for (let i = 0; i < 4; i++) {
@@ -300,9 +305,10 @@ async function overview() {
   check(await page.locator('#panel-overview .wallet-identity-rarity,.wallet-context-header .wallet-identity-rarity').count() === 0,
     'routine wallet UI is free of rarity labels');
   check(await warning.isVisible(), 'the mainnet share warning remains available beside the wallet name');
-  check(await page.locator('.wallet-device-warning-popover').isHidden(), 'the warning does not occupy an overview row');
+  const shareWarning = page.locator('[id="' + await warning.getAttribute('popovertarget') + '"]');
+  check(await shareWarning.isHidden(), 'the warning does not occupy an overview row');
   await warning.click();
-  check(await page.locator('.wallet-device-warning-popover').isVisible(), 'the complete warning opens on demand');
+  check(await shareWarning.isVisible() && (await shareWarning.innerText()).includes('approve Zcash payments by itself'), 'the complete warning opens on demand');
   await page.keyboard.press('Escape');
   for (const [width, height] of [[1440, 900], [1366, 768]]) for (const theme of ['dark', 'light']) {
     await page.setViewportSize({ width, height });

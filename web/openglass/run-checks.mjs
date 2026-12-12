@@ -9,8 +9,8 @@ if (!Number.isInteger(shardCount) || shardCount < 1 || !Number.isInteger(shardIn
   || shardIndex < 0 || shardIndex >= shardCount) throw new Error("Invalid CircleCI shard coordinates");
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const scripts = ["welcome-check.mjs", "local-devices-check.mjs", "security-text-check.mjs",
-  "interaction-check.mjs", "payments-check.mjs", "receive-manual-copy-check.mjs", "receive-qr-scroll-check.mjs",
-  "payment-requests-check.mjs", "zcash-receipt-sync-check.mjs", "zcash-approval-read-check.mjs",
+  "portfolio-ledger-check.mjs", "interaction-check.mjs", "payments-check.mjs", "receive-manual-copy-check.mjs", "receive-qr-scroll-check.mjs",
+  "payment-requests-check.mjs", "private-solana-request-check.mjs", "android-payment-request-check.mjs", "zcash-receipt-sync-check.mjs", "zcash-approval-read-check.mjs",
   "approval-handoff-check.mjs",
   "zec-proposal-outcome-check.mjs",
   "send-hold-focus-check.mjs", "send-batch-discard-scope-check.mjs", "devnet-approval-count-check.mjs",

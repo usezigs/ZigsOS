@@ -113,7 +113,7 @@ export const ui = {
   approvalHandoff: null, activityReceipt: null,
   create: false, receive: false, move: false, net: globalThis.zigsTorWallet?.network || "mainnet", notify: false,
   createStep: 0, createDraft: null, marginAck: false,
-  walletPlanKind: "individual", addPro: false, businessName: "",
+  walletPlanKind: "individual", addPro: false,
   newChat: false, leave: false, backup: null, restore: null, menu: false,
   localDevicesReview: null, localDevicesError: "",
   request: null, note: "", priority: false, sendFor: null, contactAdd: false,

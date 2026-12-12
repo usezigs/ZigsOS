@@ -93,8 +93,10 @@ async function checkSelectedAsset(form, asset) {
   });
   assert.ok(contrast >= 4.5, `${asset} selection has readable text (${contrast.toFixed(2)}:1)`);
   assert.ok(await selected.evaluate(node => {
-    const marker = getComputedStyle(node, "::before");
-    return marker.display !== "none" && parseFloat(marker.width) >= 16 && parseFloat(marker.height) >= 16;
+    const other = node.closest('[role="group"]').querySelector('[aria-pressed="false"]');
+    const active = getComputedStyle(node), idle = getComputedStyle(other);
+    return node.offsetHeight >= 44 && (active.backgroundColor !== idle.backgroundColor
+      || parseFloat(active.borderTopWidth) > parseFloat(idle.borderTopWidth));
   }), `${asset} selection has a visible indicator`);
 }
 
@@ -113,6 +115,7 @@ try {
         return ui.sendAsset;
       });
       assert.equal(active, "zec", "rapid asset choices use the current selection");
+      await settleOverview(page);
     }
     await entry.click();
     if (baseline) {

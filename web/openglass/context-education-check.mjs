@@ -110,7 +110,7 @@ async function seedPayment(page, drawer, mixed = false) {
     } else {
       openSendPage();
       ui.sendReview = { own: true, note: "Fixture payment", prep: { gid: state.gid, payees,
-        t: { amount, fee, change: 0, pczt: "fixture-only" }, at: Date.now() } };
+        t: { amount, fee, change: 0, pczt: mixed ? "fixture-mixed" : "fixture-only" }, at: Date.now() } };
     }
     (await import("/app-loop.js")).draw();
   }, { drawer, mixed });
@@ -159,11 +159,18 @@ try {
       document.documentElement.dataset.theme = theme;
       (await import("/app-send.js")).openFirstReceive();
     }, theme);
+    const chooseZec = async () => {
+      const choice = page.locator('[data-key="first-receive-asset-zec"]');
+      await page.locator(".first-receive").waitFor();
+      if (await choice.isVisible()) await choice.click();
+    };
+    await chooseZec();
     const deposit = disclosure(page, "first-receive-zec");
     assert.notEqual(await deposit.getAttribute("data-first-offer"), null);
     await openExample(page, "first-receive-zec", "Transparent source", "deposit-" + suffix);
     await button(page, "Close").click();
     await page.evaluate(async () => (await import("/app-send.js")).openFirstReceive());
+    await chooseZec();
     await deposit.waitFor();
     assert.equal(await deposit.getAttribute("data-first-offer"), null, "A repeated visit offers quiet replay");
     await button(page, "Close").click();
@@ -205,8 +212,8 @@ try {
       (await import("/app-loop.js")).draw();
     });
     await button(page, "Create a wallet").press("Enter");
-    await button(page, "Just me").press("Enter");
-    await button(page, "This device and two others").press("Enter");
+    await button(page, "Just Me").press("Enter");
+    await page.locator('[data-key="rule-3-2"]').check();
     await openExample(page, "setup-rule", "One unavailable", "setup-" + suffix);
     assert.ok(await page.locator('[data-key="rule-3-2"]').isChecked(), "The example cannot change the proposed setup rule");
     const stored = await page.evaluate(() => localStorage.getItem("zf-context-lessons-v1").split(",").sort());

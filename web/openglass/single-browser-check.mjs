@@ -5,7 +5,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { extname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { browserOutput, launchTestBrowser, openBrowserWallet } from "../../solspike/harness/browser-test.mjs";
-import { continueCeremonyReveal, readyCeremonyOverview } from "../../solspike/harness/ceremony-browser.mjs";
+import { continueCeremonyAsset, waitForCeremonyResult, readyCeremonyOverview } from "../../solspike/harness/ceremony-browser.mjs";
 import { installAuthenticator } from "../../solspike/harness/passkey-ui.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -45,7 +45,7 @@ async function fresh() {
     const file = resolve(web, url.pathname === "/" ? "index.html" : "." + decodeURIComponent(url.pathname));
     if (!file.startsWith(web + "/") || !existsSync(file) || !types[extname(file)])
       return route.fulfill({ status: 503, body: "No chain or provider service in this test." });
-    return route.continue();
+    return continueCeremonyAsset(route);
   });
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
@@ -162,9 +162,9 @@ async function formWallet(network, n, protectedBrowser, threshold = 2) {
       `${label}: every device stays in one browser tab`);
     check(await page.locator(".safety").count() === 0,
       `${label}: no impossible cross-device code comparison blocks solo setup`);
-    const complete = button(page, "Open Overview").or(button(page, "Continue with Zcash"));
-    if (await continueCeremonyReveal(page, complete)) check(await page.locator(".setup-completion").isVisible(),
-      `${label}: the identity reveal continues to the verified setup completion`);
+    const { backup } = await waitForCeremonyResult(page);
+    if (await backup.isVisible()) check(await backup.getByRole("heading", {
+      name: "Backup & recovery" }).isVisible(), `${label}: recovery precedes the wallet reveal`);
     if (n > 1) check((await page.locator(".setup-wallet-status").innerText())
       .includes(`This browser holds ${n} of ${n} signing shares`),
     `${label}: completed setup identifies shares held together in this browser`);

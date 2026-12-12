@@ -32,8 +32,21 @@ async function openReceive() {
 }
 
 async function tabTo(asset) {
+  const selected = modal.getByRole("tab", { selected: true });
+  if (!baseline && await selected.textContent() !== asset.toUpperCase()) {
+    await selected.press(asset === "zec" ? "Home" : "ArrowRight");
+    const next = modal.getByRole("tab", { name: asset.toUpperCase(), selected: true });
+    await next.waitFor();
+    assert.ok(await next.evaluate(node => node === document.activeElement));
+  }
   for (let i = 0; i < 8; i++) {
-    if (await toggle(asset).evaluate(node => node === document.activeElement)) return;
+    if (await toggle(asset).evaluate(node => node === document.activeElement)) {
+      if (await toggle(asset).getAttribute("aria-expanded") === "true") {
+        await page.keyboard.press("Enter");
+        await code(asset).waitFor({ state: "detached" });
+      }
+      return;
+    }
     await page.keyboard.press("Tab");
   }
   assert.fail("Tab did not reach the " + asset.toUpperCase() + " QR toggle");
@@ -81,6 +94,12 @@ try {
     await tabTo("sol");
     await settled();
     assert.ok(await visibleInSheet(toggle("sol")), "Tab reaches a visible disclosure");
+    if (!baseline) {
+      assert.equal(await toggle("sol").getAttribute("aria-expanded"), "false");
+      assert.ok(await toggle("sol").evaluate(n => n.scrollWidth <= n.clientWidth + 1),
+        width + ": Show QR fits its button");
+      assert.equal(await modal.getByRole("button", { name: "Show SOL QR code" }).count(), 1);
+    }
     await page.keyboard.press("Enter");
     await code("sol").waitFor();
     await settled();
@@ -99,9 +118,9 @@ try {
       assert.ok(await visibleInSheet(networkLabel("sol", "Solana Devnet")), width + ": the SOL network stays beside its QR");
     }
 
-    await modal.evaluate(node => { node.scrollTop = node.scrollHeight; });
+    await modal.evaluate(node => { node.scrollTop = Math.min(20, node.scrollHeight); });
     const before = await scroll();
-    assert.ok(before > 0, "the fixture gives the user somewhere to scroll");
+    if (width === 320) assert.ok(before > 0, "the short sheet scrolls");
     assert.ok(await visibleInSheet(code("sol")), "manual scrolling can reach the entire code");
     for (let update = 0; update < 3; update++) await redraw();
     await settled();

@@ -24,10 +24,10 @@ FAST="wallet-upgrade private-wallet file-setup tor-transport optional-passkey de
   sol-start-watch sol-wallet-page unified-payments sol-plain-reads
   sol-plain-view sol-plain-load sol-plain-security sol-plain-review sol-plain-direct
   sol-plain-sessions sol-plain-ui
-  smoke help contrast orientation overview portfolio setup-stage approvals recovery security-dashboard
+  smoke help contrast orientation overview portfolio earn-model setup-stage approvals recovery security-dashboard
   payment-model error-feedback proposal-history
   card-account card-onboarding card-pilot-client card-reloadable-topup cards-funding-fixture cards-order card-funding-quote card-pay-with
-  public-zcash-send public-zcash-receive sol-private-usdc
+  public-zcash-send public-zcash-receive sol-private-usdc private-solana-request
   sol-submission-journal sol-submit-lease-delay sol-submit-reload sol-submit-seat-removal sol-submit-switch
   sol-usdc-gate sol-usdc-swap
   plain-worker

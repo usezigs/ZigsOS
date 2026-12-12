@@ -79,13 +79,26 @@ async function reviewDisclosureLayouts(lines) {
     await summary.press('Enter');
   }
 }
+async function startSetup(target) {
+  await target.evaluate(async () => {
+    const { state, ui } = await import('/app-state.js');
+    Object.assign(state, { g: null, gid: null, wallet: null, groups: [] });
+    ui.tab = 'overview';
+    const { planState } = await import('/app-plan-state.js');
+    planState.campaign = { available: true, claimed: 0, reserved: 0 };
+    planState.campaignAt = Date.now();
+    (await import('/app-loop.js')).draw();
+  });
+  await target.getByRole('button', { name: 'Create a wallet', exact: true }).click();
+}
+
 async function plan() {
   await page.evaluate(async () => {
     (await import('/app-engine.js')).setZ({ normalizeAddress: a => a });
     (await import('/app-groups.js')).setDb({});
     (await import('/app-keystore.js')).setSecrets({});
   });
-  await page.getByRole('button', { name: 'New wallet', exact: true }).click();
+  await startSetup(page);
   await fits('ownership', '.intent-window');
   await page.getByRole('button', { name: 'Just Me', exact: true }).click(); await settle();
   await fits('approval rule', '.guide-step:not([hidden])');
@@ -93,7 +106,7 @@ async function plan() {
   await page.getByRole('heading', { name: 'Get your devices ready', exact: true }).waitFor();
   await fits('preparation', '.guide-step:not([hidden])'); await capture('protection-desktop');
   await page.getByRole('button', { name: 'Back', exact: true }).press('Enter');
-  await page.getByRole('radio', { name: 'Custom configuration', exact: true }).check();
+  await page.getByRole('radio', { name: 'Custom configuration', exact: true }).click();
   await page.locator('#g-n').waitFor();
   check(await page.locator('input[name=g-network]').count() === 0, 'Regular wallet setup offers no network picker');
   check(await page.evaluate(async () => (await import('/app-state.js')).ui.net === 'mainnet'), 'Regular wallet setup uses Mainnet');
@@ -145,7 +158,7 @@ async function plan() {
       if (n === 2 || n === 7 && t === 2) await capture('threshold-' + t + '-of-' + n + '-' + width);
     }
   }
-  await page.locator('[data-key="rule-3-2"]').check();
+  await page.locator('[data-key="rule-3-2"]').click();
   await page.getByRole('button', { name: 'Use this arrangement', exact: true }).press('Enter');
   await page.getByRole('button', { name: 'Skip for now', exact: true }).click();
   await page.getByRole('button', { name: 'Continue without protection', exact: true }).click();
@@ -258,9 +271,11 @@ async function liveLayouts() {
       const label = (complete ? 'verified arrangement' : 'expanded connection') + ' ' + n + ' ' + width;
       await fits(label, '.guided-setup', false);
       if (complete) {
-        const overview = page.getByRole('button', { name: 'Open Overview', exact: true });
-        await overview.scrollIntoViewIfNeeded();
-        await fits(label + ': actions remain reachable', '.setup-next-steps .row-actions');
+        const footer = page.locator('.setup-completion-footer');
+        const next = footer.getByRole('button', { name: 'Continue', exact: true });
+        await next.scrollIntoViewIfNeeded();
+        check(await next.isEnabled(), label + ': ready wallets can continue after recovery review');
+        await fits(label + ': actions remain reachable', '.setup-completion-footer');
       }
     }
     await capture((complete ? 'backup-' : 'connect-') + n + '-desktop');
@@ -276,25 +291,44 @@ async function businessSkip() {
       (await import('/app-engine.js')).setZ({ normalizeAddress: a => a });
       (await import('/app-groups.js')).setDb({});
     });
-    await businessPage.getByRole('button', { name: 'New wallet', exact: true }).click();
+    await startSetup(businessPage);
     await businessPage.getByRole('button', { name: 'Just Me', exact: true }).press('Enter');
-    await businessPage.locator('input[name=wallet-plan][value=business]').check();
+    const plan = businessPage.getByRole('dialog', { name: 'Choose your wallet plan' });
+    await plan.waitFor();
+    check(await plan.getByRole('radio').count() === 1, 'Only Individual is available to new wallets');
+    check(await plan.getByRole('link', { name: 'Contact sales' }).isVisible(),
+      'Organization setup is offered through sales');
+    check(await plan.getByRole('radio', { name: /Personal wallet/ }).isChecked(),
+      'Only the Individual wallet can be selected');
     await businessPage.getByRole('dialog').getByRole('button', { name: 'Use this plan', exact: true }).press('Enter');
     await businessPage.getByRole('button', { name: 'Use this arrangement', exact: true }).press('Enter');
     await businessPage.getByRole('button', { name: 'Skip for now', exact: true }).click();
     const warning = businessPage.locator('[id="skip-protection-warning-create-first"]');
     await warning.waitFor();
-    check((await warning.innerText()).includes('Business access'), 'Business setup explains its protection before the explicit confirmation');
+    check((await warning.innerText()).includes('without passkey encryption'), 'Skipping protection explains local share storage before confirmation');
     await businessPage.getByRole('button', { name: 'Continue without protection', exact: true }).press('Enter');
     await businessPage.getByRole('heading', { name: 'Review your wallet', exact: true }).waitFor();
     const result = await businessPage.evaluate(async () => {
       const { ensureBusinessProfile, planState } = await import('/app-plan-state.js');
       const { browserBusinessVault, hasBrowserBusinessProfile } = await import('/business-store.js');
+      // Profile storage remains available to invited members independently of onboarding.
+      const put = IDBObjectStore.prototype.put;
+      let refused = false;
+      try {
+        IDBObjectStore.prototype.put = function (value, key) {
+          if (key === 'business-profile-key') throw new DOMException('Refused', 'DataCloneError');
+          return put.apply(this, arguments);
+        };
+        await ensureBusinessProfile(true);
+      } catch (error) {
+        refused = error.code === 'creation_storage_unavailable' && !hasBrowserBusinessProfile();
+      } finally { IDBObjectStore.prototype.put = put; }
       const created = await ensureBusinessProfile(true);
       planState.profile = null;
       const reopened = await ensureBusinessProfile(false);
       const browserVault = await browserBusinessVault();
       return {
+        refused,
         sameIdentity: reopened.identity.signPk === created.identity.signPk,
         encrypted: hasBrowserBusinessProfile() && !localStorage.getItem('zf-business-vault').includes(created.identity.signSk),
         nonExportableKey: !browserVault.key.extractable,

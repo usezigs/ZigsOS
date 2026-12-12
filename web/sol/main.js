@@ -7,6 +7,7 @@
 // `attach(host)` asks the server for the Devnet Helius URL, loads the Solana wasm and returns the
 // controller that the page calls: open and close follow the open wallet, react advances the
 // ceremony, the stops and the signing sessions, view builds the tab, restore takes a backup.
+import * as paymentRequests from "../private-solana-request.js";
 import { reactAborts } from "./abort.js";
 import { addSol } from "./addsol.js";
 import { approve } from "./approve.js";
@@ -320,6 +321,7 @@ async function updateAddedStatus(c, host, opened, added) {
 function fullController(c, host, actions) {
   return {
     ctl: c, // the state of the controller, for the tests
+    paymentRequests,
     receiveInfo: () => shieldedReceiveInfo(c),
     canAddSol: () => !!c.gid && c.gid === host.state.gid && !!c.rpcUrl
       && !(globalThis.zigsPrivateSession && !globalThis.zigsPrivateSession.payments)

@@ -165,11 +165,11 @@ const quoteRows = (q, from, to, plan, compact = false) => [
   detail(plan ? 'Provider minimum before Zigs fee'
     : isSolUsdc(from.id, to.id) ? 'Estimated minimum' : 'Minimum received',
     q ? swapDecimal(q.minAmountOut, to) + ' ' + to.symbol : '—'),
+  ...planFeeRows(q, from, plan),
   ...(compact || !q ? [] : [
     detail('Estimated time', q.timeEstimate == null ? 'Unavailable' : swapTime(q.timeEstimate)),
     ...(q.amountInUsd == null ? [] : [money(q, 'Value you pay', 'amountInUsd')]),
     ...(q.amountOutUsd == null ? [] : [money(q, 'Value you receive', 'amountOutUsd')]),
-    ...planFeeRows(q, from, plan),
     detail('Provider fees', 'No separate breakdown in this estimate'),
     detail('Network fees', isSolUsdc(from.id, to.id) ? 'Wallet network fees are not estimated here'
       : 'Checked when preparing the deposit payment'),
@@ -396,7 +396,7 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
   root.append(el('header', { class: 'swap-heading' },
     el('div', { class: 'swap-titleline' }, el('h1', { id: 'swap-page-title' }, 'Swap'))),
   el('div', { class: 'swap-panel', id: 'swap-panel-private' },
-    executionBox, deposit, executionHelp,
+    deposit, executionHelp, executionBox,
     el('div', { class: 'swap-grid' }, composer, privacySupport)),
   history);
   root.append(historyBlock);

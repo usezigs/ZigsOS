@@ -396,6 +396,20 @@ function savedAccessView() {
       post({ type: "revoke", origin: grant.origin }); listedFor = null; render();
     }) }, "Disconnect " + grant.origin)));
 }
+// Replacing the whole page can clamp WebKit's scroll position before focus is restored.
+// Only retain the reader's place on another render of this wallet's pending request.
+const pendingViews = new WeakMap();
+export function preserveSiteRequestScroll(app, view) {
+  if (view.id !== "panel-connected-sites" || request?.phase !== "pending") return;
+  const previous = pendingViews.get(app.querySelector("#panel-connected-sites"));
+  pendingViews.set(view, { request, gid: state.gid });
+  if (previous?.request !== request || previous.gid !== state.gid) return;
+  const top = window.scrollY;
+  return () => {
+    if (window.scrollY !== top) window.scrollTo({ top, behavior: "instant" });
+  };
+}
+
 export function connectedSitesView() {
   if (!supported()) return el("p", {}, "Website connections are unavailable in this protected session.");
   if (listedFor !== state.gid) {

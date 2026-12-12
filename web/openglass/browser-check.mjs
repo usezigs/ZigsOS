@@ -126,8 +126,8 @@ try {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.locator("#tab-settings").click();
   await page.locator(".preferences-page").waitFor();
-  const appearance = page.getByRole("combobox", { name: "Appearance" });
-  await appearance.selectOption("light");
+  const appearance = page.getByRole("group", { name: "Appearance", exact: true });
+  await appearance.getByRole("button", { name: "Light appearance" }).click();
   await page.waitForFunction(() => document.querySelector(".zigs-openglass")?.dataset.oguiAppearance === "light");
   assert.equal(await page.evaluate(() => localStorage.getItem("zf-theme")), "light");
   await layout("settings", "light", 1440);
@@ -135,9 +135,15 @@ try {
 
   // Native dialogs retain their original form, focus trap and Escape dismissal.
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.getByRole("button", { name: "New wallet", exact: true }).click();
+  await page.evaluate(async () => {
+    const { state, ui } = await import("/app-state.js");
+    state.g = null; state.gid = null; ui.tab = "overview";
+    (await import("/app-loop.js")).draw();
+  });
+  await page.getByRole("button", { name: "Create another", exact: true }).click();
   await page.getByRole("dialog").waitFor();
-  assert.equal(await page.locator(".dialog .openglass-sheet-material[data-ogui-material=frosted]").count(), 1);
+  const dialogMaterial = ":scope > .openglass-backdrop-slot > .zigs-glisse-material[data-ogui-glass]";
+  assert.equal(await page.getByRole("dialog").locator(dialogMaterial).count(), 1);
   await layout("setup", "light", 1440);
   await layout("setup", "dark", 390);
   await page.keyboard.press("Escape");
@@ -191,6 +197,9 @@ try {
   await overviewFixture(setupContext, setup);
   // Exercise every destination using its real renderer, without network submissions.
   for (const tab of ["approvals", "activity", "recipients", "swap", "chats", "recovery", "settings", "overview"]) {
+    if (tab === "recovery" && !await setup.locator("#tab-recovery").count()) {
+      await setup.getByRole("button", { name: "Show Security and Recovery" }).click();
+    }
     await setup.locator("#tab-" + tab).click();
     await settleOverview(setup);
     assert.ok(await setup.locator("#app [data-ogui-glass], #app .ogui-card").count() > 0,
@@ -244,7 +253,7 @@ try {
   await setup.setViewportSize({ width: 1440, height: 1000 });
   await setup.getByRole("button", { name: "Show QR code", exact: true }).click();
   await setup.getByRole("dialog").waitFor();
-  assert.equal(await setup.locator(".setup-qr-dialog > .openglass-backdrop-slot [data-ogui-material=frosted]").count(), 1);
+  assert.equal(await setup.locator(".setup-qr-dialog").locator(dialogMaterial).count(), 1);
   for (let i = 0; i < 8; i++) {
     await setup.keyboard.press("Tab");
     assert.ok(await setup.evaluate(() => !!document.activeElement.closest('[role="dialog"]')),
