@@ -130,7 +130,13 @@ export async function refreshWalletPro(walletId) {
   const plan = { ...(current || { kind: "individual", revision: PLAN_REVISION }) };
   if (result.pro) plan.pro = { status: result.pro.status, periodEnd: result.pro.periodEnd, revision: result.pro.revision };
   else delete plan.pro;
-  planState.walletPlans[walletId] = plan; planState.proBilling = { ready: result.billingReady === true,
+  plan.proOffer = {
+    canAttach: result.canAttach === true,
+    canDetach: result.canDetach === true,
+    atWalletLimit: result.atWalletLimit === true,
+  };
+  planState.walletPlans[walletId] = plan;
+  planState.proBilling = { ready: result.billingReady === true,
     priceLamports: result.priceLamports };
   render(); return result;
 }

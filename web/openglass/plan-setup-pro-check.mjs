@@ -17,9 +17,14 @@ const service = { billingReady: true };
 
 function answer(command) {
   const now = Date.now();
-  const status = { pro: null, priceLamports: "1000000000", serverTime: now,
+  if (command.type === "pro.attach") service.attached = true;
+  if (command.type === "pro.detach") service.attached = false;
+  const pro = service.attached
+    ? { status: "active", periodEnd: now + 30 * 86400000, revision: 1 } : null;
+  const status = { pro, canAttach: service.coverage && !pro && !service.full,
+    canDetach: Boolean(pro), atWalletLimit: service.full, priceLamports: "1000000000", serverTime: now,
     billingReady: service.billingReady, automaticDebits: false };
-  if (command.type === "pro.status") return status;
+  if (["pro.status", "pro.attach", "pro.detach"].includes(command.type)) return status;
   if (command.type === "pro.invoice") {
     return { ...status, invoice: { id: "c".repeat(32), kind: "wallet-pro", status: "pending",
       amountLamports: "1000000000", network: "devnet", route: "zolana-private", createdAt: now,
@@ -84,7 +89,7 @@ try {
   await page.screenshot({ path: resolve(output, "setup-review-pro.png") });
   check(calls.every((type) => type === "pro.status"), "Choosing Add Pro requests no invoice during setup");
 
-  await page.reload();
+  // overviewFixture navigates to a fresh document. A second load can interrupt module imports.
   await overviewFixture(context, page, { messaging: true });
   await mock(context);
   calls.length = 0;
@@ -108,6 +113,33 @@ try {
   check(calls.filter((type) => type === "pro.invoice").length === 1, "One invoice is requested");
   await page.waitForTimeout(300);
   await page.screenshot({ path: resolve(output, "setup-pro-invoice.png"), fullPage: true });
+  const refresh = () => page.evaluate(async () => {
+    const { state } = await import("/app-state.js");
+    const { planState, refreshWalletPro } = await import("/app-plan-state.js");
+    planState.invoice = null;
+    await refreshWalletPro(state.gid);
+  });
+  const add = button(page, "Add wallet to my Pro subscription");
+  const remove = button(page, "Remove this wallet from Pro");
+  service.coverage = true;
+  await refresh();
+  await add.waitFor();
+  check(!calls.includes("pro.attach"), "Reading coverage keeps wallets separate");
+  await add.click();
+  await remove.waitFor();
+  check(calls.filter(type => type === "pro.attach").length === 1, "One wallet added to Pro");
+  await remove.click();
+  await add.waitFor();
+  check(calls.includes("pro.detach") && !calls.includes("pro.cancel"),
+    "Removing a wallet keeps the subscription");
+  service.full = true;
+  await refresh();
+  await page.getByText(/Pro already covers 10 wallets/).waitFor();
+  check(await add.count() === 0 && await button(page, "Upgrade to Pro").count() === 0,
+    "The wallet limit blocks both attachment and purchase");
+  check(calls.filter(type => type === "pro.invoice").length === 1,
+    "Managing existing coverage never creates another invoice");
+  service.full = service.coverage = false;
   await context.close();
 
   service.billingReady = false;

@@ -107,11 +107,8 @@ async function startProCheckout({ replaceExpired = false, walletId = state.g?.id
   planState.working = true; planState.proError = ""; render();
   try {
     const status = await refreshWalletPro(walletId);
-    if (status?.canAttach) {
-      await proServiceClient().command("campaign", { type: "pro.attach", walletId });
-      await refreshWalletPro(walletId);
-      return;
-    }
+    // Existing coverage requires a separate choice to link this wallet.
+    if (status.canAttach || status.atWalletLimit || walletId !== state.g?.id) return;
     const result = await proServiceClient().command("campaign", { type: "pro.invoice", walletId,
       expectedPriceLamports: PRO_PRICE_LAMPORTS, expectedRevision: status.pro?.revision || 0, replaceExpired });
     // The service clock decides whether the window is over; this browser's clock may be behind.
@@ -130,16 +127,36 @@ export async function openProAfterSetup(walletId) {
   openPlans();
   await startProCheckout({ walletId });
 }
-async function stopPro() {
-  const walletId = state.g?.id;
-  if (!walletId || planState.working) return;
+async function changePro(type, walletId) {
+  if (!walletId || walletId !== state.g?.id || planState.working) return;
   planState.working = true; planState.proError = ""; render();
   try {
-    await proServiceClient().command("campaign", { type: "pro.cancel", walletId });
+    await proServiceClient().command("campaign", { type, walletId });
     await refreshWalletPro(walletId);
   } catch (error) { planState.proError = error?.message || "Pro could not be changed."; }
   finally { planState.working = false; render(); }
 }
+function walletCoverage(offer, tier, walletId) {
+  const change = (type, label) => el("button", {
+    class: type === "pro.attach" ? "btn primary" : "btn ghost sm",
+    type: "button", disabled: planState.working, "data-key": type,
+    "aria-describedby": "pro-coverage", onclick: () => changePro(type, walletId),
+  }, label);
+  const note = text => el("p", { id: "pro-coverage", class: "small muted" }, text);
+  if (tier === "individual" && offer?.atWalletLimit) {
+    return [note("Pro already covers 10 wallets. Remove one before adding this wallet.")];
+  }
+  if (tier === "individual" && offer?.canAttach) {
+    return [change("pro.attach", "Add wallet to my Pro subscription"),
+      note("Your billing profile will link these wallets. There is no extra charge.")];
+  }
+  if (tier === "pro" && offer?.canDetach) {
+    return [change("pro.detach", "Remove this wallet from Pro"),
+      note("This wallet loses Pro access immediately. Your other wallets keep Pro.")];
+  }
+  return [];
+}
+
 function proActions(access, tier) {
   const invoice = proInvoice(), ready = planState.proBilling?.ready === true;
   if (invoice) return [el("div", { id: "pro-checkout", "data-key": "pro-checkout", tabindex: "-1" },
@@ -150,7 +167,9 @@ function proActions(access, tier) {
     onclick: () => startProCheckout({ replaceExpired: true }) }, "Request a new invoice") : null,
   el("button", { class: "btn ghost sm", type: "button", "data-key": "pro-close-invoice",
     onclick: () => { planState.invoice = null; render(); } }, invoice.status === "paid" ? "Done" : "Close invoice")];
-  const buy = tier === "individual" || access.state === "ending";
+  const walletId = state.g?.id;
+  const coverage = walletCoverage(planState.walletPlans[walletId]?.proOffer, tier, walletId);
+  const buy = (tier === "individual" && !coverage.length) || access.state === "ending";
   const label = tier === "individual" && access.state !== "expired" ? "Upgrade to Pro"
     : access.renews || access.state === "expired" ? "Renew Pro" : "Keep Pro";
   return [
@@ -161,8 +180,10 @@ function proActions(access, tier) {
       "Pro cannot be purchased yet. Nothing is charged and nothing changes in this wallet.") : null,
     buy && ready ? el("p", { id: "pro-checkout-terms", class: "small muted" },
       PRO_PRICE_DISPLAY + " / " + PRO_INTERVAL + " covers up to 10 wallets (free on Seeker). No automatic charges.") : null,
+    ...coverage,
     tier === "pro" && access.renews ? el("button", { class: "btn ghost sm", type: "button",
-      disabled: planState.working, "data-key": "pro-stop", onclick: stopPro }, "Stop Pro at period end") : null,
+      disabled: planState.working, "data-key": "pro-stop", onclick: () => changePro("pro.cancel", walletId) },
+      "Stop Pro at period end") : null,
     planState.proError ? el("p", { class: "callout bad", role: "alert" }, planState.proError) : null,
     passkeyProtected() ? null : el("p", { class: "small muted", "data-key": "pro-unprotected" },
       "This browser is not protected by a passkey. Pro works without one, but anyone who can use "

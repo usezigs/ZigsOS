@@ -122,6 +122,11 @@ try {
     assert.equal(await upgrade.isDisabled(), true);
     assert.equal(await pro.locator(price).innerText(), "1 SOL / month · up to 10 wallets · Free on Seeker");
     const contact = enterprise.getByRole("link", { name: "Contact sales", exact: true });
+    // The entrance transform also moves the price. Measure pointer effects after it ends.
+    await enterprise.evaluate(async card => {
+      const entrances = card.getAnimations().filter(a => a.animationName === "zigs-rise-in");
+      await Promise.all(entrances.map(a => a.finished));
+    });
     await contact.focus();
     await light(page, enterprise);
     assert.equal(await contact.evaluate((el) => document.activeElement === el), true);
