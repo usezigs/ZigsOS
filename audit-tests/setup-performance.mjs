@@ -88,11 +88,27 @@ async function sample(context, origin, visit) {
   const choice = await stamp(), choiceBytes = bytes();
   const featureRequests = requests.filter(path =>
     /^\/(?:business-|enterprise-|messaging\.|swap[.-]|portfolio-)/.test(path)).length;
-  const emblemRequests = requests.filter(path => path.endsWith("/emblem-3d.js")).length;
+  const emblemRequests = requests.filter(path =>
+    /\/(?:emblem-3d|homepage-scene|relight)\.js$/.test(path)).length;
   await page.waitForLoadState("domcontentloaded");
-  await page.waitForFunction(() =>
-    document.querySelector("#engine-text")?.textContent.includes("ready")
-    && document.querySelector('[role="dialog"]:not(.intent-ownership)'));
+  try {
+    await page.waitForFunction(() =>
+      document.querySelector("#engine-text")?.textContent.includes("ready")
+      && document.querySelector('[role="dialog"]:not(.intent-ownership)'));
+  } catch (error) {
+    // Preserve the failure without emitting paths, credentials, wallet IDs or user-entered text.
+    const state = await page.evaluate(() => ({
+      engineReady: Number.isFinite(globalThis.engineReady),
+      storeReady: Number.isFinite(globalThis.storeReady),
+      early: !!document.querySelector("#setup-intro[open]"),
+      retry: !!document.querySelector('[data-key="welcome-retry"]'),
+      dialogs: document.querySelectorAll('[role="dialog"]').length,
+      failedResources: performance.getEntriesByType("resource").filter(r => r.responseStatus >= 400)
+        .map(r => [r.initiatorType, r.responseStatus]),
+    }));
+    console.error(JSON.stringify({ visit, state, bytes: bytes(), errors: errors.length }));
+    throw error;
+  }
   assert.ok(await page.evaluate(async () => !!(await import("/app-engine.js")).Z
     && (await import("/app-groups.js")).dbReady));
   const handoff = await stamp();

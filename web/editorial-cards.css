@@ -695,8 +695,8 @@ dialog::backdrop {
 }
 
 #zigs-privacy-mode-toggle {
-  height: 36px !important;
-  min-height: 36px !important;
+  height: auto !important;
+  min-height: 44px !important;
   padding: 0 12px !important;
   border-radius: 999px !important;
   background: var(--zigs-sunken-bg) !important;
@@ -823,8 +823,8 @@ dialog::backdrop {
   font: 600 12px/1 var(--sans);
   font-variant-numeric: tabular-nums;
   color: var(--quiet);
-  background: rgba(18, 20, 26, 0.92);
-  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  background: var(--sunk);
+  border: 1.5px solid var(--line);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
 }
 
@@ -834,8 +834,8 @@ dialog::backdrop {
 
 .quorum-avatar.is-required {
   color: var(--text);
-  background: rgba(30, 34, 44, 0.96);
-  border-color: rgba(255, 255, 255, 0.32);
+  background: var(--raised);
+  border-color: var(--line-2);
 }
 
 .quorum-avatar.is-local {
@@ -1266,9 +1266,9 @@ dialog::backdrop {
   }
 
   .wallet-cmdk-trigger {
-    width: 36px !important;
-    min-width: 36px !important;
-    height: 36px !important;
+    width: 44px !important;
+    min-width: 44px !important;
+    height: 44px !important;
     padding: 0 !important;
     justify-content: center !important;
   }
@@ -1473,23 +1473,48 @@ dialog::backdrop {
   padding-top: 4px;
 }
 
-/* Keep the network readable beside privacy and warning controls on compact screens. */
-@media (max-width: 480px) {
-  :root[data-tab-bar] .wallet-topbar.dashboard-wallet-header:has(> .privacy-mode-toggle) {
-    grid-template-columns: minmax(0, 1fr) auto !important;
-    gap: 4px 8px;
+:root #app > .wallet-topbar.dashboard-wallet-header .wallet-name-line > h1,
+:root #app > .wallet-topbar.dashboard-wallet-header .wallet-picker-name {
+  white-space:normal; overflow-wrap:anywhere; max-width:100%;
+}
+
+/* Keep the network and wallet beside Hide, with warnings in their own row. */
+@media(max-width:1240px) {
+  :root #app > .wallet-topbar.dashboard-wallet-header {
+    display:grid; grid-template-columns:minmax(0,1fr) auto !important;
+    padding:6px 0 12px !important; gap:8px;
   }
-  :root[data-tab-bar] #app > .wallet-topbar.dashboard-wallet-header > .wallet-identity {
-    grid-row: 1 / span 2;
+  :root #app > .wallet-topbar.dashboard-wallet-header > .wallet-identity {
+    grid-area:1 / 1 / 2 / 2; gap:8px; width:100%;
   }
-  :root[data-tab-bar] .wallet-topbar.dashboard-wallet-header > .wallet-header-warnings {
-    grid-column: 2 !important;
-    grid-row: 2 !important;
+  :root #app > .wallet-topbar .dashboard-network {
+    border:0; line-height:1.35; font-size:12px; margin:0; padding:0;
   }
-  :root[data-tab-bar] .wallet-topbar.dashboard-wallet-header .wallet-device-warning:has(.wallet-warning-label) {
-    display: flex;
-    max-width: 98px;
-    gap: 4px;
+  :root #app > .wallet-topbar .privacy-mode-toggle {
+    min-height:44px !important;
+  }
+  :root #app > .wallet-topbar.dashboard-wallet-header > .wallet-header-warnings {
+    grid-column:1 / -1 !important; grid-row:2 !important; display:flex;
+    flex-direction:row; width:100%; min-width:0; gap:6px;
+  }
+  :root #app .wallet-header-warnings .wallet-warning-control {
+    display:flex; flex:1 1 0; min-width:0;
+  }
+  :root #app .wallet-header-warnings .wallet-device-warning:has(.wallet-warning-label) {
+    display:flex; width:100%; max-width:none; padding:4px; gap:4px;
+  }
+  :root #app > .wallet-topbar.dashboard-wallet-header .wallet-name-line {
+    align-items:flex-start; flex-direction:column; gap:2px; min-width:0;
+  }
+  :root #app > .wallet-topbar.dashboard-wallet-header .wallet-name-line > h1 {
+    font-size:clamp(15px,2.1vw,21px); line-height:1.3;
+  }
+  :root #app > .wallet-topbar.dashboard-wallet-header > .ph-meta { grid-row:3; }
+  :root #app > .wallet-topbar.dashboard-wallet-header .wallet-header-warnings {
+    justify-content:flex-start;
+  }
+  :root #app .wallet-header-warnings .wallet-cmdk-trigger {
+    height:44px; min-width:44px; flex:none;
   }
 }
 
@@ -1499,4 +1524,79 @@ dialog::backdrop {
 #panel-overview .overview-actions .btn:not(.primary) {
   --interaction-edge: var(--muted);
   border-color: var(--muted);
+}
+/* Warn beside the active wallet when there is room. At text zoom the group can
+   move to another row without taking the entire width away from the wallet. */
+:root #app > .wallet-context-header.dashboard-wallet-header {
+  max-height:none; overflow:visible;
+}
+:root #app > .wallet-context-header :is(.wallet-name-line h1,.wallet-picker-name,
+    .wallet-warning-label,.privacy-mode-toggle,.dashboard-network) {
+  line-height:1.35; overflow-wrap:anywhere; white-space:normal;
+}
+:root #app > .wallet-context-header .privacy-mode-toggle {
+  height:auto; min-height:44px; padding-block:6px;
+}
+:root #app > .wallet-context-header .wallet-device-warning:has(.wallet-warning-label) {
+  height:auto; min-height:44px;
+}
+:root #app > .wallet-context-header .wallet-device-warning .symbol { flex-shrink:0; }
+@media (min-width:1241px) {
+  :root #app > .wallet-context-header.dashboard-wallet-header {
+    display:flex !important; flex-wrap:wrap;
+  }
+  :root #app > .wallet-context-header > .wallet-identity { flex:1 1 320px; }
+  :root #app > .wallet-context-header .wallet-header-warnings {
+    flex-wrap:wrap; max-width:100%;
+  }
+  :root #app > .wallet-context-header .wallet-warning-control { max-width:100%; }
+}
+@media (max-height:700px) {
+  :root #app > .wallet-context-header.dashboard-wallet-header { position:static; }
+}
+:root #app > .wallet-context-header.dashboard-wallet-header[data-flow] {
+  position:static;
+}
+@media(max-width:359px) {
+  :root #app .wallet-header-warnings .wallet-device-warning:has(.wallet-warning-label) {
+    flex-wrap:wrap; justify-content:center;
+  }
+  :root #app .wallet-header-warnings .wallet-warning-label { flex:1 1 3.8em; }
+}
+
+/* A wrapped wallet name may leave neither side of its trigger usable.
+   Keep the native top layer centred and scrollable with either positioner. */
+#wallet-switch-menu { scroll-padding-block-start:60px; }
+#wallet-switch-menu .wallet-picker-hint {
+  white-space:normal; overflow-wrap:anywhere; line-height:1.45;
+}
+.wallet-picker-panel .wallet-picker-menu,
+.wallet-picker-panel .wallet-picker-copy { grid-template-columns:minmax(0,1fr); }
+.wallet-picker-panel .wallet-picker-title { min-width:0; white-space:normal; overflow-wrap:anywhere; }
+.wallet-picker-panel .wallet-picker-row { min-width:0; white-space:normal; }
+.wallet-context-header[data-flow] #wallet-switch-menu {
+  inset-block:12px !important; margin-block:auto; max-height:min(420px,100dvh - 24px) !important;
+  overflow:auto; transform-origin:center !important;
+}
+@media(max-width:359px) {
+  :root #app > .wallet-context-header:has(.wallet-switcher) > .wallet-identity {
+    grid-column:1 / -1;
+  }
+  :root #app > .wallet-context-header:has(.wallet-switcher) > .privacy-mode-toggle {
+    grid-area:2 / 1 / 3 / -1; justify-self:start;
+  }
+  :root #app > .wallet-context-header:has(.wallet-switcher) > .wallet-header-warnings {
+    grid-row:3 !important;
+  }
+  :root #app > .wallet-context-header:has(.wallet-switcher) > .ph-meta { grid-row:4; }
+}
+
+@media(max-width:480px) {
+  #wallet-switch-menu .wallet-picker-row {
+    grid-template-columns:26px minmax(0,1fr); align-items:center;
+  }
+  #wallet-switch-menu .wallet-picker-copy { grid-area:2 / 1 / 3 / -1; }
+  #wallet-switch-menu .wallet-picker-selected { grid-area:1 / 2; justify-self:end; }
+  #wallet-switch-menu .wallet-picker-meta { overflow-wrap:anywhere; }
+  .wallet-context-header[data-flow] #wallet-switch-menu { max-height:calc(100dvh - 24px) !important; }
 }

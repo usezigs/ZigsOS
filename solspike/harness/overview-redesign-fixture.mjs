@@ -32,6 +32,24 @@ const solFixture = (
   + "usdc:{state:'ready',amount:'0',unit:'USDC',text:'0 USDC'}},fees:{},nonces:null})};\n}\n"
 );
 
+// A long layout run can cross a real refresh tick. The renderer-only fixtures
+// have no chain client to poll. Leave explicit sync calls and handlers intact.
+function withoutBackgroundPolling(source) {
+  const timers = source.match(/^setInterval\(\(\) => \{/gm);
+  if (timers?.length !== 2) throw Error("Review synthetic chain refresh isolation");
+  return source.replace(/^setInterval\(\(\) => \{/gm, "skipFixturePoll(() => {")
+    + "\nfunction skipFixturePoll() {}"
+    + '\ndocument.removeEventListener("visibilitychange", syncOnReturn);'
+    + '\nwindow.removeEventListener("focus", syncOnReturn);';
+}
+
+function fixtureBody(relative, bytes, messaging, staticChain) {
+  if (!relative.endsWith(".js")) return bytes;
+  const source = bytes.toString();
+  if (staticChain && relative === "app-chain.js") return withoutBackgroundPolling(source);
+  return fixtureModule(relative, source, messaging);
+}
+
 function fixtureModule(relative, content, messaging) {
   if (relative === "app.js") return "// Isolated fixture; no wallet boot.";
   if (relative === "network-privacy-demo-entry.js") return content.replace(
@@ -56,7 +74,7 @@ function fixtureLoop(content, messaging) {
 }
 
 export async function overviewFixture(context, page, { messaging = false, walletOriginOnly = false,
-  origin = OVERVIEW_ORIGIN } = {}) {
+  origin = OVERVIEW_ORIGIN, staticChain = false } = {}) {
   const web = resolve("web");
   await context.route(walletOriginOnly ? origin + "/**" : "**/*", async (route) => {
     const url = new URL(route.request().url());
@@ -66,8 +84,7 @@ export async function overviewFixture(context, page, { messaging = false, wallet
     if (!file.startsWith(web + "/") || !existsSync(file))
       return route.fulfill({ status: 404, body: "" });
     const bytes = readFileSync(file);
-    const body = relative.endsWith(".js")
-      ? fixtureModule(relative, bytes.toString(), messaging) : bytes;
+    const body = fixtureBody(relative, bytes, messaging, staticChain);
     // Exercise the deployed inline-style restriction, which can change layout even when
     // identical fixture markup looks correct in an unrestricted document.
     return route.fulfill({ body, contentType: types[extname(file)] || "application/octet-stream",

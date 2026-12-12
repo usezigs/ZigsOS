@@ -587,3 +587,12 @@
   .messages-offline ~ .chat .composer-row .composer-as select { padding-inline:6px; }
   .messages-offline ~ .chat .composer-row .btn.primary { grid-column:3; }
 }
+
+@media(max-width:600px) and (max-height:640px) {
+  :root[data-tab-bar] #app:has(.messages-workspace.has-conversation) > .wallet-context-header {
+    padding-block:0 4px !important; gap:4px; margin-bottom:0;
+  }
+  .messages-workspace.has-conversation .composer { gap:4px; }
+  .messages-workspace.has-conversation .messages-composer { padding-top:6px; }
+  .messages-workspace.has-conversation .messages-thread-body > .chat { gap:6px; }
+}

@@ -2039,7 +2039,12 @@ async function walkSteps(fields, times, fresh = true) {
       // The rig finished startup already. Clearing Z models a failed engine after settlement.
       const failed = swap(() => lobby(), { Z: null });
       assert.equal(create(failed).attrs.disabled, "", "a failed engine blocks wallet creation");
-      assert.equal(says(failed, "why-create"), WHY.failed);
+      assert.equal(create(failed).attrs["aria-describedby"], "why-create");
+      assert.equal(says(failed, "why-create"), "Wallet setup is unavailable.Reload Zigs");
+      const reload = findNode(byId(failed, "why-create"),
+        (n) => n.attrs?.["data-key"] === "welcome-retry");
+      assert.ok(reload && reload.attrs.type === "button" && !("disabled" in reload.attrs),
+        "a failed download offers a manual reload without submitting a form");
       const down = swap(() => lobby(), { db: null }), off = create(down);
       assert.equal(textOf(off), "Create a wallet", "Create a wallet is on the page");
       assert.equal(off.attrs.disabled, "", "Create a wallet is off: " + WHY.server);

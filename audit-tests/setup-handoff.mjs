@@ -23,6 +23,7 @@ async function scenario(origin, mode, width) {
       if (url.origin !== origin || request.method() !== "GET") return route.abort();
       if (/^\/(near\/|lwd\/|portfolio\/prices$|zns$|sol\/config(?:-mainnet)?\.json$)/.test(url.pathname))
         return route.fulfill({ status: 503, body: "Offline fixture" });
+      if (mode === "art" && url.pathname.startsWith("/assets/brand/")) return route.abort();
       if (mode.startsWith("bundle") && url.pathname === "/openglass-dist/app.js") {
         return route.abort();
       }
@@ -52,6 +53,18 @@ async function scenario(origin, mode, width) {
     const path = ["link", "bundle-link"].includes(mode) ? "/#help" : "/";
     await page.goto(origin + path, { waitUntil: "domcontentloaded" });
     const intro = page.locator("#setup-intro[open]");
+    if (mode === "art") {
+      const relief = page.locator(".welcome-brand .intro-art svg use");
+      await intro.locator(".intro-art svg use").waitFor();
+      release();
+      await intro.waitFor({ state: "detached" });
+      await page.locator('[data-key="welcome-create"]:enabled').waitFor();
+      await relief.waitFor();
+      assert.ok(await relief.evaluate(node => node.getBoundingClientRect().width > 100));
+      assert.deepEqual(errors, []);
+      console.log(mode, "fingerprint visible without any brand downloads");
+      return;
+    }
     if (mode.startsWith("bundle")) {
       const reload = page.getByRole("alert").getByRole("button", { name: "Reload Zigs" });
       await reload.waitFor();
@@ -156,11 +169,30 @@ async function scenario(origin, mode, width) {
     if (mode === "failure") {
       const create = page.locator('[data-key="welcome-create"]');
       assert.ok(await create.isDisabled());
-      assert.ok(await page.locator("#banner").isVisible());
+      const banner = page.locator("#banner");
+      assert.ok(await banner.isVisible());
+      assert.match(await banner.innerText(), /Check your connection/);
+      assert.doesNotMatch(await banner.innerText(), /https?:|wasm|503|fetch/i);
+      const reload = page.getByRole("button", { name: "Reload Zigs" });
+      assert.ok(await reload.isVisible() && await reload.isEnabled());
       await page.evaluate(async () => {
         await document.fonts.ready;
         await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
       });
+      const entry = await page.evaluate(() => ({
+        width: document.documentElement.scrollWidth,
+        header: document.querySelector(".side").getBoundingClientRect().height,
+        disclosure: document.querySelector("#engine summary").getBoundingClientRect().height,
+        menu: document.querySelector("#wallet-menu").getBoundingClientRect().height,
+        bottom: document.querySelector('[data-key="welcome-retry"]').getBoundingClientRect().bottom,
+        viewport: innerHeight,
+      }));
+      assert.ok(entry.width <= width + 1, "failed entry must fit " + JSON.stringify(entry));
+      if (width <= 390) {
+        assert.ok(entry.header <= 96 && entry.menu && entry.disclosure,
+          "compact status and Menu " + JSON.stringify(entry));
+        assert.ok(entry.bottom <= entry.viewport, "Reload remains in view " + JSON.stringify(entry));
+      }
       for (const key of ["welcome-restore", "welcome-join"]) {
         const control = page.locator('[data-key="' + key + '"]');
         await control.waitFor();
@@ -181,7 +213,7 @@ try {
   const { origin } = JSON.parse(first.value);
   assert.match(origin, /^http:\/\/localhost:\d+$/);
   browser = await launchTestBrowser();
-  for (const mode of ["space-create", "space-cancel", "pointer-create", "bundle", "bundle-link",
+  for (const mode of ["art", "space-create", "space-cancel", "pointer-create", "bundle", "bundle-link",
     "entry-error", "no-store", "existing", "locked", "link", "file", "escape", "cancel", "shared"])
     await scenario(origin, mode, 390);
   for (const width of [320, 390, 1024, 1440]) await scenario(origin, "failure", width);

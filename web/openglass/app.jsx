@@ -1,3 +1,5 @@
+import { watchWalletHeader } from "./wallet-header.js";
+import { observeRelief } from "./relief-owner.js";
 import React, { memo, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
@@ -165,6 +167,27 @@ const AppShell = memo(function AppShell() {
   </>;
 });
 
+// Keep workspace requests out of the first paint. Replace each placeholder in
+// place to preserve cascade order. Wait before putting any live controls on screen.
+function mountWorkspaceStyles(template) {
+  const link = template.content.querySelector("link");
+  return new Promise(resolve => {
+    link.onload = link.onerror = resolve;
+    template.replaceWith(link);
+  });
+}
+// Allow the browser to fetch the existing selector while styles settle. Leave
+// transport selection and all evaluation to the original import below.
+const walletEntry = "/network-privacy-demo-entry.js";
+const entryHint = document.createElement("link");
+entryHint.rel = "modulepreload";
+entryHint.href = walletEntry;
+document.head.append(entryHint);
+await Promise.all(Array.from(document.querySelectorAll("template[data-workspace-style]"),
+  mountWorkspaceStyles));
+
+const fitHeader = watchWalletHeader(document.getElementById("openglass-root"));
+const syncRelief = observeRelief(document.getElementById("openglass-root"));
 const root = createRoot(document.getElementById("openglass-root"));
 const syncSidebarMotion = installSidebarMotion(document.getElementById("openglass-root"), animate);
 const syncSetupMotion = installSetupMotion(document.getElementById("openglass-root"), animate);
@@ -180,6 +203,8 @@ function refresh() {
   if (drawing) return;
   drawing = true;
   try {
+    fitHeader();
+    syncRelief();
     const portals = collectPortals();
     const appearance = document.documentElement.dataset.theme || "system";
     const signature = appearance + ":" + window.matchMedia("(prefers-color-scheme: dark)").matches
@@ -223,7 +248,6 @@ window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", sch
 
 // Keep the existing module graph and crypto workers separate from the presentation bundle.
 // A variable import is intentionally external to esbuild, preserving the CSP/worker URLs.
-const walletEntry = "/network-privacy-demo-entry.js";
 try {
   await import(walletEntry);
 } catch {

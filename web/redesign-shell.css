@@ -404,3 +404,17 @@ ul.setup-review-summary>li+li { border-top:1px solid var(--line); }
     > .side-foot:not(:has(.dot.bad)) { display:none; }
   .shell:has(#app:empty) .wallet-menu { visibility:hidden; }
 }
+
+/* A failed engine still needs its status disclosure beside Menu. Keep the
+   appearance switch and secondary links out of the closed mobile header. */
+@media(max-width:600px) {
+  :root:not([data-tab-bar]) .side:not(.menu-open):has(.dot.bad) > .side-foot
+    > :not(.browser-status),
+  :root:not([data-tab-bar]) .side:not(.menu-open):has(.dot.bad) .logo-word { display:none; }
+  :root:not([data-tab-bar]) .side:has(.dot.bad) .browser-status > summary {
+    white-space:normal; line-height:1.35; min-height:44px;
+  }
+  :root:not([data-tab-bar]) .side:has(.dot.bad) #engine-text {
+    white-space:normal; overflow-wrap:anywhere;
+  }
+}

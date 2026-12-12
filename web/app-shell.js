@@ -982,7 +982,11 @@ function newWalletTile(index = 0) {
 }
 function welcomeBlocked(off) {
   if (!off.note || (!Z && !engineSettled)) return null;
-  if (Z && !db) return el("p", { class: "welcome-unreachable", id: "why-create", role: "status" },
+  if (!Z) return el("p", { class: "welcome-unreachable", id: "why-create", role: "status" },
+    el("span", {}, "Wallet setup is unavailable."),
+    el("button", { class: "btn sm", type: "button", "data-key": "welcome-retry",
+      onclick: () => location.reload() }, "Reload Zigs"));
+  if (!db) return el("p", { class: "welcome-unreachable", id: "why-create", role: "status" },
     zi("warning", "security"), el("span", {}, UNREACHABLE),
     el("button", { class: "btn sm", type: "button", "data-key": "welcome-retry",
       onclick: () => location.reload() }, "Try again"));
@@ -991,6 +995,8 @@ function welcomeBlocked(off) {
 // Avoid a second large portrait download behind the early draft or the setup dialog.
 function welcomeArt() {
   const relief = el("span", { class: "intro-art", "aria-hidden": "true" });
+  const fallback = document.getElementById?.("welcome-fingerprint")?.content;
+  if (fallback) relief.append(fallback.cloneNode(true));
   if (ui.create || document.getElementById?.("setup-intro")?.open) return relief;
   const portrait = el("img", { class: "home-hero-art", "data-decoding": "",
     src: "/assets/brand/hero-zebra-rest.webp?v=rest-1", alt: "",

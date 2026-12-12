@@ -123,7 +123,11 @@
     .side-privacy,.logo-word,.side-section-label,.side-head>.label) { display:none; }
   .zigs-openglass .side>.logo { justify-content:center; padding-inline:0; }
   /* This rail is already icon-only, regardless of the desktop collapse setting. */
-  .zigs-openglass .side .side-collapse-btn { display:none; }
+  .zigs-openglass .side .side-collapse-btn,
+  .zigs-openglass .side #side-nav .live-nav-group[open]>.side-section-label { display:none; }
+  .zigs-openglass .side #side-nav .live-nav-group:not([open])>.side-section-label {
+    padding-inline:0; overflow-wrap:anywhere; letter-spacing:0; text-align:center;
+  }
   .zigs-openglass .side .side-foot { padding-inline:0; min-width:0; }
   .zigs-openglass .side .side-theme-slot { justify-content:center; }
   .zigs-openglass .side .side-theme-segmented { grid-template-columns:44px; }

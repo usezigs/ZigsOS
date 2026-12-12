@@ -37,6 +37,12 @@ async function visit(width, theme, mode) {
       });
     });
     await dialog.waitFor();
+    // Image requests are aborted by this fixture. The original fingerprint remains.
+    const mark = dialog.locator(".intro-art svg use");
+    assert.ok(await mark.isVisible() && await mark.evaluate(path => {
+      const ridges = document.querySelector("#intro-ridges").getAttribute("d").match(/M/g);
+      return ridges?.length === 49 && path.getBoundingClientRect().width > 100;
+    }));
     if (mode === "large") await dialog.evaluate(node => {
       const texts = Array.from(node.querySelectorAll("button,h1,h2,p,span"));
       const sizes = texts.map(el => parseFloat(getComputedStyle(el).fontSize));
