@@ -3,7 +3,6 @@
 import { state, ui, showBanner } from "./app-state.js";
 import { el } from "./app-dom.js";
 import { focusAfter, render } from "./app-loop.js";
-import { openPlanUpgrade } from "./app-plan-upgrade.js";
 import { effectiveWalletPlan, plansFeatureEnabled } from "./app-plan-state.js";
 import { isBusinessTab, openBusinessTab } from "./app-plan-navigation.js";
 import { createWorkspaceSurface } from "./workspace.js";
@@ -42,12 +41,7 @@ function liveCatalogAccess({ node: h, button, render: draw }) {
       const run = pending; pending = null; exploring = true; popover.hidePopover();
       if (run) { decorate(hostRoot); run(); } else draw();
     }, false, { "data-access-internal": "true" })));
-  function upgrade() {
-    if (!state.g) { showBanner("info", "Open a wallet before choosing a Business subscription."); return; }
-    openPlanUpgrade("integrated-upgrade");
-  }
   function open(_label, run, source) {
-    if (tier !== "enterprise") { upgrade(); return; }
     previous = source || document.activeElement; pending = run || null;
     if (!popover.isConnected) document.body.append(popover);
     popover.showPopover(); sales.focus();
@@ -72,7 +66,7 @@ function liveCatalogAccess({ node: h, button, render: draw }) {
     individual, restricted, open, decorate,
     businessLocked: () => tier === "business",
     page(next) { if (tier !== next) exploring = false; tier = next; },
-    upgradeControl: () => button("Upgrade to Business", upgrade, true,
+    upgradeControl: () => button("Contact sales", event => open("", null, event.currentTarget), true,
       { "data-key": "integrated-upgrade", "data-access-internal": "true", "aria-haspopup": "dialog" }),
     control: () => button("Contact sales", event => open("", null, event.currentTarget), false,
       { class: "ws-btn ws-access-status", "data-access-internal": "true", "aria-haspopup": "dialog" }),

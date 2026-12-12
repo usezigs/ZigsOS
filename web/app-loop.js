@@ -59,7 +59,6 @@ import { closeHowZigsWorks, hasHowZigsWorks, howZigsWorksDialog } from "./app-ho
 import { closeEnterpriseOverview, enterpriseOverviewDialog, hasEnterpriseOverview } from "./app-plans-view.js";
 import { businessWorkspaceView, clearBusinessWorkspace } from "./app-business-workspace.js";
 import { isBusinessTab, planFeatureView } from "./app-plan-navigation.js";
-import { closePlanUpgrade, hasPlanUpgrade, planUpgradeDialog } from "./app-plan-upgrade.js";
 import { planState, plansFeatureEnabled } from "./app-plan-state.js";
 import { clearSharedWalletTools, isSharedWalletTab, keepRequestReviewScoped, sharedWalletToolsView } from "./app-shared-wallet-tools.js";
 import { businessInvitationView } from "./app-business-invite.js";
@@ -396,7 +395,7 @@ function pageView() {
     if (lockedVault) {
       clearSiteAccess();
       clearSharedWalletTools(); clearIntegratedWorkspace();
-      planState.invoice = null; planState.upgrade = null;
+      planState.invoice = null;
       clearBusinessWorkspace(); planState.profile = null; planState.profileChecked = false; planState.snapshots = {}; planState.walletPlans = {};
       clearMessagingCostReview();
       clearMessagingPresentation();
@@ -825,7 +824,6 @@ const scrim = (close) => {
 // The dialogs, in the order that they take the screen: [is shown, close, build]. `open` is true in
 // an open wallet that has its wallet document. A restore starts in the wallet list.
 const DIALOGS = [
-  [hasPlanUpgrade, closePlanUpgrade, planUpgradeDialog],
   [hasMessagingCostReview, closeMessagingCostReview, messagingCostReviewDialog],
   [hasMessagingTutorial, closeMessagingTutorial, messagingTutorialDialog],
   [() => ui.restore, closeBackup, () => restoreDialog()],

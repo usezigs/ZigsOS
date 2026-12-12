@@ -17,7 +17,13 @@ export async function checkPlanWindow(page, name, output, { scrollableBody = fal
       const bounds = node.getBoundingClientRect(), body = node.querySelector(".plan-window-body");
       const actions = node.querySelector(".dialog-actions").getBoundingClientRect();
       const form = node.querySelector("form");
+      const top = body.scrollTop;
+      body.scrollTop = body.scrollHeight;
+      const end = body.lastElementChild.getBoundingClientRect().bottom;
+      const hidden = end - Math.min(body.getBoundingClientRect().bottom, actions.top);
+      body.scrollTop = top;
       return { x: bounds.left, y: bounds.top, right: bounds.right, bottom: bounds.bottom,
+        overflow: body.scrollWidth - body.clientWidth, hidden,
         actions: actions.bottom, contentScroll: body.scrollHeight - body.clientHeight,
         formScroll: form.scrollHeight - form.clientHeight, width: document.body.scrollWidth };
     });
@@ -25,7 +31,7 @@ export async function checkPlanWindow(page, name, output, { scrollableBody = fal
     await page.screenshot({ path: resolve(output, name + "-" + width + "x" + height + ".png"),
       animations: "disabled" });
     const limits = [ -m.x, -m.y, m.right - width, m.bottom - height, m.width - width,
-      m.actions - height, scrollableBody ? 0 : m.contentScroll, m.formScroll ];
+      m.actions - height, m.overflow, scrollableBody ? m.hidden : m.contentScroll, m.formScroll ];
     assert.ok(Math.max(...limits) <= 1,
       name + " " + width + "x" + height + " " + JSON.stringify(m));
   }
@@ -55,14 +61,21 @@ export async function checkInvoiceWindow(page, output) {
   const checkout = page.getByRole("dialog", { name: "Plan checkout" });
   assert.equal(await checkout.getByRole("button", { name: "Create a wallet", exact: true }).count(),
     0);
-  assert.ok(await checkout.getByText("Awaiting confirmation", { exact: true }).isVisible());
+  assert.ok(await checkout.getByText("Awaiting payment", { exact: true }).isVisible());
   await page.getByText("Private payment destination", { exact: true }).click();
   await page.getByText("synthetic-private-destination", { exact: true }).waitFor();
   await page.evaluate(async () => {
     const { planState } = await import("/app-plan-state.js");
+    planState.invoice.checkResult = "pending";
+    (await import("/app-loop.js")).draw();
+  });
+  await checkout.getByText("Awaiting confirmation", { exact: true }).waitFor();
+  assert.equal(await checkout.getByText("Private payment destination").count(), 0);
+  await page.evaluate(async () => {
+    const { planState } = await import("/app-plan-state.js");
     const { ui } = await import("/app-state.js");
     planState.invoice = null; planState.resume = null;
-    ui.walletPlanKind = "business"; ui.planCheckout = false;
+    ui.walletPlanKind = "individual"; ui.planCheckout = false;
     (await import("/app-loop.js")).draw();
   });
 }

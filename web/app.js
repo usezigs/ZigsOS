@@ -195,7 +195,6 @@ import "./app-plan-counter-motion.js";
 import "./qr-brand.js";
 import "./solana-asset-mints.js";
 import "./app-plan-navigation.js";
-import "./app-plan-upgrade.js";
 import "./app-business-workspace.js";
 import "./app-business-signing.js";
 import "./app-business-invite.js";

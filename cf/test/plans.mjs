@@ -263,8 +263,20 @@ async function request(body, identity = apiIdentity) {
 }
 assert.equal((await api.fetch(new Request("https://local.invalid/api/business/" + apiScope))).status, 401);
 const create = await request({ type: "business.create", label: "Private fixture business" });
-assert.equal((await api.fetch(create.clone())).status, 200);
+const salesOnly = await api.fetch(create.clone());
+assert.equal(salesOnly.status, 403);
+assert.equal((await salesOnly.json()).error.code, "contact_sales");
+assert.equal(await apiStorage.get("business"), undefined);
 assert.equal((await api.fetch(create.clone())).status, 409);
+// An assigned organization still has to pass membership and signature checks.
+await new PlansLedger(apiStorage, {}, { scope: apiScope, now: () => now })
+  .run({ type: "business.create", label: "Private fixture business" }, apiIdentity.signPk);
+assert.equal((await api.fetch(await request({ type: "business.snapshot" }))).status, 200);
+for (const type of ["billing.invoice", "wallet.reserve", "wallet.attach"]) {
+  const response = await api.fetch(await request({ type }));
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).error.code, "contact_sales");
+}
 const denied = await api.fetch(await request({ type: "business.snapshot" }, outsider));
 assert.equal(denied.status, 403);
 assert.ok(!(await denied.text()).includes("Private fixture business"));

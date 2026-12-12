@@ -128,13 +128,14 @@ function render() {
   const restoreFocus = main.contains(document.activeElement);
   const id = host.pageId || location.hash.slice(1);
   selectedPage = workspacePages.find(page => page.id === id) || workspacePages[0];
-  const unavailable = workspaceGroups.find(([label]) => label === "Enterprise")[1].includes(selectedPage);
-  const premium = workspaceGroups.find(([label]) => label === "Business")[1].includes(selectedPage);
-  access.page(unavailable ? "enterprise" : premium ? "business" : "wallet");
+  // A translated or renamed heading must not change which sales controls are shown.
+  const [, , section] = workspaceGroups.find(([, pages]) => pages.includes(selectedPage));
+  const unavailable = section === "enterprise";
+  access.page(section);
   if (!host.integrated) document.title = `Zigs · ${selectedPage.label} · Example workspace`;
-  nav.replaceChildren(...workspaceGroups.map(([label, pages]) => node("details", { class: "ws-nav-group", "aria-label": label,
+  nav.replaceChildren(...workspaceGroups.map(([label, pages, key]) => node("details", { class: "ws-nav-group", "aria-label": label,
     open: pages.some(page => page.id === selectedPage.id) ? "open" : null },
-    node("summary", {}, label, label === "Enterprise" ? node("small", { class: "ws-nav-access" }, "Contact sales") : label === "Business" && access.individual() ? node("small", { class: "ws-nav-access" }, "Upgrade") : null),
+    node("summary", {}, label, key === "enterprise" ? node("small", { class: "ws-nav-access" }, "Contact sales") : key === "business" && access.individual() ? node("small", { class: "ws-nav-access" }, "Contact sales") : null),
     pages.map(page => node("a", { href: "#" + page.id, "aria-label": page.label, title: page.label,
       "aria-current": page.id === selectedPage.id ? "page" : null }, interfaceIcon(page.icon),
     node("span", { class: "ws-nav-label" }, page.label))))));
@@ -144,7 +145,7 @@ function render() {
     "Sample funds and records. Actions stay in this page; no payments or messages are sent."), node("a", { href: "/" }, "Open wallet"));
   const actions = node("div", { class: "ws-head-actions" });
   if (access.planControl) actions.append(access.planControl());
-  if (access.individual()) actions.append(access.upgradeControl());
+  if (access.individual() && !unavailable) actions.append(access.upgradeControl());
   if (unavailable) actions.append(access.control());
   if (selectedPage.rows) actions.append(button([interfaceIcon("activity"), "Export CSV"], () => exportRows(selectedPage)));
   if (selectedPage.action) actions.append(button([interfaceIcon("plus"), selectedPage.action], () =>

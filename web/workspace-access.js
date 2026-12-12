@@ -1,10 +1,9 @@
-import { BUSINESS_WALLET_LIMIT, PRO_PRICE_LAMPORTS } from "./wallet-plan-model.js";
+import { BUSINESS_WALLET_LIMIT } from "./wallet-plan-model.js";
 
 // Availability is presentation state for the isolated example, never entitlement authority.
 export function createWorkspaceAccess({ node: h, button, render }) {
   let enterprise = false, business = false, exploring = false, pending = null, previousFocus = null;
   let plan = new URLSearchParams(location.search).get("plan") === "individual" ? "individual" : "business";
-  const monthlyPrice = (BigInt(PRO_PRICE_LAMPORTS) / 1_000_000_000n).toString() + " SOL";
   const mutating = /^(Create|Issue|Request|Prepare|Invite|Freeze|Unfreeze|Fund|Save|Approve|Activate|Replay|Run delivery|Pause|Submit|Record|Edit settlement|Preview next)/;
   const businessAction = /^(Create|Issue|Request|Prepare|Propose|New |Invite|Fund|Save|Approve|Submit|Record|Add|Allocate|Build|Resolve|Suspend|Restore|Load CSV|Export|Review wallet duties)/;
   const lockedBusiness = () => business && plan === "individual";
@@ -13,9 +12,9 @@ export function createWorkspaceAccess({ node: h, button, render }) {
   function closeUpgrade() { upgrade.close(); if (upgradeSource?.isConnected) upgradeSource.focus(); }
   function drawUpgrade() {
     const review = upgradeStep === "review";
-    upgrade.replaceChildren(h("header", { class: "ws-upgrade-head" }, h("h2", { id: "workspace-upgrade-title", tabindex: "-1" }, review ? "Review Enterprise preview" : "Upgrade to Enterprise"),
+    upgrade.replaceChildren(h("header", { class: "ws-upgrade-head" }, h("h2", { id: "workspace-upgrade-title", tabindex: "-1" }, review ? "Review Enterprise preview" : "Explore Enterprise"),
       button("Close", closeUpgrade, false, { class: "ws-access-close", "aria-label": "Close upgrade" })),
-    h("div", { class: "ws-upgrade-body" }, h("p", { class: "ws-upgrade-price" }, "Through our sales team"),
+    h("div", { class: "ws-upgrade-body" }, h("a", { class: "ws-upgrade-price", href: sales.href }, "Contact sales"),
       h("p", { class: "ws-muted" }, "Per organization · up to " + BUSINESS_WALLET_LIMIT + " wallets · unlimited members"),
       review ? h("dl", { class: "ent-facts" }, [["Plan", "Enterprise"], ["Access", "Configured with sales"], ["Payment status", "Local preview · no payment collected"]]
         .map(([label, value]) => h("div", {}, h("dt", {}, label), h("dd", {}, value)))) : h("ul", { class: "ws-upgrade-features" },
@@ -24,7 +23,7 @@ export function createWorkspaceAccess({ node: h, button, render }) {
       h("p", { class: "ws-upgrade-local", role: "note" }, review ? "This local walkthrough does not collect funds or activate a live organization. Contact sales to onboard."
         : "You are viewing an example Enterprise workspace. No funds are collected.")),
     h("footer", { class: "ws-upgrade-actions" }, button(review ? "Back" : "Keep Individual", () => { if (review) { upgradeStep = "terms"; drawUpgrade(); } else closeUpgrade(); }),
-      button(review ? "Activate Enterprise preview" : "Preview Enterprise tools", () => {
+      button(review ? "Open Enterprise preview" : "Preview Enterprise tools", () => {
         if (!review) { upgradeStep = "review"; drawUpgrade(); return; }
         plan = "business"; upgrade.close(); render(); document.querySelector("#workspace-title")?.focus();
       }, true, { "data-access-internal": "true" })));
@@ -81,7 +80,7 @@ export function createWorkspaceAccess({ node: h, button, render }) {
         else if (event.target.value === "individual") { plan = "individual"; exploring = false; render(); }
       } }, h("option", { value: "individual", selected: plan === "individual" ? "selected" : null }, "Individual"), h("option", { value: "business", selected: plan === "business" ? "selected" : null }, "Enterprise")));
     },
-    upgradeControl() { return button("Upgrade to Enterprise", event => openUpgrade(event.currentTarget), true, { class: "ws-btn primary ws-upgrade-control", "aria-haspopup": "dialog" }); },
+    upgradeControl() { return button("Explore Enterprise", event => openUpgrade(event.currentTarget), true, { class: "ws-btn primary ws-upgrade-control", "aria-haspopup": "dialog" }); },
     page(tier) { enterprise = tier === "enterprise"; business = tier === "business"; if (!enterprise) { exploring = false; if (popover.matches(":popover-open")) popover.hidePopover(); }
       document.querySelector("#workspace")?.toggleAttribute("data-enterprise-unavailable", enterprise);
       document.querySelector("#workspace")?.toggleAttribute("data-business-locked", lockedBusiness()); },

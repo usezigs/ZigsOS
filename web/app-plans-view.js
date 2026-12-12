@@ -214,9 +214,10 @@ const enterpriseCard = (tier) => planCard({ tier: "enterprise", title: "Business
           rel: "noopener noreferrer" }, "Open Business preview"))),
   ] });
 
-let enterpriseOpen = false;
+let enterpriseOpen = false, enterpriseTrigger = "";
 export function hasEnterpriseOverview() { return enterpriseOpen; }
-export function openEnterpriseOverview() {
+export function openEnterpriseOverview(event) {
+  enterpriseTrigger = event?.currentTarget?.dataset.key || "";
   enterpriseOpen = true;
   focusAfter("enterprise-overview-close", true);
   render();
@@ -224,6 +225,8 @@ export function openEnterpriseOverview() {
 export function closeEnterpriseOverview() {
   if (!enterpriseOpen) return;
   enterpriseOpen = false;
+  if (enterpriseTrigger) focusAfter(enterpriseTrigger, true, { revealOpener: true });
+  enterpriseTrigger = "";
   render();
 }
 const ENTERPRISE_OVERVIEW_GROUPS = [

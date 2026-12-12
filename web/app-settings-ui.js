@@ -7,7 +7,7 @@ import { render } from "./app-loop.js";
 import { connectedSitesSetting } from "./app-connected-sites.js";
 import { walletShown } from "./app-wallet.js";
 import { effectiveWalletPlan, plansFeatureEnabled } from "./app-plan-state.js";
-import { openPlanUpgrade } from "./app-plan-upgrade.js";
+import { openEnterpriseOverview } from "./app-plans-view.js";
 import { planPrice } from "./wallet-plan-model.js";
 
 export const settingsGroup = (title, ...rows) => el("section", { class: "preferences-group",
@@ -138,7 +138,7 @@ export function planSettings() {
     el("tbody", {},
       el("tr", {}, el("th", { scope: "row" }, "Price"),
         el("td", {}, planPrice("individual").afterOffer),
-        el("td", {}, planPrice("business").display + " monthly")),
+        el("td", {}, "Contact sales")),
       el("tr", {}, el("th", { scope: "row" }, "Wallets"), el("td", {}, "1"),
         el("td", {}, "Up to " + planPrice("business").walletLimit)),
       el("tr", {}, el("th", { scope: "row" }, "Terms"),
@@ -146,5 +146,5 @@ export function planSettings() {
         el("td", {}, "Unlimited members")))),
     current === "individual" ? settingsRow("Business tools", null,
       el("button", { class: "btn", type: "button", "data-key": "settings-plan-upgrade",
-        onclick: () => openPlanUpgrade("settings-plan-upgrade") }, "Upgrade to Business wallet")) : null);
+        "aria-haspopup": "dialog", onclick: openEnterpriseOverview }, "Contact sales")) : null);
 }

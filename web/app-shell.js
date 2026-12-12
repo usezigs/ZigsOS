@@ -67,7 +67,7 @@ import { ensureBusinessProfile, effectiveWalletPlan, finalizePlanCreation, plans
 import { launchCounterPill } from "./app-plan-counter-motion.js";
 import { businessNavigation, isBusinessTab } from "./app-plan-navigation.js";
 import { openEnterpriseOverview, openProAfterSetup } from "./app-plans-view.js";
-import { individualPlanNameLocked, planCheckoutInvoice, planInvoiceReview, planReviewState, requestBusinessCheckout,
+import { individualPlanNameLocked, planCheckoutInvoice, planInvoiceReview, planReviewState,
   walletPlanReview, walletTypeChoices } from "./app-plans-setup.js";
 import { hasBrowserBusinessProfile } from "./business-store.js";
 import { bindCreatedSiteWallet } from "./app-connected-sites.js";
@@ -120,6 +120,7 @@ export function renderSide() {
     state.groups.map((g) => g.id + ":" + g.name).join(","),
     anyWallet() ? "1" : "0",
     hasBrowserBusinessProfile() ? "1" : "0",
+    effectiveWalletPlan(state.g).kind,
     plansFeatureEnabled() ? "1" : "0",
   ].join("|");
   const skipRebuild = nav.childElementCount > 0 && nav.dataset.sideKey === sideKey;
@@ -225,8 +226,8 @@ el("span", { class: "side-name" }, "How Zigs works"), el("span", { class: "side-
 const enterpriseItem = () => el("button", {
   "data-glass": "button", class: "side-item side-enterprise-cta", type: "button",
   id: "side-enterprise", "data-key": "side-enterprise", "data-sidebar-nav": "enterprise",
-  "aria-haspopup": "dialog", onclick: openEnterpriseOverview,
-}, sidebarIcon("wallet"), el("span", { class: "side-name" }, "Upgrade to Business"),
+  "aria-label": "Business access", "aria-haspopup": "dialog", onclick: openEnterpriseOverview,
+}, sidebarIcon("wallet"), el("span", { class: "side-name" }, "Business access"),
 el("span", { class: "side-tail" }, sidebarIcon("chevronRight")));
 // The grouped rail. Before this browser has a wallet it offers no wallet destination: the
 // routes stay, their entries wait for a wallet.
@@ -1424,8 +1425,7 @@ async function createFromDraft() {
   creationPending = review?.action ?? "create"; ui.createError = null; render();
   try {
     if (review?.action === "checkout") {
-      if (ui.walletPlanKind === "business") await requestBusinessCheckout();
-      else await preparePlanCreation(planSetupInput(setup));
+      await preparePlanCreation(planSetupInput(setup));
       if (planCheckoutInvoice()) showPlanCheckout();
       else focusAfter(outcomeFirst() ? "create-step-0" : "create-step-3", true);
       return;
@@ -1492,6 +1492,9 @@ function introStep() {
         confirmingSkip ? null : el("div", { class: "setup-protection-intro" },
           passkeyIllustration(protectionPending ? "pending" : passkeyProtected() ? "verified" : "unprotected")),
         protection),
+    // This shorter path submits from the protection step. Show the same plan
+    // summary here, including the sales-only notice for a restored Business choice.
+    preparing && setupProtectionReady() ? walletPlanReview() : null,
     confirmingSkip ? null : setupSheetSlot(
       el("details", {
         class: "setup-protection-details",

@@ -9,7 +9,6 @@ import { BUSINESS_TOOLS, ENTERPRISE_TOOLS, requireBusinessMember, requireWalletP
 import { currentBusinessSnapshot, currentPlanWalletId, effectiveWalletPlan, loadKnownBusinesses,
   planState, plansFeatureEnabled, refreshBusiness } from "./app-plan-state.js";
 import { invalidateBusinessWorkspace } from "./app-business-workspace.js";
-import { openPlanUpgrade } from "./app-plan-upgrade.js";
 import { integratedWorkspaceView } from "./app-integrated-workspace.js";
 import { cardsPilotView } from "./app-cards-preview.js";
 import { giftCardsView } from "./app-giftcards.js";
@@ -190,9 +189,6 @@ export function businessNavigation() {
       onclick: () => openBusinessTab(tab) }, sidebarIcon(businessToolGlyphs[tab]), el("span", { class: "side-name" }, label))
       : locked(label, "Permission required", "Ask a business admin to review your wallet duties.", businessToolGlyphs[tab])
     : featureEntry("feature-" + tab));
-  if (!business) entries.push(el("button", { class: "btn plan-upgrade-action", type: "button", id: "wallet-plan-upgrade",
-    "data-key": "wallet-plan-upgrade", disabled: !state.g,
-    onclick: () => openPlanUpgrade("wallet-plan-upgrade") }, "Upgrade to Business wallet"));
   return [group("business", "Business", entries),
     group("enterprise", "Enterprise", [...features].filter(([, feature]) => feature.tier === "Enterprise").map(([tab]) => featureEntry(tab))),
     !snapshot && !state.g ? el("button", { class: "btn ghost sm", type: "button", onclick: act(loadKnownBusinesses) }, "Load businesses") : null].filter(Boolean);

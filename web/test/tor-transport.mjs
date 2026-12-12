@@ -6,6 +6,7 @@ import { validGateway, verifyExit, verifyMainnetSetup, blockHeight, readZcash, r
 import { authorizeSnapshot, snapshotRequest } from "../tor-business-read.js";
 import { newBusinessIdentity, signedBusinessRequest } from "../business-auth.js";
 import { PlansService, plansRoute } from "../../cf/src/plans.js";
+import { PlansLedger } from "../../cf/src/plans-ledger.js";
 import { MemoryStorage } from "../../cf/test/plans-fixture.mjs";
 
 const responseGlue = `({
@@ -54,14 +55,19 @@ assert.equal(await readZcash(client(() => new Response(good, { headers: { "conte
 
 const origin = "https://wallet.example.invalid", scope = "ad".repeat(16);
 const id = await newBusinessIdentity(), other = await newBusinessIdentity();
-const service = new PlansService(new MemoryStorage(), {});
+const storage = new MemoryStorage(), service = new PlansService(storage, {});
 async function serve(req) {
   req.headers.set("x-zigs-plans-scope", scope);
   return service.fetch(req);
 }
 const create = await signedBusinessRequest(id, origin + "/api/business/" + scope + "/commands",
   { body: { type: "business.create", label: "Example business" } });
-assert.equal((await serve(create)).status, 200);
+const denied = await serve(create);
+assert.equal(denied.status, 403);
+assert.equal((await denied.json()).error.code, "contact_sales");
+// Give the signed read a provisioned membership in this disposable store only.
+await new PlansLedger(storage, {}, { scope })
+  .run({ type: "business.create", label: "Example business" }, id.signPk);
 const transport = client((url, options) => {
   assert.equal(url, origin + "/api/business/" + scope + "/access-count");
   assert.equal(options.method, "GET"); assert.ok(!options.body);

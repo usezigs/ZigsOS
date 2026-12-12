@@ -17,6 +17,11 @@ await build({ entryPoints: [fileURLToPath(new URL("../src/index.js", import.meta
 const alarmProbe = `
 export class CampaignProbe extends WalletPlans {
   async seedCount(claimed) { await this.ctx.storage.put("campaign", { claimed, reserved: 0 }); }
+  async seedBusiness(scope, actor, withInvoice = false) {
+    const ledger = new PlansLedger(this.ctx.storage, this.env, { scope });
+    await ledger.run({ type: "business.create", label: "Example business" }, actor);
+    if (withInvoice) return ledger.run({ type: "billing.invoice" }, actor);
+  }
 }
 export class NativeStoreProbe extends Store {
   async seedCreated(walletId) {
@@ -94,10 +99,18 @@ try {
   assert.equal(owners.filter(Boolean).length, 1);
   assert.ok(await receipt.claimPrivateReceipt(bindings[owners.indexOf(true)]));
   const scope = "ef".repeat(16);
-  assert.equal((await command(scope, { type: "business.create", label: "Example business" })).status, 200);
+  async function checkSalesBoundary(send) {
+    for (const type of ["business.create", "billing.invoice", "wallet.reserve", "wallet.attach"]) {
+      const result = await send(scope, { type, label: "Example business" });
+      assert.equal(result.status, 403, type);
+      assert.equal(result.value.error.code, "contact_sales", type);
+    }
+  }
+  await checkSalesBoundary(command);
+  await plans.get(plans.idFromName(scope)).seedBusiness(scope, identity.signPk);
   const snapshot = await command(scope, { type: "business.snapshot" });
   assert.equal(snapshot.value.member.role, "admin"); assert.equal(snapshot.value.billingReady, false);
-  assert.equal((await command(scope, { type: "billing.invoice" })).status, 503);
+  await checkSalesBoundary(command);
   const stranger = await mf.dispatchFetch(origin + `/api/business/${scope}/commands`, { method: "POST", body: JSON.stringify({ type: "business.snapshot" }) });
   assert.equal(stranger.status, 401);
   const unconfiguredFees = await mf.dispatchFetch(origin + "/near/swap", { method: "POST", body: "{}" });
@@ -133,20 +146,22 @@ try {
     };
     const one = await devCommand("campaign", { ...creation, expectedPriceLamports: "100000000" });
     assert.equal(one.status, 200); assert.equal(one.value.invoice.network, "devnet");
-    await devCommand(scope, { type: "business.create" });
-    const pro = await devCommand(scope, { type: "billing.invoice" });
-    assert.equal(pro.status, 200); assert.equal(pro.value.invoice.amountLamports, "1000000000");
+    // Keep cross-scope receipt replay coverage using a test-only pre-issued invoice.
+    await checkSalesBoundary(devCommand);
+    const pro = await ns.get(ns.idFromName(scope)).seedBusiness(scope, identity.signPk, true);
+    await checkSalesBoundary(devCommand);
+    assert.equal(pro.invoice.amountLamports, "1000000000");
     const confirm = (id, hint) => ({ type: "billing.confirm", invoiceId: id, receiptHint: hint });
     const both = await Promise.all([devCommand("campaign", confirm(one.value.invoice.id, "shared-test-note")),
-      devCommand(scope, confirm(pro.value.invoice.id, "shared-test-note"))]);
+      devCommand(scope, confirm(pro.invoice.id, "shared-test-note"))]);
     assert.deepEqual(both.map((r) => r.status).sort(), [200, 409]);
     assert.equal(both.find((r) => r.status === 409).value.error.code, "payment_reused");
-    for (const [index, [target, invoice]] of [["campaign", one.value.invoice], [scope, pro.value.invoice]].entries()) {
+    for (const [index, [target, invoice]] of [["campaign", one.value.invoice], [scope, pro.invoice]].entries()) {
       const result = await devCommand(target, confirm(invoice.id, "separate-test-note-" + index));
       assert.equal(result.value.invoice.status, "paid");
     }
     const before = (await devCommand(scope, { type: "business.snapshot" })).value.business.subscription;
-    await devCommand(scope, confirm(pro.value.invoice.id, "duplicate-callback"));
+    await devCommand(scope, confirm(pro.invoice.id, "duplicate-callback"));
     const after = (await devCommand(scope, { type: "business.snapshot" })).value.business.subscription;
     assert.deepEqual(after, before);
   } finally { await dev.dispose(); }

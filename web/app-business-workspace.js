@@ -13,11 +13,10 @@ import { ACCOUNTING_FIELDS, PAYOUT_CSV_HEADER, displayToAtomic, formatAtomic, pa
 import { businessTabPermission, businessToolGlyphs, openBusinessTab } from "./app-plan-navigation.js";
 import { currentBusinessSnapshot, currentPlanWalletId, effectiveWalletPlan, ensureBusinessProfile, loadKnownBusinesses,
   planRandomId, planServiceClient, planState, plansFeatureEnabled, refreshBusiness, rememberBusiness } from "./app-plan-state.js";
-import { openPlanUpgrade } from "./app-plan-upgrade.js";
+import { openEnterpriseOverview } from "./app-plans-view.js";
 import { sol, solLoad, solMode, solanaReviewMode } from "./app-sol.js";
 import { openSend } from "./app-send.js";
 import { reopenIntentProposal } from "./app-payments.js";
-import { planInvoiceReview } from "./app-plans-setup.js";
 import { openBusinessAccessBackup } from "./app-business-backup.js";
 import { solProposalCosts } from "./sol-proposal-costs.js";
 
@@ -140,9 +139,9 @@ export function businessWorkspaceView() {
   if (descriptor && !snapshot && plansFeatureEnabled() && state.g
     && effectiveWalletPlan(state.g).kind === "individual") {
     return el("section", root, emptyPanel({ art: artwork[tab] || "wallet", title: "Available on Business",
-      help: "Business tools are available when this wallet is on the Business plan.",
-      action: button("Upgrade to Business wallet", () => openPlanUpgrade("business-empty-upgrade"),
-        { "data-key": "business-empty-upgrade" }),
+      help: "Our sales team can set up Business access for your organization.",
+      action: button("Contact sales", openEnterpriseOverview,
+        { "data-key": "business-empty-upgrade", "aria-haspopup": "dialog" }),
     }));
   }
   if (!descriptor || !snapshot || !businessTabPermission(tab, snapshot)) return el("section", root,
@@ -279,15 +278,13 @@ function walletDuties(w, wallet) {
 }
 function billingControls(w, snapshot) {
   if (snapshot.member.role !== "admin") return null;
-  const invoice = planState.invoice?.scope === snapshot.business.id ? planState.invoice : null;
-  const price = planPrice("business");
-  return el("section", { class: "business-section" }, heading("Pro billing", price.display + " per business per month. Each renewal needs an explicitly authorized private payment."),
-    note(snapshot.business.walletCount + " of " + price.walletLimit + " wallet places used. Unlimited members."),
-    !invoice || invoice.status === "paid" ? button("Review monthly Pro payment", action(w, async () => {
-      const result = await call({ type: "billing.invoice" }); planState.invoice = { ...result.invoice, scope: snapshot.business.id };
-    }, false), { disabled: !snapshot.billingReady }) : null,
-    !snapshot.billingReady ? note("Private mainnet billing is not configured. No payment is requested.") : null,
-    invoice ? planInvoiceReview() : null, snapshot.business.subscription?.cancelAtPeriodEnd ? el("p", { role: "status" }, "Renewal cancelled. Pro continues through the paid period.")
+  const limit = planPrice("business").walletLimit;
+  return el("section", { class: "business-section" },
+    heading("Business billing", "Contact sales about access, pricing or renewal."),
+    note(snapshot.business.walletCount + " of " + limit + " wallet places used. Unlimited members."),
+    button("Contact sales", openEnterpriseOverview,
+      { "data-key": "business-billing-sales", "aria-haspopup": "dialog" }),
+    snapshot.business.subscription?.cancelAtPeriodEnd ? el("p", { role: "status" }, "Renewal cancelled. Pro continues through the paid period.")
       : subscriptionActive(snapshot.business.subscription) ? button("Cancel renewal at period end", action(w, async () => { await call({ type: "billing.cancel" }); await refreshBusiness(snapshot.business.id); })) : null,
     note("Cancellation preserves your wallet, pending approvals, recovery, history, and ordinary transfers."));
 }
