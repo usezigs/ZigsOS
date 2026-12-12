@@ -63,8 +63,20 @@ try {
     const createVisibleMs = Date.now() - started;
     if (mode === 'engine-failure') {
       await page.waitForFunction(() => document.querySelector('#engine-text')?.textContent.includes('failed'), null, { timeout: 30000 });
-    } else await page.waitForFunction(async () => !!(await import('/app-engine.js')).Z
-      && (await import('/app-groups.js')).dbReady, null, { timeout: 90000 });
+    } else {
+      await page.waitForFunction(() =>
+        document.querySelector('#engine-text')?.textContent.includes('ready'),
+      null, { timeout: 90000 });
+      await page.evaluate(async () => {
+        const { Z } = await import('/app-engine.js');
+        const groups = await import('/app-groups.js');
+        if (!Z) throw new Error('Engine is unavailable');
+        globalThis.__auditStoreReady = () => groups.dbReady;
+      });
+      await page.waitForFunction(() => globalThis.__auditStoreReady(), null, { timeout: 90000 });
+    }
+    await page.locator('#setup-intro').waitFor({ state: 'detached' });
+    await page.locator('[data-key="welcome-create"]').waitFor();
     const readyMs = Date.now() - started;
     const facts = await page.evaluate(() => ({
       timingBufferFull: globalThis.__auditTimingFull,

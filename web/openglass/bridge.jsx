@@ -216,6 +216,8 @@ export function collectPortals() {
   // the preceding insert forces repeated style recalculation during a full wallet redraw.
   const materials = [];
   for (const [node, control] of candidates) {
+    // The preboot dialog owns its own opaque controls and goes away on handoff.
+    if (node.closest("#setup-intro")) continue;
     // Home wallet buttons already have their own leather material layer.
     if (node.matches("[data-ogui-glass], .ogui-card, .ogui-button, .wallet-vault-card") ||
         node.querySelector(":scope > .openglass-backdrop-slot")) continue;

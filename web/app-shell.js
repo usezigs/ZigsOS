@@ -988,9 +988,22 @@ function welcomeBlocked(off) {
       onclick: () => location.reload() }, "Try again"));
   return off.note;
 }
-const welcomeArt = () => el("img", { class: "home-hero-art",
-  src: "/assets/brand/hero-zebra-rest.webp?v=rest-1", alt: "",
-  width: "1254", height: "1254", decoding: "async", fetchpriority: "high", draggable: "false" });
+// Avoid a second large portrait download behind the early draft or the setup dialog.
+function welcomeArt() {
+  const relief = el("span", { class: "intro-art", "aria-hidden": "true" });
+  if (ui.create || document.getElementById?.("setup-intro")?.open) return relief;
+  const portrait = el("img", { class: "home-hero-art", "data-decoding": "",
+    src: "/assets/brand/hero-zebra-rest.webp?v=rest-1", alt: "",
+    width: "1254", height: "1254", decoding: "async", fetchpriority: "high", draggable: "false",
+    onload: async event => {
+      const image = event.currentTarget;
+      try { await image.decode(); } catch { return; }
+      image.removeAttribute("data-decoding");
+      relief.remove();
+    },
+  });
+  return [relief, portrait];
+}
 
 const welcomeTitle = () => el("h1", { id: "welcome-title" }, "Your money.",
   el("span", { class: "welcome-title-accent" }, "Your rules."));
@@ -1557,6 +1570,24 @@ function stepTitle(i) {
     ? "How many people must approve?" : "How should payments be approved?";
   return STEPS[i];
 }
+// The early panel can supply only an ownership preference, never an authorization.
+export function takeSetupIntro() {
+  const panel = document.getElementById("setup-intro");
+  if (!panel?.takeIntent) return false;
+  if (!lockedVault && !dbReady && !(engineSettled && !Z)) return false;
+  const eligible = !lockedVault && Z && db && dbReady && storageOk && !ui.create
+    && !state.gid && !state.groups.length && !Object.keys(gkeys).length && !ui.siteWalletOrigin
+    && !globalThis.zigsFileSetup && !globalThis.zigsPrivateSession && !globalThis.zigsTorWallet
+    && !offOf({ db: true }, "why-create").note;
+  const intent = panel.takeIntent(eligible ? render : null);
+  if (!eligible) return false;
+  if (intent === "refocus") focusAfter("welcome-create", true);
+  if (intent !== "personal" && intent !== "shared") return false;
+  openCreate();
+  chooseOwnership(intent);
+  return true;
+}
+
 function chooseOwnership(ownership) {
   if (ui.intentEntry !== "ownership") return;
   const draft = ui.createDraft || {};

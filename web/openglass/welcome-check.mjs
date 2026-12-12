@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { browserName, browserOutput, launchTestBrowser } from "../../solspike/harness/browser-test.mjs";
 import { overviewFixture, settleOverview } from "../../solspike/harness/overview-redesign-fixture.mjs";
-import { welcomeContrast } from "../../solspike/harness/rendered-contrast.mjs";
+import { paintedButtonContrast, welcomeContrast } from "../../solspike/harness/rendered-contrast.mjs";
 
 process.chdir(fileURLToPath(new URL("../../", import.meta.url)));
 const output = browserOutput("welcome"), records = [], checks = [], errors = [];
@@ -56,9 +56,24 @@ async function oneCase(width, theme) {
       check(await start.getAttribute("aria-busy") === "true" && await start.isEnabled()
         && await start.locator("[data-motion-busy-ring]").count() === 1,
       theme + ": a pending engine keeps the creation action available and busy");
+      await settleOverview(page);
+      const busyContrast = await paintedButtonContrast(page, start);
+      check(busyContrast >= 4.5, theme + " pending Create glyph contrast " + busyContrast);
     }
     await home(page, theme);
     const label = `${width} ${theme}`;
+    if (width === 768) {
+      check(await page.evaluate(() => {
+        const rail = document.querySelector(".side").getBoundingClientRect();
+        const themes = [...document.querySelectorAll(".side-theme-btn")];
+        return !document.querySelector(".side-collapse-btn").offsetWidth
+          && themes.length === 3 && themes.every(item => {
+            const box = item.getBoundingClientRect();
+            return box.width >= 44 && box.height >= 44 && box.left >= rail.left
+              && box.right <= rail.right && box.bottom <= innerHeight;
+          });
+      }), label + ": tablet rail keeps the logo clear and every theme reachable");
+    }
     const results = await welcomeContrast(page, resolve(output, label.replace(" ", "-") + ".png"));
     records.push({ width, theme, results });
     check(results.length >= 6 && results.every((r) => r.pass)

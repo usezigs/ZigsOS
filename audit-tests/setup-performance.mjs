@@ -33,6 +33,9 @@ async function restrict(cdp, origin) {
 // the final encoded transfer size (including response headers). Cached reads cost zero.
 function transfers(cdp) {
   const size = new Map();
+  cdp.on("Network.responseReceived", e => {
+    size.set(e.requestId, Math.max(0, e.response.encodedDataLength));
+  });
   cdp.on("Network.dataReceived", e => {
     size.set(e.requestId, (size.get(e.requestId) || 0) + e.encodedDataLength);
   });
@@ -44,7 +47,11 @@ async function sample(context, origin, visit) {
   const page = await context.newPage();
   const cdp = await context.newCDPSession(page);
   await restrict(cdp, origin);
-  const bytes = transfers(cdp), errors = [];
+  const bytes = transfers(cdp), errors = [], requests = [];
+  cdp.on("Network.requestWillBeSent", ({ request }) => {
+    const url = new URL(request.url);
+    if (url.origin === origin) requests.push(url.pathname);
+  });
   page.on("pageerror", e => errors.push(e.name));
   page.on("websocket", socket => {
     if (socket.url() !== origin.replace("http:", "ws:") + "/ws") errors.push("Socket");
@@ -52,6 +59,17 @@ async function sample(context, origin, visit) {
   await page.addInitScript(() => {
     performance.setResourceTimingBufferSize(2000);
     globalThis.layoutShift = 0;
+    // Observe the actual engine announcement without importing anything early.
+    // Once the app graph is loaded, observe store readiness on successive frames.
+    const watch = new MutationObserver(async () => {
+      if (!document.querySelector("#engine-text")?.textContent.includes("ready")) return;
+      watch.disconnect();
+      globalThis.engineReady = Math.round(performance.now());
+      const groups = await import("/app-groups.js");
+      while (!groups.dbReady) await new Promise(resolve => requestAnimationFrame(resolve));
+      globalThis.storeReady = Math.round(performance.now());
+    });
+    watch.observe(document, { subtree: true, childList: true, characterData: true });
     new PerformanceObserver(list => {
       for (const e of list.getEntries()) if (!e.hadRecentInput) globalThis.layoutShift += e.value;
     }).observe({ type: "layout-shift", buffered: true });
@@ -63,10 +81,14 @@ async function sample(context, origin, visit) {
   await button("Create a wallet").click();
   await button("Just Me").click();
   await page.waitForFunction(() => {
-    const next = document.querySelector('[role="dialog"]:not(.intent-ownership)');
+    const next = document.querySelector('#setup-intro[open] [data-choice="personal"][aria-pressed="true"]')
+      || document.querySelector('[role="dialog"]:not(.intent-ownership)');
     return next && next.getBoundingClientRect().height > 0 && !next.closest("[hidden]");
   });
   const choice = await stamp(), choiceBytes = bytes();
+  const featureRequests = requests.filter(path =>
+    /^\/(?:business-|enterprise-|messaging\.|swap[.-]|portfolio-)/.test(path)).length;
+  const emblemRequests = requests.filter(path => path.endsWith("/emblem-3d.js")).length;
   await page.waitForLoadState("domcontentloaded");
   await page.waitForFunction(() =>
     document.querySelector("#engine-text")?.textContent.includes("ready")
@@ -74,11 +96,14 @@ async function sample(context, origin, visit) {
   assert.ok(await page.evaluate(async () => !!(await import("/app-engine.js")).Z
     && (await import("/app-groups.js")).dbReady));
   const handoff = await stamp();
+  await page.waitForFunction(() => Number.isFinite(globalThis.storeReady));
+  const engineRequests = requests.filter(path => path.endsWith("/zigs_engine_bg.wasm")).length;
   const facts = await page.evaluate(async () => {
     const { ui } = await import("/app-state.js");
     const timing = performance.getEntriesByType("resource");
     return { selected: ui.createDraft?.ownership, dialogs: document.querySelectorAll(
       '[role="dialog"]:not([hidden])').length,
+      engine: globalThis.engineReady, store: globalThis.storeReady,
       paint: Math.round(performance.getEntriesByName("first-contentful-paint")[0]?.startTime),
       cls: +globalThis.layoutShift.toFixed(4),
       cacheHits: timing.filter(r => r.transferSize === 0 && r.decodedBodySize > 0).length,
@@ -88,7 +113,8 @@ async function sample(context, origin, visit) {
   assert.equal(facts.dialogs, 1);
   assert.ok(Number.isFinite(facts.paint));
   assert.deepEqual(errors, []);
-  const row = { visit, choice, choiceBytes, handoff, bytes: bytes(), ...facts };
+  const row = { visit, choice, choiceBytes, handoff, bytes: bytes(), ...facts,
+    featureRequests, engineRequests, emblemRequests };
   console.log(JSON.stringify(row));
   rows.push(row);
   await page.keyboard.press("Escape");
@@ -110,7 +136,8 @@ try {
   for (const visit of ["cold", "warm"]) {
     const data = rows.filter(r => r.visit === visit);
     const summary = { visit, runs };
-    for (const field of ["paint", "choice", "choiceBytes", "handoff", "bytes", "cls", "cacheHits"]) {
+    for (const field of ["paint", "choice", "choiceBytes", "engine", "store", "handoff", "bytes",
+      "cls", "cacheHits", "featureRequests", "engineRequests", "emblemRequests"]) {
       const sorted = data.map(r => r[field]).sort((a, b) => a - b);
       const median = (sorted[Math.floor((runs - 1) / 2)] + sorted[Math.floor(runs / 2)]) / 2;
       summary[field] = { median, p95: sorted[Math.ceil(runs * .95) - 1] };

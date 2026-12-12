@@ -36,7 +36,7 @@ import {
   closeMessagingTutorial, hasMessagingTutorial, messagingTutorialDialog,
 } from "./app-messaging-education.js";
 import {
-  activityWorkspace, approvalsWorkspace, chatsWorkspace, createDialog, endCreate, loadingView,
+  activityWorkspace, approvalsWorkspace, chatsWorkspace, createDialog, endCreate, loadingView, takeSetupIntro,
   lobby, lockView, recoveryWorkspace, renderSide, settingsWorkspace, swapWorkspace,
 } from "./app-shell.js";
 import { recipientsView } from "./app-recipients.js";
@@ -218,7 +218,10 @@ function scrollBelowWalletHeader(target, onlyIfOutside = false) {
     const { top, bottom } = target.getBoundingClientRect();
     const visibleTop = Math.max(viewport?.offsetTop ?? 0, header?.getBoundingClientRect().bottom ?? 0);
     const visibleBottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
-    if (top >= visibleTop && bottom <= visibleBottom) return;
+    const dock = document.getElementById("tab-bar")?.getBoundingClientRect?.();
+    const available = dock?.height ? Math.min(visibleBottom, dock.top) : visibleBottom;
+    // Leave room for the outline as well as the control when the mobile dock returns.
+    if (top >= visibleTop + 4 && bottom <= available - 4) return;
   }
   if (header) target.style.scrollMarginBlockStart = Math.max(80, header.offsetHeight + 24) + "px";
   target.scrollIntoView({ block: "start", behavior: "instant" });
@@ -520,6 +523,7 @@ function updateOnboardingStatus(app, view, modal) {
 }
 
 export function draw() {
+  if (takeSetupIntro()) lastTrigger = "welcome-create";
   const shell = document.querySelector(".shell"), app = document.getElementById("app");
   const snap = focusSnapshot(shell);
   keepRequestReviewScoped();

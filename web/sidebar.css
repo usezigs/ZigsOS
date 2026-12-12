@@ -122,6 +122,12 @@
   .zigs-openglass .side :is(.side-name,.side-tail,.side-label,.side-note,#wallet-menu,
     .side-privacy,.logo-word,.side-section-label,.side-head>.label) { display:none; }
   .zigs-openglass .side>.logo { justify-content:center; padding-inline:0; }
+  /* This rail is already icon-only, regardless of the desktop collapse setting. */
+  .zigs-openglass .side .side-collapse-btn { display:none; }
+  .zigs-openglass .side .side-foot { padding-inline:0; min-width:0; }
+  .zigs-openglass .side .side-theme-slot { justify-content:center; }
+  .zigs-openglass .side .side-theme-segmented { grid-template-columns:44px; }
+  .zigs-openglass .side .side-theme-btn { width:44px; height:44px; }
   .zigs-openglass .side .side-head { justify-content:center; padding-inline:0; }
   .zigs-openglass .side #side-nav .side-sub { margin-inline:0; padding-inline:0; border:0; }
   .zigs-openglass #side-nav .side-dropdown-row>.side-item { padding-right:4px; }

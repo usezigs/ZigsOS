@@ -82,7 +82,7 @@
   box-shadow:var(--shadow-floating); }
 
 /* The signed-out entry fits the actions and the original portrait in separate areas. */
-.main:has(.lobby-empty) { display:flex; padding:0; background:var(--bg); }
+.main:has(.lobby-empty) { display:flex; flex-direction:column; padding:0; background:var(--bg); }
 .main:has(.lobby-empty) .lobby-empty {
   max-width:1360px;
   margin:auto;

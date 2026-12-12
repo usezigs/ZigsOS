@@ -1,0 +1,196 @@
+// Synthetic startup interactions only. Never approve terms, create a wallet or select a file.
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
+import { launchTestBrowser } from "../solspike/harness/browser-test.mjs";
+
+const worker = spawn(process.execPath, ["audit-tests/isolated-worker.mjs"], {
+  stdio: ["ignore", "pipe", "inherit"],
+});
+const lines = createInterface({ input: worker.stdout });
+let browser;
+
+async function scenario(origin, mode, width) {
+  const context = await browser.newContext({ reducedMotion: "reduce",
+    viewport: { width, height: width === 320 ? 568 : 844 },
+    colorScheme: width === 390 ? "light" : "dark" });
+  let release;
+  const engine = new Promise(resolve => { release = resolve; });
+  try {
+    await context.route("**/*", async route => {
+      const request = route.request(), url = new URL(request.url());
+      if (url.origin !== origin || request.method() !== "GET") return route.abort();
+      if (/^\/(near\/|lwd\/|portfolio\/prices$|zns$|sol\/config(?:-mainnet)?\.json$)/.test(url.pathname))
+        return route.fulfill({ status: 503, body: "Offline fixture" });
+      if (mode.startsWith("bundle") && url.pathname === "/openglass-dist/app.js") {
+        return route.abort();
+      }
+      if (mode === "entry-error" && url.pathname === "/network-privacy-demo-entry.js") {
+        return route.abort();
+      }
+      if (mode === "no-store" && url.pathname === "/shim.js") {
+        const response = await route.fetch();
+        const body = await response.text();
+        assert.ok(body.includes("caps[name] || null"));
+        return route.fulfill({ response, body: body.replace("caps[name] || null",
+          'name === "db" ? null : caps[name] || null') });
+      }
+      if (url.pathname.endsWith("/zigs_engine_bg.wasm")) {
+        await engine;
+        if (mode === "failure") return route.fulfill({ status: 503, body: "Isolated failure" });
+      }
+      return route.continue();
+    });
+    const page = await context.newPage(), errors = [];
+    page.setDefaultTimeout(15000);
+    page.on("pageerror", e => errors.push(e.name));
+    if (mode === "existing") await page.addInitScript(() => localStorage.setItem("zf-keys", "{}"));
+    if (mode === "locked") await page.addInitScript(() => localStorage.setItem("zf-vault", "{}"));
+    if (mode === "file") await page.addInitScript(() =>
+      localStorage.setItem("zf-file-setup-v1:" + "a".repeat(20), "{}"));
+    const path = ["link", "bundle-link"].includes(mode) ? "/#help" : "/";
+    await page.goto(origin + path, { waitUntil: "domcontentloaded" });
+    const intro = page.locator("#setup-intro[open]");
+    if (mode.startsWith("bundle")) {
+      const reload = page.getByRole("alert").getByRole("button", { name: "Reload Zigs" });
+      await reload.waitFor();
+      await intro.waitFor({ state: "detached" });
+      assert.deepEqual(errors, []);
+      console.log(mode, "reload offered");
+      return;
+    }
+    if (mode === "entry-error") {
+      await page.getByRole("button", { name: "Reload wallet" }).waitFor();
+      await intro.waitFor({ state: "detached" });
+      assert.deepEqual(errors, []);
+      console.log(mode, "reload offered");
+      return;
+    }
+    if (["existing", "locked", "link", "file"].includes(mode)) {
+      assert.equal(await intro.count(), 0, mode);
+      release();
+      await page.waitForFunction(() =>
+        document.querySelector("#engine-text")?.textContent.includes("ready"));
+      if (mode !== "locked") await page.locator('[data-key="welcome-create"]').waitFor();
+      else assert.equal(await page.locator('[data-key="welcome-create"]').count(), 0);
+      assert.equal(await page.evaluate(async () => !!(await import("/app-state.js")).ui.create), false);
+      assert.deepEqual(errors, []);
+      console.log(mode, "skipped early draft as expected");
+      return;
+    }
+    const button = name => intro.getByRole("button", { name, exact: true });
+    if (["space-create", "pointer-create"].includes(mode)) {
+      const create = button("Create a wallet");
+      await create.focus();
+      const bounds = await create.boundingBox();
+      if (mode === "pointer-create") {
+        await page.mouse.move(bounds.x + 10, bounds.y + 10);
+        await page.mouse.down();
+      } else await page.keyboard.down("Space");
+      release();
+      await page.waitForFunction(() =>
+        document.querySelector("#engine-text")?.textContent.includes("ready")
+        && document.querySelector('[data-key="welcome-create"]:enabled'));
+      assert.ok(await create.isVisible());
+      if (mode === "pointer-create") await page.mouse.up();
+      else await page.keyboard.up("Space");
+      await button("My Team").click();
+      await intro.waitFor({ state: "detached" });
+      await page.getByRole("dialog").waitFor();
+      assert.equal(await page.evaluate(async () =>
+        (await import("/app-state.js")).ui.createDraft.ownership), "shared");
+      assert.deepEqual(errors, []);
+      console.log(mode, "one draft after release");
+      return;
+    }
+    await button("Create a wallet").press("Enter");
+    await button("Just Me").click();
+    await button("My Team").click();
+    assert.equal(await button("My Team").getAttribute("aria-pressed"), "true");
+    assert.equal(await button("Just Me").getAttribute("aria-pressed"), "false");
+    assert.ok(await button("Cancel").isVisible());
+    assert.equal(await page.locator("#setup-intro input").count(), 0);
+    if (mode === "space-cancel") {
+      await button("Cancel").focus();
+      await page.keyboard.down("Space");
+      release();
+      await page.waitForFunction(() =>
+        document.querySelector("#engine-text")?.textContent.includes("ready")
+        && document.querySelector('[data-key="welcome-create"]:enabled'));
+      assert.ok(await button("Cancel").isVisible());
+      await page.keyboard.up("Space");
+    }
+    if (mode === "escape") await page.keyboard.press("Escape");
+    if (mode === "cancel") await button("Cancel").click();
+    if (["cancel", "escape"].includes(mode)) {
+      await button("Create a wallet").waitFor();
+      assert.ok(await button("Create a wallet").evaluate(el => el === document.activeElement));
+    }
+    release();
+    await intro.waitFor({ state: "detached" });
+    if (mode === "no-store") {
+      await page.locator("#banner.bad").waitFor();
+      assert.equal(await page.evaluate(async () => !!(await import("/app-state.js")).ui.create), false);
+      assert.deepEqual(errors, []);
+      console.log(mode, "error exposed");
+      return;
+    }
+    if (mode === "shared") await page.getByRole("dialog").waitFor();
+    else await page.locator('[data-key="welcome-create"]').waitFor();
+    const draft = await page.evaluate(async () => {
+      const { ui } = await import("/app-state.js");
+      return { open: !!ui.create, owner: ui.createDraft?.ownership || null };
+    });
+    assert.deepEqual(draft, mode === "shared"
+      ? { open: true, owner: "shared" } : { open: false, owner: null });
+    if (mode === "shared") {
+      await page.keyboard.press("Escape");
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+    }
+    if (["shared", "escape", "cancel", "space-cancel"].includes(mode)) {
+      const current = page.locator('[data-key="welcome-create"]');
+      await current.waitFor();
+      assert.ok(await current.evaluate(el => document.activeElement === el), mode + " lost focus");
+    }
+    if (mode === "failure") {
+      const create = page.locator('[data-key="welcome-create"]');
+      assert.ok(await create.isDisabled());
+      assert.ok(await page.locator("#banner").isVisible());
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+        await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+      });
+      for (const key of ["welcome-restore", "welcome-join"]) {
+        const control = page.locator('[data-key="' + key + '"]');
+        await control.waitFor();
+        const rect = await control.boundingBox();
+        assert.ok(rect && rect.width >= 110 && rect.height < 116, key + " must remain readable");
+      }
+    }
+    assert.deepEqual(errors, []);
+    console.log(mode, width, "passed");
+  } finally {
+    release();
+    await context.close();
+  }
+}
+
+try {
+  const first = await lines[Symbol.asyncIterator]().next();
+  const { origin } = JSON.parse(first.value);
+  assert.match(origin, /^http:\/\/localhost:\d+$/);
+  browser = await launchTestBrowser();
+  for (const mode of ["space-create", "space-cancel", "pointer-create", "bundle", "bundle-link",
+    "entry-error", "no-store", "existing", "locked", "link", "file", "escape", "cancel", "shared"])
+    await scenario(origin, mode, 390);
+  for (const width of [320, 390, 1024, 1440]) await scenario(origin, "failure", width);
+} finally {
+  lines.close();
+  if (worker.exitCode === null && worker.signalCode === null) {
+    const stopped = once(worker, "exit");
+    worker.kill("SIGTERM");
+    await stopped;
+  }
+  await browser?.close();
+}

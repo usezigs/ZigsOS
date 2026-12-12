@@ -82,8 +82,19 @@ async function verify(button, input, surface, width, { moveFocus, escape } = {})
     assert.ok(await page.evaluate(() => document.activeElement === document.body), surface);
   } else {
     assert.ok(await isFocused(button), `${surface} returns keyboard focus to its initiating control`);
-    assert.equal(await button.evaluate(node => node.getBoundingClientRect().bottom > 0
-      && node.getBoundingClientRect().top < innerHeight), true, `${surface} keeps the opener in view`);
+    const visible = await button.evaluate(node => {
+      const box = node.getBoundingClientRect();
+      const dock = document.getElementById("tab-bar")?.getBoundingClientRect();
+      const header = document.querySelector(".wallet-context-header")?.getBoundingClientRect();
+      const top = Math.max(0, header?.bottom || 0);
+      const bottom = dock?.height ? Math.min(innerHeight, dock.top) : innerHeight;
+      const x = box.left + box.width / 2;
+      const hits = [box.top + 2, box.top + box.height / 2, box.bottom - 2]
+        .every(y => node.contains(document.elementFromPoint(x, y)));
+      return { clear: hits && box.top >= top + 4 && box.bottom <= bottom - 4,
+        y: box.top, end: box.bottom, top, bottom, hits };
+    });
+    assert.ok(visible.clear, `${surface} ${width} opener occluded: ${JSON.stringify(visible)}`);
   }
   await page.screenshot({ path: resolve(output, `${surface}-${width}.png`), animations: "disabled" });
 }

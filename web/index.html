@@ -10,11 +10,47 @@
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#f5f4f1" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0c0c0c">
-<link rel="modulepreload" href="/openglass-dist/app.js">
-<link rel="modulepreload" href="/network-privacy-demo-entry.js">
+<link rel="preload" as="script" href="/setup-intro.js">
+<link rel="preload" as="style" href="/setup-intro.css">
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/design-system.css">
 <link rel="stylesheet" href="/states.css">
+<link rel="stylesheet" href="/setup-intro.css">
+<dialog id="setup-intro" aria-labelledby="intro-title">
+  <div class="intro-pair">
+  <div class="intro-body">
+    <div class="intro-brand"><img src="/assets/brand/rail-zebra.png" width="38" height="38" alt="">Zigs</div>
+    <div data-cover>
+      <h1 id="intro-title" tabindex="-1" autofocus>Your money.<br><span>Your rules.</span></h1>
+      <p>Choose who can pay. Use one device or require approvals from several devices.</p>
+      <button type="button" class="intro-primary">Create a wallet</button>
+      <div class="intro-access">
+        <button type="button" disabled>Join with an invite</button>
+        <button type="button" disabled>Restore from a recovery file</button>
+      </div>
+      <p class="intro-info" role="status">Loading Join and Restore…<br>Have your invitation or saved recovery file ready.</p>
+    </div>
+    <div data-options hidden>
+      <h2 id="intro-question">Who is this wallet for?</h2>
+      <p>Choose whose devices can approve payments. You can change this during setup.</p>
+      <button type="button" aria-label="Just Me" aria-describedby="intro-personal" data-choice="personal" aria-pressed="false">
+        Just Me <span id="intro-personal">Set up one or more of your own devices</span>
+      </button>
+      <button type="button" aria-label="My Team" aria-describedby="intro-team" data-choice="shared" aria-pressed="false">
+        My Team <span id="intro-team">Set up devices with other people</span>
+      </button>
+      <p role="status" class="intro-info"></p>
+      <button type="button" data-cancel>Cancel</button>
+    </div>
+    <div data-slow hidden>
+      <p class="intro-info" role="status">Still loading. If your connection has stopped, reload to start again.</p>
+      <button type="button" data-reload>Reload Zigs</button>
+    </div>
+  </div>
+  <div class="intro-art" aria-hidden="true"></div>
+  </div>
+</dialog>
+<script src="/setup-intro.js"></script>
 <div id="openglass-root">
   <div class="wallet-opening-status" role="status">
     <img src="/assets/brand/rail-zebra.png" width="48" height="48" alt="">
@@ -81,7 +117,7 @@
 <link rel="stylesheet" href="/wallet-design-refresh.css">
 <link rel="stylesheet" href="/redesign-shell.css">
 <link rel="stylesheet" href="/editorial-cards.css">
-<div id="openglass-root"></div>
+
 <noscript><p class="notice bad">Zigs needs JavaScript and WebAssembly.
   In Tor Browser, set the security level to Standard.</p></noscript>
 

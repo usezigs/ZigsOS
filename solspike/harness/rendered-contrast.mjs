@@ -42,3 +42,30 @@ export async function welcomeContrast(page, path) {
     return { ...f, backdrop, contrast, pass: contrast >= f.required };
   });
 }
+
+// The computed ink can differ from the composited glyphs under a material overlay.
+// Sample the strongest painted text pixels within the text range, excluding the spinner.
+export async function paintedButtonContrast(page, locator) {
+  const box = await locator.evaluate(button => {
+    const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) if (node.textContent.trim()) break;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const r = range.getBoundingClientRect(), b = button.getBoundingClientRect();
+    return { left: Math.ceil(r.left), right: Math.floor(r.right),
+      top: Math.ceil(r.top), bottom: Math.floor(r.bottom), sample: Math.round(b.left + 10) };
+  });
+  const png = PNG.sync.read(await page.screenshot({ scale: "css" }));
+  const pixel = (x, y) => {
+    const offset = (y * png.width + x) * 4;
+    return [...png.data.subarray(offset, offset + 3)];
+  };
+  if (box.top < 0 || box.bottom > png.height || box.left < 0 || box.right > png.width) return 0;
+  const ratios = [];
+  for (let y = box.top; y < box.bottom; y++) {
+    const background = pixel(box.sample, y);
+    for (let x = box.left; x < box.right; x++) ratios.push(ratio(pixel(x, y), background));
+  }
+  return ratios.sort((a, b) => b - a)[Math.floor(ratios.length * .01)] || 0;
+}

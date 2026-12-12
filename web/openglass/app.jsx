@@ -224,4 +224,18 @@ window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", sch
 // Keep the existing module graph and crypto workers separate from the presentation bundle.
 // A variable import is intentionally external to esbuild, preserving the CSP/worker URLs.
 const walletEntry = "/network-privacy-demo-entry.js";
-await import(walletEntry);
+try {
+  await import(walletEntry);
+} catch {
+  const notice = document.createElement("section");
+  notice.className = "notice bad";
+  notice.setAttribute("role", "alert");
+  notice.textContent = "The wallet could not open. ";
+  const reload = document.createElement("button");
+  reload.className = "btn";
+  reload.type = "button";
+  reload.textContent = "Reload wallet";
+  reload.onclick = () => location.reload();
+  notice.append(reload);
+  document.body.prepend(notice);
+}

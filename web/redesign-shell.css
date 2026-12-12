@@ -6,7 +6,7 @@
 .welcome-unreachable>.symbol { color:var(--warning); }
 .welcome [aria-busy="true"] { cursor:progress; }
 .welcome .btn.primary[aria-busy="true"] {
-  background:var(--accent) !important; color:var(--on-accent) !important; opacity:1;
+  background:var(--primary) !important; color:var(--on-primary) !important; opacity:1;
 }
 @keyframes zigs-view-enter {
   from { opacity:0; transform:translateY(8px); }
