@@ -420,7 +420,8 @@ a.row-item { text-decoration: none; }
 }
 :is(.dialog,.dialog-form)>.card-head:has(>.icon-btn:last-child) { display:grid;
   grid-template-columns:minmax(0,1fr) 48px; align-items:start; }
-:is(.dialog,.dialog-form)>.card-head:has(>.icon-btn:last-child)>:first-child { min-width:0; }
+:is(.dialog,.dialog-form)>.card-head>
+  :first-child:is(.icon-btn:last-child,:has(~.icon-btn:last-child)) { min-width:0; }
 .dialog h2 { font-size: 24px; line-height: 1.25; letter-spacing: -0.035em; }
 .field { display: grid; gap: 6px; min-width: 0; }
 .field > span { font-size: 13px; font-weight: 550; color: var(--muted); }
@@ -3175,7 +3176,8 @@ summary { min-height:var(--control-height); align-content:center; }
     display:flex; flex-direction:column; flex-wrap:nowrap; align-items:stretch;
   }
   /* Stacked actions size to their content: a row basis would become a height here. */
-  .main :is(.dialog-actions,.drawer-foot):has(>.btn.primary)>* { flex:0 0 auto; }
+  .main :is(.dialog-actions,.drawer-foot)>
+    :is(.btn.primary, .btn.primary ~ *, :has(~.btn.primary)) { flex:0 0 auto; }
   .main :is(.dialog-actions,.drawer-foot)>.btn.primary { order:-1; min-height:48px; }
 }
 @media(max-width:359px) { :root { --phase6-gutter:16px; --panel-pad:16px; } }

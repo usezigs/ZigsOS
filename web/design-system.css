@@ -109,6 +109,8 @@
   --icon-16:16px; --icon-20:20px; --icon-24:24px;
   --icon-stroke:1.75; --icon-stroke-dense:1.5; --icon-plane:.4;
   --illustration-size:192px; --sidebar-width:248px; --content-width:1440px;
+  --press-rim:inset 0 0 0 2px color-mix(in srgb,currentColor 32%,transparent),
+    inset 0 3px 6px rgb(0 0 0 / .18);
   --motion-press:80ms; --motion-hover:120ms; --motion-release:160ms;
   --motion-selection:160ms; --motion-dialog:220ms; --motion-content:240ms;
   --motion-exit:120ms; --motion-completion:240ms; --motion-highlight:240ms;

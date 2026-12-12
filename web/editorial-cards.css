@@ -554,10 +554,17 @@ body {
   border-color: var(--line) !important;
 }
 
-.premium-overview-grid .overview-portfolio .overview-actions .btn:active,
-.privacy-mode-btn:active,
-#wallet-asset-rows.asset-rows .asset-row .asset-side-actions .asset-move-btn:not(:disabled):active {
-  transform: scale(0.98);
+/* Reflect a real press on the first frame, on the same stationary hit area. */
+@media (forced-colors:none) {
+  #app :is(#zigs-privacy-mode-toggle, [data-key="welcome-create"], [data-key="wallet-new-tile"],
+    .overview-actions [data-motion-press], .asset-side-actions .asset-move-btn),
+  #app .receive-unified button,
+  :root #tab-bar [data-tab-bar-nav], :root #side-nav [data-sidebar-nav] {
+    &:is(:active,[data-touch-press]):not(:disabled,[aria-disabled=true],[aria-busy=true]) {
+      box-shadow:var(--press-rim) !important;
+      transition-duration:0s;
+    }
+  }
 }
 
 /* Recessed sunken top-bar pills & theme switcher track */
@@ -1195,8 +1202,7 @@ dialog::backdrop {
 
 .dialog .receive-tab,
 .drawer .receive-tab {
-  min-height: 32px !important;
-  height: 32px !important;
+  min-height: 44px;
   border-radius: 999px !important;
   border: 0 !important;
   font-size: 12.5px !important;
@@ -1599,4 +1605,11 @@ dialog::backdrop {
   #wallet-switch-menu .wallet-picker-selected { grid-area:1 / 2; justify-self:end; }
   #wallet-switch-menu .wallet-picker-meta { overflow-wrap:anywhere; }
   .wallet-context-header[data-flow] #wallet-switch-menu { max-height:calc(100dvh - 24px) !important; }
+}
+
+/* The utility layer can contain exact amounts. Keep it still even when it
+   becomes a top-layer popover during a redraw. */
+#panel-overview .asset-note-body.utility-popover {
+  translate:none;
+  transition:none;
 }

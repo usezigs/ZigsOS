@@ -26,7 +26,8 @@ if (baseline && process.env.ZIGS_REQUESTS_BEFORE_FILE) {
 }
 
 async function mount(theme) {
-  await overviewFixture(context, page, { messaging: true });
+  // This fixture supplies balance snapshots and an address-only engine.
+  await overviewFixture(context, page, { messaging: true, staticChain: true });
   await page.evaluate(async theme => {
     const { state, ui } = await import("/app-state.js");
     const { setDb } = await import("/app-groups.js");

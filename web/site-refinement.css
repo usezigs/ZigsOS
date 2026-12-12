@@ -141,7 +141,7 @@ h1 { letter-spacing:-.035em; }
   border-radius:var(--r-sm, 8px); background:rgba(255,255,255,.06);
   transition:transform 200ms cubic-bezier(.22,1,.36,1), width 200ms cubic-bezier(.22,1,.36,1);
 }
-dialog[open], .dialog {
+dialog[open]:not(.receive-unified), .dialog:not(.receive-unified) {
   animation:zigs-modal-in 160ms cubic-bezier(.22,1,.36,1) 1;
 }
 @keyframes zigs-modal-in { from { opacity:0; } to { opacity:1; } }
@@ -151,27 +151,9 @@ dialog[open], .dialog {
   animation:zigs-cmd-opt 140ms cubic-bezier(.22,1,.36,1) calc(var(--stagger, 0) * 15ms) both;
 }
 @keyframes zigs-cmd-opt { from { opacity:0; transform:translateY(3px); } to { opacity:1; transform:none; } }
-/* 141–150: Home stagger, odometer roll, chart draw+area, KPI/allocation, Earn scroll, Plans */
+/* 141–150: Editorial entrances and Plans */
 @keyframes zigs-rise-in { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
-@keyframes zigs-digit-roll { from { opacity:.6; transform:translateY(5px); } to { opacity:1; transform:none; } }
-@keyframes zigs-alloc-grow { from { transform:scaleX(0); } to { transform:scaleX(1); } }
 @keyframes zigs-plan-pro { from { opacity:0; transform:translateY(10px) scale(.98); } to { opacity:1; transform:scale(1.015); } }
-#panel-overview[data-home-reveal="1"] .balance-card { animation:zigs-rise-in 260ms var(--ease) 0ms both; }
-#panel-overview[data-home-reveal="1"] .overview-assets { animation:zigs-rise-in 260ms var(--ease) 60ms both; }
-#panel-overview[data-home-reveal="1"] .overview-rail { animation:zigs-rise-in 260ms var(--ease) 120ms both; }
-#panel-overview[data-home-reveal="1"] .asset-row { animation:zigs-rise-in 220ms var(--ease) both; }
-#panel-overview[data-home-reveal="1"] .asset-row:nth-child(2) { animation-delay:30ms; }
-#panel-overview[data-home-reveal="1"] .asset-row:nth-child(3) { animation-delay:60ms; }
-#panel-overview[data-home-reveal="1"] .asset-row:nth-child(4) { animation-delay:90ms; }
-.digit-roll { animation:zigs-digit-roll 180ms cubic-bezier(.22,1,.36,1) 1; }
-.chart-area { animation:zigs-vt-in 260ms var(--ease) 440ms both; }
-.portfolio-kpi-tile { animation:zigs-rise-in 220ms var(--ease) both; }
-.portfolio-kpi-tile:nth-child(2) { animation-delay:50ms; }
-.portfolio-kpi-tile:nth-child(3) { animation-delay:100ms; }
-.portfolio-kpi-tile:nth-child(4) { animation-delay:150ms; }
-.allocation-bar-seg { transform-origin:left center; animation:zigs-alloc-grow 340ms var(--ease) both; }
-.allocation-bar-seg:nth-child(2) { animation-delay:60ms; }
-.allocation-bar-seg:nth-child(3) { animation-delay:120ms; }
 .earn-card, .earn-track-card, .yield-track-card { opacity:0; transform:translateY(12px); transition:opacity 280ms var(--ease), transform 280ms var(--ease); }
 .earn-card[data-in-view="1"], .earn-track-card[data-in-view="1"], .yield-track-card[data-in-view="1"] { opacity:1; transform:none; }
 .plan-cards .plan-card { animation:zigs-rise-in 240ms var(--ease) both; }
@@ -179,16 +161,13 @@ dialog[open], .dialog {
 .plan-cards .plan-card[data-plan-tier="pro"] { animation:zigs-plan-pro 280ms var(--ease) 140ms both; }
 /* 151–160: Enterprise columns, delayed empty art, Send invalid shake, chip pop, Review & signing shimmer */
 @keyframes zigs-invalid-shake { 0%,100% { transform:translateX(0); } 25% { transform:translateX(-3px); } 75% { transform:translateX(3px); } }
-@keyframes zigs-chip-pop { 0% { opacity:0; transform:scale(.88); } 65% { opacity:1; transform:scale(1.03); } 100% { opacity:1; transform:scale(1); } }
 @keyframes zigs-ridge-shimmer { from { background-position:200% 0; } to { background-position:-200% 0; } }
 .enterprise-features > *, .enterprise-feature-list > * { animation:zigs-rise-in 220ms var(--ease) both; }
 .enterprise-features > :nth-child(2), .enterprise-feature-list > :nth-child(2) { animation-delay:60ms; }
 .enterprise-features > :nth-child(3), .enterprise-feature-list > :nth-child(3) { animation-delay:120ms; }
 .state-empty .empty-illustration, .workflow-empty .empty-illustration { animation:zigs-vt-in 260ms var(--ease) 200ms both; }
 .input[aria-invalid="true"] { border-bottom-color:var(--bad, #e5534b); animation:zigs-invalid-shake 220ms ease-in-out 1; }
-.send-network-chip, .addr-chip { animation:zigs-chip-pop 200ms cubic-bezier(.22,1,.36,1) 1; }
 .send-summary dd, .summary-row strong { font-variant-numeric:tabular-nums; transition:opacity 150ms var(--ease); }
-.review-amount-hero, .send-review-total { animation:zigs-rise-in 240ms cubic-bezier(.22,1,.36,1) 1; }
 .approval-ring-progress { transition:stroke-dashoffset 360ms cubic-bezier(.22,1,.36,1); }
 .approval-device-avatar, .device-avatar { transition:box-shadow 240ms var(--ease), border-color 240ms var(--ease), opacity 240ms var(--ease); }
 .approval-device-avatar.approved, .device-avatar[data-approved="1"] {
@@ -199,25 +178,17 @@ dialog[open], .dialog {
   background:repeating-linear-gradient(110deg, rgba(255,255,255,.08) 0 8px, rgba(255,255,255,.32) 8px 14px, rgba(255,255,255,.08) 14px 22px);
   background-size:200% 100%; animation:zigs-ridge-shimmer 1.8s linear infinite;
 }
-/* 161–170: Status morph, receipt drop, failure tilt, Swap flip/flash/ring/dot, QR spiral, button press & sheen */
-@keyframes zigs-receipt-drop { 0% { opacity:0; transform:translateY(-10px) scale(.97); } 70% { opacity:1; transform:translateY(2px) scale(1.01); } 100% { opacity:1; transform:none; } }
-@keyframes zigs-fail-tilt { 0% { transform:rotate(-2deg); } 100% { transform:rotate(0deg); } }
+/* 161–170: Status colours, Swap direction and button sheen */
 @keyframes zigs-rate-flash { 0% { color:#f59e0b; } 100% { color:inherit; } }
-@keyframes zigs-qr-spiral { from { clip-path:circle(0% at 50% 50%); } to { clip-path:circle(75% at 50% 50%); } }
 @keyframes zigs-sheen-sweep { from { transform:translateX(-120%) skewX(-18deg); } to { transform:translateX(240%) skewX(-18deg); } }
 @keyframes zigs-route-dot { 0% { left:8%; opacity:.2; } 20%,80% { opacity:1; } 100% { left:92%; opacity:.2; } }
 .badge, .status-pill { transition:background-color 240ms var(--ease), color 240ms var(--ease), border-color 240ms var(--ease), border-radius 240ms var(--ease); }
-.receipt-card, .send-receipt { animation:zigs-receipt-drop 280ms cubic-bezier(.22,1,.36,1) 1; }
-.outcome-failed, .receipt-card.bad { border-color:var(--bad, #e5534b); animation:zigs-fail-tilt 260ms var(--ease) 1; }
+.outcome-failed, .receipt-card.bad { border-color:var(--bad, #e5534b); }
 .swap-flip-btn { transition:transform 220ms cubic-bezier(.22,1,.36,1); }
 .swap-flip-btn[data-flipped] { transform:rotate(180deg); }
-.swap-amounts[data-flipping="1"] .swap-pane:first-child { transform:translateY(6px); transition:transform 200ms var(--ease); }
-.swap-amounts[data-flipping="1"] .swap-receive { transform:translateY(-6px); transition:transform 200ms var(--ease); }
 .swap-rate-text.rate-flash { animation:zigs-rate-flash 520ms var(--ease) 1; }
 .swap-privacy-steps { position:relative; }
-.qr:not([hidden]) svg { animation:zigs-qr-spiral 300ms cubic-bezier(.22,1,.36,1) 1; }
 .btn { transition:transform 180ms cubic-bezier(.22,1,.36,1), background-color 150ms var(--ease), border-color 150ms var(--ease); }
-.btn:active:not(:disabled) { transform:scale(.97); transition-duration:80ms; }
 @media(hover:hover) and (pointer:fine) {
   .btn.primary { position:relative; overflow:hidden; }
   .btn.primary::after {
@@ -234,7 +205,7 @@ dialog[open], .dialog {
     background-image:radial-gradient(110px circle at var(--gx, 50%) var(--gy, 50%), rgba(255,255,255,.1), transparent 70%);
   }
   .asset-row { transition:transform 160ms var(--ease), box-shadow 160ms var(--ease), background-color 150ms var(--ease); }
-  .asset-row:hover { transform:translateY(-1px); box-shadow:0 6px 18px rgba(0,0,0,.18); }
+  .asset-row:hover { box-shadow:0 6px 18px rgba(0,0,0,.18); }
 }
 .input, textarea, select { transition:box-shadow 120ms var(--ease), border-color 120ms var(--ease); }
 .input:focus-visible, textarea:focus-visible, select:focus-visible {
@@ -245,7 +216,7 @@ dialog[open], .dialog {
 .toggle:active::after, input[type="checkbox"][role="switch"]:active::after { width:22px; }
 input[type="checkbox"]:checked { transition:background-color 160ms var(--ease), border-color 160ms var(--ease); }
 details > summary .chev, details > summary::marker { transition:transform 240ms cubic-bezier(.34,1.56,.64,1); }
-details[open] > :not(summary) { animation:zigs-vt-in 180ms var(--ease) 1; }
+/* Disclosures may contain amounts or recovery instructions. Only rotate the chevron. */
 [data-tooltip]::after { transition:opacity 140ms var(--ease) 300ms, transform 140ms var(--ease) 300ms; }
 :root[data-tooltip-warm="1"] [data-tooltip]::after { transition-delay:0ms; }
 .toast, #toast { animation:zigs-toast-in 220ms cubic-bezier(.22,1,.36,1) 1; box-shadow:0 12px 28px rgba(0,0,0,.28); }
@@ -269,7 +240,6 @@ details[open] > :not(summary) { animation:zigs-vt-in 180ms var(--ease) 1; }
   #side-nav button .symbol { transition:transform 160ms var(--ease); }
   #side-nav button:hover .symbol { transform:translateX(2px); }
 }
-.asset-row[data-long-press="1"] { transform:scale(.98); transition:transform 120ms var(--ease); }
 .skeleton { background-attachment:fixed; background-size:100vw 100%; }
 .dashboard-network[data-syncing="1"]::after {
   content:""; display:inline-block; width:4px; height:4px; margin-left:6px; border-radius:50%;
@@ -284,14 +254,11 @@ details[open] > :not(summary) { animation:zigs-vt-in 180ms var(--ease) 1; }
   background:#3fb950; animation:zigs-net-flash 700ms var(--ease) 1;
 }
 [data-locked="1"] .main { filter:blur(6px); transition:filter 260ms var(--ease); }
-/* 191–200: Unlock rise, error slide, single-spin retry, dark grain, balance drift, metal tilt, circular theme wipe, silver sparks, welcome dot field */
-@keyframes zigs-unlock-rise { from { opacity:.85; transform:translateY(4px); } to { opacity:1; transform:none; } }
+/* 191–200: Error slide, single-spin retry, dark grain, balance drift, metal tilt, circular theme wipe, silver sparks, welcome dot field */
 @keyframes zigs-err-slide { from { opacity:0; transform:translateY(-6px); } to { opacity:1; transform:none; } }
 @keyframes zigs-spin-once { from { transform:rotate(0deg); } to { transform:rotate(360deg); } }
-@keyframes zigs-balance-drift { 0%,100% { background-position:0% 50%; } 50% { background-position:100% 50%; } }
 @keyframes zigs-theme-circle { from { clip-path:circle(0% at var(--theme-ox, 50%) var(--theme-oy, 50%)); } to { clip-path:circle(150% at var(--theme-ox, 50%) var(--theme-oy, 50%)); } }
 @keyframes zigs-spark-out { from { opacity:.95; transform:translate(0,0) scale(1); } to { opacity:0; transform:translate(var(--sx, 16px), var(--sy, 0px)) scale(.2); } }
-.main[data-unlocked="1"] { animation:zigs-unlock-rise 260ms var(--ease) 1; }
 .hint.bad, .field-error, .preference-error { animation:zigs-err-slide 180ms var(--ease) 1; }
 .spin-once { animation:zigs-spin-once 460ms cubic-bezier(.22,1,.36,1) 1; }
 :root[data-theme="dark"] body::before {
@@ -300,12 +267,6 @@ details[open] > :not(summary) { animation:zigs-vt-in 180ms var(--ease) 1; }
   background-size:3px 3px;
 }
 .balance-card { position:relative; }
-.balance-card::after {
-  content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none; opacity:.14;
-  background:linear-gradient(115deg, transparent 28%, rgba(255,255,255,.16) 50%, transparent 72%);
-  background-size:240% 100%; animation:zigs-balance-drift 20s ease-in-out infinite;
-}
-:root[data-tab-hidden] .balance-card::after { animation-play-state:paused; }
 .metal-zebra-card, .cards-visual-card {
   transform:perspective(800px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
   transition:transform 180ms var(--ease);
@@ -330,11 +291,6 @@ details[open] > :not(summary) { animation:zigs-vt-in 180ms var(--ease) 1; }
   .drawer-panel, .detail-drawer, dialog[open], .dialog,
   .command-menu[open], .command-menu-option,
   .live-nav-group[open] .side-section-items > *,
-  #panel-overview[data-home-reveal="1"] .balance-card,
-  #panel-overview[data-home-reveal="1"] .overview-assets,
-  #panel-overview[data-home-reveal="1"] .overview-rail,
-  #panel-overview[data-home-reveal="1"] .asset-row,
-  .digit-roll, .chart-area, .portfolio-kpi-tile, .allocation-bar-seg,
   .plan-cards .plan-card, .plan-cards .plan-card[data-plan-tier="pro"],
   .enterprise-features > *, .enterprise-feature-list > *,
   .state-empty .empty-illustration, .workflow-empty .empty-illustration,

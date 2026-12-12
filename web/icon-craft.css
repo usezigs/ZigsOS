@@ -75,14 +75,10 @@
   :is([data-copy-state="copied"],[data-result="copied"]) .symbol[data-icon="check"] svg {
     animation:zigs-icon-tick 260ms cubic-bezier(.22,1,.36,1) 1;
   }
-  .qr:not([hidden]) {
-    animation:zigs-qr-snap 220ms cubic-bezier(.22,1,.36,1) 1;
-  }
   .badge.ok::before, [data-status="confirmed"]::before {
     animation:zigs-icon-tick 320ms var(--ease) 1;
   }
 }
-@keyframes zigs-qr-snap { from { transform:scale(.94); opacity:.5; } to { transform:scale(1); opacity:1; } }
 .badge.ok::before, [data-status="confirmed"]::before { content:"✓ "; font-weight:700; }
 .badge.warn::before, [data-status="pending"]::before { content:"◷ "; }
 [data-status="signing"]::before { content:"◈ "; }

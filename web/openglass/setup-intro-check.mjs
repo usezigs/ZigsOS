@@ -10,6 +10,20 @@ const browser = await launchTestBrowser();
 const styles = ["design-system.css", "states.css", "setup-intro.css"];
 const origin = "https://entry.example.invalid";
 
+async function earlyPress(trigger) {
+  const unchanged = await trigger.evaluate(button => {
+    const shadow = () => getComputedStyle(button).boxShadow;
+    const fire = type => button.dispatchEvent(new PointerEvent(type,
+      { bubbles: true, pointerType: "touch", isPrimary: true }));
+    const rest = shadow();
+    fire("pointerdown");
+    const held = shadow();
+    fire("pointercancel");
+    return held !== rest && shadow() === rest && !button.hasAttribute("data-touch-press");
+  });
+  assert.ok(unchanged && await trigger.isVisible());
+}
+
 async function visit(width, theme, mode) {
   const page = await browser.newPage({ viewport: { width, height: 568 }, colorScheme: theme });
   const errors = [];
@@ -50,6 +64,7 @@ async function visit(width, theme, mode) {
     });
     assert.ok(await check(), "cover at " + width + " " + mode);
     const trigger = button("Create a wallet");
+    if (mode === "cancel") await earlyPress(trigger);
     await trigger.focus();
     if (mode === "cancel") {
       await page.keyboard.press("Enter");

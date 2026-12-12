@@ -94,6 +94,24 @@
     resume?.();
   };
 
+  // Touch can defer :active until release. This visual hint is independent
+  // of the held input below and never advances setup or consumes the choice.
+  let touch;
+  const clearTouch = () => {
+    touch?.removeAttribute("data-touch-press");
+    touch = null;
+  };
+  panel.addEventListener("pointerdown", event => {
+    if (event.pointerType !== "touch" || !event.isPrimary) return;
+    clearTouch();
+    touch = event.target.closest("button:enabled");
+    touch?.setAttribute("data-touch-press", "");
+  }, events);
+  for (const name of ["pointermove", "pointerup", "pointercancel", "lostpointercapture",
+    "scroll", "blur", "visibilitychange"]) {
+    window.addEventListener(name, clearTouch, { ...events, capture: true, passive: true });
+  }
+
   // The native setup controller rechecks capability and consumes this exactly once.
   panel.addEventListener("pointerdown", () => { pointer = true; });
   panel.addEventListener("keydown", event => {

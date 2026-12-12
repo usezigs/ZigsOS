@@ -12,6 +12,7 @@ export function installPress(root) {
   const host = doc.documentElement;
   let pressed, pointer;
   const scope = createInterfaceMotionScope(root, { onChange: sync });
+  const clearTouch = touchFeedback(scope, doc);
 
   function sync() {
     host.toggleAttribute("data-zigs-motion", scope.allowed());
@@ -37,6 +38,7 @@ export function installPress(root) {
   }
 
   function settle() {
+    clearTouch();
     release();
     host.removeAttribute("data-zigs-motion");
   }
@@ -46,4 +48,33 @@ export function installPress(root) {
   scope.on(doc.defaultView, "blur", release);
   sync();
   return { sync, settle, destroy() { settle(); scope.destroy(); } };
+}
+
+// Mobile browsers can defer :active until release. A static rim also works
+// with reduced motion. Leave capture, scrolling and activation to the browser.
+function touchFeedback(scope, doc) {
+  let target, pointer;
+  const controls = "#app :is(#zigs-privacy-mode-toggle,[data-key=welcome-create],[data-key=wallet-new-tile],"
+    + ".overview-actions [data-motion-press],.asset-side-actions .asset-move-btn,.receive-unified button),"
+    + "#tab-bar [data-tab-bar-nav],#side-nav [data-sidebar-nav]";
+  const clear = event => {
+    if (event?.pointerId != null && event.pointerId !== pointer) return;
+    target?.removeAttribute("data-touch-press");
+    target = null;
+  };
+  const options = { capture: true, passive: true };
+  scope.on(doc, "pointerdown", event => {
+    if (!event.isPrimary || event.pointerType !== "touch") return;
+    clear();
+    const button = event.target.closest?.(controls);
+    if (!button || button.closest("[inert], :disabled, [aria-disabled=true], [aria-busy=true]")) return;
+    target = button;
+    pointer = event.pointerId;
+    target.setAttribute("data-touch-press", "");
+  }, options);
+  for (const type of ["pointermove", "pointerup", "pointercancel", "lostpointercapture", "keydown", "visibilitychange"])
+    scope.on(doc, type, clear, options);
+  scope.on(doc, "scroll", clear, options);
+  scope.on(doc.defaultView, "blur", clear);
+  return clear;
 }

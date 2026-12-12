@@ -113,18 +113,6 @@ function bindCardTiltAndNetwork() {
     document.documentElement.setAttribute("data-net-state", "reconnected");
     setTimeout(() => document.documentElement.removeAttribute("data-net-state"), 900);
   });
-  let pressTimer = 0;
-  document.addEventListener("touchstart", (ev) => {
-    const row = ev.target?.closest?.(".asset-row");
-    if (!row || window.innerWidth > 760) return;
-    pressTimer = setTimeout(() => row.setAttribute("data-long-press", "1"), 360);
-  }, { passive: true });
-  document.addEventListener("touchend", () => {
-    clearTimeout(pressTimer);
-    for (const r of document.querySelectorAll('.asset-row[data-long-press="1"]')) {
-      r.removeAttribute("data-long-press");
-    }
-  }, { passive: true });
 }
 
 function bindRetryAndMetalCard() {

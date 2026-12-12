@@ -7,6 +7,11 @@
   padding:0 0 12px; border-bottom:1px solid var(--line); align-items:center;
   background:transparent; box-shadow:none;
 }
+.dialog.receive-unified .card-head .icon-btn,
+.dialog.receive-unified .receive-tabs .receive-tab {
+  min-height:44px;
+  min-width:44px;
+}
 .receive-unified .receive-heading { display:grid; gap:2px; min-width:0; }
 .receive-unified .receive-title-line { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
 .receive-unified h2 { margin:0; font:600 18px/22px var(--sans); letter-spacing:-.02em; }

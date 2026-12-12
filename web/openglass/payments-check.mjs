@@ -50,7 +50,8 @@ const settle = () => settleOverview(page);
 const capture = name => page.screenshot({ path: resolve(output, name + ".png"), fullPage: true });
 const draw = () => page.evaluate(async () => (await import("/app-loop.js")).draw());
 try {
-  await overviewFixture(context, page, { messaging: true });
+  // This fixture supplies balance snapshots and an address-only engine.
+  await overviewFixture(context, page, { messaging: true, staticChain: true });
   await page.evaluate(async () => {
     (await import("/app-engine.js")).setZ({ normalizeAddress: address => address, payeeAddress: address => address });
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
