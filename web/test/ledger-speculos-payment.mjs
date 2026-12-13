@@ -33,8 +33,40 @@ const RENT_ZERO = 650_240n;
 const RENT_NONCE = 1_056_640n;
 const RENT_TOKEN = 1_488_440n;
 const NONCE_VALUE = Uint8Array.from({ length: 32 }, (_, i) => (i + 17) & 0xff);
-const PAYER = Uint8Array.from({ length: 32 }, (_, i) => (i + 3) & 0xff);
+const PAYER_KEY = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]);
+const PAYER = new Uint8Array(await crypto.subtle.exportKey("raw", PAYER_KEY.publicKey));
 const RECIPIENT = Uint8Array.from({ length: 32 }, (_, i) => (i + 41) & 0xff);
+
+async function verifyDevnetRpcSimulation(message, groupSigHex) {
+  const rpcUrl = process.env.HELIUS_DEVNET_URL || process.env.SOLANA_DEVNET_RPC_URL;
+  if (!rpcUrl) return;
+  const rpc = async (method, params = []) => {
+    const r = await fetch(rpcUrl, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    });
+    assert.equal(r.ok, true, `Devnet RPC HTTP ${r.status}`);
+    const body = await r.json();
+    if (body.error) throw new Error(`Devnet RPC ${body.error.code}: ${body.error.message}`);
+    return body.result;
+  };
+  const genesis = await rpc("getGenesisHash");
+  assert.equal(genesis, base58(DEVNET_GENESIS.toHex()), "Live Devnet genesis must match pin");
+  const payerSig = new Uint8Array(await crypto.subtle.sign("Ed25519", PAYER_KEY.privateKey, message));
+  const groupSig = Uint8Array.fromHex(groupSigHex);
+  const wire = new Uint8Array(message.length + 128);
+  wire.set(message, 0);
+  wire.set(payerSig, message.length);
+  wire.set(groupSig, message.length + 64);
+  const sim = await rpc("simulateTransaction", [
+    Buffer.from(wire).toString("base64"),
+    { encoding: "base64", sigVerify: true },
+  ]);
+  assert.notEqual(sim?.value?.err, "SignatureFailure", "Devnet rejected 2-of-3 FROST signature");
+  console.log("Live Solana Devnet RPC simulateTransaction(sigVerify:true) passed:",
+    JSON.stringify(sim?.value?.err));
+}
 
 let observedScreen;
 let deviceExchanges = 0;
@@ -297,7 +329,12 @@ assert.equal(await verifyLedgerTestWalletProof(
 console.log("Three-device enrollment and saved wallet proof verified.");
 
 // 2. Public Solana SOL transfer across ALL THREE pairs.
-const solBuilder = (groupHex) => buildPublicSolSpec(groupHex, 1_500_000_000n);
+let lastSolMessage;
+const solBuilder = async (groupHex) => {
+  const spec = await buildPublicSolSpec(groupHex, 1_500_000_000n);
+  lastSolMessage = spec.message;
+  return spec;
+};
 const beforeOffline = deviceExchanges;
 const solOffline = await roster.signLivePublicSolana(enrollment, [1, 2], solBuilder);
 assert.equal(deviceExchanges, beforeOffline, "Software pair [1, 2] must not touch the Ledger");
@@ -316,6 +353,7 @@ for (const seat of [1, 2]) {
     "0.000010000 SOL",
   ]);
   console.log(`Public SOL pair [${seat}, 3] signed on Flex:`, res.signature.slice(0, 16) + "...");
+  if (seat === 1) await verifyDevnetRpcSimulation(lastSolMessage, res.signature);
 }
 
 // 3. Public Solana allowlisted SPL (USDC) transfer with account creation rent.
