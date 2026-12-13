@@ -237,10 +237,21 @@ try {
     const group = nav.querySelector("#nav-group-wallet");
     nav.scrollTop = nav.scrollHeight;
     const scroll = nav.scrollTop;
-    (await import("/app-loop.js")).draw();
-    return { scroll, restored: nav.scrollTop, replaced: nav.querySelector("#nav-group-wallet") !== group,
+    const { draw } = await import("/app-loop.js");
+    const { ui } = await import("/app-state.js");
+    draw();
+    const retained = nav.querySelector("#nav-group-wallet") === group
+      && nav.scrollTop === scroll && field === document.activeElement && field.isConnected;
+    // A disclosure change forces an actual rebuild even when the wallet
+    // and unread counts are unchanged. Exercise both redraw paths.
+    ui.settingsNavOpen = true;
+    draw();
+    return { retained, expanded: !!nav.querySelector("#side-settings-sub"),
+      scroll, restored: nav.scrollTop, replaced: nav.querySelector("#nav-group-wallet") !== group,
       editing: field === document.activeElement && field.isConnected, value: field.value };
   });
+  check(sidebar.retained, "An unchanged sidebar keeps its buttons, draft focus and scroll");
+  check(sidebar.expanded, "Expanding Settings while editing refreshes the available destinations");
   check(sidebar.scroll > 0 && sidebar.replaced && sidebar.restored === sidebar.scroll,
     `Short desktop sidebar preserves scroll while a draft has focus (${sidebar.scroll} to ${sidebar.restored})`);
   check(sidebar.editing && sidebar.value === draft, "The same message draft remains focused after the redraw");

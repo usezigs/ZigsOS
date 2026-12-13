@@ -56,6 +56,7 @@ export function installSidebarMotion(root, animate) {
       observer?.disconnect(); observer?.observe(nav); observer?.observe(active);
       observedNav = nav; observedButton = active;
     }
+    if (phone.matches && !nav.closest(".menu-open")) return;
     const box = active.getBoundingClientRect(), parent = nav.getBoundingClientRect();
     const group = active.closest(".side-section-items")?.getBoundingClientRect() ?? parent;
     const visible = box.width > 0 && box.top >= Math.max(parent.top, group.top)

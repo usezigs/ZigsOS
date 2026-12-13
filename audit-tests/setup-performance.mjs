@@ -1,4 +1,5 @@
 // Run against a fresh loopback Worker. No request interception or cache substitution.
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { spawn } from "node:child_process";
@@ -7,6 +8,16 @@ import { launchTestBrowser } from "../solspike/harness/browser-test.mjs";
 
 const runs = Number(process.argv[2] ?? 10);
 assert.ok(Number.isInteger(runs) && runs > 0 && runs <= 100);
+// Separate diagnostic runs can leave the entry untouched before choosing.
+const pause = Number(process.argv[3] ?? 0);
+assert.ok(Number.isInteger(pause) && pause >= 0 && pause <= 10000);
+const html = readFileSync(new URL("../web/index.html", import.meta.url), "utf8");
+const sheets = new Set(Array.from(html.matchAll(/<template data-workspace-style>[^>]*href="([^"?]+)/g),
+  match => match[1]));
+assert.ok(sheets.has("/wallet-plans.css"));
+const workspaceFeature = /^(business|enterprise|messaging|messages|swap|portfolio|security|workspace|recovery|payment|solana|transaction|approvals|activity)[.-]/;
+const workspaceCount = paths => paths.filter(path => sheets.has(path)
+  || workspaceFeature.test(path.slice(1).replace(/^app-/, ""))).length;
 const worker = spawn(process.execPath, ["audit-tests/isolated-worker.mjs"], {
   stdio: ["ignore", "pipe", "inherit"],
 });
@@ -98,6 +109,9 @@ async function sample(context, origin, visit) {
   await page.goto(origin, { waitUntil: "commit" });
   const button = name => page.getByRole("button", { name, exact: true });
   const stamp = () => page.evaluate(() => Math.round(performance.now()));
+  await button("Create a wallet").waitFor();
+  if (pause) await page.waitForTimeout(pause);
+  const beforeClick = workspaceCount(requests);
   await button("Create a wallet").click();
   await button("Just Me").click();
   await page.waitForFunction(() => {
@@ -108,6 +122,7 @@ async function sample(context, origin, visit) {
   const choice = await stamp(), choiceBytes = bytes();
   const featureRequests = requests.filter(path =>
     /^\/(?:business-|enterprise-|messaging\.|swap[.-]|portfolio-)/.test(path)).length;
+  const workspaceRequests = workspaceCount(requests);
   const emblemRequests = requests.filter(path =>
     /\/(?:emblem-3d|homepage-scene|relight)\.js$/.test(path)).length;
   await page.waitForLoadState("domcontentloaded");
@@ -138,6 +153,8 @@ async function sample(context, origin, visit) {
     && (await import("/app-groups.js")).dbReady));
   const handoff = await stamp();
   await page.waitForFunction(() => Number.isFinite(globalThis.storeReady));
+  // This Chromium measurement must exercise reuse, not a missing hint.
+  assert.equal(await page.locator('link[rel="preload"][as="fetch"][href="/pkg/zigs_engine_bg.wasm"]').count(), 1);
   const engineRequests = requests.filter(path => path.endsWith("/zigs_engine_bg.wasm")).length;
   const facts = await page.evaluate(async () => {
     const { ui } = await import("/app-state.js");
@@ -155,7 +172,7 @@ async function sample(context, origin, visit) {
   assert.ok(Number.isFinite(facts.paint));
   assert.deepEqual(errors, []);
   const row = { visit, choice, choiceBytes, handoff, bytes: bytes(), ...facts,
-    featureRequests, engineRequests, emblemRequests, responses: Object.fromEntries(failures) };
+    featureRequests, beforeClick, workspaceRequests, engineRequests, emblemRequests, responses: Object.fromEntries(failures) };
   console.log(JSON.stringify(row));
   rows.push(row);
   await page.keyboard.press("Escape");
@@ -176,9 +193,9 @@ try {
   }
   for (const visit of ["cold", "warm"]) {
     const data = rows.filter(r => r.visit === visit);
-    const summary = { visit, runs };
+    const summary = { visit, runs, pause };
     for (const field of ["paint", "choice", "choiceBytes", "engine", "store", "handoff", "bytes",
-      "cls", "cacheHits", "featureRequests", "engineRequests", "emblemRequests"]) {
+      "cls", "cacheHits", "featureRequests", "beforeClick", "workspaceRequests", "engineRequests", "emblemRequests"]) {
       const sorted = data.map(r => r[field]).sort((a, b) => a - b);
       const median = (sorted[Math.floor((runs - 1) / 2)] + sorted[Math.floor(runs / 2)]) / 2;
       summary[field] = { median, p95: sorted[Math.ceil(runs * .95) - 1] };

@@ -1,9 +1,34 @@
 // Synthetic startup interactions only. Never approve terms, create a wallet or select a file.
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import { once } from "node:events";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { launchTestBrowser } from "../solspike/harness/browser-test.mjs";
+
+// Compare the browser's actual hints to the static entry graph without running
+// the selector, following dynamic imports or copying its dependency list.
+async function checkEntryHints(page) {
+  const { build } = createRequire(new URL("../web/package.json", import.meta.url))("esbuild");
+  const { metafile } = await build({
+    absWorkingDir: fileURLToPath(new URL("../web/", import.meta.url)),
+    entryPoints: ["network-privacy-demo-entry.js"],
+    format: "esm", bundle: true, write: false, metafile: true,
+    plugins: [{
+      name: "static-imports",
+      setup(builder) {
+        builder.onResolve({ filter: /.*/ }, args =>
+          args.kind === "dynamic-import" ? { path: args.path, external: true } : undefined);
+      },
+    }],
+  });
+  const hints = await page.locator('link[rel="modulepreload"]').evaluateAll(links =>
+    links.map(link => link.href));
+  const expected = Object.keys(metafile.inputs).map(path => new URL("/" + path, page.url()).href);
+  assert.deepEqual(hints.sort(), expected.sort(), "Preload exactly the static entry graph");
+  console.log(hints.length, "hints match the static selector graph");
+}
 
 const worker = spawn(process.execPath, ["audit-tests/isolated-worker.mjs"], {
   stdio: ["ignore", "pipe", "inherit"],
@@ -15,7 +40,7 @@ async function scenario(origin, mode, width) {
   const context = await browser.newContext({ reducedMotion: "reduce",
     viewport: { width, height: width === 320 ? 568 : 844 },
     colorScheme: width === 390 ? "light" : "dark" });
-  let release;
+  let release, styles = 0, engines = 0;
   const engine = new Promise(resolve => { release = resolve; });
   try {
     await context.route("**/*", async route => {
@@ -23,6 +48,10 @@ async function scenario(origin, mode, width) {
       if (url.origin !== origin || request.method() !== "GET") return route.abort();
       if (/^\/(near\/|lwd\/|portfolio\/prices$|zns$|sol\/config(?:-mainnet)?\.json$)/.test(url.pathname))
         return route.fulfill({ status: 503, body: "Offline fixture" });
+      if (mode.startsWith("style") && url.pathname === "/wallet-plans.css") {
+        styles++;
+        if (styles === 1 || (mode === "style-error" && styles === 2)) return route.abort();
+      }
       if (mode === "art" && url.pathname.startsWith("/assets/brand/")) return route.abort();
       if (mode.startsWith("bundle") && url.pathname === "/openglass-dist/app.js") {
         return route.abort();
@@ -38,6 +67,7 @@ async function scenario(origin, mode, width) {
           'name === "db" ? null : caps[name] || null') });
       }
       if (url.pathname.endsWith("/zigs_engine_bg.wasm")) {
+        engines++;
         await engine;
         if (mode === "failure") return route.fulfill({ status: 503, body: "Isolated failure" });
       }
@@ -60,6 +90,7 @@ async function scenario(origin, mode, width) {
       await intro.waitFor({ state: "detached" });
       await page.locator('[data-key="welcome-create"]:enabled').waitFor();
       await relief.waitFor();
+      await checkEntryHints(page);
       assert.ok(await relief.evaluate(node => node.getBoundingClientRect().width > 100));
       assert.deepEqual(errors, []);
       console.log(mode, "fingerprint visible without any brand downloads");
@@ -124,6 +155,13 @@ async function scenario(origin, mode, width) {
     assert.equal(await button("Just Me").getAttribute("aria-pressed"), "false");
     assert.ok(await button("Cancel").isVisible());
     assert.equal(await page.locator("#setup-intro input").count(), 0);
+    if (mode === "style-error") {
+      const retry = button("Retry loading");
+      await retry.waitFor();
+      assert.equal(styles, 2);
+      assert.equal(engines, 0);
+      await retry.press("Enter");
+    }
     if (mode === "space-cancel") {
       await button("Cancel").focus();
       await page.keyboard.down("Space");
@@ -148,6 +186,13 @@ async function scenario(origin, mode, width) {
       assert.deepEqual(errors, []);
       console.log(mode, "error exposed");
       return;
+    }
+    if (mode.startsWith("style")) {
+      assert.equal(styles, mode === "style-retry" ? 2 : 3);
+      assert.equal(engines, 1);
+      assert.ok(await page.evaluate(() => !!document.querySelector('link[href="/wallet-plans.css"]').sheet));
+      console.log(mode, "sheet recovered once with a single engine");
+      mode = "shared";
     }
     if (mode === "shared") await page.getByRole("dialog").waitFor();
     else await page.locator('[data-key="welcome-create"]').waitFor();
@@ -214,7 +259,7 @@ try {
   assert.match(origin, /^http:\/\/localhost:\d+$/);
   browser = await launchTestBrowser();
   for (const mode of ["art", "space-create", "space-cancel", "pointer-create", "bundle", "bundle-link",
-    "entry-error", "no-store", "existing", "locked", "link", "file", "escape", "cancel", "shared"])
+    "entry-error", "style-retry", "style-error", "no-store", "existing", "locked", "link", "file", "escape", "cancel", "shared"])
     await scenario(origin, mode, 390);
   for (const width of [320, 390, 1024, 1440]) await scenario(origin, "failure", width);
 } finally {

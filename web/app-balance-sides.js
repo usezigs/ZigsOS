@@ -262,7 +262,7 @@ export const closeMove = () => { ui.moveFunds = null; };
 /** The fourth action of the balance card. */
 export function moveAction() {
   const on = canMakePrivate();
-  return el("button", { "data-glass": "button", class: "btn", type: "button",
+  return el("button", { "data-glass": "button", class: "btn overview-move", type: "button",
     "data-key": "overview-move", "data-motion-press": "", "aria-haspopup": "dialog",
     "aria-label": on ? "Make private" : "Make public", title: on ? "Make private"
       : "Make public", onclick: () => openMove() }, icon(on ? "security" : "unshield"),

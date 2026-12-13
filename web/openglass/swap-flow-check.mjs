@@ -188,6 +188,15 @@ try {
         const { opacity, pointerEvents } = getComputedStyle(node);
         return [opacity, pointerEvents];
       }), ['1', 'auto'], 'open slippage settings are visible and interactive');
+      if (width === 1440 || height === 568) {
+        for (const value of ['1', '0.1', '0.5']) {
+          const preset = settings.getByRole('button', { name: value + '%', exact: true });
+          await preset.press('Enter');
+          await settleOverview(page);
+          assert.equal(await preset.getAttribute('aria-pressed'), 'true');
+          assert.equal(await settings.locator('input[type="range"]').inputValue(), value);
+        }
+      }
       await settings.getByRole('button', { name: 'Close', exact: true }).click();
       assert.ok(await slippage.evaluate(node => node === document.activeElement));
       await page.locator('#swap-amount').fill('1');

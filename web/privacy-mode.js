@@ -29,8 +29,8 @@ function syncButton(btn, hidden) {
   btn.setAttribute("aria-label", hidden ? "Show balances (H)" : "Hide balances (H)");
   btn.setAttribute("aria-description", "Payment details and transaction history stay visible.");
   btn.title = "Payment details and transaction history stay visible.";
-  btn.innerHTML = `<span class="privacy-toggle-label"><span>${hidden ? "Show" : "Hide"}</span></span>`
-    + `<kbd class="privacy-toggle-kbd">H</kbd>`;
+  // Keep the glass layer and its observers mounted across privacy changes.
+  btn.querySelector(".privacy-toggle-label span").firstChild.data = hidden ? "Show" : "Hide";
 }
 
 function applyPrivacyMode(hidden) {
@@ -58,6 +58,8 @@ function mountButton() {
     btn.id = BTN_ID;
     btn.type = "button";
     btn.className = "privacy-mode-toggle";
+    btn.innerHTML = '<span class="privacy-toggle-label"><span>Hide</span></span>'
+      + '<kbd class="privacy-toggle-kbd">H</kbd>';
     btn.addEventListener("click", togglePrivacyMode);
   }
   syncButton(btn, document.documentElement.dataset.privacyMode === "hidden");

@@ -41,7 +41,7 @@ import {
 import { presentEducation } from "./app-motion.js";
 import { beginGuided, guidedEnabled, resumeGuided } from "./app-guided-setup.js";
 import { setWalletDescription } from "./wallet-description.js";
-import { focusAfter, once, render } from "./app-loop.js";
+import { focusAfter, once, render, renderSection } from "./app-loop.js";
 import { currentSection, moveWord, solStays, walletShown } from "./app-wallet.js";
 import { emblemHost, zi } from "./zigs-brand.js";
 import { RAIL_ORDER, setupRail } from "./setup-wizard.js";
@@ -112,20 +112,26 @@ export function renderSide() {
   const sameSection = previousRoute === nav.dataset.sectionScope;
   // The entries depend on live permissions, unread counts and the selected wallet.
   // Keep the existing disclosure, scroll and focus restoration below.
-  nav.replaceChildren(
-    el("span", { class: "sidebar-active-marker", "aria-hidden": "true", hidden: true }),
-    ...(privateSession ? sectionNav([
-      ["overview","Overview"],["send","Send"],["approvals","Approvals"],["activity","Activity"],
-      ["recovery","Security"],
-    ],ui.tab) : setupOnly ? [] : [...walletRail(sections, selected),
-      ...(anyWallet() ? businessNavigation() : [])]),
-    ...(state.gid && !privateSession ? [] : [
-      el("div", { class: "side-head" }, el("span", { class: "label" }, "Wallets"),
-        globalThis.zigsPrivateSession ? null : el("button", { class: "icon-btn", type: "button", title: "New wallet", "aria-label": "New wallet", onclick: () => { ui.tab = "overview"; newWallet(); } }, sidebarIcon("plus"))),
-      ...testWalletEntry("sidebar"),
-      ...(state.groups.length ? state.groups.map((g) => guard(sideItem, g))
-        : [el("p", { class: "side-empty" }, sideEmpty())]),
-    ]));
+  const business = !privateSession && !setupOnly && anyWallet() ? businessNavigation() : [];
+  const key = !privateSession && !setupOnly && !business.length && railKey(selected, pending);
+  if (!reuseRail(nav, key, selected, sameSection)) {
+    if (key) railKeys.set(nav, key);
+    else railKeys.delete(nav);
+    nav.replaceChildren(
+      el("span", { class: "sidebar-active-marker", "aria-hidden": "true", hidden: true }),
+      ...(privateSession ? sectionNav([
+        ["overview","Overview"],["send","Send"],["approvals","Approvals"],["activity","Activity"],
+        ["recovery","Security"],
+      ],ui.tab) : setupOnly ? [] : [...walletRail(sections, selected),
+        ...business]),
+      ...(state.gid && !privateSession ? [] : [
+        el("div", { class: "side-head" }, el("span", { class: "label" }, "Wallets"),
+          globalThis.zigsPrivateSession ? null : el("button", { class: "icon-btn", type: "button", title: "New wallet", "aria-label": "New wallet", onclick: () => { ui.tab = "overview"; newWallet(); } }, sidebarIcon("plus"))),
+        ...testWalletEntry("sidebar"),
+        ...(state.groups.length ? state.groups.map((g) => guard(sideItem, g))
+          : [el("p", { class: "side-empty" }, sideEmpty())]),
+      ]));
+  }
   // Background redraws preserve disclosures and their scroll positions. Navigating to a
   // different section still reveals the new active group so its selected item is visible.
   if (sameSection) {
@@ -155,9 +161,9 @@ export function renderSide() {
     if (sameSection) {
       for (const group of nav.querySelectorAll(".live-nav-group[open]")) {
         const previous = previousGroups.get(group.getAttribute("aria-label"));
-        if (previous) group.querySelector(".side-section-items").scrollTop = previous.scroll;
+        if (previous?.scroll) group.querySelector(".side-section-items").scrollTop = previous.scroll;
       }
-      if (!phone()) nav.scrollTop = previousScroll;
+      if (!phone() && previousScroll) nav.scrollTop = previousScroll;
       return;
     }
     if (phone()) return;
@@ -169,6 +175,40 @@ export function renderSide() {
     else if (button.top < bounds.top) items.scrollTop += button.top - bounds.top;
   };
 }
+// A personal rail contains only fixed destinations and the two live counts.
+// Reuse those buttons across ordinary section changes. Changes to the wallet,
+// permissions or disclosure rebuild the original rail with current handlers.
+const railKeys = new WeakMap();
+function railKey(selected, pending) {
+  if (lockedVault || !state.gid || ui.settingsNavOpen) return null;
+  if (!["overview", "activity", "portfolio", "earn", "approvals",
+    "recipients", "chats", "feature-spend", ...PAYMENT_TABS].includes(selected)) return null;
+  const unread = state.groups.reduce((n, g) => n + unreadIn(g.id), 0)
+    + Object.keys(chats.list).reduce((n, cid) => n + unreadIn(cid), 0);
+  return JSON.stringify([state.gid, pending, unread, plansFeatureEnabled()]);
+}
+
+function currentRoute(button, active) {
+  if (active) {
+    if (button.getAttribute("aria-current") !== "page") button.setAttribute("aria-current", "page");
+  } else button.removeAttribute("aria-current");
+}
+
+function reuseRail(nav, key, selected, same) {
+  if (!key || railKeys.get(nav) !== key || !nav.querySelector("#tab-" + selected)) return false;
+  const payments = nav.querySelector('[data-nav-group="wallet"]');
+  if (!payments) return false;
+  if (same) return true;
+  for (const button of nav.querySelectorAll("[data-sidebar-nav]")) {
+    const active = button.dataset.sidebarNav === selected;
+    button.classList.toggle("active", active);
+    currentRoute(button, active);
+  }
+  payments.open = true;
+  payments.toggleAttribute("data-group-current", PAYMENT_TABS.includes(selected));
+  return true;
+}
+
 let prevPendingCount = 0;
 function applyNavIconStates(nav, pending) {
   const approvalsBtn = nav.querySelector("#tab-approvals");
@@ -288,13 +328,23 @@ function tabBarItem([id, label, iconName], current, pending) {
   sidebarIcon(iconName), el("span", { class: "tab-label" }, label),
   count ? el("span", { class: "tab-badge", "aria-hidden": "true" }, String(pending)) : null);
 }
+const barCounts = new WeakMap();
 function renderTabBar(pending, selected, allowed) {
   const bar = document.getElementById("tab-bar");
   const shown = !!bar && allowed && !lockedVault && anyWallet();
   document.documentElement.toggleAttribute?.("data-tab-bar", shown);
   if (!bar) return;
-  if (!shown) { bar.replaceChildren(); return; }
+  if (!shown) { barCounts.delete(bar); bar.replaceChildren(); return; }
   const current = tabBarCurrent(selected);
+  const more = bar.querySelector("#tabbar-more");
+  if (more && barCounts.get(bar) === pending) {
+    for (const button of bar.querySelectorAll("[data-tab-bar-nav]")) {
+      currentRoute(button, button.dataset.tabBarNav === (ui.menu ? "more" : current));
+    }
+    more.setAttribute("aria-expanded", String(!!ui.menu));
+    return;
+  }
+  barCounts.set(bar, pending);
   bar.replaceChildren(
     el("span", { class: "tab-marker", "data-motion-marker": "", "aria-hidden": "true" }),
     ...TAB_BAR.map((entry) => tabBarItem(entry, current, pending)),
@@ -345,7 +395,7 @@ function openTab(id, selected) {
   ui.tab = id;
   if (id === "send") focusSendPage();
   else focusAfter("panel-" + (id === "chats" ? "messages" : id), true);
-  render();
+  renderSection();
 }
 /** The side list of the wallet sections ([id, label, count] each); a pick focuses the section. */
 const NAV_HINT = /Mac|iPhone|iPad|iPod/i.test(globalThis.navigator?.platform || "")

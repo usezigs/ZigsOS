@@ -164,7 +164,24 @@ function flush() {
   if (left > 0) { setTimeout(flush, left); return; }
   drawPending = false; draw();
 }
+// A section pick can commit in this turn, before the next paint. Use the same
+// pending flag, press hold and IME guard as every other redraw.
+export function renderSection() {
+  render();
+  queueMicrotask(flush);
+}
+
+let receiveBase = null;
+export function renderReceive() {
+  const panel = document.querySelector("#panel-overview")?.closest("#app > .wallet-page");
+  if (drawPending || composing || !panel || lockedVault || !walletShown()
+    || !ui.receive || ui.tab !== "overview" || globalThis.zigsPrivateSession) return render();
+  renderSection();
+  receiveBase = { panel, gid: state.gid };
+}
+
 export function render() {
+  receiveBase = null;
   if (drawPending) return;
   drawPending = true;
   requestAnimationFrame(flush);
@@ -516,6 +533,14 @@ function updateOnboardingStatus(app, view, modal) {
 export function draw() {
   if (takeSetupIntro()) lastTrigger = "welcome-create";
   const shell = document.querySelector(".shell"), app = document.getElementById("app");
+  // Only a direct Receive click may retain its inert backing page. Any other
+  // render request, including a live update in the same turn, clears the hint.
+  const backing = receiveBase;
+  receiveBase = null;
+  let keepUnderlay = backing && backing.gid === state.gid && ui.tab === "overview"
+    && ui.receive && !lockedVault && walletShown() && !globalThis.zigsPrivateSession
+    && backing.panel.parentElement === app && !app.querySelector(".scrim")
+    && app.firstElementChild?.dataset.walletContext === state.gid;
   const snap = focusSnapshot(shell);
   keepRequestReviewScoped();
   keepBatchDiscardScoped();
@@ -529,13 +554,18 @@ export function draw() {
     ui.activityReceipt = null;
     discardRestore(); closeSetupQr(); closeNetworkPrivacy(); closeHowZigsWorks(); closeEnterpriseOverview();
   }
-  const view = pageView(), top = lockedVault ? [] : layers();
+  let view = keepUnderlay ? backing.panel : pageView();
+  const top = lockedVault ? [] : layers();
+  if (keepUnderlay && !top[1]?.matches(".receive-unified")) {
+    keepUnderlay = false;
+    view = pageView();
+  }
   disposeInactiveCardsPilot(view);
   if (top[1]?.dataset?.paymentView === "record" && app.querySelector('.drawer[data-payment-view="approve"]')) {
     form.scroll = 0;
   }
   const siteNotice = siteRequestNotice();
-  if (siteNotice) view.prepend(siteNotice);
+  if (siteNotice && !keepUnderlay) view.prepend(siteNotice);
   document.title = pageTitle(view, pending);
   const header = selectedWalletHeader(app, view);
   const showWalletOpening = () => {
@@ -555,6 +585,7 @@ export function draw() {
     showWalletOpening();
     return;
   }
+  if (keepUnderlay) setModal(view, true);
   const sameLossScenario = preserveDeviceLossScenario(app, view);
   preserveSolanaReview(app, view);
   const restoreReceiveScroll = preserveReceiveScroll(app, top[1]);
@@ -573,11 +604,13 @@ export function draw() {
   const previousView = app.firstElementChild?.classList.contains("wallet-context-header")
     ? app.firstElementChild.nextElementSibling : app.firstElementChild;
   if (view !== previousView || top.length || app.querySelector(".scrim")) {
-    const openPicker = !top.length && header === app.firstElementChild
-      && header?.querySelector(".wallet-picker-panel:popover-open");
-    if (openPicker) {
+    if (keepUnderlay) {
+      placeWalletHeader(app, header);
+      view.after(...top);
+    } else if (header && header === app.firstElementChild) {
+      // Keep the existing header connected, including open native popovers.
       while (header.nextSibling) header.nextSibling.remove();
-      app.append(view, appFoot());
+      app.append(view, ...top, appFoot());
     } else app.replaceChildren(...(header ? [header] : []), view, ...top, appFoot());
   } else placeWalletHeader(app, header);
   // Commit the shared React presentation before measuring, restoring fields, or moving focus.

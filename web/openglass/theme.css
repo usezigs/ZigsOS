@@ -27,7 +27,7 @@
 :is(.zigs-openglass, .openglass-overlay) .ogui-button__label { display: contents; }
 :is(.zigs-openglass, .openglass-overlay) [data-copy-control] .copy-control-label { font:var(--font-control); }
 .openglass-reflective > :is(.ogui-card__body, .ogui-button__label) { border-radius: inherit; }
-.openglass-positioned { position: relative; }
+:where(.openglass-sheet) { position:relative; }
 
 /* Raised surfaces have a lit upper edge, a soft lower edge and a clear, readable centre. */
 :is(.zigs-openglass, .openglass-overlay) {

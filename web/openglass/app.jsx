@@ -169,24 +169,97 @@ const AppShell = memo(function AppShell() {
   </>;
 });
 
-// Keep workspace requests out of the first paint. Replace each placeholder in
-// place to preserve cascade order. Wait before putting any live controls on screen.
-function mountWorkspaceStyles(template) {
-  const link = template.content.querySelector("link");
-  return new Promise(resolve => {
-    link.onload = link.onerror = resolve;
+// Keep each sheet at its original cascade position. A late reply must not
+// complete a later attempt or apply CSS out of order.
+function sheetLoader(template) {
+  const source = template.content.querySelector("link");
+  let stalled = 0;
+  return () => new Promise(resolve => {
+    const link = source.cloneNode();
+    // A browser can coalesce identical URLs with a still pending transfer.
+    if (stalled) {
+      const url = new URL(source.getAttribute("href"), document.baseURI);
+      url.searchParams.set("retry", String(stalled));
+      link.href = url.href;
+    }
+    const timeout = setTimeout(() => { stalled++; finish(false); }, 15000);
+    function finish(ok) {
+      clearTimeout(timeout);
+      link.onload = link.onerror = null;
+      if (!ok) link.replaceWith(template);
+      resolve(ok);
+    }
+    link.onload = () => finish(true);
+    link.onerror = () => finish(false);
     template.replaceWith(link);
   });
 }
+
+// Keep the choice in its existing owner. Escape, offline and eligibility
+// changes can remove that modal, so move the remedy with it.
+function retryStyles() {
+  return new Promise(resolve => {
+    const notice = document.createElement("section");
+    notice.className = "notice bad";
+    notice.setAttribute("role", "alert");
+    const retry = document.createElement("button");
+    retry.className = "btn";
+    retry.type = "button";
+    retry.textContent = "Retry loading";
+    notice.dataset.styleRetry = "";
+    notice.append("The wallet layout couldn’t load. Check your connection. ", retry);
+    const modal = document.querySelector("#setup-intro[open] .intro-body");
+    const observer = new window.MutationObserver(() => {
+      if (modal?.isConnected) return;
+      observer.disconnect();
+      document.body.prepend(notice);
+      retry.focus();
+    });
+    if (modal) {
+      modal.append(notice);
+      observer.observe(document.body, { childList: true });
+    } else document.body.prepend(notice);
+    retry.onclick = () => {
+      observer.disconnect();
+      retry.disabled = true;
+      notice.remove();
+      const restore = modal?.querySelector('[aria-pressed="true"]')
+        || modal?.querySelector(':is([data-options], [data-cover]):not([hidden]) button');
+      restore?.focus({ preventScroll: true });
+      resolve();
+    };
+    retry.focus();
+  });
+}
+
+async function prepareStyles() {
+  let pending = Array.from(document.querySelectorAll("template[data-workspace-style]"), sheetLoader);
+  let automatic = true;
+  while (pending.length) {
+    const ready = await Promise.all(pending.map(load => load()));
+    pending = pending.filter((_, index) => !ready[index]);
+    if (pending.length && !automatic) await retryStyles();
+    automatic = false;
+  }
+}
+
 // Allow the browser to fetch the existing selector while styles settle. Leave
 // transport selection and all evaluation to the original import below.
 const walletEntry = "/network-privacy-demo-entry.js";
-const entryHint = document.createElement("link");
-entryHint.rel = "modulepreload";
-entryHint.href = walletEntry;
-document.head.append(entryHint);
-await Promise.all(Array.from(document.querySelectorAll("template[data-workspace-style]"),
-  mountWorkspaceStyles));
+// Modulepreload need not follow imports. Fetch the selector's existing
+// static dependencies together with its styles, without evaluating them.
+// Never include dynamic imports, a transport session or the engine here.
+for (const href of [walletEntry, "/connection-picker.js", "/file-setup-store.js",
+  "/tor-business-read.js", "/connection-journey.js", "/icon-objects.js",
+  "/business-auth.js", "/wallet-plan-model.js", "/ribbon-icons.js",
+  "/ribbon-extra-icons.js", "/tor-transport.js", "/recipients.js",
+  "/chat.js", "/signed.js", "/tor-setup-policy.js", "/util.js"]) {
+  const hint = document.createElement("link");
+  hint.rel = "modulepreload";
+  hint.href = href;
+  document.head.append(hint);
+}
+await prepareStyles();
 
 const fitHeader = watchWalletHeader(document.getElementById("openglass-root"));
 const syncRelief = observeRelief(document.getElementById("openglass-root"));
@@ -222,18 +295,23 @@ function refresh() {
       </GlassSystemProvider>,
     ));
     syncOverlayThemes();
-    syncSidebarMotion();
-    syncSetupMotion();
-    motion.sync();
+    queueMicrotask(() => { syncSidebarMotion(); syncSetupMotion(); motion.sync(); });
   } finally { drawing = false; }
 }
 function schedule() {
   if (queued) return;
   queued = true;
-  queueMicrotask(() => { queued = false; refresh(); });
+  queueMicrotask(() => { if (!queued) return; queued = false; refresh(); });
 }
+const outsideDraw = new window.MutationObserver(schedule);
 const bridge = installBridge(schedule);
-bridge.flush = refresh;
+bridge.flush = () => {
+  // The explicit scan sees all earlier mutations. Keep observing the commit
+  // itself, which can mount fresh native controls or independent overlays.
+  outsideDraw.takeRecords();
+  queued = false;
+  refresh();
+};
 // Motion is bundled locally. Native presenters retain ownership of their DOM and focus.
 bridge.animate = animate;
 bridge.motion = motion;
@@ -244,7 +322,7 @@ new window.MutationObserver(syncOverlayThemes).observe(document.querySelector(".
   attributes: true, attributeFilter: ["data-ogui-appearance", "style"],
 });
 // Also cover cached views and overlays mounted outside the usual wallet draw loop.
-new window.MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+outsideDraw.observe(document.body, { childList: true, subtree: true });
 new window.MutationObserver(schedule).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", schedule);
 

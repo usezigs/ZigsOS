@@ -150,7 +150,7 @@ export function preserveReceiveScroll(app, layer) {
   const asset = receiveQrTarget?.scope === scope ? receiveQrTarget.asset : null;
   receiveQrTarget = null;
   return () => {
-    layer.scrollTop = scrollTop;
+    if (scrollTop) layer.scrollTop = scrollTop;
     if (asset) revealReceiveQr(layer, asset);
   };
 }

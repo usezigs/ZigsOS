@@ -8,7 +8,10 @@
 }
 #setup-intro * { box-sizing:border-box; min-inline-size:0; overflow-wrap:anywhere; }
 #setup-intro::backdrop { background:var(--bg); }
-#setup-intro [hidden] { display:none; }
+/* Only the stylesheet retry keeps the choice. While that action is
+   available, avoid offering a competing restart or announcing progress. */
+#setup-intro [hidden],
+#setup-intro .intro-body:has(> [data-style-retry]) :is([data-slow], .intro-info) { display:none; }
 #setup-intro .intro-pair {
   width:calc(min(100%,1360px) - 2 * var(--inset)); margin:0 auto; display:grid;
   min-height:clamp(500px,74svh,690px); grid-template-columns:minmax(0,9fr) minmax(0,11fr);

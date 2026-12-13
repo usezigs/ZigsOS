@@ -75,7 +75,103 @@ async function check(browser, width) {
   }
 }
 
+// A failed secondary sheet must not trigger another wallet boot or dismiss
+// a selection. The first request in the timeout case outlives both retries.
+async function styles(browser, mode, width) {
+  const context = await browser.newContext({ reducedMotion: "reduce",
+    colorScheme: width === 320 ? "light" : "dark", viewport: { width, height: width === 320 ? 568 : 900 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.name));
+  page.setDefaultTimeout(35000);
+  let attempts = 0, sibling = 0, engines = 0, release;
+  const late = new Promise(resolve => { release = resolve; });
+  try {
+    await context.route("**/*", async route => {
+      const request = route.request(), url = new URL(request.url());
+      if (url.origin !== origin || request.method() !== "GET") return route.abort();
+      if (url.pathname === "/") {
+        const body = readFileSync(resolve(root, "index.html"), "utf8")
+          .replace('<html lang="en">', '<html lang="en" data-wallet-relay="1">');
+        return route.fulfill({ contentType: "text/html", body });
+      }
+      if (url.pathname === "/wallet-plans.css") {
+        attempts++;
+        if (attempts === 1 && mode === "timeout") await late;
+        else if (attempts <= 2) return route.abort();
+      }
+      if (url.pathname === "/security-visuals.css") sibling++;
+      if (url.pathname.endsWith("/zigs_engine_bg.wasm")) engines++;
+      const path = resolve(root, url.pathname.slice(1));
+      const type = types[extname(path)];
+      if (path.startsWith(root + "/") && type) {
+        try {
+          return await route.fulfill({ contentType: type, body: readFileSync(path) });
+        } catch { /* Missing optional file or cancelled request. */ }
+      }
+      return route.fulfill({ status: 404, body: "" });
+    });
+    if (mode === "locked") await page.addInitScript(() => localStorage.setItem("zf-vault", "{}"));
+    if (mode === "file") await page.addInitScript(() =>
+      localStorage.setItem("zf-file-setup-v1:" + "a".repeat(20), "{}"));
+    await page.goto(origin + (mode === "link" ? "/#help" : ""), { waitUntil: "commit" });
+    const button = name => page.getByRole("button", { name, exact: true });
+    const fresh = !["locked", "file", "link"].includes(mode);
+    if (fresh) {
+      await button("Create a wallet").click();
+      await button("Just Me").click();
+    }
+    const retry = button("Retry loading");
+    await retry.waitFor();
+    assert.equal(attempts, 2);
+    assert.equal(engines, 0);
+    assert.equal(await page.locator("#setup-intro[open]").count(), Number(fresh));
+    if (fresh) {
+      // The independent 30-second fallback can expire while Retry waits.
+      await page.locator("#setup-intro [data-slow]").evaluate(node => { node.hidden = false; });
+      assert.equal(await button("Reload Zigs").count(), 0);
+      assert.ok(await retry.isVisible());
+    }
+    if (mode === "change") await button("My Team").click();
+    if (mode === "cancel") await button("Cancel").click();
+    if (mode === "escape") await page.keyboard.press("Escape");
+    if (mode === "link-change") {
+      await page.evaluate(() => { location.hash = "help"; });
+      await page.locator("#setup-intro").waitFor({ state: "detached" });
+    }
+    await retry.focus();
+    await retry.scrollIntoViewIfNeeded();
+    assert.ok(await retry.evaluate(node => {
+      const b = node.getBoundingClientRect();
+      return document.activeElement === node
+        && node.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
+    }));
+    if (width === 320) await retry.press("Enter");
+    else await retry.evaluate(node => { node.click(); node.click(); });
+    release();
+    await page.waitForFunction(() => document.querySelector("#engine-text")?.textContent.includes("ready"));
+    const choice = mode === "change" ? "shared" : mode === "timeout" ? "personal" : null;
+    if (choice) await page.locator('[role="dialog"]:not(.intent-ownership)').waitFor();
+    await page.locator("#setup-intro").waitFor({ state: "detached" });
+    assert.equal(await page.evaluate(async () => {
+      const { ui } = await import("/app-state.js");
+      return ui.create ? ui.createDraft?.ownership : null;
+    }), choice);
+    const mounted = await page.evaluate(() => Array.from(document.querySelectorAll('link[rel="stylesheet"]'))
+      .filter(node => new URL(node.href).pathname === "/wallet-plans.css" && node.sheet).length);
+    assert.equal(mounted, 1);
+    assert.deepEqual([attempts, sibling, engines], [3, 1, 1]);
+    assert.deepEqual(errors, []);
+    console.log("Stylesheet recovery passed", mode, width);
+  } finally {
+    release();
+    await context.close();
+  }
+}
+
 const browser = await launchTestBrowser();
 try {
   for (const width of [320, 1440]) await check(browser, width);
+  for (const mode of ["change", "cancel", "escape", "locked", "file", "link", "link-change", "timeout"])
+    await styles(browser, mode, ["cancel", "locked", "link-change", "timeout"].includes(mode) ? 1440 : 320);
 } finally { await browser.close(); }

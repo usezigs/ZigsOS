@@ -38,7 +38,7 @@ import { teamConversation } from "./app-thread.js";
 import { messagingWorkspace } from "./app-messaging-workspace.js";
 import { openBackup, openBackupCheck, restore, restoreProgressNote, staleRestoreNote } from "./app-backups.js";
 import { browserSettings, loadingView, protectThisDevice, walletSecuritySetting } from "./app-shell.js";
-import { focusAfter, react, render } from "./app-loop.js";
+import { focusAfter, react, render, renderReceive } from "./app-loop.js";
 import { openCommandMenu } from "./app-command-menu.js";
 import { checkingProposal, openSendPage, sendWorkspace } from "./app-send.js";
 import { pendingP2shSendCard } from "./app-p2sh-send.js";
@@ -384,7 +384,9 @@ const cmdkButton = () => el("button", {
         descriptionOf(g.id).text
           ? el("p", { class: "small wallet-description" }, descriptionOf(g.id).text) : null)),
       warnings.length ? el("div", { class: "wallet-header-warnings" }, warnings) : null,
-      !overview || g.movedFrom ? el("div", { class: "ph-meta wallet-meta" },
+      // Persistent headers have no metadata unless the wallet moved.
+      // An empty row here would invalidate the header on every trip Home.
+      (!persistent && !overview) || g.movedFrom ? el("div", { class: "ph-meta wallet-meta" },
         persistent || overview ? null : netBadge(g, true),
         !compact ? el("span", { class: "badge plain", title: ruleText(g.t, g.n) },
           "Any " + g.t + " of " + g.n + " devices") : null,
@@ -539,7 +541,7 @@ function balanceOverview(c = curChain()) {
   const lead = (on) => ({ class: on ? "btn primary" : "btn", type: "button",
     "data-primary-action": on ? "" : null, "data-button-featured": on, "data-motion-press": "" });
   const receive = el("button", { ...lead(!funded), "data-key": "overview-receive",
-    onclick: () => { ui.receiveQr = null; ui.receive = true; render(); } },
+    onclick: () => { ui.receiveQr = null; ui.receive = true; renderReceive(); } },
     icon("receive"), el("span", {}, "Receive"));
   const send = el("button", { ...lead(funded), "data-key": "overview-send", "aria-label": "Send",
     onclick: () => { openSendPage(); render(); } }, icon("send"),

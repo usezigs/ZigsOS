@@ -195,12 +195,116 @@ async function recoveryChecks() {
   assert.ok(await trigger.evaluate(node => node === document.activeElement));
 }
 
+async function navigationUpdates(width) {
+  await page.evaluate(async () => {
+    (await import("/app-engine.js")).setZ({ normalizeAddress: a => a });
+    const { ui } = await import("/app-state.js");
+    Object.assign(ui, { tab: "overview", menu: false, settingsNavOpen: false });
+    (await import("/app-loop.js")).draw();
+  });
+  await settleOverview(page);
+  const nav = width === 320 ? "#tabbar-" : "#tab-";
+  const header = await page.locator(".wallet-context-header").elementHandle();
+  const home = await page.locator(nav + "overview").elementHandle();
+  await page.locator(nav + "activity").press("Enter");
+  await page.locator("#panel-activity").waitFor();
+  assert.ok(await home.evaluate(node => node.isConnected && !node.hasAttribute("aria-current")));
+  assert.ok(await header.evaluate(node => node.isConnected), "keep the unchanged wallet context");
+  await page.locator(nav + "overview").click();
+  const receive = page.locator('[data-key="overview-receive"]');
+  await receive.waitFor();
+  assert.ok(await home.evaluate(node => node.isConnected && node.getAttribute("aria-current") === "page"));
+  // Interrupt a transition without waiting for any marker animation.
+  await page.evaluate(async prefix => {
+    document.querySelector(prefix + "activity").click();
+    await Promise.resolve();
+    document.querySelector(prefix + "overview").click();
+  }, nav);
+  await settleOverview(page);
+  assert.equal(await page.locator("#panel-overview:focus").count(), 1);
+  for (const root of ["#side-nav", "#tab-bar"]) {
+    const current = page.locator(root + ' [aria-current="page"]');
+    assert.equal(await current.count(), 1);
+    assert.match(await current.getAttribute("id"), /-overview$/);
+  }
+  // An IME composition must keep its DOM until the final input.
+  assert.ok(await page.evaluate(async prefix => {
+    const panel = document.querySelector("#panel-overview");
+    document.dispatchEvent(new Event("compositionstart"));
+    document.querySelector(prefix + "activity").click();
+    await Promise.resolve();
+    const held = panel.isConnected;
+    document.dispatchEvent(new Event("compositionend"));
+    return held;
+  }, nav));
+  await page.locator("#panel-activity:focus").waitFor();
+  await page.locator(nav + "overview").press("Enter");
+  await receive.waitFor();
+  const previous = await receive.elementHandle();
+  await receive.press("Enter");
+  await page.locator(".receive-unified").waitFor();
+  assert.ok(await previous.evaluate(node => node.isConnected && !!node.closest("[inert]")));
+  await page.keyboard.press("Escape");
+  await page.locator(".receive-unified").waitFor({ state: "detached" });
+  assert.ok(await receive.evaluate(node => node === document.activeElement && !node.closest("[inert]")));
+
+  // A second redraw in the same turn must invalidate the retained background.
+  const old = await receive.elementHandle();
+  await page.evaluate(async () => {
+    const loop = await import("/app-loop.js");
+    const sol = await import("/app-sol.js");
+    document.querySelector('[data-key="overview-receive"]').click();
+    sol.overviewFixtureSol("synced", [], [{ id: "example-proposal", title: "Example proposal" }]);
+    loop.render();
+  });
+  await page.locator(".receive-unified").waitFor();
+  assert.ok(await old.evaluate(node => !node.isConnected));
+  for (const prefix of ["#tab-", "#tabbar-"]) {
+    assert.match(await page.locator(prefix + "approvals").getAttribute("aria-label"), /1 waiting/);
+  }
+  await page.keyboard.press("Escape");
+  await page.locator(".receive-unified").waitFor({ state: "detached" });
+  assert.ok(await receive.evaluate(node => node === document.activeElement && !node.closest("[inert]")));
+  await page.evaluate(async () => {
+    (await import("/app-sol.js")).overviewFixtureSol();
+    (await import("/app-loop.js")).draw();
+  });
+  await settleOverview(page);
+  for (const prefix of ["#tab-", "#tabbar-"]) {
+    assert.doesNotMatch(await page.locator(prefix + "approvals").getAttribute("aria-label") || "", /waiting/);
+  }
+}
+
+async function changeWallet() {
+  const prior = await page.locator("#tab-overview").elementHandle();
+  await page.evaluate(async () => {
+    const { state, ui } = await import("/app-state.js");
+    const { signPins } = await import("/app-filter.js");
+    const next = state.groups[1];
+    signPins["version:" + next.id] = "3";
+    signPins["confirmednet:" + next.id] = "testnet";
+    Object.assign(state, { g: next, gid: next.id });
+    Object.assign(ui, { tab: "overview", settingsNavOpen: false });
+    (await import("/app-loop.js")).draw();
+  });
+  await settleOverview(page);
+  assert.ok(await prior.evaluate(node => !node.isConnected));
+  assert.match(await page.locator(".wallet-context-header").innerText(), /Travel wallet/);
+  await page.evaluate(async () => {
+    window.zigsPrivateSession = true;
+    (await import("/app-loop.js")).draw();
+  });
+  assert.equal(await page.locator("#tab-portfolio, #tabbar-more").count(), 0);
+}
+
+
 try {
   await overviewFixture(context, page, { messaging: true, staticChain: true });
   for (const [width, height] of [[320, 568], [1440, 900]]) {
     await page.setViewportSize({ width, height });
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme; },
       width === 320 ? "light" : "dark");
+    await navigationUpdates(width);
     await searchPlaces();
     let controls = 0;
     for (const tab of tabs) {
@@ -220,6 +324,7 @@ try {
     }
     console.log(JSON.stringify({ width, panels: tabs.length, controls }));
   }
+  await changeWallet();
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

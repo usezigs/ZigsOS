@@ -84,6 +84,8 @@ function Island({ entry }) {
     {shine}{kind === "backdrop" ? null : content}</Glass>;
 }
 
+const StableIsland = React.memo(Island);
+
 function mount(kind, attrs = {}, kids = [], options = {}) {
   const slot = document.createElement("span");
   slot.className = "openglass-slot";
@@ -129,6 +131,7 @@ export function installBridge(schedule) {
         const entry = entries.get(slot);
         if (!entry || entry.options.value === value) return;
         entry.options = { ...entry.options, value };
+        entry.version = (entry.version || 0) + 1;
         notify();
       };
       return slot;
@@ -185,14 +188,16 @@ const GLISSE_FROSTED = [
   '.receive-surface', '.sol-receive-card',
 ].join(', ');
 
-function addMaterial({ node, control, needsPosition }) {
-  if (needsPosition) node.classList.add("openglass-positioned");
+function addMaterial(node, control) {
   node.classList.add("openglass-sheet");
   // Native top-layer dialogs (Swap) live under body, outside the React theme element.
   if (!node.closest(".zigs-openglass, .openglass-overlay")) node.classList.add("openglass-overlay");
   if (control) node.classList.add("openglass-control");
+  // Receive and the header supply opaque artwork over the standard material.
+  // Keep the glass slot, but don't measure a lens behind that artwork.
+  const opaque = node.matches(".wallet-context-header") || node.closest(".receive-unified");
   const frosted = node.matches(GLISSE_FROSTED);
-  const glisse = !control && node.matches(GLISSE_CHROME);
+  const glisse = !control && !opaque && node.matches(GLISSE_CHROME);
   const slot = mount("backdrop", { class: "openglass-sheet-material" }, [],
     { material: frosted ? "frosted" : "regular", glisse });
   slot.classList.add("openglass-backdrop-slot");
@@ -212,22 +217,21 @@ export function collectPortals() {
     if (!node.closest(".portfolio-chart-ranges") && !candidates.has(node)) candidates.set(node, true);
   }
 
-  // Resolve all positions before adding classes and slots. Reading each position after
-  // the preceding insert forces repeated style recalculation during a full wallet redraw.
-  const materials = [];
   for (const [node, control] of candidates) {
     // The preboot dialog owns its own opaque controls and goes away on handoff.
     if (node.closest("#setup-intro")) continue;
     // Home wallet buttons already have their own leather material layer.
     if (node.matches("[data-ogui-glass], .ogui-card, .ogui-button, .wallet-vault-card") ||
         node.querySelector(":scope > .openglass-backdrop-slot")) continue;
-    materials.push({ node, control, needsPosition: window.getComputedStyle(node).position === "static" });
+    addMaterial(node, control);
   }
-  for (const material of materials) addMaterial(material);
 
   return [...document.querySelectorAll("[data-openglass-slot]")]
     .map((slot) => entries.get(slot)).filter(Boolean)
-    .map((entry) => ({ id: entry.id, portal: createPortal(<Island entry={entry} />, entry.slot, entry.id) }));
+    .map((entry) => ({
+      id: entry.id + "." + (entry.version || 0),
+      portal: createPortal(<StableIsland entry={entry} options={entry.options} />, entry.slot, entry.id),
+    }));
 }
 
 export function syncOverlayThemes() {
