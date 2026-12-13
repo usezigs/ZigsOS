@@ -17,6 +17,13 @@ assert.match(errorFeedback(Object.assign(Error(secret), { refused: true })).mess
   /network refused/);
 assert.match(errorFeedback(new TypeError("Failed to fetch")).message,
   /check the transaction status/i);
+const stale = { code: "conflict", message: "Read the current document before retrying" };
+const conflict = errorPresentation(stale);
+assert.match(conflict.title, /wallet changed.*latest status/i);
+assert.equal(conflict.recovery, "", "avoid a second generic banner instruction");
+assert.equal(errorPresentation({ ...stale, message: "Approval changed" }).title,
+  "Approval changed");
+assert.match(errorPresentation({ ...stale, refused: false }).title, /may still reach the network/);
 for (const message of ["This signature does not match the approved transaction.",
   "The payment no longer pays the checked wallet."]) {
   assert.deepEqual(errorFeedback(Error(message)), { message, detail: "" },

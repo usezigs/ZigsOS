@@ -51,6 +51,11 @@ async function fresh() {
   page.setDefaultTimeout(15000);
   page.on("pageerror", error => errors.push(error.message));
   page.on("websocket", socket => {
+    socket.on("framereceived", ({ payload }) => {
+      const reply = JSON.parse(payload);
+      if (reply.type === "reply" && reply.code === "conflict")
+        errors.push("Wallet setup sent competing writes to the relay");
+    });
     const url = new URL(socket.url());
     check(url.host === new URL(origin).host && url.pathname === "/ws",
       "Wallet ceremony uses only the local relay socket");
@@ -149,6 +154,11 @@ async function formWallet(network, n, protectedBrowser, threshold = 2) {
       return !!state.wallet && keysAgree() && localSeats().length === state.g.n
         && localSeats().every(seat => seatCheck(seat) === true);
     }, null, { timeout: 90000 });
+    await page.waitForFunction(() => {
+      const { g } = globalThis.__solo.app.state;
+      return g?.solana === true && !!g.room;
+    });
+    check(!errors.length, `${label}: both setup and messaging saved without a version conflict`);
     const facts = await page.evaluate(async () => {
       const { state } = await import("/app-state.js");
       const { localSeats } = await import("/app-seats.js");

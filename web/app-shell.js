@@ -1373,7 +1373,7 @@ function clearCreateDialog() {
   skipProtectionAsk = null; ui.create = false; ui.move = false; resetCreate(); planState.invoice = null;
 }
 export function endCreate() {
-  if (!creationPending) clearCreateDialog();
+  if (!ui.creationPending) clearCreateDialog();
 }
 const closeCreate = () => { endCreate(); render(); };
 
@@ -1478,7 +1478,6 @@ function nextStep(ev) {
 }
 // The seat takes its label from what this browser keeps: the label that the review showed, also
 // when another tab typed another one since.
-let creationPending = null;
 function showPlanCheckout() {
   ui.planCheckout = true;
   ui.createError = null;
@@ -1489,7 +1488,7 @@ function showPlanCheckout() {
 }
 
 async function createFromDraft() {
-  if (creationPending) return;
+  if (ui.creationPending) return;
   requireSetupProtection();
   const d = ui.createDraft;
   if (needsMarginAck(d.n, d.t) && !ui.marginAck) throw new Error(ACK_FIRST);
@@ -1505,7 +1504,7 @@ async function createFromDraft() {
   }
   const setup = { ...d, name: draftName(d) };
   try { localStorage.setItem("zf-name", d.label ?? ""); } catch { /* no storage: as typed */ }
-  creationPending = review?.action ?? "create"; ui.createError = null; render();
+  ui.creationPending = review?.action ?? "create"; ui.createError = null; render();
   try {
     if (review?.action === "checkout") {
       await preparePlanCreation(planSetupInput(setup));
@@ -1522,7 +1521,7 @@ async function createFromDraft() {
       ui.createError = message;
       focusAfter("create-error", true);
     } else throw error;
-  } finally { creationPending = null; render(); }
+  } finally { ui.creationPending = null; render(); }
 }
 const stepSubmit = (ev) => (ui.createStep < STEPS.length - 1
   ? nextStep(ev)
@@ -2059,8 +2058,8 @@ function setupPlanCheckout(invoice) {
         invoice.status === "paid" ? "Continue to wallet review" : "Back to wallet review")));
 }
 function newDialog() {
-  if (creationPending) {
-    const checkout = creationPending === "checkout";
+  if (ui.creationPending) {
+    const checkout = ui.creationPending === "checkout";
     return el("section", { class: "dialog intent-window", role: "dialog",
       "aria-modal": "true", "aria-labelledby": "setup-starting" },
       el("h2", { id: "setup-starting", tabindex: "-1", "data-first-focus": true },

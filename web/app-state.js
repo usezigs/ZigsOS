@@ -71,9 +71,10 @@ export function showBanner(kind, text, feedback = null) {
     details.hidden = !feedback?.detail;
     byId("banner-detail").textContent = feedback?.detail ?? "";
     byId("banner-copy").textContent = "Copy details";
-    recovery.hidden = !feedback;
-    recovery.textContent = feedback
-      ? "No automatic retry is available. Check the current state before repeating the action." : "";
+    const fallback = "No automatic retry is available. Check the current state " +
+      "before repeating the action.";
+    recovery.textContent = feedback ? feedback.recovery ?? fallback : "";
+    recovery.hidden = !recovery.textContent;
   }
   pauseBanner();
   bannerRemaining = kind === "ok" ? 4000 : kind === "info" ? 6000 : 0;
@@ -111,6 +112,7 @@ export function log(msg) { state.log.unshift(new Date().toLocaleTimeString() + "
 export const ui = {
   forget: false, tab: "overview", send: false, pay: null, payKey: 0, listError: "", after: null,
   approvalHandoff: null, activityReceipt: null,
+  creationPending: null,
   create: false, receive: false, move: false, net: globalThis.zigsTorWallet?.network || "mainnet", notify: false,
   createStep: 0, createDraft: null, marginAck: false,
   walletPlanKind: "individual", addPro: false,
