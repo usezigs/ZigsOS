@@ -19,6 +19,8 @@ pub mod frost_signing;
 #[path = "../../../wasm-sol/src/hashes.rs"]
 mod hashes;
 pub mod pairing;
+#[cfg(feature = "payment-signing")]
+pub mod payment_wire;
 pub mod proposal;
 #[cfg(feature = "solana-viewing")]
 #[path = "../../../wasm-sol/src/receiving_wire.rs"]
@@ -30,7 +32,7 @@ pub mod roster_consent;
 pub mod solana_private;
 #[cfg(feature = "solana-payment-review")]
 pub mod solana_private_statement;
-#[cfg(feature = "solana-payment-review")]
+#[cfg(all(feature = "solana-payment-review", not(feature = "payment-signing")))]
 pub mod solana_private_vector;
 pub mod solana_public;
 #[cfg(feature = "solana-viewing")]
@@ -82,7 +84,9 @@ mod vectors;
 
 pub const CLASS: u8 = 0xe7;
 pub const ROSTER_PREFIX_BYTES: usize = 224;
-const PROTOCOL_MINOR: u8 = if cfg!(feature = "zcash-transaction-fixture") {
+const PROTOCOL_MINOR: u8 = if cfg!(feature = "payment-signing") {
+    11
+} else if cfg!(feature = "zcash-transaction-fixture") {
     10
 } else if cfg!(all(feature = "zcash-review", feature = "solana-viewing")) {
     9
@@ -91,15 +95,34 @@ const PROTOCOL_MINOR: u8 = if cfg!(feature = "zcash-transaction-fixture") {
 } else {
     2
 };
-pub const APP_INFO: [u8; 12] = [b'Z', b'I', b'G', b'S', 1, PROTOCOL_MINOR, 0, 9, 0, 1, 0, 0];
+const CAPABILITIES_LO: u8 = if cfg!(feature = "payment-signing") {
+    0x07
+} else {
+    0x00
+};
+pub const APP_INFO: [u8; 12] = [
+    b'Z',
+    b'I',
+    b'G',
+    b'S',
+    1,
+    PROTOCOL_MINOR,
+    0,
+    9,
+    0,
+    1,
+    0,
+    CAPABILITIES_LO,
+];
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Instruction {
     AppInfo,
-    #[cfg(not(feature = "all-review-fixtures"))]
+    #[cfg(not(any(feature = "all-review-fixtures", feature = "payment-signing")))]
     FixedVectors,
     #[cfg(all(
         feature = "solana-payment-review",
+        not(feature = "payment-signing"),
         any(not(feature = "zcash-review"), feature = "all-review-fixtures")
     ))]
     FixedPrivateReview,
@@ -107,24 +130,26 @@ pub enum Instruction {
     FixedPublicReview,
     #[cfg(all(feature = "zcash-review-fixture", not(feature = "all-review-fixtures")))]
     FixedZcashReview,
-    #[cfg(feature = "zcash-review-fixture")]
+    #[cfg(any(feature = "zcash-review-fixture", feature = "payment-signing"))]
     TestReviewStart,
-    #[cfg(feature = "zcash-review-fixture")]
+    #[cfg(any(feature = "zcash-review-fixture", feature = "payment-signing"))]
     TestReviewChunk,
-    #[cfg(feature = "zcash-review-fixture")]
+    #[cfg(any(feature = "zcash-review-fixture", feature = "payment-signing"))]
     TestReviewFinish,
-    #[cfg(feature = "zcash-review-fixture")]
+    #[cfg(any(feature = "zcash-review-fixture", feature = "payment-signing"))]
     TestReviewAbort,
     #[cfg(feature = "zcash-transaction-fixture")]
     TestZcashFixtureFinish,
+    #[cfg(feature = "payment-signing")]
+    PaymentFinish,
     #[cfg(all(
         feature = "frost-reference",
         not(all(feature = "zcash-review", feature = "solana-viewing"))
     ))]
     FixedFrost,
-    #[cfg(not(feature = "all-review-fixtures"))]
+    #[cfg(not(any(feature = "all-review-fixtures", feature = "payment-signing")))]
     StorageStatus,
-    #[cfg(not(feature = "all-review-fixtures"))]
+    #[cfg(not(any(feature = "all-review-fixtures", feature = "payment-signing")))]
     AdvanceStorage,
     PairPrepare,
     PairConfirm,
@@ -169,13 +194,21 @@ pub enum Instruction {
     #[cfg(all(
         feature = "zcash-review",
         feature = "solana-viewing",
-        not(any(feature = "all-review-fixtures", feature = "zcash-transaction-fixture"))
+        not(any(
+            feature = "all-review-fixtures",
+            feature = "zcash-transaction-fixture",
+            feature = "payment-signing"
+        ))
     ))]
     TestSignBegin,
     #[cfg(all(
         feature = "zcash-review",
         feature = "solana-viewing",
-        not(any(feature = "all-review-fixtures", feature = "zcash-transaction-fixture"))
+        not(any(
+            feature = "all-review-fixtures",
+            feature = "zcash-transaction-fixture",
+            feature = "payment-signing"
+        ))
     ))]
     TestSignFinish,
     #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
@@ -194,19 +227,21 @@ impl Instruction {
     pub fn from_header(ins: u8, p1: u8, p2: u8) -> Result<Self, Refusal> {
         match (ins, p1, p2) {
             (1, 0, 0) => Ok(Self::AppInfo),
-            #[cfg(not(feature = "all-review-fixtures"))]
+            #[cfg(not(any(feature = "all-review-fixtures", feature = "payment-signing")))]
             (2, 0, 0) => Ok(Self::FixedVectors),
-            #[cfg(not(feature = "all-review-fixtures"))]
+            #[cfg(not(any(feature = "all-review-fixtures", feature = "payment-signing")))]
             (3, 0, 0) => Ok(Self::StorageStatus),
-            #[cfg(not(feature = "all-review-fixtures"))]
+            #[cfg(not(any(feature = "all-review-fixtures", feature = "payment-signing")))]
             (4, 0, 0) => Ok(Self::AdvanceStorage),
             #[cfg(all(
                 feature = "solana-payment-review",
+                not(feature = "payment-signing"),
                 any(not(feature = "zcash-review"), feature = "all-review-fixtures")
             ))]
             (8, 0, 0) => Ok(Self::FixedPrivateReview),
             #[cfg(all(
                 feature = "solana-payment-review",
+                not(feature = "payment-signing"),
                 any(not(feature = "zcash-review"), feature = "all-review-fixtures")
             ))]
             (8, _, _) => Err(Refusal::WrongParameter),
@@ -273,13 +308,21 @@ impl Instruction {
             #[cfg(all(
                 feature = "zcash-review",
                 feature = "solana-viewing",
-                not(any(feature = "all-review-fixtures", feature = "zcash-transaction-fixture"))
+                not(any(
+                    feature = "all-review-fixtures",
+                    feature = "zcash-transaction-fixture",
+                    feature = "payment-signing"
+                ))
             ))]
             (0x31, 0, 0) => Ok(Self::TestSignBegin),
             #[cfg(all(
                 feature = "zcash-review",
                 feature = "solana-viewing",
-                not(any(feature = "all-review-fixtures", feature = "zcash-transaction-fixture"))
+                not(any(
+                    feature = "all-review-fixtures",
+                    feature = "zcash-transaction-fixture",
+                    feature = "payment-signing"
+                ))
             ))]
             (0x32, 0, 0) => Ok(Self::TestSignFinish),
             #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
@@ -287,7 +330,11 @@ impl Instruction {
             #[cfg(all(
                 feature = "zcash-review",
                 feature = "solana-viewing",
-                not(any(feature = "all-review-fixtures", feature = "zcash-transaction-fixture"))
+                not(any(
+                    feature = "all-review-fixtures",
+                    feature = "zcash-transaction-fixture",
+                    feature = "payment-signing"
+                ))
             ))]
             (0x31..=0x32, _, _) => Err(Refusal::WrongParameter),
             #[cfg(all(
@@ -298,21 +345,25 @@ impl Instruction {
             (0x30, _, _) => Err(Refusal::WrongParameter),
             #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
             (0x33, _, _) => Err(Refusal::WrongParameter),
-            #[cfg(feature = "zcash-review-fixture")]
+            #[cfg(any(feature = "zcash-review-fixture", feature = "payment-signing"))]
             (0x40, 0, 0) => Ok(Self::TestReviewStart),
-            #[cfg(feature = "zcash-review-fixture")]
+            #[cfg(any(feature = "zcash-review-fixture", feature = "payment-signing"))]
             (0x41, 0, 0) => Ok(Self::TestReviewChunk),
-            #[cfg(feature = "zcash-review-fixture")]
+            #[cfg(any(feature = "zcash-review-fixture", feature = "payment-signing"))]
             (0x42, 0, 0) => Ok(Self::TestReviewFinish),
-            #[cfg(feature = "zcash-review-fixture")]
+            #[cfg(any(feature = "zcash-review-fixture", feature = "payment-signing"))]
             (0x43, 0, 0) => Ok(Self::TestReviewAbort),
-            #[cfg(feature = "zcash-review-fixture")]
+            #[cfg(any(feature = "zcash-review-fixture", feature = "payment-signing"))]
             (0x40..=0x43, _, _) => Err(Refusal::WrongParameter),
             #[cfg(feature = "zcash-transaction-fixture")]
             (0x44, 0, 0) => Ok(Self::TestZcashFixtureFinish),
             #[cfg(feature = "zcash-transaction-fixture")]
             (0x44, _, _) => Err(Refusal::WrongParameter),
-            #[cfg(not(feature = "all-review-fixtures"))]
+            #[cfg(feature = "payment-signing")]
+            (0x44, 0, 0) => Ok(Self::PaymentFinish),
+            #[cfg(feature = "payment-signing")]
+            (0x44, _, _) => Err(Refusal::WrongParameter),
+            #[cfg(not(any(feature = "all-review-fixtures", feature = "payment-signing")))]
             (2..=4, _, _) => Err(Refusal::WrongParameter),
             (1 | 0x10 | 0x11, _, _) => Err(Refusal::WrongParameter),
             _ => Err(Refusal::UnsupportedInstruction),
@@ -320,9 +371,17 @@ impl Instruction {
     }
 
     pub fn check_payload(&self, payload: &[u8]) -> Result<(), Refusal> {
-        #[cfg(feature = "zcash-review-fixture")]
+        #[cfg(any(feature = "zcash-review-fixture", feature = "payment-signing"))]
         if self == &Self::TestReviewChunk {
             return if (review_stream::CHUNK_PREFIX + 1..=255).contains(&payload.len()) {
+                Ok(())
+            } else {
+                Err(Refusal::WrongLength)
+            };
+        }
+        #[cfg(feature = "payment-signing")]
+        if self == &Self::PaymentFinish {
+            return if (test_signing::FINISH_BYTES..=255).contains(&payload.len()) {
                 Ok(())
             } else {
                 Err(Refusal::WrongLength)
@@ -362,22 +421,30 @@ impl Instruction {
             #[cfg(all(
                 feature = "zcash-review",
                 feature = "solana-viewing",
-                not(any(feature = "all-review-fixtures", feature = "zcash-transaction-fixture"))
+                not(any(
+                    feature = "all-review-fixtures",
+                    feature = "zcash-transaction-fixture",
+                    feature = "payment-signing"
+                ))
             ))]
             Self::TestSignBegin => test_signing::BEGIN_BYTES,
             #[cfg(all(
                 feature = "zcash-review",
                 feature = "solana-viewing",
-                not(any(feature = "all-review-fixtures", feature = "zcash-transaction-fixture"))
+                not(any(
+                    feature = "all-review-fixtures",
+                    feature = "zcash-transaction-fixture",
+                    feature = "payment-signing"
+                ))
             ))]
             Self::TestSignFinish => test_signing::FINISH_BYTES,
             #[cfg(feature = "zcash-transaction-fixture")]
             Self::TestZcashFixtureFinish => test_signing::FINISH_BYTES,
             #[cfg(all(feature = "zcash-review", feature = "solana-viewing"))]
             Self::TestWalletProof => 32,
-            #[cfg(feature = "zcash-review-fixture")]
+            #[cfg(any(feature = "zcash-review-fixture", feature = "payment-signing"))]
             Self::TestReviewStart => review_stream::HEADER_BYTES,
-            #[cfg(feature = "zcash-review-fixture")]
+            #[cfg(any(feature = "zcash-review-fixture", feature = "payment-signing"))]
             Self::TestReviewFinish | Self::TestReviewAbort => review_stream::ID_BYTES,
             _ => 0,
         };
@@ -396,12 +463,12 @@ mod tests {
     #[test]
     fn only_explicit_probe_commands_are_accepted() {
         assert_eq!(Instruction::from_header(1, 0, 0), Ok(Instruction::AppInfo));
-        #[cfg(not(feature = "all-review-fixtures"))]
+        #[cfg(not(any(feature = "all-review-fixtures", feature = "payment-signing")))]
         assert_eq!(
             Instruction::from_header(2, 0, 0),
             Ok(Instruction::FixedVectors)
         );
-        #[cfg(not(feature = "all-review-fixtures"))]
+        #[cfg(not(any(feature = "all-review-fixtures", feature = "payment-signing")))]
         assert_eq!(
             Instruction::from_header(2, 1, 0),
             Err(Refusal::WrongParameter)
@@ -436,6 +503,6 @@ mod tests {
         assert_eq!(APP_INFO[5], PROTOCOL_MINOR);
         assert_eq!(&APP_INFO[6..9], &[0, 9, 0]);
         assert_eq!(env!("CARGO_PKG_VERSION"), "0.9.0");
-        assert_eq!(&APP_INFO[9..], &[1, 0, 0]);
+        assert_eq!(&APP_INFO[9..], &[1, 0, CAPABILITIES_LO]);
     }
 }

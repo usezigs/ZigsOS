@@ -142,12 +142,16 @@ async function connectLedger(setup) {
   try {
     const info = await readLedgerAppInfo(transport);
     checkActive(setup);
-    if (info.appVersion !== "0.9.0" || info.protocolMinor !== 9 || info.capabilities !== 0) {
+    const supportedMinor = info.protocolMinor >= 9 && info.protocolMinor <= 11;
+    const supportedCapabilities = (info.capabilities & ~0x07) === 0;
+    if (info.appVersion !== "0.9.0" || !supportedMinor || !supportedCapabilities) {
       throw Object.assign(new Error("Unsupported Ledger test app."), {
         code: "unsupported-app-version",
       });
     }
     setup.appVersion = info.appVersion;
+    setup.protocolMinor = info.protocolMinor;
+    setup.capabilities = info.capabilities;
     updateStage(setup, "app-checked");
     transport.disconnected.addEventListener("abort", () => {
       if (active !== setup || setup.transport !== transport || setup.stage !== "app-checked"

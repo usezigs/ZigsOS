@@ -9,7 +9,7 @@ extern crate alloc;
 #[cfg(not(feature = "recompute-generators"))]
 use alloc::vec::Vec;
 
-use group::{Curve, Wnaf};
+use group::Curve;
 use pasta_curves::{
     arithmetic::{CurveAffine, CurveExt},
     pallas,
@@ -251,8 +251,7 @@ impl CommitDomain {
         r: &pallas::Scalar,
     ) -> CtOption<pallas::Point> {
         // We use complete addition for the blinding factor.
-        CtOption::<pallas::Point>::from(self.M.hash_to_point_inner(msg))
-            .map(|p| p + Wnaf::new().scalar(r).base(self.R))
+        CtOption::<pallas::Point>::from(self.M.hash_to_point_inner(msg)).map(|p| p + self.R * r)
     }
 
     /// $\mathsf{SinsemillaShortCommit}$ from [§ 5.4.8.4][concretesinsemillacommit].

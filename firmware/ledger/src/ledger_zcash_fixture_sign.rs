@@ -88,25 +88,17 @@ fn attest(identity: &ECPrivateKey<32, 'E'>, bytes: &[u8]) -> Result<[u8; 64], ()
 }
 
 #[inline(never)]
-fn fixture_wallet(
-    wallet: &SavedSigner,
-) -> Result<
-    (
-        Box<Zeroizing<KeyPackage<Orchard>>>,
-        [u8; 32],
-        FullViewingKey,
-    ),
-    (),
-> {
-    let key = Box::new(Zeroizing::new(
+fn fixture_wallet(wallet: &SavedSigner) -> Result<([u8; 32], FullViewingKey), ()> {
+    let key = Zeroizing::new(
         KeyPackage::<Orchard>::deserialize(wallet.key_package.as_ref()).map_err(|_| ())?,
-    ));
+    );
     let group: [u8; 32] = key
         .verifying_key()
         .serialize()
         .map_err(|_| ())?
         .try_into()
         .map_err(|_| ())?;
+    drop(key);
     let fvk = restore_viewing_key(
         group,
         *wallet.viewing_seed,
@@ -114,7 +106,20 @@ fn fixture_wallet(
         &LedgerViewingCrypto,
     )
     .map_err(|_| ())?;
-    Ok((key, group, fvk))
+    Ok((group, fvk))
+}
+
+#[inline(never)]
+fn inspect_upload(transfer: VerifiedUpload, wallet: &SavedSigner) -> Result<([u8; 32], Review), ()> {
+    let (group, fvk) = fixture_wallet(wallet)?;
+    let (_, projection) = transfer
+        .bytes()
+        .split_at_checked(REQUEST_PREFIX)
+        .ok_or(())?;
+    let prepared = prepare_synthetic(projection, &fvk).map_err(|_| ())?;
+    drop(transfer);
+    let payment = prepared.finish(&fvk).map_err(|_| ())?;
+    Ok((group, payment))
 }
 
 #[inline(never)]
@@ -128,7 +133,7 @@ fn open(
     authorize: &mut dyn FnMut(&Review, u8, u8) -> bool,
 ) -> Result<Option<(Box<Active>, [u8; 165])>, ()> {
     let crypto = LedgerPublicCrypto;
-    let (prefix, projection) = transfer
+    let (prefix, _) = transfer
         .bytes()
         .split_at_checked(REQUEST_PREFIX)
         .ok_or(())?;
@@ -157,10 +162,7 @@ fn open(
             &TestIdentityVerifier,
         )
         .map_err(|_| ())?;
-    let (key, group, fvk) = fixture_wallet(&wallet)?;
-    let prepared = prepare_synthetic(projection, &fvk).map_err(|_| ())?;
-    drop(transfer);
-    let payment = prepared.finish(&fvk).map_err(|_| ())?;
+    let (group, payment) = inspect_upload(transfer, &wallet)?;
     if payment.spends.len() != 1 {
         return Err(());
     }
@@ -190,7 +192,7 @@ fn open(
     }
     commit_review(
         &proposal,
-        &key,
+        wallet.key_package.as_ref(),
         &payment,
         journal,
         wallet.identity.as_ref(),
@@ -203,17 +205,18 @@ fn open(
 #[inline(never)]
 fn commit_review(
     proposal: &AuthenticatedProposal<'_>,
-    key: &KeyPackage<Orchard>,
+    key_bytes: &[u8],
     payment: &Review,
     mut journal: TestJournal,
     identity: &[u8],
     (seat, peer, generation): (u8, u8, u64),
     scope: &ProposalScope<'_>,
 ) -> Result<(Box<Active>, [u8; 165]), ()> {
+    let key = Zeroizing::new(KeyPackage::<Orchard>::deserialize(key_bytes).map_err(|_| ())?);
     let crypto = LedgerPublicCrypto;
     let attempt = OrchardAttempt::start(
         proposal,
-        key,
+        &key,
         payment,
         &crypto,
         &mut journal,

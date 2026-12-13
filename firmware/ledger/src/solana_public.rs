@@ -363,7 +363,7 @@ pub fn review_fixture(asset: Asset) -> Result<Review, Refusal> {
     inspect(message, &fixture.view(asset == Asset::Usdc))
 }
 
-#[cfg(feature = "solana-public-review-fixture")]
+#[cfg(any(feature = "solana-public-review-fixture", feature = "payment-signing"))]
 pub use crate::bytes::base58;
 
 #[cfg(test)]

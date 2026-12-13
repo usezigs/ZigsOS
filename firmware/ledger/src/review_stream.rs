@@ -31,7 +31,7 @@ impl Header {
         let header: &[u8; HEADER_BYTES] = bytes.try_into().map_err(|_| Refusal::Encoding)?;
         let (path, limit) = match header[0] {
             1 => (Path::ShieldedZcash, 4_608),
-            2 => (Path::PublicSolana, 512),
+            2 => (Path::PublicSolana, 1_280),
             3 => (Path::PrivateSolana, 4_096),
             _ => return Err(Refusal::Encoding),
         };

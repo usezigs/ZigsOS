@@ -72,11 +72,12 @@
     "test:single-browser": "node openglass/single-browser-check.mjs",
     "test:browser": "node openglass/run-checks.mjs full",
     "test:sol-journal-browser": "node test/sol-journal-browser.mjs",
-    "test:hardware": "node --test test/ledger-hid.mjs test/ledger-app.mjs test/hardware-roster.mjs test/hardware-dkg-box.mjs test/hardware-dkg-records.mjs test/hardware-viewing-seed.mjs test/hardware-signing-records.mjs test/hardware-software-identity.mjs test/hardware-setup-channel.mjs",
+    "test:hardware": "node --test test/ledger-hid.mjs test/ledger-app.mjs test/hardware-roster.mjs test/hardware-dkg-box.mjs test/hardware-dkg-records.mjs test/hardware-viewing-seed.mjs test/hardware-signing-records.mjs test/hardware-software-identity.mjs test/hardware-setup-channel.mjs test/hardware-live-review.mjs",
     "test:hardware:engine": "node --test test/hardware-software-dkg.mjs",
     "test:hardware:browser": "node test/ledger-probe-browser.mjs",
     "test:hardware:enrollment-browser": "node test/hardware-enrollment-browser.mjs",
     "test:hardware:speculos": "node test/ledger-speculos.mjs",
+    "test:hardware:speculos-payment": "node test/ledger-speculos-payment.mjs",
     "test:browser:smoke": "node openglass/run-checks.mjs smoke",
     "test:browser:ceremonies": "node openglass/ceremony-check.mjs",
     "audit:openglass": "node openglass/flow-audit.mjs && node openglass/interaction-check.mjs && node openglass/button-hover-check.mjs"

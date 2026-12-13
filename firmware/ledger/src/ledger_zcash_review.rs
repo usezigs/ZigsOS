@@ -6,9 +6,12 @@ use ledger_device_sdk::{
     nbgl::{Field, NbglHomeAndSettings, NbglReview},
 };
 use zigs_ledger::zcash_review::Review;
-#[cfg(not(feature = "all-review-fixtures"))]
+#[cfg(all(feature = "zcash-review-fixture", not(feature = "all-review-fixtures")))]
 use zigs_ledger::zcash_review_vector::review_fixture;
-#[cfg(not(feature = "zcash-transaction-fixture"))]
+#[cfg(all(
+    feature = "zcash-review-fixture",
+    not(feature = "zcash-transaction-fixture")
+))]
 use zigs_ledger::zcash_review_vector::review_uploaded_fixture;
 
 use crate::ledger_public_crypto::LedgerPublicCrypto;
@@ -27,7 +30,7 @@ fn zec(zatoshis: u64) -> String {
     )
 }
 
-#[cfg(not(feature = "all-review-fixtures"))]
+#[cfg(all(feature = "zcash-review-fixture", not(feature = "all-review-fixtures")))]
 #[inline(never)]
 pub fn show_fixture(command: Command, home: &mut NbglHomeAndSettings) {
     let Ok(review) = review_fixture() else {
@@ -35,6 +38,13 @@ pub fn show_fixture(command: Command, home: &mut NbglHomeAndSettings) {
         return;
     };
     show_review(command, home, &review);
+}
+
+pub(crate) fn pair_label((device, peer): (u8, u8)) -> [u8; 21] {
+    let mut text = *b"Ledger 0 + software 0";
+    text[7] = b'0' + (device % 10);
+    text[20] = b'0' + (peer % 10);
+    text
 }
 
 #[inline(never)]
@@ -47,11 +57,15 @@ pub(crate) fn confirm_review(
     let amount = zec(review.amount);
     let change = zec(review.change);
     let fee = zec(review.fee);
-    let pair = signing_pair.map(|(device, peer)| format!("Ledger {device} + software {peer}"));
+    let pair = signing_pair.map(pair_label);
+    let pair = pair
+        .as_ref()
+        .and_then(|bytes| core::str::from_utf8(bytes).ok())
+        .unwrap_or("");
     let fields = [
         Field {
             name: "Signing pair",
-            value: pair.as_deref().unwrap_or(""),
+            value: pair,
         },
         Field {
             name: "Network",
@@ -78,12 +92,16 @@ pub(crate) fn confirm_review(
             value: review.memo.as_deref().unwrap_or("None"),
         },
     ];
-    let first = usize::from(pair.is_none());
+    let first = usize::from(signing_pair.is_none());
     NbglReview::new()
         .titles(titles[0], titles[1], titles[2])
         .show(comm, &fields[first..])
 }
 
+#[cfg(all(
+    feature = "zcash-review-fixture",
+    not(feature = "zcash-transaction-fixture")
+))]
 #[inline(never)]
 fn show_review(command: Command, home: &mut NbglHomeAndSettings, review: &Review) {
     let comm = command.into_comm();
@@ -111,6 +129,7 @@ const REFUSED: Reply = Reply(0x6982);
 fn start_upload(command: Command, active: &mut Option<Upload>) {
     let mut id = [0; ID_BYTES];
     let opened = Header::parse(command.get_data()).ok().and_then(|header| {
+        #[cfg(not(feature = "payment-signing"))]
         if header.path != Path::ShieldedZcash {
             return None;
         }
@@ -150,19 +169,26 @@ fn finish_upload(
     upload: Upload,
     #[cfg(feature = "zcash-transaction-fixture")]
     signing: &mut crate::ledger_zcash_fixture_sign::Session,
+    #[cfg(feature = "payment-signing")] signing: &mut crate::ledger_payment_sign::Session,
 ) {
     let transfer = upload
         .finish(command.get_data(), &LedgerPublicCrypto)
         .ok()
-        .filter(|verified| verified.path == Path::ShieldedZcash);
+        .filter(|verified| cfg!(feature = "payment-signing") || verified.path == Path::ShieldedZcash);
     let Some(transfer) = transfer else {
         let _ = command.reply(&[], REFUSED);
         return;
     };
+    #[cfg(feature = "payment-signing")]
+    crate::ledger_payment_sign::begin(command, home, transfer, signing);
+
     #[cfg(feature = "zcash-transaction-fixture")]
     crate::ledger_zcash_fixture_sign::begin(command, home, transfer, signing);
 
-    #[cfg(not(feature = "zcash-transaction-fixture"))]
+    #[cfg(all(
+        feature = "zcash-review-fixture",
+        not(any(feature = "zcash-transaction-fixture", feature = "payment-signing"))
+    ))]
     match review_uploaded_fixture(transfer.bytes(), &LedgerPublicCrypto) {
         Ok(review) => show_review(command, home, &review),
         Err(_) => {
@@ -178,6 +204,7 @@ pub fn handle_upload(
     active: &mut Option<Upload>,
     #[cfg(feature = "zcash-transaction-fixture")]
     signing: &mut crate::ledger_zcash_fixture_sign::Session,
+    #[cfg(feature = "payment-signing")] signing: &mut crate::ledger_payment_sign::Session,
 ) {
     let upload = active.take();
     match (instruction, upload) {
@@ -188,6 +215,8 @@ pub fn handle_upload(
             home,
             upload,
             #[cfg(feature = "zcash-transaction-fixture")]
+            signing,
+            #[cfg(feature = "payment-signing")]
             signing,
         ),
         (Instruction::TestReviewAbort, Some(upload)) if upload.matches(command.get_data()) => {

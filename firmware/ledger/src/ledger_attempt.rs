@@ -47,10 +47,12 @@ fn persist(slot: &mut Store, bytes: &[u8; STORAGE_BYTES]) -> Result<(), AttemptE
     }
 }
 
+#[cfg(not(feature = "payment-signing"))]
 pub fn counter() -> [u8; 8] {
     with_state(|slot| read(slot)[COUNTER_OFFSET..].try_into().unwrap())
 }
 
+#[cfg(not(feature = "payment-signing"))]
 pub fn advance_counter() -> Option<[u8; 8]> {
     with_state(|slot| {
         let mut bytes = read(slot);

@@ -55,6 +55,14 @@ pub struct BoundApproval {
     pub commitment: Key,
 }
 
+pub fn devnet_genesis() -> &'static Key {
+    &DEVNET_GENESIS
+}
+
+pub fn multisig_devnet() -> &'static Key {
+    &MULTISIG_DEVNET
+}
+
 pub fn bind_private_approval(
     crypto: &impl PublicCrypto,
     reviewed: &CheckedPayment<'_>,

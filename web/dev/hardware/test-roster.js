@@ -2,6 +2,7 @@ import {
   beginLedgerTestRoster, readLedgerAppInfo,
   readLedgerTestWallet, saveLedgerTestWallet,
 } from "../../hardware/ledger-app.js";
+import { signLivePublicSolana, signLiveZcashPayment } from "./test-live-payments.js";
 import { signSimulatedZcash, signSoftwareZcashFixture } from "./test-zcash-transaction.js";
 import { createSavedSigningTest } from "./test-signing.js";
 import { rehearseTestSoftwareRecovery } from "./test-recovery.js";
@@ -115,6 +116,14 @@ function createTestSetup(transport, draft, peers, roster) {
       return signSimulatedZcash({ ...context, transport, walletHash, stage: stages[first - 1] },
         buildPczt);
     },
+    signLivePublicSolana(enrollment, pair, spec) {
+      return signLivePublicSolana(liveContext({ setup, activeEnrollment, enrollment,
+        recovery, chain: "solana", peers, transport }), pair, spec);
+    },
+    signLiveZcash(enrollment, pair, tip, buildPczt) {
+      return signLiveZcashPayment(liveContext({ setup, activeEnrollment, enrollment,
+        recovery, chain: "zcash", peers, transport }), pair, tip, buildPczt);
+    },
     rehearseRecovery(enrollment) {
       if (enrollment !== activeEnrollment || !setup.snapshot().walletHash) {
         throw new Error("Verify the saved test wallet before rehearsing recovery");
@@ -138,6 +147,13 @@ function createTestSetup(transport, draft, peers, roster) {
       return setup.reconcile(() => readLedgerTestWallet(selection));
     },
   });
+}
+
+function liveContext({ setup, activeEnrollment, enrollment, recovery, chain, peers, transport }) {
+  const { walletHash } = setup.snapshot();
+  if (enrollment !== activeEnrollment || !walletHash) throw new Error("Save test wallet first");
+  const { wasm, stages } = recovery.get(chain);
+  return { wasm, stages, enrollment, peers, transport, walletHash };
 }
 
 function discardTestSetup({ setup, signing, recovery, peers }) {

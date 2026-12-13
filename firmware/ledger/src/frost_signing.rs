@@ -186,6 +186,29 @@ struct Session<C: Ciphersuite> {
     nonces: Vec<Zeroizing<SigningNonces<C>>>,
 }
 
+#[inline(never)]
+fn verify_peer_commitments(
+    scope_hash: &[u8; 32],
+    peer_seat: u8,
+    expected_generation: u64,
+    expected_len: usize,
+    peer_identity: &[u8; 32],
+    peer: &SignedCommitments<'_>,
+    crypto: &impl VerifyIdentity,
+) -> Result<(), Refusal> {
+    if peer.seat != peer_seat
+        || peer.generation != expected_generation
+        || peer.items.len() != expected_len
+    {
+        return Err(Refusal::Scope);
+    }
+    let bytes = commitment_message(scope_hash, peer.seat, peer.generation, peer.items)?;
+    if !crypto.verify(peer_identity, &bytes, peer.signature) {
+        return Err(Refusal::Authentication);
+    }
+    Ok(())
+}
+
 impl<C: Ciphersuite> Session<C> {
     fn start<R: CryptoRng + RngCore>(
         proposal: &AuthenticatedProposal<'_>,
@@ -263,33 +286,26 @@ impl<C: Ciphersuite> Session<C> {
             .collect()
     }
 
-    fn make_packages(
+    fn validate_peer(
         &self,
-        peer: SignedCommitments<'_>,
+        peer: &SignedCommitments<'_>,
         crypto: &impl VerifyIdentity,
-    ) -> Result<Vec<SigningPackage<C>>, Refusal> {
-        if peer.seat != self.peer_seat
-            || peer.generation != self.ticket.generation()
-            || peer.items.len() != self.nonces.len()
-        {
-            return Err(Refusal::Scope);
-        }
-        let bytes = commitment_message(&self.scope_hash, peer.seat, peer.generation, peer.items)?;
-        if !crypto.verify(&self.peer_identity, &bytes, peer.signature) {
-            return Err(Refusal::Authentication);
-        }
+    ) -> Result<(Identifier<C>, Identifier<C>), Refusal> {
+        verify_peer_commitments(
+            &self.scope_hash,
+            self.peer_seat,
+            self.ticket.generation(),
+            self.nonces.len(),
+            &self.peer_identity,
+            peer,
+            crypto,
+        )?;
         let own = Identifier::try_from(u16::from(self.local_seat)).map_err(|_| Refusal::Scope)?;
         let other = Identifier::try_from(u16::from(peer.seat)).map_err(|_| Refusal::Scope)?;
-        self.nonces
-            .iter()
-            .zip(peer.items)
-            .map(|(nonce, commitment)| {
-                let remote =
-                    SigningCommitments::deserialize(commitment).map_err(|_| Refusal::Package)?;
-                let commitments = BTreeMap::from([(own, *nonce.commitments()), (other, remote)]);
-                Ok(SigningPackage::new(commitments, &self.message))
-            })
-            .collect()
+        for commitment in peer.items {
+            SigningCommitments::<C>::deserialize(commitment).map_err(|_| Refusal::Package)?;
+        }
+        Ok((own, other))
     }
 
     #[inline(never)]
@@ -305,13 +321,17 @@ impl<C: Ciphersuite> Session<C> {
             &KeyPackage<C>,
         ) -> Result<SignatureShare<C>, Refusal>,
     ) -> Result<Vec<[u8; SIGNATURE_BYTES]>, Refusal> {
-        let packages = self.make_packages(peer, crypto);
+        let valid = self.validate_peer(&peer, crypto);
         // Any finish request consumes this attempt. Ambiguous writes never allow share release.
         self.ticket.burn(journal)?;
-        let packages = packages?;
-        let mut shares = Vec::with_capacity(packages.len());
-        for (index, (package, nonce)) in packages.iter().zip(&self.nonces).enumerate() {
-            let share = sign(index, package, nonce, &self.key)?.serialize();
+        let (own, other) = valid?;
+        let mut shares = Vec::with_capacity(self.nonces.len());
+        for (index, (nonce, commitment)) in self.nonces.iter().zip(peer.items).enumerate() {
+            let remote =
+                SigningCommitments::deserialize(commitment).map_err(|_| Refusal::Package)?;
+            let commitments = BTreeMap::from([(own, *nonce.commitments()), (other, remote)]);
+            let package = SigningPackage::new(commitments, &self.message);
+            let share = sign(index, &package, nonce, &self.key)?.serialize();
             shares.push(share.try_into().map_err(|_| Refusal::Signing)?);
         }
         Ok(shares)
@@ -357,11 +377,139 @@ impl SolanaAttempt {
         peer: SignedCommitments<'_>,
         crypto: &impl VerifyIdentity,
     ) -> Result<Vec<[u8; SIGNATURE_BYTES]>, Refusal> {
-        self.0
-            .consume(journal, peer, crypto, |_, package, nonce, key| {
-                frost_ed25519::round2::sign(package, nonce, key).map_err(|_| Refusal::Signing)
-            })
+        let valid = self.0.validate_peer(&peer, crypto);
+        // Any finish request consumes this attempt. Ambiguous writes never allow share release.
+        self.0.ticket.burn(journal)?;
+        let (own, other) = valid?;
+        let nonce = self.0.nonces.first().ok_or(Refusal::Signing)?;
+        let commitment = peer.items.first().ok_or(Refusal::Package)?;
+        let remote = SigningCommitments::<Solana>::deserialize(commitment)
+            .map_err(|_| Refusal::Package)?;
+        let share = sign_solana_pair(
+            own,
+            other,
+            nonce,
+            &remote,
+            &self.0.key,
+            &self.0.message,
+        )?;
+        Ok(alloc::vec![share])
     }
+}
+
+/// Computes a 2-of-3 FROST Ed25519 signature share without allocating `BTreeMap` nodes or cloning
+/// `SigningPackage`, keeping peak heap well below Ledger Flex's 12 KiB budget.
+#[inline(never)]
+fn sign_solana_pair(
+    own: Identifier<Solana>,
+    other: Identifier<Solana>,
+    nonce: &SigningNonces<Solana>,
+    remote: &SigningCommitments<Solana>,
+    key: &KeyPackage<Solana>,
+    message: &[u8],
+) -> Result<[u8; SIGNATURE_BYTES], Refusal> {
+    use frost_core::{Ciphersuite, Field, Group};
+    type EdGroup = <Solana as Ciphersuite>::Group;
+    type EdField = <EdGroup as Group>::Field;
+
+    if own == other {
+        return Err(Refusal::Scope);
+    }
+    let mut entries = [(own, *nonce.commitments()), (other, *remote)];
+    if entries[0].0 > entries[1].0 {
+        entries.swap(0, 1);
+    }
+
+    let mut encoded = [0u8; 192];
+    for (idx, (id, comm)) in entries.iter().enumerate() {
+        let base = idx * 96;
+        let id_bytes = id.serialize();
+        let hiding = comm.hiding().serialize().map_err(|_| Refusal::Signing)?;
+        let binding = comm.binding().serialize().map_err(|_| Refusal::Signing)?;
+        encoded[base..base + 32].copy_from_slice(id_bytes.as_ref());
+        encoded[base + 32..base + 64].copy_from_slice(hiding.as_ref());
+        encoded[base + 64..base + 96].copy_from_slice(binding.as_ref());
+    }
+
+    let vk_bytes = key
+        .verifying_key()
+        .serialize()
+        .map_err(|_| Refusal::Signing)?;
+    let msg_hash = Solana::H4(message);
+    let comm_hash = Solana::H5(&encoded);
+    let mut preimage = [0u8; 192];
+    preimage[0..32].copy_from_slice(vk_bytes.as_ref());
+    preimage[32..96].copy_from_slice(msg_hash.as_ref());
+    preimage[96..160].copy_from_slice(comm_hash.as_ref());
+
+    let mut group_commitment = EdGroup::identity();
+    let mut own_rho = EdField::zero();
+    for (id, comm) in &entries {
+        preimage[160..192].copy_from_slice(id.serialize().as_ref());
+        let rho = Solana::H1(&preimage);
+        let hiding_bytes: [u8; 32] = comm
+            .hiding()
+            .serialize()
+            .map_err(|_| Refusal::Signing)?
+            .try_into()
+            .map_err(|_| Refusal::Signing)?;
+        let binding_bytes: [u8; 32] = comm
+            .binding()
+            .serialize()
+            .map_err(|_| Refusal::Signing)?
+            .try_into()
+            .map_err(|_| Refusal::Signing)?;
+        let hiding_el = EdGroup::deserialize(&hiding_bytes).map_err(|_| Refusal::Signing)?;
+        let binding_el = EdGroup::deserialize(&binding_bytes).map_err(|_| Refusal::Signing)?;
+        group_commitment = group_commitment + hiding_el + (binding_el * rho);
+        if *id == own {
+            own_rho = rho;
+        }
+    }
+
+    let own_s = EdField::deserialize(
+        &own.serialize()
+            .try_into()
+            .map_err(|_| Refusal::Signing)?,
+    )
+    .map_err(|_| Refusal::Signing)?;
+    let other_s = EdField::deserialize(
+        &other
+            .serialize()
+            .try_into()
+            .map_err(|_| Refusal::Signing)?,
+    )
+    .map_err(|_| Refusal::Signing)?;
+    let lambda = other_s * EdField::invert(&(other_s - own_s)).map_err(|_| Refusal::Scope)?;
+
+    let challenge = Solana::challenge(&group_commitment, key.verifying_key(), message)
+        .map_err(|_| Refusal::Signing)?;
+    let hiding_s = EdField::deserialize(
+        &nonce
+            .hiding()
+            .serialize()
+            .try_into()
+            .map_err(|_| Refusal::Signing)?,
+    )
+    .map_err(|_| Refusal::Signing)?;
+    let binding_s = EdField::deserialize(
+        &nonce
+            .binding()
+            .serialize()
+            .try_into()
+            .map_err(|_| Refusal::Signing)?,
+    )
+    .map_err(|_| Refusal::Signing)?;
+    let secret_s = EdField::deserialize(
+        &key.signing_share()
+            .serialize()
+            .try_into()
+            .map_err(|_| Refusal::Signing)?,
+    )
+    .map_err(|_| Refusal::Signing)?;
+    let z = hiding_s + (binding_s * own_rho) + (lambda * secret_s * challenge.to_scalar());
+    let serialized = EdField::serialize(&z);
+    Ok(serialized)
 }
 
 #[cfg(feature = "zcash-review")]

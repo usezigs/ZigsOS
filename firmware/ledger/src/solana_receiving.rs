@@ -33,6 +33,34 @@ pub struct Receiving {
     pub viewing_pk: [u8; 33],
 }
 
+pub struct PrivateKeys {
+    pub owner: Key,
+    pub nullifier_secret: Zeroizing<[u8; 31]>,
+    pub viewing_key: Zeroizing<Key>,
+}
+
+pub fn private_keys(
+    crypto: &impl ReceiveCrypto,
+    group: &Key,
+    seed: &Key,
+) -> Result<PrivateKeys, Refusal> {
+    if *group == [0; 32] || *seed == [0; 32] {
+        return Err(Refusal::Key);
+    }
+    let (owner, _) = crypto
+        .program_address(&MULTISIG_DEVNET, &[SEED_OWNER, group])
+        .map_err(|_| Refusal::Crypto)?;
+    let nullifier = crypto.seed_key(seed, &[INFO_PDA_NULLIFIER, &owner])?;
+    let mut nullifier_secret = Zeroizing::new([0; 31]);
+    nullifier_secret.copy_from_slice(&nullifier[..31]);
+    let viewing_key = crypto.seed_key(seed, &[INFO_VIEWING])?;
+    Ok(PrivateKeys {
+        owner,
+        nullifier_secret,
+        viewing_key,
+    })
+}
+
 pub fn derive(crypto: &impl ReceiveCrypto, group: &Key, seed: &Key) -> Result<Receiving, Refusal> {
     if *group == [0; 32] || *seed == [0; 32] {
         return Err(Refusal::Key);

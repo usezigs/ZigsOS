@@ -2,7 +2,7 @@
 
 extern crate alloc;
 
-use alloc::vec::Vec;
+use alloc::{boxed::Box, vec::Vec};
 
 use ff::PrimeField;
 use nonempty::NonEmpty;
@@ -176,7 +176,6 @@ struct Checked<'a> {
     outputs: Vec<Output>,
 }
 
-#[inline(never)]
 fn read_ciphertext(reader: &mut Reader<'_>) -> Result<TransmittedNoteCiphertext, Refusal> {
     Ok(TransmittedNoteCiphertext {
         epk_bytes: reader.array()?,
@@ -280,7 +279,7 @@ impl EffectHeader {
 }
 
 #[inline(never)]
-fn read_action(reader: &mut Reader<'_>) -> Result<Action<()>, Refusal> {
+fn read_action(reader: &mut Reader<'_>) -> Result<Box<Action<()>>, Refusal> {
     let effect = EffectHeader::read(reader)?;
     Action::from_parts(
         effect.nullifier,
@@ -290,6 +289,7 @@ fn read_action(reader: &mut Reader<'_>) -> Result<Action<()>, Refusal> {
         effect.cv,
         (),
     )
+    .map(Box::new)
     .map_err(|_| Refusal::Encoding)
 }
 
@@ -373,19 +373,6 @@ fn read_actions<'a>(
 }
 
 #[inline(never)]
-fn checked_effects(encoded: &[&[u8]]) -> Result<NonEmpty<Action<()>>, Refusal> {
-    let (first, rest) = encoded.split_first().ok_or(Refusal::Encoding)?;
-    let mut effects = NonEmpty {
-        head: read_action(&mut Reader::new(first))?,
-        tail: Vec::with_capacity(rest.len()),
-    };
-    for bytes in rest {
-        append_effect(&mut effects, bytes)?;
-    }
-    Ok(effects)
-}
-
-#[inline(never)]
 fn append_effect(effects: &mut NonEmpty<Action<()>>, bytes: &[u8]) -> Result<(), Refusal> {
     let action = read_action(&mut Reader::new(bytes))?;
     if effects
@@ -394,7 +381,7 @@ fn append_effect(effects: &mut NonEmpty<Action<()>>, bytes: &[u8]) -> Result<(),
     {
         return Err(Refusal::Spend);
     }
-    effects.push(action);
+    effects.push(*action);
     Ok(())
 }
 
@@ -402,6 +389,15 @@ fn append_effect(effects: &mut NonEmpty<Action<()>>, bytes: &[u8]) -> Result<(),
 /// The caller supplies the device-enrolled viewing key and an authenticated Testnet tip.
 pub fn inspect(bytes: &[u8], fvk: &FullViewingKey, tip: u32) -> Result<Review, Refusal> {
     prepare(bytes, fvk, tip, None)?.finish(fvk)
+}
+
+#[cfg(feature = "payment-signing")]
+pub fn prepare_live(
+    bytes: &[u8],
+    fvk: &FullViewingKey,
+    tip: u32,
+) -> Result<PreparedReview, Refusal> {
+    prepare(bytes, fvk, tip, None)
 }
 
 /// The fixture command can spend only the artificial note under its fabricated witness.
@@ -449,22 +445,34 @@ fn prepare(
 
 // Release the bundle-construction stack before opening the encrypted notes.
 #[inline(never)]
-fn reconstruct_bundle(header: &Header, action_bytes: &[&[u8]]) -> Result<ShieldedEffects, Refusal> {
+fn reconstruct_bundle(
+    header: &Header,
+    action_bytes: &[&[u8]],
+) -> Result<Box<ShieldedEffects>, Refusal> {
+    let (first, rest) = action_bytes.split_first().ok_or(Refusal::Encoding)?;
+    let mut effects = NonEmpty {
+        head: *read_action(&mut Reader::new(first))?,
+        tail: Vec::with_capacity(rest.len()),
+    };
+    for bytes in rest {
+        append_effect(&mut effects, bytes)?;
+    }
     Bundle::from_parts(
-        checked_effects(action_bytes)?,
+        effects,
         header.flags,
         header.balance,
         header.anchor,
         EffectsOnly,
         header.bundle_version,
     )
+    .map(Box::new)
     .map_err(|_| Refusal::Encoding)
 }
 
 /// Owned effects and verified openings. The upload can be erased before note recovery.
 pub struct PreparedReview {
     header: Header,
-    bundle: ShieldedEffects,
+    bundle: Box<ShieldedEffects>,
     inputs: u64,
     spends: Vec<SpendTarget>,
     dummies: Vec<(VerificationKey<SpendAuth>, Signature<SpendAuth>)>,
@@ -494,6 +502,7 @@ impl PreparedReview {
         let expiry = header.metadata.expiry;
         let pool = header.pool;
         let sighash = shielded_sighash(&header.metadata, pool, &bundle)?;
+        drop(bundle);
         for (key, signature) in dummies {
             key.verify(&sighash, &signature)
                 .map_err(|_| Refusal::Spend)?;

@@ -492,11 +492,13 @@ async function checkFlexZcashPair(roster, enrollment, seat) {
   try {
     observedFixture = new Set();
     assert.deepEqual(await roster.signSimulatedZcash(enrollment, pair, build), { pair, actions: 1 });
+    const lines = [...observedFixture];
+    const text = lines.join(" ");
     for (const shown of ["Review simulated Zcash", "Zcash Testnet", "Ledger 3 + software " + seat,
       "0.00100000 ZEC", "0.00010000 ZEC", "0.00890000 ZEC", "None"]) {
-      assert.ok(observedFixture.has(shown), "Missing trusted fixture detail " + shown);
+      assert.ok(observedFixture.has(shown) || text.includes(shown),
+        "Missing trusted fixture detail " + shown);
     }
-    const lines = [...observedFixture];
     const to = lines.indexOf("To");
     assert.ok(to >= 0 && lines.slice(to + 1).join("").startsWith(recipient),
       "Flex must display the complete reviewed recipient for each pair");

@@ -660,9 +660,11 @@ async function sendTestReviewChunks(transport, id, bytes) {
   }
 }
 
-async function openTestReviewUpload(transport, bytes) {
+const REVIEW_LIMITS = { 1: 4_608, 2: 1_280, 3: 4_096 };
+
+async function openTestReviewUpload(transport, pathCode, bytes) {
   const header = new Uint8Array(35);
-  header[0] = 1;
+  header[0] = pathCode;
   new DataView(header.buffer).setUint16(1, bytes.length);
   header.set(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), 3);
   const opened = await exchange(transport, 0x40, { payload: header });
@@ -673,15 +675,17 @@ async function openTestReviewUpload(transport, bytes) {
   return opened.slice();
 }
 
-async function uploadZcashReview(transport, material) {
-  if (!(material instanceof Uint8Array) || material.length === 0 || material.length > 4_608) {
+export async function uploadLedgerReview(transport, pathCode, material) {
+  const limit = REVIEW_LIMITS[pathCode];
+  if (!limit || !(material instanceof Uint8Array) || material.length === 0
+    || material.length > limit) {
     throw new LedgerAppError("invalid-request");
   }
   const bytes = material.slice();
   let id;
   let sentFinish = false;
   try {
-    id = await openTestReviewUpload(transport, bytes);
+    id = await openTestReviewUpload(transport, pathCode, bytes);
     await sendTestReviewChunks(transport, id, bytes);
     sentFinish = true;
     return await exchange(transport, 0x42, { payload: id, timeoutMs: 120_000 });
@@ -689,6 +693,18 @@ async function uploadZcashReview(transport, material) {
     bytes.fill(0);
     if (id && !sentFinish) await exchange(transport, 0x43, { payload: id }).catch(() => {});
   }
+}
+
+export function isVerifiedLedgerRoster(enrollment, transport) {
+  return verifiedTestRosters.get(enrollment) === transport;
+}
+
+export function finishLedgerPaymentExchange(transport, payload) {
+  return exchange(transport, 0x44, { payload, timeoutMs: 90_000 });
+}
+
+function uploadZcashReview(transport, material) {
+  return uploadLedgerReview(transport, 1, material);
 }
 
 /** Sends the public fixture to the review-only test app. */
