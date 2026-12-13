@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { createDirectSubmitter } from "../hardware/direct-submit.js";
 import {
   hardwareRosterConsentBytes, verifyHardwareEnrollment,
 } from "../hardware/roster.js";
@@ -149,5 +150,42 @@ replacement.recordTransfer("solana-network", {
 });
 assert.equal(replacement.snapshot().status.label, "Reconciliation complete");
 assert.equal(replacement.snapshot().status.tone, "success");
+
+// 6. Direct submitter routes Zcash and Solana straight to chain RPC (no relay) and preserves
+// confirmed, unverified, and refused outcomes.
+const submitDirect = createDirectSubmitter({
+  solanaRpcUrl: "https://example.invalid/solana-devnet",
+  broadcastZcash: async (txHex, where, verified) => {
+    assert.equal(txHex, "deadbeef");
+    assert.equal(where.net, "testnet");
+    assert.equal(verified, true);
+    return { txid: "zec-direct-1" };
+  },
+  fetchImpl: async (_url, init) => {
+    const body = JSON.parse(init.body);
+    if (body.method === "sendTransaction") {
+      return { ok: true, json: async () => ({ result: "sol-direct-sig-1" }) };
+    }
+    return {
+      ok: true,
+      json: async () => ({ result: { value: [{ confirmationStatus: "confirmed", err: null }] } }),
+    };
+  },
+});
+assert.deepEqual(
+  await submitDirect({ path: "shielded-zcash", txHex: "deadbeef", ufvk: "utest1", birthday: 1 }),
+  { status: "confirmed", reference: "zec-direct-1" },
+);
+assert.deepEqual(
+  await submitDirect({ path: "public-solana", txBase64: "AQID" }),
+  { status: "confirmed", reference: "sol-direct-sig-1" },
+);
+const timeoutSubmitter = createDirectSubmitter({
+  fetchImpl: async () => { throw new Error("network timeout"); },
+});
+assert.deepEqual(
+  await timeoutSubmitter({ path: "private-solana", txBase64: "AQID" }),
+  { status: "unverified", reference: null },
+);
 
 console.log("hardware-live-review checks passed.");

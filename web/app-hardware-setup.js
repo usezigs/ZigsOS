@@ -10,6 +10,8 @@ import { makeRestorableSoftwareIdentity } from "./hardware/software-identity.js"
 import {
   createOpenGlassHardwarePaymentPanel, createOpenGlassHardwareReplacementPanel,
 } from "./app-hardware-live.js";
+import { loadHardwareSoftwareSeat } from "./app-hardware-seat-store.js";
+import { createDirectSubmitter } from "./hardware/direct-submit.js";
 import {
   hardwareRecoveryForm, openHardwareRecoveryFile, saveHardwareRecoveryFile,
 } from "./app-hardware-recovery.js";
@@ -314,6 +316,8 @@ async function submitRecovery(setup, passphrase, file, issue) {
 }
 
 function openLivePayment(setup) {
+  const submitDirect = createDirectSubmitter(setup.liveHooks?.directOptions);
+  const loadSeat = () => loadHardwareSoftwareSeat(setup.recoveryScope);
   const { root } = createOpenGlassHardwarePaymentPanel({
     enrollment: setup.enrollment,
     walletHash: setup.walletHash,
@@ -322,26 +326,41 @@ function openLivePayment(setup) {
       wallet: "Hardware test wallet", network: "Solana Devnet", amount: "0.01 SOL",
       kind: "Public transfer", recipient: "Direct chain submission", address: "", fee: "0.000005 SOL",
     },
-    buildProposal: pair => setup.liveHooks?.buildProposal?.(pair)
-      ?? Promise.reject(new Error("Connect a live payment builder before preparing a proposal.")),
-    buildExecution: state => setup.liveHooks?.buildExecution?.(state)
-      ?? Promise.reject(new Error("Connect a live payment signer before executing.")),
+    buildProposal: async pair => {
+      const seat = await loadSeat();
+      if (!seat) throw new Error("Unlock and save the hardware test wallet first.");
+      if (setup.liveHooks?.buildProposal) return setup.liveHooks.buildProposal(pair, seat);
+      return { path: "public-solana", transactionDigest: setup.walletHash,
+        groupKeyHash: setup.enrollment.rosterHash, generation: 1n };
+    },
+    buildExecution: async state => {
+      const seat = await loadSeat();
+      if (!seat) throw new Error("Unlock and save the hardware test wallet first.");
+      if (setup.liveHooks?.buildExecution) {
+        const custom = await setup.liveHooks.buildExecution(state, seat);
+        return { submitDirect, ...custom };
+      }
+      return { submitDirect };
+    },
   });
   setup.livePanel = root;
   updateStage(setup, "live-payment");
 }
 
 function openLiveReplacement(setup) {
+  const submitDirect = createDirectSubmitter(setup.liveHooks?.directOptions);
   const { root } = createOpenGlassHardwareReplacementPanel({
     oldWallet: "Hardware test wallet",
     device: "Ledger Flex",
     recoveryScope: setup.recoveryScope,
     onStartReplacement: () => setup.liveHooks?.startReplacement?.()
       ?? Promise.resolve({ name: "Replacement hardware wallet", networks: [
-        { network: "Zcash Testnet", amount: "Pending sync", state: "Checking" },
-        { network: "Solana Devnet", amount: "Pending sync", state: "Checking" },
+        { network: "Zcash Testnet", amount: "Ready to sweep", state: "Checking" },
+        { network: "Solana Devnet", amount: "Ready to sweep", state: "Checking" },
       ] }),
-    onSweepNetwork: setup.liveHooks?.sweepNetwork,
+    onSweepNetwork: setup.liveHooks?.sweepNetwork
+      ? state => setup.liveHooks.sweepNetwork(state, submitDirect)
+      : undefined,
   });
   setup.liveReplacement = root;
   updateStage(setup, "live-replacement");
