@@ -26,7 +26,7 @@ import { focusAfter, once, react, render } from "./app-loop.js";
 import { activityLog } from "./app-wallet.js";
 import { deviceProtection, offOf } from "./app-shell.js";
 import { acceptPrivate, newWallet, plainOn, privateDisclosure, privatePlanned, SOL_DISCLOSURE, sol,
-  solError, solLoad, solLoading, solOn, solPlanned, solServed, solSetup,
+  recheckPrivateSetup, solError, solLoad, solLoading, solOn, solPlanned, solServed, solSetup,
 } from "./app-sol.js";
 import { quickCode, setupStage } from "./setup-model.js";
 import { RAIL_ORDER, railStage, SETUP_RAIL, setupHeader } from "./setup-wizard.js";
@@ -487,42 +487,55 @@ function prepareSolLines(f, summary, unavailable, solStopped, solStage) {
 }
 
 function guidedPrepare(f) {
-  if (f.solWanted && !sol) solServed();
+  if (f.solWanted && !sol && !privatePlanned()) solServed();
   const c = setupCounts(), [keyStage, keyText] = keyStep(c), [addressStage, addressText] = addrStep(c);
   const summary = solSetup();
   const unavailable = f.solWanted && !summary && (f.solStatus === "unavailable"
-    || !sol && ui.solServed === false);
+    || !privatePlanned() && !sol && ui.solServed === false);
   const unsupported = summary?.status === "unavailable";
   const solStopped = ["stopped", "differs"].includes(f.solStatus);
+  const automatic = f.zecReady && f.solWanted && !f.solReady && !f.blocked
+    && !unsupported && !unavailable && !solStopped && !state.g.movedTo
+    && (f.solStatus === "running" || sec(state.gid, 1)?.solAuto === true);
   const solStage = solStopped || unsupported || unavailable ? "bad" : f.solReady ? "done"
-    : f.solStatus === "running" ? "now" : "";
+    : automatic || f.solStatus === "running" ? "now" : "";
   const solInfo = f.solWanted ? prepareSolLines(f, summary, unavailable, solStopped, solStage) : null;
-  const activeDetail = solStage === "now" || solStage === "bad" ? solInfo?.detail
+  const activeDetail = f.privateUnavailable ? "Private Solana is unavailable on this server."
+    : automatic && f.solStatus === "not started" ? "Solana setup starts automatically."
+    : solStage === "now" || solStage === "bad" ? solInfo?.detail
     : addressStage === "now" || addressStage === "bad" ? addressText : keyText;
+  const zcashOption = mainnetSetup() ? null : continueWithZcash(f, unsupported || unavailable);
+  const privatePaused = f.privateUnavailable && f.zecReady && !f.blocked;
   return el("section", { class: "card card-pad guided-card setup-preparing setup-prepare-studio" },
     el("div", { class: "setup-prepare-console", "aria-hidden": "true" },
       el("div", { class: "setup-prepare-console-head" },
-        el("span", { class: "setup-prepare-dot" + (f.blocked ? " bad" : "") }),
-        el("span", { class: "setup-prepare-console-title" }, "Preparing wallet · " + state.g.t + " of " + c.n)),
+        el("span", { class: "setup-prepare-dot" + (f.blocked || privatePaused ? " bad" : "") }),
+        el("span", { class: "setup-prepare-console-title" }, (privatePaused ? "Setup paused · " : "Preparing wallet · ") + state.g.t + " of " + c.n)),
       el("code", {},
-        prepareCodeLine("done", "wallet.init(" + c.n + " devices);"),
+        prepareCodeLine("done", "wallet.init(" + c.n + (c.n === 1 ? " device);" : " devices);")),
         prepareCodeLine(keyStage, "zcash.keygen(" + c.d + "/" + c.n + ");"),
         prepareCodeLine(addressStage, "zcash.verifyAddress(" + c.ver + "/" + c.n + ");"),
         solInfo ? solInfo.code : null)),
     el("div", { class: "setup-prepare-copy" },
-      el("h2", {}, "Preparing your wallet"),
-      f.blocked ? null : el("p", { class: "small muted", role: "status" }, preparationWaiting(c, f)),
-      el("p", { class: "small faint" }, activeDetail)),
+      el("h2", {}, privatePaused ? "Zcash is ready" : "Preparing your wallet"),
+      f.blocked || privatePaused ? null
+        : el("p", { class: "small muted", role: "status" },
+          automatic && f.n === 1 ? "Zcash is ready. Keep this page open." : preparationWaiting(c, f)),
+      el("p", { class: "small muted", role: privatePaused ? "status" : null }, activeDetail)),
     el("div", { class: "setup-prepare-pills", "aria-label": "Preparation steps" },
       preparePill(keyStage, "Zcash keys"),
       preparePill(addressStage, "Address check"),
       f.solWanted ? preparePill(solStage, "Solana") : null),
-    mainnetSetup() ? null : continueWithZcash(f, unsupported || unavailable),
-    unavailable ? el("div", { class: "setup-preparation-retry" },
+    privatePaused ? el("div", { class: "wallet-reveal-actions" }, zcashOption,
+      el("button", { class: "btn", type: "button", "data-key": "retry-private-setup",
+        onclick: recheckPrivateSetup }, "Check Solana again"))
+      : automatic ? null : zcashOption,
+    unavailable && !f.privateUnavailable ? el("div", { class: "setup-preparation-retry" },
       el("p", { class: "small muted" }, "Keep this wallet and its existing keys. Retry when the service is available."),
       el("button", { class: "btn", type: "button", onclick: () => location.reload() }, "Reload to retry connection")) : null,
     guidedSolConsent(f),
     el("details", { class: "setup-prepare-more" }, el("summary", {}, "Setup details"),
+      automatic ? zcashOption : null,
       earlyZcashBackups(f),
       el("p", { class: "small muted" }, "Keep Zigs open on each device until checks finish. No fee funding is required for initial preparation."),
       safetyCard(), progressCard(), seatsCard([])));
@@ -533,14 +546,16 @@ function guidedPrepare(f) {
 function continueWithZcash(f, unsupported) {
   if (f.blocked || !f.zecReady || !f.solWanted || f.solReady) return null;
   const stopped = ["stopped", "differs"].includes(f.solStatus);
+  const proceed = el("button", { class: "btn primary", type: "button", "data-key": "guided-zcash-only",
+    onclick: guideAct(() => finishSetupPresentation(true)) }, "Continue with Zcash");
+  if (f.privateUnavailable) return proceed;
   const solState = unsupported ? "Solana is unavailable for this wallet."
     : stopped ? "Solana setup stopped." : "Solana is still in setup.";
   return el("section", { class: "surface-quiet guided-zcash-only" },
     el("h3", {}, "Zcash is ready. " + solState),
     el("p", { class: "small muted" }, "You can open Overview and use the verified Zcash address. "
       + (stopped || unsupported ? "Use a different wallet for SOL." : "Wait for Solana’s own address check before sending SOL here. " + BOTH_OPEN)),
-    el("button", { class: "btn primary", type: "button", "data-key": "guided-zcash-only",
-      onclick: guideAct(() => finishSetupPresentation(true)) }, "Continue with Zcash"));
+    proceed);
 }
 
 function earlyZcashBackups(f) {

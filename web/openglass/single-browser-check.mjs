@@ -34,7 +34,10 @@ async function bindModules(page) {
   });
 }
 
-async function fresh() {
+// Exercise the real private key setup with local JS/WASM and no provider access.
+// A single temporary outage must recover without switching to public Solana.
+async function fresh(privateSetup = false) {
+  let checksRemaining = 1;
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 },
     colorScheme: "dark", reducedMotion: "reduce" });
   // Permit only local build assets. HTTP chain/provider proxies never reach the Worker.
@@ -42,9 +45,20 @@ async function fresh() {
   await context.route("**/*", async route => {
     const url = new URL(route.request().url());
     if (url.origin !== origin) return route.abort();
+    if (privateSetup && url.pathname === "/sol/worker-mainnet.js"
+      && route.request().method() === "HEAD") {
+      return route.fulfill({ status: checksRemaining-- > 0 ? 503 : 200, body: "" });
+    }
+    if (privateSetup && ["/sol/config.json", "/sol/config-mainnet.json"].includes(url.pathname)) {
+      return route.fulfill({ json: { rpcUrl: origin + "/blocked-rpc" } });
+    }
     const file = resolve(web, url.pathname === "/" ? "index.html" : "." + decodeURIComponent(url.pathname));
     if (!file.startsWith(web + "/") || !existsSync(file) || !types[extname(file)])
       return route.fulfill({ status: 503, body: "No chain or provider service in this test." });
+    if (privateSetup && file.startsWith(resolve(web, "sol") + "/")
+      && [".js", ".wasm"].includes(extname(file))) {
+      return route.fulfill({ path: file, contentType: types[extname(file)] });
+    }
     return continueCeremonyAsset(route);
   });
   const page = await context.newPage();
@@ -78,7 +92,8 @@ async function next(page, name) {
 }
 
 async function formWallet(network, n, protectedBrowser, threshold = 2) {
-  const { context, page } = await fresh();
+  const privateSetup = n === 1 && network === "mainnet";
+  const { context, page } = await fresh(privateSetup);
   const label = `${network} ${threshold}-of-${n}`;
   try {
     await button(page, "Create a wallet").click();
@@ -172,6 +187,15 @@ async function formWallet(network, n, protectedBrowser, threshold = 2) {
       `${label}: every device stays in one browser tab`);
     check(await page.locator(".safety").count() === 0,
       `${label}: no impossible cross-device code comparison blocks solo setup`);
+    if (privateSetup) {
+      await page.waitForFunction(async () => {
+        const { guidedState } = await import("/app-guided-setup.js");
+        const { solMode } = await import("/app-sol.js");
+        return solMode() === "private" && guidedState().complete;
+      }, null, { timeout: 30000 });
+      check(!await button(page, "Continue with Zcash").isVisible(),
+        "Private Solana completes automatically after a temporary service failure");
+    }
     const { backup } = await waitForCeremonyResult(page);
     if (await backup.isVisible()) check(await backup.getByRole("heading", {
       name: "Backup & recovery" }).isVisible(), `${label}: recovery precedes the wallet reveal`);

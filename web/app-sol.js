@@ -103,16 +103,40 @@ export function solanaReviewMode(gid = state.gid) {
 // create dialog of a mainnet wallet ask. The server answers 404 unless SOL and SOL_POOL_MAINNET
 // are "1" (cf/src/index.js). privateAnswer is the promise of the probe, for a restore that waits.
 let privateAnswer = null;
+async function privateWorkerStatus() {
+  try {
+    const head = { method: "HEAD", cache: "no-store" };
+    return (await globalThis.fetch(POOL_WORKER_MAINNET, head)).status;
+  } catch { return 0; }
+}
+async function checkPrivateWorker() {
+  const gid = state.gid;
+  const status = await privateWorkerStatus();
+  // Retry only the availability read for a transient failure during private setup.
+  // A disabled service (404) stays disabled. Never retry a signature or wallet write here.
+  if ((status === 0 || status >= 500) && gid && privatePlanned()) {
+    await sleep(1000);
+    if (gid === state.gid && privatePlanned()) return privateWorkerStatus();
+  }
+  return status;
+}
 export function privateServed() {
   if (globalThis.zigsTorWallet) return globalThis.zigsTorWallet.network === "mainnet";
   if (ui.privateServed === undefined) {
     ui.privateServed = null;
-    const head = { method: "HEAD", cache: "no-store" };
-    privateAnswer = globalThis.fetch(POOL_WORKER_MAINNET, head).then((r) => {
-      ui.privateServed = r.status === 200;
-    }).catch(() => { if (ui.privateServed === null) ui.privateServed = false; }).finally(refilter);
+    privateAnswer = checkPrivateWorker().then(status => {
+      ui.privateServed = status === 200;
+    }).finally(refilter);
   }
   return ui.privateServed === true;
+}
+// A failed availability check can recover without restarting the wallet or changing its mode.
+// The normal refilter after a successful probe resumes only already authorized setup work.
+export function recheckPrivateSetup() {
+  if (ui.privateServed !== false || solMode() !== "unserved") return;
+  delete ui.privateServed;
+  privateServed();
+  render();
 }
 // The accept of this browser (design 2.4 Consent): the first-seen pin "solmode:<wallet id>" =
 // mainnet-private, read back from storage. A failed write refuses, and the tab forgets its own
