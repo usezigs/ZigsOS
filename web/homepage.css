@@ -81,7 +81,7 @@
   border:1px solid var(--line-2); background:var(--panel); color:var(--text);
   box-shadow:var(--shadow-floating); }
 
-/* The signed-out entry fits the actions and the original portrait in separate areas. */
+/* The signed-out entry fits the actions and the fingerprint sculpture in separate areas. */
 .main:has(.lobby-empty) { display:flex; flex-direction:column; padding:0; background:var(--bg); }
 .main:has(.lobby-empty) .lobby-empty {
   max-width:1360px;
@@ -129,8 +129,6 @@
   margin:0;
   border-inline-start:1px solid var(--line);
   mask-image:none;
-  background:radial-gradient(ellipse at 51% 36%,
-    color-mix(in srgb,var(--metal) 29%,var(--raised)), var(--sunk) 76%);
 }
 /* Two offset dot sizes give the portrait panel a halftone texture. The artwork stays above it. */
 .lobby-home .welcome-new .welcome-brand::before {
@@ -168,10 +166,7 @@
 @keyframes home-dots-settle {
   from { opacity:.13; transform:translateY(4px); }
 }
-.welcome-new .home-hero-art { position:absolute; inset:0; }
-.welcome-new :is(.home-hero-art,.home-hero-portrait) {
-  mask-image:linear-gradient(#000 74%, transparent 92%);
-}
+
 .lobby-home .welcome-new .welcome-entry-paths { max-width:26rem; margin-top:4px; gap:12px; }
 .lobby-home .welcome-new .welcome-actions {
   display:grid;
@@ -495,9 +490,6 @@
     border-block-start:1px solid var(--line);
   }
   .lobby-home .welcome-new .welcome-entry-paths>.join { padding:16px; }
-  .welcome-new :is(.home-hero-art,.home-hero-portrait) {
-    mask-image:linear-gradient(#000 84%, transparent 100%);
-  }
 }
 @media(max-width:360px) {
   .lobby-home .home-hero h1 { font-size:36px; }

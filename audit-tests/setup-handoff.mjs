@@ -83,6 +83,26 @@ async function scenario(origin, mode, width) {
     const path = ["link", "bundle-link"].includes(mode) ? "/#help" : "/";
     await page.goto(origin + path, { waitUntil: "domcontentloaded" });
     const intro = page.locator("#setup-intro[open]");
+    if (mode === "sculpture") {
+      const first = intro.locator("img.home-hero-art");
+      await first.evaluate(img => img.decode());
+      const src = await first.getAttribute("src");
+      assert.equal(src, "/assets/brand/fingerprint.webp");
+      const before = await first.boundingBox();
+      release();
+      await intro.waitFor({ state: "detached" });
+      await page.locator('[data-key="welcome-create"]:enabled').waitFor();
+      const last = page.locator(".welcome-brand img.home-hero-art");
+      await last.evaluate(img => img.decode());
+      assert.equal(await last.getAttribute("src"), src);
+      const after = await last.boundingBox();
+      assert.ok(Math.abs(before.width - after.width) <= 2, JSON.stringify({ before, after }));
+      assert.equal(await page.evaluate(() => performance.getEntriesByType("resource")
+        .some(entry => entry.name.includes("hero-zebra"))), false);
+      assert.deepEqual(errors, []);
+      console.log(width, "one sculpture through handoff", before, after);
+      return;
+    }
     if (mode === "art") {
       const relief = page.locator(".welcome-brand .intro-art svg use");
       await intro.locator(".intro-art svg use").waitFor();
@@ -258,6 +278,7 @@ try {
   const { origin } = JSON.parse(first.value);
   assert.match(origin, /^http:\/\/localhost:\d+$/);
   browser = await launchTestBrowser();
+  for (const width of [390, 1440]) await scenario(origin, "sculpture", width);
   for (const mode of ["art", "space-create", "space-cancel", "pointer-create", "bundle", "bundle-link",
     "entry-error", "style-retry", "style-error", "no-store", "existing", "locked", "link", "file", "escape", "cancel", "shared"])
     await scenario(origin, mode, 390);

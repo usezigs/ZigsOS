@@ -52,21 +52,10 @@
 #setup-intro .intro-info { font:400 14px/1.43 var(--sans); margin:12px 0 0; min-height:80px; }
 #setup-intro [data-options] .intro-info { min-height:40px; }
 #setup-intro .intro-art {
-  background:var(--bg); align-self:stretch; display:grid; place-items:center;
+  position:relative; isolation:isolate; align-self:stretch; display:grid; place-items:center;
   border-radius:0 var(--r-hero) var(--r-hero) 0;
-}
-:is(#setup-intro,.welcome-brand) .intro-art::before {
-  content:""; width:min(94%,480px); aspect-ratio:1;
-  background:center / contain no-repeat url("/assets/brand/onyx-400.webp");
-  mask-image:radial-gradient(closest-side,black 80%,transparent);
-}
-:root[data-theme="light"] :is(#setup-intro,.welcome-brand) .intro-art::before {
-  background-image:url("/assets/brand/chalk-400.webp");
-}
-@media(prefers-color-scheme:light) {
-  :root:not([data-theme]) :is(#setup-intro,.welcome-brand) .intro-art::before {
-    background-image:url("/assets/brand/chalk-400.webp");
-  }
+  background:radial-gradient(ellipse at 51% 36%,
+    color-mix(in srgb,var(--metal) 29%,var(--raised)), var(--sunk) 76%);
 }
 #setup-intro .intro-access { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
 #setup-intro .intro-access button {
@@ -94,7 +83,7 @@
   #setup-intro .intro-art {
     width:100%; aspect-ratio:6/5; max-height:350px; border-radius:0 0 var(--r-hero) var(--r-hero);
   }
-  :is(#setup-intro,.welcome-brand) .intro-art::before { width:min(83.33%,350px); }
+
   #setup-intro [data-cover] .intro-info { min-height:96px; }
 }
 @media(max-width:600px) {
@@ -108,19 +97,23 @@
   #setup-intro .intro-access button { min-height:44px; }
 }
 
-/* Keep the relief visible while the larger portrait is decoding. */
-.welcome-brand > .intro-art {
-  position:absolute; inset:0; display:grid; place-items:center; pointer-events:none;
-  background:var(--bg);
-}
-.welcome-brand > .home-hero-art[data-decoding] { visibility:hidden; }
-@media(max-width:940px) {
-  .welcome-brand > .intro-art::before { width:min(83.33%,350px); }
-}
-
-#setup-intro .intro-art { position:relative; isolation:isolate; }
+/* Identical projection for the first paint, the lobby and the live mesh. */
 #intro-defs { position:absolute; pointer-events:none; }
-.welcome-brand > .intro-art { isolation:isolate; }
+.welcome-brand > .intro-art { position:absolute; inset:0; display:grid; place-items:center; }
+#setup-intro .intro-art:has(img) svg,
+.welcome-brand:has(.home-hero-art) > .intro-art { display:none; }
 :is(#setup-intro,.welcome-brand) .intro-art svg {
-  position:absolute; width:min(64%,336px); height:72%; color:var(--quiet); z-index:-1;
+  position:absolute; width:min(82%,540px); height:86%; color:var(--quiet);
+}
+:is(#setup-intro .intro-art,.welcome-brand) :is(.home-hero-art,.home-hero-portrait) {
+  position:absolute; inset:0; margin:auto; width:100%; height:100%;
+  max-width:620px; max-height:620px; object-fit:contain; pointer-events:none;
+}
+:is(#setup-intro .intro-art,.welcome-new .welcome-brand) {
+  background-image:radial-gradient(ellipse 26% 3% at 49% 93%, #0003, transparent 98%),
+    radial-gradient(ellipse at 51% 36%,
+    color-mix(in srgb,var(--metal) 29%,var(--raised)), var(--sunk) 76%);
+}
+@media (forced-colors:active) {
+  #setup-intro .intro-art { display:none; }
 }

@@ -1,8 +1,8 @@
 // Independent decorative scene: no wallet, signer, security or persistence imports.
-import { sceneSample } from "./homepage-timing.js";
+import { duration, sceneSample } from "./homepage-timing.js";
 
 const documents = new WeakMap();
-const HERO = ".lobby-home [data-home-hero]";
+const HERO = "#setup-intro[open], .lobby-home [data-home-hero]";
 const DOTS_HERO = ".lobby-home .welcome-new [data-home-hero]";
 const DOTS_ARRIVAL = "home-dots-arriving";
 const DOTS_HOVER = "home-dots-hover";
@@ -27,7 +27,8 @@ function watchImage(image, done, failed) {
 }
 
 function observeScene(owner, hero) {
-  const host = hero.querySelector(".welcome-brand"), art = hero.querySelector(".home-hero-art");
+  const host = hero.querySelector(".welcome-brand") || hero.querySelector(".intro-art");
+  const art = hero.querySelector(".home-hero-art");
   if (!host || !art) return null;
   const current = { hero, host, art,
     visible: false, ready: false, failed: false, loading: false, scene: null };
@@ -41,26 +42,38 @@ function observeScene(owner, hero) {
   return current;
 }
 
+function pointerSample(event, press) {
+  const mouse = event.pointerType === "mouse";
+  if (!press && !mouse && !event.buttons) return null;
+  return { x: event.clientX, y: event.clientY, dots: mouse && !event.buttons && !press };
+}
+
+const inside = (x, y) => x >= 0 && x <= 1 && y >= 0 && y <= 1;
+
 class HomepageMotion {
   constructor(doc, loader) {
     this.doc = doc; this.win = doc.defaultView; this.loader = loader;
-    this.current = null; this.elapsed = 0; this.last = 0; this.painted = 0;
+    this.current = null; this.elapsed = 0; this.last = 0;
     this.frame = 0; this.destroyed = false; this.suspended = false;
     this.dotsEntered = false;
+    this.aim = [0, 0]; this.angle = [0, 0];
+    this.glint = 1;
+    this.press = event => this.trackPoint(event, true);
+    this.lift = event => { if (event.pointerType !== "mouse") this.endDotHover(); };
     this.dotFrame = 0; this.dotPoint = null; this.dotHost = null;
     this.finePointer = this.win.matchMedia("(any-hover: hover) and (any-pointer: fine)");
     this.dotHoverSupported = this.win.CSS?.supports("mask-composite", "intersect");
-    this.moveDots = (event) => this.trackDots(event);
-    this.endDotHover = () => this.resetDotHover();
+    this.moveDots = (event) => this.trackPoint(event, false);
+    this.endDotHover = () => { this.resetDotHover(); this.aimAt(0, 0); };
     this.media = ["(prefers-reduced-motion: reduce)", "(update: slow)", "(forced-colors: active)"]
       .map((query) => this.win.matchMedia(query));
     this.mutations = new this.win.MutationObserver(() => this.discover());
     this.preference = () => {
-      this.elapsed = Math.max(1500, this.elapsed); this.refresh();
+      this.elapsed = duration; this.refresh();
     };
     this.visibility = () => this.refresh();
     this.hide = () => {
-      this.suspended = true; this.elapsed = Math.max(1500, this.elapsed);
+      this.suspended = true; this.elapsed = duration;
       this.mutations.disconnect(); this.release();
     };
     this.show = () => {
@@ -99,7 +112,8 @@ class HomepageMotion {
     this.current = current;
     if (!current) return;
     if (retained) this.adopt(current, retained);
-    this.watchDotHover(hero);
+    else this.resetPose();
+    this.watchPointer(hero);
     current.intersection.observe(current.host); current.resize.observe(current.host);
     current.cancelImage = watchImage(current.art, () => {
       if (this.current !== current) return;
@@ -126,8 +140,20 @@ class HomepageMotion {
     this.mount(current);
   }
 
+  aimAt(x, y) {
+    if (x === this.aim[0] && y === this.aim[1] && this.glint === 1) return;
+    this.aim = [x, y];
+    this.wake();
+  }
+
+  wake() {
+    if (this.frame || !this.current?.visible || !this.permitsMotion()) return;
+    if (this.current.scene) this.refresh();
+    else if (this.current.engaged) void this.prepare(this.current);
+  }
+
   stop() {
-    this.win.cancelAnimationFrame(this.frame); this.frame = 0; this.last = 0; this.painted = 0;
+    this.win.cancelAnimationFrame(this.frame); this.frame = 0; this.last = 0;
   }
 
   resize(current) {
@@ -141,9 +167,13 @@ class HomepageMotion {
   }
 
   draw(current) {
-    const sample = sceneSample(this.elapsed);
+    const sample = sceneSample(this.elapsed, ...this.angle);
+    if (this.glint < 1) sample.sweep = -.4 + this.glint * 1.8;
     current.scene.draw(sample);
-    current.hero.style.setProperty("--home-atmosphere", sample.atmosphere.toFixed(3));
+    if (!current.live) {
+      current.hero.classList.add("home-scene-live");
+      current.live = true;
+    }
   }
 
   canRun() {
@@ -161,12 +191,13 @@ class HomepageMotion {
     if (!this.canRun()) { this.settleRestricted(); return; }
     const delta = this.last ? Math.min(80, Math.max(0, now - this.last)) : 0;
     this.last = now; this.elapsed += delta;
-    // Ambient artwork runs independently of pointer input, at thirty draws per second.
-    const interval = 1000 / 30;
-    if (!this.painted || now - this.painted >= interval - 1) {
-      try { this.draw(current); } catch { this.fail(current); return; }
-      this.painted = now;
-    }
+    this.glint = Math.min(1, this.glint + delta / 950);
+    const factor = 1 - Math.exp(-delta / 115);
+    this.angle = this.angle.map((v,i) => v + (this.aim[i]-v)*factor);
+    const settled = this.angle.every((v,i) => Math.abs(this.aim[i]-v) < .001);
+    if (settled) this.angle = this.aim.slice();
+    try { this.draw(current); } catch { this.fail(current); return; }
+    if (settled && this.elapsed >= duration && this.glint >= 1) return;
     this.frame = this.win.requestAnimationFrame((time) => this.tick(time));
   }
 
@@ -175,7 +206,7 @@ class HomepageMotion {
     current.scene.canvas.addEventListener("webglcontextlost", current.lost);
     this.resize(current);
     if (!current.scene) return;
-    current.host.append(current.scene.canvas); current.hero.classList.add("home-scene-live");
+    current.host.append(current.scene.canvas);
   }
 
   install(current, create) { current.scene = create(current.art, this.doc); this.mount(current); }
@@ -209,40 +240,53 @@ class HomepageMotion {
     hero.classList.toggle(DOTS_ARRIVAL, motion);
   }
 
-  watchDotHover(hero) {
-    if (!this.dotHoverSupported || !hero.matches(DOTS_HERO)) return;
+  watchPointer(hero) {
     hero.addEventListener("pointermove", this.moveDots, { passive: true });
     hero.addEventListener("pointerleave", this.endDotHover);
     hero.addEventListener("pointercancel", this.endDotHover);
-    hero.addEventListener("pointerdown", this.endDotHover);
+    hero.addEventListener("pointerdown", this.press, { passive: true });
+    hero.addEventListener("pointerup", this.lift);
   }
 
   permitsDotHover(current) {
     return current?.ready && current.visible && this.finePointer.matches && this.permitsMotion();
   }
 
-  trackDots(event) {
-    if (!this.permitsDotHover(this.current) || event.pointerType !== "mouse" || event.buttons
-      || event.target.closest?.(".welcome-intro")) {
-      this.resetDotHover();
-      return;
-    }
-    this.dotPoint = { x: event.clientX, y: event.clientY };
-    if (!this.dotFrame) this.dotFrame = this.win.requestAnimationFrame(() => this.paintDots());
+  acceptsPointer() {
+    return this.current && this.ready(this.current) && this.permitsMotion();
   }
 
-  paintDots() {
+  trackPoint(event, press) {
+    if (!this.acceptsPointer()) return;
+    if (event.target.closest?.(".welcome-intro, .intro-body")) return this.endDotHover();
+    const point = pointerSample(event, press);
+    if (!point) return this.endDotHover();
+    if (press) this.resetDotHover();
+    this.dotPoint = point;
+    if (press) this.paintPoint(true);
+    else if (!this.dotFrame) {
+      this.dotFrame = this.win.requestAnimationFrame(() => this.paintPoint());
+    }
+  }
+
+  paintPoint(press = false) {
     this.dotFrame = 0;
     const current = this.current;
     const point = this.dotPoint;
     this.dotPoint = null;
-    if (!point || !this.permitsDotHover(current)) { this.resetDotHover(); return; }
+    if (!point || !this.acceptsPointer()) return this.resetDotHover();
     const { left, top, width, height } = current.host.getBoundingClientRect();
     const x = (point.x - left) / width, y = (point.y - top) / height;
-    if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) {
-      this.resetDotHover();
-      return;
-    }
+    if (!inside(x, y)) return this.endDotHover();
+    current.engaged = true;
+    if (press) this.glint = 0;
+    this.aimAt(2*x-1, 2*y-1);
+    this.paintDots(current, point.dots, x, y);
+  }
+
+  paintDots(current, dots, x, y) {
+    if (!dots || !this.dotHoverSupported || !this.permitsDotHover(current)
+      || !current.hero.matches(DOTS_HERO)) return this.resetDotHover();
     const { host } = current;
     host.style.setProperty("--home-dot-x", `${(x * 100).toFixed(2)}%`);
     host.style.setProperty("--home-dot-y", `${(y * 100).toFixed(2)}%`);
@@ -268,11 +312,24 @@ class HomepageMotion {
     const motion = this.permitsMotion();
     this.updateDots(current, motion);
     if (!this.permitsDotHover(current)) this.resetDotHover();
+    if (!motion || !current.visible) this.resetPose();
     if (!motion) {
       if (this.staticPreference()) this.discard(current);
       return;
     }
+    this.resume(current);
+  }
+
+  resetPose() {
+    this.angle = [0, 0];
+    this.aim = [0, 0];
+    this.glint = 1;
+  }
+
+  resume(current) {
     if (!this.ready(current)) return;
+    // Do not compete with setup downloads. Only an explicit gesture wakes early art.
+    if (current.hero.id === "setup-intro" && !current.engaged && !current.scene) return;
     if (!current.scene) { void this.prepare(current); return; }
     this.frame = this.win.requestAnimationFrame((time) => this.tick(time));
   }
@@ -282,8 +339,8 @@ class HomepageMotion {
       current.scene.canvas.removeEventListener("webglcontextlost", current.lost);
       current.scene.canvas.remove(); current.scene.dispose(); current.scene = null;
     }
+    current.live = false;
     current.hero.classList.remove("home-scene-live");
-    current.hero.style.removeProperty("--home-atmosphere");
   }
 
   fail(current) {
@@ -299,10 +356,11 @@ class HomepageMotion {
     this.current = null;
     const { hero } = current;
     hero.classList.remove(DOTS_ARRIVAL);
+    hero.removeEventListener("pointerup", this.lift);
     hero.removeEventListener("pointermove", this.moveDots);
     hero.removeEventListener("pointerleave", this.endDotHover);
     hero.removeEventListener("pointercancel", this.endDotHover);
-    hero.removeEventListener("pointerdown", this.endDotHover);
+    hero.removeEventListener("pointerdown", this.press);
     current.intersection.disconnect(); current.resize.disconnect(); current.cancelImage?.();
     this.discard(current);
   }

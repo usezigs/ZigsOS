@@ -1068,31 +1068,24 @@ function welcomeBlocked(off) {
       onclick: () => location.reload() }, "Try again"));
   return off.note;
 }
-// Avoid a second large portrait download behind the early draft or the setup dialog.
+// Keep the initial sculpture through handoff. Only a failed request uses the line work.
 function welcomeArt() {
   const relief = el("span", { class: "intro-art", "aria-hidden": "true" });
   const fallback = document.getElementById?.("welcome-fingerprint")?.content;
   if (fallback) relief.append(fallback.cloneNode(true));
-  if (ui.create || document.getElementById?.("setup-intro")?.open) return relief;
-  const portrait = el("img", { class: "home-hero-art", "data-decoding": "",
-    src: "/assets/brand/hero-zebra-rest.webp?v=rest-1", alt: "",
-    width: "1254", height: "1254", decoding: "async", fetchpriority: "high", draggable: "false",
-    onload: async event => {
-      const image = event.currentTarget;
-      try { await image.decode(); } catch { return; }
-      image.removeAttribute("data-decoding");
-      relief.remove();
-    },
-  });
-  return [relief, portrait];
+  if (ui.create) return relief;
+  const still = el("img", { class: "home-hero-art", alt: "", width: "1024", height: "1024",
+    decoding: "async", draggable: "false", onerror: event => event.currentTarget.remove(),
+    src: "/assets/brand/fingerprint.webp" });
+  return [relief, still];
 }
 
 const welcomeTitle = () => el("h1", { id: "welcome-title" }, "Your money.",
   el("span", { class: "welcome-title-accent" }, "Your rules."));
 const welcomeSummary = "Choose who can pay. Use one device or require approvals from several devices.";
 
-// Use the settled portrait geometry while the engine and wallet store are loading.
-// Only the live lobby owns actions, focus and the interactive portrait.
+// Use the settled sculpture geometry while the engine and wallet store are loading.
+// Only the live lobby owns actions, focus and the interactive sculpture.
 function preparingWelcome() {
   const phase = Z ? "Connecting to the group server" : "Loading the crypto engine";
   return el("div", { class: "page lobby-page lobby-home lobby-empty" },

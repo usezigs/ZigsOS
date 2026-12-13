@@ -3226,8 +3226,8 @@ assert.equal(quickCode(null), null);
     const brand = findNode(card, (n) => n.className === "welcome-brand");
     const mark = findNode(brand, (n) => n.tag === "img");
     assert.equal(brand.attrs["aria-hidden"], "true", "the brand object adds no security claim");
-    assert.equal(mark.attrs.src, "/assets/brand/hero-zebra-rest.webp?v=rest-1",
-      "the resting zebra portrait stays separate from the fingerprint header logo");
+    assert.equal(mark.attrs.src, "/assets/brand/fingerprint.webp",
+      "the lobby keeps the same metal fingerprint as the early entry");
     assert.equal(mark.attrs.alt, "", "the repeated decorative logo has no spoken label");
     assert.equal(findNode(brand, (n) => n.className === "welcome-object-caption"), null,
       "the zebra stands alone without a repeated shared-wallet caption");

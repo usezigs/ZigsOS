@@ -36,6 +36,9 @@
     panel?.remove();
     return;
   }
+  const sculpture = panel.querySelector(".home-hero-art");
+  sculpture.onerror = () => sculpture.remove();
+  sculpture.src = "/assets/brand/fingerprint.webp";
   const cover = panel.querySelector("[data-cover]");
   const options = panel.querySelector("[data-options]");
   const status = options.querySelector("[role=status]");

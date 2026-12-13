@@ -170,7 +170,7 @@ test("welcome dots batch local mouse moves independently of the ambient scene", 
   assert.ok(item.dotsHovering());
   assert.deepEqual([...item.dotStyles.values()], ["50.00%", "30.00%"]);
   assert.equal(f.frames.size, originalFrames, "only the ambient frame stays scheduled");
-  assert.ok(f.scenes[0].samples.every(({ x, y }) => x === 0 && y === 0));
+  assert.equal(f.scenes[0].samples.at(-1).x, 0, "queued moves wait for the next scene frame");
   item.node.emit("pointermove", { pointerType: "mouse", clientX: 500, clientY: 200,
     target: { closest: () => item.node } });
   assert.equal(item.dotsHovering(), false, "moving onto the introduction clears the layer");
@@ -244,27 +244,42 @@ test("hidden and offscreen loading does no GPU work, then resumes only when visi
   f.controller.destroy(); f.clean(item);
 });
 
-test("the portrait advances into continuing ambient motion", async () => {
+test("the metal turns once, comes to rest and stops scheduling frames", async () => {
   const item = hero(), f = fixture({ current: item }); await ready(f, item);
   for (let t = 16; t < 3600; t += 40) f.frame(t);
   assert.ok(f.controller.elapsed > 1500); assert.equal(f.frames.size, 1);
   const samples = f.scenes[0].samples;
   assert.ok(samples.some((s) => s.seconds < 1.5)); assert.ok(samples.at(-1).seconds > 1.5);
-  assert.notEqual(samples.at(-1).breath, samples[0].breath);
+  assert.ok(samples.some(s => s.x > .09));
+  for (let t = 3600; t < 4600; t += 20) f.frame(t);
+  assert.equal(f.frames.size, 0);
+  assert.equal(samples.at(-1).x, 0);
+  assert.equal(samples.at(-1).y, 0);
   f.controller.destroy(); f.clean(item);
 });
 
-test("pointer movement does not redirect the artwork lighting", async () => {
+test("pointer and touch steer inside the art and settle on exit", async () => {
   const item = hero(), f = fixture({ current: item }); await ready(f, item);
-  item.node.emit("pointermove", { pointerType: "mouse", clientX: 640, clientY: 640 });
-  item.host.emit("pointermove", { pointerType: "touch", clientX: 640, clientY: 640 });
-  assert.equal(item.host.count(), 0, "the artwork has no pointer listeners");
-  item.host.emit("pointermove", { pointerType: "mouse", clientX: 900, clientY: -100 });
-  for (let t = 10; t < 600; t += 17) f.frame(t);
-  item.host.emit("pointerleave");
-  for (let t = 600; t < 1400; t += 17) f.frame(t);
-  assert.ok(f.scenes[0].samples.every((sample) => sample.x === 0 && sample.y === 0),
-    "ambient lighting never receives a cursor offset");
+  for (let t = 1; t < 4600; t += 40) f.frame(t);
+  const samples = f.scenes[0].samples;
+  item.node.emit("pointermove", { pointerType: "mouse", clientX: 900, clientY: -100 });
+  f.frame(4650);
+  assert.equal(f.frames.size, 0);
+  item.node.emit("pointermove", { pointerType: "mouse", clientX: 600, clientY: 100 });
+  for (let t = 4700; t < 6000; t += 17) f.frame(t);
+  assert.ok(samples.at(-1).x > .19 && samples.at(-1).y < -.08);
+  assert.equal(f.frames.size, 0);
+  item.node.emit("pointerleave");
+  for (let t = 6000; t < 7400; t += 17) f.frame(t);
+  assert.equal(samples.at(-1).x, 0);
+  assert.equal(f.frames.size, 0);
+  item.node.emit("pointerdown", { pointerType: "touch", buttons: 1, clientX: 20, clientY: 480 });
+  for (let t = 7400; t < 7800; t += 17) f.frame(t);
+  assert.ok(samples.at(-1).x < -.18 && samples.at(-1).y > .05);
+  item.node.emit("pointercancel");
+  for (let t = 7800; t < 9200; t += 17) f.frame(t);
+  assert.equal(samples.at(-1).x, 0);
+  assert.equal(f.frames.size, 0);
   f.controller.destroy(); f.clean(item);
 });
 
@@ -345,34 +360,18 @@ test("normal image load, failed images and absent browser capabilities stay safe
   assert.equal(startHomepageMotion({ body: {}, defaultView: {} }), null);
 });
 
-test("portrait samples stay finite and subtle even in long-running tabs", () => {
+test("the sculpture has a bounded turn and one finite reflection", () => {
   for (const time of [-10, 0, 1500, 15500, 1e14, NaN, Infinity]) {
-    const s = sceneSample(time, { x: 99, y: -99 });
+    const s = sceneSample(time);
     assert.ok(Object.values(s).every(Number.isFinite));
-    assert.ok(s.seconds >= 0);
-    assert.equal(s.x, 0); assert.equal(s.y, 0);
-    assert.ok(s.blink >= 0 && s.blink <= 1);
-    assert.ok(Math.abs(s.breath) <= 1);
-    assert.ok(Math.abs(s.leftEar) < .04 && Math.abs(s.rightEar) < .04);
-    assert.ok(Math.abs(s.gust) < 1);
-    assert.ok(s.headTurn >= 0 && s.headTurn < .06);
+    assert.ok(s.seconds >= 0 && s.x >= 0 && s.x < .1 && Math.abs(s.y) < .05);
   }
-  assert.equal(sceneSample(0).blink, 0);
-});
-
-test("head glances stay small, return to rest and leave long quiet intervals", () => {
-  const poses=Array.from({length:1940},(_,i)=>sceneSample(i*100).headTurn);
-  assert.ok(Math.max(...poses)>.02 && Math.max(...poses)<.06);
-  assert.ok(poses.filter(value=>value===0).length/poses.length>.7);
-  let active=0,episodes=0;
-  for (let i=0;i<poses.length;i++) {
-    if (poses[i]>0) {
-      if (!active) episodes++;
-      active++;
-      assert.ok(active<100,"each glance returns within ten seconds");
-    } else active=0;
+  assert.ok(sceneSample(0).sweep < 0 && sceneSample(4000).sweep > 1);
+  assert.equal(sceneSample(1800).sweep, .5);
+  for (let t = 3600; t < 120000; t += 100) {
+    assert.equal(sceneSample(t).x, 0);
+    assert.equal(sceneSample(t).y, 0);
   }
-  assert.ok(episodes>=4,"occasional glances continue in a long-running tab");
 });
 
 test("frame guard releases resources even before the media change event arrives", async () => {
