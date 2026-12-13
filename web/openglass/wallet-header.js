@@ -9,7 +9,8 @@ export function watchWalletHeader(root) {
   const observer = new ResizeObserver(fit);
   window.addEventListener("resize", fit);
   root.addEventListener("focusin", ({ target }) => {
-    if (!target.closest("#panel-overview, .wallet-context-header")) return;
+    const scope = "#panel-overview, .wallet-context-header, .swap-page, #panel-send";
+    if (!target.closest(scope)) return;
     if (target.closest("dialog, .dialog, .drawer, [popover]")) return;
     requestAnimationFrame(() => {
       if (target === document.activeElement && target.matches(":focus-visible"))

@@ -39,6 +39,7 @@ async function mount(page, theme) {
       }),
       expiryState: () => JSON.stringify({ expired: false, seconds_left: 900 }),
     });
+    curChain().balAt = Date.now();
     openSendPage();
     ui.pay = [{ k: 0, to: recipient, amt: "0.25", memo: "" }];
     ui.note = "Example invoice";
@@ -108,7 +109,7 @@ async function chooseSection(page, tab) {
 }
 
 try {
-  for (const [width, height, theme] of [[1440, 900, "dark"], [390, 844, "light"], [320, 700, "light"]]) {
+  for (const [width, height, theme] of [[1440, 900, "dark"], [390, 844, "light"], [320, 700, "light"], [320, 568, "dark"]]) {
     const context = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce" });
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
@@ -125,6 +126,28 @@ try {
         /Follow the proposal in Approvals/);
       const columns = width >= 1440 ? 2 : 1;
       await checkReviewDocument(review, columns);
+      const recap = review.locator(".review-confirm-recap");
+      assert.match(await recap.innerText(), /Total including network fee.*0\.2501ZEC.*Recipient/s);
+      assert.match(await review.locator(".payment-impact").innerText(), /0\.7499 ZEC/);
+      await page.evaluate(async () => {
+        const c = (await import("/app-chain.js")).curChain();
+        c.bal.tip = c.bal.height + 5;
+        (await import("/app-loop.js")).draw();
+      });
+      assert.match(await review.locator(".payment-impact").innerText(), /Refresh balance to estimate/);
+      await page.evaluate(async () => {
+        const c = (await import("/app-chain.js")).curChain();
+        c.bal.tip = c.bal.height;
+        (await import("/app-loop.js")).draw();
+      });
+      const toggle = page.locator("#zigs-privacy-mode-toggle");
+      await toggle.click();
+      assert.doesNotMatch(await review.innerText(), /0\.7499/);
+      assert.doesNotMatch(await review.ariaSnapshot(), /0\.7499/);
+      assert.match(await review.locator(".review-row").innerText(), /0\.25ZEC/);
+      await checkReviewDocument(review, columns);
+      await toggle.click();
+      assert.match(await review.locator(".payment-impact").innerText(), /0\.7499 ZEC/);
       await page.evaluate(theme => {
         document.documentElement.dataset.theme = theme === "dark" ? "light" : "dark";
       }, theme);
@@ -181,6 +204,15 @@ try {
         const chrome = document.querySelector(".wallet-context-header")?.getBoundingClientRect().bottom ?? 0;
         return box.top >= Math.max(0, chrome) - 1 && box.bottom <= innerHeight + 1;
       }), "the outcome heading is visible below the wallet header");
+      for (const key of ["Tab", "Tab", "Tab", "Shift+Tab", "Shift+Tab"]) {
+        await page.keyboard.press(key);
+        await settleOverview(page);
+        assert.ok(await page.evaluate(() => {
+          const n = document.activeElement, box = n.getBoundingClientRect();
+          return n.tagName === "BUTTON" && n.contains(document.elementFromPoint(
+            box.x + box.width / 2, box.y + box.height / 2));
+        }), "Outcome actions clear the wallet header and dock in both directions");
+      }
       assert.ok(await review.getByText("Example invoice", { exact: true }).isVisible());
       assert.match(await review.locator("#zec-outcome-message").innerText(), /A missing entry does not confirm failure/);
       assert.ok(await review.getByRole("button", { name: "Open Approvals", exact: true }).evaluate(node => node.classList.contains("primary")));
@@ -216,6 +248,7 @@ try {
       });
       await propose.press("Enter");
       await review.getByText("Synthetic proposal store unavailable", { exact: true }).waitFor();
+      assert.match(await review.locator("#send-error").innerText(), /go back to edit the draft/);
       assert.ok(await propose.isEnabled(), "a definitive refusal keeps the ordinary review action");
       assert.deepEqual(await page.evaluate(() => globalThis.zecOutcomeFixture.calls), ["unavailable", "permission-denied"]);
 

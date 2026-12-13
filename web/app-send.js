@@ -1404,8 +1404,15 @@ const sendNotice = () => {
   if (!ui.sendError) return null;
   const fresh = ui.sendNoticed !== ui.sendError;
   ui.sendNoticed = ui.sendError;
-  return el("p", { class: "callout bad", role: fresh ? "alert" : null, id: "send-error",
-    tabindex: "-1", "data-key": "send-error", "data-first-focus": fresh }, ui.sendError);
+  const error = ui.sendError;
+  const split = /^Not enough funds: ([0-9.,]+ ZEC)( available, .+)$/.exec(error);
+  const review = ui.sendReview && !ui.sendReview.outcomeUncertain;
+  return el("div", { class: "callout bad", role: fresh ? "alert" : null, id: "send-error",
+    tabindex: "-1", "data-key": "send-error", "data-first-focus": fresh },
+    split ? el("p", {}, "Not enough funds: ",
+      el("span", { "data-balance": "" }, split[1]), split[2]) : el("p", {}, error),
+    review ? el("p", {}, "Check the payment details and your access to this wallet. "
+      + "You can go back to edit the draft.") : null);
 };
 
 // An old failure goes, and the node goes at once: no redraw per key.
@@ -1766,7 +1773,7 @@ function reviewDialog(inline = false) {
     extraTerms),
   el("section", { class: "payment-review-effects", "aria-label": "Payment effects and next steps" },
   ok ? paymentImpactView(el, { amount: t.amount, fee: ins.fee, balance: curChain()?.bal?.spendable,
-    observedAt: !curChain()?.error && !curChain()?.syncing ? curChain()?.balAt : null,
+    observedAt: isLastKnownZcashBalance(curChain()) ? null : curChain()?.balAt,
     decimals: 8, symbol: "ZEC", swapDeposit, summarizeBalance: inline }) : null,
   inline ? null : visibility(),
   !lesson ? el("details", { class: "workflow-details" }, el("summary", {}, "Payment privacy details"),
@@ -1779,9 +1786,10 @@ function reviewDialog(inline = false) {
       + "Follow the proposal in Approvals. Requesting approvals does not sign or send the payment.")) : null)),
   !outcomeUncertain ? el("div", { class: "dialog-actions review-confirm-bar" },
     ok ? el("div", { class: "review-confirm-recap" },
+      el("span", { class: "small muted" }, "Total including network fee"),
       el("strong", { class: "review-confirm-amount" }, money(t.amount + ins.fee, "md")),
-      el("span", { class: "small muted" }, prep.payees.length === 1
-        ? "to " + short(prep.payees[0].to) : "to " + prep.payees.length + " recipients")) : null,
+      el("span", { class: "small muted review-confirm-destination" }, prep.payees.length === 1
+        ? "Recipient · " + short(prep.payees[0].to) : prep.payees.length + " recipients")) : null,
     el("div", { class: "row-actions" },
       el("button", { class: "btn", type: "button",
         onclick: () => {

@@ -276,7 +276,15 @@
 .send-draft-status { display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap; margin:0; }
 .send-draft-dot { width:6px; height:6px; border-radius:50%; background:var(--ok,#4ade80); flex:none; }
 .review-confirm-bar { justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; }
-.review-confirm-recap { display:grid; gap:2px; text-align:start; }
+.review-confirm-recap {
+  display:grid;
+  min-width:0;
+  gap:2px;
+  text-align:start;
+  overflow-wrap:anywhere;
+}
+.review-confirm-recap .small { line-height:1.35; }
+.review-confirm-destination { font-variant-numeric:tabular-nums; }
 .review-confirm-amount { font:600 20px/26px var(--sans); font-variant-numeric:tabular-nums; }
 .receipt-head { display:flex; align-items:center; gap:10px; }
 .receipt-check-badge {

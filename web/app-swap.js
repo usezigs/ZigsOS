@@ -969,13 +969,25 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     if (live.collapsed) {
       shown = null;
       const uncertainty = proposalUncertainty(live.proposal, live.status?.status);
-      const busyMark = uncertainty ? null
+      const attention = SWAP_ATTENTION.has(live.status?.status);
+      const closed = model.swapExpired() || SWAP_FINAL.includes(live.status?.status);
+      const busyMark = uncertainty || attention || closed ? null
         : globalThis.zigsGlass?.spinner?.({}, { size: 'sm' })
           || el('span', { class: 'ring-dots', 'aria-hidden': 'true' });
-      deposit.replaceChildren(el('h2', { id: 'swap-deposit-title' }, busyMark, 'Swap in progress'),
+      const restore = deposit.contains?.(document.activeElement);
+      const expand = button('View swap details', 'swap-secondary', () => {
+        live.collapsed = false;
+        update();
+        if (depositNodes.heading.isConnected) depositNodes.heading.focus();
+      });
+      deposit.replaceChildren(el('h2', { id: 'swap-deposit-title' }, busyMark,
+        attention || closed ? 'Swap status' : 'Swap in progress'),
         ...(uncertainty ? [text('swap-error', uncertainty)] : []),
-        text('swap-caption', swapState(live, !!uncertainty)),
-        button('View swap details', 'swap-secondary', () => { live.collapsed = false; update(); }));
+        text('swap-caption', model.swapExpired()
+          ? 'The deposit window closed. Check the status of any payment you already sent.'
+          : swapState(live, !!uncertainty)),
+        expand);
+      if (restore) expand.focus();
       return;
     }
     if (live.group && live.proposal?.attempted && !live.proposal.id) {
@@ -990,6 +1002,8 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     const waiting = !live.status || ['unknown', 'PENDING_DEPOSIT'].includes(status);
     const expired = model.swapExpired(), words = DEPOSIT_TEXT[depositKind(live)];
     const historical = !waiting || expired;
+    const routeIssue = swapPrivacyProblem(live, { tracking: historical });
+    const blocked = !!routeIssue || status === 'unknown';
     const notice = waiting || live.proposal?.recovering ? proposalState(source.solGroup, live) : null;
     const uncertainProposal = notice?.kind === 'uncertain';
     const attention = SWAP_ATTENTION.has(status);
@@ -1000,7 +1014,7 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
       ? footnote + ' Hiding tracking does not cancel the swap.' : SWAP_KEEP;
     depositFootnote.hidden = !depositFootnote.textContent;
     for (const { label, action, reference } of depositTerms) {
-      const value = historical || uncertainProposal ? reference : action;
+      const value = historical || blocked || uncertainProposal ? reference : action;
       if (label.textContent !== value) label.textContent = value;
     }
     depositCopy.hidden = expired || !waiting;
@@ -1015,7 +1029,6 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
       : receipt ? 'Private ZEC detected in this wallet. Waiting for confirmation or the rest of the payout.' : '';
     const statusText = expired ? 'The deposit window closed. Check the status of any payment you already sent.'
       : attention || !receiptWord ? swapState(live, uncertainProposal) : receiptWord;
-    const routeIssue = swapPrivacyProblem(live, { tracking: historical });
     const proposalMessage = notice?.message ?? '';
     if (depositProposalNotice.textContent !== proposalMessage) {
       depositProposalNotice.hidden = !notice;
@@ -1027,8 +1040,13 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
       if (node.textContent !== value) node.textContent = value;
       return node;
     };
-    const nextState = [];
-    if (!attention && !expired) {
+    const nextState = [setText(depositNodes.statusLine, 'Status: ' + statusText)];
+    const caution = attention || expired || uncertainProposal || routeIssue || live.statusError;
+    depositState.className = 'swap-deposit-state' + (caution ? ' needs-review' : '');
+    const title = live.funding === 'private' && destination.key === 'zec'
+      ? 'Private SOL → private ZEC' : words.title;
+    setText(depositNodes.heading, historical || blocked ? title.replace(/^Live swap: /, '') : title);
+    if (!attention && !expired && !blocked) {
       depositNodes.lifecycle.replaceChildren(...lifecycleSteps(live, receipt, uncertainProposal));
       nextState.push(depositNodes.lifecycle);
     }
@@ -1044,7 +1062,6 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
           + '. This is separate from the swap deposit cutoff.'),
         depositNodes.zecOpen);
     }
-    nextState.push(setText(depositNodes.statusLine, 'Status: ' + statusText));
     if (attention && receiptWord) {
       nextState.push(setText(depositNodes.attentionReceipt, receiptWord));
     }
@@ -1070,7 +1087,7 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
       ...tx(words.txs[0], live.status?.originTxs),
       ...tx(words.txs[1], live.status?.destinationTxs));
     nextState.push(depositNodes.txDetails);
-    if (attention) nextState.push(depositNodes.helpLink);
+    if (attention) nextState.push(depositNodes.reference, depositNodes.helpLink);
     syncDepositState(depositState, nextState);
     drawHistory();
   }
@@ -1091,7 +1108,10 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     } else {
       parent.replaceChildren(...next);
     }
-    if (lostFocus) deposit.focus?.({ preventScroll: true });
+    if (lostFocus) {
+      deposit.focus?.({ preventScroll: true });
+      depositNodes.heading.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+    }
   }
   function lifecycleSteps(live, receipt, uncertainProposal) {
     const state = live.status?.status;
@@ -1198,6 +1218,9 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     depositProposalNotice = el('p', { role: 'status', 'aria-atomic': 'true', hidden: true });
     depositState = el('div', { class: 'swap-deposit-state' });
     depositNodes = {
+      heading: el('h2', { id: 'swap-deposit-title', tabindex: '-1' }),
+      reference: el('p', { class: 'swap-caption' }, 'Quote ID · ',
+        el('bdi', {}, w.correlationId || 'Unavailable')),
       lifecycle: el('ol', { class: 'swap-lifecycle', 'aria-label': 'Swap progress' }),
       recoveryErr: text('swap-error', ''),
       zecExpiry: text('swap-caption', ''),
@@ -1225,7 +1248,12 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     depositFootnote = text('swap-caption', '');
     depositClose = button('Hide details', 'swap-secondary', () => {
       if (journal && !live.restored) { void model.closeSwap(); return; }
-      if (!SWAP_FINAL.includes(live.status?.status)) { live.collapsed = true; update(); return; }
+      if (!SWAP_FINAL.includes(live.status?.status)) {
+        live.collapsed = true;
+        update();
+        deposit.querySelector?.('button')?.focus?.();
+        return;
+      }
       persistRecovery(live);
       if (source.recovery && !recoverySaved) { update(); return; }
       try { source.recovery?.remove(); }
@@ -1234,8 +1262,8 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
     }, { 'data-key': 'swap-close-deposit' });
     deposit.replaceChildren(
       el('div', { class: 'swap-deposit-heading' },
-        el('h2', { id: 'swap-deposit-title' }, live.funding === 'private' && got.key === 'zec'
-          ? 'Private SOL → private ZEC' : words.title), swapTag()),
+        depositNodes.heading, swapTag()),
+      depositProposalNotice, depositState,
       ...(usdc ? [] : [depositWarning]),
       el('dl', { class: 'swap-review-details' },
         depositTerm(words.pay, 'Quoted deposit', amount(w.amountIn, paid) + ' ('
@@ -1255,7 +1283,7 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
         detail(got.key === 'usdc' ? 'USDC recipient on Solana Mainnet' : 'Receive to',
           got.key === 'usdc' ? addressText(w.recipient) : [live.wallet + ' · ', addressText(w.recipient)])),
       ...(usdc ? [depositWarning] : []),
-      depositCopy, depositProposalNotice, depositState,
+      depositCopy,
       el('details', { class: 'swap-recovery-details' }, el('summary', {}, 'Recovery receipt and provider reference'),
         el('dl', { class: 'swap-review-details' }, detail('Quote ID', w.correlationId || '—'),
           detail('Quote signature', w.signature ? addressText(w.signature) : '—')),
