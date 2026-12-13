@@ -50,6 +50,9 @@ assert.equal(series.length, 13);
 const paths = buildProjectionPaths(series);
 assert.ok(paths.line.startsWith("M"));
 assert.ok(paths.area.endsWith("Z"));
+assert.deepEqual(paths.coords.at(-1), [paths.endX, paths.endY]);
+const flat = buildProjectionPaths(projectionSeries(25, 0, 365, 12));
+assert.ok(flat.coords.every(([, y]) => y === flat.endY), "Zero growth stays flat");
 
 const credit = computeCreditHealth({
   collateralZec: 25,

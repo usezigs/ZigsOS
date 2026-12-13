@@ -110,5 +110,6 @@ export function portfolioAnalyticsView() {
       snap.holdings.map(h => holdingRow(h, snap, mainnet, plain)))),
   total ? allocation(total) : null,
   el("div", { class: "row-actions" }, ["Send", "Swap", "Earn"].map(label =>
-    el("button", { class: "btn", type: "button", onclick: () => open(label.toLowerCase()) }, label))));
+    el("button", { class: "btn", type: "button", "data-portfolio-action": label.toLowerCase(),
+      onclick: () => open(label.toLowerCase()) }, label))));
 }

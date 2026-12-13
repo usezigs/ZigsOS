@@ -72,17 +72,7 @@ export function scrubbableChart({
   unit = "ZEC",
 }) {
   const paths = buildProjectionPaths(series, width, height);
-  const pad = 14;
   const baseAmt = series[0]?.total ?? 0;
-  const ys = series.map((p) => p.total);
-  const minY = Math.min(...ys);
-  const spanY = Math.max(0.0001, Math.max(...ys) - minY);
-  const toXY = (idx) => {
-    const p = series[idx];
-    const x = pad + (idx / Math.max(1, series.length - 1)) * (width - pad * 2);
-    const y = (height - pad) - ((p.total - minY) / spanY) * (height - pad * 2);
-    return { x, y, p };
-  };
   const cross = svgNode("line", { class: "earn-crosshair", x1: "0", y1: "8", x2: "0", y2: String(height - 8) });
   const hoverDot = svgNode("circle", { class: "earn-hover-dot", cx: paths.endX, cy: paths.endY, r: "4.5", fill: stroke });
   const grad = svgNode("linearGradient", { id: gradId, x1: "0", y1: "0", x2: "0", y2: "1" }, [
@@ -105,33 +95,65 @@ export function scrubbableChart({
     svgNode("circle", { class: "earn-pulse-ring", cx: paths.endX, cy: paths.endY, r: "8", fill: stroke }),
     hoverDot,
   ]);
-  const badge = el("div", { class: "earn-scrub-pill fig", "aria-live": "polite" },
-    "Hover or drag curve to inspect " + horizonLabel + " trajectory");
-  const wrap = el("div", { class: "earn-chart-wrap is-interactive" }, badge, svg);
-  const updateAt = (clientX) => {
-    const rect = svg.getBoundingClientRect();
-    if (!rect.width) return;
-    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-    const idx = Math.round(ratio * (series.length - 1));
-    const { x, y, p } = toXY(idx);
+  const last = series.length - 1;
+  const hint = "Explore the " + horizonLabel + " projection";
+  const caption = (idx) => {
+    const p = series[idx];
+    const gain = Math.max(0, p.total - baseAmt);
+    return "Day " + Math.round(p.day) + "  ·  +" + gain.toFixed(5) + " " + unit
+      + "  (" + p.total.toFixed(4) + " " + unit + ")";
+  };
+  const badge = el("div", { class: "earn-scrub-pill fig", "aria-hidden": "true" }, hint);
+  if (last < 1) return svg;
+  const wrap = el("div", { class: "earn-chart-wrap is-interactive", role: "slider", tabindex: "0",
+    "aria-label": hint, "aria-valuemin": "0", "aria-valuemax": last, "aria-valuenow": last,
+    "aria-valuetext": caption(last) }, badge, svg);
+  let current = last;
+  const show = (idx) => {
+    const [x, y] = paths.coords[idx];
     cross.setAttribute("x1", x.toFixed(1));
     cross.setAttribute("x2", x.toFixed(1));
     cross.classList.add("is-on");
     hoverDot.setAttribute("cx", x.toFixed(1));
     hoverDot.setAttribute("cy", y.toFixed(1));
-    const gain = Math.max(0, p.total - baseAmt);
-    badge.textContent = "Day " + Math.round(p.day) + "  ·  +" + gain.toFixed(5) + " " + unit
-      + "  (" + p.total.toFixed(4) + " " + unit + ")";
+    current = idx;
+    wrap.setAttribute("aria-valuenow", String(idx));
+    badge.textContent = caption(idx);
+    wrap.setAttribute("aria-valuetext", badge.textContent);
     badge.classList.add("is-active");
   };
-  wrap.addEventListener("pointermove", (e) => updateAt(e.clientX));
-  wrap.addEventListener("pointerdown", (e) => { hapticTap(6); updateAt(e.clientX); });
-  wrap.addEventListener("pointerleave", () => {
+  const updateAt = (clientX) => {
+    const rect = svg.getBoundingClientRect();
+    if (!rect.width) return;
+    const px = (clientX - rect.left) / rect.width * width;
+    const start = paths.coords[0][0];
+    const ratio = Math.min(1, Math.max(0, (px - start) / (paths.endX - start)));
+    show(Math.round(ratio * last));
+  };
+  const reset = () => {
     cross.classList.remove("is-on");
     hoverDot.setAttribute("cx", String(paths.endX));
     hoverDot.setAttribute("cy", String(paths.endY));
-    badge.textContent = "Hover or drag curve to inspect " + horizonLabel + " trajectory";
+    current = last;
+    wrap.setAttribute("aria-valuenow", String(last));
+    wrap.setAttribute("aria-valuetext", caption(last));
+    badge.textContent = hint;
     badge.classList.remove("is-active");
+  };
+  wrap.addEventListener("keydown", e => {
+    const steps = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1,
+      PageDown: -5, PageUp: 5, Home: -last, End: last };
+    if (!Object.hasOwn(steps, e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    show(Math.min(last, Math.max(0, current + steps[e.key])));
+  });
+  wrap.addEventListener("focus", () => show(current));
+  wrap.addEventListener("blur", reset);
+  wrap.addEventListener("pointermove", e => updateAt(e.clientX));
+  wrap.addEventListener("pointerdown", e => { hapticTap(6); updateAt(e.clientX); });
+  wrap.addEventListener("pointercancel", reset);
+  wrap.addEventListener("pointerleave", e => {
+    if (e.pointerType === "mouse" && document.activeElement !== wrap) reset();
   });
   return wrap;
 }

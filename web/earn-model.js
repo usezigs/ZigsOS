@@ -198,15 +198,14 @@ export function buildProjectionPaths(series, width = 460, height = 132) {
   const coords = series.map((pt) => {
     const x = Math.round((padX + pt.frac * innerW) * 10) / 10;
     const norm = (pt.value - min) / span;
-    const curve = norm === 0 ? pt.frac * 0.12 : norm;
-    const y = Math.round((padTop + (1 - curve) * innerH) * 10) / 10;
+    const y = Math.round((padTop + (1 - norm) * innerH) * 10) / 10;
     return [x, y];
   });
   const line = coords.map(([x, y], i) => (i === 0 ? `M${x} ${y}` : `L${x} ${y}`)).join(" ");
   const last = coords[coords.length - 1] || [padX, height - padBot];
   const first = coords[0] || [padX, height - padBot];
   const area = `${line} L${last[0]} ${height - padBot} L${first[0]} ${height - padBot} Z`;
-  return { line, area, endX: last[0], endY: last[1] };
+  return { line, area, coords, endX: last[0], endY: last[1] };
 }
 
 export function formatApy(pct) {
