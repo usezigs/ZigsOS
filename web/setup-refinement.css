@@ -202,7 +202,7 @@
 }
 .zigs-openglass .main:has(.guided-setup)::after {
   content:""; position:fixed; inset:0; z-index:0; pointer-events:none;
-  background:var(--scrim);
+  background:var(--bg); opacity:.78;
 }
 .guided-setup { position:relative; z-index:1; width:100%; max-width:1200px; margin-inline:auto; gap:20px; }
 .guided-setup .guided-header { gap:16px; }

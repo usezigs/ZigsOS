@@ -1,5 +1,6 @@
 // Full presentation audit. Isolated stores, real renderers, no network submissions or funds.
 import assert from "node:assert/strict";
+import { inspectInk } from "./ink-probe.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -173,6 +174,10 @@ async function inspect(scene, width, theme) {
   await settleOverview(page);
   const value = await page.evaluate(facts);
   const issues = ["uncovered", "untreated", "missing", "fields", "overflow", "unreadableSend", "clippedSelects", "cspViolations"].filter((key) => value[key].length);
+  if (process.env.ZIGS_SAMPLE_INK === "1") {
+    value.ink = await inspectInk(page);
+    if (value.ink.failed.length) issues.push("contrast");
+  }
   if (value.pageOverflow) issues.push("pageOverflow");
   if (value.nativeDialogs.some((dialog) => !dialog.scoped || dialog.theme && dialog.theme !== theme)) issues.push("overlayTheme");
   const record = { scene, width, theme, ...value, issues };

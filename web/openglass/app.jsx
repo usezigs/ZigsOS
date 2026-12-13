@@ -94,6 +94,7 @@ const AppShell = memo(function AppShell() {
         <SidebarCollapseButton />
         <Button className="btn wallet-menu" id="wallet-menu" type="button" data-key="menu"
           aria-controls="side-nav" aria-expanded="false"><ShellGlyph name="menu" />Menu</Button>
+        <div className="side-sheet">
         <nav id="side-nav" aria-label="Sections" />
         <div className="side-privacy" id="privacy-slot" />
         <div className="side-foot">
@@ -132,6 +133,7 @@ const AppShell = memo(function AppShell() {
               <a href="https://zigs.app/docs" target="_blank" rel="noopener">Docs</a>
             </div>
           </div>
+        </div>
         </div>
       </Glass>
       <main className="main">

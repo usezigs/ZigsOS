@@ -102,6 +102,7 @@ try {
     let last;
     for (let i = 0; i < 90; i++) {
       const now = await new Promise(requestAnimationFrame);
+      if (i === 30) navigator.connection?.dispatchEvent(new Event("change"));
       if (last !== undefined) times.push(now - last);
       last = now;
       node.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse",

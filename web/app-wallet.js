@@ -1990,6 +1990,7 @@ function securityRecoveryTab(formed = true) {
     } });
   const muted = signedMode(state.gid) && mine.find((i) => !canWriteAs(i));
   const facts = { walletId: state.gid, n: state.g.n, t: state.g.t, formed, signers, solScope: scope, rosterKnown,
+    passkeyConfirmed: passkeyProtected(),
     rosterIssue: state.seatReadIssue?.status, rosterNotice: deviceRosterReadNotice("panel-recovery"),
     blocked: f.blocked || (muted ? "This browser has no signing key for device " + muted
       + ". Restore that device’s recovery file." : ""),

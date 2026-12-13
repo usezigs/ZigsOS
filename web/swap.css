@@ -173,7 +173,7 @@ body:has(.swap-modal[open]) { overflow:hidden; }
   .swap-review-amount>strong { font-size:19px; }
 }
 .swap-review-details .swap-detail-row { padding-bottom:10px; border-bottom:1px solid var(--line); }
-.swap-review-warning { color:var(--muted); font-size:13px; line-height:1.7; display:grid; gap:8px; background:var(--accent-soft); border:1px solid var(--accent-edge); border-radius:var(--r-md); padding:15px; }
+.swap-review-warning { color:var(--text); font-size:13px; line-height:1.7; display:grid; gap:8px; background:var(--accent-soft); border:1px solid var(--accent-edge); border-radius:var(--r-md); padding:15px; }
 .swap-review-warning strong { color:var(--accent-text); }
 .swap-secondary { min-height:48px; width:100%; border:1px solid var(--line-2); border-radius:var(--r-md); background:var(--panel); color:var(--muted); cursor:pointer; }
 .swap-demo-result { font-size:14px; line-height:1.6; color:var(--text); }

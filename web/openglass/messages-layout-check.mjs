@@ -71,6 +71,29 @@ async function matrix(scene) {
     }
     if ([1440, 320].includes(width)) await capture(scene + '-' + width);
   }
+  if (scene === 'setup') {
+    await page.evaluate(() => {
+      const sizes = [...document.querySelectorAll('.messages-workspace *')].map(node => {
+        const style = getComputedStyle(node);
+        return [node, parseFloat(style.fontSize), parseFloat(style.lineHeight)];
+      });
+      for (const [node, size, line] of sizes) {
+        node.style.fontSize = size * 2 + 'px';
+        if (line) node.style.lineHeight = line * 2 + 'px';
+      }
+    });
+    for (const width of [320, 375, 390, 400, 480]) {
+      await page.setViewportSize({ width, height: 568 });
+      await settle();
+      const fits = await page.evaluate(() => {
+        const tabs = [...document.querySelectorAll('.messages-workspace .messages-tabs button')];
+        return tabs.length > 1 && document.documentElement.scrollWidth <= innerWidth + 1
+          && tabs.every(button => button.getBoundingClientRect().right <= innerWidth + 1
+            && button.scrollWidth <= button.clientWidth + 1);
+      });
+      check(fits, width + 'px Network messages fits at double text size');
+    }
+  }
   if (['team', 'direct', 'contact'].includes(scene)) {
     await page.setViewportSize({ width: 1366, height: 600 }); await settle();
     const log = page.locator('.messages-workspace .chat-log').first();

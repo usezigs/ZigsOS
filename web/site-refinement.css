@@ -429,7 +429,7 @@ details > summary .chev, details > summary::marker { transition:transform 240ms 
   padding-inline:0; margin-inline:0; color:var(--quiet); font-size:12px; line-height:18px;
   text-decoration:none; transition:color var(--motion-selection) var(--ease); }
 .side .side-links a:hover { color:var(--text); }
-.side .side-links .side-x-link { margin-left:auto; }
+.side .side-links .side-x-link { margin-left:auto; min-width:36px; justify-content:center; }
 .side .side-links .side-x-link svg { width:13px; height:13px; display:block; }
 .side .browser-status { font-size:12px; }
 .side .browser-status>summary { min-height:36px; }
@@ -679,4 +679,13 @@ details > summary .chev, details > summary::marker { transition:transform 240ms 
   .premium-overview-grid .overview-actions .btn:disabled { color:GrayText; border-color:GrayText; }
   .asset-rows .asset-row .privacy-badge { color:CanvasText; }
   .custody-node,.security-emblem,.security-device-avatar,.outcome-seal { background:Canvas; color:CanvasText; border-color:CanvasText; }
+}
+
+/* Keep transaction references legible and independently tappable. */
+:is(.drawer,.sol-review) a[target="_blank"]:not(.btn) {
+  display:inline-flex;
+  align-items:center;
+  min-height:36px;
+  max-width:100%;
+  overflow-wrap:anywhere;
 }

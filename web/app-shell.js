@@ -233,7 +233,7 @@ function settingsDropdown(sections, selected) {
     ui.settingsNavOpen = selected === "settings" ? !open : true;
     openTab("settings", selected);
   };
-  return el("div", { class: "side-dropdown" + (open ? " is-open" : "") },
+  const dropdown = el("div", { class: "side-dropdown" + (open ? " is-open" : "") },
     el("div", { class: "side-dropdown-row" }, btn,
       el("button", {
         class: "side-dropdown-toggle", type: "button",
@@ -244,6 +244,12 @@ function settingsDropdown(sections, selected) {
       }, sidebarIcon("chevronDown"))),
     open ? el("div", { class: "side-sub", id: "side-settings-sub" },
       ...sectionNav(sub, selected)) : null);
+  // A folded disclosure has no mounted children. Keep only the available routes
+  // on this render's disclosure, with the same navigation handler as sectionNav.
+  dropdown.settingsDestinations = sub.map(([id, label]) => ({
+    id, label, open: () => openTab(id, selected),
+  }));
+  return dropdown;
 }
 function walletRail(sections, selected) {
   const pick = (ids) => sectionNav(ids.map((id) => sections.find(([key]) => key === id)), selected);
@@ -295,7 +301,12 @@ function renderTabBar(pending, selected, allowed) {
     el("button", { class: "tab-item", type: "button", id: "tabbar-more", "data-key": "tabbar-more",
       "data-tab-bar-nav": "more", "aria-current": current === "more" || ui.menu ? "page" : null,
       "aria-haspopup": "true", "aria-expanded": ui.menu ? "true" : "false", "aria-controls": "side-nav",
-      onclick: (ev) => { ev.stopPropagation(); ui.menu = !ui.menu; render(); } },
+      onclick: (ev) => {
+        ev.stopPropagation();
+        ui.menu = !ui.menu;
+        focusAfter(ui.menu ? "tab-portfolio" : "tabbar-more", true);
+        render();
+      } },
     sidebarIcon("menu"), el("span", { class: "tab-label" }, "More")));
 }
 // The open Menu of a phone keeps the page, the skip link and the logo out of reach.
@@ -377,6 +388,7 @@ export function menuKey(ev) {
 // Tab on the last item of the open Menu goes to Menu, and Shift+Tab on Menu to the last item.
 function tabRound(ev) {
   const menu = menuOpener();
+  if (menu?.id === "tabbar-more") return moreTab(ev, menu);
   const items = document.getElementById("side-nav")
     .querySelectorAll("button:not(:disabled), a[href]");
   const last = items[items.length - 1];
@@ -384,6 +396,19 @@ function tabRound(ev) {
   if (!to || document.activeElement !== from) return;
   ev.preventDefault();
   to.focus();
+}
+// More follows the sheet in DOM order. Include disclosures and the browser controls.
+function moreTab(ev, menu) {
+  const selector = ".side-sheet :is(button:enabled,summary,a[href],input:enabled,select:enabled)";
+  const items = [...document.querySelectorAll(selector)]
+    .filter(node => node.tabIndex >= 0 && node.getClientRects().length && !node.closest("[inert]"));
+  if (!items.length) return;
+  const first = items[0], last = items.at(-1), active = document.activeElement;
+  const edge = ev.shiftKey ? first : last;
+  if (active !== menu && active !== edge) return;
+  ev.preventDefault();
+  const next = active === menu ? (ev.shiftKey ? last : first) : menu;
+  next.focus();
 }
 /** A window that grows past the phone width closes the open Menu: its button is gone there. */
 export function menuWidth(ev) {

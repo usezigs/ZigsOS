@@ -71,7 +71,7 @@ async function sample(context, origin, visit) {
   page.on("requestfailed", request => {
     const reason = request.failure()?.errorText || "";
     const code = /^net::ERR_[A-Z_]+$/.test(reason) ? reason.slice(5) : "failed";
-    record(category(request) + "-" + code);
+    record(category(request) + "-" + code.replaceAll("_", " "));
   });
   page.on("websocket", socket => {
     if (socket.url() !== origin.replace("http:", "ws:") + "/ws") errors.push("Socket");

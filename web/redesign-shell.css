@@ -1,3 +1,4 @@
+.side-sheet { display:contents; }
 /* Shell, welcome and navigation of the redesign. Loaded last: it settles the earlier layers. */
 
 /* Welcome: emblem, one headline, one line, three actions. */
@@ -81,8 +82,8 @@
   :root[data-tab-bar]:has(.wallet-context-header) .zigs-openglass .side[data-ogui-glass] { height:0;
     min-height:0; padding:0; border:0; overflow:visible; background:none; box-shadow:none; }
   :root[data-tab-bar]:has(.wallet-context-header) .side>.logo,
-  :root[data-tab-bar] .side:not(.menu-open)>.side-foot,
-  :root[data-tab-bar]:has(.wallet-context-header) .side>.side-privacy { display:none; }
+  :root[data-tab-bar] .side:not(.menu-open) .side-foot,
+  :root[data-tab-bar]:has(.wallet-context-header) .side .side-privacy { display:none; }
   :root[data-tab-bar] .wallet-context-header { min-height:56px; height:auto; padding-block:6px;
     align-items:center; flex-wrap:nowrap; overflow:visible; }
   :root[data-tab-bar] .wallet-context-header .wallet-identity { align-items:center; }
@@ -98,14 +99,23 @@
   :root[data-tab-bar] .wallet-context-header .wallet-description { display:none; }
   :root[data-tab-bar]:has(.wallet-context-header) .main { padding-top:8px; }
   /* More: the menu sheet rises from the bar and carries the browser status. */
-  :root[data-tab-bar] .side.menu-open #side-nav { position:fixed; top:auto; left:8px; right:8px;
+  :root[data-tab-bar] .side.menu-open .side-sheet {
+    display:block; position:fixed; left:8px; right:8px;
     bottom:calc(var(--tab-bar-height) + 8px);
-    max-height:calc(100dvh - var(--tab-bar-height) - 72px - env(safe-area-inset-top,0px)); }
+    max-height:calc(100dvh - var(--tab-bar-height) - 72px - env(safe-area-inset-top,0px));
+    overflow:auto; overscroll-behavior:contain; scroll-padding:8px;
+    background:var(--panel); border:1px solid var(--line-2);
+    border-radius:var(--r); box-shadow:var(--shadow-floating);
+  }
+  :root[data-tab-bar] .side.menu-open .side-sheet #side-nav {
+    position:relative; inset:auto; max-height:none; overflow:visible;
+    padding:12px; box-shadow:none; border:0;
+  }
   :root[data-tab-bar] .side.menu-open #side-nav :is(#tab-overview,#tab-approvals,#tab-activity,#tab-send) {
     display:none; }
-  :root[data-tab-bar] .side.menu-open>.side-foot { display:block; position:fixed; left:20px;
-    right:20px; bottom:calc(var(--tab-bar-height) + 16px); z-index:1; max-width:none; }
-  :root[data-tab-bar] .side.menu-open #side-nav { padding-bottom:136px; }
+  :root[data-tab-bar] .side.menu-open .side-foot {
+    display:grid; position:static; padding:12px 20px 16px; max-width:none;
+  }
   body:has(.side.menu-open)::after { z-index:var(--z-menu-scrim); }
 }
 @media(max-width:600px) and (prefers-reduced-transparency:no-preference) {
@@ -411,14 +421,14 @@ ul.setup-review-summary>li+li { border-top:1px solid var(--line); }
    Connection errors and an explicitly opened menu stay visible. */
 @media(max-width:900px) {
   .shell:has(#app:empty,.welcome-preparing) .side:not(.menu-open)
-    > .side-foot:not(:has(.dot.bad)) { display:none; }
+    > .side-sheet > .side-foot:not(:has(.dot.bad)) { display:none; }
   .shell:has(#app:empty) .wallet-menu { visibility:hidden; }
 }
 
 /* A failed engine still needs its status disclosure beside Menu. Keep the
    appearance switch and secondary links out of the closed mobile header. */
 @media(max-width:600px) {
-  :root:not([data-tab-bar]) .side:not(.menu-open):has(.dot.bad) > .side-foot
+  :root:not([data-tab-bar]) .side:not(.menu-open):has(.dot.bad) > .side-sheet > .side-foot
     > :not(.browser-status),
   :root:not([data-tab-bar]) .side:not(.menu-open):has(.dot.bad) .logo-word { display:none; }
   :root:not([data-tab-bar]) .side:has(.dot.bad) .browser-status > summary {

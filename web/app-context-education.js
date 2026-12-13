@@ -17,6 +17,20 @@ function revealFocusedControl(node) {
   if (!centerVisible(node)) node.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
 }
 
+// Opening practice can leave its first action under the phone dock. Reveal
+// both ends once when they fit, without moving focus or pinning later scroll.
+function revealPracticeAction(summary, details) {
+  const action = details.querySelector("[data-practice-advance]");
+  const dock = document.getElementById("tab-bar")?.getBoundingClientRect();
+  if (!action || !dock?.height) return;
+  const header = document.querySelector(".wallet-context-header");
+  const edge = header && window.getComputedStyle(header).position === "sticky"
+    ? header.getBoundingClientRect().bottom : 0;
+  const room = summary.getBoundingClientRect().top - edge - 8;
+  const overlap = action.getBoundingClientRect().bottom + 12 - dock.top;
+  if (overlap > 0 && room > 0) window.scrollBy({ top: Math.min(room, overlap), behavior: "instant" });
+}
+
 const persistentOffers = () => !globalThis.zigsPrivateSession && !globalThis.zigsTorWallet;
 
 function offeredLessons() {
@@ -95,7 +109,10 @@ export function contextualLesson(kind, { placement, scope, label, extra, create 
         details.append(el("div", { class: "context-lesson-body" }, lesson.element, extra?.()));
       }
       presenters.get(details)?.setActive(details.open && !details.closest("[hidden],[inert]"));
-      if (create && details.open && document.activeElement === summary) revealFocusedControl(summary);
+      if (create && details.open && document.activeElement === summary) {
+        revealFocusedControl(summary);
+        revealPracticeAction(summary, details);
+      }
     },
   }, summary);
   return details;

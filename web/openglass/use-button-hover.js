@@ -132,7 +132,9 @@ export function installButtonHover(scope) {
   on(win, "resize", reset);
   on(doc, "scroll", reset, { capture: true, passive: true });
   for (const media of [fine, ...restricted]) on(media, "change", reset);
-  if (win.navigator.connection) on(win.navigator.connection, "change", reset);
+  // Network quality changes often. Only a change to data saving affects the light.
+  const connection = win.navigator.connection;
+  if (connection) on(connection, "change", () => { if (connection.saveData) reset(); });
   return () => { destroyed = true; reset(); mutations.disconnect(); listeners.forEach(remove => remove()); };
 }
 

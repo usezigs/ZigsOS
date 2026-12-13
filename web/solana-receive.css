@@ -44,7 +44,7 @@
 }
 .sol-receive-card .addr-full { padding: 0; border: 0; border-radius: 0; background: transparent; }
 .sol-receive-destination textarea.addr-full { display: block; width: 100%; max-width: 44ch;
-  resize: none; field-sizing: content; user-select: text; }
+  min-height: 44px; resize: none; field-sizing: content; user-select: text; }
 .sol-receive-card .btn {
   --interaction-rest: var(--text);
   --interaction-ink: var(--bg);

@@ -9,8 +9,11 @@ export function watchWalletHeader(root) {
   const observer = new ResizeObserver(fit);
   window.addEventListener("resize", fit);
   root.addEventListener("focusin", ({ target }) => {
-    const scope = "#panel-overview, .wallet-context-header, .swap-page, #panel-send";
-    if (!target.closest(scope)) return;
+    if (!target.closest("#app")) return;
+    // Activity and Solana own the scroll position of a focused receipt while
+    // records refresh. A retained link must not undo the user's manual scroll.
+    if (target.closest('#panel-solana [data-sol="proposals"], [data-sol^="tx-"],'
+      + ' #panel-activity [data-key^="zec-received:"]')) return;
     if (target.closest("dialog, .dialog, .drawer, [popover]")) return;
     requestAnimationFrame(() => {
       if (target === document.activeElement && target.matches(":focus-visible"))
@@ -38,7 +41,7 @@ function reveal(target, header) {
   const pinned = header && !header.contains(target)
     && getComputedStyle(header).position === "sticky";
   const top = pinned ? header.getBoundingClientRect().bottom + 6 : 6;
-  if (box.height > bottom - top) return;
-  const delta = Math.min(0, box.top - top) + Math.max(0, box.bottom - bottom);
+  const delta = box.height > bottom - top ? box.top - top
+    : Math.min(0, box.top - top) + Math.max(0, box.bottom - bottom);
   if (delta) window.scrollBy({ top: delta, behavior: "instant" });
 }

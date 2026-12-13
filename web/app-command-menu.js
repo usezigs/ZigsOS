@@ -1,6 +1,6 @@
 // Command menu: Ctrl/Cmd+K lists the places and wallets the page already offers and
 // activates the chosen control. It holds no wallet state and performs no action of its
-// own: each command is a click on the existing control, so that control's own rules apply.
+// own. Folded Settings destinations reuse the current rail's navigation handlers.
 const doc = document;
 let dialog = null, input = null, list = null, tabs = null;
 let commands = [], shown = [], active = 0, activeGroup = "All";
@@ -14,16 +14,44 @@ const isEditable = target => Boolean(target && typeof target.closest === "functi
 const finder = (scope, attribute, value) => () =>
   doc.querySelector(`${scope} [${attribute}="${globalThis.CSS.escape(value)}"]`);
 
+// The rail and the dock describe the same destinations. Retain the visible order,
+// then include routes behind More, Payments and the Settings disclosure.
+function destinations() {
+  const selector = "[data-sidebar-nav]";
+  const side = [...doc.querySelectorAll("#side-nav " + selector)];
+  const dock = [...doc.querySelectorAll("#tab-bar [data-tab-bar-nav]")]
+    .filter(node => node.checkVisibility() && node.dataset.tabBarNav !== "more");
+  const result = new Map();
+  for (const node of [...dock, ...side]) {
+    const id = node.dataset.tabBarNav || node.dataset.sidebarNav;
+    if (result.has(id) || !usable(node)) continue;
+    if (!node.checkVisibility() && !["settings", "recovery", "recovery-files",
+      "send", "requests", "swap"].includes(id)) continue;
+    result.set(id, node);
+  }
+  return result;
+}
+
+function subpages() {
+  const dropdown = doc.querySelector("#side-nav .side-dropdown");
+  const button = dropdown?.querySelector('[data-sidebar-nav="settings"]');
+  return button && usable(button) ? dropdown.settingsDestinations || [] : [];
+}
+
 function places() {
-  const from = (scope, attribute, name) => [...doc.querySelectorAll(`${scope} [${attribute}]`)]
-    .filter(node => usable(node) && node.checkVisibility() && node.getAttribute(attribute) !== "more")
-    .map(node => ({ label: words(node.querySelector(name)?.textContent
-      ?? node.getAttribute("aria-label") ?? ""), group: "Go to",
-    current: node.getAttribute("aria-current") === "page",
-    find: finder(scope, attribute, node.getAttribute(attribute)) }));
-  const side = from("#side-nav", "data-sidebar-nav", ".side-name");
-  // A narrow screen hides the sidebar and shows the tab bar in its place.
-  return side.length ? side : from("#tab-bar", "data-tab-bar-nav", ".tab-label");
+  const routes = destinations();
+  const places = [...routes].map(([id, node]) => {
+    const label = words(node.querySelector(".side-name,.tab-label")?.textContent
+      ?? node.getAttribute("aria-label") ?? "");
+    const alias = id === "send" ? "Send Payments" : id === "overview" ? "Home Overview" : "";
+    return { label, alias, group: "Go to", current: node.getAttribute("aria-current") === "page",
+      find: () => destinations().get(id) };
+  });
+  for (const { id, label } of subpages()) {
+    if (!routes.has(id)) places.push({ label, group: "Go to",
+      navigate: () => subpages().find(page => page.id === id)?.open() });
+  }
+  return places;
 }
 
 function wallets() {
@@ -121,7 +149,7 @@ function draw() {
   const query = input.value.trim();
   const pool = activeGroup === "All"
     ? commands : commands.filter(command => command.group === activeGroup);
-  shown = pool.map(command => ({ command, rank: score(command.label, query) }))
+  shown = pool.map(command => ({ command, rank: score(command.label + " " + (command.alias || ""), query) }))
     .filter(entry => entry.rank >= 0).sort((a, b) => a.rank - b.rank)
     .map(entry => entry.command);
   active = 0;
@@ -150,6 +178,7 @@ function run(index) {
   const command = shown[index];
   if (!command) return;
   dialog.close();
+  if (command.navigate) return command.navigate();
   const node = command.find();
   if (node && usable(node)) node.click();
 }
@@ -167,6 +196,16 @@ function key(event) {
   }
 }
 
+// The listbox uses aria-activedescendant. Only the search field and filters are Tab stops.
+function cycleFocus(event) {
+  if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey) return;
+  const last = tabs.lastElementChild;
+  const edge = event.shiftKey ? input : last;
+  if (event.target !== edge) return;
+  event.preventDefault();
+  (event.shiftKey ? last : input).focus();
+}
+
 function build() {
   dialog = doc.createElement("dialog");
   dialog.className = "command-menu";
@@ -181,6 +220,7 @@ function build() {
   input.setAttribute("aria-label", "Search sections and wallets");
   list = doc.createElement("ul");
   list.id = "command-menu-list";
+  list.tabIndex = -1;
   list.className = "command-menu-list";
   list.setAttribute("role", "listbox");
   list.setAttribute("aria-label", "Results");
@@ -199,6 +239,7 @@ function build() {
   dialog.append(input, tabs, list, empty, foot);
   input.addEventListener("input", draw);
   input.addEventListener("keydown", key);
+  dialog.addEventListener("keydown", cycleFocus);
   // A press on the backdrop lands on the dialog itself.
   dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
   dialog.addEventListener("close", () => dialog.remove());

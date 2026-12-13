@@ -248,7 +248,8 @@ try {
       });
       await propose.press("Enter");
       await review.getByText("Synthetic proposal store unavailable", { exact: true }).waitFor();
-      assert.match(await review.locator("#send-error").innerText(), /go back to edit the draft/);
+      assert.equal(await review.locator("#send-error").getAttribute("aria-describedby"), "send-error-help");
+      assert.match(await review.locator("#send-error-help").innerText(), /go back to edit the draft/);
       assert.ok(await propose.isEnabled(), "a definitive refusal keeps the ordinary review action");
       assert.deepEqual(await page.evaluate(() => globalThis.zecOutcomeFixture.calls), ["unavailable", "permission-denied"]);
 

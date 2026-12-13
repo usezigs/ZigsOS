@@ -37,37 +37,35 @@ export function preserveDeviceLossScenario(previous, next) {
 
 const REMINDER_KEY = "zigs.backup.reminder.v1";
 const getReminder = () => {
-  try { return localStorage.getItem(REMINDER_KEY) || "90d"; } catch { return "90d"; }
+  try {
+    const value = localStorage.getItem(REMINDER_KEY) ?? "90d";
+    return ["30d", "90d", "off"].includes(value) ? value : null;
+  } catch { return null; }
 };
-const setReminder = (v) => { try { localStorage.setItem(REMINDER_KEY, v); } catch { /* ignore */ } };
-
-function securityHealthCard(f, m, signers) {
-  const passkeyOk = !!f.passkeyEnabled || !f.passkeyMissing;
-  const backupOk = !!m.localComplete;
-  const devicesOk = f.rosterKnown !== false && signers.length > 0;
-  const items = [
-    ["Browser lock", passkeyOk, passkeyOk ? "Protected" : "Set up in Settings"],
-    ["Recovery backup", backupOk, backupOk ? "Checked" : "Needs check"],
-    ["Devices verified", devicesOk, devicesOk ? signers.length + " verified" : "Checking"],
-  ];
-  const done = items.filter(([, ok]) => ok).length;
-  const pct = Math.round((done / items.length) * 100);
-  return el("section", { class: "security-health-card", "aria-label": "Security health", style: "--shield-fill:" + pct + "%" },
-    el("div", { class: "security-health-head" },
-      el("div", { class: "security-health-title-row" },
-        el("span", { class: "security-health-shield", "aria-hidden": "true" },
-          el("span", { class: "security-health-shield-base" }, icon("security")),
-          el("span", { class: "security-health-shield-fill" }, icon("security"))),
-        el("div", {}, el("h3", {}, "Security health"),
-          paragraph(done + " of " + items.length + " checks complete", "small muted"))),
-      el("span", { class: "security-health-pct" }, pct + "%")),
-    el("div", { class: "security-health-track", "aria-hidden": "true" },
-      el("span", { class: "security-health-fill", style: "width:" + (done / items.length) * 100 + "%" })),
-    el("ul", { class: "security-health-list" }, items.map(([name, ok, stateText]) =>
-      el("li", { class: "security-health-item" + (ok ? " is-ok" : "") },
-        el("span", { class: "security-health-dot", "aria-hidden": "true" }, ok ? "✓" : "·"),
-        el("span", { class: "security-health-name" }, name),
-        el("span", { class: "small muted" }, stateText)))));
+function checkInterval() {
+  const saved = getReminder();
+  let previous = saved;
+  const status = el("p", { class: "small muted", role: "status", id: "check-plan" },
+    saved ? "A personal plan for this browser. No notifications are sent."
+      : "Saved interval unavailable. Check browser storage and reopen this page.");
+  const select = el("select", {
+    class: "input sm security-reminder-select", "aria-label": "Backup check interval",
+    "aria-describedby": "check-plan", disabled: !saved,
+    onchange: () => {
+      try {
+        localStorage.setItem(REMINDER_KEY, select.value);
+        previous = select.value;
+        status.textContent = "Saved in this browser. No notifications are sent.";
+      } catch {
+        select.value = previous;
+        status.textContent = "Could not save your choice. Check browser storage and try again.";
+      }
+    },
+  }, !saved ? el("option", {}, "Unavailable")
+    : [["30d", "Every 30 days"], ["90d", "Every 90 days"], ["off", "Off"]].map(([value, label]) =>
+    el("option", { value, selected: value === saved }, label)));
+  return el("div", { class: "security-backup-meta" },
+    el("div", {}, el("strong", {}, "Backup check interval"), status), select);
 }
 
 export function securityDashboard(f, actions, advanced) {
@@ -83,15 +81,13 @@ export function securityDashboard(f, actions, advanced) {
     else reveal(next.kind === "restore" ? "security-restore" : "security-files");
   };
   return el("div", { class: "security-recovery-page security-dashboard" },
-    securityHealthCard(f, m, signers),
     securityOverview(f, m, primary),
     el("section", { class: "security-signers", "aria-labelledby": "security-signers-title" },
       el("div", { class: "security-section-head" },
         el("div", {}, el("h3", { id: "security-signers-title" }, "Signing devices"),
           paragraph(m.valid ? f.t === f.n ? "All " + f.n + " devices must approve each transaction."
             : "Any " + f.t + " of " + f.n + " devices must approve each transaction."
-            : "The signing rule is unavailable.")),
-        m.valid ? badge(f.t + "-of-" + f.n) : null),
+            : "The signing rule is unavailable."))),
       signers.length ? el("div", { class: "security-signer-list" }, signers.map((s) => signerRow(s, f, actions, nextDevice)))
         : paragraph("Devices appear after their records are checked.", "small muted"),
       el("details", { class: "security-explainer" },
@@ -113,7 +109,7 @@ export function securityDashboard(f, actions, advanced) {
         el("h4", {}, title), paragraph(copy)))),
     advanced.solana,
     el("div", { class: "security-browser-link" }, icon("lock"),
-      paragraph("Browser protection is managed in Settings. A passkey unlocks local data; it does not replace a recovery file."),
+      paragraph("Manage browser protection in Settings. A passkey unlocks local data. You still need your recovery files."),
       button("Browser access", actions.settings, { class: "btn ghost sm" })));
 }
 
@@ -185,11 +181,11 @@ function securityOverview(f, m, primary) {
     el("div", { class: "security-overview-head" },
       el("div", { class: "security-overview-title" },
         el("span", { class: "security-emblem", "aria-hidden": "true" }, sculptedIcon("security")),
-        el("h3", { id: "wallet-security-title" }, "Security & access")),
-      el("div", { class: "security-overview-tools" }, badge(m.label, m.tone),
-        button("Restore a device", () => reveal("security-restore"), {
-          class: "btn sm security-restore-shortcut", "data-key": "security-restore-shortcut",
-          "aria-controls": "security-restore" }))),
+        el("div", {},
+          el("h3", { id: "wallet-security-title" }, "Security & access"),
+          paragraph(f.passkeyConfirmed === true ? "Passkey protection confirmed in this browser"
+            : "Passkey protection not confirmed in this browser", "security-passkey-note"))),
+      el("div", { class: "security-overview-tools" }, badge(m.label, m.tone))),
     f.rosterNotice,
     el("dl", { class: "security-metrics" },
       metric("Payment approval rule", m.rule, scopeText),
@@ -301,12 +297,6 @@ function recoveryFileRow(s, chain, actions) {
 }
 
 function recoveryAccess(f, m, actions, advanced) {
-  const curReminder = getReminder();
-  const reminderSel = el("select", {
-    class: "input sm security-reminder-select", "aria-label": "Backup check reminder schedule",
-    onchange: (ev) => setReminder(ev.target.value),
-  }, [["30d", "Every 30 days"], ["90d", "Every 90 days"], ["off", "Off"]].map(([v, label]) =>
-    el("option", { value: v, selected: v === curReminder }, label)));
   const disclosure = (id, symbol, title, copy, ...body) => el("details", { class: "security-access-entry", id },
     el("summary", { "data-key": id + "-summary" },
       el("span", { class: "security-access-icon", "aria-hidden": "true" }, icon(symbol)),
@@ -315,12 +305,11 @@ function recoveryAccess(f, m, actions, advanced) {
     el("div", { class: "security-access-body" }, ...body));
   return el("section", { class: "security-access", "aria-labelledby": "security-access-title" },
     el("div", { class: "security-section-head" }, el("h3", { id: "security-access-title" }, "Recovery & Access"),
-      el("span", { class: "security-optional" }, "At your own pace")),
-    el("div", { class: "security-backup-meta" },
-      el("div", {}, el("strong", {}, "Last backup checked"),
-        paragraph(m.localComplete ? "Verified in this browser" : "Not checked yet", "small muted")),
-      el("div", { class: "security-reminder-row" },
-        el("span", { class: "small muted" }, "Reminder"), reminderSel)),
+      m.next.kind === "restore" ? null
+        : button("Restore a device", () => reveal("security-restore"), {
+          class: "btn sm security-restore-shortcut", "data-key": "security-restore-shortcut",
+          "aria-controls": "security-restore" })),
+    checkInterval(),
     el("div", { class: "security-access-list" },
       disclosure("security-files", "download", "Back up & check files", "Save your shares. Check the files you keep.",
         paragraph("Backups and file checks are optional. For recovery without the original browsers, keep files for at least "

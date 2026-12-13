@@ -1407,11 +1407,12 @@ const sendNotice = () => {
   const error = ui.sendError;
   const split = /^Not enough funds: ([0-9.,]+ ZEC)( available, .+)$/.exec(error);
   const review = ui.sendReview && !ui.sendReview.outcomeUncertain;
-  return el("div", { class: "callout bad", role: fresh ? "alert" : null, id: "send-error",
-    tabindex: "-1", "data-key": "send-error", "data-first-focus": fresh },
-    split ? el("p", {}, "Not enough funds: ",
-      el("span", { "data-balance": "" }, split[1]), split[2]) : el("p", {}, error),
-    review ? el("p", {}, "Check the payment details and your access to this wallet. "
+  return el("div", { class: "callout bad", id: "send-error-notice" },
+    el("p", { role: fresh ? "alert" : null, id: "send-error",
+      "aria-describedby": review ? "send-error-help" : null,
+      tabindex: "-1", "data-key": "send-error", "data-first-focus": fresh },
+    split ? ["Not enough funds: ", el("span", { "data-balance": "" }, split[1]), split[2]] : error),
+    review ? el("p", { id: "send-error-help" }, "Check the payment details and your access to this wallet. "
       + "You can go back to edit the draft.") : null);
 };
 
@@ -1419,7 +1420,7 @@ const sendNotice = () => {
 function clearNotice() {
   if (!ui.sendError) return;
   Object.assign(ui, { sendError: "", sendNoticed: "" });
-  document.getElementById("send-error")?.remove();
+  (document.getElementById("send-error-notice") || document.getElementById("send-error"))?.remove();
 }
 
 // An edit of the person makes the notice obsolete. The redraw sends events of its own, and they

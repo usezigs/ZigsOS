@@ -61,8 +61,6 @@
   background:var(--panel); border-color:var(--line-2);
 }
 .swap-execution .swap-execution-indicator { display:none; }
-.swap-composer[data-inactive="true"] .swap-amounts,
-.swap-composer[data-inactive="true"] .swap-composer-tools { opacity:.55; transition:opacity .15s ease; }
 .swap-flip-row { display:flex; justify-content:center; margin:-10px 0; position:relative; z-index:1; }
 .swap-flip-btn {
   display:grid; place-items:center; width:34px; height:34px; border-radius:50%;

@@ -82,7 +82,9 @@
 .preference-detail .card { background:none; padding:0; border:0; box-shadow:none; border-radius:0; }
 .preference-detail .card h2 { font-size:18px; }
 .preference-detail .dialog-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:12px; }
-.description-disclosure:not([open]) .preference-description { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.description-disclosure:not([open]) .preference-description {
+  display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden;
+}
 .preference-action { color:var(--accent-text); font-size:13px; font-weight:500; }
 .wallet-description-editor { display:grid; gap:12px; min-width:0; }
 .wallet-description-editor>.field { gap:8px; }
