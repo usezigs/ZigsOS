@@ -1,6 +1,7 @@
 import { readLedgerTestAttempt } from "../../hardware/ledger-app.js";
 import {
   beginLedgerPaymentSigning,
+  encodePrivateSolanaPaymentBody,
   encodePublicSolanaPaymentBody,
   encodeZcashPaymentBody,
 } from "../../hardware/ledger-payment.js";
@@ -129,4 +130,65 @@ export async function signLiveZcashPayment(context, pair, tip, buildPczt) {
     throw new Error("The live Zcash payment did not receive its verified signature.");
   }
   return { pair: [first, second], actions: signed.signatures.length, generation };
+}
+
+async function privateSoftwareSign(wasm, stages, spec, digestBytes) {
+  const nonces = [];
+  const commitMap = {};
+  for (const stage of stages) {
+    const made = JSON.parse(wasm.sol_nonces(JSON.stringify(stage.keyPackage), spec.approvalDigest));
+    nonces.push(made);
+    commitMap[stage.seat] = made.commitments;
+  }
+  const shares = {};
+  for (const [idx, stage] of stages.entries()) {
+    shares[stage.seat] = await spec.signShare(
+      stage, spec.approvalDigest, commitMap, nonces[idx].nonces,
+    );
+  }
+  return wasm.sol_aggregate(
+    digestBytes, JSON.stringify(stages[0].publicKeyPackage),
+    JSON.stringify(commitMap), JSON.stringify(shares),
+  );
+}
+
+export async function signLivePrivateSolana(context, pair, buildSpec) {
+  const { wasm, stages, enrollment, peers, transport, walletHash } = context;
+  const [first, second] = pair;
+  const groupKey = solanaGroupHex(stages[0]);
+  const spec = await buildSpec(groupKey, stages[0].viewingSeed.toHex());
+  const groupKeyHash = await sha256Hex(Uint8Array.fromHex(groupKey));
+  const digestBytes = Uint8Array.fromHex(spec.approvalDigest);
+  const signer = { seat: first, identity: peers[first - 1].identity };
+  if (second === 2) {
+    const review = {
+      path: "private-solana", transactionDigest: spec.approvalDigest, groupKeyHash, generation: 1n,
+    };
+    const approval = await createHardwarePaymentProposal(enrollment, review, pair, signer);
+    for (const stage of stages) {
+      await verifyHardwarePaymentProposal(enrollment, approval, review, stage.seat);
+    }
+    return { pair, signature: await privateSoftwareSign(wasm, stages, spec, digestBytes) };
+  }
+  const status = await readLedgerTestAttempt(transport, "solana");
+  if (status.walletHash !== walletHash) throw new Error("The saved wallet changed.");
+  const generation = spec.generation ?? (status.generation + 1n);
+  const review = {
+    path: "private-solana", transactionDigest: spec.approvalDigest, groupKeyHash, generation,
+  };
+  const approval = await createHardwarePaymentProposal(enrollment, review, pair, signer);
+  const body = spec.malformedBody ?? encodePrivateSolanaPaymentBody(spec);
+  const attempt = await beginLedgerPaymentSigning(transport, {
+    enrollment, approval, review, signer, walletHash, body,
+  });
+  const stage = stages[first - 1];
+  const local = JSON.parse(wasm.sol_nonces(JSON.stringify(stage.keyPackage), spec.approvalDigest));
+  const commitMap = { [stage.seat]: local.commitments, 3: attempt.commitment };
+  const localShare = await spec.signShare(stage, spec.approvalDigest, commitMap, local.nonces);
+  const [remoteShare] = await attempt.finish(local.commitments);
+  const shares = JSON.stringify({ [stage.seat]: localShare, 3: remoteShare });
+  const signature = wasm.sol_aggregate(
+    digestBytes, JSON.stringify(stage.publicKeyPackage), JSON.stringify(commitMap), shares,
+  );
+  return { pair, signature, generation };
 }

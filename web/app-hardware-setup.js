@@ -8,6 +8,9 @@ import { icon } from "./app-icons.js";
 import { makeHardwareDkgBoxKey } from "./hardware/dkg-box.js";
 import { makeRestorableSoftwareIdentity } from "./hardware/software-identity.js";
 import {
+  createOpenGlassHardwarePaymentPanel, createOpenGlassHardwareReplacementPanel,
+} from "./app-hardware-live.js";
+import {
   hardwareRecoveryForm, openHardwareRecoveryFile, saveHardwareRecoveryFile,
 } from "./app-hardware-recovery.js";
 import { prepareHardwareTestWallet } from "./app-hardware-wallet-setup.js";
@@ -235,13 +238,15 @@ async function prepareWallet(setup) {
     engines: { zcash: Z, solana }, transport: setup.transport, channel,
     signal: globalThis.AbortSignal.any([setup.abort.signal, globalThis.AbortSignal.timeout(180_000)]),
   };
-  await prepareHardwareTestWallet(context, (stage, verifiedNetworks) => {
+  const walletHash = await prepareHardwareTestWallet(context, (stage, verifiedNetworks) => {
     checkActive(setup);
     setup.progress = stage;
     if (verifiedNetworks) setup.verifiedNetworks = verifiedNetworks;
     render();
   });
   checkActive(setup);
+  setup.walletHash = walletHash;
+  setup.seatIdentity = context.identity;
   setup.recoveryChannel = channel;
   setup.flow = null;
   setup.local = null;
@@ -308,6 +313,40 @@ async function submitRecovery(setup, passphrase, file, issue) {
   if (saved) updateStage(setup, "recovery-check");
 }
 
+function openLivePayment(setup) {
+  const { root } = createOpenGlassHardwarePaymentPanel({
+    enrollment: setup.enrollment,
+    walletHash: setup.walletHash,
+    author: { seat: setup.recoveryScope?.seat ?? 1, identity: setup.seatIdentity },
+    payment: {
+      wallet: "Hardware test wallet", network: "Solana Devnet", amount: "0.01 SOL",
+      kind: "Public transfer", recipient: "Direct chain submission", address: "", fee: "0.000005 SOL",
+    },
+    buildProposal: pair => setup.liveHooks?.buildProposal?.(pair)
+      ?? Promise.reject(new Error("Connect a live payment builder before preparing a proposal.")),
+    buildExecution: state => setup.liveHooks?.buildExecution?.(state)
+      ?? Promise.reject(new Error("Connect a live payment signer before executing.")),
+  });
+  setup.livePanel = root;
+  updateStage(setup, "live-payment");
+}
+
+function openLiveReplacement(setup) {
+  const { root } = createOpenGlassHardwareReplacementPanel({
+    oldWallet: "Hardware test wallet",
+    device: "Ledger Flex",
+    recoveryScope: setup.recoveryScope,
+    onStartReplacement: () => setup.liveHooks?.startReplacement?.()
+      ?? Promise.resolve({ name: "Replacement hardware wallet", networks: [
+        { network: "Zcash Testnet", amount: "Pending sync", state: "Checking" },
+        { network: "Solana Devnet", amount: "Pending sync", state: "Checking" },
+      ] }),
+    onSweepNetwork: setup.liveHooks?.sweepNetwork,
+  });
+  setup.liveReplacement = root;
+  updateStage(setup, "live-replacement");
+}
+
 const stages = {
   start: ["Devices", "Set up a hardware wallet", "Start setup", start],
   invite: ["Devices", "Invite your phone", "Check for phone", checkPhone],
@@ -325,6 +364,8 @@ const stages = {
   "recovery-rehearsal": ["Recovery", "Checking recovery on both devices"],
   "recovery-checked": ["Recovery", "Recovery check complete"],
   "recovery-interrupted": ["Recovery", "Recovery check interrupted"],
+  "live-payment": ["Wallet", "Live hardware payment review"],
+  "live-replacement": ["Recovery", "Live wallet replacement"],
 };
 
 function setupProgress(current) {
@@ -453,6 +494,10 @@ function stageContent(setup) {
     case "recovery-interrupted":
       return el("p", { class: "callout warn", role: "status" },
         "Your file matched this device. The two-device rehearsal could not finish.");
+    case "live-payment":
+      return setup.livePanel ?? null;
+    case "live-replacement":
+      return setup.liveReplacement ?? null;
     default:
       return null;
   }
@@ -472,7 +517,13 @@ export function hardwareSetupPreviewBody(protection, protectedBrowser, onFinish)
   setup.error ? el("p", { class: "callout bad", role: "alert" }, setup.error) : null,
   setup.stage === "recovery-checked" ? el("div", { class: "row-actions" },
     el("button", { class: "btn primary", type: "button", "data-key": "hardware-finish-preview",
-      onclick: onFinish }, "Finish preview")) : null,
+      onclick: onFinish }, "Finish preview"),
+    setup.walletHash && setup.enrollment ? el("button", { class: "btn", type: "button",
+      "data-key": "hardware-open-live-payment",
+      onclick: () => openLivePayment(setup) }, "Review live payment") : null,
+    setup.walletHash && setup.enrollment ? el("button", { class: "btn", type: "button",
+      "data-key": "hardware-open-live-replacement",
+      onclick: () => openLiveReplacement(setup) }, "Replace wallet") : null) : null,
   recovery ? hardwareRecoveryForm({ verify: setup.stage === "recovery-check",
     busy: setup.busy, disabled: !protectedBrowser,
     submit: (passphrase, file, issue) => run(setup, current => {

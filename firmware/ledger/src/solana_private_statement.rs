@@ -333,6 +333,177 @@ fn check_dummy(owners: &[Party; 2], slot: &Slot<'_>) -> Result<Key, Refusal> {
     Ok([0; 32])
 }
 
+#[cfg(all(not(target_arch = "arm"), feature = "payment-signing"))]
+pub struct HostFixture {
+    pub payer: Key,
+    pub proposal_expiry: u64,
+    pub transact_expiry: u64,
+    pub blinding_seed: Key,
+    pub payee: [u8; 99],
+    pub amount: u64,
+    pub change: u64,
+    pub note_amount: u64,
+    pub note_blinding: Key,
+    pub proposal_address: Key,
+    pub proposal_data: alloc::vec::Vec<u8>,
+    pub transact_bytes: alloc::vec::Vec<u8>,
+    pub approval_digest: Key,
+    pub recipient_hex: alloc::string::String,
+}
+
+#[cfg(all(not(target_arch = "arm"), feature = "payment-signing"))]
+pub fn build_host_fixture(
+    crypto: &(impl PublicCrypto + crate::solana_receiving::ReceiveCrypto),
+    group: &Key,
+    viewing_seed: &Key,
+) -> Result<HostFixture, Refusal> {
+    use crate::consts::{DEVNET_GENESIS, SEED_PROPOSAL};
+    use crate::solana_receiving::private_keys;
+    use crate::transact::{Circuit, Input, TreeContext};
+
+    let keys = private_keys(crypto, group, viewing_seed).map_err(|_| Refusal::Wallet)?;
+    let payee_vk = ViewingKey::from_bytes(&[0x5au8; 32]).public();
+    let payee_npk = nullifier_pk(&[0x66; 31]).map_err(|_| Refusal::Wallet)?;
+    let mut raw = [0u8; 99];
+    raw[0] = 2;
+    raw[1..33].copy_from_slice(&[0x44; 32]);
+    raw[33] = 0;
+    raw[34..66].copy_from_slice(&payee_npk);
+    raw[66..99].copy_from_slice(&payee_vk);
+    let payee = ShieldedRecipient::read(&mut crate::bytes::Reader::new(&raw))
+        .map_err(|_| Refusal::Wallet)?;
+    let note_amount = 5_000_000u64;
+    let amount = 2_000_000u64;
+    let change = note_amount - amount;
+    let note_blinding = [0x21u8; 32];
+    let blinding_seed = [0x13u8; 32];
+    let salt = [0x77u8; 16];
+    let expiry = 1_900_000_000u64;
+    let payer = [0x88u8; 32];
+
+    let own_npk = nullifier_pk(&keys.nullifier_secret).map_err(|_| Refusal::Wallet)?;
+    let own_hash = owner_hash(&keys.owner, &own_npk).map_err(|_| Refusal::Wallet)?;
+    let payee_tag = payee.tag().ok_or(Refusal::Wallet)?;
+    let payee_hash = owner_hash(&payee_tag, &payee.nullifier_pk).map_err(|_| Refusal::Wallet)?;
+
+    let in_hash = Utxo {
+        owner_hash: own_hash,
+        mint: SOL_MINT,
+        amount: note_amount,
+        blinding: note_blinding,
+    }
+    .hash(TREE_ID)
+    .map_err(|_| Refusal::Inputs)?;
+    let first_nullifier = input_nullifier(&in_hash, &note_blinding, &keys.nullifier_secret)
+        .map_err(|_| Refusal::Inputs)?;
+
+    let vk = ViewingKey::from_bytes(&keys.viewing_key);
+    let tx_key = vk.tx_key(&first_nullifier).map_err(|_| Refusal::Ciphertext)?;
+    let seed = output_seed(&first_nullifier, &blinding_seed).map_err(|_| Refusal::Output)?;
+    let make_out = |slot: u32, amt: u64, tag: Key, hash: Key, view: [u8; 33]| -> Result<(Key, Output), Refusal> {
+        let blinding = output_blinding(&first_nullifier, &seed, slot).map_err(|_| Refusal::Output)?;
+        let utxo_hash = Utxo { owner_hash: hash, mint: SOL_MINT, amount: amt, blinding }
+            .hash(TREE_ID)
+            .map_err(|_| Refusal::Output)?;
+        let data = tx_key
+            .slot_data(&view, &plaintext(SOL_ASSET_ID, amt, &blinding), &salt, slot)
+            .map_err(|_| Refusal::Ciphertext)?;
+        Ok((utxo_hash, Output { utxo_hash, owner_tag: OwnerTag::Inline(tag), data: Some(data) }))
+    };
+    let (h0, o0) = make_out(0, change, keys.owner, own_hash, vk.public())?;
+    let (h1, o1) = make_out(1, amount, payee_tag, payee_hash, payee.viewing_pk)?;
+    let private_hash = private_tx_hash(&[in_hash], &[h0, h1], &first_nullifier, &blinding_seed)
+        .map_err(|_| Refusal::Statement)?;
+
+    let tx = Transact {
+        expiry,
+        tx_viewing_pk: tx_key.public(),
+        salt,
+        legs: alloc::vec::Vec::new(),
+        data_hash: None,
+        ring_data_hash: None,
+        outputs: alloc::vec![o0, o1],
+        messages: alloc::vec::Vec::new(),
+        private_tx_hash: private_hash,
+        circuit: Circuit { slots: 3, inputs: 1, outputs: 2 },
+        proof: [0x11; 192],
+        inputs: alloc::vec![Input { nullifier: first_nullifier, tree_index: 0 }],
+        tree_contexts: alloc::vec![TreeContext { utxo_root_index: 7, nullifier_root_index: 8 }],
+    };
+    let transact_bytes = tx.write().map_err(|_| Refusal::Encoding)?;
+    let ext_hash = external_hash(crypto, &tx, &transact_bytes).map_err(|_| Refusal::Statement)?;
+    let commitment = crypto
+        .sha256(&[&private_hash, &ext_hash])
+        .map_err(|_| Refusal::Proposal)?;
+    let mut body = alloc::vec::Vec::with_capacity(32 + 32 + 8 + 32 + 1 + 32);
+    body.extend_from_slice(&commitment);
+    body.extend_from_slice(group);
+    body.extend_from_slice(&expiry.to_le_bytes());
+    body.extend_from_slice(&payer);
+    body.push(1);
+    body.extend_from_slice(&payer);
+    let body_hash = crypto.sha256(&[&body]).map_err(|_| Refusal::Proposal)?;
+    let (proposal_address, bump) = crypto
+        .program_address(
+            &MULTISIG_DEVNET,
+            &[SEED_PROPOSAL, group, &commitment, &body_hash],
+        )
+        .map_err(|_| Refusal::Proposal)?;
+    let mut proposal_data = alloc::vec::Vec::with_capacity(2 + body.len());
+    proposal_data.extend_from_slice(&[1, bump]);
+    proposal_data.extend_from_slice(&body);
+
+    let notes = [OwnedNote { amount: note_amount, blinding: note_blinding }];
+    let wallet = Wallet {
+        owner: &keys.owner,
+        nullifier_secret: &keys.nullifier_secret,
+        viewing_key: &keys.viewing_key,
+        notes: &notes,
+    };
+    let plan = Plan {
+        payee: &payee,
+        amount,
+        expiry,
+        blinding_seed: &blinding_seed,
+        outputs: [Role::Change, Role::Payee],
+    };
+    let statement = inspect(crypto, &wallet, &plan, &transact_bytes)?;
+    let checked = CheckedPayment {
+        genesis: &DEVNET_GENESIS,
+        group,
+        payer: &payer,
+        private_hash: &statement.private_hash,
+        external_hash: statement.external_hash,
+        proposal_expiry: expiry,
+        transact_expiry: expiry,
+    };
+    let account = ProposalAccount {
+        address: &proposal_address,
+        owner: &MULTISIG_DEVNET,
+        data: &proposal_data,
+    };
+    let bound = bind_private_approval(crypto, &checked, &account, &transact_bytes)
+        .map_err(|_| Refusal::Proposal)?;
+    let mut payee_bytes = alloc::vec::Vec::with_capacity(99);
+    payee.write(&mut payee_bytes);
+    Ok(HostFixture {
+        payer,
+        proposal_expiry: expiry,
+        transact_expiry: expiry,
+        blinding_seed,
+        payee: payee_bytes.try_into().map_err(|_| Refusal::Encoding)?,
+        amount,
+        change,
+        note_amount,
+        note_blinding,
+        proposal_address,
+        proposal_data,
+        transact_bytes,
+        approval_digest: bound.digest,
+        recipient_hex: statement.recipient_hex(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     extern crate alloc;

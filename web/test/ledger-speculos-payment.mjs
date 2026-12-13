@@ -201,6 +201,51 @@ async function buildPublicUsdcSpec(groupHex, amountUnits) {
   };
 }
 
+function signPrivateSolShare(stage, digestHex, commitMap, nonces) {
+  return new Promise((resolve, reject) => {
+    const child = spawn("cargo", [
+      "run", "--quiet", "--locked", "--no-default-features",
+      "--features", "payment-signing",
+      "--example", "private_sol_fixture", "--", "--share",
+    ], { cwd: new URL("../../firmware/ledger", import.meta.url) });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", chunk => { stdout += chunk; });
+    child.stderr.on("data", chunk => { stderr += chunk; });
+    child.on("error", reject);
+    child.on("close", code => {
+      if (code === 0) resolve(stdout.trim());
+      else reject(new Error(stderr || "Failed to sign Private SOL share (" + code + ")"));
+    });
+    child.stdin.end([
+      digestHex,
+      JSON.stringify(stage.keyPackage),
+      JSON.stringify(nonces),
+      JSON.stringify(commitMap),
+    ].join("\n") + "\n");
+  });
+}
+
+function buildPrivateSolSpec(groupHex, viewingSeedHex) {
+  return new Promise((resolve, reject) => {
+    const child = spawn("cargo", [
+      "run", "--quiet", "--locked", "--no-default-features",
+      "--features", "payment-signing",
+      "--example", "private_sol_fixture",
+    ], { cwd: new URL("../../firmware/ledger", import.meta.url) });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", chunk => { stdout += chunk; });
+    child.stderr.on("data", chunk => { stderr += chunk; });
+    child.on("error", reject);
+    child.on("close", code => {
+      if (code === 0) resolve({ ...JSON.parse(stdout.trim()), signShare: signPrivateSolShare });
+      else reject(new Error(stderr || "Failed to build Private SOL fixture (" + code + ")"));
+    });
+    child.stdin.end(`${groupHex} ${viewingSeedHex}\n`);
+  });
+}
+
 function buildZcashPczt(fvk) {
   return new Promise((resolve, reject) => {
     const child = spawn("cargo", [
@@ -316,4 +361,39 @@ assertShown(observedScreen, [
   "None",
 ]);
 console.log("Live Shielded Zcash pair [1, 3] signed on Flex.");
+
+// 6. Live Private SOL payment signing across ALL THREE pairs.
+const beforePrivateOffline = deviceExchanges;
+const privOffline = await roster.signLivePrivateSolana(enrollment, [1, 2], buildPrivateSolSpec);
+assert.equal(deviceExchanges, beforePrivateOffline, "Private SOL [1, 2] must not touch Ledger");
+assert.equal(privOffline.signature.length, 128);
+console.log("Private SOL pair [1, 2] signed offline:", privOffline.signature.slice(0, 16) + "...");
+
+for (const seat of [1, 2]) {
+  observedScreen = new Set();
+  const res = await roster.signLivePrivateSolana(enrollment, [seat, 3], buildPrivateSolSpec);
+  assert.equal(res.signature.length, 128);
+  assertShown(observedScreen, [
+    "Review private SOL",
+    "Solana Devnet",
+    "Ledger 3 + software " + seat,
+    "0.002000000 SOL",
+    "0.003000000 SOL",
+  ]);
+  console.log(`Private SOL pair [${seat}, 3] signed on Flex:`, res.signature.slice(0, 16) + "...");
+}
+
+// 7. Fault checks: stale generation replay & malformed body upload refusal.
+const latestSolGen = (await readLedgerTestAttempt(transport, "solana")).generation;
+await assert.rejects(
+  roster.signLivePrivateSolana(enrollment, [1, 3], async (g, s) => ({
+    ...(await buildPrivateSolSpec(g, s)), generation: latestSolGen,
+  })),
+);
+await assert.rejects(
+  roster.signLivePrivateSolana(enrollment, [1, 3], async (g, s) => ({
+    ...(await buildPrivateSolSpec(g, s)), malformedBody: Uint8Array.of(1, 2, 3, 4),
+  })),
+);
+console.log("Stale generation replay and malformed upload refusals verified.");
 console.log("ALL COMBINED PAYMENT-SIGNING SPECULOS CHECKS PASSED.");

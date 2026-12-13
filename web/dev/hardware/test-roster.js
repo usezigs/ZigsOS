@@ -2,7 +2,9 @@ import {
   beginLedgerTestRoster, readLedgerAppInfo,
   readLedgerTestWallet, saveLedgerTestWallet,
 } from "../../hardware/ledger-app.js";
-import { signLivePublicSolana, signLiveZcashPayment } from "./test-live-payments.js";
+import {
+  signLivePrivateSolana, signLivePublicSolana, signLiveZcashPayment,
+} from "./test-live-payments.js";
 import { signSimulatedZcash, signSoftwareZcashFixture } from "./test-zcash-transaction.js";
 import { createSavedSigningTest } from "./test-signing.js";
 import { rehearseTestSoftwareRecovery } from "./test-recovery.js";
@@ -119,6 +121,10 @@ function createTestSetup(transport, draft, peers, roster) {
     signLivePublicSolana(enrollment, pair, spec) {
       return signLivePublicSolana(liveContext({ setup, activeEnrollment, enrollment,
         recovery, chain: "solana", peers, transport }), pair, spec);
+    },
+    signLivePrivateSolana(enrollment, pair, buildSpec) {
+      return signLivePrivateSolana(liveContext({ setup, activeEnrollment, enrollment,
+        recovery, chain: "solana", peers, transport }), pair, buildSpec);
     },
     signLiveZcash(enrollment, pair, tip, buildPczt) {
       return signLiveZcashPayment(liveContext({ setup, activeEnrollment, enrollment,
