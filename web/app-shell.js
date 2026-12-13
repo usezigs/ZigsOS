@@ -71,6 +71,10 @@ import { individualPlanNameLocked, planCheckoutInvoice, planInvoiceReview, planR
   walletPlanReview, walletTypeChoices } from "./app-plans-setup.js";
 import { hasBrowserBusinessProfile } from "./business-store.js";
 import { bindCreatedSiteWallet } from "./app-connected-sites.js";
+import {
+  closeHardwareSetupPreview, hardwareSetupPreviewAvailable, hardwareSetupPreviewBody,
+  isHardwareSetupPreviewOpen, startHardwareSetupPreview,
+} from "./app-hardware-setup.js";
 
 /**
  * Why a button is off (S1): `attrs` go on the button, `note` goes next to it. `more` has the
@@ -721,7 +725,7 @@ const PROTECTION_UNFINISHED = "Protection did not finish. Keep this tab open and
   + "device’s recovery files. Do not repeat locking over an incomplete saved copy; check the "
   + "browser’s storage permissions before reopening Zigs.";
 /** Only the verified vault reports protection. Explicit Skip grants setup entry, not encryption. */
-export function deviceProtection(context = "setup", onReady = null) {
+export function deviceProtection(context = "setup", onReady = null, requirePasskey = false) {
   const preparingDevice = context === "create-first" && outcomeFirst();
   if (protectionPending) return el("div", protectionAttrs(context, "pending"),
     el("p", { class: "small", role: "status" }, protectionMark(), "Protecting this device… Wait while the encrypted copy is checked."));
@@ -737,9 +741,10 @@ export function deviceProtection(context = "setup", onReady = null) {
     el("p", { class: "small muted" }, preparingDevice
       ? "Unlocking wallet access is separate from approving a payment."
       : "Unlocking this browser is separate from approving a payment."));
-  const supported = protectionAvailable(), skippable = canSkipPasskeyProtection();
+  const supported = protectionAvailable(), skippable = !requirePasskey && canSkipPasskeyProtection();
   if (skipProtectionAsk === context) return skipProtectionConfirmation(context, onReady, skippable);
-  const skipped = setupProtectionReady(), cancelled = protectionError === PASSKEY_CANCELLED;
+  const skipped = !requirePasskey && setupProtectionReady();
+  const cancelled = protectionError === PASSKEY_CANCELLED;
   const protectKey = "protect-device-" + context;
   return el("div", protectionAttrs(context, skipped ? "unprotected" : protectionError ? "error" : "idle"),
     skipped ? el("p", { class: "small warn", role: "status" }, icon("unshield"),
@@ -1369,7 +1374,10 @@ function marginAck(hidden, update) {
     globalThis.zigsFileSetup || ui.createDraft?.ownership && !ui.createDraft.custom ? null : el("button", { class: "btn sm", type: "button", onclick: reset }, "Use recommended 2 of 3"));
 }
 
+let hardwareExamples;
 function clearCreateDialog() {
+  closeHardwareSetupPreview();
+  hardwareExamples = null;
   skipProtectionAsk = null; ui.create = false; ui.move = false; resetCreate(); planState.invoice = null;
 }
 export function endCreate() {
@@ -1712,6 +1720,7 @@ function ownershipScreen() {
     "aria-label": title, "aria-describedby": "ownership-hint-" + key,
     onclick: () => chooseOwnership(key) }, ownershipMark(el, key),
     el("span", {}, el("strong", {}, title), el("span", { class: "muted", id: "ownership-hint-" + key }, detail)), icon("chevronRight"));
+  const hardware = hardwareSetupPreviewAvailable();
   return frame("Who is this wallet for?", { class: "dialog intent-window intent-ownership",
     onsubmit: ev => ev.preventDefault() },
     el("div", { class: "intent-entry-body" },
@@ -1719,7 +1728,60 @@ function ownershipScreen() {
         plansFeatureEnabled() ? " You’ll choose a wallet plan next." : ""),
       el("div", { class: "intent-entry-choices" },
         option("personal", "Just Me", "Set up one or more of your own devices."),
-        option("shared", "My Team", "Approve payments together."))));
+        option("shared", "My Team", "Approve payments together."),
+        hardware ? hardwareSetupChoice() : null,
+        hardware ? el("button", { class: "btn", type: "button",
+          "data-key": "ownership-hardware-examples", onclick: openHardwareExamples },
+        "Preview payment review and replacement") : null)));
+}
+
+function hardwareSetupChoice() {
+  return el("button", { class: "intent-entry-choice", type: "button", "data-key": "ownership-hardware",
+    "aria-label": "Hardware wallet preview", "aria-describedby": "hardware-entry-hint",
+    onclick: () => startHardwareSetupPreview() },
+  el("span", { class: "hardware-entry-mark", "aria-hidden": "true" }, icon("key")),
+  el("span", {}, el("strong", {}, "Hardware wallet preview"),
+    el("span", { class: "muted", id: "hardware-entry-hint" },
+      "Pair this desktop, your phone, and a Ledger Flex.")),
+  icon("chevronRight"));
+}
+async function openHardwareExamples(event) {
+  if (!hardwareSetupPreviewAvailable()) return;
+  const opener = event.currentTarget;
+  opener.disabled = true;
+  let examples;
+  try {
+    const { hardwareReviewExamples } = await import("./hardware-review-examples.js");
+    if (!opener.isConnected || ui.intentEntry !== "ownership") return;
+    examples = hardwareReviewExamples({ singleScreen: true });
+  } catch {
+    if (!opener.isConnected) return;
+    opener.parentElement.querySelector(".hardware-review-load-error")?.remove();
+    opener.after(el("p", { class: "callout bad hardware-review-load-error", role: "alert" },
+      "Couldn’t load the examples. Reload the page and try again."));
+    return;
+  } finally {
+    opener.disabled = false;
+    if (!examples && opener.isConnected) opener.focus();
+  }
+  hardwareExamples = examples;
+  ui.intentEntry = "hardware-examples";
+  focusAfter("hardware-review-screen-0", true);
+  render();
+}
+function hardwareExamplesDialog() {
+  const back = () => {
+    hardwareExamples = null;
+    ui.intentEntry = "ownership";
+    focusAfter("ownership-hardware-examples", true);
+    render();
+  };
+  return frame("Hardware wallet examples", { class: "dialog intent-window hardware-review-window",
+    onsubmit: ev => ev.preventDefault() },
+  el("div", { class: "hardware-review" },
+    el("p", { class: "muted" }, "These examples use sample data."),
+    hardwareExamples, el("div", { class: "row-actions" },
+      el("button", { class: "btn", type: "button", onclick: back }, "Back to wallet setup"))));
 }
 function backToOwnership() {
   ui.intentEntry = "ownership"; ui.planTypeChosen = false; ui.createError = null;
@@ -2069,6 +2131,13 @@ function newDialog() {
         checkout ? "Preparing checkout" : "Starting wallet setup"),
       el("p", { class: "muted", role: "status" }, checkout
         ? "Checking the plan and payment amount." : "Keep this window open while the wallet setup is prepared."));
+  }
+  if (ui.intentEntry === "hardware-examples" && hardwareExamples) return hardwareExamplesDialog();
+  if (isHardwareSetupPreviewOpen()) {
+    const body = hardwareSetupPreviewBody(deviceProtection("hardware-preview", render, true),
+      passkeyProtected(), closeCreate);
+    return frame("Hardware wallet preview", { class: "dialog intent-window hardware-setup-window",
+      onsubmit: ev => ev.preventDefault() }, body);
   }
   if (ui.intentEntry === "ownership" && !ui.siteWalletOrigin) return ownershipScreen();
   if (ui.createStep === 1 && ui.createDraft?.ownership === "shared" && !ui.peopleChosen) return peopleScreen();
