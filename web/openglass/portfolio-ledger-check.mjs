@@ -6,6 +6,33 @@ import { overviewFixture, settleOverview } from "../../solspike/harness/overview
 const browser = await launchTestBrowser();
 const errors = [];
 
+async function checkVaultLayout(page, vaults, width) {
+  const panel = page.locator("#panel-earn");
+  assert.equal(await vaults.count(), 6);
+  for (const vault of await vaults.all()) {
+    await vault.press("Enter");
+    await settleOverview(page);
+    assert.equal(await vault.getAttribute("aria-selected"), "true");
+    const problems = await panel.evaluate(async root => {
+      await document.fonts.ready;
+      const issues = [];
+      const boxes = ".earn-cockpit, .earn-viz-pane, .earn-cockpit-pane, .earn-horizon-pills";
+      for (const box of root.querySelectorAll(boxes)) {
+        if (box.scrollWidth > box.clientWidth + 1) issues.push(box.classList[0]);
+      }
+      // Measure only the rendered label, excluding the glass backdrop inside buttons.
+      for (const el of root.querySelectorAll(".earn-apy-big, .earn-h-pill, .earn-tab-badge")) {
+        const text = [...el.childNodes].find(n => n.nodeType === 3 && n.textContent.trim());
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        if (range.getClientRects().length > 1) issues.push(el.textContent);
+      }
+      return issues;
+    });
+    assert.deepEqual(problems, [], width + "px: " + await vault.innerText());
+  }
+}
+
 async function check(width, height, theme) {
   const context = await browser.newContext({ viewport: { width, height }, colorScheme: theme,
     reducedMotion: "reduce" });
@@ -44,6 +71,7 @@ async function check(width, height, theme) {
   assert.equal(await second.getAttribute("aria-selected"), "true");
   await draw();
   assert.equal(await second.getAttribute("aria-selected"), "true");
+  await checkVaultLayout(page, vaults, width);
   await vaults.first().press("Enter");
   await settleOverview(page);
   assert.equal(await second.getAttribute("aria-selected"), "false");
