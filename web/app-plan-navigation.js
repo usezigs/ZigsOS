@@ -1,6 +1,7 @@
 import { state, ui } from "./app-state.js";
 import { act, el } from "./app-dom.js";
-import { sculptedIcon } from "./icon-objects.js";
+import { icon } from "./app-icons.js";
+import { spendCardExample } from "./spend-card-art.js";
 import { sidebarIcon } from "./sidebar-icons.js";
 import { focusAfter, render } from "./app-loop.js";
 import { openGroup } from "./app-groups.js";
@@ -88,60 +89,47 @@ function featureEntry(tab) {
 function flexaSpendView() {
   const openSend = () => { ui.tab = "send"; focusAfter("panel-send", true); render(); };
   return el("section", {
-    class: "page", id: "panel-feature-spend-flexa", "data-key": "panel-feature-spend-flexa",
+    class: "spend-stage", id: "panel-feature-spend-flexa", "data-key": "panel-feature-spend-flexa",
     tabindex: "-1", "aria-labelledby": "spend-flexa-title",
   },
-  el("header", { class: "business-page-title" }, sculptedIcon("wallet"),
-    el("div", {}, el("h1", { id: "spend-flexa-title" }, "Flexa"),
-      el("p", { class: "small muted" }, "Instant retail & online spending · ZEC, SOL & USDC"))),
-  el("div", { class: "card card-pad" },
-    el("h2", {}, "Spend privately at thousands of merchants"),
-    el("p", {}, "Flexa lets you pay in store with a live flexcode or online via QR without cards, "
-      + "pre-funded balances, or sharing private keys. Your device signs and broadcasts directly."),
-    el("p", { class: "small muted" }, "Supported Zigs assets: Shielded Zcash (ZEC), Solana (SOL), "
-      + "and Solana USDC. Paying with ZEC sends a shielded-to-transparent transfer to Flexa.")),
-  el("div", { class: "card card-pad", role: "note" },
-    el("h2", {}, "Mobile Spend SDK & Web checkout"),
-    el("p", {}, "In-store Flexa flexcodes run natively in Zigs Android and Seeker via the Flexa "
-      + "Spend SDK. From Web, use Send to pay any Flexa online payment link or QR."),
-    el("div", { class: "row", style: "margin-top:12px" },
-      el("button", { class: "btn primary", type: "button", onclick: openSend },
-        "Pay a Flexa link via Send"))));
+  el("div", { class: "spend-illustration spend-flexa", "aria-hidden": "true" }),
+  el("div", { class: "spend-copy" },
+    el("h2", { id: "spend-flexa-title" }, "Flexa checkout"),
+    el("p", { class: "small muted" },
+      "Open a Flexa payment link or scan a checkout QR code in Send."),
+    el("div", { class: "spend-assets" }, ["ZEC", "SOL", "USDC"].map(asset =>
+      el("span", {}, icon(asset.toLowerCase()), asset))),
+    el("p", { class: "small" }, "ZEC payments go from your shielded wallet to a transparent "
+      + "Flexa address."),
+    el("button", { class: "btn primary", type: "button", onclick: openSend },
+      "Pay a Flexa link via Send"),
+    el("p", { class: "small muted" }, "In-store flexcodes require Zigs on Android or Seeker.")));
 }
 
 const SPEND_OPTIONS = [
-  { id: "cards", label: "Cards", icon: "cards",
-    sub: "Prepaid virtual cards · Online & Apple Pay" },
-  { id: "flexa", label: "Flexa", icon: "wallet",
-    sub: "Instant retail & online · ZEC, SOL & USDC" },
-  { id: "giftcards", label: "Gift cards", icon: "cards",
-    sub: "White-label anonymous codes · 170+ countries" },
+  ["cards", "Cards", "Virtual prepaid"],
+  ["flexa", "Flexa", "Pay at checkout"],
+  ["giftcards", "Gift cards", "Browse brands"],
 ];
 
 function cardsFallbackPanel() {
-  return el("div", { class: "card card-pad", role: "note" },
-    el("h2", {}, "Cards are not available yet"),
-    el("p", {}, "The prepaid card experience is in development. Card account setup, "
-      + "funding and card issuance are not available in this wallet."),
-    el("p", { class: "small muted" }, "Personal cards are planned for Pro and company cards "
-      + "for Enterprise. Neither plan includes a working card today."));
+  return el("div", { class: "spend-stage" }, spendCardExample(),
+    el("div", { class: "spend-copy", role: "note" },
+      el("h2", {}, "Cards are not available yet"),
+      el("p", {}, "Card account setup, funding and card issuance are not available in this wallet."),
+      el("p", { class: "small muted" }, "Personal cards are planned for Pro and company cards "
+        + "for Enterprise. Neither plan includes a working card today.")));
 }
 
-function spendOptionCard(opt, active) {
-  const choose = () => { ui.spendOption = opt.id; ui.tab = "feature-spend"; render(); };
+function spendOptionCard([id, label, sub], active) {
+  const choose = () => { ui.spendOption = id; ui.tab = "feature-spend"; render(); };
   return el("button", {
-    type: "button",
-    class: "card card-pad" + (active ? " active" : ""),
-    "aria-pressed": String(active),
-    style: "text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:6px;"
-      + (active ? "border-color:rgba(207,230,228,.75);background:rgba(207,230,228,.07);" : ""),
-    onclick: choose,
+    type: "button", class: "spend-choice spend-" + id, "data-key": "spend-" + id,
+    "aria-pressed": String(active === id), onclick: choose,
   },
-  el("div", { style: "display:flex;align-items:center;justify-content:space-between;gap:8px;" },
-    el("span", { style: "display:inline-flex;align-items:center;gap:8px;font-weight:600;" },
-      sidebarIcon(opt.icon), opt.label),
-    active ? el("span", { class: "pill", style: "font-size:11px;" }, "Selected") : null),
-  el("span", { class: "small muted" }, opt.sub));
+  el("span", { class: "spend-token", "aria-hidden": "true" }),
+  el("span", { class: "spend-label" }, el("strong", {}, label),
+    el("span", { class: "small muted" }, sub)));
 }
 
 function spendHubView(forced) {
@@ -151,17 +139,12 @@ function spendHubView(forced) {
     : active === "giftcards" ? giftCardsView()
     : (cardsPilotView() ?? cardsFallbackPanel());
   return el("section", {
-    class: "page", id: "panel-feature-spend", "data-key": "panel-feature-spend",
+    class: "page spend-page", id: "panel-feature-spend", "data-key": "panel-feature-spend",
     tabindex: "-1", "aria-labelledby": "spend-hub-title",
   },
-  el("header", { class: "business-page-title" }, sculptedIcon("cards"),
-    el("div", {}, el("h1", { id: "spend-hub-title" }, "Spend"),
-      el("p", { class: "small muted" },
-        "Virtual cards, Flexa in-store checkout, and private white-label gift cards"))),
-  el("div", {
-    style: "display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));"
-      + "gap:12px;margin-bottom:16px;",
-  }, ...SPEND_OPTIONS.map((opt) => spendOptionCard(opt, active === opt.id))),
+  el("h1", { id: "spend-hub-title" }, "Spend"),
+  el("div", { class: "spend-options", role: "group", "aria-label": "Ways to spend" },
+    ...SPEND_OPTIONS.map(opt => spendOptionCard(opt, active))),
   content);
 }
 

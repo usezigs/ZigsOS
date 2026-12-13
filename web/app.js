@@ -187,6 +187,7 @@ import "./app-recovery-files.js";
 import "./app-cards-preview.js";
 import "./app-balance-sides.js";
 import "./app-earn.js";
+import "./spend-card-art.js";
 import "./app-giftcards.js";
 import "./app-private-solana-request.js";
 import "./app-logo-motion.js";

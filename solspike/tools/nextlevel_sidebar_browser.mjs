@@ -265,8 +265,16 @@ async function keyboardAndMobile() {
   check(await page.locator("#tabbar-more").evaluate((node) => node === document.activeElement),
      "Escape returns focus to the phone Menu button");
   await page.locator("#tabbar-more").click(); await nav().waitFor({ state: "visible" });
-  const last = nav().locator("button:not(:disabled), a[href]").last(); await last.focus();
-     await last.press("Tab");
+  // The phone sheet continues past the navigation list into the browser controls.
+  const sheet = page.locator(".side.menu-open .side-sheet");
+  const last = nav().locator(":is(button:enabled,a[href]):visible").last();
+  await last.focus();
+  for (let i = 0; i < 30; i++) {
+    check(await sheet.evaluate(node => node.contains(document.activeElement)),
+      "Focus stays within the sheet on the way to More");
+    await page.keyboard.press("Tab");
+    if (await page.locator("#tabbar-more:focus").count()) break;
+  }
   check(await page.locator("#tabbar-more").evaluate((node) => node === document.activeElement),
      "Tab remains inside the open phone menu");
   await page.locator("#tab-portfolio").click(); await nav().waitFor({ state: "hidden" });

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 210" fill="none">
+  <defs>
+    <linearGradient id="t" x1="0" y1="0" x2=".28" y2="1">
+      <stop stop-color="#fbf8ff"/><stop offset=".18" stop-color="#c5bfff"/>
+      <stop offset=".49" stop-color="#846ee4"/><stop offset=".73" stop-color="#4c36aa"/>
+      <stop offset="1" stop-color="#b09bff"/>
+    </linearGradient>
+    <linearGradient id="s" x1="0" y1="0" x2="1" y2=".31">
+      <stop stop-color="#7362d0"/><stop offset=".24" stop-color="#e4dcff"/>
+      <stop offset=".54" stop-color="#9685f8"/><stop offset=".8" stop-color="#fcf8ff"/>
+      <stop offset="1" stop-color="#b19afb"/>
+    </linearGradient>
+    <path id="loop" d="M92 68h46a36 36 0 0 1 0 72H92a36 36 0 0 1 0-72Z"/>
+    <g id="link">
+      <use href="#loop" stroke="#382f6d" stroke-width="24" y="7"/>
+      <use href="#loop" stroke="url(#t)" stroke-width="24"/>
+      <use href="#loop" stroke="url(#s)" stroke-width="15" y="-3"/>
+      <path d="M57 96Q64 60 94 60h44q31 0 41 30" stroke="#fff" stroke-opacity=".63"
+        stroke-linecap="round" stroke-width="2"/>
+    </g>
+  </defs>
+  <g transform="rotate(-32 160 105)">
+    <use href="#link"/><use href="#link" x="90"/>
+    <path d="M138 68a36 36 0 0 1 0 72" stroke="#473688" stroke-width="24" transform="translate(0 6)"/>
+    <path d="M138 68a36 36 0 0 1 0 72" stroke="url(#t)" stroke-width="24"/>
+    <path d="M134 65h4a36 36 0 0 1 0 72h-4" stroke="url(#s)" stroke-width="15"/>
+    <path d="M137 60q31 0 42 30" stroke="#fff" stroke-opacity=".63" stroke-width="2"/>
+  </g>
+</svg>

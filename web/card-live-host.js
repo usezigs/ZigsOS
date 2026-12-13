@@ -1,5 +1,6 @@
 // Live host connector for the standalone Zigs U.S. Prepaid Cards Worker (cf-cards/).
 // Keeps the regular Cards tab default-off unless /api/cards/config reports enabled: true.
+import { spendCardExample } from './spend-card-art.js';
 import { installLiveCardsHost } from './app-cards-preview.js';
 import {
   confirmCardRecoveryPhrase,
@@ -217,6 +218,7 @@ export function mountLiveCards(root, {
     class: 'page', id: 'panel-feature-personal-cards', tabindex: '-1',
   });
   const work = el('div', '', { class: 'card card-pad' });
+  const sample = spendCardExample();
   const notice = el('p', '', { class: 'small muted', role: 'status', 'aria-live': 'polite' });
   const errLine = el('p', '', { class: 'err', role: 'alert' });
   page.append(createHeader(), work, notice, errLine);
@@ -431,9 +433,12 @@ export function mountLiveCards(root, {
 
   function renderOnboarding() {
     if (!session) {
-      work.append(
-        el('h2', 'Sign in to Cards'),
-        el('p', 'Sign in with this device or restore a card wallet with your recovery phrase.'),
+      const copy = el('div', '', { class: 'spend-copy' });
+      work.append(sample, copy);
+      copy.append(
+        el('h2', 'Zigs U.S. Prepaid'),
+        el('p', 'Solana Mainnet USDC', { class: 'small muted' }),
+        el('p', 'Use this device or restore a card wallet with your recovery phrase.'),
         btn('Sign in to Cards', signIn, true),
         renderRestoreDisclosure(
           (phrase) => void run(() => restoreAndSignIn(phrase), 'Restoring card wallet'),

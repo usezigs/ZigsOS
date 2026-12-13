@@ -2,13 +2,11 @@
 import { el } from "./app-dom.js";
 import { focusAfter, render } from "./app-loop.js";
 import { ui } from "./app-state.js";
-import { sculptedIcon } from "./icon-objects.js";
 
 const COUNTRIES = ["US", "ES", "GB", "DE", "FR", "CA", "NL"];
 const gc = {
   loaded: false,
   busy: false,
-  configured: null,
   country: "US",
   query: "",
   products: [],
@@ -28,10 +26,11 @@ async function fetchCatalog() {
     const qs = new globalThis.URLSearchParams({ country: gc.country, q: gc.query, limit: "24" });
     const res = await globalThis.fetch(`/api/giftcards/products?${qs.toString()}`);
     const body = await res.json().catch(() => ({}));
-    gc.configured = body.configured !== false && res.status !== 503;
     if (!res.ok) {
       gc.products = [];
-      gc.error = body.error || "Gift card catalog is not available.";
+      gc.error = body.configured === false || res.status === 503
+        ? "Gift cards are unavailable right now."
+        : body.error || "Gift card catalog is not available.";
     } else {
       gc.products = Array.isArray(body.products) ? body.products : [];
     }
@@ -155,44 +154,50 @@ function selectedPanel() {
 export function giftCardsView() {
   if (!gc.loaded && !gc.busy) fetchCatalog();
   return el("section", {
-    class: "page", id: "panel-feature-spend-giftcards", "data-key": "panel-feature-spend-giftcards",
-    tabindex: "-1", "aria-labelledby": "spend-giftcards-title",
+    class: "page spend-catalog", id: "panel-feature-spend-giftcards",
+    "data-key": "panel-feature-spend-giftcards", tabindex: "-1",
+    "aria-labelledby": "spend-giftcards-title",
   },
-  el("header", { class: "business-page-title" }, sculptedIcon("cards"),
-    el("div", {}, el("h1", { id: "spend-giftcards-title" }, "Gift cards"),
-      el("p", { class: "small muted" }, "Private white-label gift cards · Shielded ZEC & Solana"))),
-  el("div", { class: "card card-pad" },
-    el("div", { class: "row", style: "gap:8px;flex-wrap:wrap;margin-bottom:10px" },
-      ...COUNTRIES.map((c) => el("button", {
-        class: "btn sm " + (gc.country === c ? "primary" : "ghost"),
-        type: "button",
-        onclick: () => { gc.country = c; fetchCatalog(); },
-      }, c))),
-    el("div", { class: "row", style: "gap:8px" },
+  el("div", { class: "spend-stage" },
+    el("div", { class: "spend-illustration spend-giftcards", "aria-hidden": "true" }),
+    el("div", { class: "spend-copy" },
+      el("h2", { id: "spend-giftcards-title" }, "Gift cards"),
+      el("p", { class: "small muted" }, "Choose a country to see available brands."),
+      el("div", { class: "spend-markets", role: "group", "aria-label": "Country" },
+        ...COUNTRIES.map(c => el("button", {
+          class: "btn sm ghost", type: "button", "data-key": "gift-country-" + c,
+          "aria-pressed": String(gc.country === c), disabled: gc.busy,
+          onclick: () => { gc.country = c; fetchCatalog(); },
+        }, c))),
+      el("form", { class: "spend-search", role: "search", onsubmit: e => {
+        e.preventDefault();
+        if (!gc.busy) fetchCatalog();
+      } },
       el("input", {
-        class: "input", type: "search", placeholder: "Search brands (Amazon, Uber, Apple…)",
-        value: gc.query,
-        oninput: (e) => { gc.query = e.target.value; },
+        class: "input", type: "search", placeholder: "Search brands", "aria-label": "Search brands",
+        "data-key": "gift-search", value: gc.query,
+        oninput: e => { gc.query = e.target.value; },
       }),
-      el("button", { class: "btn ghost", type: "button", disabled: gc.busy, onclick: fetchCatalog },
-        "Search"))),
+      el("button", { class: "btn primary", type: "submit", disabled: gc.busy }, "Search")))),
+  gc.busy && !gc.invoice && !gc.selected ? el("p", { role: "status" }, "Loading brands…") : null,
   gc.error ? el("div", { class: "card card-pad", role: "note" },
-    el("p", {}, gc.error),
-    gc.configured === false ? el("p", { class: "small muted" },
-      "Configure BITREFILL_API_KEY (or BITREFILL_API_ID + BITREFILL_API_SECRET) on the Worker.")
-      : null) : null,
+    el("p", {}, gc.error))
+    : null,
   selectedPanel(),
   invoicePanel(),
-  gc.products.length ? el("div", { class: "card card-pad" },
+  !gc.busy && !gc.error && !gc.products.length
+    ? el("p", { role: "status" }, "No brands found. Try another name or country.") : null,
+  !gc.busy && !gc.error && gc.products.length ? el("div", { class: "spend-results" },
     el("h2", {}, `Available brands (${gc.country})`),
-    el("div", { class: "row", style: "gap:8px;flex-wrap:wrap;margin-top:8px" },
-      ...gc.products.map((p) => el("button", {
-        class: "btn sm ghost", type: "button",
+    el("div", { class: "spend-brands" },
+      ...gc.products.map(p => el("button", {
+        class: "spend-brand", type: "button", "aria-pressed": String(gc.selected === p),
         onclick: () => {
           gc.selected = p;
           gc.packageId = p.packages?.[0]?.id || "";
           gc.invoice = null;
           render();
         },
-      }, p.name)))) : null);
+      }, el("span", { class: "spend-initial", "aria-hidden": "true" },
+      Array.from(p.name || "")[0]), p.name)))) : null);
 }
