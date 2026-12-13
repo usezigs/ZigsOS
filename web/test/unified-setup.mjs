@@ -2571,13 +2571,15 @@ async function walkSteps(fields, times, fresh = true) {
   assert.doesNotMatch(shown(3), /1 device can be lost or offline/,
     "the review does not repeat the rule explanation");
   assert.match(shown(3),
-    /Payment approvals3 of 4 devices.*NetworksZcash MainnetPrivate Solana Mainnet/s);
+    /Payment approvals3 of 4 devices.*NetworksZcash · Private Solana/s);
+  assert.match(shown(3), /Zcash Mainnet · Private Solana Mainnet/);
   ui.createDraft = { n: 3, t: 3, name: "", label: "", sol: false };
   assert.match(shown(3), /Wallet nameTreasury.*This device’s labelDevice 1/s);
   assert.match(shown(3), /Losing one device stops payments until you restore access/,
     "the warning of a rule without margin remains visible in review");
   assert.match(shown(3),
-    /Payment approvals3 of 3 devices.*NetworksZcash MainnetPrivate Solana Mainnet/s);
+    /Payment approvals3 of 3 devices.*NetworksZcash · Private Solana/s);
+  assert.match(shown(3), /Zcash Mainnet · Private Solana Mainnet/);
   ui.createDraft = null;
   const titles = ["Protect this browser", "How many devices must approve?", "Name this device",
     "Review your wallet"];
@@ -2586,7 +2588,8 @@ async function walkSteps(fields, times, fresh = true) {
     const plan = findNode(tree, (n) => n.className === "setup-rail setup-plan-progress");
     assert.equal(plan?.attrs["aria-label"], "Wallet setup progress");
     assert.equal(plan?.attrs["data-setup-navigation"], "plan", "setup motion still finds the rail");
-    const stage = Math.min(at, 1), rail = ["Protect this browser", "Approval rule"][stage];
+    const stage = Math.min(at, 1);
+    const rail = at === 3 ? "Review wallet" : ["Protect this browser", "Approval rule"][stage];
     const status = findNode(plan, (n) => n.attrs?.role === "status");
     assert.equal(textOf(status), "Step " + (stage + 1) + " of 5: " + rail,
       "planning progress names the actual visible stage");

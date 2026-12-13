@@ -48,25 +48,26 @@ const reviewConsequences = [
 ];
 async function reviewDisclosureLayouts(lines) {
   const dialog = page.getByRole('dialog', { name: 'Set up your wallet', exact: true });
-  const callout = dialog.locator('.intent-review-overview .callout').filter({ hasText: lines.at(-1) });
+  const risk = dialog.locator('.intent-review-risk');
   const action = dialog.getByRole('button', { name: 'Start wallet setup', exact: true });
   const details = dialog.locator('.setup-review-information');
   const summary = details.locator(':scope > summary');
   const deviceLabel = details.getByText('This device’s label', { exact: true });
-  await callout.waitFor();
-  assert.deepEqual(await callout.locator('p').allTextContents(), lines);
+  await risk.waitFor();
+  assert.match(await risk.innerText(), /Zigs owner.*Private Solana.*move funds without your approval/);
+  const expanded = [...lines, ...reviewConsequences, 'Zcash Mainnet · Private Solana Mainnet'];
   for (const [width, height] of [[1440, 900], [390, 844], [320, 568]]) for (const theme of ['dark', 'light']) {
     await page.setViewportSize({ width, height });
     await page.evaluate(t => { document.documentElement.dataset.theme = t; }, theme); await settle();
     const label = 'private review ' + width + 'x' + height + ' ' + theme;
-    check(await callout.isVisible() && !await details.evaluate(node => node.open),
-      label + ': private disclosure is visible while details are collapsed');
-    for (const text of [...lines, ...reviewConsequences]) {
-      const paragraph = dialog.getByText(text, { exact: true });
-      check(await paragraph.isVisible() && await paragraph.evaluate(node => {
-        const submit = node.closest('.dialog-form').querySelector('[data-key="create-continue"]');
-        return Boolean(node.compareDocumentPosition(submit) & Node.DOCUMENT_POSITION_FOLLOWING);
-      }), label + ': review text is visible before the setup action: ' + text);
+    check(await risk.isVisible() && !await details.evaluate(node => node.open)
+      && await risk.evaluate(node => Boolean(node.compareDocumentPosition(
+        node.closest('.dialog-form').querySelector('[data-key="create-continue"]')
+      ) & Node.DOCUMENT_POSITION_FOLLOWING)),
+    label + ': upgrade authority stays visible before setup while details are collapsed');
+    for (const text of expanded) {
+      check(!await dialog.getByText(text, { exact: true }).isVisible(),
+        label + ': supporting text starts collapsed');
     }
     await fits(label + ' dialog', '.dialog.guided-plan', false);
     await action.click({ trial: true });
@@ -75,6 +76,10 @@ async function reviewDisclosureLayouts(lines) {
       label + ': setup details keep the device label collapsed');
     await summary.press('Enter');
     check(await deviceLabel.isVisible(), label + ': setup details expand with the device label');
+    for (const text of expanded) {
+      check(await details.getByText(text, { exact: true }).isVisible(),
+        label + ': full disclosure is available before setup');
+    }
     await fits(label + ' expanded dialog', '.dialog.guided-plan', false);
     await summary.press('Enter');
   }
@@ -174,10 +179,13 @@ async function plan() {
     await settle();
     check(await page.locator('#g-sol,#g-private').count() === 0,
       network + ': automatic private Solana has no opt-in control');
-    const names = await page.locator('.setup-review-summary .intent-review-network').allTextContents();
-    check(names[0] === (network === 'mainnet' ? 'Zcash Mainnet' : 'Zcash Testnet')
-      && names[1] === (network === 'mainnet' ? 'Private Solana Mainnet' : 'Private Solana Devnet'),
+    const rows = page.locator('.setup-review-summary .review-row-value');
+    const names = await rows.last().innerText();
+    check(network === 'mainnet' ? names === 'Zcash · Private Solana'
+      : names.includes('Zcash Testnet') && names.includes('Private Solana Devnet'),
     network + ': review includes both networks despite a stale private Solana opt-out');
+    check(await rows.nth(1).innerText() === '2 of 3 devices',
+      network + ': multi-device approval count is preserved');
     check(await page.locator('.setup-review-information').evaluate(node => !node.open),
       network + ': supporting setup details are collapsed initially');
     await capture('review-' + network);
@@ -195,9 +203,28 @@ async function plan() {
     && await page.getByText(lines.at(-1), { exact: true }).count() === 0,
   'website wallet: only the public Solana callout is shown');
   await page.evaluate(async () => {
-    (await import('/app-state.js')).ui.siteWalletOrigin = null;
+    const { ui } = await import('/app-state.js');
+    ui.siteWalletOrigin = null;
+    ui.createDraft = { n: 1, t: 1, ownership: 'personal' };
     (await import('/app-loop.js')).draw();
   });
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 900 });
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+    await settle();
+    await page.locator('#create-step-3').focus();
+    const stage = page.locator('.setup-rail [aria-current="step"] .setup-stage-label');
+    check(await stage.textContent() === 'Review wallet', width + ': progress matches the review');
+    const rows = page.locator('.intent-review-facts .review-row');
+    assert.deepEqual(await rows.evaluateAll(items => items.map(row =>
+      [...row.querySelectorAll('.review-row-label,.review-row-value')].map(el => el.innerText))),
+    [['Payment approvals', 'This device only'], ['Browser protection', 'Off'],
+      ['Networks', 'Zcash · Private Solana']]);
+    check(await page.locator('.intent-review-overview .callout').count() === 0,
+      width + ': solo review avoids repeated warning cards');
+    await fits('solo review', '.intent-review-facts', false);
+    await capture('review-solo-' + width);
+  }
   for (const step of [0, 1, 2, 3]) {
     await page.evaluate(async step => {
       const { ui } = await import('/app-state.js');

@@ -424,6 +424,7 @@
 }
 .intent-review, .intent-review-overview { min-width:0; }
 .intent-review-overview { display:grid; gap:14px; }
+.intent-review-risk { margin:0 0 6px; line-height:1.5; color:var(--warning); }
 .intent-review-name { margin:0; }
 .intent-review-name > .input { min-height:44px; }
 .zigs-openglass .guided-plan .intent-review-facts {

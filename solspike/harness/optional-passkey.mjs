@@ -139,7 +139,8 @@ export async function createUnprotected(page, qa) {
   await acknowledge(page, qa);
   await page.getByRole("heading", { name: "Review your wallet", exact: true }).waitFor();
   await page.locator("#g-name").fill("Optional protection wallet");
-  qa.check(await page.getByText("Skipped · no passkey encryption", { exact: true }).isVisible(),
+  const protection = page.locator('[data-key="review-row-protection"]');
+  qa.check(await protection.getByText("Off", { exact: true }).isVisible(),
     "final review truthfully identifies the skipped browser protection");
   qa.check(await page.locator("#g-sol").count() === 0,
     "The isolated test wallet keeps its configured chain setup");

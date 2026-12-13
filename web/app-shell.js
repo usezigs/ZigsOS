@@ -1699,7 +1699,8 @@ function chooseOwnership(ownership) {
 // them. Naming and review belong to whichever of the two comes second.
 function planRail(active, cls) {
   const ruleFirst = outcomeFirst();
-  const order = ruleFirst ? RAIL_ORDER : ["protect", "rule", "devices", "match", "recovery"];
+  const order = ruleFirst ? [...RAIL_ORDER] : ["protect", "rule", "devices", "match", "recovery"];
+  if (active === 3) order[1] = "review";
   const first = ruleFirst ? 1 : 0, at = active === first ? 0 : 1;
   return setupRail(el, { order, at, scope: "plan", cls, label: "Wallet setup progress",
     unprotected: !ruleFirst && at > 0 && !passkeyProtected() && !protectionUnverified() });
@@ -1901,14 +1902,17 @@ const namesStep = () => step(2,
 function reviewStep() {
   const d = ui.createDraft ?? { n: 3, t: 2 };
   const row = (k, v) => [el("dt", {}, k), el("dd", {}, v)];
-  const oneApproval = d.t === 1
-    ? d.n === 1 ? "This device can spend all funds on its own." : singleApprovalWarning(d.n)
-    : null;
+  const soleDevice = d.t === 1 && d.n === 1;
+  const approvals = soleDevice ? "This device only" : d.t + " of " + d.n + " devices";
+  const oneApproval = d.t === 1 && !soleDevice ? singleApprovalWarning(d.n) : null;
   const stopOnLoss = d.t === d.n && d.t > 1
     ? "Losing one device stops payments until you restore access." : null;
   const nameLocked = individualPlanNameLocked();
   const plan = plansFeatureEnabled() ? walletPlanReview() : null;
-  const disclosure = !ui.siteWalletOrigin && ui.net === "mainnet" ? privateDisclosure() : null;
+  const privateMainnet = !ui.siteWalletOrigin && ui.net === "mainnet"
+    && globalThis.zigsTorWallet?.network !== "testnet";
+  const disclosure = privateMainnet ? privateDisclosure() : null;
+  const networks = privateMainnet ? "Zcash · Private Solana" : reviewNetworks();
   const choose = !setupProtectionReady();
   const fact = (label, value, owner, attention = false) => el("li", {},
     el(owner == null ? "div" : "button", { class: "review-row" + (attention ? " attention" : ""),
@@ -1928,26 +1932,26 @@ function reviewStep() {
           placeholder: "Everyday device", autocomplete: "off" })) : null,
       el("ul", { class: "setup-review-summary intent-review-facts", "aria-label": "Wallet setup summary" },
         outcomeFirst() ? null : fact("Wallet name", draftName(d), { key: "name", step: 2 }),
-        fact("Payment approvals", d.t + " of " + d.n + (d.n === 1 ? " device" : " devices"),
-          { key: "rule", step: 1 }),
+        fact("Payment approvals", approvals, { key: "rule", step: 1 }),
         choose ? fact("Choose how to protect this browser", "", { key: "protection", step: 0 }, true)
           : fact("Browser protection", protectionLabel(), { key: "protection", step: 0 }),
-        fact("Networks", reviewNetworks(), outcomeFirst() ? null : { key: "networks", step: 2 })),
+        fact("Networks", networks, outcomeFirst() ? null : { key: "networks", step: 2 })),
       oneApproval || stopOnLoss ? el("div", { class: "callout warn small intent-review-warning" },
         el("strong", {}, oneApproval ? "Who can approve" : "If a device is lost"),
         el("p", {}, oneApproval || stopOnLoss)) : null,
       ui.siteWalletOrigin ? el("p", { class: "callout" },
         el("strong", {}, "Network visibility"), "This website account uses public Solana. Its balance and transfers are visible onchain.")
-        : disclosure?.length ? el("div", { class: "callout warn" },
-          el("strong", {}, "Network risks"),
-          disclosure.map(line => el("p", { class: "small" }, line))) : null),
+        : privateMainnet ? el("p", { class: "small intent-review-risk" },
+          "The Zigs owner could change Private Solana’s code to move funds without your approval.") : null),
     plan ? el("div", { class: "intent-review-plan" }, plan) : null,
     el("details", { class: "setup-threshold-info setup-review-information intent-review-details" },
       el("summary", { "data-key": "review-setup-details" }, icon("info"), el("span", {}, "Setup details"), icon("chevronDown")),
       el("dl", { class: "kv" },
         d.ownership ? row("Signing access", d.ownership === "shared" ? "Shared with other people" : "My own devices") : null,
+        privateMainnet ? row("Networks", "Zcash Mainnet · Private Solana Mainnet") : null,
         row("This device’s label", d.label || "Device 1"),
         d.description ? row("Private description", d.description) : null),
+      disclosure?.map(line => el("p", { class: "small muted" }, line)),
       Number.isInteger(d.n) && d.n >= 1 && d.n <= 7
         ? el("details", { class: "setup-review-device-details", "aria-label": "Proposed participating devices" },
           el("summary", { "data-key": "review-device-details" }, "Devices at setup"),
@@ -1959,10 +1963,9 @@ function reviewStep() {
         + " has fresh shared keys and separate recovery files. All devices must finish setup before connecting.") : null,
       el("p", { class: "small muted" }, d.n === 1 ? "This device must verify the wallet before it can receive."
         : "All " + d.n + " devices must join and verify the wallet before it can receive."),
-      el("p", { class: "small muted" }, "Wallet verification needs no fee funding or on-chain deployment. Later deposits and payments show their own costs."))),
-    el("div", { class: "small muted" },
-      el("p", {}, "Changing signers creates a replacement wallet. Moving Zcash requires approval under this rule."),
-      el("p", {}, "Each recovery file restores one device’s share and needs its own passphrase. You can save and check files later.")));
+      el("p", { class: "small muted" }, "Wallet verification needs no fee funding or on-chain deployment. Later deposits and payments show their own costs."),
+      el("p", { class: "small muted" }, "Changing signers creates a replacement wallet. Moving Zcash requires approval under this rule."),
+      el("p", { class: "small muted" }, "Each recovery file restores one device’s share and needs its own passphrase. You can save and check files later."))));
 }
 const curNetLabel = () => (ui.net === "mainnet" ? "Mainnet" : "Testnet");
 // A review row returns to the step that owns its value. Protection lands on its first control.
@@ -1975,7 +1978,7 @@ function reviewJump({ key, step: to }) {
 }
 const protectionLabel = () => passkeyProtected() ? "Passkey protected"
   : protectionUnverified() ? "Passkey copy not fully checked"
-  : setupProtectionReady() ? "Skipped · no passkey encryption" : "Protection choice needed";
+  : setupProtectionReady() ? "Off" : "Protection choice needed";
 // Errors stay with the current step, outside its compact navigation controls.
 const stepError = () => (ui.createError ? el("p", { class: "callout bad", role: "alert",
   id: "create-error", tabindex: "-1", "data-key": "create-error" }, ui.createError) : null);
