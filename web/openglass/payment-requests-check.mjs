@@ -463,6 +463,14 @@ try {
     await capture("incoming-no-match", width);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
     if (!baseline) {
+      await page.evaluate(async () => {
+        history.replaceState(null, "", "#request/invalid");
+        (await import("/app-shared-wallet-tools.js")).routePaymentRequest();
+      });
+      const invalid = page.getByRole("alert").filter({ hasText: "Ask the sender for a new link" });
+      await invalid.waitFor();
+      assert.equal(await page.evaluate(() => location.hash.includes("invalid")), false);
+      assert.equal(await page.getByRole("region", { name: "Payer wallet", exact: true }).count(), 0);
       await checkVisibility(width);
       await checkReviewScope(width);
     }

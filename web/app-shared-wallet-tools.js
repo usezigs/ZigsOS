@@ -104,7 +104,8 @@ export function sharedWalletToolsView() {
     pendingRequestFocus = false;
     focusAfter(incomingRequest ? "incoming-request-title" : "panel-requests", true, { scroll: true });
   }
-  if (requestError) root.append(el("p", { class: "callout bad", role: "alert" }, requestError));
+  if (requestError) root.append(el("p", { class: "callout bad", role: "alert" },
+    requestError + " Ask the sender for a new link and check the payment details before continuing."));
   if (incomingRequest) root.append(incomingRequestView(incomingRequest));
   if (!state.wallet) { root.append(el("p", {}, "Select a wallet to create and track its requests. Opening a request never authorizes a transfer.")); return root; }
   const id = state.gid;

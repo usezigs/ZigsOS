@@ -40,7 +40,7 @@ import { openBackup, openBackupCheck, restore, restoreProgressNote, staleRestore
 import { browserSettings, loadingView, protectThisDevice, walletSecuritySetting } from "./app-shell.js";
 import { focusAfter, react, render } from "./app-loop.js";
 import { openCommandMenu } from "./app-command-menu.js";
-import { openSendPage, sendWorkspace } from "./app-send.js";
+import { checkingProposal, openSendPage, sendWorkspace } from "./app-send.js";
 import { pendingP2shSendCard } from "./app-p2sh-send.js";
 import { groupTaddress } from "./app-taddress.js";
 import { deviceRosterKnown, deviceRosterReadNotice, guidedSetupView, setupView, solSetupCard, solUnfinished } from "./app-setup.js";
@@ -622,7 +622,7 @@ function overviewApprovalSummary(rows, sol) {
   const shown = BUCKETS.filter(([id]) => rows[id].length);
   const incomplete = inboxReadState();
   if (!shown.length && !rows.lost.length && emptyApprovalsRead(sol))
-    return transactionEmpty("No approvals waiting", "Payments that need approval will appear here.", null, "approvals");
+    return transactionEmpty("No approvals waiting", "Payments that need approval will appear here. Check Activity for past payments.", null, "approvals");
   if (!shown.length && !rows.lost.length && sol?.kind !== "review") {
     const sync = INBOX_SYNC[incomplete];
     return transactionEmpty(sync?.[0] || "Checking approvals", sync?.[1]
@@ -1045,11 +1045,14 @@ function confidentialAsset(id) {
           "Do not send SOL to the Zcash address.") : null),
       moves.actions),
     assetNote(id, isSol ? "Private SOL details" : "Private USDC details", [moves.notes,
+      supported && checkingProposal() ? el("p", { class: "small" },
+        "Check the outstanding ZEC request before starting another payment.") : null,
       supported && globalThis.zigsPrivateSession?.payments !== false
         ? el("div", { class: "row-actions" },
           el("button", { class: "btn", type: "button", onclick: () => {
-            openSendPage(); ui.sendAsset = isSol ? "sol" : "usdc"; render();
-          } }, icon("send"), isSol ? "Send Private SOL" : "Send Private USDC")) : null,
+            openSendPage(isSol ? "sol" : "usdc"); render();
+          } }, icon("send"), checkingProposal() ? "Check ZEC request"
+            : isSol ? "Send Private SOL" : "Send Private USDC")) : null,
       isSol && supported && hasSolanaSection() ? openSolanaButton() : null,
       why ? el("p", {}, why) : null,
       el("p", { class: "asset-helius-credit" }, heliusSwapCredit("Helius Rings")),
@@ -1562,7 +1565,8 @@ function openSolanaProposal(id, pub = false) {
     if (lockedVault || !gid || state.gid !== gid || plainShown() !== plain) return;
     if (pub) {
       // A proposal of the public side of a private wallet is reviewed in its send list.
-      showPublicSide(); openSendPage(); ui.sendAsset = "sol"; render();
+      if (!checkingProposal()) showPublicSide();
+      openSendPage("sol"); render();
       return;
     }
     ui.solanaProposal = { gid, plain, id };
@@ -1592,6 +1596,7 @@ function solExtra(line, id) {
 // The existing Solana adapter supplies a title and proposer, not structured amounts or counts.
 // Keep that summary intact and open the existing Solana review; do not infer missing facts.
 function solApprovalRequest(r) {
+  const checkFirst = r.pub && checkingProposal();
   return el("button", { class: "approval-request approval-request--review", type: "button",
     "data-key": "sol-" + r.id, onclick: openSolanaProposal(r.id, r.pub) },
     el("span", { class: "approval-request-type" }, icon("send"), "Solana proposal"),
@@ -1600,8 +1605,11 @@ function solApprovalRequest(r) {
       solNetwork() + " · Proposed by " + proposer({ by: r.by })),
     el("span", { class: "approval-request-bottom" },
       el("span", { class: "approval-request-status" }, "Awaiting your approval"),
-      el("span", { class: "approval-request-action" }, "Review in Solana", el("span", { "aria-hidden": "true" }, icon("external")))),
-    el("span", { class: "approval-request-disclosure" }, "Open Solana to inspect the complete proposal before approving."));
+      el("span", { class: "approval-request-action" }, checkFirst ? "Check ZEC request" : "Review in Solana",
+        el("span", { "aria-hidden": "true" }, icon("external")))),
+    el("span", { class: "approval-request-disclosure" }, checkFirst
+      ? "Check your outstanding ZEC request first, then return to review this Solana proposal."
+      : "Open Solana to inspect the complete proposal before approving."));
 }
 const solInboxRow = (r) => el("button", {
   class: "row-item", type: "button", "data-key": "sol-" + r.id, onclick: openSolanaProposal(r.id, r.pub),
@@ -1609,7 +1617,8 @@ const solInboxRow = (r) => el("button", {
 el("span", { class: "tx-ico out", "aria-hidden": "true" }, icon("send")),
 el("span", { class: "ri-main" }, el("span", { class: "ri-title" }, r.title),
   el("span", { class: "ri-sub" }, solNetwork() + " · Proposed by " + proposer({ by: r.by }))),
-el("span", { class: "ri-end" }, el("span", { class: "badge warn" }, "Your approval")),
+el("span", { class: "ri-end" }, el("span", { class: "badge warn" }, "Your approval"),
+  r.pub && checkingProposal() ? el("span", { class: "small" }, "Check ZEC request first") : null),
 el("span", { class: "chev" }, icon("chevronRight")));
 
 // The payments of the open wallet by bucket. A payment whose facts cannot be read lands in

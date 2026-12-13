@@ -88,6 +88,12 @@ export function createPracticePayment(el, icon, { onFinish }) {
     stopHandoff();
     index += 1;
     paint();
+    // Longer instructions can add a line without changing keyboard focus.
+    const dock = element.ownerDocument.getElementById("tab-bar")?.getBoundingClientRect();
+    if (dock?.height && element.ownerDocument.activeElement === primary) {
+      const overlap = primary.getBoundingClientRect().bottom + 8 - dock.top;
+      if (overlap > 0) element.ownerDocument.defaultView.scrollBy({ top: overlap, behavior: "instant" });
+    }
     if (stages[index].id === "phone") playHandoff();
   }
 

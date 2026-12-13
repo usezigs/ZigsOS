@@ -1093,8 +1093,8 @@ function pasteList(net) {
 }
 
 // A payment proposed again after an expired one that was signed (TICKETS.md ZEC-13).
-const afterNotes = () => (ui.after ? [el("p", { class: "small" }, "This payment also spends "
-  + "every note of the expired payment, so that at most one of them can go on chain."),
+const afterNotes = () => (ui.after ? [el("p", { class: "small" },
+  "This replacement uses the same funds as the expired payment. Only one can go through."),
 ...privacyNotes()] : []);
 
 // ── Drafts: the typed Send form, sealed with the wallet key on this device for 24 hours ──
@@ -1250,13 +1250,26 @@ export function openMakePublicZec(address) {
 }
 
 /** Overview and the sidebar share one composer; existing request and recovery dialogs stay scoped. */
-export function openSendPage() {
+export function openSendPage(asset) {
   if (!ui.sendPage || ui.sendPageGid !== state.gid) {
     openSend({ pay: null, note: "", priority: false, sendFor: null, after: null });
     Object.assign(ui, { sendPage: true, sendPageGid: state.gid, sendAsset: "zec", sendBatch: false });
   }
+  if (checkingProposal()) ui.sendAsset = "zec";
+  else if (asset === "sol" || asset === "usdc") ui.sendAsset = asset;
   ui.tab = "send";
-  focusAfter("panel-send", true);
+  focusSendPage();
+}
+
+export function checkingProposal() {
+  return ui.sendPageGid === state.gid
+    && (ui.sendReview?.requesting || ui.sendReview?.outcomeUncertain);
+}
+
+export function focusSendPage() {
+  if (checkingProposal())
+    focusAfter(REQUEST_APPROVALS_KEY, true, { fallback: "panel-send", scroll: true });
+  else focusAfter("panel-send", true);
 }
 
 function sendChoices() {
@@ -1314,7 +1327,9 @@ function sendChoices() {
         choice([icon("sol"), publicSol ? "SOL or USDC" : "SOL"], asset === "sol", () => selectAsset("sol"),
           { disabled: !!ui.sendingSol }),
         publicSol ? null : choice([icon("usdc"), "USDC"], asset === "usdc", () => selectAsset("usdc"),
-          { disabled: !!ui.sendingSol }))),
+          { disabled: !!ui.sendingSol })),
+      ui.sendingSol ? el("p", { class: "small muted", role: "status" },
+        "A Solana payment is in progress. Wait for its result before changing assets.") : null),
     publicZecReady ? el("fieldset", { class: "send-choice-field" },
       el("legend", {}, "Pay from"),
       el("div", { class: "send-choice-buttons" },
@@ -1391,7 +1406,18 @@ export async function openReview(payees, note, run = sendRun) {
     if (ui.sendPage && ui.tab === "send") focusAfter("review-title", true, { scroll: true });
   }
 }
-const closeSend = () => { endSend(); render(); };
+// Closing a visible dialog cannot retract a request. Keep its progress accessible
+// from this wallet's Send page. Forced exits and wallet changes still drop reviews.
+export function dismissSendDialog() {
+  const review = ui.sendReview;
+  if (!lockedVault && review?.prep?.gid === state.gid
+    && (review?.requesting || review?.outcomeUncertain)) {
+    Object.assign(ui, { sendPage: true, sendPageGid: state.gid, sendAsset: "zec" });
+    return;
+  }
+  endSend();
+}
+const closeSend = () => { dismissSendDialog(); render(); };
 const closeX = () => el("button", {
   class: "icon-btn", type: "button", "aria-label": "Close", onclick: closeSend,
 }, icon("close"));
@@ -1728,6 +1754,17 @@ function reviewedZecVisibility(payees) {
   return "zec-mixed";
 }
 
+// Keep the pending state on this review only, including the time before the
+// controller starts its write. A wallet change still discards the entire review.
+async function requestFromReview(review) {
+  if (review.requesting || review !== ui.sendReview) return;
+  review.requesting = true;
+  focusAfter(REQUEST_APPROVALS_KEY, true, { scroll: true, revealField: true });
+  render();
+  try { await proposeReviewed(review); }
+  finally { delete review.requesting; }
+}
+
 function reviewDialog(inline = false) {
   const review = ui.sendReview, { prep, note, outcomeUncertain } = review, t = prep.t;
   if (prep.gid !== state.gid) { ui.sendReview = null; return sendDialog({ inline }); }
@@ -1791,18 +1828,23 @@ function reviewDialog(inline = false) {
       el("strong", { class: "review-confirm-amount" }, money(t.amount + ins.fee, "md")),
       el("span", { class: "small muted review-confirm-destination" }, prep.payees.length === 1
         ? "Recipient · " + short(prep.payees[0].to) : prep.payees.length + " recipients")) : null,
+    review.requesting ? el("p", { class: "small", role: "status", id: "proposal-progress",
+      tabindex: "-1", "data-key": REQUEST_APPROVALS_KEY },
+      "Requesting approvals… Leaving this page does not cancel the request. Check Approvals before trying again.") : null,
     el("div", { class: "row-actions" },
-      el("button", { class: "btn", type: "button",
+      el("button", { class: "btn", type: "button", disabled: !!review.requesting,
         onclick: () => {
+          if (review.requesting || ui.sendReview !== review) return;
           ui.sendReview = null;
           clearNotice();
           if (inline) focusAfter("send-compose-heading", true, { scroll: true });
           render();
         } }, "Back to edit"),
-      ok ? el("button", { class: "btn primary", type: "button", disabled: !!ui.proposing,
-        "data-key": REQUEST_APPROVALS_KEY,
+      ok ? el("button", { class: "btn primary", type: "button", disabled: !!ui.proposing || !!review.requesting,
+        "data-key": review.requesting ? null : REQUEST_APPROVALS_KEY,
         "aria-describedby": "proposal-help",
-        onclick: inDialog(() => proposeReviewed(review), "approval-handoff") }, "Request approvals") : null)) : null);
+        onclick: inDialog(() => requestFromReview(review), "approval-handoff") },
+      review.requesting ? "Requesting approvals…" : "Request approvals") : null)) : null);
 }
 
 const moveAmount = () => curChain()?.bal?.max_send ?? 0;
@@ -1932,7 +1974,8 @@ export async function proposeReviewed(r) {
 }
 
 // The expiry window of the engine (wasm/src/expiry.rs), in words.
-const EXPIRY_NOTE = "The transaction usually expires within about 24 hours. Approve, sign, prove and send it in time for block inclusion. Check its expiry in the payment details.";
+const EXPIRY_NOTE = "Payments usually expire in about 24 hours. Leave time for the devices to approve "
+  + "and sign, and for the network to include the payment before it expires. Check the deadline in the payment details.";
 
 // The priority fee: 10 times the standard fee, for a faster block when the network is busy. It
 // is public on chain, so it marks the payment. Older builds of the apps refuse it.

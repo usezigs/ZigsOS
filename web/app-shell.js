@@ -46,7 +46,7 @@ import { currentSection, moveWord, solStays, walletShown } from "./app-wallet.js
 import { emblemHost, zi } from "./zigs-brand.js";
 import { RAIL_ORDER, setupRail } from "./setup-wizard.js";
 import { icon, sculptedIcon } from "./app-icons.js";
-import { closeReceive, endSend } from "./app-send.js";
+import { checkingProposal, closeReceive, endSend, focusSendPage } from "./app-send.js";
 import { createSwap } from "./app-swap.js";
 import { createSwapRecovery } from "./swap-recovery.js";
 import { shieldedSwapReceipt, solSwapSource, swapPayout } from "./app-swap-sol.js";
@@ -338,12 +338,13 @@ function setNavDirection(prev, next) {
 
 function openTab(id, selected) {
   const prevTab = ui.tab;
-  const checkingProposal = ui.sendReview?.outcomeUncertain && (id === "approvals" || id === "activity");
-  if (ui.sendPage && id !== "send" && !checkingProposal) endSend();
+  if (ui.sendPage && id !== "send" && !checkingProposal()) endSend();
   if (selected !== undefined && (state.cid || state.contact != null)) openGroup(null);
   ui.menu = false;
   setNavDirection(prevTab, id);
-  ui.tab = id; focusAfter("panel-" + (id === "chats" ? "messages" : id), true);
+  ui.tab = id;
+  if (id === "send") focusSendPage();
+  else focusAfter("panel-" + (id === "chats" ? "messages" : id), true);
   render();
 }
 /** The side list of the wallet sections ([id, label, count] each); a pick focuses the section. */

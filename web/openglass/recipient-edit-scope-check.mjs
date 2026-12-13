@@ -85,7 +85,11 @@ try {
       assert.equal(await address.evaluate(node => node === document.activeElement), true);
     }
     await capture(page, "late-save", width);
-    if (!baseline) await form.getByRole("button", { name: "Cancel", exact: true }).click();
+    if (!baseline) {
+      await form.getByRole("button", { name: "Cancel", exact: true }).click();
+      // The next key must target the live card, after Cancel restores focus.
+      await form.waitFor({ state: "detached" });
+    }
 
     const remove = card.getByRole("button", { name: "Delete First recipient", exact: true });
     await remove.press("Enter");

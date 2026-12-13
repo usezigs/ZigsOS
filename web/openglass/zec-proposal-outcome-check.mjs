@@ -61,6 +61,7 @@ async function mount(page, theme) {
       doc: () => ({ id: "ab".repeat(10), set: async fields => {
         fixture.reviewed = fields.pczt === "synthetic-reviewed-payment";
         fixture.calls.push(fixture.refusal);
+        if (fixture.pause) await fixture.pause;
         throw Object.assign(new Error("Synthetic proposal store unavailable"), { code: fixture.refusal });
       } }),
     };
@@ -100,6 +101,58 @@ async function checkReviewDocument(review, columns, { inline = true } = {}) {
     "review preserves reading order, exact terms and the native action across layouts");
 }
 
+async function checkPending(status, repeatedTap = false) {
+  await status.waitFor();
+  await status.evaluate(() => new Promise(resolve => requestAnimationFrame(() =>
+    requestAnimationFrame(() => resolve()))));
+  const result = await status.evaluate((node, repeated) => {
+    const { top, bottom, left, width } = node.getBoundingClientRect();
+    const seen = y => node.contains(document.elementFromPoint(left + width / 2, y));
+    return { focused: node === document.activeElement || repeated && document.activeElement.id === "panel-send", top: seen(top + 2), bottom: seen(bottom - 2) };
+  }, repeatedTap);
+  assert.deepEqual(result, { focused: true, top: true, bottom: true });
+}
+
+async function checkAssetShortcuts(page, review, pending) {
+  await page.evaluate(async pending => {
+    const { state, ui } = await import("/app-state.js");
+    const { signPins } = await import("/app-filter.js");
+    const { overviewFixtureSol, overviewFixturePlain } = await import("/app-sol.js");
+    state.g.version = 3;
+    signPins["version:" + state.gid] = "3";
+    Object.assign(ui.sendReview, { requesting: pending, outcomeUncertain: !pending });
+    ui.balanceScope = "all";
+    overviewFixturePlain(false);
+    overviewFixtureSol("synced", [], [
+      { id: "example-review", title: "Example payment", pub: true, by: 1 },
+    ]);
+  }, pending);
+  for (const asset of ["sol", "usdc"]) {
+    await chooseSection(page, "overview");
+    const details = page.locator("#" + asset + "-asset-details");
+    if (!await details.evaluate(node => node.open)) await details.locator("summary").click();
+    await details.getByRole("button", { name: "Check ZEC request" }).click();
+    if (pending) await checkPending(review.locator("#proposal-progress"));
+    else {
+      const warning = review.getByRole("heading", { name: "Proposal outcome unknown" });
+      await warning.waitFor();
+      assert.ok(await warning.evaluate(node => node === document.activeElement));
+    }
+    const calls = await page.evaluate(() => globalThis.zecOutcomeFixture.calls.length);
+    assert.equal(calls, 3);
+  }
+  await chooseSection(page, "approvals");
+  const row = page.locator('#panel-approvals [data-key="sol-example-review"]');
+  await row.waitFor();
+  assert.match(await row.innerText(), /Awaiting your approval/);
+  assert.match(await row.innerText(), /Check ZEC request/);
+  assert.match(await row.innerText(), /return to review this Solana proposal/);
+  await row.click();
+  if (pending) await checkPending(review.locator("#proposal-progress"));
+  else await review.getByRole("heading", { name: "Proposal outcome unknown" }).waitFor();
+  assert.equal(await page.evaluate(() => globalThis.zecOutcomeFixture.calls.length), 3);
+}
+
 async function chooseSection(page, tab) {
   const bar = page.locator(`#tabbar-${tab}`);
   if (await bar.isVisible()) return bar.click();
@@ -110,12 +163,12 @@ async function chooseSection(page, tab) {
 
 try {
   for (const [width, height, theme] of [[1440, 900, "dark"], [390, 844, "light"], [320, 700, "light"], [320, 568, "dark"]]) {
-    const context = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce" });
+    const context = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce", hasTouch: width < 400 });
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
     const errors = [];
     page.on("pageerror", error => errors.push(error.name));
-    await overviewFixture(context, page, { messaging: true });
+    await overviewFixture(context, page, { messaging: true, staticChain: true });
     await mount(page, theme);
     const review = page.locator(".payment-review");
     const propose = review.getByRole("button", { name: "Request approvals", exact: true });
@@ -188,7 +241,48 @@ try {
     }
     await capture(page, "review", width);
 
-    await propose.press("Enter");
+    if (!baseline) await page.evaluate(() => {
+      const fixture = globalThis.zecOutcomeFixture;
+      fixture.pause = new Promise(resolve => { fixture.finish = resolve; });
+    });
+    if (!baseline && width === 320 && height === 568) {
+      await propose.scrollIntoViewIfNeeded();
+      const box = await propose.boundingBox();
+      const x = box.x + box.width / 2, y = box.y + box.height / 2;
+      await page.touchscreen.tap(x, y);
+      await page.touchscreen.tap(x, y);
+    } else await propose.press("Enter");
+    if (!baseline) {
+      const pending = review.locator("#proposal-progress");
+      await checkPending(pending, width === 320 && height === 568);
+      assert.match(await pending.innerText(), /Leaving this page does not cancel/);
+      const back = review.getByRole("button", { name: "Back to edit" });
+      assert.ok(await back.isDisabled());
+      const request = review.getByRole("button", { name: "Requesting approvals…" });
+      assert.ok(await request.isDisabled());
+      await request.evaluate(node => node.click());
+      await back.evaluate(node => node.click());
+      await page.waitForFunction(() => globalThis.zecOutcomeFixture.calls.length === 1);
+      const leave = width === 320 || width === 1440;
+      if (leave) {
+        await chooseSection(page, "activity");
+        await page.locator("#panel-activity").waitFor();
+      }
+      if (width === 1440 && leave) {
+        await chooseSection(page, "send");
+        await checkPending(pending);
+        await chooseSection(page, "activity");
+      }
+      await page.evaluate(() => globalThis.zecOutcomeFixture.finish());
+      await page.waitForFunction(async () => {
+        const { ui } = await import("/app-state.js");
+        return ui.sendReview?.outcomeUncertain && !ui.sendReview.requesting;
+      });
+      if (leave) {
+        assert.ok(await page.locator("#panel-activity").isVisible());
+        await chooseSection(page, "send");
+      }
+    }
     if (baseline) {
       const error = review.locator("#send-error");
       await error.waitFor();
@@ -259,9 +353,33 @@ try {
       await checkReviewDocument(dialog, width >= 1440 ? 2 : 1, { inline: false });
       await settleOverview(page);
       await page.screenshot({ path: resolve(output, `review-modal-${width}.png`), animations: "disabled" });
-      await dialog.getByRole("button", { name: "Request approvals", exact: true }).press("Enter");
-      await dialog.getByRole("heading", { name: "Proposal outcome unknown", exact: true }).waitFor();
-      await dialog.getByRole("button", { name: "Open Approvals", exact: true }).press("Enter");
+      if (width === 320) await page.evaluate(() => {
+        const fixture = globalThis.zecOutcomeFixture;
+        fixture.pause = new Promise(resolve => { fixture.finish = resolve; });
+      });
+      const modalRequest = dialog.getByRole("button", { name: "Request approvals", exact: true });
+      if (width === 320 && height === 568) await modalRequest.tap();
+      else await modalRequest.press("Enter");
+      if (width === 320) {
+        await checkPending(dialog.locator("#proposal-progress"));
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "detached" });
+        if (height === 568) {
+          await page.locator('[data-key="overview-send"]').click();
+          await checkPending(review.locator("#proposal-progress"));
+        }
+        await page.evaluate(() => globalThis.zecOutcomeFixture.finish());
+        await page.waitForFunction(async () =>
+          (await import("/app-state.js")).ui.sendReview?.outcomeUncertain);
+        if (height !== 568) await chooseSection(page, "send");
+        const unknown = review.getByRole("heading", { name: "Proposal outcome unknown" });
+        await unknown.waitFor();
+        assert.ok(await unknown.evaluate(node => node === document.activeElement));
+        await review.getByRole("button", { name: "Open Approvals", exact: true }).press("Enter");
+      } else {
+        await dialog.getByRole("heading", { name: "Proposal outcome unknown" }).waitFor();
+        await dialog.getByRole("button", { name: "Open Approvals", exact: true }).press("Enter");
+      }
       await dialog.waitFor({ state: "detached" });
       await approvals.waitFor();
       await page.evaluate(async () => {
@@ -270,6 +388,10 @@ try {
       });
       await review.getByRole("heading", { name: "Proposal outcome unknown" }).waitFor();
       assert.equal(await page.evaluate(() => globalThis.zecOutcomeFixture.calls.length), 3);
+      // No more writes. Present the same synthetic document in a multi-asset
+      // wallet, first waiting for a response, then with an uncertain result.
+      await checkAssetShortcuts(page, review, true);
+      await checkAssetShortcuts(page, review, false);
     }
     if (!baseline) {
       await mount(page, theme);

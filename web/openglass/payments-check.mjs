@@ -245,6 +245,8 @@ try {
   check(await panel.getByRole("group", { name: "Asset", exact: true })
     .locator('.send-choice[aria-pressed="true"]').count() === 1,
     "In-progress sending retains the selected asset");
+  check(await panel.getByRole("status").filter({ hasText: "before changing assets" }).isVisible(),
+    "Asset controls explain the pending payment");
   await capture("send-disabled-choices");
   await page.evaluate(async () => { (await import("/app-state.js")).ui.sendingSol = false; });
   await draw(); await settle();

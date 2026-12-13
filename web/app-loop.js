@@ -48,7 +48,7 @@ import { publishTaddressKeys } from "./app-taddress.js";
 import { groupView, walletHeader, walletShown } from "./app-wallet.js";
 import { closeSetupQr, setupQrDialog } from "./app-setup.js";
 import {
-  closeReceive, endSend, focusReceiveCopy, keepBatchDiscardScoped, pendingZecApprovalHandoff, preserveReceiveScroll,
+  closeReceive, dismissSendDialog, focusReceiveCopy, keepBatchDiscardScoped, pendingZecApprovalHandoff, preserveReceiveScroll,
   receiveDialog, sendDialog, sendWorkspace,
 } from "./app-send.js";
 import { closeNetworkPrivacy, hasNetworkPrivacy, networkPrivacyPanel } from "./app-network-privacy.js";
@@ -825,7 +825,7 @@ const DIALOGS = [
   [hasMessagingTutorial, closeMessagingTutorial, messagingTutorialDialog],
   [() => ui.restore, closeBackup, () => restoreDialog()],
   [(open) => ui.backup && (open || ui.backup.personal), closeBackup, () => backupDialog()],
-  [(open) => ui.send && !ui.sendPage && open, endSend, () => sendDialog()],
+  [(open) => ui.send && !ui.sendPage && open, dismissSendDialog, () => sendDialog()],
   [(open) => ui.receive && open, closeReceive, () => receiveDialog()],
   [() => ui.create && !state.gid, endCreate, () => createDialog()],
   [() => ui.contactAdd && !!personal, () => ui.contactAdd = false, () => contactDialog()],
