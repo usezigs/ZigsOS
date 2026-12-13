@@ -53,6 +53,26 @@ async function sample(context, origin, visit) {
     if (url.origin === origin) requests.push(url.pathname);
   });
   page.on("pageerror", e => errors.push(e.name));
+  const failures = new Map();
+  const record = key => failures.set(key, (failures.get(key) || 0) + 1);
+  function category(request) {
+    const url = new URL(request.url());
+    const path = url.origin === origin ? url.pathname : "";
+    if (path === "/sol/docs.js") return "disabled-docs";
+    if (path === "/sol/plain/guard.js") return "disabled-guard";
+    if (path === "/sol/net.js") return "sol-network";
+    if (path.startsWith("/sol/")) return "sol-other";
+    if (path.endsWith(".wasm")) return "engine";
+    return path.startsWith("/pkg/") ? "loader" : "other";
+  }
+  page.on("response", response => {
+    if (response.status() >= 400) record(category(response.request()) + "-" + response.status());
+  });
+  page.on("requestfailed", request => {
+    const reason = request.failure()?.errorText || "";
+    const code = /^net::ERR_[A-Z_]+$/.test(reason) ? reason.slice(5) : "failed";
+    record(category(request) + "-" + code);
+  });
   page.on("websocket", socket => {
     if (socket.url() !== origin.replace("http:", "ws:") + "/ws") errors.push("Socket");
   });
@@ -100,13 +120,18 @@ async function sample(context, origin, visit) {
     const state = await page.evaluate(() => ({
       engineReady: Number.isFinite(globalThis.engineReady),
       storeReady: Number.isFinite(globalThis.storeReady),
+      engineFailed: !!document.querySelector("#engine-text")?.textContent.includes("failed"),
+      engines: performance.getEntriesByType("resource")
+        .filter(r => r.name.endsWith(".wasm"))
+        .map(r => [r.initiatorType, r.responseStatus, r.encodedBodySize, Math.round(r.duration)]),
       early: !!document.querySelector("#setup-intro[open]"),
       retry: !!document.querySelector('[data-key="welcome-retry"]'),
       dialogs: document.querySelectorAll('[role="dialog"]').length,
       failedResources: performance.getEntriesByType("resource").filter(r => r.responseStatus >= 400)
         .map(r => [r.initiatorType, r.responseStatus]),
     }));
-    console.error(JSON.stringify({ visit, state, bytes: bytes(), errors: errors.length }));
+    console.error(JSON.stringify({ visit, state, bytes: bytes(), errors: errors.length,
+      responses: Object.fromEntries(failures) }));
     throw error;
   }
   assert.ok(await page.evaluate(async () => !!(await import("/app-engine.js")).Z
@@ -130,7 +155,7 @@ async function sample(context, origin, visit) {
   assert.ok(Number.isFinite(facts.paint));
   assert.deepEqual(errors, []);
   const row = { visit, choice, choiceBytes, handoff, bytes: bytes(), ...facts,
-    featureRequests, engineRequests, emblemRequests };
+    featureRequests, engineRequests, emblemRequests, responses: Object.fromEntries(failures) };
   console.log(JSON.stringify(row));
   rows.push(row);
   await page.keyboard.press("Escape");

@@ -38,11 +38,11 @@ function holdingRow(holding, snap, mainnet, plain) {
         el("strong", {}, privacy + " " + asset.toUpperCase()),
         el("span", { class: "small muted" }, chain + " " + network))),
     el("div", { class: "pa-amount" },
-      el("strong", { class: "fig" }, known ? assetAmount(asset, amount) : "—"),
-      pending ? el("span", { class: "small muted" }, fmtZec(pending) + " incoming") : null,
+      el("strong", { class: "fig", "data-balance": known ? "" : null }, known ? assetAmount(asset, amount) : "—"),
+      pending ? el("span", { class: "small muted", "data-balance": "" }, fmtZec(pending) + " incoming") : null,
       note ? el("span", { class: "small muted" }, note) : null),
     valued ? el("div", { class: "pa-amount" },
-      el("strong", { class: "fig" }, portfolioMoney(amount === 0 ? 0 : amount * price)),
+      el("strong", { class: "fig", "data-balance": "" }, portfolioMoney(amount === 0 ? 0 : amount * price)),
       price ? el("span", { class: "small muted" }, portfolioMoney(price) + " each") : null) : null);
 }
 
@@ -59,7 +59,7 @@ function allocation({ holdings, value }) {
       const percent = (total / value * 100).toFixed(1) + "%";
       return el("div", { class: "pa-allocation" },
         el("div", { class: "pa-chain-head" }, el("strong", {}, name),
-          el("span", { class: "fig" }, portfolioMoney(total) + " · " + percent)),
+          el("span", { class: "fig", "data-balance": "" }, portfolioMoney(total) + " · " + percent)),
         el("div", { class: "pa-bar-track", "aria-hidden": "true" },
           el("span", { class: "pa-bar-fill", "data-chain": name === "Zcash" ? "zec" : "sol",
             style: "width:" + percent })));
@@ -100,7 +100,7 @@ export function portfolioAnalyticsView() {
     icon("refresh"), snap.loading ? "Refreshing…" : snap.retryAfterMs ? "Retry in a minute" : "Refresh prices") : null),
   el("section", { class: "card pa-card", "aria-labelledby": "pa-valuation" },
     el("div", { role: "status" },
-      el("h2", { id: "pa-valuation", class: "pa-value fig" }, total ? portfolioMoney(total.value)
+      el("h2", { id: "pa-valuation", class: "pa-value fig", "data-balance": total ? "" : null }, total ? portfolioMoney(total.value)
         : mainnet ? "Total unavailable" : "Test balances"),
       el("p", { class: "pa-scope" }, !plain && total ? "Estimated private balance" : scope),
       !plain && total ? el("p", { class: "small muted" }, "See Home for public balances.") : null,

@@ -827,9 +827,10 @@ function amountField(r, n, rows, sumUp) {
       clearNotice(); put(maxSend(bal, ui.priority, r.to)); sumUp();
     },
   }, "Max") : null;
-  const bal = curChain()?.bal;
+  const chain = curChain(), bal = chain?.bal;
   const availNote = bal ? el("span", { class: "small muted pay-avail-inline" },
-    "Available: ", fmtZec(bal.spendable)) : null;
+    isLastKnownZcashBalance(chain) ? "Last known available: " : "Available: ",
+    fmtZec(bal.spendable)) : null;
   noteFor(hint, amt);
   amountHint(hint, r.amt, true);
   return [labelled(AMOUNT_LABEL,

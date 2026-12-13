@@ -182,7 +182,8 @@ function usdControls(market, vault, balanceUsd) {
   return el("div", { class: "earn-cockpit-pane" },
     el("div", { class: "earn-cockpit-head" },
       el("span", { class: "earn-bal-label" }, "DOLLAR VAULT STRATEGY"),
-      el("span", { class: "small muted" }, "Private USDC: " + fmtUsdcBal(balanceUsd))),
+      el("span", { class: "small muted", "data-balance": balanceUsd != null ? "" : null },
+        "Private USDC: " + fmtUsdcBal(balanceUsd))),
     el("div", { class: "earn-strat-list" },
       list.map((s) => el("button", {
         class: "earn-strat-btn" + (s.id === vault.id ? " is-active" : ""),

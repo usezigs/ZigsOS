@@ -303,7 +303,8 @@ function businessOverviewView(w, snapshot) {
         el("div", { class: "live-wallet-stack" }, wallets.length ? wallets.map(wallet => {
           const balances = Object.entries(wallet.balances || {}).filter(([, balance]) => balance.status === "current");
           return el("div", { class: "live-wallet-slab" }, sculptedIcon("wallet"), el("div", {}, el("strong", {}, wallet.label || "Business wallet"),
-            note(balances.length ? balances.map(([asset, balance]) => formatAtomic(balance.amountAtomic, asset) + " " + asset).join(" · ") : "Balance unavailable · excluded from totals")));
+            el("p", { class: "small muted", "data-balance": balances.length ? "" : null },
+              balances.length ? balances.map(([asset, balance]) => formatAtomic(balance.amountAtomic, asset) + " " + asset).join(" · ") : "Balance unavailable · excluded from totals")));
         }) : note("No wallet balances have been observed yet.")), open("treasury")),
       el("section", { class: "live-business-stage" }, el("h2", {}, "Payout reviews"),
         note("Use the exact destination, amount and source wallet rule for every decision."),
@@ -337,7 +338,8 @@ function treasuryView(w) {
       heading(wallet.label),
       el("dl", { class: "business-balance-list" }, Object.entries(wallet.balances || {}).map(([asset, balance]) => el("div", {},
         el("dt", {}, asset),
-        el("dd", {}, balance?.status === "current" ? formatAtomic(balance.amountAtomic, asset)
+        el("dd", { "data-balance": balance?.status === "current" ? "" : null },
+          balance?.status === "current" ? formatAtomic(balance.amountAtomic, asset)
           : status(balance?.status || "unavailable"))))),
       wallet.pending.length ? wallet.pending.map((batch) => businessLedgerRecord(
         batch.kind === "payroll" ? "Pending pay run" : "Pending payout", batch,

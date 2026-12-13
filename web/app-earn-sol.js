@@ -172,7 +172,8 @@ function solControls(market, strategy, balanceSol) {
   return el("div", { class: "earn-cockpit-pane" },
     el("div", { class: "earn-cockpit-head" },
       el("span", { class: "earn-bal-label" }, "SHIELDED STAKING POOL"),
-      el("span", { class: "small muted" }, "Private SOL: " + fmtSolBal(balanceSol))),
+      el("span", { class: "small muted", "data-balance": balanceSol != null ? "" : null },
+        "Private SOL: " + fmtSolBal(balanceSol))),
     el("div", { class: "earn-strat-list" },
       list.map((s) => el("button", {
         class: "earn-strat-btn" + (s.id === strategy.id ? " is-active" : ""),

@@ -27,11 +27,16 @@ function writeStored(hidden) {
 function syncButton(btn, hidden) {
   btn.setAttribute("aria-pressed", hidden ? "true" : "false");
   btn.setAttribute("aria-label", hidden ? "Show balances (H)" : "Hide balances (H)");
-  btn.innerHTML = `<span class="privacy-toggle-label">${hidden ? "Show" : "Hide"}</span>`
+  btn.setAttribute("aria-description", "Payment details and transaction history stay visible.");
+  btn.title = "Payment details and transaction history stay visible.";
+  btn.innerHTML = `<span class="privacy-toggle-label"><span>${hidden ? "Show" : "Hide"}</span></span>`
     + `<kbd class="privacy-toggle-kbd">H</kbd>`;
 }
 
 function applyPrivacyMode(hidden) {
+  if (hidden && document.activeElement?.closest?.(".portfolio-chart-plot,.portfolio-chart-ranges")) {
+    document.getElementById(BTN_ID)?.focus({ preventScroll: true });
+  }
   document.documentElement.dataset.privacyMode = hidden ? "hidden" : "visible";
   const btn = document.getElementById(BTN_ID);
   if (btn) syncButton(btn, hidden);
@@ -62,9 +67,11 @@ function mountButton() {
 }
 
 function onKeydown(event) {
+  if (event.defaultPrevented || event.isComposing) return;
   if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
   if (event.key !== "h" && event.key !== "H") return;
-  if (isEditableTarget(event.target)) return;
+  if (isEditableTarget(event.target) || event.target.closest?.(
+    '[role="menu"],[role="listbox"],[role="dialog"],dialog,.wallet-picker-panel,:popover-open')) return;
   event.preventDefault();
   togglePrivacyMode();
 }

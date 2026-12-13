@@ -197,7 +197,8 @@ function creditControls(market, balanceZec, calc) {
   return el("div", { class: "earn-cockpit-pane" },
     el("div", { class: "earn-cockpit-head" },
       el("span", { class: "earn-bal-label" }, "ZEC COLLATERAL"),
-      el("span", { class: "small muted" }, "Available: " + fmtBalance(balanceZec))),
+      el("span", { class: "small muted", "data-balance": balanceZec != null ? "" : null },
+        "Available: " + fmtBalance(balanceZec))),
     el("div", { class: "earn-amount-box" },
       el("span", { class: "pa-coin" }, icon("zec")),
       el("input", {

@@ -32,7 +32,9 @@ async function hover(target, x = .8, y = .3) {
   return box;
 }
 try {
-  await overviewFixture(context, page);
+  // Measure pointer work against one chain snapshot. A background refresh
+  // would replace the measured node independently of the cursor path.
+  await overviewFixture(context, page, { staticChain: true });
   await settleOverview(page);
   check(await page.locator(".button-hover-light").count() === 0, "Idle buttons allocate no cursor layers");
   // Exercise the actual dashboard button without activating the wallet operation.

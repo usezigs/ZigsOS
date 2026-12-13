@@ -378,7 +378,9 @@ const cmdkButton = () => el("button", {
           : el("h1", { "data-key": "wallet-entry-title", tabindex: "-1" }, g.name),
           persistent || overview
             ? el("span", { class: "badge plain dashboard-network",
-              "data-network-kind": netName(g) }, networkLabel) : null),
+              "data-network-kind": netName(g) }, networkLabel) : null,
+          (persistent || overview) && browserAccess(g) === "view-only"
+            ? el("span", { class: "wallet-access-note" }, "View only on this browser") : null),
         descriptionOf(g.id).text
           ? el("p", { class: "small wallet-description" }, descriptionOf(g.id).text) : null)),
       warnings.length ? el("div", { class: "wallet-header-warnings" }, warnings) : null,
@@ -485,22 +487,30 @@ function overviewAssets(c) {
         : [confidentialAsset("sol"), confidentialAsset("usdc")]) : null));
 }
 
-function quorumCluster(t, n, seats) {
-  const shown = Math.min(n, 4), extra = n - shown;
-  const items = Array.from({ length: shown }, (_, i) => {
-    const idx = i + 1, here = seats.includes(idx), req = idx <= t;
-    return el("span", {
-      class: "quorum-avatar" + (req ? " is-required" : "") + (here ? " is-local" : ""),
-    }, String(idx));
-  });
-  if (extra > 0) items.push(el("span", { class: "quorum-avatar is-overflow" }, "+" + extra));
-  return el("div", { class: "quorum-cluster", "aria-hidden": "true" },
-    el("span", { class: "quorum-avatars" }, items),
-    el("span", { class: "quorum-pill" }, t + "-of-" + n + " quorum"));
+function browserAccess(g) {
+  if (state.gid !== g.id || !state.wallet?.birthday || !deviceRosterKnown()) return null;
+  // A local record without a confirmed match still needs checking.
+  if (localSeats().length) return "local";
+  return mySeatSecrets(g.id).length ? null : "view-only";
+}
+
+function paymentRule(g) {
+  if (g.n === 1) return "One device approves each payment.";
+  if (g.t === g.n) return g.n === 2 ? "Both devices must approve each payment."
+    : "All " + g.n + " devices must approve each payment.";
+  if (g.t === 1) return "Any one of the " + g.n + " devices can approve a payment.";
+  return "Any " + g.t + " of " + g.n + " devices can approve a payment.";
+}
+
+function accessNote(g, seats) {
+  if (seats.length) return "On this browser";
+  if (browserAccess(g) === "view-only") return "View only on this browser";
+  if (state.seatReadIssue?.status === "failed") return "Device records unavailable";
+  return deviceRosterKnown() ? "Device access unverified" : "Checking device access…";
 }
 
 function dashboardConfiguration() {
-  const g = state.g, seats = localSeats();
+  const g = state.g, seats = deviceRosterKnown() ? localSeats() : [];
   return el("section", { class: "dashboard-configuration", "aria-labelledby": "wallet-configuration-title" },
     el("div", { class: "section-heading" },
       el("h2", { id: "wallet-configuration-title" }, "How this wallet works"),
@@ -509,10 +519,8 @@ function dashboardConfiguration() {
       "Manage devices", icon("chevronRight"))),
     el("div", { class: "wallet-works" },
       el("div", { class: "wallet-works-text" },
-        quorumCluster(g.t, g.n, seats),
-        el("p", { class: "wallet-works-rule" }, g.t + " of " + g.n + " devices approve each payment"),
-        el("p", { class: "wallet-works-note" },
-          g.n === 1 ? "Single-device wallet on this browser" : "Shared between your devices"),
+        el("p", { class: "wallet-works-rule" }, paymentRule(g)),
+        el("p", { class: "wallet-works-note" }, accessNote(g, seats)),
         seats.length ? el("ul", { class: "wallet-works-here", "aria-label": "In this browser" },
           seats.map(i => {
             const device = "Device " + i, label = state.seats[i]?.name;
@@ -521,7 +529,7 @@ function dashboardConfiguration() {
               el("strong", {}, device),
               label && label !== device
                 ? el("span", { class: "wallet-works-label" }, el("bdi", {}, label)) : null);
-          })) : el("p", { class: "dashboard-configuration-empty" }, "This browser is view-only"))));
+          })) : null)));
 }
 function balanceOverview(c = curChain()) {
   const portfolio = isMainnet() && !globalThis.zigsPrivateSession, side = sideHero();
@@ -584,10 +592,10 @@ function testnetTotal(c = curChain()) {
   const digits = fmtZec(total).length - 4;
   const length = digits >= 16 ? "longest" : digits >= 13 ? "long" : null;
   if (globalThis.zigsGlass) return [globalThis.zigsGlass.stat({ "data-valuation-state": "known",
-    "data-figure-length": length },
+    "data-figure-length": length, "data-includes-amount": split ? "" : null },
   { label: "ZEC balance on " + curNet().label, value: fmtZec(total), change: note }), failed];
   return [el("p", { class: "portfolio-value fig", "data-valuation-state": "known" }, fmtZec(total)),
-    el("p", { class: "portfolio-network-note" }, note), failed];
+    el("p", { class: "portfolio-network-note", "data-includes-amount": split ? "" : null }, note), failed];
 }
 function overviewApprovals(rows, sol) {
   return el("section", { class: "overview-approvals", id: "overview-approvals",

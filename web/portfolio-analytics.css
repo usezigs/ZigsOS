@@ -6,6 +6,13 @@
   overflow-wrap:anywhere;
 }
 .pa-page { gap:20px; }
+.pa-page :is(.pa-card,.pa-amount) { grid-template-columns:minmax(0,1fr); }
+.pa-page :is(.pa-amount > *, .fig) {
+  min-width:0;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  line-height:1.35;
+}
 .pa-page :is(h1,h2,p,ul) { margin:0; }
 .pa-page h1, .pa-value { font:500 26px/32px var(--sans); letter-spacing:-.03em; }
 .pa-card { gap:16px; padding:20px; border-radius:var(--r-sheet); }

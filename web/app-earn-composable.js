@@ -184,7 +184,8 @@ function compControls(market, strategy, balanceZec) {
   return el("div", { class: "earn-cockpit-pane" },
     el("div", { class: "earn-cockpit-head" },
       el("span", { class: "earn-bal-label" }, "STRATEGY ALLOCATION"),
-      el("span", { class: "small muted" }, "Available: " + fmtBalance(balanceZec))),
+      el("span", { class: "small muted", "data-balance": balanceZec != null ? "" : null },
+        "Available: " + fmtBalance(balanceZec))),
     el("div", { class: "earn-strat-list" },
       list.map((s) => el("button", {
         class: "earn-strat-btn" + (s.id === strategy.id ? " is-active" : ""),

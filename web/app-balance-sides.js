@@ -138,7 +138,7 @@ export function walletSplit() {
   const show = (n) => (dollars ? portfolioMoney(n) : amountText(n, "ZEC"));
   return el("div", { class: "side-split wallet-side-split", "data-key": "wallet-side-split" },
     dollars && !words ? el("span", { class: "wallet-side-caption" }, "Wallet balance split") : null,
-    words ? el("span", { class: "side-words" }, words)
+    words ? el("span", { class: "side-words", "data-split-known": !note && priv != null && pub != null ? "" : null }, words)
       : [splitBar(priv, pub), legend(show(priv), show(pub))]);
 }
 
@@ -282,7 +282,8 @@ export function rowMove(asset) {
   const actions = [], notes = [];
   function move(side, label, glyph, why) {
     if (why) {
-      notes.push(el("p", {}, label + " · " + why));
+      const empty = (side === "private" ? s.pub : s.priv) === 0;
+      notes.push(el("p", { "data-empty-side": empty ? "" : null }, label + " · " + why));
       return;
     }
     actions.push(el("button", { class: "btn sm asset-move-btn", type: "button",
@@ -304,7 +305,7 @@ const DISCLOSURE = {
 };
 
 const moveBox = (label, text) => el("div", { class: "move-box" },
-  el("span", { class: "label" }, label), el("strong", {}, text));
+  el("span", { class: "label" }, label), el("strong", { "data-balance": text === "—" ? null : "" }, text));
 
 function moveBody(m) {
   const s = assetSides(m.asset), toPrivate = m.dir === "private";
