@@ -90,7 +90,28 @@
 @media (prefers-reduced-motion:reduce) { .command-menu[open] { transition:none; } }
 @media (forced-colors:active) {
   .command-menu { background:Canvas; border-color:CanvasText; }
-  .command-menu-option[aria-selected=true] { background:Highlight; color:HighlightText; }
+  .command-menu-option[aria-selected=true] {
+    forced-color-adjust:none; background:Highlight; color:HighlightText;
+  }
+  .command-menu-option[aria-selected=true] > span { color:inherit; }
+  .wallet-cmdk-trigger .wallet-cmdk-label::before {
+    forced-color-adjust:none; background-color:ButtonText; opacity:1;
+  }
+  .command-menu-tab[aria-pressed=true] { outline:1px solid ButtonText; outline-offset:-2px; }
   /* The inset line of the focused field is a shadow, which this mode removes. */
   .command-menu-input:focus-visible { outline:2px solid Highlight; outline-offset:-2px; }
+}
+@media (max-width:600px) {
+  .command-menu .command-menu-option {
+    grid-template-columns:minmax(0,1fr) auto;
+    gap:2px 10px;
+  }
+  .command-menu .command-menu-group { grid-column:1; grid-row:1; }
+  .command-menu .command-menu-current { grid-column:2; grid-row:1; }
+  .command-menu .command-menu-label {
+    grid-column:1/-1;
+    grid-row:2;
+    white-space:normal;
+    overflow-wrap:anywhere;
+  }
 }

@@ -21,6 +21,9 @@ import * as W from "../sol/wasm/sol_wasm.js";
 const WEB_SOL = new URL("../sol/", import.meta.url);
 registerHooks({
   resolve(specifier, context, next) {
+    if (specifier === "/solana-asset-mints.js") {
+      return { url: new URL(".." + specifier, WEB_SOL).href, shortCircuit: true };
+    }
     if (!specifier.startsWith("/sol/")) return next(specifier, context);
     return { url: new URL(specifier.slice(5), WEB_SOL).href, shortCircuit: true };
   },

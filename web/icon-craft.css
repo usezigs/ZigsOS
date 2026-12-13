@@ -38,15 +38,15 @@
 /* 104–110: Purposeful icon micro-motion (reduced-motion safe) */
 @media(prefers-reduced-motion:no-preference) {
   @media(hover:hover) and (pointer:fine) {
-    :is(button,a,.side-item):hover .symbol[data-icon="send"] svg { transform:translate(2px,-2px); }
-    :is(button,a,.side-item):hover .symbol[data-icon="receive"] svg { transform:translate(-2px,2px); }
-    :is(button,a,.side-item):hover .symbol[data-icon="swap"] svg { transform:translateX(2px); }
-    :is(button,.side-item):hover .symbol[data-icon="settings"] svg {
+    :is(button,a,.side-item):hover .symbol:not([data-sidebar-icon])[data-icon="send"] svg { transform:translate(2px,-2px); }
+    :is(button,a,.side-item):hover .symbol:not([data-sidebar-icon])[data-icon="receive"] svg { transform:translate(-2px,2px); }
+    :is(button,a,.side-item):hover .symbol:not([data-sidebar-icon])[data-icon="swap"] svg { transform:translateX(2px); }
+    :is(button,.side-item):hover .symbol:not([data-sidebar-icon])[data-icon="settings"] svg {
       transform:rotate(30deg);
       transition:transform 320ms cubic-bezier(.34,1.56,.64,1);
     }
-    :is(button,.side-item):hover .symbol[data-icon="activity"] svg { animation:zigs-icon-pulse 520ms var(--ease) 1; }
-    :is(button,.side-item):hover .symbol[data-icon="restore"] svg { animation:zigs-icon-vault 420ms var(--ease) 1; }
+    :is(button,.side-item):hover .symbol:not([data-sidebar-icon])[data-icon="activity"] svg { animation:zigs-icon-pulse 520ms var(--ease) 1; }
+    :is(button,.side-item):hover .symbol:not([data-sidebar-icon])[data-icon="restore"] svg { animation:zigs-icon-vault 420ms var(--ease) 1; }
   }
   [data-approvals-cleared="true"] .symbol[data-icon="approvals"] svg {
     animation:zigs-icon-tick 460ms var(--ease) 1;
@@ -75,14 +75,10 @@
   :is([data-copy-state="copied"],[data-result="copied"]) .symbol[data-icon="check"] svg {
     animation:zigs-icon-tick 260ms cubic-bezier(.22,1,.36,1) 1;
   }
-  .qr:not([hidden]) {
-    animation:zigs-qr-snap 220ms cubic-bezier(.22,1,.36,1) 1;
-  }
   .badge.ok::before, [data-status="confirmed"]::before {
     animation:zigs-icon-tick 320ms var(--ease) 1;
   }
 }
-@keyframes zigs-qr-snap { from { transform:scale(.94); opacity:.5; } to { transform:scale(1); opacity:1; } }
 .badge.ok::before, [data-status="confirmed"]::before { content:"✓ "; font-weight:700; }
 .badge.warn::before, [data-status="pending"]::before { content:"◷ "; }
 [data-status="signing"]::before { content:"◈ "; }

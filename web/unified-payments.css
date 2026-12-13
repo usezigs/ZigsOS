@@ -7,6 +7,11 @@
   padding:0 0 12px; border-bottom:1px solid var(--line); align-items:center;
   background:transparent; box-shadow:none;
 }
+.dialog.receive-unified .card-head .icon-btn,
+.dialog.receive-unified .receive-tabs .receive-tab {
+  min-height:44px;
+  min-width:44px;
+}
 .receive-unified .receive-heading { display:grid; gap:2px; min-width:0; }
 .receive-unified .receive-title-line { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
 .receive-unified h2 { margin:0; font:600 18px/22px var(--sans); letter-spacing:-.02em; }
@@ -50,10 +55,16 @@
 .receive-manual-copy>summary { min-height:36px; align-content:center; cursor:pointer; font-size:13px; }
 .receive-manual-copy textarea.input { display:block; width:100%; height:auto;
   field-sizing:content; resize:none; overflow-wrap:anywhere; font:400 14px/1.45 var(--mono); }
-.receive-asset-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-.receive-asset-actions .btn { min-height:40px; padding:8px 14px; font-size:13px; border-radius:11px; }
-.receive-asset-actions .btn.primary { flex:1 1 160px; justify-content:center; }
-.receive-asset-actions .receive-qr-toggle { white-space:nowrap; }
+.receive-asset-actions {
+  display:flex; gap:8px; flex-wrap:wrap; align-items:stretch; min-width:0;
+}
+.receive-asset-actions .btn {
+  min-height:48px; height:auto; padding:10px 12px; font-size:14px; line-height:20px;
+  border-radius:var(--r-control); justify-content:center; white-space:normal;
+}
+.receive-asset-actions .btn.primary { flex:2 1 176px; }
+.receive-asset-actions .receive-qr-toggle { flex:1 1 max-content; }
+.receive-asset-actions[data-receive-copy-actions="zec-public"] .btn.primary { flex-basis:218px; }
 .receive-asset-code:not([hidden]) {
   display:grid; justify-items:center; gap:8px; padding:0;
 }
@@ -91,12 +102,12 @@
   padding:0; margin-bottom:6px; font:500 12px/15px var(--sans); color:var(--muted);
 }
 .send-choice-buttons {
-  display:flex; gap:3px; padding:3px; border-radius:12px; border:1px solid var(--line);
+  display:flex; flex-wrap:wrap; gap:3px; padding:3px; border-radius:12px; border:1px solid var(--line);
   background:var(--sunk); min-width:0; overflow:hidden;
 }
 .send-choice-buttons .send-choice {
-  flex:1 1 0; min-width:0; min-height:34px; padding:5px 8px; gap:5px; border-radius:9px;
-  font:500 12.5px/16px var(--sans); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  flex:1 1 0; min-width:min(100%, 3.75rem); min-height:34px; padding:5px 8px; gap:5px; border-radius:9px;
+  font:500 12.5px/1.3 var(--sans); white-space:normal; overflow-wrap:anywhere;
   background:transparent; color:var(--muted); border:1px solid transparent; box-shadow:none;
   transition:background-color .15s ease,color .15s ease,border-color .15s ease,box-shadow .15s ease;
 }
@@ -141,13 +152,7 @@
 }
 .send-inline .input:focus-visible { outline:none; }
 .send-inline .pay-amt .input {
-  font:500 18px/24px var(--sans); font-variant-numeric:tabular-nums; padding-right:72px;
-}
-.send-inline .pay-amt .input-wrap .btn {
-  top:50%; right:7px; transform:translateY(-50%); min-height:32px; height:32px;
-  padding:0 12px; border-radius:8px; font:600 12px/1 var(--sans);
-  background:var(--panel); border:1px solid var(--line-2); color:var(--text);
-  box-shadow:0 1px 2px rgba(0,0,0,.04);
+  font:500 18px/24px var(--sans); font-variant-numeric:tabular-nums;
 }
 .send-inline .hint:empty { display:none; }
 .send-inline .workflow-details { margin:0; }
@@ -208,10 +213,21 @@
 @media(max-width:420px) {
   .send-choices { grid-template-columns:1fr; }
   .send-inline .dialog-actions .primary { width:100%; }
-  .receive-asset-actions .btn { flex:1; padding-inline:10px; }
+  .receive-asset-actions .btn { padding-inline:10px; }
+}
+@media(max-width:680px) and (max-height:640px) {
+  /* Keep the network, entire QR and focused disclosure together on a short sheet. */
+  .receive-asset.has-qr .receive-asset-stage { gap:8px; }
+  .receive-asset.has-qr .receive-asset-details { gap:5px; }
+  .receive-asset.has-qr .receive-asset-actions .btn { min-height:44px; padding-block:6px; }
+  .receive-asset.has-qr .receive-asset-actions { gap:6px; }
+  .receive-asset.has-qr .receive-asset-code { gap:4px; }
 }
 @media(forced-colors:active) {
-  .send-choice-buttons .send-choice.selected { outline:2px solid Highlight; outline-offset:2px; }
+  #panel-send .send-choice-buttons .send-choice.selected { border:3px double Highlight; }
+  #panel-send .send-choice-buttons .send-choice:focus-visible {
+    outline:2px solid Highlight; outline-offset:-6px;
+  }
   .receive-full-address { border:1px solid CanvasText; }
 }
 
@@ -221,20 +237,33 @@
 .send-inline .pay-amount-field,
 .send-inline .pay-amt,
 .send-inline .pay-amt .input-wrap { width:100%; max-width:none; }
-.pay-avail-inline {
-  position:absolute; right:70px; top:50%; transform:translateY(-50%);
-  white-space:nowrap; font-variant-numeric:tabular-nums; pointer-events:none;
+/* Actions own their space. An input may scroll its value, never behind a button. */
+.pay-row :is(.pay-amount-wrap,.pay-to-wrap) {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px 8px; width:100%;
+  min-width:0; align-items:center;
 }
-.send-inline .pay-amt .input { padding-right:196px; }
-.pay-to-wrap { position:relative; display:block; width:100%; }
-.pay-to-wrap > input { width:100%; padding-right:108px; }
-.pay-to-wrap .pay-to-tools {
-  position:absolute; right:6px; top:50%; transform:translateY(-50%);
-  display:inline-flex; align-items:center; gap:4px;
+.pay-row .input-wrap:is(.pay-amount-wrap,.pay-to-wrap) > .input {
+  width:100%; min-width:0; padding-inline:12px; grid-area:1/1; min-height:48px;
 }
-.pay-to-wrap .pay-to-tools > .btn {
-  position:static; transform:none; min-height:30px; height:30px; padding:0 8px;
+.pay-row .pay-amount-wrap .pay-avail-inline {
+  grid-area:2/1/3/-1; font:var(--font-meta); font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere; min-width:0;
 }
+.pay-row .pay-amount-wrap > .btn,
+.pay-row .pay-to-wrap .pay-to-tools > .btn {
+  position:static; transform:none; min-width:44px; min-height:44px; height:auto;
+  padding:0 8px; font-size:14px;
+}
+.pay-row .pay-amount-wrap > .btn { grid-area:1/2; align-self:stretch; }
+.pay-row .pay-to-wrap {
+  border:1px solid var(--control-line); border-radius:var(--r-control);
+  background:var(--sunk); gap:4px; padding-inline-end:2px;
+}
+.pay-row .input-wrap.pay-to-wrap > .input {
+  padding-inline-end:4px; background:transparent; border:0; box-shadow:none;
+}
+.pay-row .pay-to-wrap:focus-within { outline:2px solid var(--focus); outline-offset:2px; }
+.pay-row .pay-to-tools { display:flex; align-items:center; gap:2px; }
 .pay-net-chip {
   display:inline-flex; align-items:center; width:fit-content; margin-top:6px;
   padding:2px 10px; border-radius:var(--r-pill); border:1px solid var(--line-2);
@@ -250,7 +279,15 @@
 .send-draft-status { display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap; margin:0; }
 .send-draft-dot { width:6px; height:6px; border-radius:50%; background:var(--ok,#4ade80); flex:none; }
 .review-confirm-bar { justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; }
-.review-confirm-recap { display:grid; gap:2px; text-align:start; }
+.review-confirm-recap {
+  display:grid;
+  min-width:0;
+  gap:2px;
+  text-align:start;
+  overflow-wrap:anywhere;
+}
+.review-confirm-recap .small { line-height:1.35; }
+.review-confirm-destination { font-variant-numeric:tabular-nums; }
 .review-confirm-amount { font:600 20px/26px var(--sans); font-variant-numeric:tabular-nums; }
 .receipt-head { display:flex; align-items:center; gap:10px; }
 .receipt-check-badge {
@@ -373,7 +410,11 @@
   }
 }
 @media (forced-colors: active) {
-  [data-sol="send-form"] .btn[aria-pressed="true"] { border:2px solid Highlight; }
+  [data-sol="send-form"] .btn[aria-pressed="true"] {
+    background:Canvas !important;
+    color:CanvasText !important;
+    border:2px solid Highlight !important;
+  }
 }
 
 /* Override the shared transparent sheet so the wallet stays legible over payments. */
@@ -429,14 +470,13 @@
 .first-receive-unavailable { margin:0; }
 
 /* Segmented choice states for Send and Solana composer without radio-circle clutter. */
-#panel-send .send-choice-buttons .send-choice.selected,
-[data-sol="send-form"] .btn[aria-pressed="true"] {
+#panel-send .send-choice-buttons .send-choice.selected {
   --accent:var(--panel); --on-accent:var(--text);
   --interaction-rest:var(--panel); --interaction-ink:var(--text); --interaction-edge:var(--line-2);
   background:var(--panel); color:var(--text); border-color:var(--line-2); box-shadow:var(--elev-1);
 }
-#panel-send .send-choice-buttons .send-choice.selected:not(:disabled):hover,
-[data-sol="send-form"] .btn[aria-pressed="true"]:not(:disabled):hover { background:var(--panel); }
+#panel-send .send-choice-buttons .send-choice.selected:not(:disabled):hover { background:var(--panel); }
+[data-sol="send-form"] .btn[aria-pressed] { min-height:44px; }
 @media(forced-colors:active) {
   #panel-send .send-choice-buttons .send-choice.send-choice.selected:not(:disabled):hover,
   [data-sol="send-form"] .btn.btn[aria-pressed="true"]:not(:disabled):hover { color:ButtonText; }
@@ -519,6 +559,9 @@
 .send-entry-card .send-choices { gap:12px; }
 .send-entry-card .send-choice-field legend { margin-bottom:6px; }
 .send-entry-card .send-choice-buttons .btn { min-height:34px; }
+@media(max-width:760px),(pointer:coarse) {
+  #panel-send .send-choice-buttons .send-choice { min-height:44px; padding-inline:4px; }
+}
 .send-entry-card .send-options { border-top:1px solid var(--line); padding:10px 0 0; }
 .send-composer-summary {
   display:grid;
@@ -684,6 +727,7 @@
   font:500 12px/16px var(--sans); color:var(--muted);
 }
 .wallet-side-split { margin:8px 0 2px; }
+.wallet-side-caption { flex-basis:100%; }
 .asset-side-split {
   display:grid; gap:6px; margin-top:8px; width:100%; max-width:280px;
 }
@@ -719,6 +763,13 @@
   font-size:12px; line-height:1; gap:4px; white-space:nowrap; flex:none;
 }
 .asset-side-actions > .btn.asset-move-btn .symbol { width:13px; height:13px; flex:none; }
+@media(min-width:721px) and (max-width:1350px) {
+  .asset-side-actions { display:grid; }
+  .asset-side-actions > .btn.asset-move-btn { justify-content:start; }
+}
+@media(max-width:720px),(pointer:coarse) {
+  .asset-side-actions > .btn.asset-move-btn { min-height:44px; }
+}
 @media (max-width: 720px) {
   #panel-overview .asset-rows .asset-row .asset-row-main:has(.asset-side-actions) {
     grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);
@@ -741,12 +792,17 @@
   .side-bar-private, .side-dot-private { background:CanvasText; }
   .side-bar-public, .side-dot-public { box-shadow:inset 0 0 0 1px CanvasText; }
 }
-#panel-overview .overview-actions:has([data-key="overview-move"]) {
+#panel-overview .overview-actions:has(.overview-move) {
   grid-template-columns:repeat(4,minmax(0,1fr));
 }
-.swap-grid:has(> .swap-support[hidden]) {
-  grid-template-columns:minmax(0,560px);
+#panel-swap:has(.swap-support[hidden]) {
+  width:min(100%,560px); margin-inline:auto;
 }
+#panel-swap .swap-grid:has(> .swap-support[hidden]) {
+  grid-template-columns:minmax(0,1fr);
+}
+#panel-swap .swap-execution-notice { align-items:start; font:var(--font-meta); }
+#panel-swap .swap-execution-notice > .symbol { margin-top:2px; }
 .swap-support[hidden] { display:none !important; }
 .move-dialog .card-head {
   display:flex; align-items:center; justify-content:space-between; gap:12px;

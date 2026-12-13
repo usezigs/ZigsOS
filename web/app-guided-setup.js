@@ -1,13 +1,13 @@
 // Optional guided onboarding. Existing security and payment gates never read this module.
 import { actualSafety, deriveGuidedSetup, emptyGuidedRecord, readGuidedRecord,
   readSetupReports } from "./guided-setup-model.js";
-import { state } from "./app-state.js";
+import { state, ui } from "./app-state.js";
 import { abortedText, confirmedBy, groupVersion, rejectedSeats, remoteAborts, safetyNo,
   seatCheck, verifiedCount } from "./app-dkg.js";
 import { canWriteAs, checkIn, signedDoc, signedMode } from "./app-filter.js";
 import { gkeys, sec } from "./app-keystore.js";
 import { keysDiffer, localSeats, seatIds } from "./app-seats.js";
-import { privatePlanned, solError, solPlanned, solSetup } from "./app-sol.js";
+import { privatePlanned, solError, solMode, solPlanned, solSetup } from "./app-sol.js";
 import { render } from "./app-loop.js";
 import { numberClash } from "./util.js";
 import { exclusive } from "./app-kit.js";
@@ -187,19 +187,23 @@ function localBackup(seat, checked) {
 export function guidedState() {
   const r = guidedRecord(), no = checkedSafety(), mine = localSeats(), reports = setupReports();
   const checks = currentChecks(r, no), sol = solSetup();
+  // The JS module can be loaded even when this server does not serve the private worker.
+  // A probe that is still in flight has no verdict yet.
+  const privateUnavailable = privatePlanned() && solMode() === "unserved"
+    && ui.privateServed === false;
   const facts = deriveGuidedSetup({ created: !!state.g, n: state.g?.n, t: state.g?.t,
     seated: seatIds().filter((i) => state.seats[i]).length,
     verifyRequired: groupVersion() >= 2, confirmed: no ? confirmedBy(no).length : 0,
     zecReady: !!state.wallet?.birthday, zecVerified: verifiedCount(),
     solWanted: solPlanned() || privatePlanned() || r?.solExpected === true,
-    solStatus: sol?.status || (solError ? "unavailable" : "not started"),
+    solStatus: sol?.status || (solError || privateUnavailable ? "unavailable" : "not started"),
     blocked: blockedText(), backups: seatIds().map((seat) => {
       const local = mine.includes(seat), b = local ? checks[seat] : reports[seat];
       return { seat, local, ...(local ? localBackup(seat, b) : b),
         reported: !local && b?.reported === true };
     }),
   });
-  return { ...facts, localSeats: mine, ownership: r?.ownership ?? null,
+  return { ...facts, privateUnavailable, localSeats: mine, ownership: r?.ownership ?? null,
     review: r?.review ?? null, paused: r?.paused === true,
     completed: r?.completed === true, storageIssue: issues.get(state.gid) || "",
     reportIssue: reportIssues.get(state.gid) || "" };

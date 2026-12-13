@@ -27,6 +27,9 @@
 }
 .wallet-funding-assist{border-block:1px solid var(--line,#343434)}
 .wallet-funding-assist .receive-full-address{overflow-wrap:anywhere}
+/* The request redraw restores focus itself. Browser scroll anchoring must not
+   follow the action when an asynchronous status changes height. */
+:root:has(#panel-connected-sites .site-request) { overflow-anchor:none; }
 .site-request{max-width:760px;display:grid;gap:20px}
 .connected-sites>h1{margin:0;font:var(--font-page);letter-spacing:var(--tracking-display);
   justify-self:start;max-inline-size:100%;overflow-wrap:anywhere}

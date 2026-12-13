@@ -117,10 +117,20 @@ export async function welcomeMatrix(page, qa) {
 }
 
 export async function navigation(page, id) {
-  const menu = role(page, "Menu");
+  const shortcut = page.locator("#tabbar-" + id);
+  if (await shortcut.isVisible()) {
+    await shortcut.click();
+    await page.locator("#tabbar-" + id + "[aria-current=page]").waitFor();
+    await settled(page);
+    return;
+  }
+  const more = page.locator("#tabbar-more");
+  const menu = await more.isVisible() ? more : role(page, "Menu");
   if (await menu.isVisible() && await menu.getAttribute("aria-expanded") !== "true")
     await menu.click();
   const target = page.locator("#tab-" + id);
+  if (["recovery", "recovery-files"].includes(id) && !await target.isVisible())
+    await role(page, "Show Security and Recovery").click();
   await target.waitFor({ state: "visible" }); await target.press("Enter");
   await page.locator("#tab-" + id + "[aria-current=page]").waitFor({ state: "attached" });
   await settled(page);

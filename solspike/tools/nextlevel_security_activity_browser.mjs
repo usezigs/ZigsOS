@@ -311,8 +311,8 @@ async function resumeSetupChecks() {
       check(await page.getByRole("navigation", { name: "Setup stages" }).isVisible(),
         "Resume keeps the existing basic setup stages available");
     } else {
-      const details = page.getByText("How wallet preparation works", { exact: true });
-      check(await page.getByRole("heading", { name: "Prepare your wallet" }).isVisible()
+      const details = page.locator(".setup-prepare-more > summary");
+      check(await page.getByRole("heading", { name: "Preparing your wallet" }).isVisible()
         && await details.evaluate(summary => !summary.parentElement.open),
         "Resume keeps the active Prepare stage and leaves its optional disclosure closed");
     }
@@ -376,7 +376,7 @@ async function activityChecks() {
     && document.querySelectorAll(".activity-ledger .row-item").length === 2);
   check(await page.locator(".activity-ledger .row-item").count() === 2,
      "Network filtering retains the existing Solana records");
-  await page.getByRole("button", { name: "All activity", exact: true }).click();
+  await page.getByRole("button", { name: "All", exact: true }).click();
   await page.waitForFunction(() => document.querySelectorAll(
     ".activity-ledger .row-item").length === 5);
   const payment = page.locator('[data-key="pay-display-payment"]'); await payment.focus();
@@ -390,11 +390,11 @@ async function activityChecks() {
      "Closing the record returns keyboard focus to the ledger row");
   await activity("error");
   check(await page.locator(".activity-workspace").innerText().then((text) => text.includes(
-    "sync failed") && !text.includes("Your activity starts here")),
+    "Couldn’t update activity") && !text.includes("No payments yet")),
        "Failed history never becomes a successful empty state");
   await activity("empty");
-  check(await page.locator(".activity-empty").innerText().then((text) => text.includes(
-    "Your activity starts here")), "A finished empty read retains its empty state");
+  check(await page.locator(".activity-ledger").innerText().then((text) => text.includes(
+    "No payments yet")), "A finished empty read retains its empty state");
   const dateChecks = await page.evaluate(async () => {
     const { groupLedgerDates } = await import("/activity-dates.js");
     const now = new Date(2026, 10, 13, 12).getTime();
@@ -410,9 +410,16 @@ async function activityChecks() {
        "Date labels preserve unknown timestamps and separate mempool observations");
 }
 
+async function settledCount(toolbar, count) {
+  const filter = page.locator('.activity-filter-chip[aria-pressed="true"]');
+  return await toolbar.count() === 0
+    && await filter.getAttribute("aria-description") === count + " entries"
+    && await filter.locator(".activity-filter-badge").innerText() === String(count);
+}
+
 async function checkRecoveredProposalRows({ toolbar, ledger, records, setRead, choose, failure }) {
-  await choose("All activity"); await setRead("settled");
-  check(await records.count() === 5 && await toolbar.innerText() === "5 records"
+  await choose("All"); await setRead("settled");
+  check(await records.count() === 5 && await settledCount(toolbar, 5)
     && !(await ledger.innerText()).includes(failure),
       "Completing the proposal read clears the warning and keeps existing records");
   await setRead("failed");
@@ -422,7 +429,7 @@ async function checkRecoveredProposalRows({ toolbar, ledger, records, setRead, c
     (await import("/app-loop.js")).draw();
   });
   const latest = page.locator(".recent-transactions");
-  check(await latest.locator(".row-item").count() === 1 &&
+  check(await latest.locator(".row-item").count() === 5 &&
     (await latest.innerText()).includes(failure),
     "Overview keeps its latest known record and identifies the same failed proposal read");
 }
@@ -440,7 +447,7 @@ async function checkRetainedProposalRows({ toolbar, ledger, records, setRead, ch
       (await ledger.innerText()).includes(failure),
     "Zcash-only Activity retains the previously read proposal, exact receipt and read warning");
   await choose("Solana");
-  check(await records.count() === 2 && await toolbar.innerText() === "2 records · Solana"
+  check(await records.count() === 2 && await settledCount(toolbar, 2)
     && !(await ledger.innerText()).includes(failure),
       "The Solana filter ignores a separate Zcash proposal failure");
   await checkRecoveredProposalRows({ toolbar, ledger, records, setRead, choose, failure });
@@ -462,9 +469,7 @@ async function activityProposalReadChecks() {
   const choose = async (name) => {
     const filter = page.getByRole("button", { name, exact: true });
     await filter.press("Enter");
-    await page.waitForFunction((label) => [...document.querySelectorAll(".activity-filter-chip")]
-      .some(button => button.textContent === label && button.getAttribute("aria-pressed") ===
-        "true"), name);
+    await filter.and(page.locator('[aria-pressed="true"]')).waitFor();
   };
   await activity("empty");
   for (const [mode, heading] of [["loading", "Reading Zcash payment proposals"],
@@ -476,8 +481,8 @@ async function activityProposalReadChecks() {
       `A synced chain with a ${mode} proposal read does not claim empty Activity`);
   }
   await setRead("settled");
-  check(await ledger.getByRole("heading", { name: "Your activity starts here" }).isVisible()
-    && await toolbar.innerText() === "0 records",
+  check(await ledger.getByRole("heading", { name: "No payments yet" }).isVisible()
+    && await settledCount(toolbar, 0),
       "Settled empty proposal history restores the normal empty state");
 
   await checkRetainedProposalRows({ toolbar, ledger, records, setRead, choose });
@@ -492,8 +497,7 @@ async function checkRetainedReceiptRows({ toolbar, ledger, refreshing, setRead, 
     && (await toolbar.innerText()).includes("history incomplete"),
     "Combined Activity keeps known rows and qualifies their count during a Zcash refresh");
   await choose("Solana");
-  check(await ledger.locator(".row-item").count() === 2 && await toolbar.innerText() ===
-    "2 records · Solana"
+  check(await ledger.locator(".row-item").count() === 2 && await settledCount(toolbar, 2)
     && !(await ledger.innerText()).includes(refreshing),
       "Solana-only history ignores a separate active refresh");
   await choose("Zcash");
@@ -503,7 +507,7 @@ async function checkRetainedReceiptRows({ toolbar, ledger, refreshing, setRead, 
     && !(await ledger.innerText()).includes(refreshing),
       "A failed refresh keeps the Zcash rows and replaces its progress message");
   await setRead("refreshing", "overview");
-  check(await recent.locator(".row-item").count() === 1 &&
+  check(await recent.locator(".row-item").count() === 5 &&
     (await recent.innerText()).includes(refreshing),
     "Overview preserves the latest row while showing the refresh status");
 }
@@ -545,9 +549,9 @@ async function activityReceiptReadChecks() {
     !(await recent.innerText()).includes("No recent transactions"),
     "Overview waits for the Zcash refresh before claiming an empty history");
   await setRead("settled");
-  check(await ledger.getByRole("heading", { name: "Your activity starts here",
+  check(await ledger.getByRole("heading", { name: "No payments yet",
     exact: true }).isVisible()
-    && await toolbar.innerText() === "0 records",
+    && await settledCount(toolbar, 0),
       "A finished refresh restores the checked empty state");
 
   await checkRetainedReceiptRows({ toolbar, ledger, refreshing, setRead, choose, recent });
@@ -711,19 +715,24 @@ async function setupChecks() {
      true }).length === 0), "The safety number stays stationary");
   await enlargedText("setup-verify", ".guided-setup");
   await setup("prepare"); await matrix("setup-prepare", ".guided-setup");
-  check(await page.locator(".setup-live-layout .setup-wallet-status").count() === 1,
-     "Preparation reuses the same device-status layout");
-  check(await page.getByRole("heading", { name: "Prepare your wallet", exact: true }).isVisible(),
-     "Existing preparation stages remain present");
+  const steps = page.locator(".setup-prepare-pills");
+  check(await steps.isVisible() && (await steps.innerText()).includes("Zcash keys")
+    && (await steps.innerText()).includes("Address check"),
+    "Preparation shows key and address progress");
+  check(await page.getByRole("heading", { name: "Preparing your wallet" }).isVisible(),
+    "Preparation identifies the current step");
+  await page.locator(".setup-prepare-more summary").first().click();
+  check(await page.locator(".setup-prepare-more .safety-group").count() > 0,
+    "The preparation details retain device verification");
   await setup("backup"); await matrix("setup-backup", ".guided-setup");
-  check(await page.getByRole("button", { name: "Open Overview", exact: true }).isEnabled(),
+  check(await page.locator('[data-key="completion-continue"]').isEnabled(),
      "Prepared wallets can enter Overview without requiring optional backups");
   await page.evaluate(async () => {
     const { state } = await import("/app-state.js"); state.done[2].groupKey =
        "different-display-group";
     (await import("/app-loop.js")).draw();
   });
-  check(await page.getByRole("button", { name: "Open Overview", exact: true }).isDisabled()
+  check(await page.locator('[data-key="completion-continue"]:enabled').count() === 0
     && await page.locator('[data-key="stop-setup"]').innerText().then((text) => text.includes(
       "different wallet keys")),
   "A key mismatch still stops setup and prevents continuation");

@@ -107,6 +107,8 @@ async function startProCheckout({ replaceExpired = false, walletId = state.g?.id
   planState.working = true; planState.proError = ""; render();
   try {
     const status = await refreshWalletPro(walletId);
+    // Existing coverage requires a separate choice to link this wallet.
+    if (status.canAttach || status.atWalletLimit || walletId !== state.g?.id) return;
     const result = await proServiceClient().command("campaign", { type: "pro.invoice", walletId,
       expectedPriceLamports: PRO_PRICE_LAMPORTS, expectedRevision: status.pro?.revision || 0, replaceExpired });
     // The service clock decides whether the window is over; this browser's clock may be behind.
@@ -125,16 +127,36 @@ export async function openProAfterSetup(walletId) {
   openPlans();
   await startProCheckout({ walletId });
 }
-async function stopPro() {
-  const walletId = state.g?.id;
-  if (!walletId || planState.working) return;
+async function changePro(type, walletId) {
+  if (!walletId || walletId !== state.g?.id || planState.working) return;
   planState.working = true; planState.proError = ""; render();
   try {
-    await proServiceClient().command("campaign", { type: "pro.cancel", walletId });
+    await proServiceClient().command("campaign", { type, walletId });
     await refreshWalletPro(walletId);
   } catch (error) { planState.proError = error?.message || "Pro could not be changed."; }
   finally { planState.working = false; render(); }
 }
+function walletCoverage(offer, tier, walletId) {
+  const change = (type, label) => el("button", {
+    class: type === "pro.attach" ? "btn primary" : "btn ghost sm",
+    type: "button", disabled: planState.working, "data-key": type,
+    "aria-describedby": "pro-coverage", onclick: () => changePro(type, walletId),
+  }, label);
+  const note = text => el("p", { id: "pro-coverage", class: "small muted" }, text);
+  if (tier === "individual" && offer?.atWalletLimit) {
+    return [note("Pro already covers 10 wallets. Remove one before adding this wallet.")];
+  }
+  if (tier === "individual" && offer?.canAttach) {
+    return [change("pro.attach", "Add wallet to my Pro subscription"),
+      note("Your billing profile will link these wallets. There is no extra charge.")];
+  }
+  if (tier === "pro" && offer?.canDetach) {
+    return [change("pro.detach", "Remove this wallet from Pro"),
+      note("This wallet loses Pro access immediately. Your other wallets keep Pro.")];
+  }
+  return [];
+}
+
 function proActions(access, tier) {
   const invoice = proInvoice(), ready = planState.proBilling?.ready === true;
   if (invoice) return [el("div", { id: "pro-checkout", "data-key": "pro-checkout", tabindex: "-1" },
@@ -145,7 +167,9 @@ function proActions(access, tier) {
     onclick: () => startProCheckout({ replaceExpired: true }) }, "Request a new invoice") : null,
   el("button", { class: "btn ghost sm", type: "button", "data-key": "pro-close-invoice",
     onclick: () => { planState.invoice = null; render(); } }, invoice.status === "paid" ? "Done" : "Close invoice")];
-  const buy = tier === "individual" || access.state === "ending";
+  const walletId = state.g?.id;
+  const coverage = walletCoverage(planState.walletPlans[walletId]?.proOffer, tier, walletId);
+  const buy = (tier === "individual" && !coverage.length) || access.state === "ending";
   const label = tier === "individual" && access.state !== "expired" ? "Upgrade to Pro"
     : access.renews || access.state === "expired" ? "Renew Pro" : "Keep Pro";
   return [
@@ -154,10 +178,12 @@ function proActions(access, tier) {
       onclick: startProCheckout }, planState.working ? "Preparing invoice…" : label) : null,
     buy && !ready ? el("p", { id: "pro-checkout-why", class: "small muted" },
       "Pro cannot be purchased yet. Nothing is charged and nothing changes in this wallet.") : null,
-    buy && ready ? el("p", { id: "pro-checkout-terms", class: "small muted" }, "One private SOL payment of "
-      + PRO_PRICE_DISPLAY + " adds one month. Nothing is charged automatically.") : null,
+    buy && ready ? el("p", { id: "pro-checkout-terms", class: "small muted" },
+      PRO_PRICE_DISPLAY + " / " + PRO_INTERVAL + " covers up to 10 wallets (free on Seeker). No automatic charges.") : null,
+    ...coverage,
     tier === "pro" && access.renews ? el("button", { class: "btn ghost sm", type: "button",
-      disabled: planState.working, "data-key": "pro-stop", onclick: stopPro }, "Stop Pro at period end") : null,
+      disabled: planState.working, "data-key": "pro-stop", onclick: () => changePro("pro.cancel", walletId) },
+      "Stop Pro at period end") : null,
     planState.proError ? el("p", { class: "callout bad", role: "alert" }, planState.proError) : null,
     passkeyProtected() ? null : el("p", { class: "small muted", "data-key": "pro-unprotected" },
       "This browser is not protected by a passkey. Pro works without one, but anyone who can use "
@@ -167,32 +193,35 @@ function proActions(access, tier) {
 
 function proCard(plan, tier) {
   const access = proAccess(plan), status = proStatusText(plan);
+  const proVisible = PRO_FEATURES.filter((item) => item.key === "messages.onchain"
+    || item.key === "connection.tor");
   return planCard({ tier: "pro", title: "Pro", current: tier === "pro",
-    promise: "More powerful tools for managing your money.",
-    price: PRO_PRICE_DISPLAY + " / " + PRO_INTERVAL + " per wallet",
+    promise: "On-chain messaging and Tor routing across up to 10 wallets.",
+    price: PRO_PRICE_DISPLAY + " / " + PRO_INTERVAL + " · up to 10 wallets · Free on Seeker",
     body: [
       status ? el("p", { class: "callout" + (access.state === "expired" ? " warn" : ""),
         role: "status" }, status) : null,
-      el("p", { class: "plan-plus-banner" }, "Everything in Individual +"),
-      featureList(PRO_FEATURES, { compact: true }),
+      el("p", { class: "plan-plus-banner" }, "Everything in Personal +"),
+      featureList(proVisible, { compact: true }),
       el("div", { class: "plan-card-foot" },
         lapseTerms(),
         el("div", { class: "plan-card-actions" }, ...proActions(access, tier))),
     ] });
 }
 
-const individualCard = (tier) => planCard({ tier: "individual", title: "Individual",
-  current: tier === "individual", promise: "A secure wallet for you and the people you trust.",
-  price: "Included with every wallet",
+const individualCard = (tier) => planCard({ tier: "individual", title: "Personal",
+  current: tier === "individual",
+  promise: "Shielded Zcash, private Solana, swaps, cards, multisig, recovery, and chat.",
+  price: "First 10,000 wallets free · then 0.1 SOL once",
   body: [
     essentialList(),
     el("div", { class: "plan-card-foot" },
       el("p", { class: "small muted plan-foot-note" }, "Included forever — never depends on a paid plan.")),
   ] });
 
-const enterpriseCard = (tier) => planCard({ tier: "enterprise", title: "Enterprise",
-  current: tier === "enterprise", promise: "Manage wallets, teams and payments across your organization.",
-  price: "Through our sales team",
+const enterpriseCard = (tier) => planCard({ tier: "enterprise", title: "Business",
+  current: tier === "enterprise", promise: "Organization wallets, teams, treasury, payroll, banking, and API.",
+  price: "Contact sales",
   body: [
     el("p", { class: "plan-plus-banner" }, "Everything in Pro +"),
     featureList(ENTERPRISE_FEATURES, { compact: true, grid: true }),
@@ -200,15 +229,16 @@ const enterpriseCard = (tier) => planCard({ tier: "enterprise", title: "Enterpri
       el("p", { class: "small muted plan-foot-note" },
         "Set up with our sales team. Example workspace uses local preview data only."),
       el("div", { class: "plan-card-actions" },
-        el("a", { class: "btn primary", href: "mailto:contact@zigs.app?subject=Zigs%20Enterprise%20access",
+        el("a", { class: "btn primary", href: "mailto:contact@zigs.app?subject=Zigs%20Business%20access",
           "data-key": "enterprise-contact-sales" }, "Contact sales"),
         el("a", { class: "btn", href: "/workspace.html#enterprise", target: "_blank",
-          rel: "noopener noreferrer" }, "Open Enterprise preview"))),
+          rel: "noopener noreferrer" }, "Open Business preview"))),
   ] });
 
-let enterpriseOpen = false;
+let enterpriseOpen = false, enterpriseTrigger = "";
 export function hasEnterpriseOverview() { return enterpriseOpen; }
-export function openEnterpriseOverview() {
+export function openEnterpriseOverview(event) {
+  enterpriseTrigger = event?.currentTarget?.dataset.key || "";
   enterpriseOpen = true;
   focusAfter("enterprise-overview-close", true);
   render();
@@ -216,6 +246,8 @@ export function openEnterpriseOverview() {
 export function closeEnterpriseOverview() {
   if (!enterpriseOpen) return;
   enterpriseOpen = false;
+  if (enterpriseTrigger) focusAfter(enterpriseTrigger, true, { revealOpener: true });
+  enterpriseTrigger = "";
   render();
 }
 const ENTERPRISE_OVERVIEW_GROUPS = [
@@ -260,12 +292,12 @@ export function enterpriseOverviewDialog() {
         alt: "", width: "36", height: "36", decoding: "async" }),
       el("div", {},
         el("div", { class: "enterprise-overview-heading" },
-          el("h2", { id: "enterprise-overview-title" }, "Zigs Enterprise"),
-          el("span", { class: "enterprise-overview-badge" }, "Includes Individual & Pro")),
+          el("h2", { id: "enterprise-overview-title" }, "Zigs Business"),
+          el("span", { class: "enterprise-overview-badge" }, "Includes Personal & Pro")),
         el("p", { class: "small muted" },
-          "Multi-wallet treasury, team controls, banking rails, and company cards."))),
+          "Multi-wallet treasury, team controls, banking rails, company cards, and API."))),
     el("button", { class: "icon-btn enterprise-overview-close", type: "button", "data-first-focus": "",
-      "data-key": "enterprise-overview-close", "aria-label": "Close Enterprise features",
+      "data-key": "enterprise-overview-close", "aria-label": "Close Business features",
       onclick: closeEnterpriseOverview }, icon("close"))),
   el("div", { class: "enterprise-overview-columns" },
     ENTERPRISE_OVERVIEW_GROUPS.map((group) => el("div", { class: "enterprise-overview-col" },
@@ -278,7 +310,7 @@ export function enterpriseOverviewDialog() {
       el("a", { class: "btn", href: "/workspace.html#enterprise", target: "_blank",
         rel: "noopener noreferrer" }, "Open interactive preview"),
       el("a", { class: "btn primary",
-        href: "mailto:contact@zigs.app?subject=Zigs%20Enterprise%20access" }, "Contact sales"))));
+        href: "mailto:contact@zigs.app?subject=Zigs%20Business%20access" }, "Contact sales"))));
 }
 
 export function plansView() {

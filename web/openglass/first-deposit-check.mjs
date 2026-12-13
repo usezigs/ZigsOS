@@ -111,7 +111,7 @@ async function checkOverview(page, label) {
   const overview = page.locator("#panel-overview .overview-hero");
   await overview.waitFor();
   assert.ok(await overview.locator(".portfolio-chart").isVisible(), label + ": chart remains visible");
-  assert.ok(await overview.locator(".overview-vault-engraving").isVisible(), label + ": zebra remains visible");
+  assert.ok(await overview.getByRole("button", { name: "Send", exact: true }).isEnabled(), label + ": send remains available");
   assert.ok(await overview.locator('[data-key="overview-receive"]').isEnabled(), label + ": receive is available");
   assert.equal(await overview.getByText("Add money to your wallet", { exact: true }).count(), 0);
 }
@@ -126,7 +126,7 @@ async function checkUnsupportedHistory(page, mode) {
   }, mode);
   await settleOverview(page);
   const overview = page.locator("#panel-overview .overview-hero");
-  assert.ok(await overview.locator(".overview-vault-engraving").isVisible(), mode + ": zebra remains visible");
+  assert.ok(await overview.locator('[data-key="overview-receive"]').isEnabled(), mode + ": receive is available");
   assert.ok(await overview.getByRole("img", { name: "Balance history is unavailable for this wallet" }).isVisible(),
     mode + ": honest unavailable-history state is visible");
   assert.equal(await overview.locator(".portfolio-chart-line").count(), 0, mode + ": no invented chart line");
@@ -137,7 +137,7 @@ async function exerciseReceive(page) {
   await page.locator('#panel-overview [data-key="overview-receive"]').press("Enter");
   const modal = page.getByRole("dialog", { name: "Receive", exact: true });
   await modal.waitFor();
-  assert.ok(await modal.getByRole("region", { name: "Zcash shielded address" }).isVisible(),
+  assert.ok(await modal.getByRole("region", { name: "Private ZEC address" }).isVisible(),
     "Receive opens the existing shielded address flow");
   await page.keyboard.press("Escape");
   await modal.waitFor({ state: "detached" });
@@ -167,5 +167,5 @@ try {
     } finally { await context.close(); }
   }
   assert.deepEqual(errors, []);
-  console.log("New and returning wallets keep the overview, chart, zebra and Receive action.");
+  console.log("New and returning wallets keep the overview, chart and payment actions.");
 } finally { await browser.close(); }

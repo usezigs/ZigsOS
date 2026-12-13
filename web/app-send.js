@@ -21,7 +21,7 @@ import {
   payeeOnNetwork, qrBox, receiveAddress, setNote, transparentOnNetwork,
 } from "./app-dom.js";
 import {
-  feeEstimate, FIRST_ZCASH_SYNC_FAILED, inspectOf, isLastKnownZcashBalance, newSpend, prepareSpend,
+  feeEstimate, FIRST_ZCASH_SYNC_FAILED, inspectOf, isLastKnownZcashBalance, prepareSpend,
   PRIORITY_FACTOR, proposeMoveNow, proposePrepared,
   recipientCheck, sendBlocker,
 } from "./app-payments.js";
@@ -35,7 +35,7 @@ import {
 } from "./app-wallet.js";
 import {
   canOpenPrivateAddSol, openPublicSolana, plainOn, plainSetup, plainShown, privateAddSolFundingInfo, privatePlanned, solMode, solOn, solPlanned,
-  solReceiveInfo, solSendComposer, solSetup,
+  sol, solReceiveInfo, solSendComposer, solSetup,
 } from "./app-sol.js";
 import { recipientSelect } from "./app-recipients.js";
 import { securityExplanation } from "./app-tutorial.js";
@@ -122,6 +122,7 @@ export function closeReceive() {
   firstReceiveAsset = null;
   firstSolSource = null;
   ui.receive = false;
+  ui.receiveTab = "zec";
   ui.receiveQr = null;
   ui.receiveZecSide = "private";
   ui.receiveReqAmt = {};
@@ -149,7 +150,7 @@ export function preserveReceiveScroll(app, layer) {
   const asset = receiveQrTarget?.scope === scope ? receiveQrTarget.asset : null;
   receiveQrTarget = null;
   return () => {
-    layer.scrollTop = scrollTop;
+    if (scrollTop) layer.scrollTop = scrollTop;
     if (asset) revealReceiveQr(layer, asset);
   };
 }
@@ -158,30 +159,29 @@ function revealReceiveQr(layer, asset) {
   const toggle = layer.querySelector('[data-key="receive-qr-' + asset + '"]');
   if (!toggle || toggle.disabled) return;
   const button = toggle.getBoundingClientRect();
-  const code = layer.querySelector("#receive-code-" + asset + ":not([hidden])")?.getBoundingClientRect();
-  const top = layer.querySelector(".card-head").getBoundingClientRect().bottom + 8;
-  const bottom = layer.getBoundingClientRect().bottom - 8;
-  // The QR panel can sit above or alongside the toggle. Give the toggle priority when space is tight.
-  const panelStart = Math.min(button.top, code?.top ?? button.top);
-  const panelEnd = Math.max(button.bottom, code?.bottom ?? button.bottom);
-  const fits = panelEnd - panelStart <= bottom - top;
-  const start = fits ? panelStart : button.top;
-  const end = fits ? panelEnd : button.bottom;
-  if (start < top) layer.scrollTop += start - top;
-  else if (end > bottom) layer.scrollTop += end - bottom;
+  const code = layer.querySelector("#receive-code-" + asset + ":not([hidden])")
+    ?.getBoundingClientRect();
+  const header = layer.querySelector(".card-head").getBoundingClientRect().bottom;
+  const edge = layer.getBoundingClientRect().bottom;
+  // On short screens spend only the space left after the QR and toggle on margins.
+  const start = Math.min(button.top, code?.top ?? button.top);
+  const end = Math.max(button.bottom, code?.bottom ?? button.bottom);
+  const room = edge - header - (end - start);
+  const fits = room >= 0;
+  const inset = fits ? Math.min(8, room / 2) : 8;
+  const top = header + inset, bottom = edge - inset;
+  if ((fits ? start : button.top) < top) layer.scrollTop += (fits ? start : button.top) - top;
+  else if ((fits ? end : button.bottom) > bottom) layer.scrollTop += (fits ? end : button.bottom) - bottom;
 }
 
 const publicReceiveOn = () => !globalThis.zigsPrivateSession && !globalThis.zigsTorWallet && plainOn();
 
 function shieldedReceiveDestination(asset, first = false) {
-  const moved = !!state.g?.movedTo;
-  // Confidential receipt must stay scoped to the verified wallet and network.
-  const verified = first || !publicReceiveOn();
-  const available = !moved && (!verified || firstReceiveScopeValid());
+  const available = firstReceiveScopeValid();
   if (asset === "zec") {
     const network = netName(state.g), destination = curNet();
     const address = state.wallet?.address;
-    const matches = !verified || (!state.wallet?.network || state.wallet.network === network)
+    const matches = (!state.wallet?.network || state.wallet.network === network)
       && typeof address === "string" && address.startsWith(destination.prefix);
     return { network: "Zcash " + destination.label,
       address: available && matches && !addrHidden() ? address : null };
@@ -190,9 +190,8 @@ function shieldedReceiveDestination(asset, first = false) {
   const mainnet = netName(state.g) === "mainnet";
   const expectedCluster = mainnet ? "mainnet" : "devnet";
   const expectedNetwork = mainnet ? "Solana Mainnet" : "Solana Devnet";
-  const matches = !verified || info?.network === expectedNetwork && (!info.cluster || info.cluster === expectedCluster);
-  return { network: (first ? expectedNetwork : info?.network) || "Solana",
-    address: available && matches ? info?.address : null };
+  const matches = info?.network === expectedNetwork && (!info.cluster || info.cluster === expectedCluster);
+  return { network: expectedNetwork, address: available && matches ? info.address : null };
 }
 
 /** Verified destination for first receipt, scoped to the current wallet and network. */
@@ -239,6 +238,11 @@ function receiveZecPanel(moved) {
   return toggle ? el("div", { class: "receive-zec-wrap" }, toggle, sideNote, body) : body;
 }
 
+function qrLabel(shown, asset) {
+  return [shown ? "Hide " : "Show ", el("span", { class: "sr-only" }, asset + " "),
+    "QR", el("span", { class: "sr-only" }, " code")];
+}
+
 function receivePublicZecAsset({ network, address }) {
   const wide = typeof window !== "undefined" && window.innerWidth >= 900;
   const shown = ui.receiveQr === "zec-public" || (ui.receiveQr == null && wide);
@@ -266,13 +270,40 @@ function receivePublicZecAsset({ network, address }) {
       el("button", { class: "btn receive-qr-toggle", type: "button",
         "data-key": "receive-qr-zec-public", "aria-expanded": String(shown),
         "aria-controls": "receive-code-zec-public", onclick: toggle },
-      (shown ? "Hide " : "Show ") + "public ZEC QR code")));
+      qrLabel(shown, "public ZEC"))));
   const foot = el("div", { class: "receive-asset-foot" },
     el("p", { class: "receive-only" }, "Only send ZEC on " + network + " to this address."),
-    receiveRequestAmount("zec", address, "public"));
+    receiveRequestAmount("zec", address, "public", active));
   return el("section", { class: "receive-asset" + (shown ? " has-qr" : ""),
     "aria-labelledby": "receive-zec-title" },
   el("div", { class: "receive-asset-stage" }, qrPanel, details), foot);
+}
+
+function receiveTabs(selected) {
+  const assets = ["zec", "sol", "usdc"];
+  const choose = id => {
+    if (selected === id) return;
+    receiveGeneration++;
+    receiveQrTarget = null;
+    Object.assign(ui, { receiveTab: id, receiveQr: null, receiveZecSide: "private" });
+    focusAfter("receive-tab-" + id, true);
+    render();
+  };
+  const navigate = event => {
+    const index = assets.indexOf(selected);
+    const target = { Home: 0, End: assets.length - 1, ArrowLeft: index - 1, ArrowRight: index + 1 };
+    if (!Object.hasOwn(target, event.key)) return;
+    event.preventDefault();
+    choose(assets[(target[event.key] + assets.length) % assets.length]);
+  };
+  return el("div", { class: "receive-tabs", role: "tablist", "aria-label": "Receive asset" },
+    assets.map(id => el("button", {
+      class: "receive-tab" + (selected === id ? " is-active" : ""),
+      type: "button", role: "tab", "aria-selected": String(selected === id),
+      tabindex: selected === id ? "0" : "-1", "aria-controls": "receive-panel",
+      id: "receive-tab-" + id, "data-key": "receive-tab-" + id,
+      onclick: () => choose(id), onkeydown: navigate,
+    }, icon(id), id.toUpperCase())));
 }
 
 export function receiveDialog() {
@@ -289,12 +320,7 @@ export function receiveDialog() {
       el("h2", { id: "recv-title", "data-key": "recv-title", tabindex: "-1" }, first ? "Receive your first deposit" : "Receive"),
       el("span", { class: "receive-network-label", id: "recv-wallet" }, state.g.name || groupName(state.gid))));
   const activeTab = ui.receiveTab || "zec";
-  const tabBar = first ? null : el("div", { class: "receive-tabs", role: "tablist", "aria-label": "Receive asset" },
-    [["zec", "ZEC"], ["sol", "SOL"], ["usdc", "USDC"]].map(([id, label]) => el("button", {
-      class: "receive-tab" + (activeTab === id ? " is-active" : ""),
-      type: "button", role: "tab", "aria-selected": String(activeTab === id),
-      onclick: () => { ui.receiveTab = id; render(); },
-    }, icon(id), label)));
+  const tabBar = first ? null : receiveTabs(activeTab);
   const activePanel = activeTab === "zec"
     ? receiveZecPanel(moved)
     : activeTab === "sol"
@@ -312,7 +338,9 @@ export function receiveDialog() {
   }, el("div", { class: "card-head" }, title, close),
   hidden || moved ? receiveLead(hidden, moved) : null,
   tabBar,
-  first ? firstReceiveAssets(moved) : activePanel);
+  first ? firstReceiveAssets(moved) : el("div", {
+    id: "receive-panel", role: "tabpanel", "aria-labelledby": "receive-tab-" + activeTab,
+  }, activePanel));
   receiveLayers.set(layer, receiveScope());
   return layer;
 }
@@ -464,19 +492,19 @@ function receiveAsset(asset, label, { network, address }, unavailable, first = n
   const wide = typeof window !== "undefined" && window.innerWidth >= 900;
   const shown = !!address && (ui.receiveQr === asset || (ui.receiveQr == null && wide));
   const toggleKey = "receive-qr-" + asset, scope = receiveScope();
-  const guarded = !!first || !publicReceiveOn();
+  const active = () => {
+    if (lockedVault || !ui.receive || receiveScope() !== scope) return false;
+    const current = shieldedReceiveDestination(asset, !!first);
+    return current.address === address && current.network === network;
+  };
   const toggle = () => {
-    if (guarded) {
-      const current = shieldedReceiveDestination(asset, !!first);
-      if (lockedVault || !ui.receive || receiveScope() !== scope || (!first && publicReceiveOn())
-        || current.address !== address || current.network !== network) return;
-    }
+    if (!active()) return;
     ui.receiveQr = shown ? "none" : asset;
     receiveQrTarget = { scope, asset };
     focusAfter(toggleKey, true); render();
   };
-  const controls = address ? receiveCopyControls(asset, network, address, first) : null;
-  const shortPreview = address && !first && wide ? el("div", { class: "receive-short-row" },
+  const controls = address ? receiveCopyControls(asset, network, address, first, active) : null;
+  const shortPreview = address && !first && (wide || shown) ? el("div", { class: "receive-short-row" },
     el("code", { class: "receive-short-addr", title: address }, short(address)),
     el("details", { class: "receive-full-toggle" },
       el("summary", {}, "Show full address"),
@@ -497,26 +525,28 @@ function receiveAsset(asset, label, { network, address }, unavailable, first = n
       el("button", { class: "btn receive-qr-toggle", type: "button",
         "data-key": toggleKey, "aria-expanded": String(shown),
         "aria-controls": "receive-code-" + asset, onclick: toggle },
-      (shown ? "Hide " : "Show ") + asset.toUpperCase() + " QR code")) : null);
+      qrLabel(shown, asset.toUpperCase()))) : null);
   const foot = address && !first ? el("div", { class: "receive-asset-foot" },
     receiveLearnMore(asset, scope),
-    receiveRequestAmount(asset, address)) : null;
+    receiveRequestAmount(asset, address, "private", active)) : null;
   return el("section", { class: "receive-asset" + (shown ? " has-qr" : ""),
     "aria-labelledby": "receive-" + asset + "-title" },
     el("div", { class: "receive-asset-stage" }, qrPanel, detailsCol),
-    foot);
+    first && address && asset === "zec" ? contextualLesson("deposit", {
+      placement: "first-receive-zec", scope, label: "See what’s public",
+    }) : null, foot);
 }
 
-function receiveRequestAmount(asset, address, side = "private") {
+function receiveRequestAmount(asset, address, side, active) {
   const ticker = asset.toUpperCase();
-  const scheme = asset === "zec" ? "zcash:" : "solana:";
   const reqKey = asset + ":" + side + ":" + address;
   const saved = (ui.receiveReqAmt || {})[reqKey] || "";
-  const pattern = asset === "zec" ? /^\d+(\.\d{1,8})?$/ : /^\d+(\.\d+)?$/;
-  const uriOf = (v) => (pattern.test(v) && Number(v) > 0 ? scheme + address + "?amount=" + v : "");
+  const uriOf = (v) => asset === "zec" ? zecReceiveRequestUri(address, v)
+    : sol?.paymentRequests?.privateSolanaRequestUri(asset, address, v) ?? "";
   let currentUri = uriOf(saved);
   const linkOut = el("code", { class: "receive-request-link", hidden: !currentUri }, currentUri);
-  const copyLink = copyBtn(() => currentUri, "Copy link", "btn sm");
+  const copyLink = copyBtn(() => currentUri, "Copy link", "btn sm", null, icon,
+    (button) => button.isConnected && active() ? (copied) => !copied || active() : null);
   copyLink.hidden = !currentUri;
   const amtInput = el("input", {
     class: "input mono", id: "receive-req-" + asset + "-" + side, type: "text",
@@ -534,6 +564,11 @@ function receiveRequestAmount(asset, address, side = "private") {
   return el("details", { class: "receive-request-amount", open: !!saved },
     el("summary", {}, "Request an amount"),
     el("div", { class: "receive-request-body" }, amtInput, linkOut, copyLink));
+}
+
+function zecReceiveRequestUri(address, amount) {
+  return /^\d+(\.\d{1,8})?$/.test(amount) && Number(amount) > 0
+    ? "zcash:" + address + "?amount=" + amount : "";
 }
 
 function receiveLearnMore(asset, scope) {
@@ -572,17 +607,9 @@ export function focusReceiveCopy(layer, asset) {
   (copy || layer.querySelector("[data-first-focus]"))?.focus();
 }
 
-function receiveCopyControls(asset, network, address, first) {
-  const gid = state.gid, generation = receiveGeneration;
-  const guarded = !!first || !publicReceiveOn();
-  const key = ["receive-copy", asset, gid, generation, network, address].join(":");
+function receiveCopyControls(asset, network, address, first, active) {
+  const key = ["receive-copy", asset, receiveScope(), network, address].join(":");
   const ticker = asset.toUpperCase();
-  const active = () => {
-    if (lockedVault || !ui.receive || state.gid !== gid || receiveGeneration !== generation
-      || (guarded && !first && publicReceiveOn())) return false;
-    const destination = shieldedReceiveDestination(asset, !!first);
-    return destination.address === address && destination.network === network;
-  };
   const copy = copyBtn(address, first?.copyLabel || "Copy " + ticker + " address", "btn primary", () => {
     if (!active()) return;
     const current = document.querySelector(`.receive-unified [data-receive-copy="${asset}"]`);
@@ -593,8 +620,7 @@ function receiveCopyControls(asset, network, address, first) {
     field.focus();
     field.select();
   // A refusal still labels the pressed control; the scoped fallback above rechecks the address.
-  }, icon, guarded ? button => button.isConnected && active() ? copied => !copied || active() : null
-    : null);
+  }, icon, button => button.isConnected && active() ? copied => !copied || active() : null);
   const label = "Full " + ticker + " address";
   const manual = el("details", { class: "receive-manual-copy", "data-receive-copy": asset,
     "data-disclosure-key": key },
@@ -791,19 +817,6 @@ function amountField(r, n, rows, sumUp) {
     r.amt = target;
     amt.value = target;
     amountHint(hint, r.amt, true);
-    const num = Number(target);
-    const dec = (target.split(".")[1] || "").length;
-    if (num > 0 && typeof matchMedia === "function"
-      && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      const start = performance.now();
-      const step = (now) => {
-        if (!amt.isConnected || r.amt !== target) return;
-        const t = Math.min(1, (now - start) / 220);
-        amt.value = t >= 1 ? target : (num * (1 - Math.pow(1 - t, 3))).toFixed(dec);
-        if (t < 1) requestAnimationFrame(step);
-      };
-      requestAnimationFrame(step);
-    }
   };
   amountFields.set(r, { put, show: () => amountHint(hint, r.amt, true) });
   const max = rows.length === 1 ? el("button", {
@@ -814,9 +827,10 @@ function amountField(r, n, rows, sumUp) {
       clearNotice(); put(maxSend(bal, ui.priority, r.to)); sumUp();
     },
   }, "Max") : null;
-  const bal = curChain()?.bal;
+  const chain = curChain(), bal = chain?.bal;
   const availNote = bal ? el("span", { class: "small muted pay-avail-inline" },
-    "Available: ", fmtZec(bal.spendable)) : null;
+    isLastKnownZcashBalance(chain) ? "Last known available: " : "Available: ",
+    fmtZec(bal.spendable)) : null;
   noteFor(hint, amt);
   amountHint(hint, r.amt, true);
   return [labelled(AMOUNT_LABEL,
@@ -825,9 +839,8 @@ function amountField(r, n, rows, sumUp) {
 
 function addressChipText(value) {
   const s = (value || "").trim();
-  if (/^(u1|utest1|zs1|ztestsapling1)[0-9a-z]{20,}$/i.test(s)) return "Private ZEC";
-  if (/^(t1|t3|tm)[1-9A-HJ-NP-Za-km-z]{20,}$/.test(s)) return "Transparent ZEC";
-  if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(s)) return "Solana";
+  if (s && onNetwork(s)) return "Private ZEC";
+  if (s && transparentOnNetwork(s)) return "Public ZEC";
   return "";
 }
 
@@ -862,10 +875,11 @@ function payRow(r, i, rows, sumUp, simple = false) {
   const n = rows.length > 1 ? " " + (i + 1) : "", hintId = "s-hint-" + r.k;
   const hint = el("span", { class: "hint", id: hintId, role: "status",
     style: "overflow-wrap:anywhere" });
-  const chip = el("span", { class: "badge plain pay-net-chip", "data-glass": "native", hidden: true });
+  // Input updates own this text. A React badge would lose its mounted child on every edit.
+  const chip = el("span", { class: "pay-net-chip", hidden: true });
   const locked = !!r.locked;
   const to = el("input", {
-    class: "input mono", id: "s-to-" + r.k, type: "text", placeholder: simple ? "Paste the recipient’s address" : toPlaceholder(),
+    class: "input mono", id: "s-to-" + r.k, type: "text", placeholder: simple ? "Address" : toPlaceholder(),
     required: true, readonly: locked, autocomplete: "off", spellcheck: "false", autocapitalize: "off",
     autocorrect: "off", enterkeyhint: "next",
     "aria-label": (locked ? "This wallet’s public ZEC address" : simple ? "Recipient" : toLabel()) + n,
@@ -944,7 +958,7 @@ export function fillFromRequest(r, rows, hint) {
   if (!req) return false;
   const fresh = req.payees ? payeeRows(req.payees, () => ++ui.payKey) : [];
   const tooMany = rows.length - 1 + fresh.length > MAX_PAYEES;
-  const error = req.error ? requestProblem(req.error) : tooMany ? TOO_MANY : "";
+  const error = req.error ? requestProblem(req.error) : req.blocker || (tooMany ? TOO_MANY : "");
   if (error) { setNote(hint, error, "hint bad"); return true; }
   rows.splice(rows.indexOf(r), 1, ...fresh);
   clearNotice();
@@ -958,6 +972,7 @@ function pastedList(text) {
   const req = requestOf(text, false);
   if (!req) return parsePayeeList(text);
   if (req.error) return { rows: [], errors: [requestProblem(req.error)] };
+  if (req.blocker) return { rows: [], errors: [req.blocker] };
   return { rows: req.payees, errors: [] };
 }
 
@@ -1077,10 +1092,9 @@ function pasteList(net) {
     el("button", { class: "btn sm", type: "button", onclick: useList }, "Use this list"));
 }
 
-// A payment proposed again after an expired one that was signed (TICKETS.md ZEC-13). It has no
-// review, so the form shows who can read the payment.
-const afterNotes = () => (ui.after ? [el("p", { class: "small" }, "This payment also spends "
-  + "every note of the expired payment, so that at most one of them can go on chain."),
+// A payment proposed again after an expired one that was signed (TICKETS.md ZEC-13).
+const afterNotes = () => (ui.after ? [el("p", { class: "small" },
+  "This replacement uses the same funds as the expired payment. Only one can go through."),
 ...privacyNotes()] : []);
 
 // ── Drafts: the typed Send form, sealed with the wallet key on this device for 24 hours ──
@@ -1211,7 +1225,7 @@ export function dropReview() {
 export function endSend() {
   dropReview();
   Object.assign(ui, {
-    send: false, sendPage: false, draftFailed: false, manualBatch: false,
+    send: false, sendPage: false, after: null, draftFailed: false, manualBatch: false,
     businessPayment: null, requestPayment: null, zecMakePublic: null, zecMakePublicGid: null,
     sendZecSide: "private",
   });
@@ -1221,7 +1235,7 @@ export function openSend(fields) {
   if (fields?.manualBatch && !proToolAllowed("batch.create")) return;
   dropReview();
   Object.assign(ui, {
-    sendPage: false, manualBatch: false, businessPayment: null, requestPayment: null,
+    sendPage: false, after: null, manualBatch: false, businessPayment: null, requestPayment: null,
     zecMakePublic: null, zecMakePublicGid: null, sendZecSide: "private", ...fields, send: true,
   });
 }
@@ -1236,13 +1250,26 @@ export function openMakePublicZec(address) {
 }
 
 /** Overview and the sidebar share one composer; existing request and recovery dialogs stay scoped. */
-export function openSendPage() {
+export function openSendPage(asset) {
   if (!ui.sendPage || ui.sendPageGid !== state.gid) {
     openSend({ pay: null, note: "", priority: false, sendFor: null, after: null });
     Object.assign(ui, { sendPage: true, sendPageGid: state.gid, sendAsset: "zec", sendBatch: false });
   }
+  if (checkingProposal()) ui.sendAsset = "zec";
+  else if (asset === "sol" || asset === "usdc") ui.sendAsset = asset;
   ui.tab = "send";
-  focusAfter("panel-send", true);
+  focusSendPage();
+}
+
+export function checkingProposal() {
+  return ui.sendPageGid === state.gid
+    && (ui.sendReview?.requesting || ui.sendReview?.outcomeUncertain);
+}
+
+export function focusSendPage() {
+  if (checkingProposal())
+    focusAfter(REQUEST_APPROVALS_KEY, true, { fallback: "panel-send", scroll: true });
+  else focusAfter("panel-send", true);
 }
 
 function sendChoices() {
@@ -1300,7 +1327,9 @@ function sendChoices() {
         choice([icon("sol"), publicSol ? "SOL or USDC" : "SOL"], asset === "sol", () => selectAsset("sol"),
           { disabled: !!ui.sendingSol }),
         publicSol ? null : choice([icon("usdc"), "USDC"], asset === "usdc", () => selectAsset("usdc"),
-          { disabled: !!ui.sendingSol }))),
+          { disabled: !!ui.sendingSol })),
+      ui.sendingSol ? el("p", { class: "small muted", role: "status" },
+        "A Solana payment is in progress. Wait for its result before changing assets.") : null),
     publicZecReady ? el("fieldset", { class: "send-choice-field" },
       el("legend", {}, "Pay from"),
       el("div", { class: "send-choice-buttons" },
@@ -1336,6 +1365,7 @@ export function sendWorkspace() {
   const t = !isSolana && !ui.zecMakePublic && !globalThis.zigsPrivateSession ? groupTaddress() : null;
   const publicZec = !isSolana && ui.sendZecSide === "public" && !!t?.address && !ui.sendReview;
   return el("div", { class: "send-workspace" },
+    !isSolana && !publicZec && !ui.zecMakePublic ? sendPracticeOffer() : null,
     isSolana ? [ui.sendReview ? null : sendChoices(), solSendComposer(ui.sendAsset)]
       : publicZec ? [sendChoices(), publicZecComposer(t.keys, taddressBalance(),
         () => readTaddressBalance(t.address))]
@@ -1366,16 +1396,28 @@ export function sendPracticeOffer() {
  * is the person's own, so a proposal deletes its draft; a request filled it otherwise.
  */
 export async function openReview(payees, note, run = sendRun) {
-  const own = !ui.sendFor, prep = await prepareSpend(payees, ui.priority);
+  const own = !ui.sendFor, retry = !!ui.after;
+  const prep = await prepareSpend(payees, ui.priority, ui.after);
   if (run === sendRun) {
-    ui.sendReview = { prep, note, own,
+    ui.sendReview = { prep, note, own, retry,
     planRevision: JSON.stringify(effectiveWalletPlan(state.g)),
     requestContext: ui.requestPayment ? { ...ui.requestPayment } : null,
     businessContext: ui.businessPayment ? { ...ui.businessPayment } : null };
     if (ui.sendPage && ui.tab === "send") focusAfter("review-title", true, { scroll: true });
   }
 }
-const closeSend = () => { endSend(); render(); };
+// Closing a visible dialog cannot retract a request. Keep its progress accessible
+// from this wallet's Send page. Forced exits and wallet changes still drop reviews.
+export function dismissSendDialog() {
+  const review = ui.sendReview;
+  if (!lockedVault && review?.prep?.gid === state.gid
+    && (review?.requesting || review?.outcomeUncertain)) {
+    Object.assign(ui, { sendPage: true, sendPageGid: state.gid, sendAsset: "zec" });
+    return;
+  }
+  endSend();
+}
+const closeSend = () => { dismissSendDialog(); render(); };
 const closeX = () => el("button", {
   class: "icon-btn", type: "button", "aria-label": "Close", onclick: closeSend,
 }, icon("close"));
@@ -1388,15 +1430,23 @@ const sendNotice = () => {
   if (!ui.sendError) return null;
   const fresh = ui.sendNoticed !== ui.sendError;
   ui.sendNoticed = ui.sendError;
-  return el("p", { class: "callout bad", role: fresh ? "alert" : null, id: "send-error",
-    tabindex: "-1", "data-key": "send-error", "data-first-focus": fresh }, ui.sendError);
+  const error = ui.sendError;
+  const split = /^Not enough funds: ([0-9.,]+ ZEC)( available, .+)$/.exec(error);
+  const review = ui.sendReview && !ui.sendReview.outcomeUncertain;
+  return el("div", { class: "callout bad", id: "send-error-notice" },
+    el("p", { role: fresh ? "alert" : null, id: "send-error",
+      "aria-describedby": review ? "send-error-help" : null,
+      tabindex: "-1", "data-key": "send-error", "data-first-focus": fresh },
+    split ? ["Not enough funds: ", el("span", { "data-balance": "" }, split[1]), split[2]] : error),
+    review ? el("p", { id: "send-error-help" }, "Check the payment details and your access to this wallet. "
+      + "You can go back to edit the draft.") : null);
 };
 
 // An old failure goes, and the node goes at once: no redraw per key.
 function clearNotice() {
   if (!ui.sendError) return;
   Object.assign(ui, { sendError: "", sendNoticed: "" });
-  document.getElementById("send-error")?.remove();
+  (document.getElementById("send-error-notice") || document.getElementById("send-error"))?.remove();
 }
 
 // An edit of the person makes the notice obsolete. The redraw sends events of its own, and they
@@ -1471,11 +1521,12 @@ function inDialog(fn, requestedFocusKey = "review-title") {
   };
 }
 
-// The form checks, looks up the names, builds the transaction and opens the review. "Propose
-// again" keeps its direct path: it spends the notes of the expired payment too.
+// A retry builds with the expired payment’s notes, then follows the same review as a new send.
 async function submitSend(rows, spendable, why, ev) {
   if (why) throw new UserFacingError(why);
-  const run = sendRun, payees = readPayees(rows, await resolveNames(rows));
+  const run = sendRun, names = await resolveNames(rows);
+  if (run !== sendRun) return;
+  const payees = readPayees(rows, names);
   if (ui.zecMakePublic) {
     if (ui.zecMakePublicGid !== state.gid || groupTaddress().address !== ui.zecMakePublic) {
       throw new UserFacingError("Active wallet changed. Reopen Make public ZEC for this wallet.");
@@ -1489,10 +1540,7 @@ async function submitSend(rows, spendable, why, ev) {
     + feeEstimate(payees.length, ui.priority, open);
   if (need > spendable) throw new UserFacingError(fundsText(spendable, need));
   const note = String(new FormData(ev.target).get("note") || "").trim();
-  if (!ui.after) return openReview(payees, note, run);
-  await newSpend(payees, note, null, ui.priority, ui.after);
-  endSend();
-  ui.after = null;
+  return openReview(payees, note, run);
 }
 
 function sendStageHeading(id, title, review = false) {
@@ -1634,7 +1682,7 @@ function sendFoot(why, inline, retry) {
       el("button", {
         class: "btn primary", type: "submit", disabled: !Z || !!why,
         "data-button-featured": inline, "aria-describedby": why ? "why-send" : null,
-      }, ui.after ? "Request approvals" : "Review payment"),
+      }, "Review payment"),
       !inline && why ? el("span", { class: "off-why", id: "why-send" }, why) : null)];
 }
 
@@ -1697,6 +1745,26 @@ function zcashReviewLesson(review, inline, ok, swapDeposit, details) {
   });
 }
 
+function reviewedZecVisibility(payees) {
+  const shielded = payees.filter(({ to }) => onNetwork(to)).length;
+  const transparent = payees.filter(({ to }) => transparentOnNetwork(to)).length;
+  if (!payees.length || shielded + transparent !== payees.length) return null;
+  if (transparent === 0) return "zec-shielded";
+  if (shielded === 0) return "zec-transparent";
+  return "zec-mixed";
+}
+
+// Keep the pending state on this review only, including the time before the
+// controller starts its write. A wallet change still discards the entire review.
+async function requestFromReview(review) {
+  if (review.requesting || review !== ui.sendReview) return;
+  review.requesting = true;
+  focusAfter(REQUEST_APPROVALS_KEY, true, { scroll: true, revealField: true });
+  render();
+  try { await proposeReviewed(review); }
+  finally { delete review.requesting; }
+}
+
 function reviewDialog(inline = false) {
   const review = ui.sendReview, { prep, note, outcomeUncertain } = review, t = prep.t;
   if (prep.gid !== state.gid) { ui.sendReview = null; return sendDialog({ inline }); }
@@ -1706,14 +1774,15 @@ function reviewDialog(inline = false) {
   const extraTerms = inline && ok
     ? note && el("dl", { class: "kv" }, el("dt", {}, "Wallet note"), el("dd", {}, note))
     : reviewFacts(ins, note);
-  const visibilityRoute = publicPayee ? "zec-transparent" : "zec-shielded";
+  const visibilityRoute = ok ? reviewedZecVisibility(prep.payees) : null;
+  const visibility = () => visibilityRoute ? routeVisibilityPanel(visibilityRoute) : null;
   const routeNotice = () => privacyNotice(el, ok ? (publicPayee ? "partial" : "shielded") : "unknown",
     ok ? (publicPayee ? "Public recipient" : "Shielded · Zcash " + curNet().label) : "Privacy not verified",
     publicPayee ? "The recipient address and amount are public on chain." : ZEC_EXPOSURE);
   const privacyDetails = () => [securityExplanation("payment-review"), el("p", { class: "small muted" }, publicPayee
     ? "Wallet devices and anyone with the private invite link can read the payment and wallet note." : REVIEW_NOW)];
   const lesson = zcashReviewLesson(review, inline, ok, swapDeposit, () => [
-    inline ? routeVisibilityPanel(visibilityRoute) : null, publicPayee ? null : routeNotice(), ...privacyDetails(),
+    inline ? visibility() : null, publicPayee ? null : routeNotice(), ...privacyDetails(),
   ]);
   return el("section", { class: (inline ? "send-inline" : "dialog") + " payment-flow payment-review payment-surface", "data-payment-view": "review",
     role: inline ? null : "dialog", "aria-modal": inline ? null : "true",
@@ -1723,6 +1792,8 @@ function reviewDialog(inline = false) {
   inline ? null : paymentJourney(el, "review"),
   localDevicesWarning(),
   sendNotice(),
+  review.retry ? el("p", { class: "callout" },
+    "This replaces an expired payment. Only one of the two payments can go through.") : null,
   outcomeUncertain ? reviewOutcome(review) : null,
   !ok ? privacyNotice(el, "unknown", "Privacy not verified",
     "Privacy cannot be verified because the transaction check did not pass.")
@@ -1740,11 +1811,11 @@ function reviewDialog(inline = false) {
     extraTerms),
   el("section", { class: "payment-review-effects", "aria-label": "Payment effects and next steps" },
   ok ? paymentImpactView(el, { amount: t.amount, fee: ins.fee, balance: curChain()?.bal?.spendable,
-    observedAt: !curChain()?.error && !curChain()?.syncing ? curChain()?.balAt : null,
+    observedAt: isLastKnownZcashBalance(curChain()) ? null : curChain()?.balAt,
     decimals: 8, symbol: "ZEC", swapDeposit, summarizeBalance: inline }) : null,
-  inline ? null : routeVisibilityPanel(visibilityRoute),
+  inline ? null : visibility(),
   !lesson ? el("details", { class: "workflow-details" }, el("summary", {}, "Payment privacy details"),
-    inline ? routeVisibilityPanel(visibilityRoute) : null, routeNotice(), privacyDetails()) : null,
+    inline ? visibility() : null, routeNotice(), privacyDetails()) : null,
   lesson,
   el("p", { class: "small faint" }, EXPIRY_NOTE),
   ok && !outcomeUncertain ? el("section", { class: "payment-next-step", "aria-labelledby": "payment-next-title" },
@@ -1753,21 +1824,27 @@ function reviewDialog(inline = false) {
       + "Follow the proposal in Approvals. Requesting approvals does not sign or send the payment.")) : null)),
   !outcomeUncertain ? el("div", { class: "dialog-actions review-confirm-bar" },
     ok ? el("div", { class: "review-confirm-recap" },
+      el("span", { class: "small muted" }, "Total including network fee"),
       el("strong", { class: "review-confirm-amount" }, money(t.amount + ins.fee, "md")),
-      el("span", { class: "small muted" }, prep.payees.length === 1
-        ? "to " + short(prep.payees[0].to) : "to " + prep.payees.length + " recipients")) : null,
+      el("span", { class: "small muted review-confirm-destination" }, prep.payees.length === 1
+        ? "Recipient · " + short(prep.payees[0].to) : prep.payees.length + " recipients")) : null,
+    review.requesting ? el("p", { class: "small", role: "status", id: "proposal-progress",
+      tabindex: "-1", "data-key": REQUEST_APPROVALS_KEY },
+      "Requesting approvals… Leaving this page does not cancel the request. Check Approvals before trying again.") : null,
     el("div", { class: "row-actions" },
-      el("button", { class: "btn", type: "button",
+      el("button", { class: "btn", type: "button", disabled: !!review.requesting,
         onclick: () => {
+          if (review.requesting || ui.sendReview !== review) return;
           ui.sendReview = null;
           clearNotice();
           if (inline) focusAfter("send-compose-heading", true, { scroll: true });
           render();
         } }, "Back to edit"),
-      ok ? el("button", { class: "btn primary", type: "button", disabled: !!ui.proposing,
-        "data-key": REQUEST_APPROVALS_KEY,
+      ok ? el("button", { class: "btn primary", type: "button", disabled: !!ui.proposing || !!review.requesting,
+        "data-key": review.requesting ? null : REQUEST_APPROVALS_KEY,
         "aria-describedby": "proposal-help",
-        onclick: inDialog(() => proposeReviewed(review), "approval-handoff") }, "Request approvals") : null)) : null);
+        onclick: inDialog(() => requestFromReview(review), "approval-handoff") },
+      review.requesting ? "Requesting approvals…" : "Request approvals") : null)) : null);
 }
 
 const moveAmount = () => curChain()?.bal?.max_send ?? 0;
@@ -1878,14 +1955,14 @@ export async function proposeReviewed(r) {
     if (state.gid === gid && ui.sendReview === r) r.outcomeUncertain = true;
     return;
   }
-  if (r.own !== false) dropDraft(gid);
+  if (r.own !== false && !r.retry) dropDraft(gid);
   if (lockedVault || state.gid !== gid || netName(state.g) !== network || currentReview && ui.sendReview !== r) return;
   if (id && id === state.sid && !businessProposalId && !requestId && r.own !== false && swapDeadline(r.note) === null) {
     const recipient = r.prep.payees.length === 1 ? short(r.prep.payees[0].to, 9) : null;
     acknowledgedPayment = { gid, id, network, amount: r.prep.t.amount, recipient, required, devices };
   }
   const follow = currentReview && ui.tab === originTab && !ui.menu && !!id;
-  Object.assign(ui, { send: false, sendPage: false, sendReview: null, pay: null, note: "", priority: false });
+  Object.assign(ui, { send: false, sendPage: false, sendReview: null, after: null, pay: null, note: "", priority: false });
   if (!follow) return;
   if (banner?.kind === "ok" && banner.text.startsWith("Payment proposed.")) hideBanner(banner);
   // The acknowledgement identifies the payment. These terms come from this browser’s review
@@ -1897,7 +1974,8 @@ export async function proposeReviewed(r) {
 }
 
 // The expiry window of the engine (wasm/src/expiry.rs), in words.
-const EXPIRY_NOTE = "The transaction usually expires within about 24 hours. Approve, sign, prove and send it in time for block inclusion. Check its expiry in the payment details.";
+const EXPIRY_NOTE = "Payments usually expire in about 24 hours. Leave time for the devices to approve "
+  + "and sign, and for the network to include the payment before it expires. Check the deadline in the payment details.";
 
 // The priority fee: 10 times the standard fee, for a faster block when the network is busy. It
 // is public on chain, so it marks the payment. Older builds of the apps refuse it.

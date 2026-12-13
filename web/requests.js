@@ -56,11 +56,9 @@ function summary(uri, net, payees, env) {
   return { uri, net, payees, total, open, blocker };
 }
 
-const NOT_SHIELDED = "Zigs pays shielded unified addresses only.";
-
-// Why Zigs cannot propose a payee, or "". `normalize(address)` is the engine's normalizeAddress,
-// which gives the canonical form of a unified address with an Orchard receiver, else null.
-export const payeeBlocker = (address, normalize) => normalize(address) ? "" : NOT_SHIELDED;
+// Request recipients use the same address rules as Send, including P2PKH and P2SH.
+export const payeeBlocker = (address, normalizePayee) => normalizePayee(address)
+  ? "" : "This request includes an unsupported Zcash address.";
 
 // Text for a one-line field: a line break becomes a space, and the characters that hide or
 // reorder text become U+FFFD. So the field, the state of the form and the proposal agree.

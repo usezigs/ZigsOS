@@ -124,6 +124,9 @@ export function plansLedgerOptions(env, scope) {
   };
 }
 
+// Organization onboarding is sales-only. Personal Pro uses pro.invoice on the campaign.
+const salesOnly = new Set(["business.create", "billing.invoice", "wallet.reserve", "wallet.attach"]);
+
 export class PlansService {
   constructor(storage, env = {}, options = {}) {
     this.storage = storage; this.env = env; this.options = options;
@@ -185,6 +188,9 @@ export class PlansService {
       let command;
       try { command = req.method === "GET" ? { type: "business.snapshot" } : JSON.parse(text); }
       catch { throw new PlanError("invalid_json", "The request body is invalid."); }
+      if (salesOnly.has(command?.type)) {
+        throw new PlanError("contact_sales", "Contact sales to set up Business access.", 403);
+      }
       const result = await ledger.run(command, auth.actor);
       if (new URL(req.url).pathname.endsWith("/access-count")) {
         return json({ assignedWalletCount: result.wallets.length });

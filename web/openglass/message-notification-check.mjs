@@ -9,8 +9,6 @@ import { installMessagingFixture } from "../../solspike/harness/messaging-redesi
 
 process.chdir(fileURLToPath(new URL("../../", import.meta.url)));
 const baseline = process.env.ZIGS_NOTIFICATIONS_BASELINE === "1";
-const waitingForPermission = baseline ? "Updating…" : "Waiting for permission…";
-const blockedPermission = "Blocked by browser · allow in site settings";
 const output = browserOutput(baseline ? "notifications-before" : "notifications-after");
 const browser = await launchTestBrowser();
 const context = await browser.newContext({ reducedMotion: "reduce" });
@@ -68,7 +66,7 @@ try {
     const enable = general.getByRole("button", { name: "Enable notifications", exact: true });
     await enable.focus(); await page.keyboard.press("Enter");
     await page.waitForFunction(() => globalThis.notificationFixture.requests === 1);
-    await general.getByText(waitingForPermission, { exact: true }).waitFor();
+    await general.getByText(baseline ? "Updating…" : "Waiting for permission…", { exact: true }).waitFor();
     assert.equal(await enable.evaluate(element => element === document.activeElement), !baseline);
     if (!baseline) {
       assert.equal(await enable.getAttribute("aria-disabled"), "true");
@@ -96,7 +94,7 @@ try {
     if (baseline) {
       await details.getByRole("button", { name: "Notifications on", exact: true }).waitFor();
     } else {
-      await details.getByText(blockedPermission, { exact: true }).waitFor();
+      await details.getByText(/^Blocked by browser/).waitFor();
       assert.equal(await details.getByRole("button", { name: "Notifications on", exact: true }).count(), 0);
     }
     await details.evaluate(element => { element.scrollTop = element.scrollHeight; });
@@ -115,16 +113,16 @@ try {
     await settings(theme);
     await enable.focus(); await page.keyboard.press("Enter");
     await page.waitForFunction(() => globalThis.notificationFixture.requests === 2);
-    await general.getByText(waitingForPermission, { exact: true }).waitFor();
-    const browserStatus = general.locator("summary").filter({ hasText: "Browser status" });
-    await browserStatus.focus();
+    await general.getByText("Waiting for permission…", { exact: true }).waitFor();
+    const sound = general.getByRole("switch", { name: "Confirmation sound" });
+    await sound.focus();
     await page.evaluate(() => globalThis.notificationFixture.finish("default"));
     await general.getByRole("alert").getByText(/Notifications were not enabled/).waitFor();
-    assert.equal(await browserStatus.evaluate(element => element === document.activeElement), true);
+    assert.equal(await sound.evaluate(element => element === document.activeElement), true);
     await enable.focus(); await page.keyboard.press("Enter");
     await page.waitForFunction(() => globalThis.notificationFixture.requests === 3);
     await page.evaluate(() => globalThis.notificationFixture.finish("denied"));
-    await general.getByText(blockedPermission, { exact: true }).waitFor();
+    await general.getByText(/^Blocked by browser/).waitFor();
     assert.equal(await enable.evaluate(element => element === document.activeElement), true);
     assert.equal(await enable.getAttribute("aria-disabled"), "true");
     assert.equal(await page.evaluate(() => localStorage.getItem("zf-notify")), "");
@@ -148,7 +146,7 @@ try {
     }
     const toggle = peer.getByRole("button", { name: "Turn off notifications in Zigs" });
     await toggle.focus(); await peer.keyboard.press("Enter");
-    await page.getByRole("region", { name: "This browser", exact: true }).getByText("Off in Zigs", { exact: true }).waitFor();
+    await page.getByRole("region", { name: "This browser", exact: true }).getByText(/Off in Zigs/).waitFor();
     assert.equal(await page.evaluate(async () => (await import("/app-state.js")).ui.notify), false);
 
     await page.evaluate(() => {
@@ -167,7 +165,7 @@ try {
     await toggle.click();
     await page.waitForFunction(async () => !(await import("/app-state.js")).ui.notify);
     await page.evaluate(() => globalThis.finishEarlierPermission());
-    await page.getByRole("region", { name: "This browser", exact: true }).getByText("Off in Zigs", { exact: true }).waitFor();
+    await page.getByRole("region", { name: "This browser", exact: true }).getByText(/Off in Zigs/).waitFor();
     assert.equal(await page.evaluate(() => localStorage.getItem("zf-notify")), "", "a late permission grant does not undo an opt-out");
     await peer.close();
   }

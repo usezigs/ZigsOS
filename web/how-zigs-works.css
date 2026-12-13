@@ -564,3 +564,12 @@
   .practice-payment-connector { background: CanvasText; }
   .practice-payment-connector::before { border-color: CanvasText; }
 }
+
+/* Short phones need the full demo action above the dock, also on the
+   three-line instruction. Preserve type size and touch targets. */
+@media(max-width:600px) and (max-height:640px) {
+  .practice-payment { padding-block:8px; }
+  .practice-payment, .practice-payment-flow, .practice-payment-body { row-gap:6px; }
+  .practice-payment-terms { row-gap:4px; padding-block:6px; }
+  .practice-payment-device { gap:2px; }
+}

@@ -1,9 +1,9 @@
 // Disposable audit relay only. Never loads repository dev.vars or Cloudflare credentials.
 import { spawn } from 'node:child_process';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { cpSync, lstatSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as pause } from 'node:timers/promises';
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -17,11 +17,28 @@ const freePort = async () => {
 const port = await freePort(), inspector = await freePort();
 const temporary = mkdtempSync(resolve(tmpdir(), 'zigs-audit-worker-'));
 const config = resolve(temporary, 'wrangler.json');
+// A watched rebuild can restart the local asset server in the middle of
+// a throttled WASM response. Pin this run to the byte-for-byte build it
+// started with. Keep the same asset exclusions and Worker routing.
+const source = resolve(root, 'web'), assets = resolve(temporary, 'web');
+try {
+  const ignored = readFileSync(resolve(source, '.assetsignore'), 'utf8')
+    .split(/\r?\n/).filter(Boolean).filter(name => name !== '.assetsignore');
+  cpSync(source, assets, { recursive: true, filter(file) {
+    const name = relative(source, file).replaceAll('\\', '/');
+    if (name !== '.assetsignore' && name.split('/').some(part => part.startsWith('.'))) return false;
+    if (ignored.some(path => name === path || name.startsWith(path + '/'))) return false;
+    return !lstatSync(file).isSymbolicLink();
+  } });
+} catch {
+  rmSync(temporary, { recursive: true, force: true });
+  throw new Error('Could not snapshot the disposable web assets');
+}
 writeFileSync(config, JSON.stringify({ name: 'zigs-disposable-audit',
   main: resolve(root, 'cf/src/index.js'), compatibility_date: '2026-09-15',
   observability: { enabled: false },
   vars: { SOL: '0', SOL_MAINNET: '0', SOL_POOL_MAINNET: '0', NEAR_LIVE: '0', DEV_NO_AUTH: '1' },
-  assets: { directory: resolve(root, 'web'), binding: 'ASSETS', run_worker_first: true },
+  assets: { directory: assets, binding: 'ASSETS', run_worker_first: true },
   durable_objects: { bindings: [{ name: 'STORE', class_name: 'Store' }] },
   migrations: [{ tag: 'v1', new_sqlite_classes: ['Store'] }],
 }));

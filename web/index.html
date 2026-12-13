@@ -10,72 +10,194 @@
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#f5f4f1" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0c0c0c">
+<link rel="preload" as="script" href="/setup-intro.js">
+<link rel="preload" as="style" href="/setup-intro.css">
 <script src="/theme.js"></script>
 <link rel="stylesheet" href="/design-system.css">
 <link rel="stylesheet" href="/states.css">
+<link rel="stylesheet" href="/setup-intro.css">
+<svg width="0" height="0" id="intro-defs" aria-hidden="true" focusable="false">
+  <defs>
+      <path id="intro-ridges" d="M53 89Q51 82 52.5 79.0L54 76
+        M60 70Q62 72 62.0 75.5L62 79
+        M45 89Q44 82 45.5 77.5Q47 73 49.5 70.5Q52 68 55.0 68.0L58 68
+        M59 96L71 101
+        M69 74L69 79
+        M73 88L73 95
+        M39 94Q37 81 40.5 74.0L44 67
+        M60 61Q66 66 67.0 69.0L68 72
+        M47 64L52 61
+        M62 54Q69 59 71.5 63.5Q74 68 74.0 77.0L74 86
+        M59 105L76 112
+        M73 102L78 106
+        M31 103L33 98
+        M17 86Q31 69 38.5 62.5Q46 56 48.5 55.0L51 54
+        M54 111L69 117
+        M53 53L60 53
+        M17 98L30 80
+        M37 106Q36 118 37.5 121.5L39 125
+        M29 120Q28 113 29.0 109.0L30 105
+        M84 58Q87 66 92.5 70.0L98 74
+        M56 121L69 126
+        M20 72Q31 60 38.5 54.0Q46 48 51.0 46.5Q56 45 59.0 45.5Q62 46 68.0 50.5
+        Q74 55 77.5 62.0Q81 69 81.5 77.0Q82 85 81.0 86.5Q80 88 77.5 87.5L75 87
+        M21 111L23 103
+        M55 129L65 133
+        M89 77Q108 84 110.0 87.5L112 91
+        M85 57Q92 56 90.5 53.0L89 50
+        M94 65L104 69
+        M23 60Q37 46 44.5 42.5Q52 39 60.0 40.0Q68 41 74.5 47.0L81 53
+        M89 84Q102 88 104.5 90.0Q107 92 105.5 98.0L104 104
+        M98 51L100 61
+        M35 40L47 34
+        M49 33Q65 33 69.5 35.0Q74 37 78.0 40.5L82 44
+        M106 70L111 73
+        M109 108L111 101
+        M70 28L82 35
+        M100 75Q111 78 114.0 81.0Q117 84 118.0 90.0L119 96
+        M113 71L118 78
+        M46 27Q54 25 60.5 25.5L67 26
+        M92 32Q102 45 103.0 49.5L104 54
+        M113 109L118 98
+        M114 110L120 108
+        M82 20Q81 25 82.5 27.5L84 30
+        M52 20L64 19
+        M124 103L126 97
+        M66 14L73 15
+        M94 23L96 18
+        M89 25Q89 18 90.5 14.0L92 10
+        M85 13L89 8
+        M96 14L98 9"/>
+  </defs>
+</svg>
+<template id="welcome-fingerprint">
+  <svg viewBox="0 0 144 144" fill="none" stroke="currentColor"
+    stroke-width="3" stroke-linecap="round" focusable="false">
+    <use href="#intro-ridges"/>
+  </svg>
+</template>
+<dialog id="setup-intro" aria-labelledby="intro-title">
+  <div class="intro-pair">
+  <div class="intro-body">
+    <div class="intro-brand">
+      <svg viewBox="0 0 144 144" width="38" height="38" aria-hidden="true"
+        fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round">
+        <use href="#intro-ridges"/>
+      </svg>
+      Zigs
+    </div>
+    <div data-cover>
+      <h1 id="intro-title" tabindex="-1" autofocus>Your money.<br><span>Your rules.</span></h1>
+      <p>Choose who can pay. Use one device or require approvals from several devices.</p>
+      <button type="button" class="intro-primary">Create a wallet</button>
+      <div class="intro-access">
+        <button type="button" disabled>Join with an invite</button>
+        <button type="button" disabled>Restore from a recovery file</button>
+      </div>
+      <p class="intro-info" role="status">Loading Join and Restore…<br>Have your invitation or saved recovery file ready.</p>
+    </div>
+    <div data-options hidden>
+      <h2 id="intro-question">Who is this wallet for?</h2>
+      <p>Choose whose devices can approve payments. You can change this during setup.</p>
+      <button type="button" aria-label="Just Me" aria-describedby="intro-personal" data-choice="personal" aria-pressed="false">
+        Just Me <span id="intro-personal">Set up one or more of your own devices</span>
+      </button>
+      <button type="button" aria-label="My Team" aria-describedby="intro-team" data-choice="shared" aria-pressed="false">
+        My Team <span id="intro-team">Set up devices with other people</span>
+      </button>
+      <p role="status" class="intro-info"></p>
+      <button type="button" data-cancel>Cancel</button>
+    </div>
+    <div data-slow hidden>
+      <p class="intro-info" role="status">Still loading. If your connection has stopped, reload to start again.</p>
+      <button type="button" data-reload>Reload Zigs</button>
+    </div>
+  </div>
+  <div class="intro-art" aria-hidden="true">
+    <img class="home-hero-art" alt="" width="1024" height="1024" decoding="async" draggable="false">
+    <!-- The original paths remain available if the metal render cannot load. -->
+    <svg viewBox="0 0 144 144" fill="none" stroke="currentColor"
+      stroke-width="3" stroke-linecap="round" focusable="false">
+      <use href="#intro-ridges"/>
+    </svg>
+  </div>
+  </div>
+</dialog>
+<script src="/setup-intro.js"></script>
+<div id="openglass-root">
+  <div class="wallet-opening-status" role="status">
+    <img src="/assets/brand/rail-zebra.png" width="48" height="48" alt="">
+    Opening Zigs…
+  </div>
+</div>
+<template data-workspace-style><link rel="stylesheet" href="/security-visuals.css"></template>
+<template data-workspace-style><link rel="stylesheet" href="/wallet-plans.css"></template>
 <link rel="stylesheet" href="/app.css">
-<link rel="stylesheet" href="/zns-setup.css">
-<link rel="stylesheet" href="/funding-preview.css">
-<link rel="stylesheet" href="/wallet-switcher.css">
-<link rel="stylesheet" href="/transaction-receipts.css">
+<template data-workspace-style><link rel="stylesheet" href="/zns-setup.css"></template>
+<template data-workspace-style><link rel="stylesheet" href="/funding-preview.css"></template>
+<template data-workspace-style><link rel="stylesheet" href="/wallet-switcher.css"></template>
+<template data-workspace-style><link rel="stylesheet" href="/transaction-receipts.css"></template>
 <link rel="stylesheet" href="/privacy-language.css">
 <link rel="stylesheet" href="/brand-identity.css">
-<link rel="stylesheet" href="/overview-rows.css">
-<link rel="stylesheet" href="/approvals-experience.css">
-<link rel="stylesheet" href="/activity.css">
+<template data-workspace-style><link rel="stylesheet" href="/overview-rows.css"></template>
+<template data-workspace-style><link rel="stylesheet" href="/approvals-experience.css"></template>
+<template data-workspace-style><link rel="stylesheet" href="/activity.css"></template>
 <link rel="stylesheet" href="/onboarding-refinement.css">
-<link rel="stylesheet" href="/wallet-art.css">
-<link rel="stylesheet" href="/wallet-marble.css">
-<link rel="stylesheet" href="/wallet-opening.css">
+<template data-workspace-style><link rel="stylesheet" href="/wallet-art.css"></template>
+<template data-workspace-style><link rel="stylesheet" href="/wallet-marble.css"></template>
+<template data-workspace-style><link rel="stylesheet" href="/wallet-opening.css"></template>
 
-<link rel="stylesheet" href="/security-dashboard.css">
+<template data-workspace-style><link rel="stylesheet" href="/security-dashboard.css"></template>
 
-<link rel="stylesheet" href="/swap.css">
-<link rel="stylesheet" href="/settings-experience.css">
+<template data-workspace-style><link rel="stylesheet" href="/swap.css"></template>
+<template data-workspace-style><link rel="stylesheet" href="/settings-experience.css"></template>
 <link rel="stylesheet" href="/network-privacy.css">
-<link rel="stylesheet" href="/network-privacy-popup.css">
-<link rel="stylesheet" href="/messaging.css">
+<template data-workspace-style><link rel="stylesheet" href="/network-privacy-popup.css"></template>
+<template data-workspace-style><link rel="stylesheet" href="/messaging.css"></template>
 <link rel="stylesheet" href="/homepage.css?v=vault-welcome">
-<link rel="stylesheet" href="/how-zigs-works.css">
-<link rel="stylesheet" href="/how-zigs-works-art.css">
+<template data-workspace-style><link rel="stylesheet" href="/how-zigs-works.css"></template>
+<template data-workspace-style><link rel="stylesheet" href="/how-zigs-works-art.css"></template>
 <link rel="stylesheet" href="/site-refinement.css">
 <link rel="stylesheet" href="/premium-experience.css?v=portrait-visible-1">
 <link rel="stylesheet" href="/ux-clarity.css">
 <link rel="stylesheet" href="/icon-craft.css">
-<link rel="stylesheet" href="/solana-receive.css">
+<template data-workspace-style><link rel="stylesheet" href="/solana-receive.css"></template>
 <link rel="stylesheet" href="/workflow-clarity.css">
-<link rel="preload" href="/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/zigs-wordmark.woff2" as="font" type="font/woff2" crossorigin>
 
-<link rel="stylesheet" href="/portfolio-chart.css">
-<link rel="stylesheet" href="/portfolio-analytics.css">
-<link rel="stylesheet" href="/overview-compact.css">
+<template data-workspace-style><link rel="stylesheet" href="/portfolio-chart.css"></template>
+<template data-workspace-style><link rel="stylesheet" href="/portfolio-analytics.css"></template>
+<template data-workspace-style><link rel="stylesheet" href="/spend.css"></template>
+<template data-workspace-style><link rel="stylesheet" href="/overview-compact.css"></template>
 <link rel="stylesheet" href="/journey-refinement.css">
-<link rel="stylesheet" href="/payment-refinement.css">
+<template data-workspace-style><link rel="stylesheet" href="/payment-refinement.css"></template>
 <link rel="stylesheet" href="/nextlevel-visuals.css?v=welcome-theme-1">
 <link rel="stylesheet" href="/interface-icons.css">
-<link rel="stylesheet" href="/sidebar.css">
-<link rel="stylesheet" href="/swap-nextlevel.css">
+<template data-workspace-style><link rel="stylesheet" href="/sidebar.css"></template>
+<template data-workspace-style><link rel="stylesheet" href="/swap-nextlevel.css"></template>
 <link id="glisse-styles" rel="stylesheet" href="/openglass-dist/app.css">
 <link rel="stylesheet" href="/setup-refinement.css">
-<link rel="stylesheet" href="/unified-payments.css">
-<link rel="stylesheet" href="/wallet-upgrade.css">
-<link rel="stylesheet" href="/workspace.css">
-<link rel="stylesheet" href="/enterprise-workspace.css">
-<link rel="stylesheet" href="/business-workspace.css">
-<link rel="stylesheet" href="/live-workspace.css">
-<link rel="stylesheet" href="/dashboard.css">
-<link rel="stylesheet" href="/balance-privacy.css">
+<template data-workspace-style><link rel="stylesheet" href="/unified-payments.css"></template>
+<template data-workspace-style><link rel="stylesheet" href="/wallet-upgrade.css"></template>
+<template data-workspace-style><link rel="stylesheet" href="/workspace.css"></template>
+<template data-workspace-style><link rel="stylesheet" href="/enterprise-workspace.css"></template>
+<template data-workspace-style><link rel="stylesheet" href="/business-workspace.css"></template>
+<template data-workspace-style><link rel="stylesheet" href="/live-workspace.css"></template>
+<template data-workspace-style><link rel="stylesheet" href="/dashboard.css"></template>
+<template data-workspace-style><link rel="stylesheet" href="/balance-privacy.css"></template>
 <link rel="stylesheet" href="/intent-entry.css?v=vault-welcome">
 <link rel="stylesheet" href="/intent-setup.css">
 <link rel="stylesheet" href="/hardware-review.css">
 <link rel="stylesheet" href="/onboarding-enrollment.css">
-<link rel="stylesheet" href="/first-deposit.css">
+<template data-workspace-style><link rel="stylesheet" href="/first-deposit.css"></template>
 <link rel="stylesheet" href="/wallet-design-refresh.css">
 <link rel="stylesheet" href="/redesign-shell.css">
-<div id="openglass-root"></div>
+<template data-workspace-style><link rel="stylesheet" href="/editorial-cards.css"></template>
+
 <noscript><p class="notice bad">Zigs needs JavaScript and WebAssembly.
   In Tor Browser, set the security level to Standard.</p></noscript>
 
 <script type="module" src="/openglass-dist/app.js"></script>
 <script type="module" src="/homepage-motion.js"></script>
+<script type="module" src="/privacy-mode.js"></script>

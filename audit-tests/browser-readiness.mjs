@@ -35,6 +35,12 @@ try {
     });
     page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text().slice(0, 300)); });
     await page.addInitScript(() => {
+      // The default 250 entries omit late resources such as the engine download.
+      performance.setResourceTimingBufferSize(2000);
+      globalThis.__auditTimingFull = false;
+      performance.addEventListener('resourcetimingbufferfull', () => {
+        globalThis.__auditTimingFull = true;
+      });
       globalThis.__auditLongTasks = [];
       try { new PerformanceObserver(list => {
         globalThis.__auditLongTasks.push(...list.getEntries().map(e => ({ start: e.startTime, duration: e.duration })));
@@ -52,15 +58,28 @@ try {
     console.log(JSON.stringify({ mode, stage: 'domcontentloaded', domReadyMs }));
     const diagnostic = setTimeout(async () => console.log(JSON.stringify({ mode, stage: 'startup-snapshot', errors,
       text: (await page.locator('body').innerText()).slice(0, 1700) })), 10000);
-    await page.getByRole('button', { name: 'Create wallet', exact: true }).waitFor({ timeout: 90000 });
+    await page.getByRole('button', { name: 'Create a wallet', exact: true }).waitFor({ timeout: 90000 });
     clearTimeout(diagnostic);
     const createVisibleMs = Date.now() - started;
     if (mode === 'engine-failure') {
       await page.waitForFunction(() => document.querySelector('#engine-text')?.textContent.includes('failed'), null, { timeout: 30000 });
-    } else await page.waitForFunction(async () => !!(await import('/app-engine.js')).Z
-      && (await import('/app-groups.js')).dbReady, null, { timeout: 90000 });
+    } else {
+      await page.waitForFunction(() =>
+        document.querySelector('#engine-text')?.textContent.includes('ready'),
+      null, { timeout: 90000 });
+      await page.evaluate(async () => {
+        const { Z } = await import('/app-engine.js');
+        const groups = await import('/app-groups.js');
+        if (!Z) throw new Error('Engine is unavailable');
+        globalThis.__auditStoreReady = () => groups.dbReady;
+      });
+      await page.waitForFunction(() => globalThis.__auditStoreReady(), null, { timeout: 90000 });
+    }
+    await page.locator('#setup-intro').waitFor({ state: 'detached' });
+    await page.locator('[data-key="welcome-create"]').waitFor();
     const readyMs = Date.now() - started;
     const facts = await page.evaluate(() => ({
+      timingBufferFull: globalThis.__auditTimingFull,
       paints: performance.getEntriesByType('paint').map(e => ({ name: e.name, start: e.startTime })),
       resources: performance.getEntriesByType('resource').map(e => ({
         path: new URL(e.name).pathname, encodedBytes: e.encodedBodySize, duration: e.duration })),
@@ -72,16 +91,19 @@ try {
     const record = { mode, domReadyMs, createVisibleMs, readyMs, blocked, errors, consoleErrors, ...facts };
     if (mode !== 'engine-failure') {
       await context.setOffline(true);
-      await page.waitForTimeout(150);
-      record.offlineVisible = await page.getByText(/No network connection/, { exact: false }).isVisible();
+      const offline = page.locator('#connection-status').filter({ hasText: /Can't reach Zigs/ });
+      await offline.waitFor({ timeout: 5000 });
+      record.offlineVisible = await offline.isVisible();
       await context.setOffline(false);
-      await page.waitForTimeout(250);
-      await page.getByRole('button', { name: 'Create wallet', exact: true }).click();
+      await offline.waitFor({ state: 'hidden', timeout: 5000 });
+      await page.getByRole('button', { name: 'Create a wallet', exact: true }).click();
       await page.getByRole('dialog').waitFor();
       await page.keyboard.press('Escape');
-      record.cancelCreateReturnedHome = await page.getByRole('button', { name: 'Create wallet', exact: true }).isVisible();
+      await page.getByRole('dialog').waitFor({ state: 'detached' });
+      record.cancelCreateReturnedHome = await page.getByRole('button', { name: 'Create a wallet', exact: true }).isVisible();
       assert.ok(record.offlineVisible && record.cancelCreateReturnedHome);
     } else record.failureFeedbackVisible = await page.locator('#banner').isVisible();
+    assert.equal(facts.timingBufferFull, false, 'Startup resource timing sample is incomplete');
     assert.ok(!facts.horizontalOverflow, 'Entry content stays within the viewport');
     assert.equal(errors.length, 0, 'No uncaught browser exceptions');
     if (mode === 'engine-failure') assert.ok(record.failureFeedbackVisible);

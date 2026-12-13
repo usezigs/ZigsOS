@@ -224,7 +224,8 @@ export function publicZecComposer(keys, balance, reread) {
   const avail = balance?.zat != null ? fmtZec(balance.zat) : "Unavailable";
   return el("div", { class: "send-entry-card", "data-p2sh-send": "composer" },
     el("p", { class: "small muted" }, "Sending from public ZEC is visible on chain. Any leftover "
-      + "change returns to this wallet’s public ZEC address. Available: " + avail + "."),
+      + "change returns to this wallet’s public ZEC address. Available: ",
+      el("span", { "data-balance": balance?.zat != null ? "" : null }, avail), "."),
     p2shSendStatusPart(keys),
     form.error ? el("p", { class: "callout bad", role: "alert" }, form.error) : null,
     blocked ? el("p", { class: "small muted" },

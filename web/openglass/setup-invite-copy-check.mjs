@@ -154,14 +154,14 @@ try {
 
       await pressCopy(link, 7, 0);
       await completeCopy(page, 7, true);
-      await btn("Copied").waitFor();
+      await btn("Copied ✓").waitFor();
       assert.equal(await dialog.count(), 0);
 
       await select(0, 1);
       const basicCard = page.locator(".hero-card");
       await pressCopy(basicCard.getByRole("button", { name: "Copy link", exact: true }), 8, 0);
       await completeCopy(page, 8, true);
-      assert.ok(await basicCard.getByRole("button", { name: "Copied", exact: true }).isVisible());
+      assert.ok(await basicCard.getByRole("button", { name: "Copied ✓", exact: true }).isVisible());
       assert.equal(await basicCard.locator("details[data-link][open]").count(), 0);
       await select(0, 1);
       await pressCopy(basicCard.getByRole("button", { name: "Copy link", exact: true }), 9, 0);
@@ -248,7 +248,7 @@ try {
       await showQr.press("Enter");
       await pressCopy(qrCopy, 14, 0);
       await completeCopy(page, 14, true);
-      await dialog.getByRole("button", { name: "Copied", exact: true }).waitFor();
+      await dialog.getByRole("button", { name: "Copied ✓", exact: true }).waitFor();
       assert.ok(await dialog.locator(".qr").isVisible(), "Copying from QR keeps the invitation visible");
       assert.ok(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth + 1),
         "The QR and alternate link button fit without horizontal scrolling");

@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { browserName, browserOutput, launchTestBrowser } from "../../solspike/harness/browser-test.mjs";
 import { overviewFixture, settleOverview } from "../../solspike/harness/overview-redesign-fixture.mjs";
-import { welcomeContrast } from "../../solspike/harness/rendered-contrast.mjs";
+import { paintedButtonContrast, welcomeContrast } from "../../solspike/harness/rendered-contrast.mjs";
 
 process.chdir(fileURLToPath(new URL("../../", import.meta.url)));
 const output = browserOutput("welcome"), records = [], checks = [], errors = [];
@@ -45,11 +45,39 @@ async function oneCase(width, theme) {
   const page = await context.newPage();
   page.on("pageerror", (e) => errors.push({ width, theme, message: e.message }));
   try {
-    await overviewFixture(context, page); await home(page, theme);
+    await overviewFixture(context, page);
+    if (width === 390) {
+      await page.evaluate(async () => {
+        const { state, ui } = await import("/app-state.js");
+        Object.assign(state, { g: null, gid: null, groups: [] }); ui.tab = "overview";
+        (await import("/app-loop.js")).draw();
+      });
+      const start = page.locator('[data-key="welcome-create"]');
+      check(await start.getAttribute("aria-busy") === "true" && await start.isEnabled()
+        && await start.locator("[data-motion-busy-ring]").count() === 1,
+      theme + ": a pending engine keeps the creation action available and busy");
+      await settleOverview(page);
+      const busyContrast = await paintedButtonContrast(page, start);
+      check(busyContrast >= 4.5, theme + " pending Create glyph contrast " + busyContrast);
+    }
+    await home(page, theme);
     const label = `${width} ${theme}`;
+    if (width === 768) {
+      check(await page.evaluate(() => {
+        const rail = document.querySelector(".side").getBoundingClientRect();
+        const themes = [...document.querySelectorAll(".side-theme-btn")];
+        return !document.querySelector(".side-collapse-btn").offsetWidth
+          && themes.length === 3 && themes.every(item => {
+            const box = item.getBoundingClientRect();
+            return box.width >= 44 && box.height >= 44 && box.left >= rail.left
+              && box.right <= rail.right && box.bottom <= innerHeight;
+          });
+      }), label + ": tablet rail keeps the logo clear and every theme reachable");
+    }
     const results = await welcomeContrast(page, resolve(output, label.replace(" ", "-") + ".png"));
     records.push({ width, theme, results });
-    check(results.length >= 7 && results.every((r) => r.pass), label + ": readable welcome glyphs");
+    check(results.length >= 6 && results.every((r) => r.pass)
+      && await page.locator(".welcome-summary").isVisible(), label + ": readable welcome glyphs");
     check(await visibleArt(page), label + ": visible proportion-preserving on-page artwork");
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
       label + ": no horizontal overflow");

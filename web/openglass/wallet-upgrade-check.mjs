@@ -16,27 +16,46 @@ const check = (condition, name) => { assert.ok(condition, name); checks.push(nam
 const capture = name => page.screenshot({ path: resolve(output, name + ".png"), fullPage: true });
 try {
   await overviewFixture(context, page);
-  const filters = page.getByRole("group", { name: "Filter asset list" });
-  const zcash = filters.getByRole("button", { name: "Shielded Zcash", exact: true });
-  await zcash.click();
-  await settleOverview(page);
-  check(await page.locator(".asset-card").count() === 1, "balance filters affect the asset list");
+  const assets = page.locator("#panel-overview .asset-row");
+  check(await assets.count() === 3, "All three assets are shown without a hidden filter");
   await capture("balance-scope");
-  check(await zcash.getAttribute("aria-pressed") === "true", "the scoped asset filter announces its selection");
   for (const theme of ["light", "dark"]) {
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
     await settleOverview(page);
-    check(await zcash.evaluate(node => {
-      const style = getComputedStyle(node);
-      const luminance = color => color.match(/[\d.]+/g).slice(0, 3).map(Number)
-        .map(n => n / 255).map(n => n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4)
-        .reduce((sum, value, i) => sum + value * [.2126, .7152, .0722][i], 0);
-      const ink = luminance(style.color), fill = luminance(style.backgroundColor);
-      return (Math.max(ink, fill) + .05) / (Math.min(ink, fill) + .05) >= 4.5;
-    }), `${theme}: selected balance filter text meets contrast requirements`);
+    for (const asset of ["zec", "sol", "usdc"]) {
+      const row = assets.filter({ has: page.locator("#asset-" + asset) });
+      check(await row.isVisible(), theme + ": " + asset + " has its own row");
+      const ratio = await row.locator("#asset-" + asset).evaluate(heading => {
+        // Computed colours may be Display P3. Measure in sRGB for relative luminance.
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 1;
+        const ctx = canvas.getContext("2d", { colorSpace: "srgb", willReadFrequently: true });
+        const channels = color => {
+          ctx.clearRect(0, 0, 1, 1);
+          ctx.fillStyle = color;
+          ctx.fillRect(0, 0, 1, 1);
+          const [r, g, b, alpha] = ctx.getImageData(0, 0, 1, 1).data;
+          return [r, g, b, alpha / 255];
+        };
+        const luminance = rgb => rgb.slice(0, 3).map(n => n / 255)
+          .map(n => n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4)
+          .reduce((sum, n, i) => sum + n * [.2126, .7152, .0722][i], 0);
+        const layers = [];
+        for (let el = heading; el; el = el.parentElement) {
+          const fill = channels(getComputedStyle(el).backgroundColor);
+          layers.unshift(fill);
+          if ((fill[3] ?? 1) === 1) break;
+        }
+        const blend = (below, above) => below.map((n, i) => n + (above[i] - n) * (above[3] ?? 1));
+        const surface = layers.reduce(blend, [255, 255, 255]);
+        const ink = luminance(blend(surface, channels(getComputedStyle(heading).color)));
+        const fill = luminance(surface);
+        return (Math.max(ink, fill) + .05) / (Math.min(ink, fill) + .05);
+      });
+      check(ratio >= 4.5, theme + ": " + asset + " label contrast " + ratio.toFixed(2));
+      check(await row.locator(".asset-balance-block").isVisible(), "Balance or read status is visible");
+    }
   }
-  await filters.getByRole("button", { name: "All balances", exact: true }).click();
-  await settleOverview(page);
 
   await page.evaluate(async () => {
     const { el } = await import("/app-dom.js");

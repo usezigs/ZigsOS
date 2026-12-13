@@ -50,9 +50,8 @@ async function show(tab, theme, { mode, welcome } = {}) {
 
 async function startChooser(button, input) {
   await button.waitFor();
-  await button.focus();
   await settleOverview(page);
-  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.keyboard.press("Enter")]);
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), button.press("Enter")]);
   assert.equal(await chooser.element().getAttribute("id"), input);
   assert.equal(chooser.isMultiple(), false);
   assert.equal(await dialog.count(), 0, "Opening the browser chooser alone does not open the restore dialog");
@@ -83,8 +82,19 @@ async function verify(button, input, surface, width, { moveFocus, escape } = {})
     assert.ok(await page.evaluate(() => document.activeElement === document.body), surface);
   } else {
     assert.ok(await isFocused(button), `${surface} returns keyboard focus to its initiating control`);
-    assert.equal(await button.evaluate(node => node.getBoundingClientRect().bottom > 0
-      && node.getBoundingClientRect().top < innerHeight), true, `${surface} keeps the opener in view`);
+    const visible = await button.evaluate(node => {
+      const box = node.getBoundingClientRect();
+      const dock = document.getElementById("tab-bar")?.getBoundingClientRect();
+      const header = document.querySelector(".wallet-context-header")?.getBoundingClientRect();
+      const top = Math.max(0, header?.bottom || 0);
+      const bottom = dock?.height ? Math.min(innerHeight, dock.top) : innerHeight;
+      const x = box.left + box.width / 2;
+      const hits = [box.top + 2, box.top + box.height / 2, box.bottom - 2]
+        .every(y => node.contains(document.elementFromPoint(x, y)));
+      return { clear: hits && box.top >= top + 4 && box.bottom <= bottom - 4,
+        y: box.top, end: box.bottom, top, bottom, hits };
+    });
+    assert.ok(visible.clear, `${surface} ${width} opener occluded: ${JSON.stringify(visible)}`);
   }
   await page.screenshot({ path: resolve(output, `${surface}-${width}.png`), animations: "disabled" });
 }
@@ -105,8 +115,7 @@ try {
     await page.setViewportSize({ width, height });
     await overviewFixture(context, page, { messaging: true });
     await show("recovery-files", theme);
-    const recovery = page.locator("#panel-recovery-files")
-      .getByRole("button", { name: "Restore from a file", exact: true });
+    const recovery = page.getByRole("button", { name: "Restore from a file", exact: true });
     await verifyNoSelection(recovery);
     await verify(recovery, "restore-recovery-page", "recovery", width, {
       moveFocus: page.getByRole("button", { name: "View recovery status in Security", exact: true }),
@@ -125,8 +134,7 @@ try {
       "security-restore-input", "security", width);
 
     await show("chats", theme);
-    const networkMessages = baseline ? "On-chain messages" : "Network messages";
-    await page.getByRole("tab", { name: networkMessages, exact: true }).click();
+    await page.getByRole("tab", { name: "Network messages", exact: true }).click();
     await verify(page.getByRole("region", { name: "Set up Zcash messages" })
       .getByRole("button", { name: "Recover access", exact: true }), "messages-restore", "messages", width);
 

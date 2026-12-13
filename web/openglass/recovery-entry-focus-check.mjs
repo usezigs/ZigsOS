@@ -15,6 +15,9 @@ page.setDefaultTimeout(8000);
 const errors = [];
 page.on("pageerror", error => errors.push(error.message));
 
+// Subscribe before the first navigation so interception is active for both keyboards.
+let activations = 0;
+page.on("filechooser", () => { activations++; });
 const isFocused = node => node.evaluate(element => element === document.activeElement);
 const press = async node => { await node.focus(); await page.keyboard.press("Enter"); };
 
@@ -61,9 +64,12 @@ try {
     } else assert.ok(await isFocused(chooser), "Check starts on the visible native file chooser control");
     await capture("check-entry", width);
     if (!baseline) {
+      const before = activations;
       const fileChooser = page.waitForEvent("filechooser");
       await page.keyboard.press("Enter");
-      await fileChooser;
+      const opened = await fileChooser;
+      assert.equal(activations, before + 1);
+      assert.equal(await opened.element().evaluate(node => node.id), "bc-file");
       assert.equal(await check.locator("#bc-file").evaluate(node => node.files.length), 0, "The chooser opens with no selected file");
     }
     await press(check.getByRole("button", { name: "Cancel", exact: true }));

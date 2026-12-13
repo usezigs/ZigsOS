@@ -74,12 +74,11 @@
 
 .zigs-emblem3d-body { fill: var(--emblem-body); }
 .zigs-emblem3d-side { fill: var(--emblem-side); }
-.zigs-emblem3d-plinth { fill: var(--emblem-plinth); }
-.zigs-emblem3d-plate { fill: var(--emblem-graphite); }
-.zigs-emblem3d-plate-dim {
-  fill: color-mix(in srgb, var(--emblem-silver-lo) 55%, var(--emblem-graphite));
+.zigs-emblem3d-plinth, .zigs-emblem3d-plate, .zigs-emblem3d-plate-dim, .zigs-emblem3d-plate-lit {
+  stroke: var(--emblem-silver-lo);
+  stroke-width: .8;
 }
-.zigs-emblem3d-plate-lit { fill: var(--emblem-silver-hi); }
+.zigs-emblem3d-contact { fill: #000; opacity: var(--emblem-shadow); }
 .zigs-emblem3d-ember { fill: var(--emblem-ember); }
 .zigs-emblem3d-shadow { fill: #000; opacity: var(--emblem-shadow); }
 .zigs-emblem3d-groove,
@@ -110,7 +109,7 @@
   .zigs-emblem3d-plate-dim { fill: Canvas; stroke: CanvasText; stroke-width: 1; }
   .zigs-emblem3d-plate-lit, .zigs-emblem3d-ember { fill: CanvasText; }
   .zigs-emblem3d-groove, .zigs-emblem3d-ember-line { stroke: CanvasText; }
-  .zigs-emblem3d-shadow { display: none; }
+  .zigs-emblem3d-shadow, .zigs-emblem3d-contact, .zigs-emblem3d-facet { display: none; }
   .zigs-spot-art-line, .zigs-spot-art-faint, .zigs-spot-art-face { stroke: CanvasText; }
   .zigs-spot-art-face { fill: Canvas; }
 }

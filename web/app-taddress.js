@@ -19,6 +19,8 @@ import { netName, netOf, pickServer } from "./app-chain.js";
 import { pin } from "./chat.js";
 
 let watched = null, raw = {}, store = null, balance = null, tried = new Set(), loaded = false;
+let pendingBalance = null;
+const BALANCE_REFRESH_MS = 60_000;
 const READ_FAILED = "The keys of the transparent address could not be read. Reopen this wallet "
   + "to try again.";
 let readError = "";
@@ -92,6 +94,7 @@ export const publishTaddressKeys = () => publish(state.gid);
 /** Watches the published keys of `gid` in `db`. Returns the function that stops the watch. */
 export function watchTaddress(gid, db) {
   watched = gid; raw = {}; store = db; balance = null; readError = ""; tried = new Set();
+  pendingBalance = null;
   loaded = false;
   if (!gid) { watchSweep(null); watchP2shSend(null); return () => {}; }
   let live = true, stop = () => {};
@@ -157,24 +160,47 @@ export function groupTaddress() {
   }
 }
 
-/** The balance of the transparent address: {zat} once read, {error}, or null before a read. */
-export const taddressBalance = () => (balance && !balance.reading
-  && balance.address === groupTaddress().address ? balance : null);
+/** The last balance of the transparent address: {zat, at}, {error}, or null. */
+export const taddressBalance = () => balance?.address === groupTaddress().address ? balance : null;
 
 /** Reads the balance of `address` from a light-wallet server of the open wallet, and gives it. */
-export async function readTaddressBalance(address) {
+export function readTaddressBalance(address) {
   const gid = state.gid;
-  balance = { address, reading: true };
+  if (pendingBalance?.address === address && pendingBalance.gid === gid) return pendingBalance.promise;
+  const read = { address, gid, promise: null };
+  pendingBalance = read;
+  read.promise = fetchTaddressBalance(read);
+  return read.promise;
+}
+
+async function fetchTaddressBalance(read) {
+  const { address, gid } = read;
+  let result;
   try {
     const url = await pickServer(netOf(state.g));
     const out = J(await Z.transparentUtxos(url, address));
-    if (gid === state.gid) balance = { address, zat: out.total, utxos: out.utxos, more: out.more };
+    result = { address, zat: out.total, utxos: out.utxos, more: out.more, at: Date.now() };
   } catch (e) {
-    if (gid === state.gid) balance = { address, error: "The balance could not be read." };
+    result = { address, error: "The balance could not be read.", triedAt: Date.now() };
     log("the balance of the transparent address: " + said(e));
   }
+  if (pendingBalance !== read || gid !== state.gid) return null;
+  pendingBalance = null;
+  balance = result;
   render();
-  return balance;
+  return result;
+}
+
+/** Load the public balance and refresh it while the Mainnet split uses it. */
+export function observeTaddressBalance(address, refresh = false) {
+  const current = balance?.address === address ? balance : null;
+  const at = current?.at ?? current?.triedAt;
+  const age = at == null ? Infinity : Date.now() - at;
+  if (globalThis.document?.visibilityState !== "hidden" &&
+    (!current || refresh && (age >= BALANCE_REFRESH_MS || age < -10_000))) {
+    void readTaddressBalance(address);
+  }
+  return current;
 }
 
 const PUBLIC_TEXT = (g) => "This address belongs to the group: a payment from it needs " + g.t
@@ -187,8 +213,7 @@ const WAITING_TEXT = (t) => t.published + " of " + t.of + " devices published th
 
 // The balance line: the read starts when the line first shows.
 function balanceLine(address) {
-  const b = taddressBalance();
-  if (!b && balance?.address !== address) void readTaddressBalance(address);
+  const b = observeTaddressBalance(address);
   const text = !b ? "Reading the balance…" : b.error ? b.error
     : "Balance: " + (b.more ? "at least " : "") + (b.zat / 1e8).toFixed(8).replace(/\.?0+$/, "")
       + " ZEC in " + b.utxos.length + (b.utxos.length === 1 ? " payment" : " payments");

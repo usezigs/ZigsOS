@@ -15,9 +15,8 @@ const errors = [];
 page.on("pageerror", error => errors.push(error.name));
 const modal = page.getByRole("dialog", { name: "Receive", exact: true });
 const opener = page.locator('[data-key="overview-receive"]');
-const copy = asset => modal.locator(`[data-receive-copy-actions="${asset.toLowerCase()}"] [data-copy-control]`);
-const zecCopy = copy("ZEC");
-const selectAsset = asset => modal.getByRole("tab", { name: asset, exact: true }).click();
+const copy = asset => modal.getByRole("button", { name: `Copy ${asset} address`, exact: true });
+const zecCopy = modal.locator('[data-receive-copy-actions="zec"] button').first();
 const field = asset => modal.getByRole("textbox", { name: `Full ${asset} address`, exact: true });
 const redraw = () => page.evaluate(async () => (await import("/app-loop.js")).draw());
 
@@ -81,7 +80,7 @@ try {
     await redraw();
     await expectSelection("ZEC", "utest1" + "q".repeat(180));
     await page.evaluate(() => { globalThis.copyFixture.mode = "defer"; });
-    await selectAsset("SOL");
+    await modal.getByRole("tab", { name: "SOL", exact: true }).click();
     await copy("SOL").click();
     await page.waitForFunction(() => typeof globalThis.copyFixture.refuse === "function");
     await redraw();
@@ -94,13 +93,11 @@ try {
     await page.keyboard.press("Escape");
     await modal.waitFor({ state: "detached" });
     await openReceive();
-    await selectAsset("SOL");
     await page.evaluate(() => globalThis.copyFixture.refuse());
     await settleOverview(page);
     assert.equal(await field("SOL").count(), 0, "closing Receive invalidates its pending manual fallback");
 
     await page.evaluate(() => { globalThis.copyFixture.mode = "fail"; });
-    await selectAsset("ZEC");
     await copy("ZEC").click();
     await expectSelection("ZEC", "utest1" + "q".repeat(180));
     await page.evaluate(async () => {
@@ -130,7 +127,7 @@ try {
     assert.equal(await field("ZEC").count(), 0, "a delayed refusal must check the latest destination before redraw");
 
     await page.evaluate(() => { globalThis.copyFixture.mode = "fail"; });
-    await selectAsset("SOL");
+    await modal.getByRole("tab", { name: "SOL", exact: true }).click();
     await copy("SOL").click();
     await expectSelection("SOL", "01".repeat(99));
     await page.evaluate(async () => {

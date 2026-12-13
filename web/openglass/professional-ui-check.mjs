@@ -89,12 +89,12 @@ try {
     await page.goto(base + "/workspace.html?plan=individual#business");
     await page.setViewportSize({ width: 320, height: 568 });
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
-    await page.getByRole("button", { name: "Upgrade · 1 SOL/month", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "Upgrade to Business", exact: true });
-    for (const name of ["Keep Individual", "Subscribe · 1 SOL / month"])
+    await page.getByRole("button", { name: "Explore Enterprise", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Explore Enterprise", exact: true });
+    for (const name of ["Keep Individual", "Preview Enterprise tools"])
       check(await inViewport(dialog.getByRole("button", { name, exact: true })), `Subscription decision ${name} remains visible ${theme}`);
-    await dialog.getByRole("button", { name: "Subscribe · 1 SOL / month", exact: true }).click();
-    for (const name of ["Back", "Activate Business preview"])
+    await dialog.getByRole("button", { name: "Preview Enterprise tools", exact: true }).click();
+    for (const name of ["Back", "Open Enterprise preview"])
       check(await inViewport(page.getByRole("dialog").getByRole("button", { name, exact: true })), `Subscription review ${name} remains visible ${theme}`);
     await page.screenshot({ path: resolve(output, `subscription-${theme}-320.png`) });
     await page.keyboard.press("Escape");

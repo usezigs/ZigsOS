@@ -49,13 +49,13 @@ export function createPortfolioPrices({ fetcher = globalThis.fetch,
     finally { clearTimeout(timer); pending = null; settled(); }
   }
   return {
-    ask() {
+    ask(manual = false) {
       if (pending) return pending;
-      if (now() < retryAt || now() - fetchedAt < 60_000) return Promise.resolve();
+      if (now() < retryAt || (!manual && now() - fetchedAt < 60_000)) return Promise.resolve();
       pending = load();
       return pending;
     },
-    read() { return { prices, source, failed, error, loading: !!pending,
+    read() { return { prices: cleanPrices(prices, now()), source, failed, error, loading: !!pending,
       retryAfterMs: failed ? Math.max(0, retryAt - now()) : 0 }; },
   };
 }

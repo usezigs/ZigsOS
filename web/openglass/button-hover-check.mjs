@@ -32,7 +32,9 @@ async function hover(target, x = .8, y = .3) {
   return box;
 }
 try {
-  await overviewFixture(context, page);
+  // Measure pointer work against one chain snapshot. A background refresh
+  // would replace the measured node independently of the cursor path.
+  await overviewFixture(context, page, { staticChain: true });
   await settleOverview(page);
   check(await page.locator(".button-hover-light").count() === 0, "Idle buttons allocate no cursor layers");
   // Exercise the actual dashboard button without activating the wallet operation.
@@ -44,9 +46,29 @@ try {
     color: getComputedStyle(node).color, font: getComputedStyle(node).font,
     fill: getComputedStyle(node).backgroundImage, text: node.textContent,
   }));
+  // Observe the first changed position in the browser. Under load a second
+  // Playwright round trip can arrive after the entire spring has settled.
+  await button.evaluate(node => {
+    const position = () => Number.parseFloat(node.style.getPropertyValue("--button-hover-x"));
+    const origin = position();
+    const observer = new MutationObserver(() => {
+      const current = position();
+      if (current === origin) return;
+      observer.disconnect();
+      node.__firstHoverStep = current;
+    });
+    observer.observe(node, { attributes: true, attributeFilter: ["style"] });
+  });
   await page.mouse.move(before.x + before.width * .8, before.y + before.height * .7);
-  const immediate = await button.evaluate(node => Number.parseFloat(node.style.getPropertyValue("--button-hover-x")));
-  check(immediate < 79, "Cursor light follows through a spring instead of jumping to the new position");
+  const handle = await button.elementHandle();
+  await page.waitForFunction(node => Number.isFinite(node.__firstHoverStep), handle);
+  const immediate = await button.evaluate(node => {
+    const step = node.__firstHoverStep;
+    delete node.__firstHoverStep;
+    return step;
+  });
+  check(immediate > start.x && immediate < 79,
+    "Cursor light follows through a spring instead of jumping to the new position");
   await page.waitForFunction(node => Number.parseFloat(node.style.getPropertyValue("--button-hover-x")) > 77,
     await button.elementHandle());
   const after = await button.evaluate(node => {
@@ -57,8 +79,8 @@ try {
       ariaHidden: node.querySelector(".button-hover-light").getAttribute("aria-hidden") };
   });
   check(start.x < 23 && after.x > 77, "Highlight tracks both sides of the button");
-  const lean = Math.hypot(after.box.x - before.x, after.box.y - before.y);
-  check(lean > .5 && lean <= 5, `The featured button leans toward the pointer by a few pixels (${lean.toFixed(2)}px)`);
+  check(after.box.x === before.x && after.box.y === before.y,
+    "The reflection travels across the action without pulling the hit area or label");
   check(Math.abs(after.box.width - before.width) < .01 && Math.abs(after.box.height - before.height) < .01,
     `Hover preserves button dimensions (${before.width}×${before.height} to ${after.box.width}×${after.box.height})`);
   check(start.color === after.color && start.font === after.font && start.fill === after.fill && start.text === after.text,
@@ -80,6 +102,7 @@ try {
     let last;
     for (let i = 0; i < 90; i++) {
       const now = await new Promise(requestAnimationFrame);
+      if (i === 30) navigator.connection?.dispatchEvent(new Event("change"));
       if (last !== undefined) times.push(now - last);
       last = now;
       node.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse",
@@ -108,7 +131,7 @@ try {
     document.getElementById("app").append(native); globalThis.zigsGlass.flush();
   });
   const native = page.locator("#native-hover-check");
-  await hover(native); await ticks(90); // the lean has come to rest before the press is measured
+  await hover(native); await ticks(90); // the lighting has settled before the press is measured
   check(await native.locator(":scope > .button-hover-light").count() === 1, "Marked native controls use the same hook");
   const nativeBefore = await native.boundingBox();
   await page.mouse.down();
@@ -188,23 +211,11 @@ try {
     globalThis.zigsGlass.flush();
   });
   const route = page.locator('.swap-execution-option[data-mode="basic"]');
-  const routeBefore = await route.boundingBox();
-  await route.hover();
-  await ticks(16);
-  check(await route.locator(".button-hover-light").count() === 0,
-    "Ordinary routing cards do not allocate a light");
-  check(await route.evaluate(node => node.tagName === "LABEL" && node.querySelector('input[type="radio"]') !== null),
-    "Routing cards retain native radio semantics");
-  check(!await route.locator("input").isChecked(), "Hover does not change the selected routing mode");
-  const routeAfter = await route.boundingBox();
-  check(Math.hypot(routeAfter.x - routeBefore.x, routeAfter.y - routeBefore.y) < .01
-    && Math.abs(routeBefore.width - routeAfter.width) < .01
-    && Math.abs(routeBefore.height - routeAfter.height) < .01
-    && await route.evaluate(node => getComputedStyle(node).transform === "none"),
-    "Routing cards keep their position and dimensions throughout hover");
-  await route.locator("input").evaluate(node => { node.disabled = true; });
-  await page.waitForFunction(() => !document.querySelector('.swap-execution-option[data-mode="basic"] .button-hover-light'));
-  check(await route.locator("input").isDisabled(), "Disabling the native radio clears its parent surface interaction");
+  check(await route.isHidden(), "The single swap route has no redundant switch");
+  check(await route.locator("input").isChecked(), "The permitted route is selected");
+  check(await route.locator("input").getAttribute("aria-label") === "Confidential NEAR Intents",
+    "The selected routing mode has an explicit privacy label");
+  check(await route.locator(".button-hover-light").count() === 0, "A hidden route owns no hover layer");
 
   const touchContext = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const touch = await touchContext.newPage(); touch.on("pageerror", error => errors.push(error.message));

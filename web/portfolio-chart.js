@@ -203,8 +203,6 @@ class PortfolioChart {
   paintHistory(count) {
     const { dom } = this;
     dom.root.dataset.history = count > 1 ? "ready" : count ? "single" : "empty";
-    dom.gaps.hidden = true;
-    dom.gaps.textContent = "";
   }
   paintFunding(content, hasHistory) {
     const { dom, props } = this;
@@ -216,8 +214,10 @@ class PortfolioChart {
       ? "An incoming Zcash payment is waiting for a block." : "";
   }
   paintInteraction(count, hasHistory) {
-    const { dom, props } = this;
-    dom.controls.hidden = !props.observations.length;
+    const { dom } = this;
+    dom.controls.hidden = !hasHistory;
+    dom.root.dataset.firstObservation = String(!hasHistory && count === 1);
+    dom.firstNote.hidden = hasHistory || count !== 1;
     dom.plot.hidden = false;
     const canExplore = hasHistory && count > 0;
     dom.plot.setAttribute("aria-disabled", String(!canExplore));

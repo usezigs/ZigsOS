@@ -1,0 +1,207 @@
+import assert from "node:assert/strict";
+import {
+  buildProjectionPaths,
+  computeCreditHealth,
+  estimateYieldZec,
+  formatApy,
+  formatCompactUsd,
+  formatSolTvl,
+  formatUsd,
+  formatZecTvl,
+  healthGaugeOffset,
+  isQuantizedSolBucket,
+  isQuantizedUsdBucket,
+  isValidZecDepositAddress,
+  loadEarnPositions,
+  projectionSeries,
+  removeEarnPosition,
+  requestVaultRoute,
+  saveEarnPosition,
+  updateEarnPositionStatus,
+  validateBoundVaultRoute,
+  validateEarnDeposit,
+  validateSolVaultRoute,
+} from "../earn-model.js";
+
+const SAMPLE_UA = "u1ddnjsdcpm36r6aq79n3s68shjweksnmwtdltrh046s8m6xcws9ygyawalxx8n6hg6vegk0wh8zjnafxgh6msppjsljvyt0ynece3lvm0";
+const SAMPLE_T = "t1K2x455555555555555555555555555555";
+
+assert.equal(isValidZecDepositAddress(SAMPLE_UA, "mainnet"), true);
+assert.equal(isValidZecDepositAddress(SAMPLE_T, "mainnet"), true);
+assert.equal(isValidZecDepositAddress("not-an-address", "mainnet"), false);
+
+assert.equal(validateEarnDeposit({ address: "", amount: "1", balanceZec: 5 }).ok, false);
+assert.equal(validateEarnDeposit({ address: SAMPLE_UA, amount: "0", balanceZec: 5 }).ok, false);
+assert.equal(validateEarnDeposit({ address: SAMPLE_UA, amount: "6", balanceZec: 5 }).ok, false);
+const good = validateEarnDeposit({ address: SAMPLE_UA, amount: "1.5", balanceZec: 5 });
+assert.equal(good.ok, true);
+assert.equal(good.amountZec, 1.5);
+
+assert.equal(estimateYieldZec(100, 2, 365), 2);
+assert.equal(estimateYieldZec(100, 6.8, 365), 6.8);
+assert.equal(estimateYieldZec(0, 2, 365), null);
+assert.equal(formatApy(1.85), "1.85%");
+assert.equal(formatApy(0.002), "<0.01%");
+assert.equal(formatApy(null), "Live —");
+assert.equal(formatZecTvl(4410.75), "4,410.8 ZEC");
+
+const series = projectionSeries(25, 2.5, 365, 12);
+assert.equal(series.length, 13);
+const paths = buildProjectionPaths(series);
+assert.ok(paths.line.startsWith("M"));
+assert.ok(paths.area.endsWith("Z"));
+
+const credit = computeCreditHealth({
+  collateralZec: 25,
+  zecPriceUsd: 50,
+  ltvPct: 40,
+  liquidationLtvPct: 71.4,
+  borrowAprPct: 8.5,
+});
+assert.equal(credit.collateralUsd, 1250);
+assert.equal(credit.borrowUsdc, 500);
+assert.equal(credit.status, "safe");
+assert.ok(credit.healthFactor > 1.7);
+assert.equal(formatUsd(1250), "$1,250.00");
+assert.ok(healthGaugeOffset(2.0) < healthGaugeOffset(1.2));
+
+const store = new Map();
+const storage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, v),
+};
+
+saveEarnPosition("gid1", {
+  id: "zigs-1",
+  amountZec: 1.5,
+  depositAddress: SAMPLE_UA,
+  status: "pending_approval",
+}, storage);
+const saved = loadEarnPositions("gid1", storage);
+assert.equal(saved.length, 1);
+assert.equal(saved[0].depositAddress.includes("…"), true);
+assert.equal(saved[0].depositAddress, SAMPLE_UA.slice(0, 8) + "…" + SAMPLE_UA.slice(-6));
+assert.equal(store.has("zigs.vault.earn.gid1"), true);
+updateEarnPositionStatus("gid1", "zigs-1", "deposited", storage);
+assert.equal(loadEarnPositions("gid1", storage)[0].status, "deposited");
+for (let i = 0; i < 26; i += 1) {
+  saveEarnPosition("gid1", {
+    id: "settled-" + i,
+    amountZec: 1,
+    depositAddress: SAMPLE_T,
+    status: "settled",
+  }, storage);
+}
+assert.equal(loadEarnPositions("gid1", storage).some((p) => p.id === "zigs-1"), true);
+removeEarnPosition("gid1", "zigs-1", storage);
+assert.equal(loadEarnPositions("gid1", storage).some((p) => p.id === "zigs-1"), false);
+
+assert.equal(validateBoundVaultRoute({
+  route: null,
+  strategyId: "balanced-lp",
+  amountZec: 25,
+  balanceZec: 50,
+}).ok, false);
+assert.equal(validateBoundVaultRoute({
+  route: {
+    verified: true,
+    quoteId: "q-123456",
+    strategyId: "conservative-lend",
+    amountZec: 25,
+    depositAddress: SAMPLE_UA,
+    expiresAtMs: 5000,
+  },
+  strategyId: "balanced-lp",
+  amountZec: 25,
+  balanceZec: 50,
+  nowMs: 1000,
+}).ok, false);
+assert.equal(validateBoundVaultRoute({
+  route: {
+    verified: true,
+    quoteId: "q-123456",
+    strategyId: "balanced-lp",
+    amountZec: 25,
+    depositAddress: SAMPLE_UA,
+    expiresAtMs: 500,
+  },
+  strategyId: "balanced-lp",
+  amountZec: 25,
+  balanceZec: 50,
+  nowMs: 1000,
+}).ok, false);
+const boundOk = validateBoundVaultRoute({
+  route: {
+    verified: true,
+    quoteId: "q-123456",
+    strategyId: "balanced-lp",
+    amountZec: 25,
+    depositAddress: SAMPLE_UA,
+    expiresAtMs: 5000,
+  },
+  strategyId: "balanced-lp",
+  amountZec: 25,
+  balanceZec: 50,
+  nowMs: 1000,
+});
+assert.equal(boundOk.ok, true);
+assert.equal(boundOk.quoteId, "q-123456");
+
+const blockedRoute = await requestVaultRoute({
+  endpoint: "/earn/yield/route",
+  strategyId: "zigs-zec-yield",
+  amountZec: 25,
+  fetchImpl: async () => ({ ok: false, status: 501 }),
+});
+assert.equal(blockedRoute.ok, false);
+
+const okCreditRoute = await requestVaultRoute({
+  endpoint: "/earn/credit/route",
+  strategyId: "zigs-zec-credit:private-sol:38",
+  amountZec: 25,
+  fetchImpl: async () => ({
+    ok: true,
+    json: async () => ({
+      verified: true,
+      quoteId: "credit-q1",
+      strategyId: "zigs-zec-credit:private-sol:38",
+      amountZec: 25,
+      depositAddress: SAMPLE_UA,
+      expiresAtMs: Date.now() + 60_000,
+    }),
+  }),
+});
+assert.equal(okCreditRoute.ok, true);
+assert.equal(okCreditRoute.route.quoteId, "credit-q1");
+
+assert.equal(isQuantizedSolBucket(10), true);
+assert.equal(isQuantizedSolBucket(13.48), false);
+assert.equal(isQuantizedUsdBucket(1000), true);
+assert.equal(isQuantizedUsdBucket(1234), false);
+assert.equal(formatCompactUsd(12_146_524), "$12.15M");
+assert.equal(formatCompactUsd(98_662), "$98.7K");
+assert.equal(formatSolTvl(10_416_036.2), "10.42M SOL");
+assert.equal(formatSolTvl(642_275.5), "642.3K SOL");
+const solOk = validateSolVaultRoute({
+  route: {
+    verified: true,
+    quoteId: "sol-q1",
+    strategyId: "sol-basket",
+    amountSol: 10,
+    depositAddress: "5oVNBeEEQvYi1cX3ir8Dx5n1P7pdxydbGF2X4TxVusJm",
+    expiresAtMs: 5000,
+  },
+  strategyId: "sol-basket",
+  amountSol: 10,
+  balanceSol: 20,
+  nowMs: 1000,
+});
+assert.equal(solOk.ok, true);
+assert.equal(validateSolVaultRoute({
+  route: null,
+  strategyId: "sol-basket",
+  amountSol: 10,
+  balanceSol: 20,
+}).ok, false);
+
+console.log("web/test/earn-model.mjs passed");

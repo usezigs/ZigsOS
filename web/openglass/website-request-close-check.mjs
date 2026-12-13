@@ -36,8 +36,26 @@ async function mount(context, page, theme) {
     send({ type: "connector-ready" });
     fixture.ask("synthetic-close-connect", "connect", {});
   }, { origin, theme });
-  await page.getByRole("button", { name: "Connect selected wallet", exact: true }).click();
+  // The pending permissions read can replace the disabled button on the first draw.
+  await page.getByRole("button", {
+    name: "Connect selected wallet", exact: true, disabled: false,
+  }).click();
   await page.waitForFunction(() => globalThis.websiteCloseCheck.replies.some(reply => reply.id === "synthetic-close-connect" && reply.result));
+}
+
+async function verifyDismiss(page, action, width) {
+  await settleOverview(page);
+  const state = await action.evaluate(node => {
+    const { left, top, width, height } = node.getBoundingClientRect();
+    const target = document.elementFromPoint(left + width / 2, top + height / 2);
+    return { focused: node === document.activeElement, visible: node.contains(target),
+      scroll: window.scrollY, top, height };
+  });
+  const detail = JSON.stringify({ width, ...state });
+  assert.ok(state.focused && state.visible, "Dismiss must be focused and reachable " + detail);
+  if (width < 761) {
+    assert.ok(state.scroll > 300, "the user reached Dismiss below the initial viewport " + detail);
+  }
 }
 
 async function closeRequest(page, id, scenario) {
@@ -94,8 +112,16 @@ try {
         assert.equal(await approvalsPanel.evaluate(node => node === document.activeElement), true);
       } else {
         await action.focus();
-        if (scenario === "dismiss" && width < 761) {
-          assert.ok(await page.evaluate(() => window.scrollY) > 300, "the user reached Dismiss below the initial viewport");
+        if (scenario === "dismiss") {
+          await verifyDismiss(page, action, width);
+          if (!baseline) {
+            // A connector refresh can replace the pending view before Enter.
+            const previous = await action.elementHandle();
+            await page.evaluate(() => globalThis.websiteCloseCheck.send({ type: "connector-confirmed" }));
+            await page.waitForFunction(button => !button.isConnected, previous);
+            await previous.dispose();
+            await verifyDismiss(page, action, width);
+          }
         }
       }
       await closeRequest(page, id, scenario);

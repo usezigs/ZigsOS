@@ -48,7 +48,8 @@ JS=(solspike/harness/*.mjs solspike/tools/*.mjs solspike/build.mjs solspike/vend
   web/overview-model.js
   web/portfolio-*.js web/overview-popover.js web/test/portfolio.mjs cf/src/portfolio.js
   web/app-motion.js web/premium-motion.js web/test/premium-motion.mjs
-  web/homepage-motion.js web/homepage-scene.js web/test/homepage-motion.mjs
+  web/homepage-motion.js web/homepage-scene.js web/homepage-timing.js web/test/homepage-motion.mjs
+  web/relight.js web/openglass/relief-owner.js web/openglass/wallet-header.js
   web/test/overview.mjs web/setup-model.js web/test/setup-stage.mjs web/approvals-model.js
   web/test/approvals.mjs web/recovery-model.js web/test/recovery.mjs
   web/security-dashboard-model.js web/test/security-dashboard.mjs web/payment-model.js

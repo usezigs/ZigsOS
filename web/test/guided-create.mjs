@@ -91,7 +91,7 @@ tap(byKey(reviewTree(), "skip-confirm-create-first"),
 assert.equal(ui.createStep, 1, "a damaged book and account do not stop confirmed setup");
 assert.equal(storage.get(ks.RECIPIENTS_KEY), BOOK, "the damaged book stays as it is");
 Object.assign(ui, { createStep: 3, createDraft: { n: 3, t: 2 } });
-assert.match(text(reviewTree()), /Browser protectionSkipped · no passkey encryption/);
+assert.match(text(reviewTree()), /Browser protectionOff/);
 Object.assign(ui, { createStep: 0 });
 await resetChoice();
 t.adoptPersonal(null);
@@ -147,6 +147,7 @@ for (const served of [true, false, null]) {
     assert.equal(summary.includes("Zcash only"), false,
       "the summary matches the preserved setup choice regardless of availability");
     assert.ok(summary.includes("Private Solana Devnet"));
+    assert.match(summary, /Browser protectionPasskey protected/);
   }
 }
 config.down = true;

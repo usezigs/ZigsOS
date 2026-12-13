@@ -129,7 +129,7 @@ function networkParts() {
     sol: textOf(asset("sol")),
     usdc: textOf(asset("usdc")),
     actions: actions.map(textOf).join(" | "),
-    receive: textOf(drawn(() => receiveDialog())),
+    receive: textOf(drawn(() => { t.ui.receiveTab = "sol"; return receiveDialog(); })),
     activity: textOf(one(activity, (n) => n.attrs?.["data-key"] === "sol-act-added")) || null,
   };
 }
@@ -165,9 +165,9 @@ const testnet = await rig.wallet({ name: "Testnet" });
   const parts = networkParts();
   assert.equal(parts.lead, "Solana Devnet");
   assert.equal(parts.identity, "Shared wallet · Solana Devnet");
-  assert.match(parts.sol, /^Private SOLSolana Devnet/);
+  assert.match(parts.sol, /^SOLSolana Devnet.*Private SOL details/);
   assert.ok(parts.sol.includes(SOL_EXPOSURE), "the SOL row says what Devnet shows");
-  assert.match(parts.usdc, /^Private USDC/, "private USDC has its own primary row");
+  assert.match(parts.usdc, /^USDC.*Private USDC details/, "private USDC has its own primary row");
   assert.equal(parts.actions, "Receive | Send");
   assert.match(parts.receive, /Private SOL addressSolana Devnet/);
   assert.equal(solReceiveInfo().address, agreement(t.sol.ctl).done.pdaAddress);
@@ -191,13 +191,13 @@ const priv = await rig.wallet({ name: "Private", network: "mainnet" });
   noTestnet(parts, "a private wallet");
   assert.equal(parts.lead, "Solana Mainnet");
   assert.equal(parts.identity, "Shared wallet · Solana Mainnet");
-  assert.match(parts.sol, /^Private SOLSolana Mainnet/);
+  assert.match(parts.sol, /^SOL.*Private SOL details.*Solana Mainnet/);
   assert.ok(!parts.sol.includes(SOL_EXPOSURE), "not the Devnet exposure");
   for (const line of ["Solana Mainnet hides the amount of a private payment on chain",
     "Add SOL and withdrawals show amounts and addresses."]) {
     assert.ok(parts.sol.includes(line), "the SOL row says: " + line);
   }
-  assert.match(parts.usdc, /^Private USDC/);
+  assert.match(parts.usdc, /^USDC.*Private USDC details/);
   assert.equal(parts.actions, "Receive | Send");
   assert.match(parts.receive, /Private SOL addressSolana Mainnet/);
   assert.equal(solReceiveInfo().address, "solana-mainnet:" + agreement(t.sol.ctl).done.pdaAddress);
@@ -262,7 +262,7 @@ step("the separate Solana section explains an unserved private wallet");
   assert.ok(!sections().includes("solana"), "no Solana tab without the plain server");
   const unavailableText = textOf(one(panel("overview"),
     (n) => n.attrs?.["aria-labelledby"] === "asset-sol"));
-  assert.match(unavailableText, /Private SOL.*Unavailable/);
+  assert.match(unavailableText, /^SOLUnavailable.*Private SOL details/);
   assert.doesNotMatch(unavailableText, /testnet wallets|Open Solana/,
     "Overview keeps the confidential asset visible without routing to the Solana page");
   mainnetConfig.status = 200;

@@ -5,7 +5,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { extname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { browserOutput, launchTestBrowser, openBrowserWallet } from "../../solspike/harness/browser-test.mjs";
-import { continueCeremonyReveal, readyCeremonyOverview } from "../../solspike/harness/ceremony-browser.mjs";
+import { continueCeremonyAsset, waitForCeremonyResult, readyCeremonyOverview } from "../../solspike/harness/ceremony-browser.mjs";
 import { installAuthenticator } from "../../solspike/harness/passkey-ui.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -34,7 +34,10 @@ async function bindModules(page) {
   });
 }
 
-async function fresh() {
+// Exercise the real private key setup with local JS/WASM and no provider access.
+// A single temporary outage must recover without switching to public Solana.
+async function fresh(privateSetup = false) {
+  let checksRemaining = 1;
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 },
     colorScheme: "dark", reducedMotion: "reduce" });
   // Permit only local build assets. HTTP chain/provider proxies never reach the Worker.
@@ -42,15 +45,31 @@ async function fresh() {
   await context.route("**/*", async route => {
     const url = new URL(route.request().url());
     if (url.origin !== origin) return route.abort();
+    if (privateSetup && url.pathname === "/sol/worker-mainnet.js"
+      && route.request().method() === "HEAD") {
+      return route.fulfill({ status: checksRemaining-- > 0 ? 503 : 200, body: "" });
+    }
+    if (privateSetup && ["/sol/config.json", "/sol/config-mainnet.json"].includes(url.pathname)) {
+      return route.fulfill({ json: { rpcUrl: origin + "/blocked-rpc" } });
+    }
     const file = resolve(web, url.pathname === "/" ? "index.html" : "." + decodeURIComponent(url.pathname));
     if (!file.startsWith(web + "/") || !existsSync(file) || !types[extname(file)])
       return route.fulfill({ status: 503, body: "No chain or provider service in this test." });
-    return route.continue();
+    if (privateSetup && file.startsWith(resolve(web, "sol") + "/")
+      && [".js", ".wasm"].includes(extname(file))) {
+      return route.fulfill({ path: file, contentType: types[extname(file)] });
+    }
+    return continueCeremonyAsset(route);
   });
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
   page.on("pageerror", error => errors.push(error.message));
   page.on("websocket", socket => {
+    socket.on("framereceived", ({ payload }) => {
+      const reply = JSON.parse(payload);
+      if (reply.type === "reply" && reply.code === "conflict")
+        errors.push("Wallet setup sent competing writes to the relay");
+    });
     const url = new URL(socket.url());
     check(url.host === new URL(origin).host && url.pathname === "/ws",
       "Wallet ceremony uses only the local relay socket");
@@ -73,7 +92,8 @@ async function next(page, name) {
 }
 
 async function formWallet(network, n, protectedBrowser, threshold = 2) {
-  const { context, page } = await fresh();
+  const privateSetup = n === 1 && network === "mainnet";
+  const { context, page } = await fresh(privateSetup);
   const label = `${network} ${threshold}-of-${n}`;
   try {
     await button(page, "Create a wallet").click();
@@ -149,6 +169,11 @@ async function formWallet(network, n, protectedBrowser, threshold = 2) {
       return !!state.wallet && keysAgree() && localSeats().length === state.g.n
         && localSeats().every(seat => seatCheck(seat) === true);
     }, null, { timeout: 90000 });
+    await page.waitForFunction(() => {
+      const { g } = globalThis.__solo.app.state;
+      return g?.solana === true && !!g.room;
+    });
+    check(!errors.length, `${label}: both setup and messaging saved without a version conflict`);
     const facts = await page.evaluate(async () => {
       const { state } = await import("/app-state.js");
       const { localSeats } = await import("/app-seats.js");
@@ -162,9 +187,18 @@ async function formWallet(network, n, protectedBrowser, threshold = 2) {
       `${label}: every device stays in one browser tab`);
     check(await page.locator(".safety").count() === 0,
       `${label}: no impossible cross-device code comparison blocks solo setup`);
-    const complete = button(page, "Open Overview").or(button(page, "Continue with Zcash"));
-    if (await continueCeremonyReveal(page, complete)) check(await page.locator(".setup-completion").isVisible(),
-      `${label}: the identity reveal continues to the verified setup completion`);
+    if (privateSetup) {
+      await page.waitForFunction(async () => {
+        const { guidedState } = await import("/app-guided-setup.js");
+        const { solMode } = await import("/app-sol.js");
+        return solMode() === "private" && guidedState().complete;
+      }, null, { timeout: 30000 });
+      check(!await button(page, "Continue with Zcash").isVisible(),
+        "Private Solana completes automatically after a temporary service failure");
+    }
+    const { backup } = await waitForCeremonyResult(page);
+    if (await backup.isVisible()) check(await backup.getByRole("heading", {
+      name: "Backup & recovery" }).isVisible(), `${label}: recovery precedes the wallet reveal`);
     if (n > 1) check((await page.locator(".setup-wallet-status").innerText())
       .includes(`This browser holds ${n} of ${n} signing shares`),
     `${label}: completed setup identifies shares held together in this browser`);

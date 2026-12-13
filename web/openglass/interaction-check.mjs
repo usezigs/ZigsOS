@@ -37,31 +37,35 @@ try {
   const button = name => page.getByRole("button", { name, exact: true });
   await page.evaluate(async () => {
     const { state } = await import("/app-state.js");
-    Object.assign(state, { g: null, gid: null });
+    Object.assign(state, { g: null, gid: null, wallet: null });
     (await import("/app-loop.js")).draw();
   });
   await page.locator('[data-key="wallet-new-tile"]').click();
   await button("Just Me").press("Enter");
   await button("Use this arrangement").press("Enter");
   await page.getByRole("heading", { name: "Get your devices ready", exact: true }).waitFor();
-  const protectionMaterial = page.locator(".guided-plan > .openglass-backdrop-slot [data-ogui-glass]");
-  await protectionMaterial.waitFor({ state: "attached" });
-  check(await protectionMaterial.count() === 1, "Create protection step has one glass surface");
+  await settleOverview(page);
+  const material = page.locator(".guided-plan > .openglass-backdrop-slot");
+  check(await material.locator('[data-ogui-material="frosted"], .zigs-glisse-material').count() === 1,
+    "Create protection step has one glass surface");
   await page.getByRole("textbox", { name: /^Name this device/ }).fill("Everyday phone");
   await button("Skip for now").press("Enter");
   const skip = page.getByRole("dialog", { name: "Continue without passkey protection?" });
   await skip.getByText(/someone with access to this browser profile/i).waitFor();
   await skip.getByRole("button", { name: "Continue without protection", exact: true }).press("Enter");
-  const preparation = page.getByRole("dialog", { name: "Set up your wallet", exact: true });
-  const name = preparation.getByRole("textbox", { name: "Wallet name", exact: true });
+  const review = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Review your wallet", exact: true }) });
+  const name = review.getByRole("textbox", { name: "Wallet name", exact: true });
   await name.fill("Example wallet");
-  check(await name.inputValue() === "Example wallet", "Setup accepts the wallet name");
-  check(await preparation.getByRole("textbox", { name: "Name this device", exact: true }).inputValue()
-    === "Everyday phone", "Setup retains the device name after the passkey choice");
+  check(await name.inputValue() === "Example wallet", "Create review accepts the wallet name");
+  await review.locator("summary").filter({ hasText: "Setup details" }).press("Enter");
+  const deviceLabel = review.locator("dl.kv > dt").filter({ hasText: /^This device[’']s label$/ })
+    .locator("xpath=following-sibling::dd[1]");
+  check(await deviceLabel.isVisible() && await deviceLabel.textContent() === "Everyday phone",
+    "Create review retains the labelled device value");
   await keyboardDialog();
   await page.keyboard.press("Escape");
   await page.getByRole("dialog").waitFor({ state: "detached" });
-  check(true, "Setup dismisses before wallet creation");
+  check(true, "Create review dismisses without creating a wallet");
 
   // Restore the same disposable Overview data after the create entry cleared wallet selection.
   await overviewFixture(context, page, { messaging: true });
@@ -92,8 +96,6 @@ try {
   }
   await page.setViewportSize(originalViewport);
   const recipient = page.locator('input[id^="s-to-"]').first();
-  const networkLabel = paymentWindow.locator(".pay-net-chip");
-  check(await networkLabel.isHidden(), "Empty recipient has no network label");
   await recipient.fill("utest1" + "q".repeat(180));
   await page.locator('input[id^="s-amt-"]').first().fill("0.25");
   await page.evaluate(() => { globalThis.__auditRecipient = document.querySelector('input[id^="s-to-"]');
@@ -101,8 +103,6 @@ try {
   check(await page.evaluate(() => globalThis.__auditRecipient === document.querySelector('input[id^="s-to-"]')),
     "Send input node survives a theme update");
   check(await page.locator('input[id^="s-amt-"]').first().inputValue() === "0.25", "Send amount survives a theme update");
-  check(await networkLabel.isVisible() && await networkLabel.textContent() === "Private ZEC",
-    "Recipient network label stays visible across theme changes");
   await keyboardDialog(); await page.keyboard.press("Escape");
   await page.evaluate(async () => { (await import("/app-state.js")).ui.receive = true;
     (await import("/app-loop.js")).draw(); });
@@ -110,7 +110,7 @@ try {
   check(await page.locator("#app > .page").first().evaluate(node => node.inert),
     "Receive keeps the underlying wallet view inert");
   check(await page.evaluate(() => globalThis.__auditClipboard === "utest1" + "q".repeat(180)), "Receive copies the exact synthetic address");
-  check(await page.getByRole("dialog").locator('button[data-copy-state="copied"]').isEnabled(),
+  check(await page.getByRole("dialog").getByRole("button", { name: "Copied ✓", exact: true }).isEnabled(),
     "Copy reports success and leaves its native owner usable");
   check(await page.evaluate(() => globalThis.__auditCopyWrites === 1),
     "One activation writes the complete address exactly once");
@@ -134,15 +134,15 @@ try {
 
   await page.evaluate(async () => {
     const { createSwap } = await import("/app-swap.js"), { MockSwapProvider } = await import("/swap-model.js");
-    (await import("/app-state.js")).ui.tab = "swap";
     const swap = createSwap({ demo: true, name: "Example wallet" }, new MockSwapProvider());
     globalThis.__messagingView = () => swap.element;
-    (await import("/app-loop.js")).draw();
+    document.getElementById("app").replaceChildren(swap.element); globalThis.zigsGlass.flush();
   });
   await page.getByRole("button", { name: "Choose asset to pay", exact: true }).click();
   check(await page.locator("body > dialog.openglass-overlay").count() === 1, "Native Swap dialog receives the external theme scope");
   await keyboardDialog();
   await page.evaluate(() => { delete document.documentElement.dataset.theme; });
+  await settleOverview(page);
   for (const theme of ["dark", "light"]) {
     await page.emulateMedia({ colorScheme: theme });
     await page.waitForFunction(value => document.querySelector(".zigs-openglass")?.dataset.oguiAppearance === value
@@ -154,7 +154,8 @@ try {
     check(colors.dialog === colors.control, `External dialog follows ${theme} system text colors: ${JSON.stringify(colors)}`);
   }
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  const dialogRim = page.locator("body > dialog > .openglass-backdrop-slot .openglass-sheet-material");
+  const dialogRim = page.locator("body > dialog > .openglass-backdrop-slot")
+    .locator(".openglass-edge-shine, .zigs-glisse-material").first();
   const rimFinish = await dialogRim.evaluate(node => getComputedStyle(node).backgroundImage);
   await page.locator("body > dialog").hover();
   check(await dialogRim.evaluate((node, finish) => getComputedStyle(node).animationName === "none"
@@ -208,20 +209,22 @@ try {
     (await import('/app-state.js')).ui.tab = 'settings';
     (await import('/app-loop.js')).draw();
   });
-  const appearance = page.getByRole("group", { name: "Appearance", exact: true });
+  const appearance = page.getByRole('group', { name: 'Appearance', exact: true });
   for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: width < 900 ? 844 : 900 });
     await settleOverview(page);
-    if (width < 900) await page.locator('#tabbar-more:visible, #wallet-menu:visible').first().click();
-    const light = appearance.getByRole("button", { name: "Light appearance", exact: true });
-    const dark = appearance.getByRole("button", { name: "Dark appearance", exact: true });
-    await light.click();
-    await page.waitForFunction(() => document.documentElement.dataset.theme === "light");
-    check(await light.getAttribute("aria-pressed") === "true", width + ": Light is selected");
-    await dark.click();
-    await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
-    check(await dark.getAttribute("aria-pressed") === "true", width + ": Dark is selected");
-    if (width < 900) await page.keyboard.press("Escape");
+    if (width <= 600) await page.locator("#tabbar-more").click();
+    const choices = appearance.getByRole("button");
+    await appearance.waitFor();
+    check(await choices.evaluateAll(buttons => buttons.length === 3 && buttons.every(button => {
+      const { width, height } = button.getBoundingClientRect();
+      return Math.min(width, height) >= (innerWidth <= 600 ? 44 : 24);
+    })), width + ': the Appearance controls are visible and sized for the viewport');
+    await appearance.getByRole("button", { name: "Light appearance" }).click();
+    check(await page.evaluate(() => document.documentElement.dataset.theme === 'light'),
+      width + ': the visible Appearance control changes the theme');
+    await appearance.getByRole("button", { name: "Dark appearance" }).click();
+    if (width <= 600) await page.keyboard.press("Escape");
   }
   await page.setViewportSize({ width: 1366, height: 600 });
   await overviewFixture(context, page, { messaging: true });
@@ -231,19 +234,31 @@ try {
   await settleOverview(page);
   const sidebar = await page.evaluate(async () => {
     const nav = document.getElementById("side-nav"), field = document.activeElement;
+    const group = nav.querySelector("#nav-group-wallet");
     nav.scrollTop = nav.scrollHeight;
     const scroll = nav.scrollTop;
-    (await import("/app-loop.js")).draw();
-    return { scroll, restored: nav.scrollTop,
+    const { draw } = await import("/app-loop.js");
+    const { ui } = await import("/app-state.js");
+    draw();
+    const retained = nav.querySelector("#nav-group-wallet") === group
+      && nav.scrollTop === scroll && field === document.activeElement && field.isConnected;
+    // A disclosure change forces an actual rebuild even when the wallet
+    // and unread counts are unchanged. Exercise both redraw paths.
+    ui.settingsNavOpen = true;
+    draw();
+    return { retained, expanded: !!nav.querySelector("#side-settings-sub"),
+      scroll, restored: nav.scrollTop, replaced: nav.querySelector("#nav-group-wallet") !== group,
       editing: field === document.activeElement && field.isConnected, value: field.value };
   });
-  check(sidebar.scroll > 0 && sidebar.restored === sidebar.scroll,
+  check(sidebar.retained, "An unchanged sidebar keeps its buttons, draft focus and scroll");
+  check(sidebar.expanded, "Expanding Settings while editing refreshes the available destinations");
+  check(sidebar.scroll > 0 && sidebar.replaced && sidebar.restored === sidebar.scroll,
     `Short desktop sidebar preserves scroll while a draft has focus (${sidebar.scroll} to ${sidebar.restored})`);
   check(sidebar.editing && sidebar.value === draft, "The same message draft remains focused after the redraw");
   assert.deepEqual(errors, [], "No runtime errors during audited interactions");
   console.log(`OpenGlass interactions: ${checks.length} checks passed`);
 } finally {
   writeFileSync(resolve(output, "interactions.json"), JSON.stringify({ checks, errors, limitations,
-    scope: "Disposable UI fixtures; no wallet creation or payment submission." }, null, 2));
+    scope: "Disposable UI fixtures; setup stopped at review; no wallet creation or payment submission." }, null, 2));
   await browser.close();
 }

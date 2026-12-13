@@ -31,6 +31,9 @@ struct ZigsApp: App {
 
 struct RootView: View {
     @Environment(GroupModel.self) private var model
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
     @State private var sheet: RootSheet?
     @State private var importing = false
     @State private var workspace = NativeWorkspace.overview
@@ -39,7 +42,7 @@ struct RootView: View {
     @State private var routeIntent: NativeWorkspace?
 
     enum RootSheet: Identifiable {
-        case join, settings, create, chat
+        case join, settings, create, chat, hub
         case restore(name: String, text: String)
         var id: String {
             switch self {
@@ -47,12 +50,174 @@ struct RootView: View {
             case .settings: "settings"
             case .create: "create"
             case .chat: "chat"
+            case .hub: "hub"
             case .restore: "restore"
             }
         }
     }
 
+    private var approvalsCount: Int {
+        model.gid.flatMap { model.toApprove[$0] } ?? 0
+    }
+
+    private var isCompactPhone: Bool {
+        #if os(iOS)
+        return sizeClass == .compact
+        #else
+        return false
+        #endif
+    }
+
     var body: some View {
+        @Bindable var model = model
+        Group {
+            if isCompactPhone {
+                compactPhoneShell
+            } else {
+                splitViewShell
+            }
+        }
+        .sheet(item: $sheet) { s in
+            switch s {
+            case .join: JoinSheet()
+            case .settings: SettingsSheet()
+            case .create: CreateSheet(from: nil)
+            case .chat: NewChatSheet()
+            case .hub:
+                NativeProfileHubSheet(
+                    groups: model.groups,
+                    activeId: model.gid,
+                    approvals: approvalsCount,
+                    connected: model.connected,
+                    openWallet: { openWallet($0, in: .overview) },
+                    navigate: { navigate($0) },
+                    createWallet: { sheet = .create },
+                    joinWallet: { sheet = .join },
+                    recoverBackup: { importing = true },
+                    openSettings: { sheet = .settings }
+                )
+            case .restore(let name, let text): RestoreSheet(name: name, text: text)
+            }
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.data]) { importBackup($0) }
+        .onChange(of: model.path, initial: true) { _, path in
+            if let requested = routeIntent {
+                routeIntent = nil
+                workspace = requested
+            } else if let route = path.last {
+                workspace = Chat.chatId(ofRoute: route) != nil ? .chats : .overview
+            }
+            if !path.isEmpty { showDetail() }
+        }
+        .onChange(of: model.chat.offers.keys.sorted(), initial: true) { _, offers in
+            if !offers.isEmpty { workspace = .chats; showDetail() }
+        }
+        .modifier(Banners())
+    }
+
+    private var compactTabBinding: Binding<NativeWorkspace> {
+        Binding(
+            get: {
+                switch workspace {
+                case .overview, .earn, .spend, .approvals, .activity: workspace
+                default: .overview
+                }
+            },
+            set: { navigate($0) }
+        )
+    }
+
+    @ViewBuilder private var compactPhoneShell: some View {
+        TabView(selection: compactTabBinding) {
+            compactTabRoot(for: .overview)
+                .tabItem { Label("Home", systemImage: "house") }
+                .tag(NativeWorkspace.overview)
+            compactTabRoot(for: .earn)
+                .tabItem { Label("Earn", systemImage: NativeWorkspace.earn.symbol) }
+                .tag(NativeWorkspace.earn)
+            compactTabRoot(for: .spend)
+                .tabItem { Label("Spend", systemImage: NativeWorkspace.spend.symbol) }
+                .tag(NativeWorkspace.spend)
+            compactTabRoot(for: .approvals)
+                .tabItem { Label("Approvals", systemImage: NativeWorkspace.approvals.symbol) }
+                .badge(approvalsCount)
+                .tag(NativeWorkspace.approvals)
+            compactTabRoot(for: .activity)
+                .tabItem { Label("Activity", systemImage: NativeWorkspace.activity.symbol) }
+                .tag(NativeWorkspace.activity)
+        }
+        .environment(\.nativeHome, { home() })
+    }
+
+    @ViewBuilder private func compactTabRoot(for tab: NativeWorkspace) -> some View {
+        @Bindable var model = model
+        NavigationStack(path: $model.path) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    if workspace == tab { workspaceContent }
+                    else { tabPlaceholderContent(tab) }
+                }
+                .padding(20).frame(maxWidth: .infinity)
+                .animation(.snappy(duration: 0.24), value: workspace)
+            }
+            .refreshable {
+                model.refresh()
+                try? await Task.sleep(for: .milliseconds(350))
+            }
+            .instrumentScreen()
+            .navigationTitle(workspace == .overview ? "Zigs" : workspace.rawValue)
+            .navigationDestination(for: String.self) { id in
+                if let cid = Chat.chatId(ofRoute: id) { ChatScreen(cid: cid) }
+                else {
+                    GroupView(workspace: $workspace, home: home)
+                        .onAppear { model.select(id) }
+                        .toolbar {
+                            ToolbarItem(placement: .primaryAction) {
+                                Button { sheet = .hub } label: {
+                                    Image(systemName: "slider.horizontal.3")
+                                }
+                                .accessibilityLabel("Vault hub and settings")
+                            }
+                        }
+                }
+            }
+            .toolbar {
+                if tab == .overview && !isPrimaryCompactTab(workspace) {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Back", systemImage: "chevron.left") {
+                            workspace = .overview
+                        }
+                    }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        sheet = .hub
+                    } label: {
+                        Image(systemName: "slider.horizontal.3")
+                    }
+                    .accessibilityLabel("Vault hub and settings")
+                }
+            }
+        }
+    }
+
+    private func isPrimaryCompactTab(_ item: NativeWorkspace) -> Bool {
+        switch item {
+        case .overview, .earn, .spend, .approvals, .activity: true
+        default: false
+        }
+    }
+
+    @ViewBuilder private func tabPlaceholderContent(_ tab: NativeWorkspace) -> some View {
+        switch tab {
+        case .earn: NativeEarnView()
+        case .spend: NativeSpendView()
+        case .chats: ChatsWorkspace()
+        default: workspaceContent
+        }
+    }
+
+    @ViewBuilder private var splitViewShell: some View {
         @Bindable var model = model
         NavigationSplitView(columnVisibility: $columns, preferredCompactColumn: $compactColumn) {
             ScrollView {
@@ -65,7 +230,7 @@ struct RootView: View {
                         }.padding(12)
                     }.buttonStyle(.plain).accessibilityLabel("Zigs · Your wallets")
                     NativeNavigation(selected: workspace,
-                        approvals: model.gid.flatMap { model.toApprove[$0] } ?? 0, choose: navigate)
+                        approvals: approvalsCount, choose: navigate)
                     if !model.groups.isEmpty {
                         SectionLabel(text: "Wallets").padding(.horizontal, 14)
                         ForEach(model.groups) { g in
@@ -127,29 +292,6 @@ struct RootView: View {
             .id(workspace)
             .environment(\.nativeHome, { home() })
         }
-        .sheet(item: $sheet) { s in
-            switch s {
-            case .join: JoinSheet()
-            case .settings: SettingsSheet()
-            case .create: CreateSheet(from: nil)
-            case .chat: NewChatSheet()
-            case .restore(let name, let text): RestoreSheet(name: name, text: text)
-            }
-        }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.data]) { importBackup($0) }
-        .onChange(of: model.path, initial: true) { _, path in
-            if let requested = routeIntent {
-                routeIntent = nil
-                workspace = requested
-            } else if let route = path.last {
-                workspace = Chat.chatId(ofRoute: route) != nil ? .chats : .overview
-            }
-            if !path.isEmpty { showDetail() }
-        }
-        .onChange(of: model.chat.offers.keys.sorted(), initial: true) { _, offers in
-            if !offers.isEmpty { workspace = .chats; showDetail() }
-        }
-        .modifier(Banners())
     }
 
     private func showDetail() {
@@ -194,6 +336,8 @@ struct RootView: View {
                     }
                 }.modifier(SatinSurface())
             }
+        case .earn: NativeEarnView()
+        case .spend: NativeSpendView()
         case .addressBook: RecipientBookView()
         case .chats: ChatsWorkspace()
         case .swap: UnavailableSwap()
@@ -220,6 +364,78 @@ struct RootView: View {
             }
         } catch {
             model.banner = error.localizedDescription
+        }
+    }
+}
+
+private struct NativeProfileHubSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let groups: [GroupInfo]
+    let activeId: String?
+    let approvals: Int
+    let connected: Bool
+    let openWallet: (String) -> Void
+    let navigate: (NativeWorkspace) -> Void
+    let createWallet: () -> Void
+    let joinWallet: () -> Void
+    let recoverBackup: () -> Void
+    let openSettings: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if !groups.isEmpty {
+                    Section("Wallets") {
+                        ForEach(groups) { g in
+                            Button {
+                                dismiss()
+                                openWallet(g.id)
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Avatar(text: initials(g.name), size: 28)
+                                    Text(g.name).font(.nativeSubheadline)
+                                    Spacer()
+                                    if activeId == g.id {
+                                        Image(systemName: "checkmark").foregroundStyle(Color.signal)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Section("Vault & Security") {
+                    hubRow(.security)
+                    hubRow(.addressBook)
+                    hubRow(.swap)
+                    hubRow(.help)
+                }
+                Section("Actions") {
+                    Button { dismiss(); createWallet() } label: { Label("New wallet", systemImage: "plus.circle") }
+                    Button { dismiss(); joinWallet() } label: { Label("Join with an invite link", systemImage: "link") }
+                    Button { dismiss(); recoverBackup() } label: { Label("Recover from backup", systemImage: "arrow.down.doc") }
+                    Button { dismiss(); openSettings() } label: { Label("Settings", systemImage: "gearshape") }
+                }
+                Section {
+                    ConnectionLine(connected: connected)
+                }
+            }
+            .navigationTitle("Vault Hub")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func hubRow(_ destination: NativeWorkspace) -> some View {
+        Button {
+            dismiss()
+            navigate(destination)
+        } label: {
+            Label(destination.rawValue, systemImage: destination.symbol)
         }
     }
 }

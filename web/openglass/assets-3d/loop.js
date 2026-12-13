@@ -82,6 +82,7 @@ export function createLoop({ win, draw, ease = [.2, .8, .2, 1], still = null }) 
       shift = { duration, apply, time: 0 };
       request();
     },
+    cancelTransition() { shift = null; },
     pause() {
       paused = true;
       if (frame) win.cancelAnimationFrame(frame);

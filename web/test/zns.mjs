@@ -22,6 +22,10 @@ const loadWorker = async () => {
     .replace('from "./tor-relay.js";',
       `from "${new URL("../../cf/src/tor-relay.js", import.meta.url).href}";`)
     .replace('from "./plans.js";', `from "${new URL("../../cf/src/plans.js", import.meta.url).href}";`)
+    .replace('from "./earn-rhea.js";',
+      `from "${new URL("../../cf/src/earn-rhea.js", import.meta.url).href}";`)
+    .replace('from "./giftcards.js";',
+      `from "${new URL("../../cf/src/giftcards.js", import.meta.url).href}";`)
     .replace('from "./portfolio.js";',
       `from "${new URL("../../cf/src/portfolio.js", import.meta.url).href}";`) +
     `\n// copy ${copies++}`;

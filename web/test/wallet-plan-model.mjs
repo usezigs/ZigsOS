@@ -61,6 +61,9 @@ const shared = { action: "request", route: "zec-shielded", audience: "recipient"
 assert.match(visibilityPreview(shared).notice, /never authorizes/);
 assert.throws(() => visibilityPreview({ route: "unknown-private-route" }));
 assert.match(visibilityPreview({ route: "sol-public", audience: "outside" }).visible.join(" "), /amounts/i);
+assert.deepEqual(visibilityPreview({ route: "zec-mixed", audience: "recipient" }).visible,
+  ["Public recipients receive ZEC at a visible address",
+    "Private recipients can read their own received amounts and memos"]);
 assert.notEqual(await visibilityFingerprint({ ...shared, paymentTerms: terms }),
   await visibilityFingerprint({ ...shared, audience: "outside", paymentTerms: terms }));
 

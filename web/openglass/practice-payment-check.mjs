@@ -98,6 +98,10 @@ async function check({ width, height, theme, reducedMotion }) {
       assert.equal(await advance.innerText(), label);
       await advance.scrollIntoViewIfNeeded();
       assert.ok(await hit(advance));
+      assert.ok(await advance.evaluate(node => {
+        const dock = document.getElementById("tab-bar").getBoundingClientRect();
+        return node.getBoundingClientRect().bottom + 4 <= (dock.height ? dock.top : innerHeight);
+      }), "Practice action and focus ring clear the dock");
       if (touch) await advance.tap();
       else await advance.press("Enter");
       assert.equal(await advance.innerText(), next);

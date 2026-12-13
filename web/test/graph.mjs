@@ -153,6 +153,11 @@ function checkHost() {
   const keys = new Set();
   for (const ast of trees.values()) {
     walk(ast, (n) => {
+      // The public side of a private wallet extends the normal host at attach time.
+      if (n.type === "ObjectExpression" && n.properties.some(p => p.type === "SpreadElement"
+        && p.argument.callee?.name === "solHost")) {
+        for (const p of n.properties) if (p.key) keys.add(p.key.name);
+      }
       if (n.type === "VariableDeclarator" && n.id.name === "solHost") {
         n.init.body.properties.forEach((p) => keys.add(p.key.name));
       }

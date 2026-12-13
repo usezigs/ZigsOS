@@ -22,6 +22,7 @@ import { openBackup, openBackupCheck, restore, sealAndSave } from "./app-backups
 import { focusAfter, once, react, render } from "./app-loop.js";
 import { checkSolSwap, swapPayout } from "./app-swap-sol.js";
 import { proposalReadState } from "./approvals-model.js";
+import { privateSolanaRequestImport } from "./app-private-solana-request.js";
 
 // The pool: Devnet, for version 3 wallets on the testnet that the people of the wallet confirmed
 // (SOL-34), and the private wallet on mainnet (solMode). web/sol loads from the Solana tab, a
@@ -102,16 +103,40 @@ export function solanaReviewMode(gid = state.gid) {
 // create dialog of a mainnet wallet ask. The server answers 404 unless SOL and SOL_POOL_MAINNET
 // are "1" (cf/src/index.js). privateAnswer is the promise of the probe, for a restore that waits.
 let privateAnswer = null;
+async function privateWorkerStatus() {
+  try {
+    const head = { method: "HEAD", cache: "no-store" };
+    return (await globalThis.fetch(POOL_WORKER_MAINNET, head)).status;
+  } catch { return 0; }
+}
+async function checkPrivateWorker() {
+  const gid = state.gid;
+  const status = await privateWorkerStatus();
+  // Retry only the availability read for a transient failure during private setup.
+  // A disabled service (404) stays disabled. Never retry a signature or wallet write here.
+  if ((status === 0 || status >= 500) && gid && privatePlanned()) {
+    await sleep(1000);
+    if (gid === state.gid && privatePlanned()) return privateWorkerStatus();
+  }
+  return status;
+}
 export function privateServed() {
   if (globalThis.zigsTorWallet) return globalThis.zigsTorWallet.network === "mainnet";
   if (ui.privateServed === undefined) {
     ui.privateServed = null;
-    const head = { method: "HEAD", cache: "no-store" };
-    privateAnswer = globalThis.fetch(POOL_WORKER_MAINNET, head).then((r) => {
-      ui.privateServed = r.status === 200;
-    }).catch(() => { if (ui.privateServed === null) ui.privateServed = false; }).finally(refilter);
+    privateAnswer = checkPrivateWorker().then(status => {
+      ui.privateServed = status === 200;
+    }).finally(refilter);
   }
   return ui.privateServed === true;
+}
+// A failed availability check can recover without restarting the wallet or changing its mode.
+// The normal refilter after a successful probe resumes only already authorized setup work.
+export function recheckPrivateSetup() {
+  if (ui.privateServed !== false || solMode() !== "unserved") return;
+  delete ui.privateServed;
+  privateServed();
+  render();
 }
 // The accept of this browser (design 2.4 Consent): the first-seen pin "solmode:<wallet id>" =
 // mainnet-private, read back from storage. A failed write refuses, and the tab forgets its own
@@ -575,7 +600,7 @@ export function prefillCardUsdcSend(recipient, amount = "") {
 function bothSides(asset) {
   if (!sharedReady()) return null;
   const body = fromSide() === "public" && !reviewing() ? sharedTools("send", asset)
-    : solOpenHere() && sol.sendComposer ? sol.sendComposer(asset) : null;
+    : solOpenHere() && sol.sendComposer ? privateComposer(asset) : null;
   return body && el("div", { class: "send-inline" }, fromSwitch(), body);
 }
 
@@ -584,11 +609,66 @@ export function solSendComposer(asset = "sol") {
   return bothSides(asset) ?? privateComposer(asset);
 }
 function privateComposer(asset) {
-  if (solOpenHere() && sol.sendComposer) return sol.sendComposer(asset);
+  if (solOpenHere() && sol.sendComposer) {
+    const composer = sol.sendComposer(asset);
+    if (reviewing()) return composer;
+    const gid = state.gid, controller = sol.ctl;
+    const requestState = next => privateRequestState(gid, controller, next, composer);
+    const request = privateSolanaRequestImport(gid, controller, requestState, sol.paymentRequests);
+    return el("div", { class: "send-inline" }, request, composer);
+  }
   if (solOn() && !sol && !solError) solLoad();
   const text = solComposerUnavailableText();
   return el("div", { class: "send-inline send-unavailable", role: "status" },
     el("p", { class: "muted" }, text));
+}
+
+function privateRequestSendOpen(gid) {
+  return state.gid === gid && ui.tab === "send" && ui.sendPage
+    && ui.sendPageGid === gid && !ui.sendingSol;
+}
+
+function currentPrivateRequestWallet(gid, controller) {
+  if (lockedVault || !solOpenHere(gid) || sol.ctl !== controller) return null;
+  return privateRequestSendOpen(gid) && fromSide() === "private" ? sol.receiveInfo?.() : null;
+}
+
+function privateRequestPaymentActive(controller) {
+  const form = controller.compose;
+  return controller.createPending || form?.review || form?.busy
+    || ["sending", "waiting", "unresolved"].includes(form?.funding?.phase);
+}
+
+function hasPrivateRequestDraft(form) {
+  return !!(form?.recipient || form?.amount);
+}
+
+function applyPrivateRequest(controller, composer, input) {
+  controller.compose = { ...input, review: null, error: "", busy: false };
+  // The renderer preserves live native field values across redraws.
+  const recipient = composer.querySelector("#sol-compose-recipient");
+  const amount = composer.querySelector("#sol-compose-amount");
+  if (recipient) recipient.value = input.recipient;
+  if (amount) amount.value = input.amount;
+  ui.sendAsset = input.asset;
+  focusAfter("sol-compose-recipient", true);
+  render();
+}
+
+function privateRequestState(gid, controller, request, composer) {
+  const ready = currentPrivateRequestWallet(gid, controller);
+  if (!ready || ready.cluster !== request.cluster) {
+    const network = request.cluster === "mainnet" ? "Solana Mainnet" : "Solana Devnet";
+    return { error: "Open a verified private wallet on " + network + " to review this request." };
+  }
+  if (ready.address.toLowerCase().split(":").at(-1) === request.receiver) {
+    return { error: "A wallet cannot pay itself." };
+  }
+  if (privateRequestPaymentActive(controller)) {
+    return { error: "Finish checking the current Solana payment first." };
+  }
+  return { hasDraft: hasPrivateRequestDraft(controller.compose),
+    apply: input => applyPrivateRequest(controller, composer, input) };
 }
 /** Overview starts the existing balance sync without opening Solana payment/prover tools. */
 export function solObserveOverview() {

@@ -58,6 +58,8 @@
 .side-head .icon-btn { width:36px; min-width:36px; height:36px; min-height:36px; padding:0;
   border:1px solid var(--line); border-radius:var(--r-control); background:var(--panel); color:var(--muted); }
 .side-head .icon-btn .sidebar-symbol { width:28px; height:28px; }
+.side #side-nav .side-head .icon-btn { min-width:44px; min-height:44px; }
+.side #side-nav #side-how { min-height:44px; }
 .sidebar-wallet-symbol { position:relative; display:grid; place-items:center; width:36px; height:36px; flex:none;
   border:1px solid var(--line); border-radius:var(--r-md); background:var(--panel); }
 .sidebar-wallet-symbol>.sidebar-symbol { width:30px; height:30px; }
@@ -120,6 +122,16 @@
   .zigs-openglass .side :is(.side-name,.side-tail,.side-label,.side-note,#wallet-menu,
     .side-privacy,.logo-word,.side-section-label,.side-head>.label) { display:none; }
   .zigs-openglass .side>.logo { justify-content:center; padding-inline:0; }
+  /* This rail is already icon-only, regardless of the desktop collapse setting. */
+  .zigs-openglass .side .side-collapse-btn,
+  .zigs-openglass .side #side-nav .live-nav-group[open]>.side-section-label { display:none; }
+  .zigs-openglass .side #side-nav .live-nav-group:not([open])>.side-section-label {
+    padding-inline:0; overflow-wrap:anywhere; letter-spacing:0; text-align:center;
+  }
+  .zigs-openglass .side .side-foot { padding-inline:0; min-width:0; }
+  .zigs-openglass .side .side-theme-slot { justify-content:center; }
+  .zigs-openglass .side .side-theme-segmented { grid-template-columns:44px; }
+  .zigs-openglass .side .side-theme-btn { width:44px; height:44px; }
   .zigs-openglass .side .side-head { justify-content:center; padding-inline:0; }
   .zigs-openglass .side #side-nav .side-sub { margin-inline:0; padding-inline:0; border:0; }
   .zigs-openglass #side-nav .side-dropdown-row>.side-item { padding-right:4px; }

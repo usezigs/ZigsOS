@@ -73,6 +73,7 @@
   background:#262b2b !important; color:#f8f9f7; font:var(--font-label); cursor:pointer;
 }
 .balance-privacy-visual > .balance-privacy-play[hidden] { display:none; }
+.balance-privacy-visual > .balance-privacy-play[hidden] { display:none; }
 .balance-privacy-visual > .balance-privacy-play > .openglass-backdrop-slot { display:none; }
 [data-balance-privacy-dialog] .balance-privacy-play:not([aria-disabled="true"])::before {
   content:""; flex:none; inline-size:0; block-size:0;

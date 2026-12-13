@@ -104,6 +104,8 @@ async function chart() {
   const gaps = page.locator('.portfolio-chart-gaps');
   check(await gaps.isVisible() && (await gaps.innerText()).includes('periods without comparable data'),
     'fragmented recorded history explains gaps');
+  check(await page.locator('.portfolio-chart-baseline').getAttribute('d') === '',
+    'no line fills a gap between equal observations');
   check((await page.locator('.portfolio-chart-line').getAttribute('d')).split('M').length === 4
     && await page.locator('.portfolio-chart-dots circle').count() === 5,
     'separate real segments and isolated observations remain distinct');
@@ -137,15 +139,15 @@ async function reveal() {
     setSecrets({ [g.id + ':1']: { uid: 'synthetic', keyPackage: 'synthetic', checkedWallet: JSON.stringify(wallet) } });
     let continued = false;
     globalThis.__messagingView = () => el('div', { class: 'page guided-setup wallet-reveal-page' },
-      continued ? el('h2', {}, 'Backup options opened') : walletReveal(g, () => { continued = true; draw(); }));
+      continued ? el('h2', {}, 'Wallet opened') : walletReveal(g, () => { continued = true; draw(); }));
     draw();
   });
   const surface = page.locator('.wallet-reveal');
   const art = surface.locator('.wallet-leather-mark');
-  const action = surface.getByRole('button', { name: 'Continue to backup options', exact: true });
+  const action = surface.getByRole('button', { name: 'Open wallet', exact: true });
   const scene = surface.locator('.wallet-reveal-scene');
   const code = scene.locator('.wallet-reveal-code');
-  check(await action.isEnabled(), 'the backup action is immediately available');
+  check(await action.isEnabled(), 'the wallet action is immediately available');
   await code.waitFor({ state: 'visible' });
   check(await code.getAttribute('aria-hidden') === 'true', 'illustrative code is excluded from assistive technology');
   check(await code.locator('.wallet-code-line').count() === 4, 'the reveal displays four illustrative code lines');
@@ -164,11 +166,11 @@ async function reveal() {
   }), 'the identity view keeps the wallet address out of its visible artwork details');
   await action.focus();
   await page.evaluate(async () => (await import('/app-loop.js')).draw());
-  check(await action.evaluate(node => document.activeElement === node), 'ordinary redraws retain keyboard focus on Continue');
+  check(await action.evaluate(node => document.activeElement === node), 'ordinary redraws retain keyboard focus on Open wallet');
   check(await surface.evaluate(node => node.classList.contains('wallet-reveal-playing')),
     'ordinary redraws preserve the in-progress presentation');
   check(await action.evaluate(node => node.getBoundingClientRect().bottom <= innerHeight),
-    'the backup action fits on the initial desktop screen');
+    'the wallet action fits on the initial desktop screen');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   check(await code.isHidden() && await art.isVisible(), 'reduced motion settles immediately on the wallet without showing code');
   check(await art.evaluate(node => node.getAnimations({ subtree: true }).length === 0),
@@ -185,8 +187,8 @@ async function reveal() {
     && getComputedStyle(node).boxShadow === 'none'), 'wallet reveal has no enclosing material box');
   await capture('wallet-reveal');
   await action.press('Enter');
-  await page.getByRole('heading', { name: 'Backup options opened', exact: true }).waitFor();
-  check(await surface.count() === 0, 'the keyboard action leaves the identity reveal for backup options');
+  await page.getByRole('heading', { name: 'Wallet opened', exact: true }).waitFor();
+  check(await surface.count() === 0, 'the keyboard action leaves the identity reveal and opens the wallet');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.evaluate(async () => {
     const { state } = await import('/app-state.js');
@@ -232,8 +234,11 @@ async function swap() {
     'the unfunded private-wallet credit stays in the SOL field');
   check(await page.locator('.swap-heading .swap-helius-credit').count() === 0,
     'the provider credit has one location rather than a duplicate header row');
-  check(await page.locator('.swap-execution-art > .icon-object').count() === 2,
-    'both swap routes use the shared sculpted icon family');
+  check(await page.locator('.swap-execution-option').count() === 1
+    && await page.locator('.swap-execution-art > .icon-object').count() === 1
+    && await page.locator('input[name="swap-execution"][aria-label="Confidential NEAR Intents"]').isChecked(),
+    'the only available swap route has its sculpted icon and is selected');
+  await page.getByRole('button', { name: 'What stays private?', exact: true }).click();
   for (const [width, height] of [[1440, 900], [1366, 768], [390, 844], [320, 844]]) {
     await page.setViewportSize({ width, height }); await settle();
     for (let i = 0; i < 4; i++) {
@@ -251,8 +256,261 @@ async function swap() {
   await page.evaluate(() => globalThis.__swap.setContext({ ...globalThis.__swapSource, solGroup: { mode: 'plain' } }));
   check(await page.locator('.swap-wallet-provider').isHidden(), 'public SOL never receives a private-wallet provider claim');
 }
+async function relief() {
+  const panel = page.locator('#panel-overview .overview-vault-engraving');
+  const layer = panel.locator('canvas');
+  const requests = [];
+  const record = request => {
+    if (/relight\.js|onyx-normals\.webp/.test(request.url())) requests.push(request.url());
+  };
+  page.on('request', record);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await settle();
+  await panel.hover();
+  await settle();
+  check(await panel.isVisible() && await layer.count() === 0 && !requests.length,
+    'reduced motion keeps the relief still and skips optional assets');
+  const capable = await page.evaluate(() => {
+    if (matchMedia('(hover: none), (pointer: coarse), (update: slow), (forced-colors: active), '
+      + '(prefers-reduced-transparency: reduce)').matches) return false;
+    const gl = document.createElement('canvas').getContext('webgl2');
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return !!gl;
+  });
+  await page.mouse.move(0, 0);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await panel.hover();
+  if (capable) {
+    await layer.waitFor();
+    check(await layer.count() === 1 && await layer.getAttribute('aria-hidden') === 'true',
+      'one decorative lighting layer on a fine pointer');
+    await page.mouse.move(0, 0);
+    await layer.waitFor({ state: 'detached' });
+    await panel.hover();
+    await layer.waitFor();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await layer.waitFor({ state: 'detached' });
+    check(await panel.isVisible(), 'preference change releases the context and leaves the still');
+  } else {
+    await settle();
+    check(await layer.count() === 0 && await panel.isVisible(), 'unsupported lighting keeps the still');
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.mouse.move(0, 0);
+  page.off('request', record);
+}
+
+async function enlargedHeader() {
+  const title = page.locator('.wallet-context-header .wallet-name-line h1');
+  for (const width of [320, 390, 768, 1024, 1241, 1280, 1440]) {
+    const height = width === 320 ? 568 : width <= 768 ? 844 : 900;
+    await page.setViewportSize({ width, height });
+    await settleOverview(page);
+    await title.evaluate(node => { node.textContent = 'Everyday'.repeat(5); });
+    const facts = await page.evaluate(() => {
+      const root = document.querySelector('.wallet-context-header');
+      const labels = [...root.querySelectorAll('h1,.dashboard-network,.wallet-warning-label,'
+        + '.privacy-mode-toggle,.privacy-toggle-label')];
+      const sizes = labels.map(node => parseFloat(getComputedStyle(node).fontSize));
+      labels.forEach((node, i) => { node.style.fontSize = sizes[i] * 2 + 'px'; });
+      const inside = labels.every(el => {
+        const { lineHeight, fontSize } = getComputedStyle(el);
+        return el.scrollWidth <= el.clientWidth + 1 && parseFloat(lineHeight) >= parseFloat(fontSize);
+      });
+      const area = root.getBoundingClientRect();
+      const last = Math.max(...labels.map(el => el.getBoundingClientRect().bottom));
+      const next = document.querySelector('.overview-hero').getBoundingClientRect().top;
+      const result = { inside, title: root.querySelector('h1').textContent.length === 40,
+        width: document.documentElement.scrollWidth <= innerWidth + 1,
+        last: last <= next && last <= area.bottom + 1,
+        measure: root.querySelector('h1').getBoundingClientRect().width >= 132 };
+      labels.forEach(node => node.style.removeProperty('font-size'));
+      return result;
+    });
+    check(Object.values(facts).every(Boolean),
+      width + ' double text retains network and warning lines: ' + JSON.stringify(facts));
+  }
+}
+
+async function visibleWalletOptions(width) {
+  const panel = page.locator('#wallet-switch-menu');
+  for (const [key, suffix] of [[null, 'A'], ['ArrowDown', 'B'], ['ArrowUp', 'A']]) {
+    if (key) await page.keyboard.press(key);
+    await settleOverview(page);
+    const visible = await panel.evaluate((menu, suffix) => {
+      const row = document.activeElement;
+      if (!menu.contains(row)) return false;
+      const title = row.querySelector('.wallet-picker-title');
+      const current = row.querySelector('.wallet-picker-selected');
+      const text = title.getBoundingClientRect();
+      const bounds = menu.getBoundingClientRect();
+      const label = menu.querySelector('.wallet-picker-label').getBoundingClientRect();
+      const box = row.getBoundingClientRect();
+      const edge = y => row.contains(document.elementFromPoint(box.x + box.width / 2, y));
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      return row.contains(hit) && title.textContent.endsWith(suffix)
+        && bounds.top >= 0 && bounds.bottom <= innerHeight + 1
+        && box.top >= label.bottom - 1 && box.bottom <= bounds.bottom + 1
+        && edge(box.top + 2) && edge(box.bottom - 2)
+        && title.scrollWidth <= title.clientWidth + 1 && menu.scrollWidth <= menu.clientWidth + 1
+        && (!current || text.right <= current.getBoundingClientRect().left
+          || text.top >= current.getBoundingClientRect().bottom);
+    }, suffix);
+    check(visible, width + ' focused option with visible suffix ' + suffix);
+  }
+}
+
+async function enlargedSwitcher() {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const trigger = page.locator('.wallet-picker-trigger').first();
+  for (const name of ['Everyday'.repeat(12) + 'A', 'W'.repeat(40)]) {
+    await trigger.evaluate((button, name) => {
+      button.querySelector('.wallet-picker-name').textContent = name;
+      button.closest('.wallet-context-header').querySelectorAll('.wallet-picker-title')
+        .forEach((label, i) => { label.textContent = name.slice(0, -1) + (i ? 'B' : 'A'); });
+      const labels = [...button.closest('.wallet-context-header').querySelectorAll(
+        '.wallet-picker-name,.dashboard-network,.wallet-warning-label,.privacy-toggle-label,'
+          + '.wallet-picker-title,.wallet-picker-meta,.wallet-picker-selected,.wallet-picker-hint')];
+      labels.forEach(node => node.style.removeProperty('font-size'));
+      const sizes = labels.map(node => parseFloat(getComputedStyle(node).fontSize));
+      labels.forEach((node, i) => { node.style.fontSize = sizes[i] * 2 + 'px'; });
+    }, name);
+    await settle();
+    await page.locator('.wallet-cmdk-trigger').focus();
+    for (let i = 0; i < 6; i++) {
+      if (await trigger.evaluate(n => n === document.activeElement)) break;
+      await page.keyboard.press('Shift+Tab');
+    }
+    await settleOverview(page);
+    const restored = () => trigger.evaluate(n => {
+      const box = n.getBoundingClientRect();
+      const dock = document.getElementById('tab-bar').getBoundingClientRect();
+      return n === document.activeElement && box.top >= 4 && box.bottom <= dock.top - 4;
+    });
+    check(await restored(), 'large switcher reachable with ' + name.length + ' characters');
+    await page.keyboard.press('Enter');
+    await page.locator('#wallet-switch-menu').waitFor();
+    await settle();
+    await visibleWalletOptions(320);
+    await page.keyboard.press('Escape');
+    await settle();
+    check(await restored(), 'Escape restores visible switcher with ' + name.length + ' characters');
+  }
+}
+
+async function similarWalletNames() {
+  const name = 'Everyday'.repeat(12);
+  await page.evaluate(async prefix => {
+    const { state } = await import('/app-state.js');
+    state.g.name = prefix + 'A';
+    state.groups = [state.g, { ...state.g, id: 'ad'.repeat(10), name: prefix + 'B' }];
+    (await import('/app-loop.js')).draw();
+  }, name);
+  const trigger = page.getByRole('button', { name: 'Switch wallet', exact: true });
+  for (const width of [320, 390, 768, 1024, 1240, 1241, 1366, 1440, 1920]) {
+    await page.setViewportSize({ width, height: width < 600 ? 568 : 900 });
+    await settleOverview(page);
+    const geometry = await trigger.evaluate(button => {
+      const current = button.querySelector('.wallet-picker-name');
+      const search = document.querySelector('.wallet-cmdk-trigger').getBoundingClientRect();
+      return current.textContent.endsWith('A') && current.scrollWidth <= current.clientWidth + 1
+        && current.scrollHeight <= current.clientHeight + 1
+        && document.documentElement.scrollWidth <= innerWidth + 1
+        && search.width >= 44 && search.height >= 44;
+    });
+    check(geometry, width + ' switcher shows distinguishing suffix beside accessible Search');
+    await trigger.press('Enter');
+    const list = page.locator('#wallet-switch-menu');
+    await list.waitFor();
+    await settle();
+    await visibleWalletOptions(width);
+    const names = await list.locator('.wallet-picker-title').allTextContents();
+    check(names.includes(name + 'A') && names.includes(name + 'B'), 'both wallet names available');
+    await page.keyboard.press('Escape');
+    await list.waitFor({ state: 'hidden' });
+  }
+}
+
+// Exercise a ready wallet with both warnings and a long name. No provider or engine calls.
+async function keyboardClearance() {
+  const selector = '.wallet-context-header :is(.wallet-picker-name,.dashboard-network,'
+    + '.wallet-warning-label,.privacy-mode-toggle,.privacy-toggle-label)';
+  for (const [width, height, scale] of [[320, 568, 1], [390, 844, 2], [768, 844, 2],
+    [1280, 900, 1]]) {
+    await page.setViewportSize({ width, height });
+    await settle();
+    await page.locator(selector).evaluateAll((nodes, scale) => {
+      nodes.forEach(n => n.style.removeProperty('font-size'));
+      const sizes = nodes.map(n => parseFloat(getComputedStyle(n).fontSize));
+      nodes.forEach((n, i) => { n.style.fontSize = scale * sizes[i] + 'px'; });
+      window.scrollTo(0, 0);
+    }, scale);
+    await settle();
+    await page.locator('.wallet-cmdk-trigger').focus();
+    const seen = new Set();
+    for (let i = 0; i < 16; i++) {
+      await page.keyboard.press(i < 8 ? 'Tab' : 'Shift+Tab');
+      await settleOverview(page);
+      const focus = await page.evaluate(() => {
+        const node = document.activeElement;
+        const box = node.getBoundingClientRect();
+        const header = document.querySelector('.wallet-context-header');
+        const dock = document.getElementById('tab-bar').getBoundingClientRect();
+        const top = header.contains(node) ? 0 : Math.max(0, header.getBoundingClientRect().bottom);
+        const bottom = dock.height ? dock.top : innerHeight;
+        const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        return { key: node.dataset.key, clear: node.contains(hit) && box.top >= top + 4
+          && box.bottom <= bottom - 4, top, y: box.y, end: box.bottom, bottom };
+      });
+      seen.add(focus.key);
+      check(focus.clear, width + ' keyboard step ' + i + ': ' + JSON.stringify(focus));
+    }
+    check(['receive', 'send', 'swap'].every(action => seen.has('overview-' + action)),
+      width + ' keyboard visits all three actions');
+  }
+}
+
+async function compactHeader() {
+  const title = page.locator('.wallet-context-header .wallet-name-line h1');
+  const original = await title.textContent();
+  for (const width of [320, 375, 390, 600, 760, 768, 1024, 1440, 1920]) {
+    const height = width === 320 ? 568 : width <= 768 ? 844 : 900;
+    await page.setViewportSize({ width, height });
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate(t => { document.documentElement.dataset.theme = t; }, theme);
+      for (const value of [original, 'Everyday'.repeat(12)]) {
+        await settleOverview(page);
+        await title.evaluate((node, name) => { node.textContent = name; }, value);
+        const facts = await page.evaluate(() => {
+          const root = document.querySelector('.wallet-context-header');
+          const heading = root.querySelector('.wallet-name-line h1');
+          const network = root.querySelector('.dashboard-network');
+          const controls = [...root.querySelectorAll('.wallet-device-warning, .privacy-mode-toggle')];
+          const hit = el => {
+            const box = el.getBoundingClientRect();
+            const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+            return el.contains(top);
+          };
+          return {
+            name: heading.scrollWidth <= heading.clientWidth + 1,
+            network: hit(network) && network.scrollWidth <= network.clientWidth + 1,
+            controls: controls.length >= 3 && controls.every(hit),
+            width: document.documentElement.scrollWidth <= innerWidth + 1,
+            clearance: root.getBoundingClientRect().bottom
+              <= document.querySelector('.overview-hero').getBoundingClientRect().top + 1,
+          };
+        });
+        check(Object.values(facts).every(Boolean),
+          width + ' ' + theme + ' header and both warnings: ' + JSON.stringify(facts));
+      }
+    }
+  }
+  await title.evaluate((node, name) => { node.textContent = name; }, original);
+}
+
 async function overview() {
-  await overviewFixture(context, page, { messaging: true });
+  await overviewFixture(context, page, { messaging: true, staticChain: true });
   await context.route('**/portfolio/prices', route => route.fulfill({ status: 503,
     contentType: 'application/json', body: JSON.stringify({ error: 'prices_not_configured' }) }));
   await page.evaluate(async () => {
@@ -300,9 +558,10 @@ async function overview() {
   check(await page.locator('#panel-overview .wallet-identity-rarity,.wallet-context-header .wallet-identity-rarity').count() === 0,
     'routine wallet UI is free of rarity labels');
   check(await warning.isVisible(), 'the mainnet share warning remains available beside the wallet name');
-  check(await page.locator('.wallet-device-warning-popover').isHidden(), 'the warning does not occupy an overview row');
+  const shareWarning = page.locator('[id="' + await warning.getAttribute('popovertarget') + '"]');
+  check(await shareWarning.isHidden(), 'the warning does not occupy an overview row');
   await warning.click();
-  check(await page.locator('.wallet-device-warning-popover').isVisible(), 'the complete warning opens on demand');
+  check(await shareWarning.isVisible() && (await shareWarning.innerText()).includes('approve Zcash payments by itself'), 'the complete warning opens on demand');
   await page.keyboard.press('Escape');
   for (const [width, height] of [[1440, 900], [1366, 768]]) for (const theme of ['dark', 'light']) {
     await page.setViewportSize({ width, height });
@@ -313,8 +572,11 @@ async function overview() {
   }
 }
 try {
-  await overviewFixture(context, page, { messaging: true });
+  await overviewFixture(context, page, { messaging: true, staticChain: true });
   await marbles(); await chart(); await reveal(); await swap(); await overview();
+  await relief(); await compactHeader(); await enlargedHeader(); await similarWalletNames();
+  await keyboardClearance();
+  await enlargedSwitcher();
   check(errors.length === 0, 'no browser runtime errors: ' + errors.join(', '));
   console.log('Identity, chart and Swap: ' + checks.length + ' checks passed. Evidence: ' + output);
 } catch (error) {

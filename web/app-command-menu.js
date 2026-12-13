@@ -1,26 +1,57 @@
 // Command menu: Ctrl/Cmd+K lists the places and wallets the page already offers and
 // activates the chosen control. It holds no wallet state and performs no action of its
-// own: each command is a click on the existing control, so that control's own rules apply.
+// own. Folded Settings destinations reuse the current rail's navigation handlers.
 const doc = document;
-let dialog = null, input = null, list = null, commands = [], shown = [], active = 0;
+let dialog = null, input = null, list = null, tabs = null;
+let commands = [], shown = [], active = 0, activeGroup = "All";
 
 const usable = node => !node.disabled && node.getAttribute("aria-disabled") !== "true";
 const words = node => node.replace(/\s+/g, " ").trim();
 const parts = text => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+const isEditable = target => Boolean(target && typeof target.closest === "function"
+  && target.closest("input, textarea, select, [contenteditable='true'], [role='textbox']"));
 // The page may rebuild a control while the menu is open, so each command finds it again.
 const finder = (scope, attribute, value) => () =>
   doc.querySelector(`${scope} [${attribute}="${globalThis.CSS.escape(value)}"]`);
 
+// The rail and the dock describe the same destinations. Retain the visible order,
+// then include routes behind More, Payments and the Settings disclosure.
+function destinations() {
+  const selector = "[data-sidebar-nav]";
+  const side = [...doc.querySelectorAll("#side-nav " + selector)];
+  const dock = [...doc.querySelectorAll("#tab-bar [data-tab-bar-nav]")]
+    .filter(node => node.checkVisibility() && node.dataset.tabBarNav !== "more");
+  const result = new Map();
+  for (const node of [...dock, ...side]) {
+    const id = node.dataset.tabBarNav || node.dataset.sidebarNav;
+    if (result.has(id) || !usable(node)) continue;
+    if (!node.checkVisibility() && !["settings", "recovery", "recovery-files",
+      "send", "requests", "swap"].includes(id)) continue;
+    result.set(id, node);
+  }
+  return result;
+}
+
+function subpages() {
+  const dropdown = doc.querySelector("#side-nav .side-dropdown");
+  const button = dropdown?.querySelector('[data-sidebar-nav="settings"]');
+  return button && usable(button) ? dropdown.settingsDestinations || [] : [];
+}
+
 function places() {
-  const from = (scope, attribute, name) => [...doc.querySelectorAll(`${scope} [${attribute}]`)]
-    .filter(node => usable(node) && node.checkVisibility() && node.getAttribute(attribute) !== "more")
-    .map(node => ({ label: words(node.querySelector(name)?.textContent
-      ?? node.getAttribute("aria-label") ?? ""), group: "Go to",
-    current: node.getAttribute("aria-current") === "page",
-    find: finder(scope, attribute, node.getAttribute(attribute)) }));
-  const side = from("#side-nav", "data-sidebar-nav", ".side-name");
-  // A narrow screen hides the sidebar and shows the tab bar in its place.
-  return side.length ? side : from("#tab-bar", "data-tab-bar-nav", ".tab-label");
+  const routes = destinations();
+  const places = [...routes].map(([id, node]) => {
+    const label = words(node.querySelector(".side-name,.tab-label")?.textContent
+      ?? node.getAttribute("aria-label") ?? "");
+    const alias = id === "send" ? "Send Payments" : id === "overview" ? "Home Overview" : "";
+    return { label, alias, group: "Go to", current: node.getAttribute("aria-current") === "page",
+      find: () => destinations().get(id) };
+  });
+  for (const { id, label } of subpages()) {
+    if (!routes.has(id)) places.push({ label, group: "Go to",
+      navigate: () => subpages().find(page => page.id === id)?.open() });
+  }
+  return places;
 }
 
 function wallets() {
@@ -29,6 +60,30 @@ function wallets() {
     .map(node => ({ label: words(node.dataset.name ?? ""),
       group: "Switch wallet", current: node.getAttribute("aria-checked") === "true",
       find: finder("#wallet-switch-menu", "data-key", node.dataset.key ?? "") }));
+}
+
+function quickActions() {
+  const actions = [];
+  const priv = doc.querySelector("#zigs-privacy-mode-toggle");
+  if (priv && usable(priv)) {
+    const hidden = doc.documentElement.dataset.privacyMode === "hidden";
+    actions.push({
+      label: hidden ? "Show balances (H)" : "Hide balances (H)",
+      group: "Actions", current: false,
+      find: () => doc.querySelector("#zigs-privacy-mode-toggle"),
+    });
+  }
+  const themeSel = '.side-theme-segmented button[aria-pressed="false"], '
+    + '.theme-switch button[aria-pressed="false"]';
+  const themeBtn = doc.querySelector(themeSel);
+  if (themeBtn && usable(themeBtn)) {
+    actions.push({
+      label: "Switch color theme",
+      group: "Actions", current: false,
+      find: () => doc.querySelector(themeSel),
+    });
+  }
+  return actions;
 }
 
 // Every typed word must begin a word of the label; earlier matches rank first.
@@ -70,9 +125,31 @@ function option(command, index) {
   return row;
 }
 
+function renderTabs() {
+  if (!tabs) return;
+  const groups = ["All", ...new Set(commands.map(c => c.group))];
+  if (!groups.includes(activeGroup)) activeGroup = "All";
+  tabs.replaceChildren(...groups.map(name => {
+    const btn = doc.createElement("button");
+    btn.type = "button";
+    btn.className = "command-menu-tab";
+    btn.textContent = name;
+    btn.setAttribute("aria-pressed", name === activeGroup ? "true" : "false");
+    btn.addEventListener("click", () => {
+      activeGroup = name;
+      renderTabs();
+      draw();
+      input.focus();
+    });
+    return btn;
+  }));
+}
+
 function draw() {
   const query = input.value.trim();
-  shown = commands.map(command => ({ command, rank: score(command.label, query) }))
+  const pool = activeGroup === "All"
+    ? commands : commands.filter(command => command.group === activeGroup);
+  shown = pool.map(command => ({ command, rank: score(command.label + " " + (command.alias || ""), query) }))
     .filter(entry => entry.rank >= 0).sort((a, b) => a.rank - b.rank)
     .map(entry => entry.command);
   active = 0;
@@ -101,6 +178,7 @@ function run(index) {
   const command = shown[index];
   if (!command) return;
   dialog.close();
+  if (command.navigate) return command.navigate();
   const node = command.find();
   if (node && usable(node)) node.click();
 }
@@ -118,6 +196,16 @@ function key(event) {
   }
 }
 
+// The listbox uses aria-activedescendant. Only the search field and filters are Tab stops.
+function cycleFocus(event) {
+  if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey) return;
+  const last = tabs.lastElementChild;
+  const edge = event.shiftKey ? input : last;
+  if (event.target !== edge) return;
+  event.preventDefault();
+  (event.shiftKey ? last : input).focus();
+}
+
 function build() {
   dialog = doc.createElement("dialog");
   dialog.className = "command-menu";
@@ -132,6 +220,7 @@ function build() {
   input.setAttribute("aria-label", "Search sections and wallets");
   list = doc.createElement("ul");
   list.id = "command-menu-list";
+  list.tabIndex = -1;
   list.className = "command-menu-list";
   list.setAttribute("role", "listbox");
   list.setAttribute("aria-label", "Results");
@@ -139,21 +228,32 @@ function build() {
   empty.className = "command-menu-empty";
   empty.setAttribute("role", "status");
   empty.textContent = "Nothing matches.";
-  dialog.append(input, list, empty);
+  tabs = doc.createElement("div");
+  tabs.className = "command-menu-tabs";
+  tabs.setAttribute("role", "group");
+  tabs.setAttribute("aria-label", "Filter command categories");
+  const foot = doc.createElement("div");
+  foot.className = "command-menu-foot";
+  foot.setAttribute("aria-hidden", "true");
+  foot.textContent = "↑↓ Navigate  ·  ↵ Open  ·  Esc Close";
+  dialog.append(input, tabs, list, empty, foot);
   input.addEventListener("input", draw);
   input.addEventListener("keydown", key);
+  dialog.addEventListener("keydown", cycleFocus);
   // A press on the backdrop lands on the dialog itself.
   dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
   dialog.addEventListener("close", () => dialog.remove());
 }
 
 function open() {
-  commands = [...places(), ...wallets()].filter(command => command.label);
+  commands = [...places(), ...quickActions(), ...wallets()].filter(command => command.label);
   if (!commands.length) return false;
   if (!dialog) build();
+  activeGroup = "All";
   input.value = "";
   doc.body.append(dialog);
   dialog.showModal();
+  renderTabs();
   draw();
   return true;
 }
@@ -164,9 +264,16 @@ export function openCommandMenu() {
   return open();
 }
 
+function isCommandShortcut(event) {
+  if (event.repeat || event.altKey) return false;
+  if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey) && !event.shiftKey) {
+    return true;
+  }
+  return event.key === "/" && !event.metaKey && !event.ctrlKey && !isEditable(event.target);
+}
+
 doc.addEventListener("keydown", (event) => {
-  if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey)
-    || event.altKey || event.shiftKey) return;
+  if (!isCommandShortcut(event)) return;
   if (dialog?.open) { event.preventDefault(); dialog.close(); return; }
   // Another open dialog, such as a payment review, keeps the keyboard.
   if (doc.querySelector("dialog[open], [aria-modal=true]")) return;

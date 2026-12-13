@@ -212,7 +212,9 @@ async function walletChange(width) {
   await capture(`wallet-switch-${width}`);
   await openReceive();
   assert.equal(await modal.getByText("Demo reserve", { exact: true }).isVisible(), true);
-  assert.equal(await modal.locator("#receive-code-zec").isVisible(), false, "the QR starts closed in the new wallet");
+  assert.equal(await modal.locator("#receive-code-zec").isVisible(), width >= 900);
+  assert.equal(await modal.locator('[data-receive-address="zec"]').textContent(),
+    "u1" + "x".repeat(180), "the new wallet shows only its own destination");
 }
 
 async function openDedicatedReceive() {
@@ -233,6 +235,8 @@ try {
     }
 
     await openReceive();
+    await modal.getByRole("tab", { name: "SOL", exact: true }).click();
+    await handoff.waitFor();
     assert.equal(await handoff.count(), 1, "Eligible wallets offer a separate public receive page");
     assert.equal(await modal.locator("[data-receive-address=sol]").count(), 0);
     assert.equal(await modal.getByText("Demo treasury", { exact: true }).isVisible(), true);
@@ -244,12 +248,13 @@ try {
     await modal.waitFor({ state: "detached" });
     assert.equal(await opener.evaluate(node => node === document.activeElement), true);
     await openReceive();
-    await modal.getByRole("button", { name: "Show ZEC QR code", exact: true }).click();
+    if (width < 900) await modal.getByRole("button", { name: "Show ZEC QR code", exact: true }).click();
     await modal.locator("#receive-code-zec").waitFor();
     await walletChange(width);
 
     await seed();
     await openReceive();
+    await modal.getByRole("tab", { name: "USDC", exact: true }).click();
     await handoff.press("Enter");
     await destination.waitFor();
     assert.equal(await modal.count(), 0);
@@ -263,6 +268,7 @@ try {
   if (!baseline && !copyBaseline && !stoppedBaseline) {
     await seed("private");
     await openReceive();
+    await modal.getByRole("tab", { name: "SOL", exact: true }).click();
     assert.equal(await modal.locator("[data-receive-address=sol]").textContent(), "01".repeat(99));
     assert.equal(await handoff.count(), 0, "confidential destinations stay in the shared sheet");
   }

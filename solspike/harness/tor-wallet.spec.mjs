@@ -8,11 +8,15 @@ import { torWorkerFixture } from "./tor-worker-fixture.mjs";
 import { launchTestBrowser } from "./browser-test.mjs";
 import { WalletTestChain, exerciseSweep, waitForWallet } from "./tor-payment-fixture.mjs";
 import { createCeremonyWallet } from "./ceremony-browser.mjs";
+import { startAndroidMainnetPeer } from "./tor-mainnet-android-peer.mjs";
 import { relayNamespace, signedRelayCommand } from "../../web/relay-write-auth.js";
 const web = createRequire(new URL("../../web/package.json", import.meta.url));
 const { build } = web("esbuild");
 const live = process.env.ZIGS_TOR_LIVE === "1";
 const mainnet = process.env.ZIGS_TOR_MAINNET_SETUP === "1";
+const androidPeer = process.env.ZIGS_TOR_ANDROID_PEER === "1";
+assert.ok(!androidPeer || (mainnet && !live),
+  "Android interop requires the isolated mainnet setup fixture");
 const pin = live ? process.env.ZIGS_TOR_TEST_GATEWAY : "192.0.2.1:443:uEi" + "A".repeat(44);
 const origin = "https://wallet.example.invalid";
 const password = randomBytes(32).toString("hex");
@@ -20,6 +24,7 @@ const worker = await torWorkerFixture(pin, [], { wallet: true, mainnet, password
 const authorization = "Basic " + Buffer.from(":" + password).toString("base64");
 const browser = await launchTestBrowser();
 const paths = [], nativeServices = [], chain = new WalletTestChain();
+let closing = false;
 const hybrid = live && mainnet;
 const frameCode = live && !hybrid ? null : (await build({ entryPoints: ["web/tor-frame.js"],
   write: false, bundle: true, format: "iife", platform: "browser",
@@ -49,32 +54,97 @@ const frameCode = live && !hybrid ? null : (await build({ entryPoints: ["web/tor
       }}` }));
   } }] })).outputFiles[0].text;
 
+async function mainnetIdentity(page) {
+  await waitForWallet(page, async () => (await import("/app-dkg.js")).myVerified()
+    && (await import("/app-sol.js")).solSetup()?.status === "ready",
+  undefined, { timeout: 120000 });
+  const identity = await page.evaluate(async () => {
+    const { state } = await import("/app-state.js");
+    const { sol } = await import("/app-sol.js");
+    const { shieldedReceiveInfo } = await import("/sol/view.js");
+    const record = sol.ctl.docs.soldone[1];
+    return {
+      address: state.wallet.address, cluster: record.cluster,
+      pda: record.pda, solanaAddress: shieldedReceiveInfo(sol.ctl)?.address,
+    };
+  });
+  assert.ok(identity.address.startsWith("u1") && identity.cluster === "mainnet-private");
+  assert.match(identity.pda, /^[a-f0-9]{64}$/);
+  assert.match(identity.solanaAddress, /^solana-mainnet:[a-f0-9]{198}$/);
+  return identity;
+}
+
 async function verifyMainnetPair(a, b) {
-  const publicParts = [];
-  for (const d of [a, b]) {
-    await waitForWallet(d.page, async () => (await import("/app-dkg.js")).myVerified()
-      && (await import("/app-sol.js")).solSetup()?.status === "ready",
-      undefined, { timeout: 120000 });
-    publicParts.push(await d.page.evaluate(async () => {
-      const { state } = await import("/app-state.js");
-      const { sol } = await import("/app-sol.js");
-      const record = sol.ctl.docs.soldone[1];
-      return { address: state.wallet.address, cluster: record.cluster, pda: record.pda };
-    }));
-  }
-  assert.ok(publicParts[0].address.startsWith("u1")
-    && publicParts[0].cluster === "mainnet-private");
-  assert.ok(/^[a-f0-9]{64}$/.test(publicParts[0].pda));
-  assert.ok(JSON.stringify(publicParts[0]) === JSON.stringify(publicParts[1]));
+  const identities = await Promise.all([a, b].map(d => mainnetIdentity(d.page)));
+  assert.deepEqual(identities[0], identities[1]);
   assert.equal(chain.sends, 0);
   assert.ok(paths.includes("/sol/wasm/sol_wasm_bg.wasm"));
-  const backups = a.page.getByRole("button", { name: "Continue to backup options", exact: true });
-  const finish = a.page.getByRole("button", { name: "Finish setup", exact: true });
-  await backups.or(finish).waitFor({ timeout: 30000 });
-  if (await backups.isVisible()) await backups.click();
-  await finish.click();
-  await a.page.getByRole("heading", { name: "Your wallets", exact: true }).waitFor();
+  await finishMainnetSetup(a.page);
   console.log("Both devices verified the same mainnet Zcash address and private Solana wallet");
+}
+
+async function finishMainnetSetup(page) {
+  const backup = page.locator(".setup-completion");
+  const proceed = backup.getByRole("button", { name: "Continue", exact: true });
+  const skip = backup.getByRole("button", { name: "Continue anyway", exact: true });
+  const finish = page.getByRole("button", { name: "Finish setup", exact: true });
+  const library = page.getByRole("heading", { name: "Your wallets", exact: true });
+  await proceed.or(finish).first().waitFor();
+  if (await proceed.isVisible()) {
+    await proceed.click();
+    await skip.or(finish).or(library).first().waitFor();
+    if (await skip.isVisible()) await skip.click();
+  }
+  await finish.or(library).first().waitFor();
+  if (await finish.isVisible()) await finish.click();
+  await library.waitFor();
+}
+
+const safetyConfirmation = { name: "I compared all 30 digits on every device.", exact: true };
+
+async function verifyAndroidPeer(page, invite) {
+  const peer = await startAndroidMainnetPeer({ worker, origin, password, invite });
+  try {
+    const checkbox = page.getByRole("checkbox", safetyConfirmation);
+    const [androidNumber] = await Promise.all([
+      peer.safetyNumber(), checkbox.waitFor({ timeout: 105000 }),
+    ]);
+    const browserNumber = (await page.locator(".safety").innerText()).replace(/\D/g, "");
+    assert.match(browserNumber, /^[0-9]{30}$/);
+    assert.ok(browserNumber === androidNumber, "Android and browser safety numbers differ");
+    peer.approveSafety(browserNumber);
+    await checkbox.check();
+    await page.getByRole("button", { name: "Codes match", exact: true }).click();
+    const [browserIdentity, androidIdentity] = await Promise.all([
+      mainnetIdentity(page), peer.result(),
+    ]);
+    assert.deepEqual(androidIdentity, browserIdentity);
+    assert.equal(chain.sends, 0);
+    await finishMainnetSetup(page);
+    console.log("Android and web verified the same Zcash address and private Solana wallet");
+  } finally { await peer.stop(); }
+}
+
+async function joinBrowser(a, b, invite) {
+  await b.page.goto("about:blank"); await connect(b, invite);
+  const btn = label => b.page.getByRole("button", { name: label, exact: true });
+  if (!mainnet) await btn("Continue to device setup").click();
+  await btn("Skip for now").click(); await btn("Continue without protection").click();
+  await b.page.locator("#seat-name").fill("Test device");
+  if (mainnet) await b.page.locator("#j-private").check();
+  await btn("Join as device 2").click();
+  await Promise.all([a, b].map(d =>
+    d.page.getByRole("checkbox", safetyConfirmation).waitFor({ timeout: 120000 })));
+  const codes = await Promise.all([a, b].map(d => d.page.locator(".safety").innerText()));
+  assert.ok(codes[0] === codes[1] && codes[0].replace(/\D/g, "").length === 30);
+  for (const d of [a, b]) {
+    await d.page.getByRole("checkbox", safetyConfirmation).check();
+    await d.page.getByRole("button", { name: "Codes match", exact: true }).click();
+  }
+  for (const d of [a, b]) {
+    await waitForWallet(d.page, async () => !!(await import("/app-state.js")).state.wallet,
+      undefined, { timeout: 120000 });
+  }
 }
 
 function localSolAsset(req, url) {
@@ -85,6 +155,25 @@ function blockedNativeService(req, url) {
   if (url.origin !== origin) return "foreign";
   const service = /^\/(ws|lwd|api|near|zns|portfolio|sol)(\/|$)/.exec(url.pathname)?.[1];
   return service === "sol" && localSolAsset(req, url) ? null : service;
+}
+
+// Intercepted requests bypass the browser connection pool. Bound static asset
+// reads across the two pages so module imports do not exhaust loopback sockets.
+// Relay messages and chain requests keep their own independent scheduling.
+const assetQueue = [];
+let assetSlots = 8;
+async function readAsset(href) {
+  if (assetSlots) assetSlots--;
+  else await new Promise(resolve => assetQueue.push(resolve));
+  try {
+    const res = await worker.dispatchFetch(href, { headers: { authorization } });
+    return { status: res.status, headers: Object.fromEntries(res.headers),
+      body: Buffer.from(await res.arrayBuffer()) };
+  } finally {
+    const next = assetQueue.shift();
+    if (next) next();
+    else assetSlots++;
+  }
 }
 
 async function device() {
@@ -132,9 +221,11 @@ async function device() {
     paths.push(url.pathname);
     if (frameCode && url.pathname === "/openglass-dist/tor-check.js")
       return route.fulfill({ contentType: "text/javascript", body: frameCode });
-    const res = await worker.dispatchFetch(url.href, { headers: { authorization } });
-    return route.fulfill({ status: res.status, headers: Object.fromEntries(res.headers),
-      body: Buffer.from(await res.arrayBuffer()) });
+    try {
+      return await route.fulfill(await readAsset(url.href));
+    } catch (error) {
+      if (!closing) throw error;
+    }
   });
   page.on("websocket", () => nativeServices.push(true));
   return { page, context };
@@ -214,27 +305,10 @@ try {
       const { state } = await import("/app-state.js");
       return (await import("/app-links.js")).inviteLink(state.gid);
     });
-    await b.page.goto("about:blank"); await connect(b, invite);
-    const btn = label => b.page.getByRole("button", { name: label, exact: true });
-    if (!mainnet) await btn("Continue to device setup").click();
-    await btn("Skip for now").click(); await btn("Continue without protection").click();
-    await b.page.locator("#seat-name").fill("Test device");
-    if (mainnet) await b.page.locator("#j-private").check();
-    await btn("Join as device 2").click();
-    const verify = { name: "I compared all 30 digits on every device.", exact: true };
-    await Promise.all([a, b].map(d =>
-      d.page.getByRole("checkbox", verify).waitFor({ timeout: 120000 })));
-    const codes = await Promise.all([a, b].map(d => d.page.locator(".safety").innerText()));
-    assert.ok(codes[0] === codes[1] && codes[0].replace(/\D/g, "").length === 30);
-    for (const d of [a, b]) {
-      await d.page.getByRole("checkbox", verify).check();
-      await d.page.getByRole("button", { name: "Codes match", exact: true }).click();
-    }
-    for (const d of [a, b]) {
-      await waitForWallet(d.page, async () => !!(await import("/app-state.js")).state.wallet,
-        undefined, { timeout: 120000 });
-    }
-    if (mainnet) {
+    if (!androidPeer) await joinBrowser(a, b, invite);
+    if (androidPeer) {
+      await verifyAndroidPeer(a.page, invite);
+    } else if (mainnet) {
       await verifyMainnetPair(a, b);
     } else {
       await exerciseSweep(a, b, chain, resume);
@@ -259,4 +333,8 @@ try {
   assert.ok(paths.includes("/pkg/zigs_engine_bg.wasm"));
   console.log(live ? "Two live independent Tor clients: WASM chain reads and reconnect passed"
     : "Isolated test transport: WASM chain reads and reconnect passed");
-} finally { await browser.close(); await worker.dispose(); }
+} finally {
+  closing = true;
+  await browser.close();
+  await worker.dispose();
+}

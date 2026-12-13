@@ -200,8 +200,9 @@ function close(state, tell) {
 function update(state, data) {
   if (state.closed || state.kind !== "quorum") return;
   const next = plateRows(quorumPlates(data)), from = state.plates;
-  // A different device count is a different arc: redraw it, do not slide plates sideways.
-  if (!state.shown || from.count !== next.count) {
+  // Show the exact rule on the first frame, even when replacing an in-flight transition.
+  if (!state.shown || from.count !== next.count || data?.approved == null) {
+    state.loop.cancelTransition();
     state.plates = next;
     return state.loop.invalidate();
   }

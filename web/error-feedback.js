@@ -42,8 +42,15 @@ function submissionFailure(refused) {
   };
 }
 function classify(facts) {
-  return typeof facts.refused === "boolean"
-    ? submissionFailure(facts.refused) : knownFailure(facts);
+  if (typeof facts.refused === "boolean") return submissionFailure(facts.refused);
+  if (facts.code === "conflict" && facts.message === "Read the current document before retrying") {
+    return {
+      message: "The wallet changed before this update was saved. Check its latest status.",
+      detail: "",
+      recovery: "",
+    };
+  }
+  return knownFailure(facts);
 }
 
 export function errorFeedback(error) {

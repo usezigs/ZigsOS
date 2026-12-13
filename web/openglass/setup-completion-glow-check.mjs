@@ -7,8 +7,8 @@ import { overviewFixture, settleOverview } from "../../solspike/harness/overview
 const output = browserOutput("setup-completion-glow"), browser = await launchTestBrowser();
 const revealGlow = page => page.locator(".wallet-reveal .setup-completion-glow");
 
-async function showSetup(page, complete) {
-  return page.evaluate(async (complete) => {
+async function showSetup(page, complete, saved = complete) {
+  return page.evaluate(async ({ complete, saved }) => {
     const { state, ui } = await import("/app-state.js");
     const { setSecrets, setGkeys } = await import("/app-keystore.js");
     const { setZ } = await import("/app-engine.js");
@@ -30,7 +30,7 @@ async function showSetup(page, complete) {
       verify: ready({ ok: true }), confirm: ready({ number: no }) });
     setSecrets(Object.fromEntries((complete ? [1, 2, 3] : [1]).map(i => [g.id + ":" + i, {
       ...seats[i], confirmed: no, keyPackage: "synthetic-not-used", groupKey: "synthetic-group",
-      publicKeyPackage: {}, checkedWallet: complete ? JSON.stringify(wallet) : null,
+      backupSaved: saved, publicKeyPackage: {}, checkedWallet: complete ? JSON.stringify(wallet) : null,
     }])));
     setGkeys({ [g.id]: "synthetic" });
     const record = (await import("/guided-setup-model.js")).emptyGuidedRecord();
@@ -47,7 +47,7 @@ async function showSetup(page, complete) {
     return { observed: controller?.getAttribute("data-motion-value"), playing,
       decorative: glow?.getAttribute("aria-hidden"),
       ready: document.querySelector(".wallet-reveal-page")?.dataset.onboardingStatus };
-  }, complete);
+  }, { complete, saved });
 }
 
 async function captureCompletion(page, width, theme) {
@@ -125,6 +125,9 @@ async function completionCase(width, theme, preferences = {}) {
     assert.equal(pending.observed, "off");
     assert.equal(pending.playing, false);
 
+    const awaitingBackup = await showSetup(page, true, false);
+    assert.equal(awaitingBackup.observed, "off");
+    assert.equal(awaitingBackup.playing, false);
     const complete = await showSetup(page, true);
     const quiet = preferences.reducedMotion === "reduce" || preferences.forcedColors === "active";
     assert.deepEqual(complete, { observed: "on", playing: !quiet,
@@ -138,10 +141,12 @@ async function completionCase(width, theme, preferences = {}) {
       if (width === 1440) await settleCompletion(page, width, theme);
     }
 
-    const next = page.getByRole("button", { name: "Continue to backup options", exact: true });
+    await page.evaluate(() => { delete globalThis.__messagingView; });
+    const next = page.getByRole("button", { name: "Open wallet", exact: true });
     assert.equal(await next.isEnabled(), true);
     await next.press("Enter");
-    await page.waitForFunction(() => document.activeElement?.dataset.key === "setup-completion-title");
+    await page.locator("#panel-overview").waitFor();
+    assert.equal(await page.locator(".wallet-reveal-page").count(), 0);
     await settleOverview(page);
     assert.equal(await page.locator(".setup-completion-glow.motion-complete-enter").count(), 0);
   } finally { await context.close(); }
@@ -153,5 +158,5 @@ try {
   }
   await completionCase(320, "dark", { reducedMotion: "reduce" });
   if (browserName === "chromium") await completionCase(320, "light", { forcedColors: "active" });
-  console.log(`Setup completion glow and sparks: native reveal and immediate keyboard Continue pass in ${browserName}.`);
+  console.log(`Setup completion glow and sparks: native reveal and immediate keyboard Open wallet pass in ${browserName}.`);
 } finally { await browser.close(); }

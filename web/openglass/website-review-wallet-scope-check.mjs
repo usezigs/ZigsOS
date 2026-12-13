@@ -99,8 +99,7 @@ try {
     async function switchWallet(other) {
       const walletName = other ? "Travel wallet" : "Everyday wallet";
       await page.getByRole("button", { name: "Switch wallet", exact: true }).click();
-      await page.getByRole("menu", { name: "Your wallets", exact: true })
-        .getByRole("menuitemradio").filter({ hasText: walletName }).click();
+      await page.getByRole("menuitemradio").filter({ hasText: walletName }).click();
       await page.evaluate(other => globalThis.websiteScopeCheck.finishWallet(other), other);
       const notice = page.getByRole("region", { name: "Pending website request" });
       await notice.getByRole("button", { name: "Connected sites", exact: true }).press("Enter");

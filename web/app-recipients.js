@@ -232,34 +232,67 @@ function editorForm() {
       draft.saving ? "Saving…" : "Save recipient")));
 }
 
-function recipientOptions(entries) {
+// If even the short forms match, lead with actual characters around the first
+// difference. Split again within a tied subset so a third entry cannot mask a pair.
+function distinguish(entries, cues) {
+  const first = entries[0].address;
+  let common = first.length;
+  for (const { address } of entries) {
+    let i = 0;
+    while (i < common && first[i] === address[i]) i++;
+    common = i;
+  }
+  const start = Math.max(0, common - 3), end = common + 4;
   const groups = new Map();
-  const choices = entries.map((entry) => {
+  for (const entry of entries) {
+    const { address } = entry;
+    const cue = (start ? "…" : "") + address.slice(start, end) + (end < address.length ? "…" : "");
+    const group = groups.get(cue) || [];
+    group.push(entry);
+    groups.set(cue, group);
+    cues.set(entry, cue);
+  }
+  if (groups.size < 2) return;
+  for (const group of groups.values()) if (group.length > 1) distinguish(group, cues);
+}
+
+// Even distinct parts of two addresses can repeat the same text. Number only
+// these final ties within a name. The complete address always follows the cue.
+function separateRepeatedFragments(entries, cues) {
+  const repeats = new Map();
+  for (const entry of entries) {
+    const cue = cues.get(entry);
+    if (!cue) continue;
+    if (!repeats.has(cue)) repeats.set(cue, []);
+    repeats.get(cue).push(entry);
+  }
+  for (const [cue, ties] of repeats) {
+    if (ties.length > 1) ties.forEach((entry, i) => cues.set(entry, (i + 1) + ". " + cue));
+  }
+}
+
+function recipientOptions(entries, cues) {
+  const names = new Map();
+  for (const entry of entries) {
     const name = entry.name.normalize(), fragment = short(entry.address);
-    const group = groups.get(name) ?? { count: 0, fragments: new Map() };
-    group.count++;
-    const shared = group.fragments.get(fragment);
-    if (shared) {
-      // Find where this set stops sharing a prefix. A native select may clip the full address.
-      let common = 0;
-      while (common < shared.common && shared.first[common] === entry.address[common]) common++;
-      shared.common = common;
-      shared.repeated = true;
-    } else {
-      group.fragments.set(fragment, { first: entry.address, common: entry.address.length, repeated: false });
+    const group = names.get(name) || new Map();
+    const matches = group.get(fragment) || [];
+    matches.push(entry);
+    group.set(fragment, matches);
+    names.set(name, group);
+  }
+  for (const group of names.values()) {
+    for (const matches of group.values()) {
+      if (matches.length > 1) distinguish(matches, cues);
+      else if (group.size > 1) cues.set(matches[0], short(matches[0].address));
     }
-    groups.set(name, group);
-    return { entry, group, fragment };
-  });
-  return choices.map(({ entry, group, fragment }) => {
-    let label = entry.name + " · " + (group.count === 1 ? entry.network : fragment);
-    const shared = group.fragments.get(fragment);
-    if (shared.repeated) {
-      const start = Math.max(0, shared.common - 3), end = shared.common + 4;
-      const segment = (start > 0 ? "…" : "") + entry.address.slice(start, end)
-        + (end < entry.address.length ? "…" : "");
-      label = segment + " · " + entry.name + " · " + entry.address;
-    }
+    separateRepeatedFragments([...group.values()].flat(), cues);
+  }
+  return entries.map(entry => {
+    const cue = cues.get(entry);
+    const label = cue && cue !== short(entry.address)
+      ? cue + " · " + entry.name + " · " + entry.address
+      : entry.name + " · " + (cue || entry.network);
     return el("option", { value: entry.id }, label);
   });
 }
@@ -272,6 +305,7 @@ export function recipientSelect({ asset, network, type, onSelect, id = "saved-re
   const status = el("span", { class: "hint", id: id + "-hint", role: "status" }, why
     || (entries.length ? "Fills only the recipient address. Check the full address before approving."
       : "Add a matching recipient in Address book, or enter an address manually."));
+  const cues = new Map();
   const select = el("select", { class: "input", id, "aria-label": "Saved " + kindText(filter) + " recipient",
     "aria-describedby": id + "-hint", disabled: !!why || !entries.length,
     onchange: (ev) => {
@@ -285,11 +319,13 @@ export function recipientSelect({ asset, network, type, onSelect, id = "saved-re
         }
         const checked = checkedRecipient(current, (address) => Z.normalizeAddress(address));
         onSelect(checked.address);
-        status.textContent = "Selected “" + current.name + "”. Check the full address in the payment review.";
+        const cue = cues.get(shown);
+        status.textContent = "Selected “" + current.name + "”" + (cue ? " · " + cue : "")
+          + ". Check the full address in the payment review.";
       } catch (e) { status.textContent = e.message; }
       select.value = "";
     } }, el("option", { value: "" }, entries.length ? "Choose a saved recipient…" : "No matching saved recipients"),
-  recipientOptions(entries));
+  recipientOptions(entries, cues));
   return el("div", { class: "recipient-picker" }, el("label", { class: "field" },
     el("span", {}, "From Address book"), select), status);
 }

@@ -234,8 +234,15 @@ async function reveal() {
   });
   check(result.ready && result.enabled && result.playing && result.copy === "1",
      "wallet copy and Continue are available during the reveal");
-  await page.waitForFunction(() => !!document.querySelector(
-    ".wallet-reveal-traits")?.textContent.includes("Ember"));
+  const reveal = page.locator(".wallet-reveal");
+  await reveal.locator('[data-art-state="ready"] .wallet-leather-still').waitFor();
+  check(await reveal.locator(".wallet-identity-rarity").evaluate(async node => {
+    const { describeWalletIdentity } = await import("/dev/metal-orbs/wallet-identity.js");
+    const { FLOW_FIXTURES } = await import("/dev/metal-orbs/flow-fixtures.js");
+    const { traits } = await describeWalletIdentity(FLOW_FIXTURES.ember);
+    const tier = traits.rarity.replace("Epic Identity", "Elite artwork");
+    return node.textContent === tier.replace("Identity", "artwork");
+  }), "the verified example retains its original artwork rarity");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.waitForFunction(() => !document.querySelector(".wallet-reveal").classList.contains(
     "wallet-reveal-playing"));
@@ -248,7 +255,7 @@ async function reveal() {
   check(await page.locator(".wallet-reveal").evaluate((node) => !node.classList.contains(
     "wallet-reveal-playing")),
     "a settled reveal never replays after preferences change");
-  await page.getByRole("button", { name: "Continue to backup options", exact: true }).click();
+  await page.getByRole("button", { name: "Open wallet", exact: true }).click();
   check(await page.evaluate(async () => globalThis.__visualReveal.continued
     && globalThis.__visualReveal.before === JSON.stringify((await import(
       "/app-state.js")).state.wallet)),

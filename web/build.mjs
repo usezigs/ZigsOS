@@ -1,3 +1,4 @@
+import { scopedGlass } from "./build-glass.mjs";
 import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
 import { torBodylessResponses } from "./build-tor-response.mjs";
@@ -5,6 +6,7 @@ import { torBodylessResponses } from "./build-tor-response.mjs";
 await build({
   absWorkingDir: fileURLToPath(new URL(".", import.meta.url)),
   entryPoints: ["openglass/app.jsx"],
+  plugins: [scopedGlass],
   outdir: "openglass-dist",
   entryNames: "app",
   bundle: true,

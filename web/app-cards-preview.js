@@ -26,9 +26,9 @@ const STATUS_TEXT = {
   sourcePending: ["Funding pending", "Your wallet may still need approvals. You can review the card payment once the USDC arrives."],
   funded: ["Funding confirmed", "The USDC has arrived in your card account. The next step is to review the card payment."],
   dispatching: ["Submitting card payment", "The approved USDC payment is being submitted."],
-  issuing: ["Issuing your card", "The card payment was confirmed. Laso is preparing the virtual card."],
+  issuing: ["Issuing your card", "The card payment was confirmed. Your virtual card is being prepared."],
   uncertain: ["Payment outcome unknown", "The payment may have settled. Return to this order to check its status before making another payment."],
-  credit: ["Provider credit recorded", "Laso credited the payment to your provider account. Keep the references below when asking Laso about the credit."],
+  credit: ["Issuer credit recorded", "The payment was credited to your card account. Keep the references below if you need support."],
   failed: ["Order stopped", "Check the existing order before starting another purchase."],
   expired: ["Review expired", "Get a new quote before approving another payment."],
 };
@@ -36,9 +36,9 @@ const FUND_LOCATION = {
   sourcePending: "USDC delivery unconfirmed",
   funded: "In your card account",
   dispatching: "Payment confirmation pending",
-  issuing: "Paid to Laso",
+  issuing: "Paid to card issuer",
   uncertain: "Payment unconfirmed",
-  credit: "Credited by Laso",
+  credit: "Credited by card issuer",
 };
 const FUNDING_OPTIONS = {
   "public-usdc": {
@@ -176,7 +176,7 @@ function paymentTerms(order, availableUsdcAtomic, simulatedPilot) {
   const expiry = time(order.challenge?.validUntil);
   return terms(
     term("Card value", money(order.faceCents)),
-    term(simulatedPilot ? "Payment to mock issuer" : "Payment to Laso", units(order.paymentUsdcAtomic, 6, "USDC"), false, true),
+    term(simulatedPilot ? "Payment to mock issuer" : "Payment to card issuer", units(order.paymentUsdcAtomic, 6, "USDC"), false, true),
     term("Card provider fee", units(order.providerFeeUsdcAtomic, 6, "USDC")),
     availableUsdcAtomic != null && term("Available in card wallet", units(availableUsdcAtomic, 6, "USDC")),
     term("Settlement network", simulatedPilot ? "Solana · simulated" : "Solana Mainnet · example"),
@@ -290,7 +290,7 @@ export function cardsPilotView() {
 }
 
 export function disposeInactiveCardsPilot(view) {
-  if (pilotView && view !== pilotView.element) {
+  if (pilotView && view !== pilotView.element && !view?.contains?.(pilotView.element)) {
     pilotView.dispose();
     pilotView = null;
   }
@@ -491,7 +491,7 @@ export function mountCardsPreview(root, controller, { simulatedPilot = false } =
     return [title("Check card eligibility"),
       p("This example represents a prepaid card for eligible U.S. merchants. You load it once, and unused balance expires six months after issuance."),
       p(simulatedPilot ? "Choose where you would use this example card."
-        : "Where will you use it? Laso sets the rules for live cards."),
+        : "Where will you use it? The card issuer sets the rules for live cards."),
       actions(button("Use outside the U.S.", "eligibility-outside", () => submit(false, "eligibility-outside")),
         button("Use in the U.S.", "eligibility-us", () => submit(true, "eligibility-us"), { primary: true }))];
   }
@@ -703,7 +703,7 @@ export function mountCardsPreview(root, controller, { simulatedPilot = false } =
       fundingCosts(order, minimum, minimumMatchesShortfall),
       fundingSteps(asset),
       fundingDetails(order, openDetails),
-      p(publicTransfers + providerVisibility + " Laso sees your card account address and card activity.", "cards-preview-disclosure"),
+      p(publicTransfers + providerVisibility + " The card issuer sees your card account address and card activity.", "cards-preview-disclosure"),
       expired && p("This quote expired. Choose a card value to get a new quote."),
       actions(editAmount(order), button(asset === "ZEC" ? "Approve ZEC withdrawal" : "Approve funding", "fund", () => {
         void perform("fund", () => controller.begin(order.id), "Funding could not be started. Check the current order.");
@@ -717,7 +717,7 @@ export function mountCardsPreview(root, controller, { simulatedPilot = false } =
         : "The card account has enough USDC. Review the payment, then approve it with your card account."),
       paymentTerms(order, availableUsdcAtomic, simulatedPilot),
       p(simulatedPilot ? "This example uses public Solana USDC and a mock issuer. Your approval only advances the simulated order."
-        : "The USDC payment is public on Solana. Laso receives the card account address and handles your card activity.",
+        : "The USDC payment is public on Solana. The card issuer receives the card account address and handles your card activity.",
         "cards-preview-disclosure"),
       expired && p("The payment quote expired. Refresh it and review the terms again."),
       actions(order.minimumOutUsdcAtomic !== undefined && editAmount(order), expired ? button("Refresh payment quote", "status", () => {
@@ -739,7 +739,7 @@ export function mountCardsPreview(root, controller, { simulatedPilot = false } =
     const paymentStatus = order.settlementRef ? "Payment confirmed"
       : order.state === "uncertain" ? "Outcome unknown"
       : order.state === "dispatching" ? "Submission in progress" : null;
-    const issuerStatus = order.creditRef ? "Credit recorded by Laso"
+    const issuerStatus = order.creditRef ? "Credit recorded by card issuer"
       : order.state === "issuing" && order.settlementRef ? "Preparing card" : null;
     return [title(label), p(simulatedPilot && order.state === "issuing"
       ? "The simulated payment was confirmed. The mock issuer is preparing the example card." : description),
@@ -757,7 +757,7 @@ export function mountCardsPreview(root, controller, { simulatedPilot = false } =
         button(order.state === "funded" && order.fundingSource ? "Review card payment" : "Check status", "status", () => {
         void perform("status", () => controller.checkStatus(order.id), "Status unavailable. Keep this order and check again.");
         }, { primary: !checkingAutomatically }))] : []),
-      !simulatedPilot && (order.state === "uncertain" || order.state === "credit") && helpLink("Laso help center", LASO_HELP_CENTER, "order-help")];
+      !simulatedPilot && (order.state === "uncertain" || order.state === "credit") && helpLink("Card support", LASO_HELP_CENTER, "order-help")];
   }
 
   function cardDetails(card) {
@@ -927,7 +927,7 @@ export function mountCardsPreview(root, controller, { simulatedPilot = false } =
     const specimenKey = JSON.stringify([specimenCard?.id, contextAddress]);
     if (previousSpecimen !== specimenKey) {
       context.replaceChildren(specimen(specimenCard),
-        terms(term("Network", "Solana"), term("Card provider", simulatedPilot ? "Mock issuer" : "Laso · simulated"),
+        terms(term("Network", "Solana"), term("Card issuer", simulatedPilot ? "Mock issuer" : "Zigs Prepaid · simulated"),
           contextAddress && term("Linked example card account", contextAddress, true)));
       previousSpecimen = specimenKey;
     }

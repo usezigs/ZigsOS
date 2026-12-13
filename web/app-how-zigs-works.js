@@ -4,6 +4,7 @@ import { focusAfter, render } from "./app-loop.js";
 import { chapters, GUIDE_SOURCE } from "./how-zigs-works-content.js";
 import { guideDiagram } from "./how-zigs-works-diagrams.js";
 import { journeyView, reliefIcon } from "./how-zigs-works-journeys.js";
+import { paymentStory } from "./how-zigs-works-story.js";
 import { guideMotion } from "./how-zigs-works-motion.js";
 
 // Browser-session reading state only. Reusing this subtree preserves focus, chapter and
@@ -126,10 +127,10 @@ export function howZigsWorks(el) {
     if (focus) (mobile() ? panel : tabs[index]).focus({ preventScroll: true });
     if (scroll) scrollReader();
   }
-  function scrollReader() {
+  function scrollReader(top = 0) {
     // The app owns URL fragments and body scrolling; move only the guide's own container.
     const scroller = experience.closest(".home-how-content");
-    if (scroller) scroller.scrollTop = 0;
+    if (scroller) scroller.scrollTop = top;
   }
   chapters.forEach((chapter, i) => {
     const groups = { 0: "Fundamentals", 3: "Wallet operations", 5: "Protocols & reference" };
@@ -207,7 +208,9 @@ export function howZigsWorks(el) {
     switchView("reference"); panel.focus({ preventScroll: true });
   };
   const journeys = journeyView(el, openChapter);
-  let currentMode = "journeys";
+  const story = paymentStory(el, openChapter);
+  story.hidden = true;
+  let currentMode = "journeys", paymentScroll = 0;
   const modeButtons = [];
   const modes = el("div", { class: "hw-view-choices", role: "group", "aria-label": "Guide view" });
   function fadePanel(node) {
@@ -217,14 +220,16 @@ export function howZigsWorks(el) {
   }
   function switchView(mode) {
     const changed = currentMode !== mode;
+    if (currentMode === "payment") paymentScroll = experience.closest(".home-how-content")?.scrollTop || 0;
     experience.dataset.view = mode;
     root.hidden = mode !== "reference";
     journeys.element.hidden = mode !== "journeys";
+    story.hidden = mode !== "payment";
     modeButtons.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.view === mode)));
     currentMode = mode;
-    if (changed) fadePanel(mode === "reference" ? root : journeys.element);
+    if (changed) fadePanel(mode === "reference" ? root : mode === "payment" ? story : journeys.element);
     syncLessonVisibility();
-    scrollReader();
+    scrollReader(mode === "payment" ? paymentScroll : 0);
   }
   syncLessonVisibility = () => {
     journeys.setActive(open && currentMode === "journeys");
@@ -234,10 +239,10 @@ export function howZigsWorks(el) {
     switchView("journeys");
     return heading;
   };
-  for (const [mode, label] of [["journeys", "Explore the journeys"], ["reference", "Complete guide"]]) {
-    const compact = { journeys: "Journeys", reference: "Guide" };
+  for (const [mode, label] of [["journeys", "Explore the journeys"], ["payment", "A payment walkthrough"], ["reference", "Complete guide"]]) {
+    const compact = { journeys: "Journeys", payment: "Payment", reference: "Guide" };
     const button = el("button", { type: "button", "data-view": mode, "data-key": "hw-view-" + mode,
-      "aria-controls": mode === "reference" ? "hw-reference" : "hw-journeys",
+      "aria-controls": mode === "reference" ? "hw-reference" : mode === "payment" ? story.id : "hw-journeys",
       "aria-label": label, "aria-pressed": String(mode === "journeys"), onclick: () => switchView(mode) },
     el("span", { class: "hw-view-label" }, label),
     el("span", { class: "hw-view-label-compact", "aria-hidden": "true" }, compact[mode]));
@@ -245,7 +250,7 @@ export function howZigsWorks(el) {
   }
   experience.append(el("div", { class: "hw-toolbar" }, modes,
     el("div", { class: "hw-toolbar-motion" },
-      el("span", { class: "hw-reduced-label" }, "Animation off · reduced motion"))), journeys.element, root);
+      el("span", { class: "hw-reduced-label" }, "Animation off · reduced motion"))), journeys.element, story, root);
   guide = experience;
   choose(0, { focus: false });
   guideMotion(experience);

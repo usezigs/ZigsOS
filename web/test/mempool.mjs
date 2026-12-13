@@ -8,7 +8,7 @@
 // address of the group on Receive and the move of its funds to the shielded address.
 // Run: node web/test/mempool.mjs   (Node 26)
 import assert from "node:assert/strict";
-import { loadRig, sleep } from "./sol-rig.mjs";
+import { loadRig, mainnetConfig, sleep } from "./sol-rig.mjs";
 
 // The page registers its call every 30 s when it loads: keep the function to run it here.
 const every30 = [];
@@ -112,7 +112,7 @@ const cw = new FakeWallet();
 const c = openChain(cw);
 const before = { balance: balanceText(), now: JSON.stringify(balanceNow(c.bal)),
   bal: structuredClone(c.bal), total: openTotal() };
-assert.match(before.balance, /Available0\.50ZEC.*Incoming 0\.02ZEC/, "the balance of the fixture");
+assert.match(before.balance, /0\.50ZEC.*Incoming 0\.02ZEC/, "the balance of the fixture");
 assert.doesNotMatch(before.balance, /Not in a block/);
 cw.reply = [note(T1, 1000000), note(T2, 250000, 3)];
 await runMempool(c);
@@ -287,12 +287,17 @@ console.log("ok  no call for a hidden tab or a closed wallet; the 30 s call asks
 
 // ── The 2-minute timer redraws on time, and an older timer drops no newer list ──
 {
-  fast();
+  let expire;
+  globalThis.setTimeout = (fn, ms, ...args) => {
+    if (ms === 120000) { expire = fn; return 0; }
+    return realTimeout(fn, ms, ...args);
+  };
   cw.reply = [note(T1, 1000000)];
   await runMempool(c);
-  later(121000);   // the clock moves with the timer, as it does in a browser
+  later(121000);
   assert.deepEqual(mempoolNow(c), [], "121 s: the age check hides the list");
-  assert.equal(await redraws(() => real(1300)), 1, "the timer that fires on time redraws");
+  assert.equal(typeof expire, "function", "the preview has an expiry timer");
+  assert.equal(await redraws(expire), 1, "the timer that fires on time redraws");
   assert.equal(c.mempool, null);
   slow();
   fast();
@@ -309,16 +314,18 @@ console.log("ok  no call for a hidden tab or a closed wallet; the 30 s call asks
   console.log("ok  the 2-minute timer redraws on time, and an older timer drops no newer list");
 }
 
-// ── A call that never ends times out like any failure, and the next call runs ──
+// ── A timed-out read keeps its connection's slot until the stream settles ──
 {
   fast();
   cw.calls = 0;
-  cw.hold = new Promise(() => {});
+  let finish;
+  cw.hold = new Promise((resolve) => { finish = resolve; });
   c.mempool = null;
   c.mempoolFailed = false;
   const hung = await Promise.race([runMempool(c).then(() => false), real(1500).then(() => true)]);
   assert.equal(hung, false, "the call ends after 20 s (scaled)");
-  assert.deepEqual([c.error, c.mempoolBusy, mempoolNow(c)], [null, null, []], "a silent failure");
+  assert.deepEqual([c.error, c.mempoolBusy, mempoolNow(c)], [null, cw, []],
+    "a silent failure holds the slot");
   release(cw);   // the engine call goes on, so the object stays until it ends (ZEC-16)
   assert.notEqual(cw.freed, true, "a timeout does not free an object that the engine holds");
   const line = /could not read the mempool: localhost did not answer in 20 s/;
@@ -326,10 +333,16 @@ console.log("ok  no call for a hidden tab or a closed wallet; the 30 s call asks
   cw.hold = null;
   cw.reply = [note(T1, 5)];
   await runMempool(c);
-  assert.deepEqual([cw.calls, mempoolNow(c).length], [2, 1], "the next call asks again");
+  assert.equal(cw.calls, 1, "a read cannot overlap a timed-out stream");
+  finish(JSON.stringify([note(T2, 6)]));
+  await sleep(0);
+  assert.deepEqual(mempoolNow(c), [], "the late answer has no display authority");
+  await runMempool(c);
+  assert.deepEqual([cw.calls, mempoolNow(c)], [2, [{ txid: T1, value: 5 }]],
+    "a fresh read runs once the stream settles");
   slow();
   c.mempool = null;
-  console.log("ok  a call that never ends times out like a failure and the next call runs");
+  console.log("ok  a timed-out stream cannot overlap the next read");
 }
 
 // ── The explorer note shows below a list that has only a waiting row ──
@@ -663,5 +676,88 @@ console.log("ok  no call for a hidden tab or a closed wallet; the 30 s call asks
   t.setZ(before);
   console.log("ok  a move that does not check or that expired gets no approval");
 }
+// The Mainnet wallet split requires fresh, complete balances and fresh market prices.
+{
+  const { assetSides, walletSplit } = await import("../app-balance-sides.js");
+  const { portfolioSnapshot, refreshPortfolioPrices } = await import("../app-portfolio.js");
+  const { groupTaddress, readTaddressBalance } = await import("../app-taddress.js");
+  const { OBSERVATION_FRESH_MS, PRICE_FRESH_MS } = await import("../portfolio-model.js");
+  const { Z: previousEngine } = await import("../app-engine.js");
+  const previousFetch = globalThis.fetch;
+  let total = 5e7, more = false, calls = 0, pending = null;
+  globalThis.fetch = async (url, init) => url === "/portfolio/prices"
+    ? Response.json({ source: "kraken", prices: { zec: { usd: 40, at: Date.now() } } })
+    : previousFetch(url, init);
+  t.setZ({ ...previousEngine, latestHeight: async () => 1000, transparentUtxos: async () => {
+    calls++;
+    await pending;
+    return JSON.stringify({ total, more, utxos: [] });
+  } });
+  mainnetConfig.status = 200;
+  t.ui.plainServed = undefined;
+  try {
+    const mainnet = await rig.wallet({ name: "Balance split", network: "mainnet" });
+    await rig.waitFor("the mainnet public address", () => groupTaddress().address);
+    await rig.waitFor("the plain-wallet probe", () => t.ui.plainServed === true, 5000);
+    await rig.waitFor("Solana start documents", () => t.plainNotAdded(), 5000);
+    // The Mainnet price cache can still be backing off from the earlier offline fixture.
+    const offset = (portfolioSnapshot().retryAfterMs || 0) + 1;
+    later(offset);
+    const { address } = groupTaddress();
+    const chain = { gid: mainnet, net: NETWORKS.mainnet, url: NETWORKS.mainnet.servers[0],
+      bal: { height: 1000, tip: 1000, spendable: 2e8, pending: 0 }, balAt: Date.now(),
+      received: [], sent: new Set(), syncing: true };
+    t.setChain(chain);
+    await readTaddressBalance(address);
+    await rig.waitFor("the synthetic ZEC price", () => portfolioSnapshot().prices.zec);
+    const split = () => textOf(drawn(walletSplit));
+    assert.match(split(), /Wallet balance split.*Private \$80\.00.*Public \$20\.00/);
+    chain.bal.height--;
+    assert.match(split(), /Balance split unavailable/, "private ZEC must be synced to its tip");
+    chain.bal.height++;
+    chain.balAt = Date.now() - OBSERVATION_FRESH_MS - 1;
+    assert.match(split(), /Balance split unavailable/, "private ZEC must be fresh");
+
+    const reads = calls;
+    let resume;
+    pending = new Promise((resolve) => { resume = resolve; });
+    later(offset + OBSERVATION_FRESH_MS + 1000);
+    chain.balAt = Date.now();
+    assert.match(split(), /Public ZEC balance is out of date/);
+    assert.doesNotMatch(split(), /\$20\.00|Everything is/);
+    assert.equal(assetSides("zec").pub, null, "the ZEC asset row also hides a stale public amount");
+    await rig.waitFor("the automatic public ZEC refresh", () => calls > reads);
+    const refreshed = readTaddressBalance(address);
+    assert.equal(readTaddressBalance(address), refreshed, "concurrent reads share one request");
+    assert.equal(calls, reads + 1);
+    total = 0;
+    resume();
+    await refreshed;
+    assert.match(split(), /Everything is private/, "a fresh zero needs no separate quote");
+
+    // later() sets an absolute clock offset. The previous render may have refreshed the price.
+    later(offset + OBSERVATION_FRESH_MS + PRICE_FRESH_MS + 2000);
+    chain.balAt = Date.now();
+    total = 5e7;
+    await readTaddressBalance(address);
+    assert.match(split(), /Balance split unavailable/, "a cached market price can expire");
+    refreshPortfolioPrices();
+    await rig.waitFor("the renewed price",
+      () => portfolioSnapshot().prices.zec?.at >= chain.balAt);
+    assert.match(split(), /Private \$80\.00.*Public \$20\.00/);
+    more = true;
+    await readTaddressBalance(address);
+    assert.match(split(), /Public ZEC balance is incomplete/);
+    assert.doesNotMatch(split(), /\$20\.00/);
+    console.log("ok  the wallet split uses fresh, complete balances and current prices");
+  } finally {
+    t.setChain(null);
+    t.setZ(previousEngine);
+    globalThis.fetch = previousFetch;
+    mainnetConfig.status = 404;
+    slow();
+  }
+}
+
 console.log("mempool: ok");
 process.exit(0);

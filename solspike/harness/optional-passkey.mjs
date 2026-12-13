@@ -139,7 +139,8 @@ export async function createUnprotected(page, qa) {
   await acknowledge(page, qa);
   await page.getByRole("heading", { name: "Review your wallet", exact: true }).waitFor();
   await page.locator("#g-name").fill("Optional protection wallet");
-  qa.check(await page.getByText("Skipped · no passkey encryption", { exact: true }).isVisible(),
+  const protection = page.locator('[data-key="review-row-protection"]');
+  qa.check(await protection.getByText("Off", { exact: true }).isVisible(),
     "final review truthfully identifies the skipped browser protection");
   qa.check(await page.locator("#g-sol").count() === 0,
     "The isolated test wallet keeps its configured chain setup");
@@ -180,7 +181,7 @@ export async function joinUnprotected(page, qa, invite, seat) {
 
 export async function finishUnprotected(pages, qa) {
   for (const page of pages) await page.getByRole("heading", {
-    name: "Check that your devices match", exact: true }).waitFor();
+    name: "Check that every device shows the same code", exact: true }).waitFor();
   const digits = await Promise.all(pages.map((page) => page.locator(".safety").innerText()));
   qa.check(new Set(digits).size === 1 && digits[0].replace(/\D/g, "").length === 30,
     "unprotected path retains the complete matching 30-digit ceremony check");
@@ -216,6 +217,9 @@ export async function replacementAndReload(page, qa) {
   qa.check(await create.isEnabled(), "explicit acknowledgement applies to replacement entry");
   await qa.capture(page, "replacement-unprotected");
   await button(page, "Cancel").click();
+  await page.getByRole("heading", { name: "Change devices", exact: true })
+    .waitFor({ state: "hidden" });
+  await settled(page);
 }
 
 export async function laterProtection(page, qa) {

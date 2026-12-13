@@ -32,7 +32,8 @@ try {
   check(await page.locator('details[aria-label="Business"], details[aria-label="Enterprise"]').count() === 0,
     "Individual sidebar lists no locked Business or Enterprise tools");
   check(await page.locator("#side-nav [data-plan-locked]").count() === 0, "No locked sidebar rows");
-  await page.locator('#side-nav [data-sidebar-nav="feature-plans"]').click();
+  await page.locator("#tab-settings").click();
+  await page.locator("#side-settings-sub #tab-feature-plans").click();
   const plans = page.locator("#panel-feature-plans");
   await plans.getByRole("heading", { name: "Plans", level: 1 }).waitFor();
   check(await plans.locator(".plan-card").count() === 3, "Three plans are shown");
@@ -44,11 +45,11 @@ try {
     "The reason Pro cannot be bought is stated");
   check(await plans.locator('[data-plan-tier="enterprise"] button').count() === 0,
     "Enterprise has no action that changes anything");
-  check(await plans.getByText("Enterprise is set up with our sales team", { exact: false })
+  check(await plans.getByText("Set up with our sales team. Example workspace uses local preview data only.", { exact: false })
     .isVisible(), "Enterprise is offered through sales");
   check((await plans.getByRole("link", { name: "Contact sales", exact: true }).getAttribute("href"))
     .startsWith("mailto:contact@zigs.app"), "Enterprise links to the sales contact");
-  check(await plans.getByText("These never depend on a paid plan.").isVisible(), "Essentials are stated as unpaid");
+  check(await plans.getByText("Every payment still requires your wallet's approval rule.").isVisible(), "Paid plans preserve wallet approval rules");
 
   for (const theme of ["dark", "light"]) for (const [width, height] of [[1440, 1000], [390, 844], [320, 568]]) {
     await page.setViewportSize({ width, height });
@@ -80,6 +81,21 @@ try {
   check(await plans.getByRole("button", { name: /Upgrade to Pro|Renew Pro/ }).count() === 0, "Active Pro shows no purchase action");
   await page.screenshot({ path: resolve(output, "plans-pro-active.png"), fullPage: true });
 
+  await setPlan({ kind: "individual", pro: { status: "active", periodEnd: now + 20 * DAY } }, "settings");
+  const current = page.getByRole("region", { name: "Plan", exact: true });
+  await current.getByText("Pro", { exact: true }).waitFor();
+  const sales = current.getByRole("button", { name: "Contact sales", exact: true });
+  const businessPrice = current.getByRole("row", { name: /^Price/ }).getByRole("cell").last();
+  check(await sales.isVisible() && await businessPrice.innerText() === "Contact sales"
+    && !/Upgrade to Business/.test(await current.innerText()),
+    "Business access is sales-only while Pro is active");
+  await sales.press("Enter");
+  const overview = page.getByRole("dialog", { name: "Zigs Business" });
+  await overview.getByRole("link", { name: "Contact sales" }).waitFor();
+  await page.keyboard.press("Escape");
+  await overview.waitFor({ state: "hidden" });
+  await current.getByRole("button", { name: "See plans" }).press("Enter");
+  await plans.locator('[data-plan-tier="pro"] .plan-chip-current').waitFor();
   await setPlan({ kind: "individual", pro: { status: "cancelled", periodEnd: now + 3 * DAY } }, "feature-plans");
   check(await plans.getByText(/It will not renew\./).isVisible(), "Cancelled Pro states it will not renew");
   check(await plans.locator('[data-plan-tier="pro"] .plan-chip-current').isVisible(), "Cancelled Pro stays active to period end");

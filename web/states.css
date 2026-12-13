@@ -81,3 +81,20 @@
 @keyframes empty-art-arrival { from { transform:translateY(2px); } }
 @media (prefers-reduced-motion:reduce),(update:slow),(forced-colors:active) {
   .motion-empty-art-enter { animation:none; } }
+
+#openglass-root > .wallet-opening-status {
+  position:fixed; inset:0; background:var(--bg);
+}
+.wallet-opening-status {
+  min-height:66dvh; display:grid; justify-items:center; align-content:center; gap:16px;
+  color:var(--text); font:var(--font-body);
+}
+.wallet-opening-status img { object-fit:contain; filter:drop-shadow(0 1px 3px var(--line)); }
+:root[data-theme="light"] .wallet-opening-status img { filter:brightness(.2); }
+@media(prefers-color-scheme:light) {
+  :root:not([data-theme]) .wallet-opening-status img { filter:brightness(.2); }
+}
+#app:not(:empty) ~ .wallet-opening-status,
+:root[data-file-setup] .wallet-opening-status,
+body:has(> .notice[role="alert"]) .wallet-opening-status { display:none; }
+@media(scripting:none) { .wallet-opening-status { display:none; } }

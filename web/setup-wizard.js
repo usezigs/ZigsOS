@@ -13,6 +13,7 @@ export function setupHeader(el, wallet, solWanted, onExit) {
 // One rail for the plan dialog and the device setup page: the same five stages and numbers.
 export const SETUP_RAIL = {
   rule: ["Approval rule", "signers", "security"], protect: ["Protect this browser", "lock", "key"],
+  review: ["Review wallet", "wallet", "wallet"],
   devices: ["Add your devices", "devices", "devices"],
   match: ["Check devices match", "approve", "approvals"],
   recovery: ["Save recovery file", "recovery", "restore"],

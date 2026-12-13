@@ -134,7 +134,7 @@ try {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await nav("virtual-accounts");
   await page.getByRole("button", { name: "Request account", exact: true }).click();
-  await page.getByRole('checkbox', { name: 'I have reviewed this example business profile', exact: true }).check();
+  await page.getByRole('checkbox', { name: 'I have reviewed this example Enterprise profile', exact: true }).check();
   await next();
   await page.getByLabel("Account label", { exact: true }).fill("Partner EUR");
   await page.getByLabel("Currency", { exact: true }).selectOption("EUR");

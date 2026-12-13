@@ -365,7 +365,7 @@ function readyToSpend(gid) {
  * call. The review decodes `t.pczt`, and proposing it later needs no new build.
  * @returns {Promise<{gid: string, payees: object[], t: object, at: number}>}
  */
-export async function prepareSpend(payees, priority) {
+export async function prepareSpend(payees, priority, after = null) {
   const why = holdBlocker();
   if (why) throw new Error(why);
   const gid = state.gid;
@@ -374,7 +374,7 @@ export async function prepareSpend(payees, priority) {
   render();
   try {
     const kept = payees.map(keptPayee);
-    return { gid, payees: kept, t: J(await spendOrStall(chain, kept, priority)), at: Date.now() };
+    return { gid, payees: kept, t: J(await spendOrStall(chain, kept, priority, after)), at: Date.now() };
   } finally { ui.proposing = false; }
 }
 
@@ -769,7 +769,8 @@ export const sendBlocker = () => setupBlocker() || holdBlocker() || fundsBlocker
 function setupBlocker() {
   const c = curChain();
   if (keysDiffer()) return "The devices hold different wallet keys. Do not use this wallet.";
-  if (!localSeats().length) return "To prepare a payment, open this wallet in a browser that holds one of its signing shares.";
+  if (!localSeats().length) return "To prepare a payment, open this wallet on a device "
+    + "you set up to approve payments. Use the same browser you used there.";
   if (!myVerified()) return "Your device is still checking the wallet address.";
   if (c?.bal) return null;
   return c?.error ? FIRST_ZCASH_SYNC_FAILED : "Wait for the first sync to finish.";

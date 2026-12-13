@@ -15,7 +15,9 @@ page.on("pageerror", error => errors.push(error.message));
 async function select(id) {
   const control = page.locator("#tab-" + id);
   const group = control.locator("xpath=ancestor::details[1]");
-  if (await group.getAttribute("open") === null) await group.locator(":scope > summary").click();
+  if (id === "recovery-files" && !await control.count())
+    await page.locator("#tab-settings").click();
+  if (await group.count() && await group.getAttribute("open") === null) await group.locator(":scope > summary").click();
   await control.click();
   await page.waitForFunction(id => document.getElementById("tab-" + id)?.getAttribute("aria-current") === "page", id);
   await settleOverview(page);
@@ -24,16 +26,24 @@ try {
   await overviewFixture(context, page, { messaging: true });
   await page.evaluate(async () => { document.documentElement.dataset.walletPlans = "1"; (await import("/app-loop.js")).draw(); });
   check(await page.locator(".side").count() === 1, "One live sidebar owns the complete application");
-  const businessNav = page.getByRole("group", { name: "Business", exact: true });
-  const businessSummary = businessNav.locator("summary");
-  const businessEntry = businessNav.locator("#tab-feature-business-overview");
-  await businessSummary.click();
-  await businessEntry.focus();
+  check(await page.locator("#tab-feature-business-overview, #tab-business-overview").count() === 0,
+    "Individual sidebar hides organization tools");
+  await page.locator("#tab-settings").click();
+  const plans = page.locator("#side-settings-sub #tab-feature-plans");
+  await plans.focus();
   await page.evaluate(async () => (await import("/app-loop.js")).draw());
   await settleOverview(page);
-  check(await businessEntry.evaluate(button => button === document.activeElement
-    && button.closest("details").open), "A wallet redraw keeps the expanded group and its keyboard focus");
-  await businessSummary.click();
+  check(await plans.evaluate(button => button === document.activeElement && button.closest(".side-dropdown").classList.contains("is-open")),
+    "A wallet redraw keeps the expanded group and its keyboard focus");
+  // Exercise restored feature routes without fabricating a subscription or sidebar action.
+  async function feature(tab) {
+    await page.evaluate(async tab => {
+      (await import("/app-state.js")).ui.tab = tab;
+      (await import("/app-loop.js")).draw();
+    }, tab);
+    await page.locator("#panel-" + tab).waitFor();
+    await settleOverview(page);
+  }
   const catalog = workspaceGroups.slice(1).flatMap(([tier, pages]) => pages.map(descriptor => ({
     ...descriptor, tier, tab: "feature-" + (["business", "enterprise"].includes(descriptor.id) ? descriptor.id + "-overview" : descriptor.id),
   })));
@@ -41,12 +51,7 @@ try {
     await page.setViewportSize({ width, height: width < 761 ? 844 : 900 });
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
     for (const descriptor of catalog) {
-      // Use the real navigation controls on desktop. The menu has its own full keyboard cycle.
-      if (width < 761) {
-        await page.getByRole("button", { name: "Menu", exact: true }).click();
-        await page.waitForFunction(() => document.querySelector("#wallet-menu").getAttribute("aria-expanded") === "true");
-      }
-      await select(descriptor.tab);
+      await feature(descriptor.tab);
       check(await page.locator(".integrated-workspace h1").innerText() === descriptor.label, descriptor.id + ": integrated heading " + width + " " + theme);
       check(await page.locator(".integrated-workspace #workspace-content").innerText().then(text => text.length > 100), descriptor.id + ": complete view " + width + " " + theme);
       check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), descriptor.id + ": no horizontal overflow " + width + " " + theme);
@@ -59,7 +64,7 @@ try {
     if (width === 1440) await page.screenshot({ path: resolve(output, "enterprise-" + theme + "-desktop.png"), fullPage: true });
   }
   await page.setViewportSize({ width: 1440, height: 900 });
-  await select("feature-company-cards");
+  await feature("feature-company-cards");
   check(await page.locator(".ent-payment-card").count() === 1, "The illustrated card workbench is inside the live wallet");
   await page.getByRole("button", { name: "Create card", exact: true }).click({ force: true });
   const access = page.getByRole("dialog", { name: "Enterprise access", exact: true });
@@ -68,10 +73,12 @@ try {
   await access.getByRole("button", { name: "Explore example flow", exact: true }).click();
   check(await page.getByRole("heading", { name: "Issue a company card", exact: true }).isVisible(), "Explicit exploration opens the existing local issuance flow inline");
   check(await page.locator(".ws-live-notice").innerText().then(text => text.includes("Illustrative records")), "Illustration disclosure remains visible through the flow");
-  await select("feature-team");
+  await feature("feature-team");
   await page.getByRole("button", { name: "Invite member", exact: true }).click({ force: true });
-  const upgrade = page.getByRole("dialog");
-  check(await upgrade.locator(".plan-rate").innerText().then(text => text.includes("1 SOL") && text.includes("/ month")), "Individual lock opens the actual 1 SOL subscription flow");
+  check(await access.getByRole("link", { name: "Contact sales" }).isVisible(),
+    "Business access is arranged through sales");
+  check(await page.locator(".plan-invoice-review, .plan-rate").count() === 0,
+    "The locked team action cannot open checkout");
   check(await page.getByRole("button", { name: "Activate Business preview", exact: true }).count() === 0, "Live app has no example entitlement activation");
   await page.keyboard.press("Escape");
   await page.evaluate(async () => {
@@ -85,7 +92,7 @@ try {
   await select("recovery-files");
   const recoveryNav = page.locator("#tab-recovery-files");
   const visibleInGroup = control => control.evaluate(button => {
-    const row = button.getBoundingClientRect(), items = button.closest(".side-section-items").getBoundingClientRect();
+    const row = button.getBoundingClientRect(), items = button.closest("#side-nav").getBoundingClientRect();
     return row.top >= items.top - 1 && row.bottom <= items.bottom + 1;
   });
   check(await visibleInGroup(recoveryNav), "Desktop navigation reveals the current Recovery entry");
@@ -98,7 +105,12 @@ try {
     && await recovery.getByText(/one file includes both chains when their shares are ready here/i).isVisible()
     && await recovery.getByText(/save a new file after adding Solana/i).first().isVisible(),
     "The recovery list distinguishes local shares and the conditions for both chains in one file");
-  const restoreDevice = page.getByRole("button", { name: "Restore from a recovery file", exact: true });
+  const restoreDevice = page.getByRole("button", { name: "Restore from a file", exact: true });
+  check(await restoreDevice.evaluate(restore => {
+    const devices = restore.closest("#panel-recovery-files").querySelector(".business-content");
+    return Boolean(devices.compareDocumentPosition(restore) & Node.DOCUMENT_POSITION_FOLLOWING)
+      && devices.getBoundingClientRect().bottom <= restore.getBoundingClientRect().top;
+  }), "Device records and their file controls precede Restore visually and in DOM order");
   check(await restoreDevice.getAttribute("aria-describedby") === "restore-file-scope restore-file-guidance"
     && await page.locator("#restore-file-guidance").innerText().then(text => text.includes("ask for their passphrase")
       && text.includes("as soon as you select it")), "Recovery explains when restore begins before opening the file chooser");
@@ -214,10 +226,11 @@ try {
   await recipients.getByText("Example supplier", { exact: true }).waitFor();
   check((await signingRow.locator(".hex").textContent()) === "utest1" + "q".repeat(180),
     "The active payout review retains the exact recipient address");
-  const nextStep = payout.getByRole("region", { name: "Next step", exact: true });
+  const nextStep = payout.locator(".business-queue-next");
   const queue = nextStep.getByRole("button", { name: "Queue for wallet review", exact: true });
   await queue.waitFor();
-  check(await nextStep.getByText(/required signers can review a prepared proposal in that wallet’s Approvals/).isVisible(),
+  check(await nextStep.getByText(/A device with a signing share for the source wallet/).isVisible()
+    && await payout.getByText(/Each payment still needs the wallet's required signatures/).isVisible(),
     "The active payout review explains the gated next action");
   await page.setViewportSize({ width: 390, height: 844 });
   await settleOverview(page);
@@ -225,14 +238,14 @@ try {
   await page.screenshot({ path: resolve(output, "business-payout-review-390.png"), fullPage: true });
   await queue.press("Enter");
   await signingRow.getByRole("button", { name: "Review in signing wallet", exact: true }).waitFor();
-  const recipientsHeading = recipients.getByRole("heading", { name: "Recipients", exact: true });
-  await page.waitForFunction(() => document.activeElement?.dataset.key === "business-payout-recipients");
+  const resultHeading = payout.locator(".business-queue-handoff h3");
+  await page.waitForFunction(() => document.activeElement?.dataset.key?.startsWith("business-queue-result-"));
   await settleOverview(page);
-  check(await recipientsHeading.evaluate(heading => {
+  check(await resultHeading.evaluate(heading => {
     const box = heading.getBoundingClientRect();
     const chrome = document.querySelector(".wallet-context-header")?.getBoundingClientRect().bottom ?? 0;
     return document.activeElement === heading && box.top >= Math.max(0, chrome) - 1 && box.bottom <= innerHeight;
-  }), "Submitting a reviewed batch sends visible keyboard focus to its recipient handoff");
+  }), "Submitting a reviewed batch sends visible keyboard focus to its queue result");
   check(await signingRow.getByText(/An authorized signer can review this payment in the signing wallet/).isVisible(),
     "A pending payout row identifies the next actor before the signing-wallet handoff");
   check(await unsupportedRow.getByText(/awaiting a supported signing adapter/).isVisible()
@@ -249,7 +262,7 @@ try {
   const failureRow = recipients.locator(".business-record").filter({ hasText: "Example second supplier" });
   check(await signingRow.getByText("verified-example-settlement", { exact: true }).isVisible()
     && await signingRow.getByText("Settled", { exact: true }).isVisible()
-    && await signingRow.getByText("Shielded Zcash", { exact: true }).isVisible()
+    && await signingRow.getByText("Private Zcash", { exact: true }).isVisible()
     && await signingRow.locator("time").getAttribute("datetime") === "2026-11-24T10:15:00.000Z",
   "Only the verified supplier shows a settlement reference");
   check(await failureRow.getByText("Failure confirmed", { exact: true }).isVisible()

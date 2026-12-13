@@ -125,7 +125,7 @@ function createCard(pickRestore, heading) {
 
 function accountBalanceBlock(b) {
   const money2 = (zat) => (b ? money(zat) : skeleton());
-  return el("div", { style: "display:grid;gap:10px" },
+  return el("div", { class: "account-balance", style: "display:grid;gap:10px" },
     el("span", { class: "label" }, "Balance"), b ? money(b.total, "xl") : skeleton("xl"),
     el("div", { class: "stats" },
       el("div", {}, el("span", { class: "label" }, "Available"), money2(b && b.spendable)),

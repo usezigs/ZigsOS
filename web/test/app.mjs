@@ -25,6 +25,8 @@ const stub = () => new Proxy(function () {}, {
   apply: () => stub(), construct: () => stub(), set: () => true, has: () => true,
 });
 const storage = new Map();
+// The WASM balance reader expects window.fetch to return a promise.
+const offlineFetch = async () => { throw new Error("No network in the wallet page fixture"); };
 // The listeners of the page on window, so that a test can fire a real storage event.
 const windowOn = {};
 const onWindow = (type, fn) => { (windowOn[type] ||= []).push(fn); };
@@ -64,7 +66,8 @@ Object.assign(globalThis, {
   },
   // The engine takes its random numbers from window.crypto in a page.
   window: new Proxy(stub(), {
-    get: (t, k) => ({ crypto: globalThis.crypto, addEventListener: onWindow })[k] ?? t[k],
+    get: (t, k) => ({ crypto: globalThis.crypto, addEventListener: onWindow,
+      fetch: offlineFetch })[k] ?? t[k],
   }),
 });
 
@@ -405,7 +408,8 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
   duringSend = () => {};
   t.setChain(ownChain);
   await t.broadcastTx(live());
-  assert.notEqual(ownChain.error, "untouched", "the open wallet syncs after its payment");
+  assert(ownChain.syncing || ownChain.error !== "untouched",
+    "the open wallet starts syncing after its payment");
   assert.equal(t.state.ignored, 0, "nothing of an honest wallet is ignored");
 
   let checkingSession = null;   // a payment that readSession marked "checking" (the M5 block)
@@ -1282,13 +1286,13 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
   assert.equal(mixed.blocker, "", "a request that pays the open wallet is checked by the card");
   assert.equal(t.requestOf("pay zcash:x later", false), null);
   // Plain text costs no engine call: the page asks for every message on every draw.
-  let normalizeCalls = 0;
-  const counting = (a) => { normalizeCalls++; return Z.normalizeAddress(a); };
-  t.setZ({ ...fakeZ, normalizeAddress: counting });
+  let parseCalls = 0;
+  const counting = (uri, net) => { parseCalls++; return Z.parseRequest(uri, net); };
+  t.setZ({ ...fakeZ, parseRequest: counting });
   for (const text of ["hello", "pay zcash:x later", "", "x".repeat(2000)]) t.requestOf(text, false);
-  assert.equal(normalizeCalls, 0, "plain text makes no engine call");
+  assert.equal(parseCalls, 0, "plain text makes no request parser call");
   t.requestOf(`zcash:${other}?amount=1`, false);
-  assert.ok(normalizeCalls > 0, "a request does");
+  assert.equal(parseCalls, 1, "a payment link is parsed once");
   t.setZ(fakeZ);
   const one = t.requestOf(`zcash:${other}?amount=1.5&memo=${memo}`, false);
   assert.equal(one.blocker, "");
@@ -2084,7 +2088,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
         Object.assign(t.ui, { send: true, pay: null, after: { pczt: "EXP1" } });
         const again = drawn();
         globalThis.document = realDocument;
-        assert.ok(named(again, "button", "Request approvals"), "Propose again: the form");
+        assert.ok(named(again, "button", "Review payment"), "Propose again requires review");
         Object.assign(t.ui, { send: false, pay: null, after: null });
         // The checks of Send run again at Propose: here the funds went meanwhile. A review of
         // another wallet goes nowhere either.
@@ -2371,7 +2375,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     try {
       await copyBtn.on.click({ currentTarget: copyBtn });
       assert.deepEqual(clipboard.text, [wallet.address], "Copy address copies the address");
-      assert.equal(textOf(copyBtn), "Copied");
+      assert.equal(textOf(copyBtn), "Copied ✓");
       let refuse;
       clipboard.delay = new Promise((_, reject) => { refuse = reject; });
       const earlier = copyBtn.on.click({ currentTarget: copyBtn });
@@ -2381,7 +2385,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
       await copyBtn.on.click({ currentTarget: copyBtn });
       refuse(new Error("stale clipboard refusal"));
       await earlier;
-      assert.equal(textOf(copyBtn), "Copied", "the latest result wins");
+      assert.equal(textOf(copyBtn), "Copied ✓", "the latest result wins");
       assert.equal(t.ui.receive, false, "an older failure does not open Receive");
       clipboard.fail = true;
       t.ui.receive = false;
@@ -2406,7 +2410,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
     assert.equal(fundCardOf(), undefined, "incoming coins end the card");
     fundBal({ spendable: 1e8, pending: 0 });
     assert.equal(fundCardOf(), undefined, "a funded wallet has no card");
-    assert.match(detailsText(), /Total shielded balance/);
+    assert.match(detailsText(), /Total private balance/);
     t.state.wallet = { ...wallet, address: undefined };
     fundBal({ spendable: 0, pending: 0 });
     assert.equal(fundCardOf(), undefined, "no card before the address is ready");
@@ -4503,7 +4507,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
           t.state.sessions = [];
           return payees;
         };
-        // The form gives a review, or for "Propose again" a proposal: the payees of either.
+        // Read the reviewed payees and detect any unexpected direct proposal.
         const madeSince = async (before) => {
           const review = t.ui.sendReview;
           t.ui.sendReview = null;
@@ -4727,7 +4731,7 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
         assert.deepEqual(shows(hintOf(form)), ["Kept from the first proposal: alice.zec. Each "
           + "approver in the web app checks the name again.", "hint ok"]);
         assert.deepEqual([gets, fetches], [0, 0], "an address row asks no registry");
-        // "Propose again" has no review, so its form says who can read the payment. A new Send does
+        // "Propose again" also explains visibility on its form. A new Send does
         // not repeat the notes: its review shows them.
         const notesIn = (d) => all(d, (x) => x.tag === "p").map(textOf)
           .filter((x) => x === NOW_NOTE || x === LATER_NOTE).length;
@@ -6947,11 +6951,11 @@ const sealed = (gid, rel, seat, fields, key, names = ["by", "sig"]) =>
   // step stays.
   const fails = (text) => async () => { throw new Error(text); };
   await t.once("s11-a", fails("A failed."));
-  assert.equal(t.banner.text, "Something went wrong");
+  assert.equal(t.banner.text, "A failed.");
   await t.once("s11-a", async () => {});
   assert.equal(t.banner, null, "the success of the step hides its error");
   await t.once("s11-a", fails("A failed."));
-  await t.once("s11-b", fails("B failed."));
+  await t.once("s11-b", fails("A failed."));
   const stepB = t.banner;
   await t.once("s11-a", async () => {});
   assert.equal(t.banner, stepB, "the error of another step stays despite sharing the same title");
@@ -7050,6 +7054,7 @@ async function runAcctSync() {
       Object.assign(this, { tag, attrs: {}, kids: [], on: {} });
     }
     setAttribute(k, v) { this.attrs[k] = String(v); }
+    removeAttribute(k) { delete this.attrs[k]; }
     addEventListener(type, fn) { this.on[type] = fn; }
     append(...x) { this.kids.push(...x); }
   }
@@ -7059,6 +7064,7 @@ async function runAcctSync() {
   const lastItem = { focus() { document.activeElement = lastItem; } };
   const nav = { querySelectorAll: () => [{}, lastItem] };
   globalThis.document = {
+    documentElement: new Rec("html"),
     activeElement: { dataset: { key: "send-ok" } },
     querySelector: () => null,
     getElementById: (id) => ({ banner, "banner-text": bannerText, app: page,
@@ -7078,9 +7084,9 @@ async function runAcctSync() {
     t.showBanner("ok", "saved");
     await t.act(async () => {})(ev);
     assert.deepEqual(t.banner, { kind: "ok", text: "saved" }, "a good banner stays");
-    await t.act(async () => { throw new Error("no"); })(ev);
-    assert.deepEqual(t.banner, { kind: "bad", text: "Something went wrong" },
-      "a failed action shows generic copy for an unknown error");
+    await t.act(async () => { throw new Error("Action unavailable."); })(ev);
+    assert.deepEqual(t.banner, { kind: "bad", text: "Action unavailable." },
+      "a failed action preserves its validation message");
 
     const sections = [["overview", "Overview"], ["activity", "Activity"], ["members", "Devices"]];
     const item = (id) => t.sectionNav(sections).find((n) => n.attrs.id === "tab-" + id);
@@ -7160,7 +7166,10 @@ async function runAcctSync() {
   const box = { hidden: true };
   const status = { textContent: "" };
   const noticeNodes = { offline: box, "connection-status": status };
+  const attributes = new Map();
   globalThis.document = {
+    documentElement: { setAttribute: (key, value) => attributes.set(key, value),
+      removeAttribute: (key) => attributes.delete(key) },
     getElementById: (id) => noticeNodes[id] ?? null,
   };
   const browser = (value) => Object.defineProperty(globalThis, "navigator",
@@ -7170,10 +7179,12 @@ async function runAcctSync() {
     browser({ onLine: false });
     fire("offline");
     assert.equal(box.hidden, false, "offline, the line shows");
+    assert.equal(attributes.get("data-net-state"), "offline");
     assert.equal(status.textContent, "Can't reach Zigs. Your funds are safe; some actions are paused.");
     browser({ onLine: true });
     fire("online");
     assert.equal(box.hidden, true, "back online, the line goes away");
+    assert.equal(attributes.get("data-net-state"), "reconnected");
     assert.equal(status.textContent, "");
     browser({});
     t.showOffline();

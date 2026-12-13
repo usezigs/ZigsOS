@@ -63,6 +63,7 @@ async function signerDetails(page) {
 }
 
 async function exportAndCheck(page) {
+  await button(page, "Show Security and Recovery").click();
   await page.locator("#tab-recovery").click(); await signerDetails(page);
   await page.evaluate(() => {
     const { keys, app: { state } } = globalThis.__ceremony;

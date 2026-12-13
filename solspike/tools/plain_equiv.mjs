@@ -13,8 +13,8 @@
 // - pool: the Devnet vectors of wasm-sol/vectors/smoke at POOL_REF, the PDA identity and the
 //   approval digest. A build with sol_pool_wallet gets the wire of the private mainnet wallet:
 //   pins 01 || pins || Devnet genesis, a shield with held 0, and the label as first argument.
-// EXPECTED lists the differences that the private mainnet wallet makes. The tool prints each
-// difference with its input. Exit code: 0 when every difference is in EXPECTED, 1 when one is
+// EXPECTED covers the pool changes. sharedDifference checks shared mode. The tool prints each
+// difference with its input. Exit code: 0 when every difference is expected, 1 when one is
 // not, 2 on a usage error.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -61,7 +61,51 @@ function oneRuleAdded(o, n) {
   return added.length === 1 && added[0].startsWith("shield-over-cap\t") && kept.join("\n") === o;
 }
 
-/** The differences that the private mainnet wallet makes. No other answer may differ. */
+// Two seeded mutations change only pins[1], from Plain (1) to Shared (3).
+// The shared wallet uses the same public rules but a distinct signing domain.
+// Independent fixture digests: BLAKE2b-256, personalization Zigs_SolPlain_v1,
+// over u32le(label.length) || "<cluster>-private-public" || the vector's .msg.
+const SHARED_DIGESTS = new Map([
+  ["devnet-s4-enable-usdc damaged8",
+    "b41706cd0e7b1a317dd6099444a7c1345661dbb8c16e53939176b225bb4bd95a"],
+  ["mainnet-s1-create-nonce damaged20",
+    "89e43759a1def7a54e5e5d77d88b2cd7155d5b8c2f2e27b789a5fc8ec7cb1bd4"],
+]);
+
+// Compare every argument with the original vector. A different mutation must fail,
+// even if it happens to be generated at the same position in the sequence.
+function sharedInputs(entry, original) {
+  if (!original || entry.fn !== original.fn) return false;
+  const action = entry.tag.split(" ").at(-1);
+  const pins = { check: 2, compile: 1, reads: 1, digest: 0, fee_sign: 2 }[action];
+  if (original.args[pins]?.[1] !== 1 || entry.args.length !== original.args.length) return false;
+  return entry.args.every((arg, i) => {
+    const source = original.args[i];
+    if (typeof source === "string") return arg === source;
+    const expected = Buffer.from(source);
+    if (i === pins) expected[1] = 3;
+    return expected.equals(arg);
+  });
+}
+
+function historicalModeError(action) {
+  const prefix = ["check", "reads"].includes(action) ? "error\t" : "THROW:";
+  return prefix + "pins: mode byte 3 is not 1 or 2";
+}
+
+function sharedDifference(entry, before, after, originals) {
+  const [name, mutation, action, extra] = entry.tag.split(" ");
+  if (extra !== undefined) return;
+  const digest = SHARED_DIGESTS.get(name + " " + mutation);
+  if (!digest) return;
+  const original = originals.get(name + " " + action);
+  if (!sharedInputs(entry, original?.entry)) return;
+  if (before !== historicalModeError(action)) return;
+  const expected = action === "digest" ? digest : original.result;
+  if (after === expected) return "shared wallet mode with its own signing domain";
+}
+
+/** Expected differences for the private mainnet pool. Shared mode is checked separately. */
 export const EXPECTED = [
   { tag: /^rule_list$/, why: "one new pool rule, shield-over-cap", ok: oneRuleAdded },
   {
@@ -511,7 +555,7 @@ export function buildCases(ref, groups = GROUPS) {
 
 /**
  * Runs every case of `groups` on both builds. Returns the count, every difference (with the
- * reason when EXPECTED names it) and the differences that EXPECTED does not name.
+ * reason when expected) and the differences without an exact expectation.
  */
 export async function compareBuilds(oldSpec, newSpec, groups = GROUPS) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "plain-equiv-"));
@@ -519,10 +563,15 @@ export async function compareBuilds(oldSpec, newSpec, groups = GROUPS) {
     const oldW = await load(oldSpec, path.join(tmp, "old"));
     const newW = await load(newSpec, path.join(tmp, "new"));
     const cases = buildCases(oldW, groups);
-    const diffs = [];
-    for (const { tag, fn, args, run } of cases) {
+    const diffs = [], originals = new Map();
+    for (const entry of cases) {
+      const { tag, fn, args, run } = entry;
       const [o, n] = [run(oldW), run(newW)];
-      if (o !== n) diffs.push({ tag, fn, args, old: o, new: n, expected: expectedWhy(tag, o, n) });
+      // Each plain vector runs before its seeded mutations.
+      if (tag.split(" ").length === 2) originals.set(tag, { entry, result: o });
+      if (o === n) continue;
+      const expected = expectedWhy(tag, o, n) || sharedDifference(entry, o, n, originals);
+      diffs.push({ tag, fn, args, old: o, new: n, expected });
     }
     return { total: cases.length, diffs, unexpected: diffs.filter((d) => !d.expected) };
   } finally {

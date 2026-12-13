@@ -18,6 +18,7 @@ const hittable = node => node.evaluate(element => {
 const disclosure = (page, placement) => page.locator(`[data-context-lesson="${placement}"]`);
 const selected = lesson => lesson.locator("[data-lesson-choice][aria-pressed=true]");
 const verifyPlayback = process.env.ZIGS_CONTEXT_PLAYBACK === "1";
+const verifyVisibilityOnly = process.env.ZIGS_ZEC_VISIBILITY_ONLY === "1";
 const passed = [];
 
 async function picture(page, name) {
@@ -73,8 +74,8 @@ async function openExample(page, placement, secondChoice, name, { capture = true
   assert.equal(await lesson.getAttribute("open"), null);
 }
 
-async function seedPayment(page, drawer) {
-  await page.evaluate(async drawer => {
+async function seedPayment(page, drawer, mixed = false) {
+  await page.evaluate(async ({ drawer, mixed }) => {
     const { state, ui } = await import("/app-state.js");
     const { setZ } = await import("/app-engine.js");
     const { signPins } = await import("/app-filter.js");
@@ -82,7 +83,12 @@ async function seedPayment(page, drawer) {
     const { setSecrets } = await import("/app-keystore.js");
     const { curChain } = await import("/app-chain.js");
     const { openSendPage } = await import("/app-send.js");
-    const recipient = "utest1" + "r".repeat(180), amount = 25_000_000, fee = 10_000;
+    const recipient = "utest1" + "r".repeat(180), fee = 10_000;
+    const payees = [{ to: recipient, amount: 25_000_000, memo: "" }];
+    if (mixed) payees.push({ to: "tmBsTi2xWTjUdEXnuTceL7fecEQKeWaPDJd", amount: 5_000_000, memo: "" });
+    const amount = payees.reduce((total, payee) => total + payee.amount, 0);
+    const outputs = payees.map(({ to, amount }) => ({ kind: "output",
+      pool: to === recipient ? "Orchard" : "Transparent", who: to, value: amount, memo_status: "empty" }));
     state.g.version = 1;
     delete signPins["version:" + state.gid];
     state.wallet.orchard_fvk = "synthetic-display-only";
@@ -93,11 +99,9 @@ async function seedPayment(page, drawer) {
     Object.assign(curChain().bal, { spendable: 100_000_000, max_send: 99_990_000 });
     setZ({ normalizeAddress: address => address, payeeAddress: address => address,
       inspect: () => JSON.stringify({ txid: "ab".repeat(32), sighash: "fixture-review", fee, standard_fee: fee,
-        expiry_height: 4528700, lines: [{ kind: "spend", value: amount + fee },
-          { kind: "output", pool: "Orchard", who: recipient, value: amount, memo_status: "empty" }] }),
+        expiry_height: 4528700, lines: [{ kind: "spend", value: amount + fee }, ...outputs] }),
       expiryState: () => JSON.stringify({ expired: false, seconds_left: 900 }),
     });
-    const payees = [{ to: recipient, amount, memo: "" }];
     if (drawer) {
       ui.tab = "approvals";
       const payment = { id: "fixture-approval", createdAt: Date.now(), by: 2, status: "collecting",
@@ -106,14 +110,34 @@ async function seedPayment(page, drawer) {
     } else {
       openSendPage();
       ui.sendReview = { own: true, note: "Fixture payment", prep: { gid: state.gid, payees,
-        t: { amount, fee, change: 0, pczt: "fixture-only" }, at: Date.now() } };
+        t: { amount, fee, change: 0, pczt: mixed ? "fixture-mixed" : "fixture-only" }, at: Date.now() } };
     }
     (await import("/app-loop.js")).draw();
-  }, drawer);
+  }, { drawer, mixed });
+}
+
+async function checkMixedVisibility(page) {
+  await seedPayment(page, false, true);
+  const review = page.locator('[data-payment-view="review"]');
+  await review.locator("summary").filter({ hasText: /See what’s public|Payment privacy details/ }).click();
+  const preview = review.locator(".visibility-preview");
+  await preview.getByText("Public and private Zcash outputs", { exact: true }).waitFor();
+  await preview.getByText("Public destinations and their amounts", { exact: true }).waitFor();
+  await preview.getByLabel("Audience").selectOption("recipient");
+  await preview.getByText("Private recipients can read their own received amounts and memos",
+    { exact: true }).waitFor();
+  await preview.screenshot({ path: resolve(output, "mixed-review.png"), animations: "disabled" });
+  await page.evaluate(async () => {
+    (await import("/app-state.js")).ui.sendReview.prep.payees[0].amount += 1;
+    (await import("/app-loop.js")).draw();
+  });
+  await review.getByText(/The transaction that this browser built does not match the form/).waitFor();
+  assert.equal(await preview.count(), 0, "A review with unchecked outputs has no route preview");
 }
 
 try {
-  const sizes = verifyPlayback ? [[320, 568, "light"]]
+  const sizes = verifyVisibilityOnly ? [[390, 844, "light"]]
+    : verifyPlayback ? [[320, 568, "light"]]
     : [[320, 568, "dark"], [390, 844, "light"], [1440, 900, "dark"], [1440, 900, "light"]];
   for (const [width, height, theme] of sizes) {
     const context = await browser.newContext({ viewport: { width, height },
@@ -124,15 +148,29 @@ try {
     page.on("pageerror", error => errors.push(error.name));
     const suffix = `${width}-${theme}`;
     await overviewFixture(context, page, { messaging: true });
+    if (verifyVisibilityOnly) {
+      await checkMixedVisibility(page);
+      assert.deepEqual(errors, []);
+      passed.push(suffix);
+      await context.close();
+      continue;
+    }
     await page.evaluate(async theme => {
       document.documentElement.dataset.theme = theme;
       (await import("/app-send.js")).openFirstReceive();
     }, theme);
+    const chooseZec = async () => {
+      const choice = page.locator('[data-key="first-receive-asset-zec"]');
+      await page.locator(".first-receive").waitFor();
+      if (await choice.isVisible()) await choice.click();
+    };
+    await chooseZec();
     const deposit = disclosure(page, "first-receive-zec");
     assert.notEqual(await deposit.getAttribute("data-first-offer"), null);
     await openExample(page, "first-receive-zec", "Transparent source", "deposit-" + suffix);
     await button(page, "Close").click();
     await page.evaluate(async () => (await import("/app-send.js")).openFirstReceive());
+    await chooseZec();
     await deposit.waitFor();
     assert.equal(await deposit.getAttribute("data-first-offer"), null, "A repeated visit offers quiet replay");
     await button(page, "Close").click();
@@ -145,6 +183,7 @@ try {
       (await import("/app-loop.js")).draw();
     });
     assert.equal(await disclosure(page, "send-review-zec").count(), 0, "A stale payment review offers no example");
+    if (width === 390) await checkMixedVisibility(page);
 
     await seedPayment(page, true);
     await openExample(page, "approve-zec", "One unavailable", "approve-" + suffix);
@@ -173,8 +212,8 @@ try {
       (await import("/app-loop.js")).draw();
     });
     await button(page, "Create a wallet").press("Enter");
-    await button(page, "Just me").press("Enter");
-    await button(page, "This device and two others").press("Enter");
+    await button(page, "Just Me").press("Enter");
+    await page.locator('[data-key="rule-3-2"]').check();
     await openExample(page, "setup-rule", "One unavailable", "setup-" + suffix);
     assert.ok(await page.locator('[data-key="rule-3-2"]').isChecked(), "The example cannot change the proposed setup rule");
     const stored = await page.evaluate(() => localStorage.getItem("zf-context-lessons-v1").split(",").sort());
@@ -184,5 +223,7 @@ try {
     passed.push(suffix);
     await context.close();
   }
-  console.log(`${browserName}: contextual setup, deposit, send, approval and backup checks passed at ${passed.join(", ")}.`);
+  const coverage = verifyVisibilityOnly ? "mixed and unchecked Zcash visibility"
+    : "contextual setup, deposit, send, approval and backup";
+  console.log(`${browserName}: ${coverage} checks passed at ${passed.join(", ")}.`);
 } finally { await browser.close(); }

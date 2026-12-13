@@ -130,8 +130,20 @@ export function createLesson(el, kind, { prefix = "", compact = false } = {}) {
       select(next);
       controls[next].focus();
     } }, choice));
+  let running = false, started = false;
+  const play = el("button", { class: "hw-lesson-play", type: "button", "data-key": key("lesson-play"),
+    "aria-disabled": "true", onclick: () => {
+      if (play.getAttribute("aria-disabled") === "true") return;
+      if (running) playback.pause();
+      else playback.play();
+    } }, "Play example");
   const playback = createLessonPlayback(art.element, {
-    durations, onChange: present, onPlaybackChange: () => {}, autoplay: true, loop: true,
+    durations, onChange: present, onPlaybackChange(playing, available) {
+      running = playing;
+      started ||= playing;
+      play.setAttribute("aria-disabled", String(!available));
+      play.textContent = playing ? "Pause playback" : started ? "Replay example" : "Play example";
+    },
   });
   function present(index, animate) {
     art.render(index, animate);
@@ -160,7 +172,7 @@ export function createLesson(el, kind, { prefix = "", compact = false } = {}) {
       el("div", { class: "hw-lesson-body" },
         compact ? null : outcome,
         el("div", { class: "hw-lesson-visual" },
-          ...(compact ? [outcome, art.element] : [art.element, caption])),
+          ...(compact ? [outcome, art.element] : [art.element, caption]), play),
         compact ? el("div", { class: "hw-lesson-explanations" }, explanations) : null,
         facts.length ? el("dl", { class: "hw-lesson-facts" }, facts.map(([term, value]) =>
           el("div", {}, el("dt", {}, term), el("dd", {}, value)))) : null), announcement),

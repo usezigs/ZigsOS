@@ -21,6 +21,14 @@ const recipients = [
   synthetic(6, "Shared recipient", "u1" + "v".repeat(180), "mainnet"),
 ];
 
+const tied = ["y".repeat(36), "q".repeat(32) + "abcd", "q".repeat(32) + "efgh"]
+  .map((middle, index) => synthetic(7 + index, "Similar destinations",
+    "utest1" + "x".repeat(132) + middle + "z".repeat(12)));
+const repeated = ["yyyyffff", "qqqqyyyy", "qqqqpppp"].map((bits, index) =>
+  synthetic(10 + index, "Repeated fragment", "utest1" + "x".repeat(132)
+    + bits.slice(0, 4) + "n".repeat(28) + "xxx" + bits.slice(4) + "z".repeat(12)));
+if (!baseline) recipients.push(...tied, ...repeated);
+
 const browser = await launchTestBrowser();
 const context = await browser.newContext({ reducedMotion: "reduce" });
 const page = await context.newPage();
@@ -29,7 +37,7 @@ const errors = [];
 page.on("pageerror", error => errors.push(error.message));
 
 try {
-  for (const [width, height, theme] of [[1440, 1000, "dark"], [390, 844, "light"]]) {
+  for (const [width, height, theme] of [[1440, 1000, "dark"], [390, 844, "light"], [320, 568, "dark"]]) {
     await page.setViewportSize({ width, height });
     await overviewFixture(context, page, { messaging: true });
     await page.evaluate(async ({ entries, theme }) => {
@@ -39,10 +47,10 @@ try {
     }, { entries: recipients, theme });
     await page.locator('[data-key="overview-send"]').click();
     const send = page.locator("#panel-send");
-    const picker = send.getByRole("combobox", { name: "Saved Shielded ZEC · Zcash Testnet recipient", exact: true });
+    const picker = send.getByRole("combobox", { name: "Saved Private ZEC · Zcash Testnet recipient", exact: true });
     await picker.waitFor();
     const options = await picker.locator("option").evaluateAll(nodes => Object.fromEntries(nodes.map(node => [node.value, node.textContent])));
-    assert.equal(Object.keys(options).length, 6, "Picker shows only the five compatible saved recipients and its placeholder");
+    assert.equal(Object.keys(options).length, recipients.length, "Picker excludes one incompatible address and includes its placeholder");
     assert.equal(options[recipients[4].id], "Independent recipient · testnet", "Distinct names retain their existing labels");
     assert.equal(options[recipients[5].id], undefined, "An identically named Mainnet recipient stays out of Testnet Send");
     for (const recipient of recipients.slice(0, 4)) {
@@ -71,6 +79,18 @@ try {
       assert.ok(await send.evaluate(node => node.scrollWidth <= node.clientWidth + 1), "Long fallback labels fit the Send layout");
       const amount = send.locator('input[id^="s-amt-"]'), address = send.locator('input[id^="s-to-"]');
       await amount.fill("0.25");
+      const fragments = repeated.map(entry => options[entry.id].split(" · ")[0]);
+      assert.equal(new Set(fragments).size, 3, "Recurring fragments from different positions stay distinct");
+      const cues = tied.map(entry => options[entry.id].split(" · ")[0]);
+      assert.equal(new Set(cues).size, 3, "All three leading fragments are distinct");
+      for (const [index, entry] of tied.entries()) {
+        const cue = cues[index];
+        assert.ok(cue.length <= 9 && entry.address.includes(cue.replaceAll("…", "")));
+        await picker.selectOption({ label: options[entry.id] });
+        assert.equal(await address.inputValue(), entry.address);
+        assert.equal(await amount.inputValue(), "0.25");
+        assert.ok((await send.locator(".recipient-picker [role=status]").innerText()).includes(cue));
+      }
       for (const recipient of recipients.slice(0, 4)) {
         await picker.selectOption({ label: options[recipient.id] });
         assert.equal(await address.inputValue(), recipient.address, "Choosing a label fills only its exact saved address");
@@ -79,7 +99,13 @@ try {
       }
       if (browserName === "chromium") {
         await page.keyboard.press("Tab");
-        assert.ok(await picker.evaluate(node => node === document.activeElement), "The picker is next in the keyboard order after the full address");
+        assert.ok(await send.getByRole("button", { name: "Paste address", exact: true })
+          .evaluate(node => node === document.activeElement), "Paste follows the address field in keyboard order");
+        await page.keyboard.press("Tab");
+        assert.ok(await send.getByRole("button", { name: "Open address book", exact: true })
+          .evaluate(node => node === document.activeElement), "The Address book shortcut follows Paste");
+        await page.keyboard.press("Tab");
+        assert.ok(await picker.evaluate(node => node === document.activeElement), "The saved recipient picker follows the Address book shortcut");
       }
     }
   }

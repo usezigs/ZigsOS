@@ -17,11 +17,11 @@ page.on("pageerror", error => errors.push(error.message));
 page.on("request", request => requests.push([request.method(), new URL(request.url()).pathname]));
 await context.route("**/*", route => new URL(route.request().url()).origin === base ? route.continue() : route.abort());
 const nav = async id => { await page.evaluate(id => { location.hash = id; }, id); await page.locator(`.ws-nav a[href="#${id}"][aria-current]`).waitFor({ state: "attached" }); };
-const upgrade = () => page.getByRole("dialog", { name: /Upgrade to Business|Review Business subscription/ });
+const upgrade = () => page.getByRole("dialog", { name: /Explore Enterprise|Review Enterprise preview/ });
 const activate = async () => {
-  await upgrade().getByRole('button', { name: 'Subscribe · 1 SOL / month', exact: true }).click();
+  await upgrade().getByRole('button', { name: 'Preview Enterprise tools', exact: true }).click();
   check(await upgrade().getByText('Local preview · no payment collected', { exact: true }).isVisible(), 'Review clearly identifies non-payment preview');
-  await upgrade().getByRole('button', { name: 'Activate Business preview', exact: true }).click();
+  await upgrade().getByRole('button', { name: 'Open Enterprise preview', exact: true }).click();
 };
 try {
   const response = await context.request.get(base + "/");
@@ -30,14 +30,16 @@ try {
   await page.goto(base + "/workspace.html?plan=individual#team");
   await page.getByRole('heading', { name: 'Team', exact: true, level: 1 }).waitFor();
   check(await page.getByLabel('Example plan', { exact: true }).inputValue() === 'individual', 'Individual preview starts on requested plan');
-  for (const descriptor of workspaceGroups.find(([label]) => label === 'Business')[1]) {
+  for (const descriptor of workspaceGroups.find(([, , section]) => section === 'business')[1]) {
     await nav(descriptor.id);
-    check(await page.getByRole('button', { name: 'Upgrade · 1 SOL/month', exact: true }).isVisible(), descriptor.id + ': upgrade price is discoverable');
+    check(await page.getByRole('button', { name: 'Explore Enterprise', exact: true }).isVisible(), descriptor.id + ': Enterprise preview is discoverable');
     if (descriptor.action) check(await page.locator('.ws-head').getByRole('button', { name: descriptor.action, exact: true }).getAttribute('aria-disabled') === 'true', descriptor.id + ': action is locked on Individual');
   }
   await nav('team');
   await page.locator('.ws-head').getByRole('button', { name: 'Invite member', exact: true }).click({ force: true });
-  check(await upgrade().isVisible(), 'Locked Business action opens subscription prompt');
+  check(await upgrade().isVisible(), 'Locked Business action opens the Enterprise preview');
+  const contact = upgrade().getByRole("link", { name: "Contact sales" });
+  check(/^mailto:/.test(await contact.getAttribute("href")), "Business setup is through sales");
   check(await page.getByRole('heading', { name: 'Invite a team member', exact: true }).count() === 0, 'No premium action executes before upgrade');
   for (const theme of ['dark', 'light']) for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: width > 760 ? 1000 : 844 });
@@ -48,7 +50,7 @@ try {
   await page.keyboard.press('Escape');
   check(await page.getByLabel('Example plan', { exact: true }).inputValue() === 'individual', 'Closing review does not change plan');
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.getByRole('button', { name: 'Upgrade · 1 SOL/month', exact: true }).click();
+  await page.getByRole('button', { name: 'Explore Enterprise', exact: true }).click();
   await activate();
   check(await page.getByLabel('Example plan', { exact: true }).inputValue() === 'business', 'Explicit activation enables Business example');
   check(await page.locator('button[data-upgrade-required]').count() === 0, 'Business actions unlock after example activation');
@@ -71,19 +73,22 @@ try {
   const realContext = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
   const realPage = await realContext.newPage(), apiRequests = [];
   realPage.on('pageerror', error => errors.push(error.message));
-  realPage.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.url()); });
+  realPage.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(JSON.parse(request.postData() || '{}').type); });
   await overviewFixture(realContext, realPage);
   await realPage.evaluate(async () => { document.documentElement.dataset.walletPlans = '1'; (await import('/app-loop.js')).draw(); });
-  await realPage.locator('details[aria-label="Business"] > summary').click();
   for (const [key, label] of BUSINESS_TOOLS) {
-    await realPage.locator('#tab-feature-' + key).click();
-    await realPage.getByRole('heading', { name: label, exact: true }).waitFor();
-    check(await realPage.getByRole('button', { name: 'Upgrade to Business', exact: true }).isVisible(), 'Real Individual wallet gates ' + label);
+    check(await realPage.locator('#tab-' + key + ', #tab-feature-' + key).count() === 0,
+      'Individual wallet cannot enter organization tools via ' + label);
   }
-  await realPage.getByRole('button', { name: 'Upgrade to Business', exact: true }).click();
+  await realPage.locator('#side-enterprise').click();
   const actualUpgrade = realPage.getByRole('dialog');
-  check(await actualUpgrade.locator('.plan-rate').innerText().then(text => text.includes('1 SOL') && text.includes('/ month')), 'Real upgrade renderer shows 1 SOL per business per month');
-  check(apiRequests.length === 0, 'Opening real upgrade terms makes no billing or business requests');
+  await actualUpgrade.waitFor();
+  check(await actualUpgrade.getByRole('link', { name: 'Contact sales' }).isVisible(),
+    'New organizations are directed to sales');
+  check(await actualUpgrade.locator('.plan-rate').count() === 0,
+    'The wallet does not offer a self-service organization invoice');
+  check(apiRequests.every(type => type === 'pro.status'),
+    'No business commands from the Individual wallet');
   check(errors.length === 0, 'No browser exceptions: ' + errors.join(', '));
   console.log(`plan access: ${checks.length} checks passed; real subscription payment remains disabled`);
 } finally { await browser.close(); }

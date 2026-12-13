@@ -17,11 +17,14 @@ struct Bubble: View {
     let info: BubbleInfo
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Avatar(text: initials(info.name), mine: info.mine, size: 32)
-            VStack(alignment: .leading, spacing: 3) {
+        HStack(alignment: .bottom, spacing: 8) {
+            if info.mine { Spacer(minLength: 36) }
+            if !info.mine {
+                Avatar(text: initials(info.name), mine: false, size: 30)
+            }
+            VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
-                    Text(info.name).font(.nativeSubheadline.weight(.semibold)).lineLimit(1)
+                    Text(info.name).font(.nativeCaption.weight(.semibold)).lineLimit(1)
                     Text(when(m.at)).font(.nativeCaption).foregroundStyle(Color.mist)
                     if info.trust == .yes {
                         Text("✓ Verified").font(.caption2.weight(.semibold))
@@ -31,6 +34,16 @@ struct Bubble: View {
                 if let label = trustLabels[info.trust] { Badge(text: label, kind: .bad) }
                 Text(verbatim: m.text).font(.nativeSubheadline).textSelection(.enabled)
             }
+            .padding(.horizontal, 12).padding(.vertical, 9)
+            .background(
+                info.mine ? Color.zigsMint.opacity(0.16) : Color.primary.opacity(0.06),
+                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(info.mine ? Color.zigsMint.opacity(0.35) : Color.line, lineWidth: 1)
+            )
+            if !info.mine { Spacer(minLength: 36) }
         }
     }
 }
@@ -153,6 +166,7 @@ struct Composer: View {
 
     private func submit() {
         guard why == nil, !sending, case .success(let body) = Chat.checkText(text) else { return }
+        ZigsHaptics.tick()
         let draft = text, who = chosen
         sending = true
         Task {

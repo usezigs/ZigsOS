@@ -151,6 +151,9 @@ function ensureRooms() {
   for (const g of state.groups) {
     if (g.unreadable || !mySeatSecrets(g.id).length) continue;
     const pick = pickRoom(g.id, g.room, roomPins, isWalletId);
+    // Setup still has to write the Solana choice to this same wallet record.
+    // The submit handler runs react() again after releasing creationPending.
+    if (pick === "none" && ui.creationPending) continue;
     if (pick === "none" || pick === "missing") throttled("room:" + g.id, () => publishRoom(g.id));
   }
 }

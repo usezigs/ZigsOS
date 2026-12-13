@@ -3,8 +3,9 @@
 // and it never removes custody, approvals, recovery, history or safety checks.
 import { BUSINESS_TOOLS, ENTERPRISE_TOOLS } from "./wallet-plan-model.js";
 
-export const PRO_PRICE_LAMPORTS = "200000000";
-export const PRO_PRICE_DISPLAY = "0.2 SOL";
+export const PRO_PRICE_LAMPORTS = "1000000000";
+export const PRO_PRICE_DISPLAY = "1 SOL";
+export const PRO_WALLET_LIMIT = 10;
 export const PRO_INTERVAL = "month";
 export const PRO_RENEWAL_NOTICE_MS = 7 * 24 * 60 * 60 * 1000;
 export const PLAN_TIERS = Object.freeze(["individual", "pro", "enterprise"]);
@@ -75,7 +76,7 @@ export function planTier(plan, now = Date.now()) {
   if (plan?.kind === "business") return "enterprise";
   return proActive(plan, now) ? "pro" : "individual";
 }
-export const tierLabel = (tier) => ({ individual: "Individual", pro: "Pro", enterprise: "Enterprise" })[tier];
+export const tierLabel = (tier) => ({ individual: "Personal", pro: "Pro", enterprise: "Business" })[tier];
 
 // Whether a Pro tool may start new work. `plansEnabled` false means this deployment has
 // no plans at all, so nothing is held back. Organization wallets keep the tools they have.

@@ -4,6 +4,7 @@ import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { launchTestBrowser } from "./browser-test.mjs";
 import { overviewFixture, settleOverview } from "./overview-redesign-fixture.mjs";
+import { PlansLedger } from "../../cf/src/plans-ledger.js";
 import { PlansService } from "../../cf/src/plans.js";
 import { MemoryStorage } from "../../cf/test/plans-fixture.mjs";
 import { BUSINESS_TOOLS, ENTERPRISE_TOOLS, WALLET_PERMISSIONS }
@@ -21,6 +22,36 @@ const getStore = (scope) => {
   return stores.get(scope);
 };
 const fixtureWallet = "ab".repeat(10);
+// Provision a disposable organization directly in test storage, outside the signed API.
+async function provisionExample(actor) {
+  const scope = "bc".repeat(16), storage = getStore(scope);
+  await new PlansLedger(storage, {}, { scope }).run({
+    type: "business.create", label: "Example treasury",
+  }, actor);
+  const business = await storage.get("business");
+  business.subscription = { status: "active", periodEnd: Date.now() + 86400000 };
+  business.wallets[fixtureWallet] = { id: fixtureWallet, label: "Everyday wallet",
+    status: "attached",
+    plan: { kind: "business", businessId: scope, revision: 1 } };
+  await storage.put("business", business);
+  const memberEntries = await storage.list({ prefix: "member:" });
+  const member = [...memberEntries.values()][0];
+  member.wallets[fixtureWallet] = [...WALLET_PERMISSIONS.admin];
+  await storage.put("member:" + member.id, member);
+  return scope;
+}
+
+// Restored feature pages remain locked previews, without a sidebar entry or entitlement.
+async function restoredFeature(page, key) {
+  const tab = "feature-" + key;
+  assert.equal(await page.locator("#tab-" + tab).count(), 0);
+  await page.evaluate(async tab => {
+    (await import("/app-state.js")).ui.tab = tab;
+    (await import("/app-loop.js")).draw();
+  }, tab);
+  await page.locator("#panel-" + tab).waitFor();
+}
+
 const browser = await launchTestBrowser();
 try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1080 },
@@ -39,7 +70,9 @@ try {
     const scope = /^\/api\/business\/([a-f0-9]{32})/.exec(url.pathname)?.[1] || "campaign";
     const storage = getStore(scope), headers = new Headers(original.headers());
     headers.set("x-zigs-plans-scope", scope);
-    const body = original.postData(), command = body ? JSON.parse(body) : null;
+    const body = original.postData();
+    if (body) assert.ok(!["business.create", "billing.invoice", "wallet.reserve", "wallet.attach"]
+      .includes(JSON.parse(body).type), "the browser never starts a Business purchase");
     const service = new PlansService(storage, {}, {
       readBalances: async () => ({ ZEC: { status: "current", amountAtomic: "800000000",
         asOf: Date.now() }, SOL: { status: "unavailable" } }),
@@ -53,72 +86,51 @@ try {
     });
     const result = await service.fetch(new Request(original.url(), { method: original.method(),
       headers, ...(body ? { body } : {}) }));
-    if (result.ok && command?.type === "business.create") {
-      // Explicit synthetic active business fixture; this does not simulate a payment verifier.
-      const business = await storage.get("business");
-      business.subscription = { status: "active", periodEnd: Date.now() + 86400000 };
-      business.wallets[fixtureWallet] = { id: fixtureWallet, label: "Everyday wallet",
-        status: "attached",
-        plan: { kind: "business", businessId: scope, revision: 1 } };
-      await storage.put("business", business);
-      const memberEntries = await storage.list({ prefix: "member:" });
-      const member = [...memberEntries.values()][0];
-      member.wallets[fixtureWallet] = [...WALLET_PERMISSIONS.admin];
-      await storage.put("member:" + member.id, member);
-    }
     return route.fulfill({ status: result.status, headers: Object.fromEntries(result.headers),
       body: await result.text() });
   };
   await context.route("**/api/**", plansApi);
   await protectFixture(page);
   await sharedWorkflows(page, capture);
-  const businessNavigation = page.locator('details[aria-label="Business"]');
-  if (!await businessNavigation.evaluate(node => node.open)) await businessNavigation.locator(
-    'summary').click();
-  await businessNavigation.getByRole("button", { name: "Upgrade to Business wallet",
-    exact: true }).click();
-  await page.getByRole("heading", { name: "Upgrade Everyday wallet" }).waitFor();
-  await settleOverview(page);
-  await checkPlanWindow(page, "upgrade-terms", output);
-  await page.getByRole("button", { name: "Review a pending device request" }).click();
-  await checkPlanWindow(page, "upgrade-approvals", output);
-  await page.getByRole("button", { name: "Back", exact: true }).press("Enter");
-  await page.getByRole("button", { name: "Choose business", exact: true }).click();
-  await checkPlanWindow(page, "upgrade-business", output);
-  await page.getByRole("button", { name: "Back", exact: true }).press("Enter");
-  await capture("upgrade-dark-1440.png");
-  await page.setViewportSize({ width: 390, height: 1080 });
-  await capture("upgrade-dark-390-top.png");
-  await page.getByRole("button", { name: "Back to wallet", exact: true }).scrollIntoViewIfNeeded();
-  await capture("upgrade-dark-390-bottom.png");
+  assert.equal(await page.locator('details[aria-label="Business"]').count(), 0);
+  await page.locator("#tab-settings").click();
+  const settings = page.getByRole("region", { name: "Plan", exact: true });
+  assert.doesNotMatch(await settings.innerText(), /1 SOL monthly|conversion/i);
+  await settings.getByRole("button", { name: "Contact sales" }).press("Enter");
+  const overviewDialog = page.getByRole("dialog", { name: "Zigs Business" });
+  await overviewDialog.getByRole("link", { name: "Contact sales" }).waitFor();
+  assert.equal(await overviewDialog.locator(".plan-invoice-review").count(), 0);
+  await capture("business-sales-dark-1440.png");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await capture("business-sales-dark-390.png");
   await page.setViewportSize({ width: 1440, height: 1080 });
-  await page.getByRole("button", { name: "Back to wallet", exact: true }).click();
-  await page.waitForFunction(() => document.activeElement?.id === "wallet-plan-upgrade");
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => document.activeElement?.dataset.key === "settings-plan-upgrade");
   const operationRequests = () => requests.filter(p => p.startsWith("/api/business/")).length;
   const beforeFeatures = operationRequests();
   for (const [key, label] of BUSINESS_TOOLS) {
-    await page.locator("#tab-feature-" + key).click();
+    await restoredFeature(page, key);
     await page.getByRole("heading", { name: label, exact: true }).waitFor();
-    await page.getByRole("button", { name: "Upgrade to Business", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Contact sales", exact: true }).waitFor();
   }
   assert.equal(operationRequests(), beforeFeatures);
-  await page.locator("#tab-feature-payroll").click();
+  await restoredFeature(page, "payroll");
   await page.getByRole("heading", { name: "Payroll", exact: true }).waitFor();
   await page.locator(".ws-live-notice").getByText("Business preview", { exact: true }).waitFor();
   assert.match(await page.locator(".ws-live-notice").innerText(), /illustrative/i);
-  await page.getByRole("button", { name: "Upgrade to Business", exact: true }).click();
-  await page.getByRole("heading", { name: "Upgrade Everyday wallet" }).waitFor();
-  await page.getByRole("button", { name: "Back to wallet", exact: true }).click();
+  await page.getByRole("button", { name: "Contact sales", exact: true }).click();
+  const contactDialog = page.getByRole("dialog", { name: "Enterprise access" });
+  await contactDialog.getByRole("link", { name: "Contact sales" }).waitFor();
+  await page.keyboard.press("Escape");
   await page.waitForFunction(() => document.activeElement?.dataset.key === "integrated-upgrade");
-  const enterprise = page.getByRole("group", { name: "Enterprise", exact: true });
-  if (await enterprise.getAttribute("open") === null) await enterprise.locator("summary").click();
-  assert.equal(await enterprise.getByRole("button").count(), ENTERPRISE_TOOLS.length + 1);
   const beforeEnterprise = operationRequests();
+  await page.locator("#side-enterprise").click();
+  const sales = page.getByRole("dialog").getByRole("link", { name: "Contact sales" });
+  await sales.waitFor();
+  await page.keyboard.press("Escape");
+  await sales.waitFor({ state: "detached" });
   for (const [label] of ENTERPRISE_TOOLS) {
-    const tabId = `#tab-feature-${label.toLowerCase().replaceAll(" ", "-")}`;
-    const destination = enterprise.locator(tabId);
-    assert.ok(await destination.isVisible(), `${label} is available as a gated preview`);
-    await destination.click();
+    await restoredFeature(page, label.toLowerCase().replaceAll(" ", "-"));
     await page.getByRole("heading", { name: label, exact: true }).waitFor();
     assert.match(await page.locator(".ws-live-notice").innerText(), /illustrative/i);
     const availability = page.getByRole("button", { name: "Contact sales",
@@ -148,18 +160,19 @@ try {
   await page.getByRole("dialog", { name: "Who is this wallet for?" })
     .getByRole("button", { name: "My Team", exact: true }).click();
   const plan = page.getByRole("dialog", { name: "Choose your wallet plan" });
-  const individualPlan = plan.getByRole("radio", { name: /Individual wallet/ });
+  const individualPlan = plan.getByRole("radio", { name: /Personal wallet/ });
   const businessPlan = plan.getByRole("radio", { name: /Business wallet/ });
   await individualPlan.check();
-  await individualPlan.press("ArrowDown");
-  await settleOverview(page);
-  assert.ok(await businessPlan.isChecked() && await businessPlan.evaluate(node => node ===
-    document.activeElement));
-  await page.keyboard.press("ArrowUp");
+  assert.equal(await businessPlan.count(), 0, "new wallets have no Business purchase option");
+  await plan.getByRole("checkbox", { name: /Add Pro/ }).waitFor();
+  assert.match(await plan.getByRole("link", { name: "Contact sales" }).getAttribute("href"),
+    /^mailto:/);
+  await individualPlan.focus();
   await settleOverview(page);
   assert.ok(await individualPlan.isChecked() && await individualPlan.evaluate(node => node ===
     document.activeElement));
-  await checkPlanWindow(page, "wallet-type", output);
+  // The new picker includes Pro, Enterprise and the counter above the fixed actions.
+  await checkPlanWindow(page, "wallet-type", output, { scrollableBody: true });
   for (const theme of ["light", "dark"]) for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 1080 });
     await page.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, theme);
@@ -168,17 +181,21 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1),
       false, "setup has no horizontal overflow");
   }
-  await businessPlan.check();
-  assert.ok(await businessPlan.isChecked());
-  await page.evaluate(async () => {
+  assert.equal(await businessPlan.count(), 0);
+  const actor = await page.evaluate(async () => {
+    const { ensureBusinessProfile } = await import("/app-plan-state.js");
+    return (await ensureBusinessProfile(true)).identity.signPk;
+  });
+  const scope = await provisionExample(actor);
+  await page.evaluate(async id => {
     const { ui } = await import("/app-state.js"); ui.create = false;
     const bridge = await import("/app-plan-state.js");
-    await bridge.createBusinessProfile("Example treasury");
-    const snapshot = Object.values(bridge.planState.snapshots)[0];
+    await bridge.rememberBusiness(id);
+    const snapshot = await bridge.refreshBusiness(id);
     bridge.planState.selectedBusiness = snapshot.business.id;
     bridge.planState.businessWalletId = snapshot.wallets[0].id;
     ui.tab = "treasury"; (await import("/app-loop.js")).draw();
-  });
+  }, scope);
   await page.getByRole("heading", { name: "Available balances", exact: true }).waitFor();
   await page.evaluate(() => { document.getElementById("side-nav").scrollTop = 0; });
   for (const theme of ["light", "dark"]) for (const width of [1440, 390, 320]) {

@@ -30,7 +30,7 @@ assert.equal(t.gkeys[id], key);
 // Exercise the actual pre-reservation boundary with an old paid draft. A migration
 // failure must happen before any reserve/payment request, not after charging again.
 const planSource = readFileSync(new URL("../app-plan-state.js", import.meta.url), "utf8");
-const start = planSource.indexOf("export async function preparePlanCreation(");
+const start = planSource.indexOf("function requireIndividualSetup(");
 const end = planSource.indexOf("export async function finalizePlanCreation(", start);
 assert.ok(start >= 0 && end > start);
 let paymentCalls = 0;
@@ -44,6 +44,10 @@ const context = { PlanError, relayWriteKey, relayNamespace, Date,
   planServiceClient: () => { paymentCalls++; throw Error("must not reserve or pay again"); }, input };
 await assert.rejects(runInNewContext(planSource.slice(start, end).replaceAll("export ", "")
   + "\npreparePlanCreation(input)", context), { code: "creation_migration_required" });
+context.ui.walletPlanKind = "business";
+context.newRoom = () => { throw Error("must not start a Business setup"); };
+await assert.rejects(runInNewContext(planSource.slice(start, end).replaceAll("export ", "")
+  + "\npreparePlanCreation(input)", context), { code: "contact_sales" });
 assert.equal(paymentCalls, 0);
 console.log("resumable creation: reserved ID, saved key, original quorum, and one native wallet pass");
 process.exit(0);

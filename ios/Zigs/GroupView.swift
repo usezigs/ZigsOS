@@ -76,6 +76,8 @@ struct GroupView: View {
 
     @ViewBuilder private func content(_ st: GroupState) -> some View {
         switch workspace {
+        case .earn: NativeEarnView()
+        case .spend: NativeSpendView()
         case .addressBook: RecipientBookView()
         case .swap: UnavailableSwap()
         case .chats: ChatsWorkspace()
@@ -101,9 +103,12 @@ struct GroupView: View {
                     OverviewTab(showSigners: { workspace = .security },
                         showActivity: { workspace = .activity }, showApprovals: { workspace = .approvals },
                         deposit: { sheet = .receive }, send: { sheet = .send })
-                case .approvals: NativeApprovalsView()
+                case .approvals:
+                    activityModeToggle
+                    NativeApprovalsView()
                 case .activity:
                     InstrumentHeading(title: "Activity", detail: "Payments proposed by your signers and Zcash received by this wallet.")
+                    activityModeToggle
                     ActivityList(limit: nil)
                     Text("Received payments open the network explorer, which sees your IP address and the requested transaction ID. Received entries have block heights; ordering against proposals uses estimated times.")
                         .font(.nativeFootnote).foregroundStyle(Color.mist)
@@ -112,6 +117,31 @@ struct GroupView: View {
                 }
             }
         }
+    }
+
+    private var activityModeToggle: some View {
+        HStack(spacing: 8) {
+            Button("Approvals") { workspace = .approvals }
+                .buttonStyle(NativePillButtonStyle(selected: workspace == .approvals))
+                .accessibilityAddTraits(workspace == .approvals ? .isSelected : [])
+            Button("History") { workspace = .activity }
+                .buttonStyle(NativePillButtonStyle(selected: workspace == .activity))
+                .accessibilityAddTraits(workspace == .activity ? .isSelected : [])
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+private struct NativePillButtonStyle: ButtonStyle {
+    let selected: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(selected ? .semibold : .medium))
+            .padding(.horizontal, 14)
+            .padding(.vertical, 7)
+            .background(selected ? Color.primary.opacity(0.16) : Color.primary.opacity(0.06), in: Capsule())
+            .overlay(Capsule().stroke(selected ? Color.primary.opacity(0.5) : Color.primary.opacity(0.14), lineWidth: 1))
+            .opacity(configuration.isPressed ? 0.8 : 1)
     }
 }
 
@@ -382,6 +412,7 @@ struct Step: View {
 
 struct OverviewTab: View {
     @Environment(GroupModel.self) private var model
+    @AppStorage("zf-hide-balances") private var hideBalances = false
     let showSigners: () -> Void
     let showActivity: () -> Void
     let showApprovals: () -> Void
@@ -392,14 +423,76 @@ struct OverviewTab: View {
         VStack(alignment: .leading, spacing: 20) {
             if model.state.movedTo != nil { MoveCard() }
             BalancePanel {
-                NativePortfolioSummary()
+                HStack(spacing: 8) {
+                    Circle().fill(Color.zigsMint).frame(width: 7, height: 7)
+                    Text("PRIVATE VAULT")
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .tracking(1.4)
+                        .foregroundStyle(Color.zigsMint)
+                    Spacer(minLength: 0)
+                    Button {
+                        ZigsHaptics.tick()
+                        withAnimation(Instrument.motion) { hideBalances.toggle() }
+                    } label: {
+                        Text(hideBalances ? "SHOW" : "HIDE")
+                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            .tracking(1.0)
+                            .foregroundStyle(Color.zigsLavender)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(Color.white.opacity(0.06), in: Capsule())
+                            .overlay(Capsule().strokeBorder(Color.zigsLavender.opacity(0.32), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(hideBalances ? "Show balances" : "Hide balances")
+                }
+                Group {
+                    if hideBalances {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Private vault balance").font(.subheadline).foregroundStyle(Color.mist)
+                            Text("••••••").font(.system(size: 36, weight: .semibold, design: .rounded))
+                            Text("Balances masked for privacy · tap to reveal")
+                                .font(.caption).foregroundStyle(Color.mist)
+                        }
+                    } else {
+                        NativePortfolioSummary()
+                    }
+                }
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    ZigsHaptics.tick()
+                    withAnimation(Instrument.motion) { hideBalances.toggle() }
+                }
                 AdaptiveRow {
-                    Button("Receive", systemImage: "arrow.down", action: deposit)
-                    Button("Send", systemImage: "arrow.up", action: send)
-                        .primaryButton().disabled(model.sendBlocker != nil)
+                    Button("Receive", systemImage: "arrow.down") {
+                        ZigsHaptics.select()
+                        deposit()
+                    }
+                    Button("Send", systemImage: "arrow.up") {
+                        ZigsHaptics.select()
+                        send()
+                    }
+                    .primaryButton().disabled(model.sendBlocker != nil)
                     Button("Swap", systemImage: "arrow.triangle.swap") {}.disabled(true)
                 }
                 if let why = model.sendBlocker { Text(why).font(.nativeCaption).foregroundStyle(Color.mist) }
+            }
+            if let bal = model.chain?.balance, bal.spendable == 0 && bal.pending == 0 {
+                Card {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("GET STARTED · PRIVATE VAULT")
+                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            .tracking(1.2)
+                            .foregroundStyle(Color.zigsMint)
+                        Text("Your vault is ready").font(.nativeHeadline)
+                        Text("Fund with shielded ZEC to unlock private transfers, approvals, and Private Earn.")
+                            .font(.nativeSubheadline).foregroundStyle(Color.mist)
+                        Button("Add funds", systemImage: "arrow.down") {
+                            ZigsHaptics.select()
+                            deposit()
+                        }.primaryButton()
+                    }
+                }
             }
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: 20) {
@@ -467,25 +560,107 @@ struct ApprovalsCard: View {
     }
 }
 
+private struct PrivacyRatioDonut: View {
+    var ratio: Double = 1.0
+    var body: some View {
+        ZStack {
+            Circle().stroke(Color.mist.opacity(0.25), lineWidth: 2.2)
+            Circle()
+                .trim(from: 0, to: min(max(ratio, 0), 1))
+                .stroke(Color.good, style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
+        .frame(width: 12, height: 12)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct QuorumAvatarCluster: View {
+    let required: Int
+    let total: Int
+    let localSeats: [Int]
+    var body: some View {
+        let shown = min(total, 4)
+        let extra = max(0, total - shown)
+        HStack(spacing: 10) {
+            HStack(spacing: -6) {
+                ForEach(1...max(shown, 1), id: \.self) { idx in
+                    let isReq = idx <= required
+                    let isLocal = localSeats.contains(idx)
+                    Text("\(idx)")
+                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(isReq ? Color.primary : Color.mist)
+                        .frame(width: 24, height: 24)
+                        .background(Circle().fill(isReq ? Color.night.opacity(0.95) : Color.night.opacity(0.72)))
+                        .overlay(Circle().stroke(isLocal ? Color.good : Color.white.opacity(isReq ? 0.32 : 0.14), lineWidth: 1.5))
+                }
+                if extra > 0 {
+                    Text("+\(extra)")
+                        .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(Color.mist)
+                        .frame(width: 24, height: 24)
+                        .background(Circle().fill(Color.night.opacity(0.78)))
+                        .overlay(Circle().stroke(Color.white.opacity(0.14), lineWidth: 1.5))
+                }
+            }
+            Text("\(required)-of-\(total) quorum")
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(Color.mist)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Capsule().fill(Color.white.opacity(0.05)))
+                .overlay(Capsule().stroke(Color.white.opacity(0.10), lineWidth: 1))
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 struct BalanceCard: View {
     @Environment(GroupModel.self) private var model
+    @AppStorage("zf-hide-balances") private var hideBalances = false
     @State private var expanded = false
     var body: some View {
         let b = model.balanceNow()
         Card {
             AdaptiveRow {
-                Label("Zcash", systemImage: "shield.lefthalf.filled").font(.nativeHeadline)
+                HStack(spacing: 6) {
+                    Label("ZEC", systemImage: "shield.lefthalf.filled").font(.nativeHeadline)
+                    Text("Zcash").font(.nativeSubheadline).foregroundStyle(Color.mist)
+                }
                 Badge(text: model.state.net.label)
-                Badge(text: "Shielded", kind: .ok)
+                HStack(spacing: 5) {
+                    PrivacyRatioDonut(ratio: 1.0)
+                    Badge(text: "Shielded", kind: .ok)
+                }
             }
-            if let b { Money(zat: b.spendable + b.pending, size: 30) }
-            else { Text("Balance unavailable").font(.title3).foregroundStyle(Color.mist) }
-            if let b, b.pending > 0 { Text("Incoming · " + zec(b.pending)).font(.nativeCaption).foregroundStyle(Color.mist) }
-            if let b, b.sending > 0 { Text("Sending · " + zec(b.sending) + " · waiting for a block").font(.nativeCaption).foregroundStyle(Color.mist) }
+            QuorumAvatarCluster(required: model.state.t, total: model.state.n, localSeats: model.localSeats)
+            Group {
+                if hideBalances {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("••••••").font(.title2.weight(.semibold))
+                        Text("Balance masked for privacy · tap to reveal").font(.nativeCaption).foregroundStyle(Color.mist)
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if let b { Money(zat: b.spendable + b.pending, size: 30) }
+                        else { Text("Balance unavailable").font(.title3).foregroundStyle(Color.mist) }
+                        if let b, b.pending > 0 { Text("Incoming · " + zec(b.pending)).font(.nativeCaption).foregroundStyle(Color.mist) }
+                        if let b, b.sending > 0 { Text("Sending · " + zec(b.sending) + " · waiting for a block").font(.nativeCaption).foregroundStyle(Color.mist) }
+                    }
+                }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                ZigsHaptics.tick()
+                withAnimation(Instrument.motion) { hideBalances.toggle() }
+            }
             SyncLine()
             DisclosureGroup("Balance and privacy details", isExpanded: $expanded) {
                 VStack(alignment: .leading, spacing: 12) {
-                    if let b {
+                    if hideBalances {
+                        Text("Tap SHOW in the vault header to view available and incoming balances.")
+                            .font(.nativeCaption).foregroundStyle(Color.mist)
+                    } else if let b {
                         Detail(label: "Available") { Money(zat: b.spendable, size: 17) }
                         Detail(label: "Incoming") { Money(zat: b.pending, size: 17) }
                     } else { Text("Sync the wallet to read its balance. An unavailable balance is not zero.") }
@@ -638,14 +813,59 @@ struct ActivityList: View {
     @Environment(GroupModel.self) private var model
     let limit: Int?
     var bare = false
+    @State private var filter = "All"
+    @State private var query = ""
 
     var body: some View {
         let items = activity()
-        let shown = limit.map { Array(items.prefix($0)) } ?? items
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let filtered = limit != nil ? items : items.filter { a in
+            let dirOk = filter == "All" || (filter == "Sent" && a.ss != nil) || (filter == "Received" && a.r != nil)
+            let qOk = q.isEmpty ||
+                (a.ss.map { ss in
+                    let label = statusLabels[ss.status]?.0 ?? ss.status
+                    let amt = zec(ss.doc.int("amount") ?? 0)
+                    return payTitle(ss).localizedCaseInsensitiveContains(q) ||
+                        label.localizedCaseInsensitiveContains(q) ||
+                        ss.status.localizedCaseInsensitiveContains(q) ||
+                        amt.localizedCaseInsensitiveContains(q)
+                } ?? false) ||
+                (a.r.map { r in
+                    let amt = zec(r.int("amount") ?? 0)
+                    return (r.str("txid")?.localizedCaseInsensitiveContains(q) ?? false) ||
+                        amt.localizedCaseInsensitiveContains(q) ||
+                        "received confirmed".localizedCaseInsensitiveContains(q)
+                } ?? false)
+            return dirOk && qOk
+        }
+        let shown = limit.map { Array(filtered.prefix($0)) } ?? filtered
         let list = VStack(spacing: 10) {
+            if limit == nil && !items.isEmpty {
+                HStack(spacing: 8) {
+                    ForEach(["All", "Sent", "Received"], id: \.self) { opt in
+                        let on = filter == opt
+                        Button(opt) {
+                            ZigsHaptics.tick()
+                            filter = opt
+                        }
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(on ? Color.zigsMint.opacity(0.2) : Color.primary.opacity(0.06), in: Capsule())
+                        .foregroundStyle(on ? Color.zigsMint : Color.primary)
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                    Spacer()
+                }
+                TextField("Search activity…", text: $query)
+                    .textFieldStyle(.roundedBorder)
+            }
             if shown.isEmpty {
-                InstrumentEmptyState(symbol: "arrow.down.left.arrow.up.right", title: "No activity yet",
-                    detail: "Money you receive and payments that signers propose show up here.")
+                InstrumentEmptyState(symbol: "arrow.down.left.arrow.up.right",
+                    title: items.isEmpty ? "No activity yet" : "No matching activity",
+                    detail: items.isEmpty
+                        ? "Money you receive and payments that signers propose show up here."
+                        : "Try clearing your search or switching back to All.")
             }
             ForEach(shown, id: \.id) { a in
                 if let ss = a.ss { SentRow(ss: ss) } else if let r = a.r { ReceivedRow(r: r) }
@@ -892,6 +1112,7 @@ struct Detail<Content: View>: View {
 struct ReceiveSheet: View {
     @Environment(GroupModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @State private var copiedBanner = false
 
     var body: some View {
         let address = model.state.wallet?.str("address") ?? ""
@@ -914,7 +1135,28 @@ struct ReceiveSheet: View {
                         Text("Send \(net.cap.map { "ZEC (the app warns at \(capText($0)))" } ?? "testnet ZEC") to this shielded address. Senders and the network cannot see the balance or who controls it.")
                             .font(.nativeSubheadline).foregroundStyle(Color.mist)
                         QRCode(text: address).frame(maxWidth: 260)
-                        Text(grouped(address)).font(.nativeCaption.monospaced())
+                        Button {
+                            copyToClipboard(address, sensitive: true)
+                            ZigsHaptics.success()
+                            withAnimation(.snappy) { copiedBanner = true }
+                            Task {
+                                try? await Task.sleep(for: .seconds(2))
+                                withAnimation(.snappy) { copiedBanner = false }
+                            }
+                        } label: {
+                            VStack(spacing: 6) {
+                                Text(grouped(address))
+                                    .font(.nativeCaption.monospaced())
+                                    .multilineTextAlignment(.center)
+                                Text(copiedBanner ? "Copied to clipboard ✓" : "Tap address to copy")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(copiedBanner ? Color.zigsMint : Color.mist)
+                            }
+                            .padding(12)
+                            .frame(maxWidth: .infinity)
+                            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
                         AdaptiveRow {
                             CopyButton(text: address, label: "Copy address").primaryButton()
                             ShareLink(item: address) { Label("Share", systemImage: "square.and.arrow.up") }.buttonStyle(InstrumentButtonStyle())
@@ -984,6 +1226,15 @@ struct SendSheet: View {
                     LabeledContent("Network fee (estimate)") { Money(zat: feeEstimate(rows.count), size: 15) }
                     LabeledContent("Total leaving the wallet") { Money(zat: sum + feeEstimate(rows.count), size: 15) }
                     LabeledContent("Approvals needed", value: "\(model.state.t) of \(model.state.n)")
+                }
+                if ready && !working {
+                    Section {
+                        ZigsSlideToConfirm(label: "Slide to propose payment", enabled: !working) {
+                            propose()
+                        }
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
+                    }
                 }
             }
             .instrumentScreen().nativeSheetSizing()

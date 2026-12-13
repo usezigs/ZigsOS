@@ -56,7 +56,8 @@ try {
         const surface = getComputedStyle(node);
         const buttons = [...node.querySelectorAll(".overview-actions button")].map(button => {
           const style = getComputedStyle(button), box = button.getBoundingClientRect();
-          return { height: box.height, fontSize: parseFloat(style.fontSize),
+          return { height: box.height, fits: button.scrollWidth <= button.clientWidth + 1,
+            fontSize: parseFloat(style.fontSize),
             primary: button.classList.contains("primary"), focus: button.matches(":focus-visible"),
             outline: style.outlineColor,
             outlineWidth: parseFloat(style.outlineWidth), border: style.borderTopColor };
@@ -67,6 +68,7 @@ try {
       assert.equal(visuals.paint, "none", `${description}: opaque, even balance surface`);
       assert.equal(visuals.buttons.length, 3, `${description}: three distinct money actions`);
       for (const button of visuals.buttons) {
+        assert.ok(button.fits, `${description}: full action label`);
         assert.ok(button.height >= 48 && button.fontSize >= 14, `${description}: full action size`);
       }
       const primary = visuals.buttons.find(button => button.primary);
@@ -92,9 +94,9 @@ try {
 
       if (width > 760) {
         const nav = page.getByRole("navigation", { name: "Sections" });
-        const newWallet = nav.getByRole("button", { name: "New wallet", exact: true });
-        await newWallet.focus();
-        const reach = await newWallet.evaluate(node => {
+        const enterprise = nav.getByRole("button", { name: "Business access", exact: true });
+        await enterprise.focus();
+        const reach = await enterprise.evaluate(node => {
           const rail = node.closest("nav"), button = node.getBoundingClientRect(), bounds = rail.getBoundingClientRect();
           const nestedScroll = [...rail.querySelectorAll(".side-section-items")].some(group =>
             ["auto", "scroll"].includes(getComputedStyle(group).overflowY) && group.scrollHeight > group.clientHeight + 1);
@@ -103,7 +105,7 @@ try {
             reachable: button.top >= Math.max(0, bounds.top) - 1 && button.bottom <= Math.min(innerHeight, bounds.bottom) + 1 };
         });
         assert.deepEqual(reach, { nestedScroll: false, scrollOwner: "auto", asideOverflow: "visible", reachable: true },
-          `${description}: one scroll owner and reachable New wallet`);
+          `${description}: one scroll owner and reachable Enterprise action`);
         await capture(page, "wallet-rail-focus", width, theme);
       }
       if (width === 1440) {

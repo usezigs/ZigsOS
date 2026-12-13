@@ -12,7 +12,15 @@ function syncProofStatus(state) {
   if (!row) return;
   row.dataset.status = state === "ok" ? "ok" : state === "bad" ? "warn" : "busy";
 }
+function syncTorStatus() {
+  const row = document.getElementById("side-tor-status");
+  if (!row) return;
+  const torOn = document.documentElement.dataset.torWallet === "active"
+    || new globalThis.URLSearchParams(globalThis.location?.search || "").get("session") === "tor";
+  row.dataset.status = torOn ? "ok" : "off";
+}
 function syncNetStatus(s) {
+  syncTorStatus();
   const row = document.getElementById("side-net-status");
   if (!row) return;
   const offline = globalThis.navigator?.onLine === false;
@@ -82,14 +90,12 @@ export async function loadEngine() {
     await mod.default();
     Z = mod;
     setEngine("ok", "Crypto engine ready (WebAssembly)");
-  } catch (e) {
+  } catch {
     setEngine("bad", "Crypto engine failed to load");
-    // Tor Browser's Safer and Safest levels turn WebAssembly off.
     const why = typeof WebAssembly === "undefined"
-      ? "This browser blocks WebAssembly, which Zigs needs for its cryptography. "
-        + "In Tor Browser, set the security level to Standard, then reload."
-      : "The WebAssembly engine did not load: " + (e && e.message ? e.message : e)
-        + ". Try a current Chrome, Edge, Firefox or Safari.";
+      ? "This browser blocks WebAssembly. Zigs needs it to run. "
+        + "In Tor Browser, set the security level to Standard before reloading."
+      : "Some wallet tools couldn’t load. Check your connection, then reload Zigs.";
     showBanner("bad", why);
   }
   engineSettled = true;

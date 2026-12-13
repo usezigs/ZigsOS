@@ -36,7 +36,7 @@ import {
   closeMessagingTutorial, hasMessagingTutorial, messagingTutorialDialog,
 } from "./app-messaging-education.js";
 import {
-  activityWorkspace, approvalsWorkspace, chatsWorkspace, createDialog, endCreate, loadingView,
+  activityWorkspace, approvalsWorkspace, chatsWorkspace, createDialog, endCreate, loadingView, takeSetupIntro,
   lobby, lockView, recoveryWorkspace, renderSide, settingsWorkspace, swapWorkspace,
 } from "./app-shell.js";
 import { recipientsView } from "./app-recipients.js";
@@ -48,7 +48,7 @@ import { publishTaddressKeys } from "./app-taddress.js";
 import { groupView, walletHeader, walletShown } from "./app-wallet.js";
 import { closeSetupQr, setupQrDialog } from "./app-setup.js";
 import {
-  closeReceive, endSend, focusReceiveCopy, keepBatchDiscardScoped, pendingZecApprovalHandoff, preserveReceiveScroll,
+  closeReceive, dismissSendDialog, focusReceiveCopy, keepBatchDiscardScoped, pendingZecApprovalHandoff, preserveReceiveScroll,
   receiveDialog, sendDialog, sendWorkspace,
 } from "./app-send.js";
 import { closeNetworkPrivacy, hasNetworkPrivacy, networkPrivacyPanel } from "./app-network-privacy.js";
@@ -59,7 +59,6 @@ import { closeHowZigsWorks, hasHowZigsWorks, howZigsWorksDialog } from "./app-ho
 import { closeEnterpriseOverview, enterpriseOverviewDialog, hasEnterpriseOverview } from "./app-plans-view.js";
 import { businessWorkspaceView, clearBusinessWorkspace } from "./app-business-workspace.js";
 import { isBusinessTab, planFeatureView } from "./app-plan-navigation.js";
-import { closePlanUpgrade, hasPlanUpgrade, planUpgradeDialog } from "./app-plan-upgrade.js";
 import { planState, plansFeatureEnabled } from "./app-plan-state.js";
 import { clearSharedWalletTools, isSharedWalletTab, keepRequestReviewScoped, sharedWalletToolsView } from "./app-shared-wallet-tools.js";
 import { businessInvitationView } from "./app-business-invite.js";
@@ -67,7 +66,8 @@ import { clearIntegratedWorkspace, integratedFeatureDescriptor } from "./app-int
 import { disposeInactiveCardsPilot } from "./app-cards-preview.js";
 import { recoveryFilesWorkspace } from "./app-recovery-files.js";
 import { preserveDeviceLossScenario } from "./app-security-dashboard.js";
-import { connectedSitesView, clearSiteAccess, siteRequestNotice } from "./app-connected-sites.js";
+import { connectedSitesView, clearSiteAccess, preserveSiteRequestScroll,
+  siteRequestNotice } from "./app-connected-sites.js";
 import {
   balancePrivacyDialog, closeBalancePrivacyExample, hasBalancePrivacyExample,
   restoreBalancePrivacyPageScroll, syncBalancePrivacyExample,
@@ -164,7 +164,24 @@ function flush() {
   if (left > 0) { setTimeout(flush, left); return; }
   drawPending = false; draw();
 }
+// A section pick can commit in this turn, before the next paint. Use the same
+// pending flag, press hold and IME guard as every other redraw.
+export function renderSection() {
+  render();
+  queueMicrotask(flush);
+}
+
+let receiveBase = null;
+export function renderReceive() {
+  const panel = document.querySelector("#panel-overview")?.closest("#app > .wallet-page");
+  if (drawPending || composing || !panel || lockedVault || !walletShown()
+    || !ui.receive || ui.tab !== "overview" || globalThis.zigsPrivateSession) return render();
+  renderSection();
+  receiveBase = { panel, gid: state.gid };
+}
+
 export function render() {
+  receiveBase = null;
   if (drawPending) return;
   drawPending = true;
   requestAnimationFrame(flush);
@@ -218,7 +235,10 @@ function scrollBelowWalletHeader(target, onlyIfOutside = false) {
     const { top, bottom } = target.getBoundingClientRect();
     const visibleTop = Math.max(viewport?.offsetTop ?? 0, header?.getBoundingClientRect().bottom ?? 0);
     const visibleBottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
-    if (top >= visibleTop && bottom <= visibleBottom) return;
+    const dock = document.getElementById("tab-bar")?.getBoundingClientRect?.();
+    const available = dock?.height ? Math.min(visibleBottom, dock.top) : visibleBottom;
+    // Leave room for the outline as well as the control when the mobile dock returns.
+    if (top >= visibleTop + 4 && bottom <= available - 4) return;
   }
   if (header) target.style.scrollMarginBlockStart = Math.max(80, header.offsetHeight + 24) + "px";
   target.scrollIntoView({ block: "start", behavior: "instant" });
@@ -396,7 +416,7 @@ function pageView() {
     if (lockedVault) {
       clearSiteAccess();
       clearSharedWalletTools(); clearIntegratedWorkspace();
-      planState.invoice = null; planState.upgrade = null;
+      planState.invoice = null;
       clearBusinessWorkspace(); planState.profile = null; planState.profileChecked = false; planState.snapshots = {}; planState.walletPlans = {};
       clearMessagingCostReview();
       clearMessagingPresentation();
@@ -464,15 +484,6 @@ function selectedWalletHeader(app, view) {
   return next;
 }
 
-let lastViewScope = "";
-function applyViewTransition(view, top) {
-  const scope = [state.gid || "", ui.tab || "", state.cid || "", state.contact ?? ""].join(":");
-  if (scope !== lastViewScope && !top.length) {
-    view.classList.add("view-enter");
-  }
-  lastViewScope = scope;
-}
-
 function placeWalletHeader(app, header) {
   const previous = app.querySelector(".wallet-context-header");
   if (previous === header) return;
@@ -486,7 +497,9 @@ const PAGE_NAMES = { overview: "Overview", send: "Send", approvals: "Approvals",
   recipients: "Address book", swap: "Swap", messages: "Messages", members: "Devices",
   recovery: "Security", settings: "Settings", solana: "Solana", "recovery-files": "Recovery",
   "connected-sites": "Connected sites", "manual-batch": "Manual batch payments", requests: "Payment requests",
-  "business-invitation": "Business invitation", "feature-personal-cards": "Cards", "feature-plans": "Plans" };
+  "business-invitation": "Business invitation", "feature-spend": "Spend",
+  "feature-personal-cards": "Spend",
+  "feature-spend-flexa": "Flexa", "feature-spend-giftcards": "Gift cards", "feature-plans": "Plans" };
 export function pageTitle(view, pending) {
   const panel = view.matches(PANEL) ? view : view.querySelector(PANEL);
   const route = panel?.dataset.key.slice("panel-".length);
@@ -518,7 +531,16 @@ function updateOnboardingStatus(app, view, modal) {
 }
 
 export function draw() {
+  if (takeSetupIntro()) lastTrigger = "welcome-create";
   const shell = document.querySelector(".shell"), app = document.getElementById("app");
+  // Only a direct Receive click may retain its inert backing page. Any other
+  // render request, including a live update in the same turn, clears the hint.
+  const backing = receiveBase;
+  receiveBase = null;
+  let keepUnderlay = backing && backing.gid === state.gid && ui.tab === "overview"
+    && ui.receive && !lockedVault && walletShown() && !globalThis.zigsPrivateSession
+    && backing.panel.parentElement === app && !app.querySelector(".scrim")
+    && app.firstElementChild?.dataset.walletContext === state.gid;
   const snap = focusSnapshot(shell);
   keepRequestReviewScoped();
   keepBatchDiscardScoped();
@@ -532,13 +554,18 @@ export function draw() {
     ui.activityReceipt = null;
     discardRestore(); closeSetupQr(); closeNetworkPrivacy(); closeHowZigsWorks(); closeEnterpriseOverview();
   }
-  const view = pageView(), top = lockedVault ? [] : layers();
+  let view = keepUnderlay ? backing.panel : pageView();
+  const top = lockedVault ? [] : layers();
+  if (keepUnderlay && !top[1]?.matches(".receive-unified")) {
+    keepUnderlay = false;
+    view = pageView();
+  }
   disposeInactiveCardsPilot(view);
   if (top[1]?.dataset?.paymentView === "record" && app.querySelector('.drawer[data-payment-view="approve"]')) {
     form.scroll = 0;
   }
   const siteNotice = siteRequestNotice();
-  if (siteNotice) view.prepend(siteNotice);
+  if (siteNotice && !keepUnderlay) view.prepend(siteNotice);
   document.title = pageTitle(view, pending);
   const header = selectedWalletHeader(app, view);
   const showWalletOpening = () => {
@@ -558,9 +585,11 @@ export function draw() {
     showWalletOpening();
     return;
   }
+  if (keepUnderlay) setModal(view, true);
   const sameLossScenario = preserveDeviceLossScenario(app, view);
   preserveSolanaReview(app, view);
   const restoreReceiveScroll = preserveReceiveScroll(app, top[1]);
+  const restoreSiteScroll = !top.length && preserveSiteRequestScroll(app, view);
   const setupLayer = top[1]?.matches(".intent-guided-plan") ? top[1] : null;
   const previousSetup = setupLayer && app.querySelector(":scope > .intent-guided-plan");
   const sameSetupStep = previousSetup && previousSetup.dataset.setupStep === setupLayer.dataset.setupStep;
@@ -575,12 +604,13 @@ export function draw() {
   const previousView = app.firstElementChild?.classList.contains("wallet-context-header")
     ? app.firstElementChild.nextElementSibling : app.firstElementChild;
   if (view !== previousView || top.length || app.querySelector(".scrim")) {
-    applyViewTransition(view, top);
-    const openPicker = !top.length && header === app.firstElementChild
-      && header?.querySelector(".wallet-picker-panel:popover-open");
-    if (openPicker) {
+    if (keepUnderlay) {
+      placeWalletHeader(app, header);
+      view.after(...top);
+    } else if (header && header === app.firstElementChild) {
+      // Keep the existing header connected, including open native popovers.
       while (header.nextSibling) header.nextSibling.remove();
-      app.append(view, appFoot());
+      app.append(view, ...top, appFoot());
     } else app.replaceChildren(...(header ? [header] : []), view, ...top, appFoot());
   } else placeWalletHeader(app, header);
   // Commit the shared React presentation before measuring, restoring fields, or moving focus.
@@ -601,6 +631,7 @@ export function draw() {
   syncContextLessons(app, top[1]);
   syncBalancePrivacyExample(top[1]);
   restoreReceiveScroll?.();
+  if (restoreSiteScroll) restoreSiteScroll();
   if (sameSetupStep) {
     setupLayer.scrollTop = setupSheetScroll;
     const step = setupLayer.querySelector(".guide-step");
@@ -823,12 +854,11 @@ const scrim = (close) => {
 // The dialogs, in the order that they take the screen: [is shown, close, build]. `open` is true in
 // an open wallet that has its wallet document. A restore starts in the wallet list.
 const DIALOGS = [
-  [hasPlanUpgrade, closePlanUpgrade, planUpgradeDialog],
   [hasMessagingCostReview, closeMessagingCostReview, messagingCostReviewDialog],
   [hasMessagingTutorial, closeMessagingTutorial, messagingTutorialDialog],
   [() => ui.restore, closeBackup, () => restoreDialog()],
   [(open) => ui.backup && (open || ui.backup.personal), closeBackup, () => backupDialog()],
-  [(open) => ui.send && !ui.sendPage && open, endSend, () => sendDialog()],
+  [(open) => ui.send && !ui.sendPage && open, dismissSendDialog, () => sendDialog()],
   [(open) => ui.receive && open, closeReceive, () => receiveDialog()],
   [() => ui.create && !state.gid, endCreate, () => createDialog()],
   [() => ui.contactAdd && !!personal, () => ui.contactAdd = false, () => contactDialog()],

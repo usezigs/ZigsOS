@@ -9,7 +9,10 @@ import { reopenIntentProposal } from "./app-payments.js";
 import { lockedVault } from "./app-keystore.js";
 import { myVerified } from "./app-dkg.js";
 import { displayToAtomic, formatAtomic } from "./business-operations-model.js";
-import { decodePaymentRequest, encodePaymentRequest, paymentRequestStatus, requestProposalId } from "./payment-request-model.js";
+import {
+  androidPaymentRequestIntent, decodePaymentRequest, encodePaymentRequest, paymentRequestStatus,
+  requestProposalId,
+} from "./payment-request-model.js";
 import { visibilityPreview } from "./visibility-model.js";
 import { planRandomId } from "./app-plan-state.js";
 import { proNotice, proToolAllowed } from "./app-plans-view.js";
@@ -101,7 +104,8 @@ export function sharedWalletToolsView() {
     pendingRequestFocus = false;
     focusAfter(incomingRequest ? "incoming-request-title" : "panel-requests", true, { scroll: true });
   }
-  if (requestError) root.append(el("p", { class: "callout bad", role: "alert" }, requestError));
+  if (requestError) root.append(el("p", { class: "callout bad", role: "alert" },
+    requestError + " Ask the sender for a new link and check the payment details before continuing."));
   if (incomingRequest) root.append(incomingRequestView(incomingRequest));
   if (!state.wallet) { root.append(el("p", {}, "Select a wallet to create and track its requests. Opening a request never authorizes a transfer.")); return root; }
   const id = state.gid;
@@ -126,8 +130,8 @@ export function sharedWalletToolsView() {
     el("h2", { id: "create-request-title" }, "Create a shielded Zcash request"),
     el("label", { class: "field" }, el("span", {}, "Amount in ZEC"), el("input", { id: "request-amount", class: "input", inputmode: "decimal", value: form.amount,
       oninput: (event) => { form.amount = event.target.value; if (form.audienceConfirmed) { form.audienceConfirmed = false; render(); } } })),
-    routeVisibilityPanel("zec-shielded", "request", "request-composer"),
     el("p", { class: "small muted" }, "Anyone with the link or QR can read its ZEC amount, shielded receiving address, network, and request reference. Wallet members can read its record. Never include a secret or wallet invite link."),
+    routeVisibilityPanel("zec-shielded", "request", "request-composer"),
     el("label", { class: "ack" }, el("input", { type: "checkbox", checked: form.audienceConfirmed,
       onchange: (event) => { form.audienceConfirmed = event.target.checked; render(); } }), "I reviewed the fields visible before sharing"),
     el("button", { class: "btn primary", type: "button", disabled: !form.audienceConfirmed, onclick: create }, "Create request link and QR")),
@@ -257,6 +261,13 @@ function incomingRequestView(request) {
     el("button", { class: "btn primary", type: "button", disabled: !canReview,
       "data-key": "request-review-" + state.gid + "-" + request.id,
       "aria-disabled": reading ? "true" : null, onclick: () => reviewIncomingRequest(request) }, "Review request in Send"),
+    androidRequestLink(request),
     reading ? el("p", { class: "small muted" }, REQUEST_READING) : null,
     routeVisibilityPanel(request.route, "request", "incoming-request-" + request.network + "-" + request.id));
+}
+
+function androidRequestLink(request) {
+  if (!/\bAndroid\b/i.test(navigator.userAgent)) return null;
+  return el("a", { class: "btn", "data-key": "request-open-android-" + request.id,
+    href: androidPaymentRequestIntent(request, location.href) }, "Open in Zigs");
 }

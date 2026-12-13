@@ -1,6 +1,7 @@
 import { state, ui } from "./app-state.js";
 import { act, el } from "./app-dom.js";
-import { sculptedIcon } from "./icon-objects.js";
+import { icon } from "./app-icons.js";
+import { spendCardExample } from "./spend-card-art.js";
 import { sidebarIcon } from "./sidebar-icons.js";
 import { focusAfter, render } from "./app-loop.js";
 import { openGroup } from "./app-groups.js";
@@ -9,9 +10,9 @@ import { BUSINESS_TOOLS, ENTERPRISE_TOOLS, requireBusinessMember, requireWalletP
 import { currentBusinessSnapshot, currentPlanWalletId, effectiveWalletPlan, loadKnownBusinesses,
   planState, plansFeatureEnabled, refreshBusiness } from "./app-plan-state.js";
 import { invalidateBusinessWorkspace } from "./app-business-workspace.js";
-import { openPlanUpgrade } from "./app-plan-upgrade.js";
 import { integratedWorkspaceView } from "./app-integrated-workspace.js";
 import { cardsPilotView } from "./app-cards-preview.js";
+import { giftCardsView } from "./app-giftcards.js";
 import { PLANS_TAB, plansView } from "./app-plans-view.js";
 
 export const isBusinessTab = (tab) => tab === "business-overview" || BUSINESS_TOOLS.some(([key]) => key === tab);
@@ -85,21 +86,74 @@ function featureEntry(tab) {
       el("span", { class: "plan-tier" }, feature.tier)));
 }
 
+function flexaSpendView() {
+  const openSend = () => { ui.tab = "send"; focusAfter("panel-send", true); render(); };
+  return el("section", {
+    class: "spend-stage", id: "panel-feature-spend-flexa", "data-key": "panel-feature-spend-flexa",
+    tabindex: "-1", "aria-labelledby": "spend-flexa-title",
+  },
+  el("div", { class: "spend-illustration spend-flexa", "aria-hidden": "true" }),
+  el("div", { class: "spend-copy" },
+    el("h2", { id: "spend-flexa-title" }, "Flexa checkout"),
+    el("p", { class: "small muted" },
+      "Open a Flexa payment link or scan a checkout QR code in Send."),
+    el("div", { class: "spend-assets" }, ["ZEC", "SOL", "USDC"].map(asset =>
+      el("span", {}, icon(asset.toLowerCase()), asset))),
+    el("p", { class: "small" }, "ZEC payments go from your shielded wallet to a transparent "
+      + "Flexa address."),
+    el("button", { class: "btn primary", type: "button", onclick: openSend },
+      "Pay a Flexa link via Send"),
+    el("p", { class: "small muted" }, "In-store flexcodes require Zigs on Android or Seeker.")));
+}
+
+const SPEND_OPTIONS = [
+  ["cards", "Cards", "Virtual prepaid"],
+  ["flexa", "Flexa", "Pay at checkout"],
+  ["giftcards", "Gift cards", "Browse brands"],
+];
+
+function cardsFallbackPanel() {
+  return el("div", { class: "spend-stage" }, spendCardExample(),
+    el("div", { class: "spend-copy", role: "note" },
+      el("h2", {}, "Cards are not available yet"),
+      el("p", {}, "Card account setup, funding and card issuance are not available in this wallet."),
+      el("p", { class: "small muted" }, "Personal cards are planned for Pro and company cards "
+        + "for Enterprise. Neither plan includes a working card today.")));
+}
+
+function spendOptionCard([id, label, sub], active) {
+  const choose = () => { ui.spendOption = id; ui.tab = "feature-spend"; render(); };
+  return el("button", {
+    type: "button", class: "spend-choice spend-" + id, "data-key": "spend-" + id,
+    "aria-pressed": String(active === id), onclick: choose,
+  },
+  el("span", { class: "spend-token", "aria-hidden": "true" }),
+  el("span", { class: "spend-label" }, el("strong", {}, label),
+    el("span", { class: "small muted" }, sub)));
+}
+
+function spendHubView(forced) {
+  const active = forced || ui.spendOption || "cards";
+  if (ui.spendOption !== active) ui.spendOption = active;
+  const content = active === "flexa" ? flexaSpendView()
+    : active === "giftcards" ? giftCardsView()
+    : (cardsPilotView() ?? cardsFallbackPanel());
+  return el("section", {
+    class: "page spend-page", id: "panel-feature-spend", "data-key": "panel-feature-spend",
+    tabindex: "-1", "aria-labelledby": "spend-hub-title",
+  },
+  el("h1", { id: "spend-hub-title" }, "Spend"),
+  el("div", { class: "spend-options", role: "group", "aria-label": "Ways to spend" },
+    ...SPEND_OPTIONS.map(opt => spendOptionCard(opt, active))),
+  content);
+}
+
 export function planFeatureView() {
   if (ui.tab === PLANS_TAB) return plansView();
-  if (ui.tab === "feature-personal-cards") {
-    return cardsPilotView() ?? el("section", { class: "page", id: "panel-feature-personal-cards",
-      "data-key": "panel-feature-personal-cards", tabindex: "-1", "aria-labelledby": "personal-cards-title" },
-      el("header", { class: "business-page-title" }, sculptedIcon("cards"),
-        el("div", {}, el("h1", { id: "personal-cards-title" }, "Cards"),
-          el("p", { class: "small muted" }, "Consumer cards"))),
-      el("div", { class: "card card-pad", role: "note" },
-        el("h2", {}, "Cards are not available yet"),
-        el("p", {}, "The prepaid card experience is in development. Card account setup, "
-          + "funding and card issuance are not available in this wallet."),
-        el("p", { class: "small muted" }, "Personal cards are planned for Pro and company cards "
-          + "for Enterprise. Neither plan includes a working card today.")));
-  }
+  if (ui.tab === "feature-spend") return spendHubView();
+  if (ui.tab === "feature-personal-cards") return spendHubView("cards");
+  if (ui.tab === "feature-spend-flexa") return spendHubView("flexa");
+  if (ui.tab === "feature-spend-giftcards") return spendHubView("giftcards");
   return features.has(ui.tab) ? integratedWorkspaceView(ui.tab) : null;
 }
 
@@ -118,9 +172,6 @@ export function businessNavigation() {
       onclick: () => openBusinessTab(tab) }, sidebarIcon(businessToolGlyphs[tab]), el("span", { class: "side-name" }, label))
       : locked(label, "Permission required", "Ask a business admin to review your wallet duties.", businessToolGlyphs[tab])
     : featureEntry("feature-" + tab));
-  if (!business) entries.push(el("button", { class: "btn plan-upgrade-action", type: "button", id: "wallet-plan-upgrade",
-    "data-key": "wallet-plan-upgrade", disabled: !state.g,
-    onclick: () => openPlanUpgrade("wallet-plan-upgrade") }, "Upgrade to Business wallet"));
   return [group("business", "Business", entries),
     group("enterprise", "Enterprise", [...features].filter(([, feature]) => feature.tier === "Enterprise").map(([tab]) => featureEntry(tab))),
     !snapshot && !state.g ? el("button", { class: "btn ghost sm", type: "button", onclick: act(loadKnownBusinesses) }, "Load businesses") : null].filter(Boolean);

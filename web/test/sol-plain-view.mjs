@@ -182,8 +182,8 @@ const SECTIONS = ["overview", "send", "approvals", "activity", "messages", "memb
 assert.deepEqual(ids(), SECTIONS, "an unserved mainnet wallet has no Solana section");
 {
   const tree = draw("overview");
-  assert.match(text(asset(tree, "sol")), /Private SOL.*Unavailable/);
-  assert.match(text(asset(tree, "usdc")), /^Private USDC/);
+  assert.match(text(asset(tree, "sol")), /^SOLUnavailable.*Private SOL details/);
+  assert.match(text(asset(tree, "usdc")), /^USDC.*Private USDC details/);
   assert.equal(action(tree, "Receive").attrs.disabled, undefined);
   assert.equal(one(tree, (n) => n.attrs?.["data-sol"]), undefined, "no plain element");
   assert.equal(t.solStays(), "", "and Change devices names no Solana part");
@@ -192,8 +192,8 @@ await rig.wallet({ name: "Test" });
 assert.deepEqual(ids(), [...SECTIONS, "solana"], "a testnet wallet keeps its Solana section");
 {
   const tree = draw("overview");
-  assert.doesNotMatch(text(asset(tree, "sol")), /Mainnet|Public/, "the SOL row is the Devnet row");
-  assert.match(text(asset(tree, "usdc")), /^Private USDC/);
+  assert.doesNotMatch(text(asset(tree, "sol")), /Mainnet/, "the SOL row is the Devnet row");
+  assert.match(text(asset(tree, "usdc")), /^USDC.*Private USDC details/);
   assert.equal(action(tree, "Receive").attrs.disabled, undefined);
   assert.equal(mainnetConfig.calls, 1, "only the mainnet wallet asked the server");
 }
@@ -215,7 +215,8 @@ assert.equal(t.solStays(), "", "a wallet without a start document names no Solan
   }
   assert.equal(t.plainSol, null, "Overview loads no module");
   assert.equal(t.sol, null);
-  const buttons = (id) => all(asset(tree, id), (n) => n.tag === "button");
+  const buttons = (id) => all(asset(tree, id),
+    (n) => n.tag === "button" && !("disabled" in n.attrs));
   assert.deepEqual(buttons("sol").map(text), ["Add Solana"]);
   assert.equal(buttons("usdc").length, 0, "one route opens setup from the SOL row");
   click(buttons("sol")[0]);
@@ -562,7 +563,7 @@ step("each state of Set up sending stays within its words and names no promise")
   assert.equal(text(mark(tab, "fee-balance-1")), "0.005 SOL", "so does a fee balance");
   assert.equal(text(mark(tab, "balance-usdc")), "The USDC account is not usable.");
   const rows = draw("overview");
-  assert.match(text(asset(rows, "sol")), /1\.5SOL/);
+  assert.match(text(asset(rows, "sol")), /1\.50SOL/);
   assert.match(text(asset(rows, "usdc")), /Unavailable.*not usable/);
   Object.assign(record, { usdcError: "" });
   const none = draw("solana");
@@ -579,7 +580,7 @@ step("each state of Set up sending stays within its words and names no promise")
   assert.match(text(asset(big, "usdc")), /9007199254\.740993USDC/);
   Object.assign(record, { sol: 1_500_000_000n, error: "Helius is not answering." });
   assert.equal(text(mark(draw("solana"), "read-error")), "Helius is not answering.");
-  assert.match(text(asset(draw("overview"), "sol")), /1\.5SOL.*Update failed/);
+  assert.match(text(asset(draw("overview"), "sol")), /1\.50SOL.*Update failed/);
   Object.assign(record, { error: "", usdc: 12_345_678n });
 }
 step("a bad USDC account and a failed update stay on their own rows");
@@ -587,15 +588,16 @@ step("a bad USDC account and a failed update stay on their own rows");
 // ── The Overview rows are real, Receive works, Send waits ──
 {
   const tree = draw("overview");
-  assert.match(text(asset(tree, "sol")), /^SOLSolana Mainnet.*Public.*1\.5SOL/);
-  assert.match(text(asset(tree, "usdc")), /^USDCSolana Mainnet.*Public.*12\.345678USDC/);
+  assert.match(text(asset(tree, "sol")), /^SOLPublic.*1\.50SOL/);
+  assert.match(text(asset(tree, "usdc")), /^USDCPublic.*12\.345678USDC/);
   assert.ok(one(tree, (n) => n.className === "portfolio-slot"));
   for (const id of ["sol", "usdc"]) {
     assert.match(text(asset(tree, id)), /Solana mainnet shows every balance and payment/);
     const shield = all(asset(tree, id), (n) => n.tag === "button" && /shield/i.test(text(n)));
     assert.equal(shield.length, 0);
   }
-  assert.deepEqual(all(asset(tree, "sol"), (n) => n.tag === "button").map(text), ["Open Solana"]);
+  assert.deepEqual(all(asset(tree, "sol"), (n) => n.tag === "button" && !("disabled" in n.attrs))
+    .map(text), ["Open Solana"]);
   assert.doesNotMatch(everything(tree), KEY, "and holds no key");
   assert.equal(action(tree, "Send").attrs.disabled, undefined);
   action(tree, "Receive").on.click();

@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { browserOutput, launchTestBrowser } from "../../solspike/harness/browser-test.mjs";
@@ -8,7 +7,7 @@ import { assertViewport } from "./states-viewport.mjs";
 
 process.chdir(fileURLToPath(new URL("../../", import.meta.url)));
 const browser = await launchTestBrowser();
-const output = browserOutput("phase-6-states", resolve(homedir(), "zigs-phase-6-states"));
+const output = browserOutput("phase-6-states");
 const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true,
   reducedMotion: "reduce", serviceWorkers: "block" });
 const page = await context.newPage();
@@ -73,13 +72,21 @@ try {
   await capture("06-approvals-error");
 
   await scene("recipients");
+  await empty("No saved recipients", "Add recipient");
+  await page.evaluate(async () => {
+    const { recipients } = await import("/app-keystore.js");
+    recipients.entries.push({ id: "ab".repeat(16), name: "Example recipient",
+      address: "utest1" + "z".repeat(140), asset: "ZEC", network: "testnet", type: "shielded" });
+  });
+  await scene("recipients");
   const search = page.getByRole("searchbox", { name: "Search payment recipients" });
   await search.fill("Q".repeat(96));
   const clear = await empty(/No results for/, "Clear filter");
   await capture("07-recipient-filter");
   await clear.click();
   assert.equal(await search.inputValue(), "");
-  await empty("No saved recipients", "Add recipient");
+  await page.locator(".recipient-card").getByText("Example recipient", { exact: true }).waitFor();
+  assert.equal(await search.evaluate(node => document.activeElement === node), true);
 
   await scene("settings");
   await page.evaluate(async () => (await import("/app-state.js"))

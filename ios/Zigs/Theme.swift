@@ -18,22 +18,24 @@ private func palette(_ dark:UInt32,_ light:UInt32) -> Color {
     #endif
 }
 extension Color {
-    static let night=palette(0x0d1014,0xf6f7f8)
-    static let room=palette(0x191e25,0xffffff)
-    static let raised=palette(0x272e38,0xffffff)
-    static let inset=palette(0x202630,0xf0f2f5)
-    static let smoke=palette(0x12161b,0xeceef1)
-    static let heroSurface=palette(0x1c2128,0xf7f8fa)
-    static let line=palette(0x303845,0xe2e5ea)
-    static let controlBoundary=palette(0x788697,0x606e80)
-    static let buttonBoundary=palette(0x8a96a8,0x606e80)
+    static let night=palette(0x050508,0xf6f7f8)
+    static let room=palette(0x0d0d14,0xffffff)
+    static let raised=palette(0x151520,0xffffff)
+    static let inset=palette(0x09090f,0xf0f2f5)
+    static let smoke=palette(0x08080d,0xeceef1)
+    static let heroSurface=palette(0x0d0e16,0xf7f8fa)
+    static let line=palette(0x1b1c26,0xe2e5ea)
+    static let controlBoundary=palette(0x282936,0x606e80)
+    static let buttonBoundary=palette(0x2e3040,0x606e80)
+    static let zigsLavender=palette(0xece4fd,0x4c3f7a)
+    static let zigsMint=palette(0xcfe6e4,0x1d685e)
     static let signal=palette(0xf3b186,0x9f481d)
     static let actionOrange=Color(red:233.0/255,green:165.0/255,blue:111.0/255)
     static let onAction=Color(red:36.0/255,green:23.0/255,blue:14.0/255)
     static let information=palette(0xa8c7ef,0x305a8a)
-    static let mist=palette(0xb3bdca,0x5b6573)
-    static let controlTop=palette(0x343b45,0xffffff)
-    static let controlBottom=palette(0x242a32,0xe4e8ed)
+    static let mist=palette(0xa9a9b8,0x5b6573)
+    static let controlTop=palette(0x181924,0xffffff)
+    static let controlBottom=palette(0x11121b,0xe4e8ed)
     static let metal=palette(0xd8dde5,0x455365)
     static let good=palette(0x8bd5b5,0x176549)
     static let bad=palette(0xf5a1a9,0xa52d37)
@@ -83,7 +85,7 @@ enum Instrument {
     static let motion = Animation.spring(response: 0.26, dampingFraction: 0.94)
 }
 
-/// Opaque satin content avoids the changing contrast of glass behind financial information.
+/// Opaque obsidian OpenGlass surface with 1px top-edge specular light.
 struct SatinSurface: ViewModifier {
     var radius: CGFloat = Instrument.cardRadius
     var highlight = false
@@ -92,42 +94,84 @@ struct SatinSurface: ViewModifier {
         content
             .background {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(Color.room)
+                    .fill(scheme == .dark ? Color(red: 0.047, green: 0.047, blue: 0.063) : Color.room)
                     .overlay {
                         RoundedRectangle(cornerRadius: radius, style: .continuous)
-                            .fill(LinearGradient(colors: [.white.opacity(scheme == .dark ? 0.045 : 0.6), .clear, .black.opacity(scheme == .dark ? 0.035 : 0.015)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                            .fill(LinearGradient(
+                                colors: [
+                                    .white.opacity(scheme == .dark ? 0.05 : 0.6),
+                                    .clear,
+                                    .black.opacity(scheme == .dark ? 0.06 : 0.015),
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ))
                     }
             }
             .overlay {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(LinearGradient(colors: [highlight ? Color.controlBoundary : Color.metal.opacity(scheme == .dark ? 0.3 : 0.22), Color.line, Color.line.opacity(0.65)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
+                    .strokeBorder(LinearGradient(
+                        colors: [
+                            highlight ? Color.zigsLavender.opacity(0.45) : Color.white.opacity(scheme == .dark ? 0.14 : 0.22),
+                            Color.line,
+                            Color.line.opacity(0.65),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ), lineWidth: 1)
                     .allowsHitTesting(false)
             }
-            .shadow(color: .black.opacity(scheme == .dark ? 0.16 : 0.045), radius: 16, x: 0, y: 8)
+            .shadow(color: .black.opacity(scheme == .dark ? 0.28 : 0.045), radius: 18, x: 0, y: 10)
     }
 }
 
-/// The balance is the focal surface: opaque satin with a restrained titanium edge.
+/// Hairline horizontal divider with faded edges.
+struct ZigsEdgeDivider: View {
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        Rectangle()
+            .fill(LinearGradient(
+                colors: [.clear, scheme == .dark ? .white.opacity(0.14) : Color.line, .clear],
+                startPoint: .leading,
+                endPoint: .trailing
+            ))
+            .frame(height: 1)
+    }
+}
+
+/// The balance is the focal obsidian OpenGlass surface with subtle lavender-mint specular rim.
 struct BalancePanel<Content: View>: View {
     @ViewBuilder let content: Content
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) { content }
-            .padding(24).frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: 18) { content }
+            .padding(22).frame(maxWidth: .infinity, alignment: .leading)
             .background {
                 RoundedRectangle(cornerRadius: Instrument.cardRadius, style: .continuous)
-                    .fill(Color(red: 0.094, green: 0.11, blue: 0.137))
+                    .fill(Color(red: 0.043, green: 0.043, blue: 0.063))
                     .overlay {
                         RoundedRectangle(cornerRadius: Instrument.cardRadius, style: .continuous)
-                            .fill(LinearGradient(stops: [.init(color: Color.metal.opacity(scheme == .dark ? 0.1 : 0.14), location: 0), .init(color: .clear, location: 0.5), .init(color: .black.opacity(scheme == .dark ? 0.08 : 0.025), location: 1)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                            .fill(LinearGradient(
+                                stops: [
+                                    .init(color: Color.zigsLavender.opacity(0.14), location: 0),
+                                    .init(color: Color.zigsMint.opacity(0.08), location: 0.45),
+                                    .init(color: Color.black.opacity(0.45), location: 1),
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ))
                     }
             }
             .overlay {
                 RoundedRectangle(cornerRadius: Instrument.cardRadius, style: .continuous)
-                    .strokeBorder(LinearGradient(colors: [Color.metal.opacity(0.7), Color.line, Color.metal.opacity(0.22)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .strokeBorder(LinearGradient(
+                        colors: [Color.zigsLavender.opacity(0.36), Color.zigsMint.opacity(0.26), Color.line],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ))
                     .allowsHitTesting(false)
             }
-            .shadow(color: .black.opacity(scheme == .dark ? 0.2 : 0.065), radius: 24, x: 0, y: 12)
+            .shadow(color: .black.opacity(scheme == .dark ? 0.35 : 0.08), radius: 24, x: 0, y: 12)
             .foregroundStyle(Color.white)
             .environment(\.colorScheme, .dark)
     }

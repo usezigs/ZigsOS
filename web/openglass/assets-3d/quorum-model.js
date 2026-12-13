@@ -8,7 +8,7 @@ const whole = value => Number.isInteger(value) ? value : null;
 const within = (value, low, high) => whole(value) !== null && value >= low && value <= high;
 
 export function normalizeQuorum(data) {
-  if (!within(data?.devices, 2, MAX_PLATES)) return null;
+  if (!within(data?.devices, 1, MAX_PLATES)) return null;
   const devices = data.devices;
   const required = within(data.required, 1, devices) ? data.required : null;
   const count = whole(data.approved);
@@ -39,7 +39,7 @@ export function quorumPlates(data) {
   const rule = normalizeQuorum(data);
   if (!rule) return [];
   const rank = new Map(seatOrder(rule.devices).map((index, position) => [index, position]));
-  const step = Math.min(MAX_STEP, SPAN / (rule.devices - 1));
+  const step = rule.devices === 1 ? 0 : Math.min(MAX_STEP, SPAN / (rule.devices - 1));
   return Array.from({ length: rule.devices }, (_, index) => {
     const state = plateState(rank.get(index), rule);
     return { ...state, angle: (index - (rule.devices - 1) / 2) * step,

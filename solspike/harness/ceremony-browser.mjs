@@ -1,6 +1,6 @@
 // Fresh local-only browser stores, real Zcash crypto/relay, fixed birthday, no chain/provider I/O.
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { extname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openBrowserWallet } from "./browser-test.mjs";
@@ -11,6 +11,23 @@ const types = new Set([".html", ".js", ".css", ".wasm", ".woff2", ".png", ".svg"
 export const ceremonyButton = (p, name) => p.getByRole("button", { name, exact: true });
 export const ceremonyOrigin = process.env.ZIGS_CEREMONY_ORIGIN || "http://localhost:8788";
 assert.equal(new URL(ceremonyOrigin).hostname, "localhost", "Virtual passkeys need localhost");
+
+// The development server can interrupt a streaming WASM compile when many disposable
+// browsers reload. Buffer the actual local response and verify it before delivery.
+export async function continueCeremonyAsset(route) {
+  const { pathname, hostname } = new URL(route.request().url());
+  if (pathname !== "/pkg/zigs_engine_bg.wasm") return route.continue();
+  assert.equal(hostname, "localhost");
+  const response = await route.fetch({ maxRedirects: 0 });
+  try {
+    assert.equal(response.status(), 200);
+    assert.match(response.headers()["content-type"], /^application\/wasm\b/);
+    const bytes = await response.body();
+    assert.ok(bytes.equals(readFileSync(resolve(web, "." + pathname))),
+      "The Worker must serve the complete checked-in Zcash engine");
+    await route.fulfill({ response, body: bytes });
+  } finally { await response.dispose(); }
+}
 
 export async function bindCeremony(page) {
   await openBrowserWallet(page);
@@ -33,7 +50,7 @@ export async function ceremonyPage(browser, errors, unsupported = false) {
     if (!file.startsWith(web) || !existsSync(file) || !types.has(extname(file))) {
       return route.fulfill({ status: 503, body: "No chain/provider service in this test." });
     }
-    return route.continue();
+    return continueCeremonyAsset(route);
   });
   if (unsupported) await context.addInitScript(() => {
     Object.defineProperty(window, "PublicKeyCredential", { value: undefined });
@@ -148,22 +165,33 @@ export async function createCeremonyWallet(page, n, protectedBrowser = false,
     "Connect your second device", exact: true }).waitFor();
 }
 
-export async function continueCeremonyReveal(page, following) {
-  const reveal = ceremonyButton(page, "Continue to backup options");
-  await reveal.or(following).first().waitFor({ timeout: 90000 });
-  if (!await reveal.count()) return false;
-  assert.ok(await reveal.isEnabled(), "wallet artwork never blocks the backup action");
-  await reveal.click();
-  await following.first().waitFor({ timeout: 60000 });
-  return true;
+export async function waitForCeremonyResult(page) {
+  const backup = page.locator(".setup-completion");
+  const next = ceremonyButton(page, "Open Overview")
+    .or(ceremonyButton(page, "Continue with Zcash"));
+  const reveal = page.locator('[data-key="wallet-reveal-continue"]');
+  await backup.or(reveal).or(next).first().waitFor({ timeout: 90000 });
+  return { backup, next, reveal };
 }
 
 export async function readyCeremonyOverview(page) {
   await page.bringToFront();
-  const overview = ceremonyButton(page, "Open Overview")
-    .or(ceremonyButton(page, "Continue with Zcash"));
-  await continueCeremonyReveal(page, overview);
-  await overview.click({ timeout: 60000 });
+  const { backup, next, reveal } = await waitForCeremonyResult(page);
+  if (await backup.isVisible()) {
+    const unsaved = backup.locator('[data-key="completion-continue"]');
+    const warn = await unsaved.isVisible();
+    await backup.getByRole("button", { name: "Continue", exact: true }).click();
+    if (warn) {
+      await backup.getByRole("alert").filter({ hasText: "No recovery file saved" }).waitFor();
+      await ceremonyButton(page, "Continue anyway").click();
+    }
+  }
+  const hero = page.locator(".overview-hero");
+  await reveal.or(next).or(hero).first().waitFor({ timeout: 60000 });
+  if (await reveal.isVisible()) {
+    assert.ok(await reveal.isEnabled(), "wallet artwork never blocks opening the wallet");
+    await reveal.click();
+  } else if (await next.isVisible()) await next.click();
   await page.locator(".overview-hero").waitFor({ timeout: 60000 });
 }
 

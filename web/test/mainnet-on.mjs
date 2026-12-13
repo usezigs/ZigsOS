@@ -235,11 +235,11 @@ assert.equal(wallet.network, "mainnet");
   try {
     t.ui.tab = "overview";
     const head = textOf(drawn(() => walletHeader(wallet)));
-    assert.match(head, /Zcash Mainnet/, "the wallet header identifies the selected network");
+    assert.match(head, /Main/, "the wallet header identifies the selected wallet");
     assert.doesNotMatch(head, /beta|not audited/i, "the network label is not a release-warning gate");
     t.ui.tab = "settings";
-    assert.match(textOf(drawn(() => walletHeader(wallet))), /Mainnet/,
-      "the network badge remains in Settings");
+    assert.match(textOf(drawn(() => t.walletView(null, null))), /Network.*Mainnet/,
+      "Settings shows the wallet network");
   } finally {
     t.ui.tab = previousTab;
   }

@@ -24,13 +24,13 @@ FAST="wallet-upgrade private-wallet file-setup tor-transport optional-passkey de
   sol-start-watch sol-wallet-page unified-payments sol-plain-reads
   sol-plain-view sol-plain-load sol-plain-security sol-plain-review sol-plain-direct
   sol-plain-sessions sol-plain-ui
-  smoke help contrast orientation overview portfolio setup-stage approvals recovery security-dashboard
+  smoke help contrast orientation overview portfolio earn-model setup-stage approvals recovery security-dashboard
   payment-model error-feedback proposal-history
   card-account card-onboarding card-pilot-client card-reloadable-topup cards-funding-fixture
   cards-order card-funding-quote card-pay-with
-  public-zcash-receive public-zcash-send sol-private-usdc
+  public-zcash-receive public-zcash-send sol-private-usdc private-solana-request
   ledger-hid ledger-app hardware-roster hardware-dkg-box hardware-dkg-records hardware-viewing-seed
-  hardware-signing-records hardware-software-identity hardware-setup-channel
+  hardware-signing-records hardware-software-identity hardware-setup-channel hardware-live-review
   sol-submission-journal sol-submit-lease-delay sol-submit-reload sol-submit-seat-removal sol-submit-switch
   sol-usdc-gate sol-usdc-swap
   plain-worker
@@ -46,7 +46,8 @@ SLOW="device-backup app sol-fee sol-sessions sol-limits sol-ceremony sol-app sol
 HELPERS="sol-view-rig sol-receive-fixture passkey-fixture sol-rig sol-setup sol-chain sol-vector
   sol-fixture sol-pay-rig page closure hardware-seat-worker hardware-review-browser
   ledger-hid-fixture ledger-speculos-fixture"
-BROWSER="sol-journal-browser ledger-probe-browser hardware-enrollment-browser ledger-speculos"
+BROWSER="sol-journal-browser android-site-bridge ledger-probe-browser hardware-enrollment-browser
+  ledger-speculos ledger-speculos-payment"
 # Enroll Node tests in FAST or SLOW and maintain the separate inventory in baseline.sh.
 # Browser and Speculos tests use their own commands and prerequisites. Slash paths are repo-relative.
 all=" $(echo $FAST $SLOW $HELPERS $BROWSER) "

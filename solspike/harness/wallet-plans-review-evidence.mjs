@@ -110,20 +110,21 @@ export async function walletPlansReviewEvidence({ page, context, stores, output,
   await shot("mobile-navigation-light-320-bottom", { viewport: true });
   await page.getByRole("button", { name: "Menu", exact: true }).click();
 
-  // Capture the upgrade window at its maximum scroll offset in each theme.
+  // Capture the sales dialog at its maximum scroll offset in each theme.
   await page.evaluate(async () => {
     const { state, ui } = await import("/app-state.js");
     state.g = { id: "bc".repeat(10), name: "Example Individual wallet", n: 3, t: 2,
       network: "testnet" };
     state.gid = state.g.id; ui.tab = "overview";
-    (await import("/app-plan-upgrade.js")).openPlanUpgrade();
+    (await import("/app-plans-view.js")).openEnterpriseOverview();
   });
-  await page.getByRole("dialog", { name: "Upgrade Example Individual wallet",
+  await page.getByRole("dialog", { name: "Zigs Business",
     exact: true }).waitFor();
   for (const [theme, width] of [["dark", 1440], ["dark", 390], ["light", 320]]) {
-    await size(theme, width); const ranges = await scrollPanel(page, ".wallet-plan-dialog", true);
+    await size(theme, width);
+    const ranges = await scrollPanel(page, ".enterprise-overview-dialog", true);
     assert.ok(ranges.every((range) => Math.abs(range.top - range.max) < 2));
-    await shot(`upgrade-max-scroll-${theme}-${width}`, { viewport: true });
+    await shot(`sales-max-scroll-${theme}-${width}`, { viewport: true });
   }
 }
 
@@ -156,9 +157,9 @@ async function checkForms({ page, context, size, shot, output }) {
   await page.evaluate(async () => {
     const { state, ui } = await import("/app-state.js");
     Object.assign(state, { g: null, gid: null });
-    Object.assign(ui, { create: true, createStep: 0, walletPlanKind: "business", intentEntry: null,
-      peopleChosen: false, planTypeChosen: false, createDraft: {
-        ownership: "shared", name: "Example Business wallet", n: 3, t: 2, label: "Device",
+    Object.assign(ui, { create: true, createStep: 0, walletPlanKind: "individual",
+      intentEntry: null, peopleChosen: false, planTypeChosen: false, createDraft: {
+        ownership: "shared", name: "Example shared wallet", n: 3, t: 2, label: "Device",
           description: "" } });
     (await import("/app-loop.js")).draw();
   });
@@ -174,7 +175,7 @@ async function checkForms({ page, context, size, shot, output }) {
   const people = setup("Who will share control?");
   await plan.getByRole("button", { name: "Use this plan", exact: true }).press("Enter");
   await people.getByRole("button", { name: "Back", exact: true }).press("Enter");
-  assert.equal(await plan.getByRole("radio", { name: /Business wallet/ }).isChecked(), true);
+  assert.equal(await plan.getByRole("radio", { name: /Personal wallet/ }).isChecked(), true);
   await plan.getByRole("button", { name: "Use this plan", exact: true }).press("Enter");
   await people.getByRole("button", { name: "Choose approval rule", exact: true }).press("Enter");
   await page.getByRole("heading", { name: "How many people must approve?", exact: true }).waitFor();
@@ -185,11 +186,12 @@ async function checkForms({ page, context, size, shot, output }) {
   await page.getByRole("button", { name: "Continue to review", exact: true }).press("Enter");
   await page.waitForFunction(() => document.activeElement?.id === "create-step-3");
   const review = page.locator(".intent-review");
-  await review.getByText("Included in your plan", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Start wallet setup", exact: true }).waitFor();
+  await review.getByText("Free (0.1 SOL waived for launch)", { exact: true }).waitFor();
   for (const theme of ["light", "dark"]) for (const width of [1440, 390, 320]) {
     await size(theme, width); await scrollPanel(page, ".dialog", false);
     assert.ok(await review.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
-    await shot(`business-final-review-${theme}-${width}`, { viewport: true });
+    await shot(`individual-final-review-${theme}-${width}`, { viewport: true });
   }
   await checkInvoiceWindow(page, output);
   await page.evaluate(async () => { const { ui } = await import("/app-state.js"); ui.create = false;

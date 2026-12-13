@@ -80,8 +80,22 @@ async function recordTransaction(mode, run) {
     transaction.oncomplete = () => resolve(result);
     transaction.onerror = () => reject(new PlanError("creation_storage_unavailable", "The wallet setup could not be saved. No second creation was started.", 503));
     transaction.onabort = transaction.onerror;
-    run(store, (value) => { result = value; });
+    run(store, (value) => { result = value; }, reject);
   });
+}
+
+// A browser can refuse to clone a CryptoKey synchronously inside a read's success
+// handler. Abort explicitly so that neither checkout nor the profile sees an unsaved key.
+function saveNewRecord(store, name, candidate, done, reject) {
+  try { store.put(candidate, name); }
+  catch (error) {
+    if (error.name !== "DataCloneError") throw error;
+    store.transaction.abort();
+    reject(new PlanError("creation_storage_unavailable",
+      "This browser couldn’t save the setup key. Check your browser’s storage settings and retry here. Keep this site’s data.", 503));
+    return;
+  }
+  done(candidate);
 }
 export function hasBrowserBusinessProfile(storage = localStorage) {
   return parseVault(storage.getItem(PROFILE))?.cred === BROWSER_PROFILE.cred;
@@ -100,11 +114,11 @@ export async function browserBusinessVault() {
     throw new PlanError("business_profile_locked", "This Business profile needs its original browser data. Restore a Business access backup.", 409);
   }
   const candidate = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
-  const key = await recordTransaction("readwrite", (store, done) => {
+  const key = await recordTransaction("readwrite", (store, done, reject) => {
     const request = store.get(name);
     request.onsuccess = () => {
-      if (!request.result) store.put(candidate, name);
-      done(request.result || candidate);
+      if (request.result) done(request.result);
+      else saveNewRecord(store, name, candidate, done, reject);
     };
   });
   return { rec: BROWSER_PROFILE, key };
@@ -119,11 +133,11 @@ export async function creationIdentity() {
   const publicBytes = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
   const candidate = { purpose: "zigs-business-v1", signKey: pair.privateKey,
     signPk: Array.from(publicBytes, (n) => n.toString(16).padStart(2, "0")).join("") };
-  return recordTransaction("readwrite", (store, done) => {
+  return recordTransaction("readwrite", (store, done, reject) => {
     const request = store.get("creation-identity");
     request.onsuccess = () => {
       if (request.result) done(request.result);
-      else { store.put(candidate, "creation-identity"); done(candidate); }
+      else saveNewRecord(store, "creation-identity", candidate, done, reject);
     };
   });
 }

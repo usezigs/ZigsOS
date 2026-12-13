@@ -223,8 +223,18 @@ step("the Solana tab shows the accept card with the disclosure, and the unserved
   assert.equal(data.get(path(off, "solstart/1")), undefined, "no start without the probe");
   assert.deepEqual(starts, [], "the page wrote no start");
   assert.notEqual(t.sol?.ctl.gid, off, "and no controller follows the wallet");
-  // Once the server serves it, seat 1 starts the private wallet.
-  await probeWith(200);
+  // Loaded modules and a working Devnet service do not mean the private worker is available.
+  const { beginGuided, guidedState } = await import("../app-guided-setup.js");
+  const { guidedSetupView } = await import("../app-setup.js");
+  beginGuided(off, { solExpected: true });
+  assert.equal(guidedState().solStatus, "unavailable");
+  assert.equal(guidedState().complete, false);
+  const view = drawn(() => guidedSetupView());
+  assert.match(textOf(view), /Private Solana is unavailable/);
+  assert.ok(button(view, "Continue with Zcash"));
+  probe.status = 200;
+  button(view, "Check Solana again").on.click(EV);
+  assert.equal(guidedState().privateUnavailable, false, "an unanswered check is pending");
   await waitFor("the private start", () => starts.length === 1);
   assert.deepEqual(starts, [[off, PRIVATE]]);
 }

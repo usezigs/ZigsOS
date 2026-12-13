@@ -79,7 +79,8 @@ export function installPopover(root, animate) {
   }
 
   function enter(trigger, panel, entry) {
-    if (!scope.allowed()) return;
+    // Anchor the native panel normally. Exact balances appear at final size.
+    if (!scope.allowed() || panel.matches(".asset-note-body")) return;
     const rows = [...panel.querySelectorAll('[role^="menuitem"]')];
     const chevron = chevronOf(trigger);
     entry.effects.push(animate(panel, { scale: [.94, 1] }, timing));

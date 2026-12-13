@@ -53,7 +53,7 @@ const basePort = Number(values.port);
 const withCards = !values["no-cards"] && Number.isInteger(basePort) && existsSync(cardsWrangler);
 
 function spawnWrangler(bin, args, cwd) {
-  return spawn(process.execPath, ["--", bin, ...args], {
+  return spawn(process.execPath, ["--", bin, ...args, "--show-interactive-dev-session=false"], {
     cwd, stdio: "inherit", env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
   });
 }

@@ -96,6 +96,14 @@ export function presentUtilityDetails(details, panel) {
   details.dataset.overviewPopover = "1";
   panel.classList.add("overview-detail-popover");
   positionOverviewPopover(summary, panel);
+  let openOnPress = false;
+  summary.addEventListener("pointerdown", () => {
+    openOnPress = panel.matches(":popover-open");
+  });
+  summary.addEventListener("click", (event) => {
+    // Light dismissal can close the popover before the summary's default click toggles it.
+    if (event.detail > 0 && openOnPress && !details.open) event.preventDefault();
+  });
   details.addEventListener("toggle", () => {
     if (!panel.isConnected) return;
     if (details.open) panel.showPopover({ source: summary }); else panel.hidePopover();

@@ -7,7 +7,8 @@ import { render } from "./app-loop.js";
 import { connectedSitesSetting } from "./app-connected-sites.js";
 import { walletShown } from "./app-wallet.js";
 import { effectiveWalletPlan, plansFeatureEnabled } from "./app-plan-state.js";
-import { openPlanUpgrade } from "./app-plan-upgrade.js";
+import { planTier, tierLabel } from "./plan-tier-model.js";
+import { openEnterpriseOverview, openPlans } from "./app-plans-view.js";
 import { planPrice } from "./wallet-plan-model.js";
 
 export const settingsGroup = (title, ...rows) => el("section", { class: "preferences-group",
@@ -129,7 +130,8 @@ export function browserPreferenceRows() {
 
 export function planSettings() {
   if (!state.g || !plansFeatureEnabled()) return null;
-  const current = effectiveWalletPlan(state.g).kind;
+  const plan = effectiveWalletPlan(state.g);
+  const current = plan.kind;
   const column = (value, kind) => el("th", { scope: "col" }, value,
     current === kind ? el("span", { class: "badge" }, "Current") : null);
   return settingsGroup("Plan", el("table", { class: "preferences-plan" },
@@ -138,13 +140,16 @@ export function planSettings() {
     el("tbody", {},
       el("tr", {}, el("th", { scope: "row" }, "Price"),
         el("td", {}, planPrice("individual").afterOffer),
-        el("td", {}, planPrice("business").display + " monthly")),
+        el("td", {}, "Contact sales")),
       el("tr", {}, el("th", { scope: "row" }, "Wallets"), el("td", {}, "1"),
         el("td", {}, "Up to " + planPrice("business").walletLimit)),
       el("tr", {}, el("th", { scope: "row" }, "Terms"),
         el("td", {}, "The first 10,000 Individual wallets are free."),
         el("td", {}, "Unlimited members")))),
+    current === "individual" ? settingsRow(tierLabel(planTier(plan)), null,
+      el("button", { class: "btn", type: "button", "data-key": "settings-see-plans",
+        onclick: openPlans }, "See plans")) : null,
     current === "individual" ? settingsRow("Business tools", null,
       el("button", { class: "btn", type: "button", "data-key": "settings-plan-upgrade",
-        onclick: () => openPlanUpgrade("settings-plan-upgrade") }, "Upgrade to Business wallet")) : null);
+        "aria-haspopup": "dialog", onclick: openEnterpriseOverview }, "Contact sales")) : null);
 }

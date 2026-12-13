@@ -59,11 +59,12 @@ existenceUnknown = false; exists.add(delayed.walletId);
 assert.equal((await expiry.campaign()).claimed, 1, "a disconnected completed creation is reconciled once");
 assert.equal((await expiry.run({ ...delayed, type: "creation.status" }, owner)).claim.plan.kind, "individual");
 
-// Pro on an Individual wallet: prepaid monthly periods, no automatic charge, custody untouched.
+// Pro on an Individual wallet: prepaid monthly periods (1 SOL for up to 10 wallets), no automatic charge, custody untouched.
 {
-  const DAY = 86_400_000, PRICE = "200000000", start = now;
+  const DAY = 86_400_000, PRICE = "1000000000", start = now;
   const storage = new MemoryStorage(), wallet = walletId(40), other = walletId(41);
-  const known = new Set([wallet, other]);
+  const extraWallets = Array.from({ length: 10 }, (_, i) => walletId(50 + i));
+  const known = new Set([wallet, other, ...extraWallets]);
   const pro = new PlansLedger(storage, env, { ...options, walletExists: async (value) => known.has(value) });
   const ask = (extra = {}, actor = owner) => pro.run({ type: "pro.invoice", walletId: wallet,
     expectedPriceLamports: PRICE, expectedRevision: 0, ...extra }, actor);
@@ -102,9 +103,28 @@ assert.equal((await expiry.run({ ...delayed, type: "creation.status" }, owner)).
   status = await pro.run({ type: "pro.status", walletId: wallet }, owner);
   assert.ok(status.pro.periodEnd > firstEnd + 27 * DAY && status.pro.periodStart === start && status.pro.revision === 2);
 
+  // One 1 SOL Pro subscription covers up to 10 wallets via pro.attach / pro.detach.
+  const secondStatus = await pro.run({ type: "pro.status", walletId: extraWallets[0] }, owner);
+  assert.equal(secondStatus.canAttach, true);
+  assert.equal(secondStatus.atWalletLimit, false);
+  for (let i = 0; i < 9; i++) {
+    const attached = await pro.run({ type: "pro.attach", walletId: extraWallets[i] }, owner);
+    assert.equal(attached.pro.status, "active");
+    assert.equal(attached.pro.periodEnd, status.pro.periodEnd);
+    assert.equal(attached.canDetach, true);
+  }
+  const eleventh = await pro.run({ type: "pro.status", walletId: extraWallets[9] }, owner);
+  assert.equal(eleventh.canAttach, false);
+  assert.equal(eleventh.atWalletLimit, true);
+  await assert.rejects(() => pro.run({ type: "pro.attach", walletId: extraWallets[9] }, owner), (e) => e.code === "wallet_limit");
+  await pro.run({ type: "pro.detach", walletId: extraWallets[8] }, owner);
+  const swappedIn = await pro.run({ type: "pro.attach", walletId: extraWallets[9] }, owner);
+  assert.equal(swappedIn.pro.status, "active");
+
   await assert.rejects(() => pro.run({ type: "pro.cancel", walletId: wallet }, stranger), (e) => e.code === "access_denied");
   const stopped = await pro.run({ type: "pro.cancel", walletId: wallet }, owner);
   assert.deepEqual([stopped.pro.status, stopped.pro.periodEnd, stopped.custodyPreserved], ["cancelled", status.pro.periodEnd, true]);
+  assert.equal((await pro.run({ type: "pro.status", walletId: extraWallets[0] }, owner)).pro.status, "cancelled");
 
   // After the period the record stays readable; a later payment starts a new period from payment.
   now = status.pro.periodEnd + 5 * DAY;
@@ -243,8 +263,20 @@ async function request(body, identity = apiIdentity) {
 }
 assert.equal((await api.fetch(new Request("https://local.invalid/api/business/" + apiScope))).status, 401);
 const create = await request({ type: "business.create", label: "Private fixture business" });
-assert.equal((await api.fetch(create.clone())).status, 200);
+const salesOnly = await api.fetch(create.clone());
+assert.equal(salesOnly.status, 403);
+assert.equal((await salesOnly.json()).error.code, "contact_sales");
+assert.equal(await apiStorage.get("business"), undefined);
 assert.equal((await api.fetch(create.clone())).status, 409);
+// An assigned organization still has to pass membership and signature checks.
+await new PlansLedger(apiStorage, {}, { scope: apiScope, now: () => now })
+  .run({ type: "business.create", label: "Private fixture business" }, apiIdentity.signPk);
+assert.equal((await api.fetch(await request({ type: "business.snapshot" }))).status, 200);
+for (const type of ["billing.invoice", "wallet.reserve", "wallet.attach"]) {
+  const response = await api.fetch(await request({ type }));
+  assert.equal(response.status, 403);
+  assert.equal((await response.json()).error.code, "contact_sales");
+}
 const denied = await api.fetch(await request({ type: "business.snapshot" }, outsider));
 assert.equal(denied.status, 403);
 assert.ok(!(await denied.text()).includes("Private fixture business"));

@@ -1,0 +1,268 @@
+// Phase S1 UI: Shielded SOL Yield cockpit (100% white-labeled).
+// Live Solana staking pool metrics, quantized privacy buckets, scrubbable
+// projection curve, and verified Private Ring route guard.
+import { el } from "./app-dom.js";
+import { state } from "./app-state.js";
+import { icon } from "./app-icons.js";
+import { render } from "./app-loop.js";
+import { hapticTap, scrubbableChart } from "./app-earn-fx.js";
+import {
+  EARN_HORIZONS,
+  SOL_PRIVACY_BUCKETS,
+  estimateYieldZec,
+  formatApy,
+  formatSolTvl,
+  isQuantizedSolBucket,
+  projectionSeries,
+  requestSolRoute,
+  saveEarnPosition,
+  validateSolVaultRoute,
+} from "./earn-model.js";
+
+const DEFAULT_SOL_STRATS = [
+  {
+    id: "sol-basket",
+    label: "Multi-Validator Basket",
+    estApyPct: 6.52,
+    tvlSol: null,
+    riskLevel: "low",
+    summary: "Diversified validator basket that compounds silently inside your private balance.",
+  },
+  {
+    id: "sol-core",
+    label: "Core Liquid Stake",
+    estApyPct: 6.1,
+    tvlSol: null,
+    riskLevel: "low",
+    summary: "Deepest Solana staking liquidity with validator and MEV reward compounding.",
+  },
+  {
+    id: "sol-zerofee",
+    label: "Zero-Fee Validator Pool",
+    estApyPct: 5.88,
+    tvlSol: null,
+    riskLevel: "low",
+    summary: "0%-commission staking pool with appreciating balance and zero claim pings.",
+  },
+];
+
+const solState = {
+  strategyId: "sol-basket",
+  horizonId: "1y",
+  amountSol: 10,
+  confirmOpen: false,
+  requestingRoute: false,
+  boundRoute: null,
+  error: "",
+};
+
+function fmtSolBal(sol) {
+  if (sol == null || !Number.isFinite(Number(sol))) return "—";
+  return Number(sol).toLocaleString("en-US", { maximumFractionDigits: 4 }) + " SOL";
+}
+
+function activeHorizon() {
+  return EARN_HORIZONS.find((h) => h.id === solState.horizonId) || EARN_HORIZONS[2];
+}
+
+function activeStrategy(market) {
+  const list = market.metrics?.strategies || DEFAULT_SOL_STRATS;
+  return list.find((s) => s.id === solState.strategyId) || list[0];
+}
+
+async function requestShieldedSolRoute(strategy) {
+  if (solState.requestingRoute) return;
+  solState.requestingRoute = true;
+  solState.boundRoute = null;
+  solState.error = "";
+  render();
+  const out = await requestSolRoute({
+    strategyId: strategy.id,
+    amountSol: solState.amountSol,
+    network: "mainnet",
+  });
+  if (out.ok) solState.boundRoute = out.route;
+  else solState.error = out.error;
+  solState.requestingRoute = false;
+  render();
+}
+
+function submitSolYield(market, strategy, balanceSol) {
+  const check = validateSolVaultRoute({
+    route: solState.boundRoute,
+    strategyId: strategy.id,
+    amountSol: solState.amountSol,
+    balanceSol,
+  });
+  if (!check.ok) {
+    solState.error = check.error;
+    render();
+    return;
+  }
+  solState.error = "";
+  saveEarnPosition(state.gid, {
+    id: "zigs-sol-" + check.quoteId,
+    title: market.title + " · " + strategy.label,
+    asset: "sol",
+    amountZec: check.amountSol,
+    depositAddress: check.address,
+    apyAtDeposit: strategy.estApyPct,
+    status: "pending_approval",
+    createdAt: Date.now(),
+  });
+  solState.boundRoute = null;
+  solState.confirmOpen = false;
+  render();
+}
+
+function solVisualizer(market, strategy) {
+  const horizon = activeHorizon();
+  const earned = estimateYieldZec(solState.amountSol, strategy.estApyPct, horizon.days);
+  const totalOut = earned != null ? (solState.amountSol + earned).toFixed(4) : "—";
+  const series = projectionSeries(solState.amountSol, strategy.estApyPct, horizon.days, 24);
+  return el("div", { class: "earn-viz-pane" },
+    el("div", { class: "earn-viz-head" },
+      el("div", {},
+        el("span", { class: "earn-bal-label" }, "LIVE SHIELDED STAKING APY"),
+        el("div", { class: "earn-apy-row" },
+          el("strong", { class: "earn-apy-big fig" }, formatApy(strategy.estApyPct)),
+          el("span", { class: "earn-pill " + (market.live ? "is-live" : "") },
+            "Ring-Shielded Accrual"))),
+      el("div", { class: "earn-horizon-pills" },
+        EARN_HORIZONS.map((h) => el("button", {
+          class: "earn-h-pill" + (h.id === horizon.id ? " is-active" : ""),
+          type: "button",
+          onclick: () => { hapticTap(6); solState.horizonId = h.id; render(); },
+        }, h.label)))),
+    scrubbableChart({
+      series,
+      width: 460,
+      height: 140,
+      stroke: "#f59e0b",
+      gradId: "earnSolGrad",
+      horizonLabel: horizon.label,
+      unit: "SOL",
+    }),
+    el("div", { class: "earn-viz-stats" },
+      el("div", { class: "earn-stat" },
+        el("span", { class: "earn-bal-label" }, "Projected (" + horizon.label + ")"),
+        el("strong", { class: "fig earn-accent" },
+          earned != null ? "+" + earned.toFixed(4) + " SOL" : "—")),
+      el("div", { class: "earn-stat" },
+        el("span", { class: "earn-bal-label" }, "Est. Ending Balance"),
+        el("strong", { class: "fig" }, totalOut + " SOL")),
+      el("div", { class: "earn-stat" },
+        el("span", { class: "earn-bal-label" }, "Pool Liquidity"),
+        el("strong", { class: "fig" },
+          formatSolTvl(strategy.tvlSol ?? market.metrics?.totalTvlSol))),
+      el("div", { class: "earn-stat" },
+        el("span", { class: "earn-bal-label" }, "Claim Pings"),
+        el("strong", { class: "fig" }, "0 · Auto-Compounds"))));
+}
+
+function solControls(market, strategy, balanceSol) {
+  const list = market.metrics?.strategies || DEFAULT_SOL_STRATS;
+  const quantized = isQuantizedSolBucket(solState.amountSol);
+  const setAmt = (v) => {
+    solState.amountSol = Math.max(0, Number(v) || 0);
+    solState.boundRoute = null;
+    solState.error = "";
+    render();
+  };
+  return el("div", { class: "earn-cockpit-pane" },
+    el("div", { class: "earn-cockpit-head" },
+      el("span", { class: "earn-bal-label" }, "SHIELDED STAKING POOL"),
+      el("span", { class: "small muted", "data-balance": balanceSol != null ? "" : null },
+        "Private SOL: " + fmtSolBal(balanceSol))),
+    el("div", { class: "earn-strat-list" },
+      list.map((s) => el("button", {
+        class: "earn-strat-btn" + (s.id === strategy.id ? " is-active" : ""),
+        type: "button",
+        onclick: () => {
+          hapticTap(10);
+          solState.strategyId = s.id;
+          solState.boundRoute = null;
+          solState.error = "";
+          render();
+        },
+      },
+      el("div", { class: "earn-strat-top" },
+        el("strong", {}, s.label),
+        el("span", { class: "fig earn-accent" }, formatApy(s.estApyPct))),
+      el("span", { class: "small muted" }, s.summary)))),
+    el("div", { class: "earn-amount-box" },
+      el("span", { class: "pa-coin" }, icon("sol")),
+      el("input", {
+        class: "earn-amount-input fig",
+        "data-key": "sol-earn-amount",
+        type: "number",
+        step: "any",
+        min: "0",
+        value: String(solState.amountSol),
+        "aria-label": "Shielded SOL staking amount",
+        oninput: (e) => setAmt(e.target.value),
+      }),
+      el("span", { class: "earn-unit" }, "SOL")),
+    el("div", { class: "earn-preset-row" },
+      SOL_PRIVACY_BUCKETS.map((n) => el("button", {
+        class: "earn-preset" + (solState.amountSol === n ? " is-active" : ""),
+        type: "button",
+        onclick: () => { hapticTap(8); setAmt(n); },
+      }, n + " SOL"))),
+    el("p", { class: "small " + (quantized ? "earn-accent" : "muted") },
+      quantized
+        ? "Quantized privacy bucket · reduces amount-correlation across Ring exits."
+        : "Custom amount · pick 1, 5, 10, or 25 SOL for stronger amount privacy."),
+    solState.confirmOpen ? el("div", { class: "earn-inline-route" },
+      solState.boundRoute ? el("div", { class: "earn-summary-list" },
+        el("div", { class: "earn-sum-row" },
+          el("span", { class: "muted" }, "Verified pool"),
+          el("strong", {}, strategy.label)),
+        el("div", { class: "earn-sum-row" },
+          el("span", { class: "muted" }, "Bound route quote"),
+          el("strong", { class: "fig" }, "#" + solState.boundRoute.quoteId.slice(0, 10))))
+        : el("p", { class: "small muted" },
+          solState.requestingRoute
+            ? "Verifying Private Ring staking route and quote deadline…"
+            : "Every Ring-to-Ring stake requires a server-verified route bound to your pool."),
+      solState.error ? el("p", { class: "small earn-error", role: "alert" }, solState.error) : null,
+      el("div", { class: "earn-drawer-actions" },
+        solState.boundRoute ? el("button", {
+          class: "btn sm earn-cta-btn earn-cta-full",
+          type: "button",
+          disabled: !state.g,
+          onclick: () => submitSolYield(market, strategy, balanceSol),
+        }, state.g ? "Approve Verified Stake" : "Open a wallet to stake")
+          : el("button", {
+            class: "btn sm earn-cta-btn earn-cta-full",
+            type: "button",
+            disabled: solState.requestingRoute,
+            onclick: () => requestShieldedSolRoute(strategy),
+          }, solState.requestingRoute ? "Verifying Route…" : "Verify Staking Route"),
+        el("button", {
+          class: "btn sm",
+          type: "button",
+          onclick: () => {
+            solState.confirmOpen = false;
+            solState.boundRoute = null;
+            solState.error = "";
+            render();
+          },
+        }, "Back")))
+      : el("button", {
+        class: "btn sm earn-cta-btn earn-cta-full",
+        type: "button",
+        onclick: () => {
+          hapticTap(10);
+          solState.confirmOpen = true;
+          requestShieldedSolRoute(strategy);
+        },
+      }, "Stake " + solState.amountSol + " SOL Privately"));
+}
+
+export function solCockpitView(market, balanceSol) {
+  const strategy = activeStrategy(market);
+  return el("div", { class: "earn-cockpit-grid" },
+    solVisualizer(market, strategy),
+    solControls(market, strategy, balanceSol));
+}

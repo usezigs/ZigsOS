@@ -140,25 +140,46 @@ export async function businessWorkflows(p, browser, plansApi, capture) {
     await p.getByRole("heading", { name: "Back up Business access" }).waitFor();
     await p.keyboard.press("Escape");
     await button(p, "Billing").click();
-    assert.ok(await button(p, "Review monthly Pro payment").isDisabled());
-    await button(p, "Cancel renewal at period end").click();
-    await p.getByText("Renewal cancelled.", { exact: false }).waitFor();
-    await capture("billing-cancellation.png");
+    await p.getByRole("heading", { name: "Business billing", exact: true }).waitFor();
+    assert.equal(await button(p, "Review monthly Business payment").count(), 0);
+    assert.equal(await p.locator(".plan-invoice-review").count(), 0);
+    await button(p, "Contact sales").click();
+    await p.getByRole("dialog").getByRole("link", { name: "Contact sales" }).waitFor();
+    await capture("business-billing-sales.png");
+    await p.keyboard.press("Escape");
     await button(p, "Members").click();
   } finally { await device.close(); }
 }
 
 export async function sharedWorkflows(p, capture) {
   p.setDefaultTimeout(6500);
-  await p.locator("#tab-manual-batch").click();
-  await p.locator("#panel-manual-batch").waitFor();
+  // Restore the batch route first as Individual, then with a synthetic active Pro plan.
+  await p.evaluate(async () => {
+    (await import("/app-state.js")).ui.tab = "manual-batch";
+    (await import("/app-loop.js")).draw();
+  });
+  await p.locator('#panel-manual-batch [data-pro-notice="batch.create"]').waitFor();
+  assert.equal(await button(p, "Prepare manual batch").count(), 0);
+  await p.evaluate(async () => {
+    const { state } = await import("/app-state.js");
+    const { planState } = await import("/app-plan-state.js");
+    planState.walletPlans[state.g.id] = { kind: "individual",
+      pro: { status: "active", periodEnd: Date.now() + 86400000 } };
+    (await import("/app-loop.js")).draw();
+  });
   await p.getByRole("combobox", { name: "Audience", exact: true }).selectOption("provider");
   await button(p, "Prepare manual batch").click();
   await button(p, "Add recipient").click();
   await p.getByLabel(/Recipient address.* 2$/).waitFor();
   await capture("manual-batch.png");
   await button(p, "Cancel").click();
-  await p.locator("#tab-requests").click();
+  await p.evaluate(async () => {
+    const { state } = await import("/app-state.js");
+    delete (await import("/app-plan-state.js")).planState.walletPlans[state.g.id];
+    (await import("/app-state.js")).ui.tab = "requests";
+    (await import("/app-loop.js")).draw();
+  });
+  await p.locator("#panel-requests").waitFor();
   await field(p, "Amount in ZEC").fill("0.025");
   await p.getByLabel("I reviewed the fields visible before sharing").check();
   await field(p, "Amount in ZEC").fill("0.03");

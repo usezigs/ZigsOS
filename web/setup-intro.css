@@ -1,0 +1,119 @@
+/* Lightweight entry. Match the available wallet column before the navigation mounts. */
+#setup-intro {
+  --rail:var(--sidebar-width); --inset:clamp(20px,4vw,56px);
+  position:fixed; inset:0; margin:0; box-sizing:border-box; width:100%; max-width:none;
+  height:100dvh; max-height:none; overflow:auto; scroll-padding-block:12px; border:0; border-radius:0;
+  padding:calc(clamp(24px,5vw,64px) + 20px) 0 24px var(--rail);
+  color:var(--text); background:var(--bg); font:400 16px/1.5 var(--sans); text-align:left;
+}
+#setup-intro * { box-sizing:border-box; min-inline-size:0; overflow-wrap:anywhere; }
+#setup-intro::backdrop { background:var(--bg); }
+/* Only the stylesheet retry keeps the choice. While that action is
+   available, avoid offering a competing restart or announcing progress. */
+#setup-intro [hidden],
+#setup-intro .intro-body:has(> [data-style-retry]) :is([data-slow], .intro-info) { display:none; }
+#setup-intro .intro-pair {
+  width:calc(min(100%,1360px) - 2 * var(--inset)); margin:0 auto; display:grid;
+  min-height:clamp(500px,74svh,690px); grid-template-columns:minmax(0,9fr) minmax(0,11fr);
+  border-radius:var(--r-hero); background:var(--panel); border:1px solid var(--line);
+}
+#setup-intro .intro-body {
+  container-type:inline-size; align-self:center;
+  padding:clamp(32px,4.4vw,72px); width:100%;
+}
+#setup-intro .intro-brand {
+  position:absolute; top:20px; left:24px; display:flex; gap:12px; align-items:center;
+  font:650 28px/1.36 system-ui,sans-serif; letter-spacing:-.04em;
+}
+#setup-intro :is(h1,h2) { font:500 clamp(38px,17.8cqi,68px)/1.04 var(--sans);
+  letter-spacing:-.04em; margin:0; color:var(--text); }
+#setup-intro h2 { font-size:clamp(26px,5vw,36px); }
+#setup-intro h1 span { color:var(--muted); font-weight:400; }
+#setup-intro h1:focus { outline:none; }
+#setup-intro p { margin:20px 0 24px; color:var(--muted); font:inherit; }
+#setup-intro button {
+  display:block; margin:8px 0 0; width:100%; min-height:52px; border-radius:var(--r-control);
+  padding:12px 16px; text-align:left; background:var(--panel); color:var(--text);
+  border:1px solid var(--line-field); font:600 15px/1.47 var(--sans); cursor:pointer;
+}
+@media (forced-colors:none) {
+  #setup-intro button:is(:active,[data-touch-press]):enabled:not([aria-disabled=true],[aria-busy=true]) {
+    box-shadow:var(--press-rim);
+  }
+}
+#setup-intro button:focus-visible { outline:2px solid var(--text); outline-offset:3px; }
+#setup-intro button span { display:block; font-size:14px; font-weight:400; }
+#setup-intro :is(.intro-primary, [aria-pressed="true"]) {
+  color:var(--on-primary); background:var(--primary); border-color:var(--primary);
+}
+#setup-intro button[aria-pressed="true"]::before { content:"✓"; float:right; }
+#setup-intro button[data-cancel] { text-align:center; background:none; border-color:transparent; }
+#setup-intro [data-cover] { max-width:26rem; }
+#setup-intro .intro-info { font:400 14px/1.43 var(--sans); margin:12px 0 0; min-height:80px; }
+#setup-intro [data-options] .intro-info { min-height:40px; }
+#setup-intro .intro-art {
+  position:relative; isolation:isolate; align-self:stretch; display:grid; place-items:center;
+  border-radius:0 var(--r-hero) var(--r-hero) 0;
+  background:radial-gradient(ellipse at 51% 36%,
+    color-mix(in srgb,var(--metal) 29%,var(--raised)), var(--sunk) 76%);
+}
+#setup-intro .intro-access { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+#setup-intro .intro-access button {
+  text-align:center; font:500 14px/1.43 var(--sans); padding:6px; cursor:wait;
+  color:var(--muted); opacity:1;
+}
+#setup-intro [data-slow] { border-top:1px solid var(--line); margin-top:12px; }
+#setup-intro [data-slow] p { min-height:0; }
+@media(max-width:1100px) {
+  #setup-intro { --rail:216px; }
+  #setup-intro .intro-body { padding-inline:32px; }
+  #setup-intro .intro-info { min-height:100px; }
+}
+@media(max-width:1023px) {
+  #setup-intro { --rail:72px; }
+  #setup-intro .intro-brand { left:17px; font-size:0; gap:0; }
+}
+@media(max-width:940px) {
+  #setup-intro { --inset:12px; padding-top:36px; }
+  #setup-intro .intro-pair { min-height:0; grid-template-columns:100%; }
+  #setup-intro .intro-body { justify-self:center; max-width:520px; padding:clamp(18px,5vw,32px); }
+  #setup-intro [data-cover] { max-width:none; }
+  #setup-intro p { font:400 14px/1.71 var(--sans); margin:16px 0; max-width:34ch; }
+  #setup-intro h1 { font-size:clamp(38px,9vw,58px); }
+  #setup-intro .intro-art {
+    width:100%; aspect-ratio:6/5; max-height:350px; border-radius:0 0 var(--r-hero) var(--r-hero);
+  }
+
+  #setup-intro [data-cover] .intro-info { min-height:96px; }
+}
+@media(max-width:600px) {
+  #setup-intro { --rail:0px; --inset:calc(12px + 5vw); padding-top:max(88px,env(safe-area-inset-top)); }
+  #setup-intro .intro-brand { top:16px; left:20px; font-size:26px; gap:10px; }
+  #setup-intro .intro-pair:has([data-options]:not([hidden])) .intro-art { display:none; }
+}
+@media(max-width:360px) {
+  #setup-intro .intro-access { grid-template-columns:100%; gap:0; }
+  #setup-intro [data-cover] .intro-info { min-height:120px; }
+  #setup-intro .intro-access button { min-height:44px; }
+}
+
+/* Identical projection for the first paint, the lobby and the live mesh. */
+#intro-defs { position:absolute; pointer-events:none; }
+.welcome-brand > .intro-art { position:absolute; inset:0; display:grid; place-items:center; }
+#setup-intro .intro-art:has(img) svg,
+.welcome-brand:has(.home-hero-art) > .intro-art { display:none; }
+:is(#setup-intro,.welcome-brand) .intro-art svg {
+  position:absolute; width:min(82%,540px); height:86%; color:var(--quiet);
+}
+:is(#setup-intro .intro-art,.welcome-brand) :is(.home-hero-art,.home-hero-portrait) {
+  position:absolute; inset:0; margin:auto; width:100%; height:100%;
+  max-width:620px; max-height:620px; object-fit:contain; pointer-events:none;
+}
+:is(#setup-intro .intro-art,.welcome-new .welcome-brand) {
+  background-image:radial-gradient(ellipse 26% 3% at 49% 93%, #0003, transparent 98%),
+    radial-gradient(ellipse at 51% 36%,
+    color-mix(in srgb,var(--metal) 29%,var(--raised)), var(--sunk) 76%);
+}
+@media (forced-colors:active) {
+  #setup-intro .intro-art { display:none; }
+}

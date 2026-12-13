@@ -10,11 +10,12 @@ assert.ok(validGateway(pin), "A valid pinned test gateway is required");
 const paths = [], diagnostics = [];
 const worker = await torWorkerFixture(pin, paths);
 const origin = (await worker.ready).origin;
+assert.match(origin, /^https:\/\/127\.0\.0\.1:\d+$/);
 const browser = await launchTestBrowser();
+// Miniflare generates a self-signed certificate for this disposable local origin.
+const localProfile = () => browser.newContext({ ignoreHTTPSErrors: true });
 try {
-  const context = await browser.newContext({
-      extraHTTPHeaders: { "x-forwarded-proto": "https" },
-    });
+  const context = await localProfile();
   const p = await context.newPage();
   const foreign = [], sockets = [];
   p.on("websocket", () => sockets.push(true));
@@ -84,9 +85,7 @@ try {
   // These two browser profiles exercise the private fixture's real Durable Object and
   // WebSockets over loopback. Public Tor exits cannot reach that service.
   const profile = async () => {
-    const context = await browser.newContext({
-      extraHTTPHeaders: { "x-forwarded-proto": "https" },
-    });
+    const context = await localProfile();
     const page = await context.newPage();
     await page.goto(origin + "/");
     return { context, page };

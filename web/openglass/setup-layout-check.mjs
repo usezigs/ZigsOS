@@ -48,25 +48,26 @@ const reviewConsequences = [
 ];
 async function reviewDisclosureLayouts(lines) {
   const dialog = page.getByRole('dialog', { name: 'Set up your wallet', exact: true });
-  const callout = dialog.locator('.intent-review-overview .callout').filter({ hasText: lines.at(-1) });
+  const risk = dialog.locator('.intent-review-risk');
   const action = dialog.getByRole('button', { name: 'Start wallet setup', exact: true });
   const details = dialog.locator('.setup-review-information');
   const summary = details.locator(':scope > summary');
   const deviceLabel = details.getByText('This device’s label', { exact: true });
-  await callout.waitFor();
-  assert.deepEqual(await callout.locator('p').allTextContents(), lines);
+  await risk.waitFor();
+  assert.match(await risk.innerText(), /Zigs owner.*Private Solana.*move funds without your approval/);
+  const expanded = [...lines, ...reviewConsequences, 'Zcash Mainnet · Private Solana Mainnet'];
   for (const [width, height] of [[1440, 900], [390, 844], [320, 568]]) for (const theme of ['dark', 'light']) {
     await page.setViewportSize({ width, height });
     await page.evaluate(t => { document.documentElement.dataset.theme = t; }, theme); await settle();
     const label = 'private review ' + width + 'x' + height + ' ' + theme;
-    check(await callout.isVisible() && !await details.evaluate(node => node.open),
-      label + ': private disclosure is visible while details are collapsed');
-    for (const text of [...lines, ...reviewConsequences]) {
-      const paragraph = dialog.getByText(text, { exact: true });
-      check(await paragraph.isVisible() && await paragraph.evaluate(node => {
-        const submit = node.closest('.dialog-form').querySelector('[data-key="create-continue"]');
-        return Boolean(node.compareDocumentPosition(submit) & Node.DOCUMENT_POSITION_FOLLOWING);
-      }), label + ': review text is visible before the setup action: ' + text);
+    check(await risk.isVisible() && !await details.evaluate(node => node.open)
+      && await risk.evaluate(node => Boolean(node.compareDocumentPosition(
+        node.closest('.dialog-form').querySelector('[data-key="create-continue"]')
+      ) & Node.DOCUMENT_POSITION_FOLLOWING)),
+    label + ': upgrade authority stays visible before setup while details are collapsed');
+    for (const text of expanded) {
+      check(!await dialog.getByText(text, { exact: true }).isVisible(),
+        label + ': supporting text starts collapsed');
     }
     await fits(label + ' dialog', '.dialog.guided-plan', false);
     await action.click({ trial: true });
@@ -75,17 +76,34 @@ async function reviewDisclosureLayouts(lines) {
       label + ': setup details keep the device label collapsed');
     await summary.press('Enter');
     check(await deviceLabel.isVisible(), label + ': setup details expand with the device label');
+    for (const text of expanded) {
+      check(await details.getByText(text, { exact: true }).isVisible(),
+        label + ': full disclosure is available before setup');
+    }
     await fits(label + ' expanded dialog', '.dialog.guided-plan', false);
     await summary.press('Enter');
   }
 }
+async function startSetup(target) {
+  await target.evaluate(async () => {
+    const { state, ui } = await import('/app-state.js');
+    Object.assign(state, { g: null, gid: null, wallet: null, groups: [] });
+    ui.tab = 'overview';
+    const { planState } = await import('/app-plan-state.js');
+    planState.campaign = { available: true, claimed: 0, reserved: 0 };
+    planState.campaignAt = Date.now();
+    (await import('/app-loop.js')).draw();
+  });
+  await target.getByRole('button', { name: 'Create a wallet', exact: true }).click();
+}
+
 async function plan() {
   await page.evaluate(async () => {
     (await import('/app-engine.js')).setZ({ normalizeAddress: a => a });
     (await import('/app-groups.js')).setDb({});
     (await import('/app-keystore.js')).setSecrets({});
   });
-  await page.getByRole('button', { name: 'New wallet', exact: true }).click();
+  await startSetup(page);
   await fits('ownership', '.intent-window');
   await page.getByRole('button', { name: 'Just Me', exact: true }).click(); await settle();
   await fits('approval rule', '.guide-step:not([hidden])');
@@ -93,7 +111,7 @@ async function plan() {
   await page.getByRole('heading', { name: 'Get your devices ready', exact: true }).waitFor();
   await fits('preparation', '.guide-step:not([hidden])'); await capture('protection-desktop');
   await page.getByRole('button', { name: 'Back', exact: true }).press('Enter');
-  await page.getByRole('radio', { name: 'Custom configuration', exact: true }).check();
+  await page.getByRole('radio', { name: 'Custom configuration', exact: true }).click();
   await page.locator('#g-n').waitFor();
   check(await page.locator('input[name=g-network]').count() === 0, 'Regular wallet setup offers no network picker');
   check(await page.evaluate(async () => (await import('/app-state.js')).ui.net === 'mainnet'), 'Regular wallet setup uses Mainnet');
@@ -145,7 +163,7 @@ async function plan() {
       if (n === 2 || n === 7 && t === 2) await capture('threshold-' + t + '-of-' + n + '-' + width);
     }
   }
-  await page.locator('[data-key="rule-3-2"]').check();
+  await page.locator('[data-key="rule-3-2"]').click();
   await page.getByRole('button', { name: 'Use this arrangement', exact: true }).press('Enter');
   await page.getByRole('button', { name: 'Skip for now', exact: true }).click();
   await page.getByRole('button', { name: 'Continue without protection', exact: true }).click();
@@ -161,10 +179,13 @@ async function plan() {
     await settle();
     check(await page.locator('#g-sol,#g-private').count() === 0,
       network + ': automatic private Solana has no opt-in control');
-    const names = await page.locator('.setup-review-summary .intent-review-network').allTextContents();
-    check(names[0] === (network === 'mainnet' ? 'Zcash Mainnet' : 'Zcash Testnet')
-      && names[1] === (network === 'mainnet' ? 'Private Solana Mainnet' : 'Private Solana Devnet'),
+    const rows = page.locator('.setup-review-summary .review-row-value');
+    const names = await rows.last().innerText();
+    check(network === 'mainnet' ? names === 'Zcash · Private Solana'
+      : names.includes('Zcash Testnet') && names.includes('Private Solana Devnet'),
     network + ': review includes both networks despite a stale private Solana opt-out');
+    check(await rows.nth(1).innerText() === '2 of 3 devices',
+      network + ': multi-device approval count is preserved');
     check(await page.locator('.setup-review-information').evaluate(node => !node.open),
       network + ': supporting setup details are collapsed initially');
     await capture('review-' + network);
@@ -182,9 +203,28 @@ async function plan() {
     && await page.getByText(lines.at(-1), { exact: true }).count() === 0,
   'website wallet: only the public Solana callout is shown');
   await page.evaluate(async () => {
-    (await import('/app-state.js')).ui.siteWalletOrigin = null;
+    const { ui } = await import('/app-state.js');
+    ui.siteWalletOrigin = null;
+    ui.createDraft = { n: 1, t: 1, ownership: 'personal' };
     (await import('/app-loop.js')).draw();
   });
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 900 });
+    await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+    await settle();
+    await page.locator('#create-step-3').focus();
+    const stage = page.locator('.setup-rail [aria-current="step"] .setup-stage-label');
+    check(await stage.textContent() === 'Review wallet', width + ': progress matches the review');
+    const rows = page.locator('.intent-review-facts .review-row');
+    assert.deepEqual(await rows.evaluateAll(items => items.map(row =>
+      [...row.querySelectorAll('.review-row-label,.review-row-value')].map(el => el.innerText))),
+    [['Payment approvals', 'This device only'], ['Browser protection', 'Off'],
+      ['Networks', 'Zcash · Private Solana']]);
+    check(await page.locator('.intent-review-overview .callout').count() === 0,
+      width + ': solo review avoids repeated warning cards');
+    await fits('solo review', '.intent-review-facts', false);
+    await capture('review-solo-' + width);
+  }
   for (const step of [0, 1, 2, 3]) {
     await page.evaluate(async step => {
       const { ui } = await import('/app-state.js');
@@ -258,9 +298,11 @@ async function liveLayouts() {
       const label = (complete ? 'verified arrangement' : 'expanded connection') + ' ' + n + ' ' + width;
       await fits(label, '.guided-setup', false);
       if (complete) {
-        const overview = page.getByRole('button', { name: 'Open Overview', exact: true });
-        await overview.scrollIntoViewIfNeeded();
-        await fits(label + ': actions remain reachable', '.setup-next-steps .row-actions');
+        const footer = page.locator('.setup-completion-footer');
+        const next = footer.getByRole('button', { name: 'Continue', exact: true });
+        await next.scrollIntoViewIfNeeded();
+        check(await next.isEnabled(), label + ': ready wallets can continue after recovery review');
+        await fits(label + ': actions remain reachable', '.setup-completion-footer');
       }
     }
     await capture((complete ? 'backup-' : 'connect-') + n + '-desktop');
@@ -276,25 +318,44 @@ async function businessSkip() {
       (await import('/app-engine.js')).setZ({ normalizeAddress: a => a });
       (await import('/app-groups.js')).setDb({});
     });
-    await businessPage.getByRole('button', { name: 'New wallet', exact: true }).click();
+    await startSetup(businessPage);
     await businessPage.getByRole('button', { name: 'Just Me', exact: true }).press('Enter');
-    await businessPage.locator('input[name=wallet-plan][value=business]').check();
+    const plan = businessPage.getByRole('dialog', { name: 'Choose your wallet plan' });
+    await plan.waitFor();
+    check(await plan.getByRole('radio').count() === 1, 'Only Individual is available to new wallets');
+    check(await plan.getByRole('link', { name: 'Contact sales' }).isVisible(),
+      'Organization setup is offered through sales');
+    check(await plan.getByRole('radio', { name: /Personal wallet/ }).isChecked(),
+      'Only the Individual wallet can be selected');
     await businessPage.getByRole('dialog').getByRole('button', { name: 'Use this plan', exact: true }).press('Enter');
     await businessPage.getByRole('button', { name: 'Use this arrangement', exact: true }).press('Enter');
     await businessPage.getByRole('button', { name: 'Skip for now', exact: true }).click();
     const warning = businessPage.locator('[id="skip-protection-warning-create-first"]');
     await warning.waitFor();
-    check((await warning.innerText()).includes('Business access'), 'Business setup explains its protection before the explicit confirmation');
+    check((await warning.innerText()).includes('without passkey encryption'), 'Skipping protection explains local share storage before confirmation');
     await businessPage.getByRole('button', { name: 'Continue without protection', exact: true }).press('Enter');
     await businessPage.getByRole('heading', { name: 'Review your wallet', exact: true }).waitFor();
     const result = await businessPage.evaluate(async () => {
       const { ensureBusinessProfile, planState } = await import('/app-plan-state.js');
       const { browserBusinessVault, hasBrowserBusinessProfile } = await import('/business-store.js');
+      // Profile storage remains available to invited members independently of onboarding.
+      const put = IDBObjectStore.prototype.put;
+      let refused = false;
+      try {
+        IDBObjectStore.prototype.put = function (value, key) {
+          if (key === 'business-profile-key') throw new DOMException('Refused', 'DataCloneError');
+          return put.apply(this, arguments);
+        };
+        await ensureBusinessProfile(true);
+      } catch (error) {
+        refused = error.code === 'creation_storage_unavailable' && !hasBrowserBusinessProfile();
+      } finally { IDBObjectStore.prototype.put = put; }
       const created = await ensureBusinessProfile(true);
       planState.profile = null;
       const reopened = await ensureBusinessProfile(false);
       const browserVault = await browserBusinessVault();
       return {
+        refused,
         sameIdentity: reopened.identity.signPk === created.identity.signPk,
         encrypted: hasBrowserBusinessProfile() && !localStorage.getItem('zf-business-vault').includes(created.identity.signSk),
         nonExportableKey: !browserVault.key.extractable,

@@ -392,7 +392,7 @@ async function finishWalletCeremony(name) {
   const a = pages[0];
   for (const p of pages)
     await p
-      .getByRole("heading", { name: "Check that your devices match", exact: true })
+      .getByRole("heading", { name: "Check that every device shows the same code", exact: true })
       .waitFor();
   const nums = await Promise.all(pages.map((p) => p.locator(".safety").innerText()));
   check(

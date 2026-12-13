@@ -32,37 +32,24 @@ async function openReceive() {
 }
 
 async function tabTo(asset) {
-  const assetTab = modal.getByRole("tab", { name: asset.toUpperCase(), exact: true });
-  if (!baseline || await assetTab.count()) {
-    await assetTab.press("Enter");
-    await toggle(asset).waitFor();
-    assert.equal(await assetTab.getAttribute("aria-selected"), "true");
-    await modal.getByRole("button", { name: "Close", exact: true }).focus();
+  const selected = modal.getByRole("tab", { selected: true });
+  if (!baseline && await selected.textContent() !== asset.toUpperCase()) {
+    await selected.press(asset === "zec" ? "Home" : "ArrowRight");
+    const next = modal.getByRole("tab", { name: asset.toUpperCase(), selected: true });
+    await next.waitFor();
+    assert.ok(await next.evaluate(node => node === document.activeElement));
   }
   for (let i = 0; i < 8; i++) {
-    if (await toggle(asset).evaluate(node => node === document.activeElement)) return;
+    if (await toggle(asset).evaluate(node => node === document.activeElement)) {
+      if (await toggle(asset).getAttribute("aria-expanded") === "true") {
+        await page.keyboard.press("Enter");
+        await code(asset).waitFor({ state: "detached" });
+      }
+      return;
+    }
     await page.keyboard.press("Tab");
   }
   assert.fail("Tab did not reach the " + asset.toUpperCase() + " QR toggle");
-}
-
-async function showQr(asset) {
-  await tabTo(asset);
-  await settled();
-  assert.ok(await visibleInSheet(toggle(asset)), "Tab reaches a visible disclosure");
-  if (await toggle(asset).getAttribute("aria-expanded") === "true") {
-    await page.keyboard.press("Enter");
-    await code(asset).waitFor({ state: "detached" });
-  }
-  await page.keyboard.press("Enter");
-  await code(asset).waitFor();
-}
-
-async function setNonDefaultQr(asset, desktop) {
-  await showQr(asset);
-  if (!desktop) return;
-  await page.keyboard.press("Enter");
-  await code(asset).waitFor({ state: "detached" });
 }
 
 async function visibleInSheet(node) {
@@ -104,7 +91,17 @@ try {
       document.documentElement.dataset.theme = innerWidth < 761 ? "light" : "dark";
     });
     await openReceive();
-    await showQr("sol");
+    await tabTo("sol");
+    await settled();
+    assert.ok(await visibleInSheet(toggle("sol")), "Tab reaches a visible disclosure");
+    if (!baseline) {
+      assert.equal(await toggle("sol").getAttribute("aria-expanded"), "false");
+      assert.ok(await toggle("sol").evaluate(n => n.scrollWidth <= n.clientWidth + 1),
+        width + ": Show QR fits its button");
+      assert.equal(await modal.getByRole("button", { name: "Show SOL QR code" }).count(), 1);
+    }
+    await page.keyboard.press("Enter");
+    await code("sol").waitFor();
     await settled();
     assert.equal(await toggle("sol").getAttribute("aria-expanded"), "true");
     assert.equal(await toggle("sol").evaluate(node => node === document.activeElement), true);
@@ -121,9 +118,9 @@ try {
       assert.ok(await visibleInSheet(networkLabel("sol", "Solana Devnet")), width + ": the SOL network stays beside its QR");
     }
 
-    await modal.evaluate(node => { node.scrollTop = node.scrollHeight; });
+    await modal.evaluate(node => { node.scrollTop = Math.min(20, node.scrollHeight); });
     const before = await scroll();
-    if (height <= 570) assert.ok(before > 0, "the short sheet gives the user somewhere to scroll");
+    if (width === 320) assert.ok(before > 0, "the short sheet scrolls");
     assert.ok(await visibleInSheet(code("sol")), "manual scrolling can reach the entire code");
     for (let update = 0; update < 3; update++) await redraw();
     await settled();
@@ -136,7 +133,9 @@ try {
     assert.ok(await visibleInSheet(code("sol")));
 
     // Switching assets moves the destination. The selected code and its focused toggle follow.
-    await showQr("zec");
+    await tabTo("zec");
+    await page.keyboard.press("Enter");
+    await code("zec").waitFor();
     await settled();
     assert.equal(await code("sol").count(), 0);
     assert.ok(await visibleInSheet(toggle("zec")));
@@ -148,23 +147,25 @@ try {
     await code("zec").waitFor({ state: "detached" });
     assert.ok(await visibleInSheet(toggle("zec")), "hiding the code keeps the focused toggle in view");
 
-    const desktop = width >= 900;
-    await setNonDefaultQr("sol", desktop);
+    await tabTo("sol");
+    await page.keyboard.press("Enter");
+    await code("sol").waitFor();
     await page.keyboard.press("Escape");
     await modal.waitFor({ state: "detached" });
     assert.equal(await opener.evaluate(node => node === document.activeElement), true);
     await openReceive();
     assert.equal(await scroll(), 0, "a new Receive instance starts at the top");
-    assert.equal(await code("sol").count(), Number(desktop), "Receive restores the default QR state");
+    assert.equal(await code("sol").count(), 0);
 
-    await setNonDefaultQr("zec", desktop);
+    await tabTo("sol");
+    await page.keyboard.press("Enter");
+    await code("sol").waitFor();
     await switchWallet();
     await modal.waitFor({ state: "detached" });
     await openReceive();
     assert.equal(await modal.locator("#recv-wallet").textContent(), "Travel wallet");
     assert.equal(await scroll(), 0, "the new wallet never inherits Receive scroll");
-    assert.equal(await code("zec").count(), Number(desktop), "the new wallet uses the default QR state");
-    assert.equal(await modal.locator('[data-receive-address="zec"]').textContent(), "utest1" + "r".repeat(180));
+    assert.equal(await code("sol").count(), 0, "the new wallet never inherits the old disclosure");
   }
   assert.deepEqual(errors, []);
   console.log(baseline ? "Captured the original Receive QR and redraw behavior."

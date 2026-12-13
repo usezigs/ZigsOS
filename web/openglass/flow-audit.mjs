@@ -1,5 +1,6 @@
 // Full presentation audit. Isolated stores, real renderers, no network submissions or funds.
 import assert from "node:assert/strict";
+import { inspectInk } from "./ink-probe.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -131,8 +132,18 @@ function facts() {
   }).map(name);
   const overflow = [...document.querySelectorAll("dialog[open],.dialog,.drawer")].filter(shown)
     .filter((node) => node.scrollWidth > node.clientWidth + 1).map(name);
-  const uncovered = surfaces.filter((node) => !painted(node)).map(name);
-  const untreated = controls.filter((node) => !node.matches(".ogui-button") && !painted(node)).map(name);
+  // The bridge deliberately leaves the leather cards, welcome art, text links and
+  // chrome controls native. Verify their own content instead of requiring a second backdrop.
+  const nativeFinish = node => {
+    if (node.matches(".wallet-vault-card[data-wallet-ridges]")) return !!node.innerText.trim();
+    if (node.matches(".wallet-new-tile")) return !!node.querySelector(".wallet-new-tile-title");
+    if (node.matches(".welcome-new .home-hero")) return !!node.querySelector(".welcome-brand");
+    if (!node.matches(".side-dropdown-toggle,.wallet-context,.utility-popover-close,.swap-public-link"))
+      return false;
+    return !!(node.getAttribute("aria-label") || node.innerText.trim()) && node.clientHeight > 0;
+  };
+  const uncovered = surfaces.filter(node => !nativeFinish(node) && !painted(node)).map(name);
+  const untreated = controls.filter((node) => !node.matches(".ogui-button") && !nativeFinish(node) && !painted(node)).map(name);
   const nativeDialogs = [...document.querySelectorAll("dialog[open]")].map((node) => ({
     name: name(node), scoped: !!node.closest(".zigs-openglass,.openglass-overlay"),
     theme: node.closest(".openglass-overlay")?.dataset.oguiAppearance,
@@ -163,6 +174,10 @@ async function inspect(scene, width, theme) {
   await settleOverview(page);
   const value = await page.evaluate(facts);
   const issues = ["uncovered", "untreated", "missing", "fields", "overflow", "unreadableSend", "clippedSelects", "cspViolations"].filter((key) => value[key].length);
+  if (process.env.ZIGS_SAMPLE_INK === "1") {
+    value.ink = await inspectInk(page);
+    if (value.ink.failed.length) issues.push("contrast");
+  }
   if (value.pageOverflow) issues.push("pageOverflow");
   if (value.nativeDialogs.some((dialog) => !dialog.scoped || dialog.theme && dialog.theme !== theme)) issues.push("overlayTheme");
   const record = { scene, width, theme, ...value, issues };
@@ -332,7 +347,7 @@ try {
     await matrix("messages-" + name, async () => {
       await installMessagingFixture(page, name, "after");
       if (name === "setup") {
-        await page.getByRole("tab", { name: "On-chain messages", exact: true }).click();
+        await page.getByRole("tab", { name: "Network messages", exact: true }).click();
         await page.evaluate(() => globalThis.__messagingFixture.loop.draw());
       }
     });
@@ -412,7 +427,9 @@ try {
       }, { fresh: false });
       await page.keyboard.press("Escape");
       await matrix("swap-confidential-pending", async () => {
-        await page.getByRole("radio", { name: "Confidential NEAR Intents", exact: true }).check();
+        assert.equal(await page.locator('input[name="swap-execution"]').getAttribute("aria-label"),
+          "Confidential NEAR Intents");
+        await page.getByRole("button", { name: "What stays private?" }).click();
         await page.locator(".swap-privacy-stop").nth(2).click();
       }, { fresh: false });
     }

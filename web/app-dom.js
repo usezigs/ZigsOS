@@ -37,7 +37,7 @@ export const el = (tag, attrs = {}, ...kids) => {
 export function emptyPanel({ art, title, help, action, centered, attrs }) {
   const spot = ["wallet", "activity", "approvals"].includes(art)
     ? globalThis.zigsGlass?.emptyArt?.(art) : null;
-  return el("section", { ...attrs, class: "state-empty" + (centered ? " state-empty-page" : "") },
+  return el("section", { ...attrs, "data-empty-art": art, class: "state-empty" + (centered ? " state-empty-page" : "") },
     el("div", { class: "state-art", "aria-hidden": "true" }, spot || sculptedIcon(art)),
     el("h3", {}, title), el("p", {}, help), action);
 }

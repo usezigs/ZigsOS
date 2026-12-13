@@ -19,7 +19,7 @@ export const workspaceGroups = [
     page("security", "Security", "security", "Review signing devices, approval rules, and recent access."),
     page("recovery", "Recovery", "restore", "Keep a recovery plan that your team can follow."),
     page("settings", "Settings", "settings", "Preferences for this example workspace."),
-  ]],
+  ], "wallet"],
   ["Enterprise operations", [
     page("business", "Operations overview", "wallet", "Treasury, people, and payment operations, secured together."),
     page("team", "Team", "devices", "Assign wallet duties without changing who can sign a payment.", "Invite member", ["Member label", "Role|Preparer|Approver|Bookkeeper|Admin", "Wallet|Operations|Reserve|Payroll"], ["Member", "Role", "Wallet access", "Status"], [
@@ -38,7 +38,7 @@ export const workspaceGroups = [
       ["TX-0142 · Design studio", "Professional services", "$840.00", "Reconciled"], ["TX-0141 · Infrastructure", "Hosting", "$250.00", "Needs review"], ["TX-0140 · Treasury funding", "Internal transfer", "$1,200.00", "Reconciled"], ["TX-0139 · Security keys", "Equipment", "$180.00", "Reconciled"]]),
     page("support", "Support", "chat", "Track your support requests and choose the context you share.", "New request", ["Subject", "Topic|Wallet access|Payments|Billing", "Description"], ["Request", "Topic", "Updated", "Status"], [
       ["SUP-024 · Export date range", "Accounting", "Today", "Open"], ["SUP-023 · Add a signing device", "Wallet access", "Yesterday", "Resolved"], ["SUP-022 · Invoice reference", "Billing", "Nov 18", "Resolved"]]),
-  ]],
+  ], "business"],
   ["Enterprise", [
     page("enterprise", "Enterprise overview", "wallet", "Banking, card issuing, and treasury operations in one workspace."),
     page("virtual-accounts", "Virtual accounts", "wallet", "Organize USD and EUR collection accounts and incoming transfers.", "Request account", ["Account label", "Currency|USD|EUR", "Purpose"], ["Account", "Currency", "Received", "Status"], [
@@ -53,6 +53,6 @@ export const workspaceGroups = [
       ["https://payments.example.com/events", "payment.updated", "Today, 10:42 · HTTP 200", "Active"], ["https://ops.example.com/approvals", "approval.required", "Today, 09:15 · HTTP 200", "Active"], ["https://reports.example.com/events", "payout.completed", "Yesterday · HTTP 503", "Needs review"]]),
     page("dedicated-support", "Dedicated support", "chat", "Coordinate service reviews, escalations, and shared action items.", "Request a review", ["Subject", "Priority|Normal|High", "Preferred date", "Agenda"], ["Conversation", "Owner", "Next update", "Status"], [
       ["Quarterly treasury review", "Account team", "Nov 26", "Scheduled"], ["Payout operations checklist", "Solutions team", "Nov 24", "Open"], ["Security architecture review", "Security team", "Nov 19", "Resolved"]]),
-  ]],
+  ], "enterprise"],
 ];
 export const workspacePages = workspaceGroups.flatMap(([, pages]) => pages);

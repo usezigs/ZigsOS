@@ -9,6 +9,19 @@ function privateLink(hash) {
 }
 async function loadWallet() {
   if (files || document.documentElement.dataset.walletRelay === "1") await import("./shim.js");
+  // Only after selecting the regular transport, overlap the static download with
+  // the view modules. The engine loader still owns instantiation and readiness.
+  // Chromium reuses this speculative fetch. WebKit can request it twice
+  // with an empty cache. Elsewhere leave the single fetch to the loader.
+  const reuse = /(?:Chrome|Chromium)\//.test(navigator.userAgent);
+  if (!files && location.pathname !== "/tor-wallet" && reuse) {
+    const hint = document.createElement("link");
+    hint.rel = "preload";
+    hint.as = "fetch";
+    hint.crossOrigin = "anonymous";
+    hint.href = "/pkg/zigs_engine_bg.wasm";
+    document.head.append(hint);
+  }
   await import("./app.js");
 }
 if (files) {

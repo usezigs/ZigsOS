@@ -66,7 +66,8 @@ export function portfolioChartDom(ranges) {
   empty.append(emptyTitle, emptyText);
   const endpoints = chartNode("div", "portfolio-chart-endpoints");
   const firstDate = chartNode("span", ""), lastDate = chartNode("span", "");
-  endpoints.append(firstDate, lastDate);
+  const firstNote = chartNode("span", "portfolio-first-note", "First balance");
+  endpoints.append(firstDate, lastDate, firstNote);
   plot.append(svg, date, endpoints, empty);
   const gaps = chartNode("p", "portfolio-chart-gaps",
     "Recorded balances only. Gaps indicate periods without comparable data.");
@@ -113,7 +114,7 @@ export function portfolioChartDom(ranges) {
   face.append(summaryContent, engraving);
   root.append(face, plot, gaps, controls, storage, details, help, spoken);
   return { root, value, changeValue, changeLabel, date, plot, svg, baseline, line, area, marker,
-    halo, crosshair, end, dots, empty, emptyTitle, emptyText, retry, firstDate, lastDate, gaps,
-    controls, indicator, buttons, coverageDetails, fundingNote, transferNote, storage, spoken,
-    title, attribution };
+    halo, crosshair, end, dots, empty, emptyTitle, emptyText, retry, firstDate, lastDate,
+    firstNote, gaps, controls, indicator, buttons, coverageDetails, fundingNote, transferNote,
+    storage, spoken, title, attribution };
 }

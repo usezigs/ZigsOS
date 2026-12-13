@@ -68,6 +68,41 @@ const update = (status, options) => page.evaluate(({ status, options }) => globa
 const deposit = page.locator("#swap-deposit");
 const progress = deposit.getByRole("list", { name: "Swap progress" });
 const statusText = () => deposit.locator(".swap-deposit-status").innerText();
+async function guidanceFirst() {
+  const status = deposit.locator(".swap-deposit-state [role=status]");
+  assert.equal(await status.count(), 1);
+  const position = await status.evaluate(node => {
+    const card = node.closest("#swap-deposit");
+    const reference = card.querySelector(":scope > .swap-review-details");
+    const dock = document.querySelector("#tabbar-more")?.closest("nav");
+    return {
+      bottom: node.getBoundingClientRect().bottom,
+      limit: dock?.getBoundingClientRect().top || innerHeight,
+      first: Boolean(node.compareDocumentPosition(reference) & Node.DOCUMENT_POSITION_FOLLOWING),
+      fits: card.scrollWidth <= card.clientWidth + 1,
+    };
+  });
+  assert.ok(position.first && position.fits, JSON.stringify(position));
+  assert.ok(position.bottom <= position.limit, JSON.stringify(position));
+  assert.doesNotMatch(await deposit.locator("h2").innerText(), /Live swap/);
+  const receipt = deposit.locator(".swap-recovery-details");
+  await receipt.locator("summary").press("Enter");
+  await settleOverview(page);
+  assert.match(await receipt.innerText(), /synthetic-receipt/);
+  assert.ok(await receipt.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+  await page.keyboard.press("Tab");
+  await settleOverview(page);
+  const copy = receipt.getByRole("button", { name: /Copy recovery/ });
+  assert.ok(await copy.evaluate(button => {
+    const box = button.getBoundingClientRect();
+    const dock = document.getElementById("tab-bar")?.getBoundingClientRect();
+    const end = dock?.height ? dock.top : innerHeight;
+    return document.activeElement === button && box.top >= 4 && box.bottom + 4 <= end
+      && button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+  }), "The complete copy control is reachable above the dock");
+  await receipt.locator("summary").press("Enter");
+}
+
 async function capture(name) {
   await settleOverview(page);
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
@@ -77,7 +112,7 @@ async function capture(name) {
 try {
   if (baseline && beforeSource) await page.route("**/app-swap.js", async route =>
     route.fulfill({ body: await readFile(beforeSource), contentType: "text/javascript" }));
-  for (const [width, height, theme] of [[1440, 1000, "dark"], [390, 844, "light"]]) {
+  for (const [width, height, theme] of [[1440, 1000, "dark"], [390, 844, "light"], [320, 568, "dark"]]) {
     await page.setViewportSize({ width, height });
     for (const from of ["sol", "zec"]) {
       await mount(from, theme);
@@ -87,6 +122,18 @@ try {
         await update("unknown");
         assert.match(await statusText(), /does not list this swap yet/);
         assert.equal(await fund.isDisabled(), true, "an unlisted swap has not confirmed its route");
+      }
+      if (!baseline) {
+        for (const status of ["unknown", "PENDING_DEPOSIT"]) {
+          await update(status, { differentRoute: true });
+          assert.equal(await fund.isDisabled(), true);
+          assert.equal(await progress.count(), 0);
+          assert.equal(await deposit.getByRole("alert").count(), 1);
+          assert.doesNotMatch(await deposit.innerText(), /Send exactly|Pay exactly|Pay before/);
+        }
+        await update("PENDING_DEPOSIT");
+        assert.equal(await fund.isEnabled(), true);
+        assert.equal(await progress.count(), 1);
       }
       await update("KNOWN_DEPOSIT_TX");
       await capture(`${from}-confirming-${width}`);
@@ -101,6 +148,7 @@ try {
         await update(status);
         await capture(`${from}-${status.toLowerCase()}-${width}`);
         if (baseline) continue;
+        await guidanceFirst();
         // A past wallet deposit keeps its quoted terms without the original payment instructions.
         assert.equal(await deposit.locator(".swap-review-warning").isVisible(), false);
         assert.equal(await progress.count(), 0, `${status} has no active funding step`);
@@ -125,7 +173,13 @@ try {
       await update("PENDING_DEPOSIT", { expired: true });
       await capture(`${from}-expired-${width}`);
       if (!baseline) {
+        await guidanceFirst();
         assert.match(await statusText(), /deposit window closed/);
+        await deposit.getByRole("button", { name: "Hide details" }).press("Enter");
+        const reveal = deposit.getByRole("button", { name: "View swap details" });
+        assert.ok(await reveal.evaluate(node => document.activeElement === node));
+        await reveal.press("Enter");
+        assert.ok(await deposit.locator("h2").evaluate(node => document.activeElement === node));
         assert.equal(await progress.count(), 0);
         assert.equal(await fund.isVisible(), false);
       }

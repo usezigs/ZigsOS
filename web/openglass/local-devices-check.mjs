@@ -135,7 +135,7 @@ async function paymentWarnings() {
 }
 
 try {
-  await overviewFixture(context, page, { messaging: true });
+  await overviewFixture(context, page, { messaging: true, staticChain: true });
   await seed(1); check(await page.locator("[data-local-devices-warning]").count() === 0,
     "one held share does not claim concentration");
   await seed(1, 1);

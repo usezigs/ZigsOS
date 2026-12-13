@@ -126,7 +126,17 @@ try {
     const { draw } = await import('/app-loop.js');
     const attempts = { payments: 0, quotes: 0 };
     const provider = new MockSwapProvider();
-    provider.openSwap = async () => { attempts.quotes++; throw new Error('Unexpected live quote request'); };
+    const preview = provider.previewQuote.bind(provider);
+    let failPreview = false;
+    provider.previewQuote = async (ask) => {
+      if (!failPreview) return preview(ask);
+      failPreview = false;
+      throw new Error('This estimate is temporarily unavailable.');
+    };
+    provider.openSwap = async () => {
+      attempts.quotes++;
+      throw new Error('This live quote is temporarily unavailable. Try again.');
+    };
     const journal = { load: async () => [], save: async record => [record], claimWithdrawal: async () => true };
     const source = { id: 'synthetic', name: 'Everyday wallet', network: 'mainnet', live: true,
       preferredFrom: 'sol', threshold: '2 of 3 devices', payout: { address: 'u1' + 'q'.repeat(105) }, journal,
@@ -136,6 +146,7 @@ try {
     const swap = createSwap(source, provider);
     globalThis.swapFlowFixture = {
       attempts,
+      failNextPreview: () => { failPreview = true; },
       receiving: base58('11'.repeat(32)),
       refund: source.solGroup.refundTo,
       enableUsdc: () => swap.setContext({ ...source, usdcLive: true }),
@@ -158,13 +169,13 @@ try {
     (await import('/app-state.js')).ui.tab = 'swap';
     draw();
   });
-  const route = name => page.getByRole('radio', { name, exact: true });
+  const route = page.locator('input[name="swap-execution"]');
+  const privacy = button('What stays private?');
   const review = button('Review swap');
   const nearReview = page.getByRole('dialog', { name: 'Review swap', exact: true });
   const slippage = page.locator('.swap-settings summary');
   const settings = page.locator('.swap-settings-panel');
-  assert.equal(await page.getByRole('radio').count(), 2);
-  assert.ok(await route('NEAR Intents').isChecked());
+  assert.equal(await route.getAttribute('aria-label'), 'Confidential NEAR Intents');
   for (const [width, height] of [[1440, 900], [1366, 768], [1280, 720], [390, 844], [320, 844], [320, 568]]) {
     for (const theme of ['dark', 'light']) {
       await page.setViewportSize({ width, height });
@@ -177,6 +188,15 @@ try {
         const { opacity, pointerEvents } = getComputedStyle(node);
         return [opacity, pointerEvents];
       }), ['1', 'auto'], 'open slippage settings are visible and interactive');
+      if (width === 1440 || height === 568) {
+        for (const value of ['1', '0.1', '0.5']) {
+          const preset = settings.getByRole('button', { name: value + '%', exact: true });
+          await preset.press('Enter');
+          await settleOverview(page);
+          assert.equal(await preset.getAttribute('aria-pressed'), 'true');
+          assert.equal(await settings.locator('input[type="range"]').inputValue(), value);
+        }
+      }
       await settings.getByRole('button', { name: 'Close', exact: true }).click();
       assert.ok(await slippage.evaluate(node => node === document.activeElement));
       await page.locator('#swap-amount').fill('1');
@@ -192,12 +212,13 @@ try {
         await page.screenshot({ path: resolve(output, `swap-review-${size}-${theme}-bottom.png`) });
       }
       await page.keyboard.press('Escape');
-      assert.ok(await route('Confidential NEAR Intents').isChecked());
-      assert.equal(await page.getByRole('radio', { name: 'NEAR Intents', exact: true }).count(), 0);
+      assert.equal(await route.getAttribute('aria-label'), 'Confidential NEAR Intents');
       assert.ok(!(await page.locator('.swap-composer').evaluate(node => node.inert)));
+      await privacy.click();
       await page.locator('.swap-privacy-stop').nth(2).click();
       assert.ok(await page.getByRole('heading', { name: 'Confidential routing inside NEAR Intents' }).isVisible());
       await page.screenshot({ path: resolve(output, `swap-confidential-${size}-${theme}.png`), fullPage: true });
+      await privacy.click();
     }
   }
   await button('Choose asset to receive').click();
@@ -223,23 +244,49 @@ try {
   }
 
   await page.evaluate(() => globalThis.swapFlowFixture.enableUsdc());
-  await page.locator('#swap-amount').fill('1');
-  await review.click();
   const liveReview = page.getByRole('dialog', { name: 'Review swap', exact: true });
   const recipient = liveReview.getByRole('textbox', { name: 'USDC recipient on Solana Mainnet' });
-  const consent = liveReview.getByRole('checkbox');
+  const consent = liveReview.getByRole('checkbox', { name: /I choose public NEAR Intents routing/ });
   const liveQuote = liveReview.getByRole('button', { name: 'Get live quote', exact: true });
-  assert.ok(await liveQuote.isDisabled(), 'live execution review still requires the recipient and consent');
+  const liveError = liveReview.getByRole('alert').filter({ hasText: /live quote is temporarily unavailable/ });
   const addresses = await page.evaluate(() => ({ recipient: globalThis.swapFlowFixture.receiving, refund: globalThis.swapFlowFixture.refund }));
-  await recipient.fill(addresses.refund);
-  await consent.check();
-  assert.ok(await liveQuote.isDisabled(), 'the refund address is not the receiving address');
-  await recipient.fill(addresses.recipient);
-  assert.equal(await consent.isChecked(), false, 'editing the destination resets consent');
-  await consent.check();
-  assert.ok(await liveQuote.isEnabled(), 'a valid distinct address and new consent enable the existing action');
-  await page.keyboard.press('Escape');
-  assert.deepEqual(await page.evaluate(() => globalThis.swapFlowFixture.attempts), { payments: 0, quotes: 0 });
+  let quotes = 0;
+  for (const [width, height] of reviewSizes) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => globalThis.swapFlowFixture.failNextPreview());
+    const amount = page.locator('#swap-amount');
+    await amount.fill(width === 390 ? '2' : '1.5');
+    const refresh = button('Refresh quote');
+    await refresh.waitFor();
+    assert.ok(await review.isDisabled(), 'the estimate error stops review');
+    await refresh.click();
+    await review.click();
+    assert.equal(await amount.inputValue(), width === 390 ? '2' : '1.5');
+    assert.ok(await liveReview.evaluate(node => node.scrollWidth <= node.clientWidth + 1),
+      `${width}px: the public review fits without horizontal scrolling`);
+    assert.ok(await liveReview.getByText('Public withdrawal and payout', { exact: true }).isVisible());
+    assert.equal(await consent.isChecked(), false, 'public routing requires explicit consent');
+    assert.ok(await liveQuote.isDisabled(), 'live review also requires a recipient');
+    await recipient.fill(addresses.refund);
+    await consent.check();
+    assert.ok(await liveQuote.isDisabled(), 'the refund address is not the receiving address');
+    await recipient.fill(addresses.recipient);
+    assert.equal(await consent.isChecked(), false, 'editing the destination resets consent');
+    assert.ok(await liveQuote.isDisabled(), 'the recipient alone cannot request a quote');
+    assert.deepEqual(await page.evaluate(() => globalThis.swapFlowFixture.attempts),
+      { payments: 0, quotes });
+    await consent.check();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await liveQuote.click();
+      await liveError.waitFor();
+      assert.ok(await liveQuote.isEnabled(), 'the failed live quote can be retried in place');
+      assert.equal(await recipient.inputValue(), addresses.recipient);
+      assert.deepEqual(await page.evaluate(() => globalThis.swapFlowFixture.attempts),
+        { payments: 0, quotes: ++quotes });
+    }
+    await page.keyboard.press('Escape');
+    await liveReview.waitFor({ state: 'detached' });
+  }
 
   const deposit = page.locator('#swap-deposit');
   const propose = deposit.getByRole('button', { name: 'Propose private SOL withdrawal', exact: true });
@@ -260,7 +307,7 @@ try {
     assert.match(await deposit.locator('.swap-deposit-status').innerText(), /provider is still waiting for a deposit/);
     assert.equal(await deposit.getByText('Synthetic ambiguous payment response', { exact: false }).count(), 0);
     payments++;
-    assert.deepEqual(await page.evaluate(() => globalThis.swapFlowFixture.attempts), { payments, quotes: 0 });
+    assert.deepEqual(await page.evaluate(() => globalThis.swapFlowFixture.attempts), { payments, quotes });
     await unknown.scrollIntoViewIfNeeded();
     await page.screenshot({ path: resolve(output, `proposal-outcome-unknown-${width}-${theme}.png`) });
   }
@@ -280,7 +327,7 @@ try {
   assert.equal(await propose.count(), 0);
   await deposit.getByRole('button', { name: 'View swap details', exact: true }).click();
   assert.ok(await unknown.isVisible() && await propose.isDisabled());
-  assert.deepEqual(await page.evaluate(() => globalThis.swapFlowFixture.attempts), { payments: payments + 1, quotes: 0 });
+  assert.deepEqual(await page.evaluate(() => globalThis.swapFlowFixture.attempts), { payments: payments + 1, quotes });
   assert.deepEqual(errors, []);
-  console.log(`${browserName}: payment layouts, NEAR Intents review, estimate/live separation and proposal uncertainty passed.`);
+  console.log(`${browserName}: payment layouts, public consent, quote retries and proposal uncertainty passed.`);
 } finally { await browser.close(); }

@@ -28,8 +28,12 @@ export async function assertViewport(page, name) {
       const style = getComputedStyle(bar), bounds = bar.getBoundingClientRect();
       const main = document.querySelector(".main");
       const inset = parseFloat(style.paddingBottom);
-      if (Math.abs(bounds.bottom - innerHeight) > 1 || bounds.height + 1 < 56 + inset
-        || parseFloat(getComputedStyle(main).paddingBottom) < bounds.height) {
+      // A floating bar needs room for both the controls and the gap under them.
+      const offset = parseFloat(style.bottom);
+      const clearance = innerHeight - bounds.top;
+      if (!(offset >= 0) || Math.abs(innerHeight - bounds.bottom - offset) > 1
+        || bounds.height + 1 < 56 + inset
+        || parseFloat(getComputedStyle(main).paddingBottom) + 1 < clearance) {
         report.push("tab bar lacks safe-area or content clearance");
       }
     }

@@ -10,6 +10,13 @@ const ROUTES = Object.freeze({
     label: "Transparent Zcash output", outside: ["Transparent destination and its amount", "Transaction timing and fees"],
     recipient: ["Their received amount and public destination"], provider: ["Connection metadata and requested chain data"],
   },
+  "zec-mixed": {
+    label: "Public and private Zcash outputs",
+    outside: ["Public destinations and their amounts", "Transaction timing and fees"],
+    recipient: ["Public recipients receive ZEC at a visible address",
+      "Private recipients can read their own received amounts and memos"],
+    provider: ["Connection metadata and requested chain data"],
+  },
   "sol-public": {
     label: "Public Solana account", outside: ["Source and destination addresses", "Amounts, assets, balances, and transaction history"],
     recipient: ["Source address and received amount"], provider: ["RPC requests, addresses, submissions, and connection metadata"],

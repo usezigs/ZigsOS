@@ -21,7 +21,7 @@ try {
         contentType: "application/javascript",
         body: `export class BusinessClient {
           command(scope, command) { return window.planCheckoutFixture.command(scope, command); }
-          campaign() { return Promise.resolve({ available: true, claimed: 10000, reserved: 0 }); }
+          campaign() { return Promise.resolve({ available: true, billingReady: true, claimed: 10000, reserved: 0 }); }
         }`,
       }));
       await overviewFixture(context, page);
@@ -32,15 +32,16 @@ try {
         const { planState } = await import("/app-plan-state.js");
         const { draw } = await import("/app-loop.js");
         setZ({}); setDb({});
+        (await import("/app-keystore.js")).acknowledgeUnprotectedSetup();
         Object.assign(state, { g: null, gid: null, wallet: null, groups: [] });
         document.documentElement.dataset.walletPlans = "1";
         document.documentElement.dataset.theme = innerWidth > 800 ? "dark" : "light";
         const draft = { name: "Example treasury", label: "Example device", n: 3, t: 2, ownership: "shared" };
         Object.assign(ui, { tab: "overview", create: true, createStep: 3, walletPlanKind: "individual",
-          intentEntry: null, planReviewDone: false, createDraft: draft, net: "testnet" });
-        planState.campaign = { available: true, claimed: 10000, reserved: 0 };
+          intentEntry: null, planTypeChosen: true, peopleChosen: true, createDraft: draft, net: "testnet" });
+        planState.campaign = { available: true, billingReady: true, claimed: 10000, reserved: 0 };
         planState.campaignAt = Date.now();
-        const original = { scope: "campaign", kind: "individual", id: "fixture-invoice",
+        const original = { scope: "campaign", kind: "individual", id: "fixture-invoice", walletId: "fixture-wallet",
           amountLamports: "123456789", network: "devnet", route: "zolana-private", status: "pending",
           expiresAt: Date.now() + 120_000, receiver };
         Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
@@ -58,7 +59,7 @@ try {
           show(overrides = {}) { planState.invoice = { ...original, ...overrides }; draw(); },
           business(active) {
             planState.invoice = active ? { ...original, kind: "pro", scope: "example-business" } : null;
-            ui.walletPlanKind = "business"; ui.planReviewDone = false;
+            ui.walletPlanKind = "business"; planState.resume = null;
             planState.selectedBusiness = "example-business";
             planState.snapshots = { "example-business": { billingReady: false, member: { role: "admin" },
               business: { id: "example-business", label: "Example business", walletCount: 1,
@@ -73,34 +74,37 @@ try {
               setup: { ...draft, network: "testnet" }, invoice: original, claim: { invoiceId: original.id } });
             planState.invoice = null;
             await resumePlanCreation();
-            return planState.invoice?.id === original.id && ui.createDraft.name === draft.name
+            return !planState.invoice && planState.resume?.invoice?.id === original.id && ui.createDraft.name === draft.name
               && ui.createDraft.n === draft.n && ui.createDraft.t === draft.t && ui.net === "testnet";
           },
         };
+        planState.resume = { kind: "individual", walletId: original.walletId,
+          setup: { ...draft, network: "testnet" }, invoice: original };
+        ui.planCheckout = true;
         window.planCheckoutFixture.show();
       }, syntheticDestination);
 
-      const dialog = page.getByRole("dialog", { name: "Review your plan" });
+      const dialog = page.getByRole("dialog", { name: "Plan checkout" });
       const invoice = dialog.getByRole("region", { name: "Private payment invoice" });
-      const check = dialog.getByRole("button", { name: "Check payment status", exact: true });
-      const reference = invoice.locator('[data-key="plan-receipt-reference"]');
-      const copy = invoice.getByRole("button", { name: "Copy private destination", exact: true });
+      const check = dialog.getByRole("button", { name: "Check private payment", exact: true });
+      const reference = invoice.locator('[data-key="plan-checkout-receipt"]');
+      const copy = invoice.getByRole("button", { name: "Copy destination", exact: true });
       const shot = async name => {
         await settleOverview(page);
         assert.ok(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
         await page.screenshot({ path: resolve(output, name + "-" + width + ".png"),
-          mask: [page.locator(".plan-invoice-destination, [data-key=plan-receipt-reference]")], maskColor: "#343b45" });
+          mask: [page.locator(".plan-invoice-destination, [data-key=plan-checkout-receipt]")], maskColor: "#343b45" });
       };
       await invoice.getByText("Awaiting payment", { exact: true }).waitFor();
       assert.ok(await invoice.getByText("0.123456789 SOL", { exact: true }).isVisible());
-      assert.ok(await invoice.getByText("Solana Devnet · test network", { exact: true }).isVisible());
+      assert.ok(await invoice.getByText("Private SOL payment · Solana Devnet", { exact: true }).isVisible());
       assert.ok(await check.evaluate(node => node.getBoundingClientRect().bottom <= innerHeight + 1),
         "the status action is visible beside the plan footer on short phones");
       await shot("awaiting");
       await check.click();
       assert.equal(await page.evaluate(() => globalThis.planCheckoutFixture.calls.length), 0, "a blank receipt makes no check request");
       await invoice.getByText("Paste the private receipt reference from the wallet you paid with.", { exact: true }).waitFor();
-      await page.waitForFunction(() => document.activeElement?.dataset.key === "plan-receipt-reference");
+      await page.waitForFunction(() => document.activeElement?.dataset.key === "plan-checkout-receipt");
       await invoice.getByText("Private payment destination", { exact: true }).click();
       await copy.click();
       assert.ok(await page.evaluate(() => globalThis.planCheckoutFixture.copied));
@@ -124,28 +128,33 @@ try {
       await check.click();
       await invoice.getByText("Payment confirmed", { exact: true }).waitFor();
       assert.equal(await reference.count(), 0);
-      assert.ok(await dialog.getByRole("button", { name: "Review wallet setup" }).isEnabled());
+      assert.ok(await dialog.getByRole("button", { name: "Continue to wallet review" }).isEnabled());
       assert.ok(await page.evaluate((receipt) => globalThis.planCheckoutFixture.calls.length === 4
         && globalThis.planCheckoutFixture.calls.every(c => c.scope === "campaign" && c.type === "billing.confirm"
           && c.id === "fixture-invoice" && c.hint === receipt), syntheticReceipt),
       "all retries check the original invoice and receipt alone");
-      await dialog.getByRole("button", { name: "Review wallet setup" }).press("Enter");
-      await page.getByText("0.123456789 SOL payment confirmed", { exact: true }).waitFor();
-
+      await dialog.getByRole("button", { name: "Continue to wallet review" }).press("Enter");
+      const review = page.getByRole("region", { name: "Wallet plan" });
+      await review.getByText("Payment confirmed", { exact: true }).waitFor();
+      assert.match(await review.innerText(), /0\.123456789 SOL one-time/);
       await page.evaluate(() => globalThis.planCheckoutFixture.business(true));
-      await dialog.getByText("0 SOL due", { exact: true }).waitFor();
-      assert.equal(await dialog.getByRole("button", { name: /monthly Pro payment/ }).count(), 0);
-      assert.equal(await invoice.count(), 0, "a pending renewal cannot put a covered wallet into checkout");
-      assert.ok(await dialog.getByRole("button", { name: "Review wallet setup" }).isEnabled());
+      await review.getByText("Contact sales", { exact: true }).waitFor();
+      assert.equal(await page.locator(".plan-invoice-review").count(), 0);
+      assert.equal(await page.getByRole("button", { name: /Start wallet setup|Continue to payment/ }).count(), 0);
+      assert.equal(await page.evaluate(async () => {
+        const { preparePlanCreation } = await import("/app-plan-state.js");
+        try { await preparePlanCreation({}); } catch (error) { return error.code; }
+      }), "contact_sales");
       await page.evaluate(() => globalThis.planCheckoutFixture.business(false));
-      await dialog.getByRole("button", { name: "Switch to Individual", exact: true }).click();
-      await dialog.getByText("One-time activation per wallet. No monthly fee.", { exact: true }).waitFor();
+      await review.getByText("Contact sales", { exact: true }).waitFor();
+      await page.getByRole("button", { name: "Switch to Individual", exact: true }).click();
+      await review.getByText("0.1 SOL once", { exact: true }).waitFor();
       assert.ok(await page.evaluate(() => globalThis.planCheckoutFixture.sameDraft()));
       assert.ok(await page.evaluate(() => globalThis.planCheckoutFixture.resume()),
         "resuming uses the stored invoice and original setup choices");
     } finally { await context.close(); }
   }
-  console.log("Checkout state, receipt-only retries, covered Business creation and draft-preserving plan switch passed at three widths.");
+  console.log("Checkout state, receipt-only retries, sales-only Business and draft-preserving plan switch passed at three widths.");
 } finally {
   await browser.close();
 }
