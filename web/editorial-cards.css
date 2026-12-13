@@ -1584,7 +1584,7 @@ dialog::backdrop {
 @media(max-width:1240px) {
   :root #app > .wallet-topbar.dashboard-wallet-header {
     display:grid; grid-template-columns:minmax(0,1fr) auto !important;
-    padding:6px 0 12px !important; gap:8px;
+    padding:calc(6px + env(safe-area-inset-top,0px)) 0 12px !important; gap:8px;
   }
   :root #app > .wallet-topbar.dashboard-wallet-header > .wallet-identity {
     grid-area:1 / 1 / 2 / 2; gap:8px; width:100%;

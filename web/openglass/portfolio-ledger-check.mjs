@@ -6,6 +6,25 @@ import { overviewFixture, settleOverview } from "../../solspike/harness/overview
 const browser = await launchTestBrowser();
 const errors = [];
 
+async function checkWalletHeader(page) {
+  const header = page.locator("#app > .wallet-context-header");
+  await page.evaluate(() => window.scrollTo({ top: 180, behavior: "instant" }));
+  await settleOverview(page);
+  const position = await header.evaluate(el => {
+    const { top, left, width } = el.getBoundingClientRect();
+    return { top, scroll: scrollY, pinned: getComputedStyle(el).position === "sticky",
+      coversEdge: el.contains(document.elementFromPoint(left + width / 2, 1)) };
+  });
+  assert.ok(position.scroll > 100, "Earn content has scrolled past the header");
+  if (page.viewportSize().height > 700) {
+    assert.ok(position.pinned && Math.abs(position.top) < 1 && position.coversEdge,
+      "The sticky wallet bar covers the viewport edge");
+  } else {
+    assert.ok(!position.pinned && position.top < 0, "Short screens retain the in-flow header");
+  }
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+}
+
 async function checkVaultLayout(page, vaults, width) {
   const panel = page.locator("#panel-earn");
   assert.equal(await vaults.count(), 6);
@@ -71,6 +90,7 @@ async function check(width, height, theme) {
   assert.equal(await second.getAttribute("aria-selected"), "true");
   await draw();
   assert.equal(await second.getAttribute("aria-selected"), "true");
+  await checkWalletHeader(page);
   await checkVaultLayout(page, vaults, width);
   await vaults.first().press("Enter");
   await settleOverview(page);
