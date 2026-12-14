@@ -8,6 +8,7 @@ import { nearSolUsdcConfigured, planSwapConfigured, nearQuote, nearStatus, nearS
 import { portfolioPrices } from "./portfolio.js";
 import { earnMarkets } from "./earn-rhea.js";
 import { giftcardsRoute } from "./giftcards.js";
+import { handleSupportStorage, isAuthorizedSupportWebhook, supportRoute } from "./support.js";
 import { bindWalletAssignment, plansRoute, PlansService } from "./plans.js";
 import { RelayWriteAuth } from "./relay-write-auth.js";
 import { SolExecutionRelay } from "./sol-execution.js";
@@ -617,6 +618,7 @@ async function route(req, env, ctx) {
   if (url.pathname === "/portfolio/prices") return portfolioPrices(req, env);
   if (url.pathname === "/earn/markets") return earnMarkets(req, env);
   if (url.pathname.startsWith("/api/giftcards/")) return giftcardsRoute(req, env, url);
+  if (url.pathname.startsWith("/api/support/")) return supportRoute(req, env, url);
   if (url.pathname === "/api/tor-devnet/relay") return torRelay(req, env, clientKey(req));
   if (url.pathname === "/ws") return groupSocket(req, env, url);
   if (url.pathname.startsWith("/lwd/")) return lwd(req, env, url);
@@ -709,6 +711,10 @@ async function route(req, env, ctx) {
 export default {
   // The gate (gate.js) runs before every route. A valid password also gets a session cookie.
   async fetch(req, env, ctx) {
+    const url = new URL(req.url);
+    if (url.pathname === "/api/support/inbound" && isAuthorizedSupportWebhook(req, env)) {
+      return supportRoute(req, env, url);
+    }
     const { refused, cookie } = await gate(req, env, Date.now(), torWalletEnabled(env));
     if (refused) return refused;
     return withCookie(await route(req, env, ctx), cookie);
@@ -762,6 +768,10 @@ export class Store extends DurableObject {
     this.total = this.sql.exec("SELECT COALESCE(SUM(LENGTH(data)), 0) AS n FROM docs").one().n;
     this.leases = new Map();
     this.rates = new Map();
+  }
+
+  supportRequest(op, payload) {
+    return handleSupportStorage(this.ctx.storage, op, payload);
   }
 
   // The same group object, path validation, leases and write fan-out as the WebSocket relay.
