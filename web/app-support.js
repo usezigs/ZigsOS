@@ -2,7 +2,7 @@
 import { el } from "./app-dom.js";
 import { icon } from "./app-icons.js";
 import { state } from "./app-state.js";
-import { effectiveWalletPlan, plansFeatureEnabled } from "./app-plan-state.js";
+import { effectiveWalletPlan, plansFeatureEnabled, warmWalletPro } from "./app-plan-state.js";
 import { planTier } from "./plan-tier-model.js";
 import { openPlans } from "./app-plans-view.js";
 
@@ -101,7 +101,7 @@ function openProLockedDialog() {
 function messageBubble(msg) {
   const mine = msg.from === "user";
   const meta = mine
-    ? (msg.delivered === false ? "Saved · email pending setup" : "Sent")
+    ? (msg.delivered === false ? "Saved · not emailed" : "Sent")
     : "Zigs Support";
   return el("div", { class: "support-msg " + (mine ? "is-user" : "is-support") },
     el("p", { class: "support-msg-text" }, msg.text),
@@ -138,7 +138,6 @@ async function postMessage(creds, text) {
     body: JSON.stringify({
       threadId: creds.threadId,
       text,
-      walletLabel: state.g?.name || "Zigs Wallet",
     }),
   });
   if (!res.ok) throw new Error("Could not send message. Please try again.");
@@ -181,7 +180,7 @@ export function openSupportChat() {
       renderMessages(log, data.messages || []);
       status.textContent = data.delivered
         ? "Sent to our support inbox."
-        : "Saved in chat. Email delivery starts once server email keys are set.";
+        : "Saved in this thread. Email delivery is not configured on this server yet.";
     } catch (err) {
       status.textContent = err.message;
     } finally {
@@ -223,6 +222,7 @@ export function openSupportChat() {
 
 export function contactSupportCard() {
   if (globalThis.zigsPrivateSession) return null;
+  warmWalletPro(state.gid);
   const unlocked = hasSupportAccess();
   return el("section", {
     class: "dashboard-configuration overview-support-card" + (unlocked ? "" : " is-locked"),
