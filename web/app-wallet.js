@@ -324,7 +324,7 @@ export function walletView(head, why) {
   return el("div", { class: "page wallet-page" }, head,
     el("section", { id: "panel-" + id, "data-key": "panel-" + id, tabindex: "-1",
       "aria-label": label, class: "panel" },
-    id === "overview" ? null : pageHeading(id, label),
+    id === "overview" ? null : pageHeading(id, id === "approvals" || id === "activity" ? "Activity" : label),
     activityToggleBar(id),
     BODIES[id]()));
 }

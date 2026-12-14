@@ -108,6 +108,7 @@ export function renderSide() {
   const sections = walletDestinations(pending);
   const selected = ui.tab === "connected-sites" ? "settings"
     : ["feature-spend", "feature-personal-cards", "feature-spend-flexa", "feature-spend-giftcards"].includes(ui.tab) ? "feature-spend"
+    : ["approvals", "activity"].includes(ui.tab) ? "activity"
     : isBusinessTab(ui.tab) ? ui.tab : ["portfolio", "earn", "recipients", "swap", "settings", "chats", "recovery"].includes(ui.tab) ? ui.tab
     : state.cid || state.contact != null || ui.tab === "messages" ? "chats"
     : ui.tab === "members" ? "recovery"
@@ -183,11 +184,11 @@ export function renderSide() {
 // A personal rail contains only fixed destinations and the two live counts.
 // Reuse those buttons across ordinary section changes. Changes to the wallet,
 // permissions or disclosure rebuild the original rail with current handlers.
+const RAIL_TABS = ["overview", "swap", "send", "earn", "feature-spend", "activity", "chats"];
 const railKeys = new WeakMap();
 function railKey(selected, pending) {
   if (lockedVault || !state.gid || ui.settingsNavOpen) return null;
-  if (!["overview", "activity", "portfolio", "earn", "approvals",
-    "recipients", "chats", "feature-spend", ...PAYMENT_TABS].includes(selected)) return null;
+  if (!RAIL_TABS.includes(selected)) return null;
   const unread = state.groups.reduce((n, g) => n + unreadIn(g.id), 0)
     + Object.keys(chats.list).reduce((n, cid) => n + unreadIn(cid), 0);
   return JSON.stringify([state.gid, pending, unread, plansFeatureEnabled()]);
@@ -201,22 +202,18 @@ function currentRoute(button, active) {
 
 function reuseRail(nav, key, selected, same) {
   if (!key || railKeys.get(nav) !== key || !nav.querySelector("#tab-" + selected)) return false;
-  const payments = nav.querySelector('[data-nav-group="wallet"]');
-  if (!payments) return false;
   if (same) return true;
   for (const button of nav.querySelectorAll("[data-sidebar-nav]")) {
     const active = button.dataset.sidebarNav === selected;
     button.classList.toggle("active", active);
     currentRoute(button, active);
   }
-  payments.open = true;
-  payments.toggleAttribute("data-group-current", PAYMENT_TABS.includes(selected));
   return true;
 }
 
 let prevPendingCount = 0;
 function applyNavIconStates(nav, pending) {
-  const approvalsBtn = nav.querySelector("#tab-approvals");
+  const approvalsBtn = nav.querySelector("#tab-activity") || nav.querySelector("#tab-approvals");
   if (approvalsBtn && pending === 0 && prevPendingCount > 0) {
     approvalsBtn.setAttribute("data-approvals-cleared", "true");
   }
@@ -242,13 +239,12 @@ function walletDestinations(pending) {
     ["feature-spend-giftcards", "Gift cards"],
     ["send", "Send"], ["requests", "Payment requests"], ["swap", "Swap"],
     ["recipients", "Address book"],
-    ["chats", "Messages", newBadge(state.groups.reduce((n, g) => n + unreadIn(g.id), 0)
+    ["chats", "Messaging", newBadge(state.groups.reduce((n, g) => n + unreadIn(g.id), 0)
       + Object.keys(chats.list).reduce((n, cid) => n + unreadIn(cid), 0))],
     ["recovery", "Security"], ["recovery-files", "Recovery"],
     ["settings", "Settings"], ["feature-plans", "Plans"],
   ];
 }
-const PAYMENT_TABS = ["send", "requests", "swap"];
 const howItem = () => el("button", { "data-glass": "button", class: "side-item", type: "button",
   "aria-label": "How Zigs works", title: "How Zigs works",
   id: "side-how", "data-key": "side-how", "data-sidebar-nav": "how", "aria-haspopup": "dialog",
@@ -300,22 +296,11 @@ function walletRail(sections, selected) {
   const pick = (ids) => sectionNav(ids.map((id) => sections.find(([key]) => key === id)), selected);
   if (!state.gid) return [howItem()];
   return [
-    ...pick(["overview", "portfolio", "earn", "feature-spend"]),
-    // The first group keeps its long-standing "wallet" id: redraw checks and restore logic key on it.
-    sectionGroup("wallet", "Payments", PAYMENT_TABS, sections, selected),
-    ...pick(["approvals", "activity", "recipients"]),
-    ...pick(["chats"]),
+    ...pick(RAIL_TABS),
     settingsDropdown(sections, selected),
     enterpriseItem(),
   ].filter(Boolean);
 }
-// Sub-items stay reachable for a pick from any page; the reader may close a group.
-const sectionGroup = (id, title, ids, sections, selected) => el("details", {
-  class: "side-section live-nav-group", "aria-label": title, open: true, "data-nav-group": id,
-  "data-group-current": ids.includes(selected) ? "" : null,
-}, el("summary", { class: "side-section-label", id: "nav-group-" + id }, title),
-el("div", { class: "side-section-items" },
-  ...sectionNav(ids.map((key) => sections.find(([entry]) => entry === key)), selected)));
 
 // Phones get five fixed destinations. More opens the existing menu sheet, so its focus
 // handling, Escape and outside tap stay with the one owner they already have.

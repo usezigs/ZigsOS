@@ -408,8 +408,8 @@ function headingBlocks() {
       continue;
     }
     if (["approvals", "activity"].includes(id)) {
-      assert.equal(findAll(panel.kids[0], (n) => n.tag === "h2" && textOf(n) === label).length,
-        1, id + ": one concise destination heading");
+      assert.equal(findAll(panel.kids[0], (n) => n.tag === "h2" && textOf(n) === "Activity").length,
+        1, id + ": one concise Activity destination heading");
       continue;
     }
     destinationHeading(panel, id, label);
@@ -1452,9 +1452,9 @@ async function approvalCount(ctl) {
       "Overview leaves the approval badge on the dedicated inbox");
     assert.equal(findNode(side, (n) => n.attrs?.id === "tab-solana"), null,
       "Solana stays under its asset actions");
-    const approvals = findNode(side, (n) => n.attrs?.id === "tab-approvals");
+    const approvals = findNode(side, (n) => n.attrs?.id === "tab-activity");
     assert.ok(approvals && labelled(approvals, "2 known requests to approve"),
-      "the dedicated Approvals destination labels the requests currently known");
+      "the Activity destination labels the requests currently known");
     overviewWiring(ctl);
     // A click on the open wallet shows its overview and keeps its chain: no second sync starts.
     const open = { gid: t.state.gid, syncing: true };
