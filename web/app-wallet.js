@@ -3,6 +3,7 @@ import { balanceSide, rowAmount, rowMove, rowSplit, rowTitle, sideHero, walletSp
 import { Z } from "./app-engine.js";
 import { mainnetSetup } from "./tor-setup-policy.js";
 import { fileRecoveryPaused, progress as fileSetupProgress } from "./file-setup-store.js";
+import { contactSupportCard } from "./app-support.js";
 // The wallet page: its sections (overview, activity, messages, signers, settings, Solana).
 import { fmtInt, seatBackedUp, usesV2 } from "./util.js";
 import { IGNORED_NOTE } from "./signed.js";
@@ -406,7 +407,7 @@ const isMainnet = () => netName(state.g) === "mainnet";
 
 function overviewRailItems(rows, sol, reviews, solAvailable) {
   return [reviews ? null : overviewApprovals(rows, sol),
-    overviewTransactions(solAvailable), dashboardConfiguration()];
+    overviewTransactions(solAvailable), dashboardConfiguration(), contactSupportCard()];
 }
 
 function overviewTab() {

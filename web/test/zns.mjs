@@ -26,6 +26,8 @@ const loadWorker = async () => {
       `from "${new URL("../../cf/src/earn-rhea.js", import.meta.url).href}";`)
     .replace('from "./giftcards.js";',
       `from "${new URL("../../cf/src/giftcards.js", import.meta.url).href}";`)
+    .replace('from "./support.js";',
+      `from "${new URL("../../cf/src/support.js", import.meta.url).href}";`)
     .replace('from "./portfolio.js";',
       `from "${new URL("../../cf/src/portfolio.js", import.meta.url).href}";`) +
     `\n// copy ${copies++}`;

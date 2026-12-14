@@ -26,6 +26,8 @@ const index = readFileSync(new URL("../src/index.js", import.meta.url), "utf8")
     .replace('from "./plans.js";', `from "${new URL("../src/plans.js", import.meta.url).href}";`)
     .replace('from "./giftcards.js";',
       `from "${new URL("../src/giftcards.js", import.meta.url).href}";`)
+    .replace('from "./support.js";',
+      `from "${new URL("../src/support.js", import.meta.url).href}";`)
     .replace('from "./portfolio.js";',
     `from "${new URL("../src/portfolio.js", import.meta.url).href}";`)
     .replace('from "./earn-rhea.js";',
