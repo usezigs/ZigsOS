@@ -30,9 +30,16 @@ function validSecret(provided, expected) {
   return equalBytes(enc.encode(provided), enc.encode(expected));
 }
 
+function isHttpsRequest(req, env) {
+  if (env?.DEV_NO_AUTH === "1") return true;
+  const visitor = req.headers.get("cf-visitor") || "";
+  if (visitor.includes('"http"') || req.headers.get("x-forwarded-proto") === "http") return false;
+  return new URL(req.url).protocol === "https:";
+}
+
 export function isAuthorizedSupportWebhook(req, env) {
   const secret = env?.SUPPORT_WEBHOOK_SECRET;
-  if (!secret || req.method !== "POST") return false;
+  if (!secret || req.method !== "POST" || !isHttpsRequest(req, env)) return false;
   const header = req.headers.get("x-support-webhook-secret") || "";
   if (validSecret(header, secret)) return true;
   const auth = req.headers.get("authorization") || "";
@@ -55,8 +62,12 @@ export function cleanReplyText(raw) {
   const lines = String(raw || "").replace(/\r\n/g, "\n").split("\n");
   const kept = [];
   for (const line of lines) {
-    if (/^On .+ wrote:\s*$/.test(line.trim())) break;
-    if (line.trim().startsWith(">")) break;
+    const trimmed = line.trim();
+    if (trimmed.startsWith(">")) continue;
+    if (/^On .+ wrote:\s*$/.test(trimmed)) {
+      if (kept.some((l) => l.trim().length > 0)) break;
+      continue;
+    }
     kept.push(line);
   }
   return kept.join("\n").trim().slice(0, MAX_TEXT);
@@ -73,14 +84,13 @@ export function emailConfigured(env) {
   return Boolean(env?.RESEND_API_KEY && env?.SUPPORT_TO_EMAIL);
 }
 
-async function sendOutboundEmail(env, { threadId, text, walletLabel }, fetchImpl = fetch) {
+async function sendOutboundEmail(env, { threadId, text }, fetchImpl = fetch) {
   if (!emailConfigured(env)) return { delivered: false, reason: "unconfigured" };
-  const label = walletLabel ? String(walletLabel).slice(0, 80) : "Zigs Pro Wallet";
   const body = {
     from: env.SUPPORT_FROM_EMAIL || "Zigs Support <support@zigs.app>",
     to: [env.SUPPORT_TO_EMAIL],
     reply_to: replyAddress(env, threadId),
-    subject: "[Zigs Support #" + threadId + "] Message from " + label,
+    subject: "[Zigs Support #" + threadId + "] New message",
     text: text + "\n\n---\nThread: " + threadId,
   };
   try {
@@ -98,13 +108,40 @@ async function sendOutboundEmail(env, { threadId, text, walletLabel }, fetchImpl
   }
 }
 
+async function readBoundedBytes(req) {
+  const len = Number(req.headers.get("content-length"));
+  if (Number.isFinite(len) && len > MAX_BODY) return null;
+  if (!req.body) return new Uint8Array(0);
+  const reader = req.body.getReader();
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_BODY) { await reader.cancel(); return null; }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { out.set(chunk, offset); offset += chunk.byteLength; }
+  return out;
+}
+
 async function readJson(req) {
-  const raw = await req.arrayBuffer();
-  if (raw.byteLength > MAX_BODY) return { error: json({ error: "Payload too large." }, 413) };
+  const raw = await readBoundedBytes(req);
+  if (!raw) return { error: json({ error: "Payload too large." }, 413) };
   try {
     return { body: JSON.parse(new TextDecoder().decode(raw)) };
   } catch {
     return { error: json({ error: "Invalid JSON body." }, 400) };
+  }
+}
+
+function appendMessage(existing, message) {
+  existing.messages.push(message);
+  if (existing.messages.length > MAX_MESSAGES) {
+    existing.messages = existing.messages.slice(-MAX_MESSAGES);
   }
 }
 
@@ -121,19 +158,22 @@ export async function handleSupportStorage(storage, op, payload) {
       return { error: "forbidden", status: 403 };
     }
     existing.tokenHash = existing.tokenHash || payload.tokenHash;
-    existing.messages.push(payload.message);
-    if (existing.messages.length > MAX_MESSAGES) {
-      existing.messages = existing.messages.slice(-MAX_MESSAGES);
-    }
+    appendMessage(existing, payload.message);
     await storage.put("thread", existing);
     return { messages: existing.messages, message: payload.message };
   }
+  if (op === "mark-delivery") {
+    const target = existing.messages.find((m) => m.id === payload.id);
+    if (target) {
+      target.delivered = payload.delivered;
+      target.status = payload.status;
+      await storage.put("thread", existing);
+    }
+    return { messages: existing.messages };
+  }
   if (op === "reply") {
     if (!existing.tokenHash) return { error: "not_found", status: 404 };
-    existing.messages.push(payload.message);
-    if (existing.messages.length > MAX_MESSAGES) {
-      existing.messages = existing.messages.slice(-MAX_MESSAGES);
-    }
+    appendMessage(existing, payload.message);
     await storage.put("thread", existing);
     return { messages: existing.messages, message: payload.message };
   }
@@ -162,21 +202,22 @@ async function handleUserMessage(req, env, fetchImpl) {
   if (!THREAD_ID.test(threadId) || !text || text.length > MAX_TEXT) {
     return json({ error: "Invalid message or thread." }, 400);
   }
-  const mail = await sendOutboundEmail(env, {
-    threadId, text, walletLabel: body?.walletLabel,
-  }, fetchImpl);
   const message = {
     id: crypto.randomUUID(), from: "user", text, at: Date.now(),
-    delivered: mail.delivered, status: mail.reason,
+    delivered: false, status: "pending",
   };
   const store = env.STORE.get(env.STORE.idFromName("support:" + threadId));
-  const out = await store.supportRequest("user", {
+  const saved = await store.supportRequest("user", {
     tokenHash: await sha256Hex(token), message,
   });
-  if (out.error) return json({ error: out.error }, out.status || 403);
+  if (saved.error) return json({ error: saved.error }, saved.status || 403);
+  const mail = await sendOutboundEmail(env, { threadId, text }, fetchImpl);
+  const updated = await store.supportRequest("mark-delivery", {
+    id: message.id, delivered: mail.delivered, status: mail.reason,
+  });
   return json({
     threadId, configured: emailConfigured(env),
-    delivered: mail.delivered, messages: out.messages,
+    delivered: mail.delivered, messages: updated.messages,
   });
 }
 
