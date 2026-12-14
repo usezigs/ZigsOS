@@ -118,6 +118,34 @@
   --on-portfolio:var(--text);
   --on-portfolio-muted:var(--muted);
 }
+#panel-overview .premium-overview-grid .overview-hero::before {
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:0;
+  pointer-events:none;
+  background:url("/assets/portfolio-fluted-zebra.png") right center / cover no-repeat;
+  mask-image:linear-gradient(to left,#000,transparent 58%);
+  opacity:.34;
+}
+#panel-overview .premium-overview-grid .overview-hero::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:0;
+  pointer-events:none;
+  background:
+    radial-gradient(ellipse 72% 82% at 18% 22%, color-mix(in srgb, var(--panel) 96%, transparent) 0%, color-mix(in srgb, var(--panel) 72%, transparent) 58%, transparent 100%),
+    linear-gradient(90deg, color-mix(in srgb, var(--panel) 88%, transparent) 0%, color-mix(in srgb, var(--panel) 48%, transparent) 55%, color-mix(in srgb, var(--panel) 18%, transparent) 100%),
+    linear-gradient(180deg, color-mix(in srgb, var(--panel) 24%, transparent) 0%, color-mix(in srgb, var(--panel) 54%, transparent) 64%, color-mix(in srgb, var(--panel) 88%, transparent) 100%);
+}
+@media(max-width:760px) {
+  #panel-overview .premium-overview-grid .overview-hero::before { opacity:.22; }
+}
+:root[data-theme=light] #panel-overview .premium-overview-grid .overview-hero::before {
+  filter:invert(1) contrast(1.05);
+  opacity:.16;
+}
 #panel-overview .premium-overview-grid .overview-hero :is(.portfolio-value,.ogui-stat-value) {
   color:var(--text) !important;
 }
@@ -570,26 +598,6 @@
     background:var(--panel) !important;
     box-shadow:inset 0 1px 0 rgb(255 255 255 / .08), 0 16px 42px -24px #14130e33 !important;
   }
-  #panel-overview .overview-vault-face {
-    display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center;
-    position:relative; gap:0 12px;
-  }
-  #panel-overview .overview-vault-face>:first-child { flex:1 1 0; min-width:0; }
-  #panel-overview .overview-vault-engraving {
-    flex:none; position:relative; display:block; min-height:0;
-    width:clamp(112px,10vw,148px); aspect-ratio:1; margin-block:-29px;
-    mix-blend-mode:lighten; background:url("/assets/brand/onyx-400.webp") center / contain no-repeat;
-    mask-image:radial-gradient(closest-side,black 79%,transparent);
-  }
-  :root[data-theme=light] #panel-overview .overview-vault-engraving {
-    mix-blend-mode:multiply; filter:brightness(1.075); background-image:url("/assets/brand/chalk-400.webp");
-  }
-  @media(prefers-color-scheme:light) {
-  :root:not([data-theme]) #panel-overview .overview-vault-engraving {
-    mix-blend-mode:multiply; filter:brightness(1.075); background-image:url("/assets/brand/chalk-400.webp");
-  }
-  }
-  #panel-overview .overview-vault-engraving canvas { display:block; width:100%; height:100%; }
   #panel-overview .overview-actions .btn { border-radius:12px; }
   #panel-overview .overview-actions .btn:not(.primary) {
     background:var(--sunk); border-color:var(--line-2);
@@ -601,13 +609,4 @@
   #panel-overview .asset-rows>.asset-row { border-color:var(--line); box-shadow:none; }
   #panel-overview .asset-rows { border-color:var(--line); }
   #panel-overview .transaction-empty { box-shadow:none; background:var(--panel); }
-  @media(max-width:1100px) {
-    #panel-overview .overview-vault-engraving { width:104px; margin-block:-14px; }
-  }
-  @media(max-width:600px) {
-    #panel-overview .overview-vault-engraving { width:88px; margin-block:-10px; }
-  }
-  @media(max-width:360px) {
-    #panel-overview .overview-vault-engraving { display:none; }
-  }
 }
