@@ -17,6 +17,8 @@ import { createServer } from "node:http";
 import { registerHooks } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { CLUSTERS } from "../../web/sol/clusters.js";
+import { POOL_DATA } from "../../web/sol/program-pin.js";
 
 const KEY_NAME = "api-key";
 
@@ -101,12 +103,70 @@ const fakeFetch = async (input, init) => {
 };
 globalThis.fetch = fakeFetch;
 
+const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+function b58Bytes(text) {
+  let n = 0n;
+  for (const ch of text) n = n * 58n + BigInt(B58.indexOf(ch));
+  const out = [];
+  while (n > 0n) { out.push(Number(n & 0xffn)); n >>= 8n; }
+  for (let i = 0; i < text.length && text[i] === "1"; i += 1) out.push(0);
+  return Buffer.from(out.reverse());
+}
+
+function sliceOf(raw, options) {
+  const s = options?.dataSlice;
+  return s ? raw.subarray(s.offset, s.offset + s.length) : raw;
+}
+
+function pinAccount(address, options, poolSlotValue = "520179383") {
+  for (const row of Object.values(CLUSTERS)) {
+    if (address === row.program) {
+      const raw = Buffer.alloc(36);
+      raw.writeUInt32LE(2, 0);
+      b58Bytes(row.programData).copy(raw, 4);
+      return {
+        context: { slot: 500000000n },
+        value: { owner: LOADER, executable: true,
+          data: [sliceOf(raw, options).toString("base64"), "base64"] },
+      };
+    }
+    if (address === row.programData) {
+      const raw = Buffer.alloc(12);
+      raw.writeUInt32LE(3, 0);
+      raw.writeBigUInt64LE(BigInt(row.approvalsSlot), 4);
+      return {
+        context: { slot: 500000001n },
+        value: { owner: LOADER, executable: false,
+          data: [sliceOf(raw, options).toString("base64"), "base64"] },
+      };
+    }
+  }
+  if (address === POOL_DATA) {
+    const raw = Buffer.alloc(12);
+    raw.writeUInt32LE(3, 0);
+    raw.writeBigUInt64LE(BigInt(poolSlotValue), 4);
+    return {
+      context: { slot: 500000002n },
+      value: { owner: LOADER, executable: false,
+        data: [sliceOf(raw, options).toString("base64"), "base64"] },
+    };
+  }
+  return null;
+}
+
 /**
  * Resets the stub and loads the Worker again, so its session and redactor start empty. With
  * testMode the Worker starts from the entry script of the mock run, as the mock page does.
  */
 async function freshWorker({ testMode = false } = {}) {
-  const rpc = { getGenesisHash: async () => GENESIS.devnet };
+  const rpc = {
+    getGenesisHash: async () => GENESIS.devnet,
+    getAccountInfo: async (address, options) => {
+      const found = pinAccount(address, options);
+      if (found) return found;
+      throw new Error("no reply for getAccountInfo");
+    },
+  };
   Object.assign(control, { options: null, rpc, utxos: [], fail: {} });
   Object.assign(control, { request: null, proved: null, instruction: null, signed: null });
   Object.assign(control, { rebuilt: null, synced: null });
@@ -611,9 +671,16 @@ async function expiryReadBack() {
   assert.deepEqual(done.result.outputs, plan.outputs);
   const spent = [{ id: hex(bytes32(0xaa)), tree: "TREE", ...plan.inputs[0] }];
   assert.deepEqual(done.result.inputs, spent);
+  const pinOrder = [
+    "rpc:getGenesisHash",
+    "rpc:getAccountInfo",
+    "rpc:getAccountInfo",
+    "rpc:getAccountInfo",
+  ];
   const order = ["rpc:getSlot", "syncWallet", "buildProofInputs", "proveTransact"];
-  assert.deepEqual(control.calls.slice(0, 4), order, "prepare syncs a fresh wallet, then proves");
-  assert.deepEqual(control.calls.slice(4, 6), ["ownerSigners", "transactInstruction"]);
+  assert.deepEqual(control.calls.slice(0, 4), pinOrder, "prepare verifies program pins first");
+  assert.deepEqual(control.calls.slice(4, 8), order, "prepare syncs a fresh wallet, then proves");
+  assert.deepEqual(control.calls.slice(8, 10), ["ownerSigners", "transactInstruction"]);
   assert.equal(control.request.expiry, 1792048408n, "the builder got another expiry");
   assert.equal(control.request.amount, 40_000_000n);
   assert.equal(control.proved.proofInputs.expiry, 1792048408n, "the proof got other inputs");
@@ -752,7 +819,8 @@ async function reproveChecksTheCommitment() {
     const data = Buffer.alloc(40_080);
     data[0] = 1; // StateDiscriminator.treeAccount
     data.writeBigUInt64LE(fee, 8);
-    control.rpc.getAccountInfo = async () => account(data, POOL);
+    control.rpc.getAccountInfo = async (address, options) =>
+      pinAccount(address, options) ?? account(data, POOL);
   };
   treeWith(10_001n);
   await refused("reprove", args, /over the cap of 10000/, "a tree fee over the cap");
@@ -985,13 +1053,21 @@ const LOADER = "BPFLoaderUpgradeab1e11111111111111111111111";
 const DEVNET_SLOT = "520179383";
 const toHelius = () => fetched.filter((url) => url.startsWith(HELIUS_PROVE));
 
-/** The ProgramData of the pool as the RPC gives it (a slice of 8 bytes: the deploy slot). */
+/** The ProgramData of the pool as the RPC gives it, while keeping approvals pins valid. */
 function poolData(slot, owner = LOADER) {
-  const bytes = Buffer.alloc(8);
-  bytes.writeBigUInt64LE(BigInt(slot));
-  control.rpc.getAccountInfo = async () => ({
-    value: { owner, data: [bytes.toString("base64"), "base64"] },
-  });
+  const raw = Buffer.alloc(12);
+  raw.writeUInt32LE(3, 0);
+  raw.writeBigUInt64LE(BigInt(slot), 4);
+  control.rpc.getAccountInfo = async (address, options) => {
+    if (address === POOL_DATA) {
+      return {
+        context: { slot: 500000002n },
+        value: { owner, executable: false,
+          data: [sliceOf(raw, options).toString("base64"), "base64"] },
+      };
+    }
+    return pinAccount(address, options, slot);
+  };
 }
 
 async function payWith(answer) {
@@ -1222,6 +1298,37 @@ async function poolSlotByHost() {
   step("SOL-4 the pool deploy slot is pinned by Helius host, and an unknown host has no pin");
 }
 
+/** S4: approvalsSlot reads the cluster pin, and send stops if approvals change mid-flow. */
+async function approvalsPinEnforcement() {
+  await initialised();
+  const ok = await ask("approvalsSlot", {});
+  assert.equal(ok.ok, true, ok.error);
+  assert.equal(ok.result.ok, true);
+  assert.equal(ok.result.slot, CLUSTERS.devnet.approvalsSlot);
+  let sent = 0;
+  control.rpc.sendTransaction = async () => { sent += 1; return "sig"; };
+  const orig = control.rpc.getAccountInfo;
+  control.rpc.getAccountInfo = async (address, options) => {
+    if (address === CLUSTERS.devnet.programData) {
+      const raw = Buffer.alloc(12);
+      raw.writeUInt32LE(3, 0);
+      raw.writeBigUInt64LE(999999999n, 4);
+      return { context: { slot: 500000009n }, value: { owner: LOADER, executable: false,
+        data: [sliceOf(raw, options).toString("base64"), "base64"] } };
+    }
+    return orig(address, options);
+  };
+  const changed = await ask("approvalsSlot", {});
+  assert.equal(changed.ok, true);
+  assert.equal(changed.result.ok, false);
+  assert.match(changed.result.text, /Zigs approvals program changed/);
+  const blocked = await ask("send", { tx: Buffer.from("tx").toString("base64") });
+  assert.equal(blocked.ok, false);
+  assert.match(blocked.error, /Zigs approvals program changed/);
+  assert.equal(sent, 0, "sendTransaction never runs after approvals pin change");
+  step("S4 approvalsSlot and send fail closed when approvals ProgramData slot changes");
+}
+
 await usdcNetworkBinding();
 await refusalsBeforeInit();
 await initWiring();
@@ -1256,4 +1363,5 @@ await otherProveCallsAreRefused();
 await retryAfterRefusal();
 await deviceCheckAndPool();
 await poolSlotByHost();
+await approvalsPinEnforcement();
 console.log("worker tests passed");

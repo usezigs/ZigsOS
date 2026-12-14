@@ -72,7 +72,7 @@ for (const rel of paths.sort()) {
   entries.push([rel,url,createHash("sha256").update(bytes).digest("base64")]);
 }
 // Worker modules and nested prover workers share the file wallet's service-worker scope.
-const modules = new Set(["sol/hasher_wasm_simd_bg.wasm","sol/light_wasm_hasher_bg.wasm","sol/worker.js","sol/zolana.bundle.js","sol/guard.js","sol/localprover.js",
+const modules = new Set(["sol/hasher_wasm_simd_bg.wasm","sol/light_wasm_hasher_bg.wasm","sol/worker.js","sol/zolana.bundle.js","sol/guard.js","sol/localprover.js","sol/program-pin.js",
   "sol/prepare.js","sol/transfer.js","sol/owned.js","sol/plain/signature-status.js",
   "sol/pda.js","sol/usdc-withdraw-proof.js","sol/plain/guard.js","signed.js","solana-asset-mints.js",
   ...paths.filter(p => p.startsWith("sol/"))]);

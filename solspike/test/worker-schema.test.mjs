@@ -245,6 +245,7 @@ function otherCommands() {
   }
   assert.deepEqual(Object.keys(SCHEMA).sort(), [
     "account",
+    "approvalsSlot",
     "balance",
     "blockhash",
     "confirm",

@@ -123,6 +123,7 @@ export const SCHEMA = {
   confirm: { signature },
   selftest: {},
   poolSlot: {},
+  approvalsSlot: {},
 };
 
 const shown = (name) => JSON.stringify(String(name).slice(0, 40));

@@ -15,6 +15,7 @@ import {
   proverText,
   testProof,
 } from "/sol/localprover.js";
+import { verifyApprovalsPin, verifyProgramPins } from "/sol/program-pin.js";
 import { proposalFilters } from "/sol/owned.js";
 import { readSignatureStatus } from "/sol/plain/signature-status.js";
 import {
@@ -535,6 +536,7 @@ async function prepare({ kind, recipient, amount, expiry, payer, avoid, mint }) 
   const s = need();
   const until = BigInt(expiry);
   if (until === 0n || until >= U64_MAX) throw new Error("the expiry must be finite");
+  await assertProgramPins(s);
   const migrate = kind === "migrate";
   const identity = migrate ? s.old : s.pda;
   const wallet = new sdk.Wallet({ identity: identity.address });
@@ -601,6 +603,7 @@ async function prepareUsdc({ recipient, mint, tokenAccount, amount, expiry, paye
     throw new Error("The USDC expiry must be finite.");
   }
   usdcExpiryFresh(until);
+  await assertProgramPins(s);
   const identity = s.pda;
   const wallet = new sdk.Wallet({ identity: identity.address });
   await syncOnce(s, identity, wallet);
@@ -645,6 +648,7 @@ async function reprove({ recipient, withdraw, payer, plan, inputIds, transact, c
   if ((await commitmentOf(firstData, settled)) !== commitment) {
     throw new Error("the first proof does not give the approved commitment");
   }
+  await assertProgramPins(s);
   // The wasm checks no fee at an execute, and the pool charges the fee of the day to the fee key.
   const { feePerTree } = await treeFees({ tree: s.client.tree });
   if (BigInt(feePerTree) > TREE_FEE_CAP) {
@@ -690,6 +694,7 @@ async function reproveUsdc({ recipient, mint, withdraw, payer, plan, inputIds, t
   if (await usdcDigest(firstData, settlement, amount) !== commitment) {
     throw new Error("The first proof does not give the approved USDC settlement.");
   }
+  await assertProgramPins(s);
   const tree = s.client.tree;
   const { feePerTree } = await treeFees({ tree });
   if (BigInt(feePerTree) > TREE_FEE_CAP) {
@@ -762,8 +767,10 @@ async function status({ signature, searchTransactionHistory }) {
 }
 
 async function send({ tx }) {
+  const s = need();
+  await assertProgramPins(s);
   const options = { encoding: "base64", preflightCommitment: "confirmed" };
-  return { signature: await need().client.solanaRpc.sendTransaction(tx, options).send() };
+  return { signature: await s.client.solanaRpc.sendTransaction(tx, options).send() };
 }
 
 async function confirm({ signature }) {
@@ -789,6 +796,31 @@ async function selftest() {
     proverFailure = proverText(err?.code);
     throw err;
   }
+}
+
+/** Verifies Zigs approvals and pool ProgramData deploy slots before sensitive operations. */
+async function assertProgramPins(s) {
+  try {
+    await verifyProgramPins(s.client.solanaRpc, s.cluster, s.poolSlot, POOL_CHANGED);
+  } catch (err) {
+    if (err?.message === POOL_CHANGED) proverFailure = POOL_CHANGED;
+    throw err;
+  }
+}
+
+/** The deploy slot of the Zigs approvals program now, and the cluster-bound pin. */
+async function approvalsDeploy() {
+  const s = need();
+  const out = await verifyApprovalsPin(s.client.solanaRpc, s.cluster);
+  return {
+    ok: out.ok,
+    cluster: out.cluster,
+    program: out.program,
+    programData: out.programData,
+    slot: out.slot,
+    pinned: out.pinned,
+    text: out.text,
+  };
 }
 
 /** The deploy slot of the pool now, and the one that the local prover was tested against. */
@@ -826,6 +858,7 @@ const HANDLERS = {
   confirm,
   selftest,
   poolSlot: poolDeploy,
+  approvalsSlot: approvalsDeploy,
 };
 
 // The SDK bundle has no error texts (a production build): a refused HTTP call of Helius reads as
