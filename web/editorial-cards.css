@@ -285,7 +285,7 @@ body {
   grid-template-rows: auto auto !important;
   align-items: center !important;
   column-gap: 14px !important;
-  row-gap: 4px !important;
+  row-gap: 0 !important;
 }
 
 #wallet-asset-rows.asset-rows .asset-row .asset-position {
@@ -336,11 +336,11 @@ body {
   display: flex !important;
   align-items: center !important;
   gap: 6px !important;
-  margin: 0 !important;
+  margin: -6px 0 0 !important;
   padding-left: 48px !important;
   min-width: 0;
   white-space: normal !important;
-  align-self: center;
+  align-self: start;
 }
 
 #wallet-asset-rows.asset-rows .asset-row .balance-privacy-line .privacy-badge {

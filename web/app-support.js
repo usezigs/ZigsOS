@@ -225,7 +225,7 @@ export function contactSupportCard() {
   warmWalletPro(state.gid);
   const unlocked = hasSupportAccess();
   return el("section", {
-    class: "dashboard-configuration overview-support-card" + (unlocked ? "" : " is-locked"),
+    class: "overview-rail-section overview-support-card" + (unlocked ? "" : " is-locked"),
     "aria-labelledby": "wallet-support-title",
   },
   el("div", { class: "section-heading" },
@@ -236,9 +236,16 @@ export function contactSupportCard() {
       class: "btn ghost sm", type: "button", "data-key": "overview-contact-support",
       onclick: openSupportChat,
     }, unlocked ? "Open chat" : "Unlock", icon("chevronRight"))),
-  el("div", { class: "wallet-works" },
-    el("div", { class: "wallet-works-text" },
-      el("p", { class: "wallet-works-rule" }, unlocked
-        ? "Message our team directly — replies land right back in this chat."
-        : "Direct email-backed support chat is available on Zigs Pro."))));
+  el("div", {
+    class: "dashboard-rail-body transaction-empty support-rail-card",
+    onclick: openSupportChat,
+  },
+  el("span", { class: "transaction-empty-mark transaction-empty-plate", "aria-hidden": "true" }, icon("chat")),
+  el("div", {},
+    el("p", { class: "transaction-empty-label" }, unlocked
+      ? "Direct support chat"
+      : "Priority support on Pro"),
+    el("p", { class: "transaction-empty-detail" }, unlocked
+      ? "Message our team directly — replies land right back in this chat."
+      : "Direct email-backed support chat is available on Zigs Pro."))));
 }

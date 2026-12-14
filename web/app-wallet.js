@@ -517,16 +517,17 @@ function accessNote(g, seats) {
 
 function dashboardConfiguration() {
   const g = state.g, seats = deviceRosterKnown() ? localSeats() : [];
-  return el("section", { class: "dashboard-configuration", "aria-labelledby": "wallet-configuration-title" },
+  return el("section", { class: "overview-rail-section overview-wallet-works", "aria-labelledby": "wallet-configuration-title" },
     el("div", { class: "section-heading" },
       el("h2", { id: "wallet-configuration-title" }, "How this wallet works"),
       el("button", { class: "btn ghost sm", type: "button", "data-key": "overview-signers",
         onclick: openWalletSection(globalThis.zigsPrivateSession ? "recovery" : "members") },
       "Manage devices", icon("chevronRight"))),
-    el("div", { class: "wallet-works" },
+    el("div", { class: "dashboard-rail-body transaction-empty wallet-works-card" },
+      el("span", { class: "transaction-empty-mark transaction-empty-plate", "aria-hidden": "true" }, icon("security")),
       el("div", { class: "wallet-works-text" },
-        el("p", { class: "wallet-works-rule" }, paymentRule(g)),
-        el("p", { class: "wallet-works-note" }, accessNote(g, seats)),
+        el("p", { class: "transaction-empty-label wallet-works-rule" }, paymentRule(g)),
+        el("p", { class: "transaction-empty-detail wallet-works-note" }, accessNote(g, seats)),
         seats.length ? el("ul", { class: "wallet-works-here", "aria-label": "In this browser" },
           seats.map(i => {
             const device = "Device " + i, label = state.seats[i]?.name;
@@ -858,7 +859,7 @@ function zecBalanceStatus(c) {
 // Distinguish a known zero from a pending or failed balance read.
 function zecRowStatus(c) {
   const status = zecBalanceStatus(c);
-  if (!status) return "At last sync";
+  if (!status) return null;
   if (status !== "Not synced yet" || !c) return status;
   return el("button", { class: "btn sm", type: "button", "data-key": "asset-zec-update",
     "aria-label": "Update private ZEC balance", onclick: act(() => runSync(c)) }, "Update");

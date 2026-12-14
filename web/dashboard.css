@@ -580,9 +580,9 @@
 #panel-overview .portfolio-chart-storage { font:var(--font-meta); }
 #panel-overview .asset-rows .asset-row .asset-row-main { align-items:start; }
 #panel-overview .asset-row .asset-balance-block { padding-top:4px; }
-#panel-overview .asset-row .balance-privacy-line { min-height:32px; }
+#panel-overview .asset-row .balance-privacy-line { min-height:0; }
 #panel-overview .asset-row .balance-privacy-trigger {
-  min-width:44px; min-height:44px; margin-block:-6px;
+  min-width:44px; min-height:44px; margin-block:-12px;
 }
 #panel-overview .asset-row .side-bar.is-empty { display:none; }
 #panel-overview .asset-rows .asset-row .asset-side-actions { align-self:center; }
@@ -609,6 +609,15 @@
 .support-card-title-row {
   display:flex; align-items:center; gap:8px; min-width:0; flex-wrap:wrap;
 }
+.overview-rail-section { display:grid; gap:10px; min-width:0; }
+.overview-rail-section > .section-heading {
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+}
+.overview-rail-section > .section-heading h2 { margin:0; }
+.overview-rail-section > .section-heading .btn { color:var(--muted); }
+.support-rail-card { cursor:pointer; }
+.wallet-works-card .wallet-works-text { display:grid; gap:2px; min-width:0; }
+.wallet-works-card .wallet-works-here { margin-top:8px; }
 .support-pro-pill {
   display:inline-flex; align-items:center; padding:2px 8px; border-radius:var(--r-pill);
   border:1px solid var(--line-2); background:var(--sunk); color:var(--muted);

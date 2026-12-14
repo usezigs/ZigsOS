@@ -110,7 +110,7 @@ try {
     const details = shielded.locator(".asset-note-body");
     check(await details.evaluate(node => node.textContent.includes("No private ZEC to make public")
       && !node.textContent.includes("[object ")), width + ": unavailable moves explain why in details");
-    check((await overview.innerText()).includes("0.00") && (await shielded.innerText()).includes("At last sync")
+    check((await overview.innerText()).includes("0.00")
       && !await shielded.getByText("Unavailable", { exact: true }).first().isVisible(), `${width}px: settled zero remains a real amount`);
     check(await overview.locator('[data-key="overview-receive"]').evaluate(node => node.classList.contains("primary")),
       `${width}px: the zero-balance dashboard emphasizes Receive`);

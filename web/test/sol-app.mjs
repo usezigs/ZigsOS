@@ -130,7 +130,7 @@ const hashes = [1, 2, 3].map((i) => sha(solOf(gid, i).solSeed));
     t.ui.tab = "overview";
     const zec = asset(tree, "zec");
     const balance = one(zec, (n) => n.className === "asset-balance-block");
-    assert.match(text(balance), /^1\.23456789ZECAt last syncIncoming 0\.00000009ZEC$/,
+    assert.match(text(balance), /^1\.23456789ZECIncoming 0\.00000009ZEC$/,
       "the compact primary value is exact spendable ZEC, with incoming separately labelled");
     assert.match(text(zec), /Private .*Public /, "both balance scopes are named");
     const details = one(zec, (n) => n.tag === "details"
