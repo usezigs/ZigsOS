@@ -402,19 +402,8 @@
 }
 .wallet-warning-control { display:inline-flex; flex:none; align-items:center; }
 .zigs-openglass .wallet-warning-control .wallet-device-warning {
-  display:inline-flex; gap:6px; width:auto; height:auto; min-height:44px; padding:8px;
+  display:inline-flex; align-items:center; justify-content:center; width:44px; height:44px; padding:0;
   color:var(--warning); border-radius:var(--r-control);
-}
-.wallet-warning-label { font:var(--font-meta); }
-@media (max-width:760px) {
-  .zigs-openglass .wallet-warning-control .wallet-device-warning:has(.wallet-warning-label) {
-    display:grid; justify-items:center; gap:2px; width:auto; height:auto;
-    padding:4px 6px; min-height:44px; max-width:86px;
-  }
-  .wallet-warning-label { font:500 12px/16px var(--sans); white-space:normal; }
-  .wallet-header-warnings:has(.wallet-warning-control + .wallet-warning-control) {
-    flex-direction:column; gap:4px;
-  }
 }
 .zigs-openglass .wallet-warning-control .wallet-backup-warning,
 .wallet-warning-control .wallet-backup-warning { color:var(--bad); }

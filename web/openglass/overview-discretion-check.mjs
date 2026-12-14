@@ -89,12 +89,11 @@ async function roster(page) {
 
 async function transfer(page) {
   await page.locator(toggle).click();
-  const more = page.locator("#tabbar-more:visible");
-  if (await more.count()) {
-    await more.click();
-    await page.locator('#tabbar-more[aria-expanded="true"]').waitFor();
-  }
-  await page.locator("#tab-portfolio").press("Enter");
+  // Portfolio is no longer a sidebar destination.
+  await page.evaluate(async () => {
+    (await import("/app-state.js")).ui.tab = "portfolio";
+    (await import("/app-loop.js")).draw();
+  });
   const ledger = page.locator("#panel-portfolio");
   await ledger.waitFor();
   await settleOverview(page);

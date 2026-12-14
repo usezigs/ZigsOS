@@ -279,22 +279,23 @@ export function rowMove(asset) {
   const pubWhy = s.priv == null ? "Private balance unavailable."
     : s.priv > 0 ? capability(asset, "public").why
     : "No private " + s.unit + " to make public.";
-  const actions = [], notes = [];
+  const notes = [];
   function move(side, label, glyph, why) {
+    const action = label + " " + s.unit + " · Make " + side;
     if (why) {
       const empty = (side === "private" ? s.pub : s.priv) === 0;
       notes.push(el("p", { "data-empty-side": empty ? "" : null }, label + " · " + why));
-      return;
     }
-    actions.push(el("button", { class: "btn sm asset-move-btn", type: "button",
+    return el("button", { class: "btn sm asset-move-btn", type: "button",
       "data-key": "asset-make-" + side + "-" + asset, "aria-haspopup": "dialog",
-      "aria-label": label, title: "Make " + s.unit + " " + side, onclick: () => openMove(asset, side, true) },
-    icon(glyph), el("span", { class: "asset-move-label" }, label)));
+      "aria-label": action, title: why ? action + " (unavailable)" : action,
+      disabled: !!why, onclick: why ? null : () => openMove(asset, side, true) },
+    icon(glyph));
   }
-  move("private", "Make private", "security", privWhy);
-  move("public", "Make public", "unshield", pubWhy);
-  return { actions: actions.length ? el("div", { class: "asset-side-actions" }, actions) : null,
-    notes };
+  const actions = el("div", { class: "asset-side-actions" },
+    move("private", "Shield", "security", privWhy),
+    move("public", "Unshield", "unshield", pubWhy));
+  return { actions, notes };
 }
 
 const DISCLOSURE = {

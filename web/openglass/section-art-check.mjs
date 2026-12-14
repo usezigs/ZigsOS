@@ -66,12 +66,56 @@ async function checkArt(panel, [selector, name, pseudo = "::before"], reduced) {
   if (reduced) assert.equal(parseFloat(result.duration), 0, name);
 }
 
-async function checkHome(panel) {
+async function checkHome(panel, reduced) {
+  await checkArt(panel, [".overview-wallet-works .transaction-empty-plate", "security"], reduced);
   const gaps = await panel.locator(".transaction-empty-plate").evaluateAll(nodes =>
     nodes.map(icon => icon.nextElementSibling.getBoundingClientRect().left
       - icon.getBoundingClientRect().right));
-  assert.equal(gaps.length, 2);
+  assert.equal(gaps.length, 3);
   assert.ok(gaps.every(gap => gap >= 4), "Home illustrations clear their labels");
+  const support = panel.locator(".overview-support-row");
+  assert.equal(await support.locator("svg,img,.transaction-empty-plate").count(), 0);
+  assert.match(await support.innerText(), /Contact support\s*Unlock Pro/);
+  if (panel.page().viewportSize().width > 900) {
+    const bottom = box => box.y + box.height;
+    const assets = await panel.locator("#wallet-asset-rows").boundingBox();
+    assert.ok(Math.abs(bottom(assets) - bottom(await support.boundingBox())) < 1);
+  }
+  await checkSupport(panel.page(), support);
+}
+
+async function checkSupport(page, support) {
+  await page.route("**/api/support/thread?*", route =>
+    route.fulfill({ json: { messages: [], configured: true } }));
+  for (const pro of [false, true]) {
+    if (pro) await page.evaluate(async () => {
+      const { state } = await import("/app-state.js");
+      const { planState } = await import("/app-plan-state.js");
+      planState.walletPlans[state.g.id] = { kind: "individual",
+        pro: { status: "active", periodEnd: Date.now() + 86400000 } };
+      (await import("/app-loop.js")).draw();
+    });
+    await support.scrollIntoViewIfNeeded();
+    await support.press("Enter");
+    const dialog = page.getByRole("dialog", {
+      name: pro ? "Contact support" : "Direct support is a Pro feature",
+    });
+    await dialog.waitFor();
+    await settleOverview(page);
+    const box = await dialog.boundingBox(), row = await support.boundingBox();
+    const { width, height } = page.viewportSize();
+    assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height);
+    if (row.y >= box.height + 8) assert.ok(box.y + box.height <= row.y);
+    assert.equal(await dialog.locator("textarea").isVisible(), pro);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    assert.ok(await support.evaluate(node => node === document.activeElement));
+  }
+  await page.evaluate(async () => {
+    const { state } = await import("/app-state.js");
+    const { planState } = await import("/app-plan-state.js");
+    delete planState.walletPlans[state.g.id];
+  });
 }
 
 async function checkShortcuts(page, panel, reduced) {
@@ -107,7 +151,7 @@ async function check(width, height, colorScheme, reduced) {
         const target = width <= 760 ? ".messages-heading > div:first-child" : ".messages-thread .state-art";
         await checkArt(panel, [target, "chat"], reduced);
       }
-      if (tab === "overview") await checkHome(panel);
+      if (tab === "overview") await checkHome(panel, reduced);
       if (tab === "portfolio") await checkShortcuts(page, panel, reduced);
       if (tab === "feature-plans") {
         assert.equal(await panel.locator(".plan-card").count(), 3);

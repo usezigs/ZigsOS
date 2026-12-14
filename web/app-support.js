@@ -224,28 +224,10 @@ export function contactSupportCard() {
   if (globalThis.zigsPrivateSession) return null;
   warmWalletPro(state.gid);
   const unlocked = hasSupportAccess();
-  return el("section", {
-    class: "overview-rail-section overview-support-card" + (unlocked ? "" : " is-locked"),
-    "aria-labelledby": "wallet-support-title",
+  return el("button", {
+    class: "overview-support-row", type: "button", "data-key": "overview-contact-support",
+    "aria-haspopup": "dialog", onclick: openSupportChat,
   },
-  el("div", { class: "section-heading" },
-    el("div", { class: "support-card-title-row" },
-      el("h2", { id: "wallet-support-title" }, "Contact support"),
-      el("span", { class: "support-pro-pill" }, unlocked ? "Pro" : "Pro · Locked")),
-    el("button", {
-      class: "btn ghost sm", type: "button", "data-key": "overview-contact-support",
-      onclick: openSupportChat,
-    }, unlocked ? "Open chat" : "Unlock", icon("chevronRight"))),
-  el("div", {
-    class: "dashboard-rail-body transaction-empty support-rail-card",
-    onclick: openSupportChat,
-  },
-  el("span", { class: "transaction-empty-mark transaction-empty-plate", "aria-hidden": "true" }, icon("chat")),
-  el("div", {},
-    el("p", { class: "transaction-empty-label" }, unlocked
-      ? "Direct support chat"
-      : "Priority support on Pro"),
-    el("p", { class: "transaction-empty-detail" }, unlocked
-      ? "Message our team directly — replies land right back in this chat."
-      : "Direct email-backed support chat is available on Zigs Pro."))));
+  el("span", {}, "Contact support"),
+  el("span", { class: "support-row-action" }, unlocked ? "Open chat" : "Unlock Pro"));
 }

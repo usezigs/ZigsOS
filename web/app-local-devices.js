@@ -36,10 +36,10 @@ export function localDevicesWarning(g = state.g, { compact = false } = {}) {
   if (!compact) return note;
   note.id = "wallet-device-warning-" + g.id;
   note.classList.add("overview-detail-popover", "wallet-device-warning-popover");
+  const label = canApprove ? "This browser can approve Zcash payments alone" : "Shared browser";
   const trigger = el("button", { class: "icon-btn wallet-device-warning", type: "button",
-    "aria-label": "Wallet device warning",
-    popovertarget: note.id, title: "Signing shares stored in this browser" }, icon("security"),
-  el("span", { class: "wallet-warning-label" }, canApprove ? "Can approve alone" : "Shared browser"));
+    "aria-label": "Wallet device warning", "aria-description": label,
+    popovertarget: note.id, title: label }, icon("security"));
   positionOverviewPopover(trigger, note);
   return el("div", { class: "wallet-warning-control", "data-local-devices-warning": kind }, trigger, note);
 }

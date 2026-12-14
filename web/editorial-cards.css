@@ -281,7 +281,7 @@ body {
 
 #wallet-asset-rows.asset-rows .asset-row .asset-row-main {
   display: grid !important;
-  grid-template-columns: minmax(254px, 1fr) minmax(0,1fr) auto !important;
+  grid-template-columns: minmax(0, 1.65fr) minmax(172px,1fr) auto !important;
   grid-template-rows: auto auto !important;
   align-items: center !important;
   column-gap: 14px !important;
@@ -295,6 +295,7 @@ body {
 #wallet-asset-rows.asset-rows .asset-row .asset-title {
   grid-column: 1;
   grid-row: 1;
+  align-self: end;
   display: grid !important;
   grid-template-columns: 36px minmax(0, 1fr) !important;
   column-gap: 12px !important;
@@ -304,7 +305,7 @@ body {
 
 #wallet-asset-rows.asset-rows .asset-row .asset-title > .coin-mark {
   grid-column: 1;
-  grid-row: 1 / span 2;
+  grid-row: 1;
   align-self: center;
 }
 
@@ -336,7 +337,7 @@ body {
   display: flex !important;
   align-items: center !important;
   gap: 6px !important;
-  margin: -6px 0 0 !important;
+  margin: 0 !important;
   padding-left: 48px !important;
   min-width: 0;
   white-space: normal !important;
@@ -353,7 +354,8 @@ body {
 }
 
 #wallet-asset-rows.asset-rows .asset-row .asset-side-split {
-  grid-column: 2 / 4 !important;
+  grid-column: 2 !important;
+  flex-wrap:nowrap;
   max-width:none;
   justify-self:end;
   grid-row: 2 !important;
@@ -409,7 +411,7 @@ body {
 
 #wallet-asset-rows.asset-rows .asset-row .asset-side-actions {
   grid-column: 3;
-  grid-row: 1;
+  grid-row: 1 / 3;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: flex-end !important;
@@ -426,27 +428,17 @@ body {
   border-radius: 8px !important;
   display: inline-grid !important;
   place-items: center !important;
+  justify-content: center;
 }
 
 #wallet-asset-rows.asset-rows .asset-row .asset-side-actions .asset-move-btn:disabled {
-  opacity: 0.34 !important;
+  color: var(--muted);
+  opacity: 0.68 !important;
 }
 
 #wallet-asset-rows.asset-rows .asset-row .asset-side-actions .asset-move-btn .symbol {
-  width: 14px !important;
-  height: 14px !important;
-}
-
-#wallet-asset-rows.asset-rows .asset-row .asset-side-actions .asset-move-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
+  width: 18px !important;
+  height: 18px !important;
 }
 
 #wallet-asset-rows.asset-rows .asset-row .asset-title h3 {
@@ -485,6 +477,14 @@ body {
     padding-block:9px !important;
   }
 }
+@container asset (width >= 500px) {
+  #wallet-asset-rows.asset-rows .asset-row .asset-title > .coin-mark {
+    margin-bottom:-16px;
+  }
+  #wallet-asset-rows.asset-rows .asset-row .asset-side-split .side-legend {
+    justify-content:flex-end;
+  }
+}
 @container asset (width < 500px) {
   #wallet-asset-rows.asset-rows .asset-row .asset-row-main {
     grid-template-columns:minmax(0,1fr) auto !important;
@@ -492,6 +492,7 @@ body {
   }
   #wallet-asset-rows.asset-rows .asset-row .asset-title {
     grid-column:1;
+    align-self:center;
     column-gap:6px !important;
   }
   #wallet-asset-rows.asset-rows .asset-row .asset-side-actions {
@@ -1599,12 +1600,6 @@ dialog::backdrop {
     grid-column:1 / -1 !important; grid-row:2 !important; display:flex;
     flex-direction:row; width:100%; min-width:0; gap:6px;
   }
-  :root #app .wallet-header-warnings .wallet-warning-control {
-    display:flex; flex:1 1 0; min-width:0;
-  }
-  :root #app .wallet-header-warnings .wallet-device-warning:has(.wallet-warning-label) {
-    display:flex; width:100%; max-width:none; padding:4px; gap:4px;
-  }
   :root #app > .wallet-topbar.dashboard-wallet-header .wallet-name-line {
     align-items:flex-start; flex-direction:column; gap:2px; min-width:0;
   }
@@ -1633,14 +1628,11 @@ dialog::backdrop {
   max-height:none; overflow:visible;
 }
 :root #app > .wallet-context-header :is(.wallet-name-line h1,.wallet-picker-name,
-    .wallet-warning-label,.privacy-mode-toggle,.dashboard-network) {
+    .privacy-mode-toggle,.dashboard-network) {
   line-height:1.35; overflow-wrap:anywhere; white-space:normal;
 }
 :root #app > .wallet-context-header .privacy-mode-toggle {
   height:auto; min-height:44px; padding-block:6px;
-}
-:root #app > .wallet-context-header .wallet-device-warning:has(.wallet-warning-label) {
-  height:auto; min-height:44px;
 }
 :root #app > .wallet-context-header .wallet-device-warning .symbol { flex-shrink:0; }
 @media (min-width:1241px) {
@@ -1658,12 +1650,6 @@ dialog::backdrop {
 }
 :root #app > .wallet-context-header.dashboard-wallet-header[data-flow] {
   position:static;
-}
-@media(max-width:359px) {
-  :root #app .wallet-header-warnings .wallet-device-warning:has(.wallet-warning-label) {
-    flex-wrap:wrap; justify-content:center;
-  }
-  :root #app .wallet-header-warnings .wallet-warning-label { flex:1 1 3.8em; }
 }
 
 /* A wrapped wallet name may leave neither side of its trigger usable.

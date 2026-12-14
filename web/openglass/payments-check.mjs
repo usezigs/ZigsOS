@@ -107,6 +107,12 @@ try {
         .every(node => node.scrollWidth <= node.clientWidth + 1)), `${width}px: retained amount and status fit without horizontal scroll`);
     }
     await nativeBalance({ spendable: 0 });
+    for (const label of ["Shield", "Unshield"]) {
+      const move = shielded.getByRole("button", { name: new RegExp("^" + label + " ZEC") });
+      check(await move.isVisible() && await move.isDisabled() && await move.evaluate(node =>
+        !node.innerText.trim() && node.offsetWidth >= 44 && node.offsetHeight >= 44),
+      `${width}px: ${label} stays visible but disabled at zero`);
+    }
     const details = shielded.locator(".asset-note-body");
     check(await details.evaluate(node => node.textContent.includes("No private ZEC to make public")
       && !node.textContent.includes("[object ")), width + ": unavailable moves explain why in details");
@@ -306,12 +312,18 @@ try {
     for (const [width, height] of [[1440, 900], [1366, 768], [1280, 720]]) {
       await page.setViewportSize({ width, height }); await settle();
       check(await page.locator(".asset-rows>[aria-labelledby]").count() === 3, "Overview has three primary assets");
+      check(await page.locator(".asset-rows .asset-move-btn:visible").count() === 6,
+        "Each asset has both Shield and Unshield controls");
       const usdc = page.locator('[aria-labelledby="asset-usdc"]');
       check(await usdc.getByRole("heading", { name: "USDC", exact: true }).isVisible(),
         "USDC is a primary holding with separate private and public balances");
-      const cluster = network === "mainnet" ? "Solana Mainnet" : "Solana Devnet";
-      check((await page.locator(".dashboard-network").innerText()).includes(cluster),
-        "Overview identifies the Solana network");
+      const badge = page.locator(".dashboard-network");
+      if (network === "mainnet") {
+        check(await badge.count() === 0, "Mainnet wallets have no network tag beside the name");
+      } else {
+        check(await badge.isVisible() && await badge.innerText() === "Zcash Testnet · Solana Devnet",
+          "Both test networks stay visible beside the wallet name");
+      }
       check(await usdc.locator(".helius-rings-credit").isVisible(), "USDC identifies Helius Privacy Rings");
       await usdc.getByRole("button", { name: "What’s private about private USDC?" }).click();
       await page.getByRole("dialog").waitFor();

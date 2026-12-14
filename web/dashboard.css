@@ -96,7 +96,23 @@
   #panel-overview .premium-overview-grid {
     grid-template-columns:minmax(0,1.65fr) minmax(280px,1fr);
     grid-template-areas:"balance status" "assets status";
-    grid-template-rows:auto auto;
+    grid-template-rows:auto 1fr;
+  }
+  #panel-overview .premium-overview-grid>.asset-section {
+    align-self:stretch;
+    grid-template-rows:auto 1fr;
+  }
+  #panel-overview .asset-rows { align-items:stretch; }
+  #panel-overview .asset-rows>.asset-row { align-content:center; }
+  #panel-overview .overview-rail {
+    align-self:stretch;
+    align-content:space-between;
+    gap:12px;
+  }
+  #panel-overview .overview-rail>section { gap:4px; }
+  #panel-overview .overview-rail .dashboard-rail-body.transaction-empty {
+    min-block-size:88px;
+    padding-block:10px;
   }
   #panel-overview .premium-overview-grid[data-overview-priority=approvals] {
     grid-template-areas:"balance approvals" "assets status";
@@ -606,16 +622,25 @@
   #panel-overview .transaction-empty { box-shadow:none; background:var(--panel); }
 }
 
-.support-card-title-row {
-  display:flex; align-items:center; gap:8px; min-width:0; flex-wrap:wrap;
-}
 .overview-rail-section { display:grid; gap:10px; min-width:0; }
 .overview-rail-section > .section-heading {
   display:flex; align-items:center; justify-content:space-between; gap:12px;
 }
 .overview-rail-section > .section-heading h2 { margin:0; }
 .overview-rail-section > .section-heading .btn { color:var(--muted); }
-.support-rail-card { cursor:pointer; }
+.overview-support-row {
+  anchor-name:--support-row;
+  display:flex; justify-content:space-between; align-items:center; gap:8px;
+  min-height:48px; padding:8px 16px; width:100%; cursor:pointer;
+  border:1px solid var(--line); border-radius:var(--r-md); background:var(--panel);
+  color:var(--text); font:600 14px/20px var(--sans); text-align:start;
+}
+.support-row-action { color:var(--muted); font:500 13px/18px var(--sans); }
+@media (hover:hover) {
+  .overview-support-row:hover { background:var(--raised); }
+  .overview-support-row:hover .support-row-action { color:var(--text); }
+}
+.overview-support-row:focus-visible { outline:2px solid var(--text); outline-offset:2px; }
 .wallet-works-card .wallet-works-text { display:grid; gap:2px; min-width:0; }
 .wallet-works-card .wallet-works-here { margin-top:8px; }
 .support-pro-pill {
@@ -623,12 +648,27 @@
   border:1px solid var(--line-2); background:var(--sunk); color:var(--muted);
   font:600 11px/16px var(--sans); letter-spacing:.02em; text-transform:uppercase;
 }
-.overview-support-card.is-locked .support-pro-pill { color:var(--text); }
 .support-chat-dialog {
   width:min(480px, calc(100vw - 24px)); max-height:min(640px, calc(100dvh - 32px));
   padding:20px; border:1px solid var(--line-2); border-radius:var(--r-hero);
-  background:var(--panel); color:var(--text); display:flex; flex-direction:column; gap:12px;
+  background:var(--panel); color:var(--text); overflow:auto; flex-direction:column; gap:12px;
   box-shadow:0 24px 64px -24px rgb(0 0 0 / .45);
+}
+.support-chat-dialog[open] {
+  display:flex; position:fixed; margin:0; inset:auto 16px 16px auto;
+}
+@supports (position-anchor:--support-row) {
+  .support-chat-dialog[open] {
+    position-anchor:--support-row;
+    right:max(12px,anchor(right, 16px));
+    bottom:calc(anchor(top, 8px) + 8px);
+    position-try-fallbacks:--support-in-viewport;
+  }
+  @position-try --support-in-viewport { right:12px; bottom:16px; }
+}
+@media (max-width:760px) {
+  .support-chat-dialog[open] { right:12px; padding:16px; }
+  .support-chat-head, .support-chat-heading { flex-wrap:wrap; }
 }
 .support-chat-dialog::backdrop { background:rgb(0 0 0 / .55); backdrop-filter:blur(4px); }
 .support-chat-head {

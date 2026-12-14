@@ -332,6 +332,16 @@ export function walletView(head, why) {
 
 export const walletHeader = (g = state.g) => groupHead(g, true, null, true);
 
+function walletNetworkBadge(g) {
+  const labels = [];
+  if (netName(g) !== "mainnet") labels.push("Zcash " + netOf(g).label);
+  if (solWallet() && solPartSetup()?.status === "ready"
+    && (!globalThis.zigsPrivateSession || globalThis.zigsPrivateSession.solana)
+    && solNetwork() !== SOLANA_MAINNET) labels.push(solNetwork());
+  return labels.length ? el("span", { class: "badge plain dashboard-network",
+    "data-network-kind": netName(g) }, labels.join(" · ")) : null;
+}
+
 function groupHead(g, ready, why, persistent = false) {
   const old = state.groups.find((x) => x.id === g.movedFrom);
   const approvals = ui.tab === "approvals", overview = ready && ui.tab === "overview" && state.gid === g.id;
@@ -351,10 +361,6 @@ function groupHead(g, ready, why, persistent = false) {
     focusAfter("wallet-entry-title", true);
     openGroup(gid);
   };
-  const solana = (persistent || overview) && solWallet() && solPartSetup()?.status === "ready"
-    && (!globalThis.zigsPrivateSession || globalThis.zigsPrivateSession.solana) ? solNetwork() : null;
-  const network = netOf(g).label;
-  const networkLabel = !solana ? "Zcash " + network : "Zcash " + network + " · " + solana;
 const CMDK_KEY = /Mac|iPhone|iPad|iPod/i.test(globalThis.navigator?.platform || "")
   ? "⌘K" : "Ctrl K";
 const cmdkButton = () => el("button", {
@@ -380,9 +386,7 @@ const cmdkButton = () => el("button", {
         el("div", { class: "wallet-name-line" }, (persistent || overview) && destinations.length > 1
           ? walletSwitcher(destinations, g, select, { compact: true })
           : el("h1", { "data-key": "wallet-entry-title", tabindex: "-1" }, g.name),
-          persistent || overview
-            ? el("span", { class: "badge plain dashboard-network",
-              "data-network-kind": netName(g) }, networkLabel) : null,
+          persistent || overview ? walletNetworkBadge(g) : null,
           (persistent || overview) && browserAccess(g) === "view-only"
             ? el("span", { class: "wallet-access-note" }, "View only on this browser") : null),
         descriptionOf(g.id).text
@@ -458,8 +462,8 @@ function backupWarningControl(g = state.g) {
       } }, "Save recovery file")));
   const trigger = el("button", { class: "icon-btn wallet-device-warning wallet-backup-warning",
     type: "button", "aria-label": "Backup warning", popovertarget: note.id,
-    title: "This device isn’t backed up" }, zi("warning", "security"),
-  el("span", { class: "wallet-warning-label" }, "Backup needed"));
+    "aria-description": "This device isn’t backed up", title: "Backup needed" },
+  zi("warning", "security"));
   positionOverviewPopover(trigger, note);
   return el("div", { class: "wallet-warning-control", "data-backup-warning": "unsaved" },
     trigger, note);

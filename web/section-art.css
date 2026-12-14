@@ -3,7 +3,7 @@
   #panel-approvals, .overview-approvals { --object:url("/assets/objects/approvals.webp"); }
   #panel-activity, .overview-transactions { --object:url("/assets/objects/activity.webp"); }
   #panel-recipients { --object:url("/assets/objects/contacts.webp"); }
-  #panel-messages, .overview-support-card { --object:url("/assets/objects/chat.webp"); }
+  #panel-messages { --object:url("/assets/objects/chat.webp"); }
   #panel-connected-sites { --object:url("/assets/objects/sites.webp"); }
   #panel-requests { --object:url("/assets/objects/receipt.webp"); }
   #panel-recovery, .setting-security, .overview-wallet-works { --object:url("/assets/objects/security.webp"); }
@@ -31,7 +31,7 @@
     grid-template-columns:auto minmax(0,1fr);
     gap:12px;
   }
-  #panel-overview :is(.overview-approvals,.overview-transactions,.overview-wallet-works,.overview-support-card) .transaction-empty-plate {
+  #panel-overview :is(.overview-approvals,.overview-transactions,.overview-wallet-works) .transaction-empty-plate {
     width:clamp(52px,6vw,78px);
     height:58px;
     background:none;
@@ -47,14 +47,14 @@
     background:none;
   }
   #app :is(#panel-approvals,#panel-activity,#panel-recipients,.messages-thread) .state-art > *,
-  #panel-overview :is(.overview-approvals,.overview-transactions,.overview-wallet-works,.overview-support-card) .transaction-empty-plate > *,
+  #panel-overview :is(.overview-approvals,.overview-transactions,.overview-wallet-works) .transaction-empty-plate > *,
   #panel-connected-sites .connected-sites-merged-empty .connected-sites-art > *,
   #panel-recovery .security-emblem > *,
   #panel-recovery-files .business-page-title > .symbol { display:none; }
 
   #app :is(#panel-approvals,#panel-activity,#panel-recipients,.messages-thread) .state-art::before,
   #panel-connected-sites .connected-sites-merged-empty .connected-sites-art::before,
-  #panel-overview :is(.overview-approvals,.overview-transactions,.overview-wallet-works,.overview-support-card) .transaction-empty-plate::before,
+  #panel-overview :is(.overview-approvals,.overview-transactions,.overview-wallet-works) .transaction-empty-plate::before,
   #panel-recovery .security-emblem::before {
     content:"";
     width:100%;

@@ -267,6 +267,15 @@ async function relief() {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await settle();
+  const hero = page.locator('#panel-overview .overview-hero');
+  if (await panel.isHidden()) {
+    await hero.hover();
+    check(await hero.evaluate(node => getComputedStyle(node, '::before').backgroundImage
+      .includes('portfolio-fluted-zebra.png')), 'the chart uses the fluted zebra instead of relief');
+    check(await layer.count() === 0 && !requests.length, 'the hidden relief loads no lighting');
+    page.off('request', record);
+    return;
+  }
   await panel.hover();
   await settle();
   check(await panel.isVisible() && await layer.count() === 0 && !requests.length,
@@ -329,7 +338,7 @@ async function enlargedHeader() {
       return result;
     });
     check(Object.values(facts).every(Boolean),
-      width + ' double text retains network and warning lines: ' + JSON.stringify(facts));
+      width + ' double text retains wallet name and warnings: ' + JSON.stringify(facts));
   }
 }
 
@@ -485,7 +494,6 @@ async function compactHeader() {
         const facts = await page.evaluate(() => {
           const root = document.querySelector('.wallet-context-header');
           const heading = root.querySelector('.wallet-name-line h1');
-          const network = root.querySelector('.dashboard-network');
           const controls = [...root.querySelectorAll('.wallet-device-warning, .privacy-mode-toggle')];
           const hit = el => {
             const box = el.getBoundingClientRect();
@@ -494,7 +502,7 @@ async function compactHeader() {
           };
           return {
             name: heading.scrollWidth <= heading.clientWidth + 1,
-            network: hit(network) && network.scrollWidth <= network.clientWidth + 1,
+            noMainnetBadge: !root.querySelector('.dashboard-network'),
             controls: controls.length >= 3 && controls.every(hit),
             width: document.documentElement.scrollWidth <= innerWidth + 1,
             clearance: root.getBoundingClientRect().bottom
@@ -558,6 +566,14 @@ async function overview() {
   check(await page.locator('#panel-overview .wallet-identity-rarity,.wallet-context-header .wallet-identity-rarity').count() === 0,
     'routine wallet UI is free of rarity labels');
   check(await warning.isVisible(), 'the mainnet share warning remains available beside the wallet name');
+  const backup = page.getByRole('button', { name: 'Backup warning', exact: true });
+  for (const trigger of [warning, backup]) {
+    check(await trigger.evaluate(node => !node.innerText.trim() && node.title
+      && node.offsetWidth >= 44 && node.offsetHeight >= 44), 'icon-only warning retains its target and tooltip');
+  }
+  await backup.press('Enter');
+  check(await page.getByRole('button', { name: 'Save recovery file' }).isVisible(), 'backup action opens on demand');
+  await page.keyboard.press('Escape');
   const shareWarning = page.locator('[id="' + await warning.getAttribute('popovertarget') + '"]');
   check(await shareWarning.isHidden(), 'the warning does not occupy an overview row');
   await warning.click();
