@@ -26,7 +26,8 @@ import {
 import { contactName, contactOf, joinChat, joinLinks, unreadIn } from "./app-messages.js";
 import { createGroup } from "./app-dkg.js";
 import {
-  newWallet, planPrivate, planSolana, privateDisclosure, solPending,
+  newWallet, planPrivate, planSolana, privateAvailability, privateDisclosure,
+  recheckPrivateSetup, solPending,
 } from "./app-sol.js";
 import { personal, personalError, personalPending } from "./app-account.js";
 import { restore } from "./app-backups.js";
@@ -1219,23 +1220,39 @@ function joinTyped(ev) {
 }
 
 
-// New wallets include private Solana on their matching network. A replacement wallet
-// keeps the existing explicit migration behavior and does not plan a new Solana part.
-function reviewNetworks() {
+// New wallets include private Solana only when the server confirms availability. A replacement
+// wallet keeps the existing explicit migration behavior and does not plan a new Solana part.
+const wantsPrivateMainnet = () => !ui.siteWalletOrigin && ui.net === "mainnet"
+  && globalThis.zigsTorWallet?.network !== "testnet";
+function privateReviewNote(status) {
+  if (status === "available") return null;
+  const text = status === "checking" ? "Checking Private Solana availability…"
+    : status === "disabled" ? "Private Solana is unavailable. You can continue with Zcash."
+    : status === "denied" ? "Sign in to check Private Solana, or continue with Zcash."
+    : "We couldn’t check Private Solana. Try again.";
+  const canRetry = status === "denied" || status === "indeterminate";
+  return el("div", { class: "small muted intent-review-availability", role: "status" },
+    el("p", { class: "small muted" }, text),
+    canRetry ? el("button", { class: "btn", type: "button", "data-key": "retry-private-check",
+      onclick: recheckPrivateSetup }, "Try again") : null);
+}
+function reviewNetworks(privateAvailable = false) {
   const networks = ["Zcash " + curNetLabel()];
   if (ui.siteWalletOrigin) networks.push("Public Solana Mainnet");
-  else if (globalThis.zigsTorWallet?.network !== "testnet") {
-    networks.push(ui.net === "mainnet" ? "Private Solana Mainnet" : "Private Solana Devnet");
-  }
+  else if (ui.net === "mainnet") { if (privateAvailable) networks.push("Private Solana Mainnet"); }
+  else if (globalThis.zigsTorWallet?.network !== "testnet") networks.push("Private Solana Devnet");
   return networks.map(network => el("span", { class: "intent-review-network" }, network));
 }
 function chainPlan(from, network) {
   if (from || globalThis.zigsTorWallet?.network === "testnet") return null;
   if (ui.siteWalletOrigin) {
-    if (network !== "mainnet") throw new Error("Website accounts use Solana Mainnet. Choose Mainnet to continue.");
+    if (network !== "mainnet") {
+      throw new Error("Website accounts use Solana Mainnet. Choose Mainnet to continue.");
+    }
     return planSolana;
   }
-  return network === "mainnet" ? planPrivate : planSolana;
+  if (network === "mainnet") return privateAvailability() === "available" ? planPrivate : null;
+  return planSolana;
 }
 
 // The parts of the dialog. The ids are the ones that the tests and the harness fill.
@@ -1971,10 +1988,12 @@ function reviewStep() {
     ? "Losing one device stops payments until you restore access." : null;
   const nameLocked = individualPlanNameLocked();
   const plan = plansFeatureEnabled() ? walletPlanReview() : null;
-  const privateMainnet = !ui.siteWalletOrigin && ui.net === "mainnet"
-    && globalThis.zigsTorWallet?.network !== "testnet";
+  const privateCandidate = wantsPrivateMainnet();
+  const availability = privateCandidate ? privateAvailability() : null;
+  const privateMainnet = privateCandidate && availability === "available";
   const disclosure = privateMainnet ? privateDisclosure() : null;
-  const networks = privateMainnet ? "Zcash · Private Solana" : reviewNetworks();
+  const networks = privateMainnet ? "Zcash · Private Solana" : reviewNetworks(privateMainnet);
+  const availabilityNote = privateCandidate ? privateReviewNote(availability) : null;
   const choose = !setupProtectionReady();
   const fact = (label, value, owner, attention = false) => el("li", {},
     el(owner == null ? "div" : "button", { class: "review-row" + (attention ? " attention" : ""),
@@ -2002,9 +2021,11 @@ function reviewStep() {
         el("strong", {}, oneApproval ? "Who can approve" : "If a device is lost"),
         el("p", {}, oneApproval || stopOnLoss)) : null,
       ui.siteWalletOrigin ? el("p", { class: "callout" },
-        el("strong", {}, "Network visibility"), "This website account uses public Solana. Its balance and transfers are visible onchain.")
+        el("strong", {}, "Network visibility"),
+        "This website account uses public Solana. Its balance and transfers are visible onchain.")
         : privateMainnet ? el("p", { class: "small intent-review-risk" },
-          "The Zigs owner could change Private Solana’s code to move funds without your approval.") : null),
+          "The Zigs owner could change Private Solana’s code to move funds without your approval.")
+        : availabilityNote),
     plan ? el("div", { class: "intent-review-plan" }, plan) : null,
     el("details", { class: "setup-threshold-info setup-review-information intent-review-details" },
       el("summary", { "data-key": "review-setup-details" }, icon("info"), el("span", {}, "Setup details"), icon("chevronDown")),

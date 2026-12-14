@@ -28,8 +28,8 @@ const { backupText } = await import("../sol/backup.js");
 const { fakePasskey } = await import("./passkey-fixture.mjs");
 const rig = await loadRig();
 const { t, data, waitFor } = rig;
-const { acceptPrivate, privateDisclosure, privateServed, solMode, solTab }
-  = await import("../app-sol.js");
+const { acceptPrivate, privateAvailability, privateDisclosure, privateServed,
+  solMode, solTab } = await import("../app-sol.js");
 const { createDialog } = await import("../app-shell.js");
 const keystore = await import("../app-keystore.js");
 const step = (name) => console.log("ok  " + name);
@@ -50,10 +50,12 @@ rig.hook.before = recordStarts;
 
 // The private Worker (D14): HEAD /sol/worker-mainnet.js answers `probe.status`. The plain wallet
 // and the private Worker URL need /sol/config-mainnet.json (sol-rig.mjs).
-const probe = { status: 200 };
+const probe = { status: 200, delay: null };
 const rigFetch = globalThis.fetch;
 globalThis.fetch = async (url, init) => {
   if (String(url) !== "/sol/worker-mainnet.js") return rigFetch(url, init);
+  if (probe.delay) await probe.delay();
+  if (probe.status === 0) throw new Error("network down");
   return new Response(null, { status: probe.status });
 };
 mainnetConfig.status = 200;
@@ -61,6 +63,7 @@ mainnetConfig.status = 200;
 async function probeWith(status) {
   probe.status = status;
   delete t.ui.privateServed;
+  delete t.ui.privateStatus;
   privateServed();
   await waitFor("the probe", () => typeof t.ui.privateServed === "boolean");
 }
@@ -279,14 +282,48 @@ const planned = (gid) => {
 const NONE = { pin: null, hint: [null, null], auto: null };
 {
   await probeWith(404);
-  await review("Service waiting");
+  assert.equal(privateAvailability(), "disabled");
+  await review("Service disabled");
   assert.equal(choice(), null, "new mainnet wallets have no private-mode checkbox");
-  assert.match(reviewText(), /Private Solana Mainnet/);
-  assert.doesNotMatch(reviewText(), /Solana Devnet/);
-  const waiting = await submit();
-  assert.ok(waiting, "a server outage does not discard the requested wallet");
-  assert.deepEqual(planned(waiting), { pin: PRIVATE, hint: [true, PRIVATE], auto: true },
-    "private mode is pinned and planned even while the service is unavailable");
+  assert.match(reviewText(), /Private Solana is unavailable\. You can continue with Zcash\./);
+  assert.doesNotMatch(reviewText(), /Private Solana Mainnet|Zcash · Private Solana/);
+  const zcashOnly = await submit();
+  assert.ok(zcashOnly, "disabled private service still creates a Zcash wallet");
+  assert.deepEqual(planned(zcashOnly), NONE,
+    "disabled private service writes no private pin, hint, or solAuto");
+  assert.equal(t.plainSol, null, "and never silently switches to public Solana");
+
+  // Denied (401) and transient (503 / network error) are distinct from confirmed disabled (404).
+  await probeWith(401);
+  assert.equal(privateAvailability(), "denied");
+  await review("Auth required");
+  assert.match(reviewText(), /Sign in to check Private Solana, or continue with Zcash\./);
+  assert.ok(button(dialog(), "Try again"), "denied state offers retry");
+  await probeWith(503);
+  assert.equal(privateAvailability(), "indeterminate");
+  await review("Transient error");
+  assert.match(reviewText(), /We couldn’t check Private Solana\. Try again\./);
+  probe.status = 200;
+  button(dialog(), "Try again").on.click(EV);
+  await waitFor("retry recovery", () => privateAvailability() === "available");
+  assert.match(reviewText(), /Zcash · Private Solana/);
+
+  // A delayed probe response is discarded if the network changes mid-flight.
+  let releaseProbe = null;
+  probe.status = 200;
+  probe.delay = () => new Promise((r) => { releaseProbe = r; });
+  delete t.ui.privateServed;
+  delete t.ui.privateStatus;
+  t.ui.net = "mainnet";
+  assert.equal(privateAvailability(), "checking");
+  t.ui.net = "testnet";
+  releaseProbe();
+  await sleep(20);
+  assert.equal(t.ui.privateServed, undefined,
+    "stale probe response after network change is discarded");
+  probe.delay = null;
+  t.ui.net = "mainnet";
+
   await probeWith(200);
   await review("Pin failure");
   const failed = await pinsFail(submit);
@@ -295,7 +332,7 @@ const NONE = { pin: null, hint: [null, null], auto: null };
   assert.deepEqual(planned(failed), NONE, "a failed pin starts nothing");
   assert.equal(t.signPins[KEY(failed)], undefined, "the tab keeps no failed pin");
 }
-step("new wallets automatically plan private mainnet Solana and retain service-outage intent");
+step("setup probes availability and handles disabled, denied, transient, and stale responses");
 
 // ── The choice on: the pin, the hint, solAuto; the ceremony signs mainnet-private ──
 const made = await (async () => {

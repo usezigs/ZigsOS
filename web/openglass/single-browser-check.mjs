@@ -120,8 +120,12 @@ async function formWallet(network, n, protectedBrowser, threshold = 2) {
       await button(page, "Continue without protection").click();
     }
     await page.locator("#g-name").fill("Single-browser " + network + " review");
-    // The review derives the chain selection from the network.
+    // The review derives the chain selection from the network and availability probe.
     assert.equal(await page.locator("#g-sol").count(), 0);
+    if (privateSetup && network === "mainnet") {
+      await button(page, "Try again").click();
+      await page.getByText("Zcash · Private Solana").waitFor();
+    }
     await next(page, "Start wallet setup");
     if (n > 1) {
       const demo = page.locator("details.testing");
@@ -169,10 +173,10 @@ async function formWallet(network, n, protectedBrowser, threshold = 2) {
       return !!state.wallet && keysAgree() && localSeats().length === state.g.n
         && localSeats().every(seat => seatCheck(seat) === true);
     }, null, { timeout: 90000 });
-    await page.waitForFunction(() => {
+    await page.waitForFunction((expectSolana) => {
       const { g } = globalThis.__solo.app.state;
-      return g?.solana === true && !!g.room;
-    });
+      return (expectSolana ? g?.solana === true : !g?.solana) && !!g.room;
+    }, network === "testnet" || privateSetup);
     check(!errors.length, `${label}: both setup and messaging saved without a version conflict`);
     const facts = await page.evaluate(async () => {
       const { state } = await import("/app-state.js");
@@ -246,7 +250,10 @@ async function formWallet(network, n, protectedBrowser, threshold = 2) {
     await page.screenshot({ path: resolve(out, `${network}-failure-${threshold}-of-${n}.png`), fullPage: true,
       mask: [page.locator(".qr,.secret-link,.safety,.safety-quick")] });
     throw error;
-  } finally { await context.close(); }
+  } finally {
+    await context.unrouteAll({ behavior: "ignoreErrors" });
+    await context.close();
+  }
 }
 
 try {

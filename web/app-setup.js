@@ -25,8 +25,9 @@ import {
 import { focusAfter, once, react, render } from "./app-loop.js";
 import { activityLog } from "./app-wallet.js";
 import { deviceProtection, offOf } from "./app-shell.js";
-import { acceptPrivate, newWallet, plainOn, privateDisclosure, privatePlanned, SOL_DISCLOSURE, sol,
-  recheckPrivateSetup, solError, solLoad, solLoading, solOn, solPlanned, solServed, solSetup,
+import { acceptPrivate, newWallet, plainOn, privateAvailability, privateDisclosure, privatePlanned,
+  SOL_DISCLOSURE, sol, recheckPrivateSetup, solError, solLoad, solLoading, solOn, solPlanned,
+  solServed, solSetup,
 } from "./app-sol.js";
 import { quickCode, setupStage } from "./setup-model.js";
 import { RAIL_ORDER, railStage, SETUP_RAIL, setupHeader } from "./setup-wizard.js";
@@ -486,6 +487,14 @@ function prepareSolLines(f, summary, unavailable, solStopped, solStage) {
   return { code: prepareCodeLine(solStage, label), detail };
 }
 
+function privatePausedDetail(status, zecReady) {
+  if (status === "checking") return "Checking Private Solana availability…";
+  if (status === "denied") return "Sign in to check Private Solana availability.";
+  if (status === "indeterminate") return "We couldn’t check Private Solana. Try again.";
+  return zecReady ? "Zcash is ready. Private Solana is unavailable."
+    : "Private Solana is unavailable on this server.";
+}
+
 function guidedPrepare(f) {
   if (f.solWanted && !sol && !privatePlanned()) solServed();
   const c = setupCounts(), [keyStage, keyText] = keyStep(c), [addressStage, addressText] = addrStep(c);
@@ -500,7 +509,8 @@ function guidedPrepare(f) {
   const solStage = solStopped || unsupported || unavailable ? "bad" : f.solReady ? "done"
     : automatic || f.solStatus === "running" ? "now" : "";
   const solInfo = f.solWanted ? prepareSolLines(f, summary, unavailable, solStopped, solStage) : null;
-  const activeDetail = f.privateUnavailable ? "Private Solana is unavailable on this server."
+  const privateStatus = f.privateUnavailable ? privateAvailability() : null;
+  const activeDetail = f.privateUnavailable ? privatePausedDetail(privateStatus, f.zecReady)
     : automatic && f.solStatus === "not started" ? "Solana setup starts automatically."
     : solStage === "now" || solStage === "bad" ? solInfo?.detail
     : addressStage === "now" || addressStage === "bad" ? addressText : keyText;

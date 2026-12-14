@@ -103,38 +103,69 @@ export function solanaReviewMode(gid = state.gid) {
 // create dialog of a mainnet wallet ask. The server answers 404 unless SOL and SOL_POOL_MAINNET
 // are "1" (cf/src/index.js). privateAnswer is the promise of the probe, for a restore that waits.
 let privateAnswer = null;
+let privateProbeSeq = 0;
+const PROBE_TIMEOUT_MS = 8000;
+const PRIVATE_DENIED = "Sign in to check Private Solana availability.";
+const PRIVATE_INDETERMINATE = "We couldn’t check Private Solana. Try again.";
+const privateStatusOf = (status) => (status === 200 ? "available" : status === 404 ? "disabled"
+  : status === 401 || status === 403 ? "denied" : "indeterminate");
 async function privateWorkerStatus() {
+  const AC = globalThis.AbortController;
+  const controller = typeof AC === "function" ? new AC() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS) : null;
   try {
-    const head = { method: "HEAD", cache: "no-store" };
+    const signal = controller ? { signal: controller.signal } : {};
+    const head = { method: "HEAD", cache: "no-store", ...signal };
     return (await globalThis.fetch(POOL_WORKER_MAINNET, head)).status;
-  } catch { return 0; }
+  } catch { return 0; } finally { if (timer) clearTimeout(timer); }
 }
-async function checkPrivateWorker() {
-  const gid = state.gid;
+async function checkPrivateWorker(seq, ctx) {
   const status = await privateWorkerStatus();
   // Retry only the availability read for a transient failure during private setup.
   // A disabled service (404) stays disabled. Never retry a signature or wallet write here.
-  if ((status === 0 || status >= 500) && gid && privatePlanned()) {
+  const sameCtx = () => seq === privateProbeSeq && state.gid === ctx.gid && ui.net === ctx.net;
+  if ((status === 0 || status >= 500) && ctx.gid && privatePlanned() && sameCtx()) {
     await sleep(1000);
-    if (gid === state.gid && privatePlanned()) return privateWorkerStatus();
+    if (sameCtx() && privatePlanned()) return privateWorkerStatus();
   }
   return status;
 }
 export function privateServed() {
   if (globalThis.zigsTorWallet) return globalThis.zigsTorWallet.network === "mainnet";
   if (ui.privateServed === undefined) {
+    const seq = ++privateProbeSeq;
+    const ctx = { gid: state.gid, net: ui.net };
     ui.privateServed = null;
-    privateAnswer = checkPrivateWorker().then(status => {
+    ui.privateStatus = "checking";
+    privateAnswer = checkPrivateWorker(seq, ctx).then((status) => {
+      if (seq !== privateProbeSeq) return;
+      if (state.gid !== ctx.gid || ui.net !== ctx.net) {
+        delete ui.privateServed;
+        delete ui.privateStatus;
+        return;
+      }
+      ui.privateStatus = privateStatusOf(status);
       ui.privateServed = status === 200;
-    }).finally(refilter);
+    }).finally(() => { if (seq === privateProbeSeq) refilter(); });
   }
   return ui.privateServed === true;
 }
+/** Distinguishes checking, available (200), disabled (404), denied (401/403), and indeterminate. */
+export function privateAvailability() {
+  if (globalThis.zigsTorWallet) {
+    return globalThis.zigsTorWallet.network === "mainnet" ? "available" : "disabled";
+  }
+  if (ui.privateServed === undefined) privateServed();
+  if (ui.privateServed === null) return "checking";
+  return ui.privateServed ? "available" : (ui.privateStatus || "disabled");
+}
 // A failed availability check can recover without restarting the wallet or changing its mode.
-// The normal refilter after a successful probe resumes only already authorized setup work.
+// Retries only the HEAD availability read; never retries a signature or wallet write.
 export function recheckPrivateSetup() {
-  if (ui.privateServed !== false || solMode() !== "unserved") return;
+  if (ui.privateServed !== false) return;
+  if (solMode() !== "unserved" && !ui.create && state.gid) return;
   delete ui.privateServed;
+  delete ui.privateStatus;
   privateServed();
   render();
 }
@@ -935,7 +966,17 @@ function acceptCard() {
     el("div", {}, el("button", { class: "btn primary", type: "button",
       "data-sol": "accept-private", onclick: accept }, "Accept the private wallet")));
 }
-const MODE_TABS = { accept: acceptCard, unserved: () => el("p", { class: "small" }, UNSERVED) };
+function unservedTab() {
+  const status = privateAvailability();
+  if (status === "disabled") return el("p", { class: "small" }, UNSERVED);
+  const text = status === "checking" ? "Checking Private Solana availability…"
+    : status === "denied" ? PRIVATE_DENIED : PRIVATE_INDETERMINATE;
+  return el("div", { style: "display:grid;gap:8px" },
+    el("p", { class: "small", role: "status" }, text),
+    status === "checking" ? null : el("div", {}, el("button", { class: "btn", type: "button",
+      "data-key": "retry-private-tab", onclick: recheckPrivateSetup }, "Check Solana again")));
+}
+const MODE_TABS = { accept: acceptCard, unserved: unservedTab };
 /** Does wallet `gid` show the Solana tab of the pool? Also a private wallet that it explains. */
 export const solTabOn = (gid = state.gid) => solOn(gid) || Object.hasOwn(MODE_TABS, solMode(gid));
 export function solTab() {
@@ -1068,7 +1109,10 @@ async function privateUnserved() {
   if (privateServed()) return null;
   await within(privateAnswer);
   if (ui.privateServed === null) return PRIVATE_NOT_ASKED;
-  return ui.privateServed ? null : UNSERVED;
+  if (ui.privateServed) return null;
+  if (ui.privateStatus === "denied") return PRIVATE_DENIED;
+  if (ui.privateStatus === "indeterminate") return PRIVATE_INDETERMINATE;
+  return UNSERVED;
 }
 // Why a mainnet-private file of wallet `gid` is refused, or null. It opens the wallet first.
 async function privateRefusal(gid) {

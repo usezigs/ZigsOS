@@ -1944,18 +1944,29 @@ async function walkSteps(fields, times, fresh = true) {
   }
 }
 {
-  for (const network of ["testnet", "mainnet"]) for (const served of [undefined, false, true]) {
-    ui.net = network; ui.solServed = served; ui.sol = false;
+  for (const served of [undefined, false, true]) {
+    ui.net = "testnet"; ui.solServed = served; ui.sol = false;
     const review = findNode(dialogTree(),
       (kid) => kid.attrs?.["aria-labelledby"] === "create-step-3");
-    assert.match(textOf(review), network === "mainnet"
-      ? /Private Solana Mainnet/ : /Private Solana Devnet/,
-    "new-wallet review always includes private Solana on its matching network");
+    assert.match(textOf(review), /Private Solana Devnet/,
+      "testnet review includes Private Solana Devnet");
     assert.equal(byId(dialogTree(), "g-sol"), null, "no separate opt-in control");
     assert.equal(byId(dialogTree(), "g-private"), null, "no private-mode opt-in control");
   }
+  ui.net = "mainnet"; ui.sol = false;
+  ui.privateServed = true; ui.privateStatus = "available";
+  let review = findNode(dialogTree(), (kid) => kid.attrs?.["aria-labelledby"] === "create-step-3");
+  assert.match(textOf(review), /Private Solana Mainnet/,
+    "mainnet review includes Private Solana Mainnet when available");
+  ui.privateServed = false; ui.privateStatus = "disabled";
+  review = findNode(dialogTree(), (kid) => kid.attrs?.["aria-labelledby"] === "create-step-3");
+  assert.match(textOf(review), /Private Solana is unavailable\. You can continue with Zcash\./);
+  assert.doesNotMatch(textOf(review), /Private Solana Mainnet/);
+  ui.privateServed = null; ui.privateStatus = "checking";
+  review = findNode(dialogTree(), (kid) => kid.attrs?.["aria-labelledby"] === "create-step-3");
+  assert.match(textOf(review), /Checking Private Solana availability/);
   ui.net = "testnet"; ui.sol = undefined;
-  delete ui.solServed;
+  delete ui.solServed; delete ui.privateServed; delete ui.privateStatus;
 }
 
 // ── S1: a button that is off shows why, as text next to it ──
@@ -2565,6 +2576,7 @@ async function walkSteps(fields, times, fresh = true) {
       + "BackUse this arrangement$", "s"));
   assert.match(shown(2),
     /Name this device.*This device's label.*Wallet name.*Zcash Mainnet.*BackReview wallet$/s);
+  ui.privateServed = true; ui.privateStatus = "available";
   ui.createDraft = { n: 4, t: 3, name: "Team", label: "Example phone", sol: true };
   assert.match(shown(3), new RegExp("Review your wallet.*Wallet nameTeam.*" +
     "This device’s labelExample phone", "s"));
@@ -2580,6 +2592,7 @@ async function walkSteps(fields, times, fresh = true) {
   assert.match(shown(3),
     /Payment approvals3 of 3 devices.*NetworksZcash · Private Solana/s);
   assert.match(shown(3), /Zcash Mainnet · Private Solana Mainnet/);
+  delete ui.privateServed; delete ui.privateStatus;
   ui.createDraft = null;
   const titles = ["Protect this browser", "How many devices must approve?", "Name this device",
     "Review your wallet"];
@@ -3579,12 +3592,12 @@ assert.equal(quickCode(null), null);
     assert.ok(t.sec(gidL, 1).r1secret, "a version 1 seat saves the secret before its commitment");
     t.setZ(engineZ);
 
-    // A full disk when a wallet starts, with Solana chosen: nothing is made, and the next try
+    // A full disk when a wallet starts, with Solana available: nothing is made, and the next try
     // plans Solana as any first try does.
     await protectSetupBrowser();
+    ui.privateServed = true; ui.privateStatus = "available";
     const fields = { ...RULE_2_OF_3, "g-name": { value: "Disk" }, "my-name": { value: "" },
       "g-sol": { checked: true } };
-    // Automatic planning persists intent without a create-dialog availability probe.
     await walkSteps(fields, 3);
     const [gidD, countD] = [t.state.gid, wallets()];
     localStorage.setItem = (k, v) => {
@@ -3601,6 +3614,7 @@ assert.equal(quickCode(null), null);
     const gidS = t.state.gid;
     assert.deepEqual([wallets(), t.sec(gidS, 1)?.solAuto, data.get(groupPath(gidS)).solana],
       [countD + 1, true, true], "the next try plans Solana");
+    delete ui.privateServed; delete ui.privateStatus;
     await plainSetupBrowser();
 
     // The write of the keys goes through and the write of the chats fails: the key leaves storage.
