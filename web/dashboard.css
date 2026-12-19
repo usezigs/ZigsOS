@@ -134,20 +134,23 @@
   --on-portfolio:var(--text);
   --on-portfolio-muted:var(--muted);
 }
+/* The native wrapper uses display:contents. Keep art below all grid items in the
+   isolated hero, including unpositioned text and the interactive chart. */
 #panel-overview .premium-overview-grid .overview-hero::before {
   content:"";
   position:absolute;
   inset:0;
-  z-index:0;
+  z-index:-2;
   pointer-events:none;
   background:url("/assets/portfolio-fluted-zebra.png") right center / cover no-repeat;
   opacity:.92;
 }
 #panel-overview .premium-overview-grid .overview-hero::after {
   content:"";
+  display:block;
   position:absolute;
   inset:0;
-  z-index:0;
+  z-index:-1;
   pointer-events:none;
   background:
     radial-gradient(ellipse 64% 72% at 20% 24%, color-mix(in srgb, var(--panel) 90%, transparent) 0%, color-mix(in srgb, var(--panel) 48%, transparent) 55%, transparent 100%),
@@ -156,6 +159,12 @@
 :root[data-theme=light] #panel-overview .premium-overview-grid .overview-hero::before {
   filter:invert(1) contrast(1.05);
   opacity:.18;
+}
+@media (prefers-color-scheme:light) {
+  :root:not([data-theme]) #panel-overview .premium-overview-grid .overview-hero::before {
+    filter:invert(1) contrast(1.05);
+    opacity:.18;
+  }
 }
 #panel-overview .premium-overview-grid .overview-hero :is(.portfolio-value,.ogui-stat-value) {
   color:var(--text) !important;
@@ -176,10 +185,6 @@
 }
 #panel-overview .overview-hero .overview-funding > summary:hover {
   border-color:var(--text); background:var(--raised);
-}
-#panel-overview .premium-overview-grid .overview-hero > * {
-  position:relative;
-  z-index:1;
 }
 :is(.overview-hero,.portfolio-chart) {
   --overview-engraving-width:0px;

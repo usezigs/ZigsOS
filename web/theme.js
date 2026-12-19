@@ -7,7 +7,7 @@ try {
     // The browser bar takes the page colour of the saved choice, not of the device setting.
     const bar = document.createElement("meta");
     bar.name = "theme-color";
-    bar.content = theme === "light" ? "#f5f4f1" : "#0c0c0c";
+    bar.content = theme === "light" ? "#f5f4f1" : "#050508";
     bar.dataset.chosen = "";
     document.head.prepend(bar);
   }

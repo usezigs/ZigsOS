@@ -22,20 +22,12 @@ The SVG draw and control tone transitions are explicit exceptions to transform/o
 Skeletons translate a prepainted highlight instead of animating background position.
 Disabled motion retains tone, outline, text and icons; it does not retain fades.
 
-## Wiring for the owning agents
+## Extending the existing integration
 
-The source branch has not wired these files into the wallet bundle. No native view
-markup or existing test has been changed. Integrate as follows:
-
-1. At the top of `web/openglass/theme.css`, add `@import "./motion/motion.css";`.
-   Make sure equivalent legacy selectors do not win the cascade. In
-   `web/openglass/app.jsx` add `import { installMotion } from "./motion/index.js";`,
-   install `const motion = installMotion(document.getElementById("openglass-root"), animate);`
-   beside the other owners, assign `bridge.motion = motion` after `installBridge(schedule)`,
-   and include it in the `pagehide` owner list. Call `motion.sync()` with the existing
-   motion syncs after native nodes/focus and overlay themes settle (both refresh paths).
-   Keep sidebar/setup/material motion; don't mark their existing targets for an
-   additional property owner.
+1. [The shell](../app.jsx) installs the owner, exposes `bridge.motion`, synchronizes
+   on both refresh paths and handles `pagehide`. [The theme](../theme.css) imports
+   the motion stylesheet. Reuse that lifecycle. Check existing sidebar, setup and
+   material targets before adding an effect to avoid competing property owners.
 2. Native views: mark the inner incoming wrapper `.page-view` and any non-interactive
    header fallback `[data-motion-page-header]`. Call
    `zigsGlass.motion.navigate(view, direction, sourceEvent)` in the same render as the
@@ -84,20 +76,11 @@ markup or existing test has been changed. Integrate as follows:
    render status text as its children. `ZigsStaggerList` opts decorative children in
    only with `milestone`; `ZigsNumberReveal` renders the final value in a protected
    span without interpolation. Don't wrap or remount native portal nodes.
-7. Legacy cleanup belongs with the callers: retire the old
-   `.motion-content-enter` / `.motion-dialog-enter` rules and producers,
-   `swap-privacy-enter`, `send-review-settle`, `ws-toast` and
-   `wallet-milestone-draw` only once the new owners are wired. Remove
-   `premium-motion.js`, its `app.js` import, dead `premium-experience.css` hooks,
-   references in `AGENTS.md` / `DESIGN.md`, and update test/lint entry points that
-   import it without weakening remaining coverage. Tokenize the custom timings
-   in `app-motion.js`, `intent-setup.css`, `settings-experience.css` and
-   `workspace.css`. Scope hover changes to `(hover: hover) and (pointer: fine)`.
-   Remove positional hover from approvals, site refinement, swap, How Zigs Works,
-   and network privacy popup. Restrict `use-button-hover.js` and bridge `shinyButton`
-   to the view's one `[data-primary-action]`. Cap network privacy and
-   How Zigs Works artwork at two iterations per real open/state change, with a held
-   end frame and no animated drop-shadow.
+7. Trace existing effects through their callers before consolidating them.
+   `app.js` still imports `premium-motion.js`. Check ownership, interruption,
+   reduced motion and teardown for each affected view, including native callers.
+   Follow the [motion guidelines](../../../MOTION_GUIDELINES.md) for timings and
+   protected content. Scope hover to `(hover: hover) and (pointer: fine)`.
 8. Extend existing `motion-system-check.mjs` and `interaction-check.mjs`, preserving
    existing assertions. Use wallet views to check token durations, no coarse-pointer
    hover, first-frame financial data and focus, Escape restoration, five native
@@ -108,7 +91,7 @@ markup or existing test has been changed. Integrate as follows:
 
 ## Local verification
 
-`node web/openglass/motion/motion-check.mjs` bundles the otherwise unwired entry and
+`node web/openglass/motion/motion-check.mjs` bundles the motion entry separately and
 runs it in Chromium against isolated markup without wallet or provider calls. Set
 `ZIGS_BROWSER_OUTPUT` to a persistent output directory to capture frames. These
 captures are not an integrated wallet visual check.

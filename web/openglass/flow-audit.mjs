@@ -1,6 +1,7 @@
 // Full presentation audit. Isolated stores, real renderers, no network submissions or funds.
 import assert from "node:assert/strict";
 import { inspectInk } from "./ink-probe.mjs";
+import { paintedButtonContrast } from "../../solspike/harness/rendered-contrast.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -174,6 +175,12 @@ async function inspect(scene, width, theme) {
   await settleOverview(page);
   const value = await page.evaluate(facts);
   const issues = ["uncovered", "untreated", "missing", "fields", "overflow", "unreadableSend", "clippedSelects", "cspViolations"].filter((key) => value[key].length);
+  if (scene === "route-overview") {
+    // A decorative layer can cover the glyphs even when computed ink passes contrast.
+    const total = page.locator(".overview-hero .openglass-balance-stat > strong");
+    value.balanceContrast = await paintedButtonContrast(page, total);
+    if (value.balanceContrast < 3) issues.push("balanceContrast");
+  }
   if (process.env.ZIGS_SAMPLE_INK === "1") {
     value.ink = await inspectInk(page);
     if (value.ink.failed.length) issues.push("contrast");
