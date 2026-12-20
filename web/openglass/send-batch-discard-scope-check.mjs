@@ -85,6 +85,10 @@ try {
         const bar = page.locator(`#tabbar-${tab}`);
         if (await bar.isVisible()) return bar.click();
         await showMenu();
+        if (tab === "approvals") {
+          await page.locator("#tab-activity").click();
+          return page.getByRole("group", { name: "Activity view" }).getByRole("button", { name: /^Approvals/ }).click();
+        }
         await page.locator(`#tab-${tab}`).click();
       };
       const send = page.locator("#panel-send"), rows = send.locator(".pay-row");

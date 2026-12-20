@@ -498,15 +498,6 @@
   margin:4px 0 0; padding:0; border:0; background:transparent;
   color:var(--muted); font:600 .75rem/1rem var(--sans); letter-spacing:.01em;
 }
-.plan-billing-toggle {
-  display:inline-flex; gap:4px; padding:4px; border-radius:var(--r-md);
-  background:var(--sunk); border:1px solid var(--line); width:fit-content;
-}
-.plan-billing-btn {
-  min-height:32px; padding:4px 12px; border:1px solid transparent; border-radius:var(--r-control);
-  background:transparent; color:var(--muted); font:500 .78125rem/1 var(--sans); cursor:pointer;
-}
-.plan-billing-btn.is-active { background:var(--panel); border-color:var(--line-2); color:var(--text); }
 .plan-list { display:grid; gap:2px; margin:0; padding:0; list-style:none; font:400 13px/18px var(--sans); }
 .plan-features li { display:grid; grid-template-columns:18px minmax(0,1fr); column-gap:8px;
   align-items:start; padding-block:5px; border-top:1px solid color-mix(in srgb,var(--line) 75%,transparent); }

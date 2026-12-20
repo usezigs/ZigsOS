@@ -136,9 +136,9 @@ try {
       const explorer = dialog.getByRole("link", { name: "View submitted transaction", exact: true });
       assert.ok((await explorer.getAttribute("href")).endsWith(transactionId));
       assert.equal(await dialog.getByRole("button", { name: "Copy transaction ID", exact: true }).count(), 1);
-      const views = dialog.getByRole("list", { name: "Payment views, not transaction status" });
-      assert.equal(await views.count(), 1);
-      assert.equal(await views.locator('[aria-current="location"]').innerText(), "Done");
+      assert.equal(await dialog.locator(".payment-journey").count(), 0,
+        "A receipt uses transaction evidence instead of the composer steps");
+      assert.match(await blockStatus.innerText(), /A synced block holds the payment/);
       assert.ok(await dialog.getByText("0.25015", { exact: false }).first().isVisible());
     }
     await capture("current", width);

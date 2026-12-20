@@ -3,6 +3,7 @@ import { balanceSide, rowAmount, rowMove, rowSplit, rowTitle, sideHero, walletSp
 import { Z } from "./app-engine.js";
 import { mainnetSetup } from "./tor-setup-policy.js";
 import { fileRecoveryPaused, progress as fileSetupProgress } from "./file-setup-store.js";
+import { giftInvoiceReference } from "./app-giftcards.js";
 import { contactSupportCard } from "./app-support.js";
 // The wallet page: its sections (overview, activity, messages, signers, settings, Solana).
 import { fmtInt, seatBackedUp, usesV2 } from "./util.js";
@@ -281,7 +282,9 @@ const pageHeading = (id, label) => id === "settings"
     el("p", { class: "muted" }, "Manage your wallet and preferences."))
   : id === "send" ? el("header", { class: "page-heading send-page-heading" },
     el("h2", { "data-key": "send-compose-heading", tabindex: "-1" }, "Send"),
-    el("p", { class: "muted" }, "Choose an asset, enter the payment, and check the recipient."))
+    globalThis.zigsPrivateSession || ui.sendReview || checkingProposal() ? null
+      : el("button", { type: "button", class: "btn ghost sm", style: "justify-self:start",
+        "data-key": "send-requests", onclick: openWalletSection("requests") }, "Payment requests"))
   : id === "approvals"
   ? el("div", { class: "page-heading approvals-heading" },
     el("div", {}, el("h2", {}, label),
@@ -327,6 +330,7 @@ export function walletView(head, why) {
       "aria-label": label, class: "panel" },
     id === "overview" ? null : pageHeading(id, id === "approvals" || id === "activity" ? "Activity" : label),
     activityToggleBar(id),
+    id === "send" ? giftInvoiceReference() : null,
     BODIES[id]()));
 }
 

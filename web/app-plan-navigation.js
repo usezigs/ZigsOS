@@ -96,11 +96,11 @@ function flexaSpendView() {
   el("div", { class: "spend-copy" },
     el("h2", { id: "spend-flexa-title" }, "Flexa checkout"),
     el("p", { class: "small muted" },
-      "Open a Flexa payment link or scan a checkout QR code in Send."),
+      "Have the merchant’s payment details ready. Check the address, network, amount and fee in Send."),
     el("div", { class: "spend-assets" }, ["ZEC", "SOL", "USDC"].map(asset =>
       el("span", {}, icon(asset.toLowerCase()), asset))),
-    el("p", { class: "small" }, "ZEC payments go from your shielded wallet to a transparent "
-      + "Flexa address."),
+    el("p", { class: "small" }, "ZEC payments reveal the amount and Flexa’s transparent address on chain. "
+      + "Public SOL and USDC transfers also show the sending address. Allow time for all required approvals before checkout expires."),
     el("button", { class: "btn primary", type: "button", onclick: openSend },
       "Pay a Flexa link via Send"),
     el("p", { class: "small muted" }, "In-store flexcodes require Zigs on Android or Seeker.")));

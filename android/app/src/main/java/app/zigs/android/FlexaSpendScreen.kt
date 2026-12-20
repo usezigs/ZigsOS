@@ -38,7 +38,7 @@ internal fun FlexaSpendScreen(
 ) {
     val context = LocalContext.current
     val view = LocalView.current
-    var privacyAccepted by rememberSaveable { mutableStateOf(false) }
+    var privacyAccepted by rememberSaveable(page.walletGroup) { mutableStateOf(false) }
     var statusMessage by rememberSaveable { mutableStateOf<String?>(null) }
 
     val configured = FlexaSpendBridge.isConfigured
@@ -53,9 +53,9 @@ internal fun FlexaSpendScreen(
         FlexaAsset.Usdc to parseBalance(page.publicSolanaBalance?.usdc),
     )
 
-    ScreenTitle("Flexa", "Instant retail & online spending · ZEC, SOL & USDC")
+    ScreenTitle("Flexa", "Checkout with ZEC, SOL or USDC")
 
-    SettingsPanel("Spend privately at thousands of merchants") {
+    SettingsPanel("Pay with Flexa") {
         QuietText(
             "Pay in store with a live flexcode or online via QR without card numbers, " +
                 "pre-funded balances, or sharing private keys. Your device signs and broadcasts directly.",
@@ -75,15 +75,15 @@ internal fun FlexaSpendScreen(
         if (isSharedVault) {
             StatusText(
                 "This is a ${page.rules.approvals}-of-${page.rules.devices} vault. " +
-                    "Flexa POS checkouts expire quickly; keep co-signers ready or use a 1-of-1 pocket for instant taps.",
+                    "Checkout can expire while you wait. Have the required devices ready before you start.",
             )
         }
     }
 
-    SettingsPanel("Privacy & deshielding notice") {
+    SettingsPanel("What others can see") {
         QuietText(
-            "Paying with ZEC sends a shielded-to-transparent transfer to Flexa's settlement address. " +
-                "Flexa handles optional identity verification directly and never receives your private keys or addresses.",
+            "ZEC payments show the amount and Flexa’s transparent address on chain. Public SOL and USDC also show the sending address. " +
+                "The Flexa app integration receives your wallet name, a hashed wallet ID and spendable balances.",
         )
         Row(
             Modifier.fillMaxWidth(),
@@ -105,7 +105,7 @@ internal fun FlexaSpendScreen(
         }
     }
 
-    SettingsPanel(if (configured) "Flexa Spend SDK ready" else "Flexa key required for live POS") {
+    SettingsPanel(if (configured) "In-store checkout" else "Online checkout") {
         if (configured) {
             WalletAction(
                 "Open Flexa Pay",
@@ -129,8 +129,7 @@ internal fun FlexaSpendScreen(
             )
         } else {
             QuietText(
-                "Configure zigsFlexaPublishableKey (or ZIGS_FLEXA_PUBLISHABLE_KEY) at build time " +
-                    "to enable live in-store flexcodes. You can still pay Flexa online links via Send today.",
+                "In-store codes are unavailable in this build. Use Send to review an online payment.",
             )
         }
         WalletAction(

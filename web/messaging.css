@@ -12,10 +12,6 @@
 .messages-heading h1 { font:var(--font-page); letter-spacing:-.035em; }
 .messages-heading p { margin-top:6px; max-width:64ch; color:var(--muted); font:var(--font-meta); }
 .messages-heading>div { min-width:0; }
-.msg-delivered {
-  display:block; margin-top:4px; font:500 .6875rem/1.2 var(--sans);
-  color:var(--muted); text-align:right;
-}
 .messages-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
 .messages-workspace :is(.btn,.icon-btn,summary),.messages-tutorial :is(.btn,.icon-btn) { min-height:48px; }
 .messages-workspace :is(.btn,.icon-btn),.messages-tutorial .icon-btn { min-width:48px; }

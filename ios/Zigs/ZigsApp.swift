@@ -209,7 +209,7 @@ struct RootView: View {
     @ViewBuilder private func tabPlaceholderContent(_ tab: NativeWorkspace) -> some View {
         switch tab {
         case .earn: NativeEarnView()
-        case .spend: NativeSpendView()
+        case .spend: NativeSpendView().id(model.gid)
         case .chats: ChatsWorkspace()
         default: workspaceContent
         }
@@ -335,7 +335,7 @@ struct RootView: View {
                 }.modifier(SatinSurface())
             }
         case .earn: NativeEarnView()
-        case .spend: NativeSpendView()
+        case .spend: NativeSpendView().id(model.gid)
         case .addressBook: RecipientBookView()
         case .chats: ChatsWorkspace()
         case .swap: UnavailableSwap()

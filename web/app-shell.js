@@ -105,7 +105,7 @@ export function renderSide() {
   ]));
   const pending = state.groups.reduce((n, g) => n + toApprove(g.id).length + solPending(g.id), 0);
   const sections = walletDestinations(pending);
-  const selected = ui.tab === "connected-sites" ? "settings"
+  const selected = ui.tab === "requests" ? "send" : ui.tab === "connected-sites" ? "settings"
     : ["feature-spend", "feature-personal-cards", "feature-spend-flexa", "feature-spend-giftcards"].includes(ui.tab) ? "feature-spend"
     : ["approvals", "activity"].includes(ui.tab) ? "activity"
     : isBusinessTab(ui.tab) ? ui.tab : ["portfolio", "earn", "recipients", "swap", "settings", "chats", "recovery"].includes(ui.tab) ? ui.tab
@@ -762,7 +762,7 @@ export function loadingView({ walletEntry = false } = {}) {
   return el("div", { "data-glass": "card", class: "card empty launch-card" }, sculptedIcon("wallet"),
     el("span", { class: "ring-dots", "aria-hidden": "true" }),
     el("h1", walletEntry ? { "data-key": "wallet-entry-title", tabindex: "-1" } : {},
-      Z ? "Connecting to the group server" : "Loading the crypto engine"),
+      Z ? "Connecting to the wallet service" : "Preparing wallet tools"),
     el("p", { class: "small" }, "Your wallets appear in a moment."));
 }
 
@@ -1075,7 +1075,7 @@ const welcomeSummary = "Choose who can pay. Use one device or require approvals 
 // Use the settled sculpture geometry while the engine and wallet store are loading.
 // Only the live lobby owns actions, focus and the interactive sculpture.
 function preparingWelcome() {
-  const phase = Z ? "Connecting to the group server" : "Loading the crypto engine";
+  const phase = Z ? "Connecting to the wallet service" : "Preparing wallet tools";
   return el("div", { class: "page lobby-page lobby-home lobby-empty" },
     el("section", { class: "card card-pad welcome welcome-new" },
       el("header", { class: "home-masthead" }),
@@ -1145,9 +1145,9 @@ function welcome(off, restoreLink) {
     wallets ? el("div", { class: "home-wallet-launcher" + (wallets === 1 ? " home-launcher-single" : "") },
       walletList,
       wallets === 1 ? el("aside", { class: "home-wallet-note" },
-        el("p", { class: "label" }, "Built for shared control"),
-        el("h3", {}, "Separate shares. ", el("span", {}, "Shared confidence.")),
-        el("p", {}, "Each device holds a separate key share. Payments need the approvals set by your wallet’s rule.")) : null) : null,
+        el("h3", {}, "Payment approvals"),
+        el("p", {}, Number.isInteger(state.groups[0].t) && Number.isInteger(state.groups[0].n)
+          ? ruleText(state.groups[0].t, state.groups[0].n) : "Open the wallet to check its approval rule.")) : null) : null,
     wallets ? entryPaths : null);
 }
 
@@ -1174,7 +1174,7 @@ function joinWallet(heading = "h3") {
   };
   return el("section", { class: "join" }, el(heading, {}, fileSetup ? "Join a shared wallet" : "Join a wallet"),
     el("p", { class: "small muted", id: "join-help" },
-      "Paste the private invitation to review the wallet and its approval rule. You can then join an open device slot or recover your existing access."),
+      "Paste the private invite to check the wallet and approval rule. Join with a new device or restore an existing one. Keep the link private."),
     el("form", { class: "join-row", onsubmit: submit },
       el("label", { class: "field" }, el("span", {}, "Invite link"), input),
       el("button", { class: "btn", type: "submit", ...off.attrs }, fileSetup ? "Open wallet" : "Review invitation"),
@@ -1967,14 +1967,15 @@ function reviewStep() {
   const approvals = soleDevice ? "This device only" : d.t + " of " + d.n + " devices";
   const oneApproval = d.t === 1 && !soleDevice ? singleApprovalWarning(d.n) : null;
   const stopOnLoss = d.t === d.n && d.t > 1
-    ? "Losing one device stops payments until you restore access." : null;
+    ? "Losing one device stops payments until you restore access."
+    : soleDevice ? "If you lose this device, you’ll need its recovery file and passphrase to pay again." : null;
   const nameLocked = individualPlanNameLocked();
   const plan = plansFeatureEnabled() ? walletPlanReview() : null;
   const privateCandidate = wantsPrivateMainnet();
   const availability = privateCandidate ? privateAvailability() : null;
   const privateMainnet = privateCandidate && availability === "available";
   const disclosure = privateMainnet ? privateDisclosure() : null;
-  const networks = privateMainnet ? "Zcash · Private Solana" : reviewNetworks(privateMainnet);
+  const networks = privateMainnet ? "Zcash · Private Solana (Mainnet)" : reviewNetworks(privateMainnet);
   const availabilityNote = privateCandidate ? privateReviewNote(availability) : null;
   const choose = !setupProtectionReady();
   const fact = (label, value, owner, attention = false) => el("li", {},
@@ -2043,7 +2044,7 @@ function reviewJump({ key, step: to }) {
 }
 const protectionLabel = () => passkeyProtected() ? "Passkey protected"
   : protectionUnverified() ? "Passkey copy not fully checked"
-  : setupProtectionReady() ? "Off" : "Protection choice needed";
+  : setupProtectionReady() ? "No passkey protection" : "Protection choice needed";
 // Errors stay with the current step, outside its compact navigation controls.
 const stepError = () => (ui.createError ? el("p", { class: "callout bad", role: "alert",
   id: "create-error", tabindex: "-1", "data-key": "create-error" }, ui.createError) : null);

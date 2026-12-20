@@ -3,6 +3,10 @@
   width:min(680px,calc(100vw - 32px)); padding:20px 24px; gap:14px;
   background:var(--sheet, var(--panel)); color:var(--text); border-radius:22px;
 }
+.dialog.receive-unified[aria-modal] > .card-head {
+  top:-20px; margin-top:-20px; padding-top:20px;
+  background:var(--sheet);
+}
 .receive-unified .card-head {
   padding:0 0 12px; border-bottom:1px solid var(--line); align-items:center;
   background:transparent; box-shadow:none;
@@ -69,7 +73,7 @@
   display:grid; justify-items:center; gap:8px; padding:0;
 }
 .receive-asset-code .qr {
-  margin:0; padding:10px; background:#fff; border-radius:14px;
+  display:grid; place-items:center; margin:0; padding:10px; background:#fff; border-radius:14px;
   box-shadow:0 8px 24px -12px rgb(0 0 0 / .45), inset 0 0 0 1px rgb(0 0 0 / .06);
 }
 .receive-asset-code .qr svg { width:168px; height:168px; max-width:none; display:block;

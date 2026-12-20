@@ -85,7 +85,8 @@ export function securityDashboard(f, actions, advanced) {
     el("section", { class: "security-signers", "aria-labelledby": "security-signers-title" },
       el("div", { class: "security-section-head" },
         el("div", {}, el("h3", { id: "security-signers-title" }, "Signing devices"),
-          paragraph(m.valid ? f.t === f.n ? "All " + f.n + " devices must approve each transaction."
+          paragraph(m.valid ? f.n === 1 ? "One signing share controls this wallet. A restored copy can approve on its own."
+            : f.t === f.n ? "All " + f.n + " devices must approve each transaction."
             : "Any " + f.t + " of " + f.n + " devices must approve each transaction."
             : "The signing rule is unavailable."))),
       signers.length ? el("div", { class: "security-signer-list" }, signers.map((s) => signerRow(s, f, actions, nextDevice)))
@@ -96,7 +97,7 @@ export function securityDashboard(f, actions, advanced) {
           + "The configured approval rule determines how many distinct shares must work together. "
           + "Two copies of the same share still count as one device. A label does not prove a person’s identity or a separate physical device."),
         paragraph(m.valid ? (f.n === f.t ? "Every share is required. If one is lost, restore it from its file before the wallet can pay."
-          : "The Zcash wallet can tolerate losing " + (f.n - f.t) + " distinct shares while the remaining " + f.t + " can still approve.") : "Check the wallet’s configuration before relying on its recovery arrangement."),
+          : "You need " + f.t + " of the " + f.n + " distinct shares to approve Zcash payments. Check which devices are available below.") : "Check the wallet’s configuration before relying on its recovery arrangement."),
         paragraph("Viewing access is separate from spending authority. Devices with viewing access can see this wallet’s balances and history."))),
     recoveryAccess(f, m, actions, advanced),
     lostDeviceCheck(f),
@@ -332,7 +333,8 @@ function recoveryAccess(f, m, actions, advanced) {
           paragraph("Access to a file and its passphrase can change after a check."),
           paragraph("Store each file and its passphrase safely and separately. The personal account has its own backup in Settings. Other wallets need their own files, and direct chats are not included in recovery files."))),
       disclosure("security-restore", "restore", "Restore an existing device", "Recover a share in another browser or device.",
-        paragraph("Use the encrypted recovery file and the passphrase chosen when it was saved. New device files include Zcash and Solana together when both shares were ready when saved. For older separate files, restore Zcash first, then Solana. A passkey or backup passphrase alone cannot restore a share."),
+        paragraph("Choose the device’s recovery file and enter the passphrase you used to save it. A passkey or passphrase alone cannot restore access."),
+        paragraph("A new file includes both Zcash and Solana if both were ready when you saved it. For separate files, restore Zcash first, then Solana."),
         paragraph("A restored copy represents the same device; it does not add another approval. Keep working copies intact and avoid using two copies of the same device at once."),
         el("p", { id: "security-restore-timing" }, RECOVERY_FILE_TIMING),
         actions.restoreInput,

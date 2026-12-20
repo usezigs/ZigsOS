@@ -638,7 +638,7 @@ async function overview() {
     && await page.locator('.portfolio-chart-dots circle').count() === 1
     && await page.getByRole('slider', { name: 'Explore portfolio history' }).count() === 0,
   'a verified zero shows its first recorded observation without needing market quotes');
-  const warning = page.getByRole('button', { name: 'Wallet device warning', exact: true });
+  const warning = page.getByRole('button', { name: /^Wallet device warning · / });
   await page.locator('.wallet-context-header .wallet-leather-still').waitFor();
   check(await page.locator('.wallet-context-header .wallet-leather-still').evaluate(canvas =>
     canvas.getContext('2d').getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data[3] > 0),

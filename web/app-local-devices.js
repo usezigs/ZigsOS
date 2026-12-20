@@ -36,9 +36,9 @@ export function localDevicesWarning(g = state.g, { compact = false } = {}) {
   if (!compact) return note;
   note.id = "wallet-device-warning-" + g.id;
   note.classList.add("overview-detail-popover", "wallet-device-warning-popover");
-  const label = canApprove ? "This browser can approve Zcash payments alone" : "Shared browser";
+  const label = canApprove ? "This browser can approve Zcash payments alone" : "Several signing shares are stored in this browser";
   const trigger = el("button", { class: "icon-btn wallet-device-warning", type: "button",
-    "aria-label": "Wallet device warning", "aria-description": label,
+    "aria-label": "Wallet device warning · " + label,
     popovertarget: note.id, title: label }, icon("security"));
   positionOverviewPopover(trigger, note);
   return el("div", { class: "wallet-warning-control", "data-local-devices-warning": kind }, trigger, note);
@@ -69,9 +69,10 @@ export function mainnetLocalDevicesChoice(g, disabled, nextSeat) {
   };
   return el("section", { class: "local-devices-choice", "aria-labelledby": "local-devices-title" },
     el("h3", { id: "local-devices-title" }, "Keep mainnet shares in one browser?"),
-    el("p", {}, "Each played device adds a separate signing share here. With enough shares,"
-      + " this browser can approve real mainnet payments by itself. A passkey protects storage;"
-      + " it does not make these shares independent devices."),
+    el("p", {}, "This wallet requires " + g.t + " of " + g.n + " signing shares. "
+      + "Each device you set up here adds one share. Once this browser holds " + g.t
+      + ", it can approve real mainnet payments by itself."),
+    el("p", {}, "A passkey protects storage. Shares kept together still depend on this browser."),
     el("p", {}, "This choice applies only to this wallet in this browser."
       + " Keep a recovery file and separate passphrase for every share."),
     ui.localDevicesError ? el("p", { role: "alert", class: "small bad" },
@@ -80,5 +81,5 @@ export function mainnetLocalDevicesChoice(g, disabled, nextSeat) {
       el("button", { class: "btn", type: "button", "data-key": "cancel-mainnet-local-devices",
         onclick: cancelLocalDevices }, "Keep devices separate"),
       el("button", { class: "btn primary", type: "button", disabled,
-        onclick: enable }, "Enable for this wallet")));
+        onclick: enable }, "Allow multiple shares in this browser")));
 }

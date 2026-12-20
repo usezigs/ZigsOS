@@ -172,7 +172,7 @@ async function plan() {
   for (const network of ['testnet', 'mainnet']) {
     await page.evaluate(async network => {
       const { ui } = await import('/app-state.js');
-      ui.net = network; ui.createStep = 3;
+      ui.net = network; ui.privateServed = true; ui.createStep = 3;
       ui.createDraft = { n: 3, t: 2, name: 'Everyday wallet', sol: false, solPrivate: false };
       (await import('/app-loop.js')).draw();
     }, network);
@@ -181,7 +181,7 @@ async function plan() {
       network + ': automatic private Solana has no opt-in control');
     const rows = page.locator('.setup-review-summary .review-row-value');
     const names = await rows.last().innerText();
-    check(network === 'mainnet' ? names === 'Zcash · Private Solana'
+    check(network === 'mainnet' ? names === 'Zcash · Private Solana (Mainnet)'
       : names.includes('Zcash Testnet') && names.includes('Private Solana Devnet'),
     network + ': review includes both networks despite a stale private Solana opt-out');
     check(await rows.nth(1).innerText() === '2 of 3 devices',
@@ -218,10 +218,11 @@ async function plan() {
     const rows = page.locator('.intent-review-facts .review-row');
     assert.deepEqual(await rows.evaluateAll(items => items.map(row =>
       [...row.querySelectorAll('.review-row-label,.review-row-value')].map(el => el.innerText))),
-    [['Payment approvals', 'This device only'], ['Browser protection', 'Off'],
-      ['Networks', 'Zcash · Private Solana']]);
-    check(await page.locator('.intent-review-overview .callout').count() === 0,
-      width + ': solo review avoids repeated warning cards');
+    [['Payment approvals', 'This device only'], ['Browser protection', 'No passkey protection'],
+      ['Networks', 'Zcash · Private Solana (Mainnet)']]);
+    const warning = page.locator('.intent-review-overview .callout');
+    check(await warning.count() === 1 && /recovery file and passphrase/.test(await warning.innerText()),
+      width + ': single device review states what recovery requires');
     await fits('solo review', '.intent-review-facts', false);
     await capture('review-solo-' + width);
   }

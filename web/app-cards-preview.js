@@ -123,7 +123,7 @@ function orderStatus(order) {
 }
 
 function canUseCard(card) {
-  return !!card && (card.status === undefined || card.status === "ready");
+  return card?.status === "ready";
 }
 
 function timestamp(value) {
@@ -767,13 +767,14 @@ export function mountCardsPreview(root, controller, { simulatedPilot = false } =
     const balanceAsOf = time(card.balanceAsOf);
     const expiresAt = time(card.expiresAt);
     return el("section", { class: "cards-preview-card-details", "aria-label": "Example card details" },
-      terms(term("Card status", CARD_STATUS[card.status ?? "ready"] || "Unavailable"),
-        term(card.status === "expired" ? "Last reported balance" : "Available balance", money(card.balanceCents), false, true),
+      terms(term("Card status", Object.hasOwn(CARD_STATUS, card.status) ? CARD_STATUS[card.status] : "Unverified"),
+        term(usable ? "Available balance" : "Last reported balance", money(card.balanceCents), false, true),
         ...(balanceAsOf ? [term("Balance checked", balanceAsOf)] : []),
         term("Card number", shown ? shown.number : "•••• •••• •••• " + card.lastFour, true),
-        term("Expiry", (shown?.expiry || card.expiry) || "Unavailable"),
+        term("Card number expiry", (shown?.expiry || card.expiry) || "Unavailable"),
         ...(expiresAt ? [term("Balance expires", expiresAt)] : []),
         term("Security code", shown ? shown.cvv : "•••", true)),
+      !Object.hasOwn(CARD_STATUS, card.status) && p("Check the current card status before using this balance."),
       card.status === "expired" && p("The card has expired and any remaining balance is no longer spendable."),
       card.status === "depleted" && p("The card balance has been spent. Create another prepaid card to pay again."),
       verifying && p("Simulate verifying access to this example card."),
@@ -950,7 +951,7 @@ export function mountCardsPreview(root, controller, { simulatedPilot = false } =
     if (busy) work.setAttribute("aria-busy", "true");
     else work.removeAttribute("aria-busy");
     if ((changed || changedFundingPhase) && snap.autoProgress && AUTO_PROGRESS.has(previousStage) && !busy) {
-      const status = stage === "home" && previousStage === "issuing" ? "Your card is ready."
+      const status = stage === "home" && previousStage === "issuing" && canUseCard(card) ? "Your card is ready."
         : stage === "paymentReview" ? "USDC arrived. The card payment is ready for review."
         : orderStatus(order)?.[0] || "";
       say(changedFundingPhase || !priorFocus ? status : "");

@@ -216,7 +216,7 @@ const individualCard = (tier) => planCard({ tier: "individual", title: "Personal
   body: [
     essentialList(),
     el("div", { class: "plan-card-foot" },
-      el("p", { class: "small muted plan-foot-note" }, "Included forever — never depends on a paid plan.")),
+      el("p", { class: "small muted plan-foot-note" }, "Once set up, Personal has no recurring fee.")),
   ] });
 
 const enterpriseCard = (tier) => planCard({ tier: "enterprise", title: "Business",
@@ -315,21 +315,15 @@ export function enterpriseOverviewDialog() {
 
 export function plansView() {
   const plan = currentPlan(), tier = planTier(plan), id = "panel-" + PLANS_TAB;
-  const billing = ui.planBilling || "monthly";
-  const toggle = el("div", { class: "plan-billing-toggle", role: "group", "aria-label": "Billing period" },
-    [["monthly", "Monthly"], ["annual", "Annual · Save 20%"]].map(([v, label]) =>
-      el("button", { type: "button", class: "plan-billing-btn" + (billing === v ? " is-active" : ""),
-        "aria-pressed": String(billing === v), onclick: () => { ui.planBilling = v; render(); } }, label)));
   return el("section", { class: "page plans-page", id, "data-key": id, tabindex: "-1",
-    "aria-labelledby": "plans-title", "data-billing": billing },
+    "aria-labelledby": "plans-title" },
   el("header", { class: "plans-header" },
     el("div", { class: "business-page-title" }, sculptedIcon("wallet"),
       el("div", {}, el("h1", { id: "plans-title" }, "Plans"),
         el("p", { class: "small muted" }, state.g
           ? (state.g.name || "This wallet") + " is on " + tierLabel(tier) + "."
           : "Open a wallet to see its plan."))),
-    toggle,
-    el("p", { class: "plans-boundary" }, "A plan adds tools — it never approves a payment. Every "
+    el("p", { class: "plans-boundary" }, "A plan adds tools. Every "
       + "payment still requires your wallet's approval rule.")),
   planRow(el("div", { class: "plan-cards" }, individualCard(tier), proCard(plan, tier),
     enterpriseCard(tier))));

@@ -45,7 +45,7 @@ function summarizeProduct(item) {
     id: item.id,
     name: item.name,
     country: item.country_code || "",
-    currency: item.currency || "USD",
+    currency: item.currency,
     inStock: item.in_stock !== false,
     packages: Array.isArray(item.packages)
       ? item.packages.slice(0, 12).map((p) => ({
@@ -53,7 +53,7 @@ function summarizeProduct(item) {
       }))
       : [],
     range: item.range
-      ? { min: item.range.min, max: item.range.max, step: item.range.step || 1 }
+      ? { min: item.range.min, max: item.range.max, step: item.range.step }
       : null,
   };
 }
@@ -66,11 +66,30 @@ async function listProducts(env, url) {
   if (COUNTRY_RE.test(country)) params.set("country", country);
   const out = await bitrefillFetch(env, `/products?${params.toString()}`);
   if (!out.ok) return json({ configured: !!authHeader(env), error: out.error }, out.status);
-  const list = Array.isArray(out.data) ? out.data : [];
+  const list = out.data;
+  if (!Array.isArray(list) || !list.every(validProduct)) {
+    return json({ configured: true, error: "Unable to verify the gift card catalog." }, 502);
+  }
   const filtered = q
     ? list.filter((p) => `${p.name || ""} ${p.id || ""}`.toLowerCase().includes(q))
     : list;
   return json({ configured: true, products: filtered.slice(0, limit).map(summarizeProduct) });
+}
+
+function validProduct(item) {
+  if (![item?.id, item?.name, item?.currency].every(value => typeof value === "string" && value.trim())) {
+    return false;
+  }
+  if (item.packages != null && (!Array.isArray(item.packages)
+    || !item.packages.every(pkg => pkg?.id && Number.isFinite(Number(pkg.value)) && Number(pkg.value) > 0))) {
+    return false;
+  }
+  if (item.range == null) return true;
+  const { min, max, step } = item.range;
+  return typeof item.range === "object" && !Array.isArray(item.range)
+    && [min, max, step].every(value => value == null || Number.isFinite(Number(value)))
+    && (min == null || Number(min) >= 0) && (max == null || Number(max) > 0)
+    && (min == null || max == null || Number(min) <= Number(max)) && (step == null || Number(step) > 0);
 }
 
 function parseInvoiceBody(raw) {

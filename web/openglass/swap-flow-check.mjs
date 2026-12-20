@@ -79,7 +79,7 @@ async function assertReviewGround(reviewDialog, end, description) {
 }
 
 try {
-  await overviewFixture(context, page, { messaging: true });
+  await overviewFixture(context, page, { messaging: true, staticChain: true });
   await context.route('**/portfolio/prices', route => route.fulfill({ json: {
     source: 'kraken', prices: { zec: { usd: 50, at: Date.now() },
       sol: { usd: 100, at: Date.now() }, usdc: { usd: 1, at: Date.now() } },

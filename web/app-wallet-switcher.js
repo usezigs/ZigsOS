@@ -23,8 +23,10 @@ function navigate(event, panel, trigger, typing) {
     typing.at = now;
     const prefix = [...typing.value].every((key) => key === letter) ? letter : typing.value;
     const start = prefix.length > 1 ? Math.max(0, at) : at + 1;
-    next = rows.findIndex((_, i) => rows[(start + i) % rows.length].dataset.name
-      .toLocaleLowerCase().startsWith(prefix));
+    const match = predicate => rows.findIndex((_, i) =>
+      predicate(rows[(start + i) % rows.length].dataset.name.toLocaleLowerCase()));
+    next = match(name => name.startsWith(prefix));
+    if (next < 0) next = match(name => name.split(/\s+/).some(word => word.startsWith(prefix)));
     next = next < 0 ? undefined : (start + next) % rows.length;
   }
   if (next === undefined) return;
@@ -65,14 +67,14 @@ export function walletSwitcher(wallets, current, pick, { compact = false } = {})
       } }, walletMark(wallet, 32), el("span", { class: "wallet-picker-copy" },
     el("span", { class: "wallet-picker-title" }, wallet.name),
     plansFeatureEnabled() ? el("span", { class: "wallet-plan-type" }, effectiveWalletPlan(wallet).label) : null,
-    el("span", { class: "wallet-picker-meta" }, wallet.network === "mainnet" ? null : netBadge(wallet),
+    el("span", { class: "wallet-picker-meta" }, netBadge(wallet),
       el("span", { title: rule === "Approval rule unavailable" ? null : ruleText(wallet.t, wallet.n) }, rule))),
     selected ? el("span", { class: "wallet-picker-selected" },
       el("span", { "aria-hidden": "true" }, "✓ "), "Current") : null);
   }));
   const panel = el("div", { id: panelID, class: "wallet-picker-panel utility-popover" },
     el("div", { class: "wallet-picker-label" }, el("strong", {}, "Your wallets"), dismiss), menu,
-    el("p", { class: "wallet-picker-hint" }, "Drag to reorder, or hold Alt and press ↑ or ↓."));
+    el("p", { class: "wallet-picker-hint" }, "Type the start of any word in a wallet name. Drag or use Alt + ↑ or ↓ to reorder."));
   installWalletReorder(menu);
   positionOverviewPopover(trigger, panel, { align: "start", maxHeight: 420, gap: 8, close: false });
   panel.addEventListener("keydown", (event) => {

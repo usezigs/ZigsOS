@@ -548,31 +548,43 @@ function receiveRequestAmount(asset, address, side, active) {
   const uriOf = (v) => asset === "zec" ? zecReceiveRequestUri(address, v)
     : sol?.paymentRequests?.privateSolanaRequestUri(asset, address, v) ?? "";
   let currentUri = uriOf(saved);
+  const inputId = "receive-req-" + asset + "-" + side;
+  const feedback = el("p", { id: inputId + "-hint", role: "status", class: "small muted" });
+  const updateHint = (value) => {
+    const invalid = Boolean(value && !currentUri);
+    amtInput.setAttribute("aria-invalid", String(invalid));
+    const places = { zec: 8, sol: 9, usdc: 6 }[asset];
+    feedback.textContent = invalid
+      ? "Enter a supported amount above zero with up to " + places + " decimal places."
+      : currentUri ? "The link includes the amount. The address QR stays the same." : "";
+    feedback.hidden = !value;
+  };
   const linkOut = el("code", { class: "receive-request-link", hidden: !currentUri }, currentUri);
   const copyLink = copyBtn(() => currentUri, "Copy link", "btn sm", null, icon,
     (button) => button.isConnected && active() ? (copied) => !copied || active() : null);
   copyLink.hidden = !currentUri;
   const amtInput = el("input", {
-    class: "input mono", id: "receive-req-" + asset + "-" + side, type: "text",
+    class: "input mono", id: inputId, type: "text", "aria-describedby": feedback.id,
     inputmode: "decimal", placeholder: "0.00 " + ticker,
     "aria-label": "Request amount in " + ticker, value: saved,
     oninput: (ev) => {
       const v = ev.target.value.trim();
       ui.receiveReqAmt = { ...(ui.receiveReqAmt || {}), [reqKey]: v };
       currentUri = uriOf(v);
+      updateHint(v);
       linkOut.textContent = currentUri;
       linkOut.hidden = !currentUri;
       copyLink.hidden = !currentUri;
     },
   });
+  updateHint(saved);
   return el("details", { class: "receive-request-amount", open: !!saved },
     el("summary", {}, "Request an amount"),
-    el("div", { class: "receive-request-body" }, amtInput, linkOut, copyLink));
+    el("div", { class: "receive-request-body" }, amtInput, feedback, linkOut, copyLink));
 }
 
 function zecReceiveRequestUri(address, amount) {
-  return /^\d+(\.\d{1,8})?$/.test(amount) && Number(amount) > 0
-    ? "zcash:" + address + "?amount=" + amount : "";
+  return toZat(amount) ? "zcash:" + address + "?amount=" + amount.replace(",", ".") : "";
 }
 
 function receiveLearnMore(asset, scope) {
@@ -848,7 +860,31 @@ function addressChipText(value) {
   return "";
 }
 
-function recipientInlineTools(to, r, hint, rows, chip) {
+function recipientInlineTools(to, r, number, chip) {
+  let revision = 0;
+  const guidance = el("span", { class: "hint", role: "status", hidden: true });
+  to.addEventListener("input", () => {
+    revision++;
+    guidance.hidden = true;
+  });
+  const paste = async () => {
+    const attempt = ++revision, wallet = state.gid, before = to.value;
+    const current = () => attempt === revision && to.isConnected && state.gid === wallet
+      && before === to.value && !to.readOnly && !to.disabled;
+    let text;
+    try { text = (await navigator.clipboard.readText()).trim(); }
+    catch { text = ""; }
+    if (!current()) return;
+    if (!text) {
+      guidance.textContent = "No address pasted. Paste it directly into the recipient field.";
+      guidance.hidden = false;
+      to.focus();
+      return;
+    }
+    to.value = text;
+    to.dispatchEvent(new Event("input", { bubbles: true }));
+    to.focus();
+  };
   const syncChip = () => {
     const label = addressChipText(r.to);
     chip.textContent = label;
@@ -856,23 +892,14 @@ function recipientInlineTools(to, r, hint, rows, chip) {
   };
   const pasteBtn = el("button", {
     class: "btn ghost sm pay-inline-tool", type: "button",
-    title: "Paste address", "aria-label": "Paste address",
-    onclick: async () => {
-      try {
-        const text = (await navigator.clipboard.readText()).trim();
-        if (!text) return;
-        to.value = text;
-        to.dispatchEvent(new Event("input", { bubbles: true }));
-        to.focus();
-      } catch { to.focus(); }
-    },
+    title: "Paste address", "aria-label": "Paste address" + number, onclick: paste,
   }, "Paste");
   const bookBtn = el("button", {
     class: "btn ghost sm pay-inline-tool", type: "button",
-    title: "Open address book", "aria-label": "Open address book",
+    title: "Open address book", "aria-label": "Open address book" + number,
     onclick: () => { ui.tab = "recipients"; render(); },
   }, icon("people"));
-  return { syncChip, tools: el("span", { class: "pay-to-tools" }, pasteBtn, bookBtn) };
+  return { syncChip, guidance, tools: el("span", { class: "pay-to-tools" }, pasteBtn, bookBtn) };
 }
 
 function payRow(r, i, rows, sumUp, simple = false) {
@@ -896,7 +923,7 @@ function payRow(r, i, rows, sumUp, simple = false) {
       syncChip();
     },
   });
-  const { syncChip, tools } = recipientInlineTools(to, r, hint, rows, chip);
+  const { syncChip, guidance, tools } = recipientInlineTools(to, r, n, chip);
   syncChip();
   noteFor(hint, to);
   recipientHint(hint, r);
@@ -923,7 +950,7 @@ function payRow(r, i, rows, sumUp, simple = false) {
   const recipient = el("div", { class: "pay-recipient-field" },
     labelled((locked ? "This wallet’s public ZEC address" : simple ? "Recipient" : toLabel()) + n,
       el("div", { class: "input-wrap pay-to-wrap" }, to, locked ? null : tools)),
-    chip, hint, saved);
+    chip, hint, guidance, saved);
   const value = el("div", { class: "pay-amount-field" }, amount, amountNote);
   return el("div", { class: "pay-row" }, recipient, value, remove,
     simple ? null : memoBox(r, n));

@@ -95,15 +95,17 @@ export function setupQrDialog() {
   return el("section", { class: "dialog setup-qr-dialog", role: "dialog", "aria-modal": "true",
     "aria-labelledby": titleId, "aria-describedby": "setup-qr-warning" },
     el("div", { class: "card-head" }, el("h2", { id: titleId }, "Private setup invitation"),
-      el("button", { class: "icon-btn", type: "button", "aria-label": "Close invitation QR code",
-        "data-first-focus": copy ? null : "", onclick: () => { closeSetupQr(); render(); } }, icon("close"))),
+      el("button", { class: "icon-btn", type: "button",
+        "data-first-focus": copy ? null : "", onclick: () => { closeSetupQr(); render(); } },
+        icon("close"), el("span", { class: "sr-only" }, "Close invitation QR code"))),
     el("div", { class: "setup-qr-instruction" },
       copy ? null : onboardingCue(el, "phone-invitation", "devices", "phone"),
       el("p", { class: "small muted", id: "setup-qr-warning" }, copy
         ? "Your browser could not copy automatically. Select the text below and send it only to the device or person you intend to join."
-        : "Scan with the camera on the device you’re adding, then open the invitation in its regular browser. "
-          + "Share it privately. Anyone with this QR can read wallet information, interrupt setup, "
+        : "Scan on your new device and open in its regular browser. "
+          + "Share privately. Anyone with this code can read wallet information, interrupt setup, "
           + "or join an open slot. Keep it out of photos and public screens.")),
+    linkAction,
     copy ? null : qrBox(link, "Private wallet invitation", 240),
     copy ? el("label", { class: "field" },
       copy === "message" ? "Select and copy the private invite message" : "Select and copy the private link",
@@ -111,7 +113,6 @@ export function setupQrDialog() {
         readonly: true, "data-key": "setup-manual-invitation", "data-first-focus": "",
         onfocus: (ev) => ev.currentTarget.select(),
         onclick: (ev) => ev.currentTarget.select() }, text)) : null,
-    linkAction,
     copy ? null : el("p", { class: "small muted setup-qr-wait", role: "status" },
       seat ? el("span", { class: "ring-dots", "aria-hidden": "true" }) : null, seat
       ? "Waiting for the next device to join. Keep this screen open."

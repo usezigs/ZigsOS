@@ -1,6 +1,6 @@
 // View continuity only. No payment, wallet, storage or network imports.
 const documents = new WeakMap();
-const views = [["send", "Details"], ["review", "Review"], ["approve", "Approve"], ["record", "Done"]];
+const views = [["send", "Details"], ["review", "Review"], ["approve", "Approve"], ["record", "Receipt"]];
 
 /** Navigation context, never a claim that a payment has completed these operations. */
 export function paymentJourney(el, current) {

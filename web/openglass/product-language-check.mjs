@@ -75,18 +75,22 @@ async function navigation(page, width, suffix) {
     (await import("/app-sol.js")).overviewFixtureSol("synced", [], [{ id: "example-proposal", title: "Example proposal" }]);
     (await import("/app-loop.js")).draw();
   });
-  if (width <= 760) await page.locator("#tabbar-more:visible, #wallet-menu:visible").first().press("Enter");
+  await page.locator(width <= 600 ? "#tabbar-send" : "#tab-send").press("Enter");
   const requestsLink = button(page, "Payment requests");
   await requestsLink.press("Enter");
   const requests = page.locator("#panel-requests");
   await requests.getByRole("heading", { name: "Payment requests", exact: true }).waitFor();
   assert.ok(await focused(requests));
-  assert.equal(await page.locator("#tab-requests").getAttribute("aria-current"), "page");
-  assert.equal(await page.locator("#tab-approvals").getAttribute("aria-label"), "Approvals, 1 waiting for you");
+  assert.equal(await page.locator(width <= 600 ? "#tabbar-send" : "#tab-send").getAttribute("aria-current"), "page");
+  assert.match(await requests.innerText(), /Receive in Everyday wallet/);
   await capture(page, "payment-requests-" + suffix);
-  await page.locator(width <= 600 ? "#tabbar-approvals" : "#tab-approvals").press("Enter");
+  if (width <= 600) await page.locator("#tabbar-approvals").press("Enter");
+  else {
+    await page.locator("#tab-activity").press("Enter");
+    await page.getByRole("group", { name: "Activity view" }).getByRole("button", { name: /^Approvals/ }).press("Enter");
+  }
   const approvals = page.locator("#panel-approvals");
-  await approvals.getByRole("heading", { name: "Approvals", exact: true }).waitFor();
+  await approvals.getByRole("heading", { name: "Activity", exact: true }).waitFor();
   assert.ok(await focused(approvals));
   assert.match(await approvals.innerText(), /Review payments and collect the approvals/);
   await show(page, "approvals", true);

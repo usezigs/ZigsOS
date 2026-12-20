@@ -235,6 +235,8 @@
     padding-bottom:calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
   }
   .setup-qr-dialog > .qr { padding:var(--space-1); }
+  .setup-qr-dialog .setup-qr-instruction:has(.onboarding-cue) { grid-template-columns:1fr; }
+  .setup-qr-dialog .setup-qr-instruction .onboarding-cue { display:none; }
 }
 @media(forced-colors:active) {
   .zigs-openglass .guided-setup .guided-progress .setup-stage-number { border:1px solid CanvasText; }

@@ -230,7 +230,7 @@ async function publicApprovalRead() {
     }
     assert.equal(await approvals.locator('[data-key="sol-second-record"]').count(), retained ? 1 : 0);
     assert.deepEqual(await approvals.locator(".approval-section-count").allTextContents(), retained ? ["1"] : []);
-    assert.equal(await page.locator('#tab-approvals [aria-label="1 known requests to approve"]').count(), retained ? 1 : 0);
+    assert.equal(await page.locator('#tab-activity [aria-label="1 known requests to approve"]').count(), retained ? 1 : 0);
   }
 }
 

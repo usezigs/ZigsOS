@@ -158,6 +158,10 @@ async function chooseSection(page, tab) {
   if (await bar.isVisible()) return bar.click();
   const menu = page.locator(":is(#wallet-menu,#tabbar-more):visible");
   if (await menu.count()) await menu.click();
+  if (tab === "approvals") {
+    await page.locator("#tab-activity").click();
+    return page.getByRole("group", { name: "Activity view" }).getByRole("button", { name: /^Approvals/ }).click();
+  }
   await page.locator(`#tab-${tab}`).click();
 }
 

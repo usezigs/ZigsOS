@@ -57,7 +57,7 @@ async function optIn() {
   await button("Review single-browser mainnet setup").waitFor();
   check(await button("Review single-browser mainnet setup").isVisible(), "cancel grants no consent");
   await button("Review single-browser mainnet setup").click();
-  await button("Enable for this wallet").click();
+  await button("Allow multiple shares in this browser").click();
   await page.waitForFunction(async () => {
     const { state } = await import("/app-state.js");
     return (await import("/local-devices.js")).mainnetLocalDevicesAllowed(state.g);
@@ -139,7 +139,7 @@ try {
   await seed(1); check(await page.locator("[data-local-devices-warning]").count() === 0,
     "one held share does not claim concentration");
   await seed(1, 1);
-  const shield = button("Wallet device warning");
+  const shield = button("Wallet device warning · This browser can approve Zcash payments alone");
   check(await shield.isVisible(), "one verified share in a one-approval wallet has a discreet header shield");
   check(!await page.getByText("One signing share on this browser meets the wallet’s one-approval rule.",
     { exact: false }).isVisible(), "the approval disclosure stays hidden until opened");

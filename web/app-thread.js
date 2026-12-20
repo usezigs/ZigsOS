@@ -30,7 +30,7 @@ import { icon } from "./app-icons.js";
 import { messageNotificationControl } from "./app-settings-ui.js";
 
 const FINE = "Every device of this wallet, and anyone else who has the invite link, can read "
-  + "these messages. The group server stores them sealed. It sees when each message is sent, how "
+  + "these messages. The server stores encrypted copies. It sees when each message is sent, how "
   + "many there are, their padded sizes, and the IP addresses that connect.";
 
 // The Messages section has its title in the heading block of the page: it passes `titled` false.
@@ -81,6 +81,7 @@ function conversationDetails(audience, identity, extra = null) {
 export function discussion(ss) {
   const thread = "pay:" + ss.id;
   return el("section", { class: "chat-section" }, el("span", { class: "label" }, "Discussion"),
+    el("p", { class: "small muted" }, "Anyone with the wallet invite can read this discussion. Messages here stay separate from the payment memo."),
     rooms[state.gid] || chat[state.gid] ? chatLog(thread) : null, walletComposer(thread));
 }
 
@@ -184,14 +185,12 @@ function msgItem(m, roomId) {
 function bubble(m, av, name, verdictKey, mine) {
   const [cls, label] = TRUST[verdictKey];
   const req = requestOf(m.text, m.thread === "dm");
-  const delivered = mine ? el("span", { class: "msg-delivered" }, "Delivered ✓") : null;
   return el("div", { class: "msg " + (mine ? "outgoing" : "incoming") }, av,
     el("div", { class: "msg-body" },
       el("div", { class: "msg-head" }, el("b", {}, name), el("time", {}, when(m.at)),
         el("span", { class: "vmark " + cls }, label)),
       req ? requestCard(req, { id: m.id, name, verdict: verdictKey, dm: m.thread === "dm", mine })
-        : el("p", { class: "msg-text" }, m.text),
-      delivered));
+        : el("p", { class: "msg-text" }, m.text)));
 }
 
 // Enter sends and Shift+Enter adds a line. A touch screen has no Shift key, so there Enter adds a
@@ -316,7 +315,7 @@ export async function submitMessage(form, o) {
 }
 
 const DM_FINE = "Your contact, and anyone else who has the contact link, can read these messages. "
-  + "Keep the link private. The group server stores them sealed. It sees when each message is "
+  + "Keep the link private. The server stores encrypted copies. It sees when each message is "
   + "sent, how many there are, their padded sizes, the IP addresses that connect, and that you "
   + "and your contact use this chat.";
 

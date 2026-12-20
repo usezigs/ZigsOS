@@ -39,6 +39,7 @@ try {
   check(await plans.locator(".plan-card").count() === 3, "Three plans are shown");
   check(await plans.locator('[data-plan-tier="individual"] .plan-chip-current').isVisible(),
     "Individual is marked as the current plan");
+  check(await plans.getByText(/Annual|Save 20%/).count() === 0, "Only available billing terms are offered");
   const upgrade = plans.getByRole("button", { name: "Upgrade to Pro", exact: true });
   check(await upgrade.isDisabled(), "Pro cannot be bought while checkout is unavailable");
   check(await plans.getByText("Pro cannot be purchased yet.", { exact: false }).isVisible(),

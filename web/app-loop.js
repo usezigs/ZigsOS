@@ -60,6 +60,8 @@ import { closeEnterpriseOverview, enterpriseOverviewDialog, hasEnterpriseOvervie
 import { businessWorkspaceView, clearBusinessWorkspace } from "./app-business-workspace.js";
 import { isBusinessTab, planFeatureView } from "./app-plan-navigation.js";
 import { planState, plansFeatureEnabled } from "./app-plan-state.js";
+import { scopeSupport } from "./app-support.js";
+import { scopeGiftCards } from "./app-giftcards.js";
 import { clearSharedWalletTools, isSharedWalletTab, keepRequestReviewScoped, sharedWalletToolsView } from "./app-shared-wallet-tools.js";
 import { businessInvitationView } from "./app-business-invite.js";
 import { clearIntegratedWorkspace, integratedFeatureDescriptor } from "./app-integrated-workspace.js";
@@ -542,6 +544,8 @@ export function draw() {
     && backing.panel.parentElement === app && !app.querySelector(".scrim")
     && app.firstElementChild?.dataset.walletContext === state.gid;
   const snap = focusSnapshot(shell);
+  scopeGiftCards(lockedVault);
+  scopeSupport(lockedVault);
   keepRequestReviewScoped();
   keepBatchDiscardScoped();
   markRead();

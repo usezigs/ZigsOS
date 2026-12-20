@@ -203,7 +203,7 @@ extension View {
 // MARK: Wallet room
 
 private let roomFine = "Signers, and anyone else who has the invite link, can read these messages. "
-    + "The group server stores them sealed and sees only when they are sent."
+    + "The server stores encrypted copies and can see timing, message sizes and connecting IP addresses."
 
 /// A thread of the open wallet. The log shows once the room has loaded.
 struct WalletThread: View {
@@ -254,6 +254,8 @@ struct Discussion: View {
     var body: some View {
         Card {
             Text("Discussion").font(.nativeHeadline)
+            Text("Anyone with the wallet invite can read this discussion. Messages here stay separate from the payment memo.")
+                .font(.nativeCaption)
             WalletThread(thread: "pay:" + sid, empty: "No messages about this payment yet.")
         }
     }
@@ -388,7 +390,7 @@ struct NewChatSheet: View {
 }
 
 private let chatFine = "Your contact, and anyone else who has the contact link, can read these "
-    + "messages. Keep the link private. The group server stores them sealed. It sees when you "
+    + "messages. Keep the link private. The server stores encrypted copies. It sees when you "
     + "write, and that your two devices use this chat."
 
 /// The contact link, until the contact has joined.

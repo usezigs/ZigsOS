@@ -84,7 +84,7 @@ async function switchWallet() {
 try {
   for (const [width, height] of [[1440, 900], [390, 844], [320, 570]]) {
     await page.setViewportSize({ width, height });
-    await overviewFixture(context, page, { messaging: true });
+    await overviewFixture(context, page, { messaging: true, staticChain: true });
     await page.evaluate(async () => {
       const { sol } = await import("/app-sol.js");
       sol.receiveInfo = () => ({ address: "01".repeat(99), network: "Solana Devnet", cluster: "devnet" });
@@ -118,7 +118,10 @@ try {
       assert.ok(await visibleInSheet(networkLabel("sol", "Solana Devnet")), width + ": the SOL network stays beside its QR");
     }
 
-    await modal.evaluate(node => { node.scrollTop = Math.min(20, node.scrollHeight); });
+    // Move from the revealed position. A fixed offset from the top can clip a tall asset card.
+    await modal.evaluate((node, original) => {
+      node.scrollTop = original ? 20 : node.scrollTop + 12;
+    }, baseline);
     const before = await scroll();
     if (width === 320) assert.ok(before > 0, "the short sheet scrolls");
     assert.ok(await visibleInSheet(code("sol")), "manual scrolling can reach the entire code");

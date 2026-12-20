@@ -128,6 +128,8 @@ export function sharedWalletToolsView() {
   });
   root.append(el("div", { class: "live-business-grid request-workspace-grid" }, el("section", { class: "business-content", "aria-labelledby": "create-request-title" },
     el("h2", { id: "create-request-title" }, "Create a shielded Zcash request"),
+    el("p", {}, "Receive in ", el("strong", {}, state.g.name), " · Zcash " + netOf(state.g).label),
+    el("p", { class: "addr-full" }, state.wallet.address),
     el("label", { class: "field" }, el("span", {}, "Amount in ZEC"), el("input", { id: "request-amount", class: "input", inputmode: "decimal", value: form.amount,
       oninput: (event) => { form.amount = event.target.value; if (form.audienceConfirmed) { form.audienceConfirmed = false; render(); } } })),
     el("p", { class: "small muted" }, "Anyone with the link or QR can read its ZEC amount, shielded receiving address, network, and request reference. Wallet members can read its record. Never include a secret or wallet invite link."),

@@ -20,6 +20,9 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import kotlinx.coroutines.launch
 
 private val giftCardCountries = listOf("US", "ES", "GB", "DE", "FR", "CA", "NL")
@@ -31,37 +34,63 @@ internal fun GiftCardsScreen(
     onPaySolanaUsdc: (address: String, amount: String) -> Unit,
     onSettleViaSwap: () -> Unit,
 ) {
+    val wallet = page.walletGroup ?: return
+    androidx.compose.runtime.key(wallet) {
+        GiftCardCatalog(wallet, onPaySolanaUsdc, onSettleViaSwap)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GiftCardCatalog(
+    wallet: String,
+    onPaySolanaUsdc: (address: String, amount: String) -> Unit,
+    onSettleViaSwap: () -> Unit,
+) {
     val scope = rememberCoroutineScope()
     val view = LocalView.current
-    val clipboard = LocalClipboardManager.current
     var country by rememberSaveable { mutableStateOf("US") }
     var query by rememberSaveable { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
-    var configured by remember { mutableStateOf(true) }
+    var loaded by remember { mutableStateOf(false) }
     var products by remember { mutableStateOf<List<GiftCardProduct>>(emptyList()) }
     var selected by remember { mutableStateOf<GiftCardProduct?>(null) }
     var selectedPackageId by remember { mutableStateOf<String?>(null) }
     var customAmount by rememberSaveable { mutableStateOf("") }
-    var invoice by remember { mutableStateOf(GiftCardsClient.lastInvoice) }
+    var invoice by remember { mutableStateOf(GiftCardsClient.invoices[wallet]) }
+    var stale by remember { mutableStateOf(invoice != null) }
+    var closing by remember { mutableStateOf(false) }
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    var revealed by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(lifecycle) {
+        if (lifecycle != Lifecycle.State.RESUMED) {
+            stale = true
+            revealed = null
+        }
+    }
     var error by remember { mutableStateOf<String?>(null) }
 
     fun loadCatalog() {
+        if (loading || invoice != null) return
+        loading = true
+        selected = null
+        products = emptyList()
         scope.launch {
-            loading = true
             error = null
             val res = GiftCardsClient.fetchProducts("", country, query)
-            configured = res.configured
+            loaded = true
             products = res.products
-            error = res.error
+            error = if (!res.configured) "Gift cards are unavailable right now."
+                else res.error?.let { "Could not load brands. Search again." }
             loading = false
         }
     }
 
-    LaunchedEffect(country) { loadCatalog() }
+    LaunchedEffect(invoice == null) { loadCatalog() }
 
-    ScreenTitle("Gift cards", "Private white-label gift cards · Shielded ZEC & Solana")
+    ScreenTitle("Gift cards", "Pay in USDC on Solana")
 
-    SettingsPanel("Browse catalog") {
+    if (invoice == null) SettingsPanel("Browse catalog") {
         FlowRow(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -69,19 +98,20 @@ internal fun GiftCardsScreen(
         ) {
             giftCardCountries.forEach { code ->
                 FilterChip(
-                    selected = country == code,
+                    selected = country == code, enabled = !loading,
                     onClick = {
                         ZigsHapticGrammar.tick(view)
                         country = code
+                        loadCatalog()
                     },
                     label = { Text(code) },
                 )
             }
         }
         OutlinedTextField(
-            value = query,
+            value = query, enabled = !loading,
             onValueChange = { query = it },
-            label = { Text("Search brands (Amazon, Uber, Apple…)") },
+            label = { Text("Search brands") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -91,15 +121,19 @@ internal fun GiftCardsScreen(
         })
     }
 
-    if (loading) ZigsSkeletonCard(lines = 3)
+    if (loading) {
+        when {
+            invoice != null -> QuietText("Checking delivery…")
+            selected != null -> QuietText("Creating invoice…")
+            else -> ZigsSkeletonCard(lines = 3)
+        }
+    }
 
     error?.let { msg ->
-        SettingsPanel(if (configured) "Catalog status" else "Bitrefill key required") {
-            StatusText(msg)
-            if (!configured) {
-                QuietText("Configure BITREFILL_API_KEY (or BITREFILL_API_ID + BITREFILL_API_SECRET) on the Zigs Worker.")
-            }
-        }
+        SettingsPanel("Gift cards") { StatusText(msg) }
+    }
+    if (loaded && !loading && products.isEmpty() && error == null && invoice == null) {
+        QuietText("No brands found. Try another name or country.")
     }
 
     selected?.let { product ->
@@ -112,7 +146,7 @@ internal fun GiftCardsScreen(
                 ) {
                     product.packages.forEach { pkg ->
                         FilterChip(
-                            selected = selectedPackageId == pkg.id,
+                            selected = selectedPackageId == pkg.id, enabled = !loading,
                             onClick = {
                                 ZigsHapticGrammar.tick(view)
                                 selectedPackageId = pkg.id
@@ -124,17 +158,27 @@ internal fun GiftCardsScreen(
                 }
             } else {
                 OutlinedTextField(
-                    value = customAmount,
+                    value = customAmount, enabled = !loading,
                     onValueChange = { customAmount = it; selectedPackageId = null },
                     label = { Text("Amount (${product.currency})") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                val limits = listOfNotNull(
+                    product.minimum?.let { "Minimum $it" },
+                    product.maximum?.let { "Maximum $it" },
+                    product.step?.let { "Increments of $it" },
+                )
+                if (limits.isNotEmpty()) QuietText(limits.joinToString(" · "))
             }
-            WalletAction("Create anonymous invoice", enabled = !loading) {
+            val valid = if (product.packages.isEmpty()) product.acceptsAmount(customAmount)
+                else !selectedPackageId.isNullOrBlank()
+            QuietText("Bitrefill receives your selection. Creating an invoice sends no money.")
+            WalletAction("Create invoice", enabled = valid && !loading) {
+                if (loading) return@WalletAction
+                loading = true
                 ZigsHapticGrammar.select(view)
                 scope.launch {
-                    loading = true
                     error = null
                     GiftCardsClient.createInvoice(
                         relay = "",
@@ -142,10 +186,12 @@ internal fun GiftCardsScreen(
                         packageId = selectedPackageId,
                         value = customAmount.toDoubleOrNull(),
                     ).onSuccess {
-                        GiftCardsClient.lastInvoice = it
+                        GiftCardsClient.invoices[wallet] = it
+                        selected = null
+                        stale = lifecycle != Lifecycle.State.RESUMED
                         invoice = it
                     }
-                        .onFailure { error = it.message ?: "Could not create invoice." }
+                        .onFailure { error = "Could not verify the invoice. Check your selection and try again." }
                     loading = false
                 }
             }
@@ -153,50 +199,76 @@ internal fun GiftCardsScreen(
     }
 
     invoice?.let { inv ->
-        SettingsPanel("Invoice · ${inv.status}") {
-            QuietText("Settle anonymously via Shielded ZEC (NEAR Intents Swap) or Solana USDC. No email or account is sent.")
-            inv.paymentAmount?.let { WalletFact("Amount", "$it ${inv.paymentCurrency.orEmpty()}".trim()) }
-            inv.paymentAddress?.let { addr ->
-                WalletFact("One-time address", addr)
-                WalletAction("Pay from Solana USDC", enabled = !loading) {
-                    ZigsHapticGrammar.select(view)
-                    onPaySolanaUsdc(addr, inv.paymentAmount.orEmpty())
+        LaunchedEffect(inv, stale) {
+            if (!stale && inv.payable()) {
+                val remaining = requireNotNull(inv.deadline()).toEpochMilli() - System.currentTimeMillis()
+                kotlinx.coroutines.delay(remaining.coerceAtLeast(0) + 1)
+                stale = true
+            }
+        }
+        SettingsPanel(if (stale) "Last known · " + invoiceLabel(inv.status) else invoiceLabel(inv.status)) {
+            if (stale || (inv.status == "unpaid" && !inv.payable())) {
+                QuietText("Check delivery before paying. Use only a verified invoice with a current deadline.")
+            }
+            inv.paymentAmount?.let { WalletFact("Invoice amount", "$it ${inv.paymentCurrency.orEmpty()}".trim()) }
+            inv.expiration?.let { WalletFact("Payment deadline", it) }
+            fun openPayment(action: () -> Unit) {
+                if (stale || loading || lifecycle != Lifecycle.State.RESUMED) return
+                stale = true
+                if (inv.payable()) action()
+            }
+            if (!stale && !loading && lifecycle == Lifecycle.State.RESUMED && inv.payable()) {
+                val address = requireNotNull(inv.paymentAddress)
+                WalletFact("USDC on Solana · Public transfer", address)
+                QuietText("Already paid? Check delivery first. Review the address, amount and fees before approval.")
+                WalletAction("Review in Send") {
+                    openPayment { onPaySolanaUsdc(address, requireNotNull(inv.paymentAmount)) }
+                }
+                WalletAction("Open Swap", primary = false) { openPayment(onSettleViaSwap) }
+            }
+            inv.orders.forEachIndexed { index, order ->
+                WalletFact("Item ${index + 1}", order.status)
+                order.redemption?.let { red ->
+                    val visible = revealed == index && lifecycle == Lifecycle.State.RESUMED
+                    WalletAction(if (visible) "Hide details" else "Show redemption details", primary = false) {
+                        revealed = if (visible) null else index
+                    }
+                    if (visible) RedemptionDetails(red)
                 }
             }
-            WalletAction("Settle from Shielded ZEC (Swap)", primary = false, enabled = !loading) {
-                ZigsHapticGrammar.select(view)
-                onSettleViaSwap()
-            }
             WalletAction("Check delivery", primary = false, enabled = !loading) {
-                ZigsHapticGrammar.tick(view)
+                if (loading) return@WalletAction
+                loading = true
+                revealed = null
+                stale = true
+                error = null
                 scope.launch {
-                    loading = true
-                    error = null
                     GiftCardsClient.fetchInvoice("", inv.id)
                         .onSuccess {
-                            GiftCardsClient.lastInvoice = it
+                            GiftCardsClient.invoices[wallet] = it
                             invoice = it
+                            stale = lifecycle != Lifecycle.State.RESUMED
                         }
-                        .onFailure { error = it.message ?: "Could not check delivery." }
+                        .onFailure { error = "Showing the last invoice. Check delivery again before paying." }
                     loading = false
                 }
             }
-            inv.redemption?.let { red ->
-                red.code?.let { code ->
-                    WalletFact("Gift card code", code)
-                    WalletAction("Copy code", primary = false) {
-                        clipboard.setText(AnnotatedString(code))
-                        ZigsHapticGrammar.select(view)
-                    }
+            if (closing) {
+                WalletFact("Invoice", inv.id)
+                QuietText("Save your codes privately first. Closing removes this invoice from view and keeps the order active.")
+                WalletAction("Close invoice", enabled = !loading) {
+                    GiftCardsClient.invoices.remove(wallet)
+                    invoice = null
+                    error = null
+                    closing = false
+                    revealed = null
                 }
-                red.pin?.let { WalletFact("PIN", it) }
-                red.link?.let { WalletFact("Redemption link", it) }
-                red.instructions?.let { QuietText(it) }
             }
+            WalletAction(if (closing) "Keep invoice" else "Invoice details", primary = false) { closing = !closing }
         }
     }
 
-    if (products.isNotEmpty()) {
+    if (products.isNotEmpty() && invoice == null) {
         SettingsPanel("Available brands ($country)") {
             FlowRow(
                 Modifier.fillMaxWidth(),
@@ -205,18 +277,44 @@ internal fun GiftCardsScreen(
             ) {
                 products.forEach { item ->
                     FilterChip(
-                        selected = selected?.id == item.id,
+                        selected = selected?.id == item.id, enabled = !loading && item.inStock,
                         onClick = {
                             ZigsHapticGrammar.select(view)
                             selected = item
                             selectedPackageId = item.packages.firstOrNull()?.id
-                            GiftCardsClient.lastInvoice = null
-                            invoice = null
+                            customAmount = ""
+                            error = null
                         },
-                        label = { Text(item.name) },
+                        label = { Text(if (item.inStock) item.name else item.name + " · Sold out") },
                     )
                 }
             }
         }
     }
+}
+
+private fun invoiceLabel(status: String) = when (status) {
+    "unpaid" -> "Awaiting payment"
+    "payment_detected" -> "Payment detected · awaiting confirmation"
+    "payment_confirmed" -> "Payment confirmed"
+    "pending" -> "Preparing your gift card"
+    "complete" -> "Order complete"
+    "blocked" -> "Invoice blocked"
+    "denied" -> "Payment rejected"
+    "payment_error" -> "Payment issue"
+    "expired" -> "Invoice expired"
+    else -> "Status unavailable"
+}
+
+@Composable
+private fun RedemptionDetails(red: GiftCardRedemption) {
+    val clipboard = LocalClipboardManager.current
+    QuietText("Keep these details private. Anyone with them may use this card.")
+    red.code?.let { code ->
+        WalletFact("Gift card code", code)
+        WalletAction("Copy code", primary = false) { clipboard.setText(AnnotatedString(code)) }
+    }
+    red.pin?.let { WalletFact("PIN", it) }
+    red.link?.let { WalletFact("Redemption link", it) }
+    red.instructions?.let { QuietText(it) }
 }

@@ -1,5 +1,6 @@
 package app.zigs.android
 
+import java.math.BigDecimal
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -22,7 +23,21 @@ internal data class GiftCardProduct(
     val country: String,
     val currency: String,
     val packages: List<GiftCardPackage>,
-)
+    val inStock: Boolean,
+    val minimum: BigDecimal?,
+    val maximum: BigDecimal?,
+    val step: BigDecimal?,
+) {
+    fun acceptsAmount(text: String): Boolean {
+        if (!text.matches(Regex("""[0-9]+(\.[0-9]+)?"""))) return false
+        val amount = text.toBigDecimalOrNull() ?: return false
+        if (amount.signum() <= 0 || !amount.toDouble().isFinite()) return false
+        if (BigDecimal.valueOf(amount.toDouble()).compareTo(amount) != 0) return false
+        if (minimum != null && amount < minimum) return false
+        if (maximum != null && amount > maximum) return false
+        return step == null || (step.signum() > 0 && ((amount - (minimum ?: BigDecimal.ZERO)) % step).signum() == 0)
+    }
+}
 
 internal data class GiftCardRedemption(
     val code: String?,
@@ -31,6 +46,8 @@ internal data class GiftCardRedemption(
     val instructions: String?,
 )
 
+internal data class GiftCardOrder(val status: String, val redemption: GiftCardRedemption?)
+
 internal data class GiftCardInvoice(
     val id: String,
     val status: String,
@@ -38,8 +55,22 @@ internal data class GiftCardInvoice(
     val paymentAddress: String?,
     val paymentAmount: String?,
     val paymentCurrency: String?,
-    val redemption: GiftCardRedemption?,
-)
+    val expiration: String?,
+    val orders: List<GiftCardOrder>,
+) {
+    fun deadline(): java.time.Instant? = expiration?.let { runCatching { java.time.Instant.parse(it) }.getOrNull() }
+
+    fun payable(): Boolean {
+        if (status != "unpaid" || paymentMethod != "usdc_solana" || paymentCurrency != "USDC") return false
+        if (orders.isEmpty() || orders.any { it.status != "created" || it.redemption != null }) return false
+        if (deadline()?.isAfter(java.time.Instant.now()) != true) return false
+        val address = paymentAddress ?: return false
+        if (runCatching { NearBase58.decode(address, 32) }.isFailure) return false
+        return paymentAmount != null &&
+            paymentAmount.matches(Regex("""[0-9]+(\.[0-9]{1,6})?""")) &&
+            paymentAmount.toBigDecimal().signum() > 0
+    }
+}
 
 internal data class GiftCardCatalogResult(
     val configured: Boolean,
@@ -48,8 +79,7 @@ internal data class GiftCardCatalogResult(
 )
 
 internal object GiftCardsClient {
-    @Volatile
-    var lastInvoice: GiftCardInvoice? = null
+    val invoices = mutableMapOf<String, GiftCardInvoice>()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
     private val http = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
@@ -71,47 +101,7 @@ internal object GiftCardsClient {
                     .build()
                 http.newCall(req).execute().use { res ->
                     val body = JSONObject(res.body?.string().orEmpty().ifBlank { "{}" })
-                    val configured = body.optBoolean("configured", res.code != 503)
-                    if (!res.isSuccessful) {
-                        return@withContext GiftCardCatalogResult(
-                            configured = configured,
-                            products = emptyList(),
-                            error = body.optString("error").ifBlank { "Gift card catalog unavailable." },
-                        )
-                    }
-                    val arr = body.optJSONArray("products")
-                    val list = buildList {
-                        if (arr != null) {
-                            for (i in 0 until arr.length()) {
-                                val item = arr.optJSONObject(i) ?: continue
-                                val pkgArr = item.optJSONArray("packages")
-                                val pkgs = buildList {
-                                    if (pkgArr != null) {
-                                        for (j in 0 until pkgArr.length()) {
-                                            val p = pkgArr.optJSONObject(j) ?: continue
-                                            add(
-                                                GiftCardPackage(
-                                                    id = p.optString("id"),
-                                                    value = p.optString("value"),
-                                                    price = p.optString("price").ifBlank { null },
-                                                ),
-                                            )
-                                        }
-                                    }
-                                }
-                                add(
-                                    GiftCardProduct(
-                                        id = item.optString("id"),
-                                        name = item.optString("name"),
-                                        country = item.optString("country"),
-                                        currency = item.optString("currency").ifBlank { "USD" },
-                                        packages = pkgs,
-                                    ),
-                                )
-                            }
-                        }
-                    }
-                    GiftCardCatalogResult(configured = true, products = list)
+                    parseCatalog(body, res.code)
                 }
             }.getOrElse {
                 GiftCardCatalogResult(
@@ -121,6 +111,33 @@ internal object GiftCardsClient {
                 )
             }
         }
+
+    internal fun parseCatalog(body: JSONObject, status: Int): GiftCardCatalogResult {
+        val configured = body.optBoolean("configured", status != 503)
+        if (status !in 200..299 || !configured) {
+            return GiftCardCatalogResult(configured, emptyList(), "Gift card catalog unavailable.")
+        }
+        val products = body.getJSONArray("products")
+        return GiftCardCatalogResult(true, List(products.length()) { index ->
+            val item = products.getJSONObject(index)
+            val packages = item.getJSONArray("packages")
+            val range = item.optJSONObject("range")
+            GiftCardProduct(
+                id = item.getString("id"),
+                name = item.getString("name"),
+                country = item.optString("country"),
+                currency = item.getString("currency"),
+                packages = List(packages.length()) { position ->
+                    val pkg = packages.getJSONObject(position)
+                    GiftCardPackage(pkg.getString("id"), pkg.getString("value"), pkg.field("price"))
+                },
+                inStock = item.optBoolean("inStock", true),
+                minimum = range?.field("min")?.toBigDecimal(),
+                maximum = range?.field("max")?.toBigDecimal(),
+                step = range?.field("step")?.toBigDecimal(),
+            )
+        })
+    }
 
     suspend fun createInvoice(
         relay: String,
@@ -166,35 +183,34 @@ internal object GiftCardsClient {
                     if (!res.isSuccessful) {
                         error(body.optString("error").ifBlank { "Could not check invoice status." })
                     }
-                    parseInvoice(body.getJSONObject("invoice"))
+                    parseInvoice(body.getJSONObject("invoice")).also { require(it.id == invoiceId) }
                 }
             }
         }
 
-    private fun parseInvoice(inv: JSONObject): GiftCardInvoice {
+    private fun JSONObject.field(key: String): String? =
+        if (isNull(key)) null else optString(key).takeIf { it.isNotBlank() }
+
+    internal fun parseInvoice(inv: JSONObject): GiftCardInvoice {
+        val id = inv.getString("id")
+        require(id.matches(Regex("[A-Za-z0-9_-]{6,80}")))
         val pay = inv.optJSONObject("payment")
-        val orders = inv.optJSONArray("orders")
-        var redemption: GiftCardRedemption? = null
-        if (orders != null) {
-            for (i in 0 until orders.length()) {
-                val red = orders.optJSONObject(i)?.optJSONObject("redemption") ?: continue
-                redemption = GiftCardRedemption(
-                    code = red.optString("code").ifBlank { null },
-                    pin = red.optString("pin").ifBlank { null },
-                    link = red.optString("link").ifBlank { null },
-                    instructions = red.optString("instructions").ifBlank { null },
-                )
-                break
-            }
-        }
+        val orders = inv.getJSONArray("orders")
         return GiftCardInvoice(
-            id = inv.optString("id"),
-            status = inv.optString("status").ifBlank { "pending" },
-            paymentMethod = pay?.optString("method")?.ifBlank { null },
-            paymentAddress = pay?.optString("address")?.ifBlank { null },
-            paymentAmount = pay?.optString("amount")?.ifBlank { null },
-            paymentCurrency = pay?.optString("currency")?.ifBlank { null },
-            redemption = redemption,
+            id = id,
+            status = inv.field("status") ?: "unknown",
+            paymentMethod = pay?.field("method"),
+            paymentAddress = pay?.field("address"),
+            paymentAmount = pay?.field("amount"),
+            paymentCurrency = pay?.field("currency"),
+            expiration = if (inv.isNull("expiration")) null else inv.getString("expiration"),
+            orders = List(orders.length()) { index ->
+                val order = orders.getJSONObject(index)
+                val redemption = order.optJSONObject("redemption")?.let { red ->
+                    GiftCardRedemption(red.field("code"), red.field("pin"), red.field("link"), red.field("instructions"))
+                }
+                GiftCardOrder(order.field("status") ?: "Status unavailable", redemption)
+            },
         )
     }
 }

@@ -150,6 +150,16 @@ try {
         wallets: [{ id: walletId, label: "Synthetic operating wallet", balances: { ZEC: { status: "current", amountAtomic: "250000000" } }, pending: [] }] };
       if (command.type === "member.list") return { members: [snapshot.member] };
       if (command.type === "invitation.list") return { invitations: [] };
+      if (command.type === "support.send") {
+        if (!globalThis.firstSupportRequest) {
+          globalThis.firstSupportRequest = JSON.stringify(command);
+          throw new Error("Receipt unavailable");
+        }
+        if (globalThis.firstSupportRequest !== JSON.stringify(command)) throw new Error("Request changed");
+        return { ticket: { id: command.id } };
+      }
+      if (command.type === "export.preview") return { preview: { rowCount: 3, fields: ["asset", "amountAtomic"],
+        expiresAt: Date.now() + 300000 } };
       if (command.type === "wallet.permission") return {};
       if (command.type === "member.invite") return {
         invitation: { id: "example-invitation" }, token: "synthetic-link-token",
@@ -189,6 +199,38 @@ try {
     check(await page.locator(".business-workspace").count() === 1, tab + ": service-backed controller is retained");
     check(await page.locator(".integrated-workspace").count() === 0, tab + ": active Business never uses example state");
   }
+  const message = page.getByLabel("Message", { exact: true });
+  await message.fill("Example support question");
+  const consent = page.getByLabel("I reviewed the message and selected context");
+  await consent.check();
+  await message.fill("Updated question");
+  await page.waitForFunction(() => !document.querySelector(".business-workspace .ack:last-of-type input:checked"));
+  check(!await consent.isChecked(), "Editing the support message requires review again");
+  await consent.check();
+  await page.getByRole("button", { name: "Send support request" }).click();
+  const retrySupport = page.getByRole("button", { name: "Retry the same support request" });
+  await retrySupport.waitFor();
+  check(!await message.isEditable(), "An uncertain request keeps the original message");
+  await retrySupport.click();
+  await page.getByText(/Support request received/).waitFor();
+  check(await retrySupport.count() === 0, "A confirmed request no longer offers retry");
+  await select("accounting");
+  await page.getByLabel("From", { exact: true }).fill("2026-11-01");
+  const endDate = page.getByLabel("To", { exact: true });
+  await endDate.fill("2026-11-30");
+  await page.getByRole("button", { name: "Preview export" }).click();
+  const download = page.getByRole("button", { name: "Download reviewed CSV" });
+  await download.waitFor();
+  check(await page.getByText(/100,000,000 zatoshis/).isVisible(), "The reviewed scope explains atomic units");
+  await endDate.fill("2026-11-29");
+  await download.waitFor({ state: "detached" });
+  check(await download.count() === 0, "Date edits remove the previous export action");
+  await page.getByRole("button", { name: "Categories and references" }).click();
+  await page.getByRole("button", { name: /Annotate item example-row in/ }).click();
+  const target = page.locator('[data-key="annotation-target"]');
+  await target.waitFor();
+  check((await target.innerText()).includes("Example supplier run / example-row · 2.5 ZEC"),
+    "Annotation repeats the selected batch, item and exact amount");
   await select("team");
   await page.getByRole("button", { name: "Invite member", exact: true }).click();
   await page.getByLabel("Member label", { exact: true }).fill("Example teammate");

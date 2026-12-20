@@ -1,4 +1,4 @@
-// Isolated Spend UI. Never sign in, handle credentials or request an invoice.
+// Isolated Spend UI. All invoice and catalog requests are intercepted locally.
 import assert from "node:assert/strict";
 import { launchTestBrowser } from "../../solspike/harness/browser-test.mjs";
 import { overviewFixture, settleOverview } from "../../solspike/harness/overview-redesign-fixture.mjs";
@@ -62,10 +62,21 @@ async function check(width, height, colorScheme) {
   const page = await context.newPage();
   page.setDefaultTimeout(7500);
   page.on("pageerror", error => errors.push(error.name));
-  await overviewFixture(context, page, { messaging: true });
+  await overviewFixture(context, page, { messaging: true, staticChain: true });
   let catalog = 0;
+  let failRead = false;
+  const invoice = { id: "fixture-order", status: "unpaid", expiration: "2099-01-01T00:00:00Z", orders: [{ status: "created" }],
+    payment: { method: "usdc_solana", amount: "25.050001", currency: "USDC", address: "2".repeat(44) } };
   await page.route("**/api/**", route => {
     const url = new URL(route.request().url());
+    if (url.pathname === "/api/giftcards/invoices") {
+      assert.equal(route.request().postDataJSON().package_id, "test");
+      return route.fulfill({ json: { invoice } });
+    }
+    if (url.pathname === "/api/giftcards/invoices/fixture-order") {
+      if (failRead) return route.fulfill({ status: 503, json: {} });
+      return route.fulfill({ json: { invoice } });
+    }
     if (route.request().method() === "GET") {
       if (url.pathname === "/api/cards/config") return route.fulfill({ json: { enabled: false } });
       if (url.pathname === "/api/cards/pilot")
@@ -73,6 +84,13 @@ async function check(width, height, colorScheme) {
       if (url.pathname === "/api/giftcards/products") {
         catalog++;
         if (catalog === 1) return route.fulfill({ status: 503, json: { configured: false } });
+        if (catalog === 3) return route.fulfill({ json: { products: [null] } });
+        if (catalog === 4) return route.fulfill({ json: { products: [
+          { id: "custom", name: "Custom", currency: "USD", packages: [], range: { min: 10, max: 30, step: 5 } },
+        ] } });
+        if (catalog === 5) return route.fulfill({ json: { products: [
+          { id: "increments", name: "Increments", currency: "USD", packages: [], range: { step: 5 } },
+        ] } });
         const item = { name: "TestBrand".repeat(7), id: "fixture", currency: "USD",
           packages: [{ id: "test", value: 25 }] };
         return route.fulfill({ json: { products: catalog === 2 ? [] : [item] } });
@@ -97,7 +115,7 @@ async function check(width, height, colorScheme) {
   };
   await cards(page, panel, touch);
   await select("flexa");
-  await panel.getByText(/transparent Flexa address/).waitFor();
+  await panel.getByText(/amount and Flexa’s transparent address/).waitFor();
   assert.equal(await panel.locator(".spend-assets > span").count(), 3);
   await select("giftcards");
   await panel.getByText("Gift cards are unavailable right now.").waitFor();
@@ -106,11 +124,99 @@ async function check(width, height, colorScheme) {
   const search = panel.getByRole("searchbox");
   await search.fill("Test");
   await search.press("Enter");
+  await panel.getByText("Could not load brands. Search again.").waitFor();
+  await search.press("Enter");
+  await panel.locator(".spend-brand").click();
+  const amount = panel.getByRole("spinbutton");
+  for (const value of ["", "0", "9", "12", "31", "15"]) {
+    await amount.fill(value);
+    assert.equal(await amount.evaluate(node => node.checkValidity()), value === "15");
+  }
+  await panel.getByRole("button", { name: "US", exact: true }).click();
   await panel.locator(".spend-brand").waitFor();
-  assert.equal(catalog, 3);
+  assert.equal(await amount.count(), 0);
+  assert.equal(catalog, 5);
+  await panel.locator(".spend-brand").click();
+  for (const value of ["0", "5.01", "5"]) {
+    await amount.fill(value);
+    assert.equal(await amount.evaluate(node => node.checkValidity()), value === "5");
+  }
+  await search.press("Enter");
+  await panel.locator(".spend-brand").waitFor();
   await fits(panel);
   await panel.locator(".spend-brand").click();
   await panel.getByRole("button", { name: "25 USD" }).waitFor();
+  await fits(panel);
+  const action = name => panel.getByRole("button", { name, exact: true });
+  await action("Create invoice").click();
+  await action("Open Send").waitFor();
+  await panel.getByText(/25.050001 USDC/).waitFor();
+  for (const expiration of [null, "invalid", "2099", "2099-02-30T00:00:00Z", "2000-01-01T00:00:00Z"]) {
+    invoice.expiration = expiration;
+    await action("Check delivery").click();
+    await panel.getByText(/Payment details need verification/).waitFor();
+    await panel.getByText("Awaiting payment", { exact: true }).waitFor();
+    assert.equal(await action("Open Send").count(), 0);
+  }
+  invoice.expiration = "2099-01-01T00:00:00Z";
+  await action("Check delivery").click();
+  await action("Open Send").waitFor();
+  await page.evaluate(async () => {
+    const { ui, state } = await import("/app-state.js");
+    Object.assign(ui, { sendPage: true, sendPageGid: state.gid, sendAsset: "zec",
+      pay: [{ k: ++ui.payKey, to: "example-draft", amt: "1.25", memo: "" }] });
+  });
+  await action("Open Send").click();
+  const reference = page.getByRole("complementary", { name: "Gift card invoice" });
+  await reference.getByText(/25.050001 USDC/).waitFor();
+  await reference.getByText(invoice.payment.address, { exact: true }).waitFor();
+  assert.equal(await page.locator('#panel-send input[id^="s-to-"]').first().inputValue(), "example-draft");
+  await page.evaluate(async () => {
+    const { ui } = await import("/app-state.js");
+    const { giftInvoiceReference } = await import("/app-giftcards.js");
+    ui.sendReview = { requesting: true };
+    if (giftInvoiceReference()) throw new Error("Invoice shown in an unrelated review");
+    ui.sendReview = null;
+  });
+  await reference.getByRole("button", { name: "Return to invoice" }).click();
+  await panel.getByText(/Last known · Awaiting payment/).waitFor();
+  assert.equal(await action("Open Send").count(), 0);
+  failRead = true;
+  await action("Check delivery").click();
+  await panel.getByText(/Showing the last invoice/).waitFor();
+  assert.equal(await action("Open Send").count(), 0);
+  failRead = false;
+  for (const [status, label] of [
+    ["blocked", "Invoice blocked"], ["denied", "Payment rejected"], ["payment_error", "Payment issue"],
+    ["payment_detected", "Payment detected · awaiting confirmation"],
+    ["payment_confirmed", "Payment confirmed"], ["unknown", "Status unavailable"],
+  ]) {
+    invoice.status = status;
+    await action("Check delivery").click();
+    await panel.getByText(label, { exact: true }).waitFor();
+    assert.equal(await action("Open Send").count(), 0);
+  }
+  invoice.status = "pending";
+  await action("Check delivery").click();
+  await panel.getByText("Preparing your gift card").waitFor();
+  assert.equal(await action("Open Send").count(), 0);
+  invoice.orders = [{ status: "delivered", redemption: { code: "example-only" } }, { status: "pending" }];
+  await action("Check delivery").click();
+  await panel.getByText("Item 2 · pending").waitFor();
+  assert.equal(await action("Open Swap").count(), 0);
+  assert.equal(await panel.getByText(/example-only/).isVisible(), false);
+  await panel.getByText("Item 1 · Show redemption details").click();
+  await panel.getByText(/example-only/).waitFor();
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  assert.equal(await panel.getByText(/example-only/).isVisible(), false);
+  invoice.status = "complete";
+  invoice.orders[1] = { status: "delivered", redemption: { pin: "second-example" } };
+  await action("Check delivery").click();
+  await panel.getByText("Order complete").waitFor();
+  assert.equal(await action("Open Send").count(), 0);
+  await action("Item 2 · Show redemption details").press("Enter");
+  await panel.getByText(/second-example/).waitFor();
+  assert.equal(await panel.getByText(/example-only/).count(), 0);
   await fits(panel);
   await select("cards");
   assert.ok(await panel.getByRole("radio", { name: "Cobalt" }).isChecked());

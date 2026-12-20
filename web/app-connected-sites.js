@@ -390,7 +390,8 @@ function savedAccessView() {
   return listed.map(grant => el("section", { class: "site-account" },
     el("strong", { class: "site-origin" }, grant.origin), el("code", {}, grant.address),
     el("p", {}, grant.siteOnly ? "Separate website wallet · public Solana" : "Public Solana account"),
-    el("p", { class: "small muted" }, "Can view this address and request checked transfers. Each transfer requires device approvals."),
+    el("p", { class: "small muted" }, "This site can see the address and request transfers. Your wallet’s approval rule applies. "
+      + "Disconnecting ends this access. The site can keep the address and existing proposals stay in your wallet."),
     el("button", { class: "btn", type: "button", onclick: act(async () => {
       const gid = state.gid; await sitesVault.revoke(gid, grant.origin);
       post({ type: "revoke", origin: grant.origin }); listedFor = null; render();

@@ -455,11 +455,11 @@ function stageContent(setup) {
   switch (setup.stage) {
     case "start":
       return [el("p", { class: "muted" },
-        "Any two devices are required to approve a payment. This preview sets up a test wallet."),
+        "Have your desktop, phone and Ledger Flex ready. All three join setup. Any two can approve a test payment."),
       el("p", { class: "small muted" }, "Zcash Testnet and Solana Devnet")];
     case "invite":
       return [el("p", { class: "muted" },
-        "Open this invitation on your phone, then return here and select Check for phone."),
+        "Keep this page open. Open the private link on your phone, then select Check for phone here."),
         inviteControls(setup.invite)];
     case "connect":
       if (setup.transport) return el("p", { class: "muted", role: "status" },

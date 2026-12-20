@@ -49,7 +49,12 @@ async function receiveLink() {
   const receive = page.getByRole("dialog", { name: "Receive", exact: true });
   await receive.getByRole("tab", { name: "USDC", exact: true }).click();
   await receive.getByText("Request an amount").click();
-  await receive.getByRole("textbox", { name: "Request amount in USDC" }).fill("89.125007");
+  const amount = receive.getByRole("textbox", { name: "Request amount in USDC" });
+  await amount.fill("89.1250071");
+  assert.equal(await amount.getAttribute("aria-invalid"), "true");
+  assert.ok(await receive.getByText(/up to 6 decimal places/).isVisible());
+  await amount.fill("89.125007");
+  assert.equal(await amount.getAttribute("aria-invalid"), "false");
   const link = await receive.locator(".receive-request-link").innerText();
   assert.equal(link, "solana:" + receiver + "?amount=89.125007&asset=USDC");
   await receive.getByRole("button", { name: "Close", exact: true }).click();

@@ -174,6 +174,7 @@ async function journey(ownership, count, width, height, theme, plans) {
       (await import("/app-groups.js")).setDb({});
       Object.assign(state, { g: null, gid: null, wallet: null, groups: [] });
       ui.tab = "overview";
+      ui.privateServed = true;
       Object.assign(document.documentElement.dataset, { theme, walletPlans: plans ? "1" : "0" });
       // Offline campaign snapshot for plan-enabled cases, with no billing mutation.
       const { planState } = await import("/app-plan-state.js");
@@ -301,7 +302,7 @@ async function journey(ownership, count, width, height, theme, plans) {
     }, named);
     assert.match(await summary.innerText(), /mainnet/i);
     assert.match(await summary.innerText(), /private Solana/i);
-    assert.match(await summary.innerText(), /Skipped/i);
+    assert.match(await summary.innerText(), /No passkey protection/i);
     await inspectReviewContrast(page);
     assert.equal(await review.locator(".security-node").count(), 0, "review does not repeat the approval illustration");
     // Keep loss and privacy disclosures in the reading order ahead of the final action.

@@ -146,7 +146,7 @@ try {
         assert.ok(await button("$50").evaluate((control) => control === document.activeElement));
         await button("$50").press("Enter");
         await heading("Review card payment").waitFor();
-        assert.equal(await term("Payment to Laso").innerText(), "50 USDC");
+        assert.equal(await term("Payment to card issuer").innerText(), "50 USDC");
         assert.equal(await button("Approve funding").count(), 0);
         assert.ok(await heading("Review card payment").evaluate((node) => node ===
           document.activeElement));
@@ -163,7 +163,7 @@ try {
         assert.equal(await page.locator("meter").evaluate((bar) => bar.value / bar.max), 0.6);
         const steps = page.getByRole("list", { name: "Approval steps" });
         assert.equal(await steps.getByRole("listitem").count(), 2);
-        assert.ok(await steps.getByText("Convert private SOL", { exact: true }).isVisible());
+        assert.ok(await steps.getByText("Convert shielded SOL", { exact: true }).isVisible());
         assert.ok(await steps.getByText("Approve card payment", { exact: true }).isVisible());
         assert.equal(await button("Approve card payment").count(), 0);
         assert.equal(await term("Card provider fee").count(), 0);
@@ -191,7 +191,7 @@ try {
         await button("Check status").click();
         await heading("Review card payment").waitFor();
         assert.equal(await term("Available in card wallet").innerText(), "50.05 USDC");
-        assert.equal(await term("Payment to Laso").innerText(), "50 USDC");
+        assert.equal(await term("Payment to card issuer").innerText(), "50 USDC");
       });
       await check("funding-journey-interrupted", viewport, theme, async ({ page, button, heading,
         term, reviewDetails, capture }) => {
@@ -231,7 +231,7 @@ try {
         await heading("Funding confirmed").waitFor();
         await button("Review card payment").click();
         await heading("Review card payment").waitFor();
-        assert.equal(await term("Payment to Laso").innerText(), "50 USDC");
+        assert.equal(await term("Payment to card issuer").innerText(), "50 USDC");
         assert.equal(await term("Approval").innerText(), "One card account approval");
         await capture("shielded-usdc-payment");
         await button("Approve card payment").click();
@@ -291,7 +291,7 @@ try {
         await button("Review card payment").click();
         await heading("Review card payment").waitFor();
         assert.equal(await term("Available in card wallet").innerText(), "50 USDC");
-        assert.equal(await term("Payment to Laso").innerText(), "50 USDC");
+        assert.equal(await term("Payment to card issuer").innerText(), "50 USDC");
         assert.equal(await term("Approval").innerText(), "One card account approval");
         await button("Approve card payment").click();
         await heading("Issuing your card").waitFor();
@@ -374,7 +374,7 @@ try {
     await button("Create card").click();
     await button("$50").click();
     await heading("Review funding").waitFor();
-    assert.ok(await page.getByText("Convert private SOL", { exact: true }).isVisible());
+    assert.ok(await page.getByText("Convert shielded SOL", { exact: true }).isVisible());
     const store = await page.evaluate(async () => {
       const { openCardAccountStore } = await import("/card-account-store.js");
       const first = openCardAccountStore(), second = openCardAccountStore();
@@ -411,7 +411,7 @@ try {
         await heading("Funding pending").waitFor();
       }
       await heading("Review card payment").waitFor();
-      assert.equal(await term("Payment to Laso").innerText(), "50 USDC");
+      assert.equal(await term("Payment to card issuer").innerText(), "50 USDC");
       await button("Approve card payment").click();
       if (scenario === "interrupted-after-payment") {
         await heading("Submitting card payment").waitFor();
@@ -473,7 +473,7 @@ try {
       await page.reload();
       await stage(scenario === "pending" ? "issuing" : "uncertain");
       await button("Check status").click();
-      if (scenario === "credit") await heading("Provider credit recorded").waitFor();
+      if (scenario === "credit") await heading("Issuer credit recorded").waitFor();
       else await stage(scenario === "pending" ? "issuing" : "uncertain");
       assert.equal(await button("Approve card payment").count(), 0);
       assert.equal(await button("Create card").count(), 0);

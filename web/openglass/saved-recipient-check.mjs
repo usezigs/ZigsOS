@@ -97,6 +97,18 @@ try {
         assert.equal(await amount.inputValue(), "0.25", "Choosing a saved recipient preserves the amount");
         assert.ok(await address.evaluate(node => node === document.activeElement), "Choosing an address restores focus to the recipient field");
       }
+      await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true,
+        value: { readText: () => new Promise(resolve => { globalThis.finishPaste = resolve; }) } }));
+      await send.getByRole("button", { name: "Paste address", exact: true }).click();
+      await picker.selectOption({ label: options[recipients[0].id] });
+      await page.evaluate(() => globalThis.finishPaste("stale-destination"));
+      assert.equal(await address.inputValue(), recipients[0].address, "A late paste cannot replace a new choice");
+      await page.evaluate(() => {
+        navigator.clipboard.readText = async () => { throw new Error("Access denied"); };
+      });
+      await send.getByRole("button", { name: "Paste address", exact: true }).click();
+      await send.getByText(/No address pasted/).waitFor();
+      assert.equal(await address.inputValue(), recipients[0].address);
       if (browserName === "chromium") {
         await page.keyboard.press("Tab");
         assert.ok(await send.getByRole("button", { name: "Paste address", exact: true })

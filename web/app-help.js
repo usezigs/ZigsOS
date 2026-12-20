@@ -18,9 +18,8 @@ import { securityExplanation } from "./app-tutorial.js";
 import { settingsDisclosure, settingsGroup, settingsRow } from "./app-settings-ui.js";
 import { openZigsLesson } from "./app-how-zigs-works.js";
 
-const DIAGNOSTICS_NOTE = "These lines are a fixed list of facts about this app in this browser. "
-  + "They hold no key, no secret, no invite link, no address, no name, no amount and no message. "
-  + "Zigs sends nothing: copy the text and send it yourself if you want help.";
+const DIAGNOSTICS_NOTE = "Review before sharing. Support can see your browser settings, network, sync status, "
+  + "device counts and pending approvals. The report excludes keys, invites, addresses, names, amounts and messages.";
 
 const syncWord = (c) => !c ? "not started" : c.error ? "failed" : c.syncing ? "syncing"
   : c.bal ? "synced to block " + c.bal.height : "waiting";

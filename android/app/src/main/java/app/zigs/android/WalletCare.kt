@@ -136,6 +136,8 @@ internal fun Conversation(
         text = ""
     }
     ScreenTitle(title)
+    QuietText(if (canRequest) "Anyone with the wallet invite can read this conversation."
+        else "Anyone with the wallet invite can read this discussion. Messages here stay separate from the payment memo.")
     page.messageError?.let { StatusText(it) }
     if (page.messages.isEmpty()) StatusText("No messages yet")
     else WalletPanel {

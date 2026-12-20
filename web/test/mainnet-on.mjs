@@ -191,7 +191,7 @@ console.log("ok  a chat reads testnet and mainnet requests");
   button(setup(), "Keep devices separate").on.click(EV);
   assert.equal(Object.hasOwn(button(setup(), "Play device 2").attrs, "disabled"), true);
   button(setup(), "Review single-browser mainnet setup").on.click(EV);
-  button(setup(), "Enable for this wallet").on.click(EV);
+  button(setup(), "Allow multiple shares in this browser").on.click(EV);
   assert.equal(button(setup(), "Play device 2").attrs.disabled, undefined);
   await button(setup(), "Play device 2").on.click(EV);
   await waitFor("second local mainnet device", () => t.state.seats[2]);

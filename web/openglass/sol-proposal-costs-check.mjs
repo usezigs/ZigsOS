@@ -129,6 +129,7 @@ async function seed(page, business) {
       trace.commands.push(command.type);
       switch (command.type) {
         case "business.snapshot": return snapshot;
+        case "pro.status": return { pro: null };
         case "operations.snapshot": return { records: command.collection === "batches" ? [batch] : [] };
         case "wallet.permission": return { permitted: true };
         case "batch.authorizeItem": {

@@ -255,9 +255,10 @@ export function requestForm(o) {
   const droppedPrevious = !!selectedTarget && selectedTarget.kind === o.kind
     && selectedTarget.instance === instance && !choiceIds.has(selectedTarget.id);
   const field = (label, input, hint) => el("label", { class: "field" }, el("span", {}, label),
-    input, el("span", { class: "hint" }, hint));
+    input, el("span", { class: "hint", id: input.id + "-hint" }, hint));
   const text = (id, extra) => el("input", {
-    class: "input", id: id + o.kind, type: "text", autocomplete: "off", ...extra,
+    class: "input", id: id + o.kind, type: "text", autocomplete: "off",
+    "aria-describedby": id + o.kind + "-hint", ...extra,
   });
   let target = null, submitBtn = null;
   const baseDisabled = !Z || !!why || !choices.length || sending;
@@ -289,13 +290,13 @@ export function requestForm(o) {
     onsubmit: act((ev) => submitRequest(ev.target, o)),
   },
   el("h3", {}, "Request a payment"), why ? el("p", { class: "hint bad" }, why) : null, target.node,
-  el("p", { class: "small muted" }, "This sends a request, not a payment. The payer reviews "
+  el("p", { class: "small muted" }, "The payer reviews "
     + "the details before deciding to pay."),
   field("Amount in ZEC (optional)", text("req-amt-", {
     name: "amt", inputmode: "decimal", placeholder: "The payer chooses the amount",
-    "aria-label": "Amount",
+    "aria-label": "Amount in ZEC (optional)",
   }), "Leave it empty to let the payer choose the amount."),
-  field("Memo (optional)", text("req-memo-", { name: "memo", "aria-label": "Memo" }),
+  field("Memo (optional)", text("req-memo-", { name: "memo", "aria-label": "Memo (optional)" }),
     "The payer can send this memo with the payment."),
   el("div", { class: "composer-row" }, seatPicker(o, "req-as-" + o.kind),
     el("button", {

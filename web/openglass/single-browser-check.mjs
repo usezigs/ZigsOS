@@ -142,7 +142,7 @@ async function formWallet(network, n, protectedBrowser, threshold = 2) {
         await button(page, "Keep devices separate").click();
         check(await button(page, "Play device 2").isDisabled(), `${label}: cancellation keeps gate`);
         await button(page, "Review single-browser mainnet setup").click();
-        await button(page, "Enable for this wallet").click();
+        await button(page, "Allow multiple shares in this browser").click();
       }
 
       // Check the actual disclosure/controls across both palettes and the narrowest layout.

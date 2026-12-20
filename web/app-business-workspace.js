@@ -72,7 +72,19 @@ const businessLedgerRecord = (label, batch, ...actions) =>
     status(batch.status, batchStatusLabel(batch)), el("div", { class: "business-ledger-actions" }, ...actions));
 function field(w, key, label, opts = {}) {
   const { type = "text", options, ...attrs } = opts;
-  const change = (event) => { w.form[key] = type === "checkbox" ? event.target.checked : event.target.value; w.preview = null; };
+  const change = (event) => {
+    const value = type === "checkbox" ? event.target.checked : event.target.value;
+    if (value === w.form[key]) return;
+    w.form[key] = value;
+    if (w.preview) {
+      w.preview = null;
+      render();
+    }
+    if (key === "message" && w.form.confirmContext) {
+      w.form.confirmContext = false;
+      render();
+    }
+  };
   const fieldId = ["business-field", ui.tab, w.form.memberId || w.form.id || "new", key].join("-");
   const input = options ? el("select", { class: "input", id: fieldId, "data-key": fieldId, "aria-labelledby": fieldId + "-label", onchange: change, ...attrs },
     options.map(([value, text]) => el("option", { value, selected: (w.form[key] ?? options[0][0]) === value }, text)))
@@ -162,7 +174,7 @@ export function businessWorkspaceView() {
     el("header", { class: "page-head" }, el("div", { class: "business-page-title" },
       ledgerTab ? el("span", { class: "business-ledger-glyph", "aria-hidden": "true" }, icon(businessToolGlyphs[tab])) : sculptedIcon(artwork[tab]),
       el("div", {}, el("h1", {}, descriptor[1]), note(descriptions[tab]))),
-      button("Refresh", action(w, async () => { w.data = null; }, true), { disabled: w.loading })),
+      button("Refresh", action(w, async () => { w.data = null; w.preview = null; }, true), { disabled: w.loading })),
     el("div", { class: "business-context-line" }, el("strong", {}, snapshot.business.label + " · Business wallet"), walletChoice(snapshot)),
     !subscriptionActive(snapshot.business.subscription) ? el("p", { class: "callout", role: "status" },
       "The Business subscription is inactive. Automation is paused. Custody, recovery, history and ordinary transfers remain available.") : null,
@@ -731,18 +743,34 @@ function expensesView(w) {
 }
 function accountingView(w, snapshot) {
   const batches = w.data?.records || [];
-  return taskView(w, [{ id: "export", label: "Export", body: () => [heading("Accounting export", "Preview the exact fields and scope before downloading. Amounts use each asset's smallest unit; unsettled and reversed items remain distinct."),
+  const targetBatch = batches.find(batch => batch.id === w.form.annotateBatch);
+  const targetRow = targetBatch?.rows.find(row => row.id === w.form.annotateItem);
+  return taskView(w, [{ id: "export", label: "Export", body: () => [heading("Accounting export", "Dates cover full days in UTC. We use the settlement date when available and the batch creation date otherwise."),
     el("div", { class: "business-form-grid" }, field(w, "from", "From", { type: "date" }), field(w, "to", "To", { type: "date" }),
       field(w, "batchId", "Batch scope", { options: [["", "All batches in this wallet"], ...batches.map((batch) => [batch.id, batch.label])] })),
     note("Wallet scope: " + (snapshot.wallets.find((wallet) => wallet.id === currentPlanWalletId())?.label || "Current wallet")),
     button("Preview export", action(w, async () => {
-      const result = await call({ type: "export.preview", walletIds: [currentPlanWalletId()], batchId: w.form.batchId || null,
-        from: new Date(w.form.from + "T00:00:00Z").getTime(), to: new Date(w.form.to + "T23:59:59.999Z").getTime() }); w.preview = result.preview;
+      w.preview = null;
+      const from = Date.parse(w.form.from + "T00:00:00Z");
+      const to = Date.parse(w.form.to + "T23:59:59.999Z");
+      if (!(from <= to)) throw new Error("Choose both dates. The end date must be on or after the start date.");
+      const result = await call({ type: "export.preview", walletIds: [currentPlanWalletId()], batchId: w.form.batchId || null, from, to });
+      w.preview = result.preview;
     }, false)),
     w.preview ? el("section", { class: "business-section" }, el("h3", {}, w.preview.rowCount ? w.preview.rowCount + " export rows" : "No records in this scope"),
-      note("Visible fields: " + w.preview.fields.join(", ")), note("The export includes chosen annotations, statuses, fees, and settlement identifiers. Recipients, receipts, and keys are excluded."),
+      note(w.form.from + " through " + w.form.to + " UTC · "
+        + (w.form.batchId ? batches.find(batch => batch.id === w.form.batchId)?.label || w.form.batchId : "All batches in this wallet")),
+      note("Amounts are whole units of the smallest denomination. 1 ZEC = 100,000,000 zatoshis. 1 SOL = 1,000,000,000 lamports."),
+      note("Includes annotations, payment statuses, fees and settlement IDs. Excludes recipient records, receipts and keys."),
+      note("CSV fields: " + w.preview.fields.join(", ")),
       button("Download reviewed CSV", action(w, async () => {
-        const result = await call({ type: "export.download", preview: w.preview }); downloadText(result.csv, "wallet-accounting.csv");
+        const preview = w.preview;
+        if (!preview || Date.now() >= preview.expiresAt) {
+          w.preview = null;
+          throw new Error("Preview the export again to check the latest records.");
+        }
+        const result = await call({ type: "export.download", preview });
+        if (workspace() === w && w.preview === preview) downloadText(result.csv, "wallet-accounting.csv");
       }, false), { disabled: !w.preview.rowCount })) : null,
     ] }, can("accounting.write") && { id: "annotations", label: "Categories and references", body: () => el("section", { class: "business-section" }, heading("Categories and references", "Annotations have an edit history and do not change chain settlement facts."),
       ...batches.flatMap((batch) => batch.rows.map((row) => el("div", { class: "business-record" },
@@ -750,29 +778,43 @@ function accountingView(w, snapshot) {
         button("Annotate item", () => {
           const previous = w.data.annotations.find((annotation) => annotation.batchId === batch.id && annotation.itemId === row.id);
           Object.assign(w.form, { annotateBatch: batch.id, annotateItem: row.id, annotationRevision: previous?.revision || 0,
-            category: previous?.category || "", reference: previous?.reference || "" }); render();
-        })))),
-      w.form.annotateItem ? el("div", {}, field(w, "category", "Category", { maxlength: 80 }), field(w, "reference", "Payment reference", { maxlength: 160 }),
+            category: previous?.category || "", reference: previous?.reference || "" });
+          focusAfter("annotation-target", true);
+          render();
+        }, { "aria-label": "Annotate item " + row.id + " in " + batch.label })))),
+      targetRow ? el("div", {},
+        el("h3", { tabindex: "-1", "data-key": "annotation-target" }, targetBatch.label + " / " + targetRow.id
+          + " · " + formatAtomic(targetRow.amountAtomic, targetRow.asset) + " " + targetRow.asset),
+        field(w, "category", "Category", { maxlength: 80 }), field(w, "reference", "Payment reference", { maxlength: 160 }),
         button("Save annotation", action(w, async () => {
           const result = await call({ type: "accounting.annotate", batchId: w.form.annotateBatch, itemId: w.form.annotateItem,
             expectedRevision: w.form.annotationRevision || 0, category: w.form.category, reference: w.form.reference });
           w.form.annotationRevision = result.annotation.revision;
+          w.data.annotations = w.data.annotations.filter(item => item.batchId !== targetBatch.id || item.itemId !== targetRow.id);
+          w.data.annotations.push(result.annotation);
+          w.preview = null;
         }, false))) : null) }]);
 }
 function supportView(w) {
+  const submitted = !!w.form.ticketId;
+  const retry = submitted && !w.ticket;
   return el("div", { class: "business-content" }, heading("Contact Zigs support", "Your message is stored in the authenticated support inbox. Choose whether to include this wallet reference; files and receipts are never attached automatically."),
-    field(w, "message", "Message", { type: "textarea", rows: 6, maxlength: 4000 }),
-    el("label", { class: "ack" }, el("input", { type: "checkbox", checked: w.form.includeWallet,
+    field(w, "message", "Message", { type: "textarea", rows: 6, maxlength: 4000, readonly: submitted }),
+    el("label", { class: "ack" }, el("input", { type: "checkbox", checked: w.form.includeWallet, disabled: submitted,
       onchange: (event) => { w.form.includeWallet = event.target.checked; w.form.confirmContext = false; render(); } }), "Include the selected wallet reference"),
-    note("Context to share: " + (w.form.includeWallet ? "Wallet reference only. No amounts, recipients, payroll files, receipts, or keys." : "Message only. No wallet context.")),
-    el("label", { class: "ack" }, el("input", { type: "checkbox", checked: w.form.confirmContext,
+    note(w.form.includeWallet ? "Your message and wallet reference " + currentPlanWalletId() : "Your message only"),
+    note("Keep keys, invites and passphrases out of your message."),
+    retry ? note("We couldn’t confirm receipt. Retry uses the same message and reference. A new request could create a second case.") : null,
+    !submitted && el("label", { class: "ack" }, el("input", { type: "checkbox", checked: w.form.confirmContext,
       onchange: (event) => { w.form.confirmContext = event.target.checked; } }), "I reviewed the message and selected context"),
-    button(w.ticket ? "Check or retry the same support request" : "Send support request", action(w, async () => {
+    !w.ticket && button(retry ? "Retry the same support request" : "Send support request", action(w, async () => {
       if (!w.form.confirmContext) throw new Error("Review and confirm the chosen context before sending.");
-      w.form.ticketId ||= planRandomId(); const result = await call({ type: "support.send", id: w.form.ticketId,
+      if (!w.form.message?.trim()) throw new Error("Enter a message for support.");
+      w.form.ticketId ||= planRandomId();
+      const result = await call({ type: "support.send", id: w.form.ticketId,
         walletId: w.form.includeWallet ? currentPlanWalletId() : null, message: w.form.message, contextConfirmed: true }); w.ticket = result.ticket;
     }, false)), w.ticket ? el("p", { role: "status", class: "callout" }, "Support request received. Reference: " + w.ticket.id) : null,
-    w.ticket ? button("Start another support request", () => { w.form = {}; w.ticket = null; render(); }) : null,
+    submitted ? button("Start another support request", () => { w.form = {}; w.ticket = null; w.error = ""; render(); }) : null,
     el("div", { class: "business-locked-option", "aria-disabled": "true" }, "Named account management and dedicated support · Enterprise · locked"));
 }
 

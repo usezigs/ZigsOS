@@ -37,7 +37,7 @@ function threadCredentials(gid) {
 function formatTime(ms) {
   if (!ms) return "";
   try {
-    return new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return new Date(ms).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
   } catch { return ""; }
 }
 
@@ -57,12 +57,19 @@ function closeDialog() {
   dlg.remove();
 }
 
+export function scopeSupport(locked) {
+  if (activeDialog && (locked || activeDialog.wallet !== state.gid)) closeDialog();
+}
+
 function mountDialog(dlg) {
   closeDialog();
   activeDialog = dlg;
+  dlg.wallet = state.gid;
   dlg.addEventListener("close", () => {
-    stopPolling();
-    if (activeDialog === dlg) activeDialog = null;
+    if (activeDialog === dlg) {
+      stopPolling();
+      activeDialog = null;
+    }
     dlg.remove();
   });
   document.body.append(dlg);
@@ -86,7 +93,7 @@ function openProLockedDialog() {
     }, icon("close"))),
   el("p", { class: "support-locked-copy" },
     "Upgrade this wallet to Zigs Pro to message our team directly from the app. "
-    + "Your messages go straight to our support inbox and replies appear right inside this chat."),
+    + "You can read replies in this chat."),
   el("div", { class: "support-locked-actions" },
     canOpenPlans ? el("button", {
       class: "btn primary", type: "button", "data-key": "support-upgrade-pro",
@@ -98,10 +105,17 @@ function openProLockedDialog() {
   mountDialog(dlg);
 }
 
+function deliveryLabel(msg) {
+  if (msg.delivered === true) return "Sent by email";
+  if (msg.status === "pending") return "Saved · sending email";
+  if (msg.status === "unconfigured") return "Saved · email unavailable";
+  return "Saved · email unconfirmed";
+}
+
 function messageBubble(msg) {
   const mine = msg.from === "user";
   const meta = mine
-    ? (msg.delivered === false ? "Saved · not emailed" : "Sent")
+    ? deliveryLabel(msg)
     : "Zigs Support";
   return el("div", { class: "support-msg " + (mine ? "is-user" : "is-support") },
     el("p", { class: "support-msg-text" }, msg.text),
@@ -112,11 +126,13 @@ function messageBubble(msg) {
 function renderMessages(log, messages) {
   if (!messages.length) {
     log.replaceChildren(el("p", { class: "support-chat-empty" },
-      "Write a message below. Our team receives it by email and replies right back here."));
+      "Your support conversation will appear here."));
     return;
   }
+  const top = log.scrollTop;
+  const atEnd = log.scrollHeight - top <= log.clientHeight + 12;
   log.replaceChildren(...messages.map(messageBubble));
-  log.scrollTop = log.scrollHeight;
+  log.scrollTop = atEnd ? log.scrollHeight : top;
 }
 
 async function fetchThread(creds) {
@@ -148,7 +164,7 @@ export function openSupportChat() {
   if (!hasSupportAccess()) { openProLockedDialog(); return; }
   const creds = threadCredentials(state.gid);
   const log = el("div", {
-    class: "support-chat-log", role: "log", "aria-live": "polite",
+    class: "support-chat-log", tabindex: "0", role: "log", "aria-live": "polite",
     "aria-label": "Support conversation",
   }, el("p", { class: "support-chat-empty" }, "Loading conversation…"));
   const status = el("p", { class: "support-chat-status", role: "status" }, "");
@@ -156,41 +172,76 @@ export function openSupportChat() {
     class: "support-chat-input", rows: "3", maxlength: "4000",
     placeholder: "How can we help?", "aria-label": "Support message",
   });
-  const sendBtn = el("button", { class: "btn primary", type: "submit" }, "Send");
+  const delivery = el("p", { class: "support-chat-sub", role: "status" }, "Checking email delivery…");
+  const sendBtn = el("button", { class: "btn primary", type: "submit", disabled: true,
+    "aria-keyshortcuts": "Control+Enter Meta+Enter", title: "Send with Ctrl or ⌘ + Enter" }, "Send");
+  let revision = 0;
+  let draft = 0;
+  let sending = false;
+  let reading = false;
+  let previous;
+  const limit = el("span", { id: "support-chat-limit", class: "support-chat-sub", hidden: true });
+  input.setAttribute("aria-describedby", limit.id);
+  const updateButton = () => {
+    sendBtn.disabled = sending || !input.value.trim();
+    const remaining = input.maxLength - input.value.length;
+    limit.hidden = remaining > 200;
+    limit.textContent = limit.hidden ? "" : remaining + " characters left";
+  };
+  input.addEventListener("input", () => { draft++; updateButton(); });
+  const show = data => {
+    if (!Array.isArray(data.messages)) throw new Error("Missing messages");
+    const snapshot = JSON.stringify(data.messages);
+    if (snapshot !== previous) renderMessages(log, data.messages);
+    previous = snapshot;
+    const notice = data.configured ? "Support receives messages by email. Replies appear here."
+      : "Email is unavailable. Messages can only be saved in this thread.";
+    if (delivery.textContent !== notice) delivery.textContent = notice;
+  };
 
   const sync = async (quiet = false) => {
+    if (sending || (quiet && reading)) return;
+    const read = ++revision;
+    reading = true;
     try {
       const data = await fetchThread(creds);
-      renderMessages(log, data.messages || []);
-      if (!quiet) status.textContent = data.configured ? "" : "Email bridge awaiting server key.";
-    } catch (err) {
-      if (!quiet) status.textContent = err.message;
+      if (read === revision && log.isConnected) show(data);
+    } catch {
+      if (read !== revision || !log.isConnected) return;
+      if (!previous) log.replaceChildren();
+      delivery.textContent = "Conversation may be out of date. Refresh to check for replies.";
+    } finally {
+      if (read === revision) reading = false;
     }
   };
 
   const submit = async (ev) => {
     ev.preventDefault();
     const text = input.value.trim();
-    if (!text || sendBtn.disabled) return;
-    sendBtn.disabled = true;
+    if (!text || sending) return;
+    const sentDraft = draft;
+    revision++;
+    reading = false;
+    sending = true;
+    updateButton();
     status.textContent = "Sending…";
     try {
       const data = await postMessage(creds, text);
-      input.value = "";
-      renderMessages(log, data.messages || []);
-      status.textContent = data.delivered
-        ? "Sent to our support inbox."
-        : "Saved in this thread. Email delivery is not configured on this server yet.";
-    } catch (err) {
-      status.textContent = err.message;
+      if (!log.isConnected) return;
+      show(data);
+      if (sentDraft === draft) input.value = "";
+      status.textContent = data.delivered === true ? "Sent by email."
+        : "Saved in this thread. Email delivery is unconfirmed.";
+    } catch {
+      status.textContent = "Couldn’t confirm your message. Refresh before sending again.";
     } finally {
-      sendBtn.disabled = false;
-      input.focus();
+      sending = false;
+      updateButton();
     }
   };
 
   input.addEventListener("keydown", (ev) => {
-    if ((ev.metaKey || ev.ctrlKey) && ev.key === "Enter") submit(ev);
+    if (!ev.isComposing && !ev.repeat && (ev.metaKey || ev.ctrlKey) && ev.key === "Enter") submit(ev);
   });
 
   const dlg = el("dialog", {
@@ -208,11 +259,11 @@ export function openSupportChat() {
         class: "icon-btn", type: "button", "aria-label": "Close support chat",
         onclick: closeDialog,
       }, icon("close")))),
-  el("p", { class: "support-chat-sub" },
-    "Messages go to our team by email. Replies appear right here."),
+  delivery,
+  el("p", { class: "support-chat-sub" }, "Keep passphrases, recovery files and wallet invites private."),
   log,
   el("form", { class: "support-chat-form", onsubmit: submit },
-    input,
+    input, limit,
     el("div", { class: "support-chat-foot" }, status, sendBtn)));
 
   mountDialog(dlg);
