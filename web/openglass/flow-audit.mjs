@@ -296,8 +296,8 @@ try {
         await globalThis.__paintRecipients();
       }, mode);
       if (["editor", "invalid"].includes(mode)) await page.getByRole("button", { name: "Add recipient", exact: true }).click();
-      if (mode === "edit") await page.getByRole("button", { name: "Edit Studio address", exact: true }).click();
-      if (mode === "delete-confirmation") await page.getByRole("button", { name: "Delete Studio address", exact: true }).click();
+      if (mode === "edit") await page.getByRole("button", { name: /^Edit Studio address · Private ZEC · Zcash Testnet · .+$/ }).click();
+      if (mode === "delete-confirmation") await page.getByRole("button", { name: /^Remove Studio address · Private ZEC · Zcash Testnet · .+$/ }).click();
       await page.evaluate(() => globalThis.__paintRecipients());
       if (mode === "invalid") {
         await page.getByLabel("Name on this device", { exact: true }).fill("Studio address");

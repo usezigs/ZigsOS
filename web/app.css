@@ -1060,6 +1060,8 @@ body { margin:0; background:var(--bg); color:var(--text); font:var(--font-body);
 .recipient-card { display:grid; gap:var(--space-3); padding:var(--space-5) 0; min-width:0;
   background:transparent; border:0; border-radius:0; box-shadow:none; }
 .recipient-card h3 { font-size:17px; overflow-wrap:anywhere; }
+.recipient-card .callout { overflow-wrap:anywhere; }
+.recipient-target { display:block; margin-block:6px; }
 .recipient-editor { display:grid; gap:16px; padding:var(--panel-pad); min-width:0; background:var(--sunk); }
 .recipient-picker { gap:8px; margin-block:8px; }
 .tutorial-diagram { display:grid; gap:var(--section-gap); padding:var(--panel-pad-compact); margin:4px 0; min-width:0; overflow-wrap:anywhere; }

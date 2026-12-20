@@ -91,11 +91,17 @@ try {
       await form.waitFor({ state: "detached" });
     }
 
-    const remove = card.getByRole("button", { name: "Delete First recipient", exact: true });
+    const remove = card.getByRole("button", {
+      name: baseline ? "Delete First recipient" : "Remove First recipient · Private ZEC · Zcash Testnet · utest1xxxx…xxxxxx",
+      exact: true,
+    });
     await remove.press("Enter");
     const keep = card.getByRole("button", { name: "Keep recipient", exact: true });
     await keep.waitFor();
     assert.equal(await keep.evaluate(node => node === document.activeElement), !baseline);
+    if (!baseline) {
+      assert.equal(await card.locator(".recipient-target").innerText(), "Private ZEC · Zcash Testnet · utest1xxxx…xxxxxx");
+    }
     await capture(page, "remove-confirmation", width);
     await keep.press("Enter");
     await remove.waitFor();
@@ -143,10 +149,59 @@ try {
         .evaluate(node => node === document.activeElement), true);
       await page.keyboard.press("Enter");
       await page.waitForFunction(() => globalThis.recipientEditFixture.pending.length === 1);
+      await newDraft();
+      await name.fill("Keep this draft");
+      await page.evaluate(() => globalThis.recipientEditFixture.release(false));
+      await book.getByRole("alert").filter({ hasText: "Couldn’t remove “First recipient” (Private ZEC · Zcash Testnet · utest1xxxx…xxxxxx)" }).waitFor();
+      assert.equal(await name.inputValue(), "Keep this draft");
+      assert.equal(await name.evaluate(node => node === document.activeElement), true);
+      await form.getByRole("button", { name: "Cancel", exact: true }).click();
+      await remove.press("Enter");
+      await card.getByRole("button", { name: "Remove recipient", exact: true }).press("Enter");
+      await page.waitForFunction(() => globalThis.recipientEditFixture.pending.length === 1);
       await page.evaluate(() => globalThis.recipientEditFixture.release());
       await card.waitFor({ state: "detached" });
       await book.getByText("No saved recipients", { exact: true }).waitFor();
       await page.waitForFunction(() => document.activeElement?.id === "panel-recipients");
+
+      for (const letter of ["a", "b"]) {
+        await newDraft();
+        await name.fill("E\u0301quipe Test");
+        await address.fill("utest1" + "x".repeat(132) + letter.repeat(36) + "z".repeat(12));
+        await save.press("Enter");
+        await page.waitForFunction(() => globalThis.recipientEditFixture.pending.length === 1);
+        await page.evaluate(() => globalThis.recipientEditFixture.release());
+        await form.waitFor({ state: "detached" });
+      }
+      const cards = book.locator(".recipient-card");
+      assert.deepEqual(await cards.locator(".recipient-avatar").allTextContents(), ["ÉT", "ÉT"]);
+      const pin = book.getByRole("button", { name: /^Pin .*Testnet · …xxxaaaa…$/ });
+      await pin.press("Enter");
+      await book.locator('.recipient-pin-btn[aria-pressed="true"]:focus').waitFor();
+      assert.equal(await pin.getAttribute("aria-pressed"), "true");
+      for (const verb of ["Copy address", "Edit", "Remove", "Pin"]) {
+        for (const cue of ["aaaa", "bbbb"]) {
+          const action = new RegExp("^" + verb + " .*Testnet · …xxx" + cue + "…$");
+          assert.equal(await book.getByRole("button", { name: action }).count(), 1, verb + " " + cue);
+        }
+      }
+      const search = book.getByRole("searchbox");
+      await search.fill("xxxxaaaa");
+      assert.equal(await book.getByRole("status").innerText(), "1 recipient");
+      assert.equal(await book.locator(".recipient-list").getAttribute("aria-live"), null);
+      assert.equal(await pin.count(), 1);
+      await search.fill("unmatched-address-fragment");
+      assert.equal(await book.getByRole("status").innerText(), "0 recipients");
+      assert.ok(!(await book.innerText()).includes("unmatched-address-fragment"));
+      await book.getByRole("button", { name: "Clear filter" }).click();
+      await cards.first().getByRole("button", { name: /^Remove / }).press("Enter");
+      assert.ok((await cards.first().locator(".recipient-target").innerText()).includes("xxxaaaa"));
+      await cards.first().getByRole("button", { name: "Remove recipient", exact: true }).press("Enter");
+      await page.waitForFunction(() => globalThis.recipientEditFixture.pending.length === 1);
+      await page.evaluate(() => globalThis.recipientEditFixture.release());
+      await book.locator('[data-key^="recipient-edit-"]:focus').waitFor();
+      assert.equal(await cards.count(), 1);
+      assert.ok((await cards.locator(".addr-full").innerText()).includes("bbbb"));
     }
     assert.deepEqual(errors, []);
     await context.close();

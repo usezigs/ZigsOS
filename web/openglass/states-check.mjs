@@ -111,7 +111,7 @@ try {
   await scene("recipients");
   const search = page.getByRole("searchbox", { name: "Search payment recipients" });
   await search.fill("Q".repeat(96));
-  const clear = await empty(/No results for/, "Clear filter");
+  const clear = await empty("No matching recipients", "Clear filter");
   await capture("07-recipient-filter");
   await clear.click();
   assert.equal(await search.inputValue(), "");

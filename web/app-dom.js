@@ -131,7 +131,8 @@ export const act = (fn, { requestedFocusKey = null } = {}) => async (ev) => {
     render(); react();
   }
 };
-export function copyBtn(text, label = "Copy", cls = "btn sm", onFailure = null, makeIcon = icon, prepareCopy = null) {
+export function copyBtn(text, caption = "Copy", cls = "btn sm", onFailure = null, makeIcon = icon, prepareCopy = null) {
+  const { label, context } = typeof caption === "string" ? { label: caption } : caption;
   const mark = el("span", { class: "copy-control-mark", "aria-hidden": "true" }, makeIcon("copy"));
   const words = el("span", { class: "copy-control-text" }, label);
   let attempt = 0, reset;
@@ -177,7 +178,8 @@ export function copyBtn(text, label = "Copy", cls = "btn sm", onFailure = null, 
   };
   return el("button", { "data-glass": "button", "data-copy-control": "", class: cls, type: "button",
     "aria-live": "polite", "aria-atomic": "true", onclick: copy },
-    mark, el("span", { class: "copy-control-label", "data-copy-label": label }, words));
+    mark, el("span", { class: "copy-control-label", "data-copy-label": label }, words),
+    context ? el("span", { class: "sr-only" }, " " + context) : null);
 }
 
 // One bad document from another signer must not break the page: the item it feeds shows as a

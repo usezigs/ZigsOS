@@ -30,11 +30,17 @@ const loadPins = () => {
 const togglePin = (id) => {
   const pins = loadPins();
   if (pins.has(id)) pins.delete(id); else pins.add(id);
-  try { localStorage.setItem(PIN_KEY, JSON.stringify([...pins])); } catch {}
+  try {
+    localStorage.setItem(PIN_KEY, JSON.stringify([...pins]));
+    earlierError = "";
+  } catch { earlierError = "This browser couldn’t save your pin change. Try again."; }
+  focusAfter("recipient-pin-" + id, true, { scroll: true });
   render();
 };
-const initialsOf = (name) => (name || "?").trim().split(/\s+/).slice(0, 2)
-  .map((part) => part[0]?.toUpperCase() || "").join("") || "?";
+const graphemes = Intl.Segmenter && new Intl.Segmenter();
+const initialsOf = (name) => name.normalize().trim().split(/\s+/).slice(0, 2)
+  .map(part => (graphemes?.segment(part).containing(0)?.segment ?? Array.from(part)[0])?.toUpperCase())
+  .join("") || "?";
 let query = "", sortBy = "pinned", editor = null, editRun = 0, deleting = null;
 let earlierError = "";
 const bookOpen = () => ui.tab === "recipients" && document.getElementById("panel-recipients");
@@ -50,7 +56,10 @@ const beginEdit = (entry = null) => {
 
 export function recipientsView() {
   const why = recipientsBlocked();
-  const list = el("div", { class: "recipient-list", "aria-live": "polite" });
+  const list = el("div", { class: "recipient-list" });
+  const summary = el("span", { class: "sr-only", role: "status" });
+  const cues = recipientCues(why ? [] : recipients.entries);
+  const pins = loadPins();
   const add = () => el("button", { class: "btn primary", type: "button", disabled: !!why || !Z,
     onclick: () => beginEdit() }, "Add recipient");
   const headerAction = add();
@@ -63,8 +72,10 @@ export function recipientsView() {
   const fillList = () => {
     headerAction.hidden = !why && !hasSaved() && !editor;
     toolbar.hidden = !hasSaved() && !query;
-    list.replaceChildren(...recipientRows(query, why, { add: !editor && !headerAction.hidden
-      ? null : !editor ? add() : null, clear }));
+    const found = why ? [] : sortedRecipients(query, pins);
+    summary.textContent = why ? "" : found.length + (found.length === 1 ? " recipient" : " recipients");
+    const emptyAction = !editor && headerAction.hidden ? add() : null;
+    list.replaceChildren(...(why ? [] : recipientRows(found, cues, pins, emptyAction, clear)));
   };
   const clear = () => { query = search.value = ""; fillList(); search.focus(); };
   const search = el("input", {
@@ -94,29 +105,32 @@ export function recipientsView() {
       el("div", { class: "card-head" }, el("h2", {}, "Payment recipients"), headerAction),
       why ? el("div", { class: "callout bad", role: "alert" }, why) : null,
       !why && earlierError ? el("p", { class: "callout bad", role: "alert" }, earlierError) : null,
-      editor && !why ? editorForm() : null, toolbar, list));
+      editor && !why ? editorForm() : null, toolbar, summary, list));
 }
 
-function recipientRows(search, why, { add, clear }) {
-  if (why) return [];
-  const pins = loadPins();
-  const found = matchingRecipients(recipients, {}, search).slice().sort((a, b) => {
+function sortedRecipients(search, pins = loadPins()) {
+  return matchingRecipients(recipients, {}, search).sort((a, b) => {
     if (sortBy === "pinned") {
       const diff = (pins.has(b.id) ? 1 : 0) - (pins.has(a.id) ? 1 : 0);
       if (diff) return diff;
     }
     return a.name.localeCompare(b.name);
   });
+}
+
+function recipientRows(found, cues, pins, add, clear) {
   if (!found.length) return [emptyPanel({
     art: "addressBook", centered: true,
-    title: search ? 'No results for "' + search + '"' : "No saved recipients",
-    help: search ? "Check the spelling or clear the filter."
+    title: query ? "No matching recipients" : "No saved recipients",
+    help: query ? "Check the spelling or clear the filter."
       : "Save an address once and pick it by name next time.",
-    action: search ? el("button", { class: "btn", type: "button", onclick: clear }, "Clear filter")
+    action: query ? el("button", { class: "btn", type: "button", onclick: clear }, "Clear filter")
       : add,
   })];
-  return found.map((entry) => {
+  return found.map((entry, index) => {
     const pinned = pins.has(entry.id);
+    const cue = cues.get(entry) || short(entry.address);
+    const identity = [entry.name, kindText(entry), cue].join(" · ");
     return el("article", { class: "recipient-card surface-quiet", "data-recipient": entry.id },
       el("div", { class: "card-head recipient-card-head" },
         el("div", { class: "recipient-identity" },
@@ -127,40 +141,44 @@ function recipientRows(search, why, { add, clear }) {
           el("button", {
             class: "btn ghost sm recipient-pin-btn" + (pinned ? " is-pinned" : ""),
             type: "button", "aria-pressed": String(pinned),
-            "aria-label": (pinned ? "Unpin " : "Pin ") + entry.name,
-            title: pinned ? "Unpin favourite" : "Pin favourite",
+            "data-key": "recipient-pin-" + entry.id, "aria-label": "Pin " + identity,
+            title: pinned ? "Unpin recipient" : "Pin recipient",
             onclick: () => togglePin(entry.id),
           }, interfaceIcon("favourite")))),
       el("div", { class: "addr-full" }, entry.address),
-      deleting?.previous.id === entry.id ? removeConfirmation(deleting) : el("div", { class: "row-actions" },
-        copyBtn(entry.address, "Copy address"),
-        el("button", { class: "btn sm", type: "button", "aria-label": "Edit " + entry.name,
+      deleting?.previous.id === entry.id ? removeConfirmation(deleting, index) : el("div", { class: "row-actions" },
+        copyBtn(entry.address, { label: "Copy address", context: identity }),
+        el("button", { class: "btn sm", type: "button", "aria-label": "Edit " + identity,
+          "data-key": "recipient-edit-" + entry.id,
           onclick: () => beginEdit(entry) }, "Edit"),
-        el("button", { class: "btn ghost sm", type: "button", "aria-label": "Delete " + entry.name,
+        el("button", { class: "btn ghost sm", type: "button", "aria-label": "Remove " + identity,
           "data-key": "recipient-remove-" + entry.id, onclick: () => {
-            deleting = { previous: { ...entry } };
-            focusAfter("recipient-keep-" + entry.id, true);
+            deleting = { previous: { ...entry }, cue };
+            focusAfter("recipient-keep-" + entry.id, true, { scroll: true });
             render();
           } }, "Remove")));
   });
 }
 
-function removeConfirmation(change) {
+function removeConfirmation(change, index) {
   const { previous, busy, error } = change;
   const { id, name } = previous;
   const confirmId = "recipient-confirm-" + id;
   return el("div", { class: "callout warn", id: confirmId, "aria-busy": busy ? "true" : null },
-    el("p", { id: confirmId + "-question" }, "Remove “" + name + "” from this device? Existing payments and drafts stay as they are."),
+    el("p", { id: confirmId + "-question" }, "Remove “" + name + "” from this device?",
+      el("strong", { class: "recipient-target" }, kindText(previous) + " · " + change.cue),
+      "Existing payments and drafts stay as they are."),
     error ? el("p", { class: "bad", role: "alert" }, error) : null,
     el("div", { class: "row-actions" }, el("button", { class: "btn", type: "button",
       "data-key": "recipient-keep-" + id, "aria-disabled": busy ? "true" : null,
       "aria-describedby": confirmId + "-question", onclick: () => {
         if (deleting !== change || change.busy) return;
         deleting = null;
-        focusAfter("recipient-remove-" + id, true);
+        focusAfter("recipient-remove-" + id, true, { scroll: true });
         render();
       } }, "Keep recipient"),
     el("button", { class: "btn danger", type: "button", "data-key": confirmId + "-remove",
+      "aria-describedby": confirmId + "-question",
       "aria-disabled": busy ? "true" : null, onclick: async () => {
         if (deleting !== change || change.busy) return;
         change.busy = true; change.error = ""; earlierError = "";
@@ -171,12 +189,15 @@ function removeConfirmation(change) {
           if (deleting === change) {
             deleting = null;
             if (bookOpen() && document.getElementById(confirmId)?.contains(document.activeElement)) {
-              focusAfter(returnFocusKey(), true);
+              const remaining = sortedRecipients(query);
+              const neighbor = remaining[index] || remaining.at(-1);
+              focusAfter(neighbor ? "recipient-edit-" + neighbor.id : returnFocusKey(), true, { scroll: true });
             }
           }
         } catch (e) {
           if (deleting === change) change.error = e.message;
-          else if (bookOpen()) earlierError = "An earlier recipient removal failed.";
+          else if (bookOpen()) earlierError =
+            "Couldn’t remove “" + name + "” (" + kindText(previous) + " · " + change.cue + "). Try again from the saved entry.";
         } finally { change.busy = false; render(); }
       } }, busy ? "Removing…" : "Remove recipient")));
 }
@@ -272,10 +293,11 @@ function separateRepeatedFragments(entries, cues) {
   }
 }
 
-function recipientOptions(entries, cues) {
+function recipientCues(entries) {
+  const cues = new Map();
   const names = new Map();
   for (const entry of entries) {
-    const name = entry.name.normalize(), fragment = short(entry.address);
+    const name = kindKey(entry) + ":" + entry.name.normalize(), fragment = short(entry.address);
     const group = names.get(name) || new Map();
     const matches = group.get(fragment) || [];
     matches.push(entry);
@@ -289,6 +311,10 @@ function recipientOptions(entries, cues) {
     }
     separateRepeatedFragments([...group.values()].flat(), cues);
   }
+  return cues;
+}
+
+function recipientOptions(entries, cues) {
   return entries.map(entry => {
     const cue = cues.get(entry);
     const label = cue && cue !== short(entry.address)
@@ -306,7 +332,7 @@ export function recipientSelect({ asset, network, type, onSelect, id = "saved-re
   const status = el("span", { class: "hint", id: id + "-hint", role: "status" }, why
     || (entries.length ? "Fills only the recipient address. Check the full address before approving."
       : "Add a matching recipient in Address book, or enter an address manually."));
-  const cues = new Map();
+  const cues = recipientCues(entries);
   const select = el("select", { class: "input", id, "aria-label": "Saved " + kindText(filter) + " recipient",
     "aria-describedby": id + "-hint", disabled: !!why || !entries.length,
     onchange: (ev) => {
