@@ -325,6 +325,14 @@ async function swap() {
     node.textContent === node.value && node.scrollWidth <= node.clientWidth
       && node.offsetHeight > parseFloat(getComputedStyle(node).lineHeight) * 1.5),
   'An oversized estimate wraps in a single selectable output');
+  const estimate = page.locator('.swap-output');
+  await estimate.focus();
+  for (const modifier of ['Control', 'Meta']) {
+    await page.evaluate(() => getSelection().removeAllRanges());
+    await page.keyboard.press(modifier + '+a');
+    check(await page.evaluate(() => getSelection().toString() === '246913578.24691357'),
+      modifier + '+A selects only the focused Swap estimate');
+  }
   await pay.fill('00000000000000000000000000.123456789');
   await settle();
   check(await pay.evaluate(node => {

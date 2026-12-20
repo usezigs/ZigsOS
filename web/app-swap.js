@@ -304,7 +304,14 @@ export function createSwap(context = {}, provider = new NearIntentsSwapProvider(
   const payPrivacy = el('span', { class: 'swap-asset-privacy' });
   const receivePrivacy = el('span', { class: 'swap-asset-privacy' });
   const receive = el('output', { class: 'swap-amount swap-output', for: 'swap-amount',
-    'aria-label': 'Amount you receive', tabindex: '0' }, '—');
+    'aria-label': 'Amount you receive', tabindex: '0',
+    onkeydown: (event) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'a') return;
+      event.preventDefault();
+      // Selecting the entire block can include a trailing newline in Chromium.
+      const value = event.currentTarget.firstChild;
+      window.getSelection().setBaseAndExtent(value, 0, value, value.length);
+    } }, '—');
   const paidAmount = payField(pay);
   const fromButton = button('', 'swap-asset-button', (ev) => openPicker('from', ev.currentTarget),
     { 'aria-label': 'Choose asset to pay', 'aria-haspopup': 'dialog', 'data-key': 'swap-from' });
