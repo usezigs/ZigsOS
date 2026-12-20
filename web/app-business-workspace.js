@@ -38,10 +38,13 @@ function workspace() {
   if (!workspaces.has(key)) workspaces.set(key, { key, data: null, loading: false, error: "", form: {}, selected: null, preview: null });
   return workspaces.get(key);
 }
-function can(capability) {
+function checkWalletPermission(capability) {
   const snapshot = currentBusinessSnapshot();
-  try { requireWalletPermission({ member: snapshot?.member, businessId: snapshot?.business.id,
-    walletId: currentPlanWalletId(), capability, subscription: snapshot?.business.subscription }); return true; } catch { return false; }
+  return requireWalletPermission({ member: snapshot?.member, businessId: snapshot?.business.id,
+    walletId: currentPlanWalletId(), capability, subscription: snapshot?.business.subscription });
+}
+function can(capability) {
+  try { return checkWalletPermission(capability); } catch { return false; }
 }
 const call = (command) => planServiceClient().command(currentBusinessSnapshot().business.id, { walletId: currentPlanWalletId(), ...command });
 const button = (label, run, attrs = {}) => el("button", { class: "btn", type: "button", onclick: run, ...attrs }, label);
@@ -798,10 +801,13 @@ function accountingView(w, snapshot) {
 function supportView(w) {
   const submitted = !!w.form.ticketId;
   const retry = submitted && !w.ticket;
+  const treasury = can("treasury.read");
   return el("div", { class: "business-content" }, heading("Contact Zigs support", "Your message is stored in the authenticated support inbox. Choose whether to include this wallet reference; files and receipts are never attached automatically."),
     field(w, "message", "Message", { type: "textarea", rows: 6, maxlength: 4000, readonly: submitted }),
-    el("label", { class: "ack" }, el("input", { type: "checkbox", checked: w.form.includeWallet, disabled: submitted,
+    el("label", { class: "ack" }, el("input", { type: "checkbox", checked: w.form.includeWallet,
+      disabled: submitted || (!treasury && !w.form.includeWallet),
       onchange: (event) => { w.form.includeWallet = event.target.checked; w.form.confirmContext = false; render(); } }), "Include the selected wallet reference"),
+    !submitted && !treasury ? note("A wallet reference requires Treasury access. You can send the message on its own.") : null,
     note(w.form.includeWallet ? "Your message and wallet reference " + currentPlanWalletId() : "Your message only"),
     note("Keep keys, invites and passphrases out of your message."),
     retry ? note("We couldn’t confirm receipt. Retry uses the same message and reference. A new request could create a second case.") : null,
@@ -810,9 +816,22 @@ function supportView(w) {
     !w.ticket && button(retry ? "Retry the same support request" : "Send support request", action(w, async () => {
       if (!w.form.confirmContext) throw new Error("Review and confirm the chosen context before sending.");
       if (!w.form.message?.trim()) throw new Error("Enter a message for support.");
-      w.form.ticketId ||= planRandomId();
-      const result = await call({ type: "support.send", id: w.form.ticketId,
-        walletId: w.form.includeWallet ? currentPlanWalletId() : null, message: w.form.message, contextConfirmed: true }); w.ticket = result.ticket;
+      const firstAttempt = !w.form.ticketId;
+      const walletId = w.form.includeWallet ? currentPlanWalletId() : null;
+      try {
+        if (firstAttempt && walletId) checkWalletPermission("treasury.read");
+        w.form.ticketId ||= planRandomId();
+        const result = await call({ type: "support.send", id: w.form.ticketId,
+          walletId, message: w.form.message, contextConfirmed: true });
+        w.ticket = result.ticket;
+      } catch (error) {
+        // A denied first write is safe to edit. A denied retry cannot rule out the original write.
+        if (!firstAttempt || !walletId || error.code !== "access_denied") throw error;
+        delete w.form.ticketId;
+        w.form.includeWallet = false;
+        w.form.confirmContext = false;
+        throw new Error("Wallet access denied. Review your message without the wallet reference.");
+      }
     }, false)), w.ticket ? el("p", { role: "status", class: "callout" }, "Support request received. Reference: " + w.ticket.id) : null,
     submitted ? button("Start another support request", () => { w.form = {}; w.ticket = null; w.error = ""; render(); }) : null,
     el("div", { class: "business-locked-option", "aria-disabled": "true" }, "Named account management and dedicated support · Enterprise · locked"));

@@ -151,6 +151,10 @@ try {
       if (command.type === "member.list") return { members: [snapshot.member] };
       if (command.type === "invitation.list") return { invitations: [] };
       if (command.type === "support.send") {
+        if (command.walletId) {
+          snapshot.member.wallets[walletId] = WALLET_PERMISSIONS.admin.filter(p => p !== "treasury.read");
+          throw Object.assign(new Error("Wallet access denied"), { code: "access_denied" });
+        }
         if (!globalThis.firstSupportRequest) {
           globalThis.firstSupportRequest = JSON.stringify(command);
           throw new Error("Receipt unavailable");
@@ -206,6 +210,13 @@ try {
   await message.fill("Updated question");
   await page.waitForFunction(() => !document.querySelector(".business-workspace .ack:last-of-type input:checked"));
   check(!await consent.isChecked(), "Editing the support message requires review again");
+  const include = page.getByLabel("Include the selected wallet reference");
+  await include.check();
+  await consent.check();
+  await page.getByRole("button", { name: "Send support request" }).click();
+  await page.getByText(/Review your message without the wallet reference/).waitFor();
+  check(await message.isEditable() && await message.inputValue() === "Updated question", "Denied wallet context preserves the draft");
+  check(await include.isDisabled() && !await include.isChecked() && !await consent.isChecked(), "Treasury denial requires fresh consent");
   await consent.check();
   await page.getByRole("button", { name: "Send support request" }).click();
   const retrySupport = page.getByRole("button", { name: "Retry the same support request" });
@@ -214,6 +225,10 @@ try {
   await retrySupport.click();
   await page.getByText(/Support request received/).waitFor();
   check(await retrySupport.count() === 0, "A confirmed request no longer offers retry");
+  await page.evaluate(async () => {
+    const { planState } = await import("/app-plan-state.js");
+    planState.snapshots[planState.selectedBusiness].member.wallets[planState.businessWalletId].push("treasury.read");
+  });
   await select("accounting");
   await page.getByLabel("From", { exact: true }).fill("2026-11-01");
   const endDate = page.getByLabel("To", { exact: true });
