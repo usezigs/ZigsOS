@@ -1,6 +1,7 @@
 // Full presentation audit. Isolated stores, real renderers, no network submissions or funds.
 import assert from "node:assert/strict";
 import { inspectInk } from "./ink-probe.mjs";
+import { additionalScenes, captureBaseline, revealBaselineState } from "./baseline.mjs";
 import { paintedButtonContrast } from "../../solspike/harness/rendered-contrast.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -11,7 +12,9 @@ import { installMessagingFixture } from "../../solspike/harness/messaging-redesi
 
 process.chdir(fileURLToPath(new URL("../../", import.meta.url)));
 const output = browserOutput("matrix", process.env.OPENGLASS_AUDIT_OUTPUT);
-const widths = process.env.ZIGS_BROWSER_SMOKE === "1" ? [320, 1024, 1440]
+const baseline = process.env.ZIGS_CAPTURE_MATRIX === "baseline";
+const widths = baseline ? [390, 768, 1440]
+  : process.env.ZIGS_BROWSER_SMOKE === "1" ? [320, 1024, 1440]
   : [320, 375, 390, 768, 1024, 1440, 1920];
 const auditTime = "2026-11-23T01:00:00Z";
 const timezoneId = "UTC";
@@ -183,6 +186,11 @@ async function inspect(scene, width, theme) {
     768: 1024, 1024: 768, 1440: 900, 1920: 1080 })[width] });
   await page.evaluate((value) => { document.documentElement.dataset.theme = value; globalThis.zigsGlass.flush(); }, theme);
   await settleOverview(page);
+  if (baseline && scene.startsWith("settings-")) {
+    await page.locator("details[open] > summary.preference-row").last()
+      .evaluate(node => node.scrollIntoView({ block: "center" }));
+    await settleOverview(page);
+  }
   const value = await page.evaluate(facts);
   const issues = ["uncovered", "untreated", "missing", "fields", "overflow", "unreadableSend", "clippedSelects", "cspViolations"].filter((key) => value[key].length);
   if (scene === "route-overview" || scene === "overview-incoming") {
@@ -204,7 +212,9 @@ async function inspect(scene, width, theme) {
   const capture = process.env.ZIGS_CAPTURE_MATRIX;
   const paired = capture === "paired" && (width === 1440 || width === 390);
   const sampler = capture === "1" && ((width === 1440 && theme === "dark") || (width === 390 && theme === "light"));
-  if (issues.length || paired || sampler) {
+  if (baseline) {
+    await captureAuditImage(() => captureBaseline(page, output, scene));
+  } else if (issues.length || paired || sampler) {
     await captureAuditImage(() => page.screenshot({
       path: resolve(output, `${scene}-${theme}-${width}.png`), fullPage: true,
       animations: "disabled", mask: [page.locator(".safety,.qr,.secret-link,input[type=password],.addr-full")],
@@ -219,6 +229,7 @@ async function matrix(name, prepare, { fresh = true, staticView = true } = {}) {
   try {
     if (fresh) await seed();
     await prepare();
+    if (baseline) await revealBaselineState(page, name);
     if (name.startsWith("dialog-")) assert.ok(await page.locator('[role="dialog"],dialog[open]').count(), name + ": actual dialog rendered");
     for (const width of widths) for (const theme of ["dark", "light"])
       await inspect(name, width, theme);
@@ -242,6 +253,7 @@ const activityScene = fixture("solspike/tools/activity_design_browser.mjs", "sce
 const receipt = fixture("solspike/tools/transaction_receipts_browser.mjs", "fixture");
 
 try {
+  if (baseline) await additionalScenes(page, matrix);
   for (const tab of ["overview", "approvals", "activity", "recipients", "swap", "chats", "recovery", "recovery-files", "settings"])
     await matrix("route-" + tab, () => page.evaluate(async (tab) => {
       (await import("/app-state.js")).ui.tab = tab;
@@ -283,7 +295,7 @@ try {
   for (const mode of ["new", "returning", "join", "locked", "damaged", "loading-engine", "loading-group", "offline", "error"])
     await matrix("entry-" + mode, () => page.evaluate(async (mode) => {
       const { state, ui } = globalThis.__glassAudit;
-      const shell = await import("/app-shell.js"), { el, unreadable } = await import("/app-dom.js");
+      const shell = await import("/app-shell.js"), { unreadable } = await import("/app-dom.js");
       state.gid = null; state.g = null;
       if (mode === "new") state.groups = [];
       if (mode === "join") { ui.joinOpen = true; ui.joinBad = "This invitation is incomplete."; }
@@ -292,7 +304,7 @@ try {
       const view = mode.startsWith("loading") ? shell.loadingView()
         : ["locked", "damaged"].includes(mode) ? shell.lockView() : shell.lobby();
       document.getElementById("app").replaceChildren(view);
-      if (mode === "offline") document.getElementById("offline").append(el("div", { class: "callout warn" }, "No network connection. Cached information may be old."));
+      if (mode === "offline") (await import("/app-state.js")).showConnectionNotice(true);
       if (mode === "error") { document.getElementById("app").append(unreadable());
         (await import("/app-state.js")).showBanner("bad", "The local connection could not be reached."); }
     }, mode));
