@@ -54,6 +54,11 @@ try {
     const name = form.getByLabel("Name on this device", { exact: true });
     const address = form.getByLabel("Full payment address", { exact: true });
     const save = form.getByRole("button", { name: "Save recipient", exact: true });
+    const cancelDraft = async () => {
+      await form.getByRole("button", { name: "Cancel", exact: true }).click();
+      // The old card is still present until Cancel redraws and restores focus.
+      await form.waitFor({ state: "detached" });
+    };
     const draftAddress = "utest1" + "x".repeat(180);
     const newDraft = async () => {
       const formerId = await name.count() ? await name.getAttribute("id") : null;
@@ -85,11 +90,7 @@ try {
       assert.equal(await address.evaluate(node => node === document.activeElement), true);
     }
     await capture(page, "late-save", width);
-    if (!baseline) {
-      await form.getByRole("button", { name: "Cancel", exact: true }).click();
-      // The next key must target the live card, after Cancel restores focus.
-      await form.waitFor({ state: "detached" });
-    }
+    if (!baseline) await cancelDraft();
 
     const remove = card.getByRole("button", {
       name: baseline ? "Delete First recipient" : "Remove First recipient · Private ZEC · Zcash Testnet · utest1xxxx…xxxxxx",
@@ -135,7 +136,7 @@ try {
       assert.equal(await address.inputValue(), draftAddress);
       assert.equal(await save.evaluate(node => node === document.activeElement), true);
       assert.equal(await book.locator(".recipient-card").count(), 1);
-      await form.getByRole("button", { name: "Cancel", exact: true }).click();
+      await cancelDraft();
 
       await remove.press("Enter");
       await card.getByRole("button", { name: "Remove recipient", exact: true }).press("Enter");
@@ -155,7 +156,7 @@ try {
       await book.getByRole("alert").filter({ hasText: "Couldn’t remove “First recipient” (Private ZEC · Zcash Testnet · utest1xxxx…xxxxxx)" }).waitFor();
       assert.equal(await name.inputValue(), "Keep this draft");
       assert.equal(await name.evaluate(node => node === document.activeElement), true);
-      await form.getByRole("button", { name: "Cancel", exact: true }).click();
+      await cancelDraft();
       await remove.press("Enter");
       await card.getByRole("button", { name: "Remove recipient", exact: true }).press("Enter");
       await page.waitForFunction(() => globalThis.recipientEditFixture.pending.length === 1);
